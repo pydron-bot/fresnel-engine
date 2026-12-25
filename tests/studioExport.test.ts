@@ -127,3 +127,13 @@ it('includes a tiled map, its per-tile score and its distant model once', async 
   expect(Object.keys(data.models)).toEqual([data.layout.tiles[1].nodes[0].model]);
   expect(data.hud).toEqual(rallyHud());
 });
+
+import { crossedFinish } from '../examples/studio/publish/finish';
+it('counts a fast drive across the gate between frames but misses outside the posts', () => {
+  const gate = { position: [0, 1, -12], scale: [8, 1, 1] };
+  expect(crossedFinish(gate, { x: 0, z: -9 }, { x: 0, z: -17 })).toBe(true);
+  expect(crossedFinish(gate, { x: 5, z: -9 }, { x: 5, z: -17 })).toBe(false);
+  expect(crossedFinish(gate, { x: 10, z: -9 }, { x: 0, z: -17 })).toBe(false);
+  expect(crossedFinish(gate, { x: -5, z: -16 }, { x: 5, z: -8 })).toBe(true);
+  expect(crossedFinish(gate, undefined, { x: 0, z: -16 })).toBe(false);
+});

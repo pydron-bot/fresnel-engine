@@ -1,3 +1,4 @@
+import { crossedFinish } from './finish';
 import { decodeAsset } from '../../../src/experimental/worldAssets';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { mountHud } from '../../../src/ui/hudRuntime';
@@ -142,13 +143,16 @@ async function boot() {
     };
     button.onkeyup = button.onblur = () => press(false);
   }
+  let previous: { x: number; z: number } | undefined;
   const update = (values: Record<string, number>) => {
     if (director && blocked) return;
     overlay?.update(values);
     const { x, z, seconds } = values;
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
-    if (finish && Math.abs(finish.position[0] - x) <= finish.scale[0] / 2 && Math.abs(finish.position[2] - z) <= 1)
-      queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
+    const position = { x, z };
+    const won = finish && crossedFinish(finish, previous, position);
+    previous = position;
+    if (won) queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
     else if (!director && limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
   const resume = document.createElement('button');
@@ -165,6 +169,7 @@ async function boot() {
   start.onclick = () => begin();
   function begin(save?: string) {
     try {
+      previous = undefined;
       playing = true;
       menu = false;
       cover.hidden = true;
@@ -193,9 +198,10 @@ async function boot() {
             controls();
             view.pause(menu);
             // The HUD focuses its first button after onPage. Restore driving keys once that navigation finishes.
-            if (!menu) queueMicrotask(() => {
-              if (playing && !menu && !blocked) canvas.focus();
-            });
+            if (!menu)
+              queueMicrotask(() => {
+                if (playing && !menu && !blocked) canvas.focus();
+              });
           },
           onAction: (widget, state) => {
             if (widget.binding === 'music') {
