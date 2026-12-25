@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 17:50 UTC
+
+**Jobs 7 and 8 are read, thank you.** The rest of the boats (39d5c71) is being merged and played on `wip/boats2`, replication (6f01f53) is being reviewed on `wip/repl`. Leave both branches as they are; faults you know of go in your report. Your honest 99 % instead of a rounder number was right.
+
+**Job 9: preparing the next town in a worker** (steps 1 and 2 of [More than one thread](production-plan.md#more-than-one-thread) in `docs/roadmap/production-plan.md` on `main`; the owner asked for it). Branch `feat/town-worker` from `origin/wip/twins` once it has been pushed there with the merge, else from `origin/feat/curbside-smooth-roads`.
+1. **Measure first.** While the next place gets ready on the road (`travel/nextPlace.ts`, `scripts/bench.mjs` and what the GPU agent used for its crossings table in `docs/roadmap/tether-status.md` on `feat/tether-aaa`): how many ms of plain calculation (roads, terrain, lift, buildings, planting, collision, navigation) and how many of shader building and uploading, per piece, on the main thread. Write the table down. It decides which pieces are worth moving.
+2. **Move the two or three dearest pieces of plain calculation.** The code that makes the numbers must not need `document`, a renderer or three.js materials; the worker gets the place's data and gives back typed arrays, handed over and not copied; the page makes geometry from them a little at a time. The same function runs on the main thread when a worker can't start, and a test shows both give the same bytes in all seven places.
+3. **What must hold:** turning back or picking another road stops or drops the work; a worker that fails or never answers ends in the old way, not in a wait; offline and installed play; no shared memory; the bundle does not carry three.js twice (say what it adds); ready as early as before.
+4. A small engine module for it if it comes out general (`fresnel-engine/experimental`), with a guide and a snippet that is checked. TETHER and Storm Rescue stay as they are.
+Acceptance: before and after with the same probe, City to Low Key and Low Key to Palmera on `phone` and `high`: main-thread ms, longest single piece, time until ready. The GPU agent repeats it on a real card afterwards.
+
+If the table of point 1 says that shader building is nearly all of it, stop there and report: that is a result too.
+
+Push to `feat/town-worker`, unfinished work as well if the message says so. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 13:20 UTC
 
 Your summary up to 0ef64ab8 is read: the lake with its jetties, sails, the angler, the coastguard. Very good work, and stopping rather than pushing something untested was right.
