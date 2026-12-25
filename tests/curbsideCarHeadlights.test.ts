@@ -125,14 +125,14 @@ describe('the night without the city', () => {
     const sky = { hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight() };
     const look = new BlackoutLook(scene, sky, fill);
     const frame = (night: number): number => {
-      sky.hemi.intensity = sky.sun.intensity = 1;
+      sky.hemi.intensity = sky.sun.intensity = scene.environmentIntensity = 1;
       return look.apply(night);
     };
     expect(frame(1)).toBe(0);
     setCityGlow(0);
     expect(frame(1)).toBe(1);
     expect(sky.hemi.intensity).toBeLessThan(0.3);
-    expect(scene.environmentIntensity).toBeLessThan(0.3);
+    expect(scene.environmentIntensity).toBeLessThan(0.6);
     expect(glass.envMapIntensity).toBeLessThan(0.2);
     // Not by day.
     expect(frame(0)).toBe(0);

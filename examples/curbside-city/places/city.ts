@@ -40,6 +40,7 @@ export const city: CurbsidePlace = {
   streets: { traffic: CURBSIDE_CITY_TRAFFIC, metresPerCar: 0, always: TOWN_SERVICES },
   life: {
     wild: false,
+    lightsOut: true,
     waterside: ['angler'],
     barks: {
       hello: [

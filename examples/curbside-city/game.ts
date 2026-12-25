@@ -1064,7 +1064,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let blackoutDogTimer = 0;
   let lastPowerCutRadius = 0;
   /** The City's power, block by block: only there is there a job that puts it out. */
-  const powerGrid = currentMapId !== 'city' ? null : new PowerGridController({
+  const powerGrid = !place.life.lightsOut ? null : new PowerGridController({
     areas: (cityData.areas ?? []).map((a, idx) => ({ id: (a as { id?: string }).id ?? `${a.style}-${idx}`, name: a.name, poly: a.poly })),
     generators: (cityData.lots ?? [])
       .filter((l) => l.kind === 'police' || l.kind === 'hospital')

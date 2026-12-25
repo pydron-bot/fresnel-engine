@@ -327,7 +327,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     // Untouched by the grade on the handheld tiers (see the module comment).
     const u = pow(clamp(sky, 0, 1), vec3(1 / 2.2));
     const raw = (texture3D(lut, vec3(u.x, u.y, u.z).mul((LUT_N - 1) / LUT_N).add(0.5 / LUT_N)) as N).rgb.div(max(grade.uniforms.u0.x, 1e-3));
-    return vec4(mix(sky, raw, uRaw), 1);
+    // (Free of the exposure, so it would stay as bright over a city gone dark.)
+    return vec4(mix(sky, raw.mul(mix(float(1), mix(float(0.42), float(1), worldLight.cityGlow), night)), uRaw), 1);
   })() as N;
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);

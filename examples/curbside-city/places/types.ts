@@ -121,6 +121,8 @@ export interface PlaceStreets {
 export interface PlaceLife {
   /** Mountain country: its herds roam, and the busy streets' scenes stay away. */
   wild: boolean;
+  /** The blackout job (`lightsOut.ts`): its districts and substations are the City's. */
+  lightsOut?: boolean;
   /** Beach clothes. */
   beachwear?: boolean;
   /** Scenes only this place has (`livingCity.ts`). */
