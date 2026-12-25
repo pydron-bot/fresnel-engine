@@ -472,7 +472,7 @@ import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
-import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
+import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
@@ -958,8 +958,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (searchlightHousings) scene.add(searchlightHousings);
   /**
    * 6.8.0: neon in the wet road (original `neonReflect.ts`, on every tier): each shop tube, roof tube and roof sign
-   * mirrored under the road as the camera sees it, a streak in its colour; one draw. Where the screen-space reflections
-   * run (high and up, wet roads) they carry the wet part of it, so the two never double up.
+   * mirrored under the road as the camera sees it, a streak in its colour; one draw. As wet as the street on every
+   * tier: nothing else puts the neon in the road (`curbsideLookSettings`: no screen-space reflections yet).
    */
   timer.lap('world: city builder');
   await rest();
@@ -9308,9 +9308,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // The wind bed only: the engine is the car's own (`carAudio`, 1:1 original `carSound`).
       audio.update(localStorm ? 0 : citySounds.recorded ? 0.15 : 0.6 + weather.rainIntensity, 0, false);
       stepCitySounds(dt, !paused && !ended);
-      // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
-      const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
-      pipeline.setSsr(ssrStr);
       // (Where the camera was a frame ago says nothing about speed after a jump along the road, or from another place.)
       pipeline.setMotionBlur(!onFoot && !cut ? THREE.MathUtils.clamp((Math.abs(car.speed) - 14) / 28, 0, 0.7) : 0);
 
@@ -9488,8 +9485,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nextImpact = 6;
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
-      const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
-      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet && !ownNeon ? 0 : streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;
@@ -10538,7 +10534,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Compile every pipeline play can need before play needs it (a pipeline compiled mid-game is a multi-second freeze
    * on iPhone WebGPU): once the GLB assets are in, render the whole scene once through the real post chain with every
    * pooled / hidden object visible (police cruisers, helicopter, FX pools, rain / snow, weapons, riders …) and the
-   * runtime effects this tier allows (SSR on wet roads, speed motion blur) latched in. Again after a tier change.
+   * runtime effects this tier allows (speed motion blur) latched in. Again after a tier change.
    */
   let curbsidePrewarmed: Promise<void> | null = null;
   /** The first boot's timings are logged here; a map switch's by the host, with what it took up from the last map. */
@@ -10595,7 +10591,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : undefined,
           includeHidden: true,
-          runtimeEffects: ['ssr', 'motionBlur'],
+          runtimeEffects: CURBSIDE_RUNTIME_EFFECTS,
           batches: 8,
           sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
           onProgress: (done, total, phase) => {

@@ -150,7 +150,7 @@ export const CURBSIDE_BENCH_SCENARIOS: GameBenchScenario<CurbsideBenchApi>[] = [
   },
   {
     name: 'rain',
-    label: 'Rain starts while driving (wet roads → SSR)',
+    label: 'Rain starts while driving (wet roads, puddles)',
     duration: 12,
     setup: (g) => { reset(g); inCar(g); },
     steps: [

@@ -3,7 +3,9 @@
  * boost on it, through the original's tone curve, checked
  * against the 1:1 CPU reference of the original's GLSL (`evalAgxGradeCpu`, pinned in `lookGrade1to1.test.ts`).
  */
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
 import { createSkyState, evalAgxGradeCpu, SKY_KEYS as KEYS, packAgxGradeUniforms, sampleSky } from '../src/index';
 import {
   CURBSIDE_BLOOM_TIERS,
@@ -14,10 +16,18 @@ import {
   curbsideGradeExposure,
   curbsideGradeFor,
   curbsideLookSettings,
+  CURBSIDE_RUNTIME_EFFECTS,
 } from '../examples/curbside-city/curbsideLook';
+import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
+import { GAME_SETTING_OVERRIDES, TIER_PRESET } from '../src/webgpu/game/gamePipeline';
+import { NeonReflectRenderer, packNeonSources } from '../src/webgpu/grade/neonReflect';
+import { createWorldQuery } from '../src/webgpu/core/world';
+import { buildPost } from '../src/webgpu/post/post';
 
+const TIERS = ['phone', 'low', 'medium', 'high', 'ultra'] as const;
 
 describe('Curbside grade wiring', () => {
+  const game = readFileSync(new URL('../examples/curbside-city/game.ts', import.meta.url), 'utf8');
   const maps = ['city', 'lowkey', 'northridge', 'testlake'];
   const hours = [0, 3, 4.6, 5.6, 6, 6.4, 7, 8, 12.5, 15, 16.5, 17.5, 18.2, 18.6, 19, 19.5, 19.8, 20.2, 20.6, 21.3, 22, 23.5];
 
@@ -93,5 +103,39 @@ describe('Curbside grade wiring', () => {
     const n = curbsideBloomForNight(1);
     expect(n.threshold).toBeCloseTo(1.05, 12);
     expect(n.strength).toBeCloseTo(0.36, 12);
+  });
+
+  it('marches no sunlit haze and traces no screen reflections on any tier', () => {
+    vi.stubGlobal('Image', class {}); // three's SMAA loads its two tables into one
+    const chain = (settings: Record<string, string | boolean | number>) => {
+      const post = buildPost(createWorldQuery(), new THREE.WebGPURenderer({ canvas: { style: {}, addEventListener() {} } as never }), new THREE.Scene(), new THREE.PerspectiveCamera(), settings);
+      const n = post.nodes;
+      return { ssr: !!n.ssr, haze: !!n.vol || !!n.volShadow, ao: !!n.ao };
+    };
+    for (const t of TIERS) {
+      const look = curbsideLookSettings(t);
+      expect([look.volumetric, look.ssr], t).toEqual([false, false]);
+      const settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[t]], ...GAME_SETTING_OVERRIDES, ...look };
+      expect(chain(settings), t).toEqual({ ssr: false, haze: false, ao: t === 'high' || t === 'ultra' });
+    }
+    // The chain's own answer, not an empty one: Ultra's preset has both when a game doesn't say no.
+    expect(chain({ ...DEFAULTS, ...PRESETS.Ultra, ...GAME_SETTING_OVERRIDES, froxelFog: false })).toEqual({ ssr: true, haze: true, ao: true });
+    vi.unstubAllGlobals();
+    // Nor does play switch the reflections on later: a strength above 0 would compile them there and then.
+    expect(CURBSIDE_RUNTIME_EFFECTS).toEqual(['motionBlur']);
+    expect(game).not.toMatch(/setSsr\(/);
+    expect(game).toContain('runtimeEffects: CURBSIDE_RUNTIME_EFFECTS');
+  });
+
+  it('puts the neon in the wet street as strongly on every tier', () => {
+    // The street's wetness goes in as it is, worked out from the weather and the night alone.
+    expect(game).toMatch(/neonReflect\.update\([^;]*, sky\.night, streetSheen, /);
+    expect(game).toMatch(/const streetSheen = nightRun \? Math\.max\(weather\.wetness, sky\.night \* 0\.82\) : weather\.wetness;/);
+    // What a wetness of 0 cost high and ultra in full rain: 22 times the light.
+    const neon = new NeonReflectRenderer(16);
+    const sources = packNeonSources([{ x: 0, z: 30, height: 4, length: 6, color: 0xff2d95 }]);
+    const red = (wet: number) => (neon.update(sources, new THREE.Vector3(0, 3, 0), 1, wet, 1, { isOnRoad: () => true }), neon.mesh.geometry.getAttribute('aStreakColor').getX(0));
+    expect(red(1) / red(0)).toBeCloseTo(0.199 / 0.009, 1);
+    neon.dispose();
   });
 });
