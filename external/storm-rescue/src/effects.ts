@@ -51,6 +51,11 @@ export class Effects {
     }
   }
 
+  /** A drop or two running off somebody. */
+  drip(x: number, y: number, z: number): void {
+    this.particles.emit({ x, y, z, vx: 0, vy: -0.2, vz: 0, gravity: 9.8, drag: 0.1, life: 0.5, sizeStart: 0.045, sizeEnd: 0.06, rgb: this.spray, alpha: 0.7, spinSpeed: 0 });
+  }
+
   flare(world: World, x: number, z: number): void {
     const flare: Flare = { x, z, age: 0, y: 3, lamp: { position: new THREE.Vector3(x, 3, z), color: new THREE.Color(1, 0.16, 0.08), level: () => this.flareLevel(flare) * 7 } };
     this.flares.push(flare);

@@ -178,6 +178,7 @@ export class World {
     }
     spots.push({ name: 'station', matrix: placeMatrix(L.STATION.x, L.STATION.y ?? 0, L.STATION.z, L.STATION.yaw) });
     for (let z = L.JETTY.z0 + 9; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
+    for (const l of L.LANDINGS) spots.push({ name: 'landing', matrix: placeMatrix(l.x, L.JETTY.deck, l.z, (-l.side * Math.PI) / 2) });
     spots.push({ name: 'gangway', matrix: placeMatrix(L.GANGWAY.x, L.QUAY.y, (L.GANGWAY.z0 + L.GANGWAY.z1) / 2) });
     for (let x = L.QUAY.x0 + 3; x < L.QUAY.x1; x += 6) spots.push({ name: 'quay', matrix: placeMatrix(x, L.QUAY.y, L.QUAY.z) });
     for (const arm of L.BREAKWATERS) {

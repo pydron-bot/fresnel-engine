@@ -8,13 +8,6 @@ import { depthAt, type Spot } from './layout';
 import { lightCone } from './lights';
 import type { World } from './world';
 
-/** Where people sit, in boat space, and which way they face. The first is filled first. */
-export const SEATS: readonly { at: THREE.Vector3; yaw: number }[] = [
-  { at: new THREE.Vector3(0.86, 0.96, -1.3), yaw: -Math.PI / 2 },
-  { at: new THREE.Vector3(-0.86, 0.96, -1.3), yaw: Math.PI / 2 },
-  { at: new THREE.Vector3(0.86, 0.96, -2.2), yaw: -Math.PI / 2 },
-  { at: new THREE.Vector3(-0.86, 0.96, -2.2), yaw: Math.PI / 2 },
-];
 const SEARCHLIGHT = new THREE.Vector3(0, 2.72, 0.95);
 
 export class Boat extends Handling {
@@ -30,6 +23,11 @@ export class Boat extends Handling {
   private readonly dir = new THREE.Vector3(0, 0, 1);
   private readonly aim = new THREE.Vector3(0, 0, 1);
   private readonly q = new THREE.Quaternion();
+  /** How far the weight of people on her side has her over, radians, and how fast that changes. */
+  private list = 0;
+  private listRate = 0;
+  /** Weight on her sides, −1 … 1 (+x), set by whoever climbs. */
+  load = 0;
 
   constructor(scene: THREE.Scene, pipeline: GamePipeline, kit: Kit, private readonly world: World) {
     super(world.sea);
@@ -58,7 +56,11 @@ export class Boat extends Handling {
     const { hull, world } = this;
     hull.interpolate(alpha);
     this.root.position.copy(hull.renderPosition);
-    this.root.quaternion.copy(hull.renderQuaternion);
+    // Somebody on the tube puts that side down a little, and she comes back up when they are in.
+    const h = Math.min(dt, 1 / 30);
+    this.listRate += ((-this.load * 0.05 - this.list) * 26 - this.listRate * 5) * h;
+    this.list += this.listRate * h;
+    this.root.quaternion.copy(hull.renderQuaternion).multiply(this.q.setFromAxisAngle(FORWARD, this.list));
     this.root.updateMatrixWorld();
     this.radar.rotation.y += dt * 2.4;
     this.blueLevel.value = uTime.value % 1.1 < 0.12 || (uTime.value % 1.1 > 0.22 && uTime.value % 1.1 < 0.34) ? 1 : 0.08;
