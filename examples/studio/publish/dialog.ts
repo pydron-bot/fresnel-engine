@@ -1,10 +1,16 @@
-import { fileNameFor, parseProjectRef, projectRef, type GameProject } from 'fresnel-engine/experimental';
+import {
+  fileNameFor,
+  parseProjectRef,
+  projectRef,
+  type GameProject,
+  type ProjectRef,
+} from 'fresnel-engine/experimental';
 import { button, choose, download, make, sheet, size } from '../project/sheet';
 import { studioExtensions } from '../project/components';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
 import { buildSite, presets } from './site';
 
-export async function publish(project: GameProject): Promise<string | void> {
+export async function publish(project: GameProject, repair: (ref: ProjectRef) => void): Promise<string | void> {
   const source = project.contents();
   const { manifest: m } = source;
   const starts = Object.entries(m.documents).filter(([, d]) => playable.includes(d.kind));
@@ -31,7 +37,7 @@ export async function publish(project: GameProject): Promise<string | void> {
     return id;
   };
   if (!first) {
-    if (await pick()) return publish(project);
+    if (await pick()) return publish(project, repair);
     return;
   }
   let game: Awaited<ReturnType<typeof prepareGame>>;
@@ -40,11 +46,13 @@ export async function publish(project: GameProject): Promise<string | void> {
   } catch (error) {
     if (!(error instanceof PublishError)) throw error;
     const choice = await choose('Before publishing', error.message, [
+      ...(error.missing ? [{ label: 'Repair link', value: 'repair' }] : []),
       { label: 'Open in Studio', value: 'open' },
       { label: 'Change start', value: 'pick' },
     ]);
+    if (choice === 'repair' && error.missing) repair(error.missing);
     if (choice === 'open') edit(error.document);
-    if (choice === 'pick' && (await pick())) return publish(project);
+    if (choice === 'pick' && (await pick())) return publish(project, repair);
     return;
   }
   const bytes = game.used.reduce((total, f) => total + f.bytes, 0);
@@ -73,7 +81,7 @@ export async function publish(project: GameProject): Promise<string | void> {
   );
   if (!answer) return;
   if (answer === 'change') {
-    if (await pick()) return publish(project);
+    if (await pick()) return publish(project, repair);
     return;
   }
   const item = studioExtensions.find((e) => e.output.id === answer);

@@ -4,7 +4,7 @@ Start with the [fifteen-minute game](studio-first-game.md). Studio and the `fres
 
 ## Project files
 
-Open **Publish game**. Studio follows the start scene, tiled world or component scene. Choose **Change start** if several are available. You can also use the file’s **⋯ → Start the game here**. Fix a missing link from the reported document before trying again.
+Open **Publish game**. Studio follows the start scene, tiled world or component scene. Choose **Change start** if several are available. You can also use the file’s **⋯ → Start the game here**. Choose **Repair link** if a referenced file is missing. Restore the file or choose a replacement, then publish again.
 
 The review shows the content size, how many files were left out and the final size with the player. Expand **Included files** to see the input paths and sizes. Presets from [extensions](studio-extensions.md) can add their own settings to that review.
 

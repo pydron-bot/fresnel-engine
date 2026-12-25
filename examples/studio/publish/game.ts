@@ -32,6 +32,7 @@ export class PublishError extends Error {
   constructor(
     message: string,
     readonly document?: string,
+    readonly missing?: ProjectRef,
   ) {
     super(message);
   }
@@ -58,6 +59,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       throw new PublishError(
         owner + ' needs a ' + kind + ' that is missing. Repair the link or choose another start.',
         from,
+        ref,
       );
     }
     try {

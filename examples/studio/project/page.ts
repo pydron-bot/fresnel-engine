@@ -289,6 +289,14 @@ const stepForward = () =>
     if (!what) return;
     return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now. Look at it first, then redo.';
   });
+async function publishGame() {
+  // Finish the export check before the repair sheet starts its own project transaction.
+  let missing: ProjectRef | undefined;
+  await act(async () => (await import('../publish/dialog')).publish(project, (ref) => { missing = ref; }));
+  if (!missing) return;
+  const where = references.filter(r => r.ref === missing && isBroken(r));
+  if (where.length) await mend(missing, where);
+}
 function drawActions() {
   const undo = button('Undo', stepBack, `Undo: ${project.undoLabel ?? 'nothing'}`);
   const redo = button('Redo', stepForward, `Redo: ${project.redoLabel ?? 'nothing'}`);
@@ -299,7 +307,7 @@ function drawActions() {
   el('actions').replaceChildren(
     button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
-    button('Publish game', () => act(async () => (await import('../publish/dialog')).publish(project))),
+    button('Publish game', publishGame),
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,

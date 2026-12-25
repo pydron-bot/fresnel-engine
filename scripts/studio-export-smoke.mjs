@@ -187,6 +187,19 @@ try {
       assert.ok(readFileSync(join(work, 'trial.fresnel.zip')).equals(readFileSync(join(work, 'without.zip'))));
       console.log('Pit Kit installed, edited and exported identically. Removing it preserved the entire project.');
     }
+    if (key === 'drive') {
+      await action('More for Dashboard');
+      await page.locator('dialog button', { hasText: 'Remove from the project' }).tap();
+      await page.locator('#broken').waitFor();
+      await action('Publish game');
+      await action('Repair link');
+      await page.locator('dialog button', { hasText: 'Bring it back' }).tap();
+      await page.locator('#broken').waitFor({ state: 'detached' });
+      await action('Publish game');
+      await page.locator('dialog button', { hasText: 'Web page' }).waitFor();
+      await action('Cancel');
+      console.log('Preflight restored the missing dashboard');
+    }
     const url =
       key === 'empty'
         ? pathToFileURL(join(work, key + suffix)).href

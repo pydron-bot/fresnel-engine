@@ -13,6 +13,7 @@ import { rallyHud } from '../examples/studio/shell/hudSample';
 import { prepareGame } from '../examples/studio/publish/game';
 import { buildSite, presets } from '../examples/studio/publish/site';
 import { box } from '../src/experimental/scene';
+import { emptyTile, tileSize } from '../src/experimental/worldTiles';
 import { score, windmill, unzip } from './helpers/projects';
 
 const project = () => workspaceStore(new MemoryProjectBackend()).create('Race </script><script>alert(1)</script>');
@@ -104,4 +105,25 @@ it.each(['drive', 'walk', 'empty'] as const)('publishes the editable %s template
     expect(game.music.score.length).toBeGreaterThan(0);
     expect(game.hud.widgets.length).toBeGreaterThan(0);
   }
+});
+
+it('includes a tiled map, its per-tile score and its distant model once', async () => {
+  const p = await project();
+  await p.commit('World', async (d) => {
+    const music = projectRef('music', await d.add('music', 'Second tile', score('Second tile')));
+    const model = projectRef('model', await d.addAsset('model', 'mill.glb', windmill(), 'glb'));
+    const hud = projectRef('hud', await d.add('hud', 'Watch', rallyHud()));
+    const tiles = [
+      emptyTile(0, 0),
+      { ...emptyTile(1, 0), music, nodes: [{ ...box('mill'), model, position: [tileSize, 0, 0] }] },
+    ];
+    const id = await d.add('world', 'Two shores', { version: 1, name: 'Shores', tiles, spawn: [0, 0], hud });
+    d.set({ entry: projectRef('world', id) });
+  });
+  const result = await prepareGame(p.contents());
+  const data = JSON.parse(result.json);
+  expect(result.used).toHaveLength(4);
+  expect(data.layout.tiles[1].music.name).toBe('Second tile');
+  expect(Object.keys(data.models)).toEqual([data.layout.tiles[1].nodes[0].model]);
+  expect(data.hud).toEqual(rallyHud());
 });
