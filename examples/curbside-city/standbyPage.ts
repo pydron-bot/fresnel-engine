@@ -143,7 +143,7 @@ export class StandbyPage {
     // What the session does when a promise settles, it does in its own page (a model arriving).
     const self = this;
     const { prototype } = win.Promise;
-    const then = prototype.then;
+    const then = (this.plainThen = prototype.then);
     prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
       return self.inside && !self.unbound ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
@@ -212,9 +212,17 @@ export class StandbyPage {
     if (typeof fn !== 'function') return fn;
     return (...a: unknown[]) => {
       const back = () => this.run(() => (fn as Fn)(...a));
-      return this.inTurn && this.state === 'waiting' ? this.inTurn(back) : back();
+      if (!this.inTurn || this.state !== 'waiting') return back();
+      let had = false;
+      const result = this.inTurn(() => ((had = true), back()));
+      // Whoever waits for this callback now waits for that promise, with a `then` the browser calls itself. Bound like
+      // the session's own, it would queue once more, and so on: three in the queue kept each other in it for good.
+      if (!had) Object.defineProperty(result, 'then', { value: this.plainThen });
+      return result;
     };
   }
+  /** `then` as the page on screen has it. */
+  private plainThen!: Promise<unknown>['then'];
 
   // --- what `PageScope`'s wrappers hand over while the session's code runs ---
 
