@@ -3633,6 +3633,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           boatView.shake(Math.min(0.9, 0.2 + speed * 0.08));
         }
       },
+      turnedBack: (b) => { if (b === boats?.aboard) showToast('Nothing but open sea out there. Turn back'); },
       burning: (b) => { if (b === boats?.aboard) showToast(`The ${BOAT_NAMES[b.kind]} is on fire. Get off!`); },
       sinking: (b) => {
         if (b === boats?.aboard) leaveBoat();

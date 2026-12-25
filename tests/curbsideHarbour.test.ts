@@ -50,6 +50,30 @@ describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbou
     }
   });
 
+  it('brings a boat at full speed to a halt before the end of the sea, unhurt, and lets it turn round', () => {
+    const { bounds: b } = input, told: number[] = [], hits: number[] = [];
+    for (const [x, z, yaw] of [[b.minX + 90, (b.minZ + b.maxZ) / 2, -Math.PI / 2], [b.maxX - 90, (b.minZ + b.maxZ) / 2, Math.PI / 2], [(b.minX + b.maxX) / 2, b.minZ + 90, Math.PI], [(b.minX + b.maxX) / 2, b.maxZ - 90, 0]]) {
+      // (Open water without the land: only the end of the map counts here.)
+      const fleet = new BoatFleet({ sea: coastalSea({ shoreAt: () => -500, time: () => 0, chop: 0.3 }), solidAt: harbour.solidAt, outAt: harbour.outAt }, { turnedBack: () => void told.push(yaw), hit: (_, speed) => void hits.push(speed) });
+      if (harbour.walls.resolveCircle(x, z, 12).hit) continue;
+      const boat = fleet.add('speedboat', x, z, yaw);
+      boat.manned = true;
+      boat.input = { throttle: 1, steer: 0, boost: true };
+      for (let i = 0; i < 60 * 14; i++) fleet.update(1 / 60);
+      expect(boat.health).toBe(BOAT_SPECS.speedboat.health);
+      expect(Math.hypot(boat.hull.velocity.x, boat.hull.velocity.z)).toBeLessThan(4);
+      const far = Math.hypot(boat.hull.position.x - x, boat.hull.position.z - z);
+      boat.input = { throttle: 1, steer: 1 };
+      for (let i = 0; i < 60 * 5; i++) fleet.update(1 / 60);
+      boat.input = { throttle: 1, steer: 0 };
+      for (let i = 0; i < 60 * 3; i++) fleet.update(1 / 60);
+      expect(boat.health).toBe(BOAT_SPECS.speedboat.health);
+      expect(far).toBeGreaterThan(40);
+    }
+    expect(hits).toEqual([]);
+    expect(told.length).toBeGreaterThan(0);
+  });
+
   it('has room for a race and a rescue, every place of them reached by water', () => {
     const plan = planSeaGames(harbour);
     if (id === 'testlake' && !plan) return;

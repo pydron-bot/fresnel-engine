@@ -12,6 +12,8 @@ import type { RoadGraph } from './island/roadGraph';
 
 export interface Mooring { kind: BoatKind; x: number; z: number; yaw: number; paint: number }
 export interface HarbourBounds { minX: number; minZ: number; maxX: number; maxZ: number }
+/** Over the last so many metres of the sea a boat is held back, and stops this far from its end (half the longest hull and a bit), m. */
+const LAST = 45, KEEP = 8;
 export interface HarbourInput {
   map: Pick<CityMapFile, 'piers'>;
   graph: Pick<RoadGraph, 'edges'>;
@@ -128,8 +130,14 @@ export class Harbour {
     return true;
   };
 
+  /** For the fleet: the last of the sea, on each side of the map. */
+  readonly outAt = (x: number, z: number): { x: number; z: number } => {
+    const b = this.input.bounds, near = (low: number, high: number): number => Math.max(0, 1 - Math.max(0, high) / LAST) - Math.max(0, 1 - Math.max(0, low) / LAST);
+    return { x: near(x - b.minX - KEEP, b.maxX - KEEP - x), z: near(z - b.minZ - KEEP, b.maxZ - KEEP - z) };
+  };
+
   world(wind?: { x: number; z: number }): BoatWorld {
-    return { sea: this.input.sea, solidAt: this.solidAt, ...(wind && { wind }) };
+    return { sea: this.input.sea, solidAt: this.solidAt, outAt: this.outAt, ...(wind && { wind }) };
   }
 
   cellAt(x: number, z: number): number {

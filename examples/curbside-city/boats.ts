@@ -36,6 +36,8 @@ export interface BoatWorld {
   readonly sea: SeaField;
   /** Piers, quays, rocks and buoys: fills `out` and returns true where a circle touches one. */
   solidAt(x: number, z: number, radius: number, out: BoatContact): boolean;
+  /** How near the end of the sea a place is, each way: 0 with room left, 1 (or -1) at the edge itself. */
+  outAt?(x: number, z: number): { x: number; z: number };
   /** Wind's velocity now, m/s; it moves boats with somebody at the helm. */
   readonly wind?: { x: number; z: number };
 }
@@ -44,6 +46,8 @@ export interface BoatEvents {
   /** `other`: the boat it hit, or null for something that stands. */
   hit?(b: Boat, speed: number, other: Boat | null): void;
   aground?(b: Boat): void;
+  /** It is held back at the end of the sea (once each time). */
+  turnedBack?(b: Boat): void;
   burning?(b: Boat): void;
   /** It blows up and starts to go down. */
   sinking?(b: Boat): void;
@@ -56,6 +60,8 @@ export const SINK_SECONDS = 9;
 /** A rope's play, m, and how hard it pulls beyond that, 1/s². */
 const SLACK = 0.7;
 const PULL = 5;
+/** What holds a hull back right at the end of the sea, 1/s. */
+const HOLD = 12;
 
 const CALM: HullInput = { throttle: 0, steer: 0 };
 
@@ -69,6 +75,8 @@ export class Boat {
   /** Where it is tied up, bow and stern, or null. */
   ropes: { bow: { x: number; z: number }; stern: { x: number; z: number } } | null = null;
   aground = false;
+  /** Held back at the end of the sea. */
+  turned = false;
   /** Somebody is at the helm. Without, it rides to its anchor and stays where it was left. */
   manned = false;
   /** 0 … 1: full power is a sprint of 9 s, and needs 16 to come back. */
@@ -180,6 +188,7 @@ export class BoatFleet {
         hull.velocity.x *= k;
         hull.velocity.z *= k;
       }
+      this.holdBack(b, h);
       if (b.ropes) this.tug(b, h);
       if (hull.slam) {
         this.events.slam?.(b, hull.slam.speed, hull.slam.x, hull.slam.z);
@@ -190,6 +199,22 @@ export class BoatFleet {
     }
     for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) this.meet(this.boats[i], this.boats[j]);
     for (let i = this.boats.length - 1; i >= 0; i--) if (this.boats[i].gone) this.boats.splice(i, 1);
+  }
+
+  /** The end of the sea is no wall: whoever steers out there gets slower and slower, and is free to turn round. */
+  private holdBack(b: Boat, h: number): void {
+    const { position: p, velocity: v } = b.hull, out = this.world.outAt?.(p.x, p.z);
+    let most = 0;
+    for (const axis of ['x', 'z'] as const) {
+      const k = out ? Math.min(1, Math.abs(out[axis])) : 0;
+      if (!k || v[axis] * out![axis] <= 0) continue;
+      v[axis] *= Math.exp(-HOLD * k * k * h);
+      most = Math.max(most, k);
+    }
+    if (most > 0.4 && !b.turned) {
+      b.turned = true;
+      this.events.turnedBack?.(b);
+    } else if (!out || Math.max(Math.abs(out.x), Math.abs(out.z)) < 0.05) b.turned = false;
   }
 
   private tug(b: Boat, h: number): void {
