@@ -87,6 +87,33 @@ await runChecks({
       assert.deepEqual(await phone.outside('#topbar button, .pedal, #weapon-hud'), [], 'controls clear of the notch and home bar');
       await phone.shot('curbside-thumbs');
     },
+    /** Pause, Settings, Performance report: the text a player pastes, from the menu alone. */
+    async report(phone) {
+      const { page } = phone;
+      await resume(phone);
+      await page.evaluate(() => {
+        window.__copied = [];
+        // As on a phone: only from inside a tap.
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async (text) => (window.event?.type === 'click' ? void window.__copied.push(text) : Promise.reject(new Error('not from a tap'))),
+        } });
+      });
+      await page.tap('.hud-pause');
+      await pausedIs(page, true);
+      await page.locator('#paused button', { hasText: 'Settings' }).tap();
+      const copy = page.locator('[data-setting="report"] button');
+      await copy.scrollIntoViewIfNeeded();
+      await phone.shot('curbside-report');
+      await copy.tap();
+      await page.waitForFunction(() => document.querySelector('[data-setting="report"] button').textContent === 'Copied');
+      const copied = await page.evaluate(() => window.__copied);
+      assert.equal(copied.length, 1, 'copied once');
+      const text = copied[0];
+      console.log(text.slice(0, 5000));
+      for (const part of [/slow places in play/, /worst hitches in play/, /lowkey -?\d+,-?\d+ · (driving|on foot) · km\/h \d+ · view \S+ · (dry|rain|snow) · \d\d:\d\d/, /presses \(/, /hud-pause: \d+|pause/i]) assert.match(text, part);
+      await page.locator('.ui-sheet-close:visible').first().tap();
+      await resume(phone);
+    },
     async rotation(phone) {
       const { page } = phone;
       await resume(phone);

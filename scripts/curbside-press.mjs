@@ -262,6 +262,19 @@ try {
     for (const s of sizes) for (const hand of ['right', 'left']) for (const mode of ['foot', 'car']) await hud(s, hand, mode);
     console.log(`hud: ${tried} presses in ${sizes.length} sizes`);
   }
+  if (shots) for (const [name, [width, height, side, foot]] of sizes) {
+    // The rows of Settings that copy the performance report and save the session.
+    await page.setViewportSize({ width, height });
+    await page.evaluate(([side, foot]) => {
+      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
+      window.screens.show('settings');
+    }, [side, foot]);
+    const row = page.locator('[data-setting="report"] button');
+    await row.scrollIntoViewIfNeeded();
+    await row.tap();
+    await wait(100);
+    await page.screenshot({ path: resolve(shots, `settings-report-${name}.png`) });
+  }
   if (!only.length || only.includes('menus')) {
     const before = tried;
     let buttons = 0;

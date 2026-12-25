@@ -4787,7 +4787,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         map: currentMapId, x: at.x, z: at.z,
         by: onFoot ? 'on foot' : 'driving',
         'km/h': Math.round(Math.abs(onFoot ? player.speed : car.speed) * 3.6),
-        view: firstPerson ? 'first-person' : settings.cameraStyle === 'overhead' ? 'top-down' : 'chase',
+        view: `view ${firstPerson ? 'first-person' : settings.cameraStyle === 'overhead' ? 'top-down' : 'chase'}`,
         weather: weather.snowIntensity > 0.05 ? 'snow' : weather.rainIntensity > 0.05 ? 'rain' : 'dry',
         hour: `${String(Math.floor(clock.hour)).padStart(2, '0')}:${String(Math.floor((clock.hour % 1) * 60)).padStart(2, '0')}`,
       };
