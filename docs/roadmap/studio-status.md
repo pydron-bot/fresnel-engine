@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 14 · ten fixes and the first visit audit pushed · feat/studio-first-hour
+
+[All ten comparisons and the remaining list](studio-first-hour.md) · [phone starter](studio-proof/first-hour/after/phone-empty.png) · [imported model](studio-proof/first-hour/after/desktop-placed.png) · [Beacon Pass](studio-proof/first-hour/after/phone-beacon.png).
+
+Before 130756e1 and after 3d5a690f, I visited Home, all three starters, an original Blender windmill through the file picker, a single-file download, Beacon Pass to the first choice and Park walk in Play. I used separate clean Chromium profiles at 360 × 740 with touch and 1280 × 820 with a mouse. Both visits passed. I checked 21 captures per device on each side. The final audit also asserts the width of every page and checks for horizontally scrolling controls at every stop. I verified all 44 picture links. The two runs of the final script used VIEW=phone and VIEW=desktop after a combined run was interrupted by the environment.
+
+Suggested release text — Studio explains what each starter contains, keeps Files and save status visible on phones, frames small scenes, shows both story routes and distinguishes an editable ZIP from a playable download. Imported GLBs show a preview before placement and try nearby clear ground in a scene.
+
+All 20 focused tests, typecheck, the library build and package checks passed. Full regression checks are still running. The guide lists remaining friction and limits. No real phone or physical GPU was measured.
+
 ## Job 14 · first visit audit started · feat/studio-first-hour
 
 Base 130756e1 on the pushed snapping branch. I am tracing a fresh visit on 360 × 740 touch and 1280 × 820 desktop from Home through three templates, a file picker import of the trail windmill, a single-file game download, Beacon Pass and Park walk. The audit will keep the earlier screens and compare the same routes after the ten fixes. I am keeping the existing commands and file formats.
