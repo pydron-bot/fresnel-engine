@@ -88,7 +88,7 @@ function pictureKey(t: THREE.Texture | null | undefined): string {
 }
 
 const UNTURNED = new THREE.Matrix3().elements.join();
-/** A picture that is moved or turned on its surface has numbers of its own, which a reused build doesn't have. */
+/** A picture that is moved or turned on its surface is left to three. (One that starts to move later: `twinState`.) */
 const turned = (t: unknown) => {
   const picture = t as THREE.Texture | null;
   if (!picture?.isTexture) return false;
@@ -144,6 +144,8 @@ export function materialShape(material: THREE.Material): string | null {
     m.normalMapType, m.combine, slots.nodes.map((n) => (n as NodeLike).type ?? 'node').join(), alike(slots.nodes),
     // The light of the surroundings is made from this very picture while three builds.
     (m.envMap as THREE.Texture | null)?.uuid,
+    // three ties a build to this very list of the material's.
+    Number(m.iridescence) > 0 || m.iridescenceNode ? idOf(m.iridescenceThicknessRange as object) : '-',
     pictures.map((t) => pictureKey(t as THREE.Texture | null)).join(';'), alike(pictures),
   ].join('|');
 }

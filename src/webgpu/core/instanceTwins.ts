@@ -16,8 +16,9 @@
  * so a shader that would need more than there are is built three's own way.
  */
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { STABLE, stabilizeInstances } from './stableShaders';
-import { hasTwinShape, materialShape, twinSlotsOf } from './twinShape';
+import { hasTwinShape, idOf, materialShape, twinSlotsOf } from './twinShape';
 
 interface Range { start: number; count: number }
 interface Attribute {
@@ -229,6 +230,37 @@ interface GroupBinding extends Binding {
   isNodeSampler?: boolean;
 }
 
+interface TextureNode {
+  isTextureNode?: boolean; value: THREE.Texture; referenceNode: TextureNode | null; updateType: string;
+  _matrixUniform: object | null; _flipYUniform: object | null;
+}
+/**
+ * A node that reads a picture sets two uniforms of its own before each draw: how the picture lies on the surface, and
+ * which way up it is. three makes them while it builds, so a material that is given a build has none yet. Here the other
+ * picture gets its own, or it would lie as the first one does.
+ */
+function exchangePicture(node: TextureNode, nodeSwap: Map<object, object>, texSwap: Map<object, object>): void {
+  let other = nodeSwap.get(node) as TextureNode | undefined;
+  if (!other) {
+    // Read through a copy of the slot's node (`texture(t).sample(uv)`), or by a node that isn't at hand.
+    const reference = node.referenceNode && nodeSwap.get(node.referenceNode);
+    const picture = texSwap.get(node.value);
+    if (!reference && !picture) return;
+    const own = { referenceNode: reference ?? null, _value: picture ?? null, _matrixUniform: null, _flipYUniform: null };
+    other = Object.assign(Object.create(node) as TextureNode, own);
+    nodeSwap.set(node, other);
+  }
+  // (Never built itself, it isn't due for updates either.)
+  other.updateType = node.updateType;
+  if (node._matrixUniform) nodeSwap.set(node._matrixUniform, other._matrixUniform ??= uniform(other.value.matrix));
+  if (node._flipYUniform) nodeSwap.set(node._flipYUniform, other._flipYUniform ??= uniform(false, 'bool'));
+}
+
+/** What a reference node (`reference()`, `materialReference()`) reads from, where that is always the same object. */
+function refersTo(node: object): object | null {
+  return 'reference' in node ? (node as { object?: object | null }).object ?? null : null;
+}
+
 /** `state`, built for `from`, for `to`; null where it can't be. */
 export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THREE.InstancedMesh, fromMat?: THREE.Material, toMat?: THREE.Material): BuiltState | null {
   const parts = partsOf(state, from);
@@ -245,14 +277,9 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
     for (let i = 0; i < fn.length; i++) {
       if (fn[i] === tn[i]) continue;
       nodeSwap.set(fn[i], tn[i]);
-      const a = fn[i] as { isTextureNode?: boolean; _matrixUniform?: object; _flipYUniform?: object };
-      const b = tn[i] as { isTextureNode?: boolean; _matrixUniform?: object; _flipYUniform?: object };
-      if (a.isTextureNode && b.isTextureNode) {
-        if (a._matrixUniform && b._matrixUniform && a._matrixUniform !== b._matrixUniform) nodeSwap.set(a._matrixUniform, b._matrixUniform);
-        if (a._flipYUniform && b._flipYUniform && a._flipYUniform !== b._flipYUniform) nodeSwap.set(a._flipYUniform, b._flipYUniform);
-      }
     }
     for (let i = 0; i < ft.length; i++) if (ft[i] !== tt[i]) texSwap.set(ft[i], tt[i]);
+    for (const node of state.updateNodes as TextureNode[]) if (node.isTextureNode) exchangePicture(node, nodeSwap, texSwap);
     // A group all shaders have in common (`uniform.setGroup(renderGroup)`) stays as it is: nothing in it can be exchanged.
     for (const group of state.bindings) {
       if (own(group)) continue;
@@ -262,11 +289,8 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
         if (tex && (nodeSwap.has(tex) || (tex.referenceNode && nodeSwap.has(tex.referenceNode)) || (tex.value && texSwap.has(tex.value)))) return null;
       }
     }
-    // Refuse if any update node pins directly to `from.material` (dynamic `MaterialReferenceNode` has `material === null`).
-    for (const u of [...state.updateNodes, ...state.updateBeforeNodes]) {
-      const ref = u as { isReferenceNode?: boolean; material?: unknown; object?: unknown };
-      if (ref.isReferenceNode && (ref.material === fm || ref.object === fm)) return null;
-    }
+    // A reference to the first material itself (three's own look up the material being drawn).
+    if ([...state.updateNodes, ...state.updateBeforeNodes].some((n) => refersTo(n) === fm)) return null;
   }
   const now = matricesOf(to);
   const last = afterDraw(state).own.length ? lastOf(now) : null;
@@ -583,6 +607,8 @@ export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   });
   const kinds = (list: object[]) => list.map((n) => (n as { type?: string }).type).sort().join();
   same('update nodes', kinds(ours.updateNodes), kinds(built.updateNodes));
+  const readFrom = (list: object[]) => list.filter(refersTo).map((n) => `${(n as { property?: string }).property} of ${idOf(refersTo(n)!)}`).sort().join();
+  same('references', readFrom(ours.updateNodes), readFrom(built.updateNodes));
   same('after nodes', kinds(ours.updateAfterNodes), kinds(built.updateAfterNodes));
   return out;
 }

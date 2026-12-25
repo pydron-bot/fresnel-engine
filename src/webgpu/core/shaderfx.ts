@@ -58,9 +58,10 @@ export interface Feature {
   /** For each slot: the slot's node so far in, the new node out. A feature may ignore what it is given. */
   slots: { [K in Slot]?: (prev: THREE.Node<SlotTypes[K]>) => THREE.Node<SlotTypes[K]> };
   /**
-   * Whatever makes this feature's code differ between two materials that have it, as text: with the same text, one's
-   * shader may be given to the other. As a function where that changes ({@link FeatureSet.refresh}); null: not to be shared,
-   * as without it.
+   * Whatever makes this feature's code differ between two materials that have it, as text: without the same text one's
+   * shader is never given to the other. As a function where that changes ({@link FeatureSet.refresh}); null: not to be
+   * shared, as without it. The text alone isn't enough: three also tells materials apart by the nodes in them, so in a
+   * game's own materials the slots must return the very same node objects. One material for all is the simpler way.
    */
   shape?: string | (() => string | null);
 }

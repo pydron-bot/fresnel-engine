@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { attribute, Fn, ivec2, mrt, normalView, OnAfterObjectUpdate, positionLocal, renderGroup, texture, uniform, vec3 } from 'three/tsl';
+import { attribute, Fn, ivec2, materialReference, mrt, normalView, OnAfterObjectUpdate, positionLocal, reference, renderGroup, texture, uniform, vec3 } from 'three/tsl';
 import { shareInstanceBuilds, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
@@ -96,7 +96,7 @@ describe('shareInstanceBuilds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   /** The parts of the renderer it works on, with three's own shader builders. */
-  function renderer(language: 'wgsl' | 'glsl', { velocity = false, inputs = 16, check }: { velocity?: boolean; inputs?: number; check?: Parameters<typeof shareInstanceBuilds>[1] } = {}) {
+  function renderer(language: 'wgsl' | 'glsl', { velocity = false, inputs = 16, lights, check }: { velocity?: boolean; inputs?: number; lights?: THREE.Light[]; check?: Parameters<typeof shareInstanceBuilds>[1] } = {}) {
     let builds = 0;
     const data = new WeakMap<object, any>();
     const nodes: any = {
@@ -109,7 +109,7 @@ describe('shareInstanceBuilds', () => {
         let state = this.nodeBuilderCache.get(key);
         if (!state) {
           builds++;
-          state = this._createNodeBuilderState(buildNodeMaterial(r.object, scene, camera, language, { material: r.material, velocity }).builder);
+          state = this._createNodeBuilderState(buildNodeMaterial(r.object, scene, camera, language, { material: r.material, velocity, lights }).builder);
           this.nodeBuilderCache.set(key, state);
         }
         state.usedTimes++;
@@ -492,7 +492,7 @@ describe('shareInstanceBuilds', () => {
     const differences: string[] = [];
     const r = renderer(language, { check: (ours, built) => differences.push(...twinDifferences(ours, built).map((d) => `${name}: ${d}`)) });
     let name = '';
-    materials.forEach((m, i) => { name = m.name; r.draw(fresh(i + 2), m); });
+    materials.forEach((m, i) => { name = m.name; r.draw(Object.assign(fresh(i + 2), { material: m }), m); });
     return { saved: r.saved(), differences };
   };
   const picture = (set: Partial<THREE.DataTexture> = {}) => Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), set);
@@ -532,6 +532,40 @@ describe('shareInstanceBuilds', () => {
     expect(reuse([make({ map: a }), make({ map: Object.assign(picture(), { isVideoTexture: true }) })]).saved).toBe(0);
   });
 
+  it('builds an iridescent material for itself: three ties the build to that material’s own list of film thicknesses', () => {
+    const film = (range: [number, number], iridescence = 1) => Object.assign(new THREE.MeshPhysicalNodeMaterial(), { iridescence, iridescenceThicknessRange: range });
+    const [a, b] = [film([100, 200]), film([100, 800])];
+    const r = renderer('wgsl', { lights: [new THREE.DirectionalLight()] });
+    const states = [a, b].map((m, i) => r.draw(Object.assign(fresh(i + 2), { material: m }), m));
+    const lists = states.map((s) => (s.updateNodes as any[]).filter((n) => Array.isArray(n.object)).map((n) => n.object));
+    expect(lists.map((l) => l.length > 0)).toEqual([true, true]);
+    for (const list of lists[0]) expect(list).toBe(a.iridescenceThicknessRange);
+    for (const list of lists[1]) expect(list).toBe(b.iridescenceThicknessRange);
+    expect(r.saved()).toBe(0);
+    // `?instanceTwins=check` would tell, where nothing else differs.
+    expect(twinDifferences(states[0], states[1]).filter((d) => !d.startsWith('buffer'))).toEqual(['references']);
+    // One material is still built once, and without iridescence the list isn't read.
+    expect(reuse([a, a])).toEqual({ saved: 1, differences: [] });
+    expect(reuse([film([100, 200], 0), film([100, 800], 0)])).toEqual({ saved: 1, differences: [] });
+  });
+
+  it('shares materials with a feature only where its nodes are the same objects, whatever `shape` says', () => {
+    const half = vec3(0.5) as any;
+    const withFeature = (color: () => any) => {
+      const m = new THREE.MeshStandardNodeMaterial();
+      fx(m).add({ id: 'test-colour', shape: '', slots: { color } });
+      return m;
+    };
+    /** As three's: the nodes of a material are part of the key. */
+    const saved = (...materials: THREE.NodeMaterial[]) => {
+      const r = renderer('wgsl');
+      materials.forEach((m, i) => r.draw(fresh(i + 2), m, m.customProgramCacheKey()));
+      return r.saved();
+    };
+    expect(saved(withFeature(() => half), withFeature(() => half))).toBe(1);
+    expect(saved(withFeature(() => vec3(0.5)), withFeature(() => vec3(0.5)))).toBe(0);
+  });
+
   it('leaves alone a class of a game, a way of its own of doing something, and notes with nodes in them', () => {
     class Striped extends THREE.MeshStandardNodeMaterial { stripes = 3; }
     expect(reuse([new Striped(), Object.assign(new Striped(), { stripes: 4 })]).saved).toBe(0);
@@ -569,6 +603,17 @@ describe('shareInstanceBuilds', () => {
       expect(reuse([shared(), shared()]).saved).toBe(0);
     });
 
+    it('is built again where a node reads a setting of its own material by name', () => {
+      const make = (...at: 'material'[]) => {
+        const m = new THREE.MeshLambertNodeMaterial();
+        m.colorNode = vec3(1).mul(at.length ? materialReference('reflectivity', 'float', m) as any : reference('reflectivity', 'float', m) as any) as any;
+        declareTwinShape(m, 'by name');
+        return m;
+      };
+      expect(reuse([make(), make()]).saved).toBe(0);
+      expect(reuse([make('material'), make('material')]).saved).toBe(0);
+    });
+
     it('is built again for a picture turned on its surface', () => {
       const make = (turn: number) => {
         const m = new THREE.MeshLambertNodeMaterial();
@@ -580,6 +625,40 @@ describe('shareInstanceBuilds', () => {
       expect(reuse([make(0), make(0)])).toEqual({ saved: 1, differences: [] });
       expect(reuse([make(0), make(1)]).saved).toBe(0);
     });
+
+    for (const language of ['wgsl', 'glsl'] as const) {
+      it(`${language}: moves its own picture on its surface, not the first one’s, however the picture is read`, () => {
+        vi.stubGlobal('ImageBitmap', class {});
+        type Made = { m: THREE.NodeMaterial; t: THREE.Texture };
+        const kinds: Record<string, () => Made> = {
+          node: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n as any; declareTwinShape(m, 'node', { nodes: [n] }); return { m, t }; },
+          copy: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n.sample(positionLocal.xy) as any; declareTwinShape(m, 'copy', { nodes: [n] }); return { m, t }; },
+          picture: () => { const t = picture(), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = texture(t) as any; declareTwinShape(m, 'picture', { textures: [t] }); return { m, t }; },
+        };
+        for (const [kind, make] of Object.entries(kinds)) {
+          expect(reuse([make().m, make().m], language), kind).toEqual({ saved: 1, differences: [] });
+          const r = renderer(language);
+          const all = [make(), make()];
+          const states = all.map(({ m }, i) => r.draw(fresh(i + 2), m));
+          expect(r.saved(), kind).toBe(1);
+          all[0].t.offset.x = 0.25;
+          all[1].t.offset.x = 0.5;
+          /** What a draw of each uploads for where its picture lies, updated as three does it. */
+          const lies = (s: BuiltState) => {
+            const frame = { object: null, material: null } as any;
+            for (let i = 0; i < 2; i++) for (const n of s.updateNodes as any[]) if (n.isTextureNode && n.getUpdateType() === 'object') n.update(frame);
+            return s.bindings.flatMap((g) => g.bindings).flatMap((b: any) => b.uniforms ?? []).map((u: any) => u.nodeUniform.value).filter((v: any) => v?.isMatrix3 && v.elements[6]).map((v: any) => v.elements[6]);
+          };
+          expect(states.map(lies), kind).toEqual([[0.25], [0.5]]);
+          expect(lies(states[0]), kind).toEqual([0.25]);
+          // Which way up it is, too, is asked of its own picture.
+          const flips = (s: BuiltState) => (s.updateNodes as any[]).filter((n) => n.isTextureNode && n._flipYUniform).map((n) => n._flipYUniform);
+          expect(flips(states[1]).length, kind).toBe(flips(states[0]).length);
+          for (const u of flips(states[1])) expect(flips(states[0]), kind).not.toContain(u);
+        }
+        vi.unstubAllGlobals();
+      });
+    }
 
     it('is built again when the headlights go into the materials, or out of them', () => {
       const was = headlightMode();
