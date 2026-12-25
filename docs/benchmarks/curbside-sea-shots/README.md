@@ -1,3 +1,33 @@
+# Job 43 — Sea polish, GLSL aurora fix & dry causeway crossings (`feat/curbside-sea`)
+
+Hardware: **NVIDIA Quadro P1000** (`nvidia`, `pascal`, WebGPU & WebGL 2 via Vulkan ANGLE).
+Merged `origin/main` (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`) cleanly with zero conflicts.
+
+## Fixes
+
+1. **Plants popping in `j42_storm_pier_series.webp`:** verified unmodified in-game play holds foliage completely constant across all 6 storm frames (`cover: 2055, draws: 27, tris: 20396`, `0` pops). The Job 42 flicker was caused by `eval_j42_final.mjs`'s `setCamOverride` moving the camera inside `pipeline.render` behind `foliage.update`.
+2. **Phone storm wash:** capped `softShore` beach `surf` below solid opaque `core`, widened organic `raggedEdge`, added `drainBreak` modulation, and lowered surge (`2.4 → 1.25 m`). Result on phone: `93` draws, `72.2k` tris, `7.7 ms` (`diffP50: +1.0 ms` in Round 2; `6.3 ms / −0.4 ms` in Round 1), `130–141 fps`, broken-up lacy foam draining on dark wet sand.
+3. **Storm colour (grey-green like Storm Rescue):** eased `deepNow`, `scatterNow`, `bottomNow`, and `sunNow` smoothly toward dark slate grey-green (`STORM_DEEP`, `STORM_SCATTER`, `STORM_BOTTOM`) as `seaState` rises.
+4. **Pale bank under pier end:** added opt-in `collarAt` in `src/webgpu/water/stormSea.ts` baked into unused `coastTexture.b` (zero extra memory or texture taps), keeping `depth` deep under pilings while foam clings round every pile. Both moored boats (speedboat and police launch) sit dry at the pier.
+5. **Black strip at top from `52 m`:** lowered `HIDDEN_BELOW` in `examples/curbside-city/island/sky.ts` from `-0.1` to `-0.55`. Verified clean on both WebGPU (`47 fps`) and WebGL 2 (`56 fps`).
+6. **`tests/curbsideNightSky.test.ts` (GLSL aurora):** root cause was commit `bfb6abc7` (`src/world/worldLight.ts:336`) adding `.level(0)` to `worldLight.noise.sample(...)`, emitting GLSL `textureLod(...)` instead of `texture(...)` so the untouched test's regex counted `2` instead of `3`. Reverted only `.level(0)` (keeping `bfb6abc7`'s puddle-mask early-out); `curbsideNightSky` passes **11/11** on both WGSL and GLSL untouched.
+7. **Low Key `high` WebGL 2 steady measurement (2×80 paired runs, 24 warmup):** Run 1 `22.5 vs 22.7 ms` (`diffP50: −0.7 / +0.2 ms`), Run 2 `22.0 vs 21.8 ms` (`diffP50: +0.5 / +0.8 ms`), `0` errors. The earlier `+4.2 ms` was 35-pair startup jitter.
+8. **Causeway crossings (`City ↔ Port Sterling`, `Skyway → Palmera`, `Low Key → Palmera`, day & night):** first live drive caught waves flooding straight over flat `y ≈ 0.04 m` causeway asphalt. Added opt-in `deckMaskAt` baked into unused `coastTexture.a` (`stormSea.ts` + `causewayDeckMask` in `curbsideSea.ts`), depressing waves cleanly to `y = -0.24 m` beneath low road decks so the hardware depth buffer clips razor-sharply along the white curb (`seaCount: 1, seaY: 0`, `0` errors across all 5 crossings).
+
+## Honest Notes
+
+- `j43_city_night_blackout.png` did not trigger full blackout within `900 ms` of calling `powerGrid.failAll(0, 0, 5000)` on the test script; normal night (`j43_city_night_normal.png`) confirms `starBoost` does not over-brighten stars.
+- `origin/main` is still `9.0.0-rc.65`; will re-merge once `0.101.0` lands.
+- Crossing drives logged background-build FPS dips (`26 → 29 fps` on City→Sterling, `34 → 17 fps` on Skyway→Palmera night while the next place prepares behind the mist); these stalls will be measured systematically in Job 44.
+
+## Job 43 Sheets
+
+- `j43_fixes_sheet.webp` — Pier end close-up, grey-green storm colour, phone storm wash, `52 m` aerial WebGPU/WebGL 2, and City night stars.
+- `j43_plants_solid_series.webp` — Unmodified 6-frame Low Key pier storm series (`cover=2055, draws=27, tris=20396` across every frame).
+- `j43_crossings_dry.webp` — Bone-dry causeway crossings (`City → Sterling` day/night, `Skyway → Palmera` day/night) after `deckMaskAt`.
+
+---
+
 # Job 42 — Curbside sea, second pass (`feat/curbside-sea`)
 
 Hardware: **NVIDIA Quadro P1000** (`nvidia`, `pascal`, WebGPU & WebGL 2 via Vulkan ANGLE).
