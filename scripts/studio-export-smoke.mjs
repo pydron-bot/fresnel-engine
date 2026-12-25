@@ -112,6 +112,52 @@ try {
         ),
       );
     }
+    if (key === 'drive') {
+      const pkg = resolve('external/pit-kit/pit-kit.studio.json');
+      await action('Extensions');
+      const picker = page.waitForEvent('filechooser');
+      await page.locator('dialog button', { hasText: 'Install extension' }).tap();
+      await (await picker).setFiles(pkg);
+      await Promise.all([page.waitForEvent('load'), action('Install')]);
+      await action('Extensions');
+      await page.locator('dialog button', { hasText: 'Set up a time trial' }).tap();
+      await page.getByLabel('Event name').fill('High noon');
+      await page.getByLabel('Time limit').fill('35');
+      await shot('extension');
+      await action('Save settings');
+      await page.getByRole('button', { name: 'Edit Pit Kit' }).waitFor();
+      await save('trial.fresnel.zip', () => action('Export'));
+      await action('Publish game');
+      await page.locator('dialog button', { hasText: 'Timed challenge' }).tap();
+      await save('trial.zip', () => page.locator('dialog button.primary').tap());
+      execFileSync(
+        process.execPath,
+        [
+          cli,
+          'export',
+          'trial.fresnel.zip',
+          '--extension',
+          pkg,
+          '--preset',
+          'extension-pit-kit',
+          '--out',
+          'ci-trial.zip',
+        ],
+        { cwd: work, stdio: 'inherit' },
+      );
+      assert.ok(readFileSync(join(work, 'trial.zip')).equals(readFileSync(join(work, 'ci-trial.zip'))));
+      extract('trial.zip', 'trial');
+      const html = readFileSync(join(work, 'trial/index.html'), 'utf8');
+      assert.ok(html.includes('High noon') && html.includes('data-limit="35"'));
+      await action('Extensions');
+      await Promise.all([
+        page.waitForEvent('load'),
+        page.locator('dialog button', { hasText: 'Remove Pit Kit' }).tap(),
+      ]);
+      await save('without.zip', () => action('Export'));
+      assert.ok(readFileSync(join(work, 'trial.fresnel.zip')).equals(readFileSync(join(work, 'without.zip'))));
+      console.log('Pit Kit installed, edited and exported identically. Removing it preserved the entire project.');
+    }
     const url =
       key === 'empty'
         ? pathToFileURL(join(work, key + suffix)).href
