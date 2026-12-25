@@ -1,0 +1,62 @@
+# TypeScript behaviors in Studio
+
+[Workspace](studio-shell.md) · [Components](components.md) · [Teamwork](studio-teamwork.md) · [Publishing](studio-publishing.md)
+
+## Open a gate with a key
+
+1. Open `/studio/home.html` with `npm run dev`. Create an empty project. Choose **Edit in Studio** and **＋ → Key walk**. With no previous start this becomes the starting scene.
+2. Inspect **Gate**. Scroll down to **Behavior**. The **Security gate** prefab starts with a radius of 2.5 metres. Its instance in Key walk overrides just that value to 3.5. Change it to 3.75. Use **Revert** to follow the prefab, or **Apply to prefab** to pass the change back.
+3. Open **Key gate** in the document picker or use **Edit code**. Type `game.` for completions, press Ctrl+Space or tap **Complete**. A completion inserts the highlighted API text. **Check** checks the entire file. Try `game.lift("red");` inside the update function. Choose **Save** to see the diagnostic and select the line. Replace the string with `fields.height`, then save.
+4. Choose **Play**. Review the list of behaviors and decide whether to allow these versions. Move forward with W or hold ↑. Walk through the brass key. The gate lifts when you are near and hold the right key. Back away to close it. With **Block walking** enabled, the block stops the walking player until it rises 1.8 metres.
+5. While playing, choose **Code**. Replace `"Gate open"` with a different message. **Save & test** writes one project change and asks permission for the revision. With the same field names and types the next tick uses the new program, including after an error. Your position, collected keys and the instance’s numeric state survive. If the fields changed, Studio tells you to stop and play again. The current game retains the old version.
+6. Stop, choose the project name and select **Publish game → Single file**. Open the file and press Start. To compare with the command line use **Export** on the same project snapshot and run `node dist/cli.mjs export Walk.fresnel.zip --preset single --out walk.html` after `npm run build`. The CLI and browser run the same type and instruction checks on all referenced behaviors.
+
+For an existing component scene, make a document with **＋ → TypeScript behavior**, select an entity and use **Add component → Behavior** to pick the file. Use a separate entity with a **Key pickup** component to grant a matching key. A behavior can be attached to a prefab or variant. Each placement runs independently. The normal inspector, inheritance, apply, revert and history controls work on the named fields. Defaults are used when a value is absent. Removing a declaration leaves the saved setting dormant so other versions can still read it. The behavior document stores plain TypeScript in its `source` field. `fresnel diff` and `fresnel merge` compare lines and ask about overlapping edits.
+
+## The language
+
+```ts
+export const fields = { radius: 3, height: 3, key: "brass", enabled: true };
+
+export function update(game: Game): void {
+  if (fields.enabled && game.distance < fields.radius && game.hasKey(fields.key)) {
+    game.lift(fields.height);
+    game.say("Gate open");
+  } else {
+    game.lift(0);
+  }
+}
+```
+
+Studio supports a subset of TypeScript. Use a plain fields object with numeric, boolean or short string defaults and one update function. The compiler checks it against the local Game declaration with strict TypeScript. It accepts local variables, assignment, comparisons, arithmetic, short-circuit logic, if/else, while, return and throw. Use plain assignment such as `n = n + 1`. Imports, additional functions, general object access and asynchronous code are outside the language. There are up to 32 fields and 16,000 characters or 500 lines per behavior.
+
+| Expression | Meaning |
+| --- | --- |
+| `game.distance` | Horizontal metres between the object and the player |
+| `game.dt`, `game.time` | Seconds per step and since Play started |
+| `game.state` | One persistent number for this instance, initially zero |
+| `game.hasKey(name)` | Whether this player collected a matching key in this session |
+| `game.lift(metres)` | Approach a local height relative to the starting position |
+| `game.turn(degrees)` | Set local heading relative to the start |
+| `game.say(message)` | Briefly display plain text |
+
+To try failure recovery use `throw new Error("Check the gate");` or `while (true) {}` as the body of update. The affected instance stops with a behavior, object and source line. Other instances continue. Repair the file with **Code**. Compilation failures keep the last saved copy. Drafts stay in the current tab’s session storage when available and reopen against the same saved revision. Use **Reset draft** to start again. After loading the editor and compiler, checking, completing, saving and repairing code work with the network disconnected. Reloading a hosted page or loading a feature for the first time still requires its files.
+
+## Trust and publication
+
+Opening a project can read, parse and type-check code to display fields. It never calls update. Workspace Play and teamwork trial runs request permission for new versions by project, file ID and source digest. Decline to keep editing. A new digest needs a new decision. Permissions remain in browser storage on that origin or in memory if storage is unavailable. Clearing site data also removes locally stored projects, so export them first.
+
+Studio compiles the supported syntax to data for its interpreter. The interpreter calls only the operations above. It exposes no DOM, network, file system, browser storage, arbitrary JavaScript calls or project editor. Each update has a budget of 2,048 instructions and a scene has at most 128 behavior instances. This is an application-level restriction inside the page. It provides no separate browser process or security sandbox. Treat unknown files with care. Large or malformed projects can still consume resources during parsing and type checking.
+
+A published game runs the compiled instructions after Start. Names, line numbers, operands and literal values are readable in the game. Default builds omit the TypeScript source. Choose **HTML with TypeScript source** or use `--source` to include it explicitly. Avoid secrets in all project files.
+
+## Local checks
+
+```sh
+npm test -- tests/studioBehavior.test.ts
+npm run test:studio-behaviors
+npm run build:site
+node scripts/studio-behavior-smoke.mjs --preview
+```
+
+The browser check starts from an empty project with desktop and touch controls. It edits an override, rejects a type error, declines permission, stops a loop and a throw, fixes the code in Play, compares publishing outputs and plays the standalone game. Set `ROADMAP_SHOTS` to save screenshots.

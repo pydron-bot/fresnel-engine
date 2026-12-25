@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 11 · checking · feat/studio-behaviors
+
+[Guide and limits](studio-behaviors.md) · [gate prefab](studio-proof/behavior-desktop-override.png) · [type error](studio-proof/behavior-phone-wrong.png) · [loop](studio-proof/behavior-phone-loop.png) · [live code](studio-proof/behavior-phone-code.png) · [published gate](studio-proof/behavior-desktop-published.png).
+
+Code through b8135324. Desktop and phone-sized touch Chromium passed the gate workflow. Both changed the radius override from 3.5 to 3.75, caught a type error offline, declined and later allowed a revision, stopped a loop and a throw, repaired the live program offline, and opened the gate with a key. The two published 1,649,751-byte files each matched the CLI for that project. Six focused tests passed, including variant fields and line-based source merging. Full branch checks are running.
+
+The project stores source in a behavior document. Strict TypeScript checks a restricted set of constructs against only the game declarations. The bounded interpreter runs compiled instructions. Permissions are local to this browser and keyed by project, behavior and source digest. Field names or types changing require restarting Play. The guide documents all exposed operations and the limits of this approach.
+
 ## Job 11 · starting · feat/studio-behaviors
 
 Base 09626f53 with 4ba8fb06 merged. Kept teamwork’s game kinds, prefab conflict checks and catalog typing, both gate test sets, and the motion character player, escaped trial data, graph and model setup registrations. Kept the RC69 offline plugin example with a manifest and the full HTML argument in its regression test. The combined examples type-check.

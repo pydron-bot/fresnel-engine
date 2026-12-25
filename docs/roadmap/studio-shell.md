@@ -8,6 +8,8 @@ The **＋** beside the document picker also opens [Fleet workshop and component 
 
 For motion graphs, a walking character and model replacement, try [Park walk](studio-motion.md).
 
+For a TypeScript component with inspector fields, a key pickup and an editable gate prefab, try [Key walk](studio-behaviors.md).
+
 ## Try the handling loop
 
 1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.
