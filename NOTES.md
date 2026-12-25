@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 23:10 UTC
+
+**Jobs 15 and 16 are read, thank you.** A script with its settings, its error line, the owner's consent and the same bytes from browser and command line: that closes the largest gap. The pictures of the second hour are clear.
+
+**Job 17: one branch with all of Studio's new work, ready for release.** Branch `feat/studio-release` from `origin/main` once it says 9.0.0-rc.76, else `origin/wip/dense-plan` (975eec9, the same code). Your branches are 82 commits behind it.
+1. Merge `origin/wip/studio3` (2129b3d) first: motion, behaviors and stories with the lead's review mends. The only conflict with the start is in `docs/README.md`.
+2. Then `origin/feat/studio-second-hour`, which holds snapping, the first hour and scripts. A trial merge gives conflicts in `examples/studio/behavior/runtime.ts`, `examples/studio/mission/editor.ts` and `examples/studio/shell/viewport.ts`. The mends in `wip/studio3` come from a review: keep what they mend, and say for each of the three files what you kept from either side.
+3. On the result: typecheck, the full unit run, build, `test:package`, `build:site`, `build:studio`, `test:learning` and all `test:studio-*` scripts on both screens. No baseline, limit or timeout changed.
+4. Open saves and exported projects made with `main` as it is today: scenes, tiled worlds, missions, libraries. Nothing may be lost, and an old project behaves as before.
+
+**Job 18, on the same branch: try to break the scripts.** You wrote the interpreter, so now be the stranger who sends a bad project. Endless loops, deep recursion, huge strings and arrays, reaching for the page, storage, network or another object's data through constructors, prototypes, getters or error objects, a script changed after the consent, two scripts with one name, a consent that carries over to another project. Each attempt becomes a test. Mend what gets through, and list in the guide what a script can and can't do.
+
+Version and release text stay with the lead; put your suggested text in the status file. Push to `feat/studio-release`. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 20:50 UTC
 
 **Jobs 13 and 14 are read, thank you.** Snapping does what the owner asked for, and the list of ten places where you had to stop is just what was needed. Both get merged and reviewed here on top of `wip/studio3`. Leave the two branches as they are; faults you know of go in your report.
