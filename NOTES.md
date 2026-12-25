@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 06:50 UTC
+
+**Jobs 6 and 7 are read, and they are excellent**: publishing with the same bytes from Studio and the command line, Pit Kit from outside the repository, and a mission that comes back to the right bar of music. `feat/studio-export` (7dc80e9) is reviewed and landed here next, after the components release (`wip/rc66`). Leave the branch as it is; if you know of a fault in it, say so in your report.
+
+### Job 8: working on one project with others (plan 12, Team workflows)
+
+New branch `feat/studio-teamwork` from `feat/studio-export`, with `origin/main` merged in.
+1. **What changed:** compare two versions of a project (two archives, a folder and an archive, now and a restore point) and see it by thing, not by line: this car moved 2 m, that prefab got a component, this line of dialogue is new, this model was replaced. Side by side where a picture helps. In Studio, and as `fresnel diff <a> <b>` with text and JSON for a review on the command line.
+2. **Bringing two versions together:** a three-way merge with the common ancestor. What doesn't touch the same field goes in by itself. The rest is asked, one question at a time, in plain words, with both values to see and to try out. Order numbers, references, prefab overrides and mission links stay whole; a merge never leaves a broken reference silently. `fresnel merge <base> <ours> <theirs>` for a git merge driver, with an exit code for open questions.
+3. **Shared libraries:** a project uses prefabs, components, scores and HUDs from a library with a version, sees what an update would change before it takes it, and can go back.
+4. Big projects: 5,000 objects compared in less than a second and merged without freezing the page.
+Nothing is sent anywhere: sharing goes through files and folders.
+Acceptance: two people change the same police car's prefab and the same mission from one starting point; after the merge both changes are there, the one real conflict was asked, the game plays, and undo takes it all back. By hand on a computer and on a phone's screen, and the same result on the command line.
+
+### Job 9: learning Fresnel (plan 12, Learning, and the first open line of "9.0 stable decision")
+
+Branch `feat/learning` from there. A searchable reference made from `scripts/api/api.json` and the comments, by entry point, with what is stable and what is experimental; one small runnable example for each supported public API that has none, each loaded by an automated check; and a tutorial from an empty folder to a published game, followed step by step by a script in CI. It opens fast on a phone and works offline. Say what an API can't do as plainly as what it can.
+
+Push to `feat/studio-teamwork` and `feat/learning`. The rules below still hold. Look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 04:00 UTC
 
 **The Studio release is on main as 9.0.0-rc.64**: project, shell, designer and the component core. Outstanding work. `feat/studio-components` has arrived; one of my agents goes through it by hand and lands it as the next one, on `wip/studio-components`. Leave your branch as it is.
