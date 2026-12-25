@@ -39,7 +39,7 @@ export const DEFAULT_CONTROLLER_SKIN = `
 .stick-base { width: calc(2 * var(--stick-r, 58px)); height: calc(2 * var(--stick-r, 58px));
   margin: calc(-1 * var(--stick-r, 58px)) 0 0 calc(-1 * var(--stick-r, 58px));
   border: 2px solid rgb(255 255 255 / 0.4); background: rgb(0 0 0 / 0.2); opacity: 0.42; transition: opacity 0.15s; }
-.stick-base.active { opacity: 1; transition: none; }
+.stick-base.active { opacity: 1; transition: none; } .stick-base.active.over { opacity: 0.55; }
 .stick-knob, .aim-knob { position: absolute; left: 50%; top: 50%; border-radius: 50%; will-change: transform; }
 .stick-knob { width: 54px; height: 54px; margin: -27px 0 0 -27px; background: #d9dde6; opacity: 0.85; }
 .stick-arrow { position: absolute; inset: -15px; border-radius: 50%; transform: rotate(var(--dir, 0rad)); opacity: 0; }
