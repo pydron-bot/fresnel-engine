@@ -39,6 +39,9 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Every order on TETHER's tactical map, the first lesson, flying, a tank's gun and repairs work with fingers alone | Checked: `npm run test:tether:phone` | Chromium at four sizes from 320×568 up, on both renderers. Not on a phone. |
 | A vehicle called in TETHER arrives where it can drive away, or isn't charged | Checked: [unit test](../../tests/tethered/landing.test.ts), from every spawn of every arena | |
 | TETHER's shared server (`npm run tether:server`) starts, seats players, brings back one who dropped and limits floods | Checked: [unit tests](../../tests/tethered/landing.test.ts) and [the older ones](../../tests/tethered/phase5Netcode.test.ts) | In testing and hidden in the game: the client doesn't show everything. One player on one machine, never over a real network. |
+| Bodies, joints, casts, sensors, water and the character do the same on the built-in solver and on Rapier, and repeat to the last bit, also through random orders and rollbacks | Checked: `npm test`, [one suite for both](../../tests/physicsWorld.test.ts). The [playground](physics-world.md) on both renderers: `npm run test:smoke` | Node on one kind of processor. Two browsers have not been compared. |
+| How fast and how exact the two physics solvers are | By hand: `npm run bench:physics` | One build machine, not a phone. [Figures](physics-world.md#the-comparison) |
+| People find a way over a tiled floor exactly when there is one, walk round each other, see, hear, remember, hide and decide, and all of it repeats to the bit | Checked: `npm test`, [without a renderer](../../tests/navigation.test.ts) | One kind of processor. No page shows it yet. [Limits and cost](navigation.md) |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
 | An offline edition opens the newest downloaded release at the next launch, and a window that is already open keeps its own files | Checked: `npm run test:offline:update` and `npm run test:external` | Tiny releases around the real worker, and Storm Rescue with two releases, in Chromium. Not on an iPhone. |
 | Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. Not on an iPhone. |
@@ -120,7 +123,9 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 
 An archive without models is still written as version 1, so older releases read it. A draft or save that can't be read is copied to `<key>.unreadable` or `<key>.corrupt` before anything is written over it, and Studio Home exports the drafts.
 
-Not covered: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
+Not covered: physics snapshots, navigation tiles and the states of agents, senses and behaviour trees. They are experimental, each says its version, and another one is refused, not brought up to date. So keep a game's own progress beside them.
+
+Not covered either: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
 
 Curbside 0.99.29 and earlier showed the last map's packages and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
 

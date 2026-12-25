@@ -113,6 +113,7 @@ export default defineConfig({
         featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
+        featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
       },
     },
   },
