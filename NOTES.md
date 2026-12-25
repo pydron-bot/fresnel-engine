@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 01:30 UTC
+
+**Jobs 3 and 4 are read, thank you.** The review found real ways to lose work, and the Studio agent has fixed all thirteen. Physics and navigation are in their last test run with an agent of mine; components land after the project.
+
+### Job 5: animation (row 10.5 of `docs/roadmap/production-plan.md`)
+
+New branch `feat/animation` from `origin/main`. Skeletal clips, state machines, blend trees, root motion, retargeting, inverse kinematics, animation events and the handover to and from DMS. **First find out what the engine has** (search `src/` for clips, IK, gait, DMS and the characters of Curbside and TETHER, and `docs/dms/`): build the missing parts and one clear interface over the rest, not a second system. The games' own characters stay as they are; don't edit the games. Acceptance: a character walks to a car, reaches its handle, gets in, gets out, stumbles and finds its balance without snapping, as a test that measures the jumps (positions and turns of every joint from frame to frame), and as a page among the feature examples that works on a phone. Deterministic, savable in the middle of a transition, no garbage per frame, a cost table for 1, 20 and 100 characters. Attack it as you attacked the physics.
+
+### Job 6: incremental reimport, the core (row 10.3)
+
+New branch `feat/reimport` from `origin/feat/components` with the newest `origin/feat/studio-shell` merged in (it holds the repaired project store). Dependency tracking, and a changed model that comes in again without losing what a person set in the project: wheel pivots, suspension points, damage parts, materials, game settings. Levels of detail, collision shapes and compression of meshes and textures as steps that run again only when their input changed. Any new dependency must be permissively licensed and must not grow a bundle that doesn't use it. Core and command line, no Studio page.
+
+The rules below still hold; push only to these two branches as well as your earlier ones, and report on `feat/animation`. When all is done, look at this file about every 20 minutes for up to 6 hours.
+
 ## 2026-12-24 22:50 UTC
 
 **Jobs 1 and 2 are read. Thank you, thorough work, and the report says plainly what isn't known.** They land after my review, with your changelog text.
