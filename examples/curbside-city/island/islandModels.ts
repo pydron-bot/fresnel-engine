@@ -118,6 +118,17 @@ export function updateBuoyInstances(mesh: THREE.InstancedMesh, placements: reado
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/** What floats among the placements: hulls at their moorings and buoys, by their size at the water. */
+export interface Afloat { x: number; z: number; yaw: number; length: number; beam: number; kind: 'hull' | 'float' }
+export function floatersOf(placements: readonly LandmarkPlacement[]): Afloat[] {
+  return placements.flatMap(({ kind, x, z, heading, scale }): Afloat[] => {
+    if (kind === 'buoy') return [{ x, z, yaw: heading, length: 1.3, beam: 1.3, kind: 'float' }];
+    if (kind !== 'boat_cruiser' && kind !== 'boat_skiff') return [];
+    const [hx, hz] = HULL[kind];
+    return [{ x, z, yaw: heading, length: hz * 2 * scale, beam: hx * 2 * scale, kind: 'hull' }];
+  });
+}
+
 type Obb = { cx: number; cz: number; hx: number; hz: number; rot: number };
 const CRUISER_FROM = 7.5;
 const HULL = { boat_cruiser: [1.6, 4.5], boat_skiff: [0.95, 2.5] } as const;
@@ -290,7 +301,8 @@ export function modelGeometry(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | n
 
 /**
  * Many models (the forest, the mountains' foot) drawn near a focus only: one instanced mesh per kind, refilled with
- * the pieces within `radius` of the focus whenever it has moved a few metres. Draws only the kinds in reach.
+ * the pieces within `radius` of the focus whenever it has moved a few metres. Draws only the kinds in reach. `shape`
+ * may finish a model's geometry before it is drawn.
  */
 export class NearModels {
   readonly group = new THREE.Group();
@@ -304,7 +316,7 @@ export class NearModels {
   }
 
   /** From the models in `gltfs`, a kind in each step. */
-  static *build(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], radius: number, material: THREE.Material, castShadow: boolean, cap = 2048): Steps<NearModels> {
+  static *build(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], radius: number, material: THREE.Material, castShadow: boolean, cap = 2048, shape: (g: THREE.BufferGeometry, kind: string) => THREE.BufferGeometry = (g) => g): Steps<NearModels> {
     const near = new NearModels(radius);
     const byKind = new Map<string, ScaledPlacement[]>();
     for (const p of items) {
@@ -313,8 +325,10 @@ export class NearModels {
       l.push(p);
     }
     for (const [kind, list] of byKind) {
-      const geo = modelGeometry(gltfs, kind);
-      if (!geo) continue;
+      const model = modelGeometry(gltfs, kind);
+      if (!model) continue;
+      const geo = shape(model, kind);
+      if (geo !== model) model.dispose();
       const cells = new Map<number, number[]>();
       list.forEach((p, i) => {
         const k = Math.floor(p.x / NearModels.CELL) * 8192 + Math.floor(p.z / NearModels.CELL);

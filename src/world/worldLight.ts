@@ -19,10 +19,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  dot, float, floor, Fn, fract, If, inverseSqrt, ivec2, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
-  select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
+  abs, clamp, dot, float, floor, Fn, fract, getViewPosition, If, inverseSqrt, ivec2, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
+  pow, screenUV, select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
 } from 'three/tsl';
-import { fx, fxHash } from '../webgpu/core/shaderfx';
+import { fx, fxHash, registry } from '../webgpu/core/shaderfx';
+import type { HeadlightShadow } from './headlightShadow';
 import { standingPosition } from './worldLift';
 import { LAMP_FAR, LAMP_FIELD_CELL, LAMP_FIELD_SLOTS, LAMP_HEIGHT, LAMP_REACH2, type LampField } from './lampField';
 
@@ -31,6 +32,13 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Light bars that wash the walls at once (original `vehicleBatch.ts` SIREN_SLOTS). */
 export const SIREN_SLOTS = 4;
+/** Analytic headlights that light walls, road, cars and people at once (`high`/`ultra`: 6, `medium`/`low`: 4, `phone`: 3). */
+export const HEADLIGHT_SLOTS = 6;
+/** Headlight beam reach (m): low beam cuts off smoothly around 46 m; high beam stretches to 64 m. */
+export const HEADLIGHT_REACH_LOW = 46;
+export const HEADLIGHT_REACH_HIGH = 64;
+/** Half-spacing between a car's left and right lamps (m): two distinct near cones that merge with distance. */
+export const HEADLIGHT_HALF_W = 0.68;
 /** Blasts whose flash lights the walls at once (original `effects.ts` BLAST_SLOTS). */
 export const BLAST_SLOTS = 2;
 /** Lamp heads whose posts a car knocked down that the shaders put out at once (original `shaderLib.ts` OUT_LAMP_SLOTS). */
@@ -66,9 +74,35 @@ function emptyLampGrid(): THREE.DataTexture {
   return tex;
 }
 
+/** Pre-allocated 16×16 power grid mask (`RGBAFormat, UnsignedByteType`, 1 KB) so `setPowerGrid` never swaps GPU texture objects. */
+const DEFAULT_POWER_COLS = 16;
+const DEFAULT_POWER_ROWS = 16;
+function emptyPowerGrid(): THREE.DataTexture {
+  const tex = new THREE.DataTexture(
+    new Uint8Array(DEFAULT_POWER_COLS * DEFAULT_POWER_ROWS * 4).fill(255),
+    DEFAULT_POWER_COLS,
+    DEFAULT_POWER_ROWS,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const sirenValues = Array.from({ length: SIREN_SLOTS }, () => new THREE.Vector4());
 const blastValues = Array.from({ length: BLAST_SLOTS }, () => new THREE.Vector4());
 const outLampValues = Array.from({ length: OUT_LAMP_SLOTS / 2 }, () => new THREE.Vector4(LAMP_FAR, LAMP_FAR, LAMP_FAR, LAMP_FAR));
+const headlightPosValues = Array.from({ length: HEADLIGHT_SLOTS }, () => new THREE.Vector4());
+const headlightDirValues = Array.from({ length: HEADLIGHT_SLOTS }, () => new THREE.Vector4(0, -0.05, 1, 0));
+const headlightExtValues = Array.from({ length: HEADLIGHT_SLOTS }, () => new THREE.Vector4(1, 0, 3, 0));
+let powerGridCpu: Uint8Array | null = null;
+let powerGridCols = 1;
+let powerGridRows = 1;
+let powerGridMinX = 0;
+let powerGridMinZ = 0;
+let powerGridCell = 46;
 
 /**
  * The shared world uniforms (original `worldUniforms`). Set `.value`; `sirens` / `blasts` through `SirenSlots` /
@@ -100,6 +134,26 @@ export const worldLight = {
   outCount: uniform(0, 'int'),
   /** A power cut (`setPowerCut`): its middle (x, z) and how far it has spread, m; 0, and the lights are on. */
   powerCut: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  /** City-wide block-by-block power grid mask (0..1 per cell; 0.01..0.99 flickers). Skipped when `powerGridOn == 0`. */
+  powerGridOn: uniform(0),
+  powerGrid: texture(emptyPowerGrid()) as N,
+  powerGridInfo: uniform(new THREE.Vector4(0, 0, 1, 1)),
+  powerGridCell: uniform(46),
+  /** Overall city light-pollution glow on the sky, horizon haze, and air (1 ordinary night, ~0.08 full blackout). */
+  cityGlow: uniform(1),
+  /** Analytic headlights (`HeadlightSlots`): pos(x,y,z,strength), dir(fx,fy,fz,mode 0=low/1=high), ext(rx,rz,mask 0..3,colorMix). */
+  headlightPos: uniformArray(headlightPosValues, 'vec4'),
+  headlightPosValues,
+  headlightDir: uniformArray(headlightDirValues, 'vec4'),
+  headlightDirValues,
+  headlightExt: uniformArray(headlightExtValues, 'vec4'),
+  headlightExtValues,
+  /** How many headlight slots this tier evaluates (phone 3, low/medium 4, high/ultra 6). */
+  headlightCount: uniform(HEADLIGHT_SLOTS, 'int'),
+  /** 1 if any headlight slot has non-zero strength, 0 to skip the loop completely. */
+  headlightActive: uniform(0),
+  /** Global headlight boost (stronger in blackout: 1.0 normal, ~1.45 in pitch dark). */
+  headlightGain: uniform(1),
   /** The map's lamp table (`LampField`): per cell, LAMP_FIELD_SLOTS heads as RGBA (x, z, x, z) texels. */
   lampGrid: texture(emptyLampGrid()) as N,
   /** The table's origin (x, z) and size in cells (cols, rows). */
@@ -152,13 +206,87 @@ export function setPowerCut(x: number, z: number, radius: number): void {
   (worldLight.powerCut.value as THREE.Vector4).set(x, z, Math.max(0, radius), 0);
 }
 
-/** Is there power at (x, z)? What the shaders ask, for traffic signals and shop fronts. */
+/** Is there power at (x, z)? What the shaders ask, for traffic signals, searchlights, and shop fronts. */
 export function hasPower(x: number, z: number): boolean {
   const c = worldLight.powerCut.value as THREE.Vector4;
-  if (c.z <= 0) return true;
-  const i = Math.floor(x / POWER_CELL), k = Math.floor(z / POWER_CELL);
-  const h = i * 0.754877 + k * 0.56984;
-  return Math.hypot((i + 0.5) * POWER_CELL - c.x, (k + 0.5) * POWER_CELL - c.y) + (h - Math.floor(h)) * 30 > c.z;
+  if (c.z > 0) {
+    const i = Math.floor(x / POWER_CELL), k = Math.floor(z / POWER_CELL);
+    const h = i * 0.754877 + k * 0.56984;
+    if (Math.hypot((i + 0.5) * POWER_CELL - c.x, (k + 0.5) * POWER_CELL - c.y) + (h - Math.floor(h)) * 30 <= c.z) return false;
+  }
+  if (powerGridCpu && worldLight.powerGridOn.value > 0) {
+    const col = Math.floor((x - powerGridMinX) / powerGridCell);
+    const row = Math.floor((z - powerGridMinZ) / powerGridCell);
+    if (col >= 0 && row >= 0 && col < powerGridCols && row < powerGridRows) {
+      return powerGridCpu[row * powerGridCols + col] >= 128;
+    }
+  }
+  return true;
+}
+
+/**
+ * Install or update the district power grid mask (`data`: `cols × rows` bytes, 0 = dark, 1..254 = flickering, 255 = on).
+ * Reuses the existing GPU texture whenever dimensions match (zero pipeline recompiles or allocations in play).
+ */
+export function setPowerGrid(minX: number, minZ: number, cell: number, cols: number, rows: number, data: Uint8Array): void {
+  powerGridMinX = minX;
+  powerGridMinZ = minZ;
+  powerGridCell = cell;
+  powerGridCols = cols;
+  powerGridRows = rows;
+  powerGridCpu = data;
+  worldLight.powerGridInfo.value.set(minX, minZ, cols, rows);
+  worldLight.powerGridCell.value = cell;
+  let tex = worldLight.powerGrid.value as THREE.DataTexture;
+  const img = tex?.image as { width: number; height: number; data: Uint8Array } | undefined;
+  if (tex && img && img.width === cols && img.height === rows && img.data.length === cols * rows * 4) {
+    // Write straight into the pre-allocated RGBA buffer so cached WebGPU/WebGL2 bind groups always see updates immediately.
+    const dst = img.data;
+    for (let i = 0, n = cols * rows; i < n; i++) {
+      const b = data[i];
+      const o = i * 4;
+      dst[o] = b;
+      dst[o + 1] = b;
+      dst[o + 2] = b;
+      dst[o + 3] = 255;
+    }
+    tex.needsUpdate = true;
+  } else {
+    const rgba = new Uint8Array(cols * rows * 4);
+    for (let i = 0, n = cols * rows; i < n; i++) {
+      const b = data[i];
+      const o = i * 4;
+      rgba[o] = b;
+      rgba[o + 1] = b;
+      rgba[o + 2] = b;
+      rgba[o + 3] = 255;
+    }
+    const next = new THREE.DataTexture(rgba, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    next.minFilter = next.magFilter = THREE.NearestFilter;
+    next.generateMipmaps = false;
+    next.needsUpdate = true;
+    worldLight.powerGrid.value = next;
+    if (tex && tex !== next) tex.dispose();
+  }
+  worldLight.powerGridOn.value = 1;
+}
+
+/** Restore all blocks to full power and turn off the power-grid lookup. */
+export function clearPowerGrid(): void {
+  worldLight.powerGridOn.value = 0;
+  if (powerGridCpu) powerGridCpu.fill(255);
+  const tex = worldLight.powerGrid.value as THREE.DataTexture | undefined;
+  const img = tex?.image as { data: Uint8Array } | undefined;
+  if (tex && img?.data) {
+    img.data.fill(255);
+    tex.needsUpdate = true;
+  }
+  powerGridCpu = null;
+}
+
+/** Overall city glow on the sky, horizon haze, and ambient air (1 normal, ~0.08 full blackout). */
+export function setCityGlow(glow: number): void {
+  worldLight.cityGlow.value = Math.max(0, Math.min(1, glow));
 }
 
 // ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
@@ -175,6 +303,17 @@ export function powerAt(xz: N): N {
       const left = sqrt(dot(to, to)).add(h.mul(30)).sub(c.z).toVar();
       const stutter = step(0.45, fract(sin(floor(worldLight.time.mul(11)).add(h.mul(50))).mul(43.7)));
       on.assign(select(left.lessThanEqual(0), float(0), select(left.lessThan(POWER_FLICKER), stutter, float(1))));
+    });
+    If(worldLight.powerGridOn.greaterThan(0), () => {
+      const info = worldLight.powerGridInfo as N;
+      const gCell = floor(vec2(xz).sub(info.xy).div(worldLight.powerGridCell)).toVar();
+      If(gCell.x.greaterThanEqual(0).and(gCell.y.greaterThanEqual(0)).and(gCell.x.lessThan(info.z)).and(gCell.y.lessThan(info.w)), () => {
+        const g = worldLight.powerGrid.load(ivec2(gCell)).r.toVar();
+        const h = fract(gCell.x.mul(0.754877).add(gCell.y.mul(0.56984))).toVar();
+        const stutter = step(float(1).sub(g), fract(sin(floor(worldLight.time.mul(13)).add(h.mul(67))).mul(43.7)));
+        const gridOn = select(g.greaterThan(0.99), float(1), select(g.lessThan(0.01), float(0), stutter));
+        on.mulAssign(gridOn);
+      });
     });
     return on;
   })();
@@ -195,7 +334,7 @@ const worldNoiseUvFn = Fn(([p]: [N]) => {
 
 /** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
 export function worldNoise(p: N): N {
-  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).r;
+  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).level(0).r;
 }
 
 const worldFbmFn = Fn(([p]: [N]) => {
@@ -266,6 +405,7 @@ export function streetLight(wpIn: N, nIn: N): N {
     const n = vec3(nIn).toVar();
     const info = worldLight.lampGridInfo;
     const sum = float(0).toVar();
+    const anyOutage = worldLight.powerCut.z.greaterThan(0).or(worldLight.powerGridOn.greaterThan(0)).toVar();
     If(worldLight.night.greaterThanEqual(0.01), () => {
       const c = (floor(wp.xz.sub(info.xy).mul(1 / LAMP_FIELD_CELL)) as N).toVar();
       If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(info.z)).and(c.y.lessThan(info.w)), () => {
@@ -296,9 +436,17 @@ export function streetLight(wpIn: N, nIn: N): N {
               });
             });
           });
-          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(powerAt(h.xy)));
+          const p0 = float(1).toVar();
+          const p1 = float(1).toVar();
+          If(anyOutage, () => {
+            p0.assign(powerAt(h.xy));
+          });
+          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(p0));
           If(h.z.lessThan(9.0e4), () => {
-            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(powerAt(h.zw)));
+            If(anyOutage, () => {
+              p1.assign(powerAt(h.zw));
+            });
+            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(p1));
           });
         });
       });
@@ -402,18 +550,281 @@ export function blastFlash(wpIn: N, nIn: N): N {
   })();
 }
 
+/**
+ * Pure CPU mirror of `feHeadlightTerm` for unit tests and diagnostics: evaluates the irradiance of one car's dual
+ * headlights at world point `(wx, wy, wz)` with unit normal `(nx, ny, nz)`.
+ * `mask`: bit 0 = left lamp (`-halfW`), bit 1 = right lamp (`+halfW`). `mode`: `0` = low beam, `1` = high beam.
+ */
+export function evalHeadlightBeam(
+  wx: number, wy: number, wz: number,
+  nx: number, ny: number, nz: number,
+  px: number, py: number, pz: number,
+  fx: number, fy: number, fz: number,
+  rx: number, rz: number,
+  strength: number,
+  mode = 0,
+  mask = 3,
+): number {
+  if (strength <= 0 || mask <= 0) return 0;
+  const high = mode > 0.5;
+  const reach = high ? HEADLIGHT_REACH_HIGH : HEADLIGHT_REACH_LOW;
+  const reach2 = reach * reach;
+  // Low beam keeps a crisp horizontal cut-off just above lamp horizon (lighting the full 46 m road without drowning upper floors);
+  // high beam opens higher and wider out to 64 m.
+  const aimY = high ? 0.06 : 0.0;
+  const cutHi = high ? 0.34 : 0.055;
+  const cutLo = high ? 0.08 : -0.015;
+  const cosOuter = high ? 0.50 : 0.58;
+  const cosInner = high ? 0.86 : 0.88;
+  const gain = high ? 30 : 18;
+  // Derive lamp up perpendicular to fwd & right so upside-down/pitched cars still cut off in car frame!
+  const ux = fy * rz;
+  const uy = fz * rx - fx * rz;
+  const uz = -fy * rx;
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  const upx = ux / uLen, upy = uy / uLen, upz = uz / uLen;
+
+  let total = 0;
+  for (let side = 0; side < 2; side++) {
+    if ((mask & (side === 0 ? 1 : 2)) === 0) continue;
+    const s = side === 0 ? -HEADLIGHT_HALF_W : HEADLIGHT_HALF_W;
+    const lx = px + rx * s;
+    const lz = pz + rz * s;
+    const dx = wx - lx;
+    const dy = wy - py;
+    const dz = wz - lz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= reach2 || d2 < 0.04) continue;
+    const invD = 1 / Math.sqrt(d2);
+    const vx = dx * invD, vy = dy * invD, vz = dz * invD;
+    const fwdDot = vx * fx + vy * fy + vz * fz;
+    if (fwdDot <= cosOuter * 0.7) continue;
+    const reachFade = Math.max(0, 1 - d2 / reach2);
+    const cone = Math.max(0, Math.min(1, (fwdDot - cosOuter) / (cosInner - cosOuter)));
+    const coneS = cone * cone * (3 - 2 * cone);
+    // Lateral offset in car frame widens gently with distance, keeping crisp horizontal cut-off.
+    const upProj = (vx * upx + vy * upy + vz * upz) - aimY;
+    const cutT = Math.max(0, Math.min(1, (cutHi - upProj) / (cutHi - cutLo)));
+    const cut = cutT * cutT * (3 - 2 * cutT);
+    const ndl = Math.max(0, -(nx * vx + ny * vy + nz * vz)) * 0.85 + 0.15;
+    const hotspot = 0.65 + 0.7 * Math.pow(Math.max(0, fwdDot), 6);
+    total += (reachFade * reachFade * coneS * cut * ndl * hotspot * gain) / (d2 + 8);
+  }
+  return total * strength;
+}
+
+/** One car's dual headlights at wp with unit normal n (laid-out TSL function matching `evalHeadlightBeam`). */
+const headlightLampFn = Fn(([wp, n, p, d, ext]: [N, N, N, N, N]) => {
+  const high = step(0.5, d.w).toVar();
+  const reach2 = mix(float(HEADLIGHT_REACH_LOW * HEADLIGHT_REACH_LOW), float(HEADLIGHT_REACH_HIGH * HEADLIGHT_REACH_HIGH), high).toVar();
+  const aimY = mix(float(0.0), float(0.06), high).toVar();
+  const cutHi = mix(float(0.055), float(0.34), high).toVar();
+  const cutLo = mix(float(-0.015), float(0.08), high).toVar();
+  const cosOuter = mix(float(0.58), float(0.50), high).toVar();
+  const cosInner = mix(float(0.88), float(0.86), high).toVar();
+  const gain = mix(float(18), float(30), high).toVar();
+  const fwd = d.xyz.toVar();
+  const r = vec3(ext.x, float(0), ext.y).toVar();
+  // Local car up = cross(fwd, right) so a car on its roof or nose aims its cut-off in its own frame.
+  const uRaw = vec3(fwd.y.mul(r.z), fwd.z.mul(r.x).sub(fwd.x.mul(r.z)), fwd.y.negate().mul(r.x)).toVar();
+  const upV = uRaw.mul(inverseSqrt(max(dot(uRaw, uRaw), float(1e-5)))).toVar();
+  const mask = ext.z.toVar();
+  const mL = step(float(0.5), mask.sub(floor(mask.mul(0.5)).mul(2)));
+  const mR = step(float(1.5), mask);
+  const sum = float(0).toVar();
+  // Two physical lamps ±HEADLIGHT_HALF_W apart that merge visually with distance.
+  const evalOne = (side: number, on: N) => {
+    If(on.greaterThan(0.5), () => {
+      const lp = p.xyz.add(r.mul(float(side * HEADLIGHT_HALF_W))).toVar();
+      const D = wp.sub(lp).toVar();
+      const d2 = dot(D, D).toVar();
+      If(d2.lessThan(reach2).and(d2.greaterThan(0.04)), () => {
+        const invD = inverseSqrt(d2).toVar();
+        const v = D.mul(invD).toVar();
+        const fwdDot = dot(v, fwd).toVar();
+        If(fwdDot.greaterThan(cosOuter.mul(0.7)), () => {
+          const reach = float(1).sub(d2.div(reach2));
+          const cone = smoothstep(cosOuter, cosInner, fwdDot);
+          const upProj = dot(v, upV).sub(aimY);
+          const cut = smoothstep(cutHi, cutLo, upProj);
+          const ndl = max(dot(n, v.negate()), float(0)).mul(0.85).add(0.15);
+          const fd = max(fwdDot, float(0)).toVar();
+          const fd2 = fd.mul(fd);
+          const hot = float(0.65).add(fd2.mul(fd2).mul(fd2).mul(0.7));
+          sum.addAssign(reach.mul(reach).mul(cone).mul(cut).mul(ndl).mul(hot).mul(gain).div(d2.add(float(8))));
+        });
+      });
+    });
+  };
+  evalOne(-1, mL);
+  evalOne(1, mR);
+  return sum.mul(p.w);
+}).setLayout({
+  name: 'feHeadlightTerm',
+  type: 'float',
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'n', type: 'vec3' },
+    { name: 'p', type: 'vec4' },
+    { name: 'd', type: 'vec4' },
+    { name: 'ext', type: 'vec4' },
+  ],
+});
+
+/**
+ * Where the headlights (`HeadlightSlots`) are worked out: `off`, nowhere (a game without them pays nothing); `surface`,
+ * in every material the world lights; `deferred`, once for the whole picture, in `GamePipelineOptions.deferredLightNode`
+ * ({@link deferredHeadlightsNode}), which needs a tier with the normals pre-pass.
+ */
+export type HeadlightMode = 'off' | 'surface' | 'deferred';
+let headlights: HeadlightMode = 'off';
+
+export function headlightMode(): HeadlightMode {
+  return headlights;
+}
+
+/**
+ * Set the mode before the materials are made. Changed later (another quality), every material the world lights gets
+ * new code: compile them again behind a card, as for the quality change itself.
+ */
+export function setHeadlightMode(mode: HeadlightMode): void {
+  if (mode === headlights) return;
+  const rebuild = (mode === 'surface') !== (headlights === 'surface');
+  headlights = mode;
+  if (rebuild) for (const set of registry) if (set.has(WORLD_LIGHT_FEATURE)) set.refresh();
+}
+
+/** `open`: how much of slot 0's light gets there past what stands in its way (null: all of it). */
+function headlightWashCore(wpIn: N, nIn: N, open: N | null = null): N {
+  return Fn(() => {
+    const wp = vec3(wpIn).toVar();
+    const n = vec3(nIn).toVar();
+    const col = vec3(0).toVar();
+    If(worldLight.night.greaterThanEqual(0.01).and(worldLight.headlightCount.greaterThan(0)).and(worldLight.headlightActive.greaterThan(0)), () => {
+      Loop(HEADLIGHT_SLOTS, ({ i }: { i: N }) => {
+        If(i.greaterThanEqual(worldLight.headlightCount), () => {
+          Break();
+        });
+        const p = (worldLight.headlightPos.element(i) as N).toVar();
+        If(p.w.greaterThan(0.005), () => {
+          const d = (worldLight.headlightDir.element(i) as N).toVar();
+          const e = (worldLight.headlightExt.element(i) as N).toVar();
+          const lamp = headlightLampFn(wp, n, p, d, e);
+          const w = open ? lamp.mul(select(i.equal(0), open, float(1))) : lamp;
+          const tint = mix(vec3(1.0, 0.91, 0.74), vec3(0.84, 0.93, 1.0), clamp(e.w, float(0), float(1)));
+          col.addAssign(tint.mul(w));
+        });
+      });
+    });
+    return col.mul(worldLight.night).mul(worldLight.headlightGain);
+  })();
+}
+
+/**
+ * The headlights' light at wp with unit normal n, for a material's own `emissive += albedo × light` (`addWorldLight`
+ * has it). Nothing, not even code, unless the mode is `surface`.
+ */
+export function headlightWash(wpIn: N, nIn: N): N {
+  return headlights === 'surface' ? headlightWashCore(wpIn, nIn) : vec3(0);
+}
+
+function headlightWetStreakCore(wpIn: N, camPosIn: N): N {
+  return Fn(() => {
+    const wp = vec3(wpIn).toVar();
+    const toEye = camPosIn.sub(wp).toVar();
+    const eyeLen = max(length(toEye), float(0.01));
+    const V = toEye.div(eyeLen).toVar();
+    const col = vec3(0).toVar();
+    If(worldLight.night.greaterThanEqual(0.01).and(worldLight.headlightCount.greaterThan(0)).and(worldLight.headlightActive.greaterThan(0)), () => {
+      Loop(HEADLIGHT_SLOTS, ({ i }: { i: N }) => {
+        If(i.greaterThanEqual(worldLight.headlightCount), () => {
+          Break();
+        });
+        const p = (worldLight.headlightPos.element(i) as N).toVar();
+        If(p.w.greaterThan(0.005), () => {
+          const d = (worldLight.headlightDir.element(i) as N).toVar();
+          const e = (worldLight.headlightExt.element(i) as N).toVar();
+          const D = wp.sub(p.xyz).toVar();
+          const d2 = dot(D, D).toVar();
+          If(d2.lessThan(float(HEADLIGHT_REACH_HIGH * HEADLIGHT_REACH_HIGH)).and(d2.greaterThan(0.5)), () => {
+            const L = D.negate().mul(inverseSqrt(d2)).toVar();
+            const fwdDot = dot(L.negate(), d.xyz);
+            const H = L.add(V);
+            const hy = max(H.y.mul(inverseSqrt(max(dot(H, H), float(1e-4)))), float(0)).toVar();
+            const hy2 = hy.mul(hy).toVar();
+            const hy4 = hy2.mul(hy2).toVar();
+            const hy8 = hy4.mul(hy4).toVar();
+            const spec = hy8.mul(hy8).mul(hy8).mul(hy2);
+            const stretch = smoothstep(float(0.65), float(0.95), fwdDot);
+            const fade = max(float(1).sub(d2.div(float(HEADLIGHT_REACH_LOW * HEADLIGHT_REACH_LOW))), float(0));
+            const tint = mix(vec3(1.0, 0.92, 0.78), vec3(0.86, 0.94, 1.0), clamp(e.w, float(0), float(1)));
+            col.addAssign(tint.mul(spec.mul(stretch).mul(fade).mul(p.w).mul(float(0.24))));
+          });
+        });
+      });
+    });
+    return col.mul(worldLight.night).mul(worldLight.headlightGain);
+  })();
+}
+
+/** The headlights' streaks toward the eye on a wet road (`headlightWash`'s shine). */
+export function headlightWetStreak(wpIn: N, camPosIn: N): N {
+  return headlights === 'surface' ? headlightWetStreakCore(wpIn, camPosIn) : vec3(0);
+}
+
+/** What {@link deferredHeadlightsNode} takes besides the picture's depth and normals. */
+export interface DeferredHeadlightOptions {
+  /** How wet the ground is, 0 to 1: it shines toward the eye. Default dry. */
+  wetness?: N;
+  /** Shadows of what stands in slot 0's beams (the player's). */
+  shadow?: HeadlightShadow | null;
+}
+
+/**
+ * Every headlight in the picture at once (`HeadlightMode` `deferred`), for `GamePipelineOptions.deferredLightNode`:
+ * `rgb` the light on what is there, `a` the wet ground's shine.
+ */
+export function deferredHeadlightsNode(depthTex: N, normalTex: N, uProjInv: N, uCamWorld: N, uCamPos: N, opts: DeferredHeadlightOptions = {}): N {
+  return Fn(() => {
+    const out = vec4(0, 0, 0, 0).toVar();
+    const uv0 = screenUV.toVar();
+    const d0 = depthTex.sample(uv0).r.toVar();
+    const wp = uCamWorld.mul(vec4(getViewPosition(uv0, min(d0, float(0.9999)), uProjInv), 1.0)).xyz.toVar();
+    // (Outside the branches: a shadow map may only be read where every pixel of the pass reads it.)
+    const open = opts.shadow ? opts.shadow.at(wp).toVar() : null;
+    If(d0.lessThan(0.9995).and(worldLight.night.greaterThanEqual(0.01)).and(worldLight.headlightActive.greaterThan(0)), () => {
+      const nView = normalTex.sample(uv0).level(float(0)).rgb.toVar();
+      const nLen2 = dot(nView, nView).toVar();
+      If(nLen2.greaterThan(0.01), () => {
+        const nW = uCamWorld.mul(vec4(nView.mul(inverseSqrt(nLen2)), 0.0)).xyz.toVar();
+        const n = nW.mul(inverseSqrt(max(dot(nW, nW), float(1e-5)))).toVar();
+        const beam = headlightWashCore(wp, n, open).toVar();
+        const shine = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(float(opts.wetness ?? 0), float(0), float(1)).mul(0.75).add(0.08)).toVar();
+        const streak = float(0).toVar();
+        If(shine.greaterThan(0.01), () => {
+          streak.assign(dot(headlightWetStreakCore(wp, uCamPos).mul(shine), vec3(0.333)));
+        });
+        out.assign(vec4(beam, streak));
+      });
+    });
+    return out;
+  })();
+}
+
 export interface WorldLightOptions {
   /** The police light bars' wash (walls and road only in the original: default false). */
   sirens?: boolean;
   /** Explosions' flashes (walls and road only in the original: default false). */
   blasts?: boolean;
+  /** Node: how much of the headlights' light the surface gives back, 0 to 1. Water keeps most of it. Default all. */
+  headlightTake?: N;
 }
 
 /** The feature id `addWorldLight` adds (once per material). */
 export const WORLD_LIGHT_FEATURE = 'world-light';
 
 /**
- * Light `material` by the street lamps (and optionally the light bars and blasts) at night:
+ * Light `material` by the street lamps and car headlights (and optionally the light bars and blasts) at night:
  * `emissive += albedo × light`, as the original's `totalEmissiveRadiance += diffuseColor.rgb * ubStreetLight(...)`.
  * Add before the material first compiles. Idempotent.
  */
@@ -429,6 +840,7 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
         const wp = standingPosition;
         const n = normalWorld;
         let light: N = streetLight(wp, n);
+        if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
         if (opts.sirens) light = light.add(sirenWash(wp, n));
         if (opts.blasts) light = light.add(blastFlash(wp, n));
         return (prev as N).add((diffuseColor as N).rgb.mul(light));
@@ -555,6 +967,186 @@ export class BlastFlashes {
 
   strength(slot: number): number {
     return this.k[slot];
+  }
+}
+
+export interface HeadlightOffer {
+  key: object;
+  x: number;
+  y: number;
+  z: number;
+  /** Unit 3D forward vector (a flipped car shines where it points). */
+  fx: number;
+  fy: number;
+  fz: number;
+  /** Horizontal right vector xz for left/right lamp placement. */
+  rx: number;
+  rz: number;
+  /** Target strength (0..1, before night & global gain). */
+  strength: number;
+  /** `0` low beam, `1` high beam. */
+  mode?: number;
+  /** Bitmask: bit 0 left lamp, bit 1 right lamp (`0..3`). Default `3`. */
+  mask?: number;
+  /** `0` warm halogen, `1` cool xenon/LED. Default `0`. */
+  colorMix?: number;
+  /** Priority car (always slot 0 — the player). */
+  priority?: boolean;
+}
+
+interface HeadlightSlotState {
+  key: object | null;
+  weight: number;
+  x: number; y: number; z: number;
+  fx: number; fy: number; fz: number;
+  rx: number; rz: number;
+  strength: number;
+  mode: number;
+  mask: number;
+  colorMix: number;
+}
+
+/** How fast a slot fades out of one car's hands and into the next one's, per second. */
+const HANDOFF_RATE = 4.5;
+/** Cars farther than this from the focus get no slot, m. */
+const HEADLIGHT_FROM = 75;
+/** A car that has a slot counts as this much nearer (of the squared distance), so two alike don't swap to and fro. */
+const HOLDS = 0.6;
+
+function takeOffer(st: HeadlightSlotState, o: HeadlightOffer): void {
+  st.key = o.key;
+  st.x = o.x; st.y = o.y; st.z = o.z;
+  st.fx = o.fx; st.fy = o.fy; st.fz = o.fz;
+  st.rx = o.rx; st.rz = o.rz;
+  st.strength = o.strength;
+  st.mode = o.mode ?? 0;
+  st.mask = o.mask ?? 3;
+  st.colorMix = o.colorMix ?? 0;
+}
+
+/**
+ * Which cars' headlights light the world: the priority car's (slot 0, the player's) and the nearest others'. A slot
+ * that changes hands fades out and in. Each frame: `begin`, `offer` every car with its lamps on, `end`. An offer is
+ * read, not kept, so one object does for all of them. Nothing is allocated once it runs.
+ */
+export class HeadlightSlots {
+  readonly slots: HeadlightSlotState[] = Array.from({ length: HEADLIGHT_SLOTS }, () => ({
+    key: null, weight: 0, x: 0, y: 0, z: 0, fx: 0, fy: -0.05, fz: 1, rx: 1, rz: 0, strength: 0, mode: 0, mask: 3, colorMix: 0,
+  }));
+  /** This frame's offers: the first `offered` of a pool. */
+  private readonly offers: Required<HeadlightOffer>[] = [];
+  private offered = 0;
+  /** Per offer: the slot it gets, or -1. */
+  private readonly given: number[] = [];
+  /** Per slot: its offer this frame, or -1. */
+  private readonly want: number[] = new Array<number>(HEADLIGHT_SLOTS).fill(-1);
+  private maxSlots = HEADLIGHT_SLOTS;
+  private fx = 0; private fz = 0;
+
+  /** How many cars at most (0 to {@link HEADLIGHT_SLOTS}): fewer on a phone. */
+  setCap(cap: number): void {
+    this.maxSlots = Math.max(0, Math.min(HEADLIGHT_SLOTS, cap | 0));
+    worldLight.headlightCount.value = this.maxSlots;
+  }
+
+  begin(focusX: number, focusZ: number): void {
+    this.fx = focusX;
+    this.fz = focusZ;
+    this.offered = 0;
+  }
+
+  offer(o: HeadlightOffer): void {
+    const mask = o.mask ?? 3;
+    if (o.strength <= 0.005 || mask === 0) return;
+    const priority = o.priority === true;
+    if (!priority && (o.x - this.fx) ** 2 + (o.z - this.fz) ** 2 >= HEADLIGHT_FROM * HEADLIGHT_FROM) return;
+    const to = (this.offers[this.offered++] ??= {} as Required<HeadlightOffer>);
+    to.key = o.key;
+    to.x = o.x; to.y = o.y; to.z = o.z;
+    to.fx = o.fx; to.fy = o.fy; to.fz = o.fz;
+    to.rx = o.rx; to.rz = o.rz;
+    to.strength = o.strength;
+    to.mode = o.mode ?? 0;
+    to.mask = mask;
+    to.colorMix = o.colorMix ?? 0;
+    to.priority = priority;
+  }
+
+  /** Hand the slots out and write them to the shaders. Returns how many shine. */
+  end(dt: number): number {
+    const { offers, given, want, slots, offered: n, maxSlots: cap } = this;
+    const step = Math.min(1, Math.max(0, dt) * HANDOFF_RATE);
+    want.fill(-1);
+    for (let i = 0; i < n; i++) given[i] = -1;
+    let free = cap;
+    for (let i = 0; i < n && free === cap; i++) {
+      if (!offers[i].priority || cap === 0) continue;
+      want[0] = i;
+      given[i] = 0;
+      free--;
+    }
+    // The nearest of the rest, where they are already if they have a slot.
+    for (; free > 0; free--) {
+      let best = -1, near = Infinity, at = -1;
+      for (let i = 0; i < n; i++) {
+        if (given[i] >= 0) continue;
+        const o = offers[i];
+        let held = -1;
+        for (let k = 0; k < cap; k++) if (slots[k].key === o.key && want[k] < 0) { held = k; break; }
+        const d = ((o.x - this.fx) ** 2 + (o.z - this.fz) ** 2) * (held < 0 ? 1 : HOLDS);
+        if (d < near) { near = d; best = i; at = held; }
+      }
+      if (best < 0) break;
+      given[best] = at < 0 ? HEADLIGHT_SLOTS : at;
+      if (at >= 0) want[at] = best;
+    }
+    // The newcomers take what is left over.
+    for (let i = 0, s = 0; i < n; i++) {
+      if (given[i] !== HEADLIGHT_SLOTS) continue;
+      while (s < cap && want[s] >= 0) s++;
+      want[s] = i;
+      given[i] = s;
+    }
+
+    let active = 0;
+    for (let s = 0; s < HEADLIGHT_SLOTS; s++) {
+      const st = slots[s];
+      const o = want[s] < 0 ? null : offers[want[s]];
+      if (o && st.key === o.key) {
+        takeOffer(st, o);
+        st.weight = Math.min(1, st.weight + step);
+      } else {
+        // Out of the last one's hands first.
+        st.weight = st.key === null ? 0 : Math.max(0, st.weight - step);
+        if (st.weight === 0) {
+          if (o) {
+            takeOffer(st, o);
+            st.weight = step;
+          } else {
+            st.key = null;
+            st.strength = 0;
+          }
+        }
+      }
+      const eff = st.strength * st.weight;
+      headlightPosValues[s].set(st.x, st.y, st.z, eff);
+      headlightDirValues[s].set(st.fx, st.fy, st.fz, st.mode);
+      headlightExtValues[s].set(st.rx, st.rz, st.mask, st.colorMix);
+      if (eff > 0.005) active++;
+    }
+    worldLight.headlightActive.value = active > 0 ? 1 : 0;
+    return active;
+  }
+
+  /** Every slot out at once. */
+  clear(): void {
+    for (let s = 0; s < HEADLIGHT_SLOTS; s++) {
+      this.slots[s].key = null;
+      this.slots[s].weight = 0;
+      this.slots[s].strength = 0;
+      headlightPosValues[s].set(0, 0, 0, 0);
+    }
+    worldLight.headlightActive.value = 0;
   }
 }
 

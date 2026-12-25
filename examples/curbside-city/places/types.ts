@@ -83,6 +83,8 @@ export interface PlaceGround {
   shapeRoads?: boolean;
   /** Mountains in relief from the map's `mountain` areas, in place of the builder's flat ones. */
   relief?: boolean;
+  /** Some of its roads lie over one another beside their junctions (`islandPaving.ts`, `Builder.steps`). */
+  roadsOverlap?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
   /** The offshore sea: how steep its chop is and its deep and shallow colours. */
@@ -121,6 +123,8 @@ export interface PlaceStreets {
 export interface PlaceLife {
   /** Mountain country: its herds roam, and the busy streets' scenes stay away. */
   wild: boolean;
+  /** The blackout job (`lightsOut.ts`): its districts and substations are the City's. */
+  lightsOut?: boolean;
   /** Beach clothes. */
   beachwear?: boolean;
   /** Scenes only this place has (`livingCity.ts`). */

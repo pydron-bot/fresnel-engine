@@ -1113,7 +1113,7 @@ export class CurbsideWeapons {
       if (hitKind === 'wall') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 5, speedMax: 5, colorStart: 0xffe49a, colorEnd: 0x94a3b8, additive: true });
         if (endY < 0.35) {
-          this.ctx.decals.spawn({ kind: 'bullet', x: endX, y: 0.045, z: endZ, width: 0.32, length: 0.32, life: 24 });
+          this.ctx.decals.spawn({ kind: 'bullet', x: endX, y: 0.08, z: endZ, width: 0.32, length: 0.32, life: 24 });
         }
       } else if (hitKind === 'ped' && hitPed) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
@@ -1408,7 +1408,7 @@ export class CurbsideWeapons {
       this.ctx.debris.spawnExplosion({ x: center.x, y: center.y + 0.6, z: center.z, count: 22, speedMin: 6, speedMax: 18, color: 0xff9f43 });
       this.spawnRingWave(center.x, center.z, 0xff9f43, radius, 0.45);
     }
-    this.ctx.decals.spawn({ kind: 'scorch', x: center.x, y: 0.045, z: center.z, width: radius * 0.7, length: radius * 0.7, life: 45 });
+    this.ctx.decals.spawn({ kind: 'scorch', x: center.x, y: 0.08, z: center.z, width: radius * 0.7, length: radius * 0.7, life: 45 });
     this.blastPeople(center.x, center.z, kind, true);
     this.ctx.onBlast?.(kind, center.x, center.z, true);
   }
@@ -1617,7 +1617,7 @@ export class CurbsideWeapons {
           this.projectiles.splice(i, 1);
           this.ctx.audio.playWeaponSfx('explosion', pr.pos.x, pr.pos.z);
           this.ctx.flashes.flash(pr.pos.x, 0.8, pr.pos.z, 0xff6b1a, 2.5, 14, 0.25, 'fire');
-          this.ctx.decals.spawn({ kind: 'scorch', x: pr.pos.x, y: 0.045, z: pr.pos.z, width: 5.5, length: 5.5, life: 22 });
+          this.ctx.decals.spawn({ kind: 'scorch', x: pr.pos.x, y: 0.08, z: pr.pos.z, width: 5.5, length: 5.5, life: 22 });
           this.firePatches.push({ x: pr.pos.x, z: pr.pos.z, life: FIRE_LIFE, age: 0, tick: 0, lightTimer: 0 });
           this.ctx.onAddHeat(0.6);
           continue;

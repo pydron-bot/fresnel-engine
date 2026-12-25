@@ -1,6 +1,7 @@
 /** Landmark art and low roadside planting for the authored maps. Distances in metres. */
 import * as T from 'three/webgpu';
-import { attribute, max, smoothstep, uniform } from 'three/tsl';
+import { attribute, max, positionWorld, smoothstep, uniform } from 'three/tsl';
+import { hasPower, powerAt } from '../../src/kits/urban/index';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld, QualityTier } from '../../src/index';
@@ -87,7 +88,8 @@ export function buildDistrictLandmarks(parent: T.Group, id: CurbsideMapId, tier:
     night.value = dark;
     for (const { site, root, face } of signs) {
       root.visible = (site.x - x) ** 2 + (site.z - z) ** 2 < (rich ? 245 : 155) ** 2;
-      face.color.setScalar(0.88 + 0.63 * dark);
+      const powered = hasPower(site.x, site.z);
+      face.color.setScalar(powered ? 0.88 + 0.63 * dark : 0.05);
     }
     if (!plants || (lastX - x) ** 2 + (lastZ - z) ** 2 < 4) return;
     lastX = x;
@@ -128,7 +130,7 @@ export function buildDistrictLandmarks(parent: T.Group, id: CurbsideMapId, tier:
       if (!arch?.isMesh || !shrub?.isMesh) throw Error('Incomplete district kit');
       const frame = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.64 });
       const paint = attribute('color', 'vec3');
-      frame.emissiveNode = paint.mul(smoothstep(0.7, 0.96, max(paint.r, paint.g, paint.b))).mul(night).mul(1.38);
+      frame.emissiveNode = paint.mul(smoothstep(0.7, 0.96, max(paint.r, paint.g, paint.b))).mul(night).mul(1.38).mul(powerAt(positionWorld.xz));
       resources.add(frame);
       const leaves = new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.96 });
       resources.add(leaves);

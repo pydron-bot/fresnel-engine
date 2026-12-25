@@ -169,10 +169,10 @@ for (const [backend, tier, names] of plan) {
       if (report.load.pipelines > loadPipelines) errors.push(`${report.load.pipelines} pipelines compiled while loading (budget ${loadPipelines})`);
       for (const s of report.scenarios) {
         const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
-        if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
+        if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.filter((c) => c.kind !== 'node').slice(0, 6).map((c) => c.label).join(', ')}`);
         if (s.afterWarmup.postRebuilds > 0) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.postRebuilds} post rebuilds during play (${s.afterWarmup.rebuildReasons.join(', ')})`);
         // A node-material build after warm-up is a main-thread stall even when its pipeline is cached.
-        if (s.afterWarmup.nodeBuilds > nodeBudget) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.nodeBuilds} node-material builds after warm-up (budget ${nodeBudget})`);
+        if (s.afterWarmup.nodeBuilds > nodeBudget) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.nodeBuilds} node-material builds after warm-up (budget ${nodeBudget}): ${s.afterWarmup.compiled.filter((c) => c.kind === 'node').slice(0, 12).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}`);
         // The renderer's draw counter must reach the report (6.5.0 read 0 on the high tier).
         if (!(s.draws.max > 0)) errors.push(`${s.name}@${s.tier}: 0 draws reported (pipeline.stats)`);
         if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);

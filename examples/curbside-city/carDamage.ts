@@ -177,7 +177,7 @@ export class CurbsideCarDamage {
       // on the walls, the scorch and the `debris.glb` parts as before.
       this.d.fx.carExplosion(x, y, z, paintHex, this.recentBooms);
       flashes.flash(x, y + 1.6, z, 0xff7a2a, 3.4 / Math.max(1, this.recentBooms), 22, 0.45, 'fire');
-      decals.spawn({ kind: 'scorch', x, y: y + 0.045, z, width: 4.2 + rand() * 0.8, length: 4.2 + rand() * 0.8, angle: rand() * 6.3, life: 75 });
+      decals.spawn({ kind: 'scorch', x, y: y + 0.08, z, width: 4.2 + rand() * 0.8, length: 4.2 + rand() * 0.8, angle: rand() * 6.3, life: 75 });
       this.col.setHex(paintHex);
       carDebris.burst(x, z, this.col.r, this.col.g, this.col.b, blastPieces(this.recentBooms));
       return;
@@ -208,7 +208,7 @@ export class CurbsideCarDamage {
     particles.burst({ x, y: y + 1.4, z, count: n(28), speedMin: 12, speedMax: 26, upBias: 0.6, colorStart: 0xffffff, colorEnd: 0xffb347, additive: true });
     this.embers(x, z, y, n(22), 2.5, 7);
     flashes.flash(x, y + 1.6, z, 0xff7a2a, 3.4 / Math.max(1, this.recentBooms), 22, 0.45, 'fire');
-    decals.spawn({ kind: 'scorch', x, y: y + 0.045, z, width: 4.2 + rand() * 0.8, length: 4.2 + rand() * 0.8, angle: rand() * 6.3, life: 75 });
+    decals.spawn({ kind: 'scorch', x, y: y + 0.08, z, width: 4.2 + rand() * 0.8, length: 4.2 + rand() * 0.8, angle: rand() * 6.3, life: 75 });
     const pieces = blastPieces(this.recentBooms);
     this.col.setHex(paintHex);
     const parts = carDebris.burst(x, z, this.col.r, this.col.g, this.col.b, pieces);

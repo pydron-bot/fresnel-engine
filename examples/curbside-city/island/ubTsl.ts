@@ -29,6 +29,24 @@ export const islandEnv = {
 };
 
 /**
+ * Where the sea ends, for the sea (`islandGround.ts`): the sky's own colour at the horizon this frame, away from and
+ * toward a low sun, as the ground has to draw it to come out the same (`sky.ts` sets it with the fog's range and
+ * colour), so the two meet without a line. `reach` 0: no fog.
+ */
+export const seaHorizon = {
+  away: uniform(new THREE.Color()),
+  toward: uniform(new THREE.Color()),
+  sun: uniform(new THREE.Vector2(0, 1)),
+  /** Toward the sun, or the moon at night, where the sky draws it. */
+  light: uniform(new THREE.Vector3(0, 1, 0)),
+  land: uniform(new THREE.Color()),
+  near: uniform(0),
+  reach: uniform(0),
+  /** How far the skyline over the water shows, 0 (mist) … 1. */
+  clear: uniform(0),
+};
+
+/**
  * The bridge between two places is one road on both their maps, but its patches and stains are painted by where they
  * lie on each. Past the cut (`cut`: a point of the road, and the way out) they are looked up `shift` further on: the
  * ones under the car stay there when the road goes over to the other map (`travel/deck.ts`). None by default.
@@ -40,19 +58,18 @@ export const bridgeDeck = {
 
 /** Where on the map the bridge deck at `w` has its patches from. */
 export const deckAt = (w: N): N => w.add(bridgeDeck.shift.mul(step(1e-3, dot(w.sub(bridgeDeck.cut.xy), bridgeDeck.cut.zw))));
-
 /** A calm 1×1 wake (half float, as `WaterDisturbers`' field) until a map's disturbers are in. */
-function calmWake(): THREE.DataTexture {
+function calmWake(wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping): THREE.DataTexture {
   const tex = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = wrap;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height / foam field (r: height,
- * b: foam), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
+ * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height field (r), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
  * {@link useIslandWake} and each frame by the disturbers; the ground's water reads it (no compiles: uniforms).
  */
 export const islandWake = {
@@ -61,6 +78,11 @@ export const islandWake = {
   span: uniform(48),
   texel: uniform(1),
   on: uniform(0),
+  /** The foam bodies leave (`WaterWakes`: r how white, g the air under it), stored by world position. */
+  foam: texture(calmWake(THREE.RepeatWrapping)) as N,
+  foamCenter: uniform(new THREE.Vector2()),
+  foamSpan: uniform(48),
+  foamOn: uniform(0),
 };
 
 /** Point the water at a disturbers' field (`WaterDisturbers.texture`, its span in m and resolution). */
@@ -68,6 +90,12 @@ export function useIslandWake(tex: THREE.Texture, span: number, res: number): vo
   islandWake.tex.value = tex;
   islandWake.span.value = span;
   islandWake.texel.value = 1 / res;
+}
+
+/** Point the water at the foam of the bodies on it (`WaterWakes.field`). */
+export function useIslandFoam(tex: THREE.Texture, span: number): void {
+  islandWake.foam.value = tex;
+  islandWake.foamSpan.value = span;
 }
 
 /**

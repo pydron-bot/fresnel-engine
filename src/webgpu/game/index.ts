@@ -14,6 +14,7 @@ export {
   type PostEffectContext,
   type PipelineSkySource,
 } from './gamePipeline';
+export type { DeferredLight } from '../post/post';
 export { GameSky, type GameSkyOptions, type EclipseOverride, type EclipseInfo } from './gameSky';
 export { FrameOverrides } from './frameOverrides';
 export {

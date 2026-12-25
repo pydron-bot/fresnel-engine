@@ -184,7 +184,7 @@ export function* enhanceCurbsideVisualParity(
   /** A country map's mountains and gorges (`island/relief.ts`). */
   relief: Relief | null;
   /** Its roads, ground field and woods. */
-  island: Pick<IslandLook, 'graph' | 'field' | 'forest' | 'canopy'>;
+  island: Pick<IslandLook, 'graph' | 'field' | 'forest' | 'canopy' | 'floaters'>;
   dispose: () => void;
 }> {
   const group = new THREE.Group();

@@ -1,8 +1,9 @@
 /**
  * The original's sky (`render/island/sky.ts`), ported 1:1 in TSL: a dome that follows the camera, blue by day, warm
  * round the sun when it's low (the sunset over the water), purple above that band, the sun's disc (the moon's at
- * night), stars, soft clouds drifting across. Its horizon is the fog's colour, so the sea (`islandGround.ts`, out to
- * the fog) fades into it with no seam. One draw, no depth writes, on the no-depth layer (the post chain's pre-pass
+ * night), stars, soft clouds drifting across. The sea (`islandGround.ts`, out to the fog) ends in the colour the sky
+ * has at the horizon (`seaHorizon`), so they meet with no seam, and the skyline over the water stands on that line,
+ * its windows lit at night. One draw, no depth writes, on the no-depth layer (the post chain's pre-pass
  * skips it, as it skips the engine's own sky dome, which this hides). Not drawn when the view looks down so steeply
  * that none of it can show (the overhead camera).
  *
@@ -27,7 +28,7 @@ import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
 import { createAurora } from './aurora';
 import { starlight } from './stars';
-import { cloudColumn, islandEnv, ubHash, ubNoise, type N } from './ubTsl';
+import { cloudColumn, islandEnv, seaHorizon, ubHash, ubNoise, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
 
@@ -47,6 +48,29 @@ const AURORA = { raw: 0.95, graded: 0.2 } as const;
 
 /** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
 const STARLIGHT = { raw: 1, graded: 0.3 } as const;
+
+/** A low sun's band along the horizon. */
+const LOW_SUN = [1, 0.42, 0.12] as const;
+const LOW = new THREE.Color(...LOW_SUN);
+const EDGE: [number, number, number] = [0, 0, 0];
+const OUT: [number, number, number] = [0, 0, 0];
+
+/** The tallest tower of the skyline over the water, as the sine of its height above the horizon. */
+export const SKYLINE_RISE = 0.23;
+/** Columns of windows round the horizon, and rows to the same scale. */
+const WINDOW_COLUMNS = 1150;
+/** The lit windows of the skyline at a bearing (0 … 1 round) and height, linear. Fewer in the farther row of towers. */
+function skylineWindows(angle: N, up: N, near: N): N {
+  const at = vec2(angle.mul(WINDOW_COLUMNS), up.mul(WINDOW_COLUMNS / 4.4)).toVar();
+  const cell = floor(at).toVar();
+  const h = ubHash(cell.add(vec2(step(0.5, near).mul(613), 0))).toVar();
+  const warm = mix(vec3(1, 0.6, 0.24), vec3(0.62, 0.8, 1), step(0.86, TSL.fract(h.mul(37))));
+  const p = vec2(TSL.fract(at)).sub(0.5).abs() as N;
+  const pane = float(1).sub(smoothstep(0.16, 0.36, p.x)).mul(float(1).sub(smoothstep(0.14, 0.34, p.y)));
+  // Some towers are mostly awake, some asleep.
+  const awake = ubHash(vec2(floor(cell.x.div(9)), step(0.5, near).mul(7).add(3))).sub(0.6).mul(0.3);
+  return warm.mul(step(mix(0.87, 0.8, near).sub(awake), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
+}
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
 const HIDDEN_BELOW = -0.1;
@@ -70,6 +94,19 @@ export interface IslandSky {
 /** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
 export interface StormSky { cloud: number; bank: { x: number; z: number; much: number }; flash: number }
 
+/** The linear colour the grade (exposure 1) turns into `y`, display-linear, below 1. */
+export function gradeInverse(tuning: Partial<AgxGradeTuning>): (y: readonly number[], out: [number, number, number]) => void {
+  const packed = packAgxGradeUniforms({ ...tuning, exposure: 1 });
+  const g: [number, number, number] = [0, 0, 0];
+  return (y, x) => {
+    for (let c = 0; c < 3; c++) x[c] = Math.max(1e-5, y[c] * 0.5);
+    for (let it = 0; it < 32; it++) {
+      evalAgxGradeCpu(x[0], x[1], x[2], packed, g);
+      for (let c = 0; c < 3; c++) x[c] = Math.min(64, Math.max(1e-6, x[c] * Math.min(2, Math.max(0.5, ((y[c] + 1e-4) / (g[c] + 1e-4)) ** 1.5))));
+    }
+  };
+}
+
 /**
  * The grade's inverse (exposure 1) as a 3D table: at (u, v, w) the linear colour the grade maps to the display-linear
  * colour (u, v, w)^2.2 (indexed in a gamma so the dark night sky gets its share of the entries). Solved per entry by
@@ -78,22 +115,17 @@ export interface StormSky { cloud: number; bank: { x: number; z: number; much: n
 export const gradeInverseTable = (tuning: Partial<AgxGradeTuning>, n = LUT_N): Float32Array => allAtOnce(gradeInverseSteps(tuning, n));
 
 function* gradeInverseSteps(tuning: Partial<AgxGradeTuning>, n: number): Steps<Float32Array> {
-  const packed = packAgxGradeUniforms({ ...tuning, exposure: 1 });
+  const ungrade = gradeInverse(tuning);
   const out = new Float32Array(n * n * n * 4);
-  const g: [number, number, number] = [0, 0, 0];
-  const y = [0, 0, 0];
-  const x = [0, 0, 0];
+  const y: [number, number, number] = [0, 0, 0];
+  const x: [number, number, number] = [0, 0, 0];
   for (let k = 0; k < n; k++) {
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         y[0] = Math.min(0.985, (i / (n - 1)) ** 2.2);
         y[1] = Math.min(0.985, (j / (n - 1)) ** 2.2);
         y[2] = Math.min(0.985, (k / (n - 1)) ** 2.2);
-        for (let c = 0; c < 3; c++) x[c] = Math.max(1e-5, y[c] * 0.5);
-        for (let it = 0; it < 32; it++) {
-          evalAgxGradeCpu(x[0], x[1], x[2], packed, g);
-          for (let c = 0; c < 3; c++) x[c] = Math.min(64, Math.max(1e-6, x[c] * Math.min(2, Math.max(0.5, ((y[c] + 1e-4) / (g[c] + 1e-4)) ** 1.5))));
-        }
+        ungrade(y, x);
         const o = ((k * n + j) * n + i) * 4;
         out[o] = x[0];
         out[o + 1] = x[1];
@@ -142,6 +174,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const uRaw = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
+  const ungrade = grade ? gradeInverse(grade.tuning) : null;
+  /** The sky at the horizon itself, away from and toward a low sun: `uHorizon` with that sun's band and the night's glow. */
+  const uAway = uniform(new THREE.Color());
+  const uToward = uniform(new THREE.Color());
   /** Which way the bank lies (x, z), how much of it, and the cloud overhead. */
   const uStorm = uniform(new THREE.Vector4(0, 1, 0, 0));
   const uFlash = uniform(0);
@@ -164,15 +200,16 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const low = float(1).sub(smoothstep(0.05, 0.45, sunUp.abs())).mul(float(1).sub(night.mul(0.85))).toVar();
     const toward = max(dot(normalize(vec3(d.x, 0, d.z)), normalize(vec3(sun.x, 0, sun.z))), 0).toVar();
     const band = exp(up.negate().mul(7)).toVar();
-    c.assign(mix(c, vec3(1, 0.42, 0.12), low.mul(band).mul(toward.mul(toward).mul(0.65).add(0.35))));
+    c.assign(mix(c, vec3(...LOW_SUN), low.mul(band).mul(toward.mul(toward).mul(0.65).add(0.35))));
     c.assign(mix(c, vec3(0.45, 0.2, 0.42), low.mul(float(1).sub(band)).mul(0.35).mul(float(1).sub(up))));
     // The sun (the moon at night, smaller and pale).
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars, and the northern lights: by day neither is worked out. An overcast hides both.
+    // Stars, and the northern lights: by day neither is worked out. An overcast hides both. With the city's power
+    // out the stars stand out.
     If(night.greaterThan(0), () => {
-      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)));
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)).mul(mix(float(2.2), float(1), worldLight.cityGlow)));
       if (own?.dark) {
         const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
         // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
@@ -214,6 +251,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
     if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
+    // It is the city that lights them from below.
+    cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     // Broad blue undersides, warm rim where the low sun catches thin edges.
@@ -238,7 +277,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     }
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
-    if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(uClarity.mul(0.5).add(0.5)));
+    if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(worldLight.cityGlow).mul(uClarity.mul(0.5).add(0.5)));
     if (own?.ridges) {
       // Two distant ridgelines on the existing sky dome. Project on the unit
       // circle to close the azimuth seam, then fade to the exact waterline fog.
@@ -260,26 +299,36 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(max(uClarity, night.mul(smoothstep(0.08, 0.35, uClarity))));
       c.assign(mix(c, uHorizon.mul(shade), mask));
     }
+    // At the horizon and below it: what the sea's far edge fades into.
+    const haze = mix(uAway, uToward, toward.mul(toward)).toVar();
+    c.assign(mix(harbour ? uHorizon : haze, c, smoothstep(-0.02, 0.01, d.y)));
     if (strip) {
-      const angle = (TSL.atan as N)(d.x, d.z).mul(1 / (2*Math.PI)).add(.5);
+      // The town across the water: down to where the sea begins, paler toward its foot, lit windows at night.
+      const angle = (TSL.atan as N)(d.x, d.z).mul(1 / (2*Math.PI)).add(.5).toVar();
       const skyline = (TSL.texture as N)(strip, vec2(angle, .5)).toVar();
-      const near = smoothstep(-.002, .002, skyline.g.mul(.23).sub(up));
-      const far = smoothstep(-.002, .002, skyline.r.mul(.23).sub(up));
-      const perspective = mix(vec3(.65,.73,.84), vec3(.31,.43,.54), near);
-      const mask = max(near, far).mul(smoothstep(.002,.024,up)).mul(uClarity);
-      c.assign(mix(c, uHorizon.mul(perspective), mask));
+      const tall = skyline.rg.mul(SKYLINE_RISE).toVar();
+      const stands = smoothstep(.02, .07, skyline.rg);
+      const near = smoothstep(-.002, .002, tall.y.sub(up)).mul(stands.y).toVar();
+      const far = smoothstep(-.002, .002, tall.x.sub(up)).mul(stands.x);
+      const perspective = mix(vec3(.65,.73,.84).mul(mix(1, .7, night)), vec3(.31,.43,.54).mul(mix(1, .5, night)), near);
+      const mask = max(near, far).mul(uClarity).toVar();
+      const foot = exp(up.mul(-34)).mul(mix(.55, .3, night));
+      c.assign(mix(c, mix(uHorizon.mul(perspective), haze, foot), mask));
+      If(night.mul(mask).greaterThan(.02), () => {
+        c.addAssign(skylineWindows(angle, up, near).mul(night).mul(mask).mul(smoothstep(.0, .006, max(tall.x, tall.y).sub(up).sub(.003))));
+      });
       if (own?.skyline?.chimneys) {
-        const beacon = float(1).sub(smoothstep(.001,.005,up.sub(skyline.g.mul(.23)).abs()));
+        const beacon = float(1).sub(smoothstep(.001,.005,up.sub(tall.y).abs()));
         c.addAssign(vec3(1,.09,.025).mul(skyline.b).mul(beacon).mul(night).mul(uClarity));
       }
     }
-    // Below the horizon: the fog colour (the sea's far edge).
-    const sky = mix(uHorizon, c, smoothstep(-0.02, 0.01, d.y)).toVar();
+    const sky = c;
     if (!lut || !grade) return vec4(sky, 1);
     // Untouched by the grade on the handheld tiers (see the module comment).
     const u = pow(clamp(sky, 0, 1), vec3(1 / 2.2));
     const raw = (texture3D(lut, vec3(u.x, u.y, u.z).mul((LUT_N - 1) / LUT_N).add(0.5 / LUT_N)) as N).rgb.div(max(grade.uniforms.u0.x, 1e-3));
-    return vec4(mix(sky, raw, uRaw), 1);
+    // (Free of the exposure, so it would stay as bright over a city gone dark.)
+    return vec4(mix(sky, raw.mul(mix(float(1), mix(float(0.42), float(1), worldLight.cityGlow), night)), uRaw), 1);
   })() as N;
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);
@@ -301,6 +350,29 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       uHorizon.value.copy(fog.color);
       uClarity.value = THREE.MathUtils.smoothstep(fog.far, 85, 235);
       uSun.value.set(lightDir[0], lightDir[1], lightDir[2]);
+      // The dome's own sums at the horizon (its low sun's band and night glow), on the CPU for the sea's far edge.
+      const dark = night.value as number, raw = uRaw.value as number;
+      const low = harbour ? 0 : (1 - THREE.MathUtils.smoothstep(Math.abs(lightDir[1]), 0.05, 0.45)) * (1 - 0.85 * dark);
+      const glow = harbour ? 0 : dark * (worldLight.cityGlow.value as number) * (uClarity.value * 0.5 + 0.5);
+      const h = seaHorizon;
+      for (const [to, sea, share] of [[uAway.value, h.away.value, 0.35], [uToward.value, h.toward.value, 1]] as const) {
+        to.copy(fog.color).lerp(LOW, low * share);
+        to.toArray(EDGE);
+        for (let i = 0; i < 3; i++) EDGE[i] += glow * THREE.MathUtils.lerp(HORIZON_GLOW.graded[i], HORIZON_GLOW.raw[i], raw);
+        to.setRGB(...EDGE);
+        // On the raw tiers the dome skips the grade and the sea does not.
+        if (raw && ungrade && grade) {
+          ungrade(EDGE.map((v) => Math.min(1, v)), OUT);
+          const k = 1 / Math.max(1e-3, grade.uniforms.u0.value.x);
+          sea.setRGB(OUT[0] * k, OUT[1] * k, OUT[2] * k);
+        } else sea.copy(to);
+      }
+      h.light.value.copy(uSun.value);
+      h.sun.value.set(lightDir[0], lightDir[2]).normalize();
+      h.land.value.copy(fog.color);
+      h.near.value = fog.near;
+      h.reach.value = fog.far;
+      h.clear.value = strip ? uClarity.value : 0;
     },
     lightGround(hemi) {
       hemi.r *= 1 - 0.2 * auroraGlow;

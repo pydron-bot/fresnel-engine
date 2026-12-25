@@ -524,7 +524,7 @@ export function* cityNeonSteps(map: CityMapFile): Steps<CityNeon | null> {
         cz,
       });
     }
-    contacts.push({ m: flat(cx, 0.035, cz, w + 2 * CONTACT_REACH, d + 2 * CONTACT_REACH), rgb: [w / 2, d / 2, Math.min(1, h / 9)], cx, cz });
+    contacts.push({ m: flat(cx, 0.092, cz, w + 2 * CONTACT_REACH, d + 2 * CONTACT_REACH), rgb: [w / 2, d / 2, Math.min(1, h / 9)], cx, cz });
     addTrim(b, h, look.roof === 'terracotta', trims);
     const face = (side: number) => (side === 0 ? b.minZ : side === 1 ? b.maxX : side === 2 ? b.maxZ : b.minX);
 
@@ -551,7 +551,7 @@ export function* cityNeonSteps(map: CityMapFile): Steps<CityNeon | null> {
       tubes.push({ m: box(ex, drop, ez, alongX ? width : 0.08, 0.08, alongX ? 0.08 : width), rgb: lin(s.neon), neon: [SHOP_TUBE_GLOW, NEON_ANIM.steady, 0, 0], cx: ex, cz: ez });
       const gx = alongX ? mid : f + ox * 2.4;
       const gz = alongX ? f + oz * 2.4 : mid;
-      halos.push({ m: flat(gx, 0.04, gz, alongX ? width + 2 : 4.2, alongX ? 4.2 : width + 2), rgb: lin(s.neon, 0.55), cx: gx, cz: gz });
+      halos.push({ m: flat(gx, 0.095, gz, alongX ? width + 2 : 4.2, alongX ? 4.2 : width + 2), rgb: lin(s.neon, 0.55), cx: gx, cz: gz });
       sources.push(alongX ? mid : f + ox * AWNING_DEPTH, alongX ? f + oz * AWNING_DEPTH : mid, AWNING_HEIGHT - 0.4, width, ...lin(s.neon));
     }
 
@@ -727,7 +727,7 @@ function addRoofNeon(b: PlanBuilding, height: number, n: RoofNeon, tubes: Item[]
       const dx = x === b.maxX ? TUBE / 2 : -TUBE / 2;
       const dz = z === b.maxZ ? TUBE / 2 : -TUBE / 2;
       tubes.push({ m: box(x + dx, from, z + dz, TUBE, height - from, TUBE), rgb, neon: glow, cx: x, cz: z });
-      halos.push({ m: flat(x + dx * 8, 0.05, z + dz * 8, 3.2, 3.2), rgb: lin(n.colour, 0.25), cx: x, cz: z });
+      halos.push({ m: flat(x + dx * 8, 0.095, z + dz * 8, 3.2, 3.2), rgb: lin(n.colour, 0.25), cx: x, cz: z });
     }
   }
   if (n.sign) {

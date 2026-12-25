@@ -169,7 +169,7 @@ const hub = new ParityModalController({
   getFoundPackages: () => 9, getTotalPackages: () => 40, getRacesWon: () => 2, getTotalRaces: () => 6, getExportsDone: () => new Set(),
   getExportList: () => generateExportList(7), getTaxiCompleted: () => 4, getChaosMedal: () => false, getStampsEarned: () => new Set(['bonfire']),
   getAllJobs: () => jobs, getAllFrenzies: () => data.content?.frenzies ?? [], getSettings: () => settings, getObserveMode: () => false,
-  onPauseChange: () => {}, onStartJob: () => {}, onStartFrenzy: () => {}, onStartChaosRun: () => {}, onStartTaxi: () => {}, onStartService: () => {}, onToggleObserve: () => {},
+  onPauseChange: () => {}, onStartJob: () => {}, onStartFrenzy: () => {}, onStartChaosRun: () => {}, getLightsOut: () => ({ done: false, reward: 6000 }), onStartLightsOut: () => {}, onStartTaxi: () => {}, onStartService: () => {}, onToggleObserve: () => {},
   onImportCustomMap: () => {}, onBuyItem: () => '', onSelectVehicle: () => {}, onUpdateSettings: () => {}, getGangRespectSummary: () => 'Row Snakes, Neon Row: hostile (-12)', onExportSaveJson: () => '{}',
 });
 

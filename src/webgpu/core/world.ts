@@ -10,6 +10,7 @@
  * camera pass (depth pre-pass, mirror, probe, volumetric shadow, VSM pages) wraps itself in.
  */
 import * as THREE from 'three/webgpu';
+import { shadowLights } from './shadowLights';
 
 /** Layer 1: drawn, but left out of the depth pre-pass (sky, sprites, water). */
 export const NO_DEPTH = 1;
@@ -24,26 +25,6 @@ export const TRANSMISSIVE = 2;
 export const RENDER_LAYERS = { NO_DEPTH, TRANSMISSIVE } as const;
 
 type ShadowNodeLike = { lights?: { shadow?: THREE.LightShadow }[] };
-type ShadowLight = THREE.Light & { shadow?: THREE.LightShadow };
-/** Per scene (weakly held, so a disposed scene can be collected): its shadow-casting lights and when they were found. */
-const lightCache = new WeakMap<THREE.Scene, { at: number; lights: ShadowLight[] }>();
-/** The scene's shadow-casting lights, looked up at most once a second. */
-function shadowLights(scene: THREE.Scene): ShadowLight[] {
-  const now = performance.now();
-  let entry = lightCache.get(scene);
-  if (!entry) {
-    entry = { at: -Infinity, lights: [] };
-    lightCache.set(scene, entry);
-  }
-  if (now - entry.at > 1000) {
-    const lights = entry.lights;
-    lights.length = 0;
-    scene.traverse((o) => { const l = o as ShadowLight; if (l.isLight && l.castShadow && l.shadow) lights.push(l); });
-    entry.at = now;
-  }
-  return entry.lights;
-}
-
 /** One `holdShadows` call's saved flags and its undo; pooled, so the per-frame pre-pass allocates nothing. */
 class ShadowHold {
   readonly shadows: THREE.LightShadow[] = [];

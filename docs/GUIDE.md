@@ -1331,6 +1331,24 @@ speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a se
 colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
 and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
+`WaterWakes` covers whatever else gets wet: cars at the water's edge, hulls, swimmers, buoys. You give it the depth
+of the water and a list of bodies; it lays the foam (its `field` is a `FoamField`) and throws the spray to you. Where
+`depth` is 0 nothing happens, so a car with two wheels in the sea sprays on that side only.
+
+```ts
+import { WaterWakes } from 'fresnel-engine/webgpu';
+
+const wakes = new WaterWakes({
+  depth: (x, z) => Math.max(0, -heightAt(x, z)),
+  spray: (d) => particles.emit({ ...d, gravity: -9.8, sizeStart: d.size, sizeEnd: d.size + d.grow, rgb: daylight }),
+  splash: (x, z, strength) => playSplash(x, z, strength),
+});
+// Each frame: every body in or near the water, by name.
+wakes.step(dt, player.x, player.z, [{ id: 'car', kind: 'wheels', x, z, yaw, vx, vz, length: 4.5, beam: 1.9 }]);
+```
+
+The water's shader reads `wakes.field.texture`: red is how much foam lies there, green how much air is under it.
+
 ### 4.2 Cities
 
 > **7.0 Split Note:** Urban city builders (`CityBuilder`, `MapCityBuilder`, `PropInstancer`, `urbanTextures`, `worldLight`, `lampField`, `poles`, `knockables`, `breaches`) moved to the **`fresnel-engine/urban`** kit in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
@@ -1699,7 +1717,51 @@ one now, for a debug menu. [Curbside's 35 events](curbside-events.md) are built 
 
 To keep cars out of a road while something goes on, add its edges to `TrafficSystem.closedRoads`. To darken a district,
 call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, signals and lamps within it go out, and
-`hasPower(x, z)` tells you which.
+`hasPower(x, z)` tells you which. For a cut of any shape, `setPowerGrid(minX, minZ, cell, cols, rows, bytes)` takes a
+byte for each square: 0 dark, 255 lit, between the two flickering. `clearPowerGrid()` lights everything again, and
+`setCityGlow(0..1)` is how much of the city's light is left on the sky.
+
+#### Cars' headlights
+
+`HeadlightSlots` (`fresnel-engine/urban`) lights the world with up to six cars' headlights: the player's and the nearest
+others'. Moving, switching and swapping them only writes uniforms, so nothing compiles.
+
+```ts
+import { HeadlightShadow, HeadlightSlots, addWorldLightTo, deferredHeadlightsNode, headlightMode, setHeadlightMode, worldLight } from 'fresnel-engine/urban';
+
+setHeadlightMode(tier === 'high' || tier === 'ultra' ? 'deferred' : 'surface'); // before the materials are made
+addWorldLightTo(scene);
+
+const lights = new HeadlightSlots();
+lights.setCap(tier === 'phone' ? 3 : 6);
+// each frame, with worldLight.night above 0:
+lights.begin(player.x, player.z);
+lights.offer({ key: player, x, y, z, fx, fy, fz, rx, rz, strength: 1, mode: 1, priority: true }); // mode 1: high beams
+for (const car of traffic) lights.offer({ key: car, ... });
+lights.end(dt);
+```
+
+| `HeadlightMode` | Where the light is worked out | For |
+|---|---|---|
+| `off` (default) | Nowhere. No shader has any code for it | Games without them |
+| `surface` | In every material with `addWorldLight` | Tiers without the normals pre-pass |
+| `deferred` | Once for the whole picture, at half size | `high` and `ultra` |
+
+`deferred` needs the pipeline's help. The callback is asked again whenever the post chain is built, and returns null when
+the materials have the light:
+
+```ts
+const shadow = new HeadlightShadow(scene); // optional: what stands in slot 0's beams throws a shadow
+await GamePipeline.create(scene, camera, {
+  deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
+    headlightMode() === 'deferred' ? { light: deferredHeadlightsNode(depth, normal, projInv, camWorld, camPos, { shadow }), white } : null,
+});
+```
+
+`white` (optional) is a colour uniform: what a white wall looks like in the scene's own light. The surface's colour is
+guessed from the picture, and without it a green tree under a blue night sky turns grey in the beam. Changing the mode
+later gives every lit material new code, so do it with the quality tier, behind a card. Curbside's
+`carHeadlights.ts` is a whole example.
 
 ---
 

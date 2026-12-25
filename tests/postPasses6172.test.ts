@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { texture, uniform } from 'three/tsl';
 import { Fsr1Node } from '../src/webgpu/post/cameraOptics';
+import { rcasLobe } from '../src/webgpu/post/rcasLobe';
 
 function fakeRenderer() {
   const targets: unknown[] = [];
@@ -43,5 +44,28 @@ describe('Fsr1Node (6.17.2)', () => {
     const n = new Fsr1Node(src, uniform(0.5), true, false);
     try { n.updateBefore({ renderer: r } as never); } catch { /* */ }
     expect(targets.some((t) => (t as THREE.RenderTarget)?.isRenderTarget)).toBe(true);
+  });
+});
+
+describe('rcasLobe: how far a pixel may be sharpened', () => {
+  const m = { min: Math.min, max: Math.max, add: (a: number, b: number) => a + b, mul: (a: number, b: number) => a * b, div: (a: number, b: number) => a / b, of: (v: number) => v };
+  const PEAK = -0.22;
+  const sharpen = (e: number, r: number[]) => {
+    const w = Math.min(0, Math.max(PEAK, rcasLobe(m, e, r[0], r[1], r[2], r[3])));
+    return (e + w * (r[0] + r[1] + r[2] + r[3])) / (1 + 4 * w);
+  };
+
+  it('never past black or white, whatever stands next to it', () => {
+    const v = [0, 0.02, 0.25, 0.5, 0.75, 0.95, 1];
+    for (const e of v) for (const a of v) for (const b of v) for (const c of v) for (const d of v) {
+      const out = sharpen(e, [a, b, c, d]);
+      expect(out).toBeGreaterThan(-1e-3);
+      expect(out).toBeLessThan(1 + 1e-3);
+    }
+  });
+
+  it('leaves a nearly white pixel on a dark edge alone, and still sharpens the middle greys', () => {
+    expect(sharpen(0.97, [0.97, 0.97, 0.97, 0.1])).toBeLessThan(1);
+    expect(sharpen(0.6, [0.4, 0.5, 0.5, 0.5])).toBeGreaterThan(0.7);
   });
 });
