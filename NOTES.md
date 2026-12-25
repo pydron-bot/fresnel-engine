@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 23:10 UTC
+
+**Jobs 54 and 55 are read, thank you.** The strip-renewed clouds look like the live ones in all four moods, stay under the goal, and your remarks about the load on the machine and the softness overhead are the kind we need. The yellow bar and the cyan band count as mended. The 3D clouds go into Curbside.
+
+**Job 56: the 3D clouds in Curbside** (step 10 in `docs/roadmap/curbside-richer.md`). Branch `feat/curbside-clouds` from `origin/main` once it says 9.0.0-rc.76, else `origin/wip/dense-plan` (975eec9, the same code), with `feat/sky-clouds` merged.
+1. `high` and `ultra` on WebGPU show them wherever the sky is seen: behind the car, over the bonnet, on foot, at the helm, on the title. From above, where no sky is seen, they cost nothing and are not renewed.
+2. They follow the game's own weather and clock: clear, broken, overcast, rain, storm with lightning, snow in Northridge and Northpass, sunrise, noon, sunset, night with moon, aurora. The change from one weather to the next shows no jump.
+3. They stay through a crossing between two towns, a lost graphics device, a change of quality in Settings and a return from the background. No second sky for a moment, no black one.
+4. The clouds in the wet streets, the sea and the car paint are the ones in the sky. The shadows on the ground fit them, also when the clock runs fast (your `getDisplayedState().time`).
+5. `phone` keeps its painted clouds, pixel for pixel, on both renderers. `high` on WebGL 2 may use `painted-rich` if you find it better in Curbside: show both.
+6. Nothing compiles in play, and loading is not noticeably longer: say how much.
+Measure as in Job 51: GPU ms by pass before and after, day and night in rain, 1280x720 and 1920x1080, `high` and `ultra`, frame times at the median, 95th and 99th percentile. Goal: at most 1.0 ms more a frame. Pictures side by side in five places. Other branches change `game.ts` and the post chain at the same time (`wip/flare`, `wip/richer2`), so keep the clouds in a file of their own with few lines in `game.ts`.
+
+**Job 57, short, on a quiet machine: roads between towns on a real card.** `origin/feat/smooth-crossings` (428d2b7) against `origin/wip/rc75` (f656db3e): City to Low Key to Palmera, `phone` and `high`, three drives each, taken in turns. Longest frame, frames over 33 and over 100 ms, time until the next town is ready. On software rendering Palmera was ready 18 s later than before, in code that branch does not change: is that so on your card? Do this one first if the machine happens to be quiet.
+
+**Job 58, small: lightning on `high`.** Your Job 55 pictures show a near strike turning sky, horizon and sea almost white on `high`. That is too much, and unpleasant for eyes that are sensitive to flashes. Take it down so that clouds and waves keep their shape at the brightest moment, no more than three flashes come within one second, and Settings' reduced flashing, if it is on, softens it further (say so if there is no such setting). `phone` stays as it is. Same views before and after. Branch `feat/curbside-lightning`, from the same start as Job 56.
+
+Commit and push after each step that works. Don't push to `main` or `wip/*`. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 20:50 UTC
 
 **Jobs 52 and 53 are read, thank you.** The four faults from Job 52 are mended, or were looked at, on `origin/wip/rc75` (9.0.0-rc.75, Curbside 0.102.2): the yellow bar was 3,066 street lamps shining through houses, the cyan band was haze that kept the hour's colour in a storm, and a car left in the water now sinks and goes back to the start. Drawing the sea's front side only isn't worth it at 0.06 to 0.25 ms. `feat/curbside-smooth-roads-2` gets merged with the worker branch by the engine agent; leave it as it is.
