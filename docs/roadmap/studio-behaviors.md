@@ -45,6 +45,17 @@ The part after the colon in `game: Game` tells TypeScript which tools you have. 
 
 For another object use a component scene and a level, top-level block. Choose **Add component → Behavior**, set **TypeScript file** and leave **Block walking** off. Put the top face at floor level or up to 3 cm above it. Only a script that reads `game.standing` turns its block into a moving support. The player can walk off the sides. This first version carries the walking player vertically. It does not carry vehicles, third-person characters or passengers on tilted or nested objects. The trim and railings are visual.
 
+### What to look for
+
+These screenshots show the imported Shuttle script on a 360 × 740 touch profile and a 1280 × 820 desktop. The height is 4 and speed is 2, except for the deliberate speed error.
+
+| Check | Phone | Desktop |
+| --- | --- | --- |
+| Two settings | [Inspector](studio-proof/lift/phone-fields.png) | [Inspector](studio-proof/lift/desktop-fields.png) |
+| Invalid speed | [Line 4](studio-proof/lift/phone-error.png) | [Line 4](studio-proof/lift/desktop-error.png) |
+| Studio | [Bottom](studio-proof/lift/phone-studio-bottom.png) · [Top](studio-proof/lift/phone-studio-top.png) | [Bottom](studio-proof/lift/desktop-studio-bottom.png) · [Top](studio-proof/lift/desktop-studio-top.png) |
+| HTML game | [Bottom](studio-proof/lift/phone-game-bottom.png) · [Top](studio-proof/lift/phone-game-top.png) | [Bottom](studio-proof/lift/desktop-game-bottom.png) · [Top](studio-proof/lift/desktop-game-top.png) |
+
 ### Play outside Studio
 
 Use **Files → Publish game → Single file** and open the downloaded HTML. Start the game and repeat the walk. For command-line publishing, **Export** the editable ZIP from Files and run the following in the repository after `npm ci`. Substitute the ZIP name you downloaded.

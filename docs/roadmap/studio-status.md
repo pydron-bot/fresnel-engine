@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 16 · script workflow and lift pushed · feat/studio-second-hour
+
+[Design and guide](studio-behaviors.md) · [Inspector](studio-proof/lift/phone-fields.png) · [Line 4](studio-proof/lift/phone-error.png) · [Ride](studio-proof/lift/desktop-game-top.png).
+
+Release text — Import a TypeScript file, attach it to an object and adjust its settings without editing the source. Open Lift ride to try it. ZIPs and folders carry new scripts as editable TypeScript in Scripts/. Older behavior JSON remains readable. Published games now show a failed script’s object and line and keep the controls working.
+
+Design 6cd7dc27 preceded implementation. The 13 focused tests include the previous gate, both guide examples, a ride with a real simulated walker, walking off and falling, folder edits, archive round trips, old saves and refused input. The new test:studio-lift run passed on desktop and a touch phone profile. It imported Shuttle.ts, selected it, edited both fields, declined consent, allowed the script, saw a deliberate line 4 error, stopped, undid and rode. Both published games matched the CLI byte for byte (1,659,215 bytes each). A separate desktop check exported the bad revision with npm run export and verified the error leaves the game running. A clean browser importing the archive required its own approval. I checked the pictures.
+
+The export check caught an old fault. An instance error used to stop the entire published game with a graphics retry. d580cac2 corrects it. The lift supports a walking player on a level root block. The interpreter exposes its documented operations and accepts no direct imports. Physical devices are untested. Full regression runs for both jobs are still in progress. Two full unit runs were terminated by signal before completion. No limits or assertions were relaxed.
+
 ## Job 16 · design before code · feat/studio-second-hour
 
 [Design for a script on an object](studio-behaviors.md#design-for-a-script-on-an-object). The Job 11 compiler, editor, inspector, permissions and player are in this base. I will keep those and add a raw TypeScript import and project file path, a lift that moves the player, and a command line shortcut. The first version grants no direct module imports. The status and design go to the only new branch named in the 20:50 entry. The Job 15 checks are still running on its code.
