@@ -82,8 +82,9 @@ export interface PhysicsBodySpec {
   /** Touches nothing, and reports who enters and leaves. A dynamic one falls, or goes along with what it is joined to. */
   sensor?: boolean;
   /**
-   * Can't pass through anything, however thin and fast, and nothing through it. Costs more while things are fast. It may
-   * clip a corner by up to a tenth of its size, or 1 cm. Only the way it goes counts, not how it turns.
+   * Can't pass through anything, however thin and fast, and nothing through it (on Rapier a bullet in a crowd now and
+   * then still does). Costs more while things are fast. It may clip a corner by up to a tenth of its size, or 1 cm. Only
+   * the way it goes counts, not how it turns.
    */
   continuous?: boolean;
   /** Set false for a body that must never sleep. */

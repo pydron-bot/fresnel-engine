@@ -183,7 +183,7 @@ export class NavMesh {
     }
   }
 
-  /** The level beside a level, or −1. {@link crossed} is then the tile it is in. */
+  /** @internal The level beside a level, or −1. {@link crossed} is then the tile it is in. */
   beside(plot: NavPlot, level: number, way: number): number {
     const b = plot.next[level * 4 + way];
     if (b === -1) return -1;
@@ -191,7 +191,7 @@ export class NavMesh {
     return b < 0 ? -2 - b : b;
   }
 
-  /** Is this the edge of what is mounted, where nobody knows how it goes on? */
+  /** @internal Is this the edge of what is mounted, where nobody knows how it goes on? */
   frontier(plot: NavPlot, level: number, way: number): boolean {
     const n = this.rules.cells, i = plot.column[level], c = i % n, r = Math.floor(i / n);
     return !plot.beside[way] && (way === 0 ? c === n - 1 : way === 1 ? r === n - 1 : way === 2 ? c === 0 : r === 0);
@@ -497,7 +497,7 @@ export class NavMesh {
     return true;
   }
 
-  /** Levels near a place that have a wall, a drop or something in the way beside them: where one can hide. */
+  /** @internal Levels near a place that have a wall, a drop or something in the way beside them: where one can hide. */
   *edges(x: number, z: number, radius: number, every = 1): Generator<{ spot: NavSpot; way: number }> {
     const { cell, cells: n } = this.rules, [tx0, tz0] = this.tileAt(x - radius, z - radius), [tx1, tz1] = this.tileAt(x + radius, z + radius);
     for (let tz = tz0; tz <= tz1; tz++)
