@@ -2,6 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 46: `feat/curbside-coast` — Roads over the water + Palmera Skyway asphalt fix
+
+Built on top of Job 45 (`e7efff87`) on `feat/curbside-coast`. Full details and before/after WebP sheets (`j46_causeways_high.webp`, `j46_causeways_phone.webp`) live in `docs/benchmarks/curbside-coast-shots/`.
+
+### What landed
+- **`causewayPlan.ts` (pure, zero Three.js) & `causeways.ts` (5 batched/instanced draws, 0 custom shaders, 0 in-play compiles):**
+  - Concrete piers + wet tidal collars + pile caps sharing `planCausewayPiers` 1:1 with `curbsideSea.ts` `collarAt` (zero orphan foam patches).
+  - Solid full-width `depthWrite: true` deck slab (`topY - 0.50`, below `islandPaving`), fascia girders, coping lip, and transverse steel expansion joint strips every `22 m` with double-axle wheel thumps via `audio.playImpact`.
+  - Instanced `5.5 m` breakable jersey/steel parapets: **holds car at `60 km/h` (`< 29 m/s`), breaks & tumbles into sea with splash at `150 km/h` (`>= 34.5 m/s`)**.
+  - Coastal road lamps every `44 m` fed directly into `lampHeads` / `buildLampField` (lighting the asphalt at night, dimming in blackout), perched gulls on lamps (bob & scatter when blasted past), fishing lay-bys (`26 × 4.8 m`, 3 anglers with bent rods), distance boards, twin `48 m` cable-stayed A-frame Skyway towers (`foot = hw + 1.85`, weathered grey, pulsing crimson beacons), and storm spray over windward parapets via the shared soft particle pool (`0` extra draws).
+- **`coastalSky.ts`:** upgraded `skylineStrip` to `2048×1 NearestFilter` with spires & beacons (eliminates hazy pyramid tower silhouettes over the water).
+- **`travel/stretch.ts`:** lowered `FOG_FROM` (`140 → 82`, `FOG_FULL` `-8 → -14`) and made `stretchAir` night/storm-aware (`day clear: near 68 / far 310 m` so you can see across; `night/storm: near 24 / far 132 m`); kept `onWayOut` default `Math.max(160, FOG_FROM + 20)`.
+- **Pre-existing bug fixed (caught visually):** Palmera's Skyway asphalt was completely hidden by `StormSea` (`islandPaving` renders `painted` with `depthWrite: false` on `WorldLift` terrain maps while transparent `StormSea` overwrote it). The solid `depthWrite: true` deck slab restores full painted asphalt + yellow lane lines on `high` and `phone`.
+
+### Verification (Quadro P1000, WebGPU `?gputime=1`)
+- `typecheck` PASS; `curbsidePlaces` **9/9**, `curbsideCauseways` **3/3**, `curbsideTravel` **40/40**; `vite build` PASS (`16.59 s`).
+- Live physics check (`palmera_skyway_day_high`): `60 km/h` hold **`hit:true, broke:false, bouncedInward:true`**; `150 km/h` break **`hit:true, broke:true`**; expansion joint **`jointThumps: 1`**.
+- **Before → After GPU ms / draws / tris (`0` errors, `0` compiles everywhere):**
+  - `palmera_skyway_day_high`: `7.59 → 8.31 ms`, `102 → 123d`, `554k → 780k`
+  - `palmera_skyway_night_high`: `8.08 → 9.01 ms`, `119 → 143d`, `434k → 736k`
+  - `city_bridge_storm_high`: `7.92 → 9.37 ms`, `110 → 139d`, `243k → 401k`
+  - `lowkey_bridge_day_high`: `6.94 → 8.49 ms`, `82 → 104d`, `154k → 417k`
+  - `palmera_skyway_day_phone`: `1.02 → 1.15 ms`, **`37 → 43d`**, `68k → 139k`
+  - `city_bridge_night_phone`: `1.10 → 1.40 ms`, **`45 → 52d`**, `124k → 173k`
+- **While `lowkey` builds behind `city` (`NextPlace`):**
+  - `phone`: **`52d med (60 max ≤ 165), 156k tris med (166k max ≤ 310k), 2.07 ms GPU med (3.26 ms p95), 0 errors`.**
+  - `high`: **`9.62 ms GPU med (13.34 ms p95, 13.98 ms max ≤ 16.7 ms), 142d med, 379k tris med, 0 errors`.**
+
+Starting **Job 47** (`feat/curbside-closeup`, 12 ordinary close-up moments + mending top 5) next.
+
 ## 2026-12-25 — Job 45: `feat/curbside-coast` (`e7efff87`, code **`58504c67`**) — Ready for Curbside `0.102.0`
 
 Merged `origin/wip/blackout` (`5cdd6e95`, holding reviewed `feat/high-60`), `origin/feat/curbside-boats` (`16fdd0d2`, including `origin/feat/curbside-sea` `1c2e3013`), `origin/feat/curbside-gpu` (`586c8de7`), and `origin/main` (`09e6dbf7`, `9.0.0-rc.67` — merged cleanly with zero conflicts). Where `wip/blackout` and `feat/curbside-gpu` overlapped, `wip/blackout`'s reviewed code stayed.
