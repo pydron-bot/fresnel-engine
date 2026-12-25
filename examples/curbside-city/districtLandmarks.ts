@@ -89,7 +89,7 @@ export function buildDistrictLandmarks(parent: T.Group, id: CurbsideMapId, tier:
     for (const { site, root, face } of signs) {
       root.visible = (site.x - x) ** 2 + (site.z - z) ** 2 < (rich ? 245 : 155) ** 2;
       const powered = hasPower(site.x, site.z);
-      face.color.setScalar(powered ? 0.88 + 0.63 * dark : 0.14);
+      face.color.setScalar(powered ? 0.88 + 0.63 * dark : 0.05);
     }
     if (!plants || (lastX - x) ** 2 + (lastZ - z) ** 2 < 4) return;
     lastX = x;

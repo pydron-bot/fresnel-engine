@@ -7,6 +7,8 @@ import {
   evalHeadlightBeam,
   worldLight,
 } from '../src/world/worldLight';
+import { GLOW } from '../src/vfx/glowSprites';
+import { brakePoolParams } from '../examples/curbside-city/curbsideFlourishes';
 import { PowerGridController } from '../examples/curbside-city/powerGrid';
 import {
   CITY_SUBSTATIONS,
@@ -259,4 +261,14 @@ describe('LightsOutController', () => {
       expect(h.getVanReleased()).toBeGreaterThanOrEqual(1);
     },
   );
+});
+
+describe('twin-lamp rear brake wash (GLOW.tailWash)', () => {
+  it('stays shorter, wider, and flat (< FACING_FLAG) with zero long straight slab', () => {
+    expect(GLOW.tailWash).toBe(7);
+    const wetNight = brakePoolParams(10, 20, 0, 1, 1, 1, 2.2, 0.95, 0)!;
+    expect(wetNight.width).toBeGreaterThanOrEqual(2.5);
+    expect(wetNight.length).toBeLessThan(3.6);
+    expect(wetNight.width / wetNight.length).toBeGreaterThan(0.7);
+  });
 });

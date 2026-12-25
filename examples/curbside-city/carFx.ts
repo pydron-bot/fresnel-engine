@@ -374,6 +374,7 @@ export class CurbsideCarFx {
     this.look.lamps = f.scale <= 0.5 ? 'phone' : 'desktop';
     this.look.wetness = f.wetness;
     glows.begin();
+    glows.setTime(this.time);
     this.shade.begin();
     if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
     this.ownView = f.ownView ?? null;
@@ -657,7 +658,7 @@ export class CurbsideCarFx {
   }
 
   private readonly look: import('../../src/vfx/carLights').CarLightLook = {
-    headlights: 0.48, underglow: 0.54, wetness: 0,
+    headlights: 0.48, underglow: 0.54, wetness: 0, twinTail: true,
   };
 
   /** The shade each car keeps on the road under it. */

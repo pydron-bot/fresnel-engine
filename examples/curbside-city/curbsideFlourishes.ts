@@ -62,8 +62,8 @@ export interface BrakePoolParams {
 }
 
 /**
- * Pure helper: compute elongated rear-aligned red brake-light ground wash behind a braking vehicle.
- * Longer than wide and soft/dim so it trails across dry ground, sand, or water with no oval blob or hard edge.
+ * Pure helper: compute shorter, wider twin-lamp rear-aligned red brake-light wash behind a braking vehicle.
+ * Avoids a single long straight-edged slab on wet asphalt, sand, or shallow water.
  */
 export function brakePoolParams(
   x: number,
@@ -77,10 +77,10 @@ export function brakePoolParams(
   floorY = 0,
 ): BrakePoolParams | null {
   if (brakeIntensity < 0.12) return null;
-  const width = Math.max(0.85, halfWidth * 1.65);
-  const length = Math.max(width * 1.85, 3.8 + wetness * 1.8 + night * 1.2);
-  // GLOW.beam runs from uv.y = 0 (starts right behind bumper) toward uv.y = 1 (fades out softly astern).
-  const dist = rearOffset + length * 0.5 - 0.2;
+  const width = Math.max(1.85, halfWidth * 2.75);
+  const length = 2.0 + wetness * 0.8 + night * 0.55;
+  // GLOW.tailWash runs from uv.y = 0 (starts right behind bumper) toward uv.y = 1 (widens & fades quickly astern).
+  const dist = rearOffset + length * 0.5 - 0.15;
   const backX = x - Math.sin(yaw) * dist;
   const backZ = z - Math.cos(yaw) * dist;
   const gain = brakeIntensity * (0.04 + night * 0.08 + wetness * 0.14);
@@ -486,20 +486,46 @@ export class CurbsideFlourishes {
     fx.puff(x + (Math.random() - 0.5) * 0.28, y + 0.08, z + (Math.random() - 0.5) * 0.28, size, darkness, 0.38);
   }
 
-  /** Add soft elongated red brake-light ground washes to existing `FlatGlows` batch (0 new draws). */
+  /** Add soft twin-lamp red brake-light ground/water washes to existing `FlatGlows` batch (0 new draws). */
   addBrakeGlows(
     g: FlatGlows,
-    beamShape: number,
+    tailWashShape: number,
     vehicles: { x: number; z: number; yaw: number; brake: number; rear?: number; halfWidth?: number; y?: number }[],
     wetness: number,
     night: number,
+    discShape = 0,
+    time = 0,
   ): void {
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
       const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night, v.rear, v.halfWidth, v.y);
       if (!p) continue;
-      // Point beam astern (+Math.PI) lifted above depth-writing paving so uv.y fades softly from the tail.
-      g.addFlat(p.backX, p.floorY + 0.095, p.backZ, v.yaw + Math.PI, p.width, p.length, p.r, p.g, p.b, beamShape);
+      const inWater = this.waterAt?.(v.x, v.z) ?? false;
+      if (inWater) {
+        // Broken twin-lamp water reflection: dim wide base + staggered ripple patches fanning outward and dying short.
+        g.addFlat(p.backX, p.floorY + 0.095, p.backZ, v.yaw + Math.PI, p.width * 1.15, p.length * 0.85, p.r * 0.42, p.g * 0.42, p.b * 0.42, tailWashShape);
+        const sinY = Math.sin(v.yaw);
+        const cosY = Math.cos(v.yaw);
+        const hw = v.halfWidth ?? 0.95;
+        const rear = v.rear ?? 2.45;
+        for (let side = -1; side <= 1; side += 2) {
+          for (let k = 0; k < 3; k++) {
+            const wave = 0.5 + 0.5 * Math.sin(time * 5.2 + k * 2.4 + side * 1.7 + v.x * 0.8 + v.z * 0.6);
+            if (wave < 0.25) continue;
+            const along = rear + 0.48 + k * 0.68;
+            const lateral = side * hw * (0.64 + k * 0.24) + Math.sin(time * 3.1 + k * 1.9 + side) * 0.12;
+            const px = v.x - sinY * along + cosY * lateral;
+            const pz = v.z - cosY * along - sinY * lateral;
+            const w = 0.58 + k * 0.36;
+            const l = 0.42 + (2 - k) * 0.12;
+            const amp = (0.72 - k * 0.2) * (0.55 + wave * 0.9);
+            g.addFlat(px, p.floorY + 0.1, pz, v.yaw + Math.PI, w, l, p.r * amp, p.g * amp, p.b * amp, discShape);
+          }
+        }
+      } else {
+        // Point twin wash astern (+Math.PI) lifted above depth-writing paving so uv.y fades softly from the two lamps.
+        g.addFlat(p.backX, p.floorY + 0.095, p.backZ, v.yaw + Math.PI, p.width, p.length, p.r, p.g, p.b, tailWashShape);
+      }
     }
   }
 
