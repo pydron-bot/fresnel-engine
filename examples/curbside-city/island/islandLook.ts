@@ -120,13 +120,14 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   buildDecks(b, graph);
   if (country) markHighwayJunctions(b, graph);
   yield 'the paving: decks';
-  const flat = yield* b.steps();
-  b.splitGroups(flat);
+  const painted = !!opts.lift || !!placeFor(map.id).ground.roadsOverlap;
+  const flat = yield* b.steps(painted);
+  b.splitGroups(flat, painted);
   // On hills a straight is no longer one long quad: it would cut through the rises and hang over the dips.
   const geo = opts.lift ? opts.lift.drape(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
@@ -140,8 +141,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     land.polygonOffsetUnits = 40;
   }
   // Top-down layers with depth writes (islandPaving.ts) after buildings/cars/trees (0) and before the ground (0.2),
-  // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks.
-  paving.renderOrder = 0.15;
+  // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks. `painted`
+  // writes no depth: over the ground and the verge.
+  paving.renderOrder = painted ? 1 : 0.15;
   group.add(paving);
   disposables.push(geo, ...mats);
   yield 'the paving: its materials';

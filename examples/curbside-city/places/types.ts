@@ -83,6 +83,8 @@ export interface PlaceGround {
   shapeRoads?: boolean;
   /** Mountains in relief from the map's `mountain` areas, in place of the builder's flat ones. */
   relief?: boolean;
+  /** Some of its roads lie over one another beside their junctions (`islandPaving.ts`, `Builder.steps`). */
+  roadsOverlap?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
   /** The offshore sea: how steep its chop is and its deep and shallow colours. */

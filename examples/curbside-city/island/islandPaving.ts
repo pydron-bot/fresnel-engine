@@ -140,20 +140,25 @@ export class Builder {
     else if (cross > 0) this.idx.push(a, c, b);
   }
 
-  /** The geometry, layers bottom up (each paints over the last within the draw). */
-  build(): THREE.BufferGeometry {
-    return allAtOnce(this.steps());
+  /** The geometry in one go: see {@link steps}. */
+  build(painted = false): THREE.BufferGeometry {
+    return allAtOnce(this.steps(painted));
   }
 
   /** {@link build} in small steps. */
-  *steps(): Steps<THREE.BufferGeometry> {
+  /**
+   * The geometry in small steps: layers top down, each a hair over the next, for `depthWrite`: every pixel is shaded
+   * once. `painted`: bottom up, for a material that writes no depth: each road paints over the last. For hills, where two
+   * layers cut to follow the land part by up to 3 cm (`WorldLift.drape`), and where roads lie over one another at one
+   * height: depth would show the wrong one in places.
+   */
+  *steps(painted = false): Steps<THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
     for (const [name, values, size] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['aSurf', this.a0, 4], ['aRoad', this.a1, 4], ['aStops', this.a2, 4], ['aMarks', this.a3, 4]] as const) {
       const arr = new Float32Array(values);
-      // Tiny per-kind Y steps so `depthWrite: true` + `LessDepth` keeps junctions > roads > pads > walks even after
-      // `WorldLift.drape()` subdivides triangles across curved terrain, while staying strictly between decks (0.08) and
-      // city zones (0.058) / highway verges (0.055).
-      if (name === 'position') {
+      // Tiny per-kind Y steps so `depthWrite: true` + `LessDepth` keeps junctions > roads > pads > walks, while staying
+      // strictly between decks (0.08) and city zones (0.058) / highway verges (0.055).
+      if (name === 'position' && !painted) {
         const yOff = [0.002, 0.016, -0.004, 0, 0, 0]; // K_ROAD, K_JUNCTION, K_WALK, K_PARK, K_DRIVE, K_CONCRETE
         for (let v = 0, n = arr.length / 3; v < n; v++) {
           const k = this.a0[v * 4] | 0;
@@ -163,38 +168,31 @@ export class Builder {
       g.setAttribute(name, new THREE.BufferAttribute(arr, size));
       yield 'the paving: its mesh';
     }
-    const idx = [
-      this.layers[L_DECK],
-      this.layers[L_JUNCTION],
-      this.layers[L_ROAD],
-      this.layers[L_ROAD_OTHER],
-      this.layers[L_PAD],
-      this.layers[L_WALK],
-      this.layers[L_FILL],
-    ].flat();
+    const idx = (painted ? this.layers : [...this.layers].reverse()).flat();
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     g.computeBoundingSphere();
     return g;
   }
 
   /**
-   * Split draw groups in top-down order so `depthWrite: true` + `LessDepth` shades every overlapping pixel once:
+   * The draw groups of {@link steps}, top down (bottom up when `painted`), by material (`pavingMaterials`):
    * - `[2]` decks (layer 6),
    * - `[1]` primary roads + junctions (layers 5, 4),
    * - `[2]` non-city roads (layer 3),
    * - `[0]` pads, walks + fills (layers 2, 1, 0).
    */
-  splitGroups(g: THREE.BufferGeometry): void {
+  splitGroups(g: THREE.BufferGeometry, painted = false): void {
     const deckCount = this.layers[L_DECK].length;
     const roadCount = this.layers[L_JUNCTION].length + this.layers[L_ROAD].length;
     const otherCount = this.layers[L_ROAD_OTHER].length;
     const walkCount = this.layers[L_PAD].length + this.layers[L_WALK].length + this.layers[L_FILL].length;
+    const groups = [[deckCount, 2], [roadCount, 1], [otherCount, 2], [walkCount, 0]];
     g.clearGroups();
     let off = 0;
-    if (deckCount > 0) { g.addGroup(off, deckCount, 2); off += deckCount; }
-    if (roadCount > 0) { g.addGroup(off, roadCount, 1); off += roadCount; }
-    if (otherCount > 0) { g.addGroup(off, otherCount, 2); off += otherCount; }
-    if (walkCount > 0) { g.addGroup(off, walkCount, 0); }
+    for (const [count, material] of painted ? groups.reverse() : groups) {
+      if (count > 0) g.addGroup(off, count, material);
+      off += count;
+    }
   }
 }
 const NONE = [0, 0, 0, 0] as const;
@@ -264,6 +262,23 @@ const hash = (v: number): number => {
 export interface PavingPad { x: number; z: number; rot: number; w: number; d: number; bays?: boolean }
 
 /** The paving's geometry (`createIslandPaving`'s), for a graph, its pads, and whether its streets are the City's. */
+/** How far each pad lies over the ones before it that it covers, m: a hair, as depth can't tell two at one height apart. */
+export function padRises(pads: readonly PavingPad[]): number[] {
+  const axes = pads.map((p) => [Math.cos(p.rot), -Math.sin(p.rot), Math.sin(p.rot), Math.cos(p.rot)]);
+  const reach = (i: number, x: number, z: number): number =>
+    (Math.abs(axes[i][0] * x + axes[i][1] * z) * pads[i].w + Math.abs(axes[i][2] * x + axes[i][3] * z) * pads[i].d) / 2;
+  const apart = (i: number, j: number, x: number, z: number): boolean =>
+    Math.abs((pads[i].x - pads[j].x) * x + (pads[i].z - pads[j].z) * z) >= reach(i, x, z) + reach(j, x, z);
+  const rank: number[] = [];
+  for (let i = 0; i < pads.length; i++) {
+    rank[i] = 0;
+    for (let j = 0; j < i; j++) {
+      if (rank[j] >= rank[i] && ![axes[i], axes[j]].some((a) => apart(i, j, a[0], a[1]) || apart(i, j, a[2], a[3]))) rank[i] = rank[j] + 1;
+    }
+  }
+  return rank.map((r) => r * 0.0005);
+}
+
 export const buildPavingGeometry = (g: RoadGraph, pads: readonly PavingPad[], city: boolean): Builder => allAtOnce(pavingSteps(g, pads, city));
 
 /** {@link buildPavingGeometry} in small steps. */
@@ -372,11 +387,12 @@ export function* pavingSteps(g: RoadGraph, pads: readonly PavingPad[], city: boo
   }
 
   b.on(L_PAD);
-  for (const p of pads) {
+  const rises = padRises(pads);
+  for (const [i, p] of pads.entries()) {
     const s = Math.sin(p.rot), c = Math.cos(p.rot);
     const kind = p.bays ? K_PARK : K_DRIVE;
     const pr = [p.w / 2, p.d / 2, 0, 0];
-    const corner = (u: number, v: number) => b.vert(p.x + c * u + s * v, Y_PAVE, p.z - s * u + c * v, kind, u, v, pr, none);
+    const corner = (u: number, v: number) => b.vert(p.x + c * u + s * v, Y_PAVE + rises[i], p.z - s * u + c * v, kind, u, v, pr, none);
     const v0 = corner(-p.w / 2, -p.d / 2);
     const v1 = corner(p.w / 2, -p.d / 2);
     const v2 = corner(p.w / 2, p.d / 2);
@@ -728,6 +744,8 @@ export interface PavingOptions {
   backend?: 'webgpu' | 'webgl';
   /** Whether the map has any road with a planted median (`E.median > 0.1`): skips `islandGrass` in road/deck shaders when false. */
   hasMedian?: boolean;
+  /** Painted layer over layer, with no depth of its own (`Builder.steps`). */
+  painted?: boolean;
 }
 
 /** The paving's material (`pavingMaterial`), painted from each vertex's kind and road coordinates. */
@@ -920,8 +938,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = mode === 'all' ? 'curbside-island-paving' : `curbside-paving-${mode}`;
   mat.userData.prePassSkipColor = true;
-  mat.depthWrite = true;
-  mat.depthFunc = THREE.LessDepth;
+  mat.depthWrite = !opts.painted;
+  mat.depthFunc = opts.painted ? THREE.LessEqualDepth : THREE.LessDepth;
   const wantCityStreet = opts.city && (mode === 'all' || mode === 'roads' || mode === 'streets');
   const wantNonCityRoads = mode === 'all' || mode === 'roads' || mode === 'decks';
   const wantRoads = mode !== 'walks';
