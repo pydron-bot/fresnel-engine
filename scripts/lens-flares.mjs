@@ -167,7 +167,8 @@ try {
         }
         c.updateMatrixWorld();
       };
-      await w.frames(6);
+      // (Another hour: the land's light needs a while to follow.)
+      await w.frames(40);
     }, v);
     else await page.evaluate(async (view) => {
       // Both pictures at the same moment, as good as.
