@@ -24,12 +24,14 @@ import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGra
 import { worldLight } from '../../../src/kits/urban/index';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
-import { cloudColumn, islandEnv, ubHash, type N } from './ubTsl';
+import { createAurora } from './aurora';
+import { starlight } from './stars';
+import { cloudColumn, islandEnv, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, dot, exp, float, floor, max, mix, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
+const { clamp, dot, exp, float, floor, If, max, mix, normalize, pow, positionLocal, sin, smoothstep, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** The tiers that stand for the original's handheld renderer (no bloom, the grade in each material): a raw sky. */
 export const RAW_SKY_TIERS: Readonly<Record<QualityTier, boolean>> = { phone: true, low: true, medium: true, high: false, ultra: false };
@@ -38,6 +40,12 @@ const LUT_N = 16;
 
 /** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
 const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
+
+/** The aurora's light, likewise. */
+const AURORA = { raw: 0.95, graded: 0.2 } as const;
+
+/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
+const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
 const HIDDEN_BELOW = -0.1;
@@ -53,6 +61,8 @@ export interface IslandSky {
    * night); call once the fog is set for the frame, before rendering.
    */
   update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky): void;
+  /** Give the light that falls from the sky (linear) the aurora's colour, as bright as the aurora is now. */
+  lightGround(hemi: THREE.Color): void;
   dispose(): void;
 }
 
@@ -112,6 +122,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
   const own = region ? placeFor(region).look.sky : null;
   const strip = !harbour && region && own?.skyline ? skylineStrip(region) : null;
+  const aurora = own?.show === 'aurora' ? createAurora() : null;
+  let auroraGlow = 0;
   const uRaw = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
@@ -142,23 +154,16 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars.
-    const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
-    const star = step(0.9975, ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
-    c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
+    // Stars, and the northern lights: by day neither is worked out. An overcast hides both.
+    If(night.greaterThan(0), () => {
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)));
+      if (aurora) c.addAssign(aurora.light(d, up));
+    });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
     if (own?.show === 'reef-dusk') {
       const dusk = low.mul(smoothstep(0, 0.04, up));
       const reef = mix(vec3(1, 0.32, 0.055), vec3(0.69, 0.08, 0.26), smoothstep(0.02, 0.23, up));
       c.assign(mix(c, reef, dusk.mul(exp(up.mul(-3))).mul(toward.mul(0.35).add(0.55))));
-    } else if (own?.show === 'aurora') {
-      const phase = d.x.mul(8).add(d.z.mul(5)).add(time.mul(0.18)).toVar();
-      const edge = sin(phase).mul(0.055).add(sin(phase.mul(2.7)).mul(0.02)).add(0.155);
-      const h = up.sub(edge).toVar();
-      const fringe = sin(phase.mul(21).add(sin(phase.mul(6)).mul(4))).mul(0.18).add(0.82);
-      const glow = smoothstep(-0.04, 0.02, h).mul(exp(max(0, h).mul(-9))).mul(fringe);
-      const colour = mix(vec3(0.04, 0.85, 0.56), vec3(0.5, 0.13, 0.96), smoothstep(0.01, 0.19, h));
-      c.addAssign(colour.mul(glow).mul(night).mul(0.8));
     } else if (own?.show === 'meteors') {
       // A short meteor trail, repeated around the horizon with staggered timing.
       const a = (TSL.atan as N)(d.z, d.x).mul(0.95493).toVar();
@@ -183,7 +188,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
     cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
     cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
-    c.assign(mix(c, cloudCol, cloud.mul(.9)));
+    // At night thicker, or the stars behind shine through.
+    c.assign(mix(c, cloudCol, cloud.mul(night.mul(.07).add(.9))));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
     else {
       // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.
@@ -254,6 +260,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       else uStorm.value.set(0, 1, 0, 0);
       uFlash.value = storm?.flash ?? 0;
       uRaw.value = tier !== undefined && RAW_SKY_TIERS[tier] ? 1 : 0;
+      auroraGlow = aurora?.update(time.value as number, night.value as number, storm?.cloud ?? 0, uRaw.value ? AURORA.raw : AURORA.graded) ?? 0;
       mesh.visible = topOfView(camera) > HIDDEN_BELOW;
       mesh.position.copy(camera.position);
       mesh.scale.setScalar(camera.far * DOME_AT);
@@ -261,12 +268,17 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       uClarity.value = THREE.MathUtils.smoothstep(fog.far, 85, 235);
       uSun.value.set(lightDir[0], lightDir[1], lightDir[2]);
     },
+    lightGround(hemi) {
+      hemi.r *= 1 - 0.2 * auroraGlow;
+      hemi.g *= 1 + 0.3 * auroraGlow;
+    },
     dispose() {
       mesh.removeFromParent();
       geo.dispose();
       mat.dispose();
       lut?.dispose();
       strip?.dispose();
+      aurora?.dispose();
     },
   };
 }

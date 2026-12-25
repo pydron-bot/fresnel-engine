@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at six sizes, no game behind it), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at six sizes, no game behind it), `npm run test:curbside:touch` (sticks drawn clear of the buttons at five sizes, random touches with lost releases leave nothing held), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
@@ -39,6 +39,9 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Every order on TETHER's tactical map, the first lesson, flying, a tank's gun and repairs work with fingers alone | Checked: `npm run test:tether:phone` | Chromium at four sizes from 320×568 up, on both renderers. Not on a phone. |
 | A vehicle called in TETHER arrives where it can drive away, or isn't charged | Checked: [unit test](../../tests/tethered/landing.test.ts), from every spawn of every arena | |
 | TETHER's shared server (`npm run tether:server`) starts, seats players, brings back one who dropped and limits floods | Checked: [unit tests](../../tests/tethered/landing.test.ts) and [the older ones](../../tests/tethered/phase5Netcode.test.ts) | In testing and hidden in the game: the client doesn't show everything. One player on one machine, never over a real network. |
+| Bodies, joints, casts, sensors, water and the character do the same on the built-in solver and on Rapier, and repeat to the last bit, also through random orders and rollbacks | Checked: `npm test`, [one suite for both](../../tests/physicsWorld.test.ts). The [playground](physics-world.md) on both renderers: `npm run test:smoke` | Node on one kind of processor. Two browsers have not been compared. |
+| How fast and how exact the two physics solvers are | By hand: `npm run bench:physics` | One build machine, not a phone. [Figures](physics-world.md#the-comparison) |
+| People find a way over a tiled floor exactly when there is one, walk round each other, see, hear, remember, hide and decide, and all of it repeats to the bit | Checked: `npm test`, [without a renderer](../../tests/navigation.test.ts) | One kind of processor. No page shows it yet. [Limits and cost](navigation.md) |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
 | Curbside, TETHER and Storm Rescue are whole apps: manifest, icons of the size they say, screenshots and iPhone tags. Installed side by side at one address, each starts without a network and draws, and none asks another server for anything | Checked: `npm run test:pwa` ([the checklist](../GUIDE.md#14-publish-a-game-that-plays-offline)) | Chromium on both renderers, after a restart of the browser. |
 | An offline edition opens the newest downloaded release at the next launch, and a window that is already open keeps its own files. A first download that broke off goes on, a file the browser cleared is fetched again, and a full disk is said plainly | Checked: `npm run test:offline:update` and `npm run test:external` | Tiny releases around the real worker, and Storm Rescue with two releases, in Chromium. |
@@ -47,6 +50,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
 | A game built outside this repository, from the packed library, plays to the end on both renderers, plays offline, updates and rolls back with its checkpoint | Checked: `npm run test:external` ([what it does](external-game.md)) | Software rendering at 844×390. The game's own pilot sails it. Not on a device. |
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
+| Curbside's traffic never drives through the barriers of a closed road, and turns round before them | Checked: [unit tests](../../tests/curbsideBarriers.test.ts), every map with a closed road, and again with every road out closed | A minute of simulated traffic at each barrier, nothing drawn |
 | Opened from an iPhone's Home Screen, each of the three games fills the screen, upright and turned, starts with its own picture and opens without a network | The logic by [unit tests](../../tests/homeScreen.test.ts). iOS itself by hand, in the simulator of an iPhone 16 with iOS 26: added with Share, opened upright and sideways, and again with the network off | Not on an iPhone. The simulator often takes the graphics away, so there only Storm Rescue got to its title offline; Curbside and TETHER opened from their stored files. No check in CI opens a Home Screen app. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 | Sound stops in the background and comes back after it or a phone call | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
@@ -83,6 +87,7 @@ A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes
 | Editor | Check |
 |---|---|
 | Home | Checked: `npm run test:studio:home` |
+| [Projects](studio-project.md): work from all six editors in one, exported and opened in a clean browser, with a page killed during a save, two tabs, a missing part, a hostile file and a folder | Checked: `npm run test:studio-project`, and [which side wins](../../tests/studioProjectSync.test.ts) between a project and an editor. The folder is the browser's private one: the picker needs a person. |
 | Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery`, and by touch `npm run test:studio-signals` |
 | Touch editing and interrupted work in Scenes and Worlds | Checked: `npm run test:studio-touch` |
 | Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability`, and by touch `npm run test:studio-authoring` |
@@ -108,7 +113,9 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 
 | Format | Version | A newer one | Tests |
 |---|---|---|---|
-| Studio project, `fresnel-project-v2` | 1, 2 | Refused | [project](../../tests/project.test.ts) |
+| Game project, `fresnel-manifest-v1`, as a file, a folder or in this browser | 1 | Refused, as is one that needs a newer engine | [store](../../tests/gameProject.test.ts), [files](../../tests/projectArchive.test.ts), [editors](../../tests/projectPack.test.ts) |
+| Entities and prefabs, `fresnel-entities-v1`, in a project | 1 | Refused, as is one with a newer component. Components have versions of their own. | [components](../../tests/components.test.ts) |
+| Studio project, `fresnel-project-v2`: one scene and its models | 1, 2 | Refused | [project](../../tests/project.test.ts) |
 | Material preset, `fresnel-material-v1` | 1 | Refused | [materials](../../tests/studioMaterials.test.ts) |
 | World, `fresnel-world-v1`, in this browser | 1 | Refused, and nothing of it is touched | [worlds](../../tests/studioWorlds.test.ts) |
 | World archive, `.fworld` | 1, 2 | Refused | [portability](../../tests/studioWorldPortability.test.ts) |
@@ -122,7 +129,9 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 
 An archive without models is still written as version 1, so older releases read it. A draft or save that can't be read is copied to `<key>.unreadable` or `<key>.corrupt` before anything is written over it, and Studio Home exports the drafts.
 
-Not covered: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
+Not covered: physics snapshots, navigation tiles and the states of agents, senses and behaviour trees. They are experimental, each says its version, and another one is refused, not brought up to date. So keep a game's own progress beside them.
+
+Not covered either: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
 
 Curbside 0.99.29 and earlier showed the last map's packages and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
 

@@ -76,6 +76,17 @@ const viewportOverride = args.viewport
     })()
   : null;
 
+/** The physics playground on its other solver: Rapier arrives, the yard is built again and moves. */
+async function rapierSmoke(page, _vp, errors) {
+  await page.evaluate(() => globalThis.__fresnel.lab.set('solver', 'rapier'));
+  await page.waitForFunction(() => {
+    const s = globalThis.__fresnel.stats();
+    return s.solver === 'rapier' && s.tick > 30;
+  }, null, { timeout: 120_000, polling: 500 }).catch(() => errors.push('the yard never ran on Rapier'));
+  const s = await page.evaluate(() => globalThis.__fresnel.stats());
+  if (s.solver !== 'rapier' || !s.bodies || !s.contacts) errors.push(`Rapier did not take over: ${JSON.stringify(s)}`);
+}
+
 /**
  * Active-ragdoll lab: open the Fine Motor Inspector, take the XPBD rig over from a running DMS preset,
  * drag a limb with the Drag tool, show the rotate gizmo, drag a Verlet actor, then Reset. Fails if the
@@ -178,6 +189,7 @@ const PAGES = [
   { name: 'feature-sky-day-night', path: 'features/sky-day-night/index.html', keys: ['Digit4', 'KeyL:600', 'KeyP', 'KeyF', 'Space', 'Digit2'], vulkan: true, waitFrames: 2 },
   { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-hyper-foliage', path: 'features/hyper-foliage/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },

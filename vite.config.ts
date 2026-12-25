@@ -17,8 +17,12 @@ export default defineConfig({
         if (ctx.server && ctx.filename === resolve(__dirname, 'examples/index.html')) {
           return html.replaceAll('./tether/index.html', './tethered/index.html').replaceAll('./curbside/index.html', './curbside-city/index.html');
         }
+        const specialist = (source: string) =>
+          source.replace('</body>', '<script type="module" src="../studio/shell/return.ts"></script></body>');
+        if (['studio/curbside', 'studio/director', 'tethered/editor'].some(page => ctx.filename === resolve(__dirname, 'examples/' + page + '.html')))
+          return specialist(html);
         if (ctx.filename === resolve(__dirname, 'examples/studio/music.html'))
-          return readFileSync(resolve(__dirname, 'tools/editor/music.html'), 'utf8').replace('<a href="./index.html" title="Back to the scene editor">', '<a href="./home.html" title="Studio home">');
+          return specialist(readFileSync(resolve(__dirname, 'tools/editor/music.html'), 'utf8').replace('<a href="./index.html" title="Back to the scene editor">', '<a href="./home.html" title="Studio home">'));
         if (ctx.filename === resolve(__dirname, 'examples/studio/world.html'))
           return readFileSync(resolve(__dirname, 'tools/editor/world.html'), 'utf8').replace('<strong>◩ WORLDS</strong>', '<a class="home" href="./home.html" aria-label="Studio home">◩</a><strong>WORLDS</strong>');
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
@@ -72,6 +76,8 @@ export default defineConfig({
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
+        studioShell: resolve(__dirname, 'examples/studio/shell.html'),
+        studioProject: resolve(__dirname, 'examples/studio/project.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
@@ -113,6 +119,7 @@ export default defineConfig({
         featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
+        featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
       },
     },
   },

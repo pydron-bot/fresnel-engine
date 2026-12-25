@@ -103,6 +103,13 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
+          - name: projects
+            run: npm run test:studio-project
+          - name: workspace
+            run: |
+              npm run test:studio-shell
+              npm run test:studio-shell-files
+              npm run test:studio-ui
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -149,7 +156,9 @@ jobs:
               npm run test:curbside:campaign
               npm run test:curbside:sound
           - name: touch
-            run: npm run test:curbside:detail
+            run: |
+              npm run test:curbside:detail
+              npm run test:curbside:touch
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL
