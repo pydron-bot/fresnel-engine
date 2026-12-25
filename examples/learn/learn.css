@@ -53,6 +53,10 @@ button {
 button[hidden] {
   display: none;
 }
+/* It takes the focus for screen readers when an entry opens. It is not a control. */
+#reader:focus-visible {
+  outline: 0;
+}
 :focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;

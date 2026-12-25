@@ -37,6 +37,18 @@ export function display(v: Value) {
   if (typeof v === 'boolean') return v ? 'On' : 'Off';
   return JSON.stringify(v);
 }
+/** A thing in a few lines: its plain fields, and how much is in the others. The whole text is one tap away. */
+export function summary(v: Value): string {
+  if (!record(v)) return display(v);
+  const lines = Object.entries(v).flatMap(([key, x]) => {
+    if (['id', 'path', 'hash', 'format', 'version', 'versions'].includes(key) || x === undefined) return [];
+    if (key === 'data' && record(x)) return [summary(x)];
+    const count = Array.isArray(x) ? x.length : record(x) ? Object.keys(x).length : -1;
+    if (Array.isArray(x) && count <= 4 && x.every((n) => typeof n === 'number')) return readable(key) + ': ' + x.join(', ');
+    return readable(key) + ': ' + (count < 0 ? display(x) : count + (count === 1 ? ' entry' : ' entries'));
+  });
+  return lines.filter(Boolean).join('\n') || display(v);
+}
 function message(label: string, field: string, a: Value, b: Value) {
   if (field === 'position' && Array.isArray(a) && Array.isArray(b) && a.length === 3 && b.length === 3) {
     const metres = Math.hypot(...b.map((v, i) => v - a[i]));

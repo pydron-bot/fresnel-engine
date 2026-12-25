@@ -280,9 +280,10 @@ try {
       await choose('Compare versions');
       await archive('forest.zip');
       await archive('east.zip');
-      const timing = await page.getByText(/5000 changes · \d+ ms/).innerText();
-      console.log(timing);
-      assert.ok(parseInt(timing.split('·')[1]) < 1000);
+      await page.getByText('5000 changes', { exact: true }).waitFor();
+      const ms = Number(await page.locator('.teamReview').getAttribute('data-ms'));
+      console.log('5000 changes in', ms, 'ms');
+      assert.ok(ms > 0 && ms < 1000);
       await act('Cancel');
       await act('Teamwork');
       await choose('Merge into');

@@ -5,7 +5,7 @@ import { make, button, sheet, choose, pickFile, when, download } from '../projec
 import { canUseFolders } from '../project/portable';
 import { contents, snapshot, type Review } from './review';
 import { catalogs, shareable } from './library';
-import { display, type Change, type Answers, type Side } from './fields';
+import { display, summary, type Change, type Answers, type Side } from './fields';
 import type { Operation, Request, Reply } from './worker';
 import { playable } from '../publish/game';
 import { tryGame } from './preview';
@@ -64,7 +64,8 @@ function values(change: Change, left: string, right: string, sources: ProjectCon
     [right, change.after],
   ] as const) {
     const cell = make('div'),
-      text = display(v);
+      // The checksum of a file says only that it is another one.
+      text = change.path.endsWith('/hash') && typeof v === 'string' ? 'File ' + v.slice(0, 8) : display(v);
     cell.append(make('small', label));
     const id = /^\/assets\/(a-[a-z0-9]{16})\/hash$/.exec(change.path)?.[1];
     const source =
@@ -109,9 +110,10 @@ function values(change: Change, left: string, right: string, sources: ProjectCon
       plot.append(dot);
       cell.append(plot);
     }
-    const code = make('code', text.length > 2048 ? text.slice(0, 2048) + '…' : text);
+    const short = v && typeof v === 'object' && !Array.isArray(v) ? summary(v) : text.length > 400 ? text.slice(0, 400) + '…' : text;
+    const code = make('code', short);
     cell.append(code);
-    if (text.length > 2048)
+    if (short !== text)
       cell.append(
         button('Read all', () => {
           code.textContent = text;
@@ -235,9 +237,10 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
       caption,
       q
         ? 'Question ' + (picked.length + 1) + ' of ' + result.questions.length
-        : count + ' · ' + result.ms + ' ms',
+        : count,
       (box, done) => {
         box.classList.add('teamReview');
+        box.dataset.ms = String(result.ms);
         const error = make('p', '', 'issue');
         error.setAttribute('role', 'alert');
         const trial = async (side?: Side) => {
@@ -252,8 +255,8 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
         if (q) {
           box.append(
             make('strong', q.message),
-            ...(q.ancestor === undefined ? [] : [make('p', 'Original · ' + display(q.ancestor).slice(0, 200))]),
-            values(q, 'Here', 'Incoming', sources),
+            ...(q.ancestor === undefined || (q.ancestor && typeof q.ancestor === 'object') ? [] : [make('p', 'Original · ' + display(q.ancestor).slice(0, 200))]),
+            values(q, 'Ours · this project', 'Theirs · incoming', sources),
           );
           const buttons = make('div', '', 'teamPair');
           for (const side of ['ours', 'theirs'] as const) {
