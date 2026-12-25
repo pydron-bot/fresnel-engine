@@ -193,11 +193,13 @@ function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z:
 export function seaPaletteFor(mapId: string): { deep: number; scatter: number; bottom: number; calmBase: number; waveScale: number } {
   const ground = placeFor(mapId).ground;
   const { sea } = ground;
-  if (mapId === 'testlake') return { deep: sea.deep, scatter: sea.shallow, bottom: 0x9f8f69, calmBase: 0.03, waveScale: 0.35 };
-  if (ground.quay) return { deep: sea.deep, scatter: sea.shallow, bottom: 0x5c5b4f, calmBase: 0.08, waveScale: 0.85 };
-  if (mapId === 'lowkey') return { deep: sea.deep, scatter: sea.shallow, bottom: 0xdcc891, calmBase: 0.14, waveScale: 1.0 };
-  if (mapId === 'palmera') return { deep: sea.deep, scatter: sea.shallow, bottom: 0xe3d3a1, calmBase: 0.10, waveScale: 0.92 };
-  return { deep: sea.deep, scatter: sea.shallow, bottom: 0x9b8a64, calmBase: 0.08, waveScale: 0.9 };
+  return {
+    deep: sea.deep,
+    scatter: sea.shallow,
+    bottom: sea.bottom ?? (ground.quay ? 0x5c5b4f : 0x9b8a64),
+    calmBase: sea.calmBase ?? 0.08,
+    waveScale: sea.waveScale ?? (ground.quay ? 0.85 : 0.9),
+  };
 }
 
 export interface CurbsideSeaLamp {
@@ -314,9 +316,11 @@ export class CurbsideSea {
     const collarAt = collarLookup(collars);
     const deckMaskAt = causewayDeckMask(opts.graph, opts.field);
 
+    const ground = placeFor(opts.mapId).ground;
+    const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
     this.lift = liftOf(opts.scene);
-    this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, opts.mapId === 'testlake' ? 0.32 : 0.58);
+    this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
     // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
     this.bottomDay.setHex(this.palette.bottom);
@@ -341,16 +345,16 @@ export class CurbsideSea {
       windAngle: 32,
       steepness: 0.72,
       waveScale: this.palette.waveScale,
-      surfScale: opts.mapId === 'testlake' ? 0.28 : placeFor(opts.mapId).ground.quay ? 0.78 : 0.62,
+      surfScale: seaSpec.surfScale ?? (ground.quay ? 0.78 : 0.62),
       softShore: true,
-      facetScale: opts.mapId === 'testlake' ? 1.55 : 2.15,
+      facetScale: seaSpec.facetScale ?? 2.15,
       clipLand: true,
       coastSize,
       coastResolution: spec.coastRes,
       depthAt: (x, z) => baseField.depthAt(x, z),
       collarAt: collarAt ?? undefined,
       deckMaskAt: deckMaskAt ?? undefined,
-      shelterAt: (x, z) => (opts.mapId === 'testlake' ? 0.28 : baseField.shelterAt(x, z)),
+      shelterAt: (x, z) => seaSpec.shelter ?? baseField.shelterAt(x, z),
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);

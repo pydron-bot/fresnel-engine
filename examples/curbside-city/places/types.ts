@@ -87,8 +87,19 @@ export interface PlaceGround {
   roadsOverlap?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
-  /** The offshore sea: how steep its chop is and its deep and shallow colours. */
-  sea: { chop: number; deep: number; shallow: number };
+  /** The offshore sea: how steep its chop is, its deep and shallow colours, and optional StormSea tuning. */
+  sea: {
+    chop: number;
+    deep: number;
+    shallow: number;
+    bottom?: number;
+    calmBase?: number;
+    waveScale?: number;
+    deepLerp?: number;
+    surfScale?: number;
+    facetScale?: number;
+    shelter?: number;
+  };
 }
 
 export interface PlaceBuildings {

@@ -3636,6 +3636,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   }) : null;
   if (boats) void loadRescueSeven(boats);
+  const seaSpotOrigin = new THREE.Vector3();
+  const seaSpotFwd = new THREE.Vector3();
   const seaSpotDir = new THREE.Vector3();
   const seaSpotColor = new THREE.Color(1.0, 0.9, 0.72);
   // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows).
@@ -9755,15 +9757,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
         if (curbsideSea) {
           curbsideSea.syncFoam(phase6.wakes?.field ?? null);
-          const seaSpot = !onFoot && !ownCar.wrecked && sky.night > 0.1 && headlightMaskFor(ownCar.health, ownCar.wrecked, 0) !== 0
-            ? {
-                position: hlOrigin,
-                direction: seaSpotDir.copy(hlFwd).setY(hlFwd.y - 0.08).normalize(),
-                color: seaSpotColor,
-                intensity: sky.night * (highBeamsOn ? 2.6 : 1.6) * (1 + 0.45 * (1 - worldLight.cityGlow.value)),
-                angle: highBeamsOn ? 38 : 30,
-                range: highBeamsOn ? 92 : 62,
-              }
+          const highBeamsOn = headlights.high;
+          const seaSpot = !onFoot && !ownCar.wrecked && sky.night > 0.1 && lampsWorking(ownCar.health, ownCar.wrecked, 0) !== 0
+            ? (() => {
+                seaSpotFwd.set(0, 0, 1).applyQuaternion(car.group.quaternion);
+                const nose = carFx.dimsOf(currentCarArch).front - 0.15;
+                seaSpotOrigin.set(
+                  car.renderPosition.x + seaSpotFwd.x * nose,
+                  car.renderPosition.y + 0.72 + seaSpotFwd.y * nose,
+                  car.renderPosition.z + seaSpotFwd.z * nose,
+                );
+                return {
+                  position: seaSpotOrigin,
+                  direction: seaSpotDir.copy(seaSpotFwd).setY(seaSpotFwd.y - 0.08).normalize(),
+                  color: seaSpotColor,
+                  intensity: sky.night * (highBeamsOn ? 2.6 : 1.6) * (1 + 0.45 * (1 - worldLight.cityGlow.value)),
+                  angle: highBeamsOn ? 38 : 30,
+                  range: highBeamsOn ? 92 : 62,
+                };
+              })()
             : null;
           const stormDrive = Math.max(
             curbsideWeather.mode === 'storm' ? 1 : 0,
