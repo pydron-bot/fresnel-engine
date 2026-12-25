@@ -362,7 +362,7 @@ export class CurbsideFlourishes {
 
     // ---- 6. Dusk / rain-reactive manhole steam vents (downtown grates)
     if (placeFor(opts.mapId).air.steam) {
-      const vents = planSteamVents(opts.citySeed || 1337).slice(0, isPhone ? 10 : 22);
+      const vents = planSteamVents(opts.citySeed || 1337).filter((v) => !opts.waterAt?.(v.x, v.z)).slice(0, isPhone ? 10 : 22);
       if (vents.length > 0) {
         this.steamVents = new SteamVentRenderer(vents, isPhone ? 64 : 140);
         this.steamVents.mesh.name = 'flourish:steam-vents';

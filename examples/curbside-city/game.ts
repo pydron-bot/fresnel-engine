@@ -5136,7 +5136,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const needsWitness = !crime || crime === 'carTheft' || crime === 'carjack' || crime === 'assault';
     const nearestCop = !prev && needsWitness ? nearestPoliceObserveDist(pos.x, pos.z) : 999;
     const district = city.areaMap.lookup(pos.x, pos.z).name || currentMapMeta.name;
-    const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
+    const carLabel = boats?.aboard ? BOAT_NAMES[boats.aboard.kind] : `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
 
     const res = crime
       ? wantedDirector.commitCrime({
@@ -8632,7 +8632,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // 2. Wanted Director (Witness 911 Call, `RESPONSE_GRACE`, `1.5s` Search Blink & Star-by-Star Search Circle Evasion!)
       const distName = city.areaMap.lookup(pPos.x, pPos.z).name || currentMapMeta.name;
-      const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
+      const carLabel = boats?.aboard ? BOAT_NAMES[boats.aboard.kind] : `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
       const prevWantedState = wantedDirector.state;
       const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen, inSmokeNow, save.data.perks?.ghost ?? 0, distName, carLabel);
       if (wStep.scannerLine) {
