@@ -96,6 +96,23 @@ export interface IslandSky {
 /** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
 export interface StormSky { cloud: number; bank: { x: number; z: number; much: number }; flash: number }
 
+/** A storm's cloud, linear, by day and at night. */
+const STORM_CLOUD = { day: [0.2, 0.24, 0.31], night: [0.012, 0.014, 0.028] } as const;
+/** Up to so much of the haze is the cloud's colour. */
+const HAZE_UNDER_CLOUD = 0.8;
+const CLOUD_COLOUR = new THREE.Color();
+
+/**
+ * The haze under a sky as overcast as `cloud` (0 … 1): it has its colour from the cloud, as the horizon the dome paints
+ * has. In the hour's own colour (blue, violet, gold) it lay as a bright band between the dark waves and the grey sky.
+ */
+export function hazeUnder(fog: THREE.Color, cloud: number, night: number): void {
+  if (cloud <= 0) return;
+  const { day, night: dark } = STORM_CLOUD;
+  CLOUD_COLOUR.setRGB(day[0] + (dark[0] - day[0]) * night, day[1] + (dark[1] - day[1]) * night, day[2] + (dark[2] - day[2]) * night);
+  fog.lerp(CLOUD_COLOUR, HAZE_UNDER_CLOUD * THREE.MathUtils.smoothstep(cloud, 0.3, 1));
+}
+
 /** The linear colour the grade (exposure 1) turns into `y`, display-linear, below 1. */
 export function gradeInverse(tuning: Partial<AgxGradeTuning>): (y: readonly number[], out: [number, number, number]) => void {
   const packed = packAgxGradeUniforms({ ...tuning, exposure: 1 });
@@ -272,7 +289,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const side = smoothstep(0.05, 0.8, dot(normalize(d.xz.add(vec2(1e-5, 0))), uStorm.xy));
       const wall = side.mul(float(1).sub(smoothstep(0.16, 0.5, up.add(lump.mul(0.3)).sub(0.15)))).mul(uStorm.z);
       const cover = clamp(max(uStorm.w.mul(lump.mul(0.5).add(0.72)), wall.mul(0.92)), 0, 0.96).toVar();
-      const grey = mix(vec3(0.2, 0.24, 0.31), vec3(0.012, 0.014, 0.028), night).mul(lump.mul(0.9).add(0.55)).toVar();
+      const grey = mix(vec3(...STORM_CLOUD.day), vec3(...STORM_CLOUD.night), night).mul(lump.mul(0.9).add(0.55)).toVar();
       grey.assign(mix(grey, uHorizon.mul(0.75), exp(up.mul(-14)).mul(0.6)));
       grey.addAssign(vec3(0.42, 0.47, 0.66).mul(uFlash).mul(lump));
       c.assign(mix(c, grey, cover));
