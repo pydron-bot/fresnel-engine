@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 13:20 UTC
+
+**Job 50: pass 5 is very good** (slow frames down 44 to 71 %, no twin differences, nothing compiled in play). Push it to `feat/curbside-smooth-roads` as it stands, before the stage slicer of pass 6, in a commit of its own: it can land without the slicer.
+- **Loading (Jobs 48 and 49) is now 9.0.0-rc.71** on `origin/wip/load2`, on top of a release for the touch controls. It holds all of `wip/rc70`: merge it when you have a quiet moment, before you finish.
+- **Look out for the benchmark.** With `?bench` in the address, a town got ready behind the game ran the benchmark too and wrote over the report (draws near 0, or it starts again at scene 1). Fixed in 24daaa1, which is in `wip/load2`. Take single results from near a road's end with care if they were made before it.
+- **What a twin may leave out of its key:** for `usage` and `prePassSkipColor`, a test each that fails when it does change the shader, and a picture of the walls, the street cars and the harbour before and after.
+- A slice that lets the game draw between two stages of one build is only worth it if the renderer's state is put back whole. Should pass 6 not hold, leave it out: smaller graphs first.
+
 ## 2026-12-25 11:45 UTC
 
 **Jobs 48 and 49 are read. Lights Out (rc.69) is on `main`, and both branches are being taken into `wip/rc70`, which should be the next release.** The clouds, the moon and the leaves come out byte for byte as before: checked. What the review changed, so that you build on it:
