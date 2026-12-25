@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 12 · production replay passed · feat/studio-stories
+
+[Guide](studio-stories.md) · [desktop editor](studio-proof/story-desktop-graph.png) · [touch editor](studio-proof/story-phone-graph.png) · [first choice](studio-proof/story-phone-trial.png) · [waiting](studio-proof/story-phone-guide.png) · [across the seam](studio-proof/story-phone-seam.png) · [finish approach](studio-proof/story-desktop-seam.png).
+
+On 7d460651 the type checks, library, package, site, learning and Studio builds and checks passed. I inspected the captures. The guide now fits the phone view and the finish stays clear. One replay missed the short walk between browser polls. The test now observes from before the choice and requires walking followed by waiting on both routes. On the built site both desktop and touch Chromium published 2,163,109 bytes matching the CLI, reloaded chapter 2 or 3 according to the reply, and completed with +300 or +150. These are software browser tests. The remaining full suites are still in progress.
+
 ## Job 12 · checking · feat/studio-stories
 
 Project files → Stories → Beacon Pass creates an editable world, guide graph and three linked missions. The browser test published the first pass from an empty project in desktop and touch Chromium. Both played to +300 through the relay and +150 by the shortcut, with one save, a reload after the choice and identical HTML from Studio and the CLI in each case. All seven story tests passed, including navigation around a wall, a component scene with gate code and checkpoint validation.

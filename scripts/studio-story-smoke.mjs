@@ -116,10 +116,21 @@ try {
         await act('#start');
         const choose = btn(skip ? 'Go straight through' : 'Repair the relay');
         await choose.waitFor();
+        // A short walk can finish between two Playwright polls on a busy renderer.
+        // Observe before tapping and require both states, in order, on each route.
+        await page.locator('#mission').evaluate((root) => {
+          const observer = new MutationObserver((changes) => {
+            if (root.dataset.guide === 'walking' || changes.some((c) => c.oldValue === 'walking')) {
+              root.dataset.sawWalk = 'yes';
+              observer.disconnect();
+            }
+          });
+          observer.observe(root, { attributes: true, attributeFilter: ['data-guide'], attributeOldValue: true });
+        });
         await act(choose);
-        await page.locator('#mission[data-guide=walking]').waitFor();
+        await page.locator('#mission[data-saw-walk=yes]').waitFor();
+        await page.locator('#mission[data-guide=waiting]').waitFor({ timeout: 90000 });
         if (!skip) {
-          await page.locator('#mission[data-guide=waiting]').waitFor({ timeout: 90000 });
           await shot('guide');
         }
         const next = page.locator('#mission[data-chapter="' + (skip ? 3 : 2) + '"][data-mode=play]');
