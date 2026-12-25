@@ -59,6 +59,7 @@ import {
 import { applyCarWear } from '../assets/carWear';
 import { rampBodyPitch } from '../physics/ramps';
 import { copyLaneShift, createLaneShift, laneShifting, laneShiftRate, settleLaneShift, stepLaneShift, type LaneShift } from './laneShift';
+import { onRoadTurn, planRoadTurn, toNextGear, type RoadTurn, type TurnSpot } from './roadTurn';
 import { followLean, drawnLean, stepTipped, LEAN_FOLLOW, TIPPED_LIFT, TIPPED_ROLL } from '../physics/twoWheelers';
 
 /** Vehicle archetype id (free-form, chosen by the game, e.g. `'sedan'`). */
@@ -527,6 +528,11 @@ function reachOf(a: TrafficAgent): number {
 const ROUND_AFTER = 2.2;
 const ROUND_CLEAR = 36;
 const ROUND_ROOM = 2.5;
+/** On a road this wide, m, or less, cars at the kerb stand partly in the lane: how far ahead a driver sees them, the gap he leaves, and the least he keeps off the road's middle. */
+const KERB_ROOM_ROAD = 13;
+const KERB_SIGHT = 46;
+const KERB_GAP = 0.6;
+const KERB_LEAST = 1.2;
 /** A car following another (`pursue`) stops this far behind it, middle to middle, m. */
 const PULL_UP_BEHIND = 8.5;
 /** Stood still this long out of view, s (longer than a red light), a car is put elsewhere. */
@@ -730,6 +736,52 @@ function movesCompatible(aIn: RoadEdge, aOut: RoadEdge | null, bIn: RoadEdge, bO
   return opposing && turnKind(aIn, aOut) !== 'left' && turnKind(bIn, bOut) !== 'left';
 }
 
+// --- Where a road ends ------------------------------------------------------------------------------
+/** A road that leads nowhere but to its end (shut, dead, or out to another map), from the last junction on. */
+interface RoadEnd {
+  /** Its pieces on the way in, the last one first, and metres of road from the end of each to the dead end. */
+  readonly edges: RoadEdge[];
+  readonly left: number[];
+  length: number;
+  /** Shut by a barrier: turned round well before it. */
+  readonly closed: boolean;
+  /** Only this map's end of it. */
+  readonly onward: boolean;
+  /** Who is turning round there, or next to (agent index, -1 nobody): one at a time. */
+  turner: number;
+}
+
+/** A car turning round in the road: its way round, laid along the road's bends, and how far along it is. */
+interface TurnRound {
+  readonly plan: RoadTurn;
+  readonly end: RoadEnd;
+  /** Metres from the start of it to the dead end. */
+  readonly left: number;
+  /** Metres it drives in all: the turn, and on along its lane to where that runs straight. */
+  length: number;
+  at: number;
+  /** Seconds before it rolls again (changing gear), and held up. */
+  shift: number;
+  held: number;
+}
+
+/** A driver sees the sign and turns this far before a barrier, m, and never comes nearer the end of any road than END_GAP. */
+const SIGN_ROOM = 6;
+const END_GAP = 1.5;
+/** From this far off it picks its moment to turn, m. */
+const TURN_SIGHT = 60;
+/** Turning round: forward and back at most this fast, how hard it pulls and brakes, m/s², and the time a change of gear takes, s. */
+const TURN_SPEED = 3.4;
+const TURN_BACK_SPEED = 2;
+const TURN_PULL = 2.2;
+const TURN_GEAR = 0.35;
+/** Held up by something in its way this long, s, it gives the turn up. */
+const TURN_GIVE_UP = 9;
+/** Knocked off its lane this near the end of a road, a car goes for the lane back out, m. */
+const TOO_NEAR_END = 12;
+/** A vehicle reaching further than this from its middle does not go up a dead end by choice, m. */
+const TOO_LONG = 3.4;
+
 /**
  * The step in hand for the car being driven: what each part of it (`wantSpeed`, `lookRound`, `overtake`,
  * `giveWay`, `moveOver`, `advance`, `pose`) leaves for the next. One object filled again for every car, so a step
@@ -754,6 +806,9 @@ class DriveStep {
   stopGap = 0.5;
   followDist = 0.5;
   scan = 0.5;
+  /** Metres to where it turns round (its road ends), or Infinity; and whether that is on the piece of road it is on. */
+  toTurn = Infinity;
+  lastPiece = false;
   /** It is keeping to a lane offset of its own (`offset`), past something (`goingRound`: which agent, or -1). */
   aside = false;
   offset = 0.5;
@@ -820,6 +875,14 @@ export class TrafficSystem {
   private farRespawnTokens = FAR_RESPAWNS_PER_BEAT;
   /** Per edge: does it run on (through shape nodes only) into a dead end? (Lazily filled.) */
   private readonly intoDeadEnd = new Map<RoadEdge, boolean>();
+  /** Where roads end, by the pieces that only lead there. */
+  private readonly ends = new Map<RoadEdge, RoadEnd>();
+  /** Each car turning round there; and what the turn takes, by vehicle and road width. */
+  private readonly rounds: (TurnRound | null)[];
+  private readonly roadPoint = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5 };
+  private readonly turnPlans = new Map<string, RoadTurn>();
+  private readonly turnSpot: TurnSpot = { x: 0.5, z: 0.5, turn: 0.5, lock: 0.5, at: 0.5, back: false };
+  private readonly turnNext: TurnSpot = { x: 0.5, z: 0.5, turn: 0.5, lock: 0.5, at: 0.5, back: false };
   private parkingCursor = 0;
   private rngState = 20261213;
   /** Archetypes, spawn mix, liveries & driver traits driving this system. */
@@ -907,6 +970,9 @@ export class TrafficSystem {
   private readonly roundWhat: Int32Array;
   private readonly roundWait: Float32Array;
   private readonly blockerOf: Int32Array;
+  /** Where it drives for the cars at the kerb (`besideParked`), and when it looks again, s. */
+  private readonly kerbOffset: Float64Array;
+  private readonly kerbLook: Float32Array;
   /** Seconds left of each agent's pull-over for a siren (`SIREN_HOLD`). */
   private readonly sirenHold: Float32Array;
   /** Body-check buckets (rebuilt each update): first agent per cell, and the next in its cell. */
@@ -1009,9 +1075,20 @@ export class TrafficSystem {
     if (opts.parkingSpots && opts.parkingSpots.length > 0) {
       this.parkingSpots.push(...opts.parkingSpots.filter((p) => p.archetype === undefined));
     }
+    this.nodeArms = new Int32Array(graph.nodes.length);
+    {
+      const arms = graph.nodes.map(() => new Set<number>());
+      for (const e of graph.edges) {
+        arms[e.from]?.add(e.to);
+        arms[e.to]?.add(e.from);
+      }
+      for (let k = 0; k < arms.length; k++) this.nodeArms[k] = arms[k].size;
+    }
+    this.sideTracks = this.findSideTracks();
+    this.findRoadEnds();
     for (let ei = 0; ei < graph.edges.length; ei++) {
       const e = graph.edges[ei];
-      if (e.from > e.to || e.roadWidth < 11 || e.style === 'causeway') continue;
+      if (e.from > e.to || e.roadWidth < 11 || e.style === 'causeway' || this.wantsRoomToTurn(e)) continue;
       const isCurvedPiece = Boolean(graph.nodes[e.from]?.shape || graph.nodes[e.to]?.shape);
       const fracs = e.length >= 32 ? [0.30, 0.52, 0.72] : (isCurvedPiece && e.length >= 14 ? [0.5] : null);
       if (!fracs) continue;
@@ -1055,18 +1132,11 @@ export class TrafficSystem {
     this.roundWhat = new Int32Array(n).fill(-1);
     this.roundWait = new Float32Array(n);
     this.blockerOf = new Int32Array(n).fill(-1);
+    this.kerbOffset = new Float64Array(n).fill(2.6);
+    this.kerbLook = new Float32Array(n);
     this.sirenHold = new Float32Array(n);
     this.cellNext = new Int32Array(n).fill(-1);
-    this.nodeArms = new Int32Array(graph.nodes.length);
-    {
-      const arms = graph.nodes.map(() => new Set<number>());
-      for (const e of graph.edges) {
-        arms[e.from]?.add(e.to);
-        arms[e.to]?.add(e.from);
-      }
-      for (let k = 0; k < arms.length; k++) this.nodeArms[k] = arms[k].size;
-    }
-    this.sideTracks = this.findSideTracks();
+    this.rounds = new Array<TurnRound | null>(n).fill(null);
     this.metresPerCar = opts.metresPerCar ?? 0;
     this.guests = opts.guests ?? null;
     this.services = opts.always?.length ?? 0;
@@ -1441,6 +1511,7 @@ export class TrafficSystem {
    */
   signalOf(a: TrafficAgent): number {
     if (a.loose || a.parked || !a.occupied || a.wrecked) return 0;
+    if (this.rounds[a.id]) return -1;
     if (!a.nextEdge) {
       // 6.6.2 (departure: the original's drivers only indicate turns): pulling out to overtake, back in, or over for
       // a siren, it indicates the way it's moving across for as long as the shift lasts. The offset is metres to the
@@ -1806,6 +1877,9 @@ export class TrafficSystem {
     if (easy.length > 0) choices = easy;
     else if (open.length > 0) choices = open;
     else if (nonUturn.length > 0 && !this.sideTracks.has(a.edge) && this.sideTracks.has(nonUturn[0])) choices = outs.filter((e) => e.to === a.edge.from);
+    // Nor up a road that only leads to a barrier or a dead end, while there are enough up there, or in a long vehicle.
+    const worth = choices.filter((e) => this.mayGoUp(a, e));
+    if (worth.length > 0) choices = worth;
     if (choices.length === 0) choices = outs;
     return choices[(a.id * 7 + Math.floor(simTime * 0.65)) % choices.length];
   }
@@ -1895,6 +1969,344 @@ export class TrafficSystem {
     return closed;
   }
 
+  /** Every road that leads nowhere else than to its end: where that is shut or dead, where only a side track goes on. */
+  private findRoadEnds(): void {
+    const g = this.graph;
+    for (const last of g.edges) {
+      if (this.sideTracks.has(last) || !g.reverseOf(last)) continue;
+      const on = (g.outgoing.get(last.to) ?? []).filter((e) => e.to !== last.from);
+      if (on.some((e) => !this.sideTracks.has(e))) continue;
+      const node = g.nodes[last.to];
+      const end: RoadEnd = { edges: [], left: [], length: 0, closed: node.closed === true, onward: node.onward === true, turner: -1 };
+      for (let e: RoadEdge | undefined = last; e && !this.ends.has(e) && g.reverseOf(e); ) {
+        end.edges.push(e);
+        end.left.push(end.length);
+        end.length += e.length;
+        this.ends.set(e, end);
+        const piece: RoadEdge = e;
+        const arms: RoadEdge[] = g.outgoing.get(piece.from) ?? [];
+        if (arms.length !== 2) break;
+        const before = arms.find((o) => o.to !== piece.to);
+        e = before && (g.reverseOf(before) ?? undefined);
+      }
+    }
+  }
+
+  /** Do cars turn round on `e` (nobody parks there)? */
+  private wantsRoomToTurn(e: RoadEdge): boolean {
+    const back = this.graph.reverseOf(e);
+    for (const up of [e, back]) {
+      const end = up && this.ends.get(up);
+      if (end && !end.onward && end.left[end.edges.indexOf(up)] < TURN_SIGHT) return true;
+    }
+    return false;
+  }
+
+  /** The middle of the road and the way it runs `left` metres before its end `end`, round its bends as cars take them. */
+  private roadBefore(end: RoadEnd, left: number): { x: number; z: number; dx: number; dz: number } {
+    const { edges } = end;
+    let k = 0;
+    while (k + 1 < edges.length && left > end.left[k] + edges[k].length) k++;
+    const e = edges[k];
+    const out = this.roadPoint;
+    const toGo = left - end.left[k];
+    const come = e.length - toGo;
+    const leadOut = k > 0 ? this.turnLead(e, edges[k - 1]) : 0;
+    const leadIn = k + 1 < edges.length ? this.turnLead(edges[k + 1], e) : 0;
+    const into = leadIn > 0 && come < leadIn ? edges[k + 1] : e;
+    const on = leadOut > 0 && toGo < leadOut ? edges[k - 1] : e;
+    const lead = into !== e ? leadIn : leadOut;
+    if (into === on) {
+      const n = this.graph.nodes[e.to];
+      out.x = n.x - e.dx * toGo;
+      out.z = n.z - e.dz * toGo;
+      out.dx = e.dx;
+      out.dz = e.dz;
+      return out;
+    }
+    const n = this.graph.nodes[into.to];
+    const u = (lead + (into !== e ? come : -toGo)) / (2 * lead);
+    const v = 1 - u;
+    out.x = n.x + lead * (on.dx * u * u - into.dx * v * v);
+    out.z = n.z + lead * (on.dz * u * u - into.dz * v * v);
+    const dx = into.dx * v + on.dx * u, dz = into.dz * v + on.dz * u;
+    const l = hypot2(dx, dz);
+    out.dx = dx / l;
+    out.dz = dz / l;
+    return out;
+  }
+
+  /** The end of the road `a` is on (or turning onto), if that is as far as it goes. */
+  private endAhead(a: TrafficAgent): RoadEnd | null {
+    const end = this.ends.get(a.inTurn && a.nextEdge ? a.nextEdge : a.edge);
+    if (!end) return null;
+    if (a.call) {
+      // Sent past it, or on after someone who is.
+      const { route, follow } = a.call;
+      if (follow ? this.ends.get(follow.edge) !== end : route.length > 0 && !end.edges.includes(route[route.length - 1])) return null;
+    }
+    return end;
+  }
+
+  /** Metres of road between `a`'s middle and the end `end`. */
+  private leftToEnd(a: TrafficAgent, end: RoadEnd): number {
+    if (a.inTurn && a.nextEdge) {
+      const k = end.edges.indexOf(a.nextEdge);
+      return end.left[k] + a.nextEdge.length * (1 - a.turnExitT) + (1 - a.turnU) * a.turnLen;
+    }
+    return end.left[end.edges.indexOf(a.edge)] + (1 - a.t) * a.edge.length;
+  }
+
+  /** What turning round takes `a` on a road this wide. */
+  private turnPlanOf(a: TrafficAgent, roadWidth: number): RoadTurn {
+    const key = `${a.archetype} ${roadWidth}`;
+    let plan = this.turnPlans.get(key);
+    if (!plan) this.turnPlans.set(key, (plan = planRoadTurn({ ...this.turnBody(a), roadWidth })));
+    return plan;
+  }
+
+  private turnBody(a: TrafficAgent): { reach: number; halfWidth: number; axle: number } {
+    const { reach, halfWidth } = a.sim.body ?? CAR_BODY;
+    return { reach, halfWidth, axle: this.pivotOf(a) || reach * 0.55 };
+  }
+
+  /** How far before the end of the road `a` starts to turn round, m. */
+  private turnRoom(a: TrafficAgent, end: RoadEnd): number {
+    return this.turnPlanOf(a, end.edges[0].roadWidth).ahead + END_GAP + (end.closed ? SIGN_ROOM : 0);
+  }
+
+  /** Would the driver of `a` turn into `e`? Only the odd one goes up a road that ends, and nobody where he could not turn. */
+  private mayGoUp(a: TrafficAgent, e: RoadEdge): boolean {
+    const end = this.ends.get(e);
+    if (!end) return true;
+    if (!end.onward && reachOf(a) > TOO_LONG) return false;
+    if (end.length < this.turnRoom(a, end) - this.turnPlanOf(a, end.edges[0].roadWidth).behind + SPAWN_JUNCTION_GAP) return false;
+    return this.carsUp(end, false) < (end.onward ? 6 : 1 + Math.floor(end.length / 250));
+  }
+
+  /** The cars on their way up to `end`, and with `both` those coming back too. */
+  private carsUp(end: RoadEnd, both: boolean): number {
+    let cars = 0;
+    for (const b of this.agents) {
+      if (b.away || b.parked) continue;
+      if (this.ends.get(b.edge) === end) cars++;
+      else if (both && end.edges.some((e) => e.from === b.edge.to && e.to === b.edge.from)) cars++;
+    }
+    return cars;
+  }
+
+  /** May a car appear at `t` of `edge`? Not on its way up to a road's end close by, nor at the end itself, nor where there are enough. */
+  private mayAppear(a: TrafficAgent, edge: RoadEdge, t: number): boolean {
+    const back = this.graph.reverseOf(edge);
+    const up = this.ends.get(edge);
+    const end = up ?? (back ? this.ends.get(back) : undefined);
+    if (!end) return true;
+    const left = up ? end.left[end.edges.indexOf(edge)] + (1 - t) * edge.length : end.left[end.edges.indexOf(back!)] + t * edge.length;
+    if (left < (up ? this.turnRoom(a, end) + TURN_SIGHT : SPAWN_JUNCTION_GAP * 2)) return false;
+    if (end.onward) return true;
+    return !(up && reachOf(a) > TOO_LONG) && this.carsUp(end, true) < 2 + Math.floor(end.length / 150);
+  }
+
+  /** On a road that ends ahead: up to where it turns round, one at a time, the others waiting out of its way. */
+  private approachEnd(a: TrafficAgent, now: DriveStep): void {
+    now.toTurn = Infinity;
+    now.lastPiece = false;
+    const end = this.endAhead(a);
+    if (!end) return;
+    now.lastPiece = end.edges[0] === a.edge;
+    const left = this.leftToEnd(a, end);
+    const to = (now.toTurn = left - this.turnRoom(a, end));
+    if (to > TURN_SIGHT + 40) return;
+    const first = end.turner >= 0 ? this.agents[end.turner] : null;
+    if (first && (first.away || first.loose || first.parked || first.sceneLocked || (this.rounds[first.id]?.end !== end && this.endAhead(first) !== end))) end.turner = -1;
+    // One that came onto the road ahead of whoever was next goes first: they would wait for each other for ever.
+    if (first && end.turner !== a.id && end.turner >= 0 && !this.rounds[first.id] && this.leftToEnd(first, end) > left) end.turner = a.id;
+    if (end.turner < 0 && to < TURN_SIGHT && !this.agents.some((b) => b !== a && !b.away && !b.loose && !b.parked && this.endAhead(b) === end && this.leftToEnd(b, end) < left)) end.turner = a.id;
+    if (end.turner !== a.id) {
+      if (end.turner < 0) return;
+      const turner = this.agents[end.turner];
+      const clear = this.turnRoom(turner, end) - this.turnPlanOf(turner, end.edges[0].roadWidth).behind + reachOf(a) + 3;
+      now.speed = Math.min(now.speed, Math.sqrt(2 * 4 * Math.max(0, left - clear)));
+      return;
+    }
+    now.speed = Math.min(now.speed, Math.sqrt(TURN_SPEED * TURN_SPEED + 2 * 3.5 * Math.max(0, to)));
+    if (to < 0.3 && !a.call) this.startTurn(a, end, left);
+  }
+
+  /** Lay the way round from where `a` is now, clear of what stands about there if it can. */
+  private startTurn(a: TrafficAgent, end: RoadEnd, toEnd: number): void {
+    let left = toEnd;
+    let c = this.roadBefore(end, left);
+    for (let k = 0; k < 4; k++) {
+      left -= (a.x - c.x) * c.dx + (a.z - c.z) * c.dz;
+      c = this.roadBefore(end, left);
+    }
+    const from = -(a.x - c.x) * c.dz + (a.z - c.z) * c.dx;
+    const how = { ...this.turnBody(a), roadWidth: end.edges[0].roadWidth, from, turned: wrapAngle(a.yaw - Math.atan2(c.dx, c.dz)) };
+    let round: TurnRound | null = null;
+    for (const way of [{}, { noPullOver: true }, { backUp: 9 }, { backUp: 9, noPullOver: true }]) {
+      let plan = planRoadTurn({ ...how, ...way });
+      const over = plan.ahead - (left - END_GAP);
+      if (over > 0) plan = planRoadTurn({ ...how, ...way, backUp: over + 1 });
+      const other: TurnRound = { plan, end, left, length: plan.length, at: 0, shift: 0, held: 0 };
+      const free = this.wayRoundFree(a, other);
+      if (!round || free) round = other;
+      if (free) break;
+    }
+    if (!round) return;
+    // On along its lane until that runs straight, so it is on the lane's own line where it goes back to it.
+    const out = round.left - round.plan.spots[round.plan.spots.length - 1].z;
+    let more = 0;
+    while (more < 40 && !this.runsStraight(end, out + more)) more += 0.5;
+    round.length += more;
+    this.resetAgentClaims(a);
+    end.turner = a.id;
+    a.inTurn = true;
+    a.nextEdge = null;
+    this.rounds[a.id] = round;
+  }
+
+  /** Is the road `left` metres before `end` clear of its bends? */
+  private runsStraight(end: RoadEnd, left: number): boolean {
+    const { edges } = end;
+    let k = 0;
+    while (k + 1 < edges.length && left > end.left[k] + edges[k].length) k++;
+    const toGo = left - end.left[k];
+    const leadOut = k > 0 ? this.turnLead(edges[k], edges[k - 1]) : 0;
+    const leadIn = k + 1 < edges.length ? this.turnLead(edges[k + 1], edges[k]) : 0;
+    return toGo > leadOut + 0.1 && (k + 1 === edges.length || edges[k].length - toGo > leadIn + 0.3);
+  }
+
+  /** Nothing that stands there (parked, wrecked, left standing, waiting its turn) is in the way of `r`? */
+  private wayRoundFree(a: TrafficAgent, r: TurnRound): boolean {
+    const body = a.sim.body ?? CAR_BODY;
+    const still = this.agents.filter((b) => b !== a && !b.away && (b.parked || b.wrecked || b.loose || this.endAhead(b) === r.end) && Math.abs(b.speed) < 0.5 && hypot2(b.x - a.x, b.z - a.z) < 60);
+    if (still.length === 0 && this.externalBodies.length === 0) return true;
+    for (let s = 0; s < r.plan.length; s += 0.8) {
+      const p = this.turnPose(r, s, this.turnNext);
+      for (const b of still) if (bodyOverlap(p.x, p.z, p.turn, body, b.x, b.z, b.yaw, b.sim.body ?? CAR_BODY, BODY_MARGIN) > 0) return false;
+      for (const b of this.externalBodies) {
+        if (hypot2(b.vx, b.vz) < 0.5 && b.y < CLEARANCE_Y && bodyOverlap(p.x, p.z, p.turn, body, b.x, b.z, b.heading, b.body ?? CAR_BODY, BODY_MARGIN) > 0) return false;
+      }
+    }
+    return true;
+  }
+
+  /** The pose at `s` metres of `r`, in the world. */
+  private turnPose(r: TurnRound, s: number, out: TurnSpot): TurnSpot {
+    const spot = onRoadTurn(r.plan, s, out);
+    const { x, z } = spot;
+    const c = this.roadBefore(r.end, r.left - z);
+    spot.x = c.x - c.dz * x;
+    spot.z = c.z + c.dx * x;
+    spot.turn = wrapAngle(Math.atan2(c.dx, c.dz) + spot.turn);
+    return spot;
+  }
+
+  /** One step of turning round in the road; at the end of it the car is in the other lane, on its way back. */
+  private turnRound(a: TrafficAgent, r: TurnRound, now: DriveStep): void {
+    const { dt, player } = now;
+    const here = this.turnPose(r, r.at, this.turnSpot);
+    const speed = Math.abs(a.speed);
+    const toGear = toNextGear(r.plan, r.at);
+    let want = Math.min(here.back ? TURN_BACK_SPEED : TURN_SPEED, Math.sqrt(2 * TURN_PULL * toGear) + 0.25);
+    const last = r.at + toGear > r.plan.length - 0.01;
+    if (last) want = here.back ? TURN_BACK_SPEED : TURN_SPEED;
+    if (r.shift > 0) {
+      r.shift -= dt;
+      want = 0;
+    }
+    // Not into anyone: where it will be in a moment, and where this step takes it.
+    const ahead = this.turnPose(r, Math.min(r.length, r.at + 0.3 + speed * 0.6), this.turnNext);
+    const inWay = this.bodyBlocker(a, ahead.x, ahead.z, ahead.turn);
+    let blocked = inWay !== -1;
+    if (player && !blocked) {
+      const way = here.back ? -1 : 1;
+      const px = player.x - a.x, pz = player.z - a.z;
+      const along = (px * Math.sin(a.yaw) + pz * Math.cos(a.yaw)) * way;
+      const aside = Math.abs(-px * Math.cos(a.yaw) + pz * Math.sin(a.yaw));
+      const { reach, halfWidth } = a.sim.body ?? CAR_BODY;
+      blocked = along > 0 && along < reach + 2.6 && aside < halfWidth + 0.8;
+    }
+    let v = blocked ? Math.max(0, speed - 9 * dt) : speed + THREE.MathUtils.clamp(want - speed, -5 * dt, TURN_PULL * dt);
+    let s = Math.min(r.length, r.at + v * dt);
+    const next = this.turnPose(r, s, this.turnNext);
+    if (v > 0 && this.bodyBlocker(a, next.x, next.z, next.turn) !== -1) {
+      v = 0;
+      s = r.at;
+      this.turnPose(r, s, next);
+    }
+    r.held = blocked && v < 0.1 ? r.held + dt : 0;
+    if (r.held > TURN_GIVE_UP) {
+      const unseen = player !== null && hypot2(a.x - player.x, a.z - player.z) > UNSEEN_RANGE;
+      if (unseen && this.recycleAgentNear(a, player.x, player.z, 54, 126)) return;
+      this.wake(a);
+      a.recoverGear = -1;
+      a.recoverLeg = 0;
+      // Whoever waits too close behind for it to back up turns first, from where he stands.
+      const next = inWay >= 0 ? this.agents[inWay] : null;
+      if (next && !next.call && !next.parked && !next.loose && !next.wrecked && !next.sceneLocked && !this.rounds[inWay] && this.endAhead(next) === r.end) {
+        this.startTurn(next, r.end, this.leftToEnd(next, r.end));
+      }
+      return;
+    }
+    const was = a.speed;
+    const { back } = next;
+    r.at = s;
+    if (back !== here.back || (toGear < 0.03 && !last)) {
+      r.shift = TURN_GEAR;
+      v = 0;
+      r.at = Math.min(r.plan.length, Math.max(r.at, here.at + toGear + 0.02));
+    }
+    a.speed = back ? -v : v;
+    a.braking = blocked || (want < speed - 0.3 && speed > 0.3);
+    a.x = next.x;
+    a.z = next.z;
+    a.yawRate += (wrapAngle(next.turn - a.yaw) / dt - a.yawRate) * Math.min(1, dt * 10);
+    a.yaw = next.turn;
+    a.steerAngle += (THREE.MathUtils.clamp(next.lock * 2.4, -0.45, 0.45) - a.steerAngle) * Math.min(1, dt * 6);
+    a.roll *= Math.exp(-dt * 6);
+    a.lean *= Math.exp(-dt * 6);
+    const pitch = this.visualHooks?.pose ? 0 : THREE.MathUtils.clamp(((was - a.speed) / dt) * 0.004, -0.045, 0.045);
+    a.pitch += (pitch - a.pitch) * Math.min(1, dt * 8);
+    if (r.at < r.length - 1e-6) return;
+
+    // Round: on along the other lane, from exactly where it stands.
+    let lane = a.edge;
+    let off = Infinity;
+    for (const up of r.end.edges) {
+      const e = this.graph.reverseOf(up)!;
+      const from = this.graph.nodes[e.from];
+      const px = a.x - from.x, pz = a.z - from.z;
+      const past = px * e.dx + pz * e.dz;
+      const aside = Math.max(0, -past, past - e.length) * 4 + Math.abs(-px * e.dz + pz * e.dx - 2.6);
+      if (aside < off - 1e-6) {
+        off = aside;
+        lane = e;
+      }
+    }
+    const n = this.graph.nodes[lane.from];
+    this.dropRound(a.id);
+    a.edge = lane;
+    a.nextEdge = null;
+    a.inTurn = false;
+    a.t = THREE.MathUtils.clamp(((a.x - n.x) * lane.dx + (a.z - n.z) * lane.dz) / Math.max(1e-6, lane.length), 0, 0.98);
+    a.laneOffset = -(a.x - n.x) * lane.dz + (a.z - n.z) * lane.dx;
+  }
+
+  /** Is `a` turning round in the road, where it ends? */
+  turningRound(a: TrafficAgent): boolean {
+    return this.rounds[a.id] !== null;
+  }
+
+  /** `a` is not turning round (any more): the next one may. */
+  private dropRound(id: number): void {
+    const r = this.rounds[id];
+    if (!r) return;
+    this.rounds[id] = null;
+    if (r.end.turner === id) r.end.turner = -1;
+  }
+
   /** How far back from the junction it runs into `edge`'s lanes come clear of the other roads' there, m. */
   private clearOfArms(edge: RoadEdge): number {
     const known = this.armsClear.get(edge);
@@ -1915,7 +2327,14 @@ export class TrafficSystem {
     const exitT = turnLead / Math.max(1, next.length);
     const p0x = a.x;
     const p0z = a.z;
-    const p2 = this.graph.lanePosition(next, exitT, 2.6);
+    // Round a bend of the same road it goes on keeping off the cars at the kerb.
+    let exitOffset = 2.6;
+    if (this.nodeArms[next.from] === 2) {
+      const at = this.graph.lanePosition(next, exitT, 2.6, this.lanePoint);
+      exitOffset = this.kerbRoom(a, next, at.x, at.z);
+    }
+    this.kerbOffset[a.id] = exitOffset;
+    const p2 = this.graph.lanePosition(next, exitT, exitOffset);
 
     const d1x = a.edge.dx, d1z = a.edge.dz;
     const d2x = next.dx, d2z = next.dz;
@@ -1943,7 +2362,7 @@ export class TrafficSystem {
 
     a.inTurn = true;
     a.overtaking = false;
-    a.laneOffset = 2.6;
+    a.laneOffset = exitOffset;
     a.turnU = 0;
     a.turnLen = Math.max(2.0, arcLen);
     a.turnExitT = exitT;
@@ -2049,6 +2468,7 @@ export class TrafficSystem {
     this.crossYieldTimer[a.id] = 0;
     this.roundWhat[a.id] = -1;
     this.roundWait[a.id] = 0;
+    this.dropRound(a.id);
     a.overtaking = false;
   }
 
@@ -2334,7 +2754,20 @@ export class TrafficSystem {
 
   /** A driven car's step along its lane. */
   private drive(a: TrafficAgent, i: number, now: DriveStep): void {
+    const round = this.rounds[i];
+    if (round) {
+      if (a.inTurn) {
+        this.turnRound(a, round, now);
+        return;
+      }
+      // Something put it elsewhere meanwhile.
+      this.dropRound(i);
+    }
     this.wantSpeed(a, i, now);
+    if (this.rounds[i]) {
+      this.turnRound(a, this.rounds[i]!, now);
+      return;
+    }
     this.lookRound(a, i, now);
     const { dt, player } = now;
     this.crossYieldTimer[i] = now.yieldingToCross && a.speed < 0.5
@@ -2393,7 +2826,12 @@ export class TrafficSystem {
     if (beside !== null) now.offset = beside;
     now.goingRound = this.roundWhat[i];
 
-    if (!a.inTurn && !a.nextEdge && distToEnd < JUNCTION_CLAIM_DIST) {
+    now.speed = targetSpeed;
+    this.approachEnd(a, now);
+    targetSpeed = now.speed;
+    if (this.rounds[i]) return;
+
+    if (!a.inTurn && !a.nextEdge && !now.lastPiece && distToEnd < JUNCTION_CLAIM_DIST) {
       a.nextEdge = this.pickNextEdge(a, simTime);
       if (!a.nextEdge) {
         // Dead end ahead (no outgoing edge): roll to a stop at the end of the road.
@@ -2411,7 +2849,7 @@ export class TrafficSystem {
       }
     }
 
-    if (!a.inTurn && !panicking && distToEnd < 15.5 && distToEnd > 6.2) {
+    if (!a.inTurn && !panicking && !now.lastPiece && distToEnd < 15.5 && distToEnd > 6.2) {
       if (this.crossingBusyPredicate && this.crossingBusyPredicate(a.edge.id)) {
         targetSpeed = 0;
       } else if (!a.emergency && distToEnd < 13.5) {
@@ -2686,6 +3124,7 @@ export class TrafficSystem {
       !now.yieldingToSiren &&
       !yieldingToCross &&
       a.t > 0.12 &&
+      now.toTurn > TURN_SIGHT * 2 &&
       distToEnd > OVERTAKE_MIN_EDGE_LEFT &&
       sameLaneAhead <= 1 && // the slow car is the last one before the junction: room to merge back
       // Enough road left to complete the pass (at the speed difference) and still merge back clear of the junction.
@@ -2735,7 +3174,7 @@ export class TrafficSystem {
     const i = a.id;
     const { distToEnd } = now;
     this.updateJunctionHold(a);
-    if (!a.inTurn && distToEnd < JUNCTION_CLAIM_DIST && this.isArbitrated(a.edge.to)) {
+    if (!a.inTurn && !now.lastPiece && distToEnd < JUNCTION_CLAIM_DIST && this.isArbitrated(a.edge.to)) {
       const node = this.graph.nodes[a.edge.to];
       // While its light holds it (same rule as the stop-line logic in `wantSpeed`) a car must neither queue nor
       // keep a reservation: it would block the crossing flow that has green. Past the stop zone it is
@@ -2763,19 +3202,58 @@ export class TrafficSystem {
     }
   }
 
+  /** Where it drives on its piece of road for the cars at the kerb (`kerbRoom`), looked up a few times a second. */
+  private besideParked(a: TrafficAgent, i: number, dt: number): number {
+    this.kerbLook[i] -= dt;
+    if (!a.inTurn && this.kerbLook[i] <= 0) {
+      this.kerbLook[i] = 0.2;
+      this.kerbOffset[i] = this.kerbRoom(a, a.edge, a.x, a.z);
+    }
+    return this.kerbOffset[i];
+  }
+
+  /**
+   * How far off the middle of `edge` `a` drives at (x, z), m: its lane's middle, or a little nearer the road's where
+   * cars stand at the kerb and it would not fit between (a wide vehicle on a narrow street).
+   */
+  private kerbRoom(a: TrafficAgent, edge: RoadEdge, x: number, z: number): number {
+    let offset = 2.6;
+    if (edge.roadWidth > KERB_ROOM_ROAD) return offset;
+    const body = a.sim.body ?? CAR_BODY;
+    const { dx: ex, dz: ez } = edge;
+    const n = this.graph.nodes[edge.from];
+    for (let j = this.movingCapacity; j < this.agents.length; j++) {
+      const b = this.agents[j];
+      const dx = b.x - x, dz = b.z - z;
+      if (!b.parked || b.away || Math.abs(dx) > KERB_SIGHT || Math.abs(dz) > KERB_SIGHT) continue;
+      const other = b.sim.body ?? CAR_BODY;
+      const along = dx * ex + dz * ez;
+      if (along < -body.reach - other.reach - 1) continue;
+      const side = (b.x - n.x) * -ez + (b.z - n.z) * ex;
+      const across = Math.abs(Math.cos(b.yaw) * ex - Math.sin(b.yaw) * ez);
+      // Far off and not along this piece of road: round a bend, where its place across the road can't be told yet.
+      if (along > KERB_SIGHT / 2 && across > 0.15) continue;
+      const want = side - body.radius - other.radius - (other.reach - other.radius) * across - KERB_GAP;
+      // Stood right in the lane, or facing out into it: that takes going round, not keeping over.
+      if (want < offset && want > KERB_LEAST) offset = want;
+    }
+    return offset;
+  }
+
   /** Its place across the road this step (pulling out, over for a siren, a distracted driver's wander), and its speed. */
   private moveOver(a: TrafficAgent, i: number, now: DriveStep): void {
     const { dt } = now;
     const wander = now.tune.drift > 0 ? Math.sin(now.simTime * 1.65 + a.id * 2.3) * now.tune.drift : 0;
+    const beside = this.besideParked(a, i, dt);
     const wantOffset = now.aside
       ? now.offset
       : a.overtaking
       ? OPPOSING_LANE_OFFSET
       : now.abortHold
         ? 0.35
-        : now.yieldingToSiren && !now.vergeTaken
+        : now.yieldingToSiren && !now.vergeTaken && beside === 2.6
         ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
-        : 2.6;
+        : beside;
     now.prevOffset = a.laneOffset;
     // 6.6.2: an S-curve over the road the car covers (`laneShift.ts`), nose first, instead of the 3.8 / s chase
     // that slid a car 5 m sideways in under a second. A distracted driver's wander rides on top, eased in and out.
@@ -3162,7 +3640,7 @@ export class TrafficSystem {
     s.x = a.x;
     s.z = a.z;
     s.heading = a.yaw;
-    const v = a.parked || a.wrecked ? a.speed : Math.max(0, a.speed);
+    const v = a.parked || a.wrecked || this.rounds[a.id] ? a.speed : Math.max(0, a.speed);
     s.vx = Math.sin(a.yaw) * v;
     s.vz = Math.cos(a.yaw) * v;
     s.yawRate = a.yawRate;
@@ -3202,6 +3680,7 @@ export class TrafficSystem {
   wake(a: TrafficAgent): void {
     if (a.sceneLocked) return;
     if (!a.loose) {
+      this.dropRound(a.id);
       a.loose = true;
       a.looseTime = 0;
       a.inTurn = false;
@@ -3393,6 +3872,8 @@ export class TrafficSystem {
     const na = this.graph.nodes[e.from];
     const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
     if (along < -8 || along > e.length + 8) return Infinity;
+    const end = this.ends.get(e);
+    if (end && end.left[end.edges.indexOf(e)] + e.length - along < TOO_NEAR_END) return Infinity;
     const t = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
     const lp = this.graph.lanePosition(e, t, 2.6, this.lanePoint);
     const d = hypot2(lp.x - s.x, lp.z - s.z);
@@ -3613,6 +4094,7 @@ export class TrafficSystem {
       // Kept off the junctions: there it would stand in the way of whoever is turning.
       if ((1 - t) * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.to)) continue;
       if (t * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.from)) continue;
+      if (!this.mayAppear(a, edge, t)) continue;
       const pos = this.graph.lanePosition(edge, t, 2.6);
       const dx = pos.x - cx;
       const dz = pos.z - cz;

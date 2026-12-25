@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Frustum, Group, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
 import { CollisionWorld } from '../src/physics/collision';
-import { RoadGraph, WorldLift } from '../src/kits/urban/index';
+import { RoadGraph, WorldLift, buildSidewalkNetwork } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
 import { pavedAt, pavingOf, planPaving } from '../examples/curbside-city/island/coastGround';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
@@ -310,11 +310,11 @@ describe('Palmera', () => {
   });
 
   it('keeps cars out of the café street and the palm walk, and people in them', () => {
-    const { nodes, edges } = map.roads, everyone = RoadGraph.fromNetwork(nodes, edges), cars = RoadGraph.fromNetwork(nodes, edges, true);
-    const between = (g: RoadGraph, x: number, z: number) => g.edges.filter((e) => { const a = g.nodes[e.from], b = g.nodes[e.to]; return Math.abs((a.x + b.x) / 2 - x) < 16 && Math.abs((a.z + b.z) / 2 - z) < 3; }).length;
-    for (const z of [-180, 180]) { expect(between(everyone, -132, z)).toBeGreaterThan(0); expect(between(cars, -132, z)).toBe(0); }
-    // The same corners, so a route or a junction means the same to both.
-    expect(cars.nodes.map((n) => [n.x, n.z])).toEqual(everyone.nodes.map((n) => [n.x, n.z]));
-    expect(cars.nodes.every((n) => n.shape || (cars.outgoing.get(n.id)?.length ?? 0) > 0)).toBe(true);
+    const { nodes, edges } = map.roads, cars = RoadGraph.fromNetwork(nodes, edges);
+    const between = (roads: RoadGraph['edges'], x: number, z: number) => roads.filter((e) => { const a = cars.nodes[e.from], b = cars.nodes[e.to]; return Math.abs((a.x + b.x) / 2 - x) < 16 && Math.abs((a.z + b.z) / 2 - z) < 3; }).length;
+    for (const z of [-180, 180]) { expect(between(cars.shut, -132, z)).toBeGreaterThan(0); expect(between(cars.edges, -132, z)).toBe(0); }
+    // People walk along them all the same.
+    const walks = buildSidewalkNetwork(cars);
+    expect(walks.segments.some((s) => cars.shut.some((e) => e.from === s.a && e.to === s.b))).toBe(true);
   });
 });

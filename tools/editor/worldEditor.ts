@@ -212,6 +212,8 @@ export async function startWorlds() {
   const canvas = pipeline.renderer.domElement;
   const viewport = el('viewport');
   viewport.prepend(canvas);
+  // A quick flick over the picture is no scroll of the page: the browser would swallow the next tap to stop it.
+  canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   // No continuous animation in Edit. Redraw on input and data changes so idle frames
   // do not compete with IndexedDB, especially on phones. Play always draws at full speed.
   let redraw = true;

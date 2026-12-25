@@ -224,12 +224,13 @@ import {
 } from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
+import { prepareAurora } from './island/aurora';
 import { createCurbsideSky, lowViewFar, skyGradeSteps } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
-import { withCausewayShapeNodes } from './bridges';
+import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { crossingRoads } from './crossing';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
@@ -474,6 +475,7 @@ import { graphFromMap } from './island/islandMap';
 import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
 import { mapFieldSteps } from './island/islandGround';
+import { addBarrierSolids, closedRoadBarrels } from './island/islandModels';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, mapClutterSteps } from './island/islandClutter';
 
@@ -856,7 +858,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const cityBuildData: CityMapFile = {
     ...cityData,
     // 6.10.1: the bridges' curves in the engine's road graph (traffic and lanes on the causeways over the water).
-    roads: withCausewayShapeNodes(cityData),
+    roads: withLiveLinks(withCausewayShapeNodes(cityData)),
     props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
   };
   // 6.8.0: flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
@@ -904,6 +906,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   ];
   if (useCoachwork && !custom && place.parks) cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
   if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
+  // Last: which model a tree gets goes by its place in this list.
+  cityBuildData.props = [...cityBuildData.props, ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale }))];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -968,6 +972,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (nightCity) {
     scene.add(nightCity.group);
   }
+  if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
@@ -1451,9 +1456,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.6);
   await host.breathe();
   timer.lap('(paint)');
-  // Cars neither drive nor park in a street kept for walking; the crowd has all of them.
-  const footways = cityData.roads.edges.some((e) => (e as { access?: string }).access === 'pedestrian');
-  const traffic = new TrafficSystem(scene, footways ? RoadGraph.fromNetwork(cityData.roads.nodes, cityData.roads.edges, true) : graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
+  const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: place.streets.traffic,
     parkedCount: LOAD_SIZES.full.parked,
     // The islands' few roads can't take a city's worth of cars.
@@ -3398,14 +3401,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   // Task 37: solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road).
-  for (let i = 0; i < visualParity.barrierSolids.length; i++) {
-    const b = visualParity.barrierSolids[i];
-    const s = Math.abs(Math.sin(b.heading));
-    const c = Math.abs(Math.cos(b.heading));
-    const w = 2 * (b.halfWidth * c + b.halfDepth * s);
-    const d = 2 * (b.halfWidth * s + b.halfDepth * c);
-    collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
-  }
+  addBarrierSolids(collision, visualParity.barrierSolids);
 
   // A country map's forest (trunks, rocks, logs) and its farm / mill / junkyard props stop cars and people.
   for (let i = 0; i < visualParity.forestSolids.length; i++) {
@@ -8961,6 +8957,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       worldLight.late.value = sky.late;
       worldLight.mist.value = Math.min(1, sky.mist + eventFog * 0.6);
       worldLight.skyTint.value.copy(sky.skyTint);
+      islandSky.lightGround(sky.hemi.color);
       blastFlashes.step(paused || ended ? 0 : dt);
       // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind

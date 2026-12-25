@@ -46,7 +46,10 @@ export interface PlaceTitle {
 
 /** What the sky dome draws beyond sun, stars, cloud and storm (`island/sky.ts`). */
 export interface PlaceSky {
-  /** The light show: a red reef dusk, green and violet curtains at night, or meteors. */
+  /**
+   * The light show: a red reef dusk, an aurora at night (`island/aurora.ts`: curtains over the north, -Z, and east, that also
+   * tint the light on the ground), or meteors.
+   */
   show?: 'reef-dusk' | 'aurora' | 'meteors';
   /** Far from any town's light: many more stars, the Milky Way, and clouds that thin out at night. */
   dark?: boolean;

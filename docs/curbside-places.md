@@ -136,6 +136,12 @@ The Studio edits the roads, lots and props of such a map from above and keeps it
 
 `air.sound` picks the bed: a city, an island or the country. `air.haunts` adds what is always going on somewhere, each with its hours: a fair's `organ`, a `band`, tables full of people (`murmur`), a bar (`bar_music`). `reach` is how wide it is, so that you stand among the tables and not off to one side of them. `air.pack` names a sound pack only that place downloads. Palmera's organ waltz and beach band are written note by note in `scripts/audio/curbside-tunes.mjs`; `node scripts/audio/curbside-sounds.mjs pack resort` makes the pack again.
 
+## The night sky
+
+`look.sky.show: 'aurora'` hangs an aurora over the north (-Z) and east of a place. It comes with its own movement, dims at dusk and under storm cloud, and gives the light on the ground a little green. It needs no draw of its own: `island/aurora.ts` works its folds out once at load, into a texture of 0.9 MB, and the sky dome reads it at night only. Every place has the same stars (`island/stars.ts`).
+
+![Northridge at 23:00, looking north-east, phone](curbside-foliage/northridge-aurora.jpg)
+
 ## Kits
 
 `kit` is a function that imports the place's own module, so the other maps never download it. It returns a builder, which gets the scene group, the map, the quality tier and the collision world, and hands back what to update and dispose:
