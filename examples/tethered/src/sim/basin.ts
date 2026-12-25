@@ -220,6 +220,11 @@ export function tailingsBasin(): GameMap {
   // cover slab), nose to the gate.
   vehicles.push({ kind: 'apc', team: 1, pos: { x: 138.5, y: B, z: -5 }, yaw: Math.PI / 2 });
   vehicles.push({ kind: 'apc', team: 0, pos: { x: -138.5, y: B, z: -5 }, yaw: -Math.PI / 2 });
+  // Anvil MBT and Kestrel VTOL per side, staged on clear aprons just outside each base gate.
+  vehicles.push({ kind: 'tank', team: 1, pos: { x: 116, y: H(116, 8) + 0.05, z: 8 }, yaw: Math.PI / 2 });
+  vehicles.push({ kind: 'tank', team: 0, pos: { x: -116, y: H(-116, 8) + 0.05, z: 8 }, yaw: -Math.PI / 2 });
+  vehicles.push({ kind: 'kestrel', team: 1, pos: { x: 116, y: H(116, -10) + 0.05, z: -10 }, yaw: Math.PI / 2 });
+  vehicles.push({ kind: 'kestrel', team: 0, pos: { x: -116, y: H(-116, -10) + 0.05, z: -10 }, yaw: -Math.PI / 2 });
 
   return { id: 'basin', name: 'Tailings Basin', boxes, spawns, pads: [], pickups, killY: -30, roamX: 110, lamps, teamSize: 8, scoreLimit: 100, terrain, vehicles };
 }

@@ -142,6 +142,7 @@ try {
   const revision = current.worker.match(/const name = prefix \+ (['"])(.+?)\1/)?.[2];
   assert(revision, 'Expected the Fresnel standalone worker');
   const version = revision.split('-')[0];
+  const pictures = JSON.parse(current.files.get(scope + 'manifest.webmanifest').toString('utf8')).screenshots ?? [];
   if (process.env.CURBSIDE_EXPECT_VERSION) assert.equal(version, process.env.CURBSIDE_EXPECT_VERSION);
   serving = bundle(originalBuild());
   assert.match(serving.worker, /precacheAndRoute/);
@@ -234,7 +235,8 @@ try {
     assert.equal(state.scope, base);
     assert.equal(state.script, base + 'sw.js');
     assert.equal(state.badge, 'v' + version);
-    assert.equal(state.files, current.files.size - 1); // The worker itself isn't an app asset.
+    // The worker itself isn't an app asset, and the install dialog's pictures aren't kept for offline play.
+    assert.equal(state.files, current.files.size - 1 - pictures.length);
     assert(state.cars && state.draws > 0, 'Expected rendered Curbside with Blender cars');
     await verifyProgress(page, before);
     console.log(offline ? 'Cold offline' : 'Online', state);

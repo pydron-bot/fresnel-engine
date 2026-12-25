@@ -1418,15 +1418,15 @@ export function nightfall():GameMap {
    boxes,pickups,pads,lamps,spawns,relays:[0,-21,21].map(z=>({x:0,y:0,z}))};
 }
 
-export const MAP_META: Record<string, { name: string; assault?: boolean }> = {
+export const MAP_META: Record<string, { name: string; assault?: boolean; relay?: boolean }> = {
   terminal: { name: 'Ore Terminal' },
   yard: { name: 'Refinery Yard' },
   deepcut: { name: 'Deepcut Station', assault: true },
   smelter: { name: 'Smelter Nine' },
   railhead: { name: 'Railhead' },
   basin: { name: 'Tailings Basin' },
-  nightfall: {name:'Nightfall Array'},
-  rift: {name:'Rift Crossing'},
+  nightfall: { name: 'Nightfall Array', relay: true },
+  rift: { name: 'Rift Crossing', relay: true },
 };
 
 /** Every arena by id (the ?map= query value). The first is the default. */

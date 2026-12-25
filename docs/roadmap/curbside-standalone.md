@@ -6,11 +6,11 @@ The standalone edition uses the same game implementation as the engine example. 
 
 ## Install and play
 
-1. Open the installable game online. Keep the page open while the browser downloads about 30 MiB of models, maps, game code, effects and install assets. In developer tools, check that `document.documentElement.dataset.offline` reads `ready`.
-2. Use **Install** on the title screen when the browser offers it. On iPhone use **Share → Add to Home Screen**. Open the installed app once online. If the browser keeps separate storage for installed apps, transfer your campaign using the backup controls below.
+1. Open the installable game online. Keep the page open while the browser downloads about 42 MB. The title screen counts along, and the version history (tap the version number) says **Ready to play offline** when it is done.
+2. Use **Install** on the title screen. It opens the browser's dialog, or shows the steps where there is none: **Share → Add to Home Screen** on an iPhone or iPad, **File → Add to Dock** in Safari on a Mac. Open the installed app once online. An iPhone keeps its storage apart from Safari's, so it downloads the game again and starts a new campaign: transfer yours with the backup controls below.
 3. Close the app, enable airplane mode and reopen it. Try **Play**, switch worlds, then open **My Maps**. The **More at deeek.org** link opens another site and requires connectivity.
 
-Storage eviction or clearing site data requires another online visit. A complete update downloads in the background. Close all windows for that installation and reopen it to use the new version. Existing windows keep the old release during play. An incomplete download leaves any previous working installation active.
+Clearing site data requires another online visit. A file the browser has cleared by itself is fetched again when you are online. A complete update downloads in the background and starts the next time the game does, while windows that are open keep the old release. An incomplete download leaves any previous working installation active, and goes on with the next connection.
 
 ## Edit roads and share maps
 

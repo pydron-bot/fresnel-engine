@@ -19,9 +19,9 @@ Publish the complete contents of `dist-tether/` together at the root of a static
 
 ## Install and update
 
-On first load, stay online while the browser downloads the release. Check `document.documentElement.dataset.offline` for `ready` in developer tools. A browser that offers installation can show **Install app** in the game. On iPhone, use the browser share sheet to add the game to the Home Screen. The installation stores both texture resolutions, game art, layout styles, local fonts if bundled, workers, all four HTML pages and lazy-loaded modules. Storage eviction or clearing site data requires a fresh online visit.
+On first load, stay online while the browser downloads the release, about 11 MB. **Options** counts along and says **Ready to play offline** when it is done. **Install app** beside it opens the browser's dialog, or shows the steps where there is none: **Share → Add to Home Screen** on an iPhone or iPad, **File → Add to Dock** in Safari on a Mac. The installation stores both texture resolutions, game art, layout styles, local fonts if bundled, workers, all four HTML pages and lazy-loaded modules. Clearing site data requires a fresh online visit. A file the browser has cleared by itself is fetched again when you are online.
 
-The worker serves a complete release from a cache scoped to its installation URL. A failed install leaves any previous working release in place. Updated files install in the background. Close every window of the installation and reopen it to switch releases. Offline play covers matches against bots and local tools. Shared network sessions still require a connection.
+The worker serves a complete release from a cache scoped to its installation URL. A failed install leaves any previous working release in place. Updated files install in the background. They start the next time the game does, while windows that are open keep the old release. Offline play covers matches against bots and local tools. Quick play, sign-in and private rooms need a connection and say so without one.
 
 ## Verify and version
 
