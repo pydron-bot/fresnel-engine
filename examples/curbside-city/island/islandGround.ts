@@ -339,7 +339,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     }).Else(() => {
       const day = float(1).sub(night);
       const c = vec3(landC).toVar();
-      const wetSand = srgb(0.46, 0.39, 0.27).mul(mix(vec3(1), vec3(0.22, 0.25, 0.32), night));
+      const wetSand = srgb(0.42, 0.36, 0.25).mul(mix(vec3(1), vec3(0.22, 0.25, 0.32), night));
       const sheen = float(0).toVar();
       If(seaK.lessThan(1), () => {
         const ripple = sin(dot(w, vec2(0.83, 0.55)).mul(4).add(ubNoise(w.mul(0.35)).mul(6))).mul(0.5).add(0.5);
@@ -371,7 +371,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
           }
           c.assign(mix(c, bed, submerged.mul(beachK.mul(0.8).add(0.2))));
         }
-        sheen.assign(wet.mul(0.55).add(fresh.mul(1.1)).mul(beach));
+        sheen.assign(wet.mul(0.35).add(fresh.mul(0.6)).mul(beach));
       });
       const sea = vec3(0).toVar();
       If(seaK.greaterThan(0), () => {

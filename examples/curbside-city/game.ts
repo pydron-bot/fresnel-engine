@@ -9074,7 +9074,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       lastSnap.lookY += polled.lookY;
       syncTouchHud();
 
-      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night);
+      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles);
       const helmHull = boats?.aboard?.hull ?? null;
       const active: CameraTargetState = helmHull
         ? { position: helmHull.renderPosition, yaw: helmHull.renderYaw, speed: helmHull.speed, eyeHeight: 1.9, chaseScale: 0.75 + helmHull.spec.length * 0.07, lookHeight: 1.7, lookAhead: 2.5 }
