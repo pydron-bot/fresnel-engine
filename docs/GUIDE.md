@@ -1512,6 +1512,8 @@ on it. The radar, the maps, the paving and the pavements read both lists. Placin
   overtaking that checks oncoming traffic, and pulling over for sirens within 40 m.
 - **Where a road ends:** a car that meets a barrier or a dead end turns round in the road, one at a time, forwards and
   back on full lock as its size and the road's width ask for. Few cars go up such a road, long ones none.
+- **Cars at the kerb:** on a road 13 m wide or less, a vehicle too wide for the room beside a parked car keeps nearer the
+  middle of the road as it passes.
 - **Data:** all of it comes from a **`TrafficProfile`**: archetypes, spawn mix, parkable set, paints and driver-trait
   tunings. `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype profile; Curbside's is in
   `examples/curbside-city/trafficProfile.ts`.

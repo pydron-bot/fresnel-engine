@@ -888,7 +888,8 @@ export class MapCityBuilder {
       yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
     for (const n of opts.skipPaving ? [] : this.graph.nodes) {
-      if (n.shape) continue;
+      // Not where the graph itself cut a road (its bends, and the spot before a barrier).
+      if (n.shape || n.id >= map.roads.nodes.length) continue;
       const pad = new THREE.PlaneGeometry(16.4, 16.4);
       pad.rotateX(-Math.PI / 2);
       pad.translate(n.x, 0.042, n.z);
