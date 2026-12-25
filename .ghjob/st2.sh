@@ -1,0 +1,1 @@
+c=0; for t in test:studio-models test:studio-portability test:studio-signals test:studio-authoring test:studio-touch test:studio-touch; do npm run $t > /tmp/scratch/o.txt 2>&1; r=$?; tail -3 /tmp/scratch/o.txt; echo "$t $r"; [ $r = 0 ] || c=1; done; exit $c
