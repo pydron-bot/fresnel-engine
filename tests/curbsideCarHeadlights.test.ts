@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TrafficAgent } from '../src/ai/traffic';
 import { addWorldLight, headlightMode, setCityGlow, setHeadlightMode, worldLight } from '../src/world/worldLight';
 import { HeadlightShadow } from '../src/world/headlightShadow';
@@ -91,6 +91,17 @@ describe('the cars’ headlights', () => {
     const own = (shadow as unknown as { node: { getShadowMaterial(): unknown } }).node;
     expect(own.getShadowMaterial()).toBe(material(cascade));
     expect(own.getShadowMaterial()).not.toBe(material(sun));
+    // Drawn at the depth of the sun's, wherever it is asked for, or three builds it all again.
+    const at: number[] = [];
+    const draw = vi.spyOn(THREE.ShadowNode.prototype, 'updateBefore').mockImplementation((f) => void at.push((f.renderer as unknown as { _callDepth: number })._callDepth));
+    const renderer = { _callDepth: 4 };
+    const pass = { scene: 'quad', renderer };
+    const node = own as unknown as { updateBefore(f: unknown): void };
+    node.updateBefore(pass);
+    shadow.on = true;
+    node.updateBefore(pass);
+    draw.mockRestore();
+    expect([at, renderer._callDepth, pass.scene]).toEqual([[1], 4, 'quad']);
     shadow.dispose();
     expect(material(cascade)).toBe(own.getShadowMaterial());
     alone.dispose();

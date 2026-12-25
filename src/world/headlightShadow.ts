@@ -16,6 +16,13 @@ type N = any;
 /** Half the angle the map covers, rad: the low beam's cone, near enough. */
 const HALF_ANGLE = 0.86;
 
+/**
+ * How deep in other renders the game's scene is drawn: in a pass of the picture's quad. Three builds every shader
+ * again for a target drawn at another depth (`RenderContexts.get`, r186), so this map is drawn as if from the scene's
+ * pass, as the sun's are.
+ */
+const SCENE_DEPTH = 1;
+
 type Cascaded = THREE.LightShadow & { shadowNode?: { lights?: THREE.Light[] } };
 
 const shadowMaterialOf = (node: { light: THREE.Light }): THREE.NodeMaterial =>
@@ -33,13 +40,15 @@ class BeamShadowNode extends THREE.ShadowNode {
   updateBefore(frame: THREE.NodeFrame): undefined {
     if (!this.owner.on) return undefined;
     // (The frame is the pass's, whose scene is one quad.)
-    const f = frame as unknown as { scene: unknown };
-    const quad = f.scene;
+    const f = frame as unknown as { scene: unknown; renderer: { _callDepth: number } };
+    const quad = f.scene, depth = f.renderer._callDepth;
     f.scene = this.owner.scene;
+    f.renderer._callDepth = SCENE_DEPTH;
     try {
       super.updateBefore(frame);
     } finally {
       f.scene = quad;
+      f.renderer._callDepth = depth;
     }
     return undefined;
   }

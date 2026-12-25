@@ -49,7 +49,7 @@ export interface BenchAfterWarmup {
   rebuildReasons: string[];
   textures: number;
   buffers: number;
-  /** Pipelines compiled in the window, by `material@object` label (most frequent first). */
+  /** Pipelines compiled and shaders built (kind `node`) in the window, by `material@object` label (most frequent first). */
   compiled: { label: string; kind: string; count: number }[];
 }
 
