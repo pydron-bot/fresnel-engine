@@ -32,7 +32,7 @@ const shadowMaterialOf = (node: { light: THREE.Light }): THREE.NodeMaterial =>
 /** How often the scene is looked through for batches, in ms. */
 const LOOK_AGAIN_MS = 1000;
 /** Metres a shader may move a corner away from where its instance puts it (wind, a walk, a wheel). */
-const LOOSE = 10;
+const LOOSE = 4;
 
 /** The scene's batches that cast shadows and that three never culls: one instance in reach, or a whole city of others. */
 class Batches {
@@ -56,8 +56,8 @@ class Batches {
 }
 
 const cone = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, reach: 0 };
-/** To the corners of the map, which is square. */
-const TAN = Math.tan(HALF_ANGLE) * Math.SQRT2, COS = Math.cos(Math.atan(TAN));
+/** (The map is square, but its corners look at the sky and the bonnet, where no headlight shines.) */
+const TAN = Math.tan(HALF_ANGLE), COS = Math.cos(HALF_ANGLE);
 
 /** Can any instance of `m` throw a shadow in the lamps' cone? By the sphere round each one, at the size it is drawn. */
 function reaches(m: THREE.InstancedMesh): boolean {
