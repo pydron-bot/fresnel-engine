@@ -380,84 +380,104 @@ function drawLeaf(
   p: LeafDrawParams,
 ): void {
   const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+  const invLen = 1 / p.length, invWid = 1 / p.width;
+  const shape = p.shape;
+  const aoMul = p.aoMul;
+  const baseR = p.baseRgb[0], baseG = p.baseRgb[1], baseB = p.baseRgb[2];
+  const tipR = p.tipRgb[0], tipG = p.tipRgb[1], tipB = p.tipRgb[2];
+  const veinR = p.veinRgb[0], veinG = p.veinRgb[1], veinB = p.veinRgb[2];
+  const rghBase = shape === 'shrub' ? 0.66 : 0.72;
   const rad = Math.ceil(Math.max(p.length, p.width) * 1.18);
   // No shape is wider than this, in half widths.
   const wide = 1.25 * p.width;
+  const maxAbsLy = shape === 'maple' ? 1.25 : 1.05;
   for (let dy = -rad; dy <= rad; dy++) {
     const py = Math.round(p.cy + dy);
     if (py < 1 || py >= size - 1) continue;
+    const rowOff = py * size;
+    const dySa = dy * sa, dyCa = dy * ca;
     // The part of the row between the leaf's two ends and its two sides (a pixel to spare).
     let from = -rad, to = rad;
     if (Math.abs(ca) > 1e-6) {
-      const a = (-0.1 * p.length - dy * sa) / ca, b = (1.05 * p.length - dy * sa) / ca;
+      const a = (-0.1 * p.length - dySa) / ca, b = (1.05 * p.length - dySa) / ca;
       from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
       to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
     }
     if (Math.abs(sa) > 1e-6) {
-      const a = (dy * ca - wide) / sa, b = (dy * ca + wide) / sa;
+      const a = (dyCa - wide) / sa, b = (dyCa + wide) / sa;
       from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
       to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
     }
     for (let dx = from; dx <= to; dx++) {
       const px = Math.round(p.cx + dx);
       if (px < 1 || px >= size - 1) continue;
-      const lx = (dx * ca + dy * sa) / p.length;
-      const ly = (-dx * sa + dy * ca) / p.width;
+      const lx = (dx * ca + dySa) * invLen;
       if (lx < -0.10 || lx > 1.05) continue;
+      const ly = (-dx * sa + dyCa) * invWid;
+      const absLy = ly < 0 ? -ly : ly;
+      if (absLy > maxAbsLy) continue;
 
       let inside = -1;
       let veinDist = 1;
-      let radialT = clamp01(lx);
+      let radialT = lx < 0 ? 0 : lx > 1 ? 1 : lx;
 
-      if (p.shape === 'oak') {
-        const env = Math.sin(clamp01(lx) * Math.PI);
+      if (shape === 'oak') {
+        const env = Math.sin(radialT * Math.PI);
+        if (absLy > env * 1.1 + 0.03) continue;
         const lobe = 0.68 + 0.32 * Math.cos(lx * Math.PI * 7.2 - 1.2);
         const halfW = env * lobe * (0.72 + 0.36 * smoothstep(0.15, 0.72, lx));
-        inside = halfW - Math.abs(ly);
-        const secVein = Math.abs(Math.sin((lx - Math.abs(ly) * 0.48) * Math.PI * 8.0));
-        veinDist = Math.min(Math.abs(ly) * 6.5, secVein * 2.1 + smoothstep(0.0, 0.4, Math.abs(ly)));
-      } else if (p.shape === 'birch') {
+        inside = halfW - absLy;
+        if (inside <= -0.025) continue;
+        const secVein = Math.abs(Math.sin((lx - absLy * 0.48) * Math.PI * 8.0));
+        veinDist = Math.min(absLy * 6.5, secVein * 2.1 + smoothstep(0.0, 0.4, absLy));
+      } else if (shape === 'birch') {
         const env = lx < 0.36 ? smoothstep(0, 0.36, lx) : Math.pow(clamp01((1 - lx) / 0.64), 0.92);
+        if (absLy > env * 0.78 + 0.03) continue;
         const serrate = 0.91 + 0.09 * Math.sin(lx * Math.PI * 22);
         const halfW = env * serrate * 0.76;
-        inside = halfW - Math.abs(ly);
-        const secVein = Math.abs(Math.sin((lx - Math.abs(ly) * 0.55) * Math.PI * 12));
-        veinDist = Math.min(Math.abs(ly) * 7.0, secVein * 2.4 + 0.14);
-      } else if (p.shape === 'shrub' || p.shape === 'petal') {
-        const env = Math.sin(clamp01(lx) * Math.PI);
-        const halfW = env * (p.shape === 'petal' ? 0.56 : 0.72);
-        inside = halfW - Math.abs(ly);
-        veinDist = Math.abs(ly) * 6.0;
-      } else if (p.shape === 'clover') {
+        inside = halfW - absLy;
+        if (inside <= -0.025) continue;
+        const secVein = Math.abs(Math.sin((lx - absLy * 0.55) * Math.PI * 12));
+        veinDist = Math.min(absLy * 7.0, secVein * 2.4 + 0.14);
+      } else if (shape === 'shrub' || shape === 'petal') {
+        const env = Math.sin(radialT * Math.PI);
+        const halfW = env * (shape === 'petal' ? 0.56 : 0.72);
+        inside = halfW - absLy;
+        if (inside <= -0.025) continue;
+        veinDist = absLy * 6.0;
+      } else if (shape === 'clover') {
         // Heart-lobed clover leaflet
-        const env = Math.sin(clamp01(lx) * Math.PI);
+        const env = Math.sin(radialT * Math.PI);
         const notch = lx > 0.78 ? (lx - 0.78) * 1.45 : 0;
         const halfW = Math.max(0, env * (0.72 + 0.25 * smoothstep(0.3, 0.75, lx)) - notch);
-        inside = halfW - Math.abs(ly);
-        veinDist = Math.abs(ly) * 6.5;
+        inside = halfW - absLy;
+        if (inside <= -0.025) continue;
+        veinDist = absLy * 6.5;
       } else {
         // Maple: iconic 5-lobed palmate star leaf
         const ax = lx - 0.18;
         const ay = ly * 0.85;
         const r = Math.hypot(ax, ay) * 1.18;
+        if (r > 1.07) continue;
         const th = Math.atan2(ay, ax);
-        const a0 = Math.abs(th);
-        const lobe0 = Math.exp(-Math.pow(a0 / 0.44, 2)) * 1.02;
-        const lobe1 = Math.exp(-Math.pow((a0 - 0.92) / 0.40, 2)) * 0.86;
-        const lobe2 = Math.exp(-Math.pow((a0 - 1.72) / 0.36, 2)) * 0.48;
+        const a0 = th < 0 ? -th : th;
+        const u0 = a0 / 0.44, u1 = (a0 - 0.92) / 0.40, u2 = (a0 - 1.72) / 0.36;
+        const lobe0 = Math.exp(-u0 * u0) * 1.02;
+        const lobe1 = Math.exp(-u1 * u1) * 0.86;
+        const lobe2 = Math.exp(-u2 * u2) * 0.48;
         const tooth = 0.94 + 0.06 * Math.cos(th * 24);
         const reach = Math.max(lobe0, lobe1, lobe2) * tooth;
         inside = (reach - r) * 0.64;
+        if (inside <= -0.025) continue;
         radialT = clamp01(r / Math.max(0.1, reach));
-        const v0 = Math.abs(Math.sin(a0 * 1.0)) * 5.0;
+        const v0 = Math.abs(Math.sin(a0)) * 5.0;
         const v1 = Math.abs(a0 - 0.92) * 5.5;
         const v2 = Math.abs(a0 - 1.72) * 5.5;
         veinDist = Math.min(v0, v1, v2) + r * 0.25;
       }
 
-      if (inside <= -0.025) continue;
       const alpha = smoothstep(-0.025, 0.032, inside);
-      const idx = py * size + px;
+      const idx = rowOff + px;
       const o = idx * 4;
       const prevA = albedo[o + 3] / 255;
       const outA = alpha + prevA * (1 - alpha);
@@ -467,11 +487,13 @@ function drawLeaf(
       const isVein = clamp01(1 - smoothstep(0.0, 0.17, veinDist));
       const cup = lerp(0.76, 1.10, smoothstep(0.0, 0.42, inside));
       const edgeRim = 1.0 - smoothstep(0.0, 0.08, inside) * 0.08;
-      const leafShade = cup * edgeRim * p.aoMul;
+      const leafShade = cup * edgeRim * aoMul;
       const micro = 0.92 + 0.16 * hash2(px, py);
-      const cr = lerp(lerp(p.baseRgb[0], p.tipRgb[0], radialT), p.veinRgb[0], isVein * 0.48) * leafShade * micro;
-      const cg = lerp(lerp(p.baseRgb[1], p.tipRgb[1], radialT), p.veinRgb[1], isVein * 0.48) * leafShade * micro;
-      const cb = lerp(lerp(p.baseRgb[2], p.tipRgb[2], radialT), p.veinRgb[2], isVein * 0.48) * leafShade * micro;
+      const vMix = isVein * 0.48;
+      const sm = leafShade * micro;
+      const cr = (baseR + (tipR - baseR) * radialT) * (1 - vMix) * sm + veinR * vMix * sm;
+      const cg = (baseG + (tipG - baseG) * radialT) * (1 - vMix) * sm + veinG * vMix * sm;
+      const cb = (baseB + (tipB - baseB) * radialT) * (1 - vMix) * sm + veinB * vMix * sm;
 
       albedo[o] = Math.round(clamp01(lerp(albedo[o] / 255, cr, w)) * 255);
       albedo[o + 1] = Math.round(clamp01(lerp(albedo[o + 1] / 255, cg, w)) * 255);
@@ -479,12 +501,12 @@ function drawLeaf(
       albedo[o + 3] = Math.round(clamp01(Math.max(prevA, alpha)) * 255);
 
       // Prominent midrib crease + subtle cup curvature for rich grazing sunlight
-      const hVal = clamp01(0.32 + Math.abs(ly) * 0.34 + isVein * 0.24 + (p.aoMul - 0.5) * 0.36);
+      const hVal = clamp01(0.32 + absLy * 0.34 + isVein * 0.24 + (aoMul - 0.5) * 0.36);
       height[idx] = lerp(height[idx], hVal, alpha);
 
-      const thick = clamp01(lerp(0.92, 0.34, isVein) * lerp(0.55, 1.0, p.aoMul));
-      const rgh = clamp01(lerp(p.shape === 'shrub' ? 0.66 : 0.72, 0.88, isVein) + (1 - micro) * 0.08);
-      const cav = clamp01(lerp(0.45, 1.0, p.aoMul) - isVein * 0.10);
+      const thick = clamp01(lerp(0.92, 0.34, isVein) * lerp(0.55, 1.0, aoMul));
+      const rgh = clamp01(lerp(rghBase, 0.88, isVein) + (1 - micro) * 0.08);
+      const cav = clamp01(lerp(0.45, 1.0, aoMul) - isVein * 0.10);
       data[o] = Math.round(lerp(data[o] / 255, thick, w) * 255);
       data[o + 1] = Math.round(lerp(data[o + 1] / 255, rgh, w) * 255);
       data[o + 2] = Math.round(lerp(data[o + 2] / 255, cav, w) * 255);
