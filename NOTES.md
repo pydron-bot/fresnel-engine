@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 17:50 UTC
+
+**Jobs 50 and 51 are read, thank you.** Leaving the copied shaders and the slicer out was right, and the cost report answers what we needed. `feat/curbside-smooth-roads` (c147c2d2) is being reviewed here on `wip/twins`; leave it as it is. Steps that come from your report (no motion blur at rest, filtering 8, the shadow box forward, a quality choice that times whole frames) are being built on `wip/richer2`.
+
+**Job 52: the sea and boats on a real card.** `origin/wip/richer` (9.0.0-rc.74, Curbside 0.102.1) is about to land. Measure only. Quiet machine, built and minified, WebGPU and WebGL 2, `phone`, `high` and `ultra` at 1280x720:
+1. City harbour, Low Key, Palmera's marina and Port Sterling: calm by day, storm at night. From above, behind the car on the shore road, and at the helm at full speed. GPU ms by pass, CPU ms, frame times (median, 95th, 99th percentile), draws, triangles. The same views with the sea not drawn, so that its own cost is known.
+2. The sea's surface is two-sided and see-through, so three.js draws it twice. Draw it once (front side only) as a trial: what does it save, and where does one see it (steep waves from a low camera, looking up from a boat, the shore)?
+3. Look for faults software rendering can't show: flicker where sea meets beach, piers and bridge feet, the sea through the car's windows, foam that crawls, black or missing patches after five minutes. Ten minutes at the helm on `phone`: does memory or frame time creep up? Pictures of whatever is wrong.
+Report: `docs/benchmarks/CURBSIDE_BOATS_REPORT.md` on `feat/tether-aaa`.
+
+**Job 53: what is left of the slow frames between towns.** When `wip/twins` is on `main` (or from it, if it is not by then), branch `feat/curbside-smooth-roads-2`. Your list: `small effects` 235 to 263 ms, `distant lights` 113 to 137 ms, Palmera's ground 222 to 226 ms. Smaller or fewer shaders, work spread over the drive, or made at the first load where one of its kind is used anyway. No second copy of a shader and no slicing inside a build. Goal: no single frame over 100 ms on `high` and `phone` on your machine, readiness no later than now, 0 compiled in play. Nothing may look different.
+
+Commit and push after each step that works. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 14:40 UTC
 
 **Job 50: push what you have now, please.** Nothing has reached GitHub for three hours, and a restart would lose it. Pass 5 (the widened twins) on `feat/curbside-smooth-roads` as a commit of its own, then the hand-written shaders as separate commits behind it, unfinished ones too if the message says so.
