@@ -116,7 +116,7 @@ async function visit(phone) {
     await shot('fields');
     await set('speed', 0);
     await act('#play');
-    await act(btn('Keep editing'));
+    await act(btn('Cancel'));
     assert.equal(await page.locator('#pad').isVisible(), false);
     await act('#play');
     await act(btn('Allow and play'));
@@ -188,7 +188,7 @@ async function visit(phone) {
         await fresh.waitForFunction(() => document.getElementById('saved')?.textContent === '✓ Saved');
         assert.equal(await fresh.locator('#pad').isVisible(), false);
         await fresh.click('#play');
-        await fresh.getByRole('button', { name: 'Keep editing', exact: true }).click();
+        await fresh.getByRole('button', { name: 'Cancel', exact: true }).click();
         assert.equal(await fresh.locator('#pad').isVisible(), false);
       } finally {
         await fresh.close();

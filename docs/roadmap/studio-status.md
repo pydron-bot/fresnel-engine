@@ -1,5 +1,16 @@
 # Studio work log
 
+## Job 17 · Studio release integration · feat/studio-release
+
+GitHub main was 9a26bbe4 (rc.75), so I used the requested fallback origin/wip/dense-plan at 975eec91 (rc.76). Merged origin/wip/studio3 at 2129b3d4 first in ff8a019e. The docs index keeps the motion, behavior and story links plus the base's multiplayer link. Then merged origin/feat/studio-second-hour at 03ce7d11 in ad0e6d43.
+
+- In behavior/runtime.ts the lift’s standing value and the reviewed scene-wide instruction counter both reach tick. Each object keeps its own limit too.
+- In mission/editor.ts the review's story flag determines both the preview title and the exit label. This keeps Back to story for a story and Back to mission for a mission. Ordinary scenes still pass through the review's saved-data filter.
+- In shell/viewport.ts the actor controller still gets the scene collision world. Behavior failures retain the second-hour source marker so they do not stop the published game. Walking support and the delayed trail clock stay.
+- The reviewed permission dialog has one way to decline, Cancel. Updated the lift check and guide to require that exact button, retaining the checks for no execution after refusal.
+
+Local checks in progress. For compatibility I will use a separate checkout of 9a26bbe4 to create source projects. No version or release text changes.
+
 ## Job 16 · finished · feat/studio-second-hour
 
 [Guide and example](studio-behaviors.md) · [Two settings on a phone](studio-proof/lift/phone-fields.png) · [Exported view at the top](studio-proof/lift/desktop-game-top.png). Job 15 ends at af5fa50f. The design landed separately at 6cd7dc27, then the implementation and tests through d580cac2. Both jobs are on the branch named in the 20:50 entry.
