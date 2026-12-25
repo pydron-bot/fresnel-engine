@@ -10990,7 +10990,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     prewarm: () => prewarmCurbside(),
     version: ENGINE_VERSION,
   });
-  void curbsideBench.runFromUrl();
+  // The page's first session only: a place got ready behind it has the same address, and its own run (never on screen,
+  // so 0 draws) would write over this one's report.
+  if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
   return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };

@@ -1,5 +1,53 @@
 # Changelog
 
+## 9.0.0-rc.72
+
+### Studio: work on one project together
+
+- Compare two versions of a project, by thing and not by line: what moved, which colour or line of dialogue changed, which model was replaced. Take archives, project folders or a restore point, in Studio or with `fresnel diff`.
+- Merge two versions made from one starting point. What does not clash goes in by itself; the rest is asked in plain words, can be tried in Play, and is one undo step. `fresnel merge` does the same on the command line and as a git merge driver.
+- Share prefabs, component scenes, interfaces and music as a library with versions. See what an update changes before you take it, and go back. See [teamwork](docs/roadmap/studio-teamwork.md).
+
+### Learn Fresnel
+
+- A [reference](https://deeek.org/fresnel-engine/learn/) of everything the engine exports: search by name, subject or import path, with examples to run and what each API does not do. It works offline.
+- A [tutorial](docs/roadmap/first-release.md) from an empty folder to a game that installs. A check follows it step by step.
+
+### Project files (experimental)
+
+- `joinedHistory` in `fresnel-engine/experimental` records which two versions a merged project came from.
+
+## 9.0.0-rc.71
+
+### Curbside 0.101.2: on the road sooner
+
+- Less to wait for before you drive: the sky is painted a fifth faster and shaders take about a tenth less work, on phones and on High. Measured in software rendering, three loads each; on a Quadro P1000 most loads were 0.3 to 3.5 s shorter.
+- On High at night the shadow map of your headlights has 3 to 24 % fewer triangles, by town, because what they cannot reach is left out.
+
+### Loading
+
+- `GamePipeline.prewarm` sends the pictures that are drawn to the GPU before it asks for the first pipeline, and goes over what is ready once a batch instead of once a slice of time. The same holds for a change of quality in play.
+- The cloud volumes, the moon and the leaf textures are the same bytes, made in less time.
+- The source of a shader build is hashed once, not once for every object that uses it.
+- `HeadlightShadow` leaves out batches with nothing in the lamps' cone, going by the size each instance is drawn at. Switched off, it no longer reads an old shadow map.
+
+## 9.0.0-rc.70
+
+### Curbside 0.101.1: controls where your thumbs are
+
+- The joystick comes up exactly under your thumb and at rest, except within a thumb's width of the screen's edge. Since 0.99.36 it could be drawn up to 114 px lower, to keep clear of the radar and the buttons; now it stays under the thumb and is fainter over them. Beside the notch it no longer starts partly pushed.
+- GAS, BRAKE and HAND answer beside them too, out to the edges of the screen, and the round buttons a little past their rims.
+
+### Touch controls
+
+- `VirtualController` draws a stick where it answers. Over the controller's buttons, and over what `avoid` names, the stick's base has the class `over`. Its centre keeps clear of the edges of the glass only, not of the safe areas.
+- The pedals are read out to the glass beside and below them, up to 72 px past the pad, where a skin lets those touches reach it. The default skin does.
+- A pedal pressed again while it springs back from the last press answers as far out as ever.
+
+### Checks
+
+- Curbside's benchmark runs once. Near the end of a road the next town, got ready behind the game, started a second one and wrote over the first one's report.
+
 ## 9.0.0-rc.69
 
 ### Curbside 0.101.0: Lights Out

@@ -131,6 +131,14 @@ body[data-scene='pause'] #hud-stage {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A thumb between two of them, or on a corner of one, means the nearest. */
+#topbar .action::before,
+.hud-pause::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+
 #topbar .action svg,
 .hud-pause svg {
   width: 22px;

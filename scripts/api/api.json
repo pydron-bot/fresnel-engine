@@ -1387,6 +1387,7 @@
     "isEntityPath": "function",
     "isInstance": "function",
     "isStormFrontEnabled": "function",
+    "joinedHistory": "function",
     "layerMask": "function",
     "limitGrip": "function",
     "loadAsset": "function",

@@ -758,6 +758,36 @@ export class GameProject {
   contents(): ProjectContents {
     return { manifest: structuredClone(this.current), text: (id) => this.text(id), asset: (id) => this.asset(id) };
   }
+  /** Read-only restore points, newest first. Inspecting one never moves the undo cursor. */
+  restorePoints() {
+    return this.head.past.slice().reverse().map(({ label, at, manifest }) => ({ label, at, hash: manifest }));
+  }
+  /** Read a retained revision by manifest checksum. History cleanup can retire it between reads. */
+  async restorePoint(hash: string): Promise<ProjectContents> {
+    const expired = () => new ProjectError('This restore point is no longer available. Choose another.');
+    if (!this.head.past.some((s) => s.manifest === hash)) throw expired();
+    const get = async (key: string) => {
+      const value = await this.store.backend.get(textKey(this.id, key));
+      if (typeof value !== 'string' || (await hashText(value)) !== key) throw expired();
+      return value;
+    };
+    const manifest = readProjectManifest(await get(hash));
+    return {
+      manifest,
+      text: async (id) => {
+        const d = documentOf(manifest, id);
+        if (!d) throw expired();
+        return get(d.hash);
+      },
+      asset: async (id) => {
+        const a = assetOf(manifest, id);
+        if (!a) throw expired();
+        const bytes = await this.store.backend.get(assetKey(this.id, a.hash));
+        if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== a.bytes || (await sha256Hex(bytes)) !== a.hash) throw expired();
+        return bytes;
+      },
+    };
+  }
   /** What every file and setting was in the steps that can still be undone, for {@link ProjectContents.earlier}. */
   async earlier(): Promise<Record<string, string[]>> {
     const seen = new Map<string, Set<string>>();
@@ -887,6 +917,20 @@ function* states(m: ProjectManifest): Generator<[id: string, value: string]> {
   yield ['project', state('name', m.name)];
   yield ['project', state('entry', m.entry)];
   for (const section of ['dependencies', 'builds'] as const) for (const [key, v] of Object.entries(m[section])) yield ['project', state(`${section} ${key}`, v)];
+}
+/**
+ * {@link ProjectContents.earlier} for a project put together from others: everything any of them held or knew of that it
+ * does not hold itself. A device that has one of those versions then sees that this one is newer.
+ */
+export async function joinedHistory(result: ProjectManifest, from: readonly Pick<ProjectContents, 'manifest' | 'earlier'>[]): Promise<Record<string, string[]>> {
+  const seen = new Map<string, Set<string>>();
+  const note = (id: string, hash: string) => void (seen.get(id) ?? seen.set(id, new Set()).get(id)!).add(hash);
+  for (const { manifest, earlier = {} } of from) {
+    for (const [id, hashes] of Object.entries(earlier)) for (const hash of hashes) note(id, hash);
+    for (const [id, value] of states(manifest)) note(id, await stateHash(value));
+  }
+  for (const [id, value] of states(result)) seen.get(id)?.delete(await stateHash(value));
+  return Object.fromEntries([...seen].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, hashes]) => [id, [...hashes].sort()]));
 }
 /**
  * A starting point for merging a copy of a project that went its own way, for example edited on another device: for each

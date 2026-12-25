@@ -1,5 +1,33 @@
 # Studio work log
 
+## Job 9 · finished · feat/learning
+
+**Land after 5e8ed6d5.** [Reference guide](learning.md) · [tutorial](first-release.md) · [desktop](studio-proof/learn-desktop.png) · [phone search](studio-proof/learn-results.png) · [entry](studio-proof/learn-detail.png) · [game](studio-proof/learn-trail.png).
+
+**Suggested release note** — Open API reference in the showcase. Search by name, subject or import path, filter supported and experimental APIs, read member comments and limits, and run an example. Take the reference offline. Follow Gold Rush from an empty folder to a playable, installable game.
+
+**Coverage** — 3,360 exports on ten import paths, counting re-exports on each path. 720 are experimental. Of 2,640 supported entries, 1,520 have compiled and executed TypeScript snippets, 435 use browser examples and 685 point to test cases in 165 files. The catalog resolves direct calls, constructors and factories with the TypeScript checker. The reference and test read the same tutorial. The learning check joins the existing Studio matrix. No workflow was dispatched.
+
+**Local checks** — Typecheck, package checks, library, site and Studio builds passed. All 18 Studio scripts passed. The full suite passed across 436 files with 3,993 tests passed and one existing skip in 856 s. The final `npm run test:learning` passed with 94 standalone browser examples and the typed examples above. It packed the library, installed it with Three.js in an empty folder, built a 1,564,091-byte PWA, served it under `/trail/` and played through the finish offline by touch. Search showed results in 203 ms on localhost with a 113,244-byte gzipped index. Phone touch, landscape, desktop keyboard search, filters, deep links and fresh entry loads after disconnect passed. I checked the screenshots. Software Chromium only. Times describe this host.
+
+**Limits** — Search uses names, paths, kind, status and the start of the description. Detailed pages load by entry point. The reader caches text, including examples, on HTTPS or localhost. To execute code, install the dependencies and use the displayed command. Examples drawn from tests need the whole fixture. Some type demos select valid keys for an inspector. Limits include shared module constraints. Constructing a shader graph cannot establish rendering quality or timing on a phone. Project authoring in the tutorial is experimental. Publication writes local files and leaves hosting to the author.
+
+## Job 8 · finished · feat/studio-teamwork
+
+**Land after 7dc80e98.** The branch includes origin/main at 77c93d57. [Review guide and Git driver](studio-teamwork.md) · [phone question](studio-proof/team-phone-question.png) · [desktop changes](studio-proof/team-desktop-review.png) · [library update](studio-proof/team-phone-update.png).
+
+**Suggested release note** — Compare archives, project folders and restore points. See movement, swatches, changed dialogue and model previews. Merge against a shared starting point, try each answer, apply the result and undo it together. Share and roll back versioned collections of prefabs, component scenes, HUDs and music. Includes local CLI diff, JSON review and an archive merge driver.
+
+**Acceptance** — The same project forked twice. Police paint and light bar were edited separately. One side changed the first objective, the other a spoken line. Both changed the reward, the only question. Desktop mouse and phone-sized touch runs tried the incoming value in Play, chose 550, applied it, compared a restore point and undid it. Against CLI results both comparisons were empty. The Git driver left a conflicted archive byte-identical and reproduced the folder merge after resolution. A shared police variant pulled in its parent, updated to 2.0.0 and rolled back to 1.0.0. Both GLB thumbnails loaded. A production preview compared 5,000 moved objects in 143 ms in a worker and counted 31 frames during the merge review. This excludes archive selection and loading. Software Chromium, not physical hardware.
+
+**Checks** — Library, package, site, Studio builds and typecheck passed. All 18 local Studio checks passed across runs. One export run timed out waiting for a fast drive to finish. I found a crossing between rendered frames could be missed. The fix is on this branch (2f7dac5a), leaving the export branch unchanged. The original export check, mission check and teamwork check passed on rerun. A regression covers missed gates and a valid crossing. Final typecheck, teamwork test and full suite passed (435 files, 3,991 passed, one existing skip, 843 s).
+
+**Limits** — Files and folders only. Pick the actual common base. Numbered route edits that could disconnect a reply ask about the graph together. Ordinary lists without IDs match by index. Unresolved references block application, including pre-existing ones. Extensions remain separate installs. Assets belong to one library, and two edits of a library file get a file choice. Keep releases to reinstall beyond local undo history.
+
+## Job 8 · starting · 270de88c
+
+Use this branch for review, CLI and libraries. It starts at 7dc80e98 with origin/main at 77c93d57 merged. No changes to the export branch. The review will compare local archives, folders and project history. An explicit common base and stable project IDs let us merge independent fields. Keep the existing two-tab safety path and the original formats. A review only writes after validation and confirmation, as one undo step. For the CLI, use an explicit output path or a Git driver switch, with an unresolved review leaving the input files alone. Keep library versions in an optional document, so referenced data travels with the project and can be used offline.
+
 ## Job 7 · finished · 885bf002
 
 **Release note** — Add a mission to a Studio scene. Stage a conversation and a cutscene, choose the actor that emits sound, and set objectives for a walk or drive. Continue with the same cast, then resume from a checkpoint with your route, player motion, mixer and musical bar. Includes Signal Ridge and a phone walkthrough.
