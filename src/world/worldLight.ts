@@ -22,7 +22,8 @@ import {
   abs, clamp, dot, float, floor, Fn, fract, getViewPosition, If, inverseSqrt, ivec2, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
   pow, screenUV, select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
 } from 'three/tsl';
-import { fx, fxHash } from '../webgpu/core/shaderfx';
+import { fx, fxHash, registry } from '../webgpu/core/shaderfx';
+import type { HeadlightShadow } from './headlightShadow';
 import { standingPosition } from './worldLift';
 import { LAMP_FAR, LAMP_FIELD_CELL, LAMP_FIELD_SLOTS, LAMP_HEIGHT, LAMP_REACH2, type LampField } from './lampField';
 
@@ -333,7 +334,7 @@ const worldNoiseUvFn = Fn(([p]: [N]) => {
 
 /** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
 export function worldNoise(p: N): N {
-  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).r;
+  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).level(0).r;
 }
 
 const worldFbmFn = Fn(([p]: [N]) => {
@@ -670,20 +671,31 @@ const headlightLampFn = Fn(([wp, n, p, d, ext]: [N, N, N, N, N]) => {
   ],
 });
 
-/** True on `high`/`ultra` tiers where a single screen-space deferred pass applies headlights instead of every lit material. */
-let deferredHeadlights = false;
-export function setDeferredHeadlights(on: boolean): void {
-  deferredHeadlights = on;
-}
-export function isDeferredHeadlights(): boolean {
-  return deferredHeadlights;
+/**
+ * Where the headlights (`HeadlightSlots`) are worked out: `off`, nowhere (a game without them pays nothing); `surface`,
+ * in every material the world lights; `deferred`, once for the whole picture, in `GamePipelineOptions.deferredLightNode`
+ * ({@link deferredHeadlightsNode}), which needs a tier with the normals pre-pass.
+ */
+export type HeadlightMode = 'off' | 'surface' | 'deferred';
+let headlights: HeadlightMode = 'off';
+
+export function headlightMode(): HeadlightMode {
+  return headlights;
 }
 
 /**
- * Analytic car headlights illuminating walls, road, cars, trees and pedestrians (`emissive += albedo × light`).
- * Returns `vec3(0)` at graph-build time when `setDeferredHeadlights(true)` is active (zero shader bloat in `scenePass`).
+ * Set the mode before the materials are made. Changed later (another quality), every material the world lights gets
+ * new code: compile them again behind a card, as for the quality change itself.
  */
-function headlightWashCore(wpIn: N, nIn: N): N {
+export function setHeadlightMode(mode: HeadlightMode): void {
+  if (mode === headlights) return;
+  const rebuild = (mode === 'surface') !== (headlights === 'surface');
+  headlights = mode;
+  if (rebuild) for (const set of registry) if (set.has(WORLD_LIGHT_FEATURE)) set.refresh();
+}
+
+/** `open`: how much of slot 0's light gets there past what stands in its way (null: all of it). */
+function headlightWashCore(wpIn: N, nIn: N, open: N | null = null): N {
   return Fn(() => {
     const wp = vec3(wpIn).toVar();
     const n = vec3(nIn).toVar();
@@ -697,7 +709,8 @@ function headlightWashCore(wpIn: N, nIn: N): N {
         If(p.w.greaterThan(0.005), () => {
           const d = (worldLight.headlightDir.element(i) as N).toVar();
           const e = (worldLight.headlightExt.element(i) as N).toVar();
-          const w = headlightLampFn(wp, n, p, d, e);
+          const lamp = headlightLampFn(wp, n, p, d, e);
+          const w = open ? lamp.mul(select(i.equal(0), open, float(1))) : lamp;
           const tint = mix(vec3(1.0, 0.91, 0.74), vec3(0.84, 0.93, 1.0), clamp(e.w, float(0), float(1)));
           col.addAssign(tint.mul(w));
         });
@@ -707,8 +720,12 @@ function headlightWashCore(wpIn: N, nIn: N): N {
   })();
 }
 
+/**
+ * The headlights' light at wp with unit normal n, for a material's own `emissive += albedo × light` (`addWorldLight`
+ * has it). Nothing, not even code, unless the mode is `surface`.
+ */
 export function headlightWash(wpIn: N, nIn: N): N {
-  return deferredHeadlights ? vec3(0) : headlightWashCore(wpIn, nIn);
+  return headlights === 'surface' ? headlightWashCore(wpIn, nIn) : vec3(0);
 }
 
 function headlightWetStreakCore(wpIn: N, camPosIn: N): N {
@@ -750,51 +767,46 @@ function headlightWetStreakCore(wpIn: N, camPosIn: N): N {
   })();
 }
 
-/** Wet-road specular streaks under nearby headlights (0 dry / day / deferred tier). */
+/** The headlights' streaks toward the eye on a wet road (`headlightWash`'s shine). */
 export function headlightWetStreak(wpIn: N, camPosIn: N): N {
-  return deferredHeadlights ? vec3(0) : headlightWetStreakCore(wpIn, camPosIn);
+  return headlights === 'surface' ? headlightWetStreakCore(wpIn, camPosIn) : vec3(0);
+}
+
+/** What {@link deferredHeadlightsNode} takes besides the picture's depth and normals. */
+export interface DeferredHeadlightOptions {
+  /** How wet the ground is, 0 to 1: it shines toward the eye. Default dry. */
+  wetness?: N;
+  /** Shadows of what stands in slot 0's beams (the player's). */
+  shadow?: HeadlightShadow | null;
 }
 
 /**
- * Computes half-res additive headlight irradiance (`rgb = dual-beam irradiance`, `a = wet-road specular scalar`)
- * inside a dedicated `0.5×` pass so neither `scenePass` nor the full-res output pass suffers register bloat.
+ * Every headlight in the picture at once (`HeadlightMode` `deferred`), for `GamePipelineOptions.deferredLightNode`:
+ * `rgb` the light on what is there, `a` the wet ground's shine.
  */
-export function deferredHeadlightsNode(
-  depthTex: N,
-  normalTex: N,
-  uProjInv: N,
-  uCamWorld: N,
-  uCamPos: N,
-  uWetness: N,
-): N {
+export function deferredHeadlightsNode(depthTex: N, normalTex: N, uProjInv: N, uCamWorld: N, uCamPos: N, opts: DeferredHeadlightOptions = {}): N {
   return Fn(() => {
     const out = vec4(0, 0, 0, 0).toVar();
     const uv0 = screenUV.toVar();
     const d0 = depthTex.sample(uv0).r.toVar();
-    If(
-      d0.lessThan(0.9995)
-        .and(worldLight.night.greaterThanEqual(0.01))
-        .and(worldLight.headlightCount.greaterThan(0))
-        .and(worldLight.headlightActive.greaterThan(0)),
-      () => {
-        const vp0 = getViewPosition(uv0, d0, uProjInv).toVar();
-        const wp = uCamWorld.mul(vec4(vp0, 1.0)).xyz.toVar();
-        const nView = normalTex.sample(uv0).level(float(0)).rgb.toVar();
-        const nLen2 = dot(nView, nView).toVar();
-        If(nLen2.greaterThan(0.01), () => {
-          const nW = uCamWorld.mul(vec4(nView.mul(inverseSqrt(nLen2)), 0.0)).xyz.toVar();
-          const n = nW.mul(inverseSqrt(max(dot(nW, nW), float(1e-5)))).toVar();
-          const beam = headlightWashCore(wp, n).toVar();
-          const upMask = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(uWetness, float(0), float(1)).mul(0.65).add(0.18)).toVar();
-          const streakL = float(0).toVar();
-          If(upMask.greaterThan(0.01), () => {
-            const st = headlightWetStreakCore(wp, uCamPos).mul(upMask);
-            streakL.assign(dot(st, vec3(0.333)));
-          });
-          out.assign(vec4(beam, streakL));
+    const wp = uCamWorld.mul(vec4(getViewPosition(uv0, min(d0, float(0.9999)), uProjInv), 1.0)).xyz.toVar();
+    // (Outside the branches: a shadow map may only be read where every pixel of the pass reads it.)
+    const open = opts.shadow ? opts.shadow.at(wp).toVar() : null;
+    If(d0.lessThan(0.9995).and(worldLight.night.greaterThanEqual(0.01)).and(worldLight.headlightActive.greaterThan(0)), () => {
+      const nView = normalTex.sample(uv0).level(float(0)).rgb.toVar();
+      const nLen2 = dot(nView, nView).toVar();
+      If(nLen2.greaterThan(0.01), () => {
+        const nW = uCamWorld.mul(vec4(nView.mul(inverseSqrt(nLen2)), 0.0)).xyz.toVar();
+        const n = nW.mul(inverseSqrt(max(dot(nW, nW), float(1e-5)))).toVar();
+        const beam = headlightWashCore(wp, n, open).toVar();
+        const shine = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(float(opts.wetness ?? 0), float(0), float(1)).mul(0.75).add(0.08)).toVar();
+        const streak = float(0).toVar();
+        If(shine.greaterThan(0.01), () => {
+          streak.assign(dot(headlightWetStreakCore(wp, uCamPos).mul(shine), vec3(0.333)));
         });
-      },
-    );
+        out.assign(vec4(beam, streak));
+      });
+    });
     return out;
   })();
 }
@@ -804,6 +816,8 @@ export interface WorldLightOptions {
   sirens?: boolean;
   /** Explosions' flashes (walls and road only in the original: default false). */
   blasts?: boolean;
+  /** Node: how much of the headlights' light the surface gives back, 0 to 1. Water keeps most of it. Default all. */
+  headlightTake?: N;
 }
 
 /** The feature id `addWorldLight` adds (once per material). */
@@ -825,7 +839,8 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
       emissive: (prev) => {
         const wp = standingPosition;
         const n = normalWorld;
-        let light: N = deferredHeadlights ? streetLight(wp, n) : streetLight(wp, n).add(headlightWash(wp, n));
+        let light: N = streetLight(wp, n);
+        if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
         if (opts.sirens) light = light.add(sirenWash(wp, n));
         if (opts.blasts) light = light.add(blastFlash(wp, n));
         return (prev as N).add((diffuseColor as N).rgb.mul(light));
@@ -991,21 +1006,44 @@ interface HeadlightSlotState {
   colorMix: number;
 }
 
-const HANDOFF_RATE = 4.5; // ~0.22 s fade down/up when changing hands: never pops.
+/** How fast a slot fades out of one car's hands and into the next one's, per second. */
+const HANDOFF_RATE = 4.5;
+/** Cars farther than this from the focus get no slot, m. */
+const HEADLIGHT_FROM = 75;
+/** A car that has a slot counts as this much nearer (of the squared distance), so two alike don't swap to and fro. */
+const HOLDS = 0.6;
+
+function takeOffer(st: HeadlightSlotState, o: HeadlightOffer): void {
+  st.key = o.key;
+  st.x = o.x; st.y = o.y; st.z = o.z;
+  st.fx = o.fx; st.fy = o.fy; st.fz = o.fz;
+  st.rx = o.rx; st.rz = o.rz;
+  st.strength = o.strength;
+  st.mode = o.mode ?? 0;
+  st.mask = o.mask ?? 3;
+  st.colorMix = o.colorMix ?? 0;
+}
 
 /**
- * Nearest-car analytic headlight slot allocator with guaranteed slot 0 for the player and smooth crossfade hand-off.
- * Zero per-frame allocations after construction.
+ * Which cars' headlights light the world: the priority car's (slot 0, the player's) and the nearest others'. A slot
+ * that changes hands fades out and in. Each frame: `begin`, `offer` every car with its lamps on, `end`. An offer is
+ * read, not kept, so one object does for all of them. Nothing is allocated once it runs.
  */
 export class HeadlightSlots {
   readonly slots: HeadlightSlotState[] = Array.from({ length: HEADLIGHT_SLOTS }, () => ({
     key: null, weight: 0, x: 0, y: 0, z: 0, fx: 0, fy: -0.05, fz: 1, rx: 1, rz: 0, strength: 0, mode: 0, mask: 3, colorMix: 0,
   }));
-  private readonly offers: HeadlightOffer[] = [];
+  /** This frame's offers: the first `offered` of a pool. */
+  private readonly offers: Required<HeadlightOffer>[] = [];
+  private offered = 0;
+  /** Per offer: the slot it gets, or -1. */
+  private readonly given: number[] = [];
+  /** Per slot: its offer this frame, or -1. */
+  private readonly want: number[] = new Array<number>(HEADLIGHT_SLOTS).fill(-1);
   private maxSlots = HEADLIGHT_SLOTS;
   private fx = 0; private fz = 0;
 
-  /** Set per-tier slot cap (`phone`: 3, `low`/`medium`: 4, `high`/`ultra`: 6). */
+  /** How many cars at most (0 to {@link HEADLIGHT_SLOTS}): fewer on a phone. */
   setCap(cap: number): void {
     this.maxSlots = Math.max(0, Math.min(HEADLIGHT_SLOTS, cap | 0));
     worldLight.headlightCount.value = this.maxSlots;
@@ -1014,103 +1052,82 @@ export class HeadlightSlots {
   begin(focusX: number, focusZ: number): void {
     this.fx = focusX;
     this.fz = focusZ;
-    this.offers.length = 0;
+    this.offered = 0;
   }
 
   offer(o: HeadlightOffer): void {
-    if (o.strength <= 0.005 || (o.mask ?? 3) === 0) return;
-    this.offers.push(o);
+    const mask = o.mask ?? 3;
+    if (o.strength <= 0.005 || mask === 0) return;
+    const priority = o.priority === true;
+    if (!priority && (o.x - this.fx) ** 2 + (o.z - this.fz) ** 2 >= HEADLIGHT_FROM * HEADLIGHT_FROM) return;
+    const to = (this.offers[this.offered++] ??= {} as Required<HeadlightOffer>);
+    to.key = o.key;
+    to.x = o.x; to.y = o.y; to.z = o.z;
+    to.fx = o.fx; to.fy = o.fy; to.fz = o.fz;
+    to.rx = o.rx; to.rz = o.rz;
+    to.strength = o.strength;
+    to.mode = o.mode ?? 0;
+    to.mask = mask;
+    to.colorMix = o.colorMix ?? 0;
+    to.priority = priority;
   }
 
-  /** Commit offers to slots with smooth fade-out before reassigning a slot to a new car. */
+  /** Hand the slots out and write them to the shaders. Returns how many shine. */
   end(dt: number): number {
-    const cap = this.maxSlots;
+    const { offers, given, want, slots, offered: n, maxSlots: cap } = this;
     const step = Math.min(1, Math.max(0, dt) * HANDOFF_RATE);
-    // Desired winners: slot 0 = priority offer (if any), then nearest offers within 75 m.
-    const desired: (HeadlightOffer | null)[] = new Array(HEADLIGHT_SLOTS).fill(null);
-    let pIdx = -1;
-    for (let i = 0; i < this.offers.length; i++) if (this.offers[i].priority) { pIdx = i; break; }
-    if (pIdx >= 0 && cap > 0) desired[0] = this.offers[pIdx];
-
-    const used = new Set<object>();
-    if (desired[0]) used.add(desired[0].key);
-
-    // Keep cars already holding a slot if still offered and within reach (prevents unnecessary churn).
-    for (let s = pIdx >= 0 ? 1 : 0; s < cap; s++) {
-      const held = this.slots[s].key;
-      if (!held || used.has(held)) continue;
-      for (let i = 0; i < this.offers.length; i++) {
-        const o = this.offers[i];
-        if (o.key !== held || used.has(o.key)) continue;
-        if ((o.x - this.fx) ** 2 + (o.z - this.fz) ** 2 < 82 * 82) {
-          desired[s] = o;
-          used.add(o.key);
-        }
-        break;
+    want.fill(-1);
+    for (let i = 0; i < n; i++) given[i] = -1;
+    let free = cap;
+    for (let i = 0; i < n && free === cap; i++) {
+      if (!offers[i].priority || cap === 0) continue;
+      want[0] = i;
+      given[i] = 0;
+      free--;
+    }
+    // The nearest of the rest, where they are already if they have a slot.
+    for (; free > 0; free--) {
+      let best = -1, near = Infinity, at = -1;
+      for (let i = 0; i < n; i++) {
+        if (given[i] >= 0) continue;
+        const o = offers[i];
+        let held = -1;
+        for (let k = 0; k < cap; k++) if (slots[k].key === o.key && want[k] < 0) { held = k; break; }
+        const d = ((o.x - this.fx) ** 2 + (o.z - this.fz) ** 2) * (held < 0 ? 1 : HOLDS);
+        if (d < near) { near = d; best = i; at = held; }
       }
+      if (best < 0) break;
+      given[best] = at < 0 ? HEADLIGHT_SLOTS : at;
+      if (at >= 0) want[at] = best;
     }
-
-    // Fill remaining free desired slots with the nearest unallocated cars.
-    const remaining: HeadlightOffer[] = [];
-    for (let i = 0; i < this.offers.length; i++) {
-      const o = this.offers[i];
-      if (used.has(o.key)) continue;
-      if ((o.x - this.fx) ** 2 + (o.z - this.fz) ** 2 < 75 * 75) remaining.push(o);
-    }
-    remaining.sort((a, b) => ((a.x - this.fx) ** 2 + (a.z - this.fz) ** 2) - ((b.x - this.fx) ** 2 + (b.z - this.fz) ** 2));
-    let r = 0;
-    for (let s = 0; s < cap && r < remaining.length; s++) {
-      if (!desired[s]) desired[s] = remaining[r++];
+    // The newcomers take what is left over.
+    for (let i = 0, s = 0; i < n; i++) {
+      if (given[i] !== HEADLIGHT_SLOTS) continue;
+      while (s < cap && want[s] >= 0) s++;
+      want[s] = i;
+      given[i] = s;
     }
 
     let active = 0;
     for (let s = 0; s < HEADLIGHT_SLOTS; s++) {
-      const st = this.slots[s];
-      const want = s < cap ? desired[s] : null;
-      if (want && st.key === want.key) {
-        st.x = want.x; st.y = want.y; st.z = want.z;
-        st.fx = want.fx; st.fy = want.fy; st.fz = want.fz;
-        st.rx = want.rx; st.rz = want.rz;
-        st.strength = want.strength;
-        st.mode = want.mode ?? 0;
-        st.mask = want.mask ?? 3;
-        st.colorMix = want.colorMix ?? 0;
+      const st = slots[s];
+      const o = want[s] < 0 ? null : offers[want[s]];
+      if (o && st.key === o.key) {
+        takeOffer(st, o);
         st.weight = Math.min(1, st.weight + step);
-      } else if (st.key !== null && st.weight > 0) {
-        // Fade down before swapping hands: never pop.
-        st.weight = Math.max(0, st.weight - step);
+      } else {
+        // Out of the last one's hands first.
+        st.weight = st.key === null ? 0 : Math.max(0, st.weight - step);
         if (st.weight === 0) {
-          if (want) {
-            st.key = want.key;
-            st.x = want.x; st.y = want.y; st.z = want.z;
-            st.fx = want.fx; st.fy = want.fy; st.fz = want.fz;
-            st.rx = want.rx; st.rz = want.rz;
-            st.strength = want.strength;
-            st.mode = want.mode ?? 0;
-            st.mask = want.mask ?? 3;
-            st.colorMix = want.colorMix ?? 0;
-            st.weight = Math.min(1, step);
+          if (o) {
+            takeOffer(st, o);
+            st.weight = step;
           } else {
             st.key = null;
             st.strength = 0;
           }
         }
-      } else if (want) {
-        st.key = want.key;
-        st.x = want.x; st.y = want.y; st.z = want.z;
-        st.fx = want.fx; st.fy = want.fy; st.fz = want.fz;
-        st.rx = want.rx; st.rz = want.rz;
-        st.strength = want.strength;
-        st.mode = want.mode ?? 0;
-        st.mask = want.mask ?? 3;
-        st.colorMix = want.colorMix ?? 0;
-        st.weight = Math.min(1, step);
-      } else {
-        st.key = null;
-        st.weight = 0;
-        st.strength = 0;
       }
-
       const eff = st.strength * st.weight;
       headlightPosValues[s].set(st.x, st.y, st.z, eff);
       headlightDirValues[s].set(st.fx, st.fy, st.fz, st.mode);
@@ -1121,7 +1138,7 @@ export class HeadlightSlots {
     return active;
   }
 
-  /** Clear every slot instantly (map switch / teardown). */
+  /** Every slot out at once. */
   clear(): void {
     for (let s = 0; s < HEADLIGHT_SLOTS; s++) {
       this.slots[s].key = null;

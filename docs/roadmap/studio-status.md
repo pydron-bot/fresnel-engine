@@ -1,5 +1,81 @@
 # Studio work log
 
+## Job 7 · finished · 885bf002
+
+**Release note** — Add a mission to a Studio scene. Stage a conversation and a cutscene, choose the actor that emits sound, and set objectives for a walk or drive. Continue with the same cast, then resume from a checkpoint with your route, player motion, mixer and musical bar. Includes Signal Ridge and a phone walkthrough.
+
+**Local verification** — Typecheck, library, site and Studio builds, package check and all 17 Studio browser scripts passed. The first full suite found that the all-document archive test lacked the new mission type. Added a real mission and verified its restored contents too, retaining the old archive and every comparison. All 15 focused tests passed, then typecheck and the full suite passed again (409 files, 3,539 passed, one existing skip, 753 s). The production preview also passed the mission walkthrough and byte comparison below. Software Chromium only. No physical phone, sound quality or frame rate claim.
+
+**Try it** — Start in Project files with **Missions → Signal Ridge**. The [mission guide](studio-missions.md) covers both routes, opening shots, mixing, preview and checkpoint restore. See the [route editor](studio-proof/mission-route.png), [dialogue](studio-proof/mission-dialogue.png), [next objective](studio-proof/mission-handoff.png) and [driving preview](studio-proof/mission-drive.png).
+
+**Browser evidence** — 23 focused tests passed. The latest local Chromium walkthrough saved edits to all four panels, skipped to the last goal in preview and played the complete opening from the offline HTML. The CLI and Studio gave identical 1,650,332-byte files. The player restored the guide, car, walker, reply, goal, pressure music at bar 1 and a changed mixer level after page reload. Touch finished the mission for 325 points. A separate driving preview reached the relay after opening and closing Settings. That check caught the HUD taking focus away from driving. The fix and the focus assertion are in the branch.
+
+**Scope** — One optional mission linked to a classic scene. Cast members stay visible at their last shot poses. They do not take on collision or AI. Checkpoint storage is local to this browser, with a separate preview slot. Changing the mission or its dependencies starts fresh. Unrelated scene rules and dynamic props restart. The current campaign editor and game releases stay unchanged.
+
+## Job 7 · plan before implementation · row 10.8
+
+**What is already there.** Mission Studio has a Curbside map, its own project checkout, branching dialogue, an editable camera and cast timeline, recorded cues and three adaptive score slots. DirectorRun already checks objective geometry, action, hold, failure and time. The sequence samplers support cuts, easing and deterministic poses. DirectorAudio plays effects and voice clips. The game adapter reads a Curbside session and tears down its staged actors at handoff. DirectorProgress saves the mission, goal and elapsed time. Neither restores a Studio scene’s performers, player pose or music position.
+
+**One project page.** Add a Missions action to project files on this branch. Choose an existing classic scene or create a short playable example. An optional mission document points to that scene and holds a validated Director script. Keep existing campaign documents and Curbside’s editor unchanged. Four views share one title bar, save, undo, redo and Play. Objectives lists ordered destinations, radius, hold, timer and reward. Story uses the existing conversation editor. Shots uses its actor and camera tracks, seeking and a preview from the chosen time. Sound uses its cue and recording tools, score choices, mixer and a spatial source. Use a single column on phones. Store changes through project transactions and surface stale saves. The player uses the same document in preview and in exported files.
+
+**Play.** Reuse the scene simulator, driving controls, cast, camera interpolation and score engine. Run the opening against the actual scene. Continue with the same actors at their last pose through the chosen reply into free movement. Restore the gameplay camera before taking input. Show the next objective, distance, time and reward. Allow a pause and a skip. Switch score when pressure rises and pan and attenuate cues from the selected actor. Unlock audio only from a gesture. Support on-foot or driving scenes, with a check against incompatible actions. Police escape and vehicle wrecks stay in their specialist game.
+
+**Restore.** Store a separate versioned checkpoint for this mission and source revision. Include the actor poses and animation time, player transform and movement, reply path, current objective, elapsed and hold clocks, adaptive phase, musical bar and mixer. Rebuild the cast before resuming control. Restore at a bar boundary. Keep checkpoints separate from project edits, reject invalid saves and never replay a reward. Stop, retry and dispose must release input, cast, audio and render resources.
+
+**Acceptance.** Exercise both story routes, pause, skip, camera handoff, objective hold and timeout, restore and completion. Compare state before and after a fresh load. Prove the edited mission reaches the standalone export and that Studio and CLI give identical bytes. Check a missing dependency, the older Director workflow, and ordinary games with no mission. Re-run the local gates and record the evidence here. This is one mission per start document. Multi-mission Curbside campaigns keep their existing format and path.
+
+## Job 6 · finished · 0c23dfaa
+
+Verified locally. The full suite passed in 844 s across 408 files (3,533 passed, one existing skip). All 16 Studio browser scripts passed including the project check, export, components and HUD. Typecheck, library, site and Studio builds and the package check passed. The longer run started while the keyboard and repair work was in progress. I repeated typecheck and the affected builds, package and browser publishing checks, including production preview, with the fixes. See the guide results below. No hardware or home screen installation claim.
+
+Suggested release note — Build a game from three editable starters. Publish a web page, an installable web app or one offline HTML file from Studio or the packaged command line. Install typed settings, component fields, commands and presets from extension packages. Includes Pit Kit, three guides and direct repair for missing files.
+
+## Job 6 · actual release build · 0c23dfaa
+
+Followed the three guides against a production Vite preview. The first run found a touch launch leaving keyboard focus on Stop. Fixed in 49463f6d and verified movement with W and D after a tap. Changed grip to 1.15, played, stopped, returned to files and checked the value inside the game. Removed Dashboard, tried to publish and used **Repair link → Bring it back**. Publishing worked again.
+
+I installed the current npm tarball outside the repository with Three.js 0.186.1, built Pit Kit there from its two author files and compared its descriptor to the example. Both that comparison and the CLI binary comparison passed. The browser downloaded identical bytes to that installed CLI with the edited driving game (1,578,608 bytes), PWA (1,580,116), offline standalone HTML (1,560,026) and the extension preset (1,578,635). Same project and preset required. Run `FRESNEL_CLI=/path/to/node_modules/.bin/fresnel node scripts/studio-export-smoke.mjs --preview` after building the site.
+
+Typecheck, library and site builds, package check and ten focused export/extension tests passed. Studio build, project, recovery and portability passed in the broader run, which continues. No workflows started here.
+
+## Job 6 · playable exports and Pit Kit · verification in progress
+
+The project page and the installed `fresnel export` command share the player and site writer. The [first game](studio-first-game.md), [publishing](studio-publishing.md) and [extension](studio-extensions.md) guides accompany the work. The extension API is declarative and versioned. A package supplies its own fields, one component and settings kind, a command and a preset. The editor never imports package code.
+
+At edb52c85, typecheck passed. Nine focused export and extension tests passed during development, along with 28 archive tests. I installed a locally packed engine with Three.js in a separate folder and built Pit Kit from its public imports. The browser check finished all three games by touch in software Chromium. Studio bytes matched both archive and folder CLI input for web (1,578,605 bytes), installed PWA (1,580,116) and single HTML (1,560,026). Offline PWA reload and offline local HTML both worked. Pit Kit’s timed download matched the CLI (1,578,632 bytes). Removing it left the editable ZIP identical. A first full verification process stopped with 143 after typecheck. I restarted from build.
+
+[Sizes](studio-proof/publish-review.png) · [Driving](studio-proof/publish-drive.png) · [Offline trail](studio-proof/publish-walk.png) · [Pit Kit](studio-proof/publish-extension.png)
+
+Limitations so far include software rendering, no real phone timing and no tests of actual home screen installation. Game-specific Curbside and TETHER documents still need their games. I kept the blank project for compatibility in addition to the three playable templates. A top-level object named Finish defines the end gate in the exported player.
+
+## Job 6 · publishing · started
+
+Based on the delivered components branch and RC64 (merge 93cd7dfc). I kept RC64’s complete API list. I’m using the same player and file writer for the browser and CLI, with local downloads and a separate installable preset. Extension packages will supply versioned data to Studio without running code in the editor. No game changes. Verification pending.
+
+## Job 5 · Verified locally at `0f396782`
+
+The shell's **Fleet workshop** and **Component scene** now edit typed fields, nested entities, prefab sources, variants and individual overrides. Change the shared grip and rear wing, then drive the police car in Play. The paint and equipment stay on the variant. The guide at `docs/roadmap/components.md` has the exact steps. Start with `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the component tree.
+
+- TypeScript passed. Full Vitest passed in 383 files, 3,152 tests with one existing skip. The first run caught an incomplete archive exercise. It now adds a real fleet alongside the HUD, checks every registered kind and verifies the police equipment and references after import. The original fixture and all existing assertions remain intact.
+- The library build, package check, site, standalone Studio and all 15 Studio browser scripts passed, including project recovery, shell, UI and components. The only subsequent changes were the guide, proof images and additional archive test coverage. The browser used software WebGPU and WebGL 2. Real device performance remains unmeasured.
+- Based on RC61, with a clean Git merge check against `origin/main` at `0b4c7acd` (RC62). No changes to `src` after merging the core. No release edits or remote checks started.
+- **Landing order** · Project `ef9f40f1`, shell including its status log, designer `f95ed3fa`, then components `0f396782`. The component tip already contains the core at `3715f719`. Only the two operator-approved branches were pushed. The project tip is in both histories. The component branch is local and also available in the verified `studio-components.bundle` in the shared workspace. In a checkout containing `f95ed3fa`, use `git fetch /path/to/studio-components.bundle feat/studio-components` and review `FETCH_HEAD`.
+- Studio exposes five registered component types. Unknown data stays in the file. Local names belong to placements. The core handles per-field and component changes, while nested additions are edited where they were created. Play drives root vehicles and uses preview geometry. A component scene is a separate document type from a classic scene or tiled world.
+
+**Suggested changelog** · Create a prefab from a selection in Studio. Place it, edit its source and compare a variant's changes. Revert a field or apply it to the shared prefab, with undo across files. Try Fleet workshop to drive a police variant that keeps its own paint and equipment.
+
+## Job 5 · Browser exercise passed, full checks running
+
+At local `4eaf0a1d`, choose **＋ → Fleet workshop**. Edit the grip, paint and rear wing on **Shared vehicle**, open **Fleet workshop**, select **Patrol car** and press **Play**. Both cars now have the wing. The police variant keeps its own blue body, stripe, light bar and guard. The inspector supports limits, defaults, component additions and removals, per-field revert or apply, nested parts, extraction, variants, unpack and project undo. The component definitions are opt-in in the Studio store. No changes to the component core.
+
+`npm run test:studio-components` passed with desktop WebGPU and touch WebGL 2 in portrait and landscape, both in software. It creates another prefab by hand, changes its base and checks a nested block in a variant, including removal, restore and keyboard movement. An earlier run exposed a drawer closing after extraction and another read the previous save before a dialog closed. Both fixed. See `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the local bundle. `git bundle verify` passed. The remaining local suites are running.
+
+## Job 5 · Fleet project in progress
+
+The component page is on local `feat/studio-components`, starting at `f95ed3fa` with `origin/feat/components` at `3715f719` merged. The operator limited remote pushes to the shell and designer branches. I will keep the page separate and prepare a Git bundle for handoff.
+
+At `f05aa2e5` the fleet sample shares handling and bodywork between a civilian car and a police variant. Only the street owns the parking positions. The paint and equipment live on the variant. The examples TypeScript check and all three tests in `tests/studioComponents.test.ts` passed. They exercise Play scene construction, a two-document undo and redo, and an invalid grip edit. Page and browser checks are still in progress.
+
 ## Job 4 · Verified and ready to land
 
 All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.

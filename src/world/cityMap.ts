@@ -222,6 +222,8 @@ export interface MapCityBuilderOptions {
   skipFlatMountains?: boolean;
   /** Skip floating glowing rooftop civic beacon boxes (police, fire, hospital). */
   skipCivicBeacons?: boolean;
+  /** No searchlight cones on the four tallest downtown towers: for a game that draws its own. */
+  skipSearchlights?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
@@ -1404,23 +1406,25 @@ export class MapCityBuilder {
       made.civicFleetFallbackMesh = null;
     }
 
-    // Glowing civic beacons, each on the roof of its building; over the place itself where the map has no such building.
-    const beacon = (kind: 'police' | 'fire' | 'hospital', y: number, over: number, color: number, emissive: number, glow: number, bars: readonly (readonly [number, number])[]) => {
+    // Glowing civic beacons, flush on the roof of their building; over the place itself where the map has no such building.
+    const beacon = (kind: 'police' | 'fire' | 'hospital', y: number, color: number, emissive: number, glow: number, bars: readonly (readonly [number, number])[]) => {
       const place = map.places[kind];
       if (!place) return;
       const lot = map.lots.filter((l) => l.kind === kind).sort((p, q) => Math.hypot(p.x - place.x, p.z - place.z) - Math.hypot(q.x - place.x, q.z - place.z))[0];
       const material = new THREE.MeshStandardNodeMaterial({ color, emissive, emissiveIntensity: glow });
+      // Seat multi-bar beacons (e.g. hospital cross) so the tallest bar rests flush on the roof instead of floating in air.
+      const mountY = Math.max(...bars.map(([, bh]) => bh)) * 0.5;
       for (const [w, h] of bars) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.6), material);
-        if (lot) { mesh.position.set(lot.x, lot.h + over, lot.z); mesh.rotation.y = lot.rot; }
+        if (lot) { mesh.position.set(lot.x, lot.h + mountY, lot.z); mesh.rotation.y = lot.rot; }
         else mesh.position.set(place.x, y, place.z);
         this.group.add(mesh);
       }
     };
     if (!opts.skipCivicBeacons) {
-      beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
-      beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
-      beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
+      beacon('police', 12.5, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
+      beacon('fire', 11, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
+      beacon('hospital', 14.5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
     }
 
     yield 'the city: civic landmarks';
@@ -1544,7 +1548,7 @@ export class MapCityBuilder {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const dtTowers = [...map.lots]
+    const dtTowers = (opts.skipSearchlights ? [] : [...map.lots])
       .filter((l) => l.style === 'downtown')
       .sort((a, b) => b.h - a.h)
       .slice(0, 4);

@@ -43,6 +43,12 @@ const LUT_N = 16;
 /** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
 const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
 
+/** The aurora's light, likewise. */
+const AURORA = { raw: 0.95, graded: 0.2 } as const;
+
+/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
+const STARLIGHT = { raw: 1, graded: 0.3 } as const;
+
 /** A low sun's band along the horizon. */
 const LOW_SUN = [1, 0.42, 0.12] as const;
 const LOW = new THREE.Color(...LOW_SUN);
@@ -65,12 +71,6 @@ function skylineWindows(angle: N, up: N, near: N): N {
   const awake = ubHash(vec2(floor(cell.x.div(9)), step(0.5, near).mul(7).add(3))).sub(0.6).mul(0.3);
   return warm.mul(step(mix(0.87, 0.8, near).sub(awake), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
 }
-
-/** The aurora's light, likewise. */
-const AURORA = { raw: 0.95, graded: 0.2 } as const;
-
-/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
-const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): keep dome visible during aerial/jump/heli views. */
 const HIDDEN_BELOW = -0.55;
@@ -208,10 +208,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars (brighter when cityGlow drops in a blackout), Milky Way, and the northern lights: skipped by day and hidden by overcast.
+    // Stars, and the northern lights: by day neither is worked out. An overcast hides both. With the city's power
+    // out the stars stand out.
     If(night.greaterThan(0), () => {
-      const starBoost = mix(float(2.2), float(1.0), worldLight.cityGlow);
-      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(starBoost).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)));
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)).mul(mix(float(2.2), float(1), worldLight.cityGlow)));
       if (own?.dark) {
         const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
         // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
@@ -253,6 +253,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
     if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
+    // It is the city that lights them from below.
+    cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     // Broad blue undersides, warm rim where the low sun catches thin edges.
@@ -327,7 +329,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     // Untouched by the grade on the handheld tiers (see the module comment).
     const u = pow(clamp(sky, 0, 1), vec3(1 / 2.2));
     const raw = (texture3D(lut, vec3(u.x, u.y, u.z).mul((LUT_N - 1) / LUT_N).add(0.5 / LUT_N)) as N).rgb.div(max(grade.uniforms.u0.x, 1e-3));
-    return vec4(mix(sky, raw, uRaw), 1);
+    // (Free of the exposure, so it would stay as bright over a city gone dark.)
+    return vec4(mix(sky, raw.mul(mix(float(1), mix(float(0.42), float(1), worldLight.cityGlow), night)), uRaw), 1);
   })() as N;
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);

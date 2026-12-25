@@ -428,9 +428,7 @@ export class CurbsideFlourishes {
         const d = Math.min(1, Math.hypot(dx, dy));
         const a = Math.pow(1 - d, 1.8) * 140;
         const o = (y * S + x) * 4;
-        texData[o] = 10;
-        texData[o + 1] = 14;
-        texData[o + 2] = 22;
+        // Black: any colour of its own would glow on a dark street or the sea at night.
         texData[o + 3] = Math.round(a);
       }
     }
@@ -695,6 +693,8 @@ export class CurbsideFlourishes {
     let psi = 0;
     for (let i = 0; i < opts.pedShadows.length && psi < psMax; i++) {
       const p = opts.pedShadows[i];
+      // None under somebody who swims.
+      if (p.y < -0.5) continue;
       const sc = p.scale ?? 1;
       d.position.set(p.x, p.y + 0.035, p.z);
       d.rotation.set(0, 0, 0);

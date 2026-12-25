@@ -84,7 +84,7 @@ export class NextPlace {
       pace: (done) => this.pace(done),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       pipeline: (scene, camera, opts) => {
-        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
         page.world = () => p.enterWorld();

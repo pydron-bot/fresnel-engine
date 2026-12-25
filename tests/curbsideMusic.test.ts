@@ -299,6 +299,30 @@ describe('CurbsideAudioController', () => {
     expect([fresh.getStationLabel(), fresh.dial]).toEqual(['CALOR 101.7', null]);
   });
 
+  it('the radio is dead air while the city has no power, also when the job began before there was sound', () => {
+    vi.useFakeTimers();
+    const hiss = (c: CurbsideAudioController): number => (c as unknown as { staticGain: { gain: { at(t: number): number } }; ctx: { currentTime: number } }).staticGain.gain.at((c as unknown as { ctx: { currentTime: number } }).ctx.currentTime);
+    const early = new CurbsideAudioController();
+    made.push(early);
+    early.setBlackout(true);
+    early.setPlayback(new FakeAudio().context);
+    expect(hiss(early)).toBeGreaterThan(0);
+    const { ctx, radio, play } = setup();
+    play(4, scene(driving));
+    expect(radio.playing.radio).not.toBeNull();
+    expect(hiss(radio)).toBe(0);
+    // Begun while paused: heard once play goes on.
+    radio.setPlayback(null);
+    radio.setBlackout(true);
+    radio.setPlayback(ctx.context);
+    play(4, scene(driving));
+    expect([radio.playing.radio, hiss(radio) > 0]).toEqual([null, true]);
+    radio.setBlackout(false);
+    play(4, scene(driving));
+    expect(radio.playing.radio).not.toBeNull();
+    expect(hiss(radio)).toBeLessThan(0.001);
+  });
+
   it('goes on after a pause where it stopped', () => {
     const { ctx, radio, play } = setup();
     play(6, scene());

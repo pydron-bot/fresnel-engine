@@ -243,7 +243,8 @@ function facade(kind: FacadeKind, small: boolean): N {
       mirror = mix(mirror, mix(vec3(0.03, 0.045, 0.085), vec3(0.01, 0.01, 0.022), night), edge(roofs.sub(ry), fwidth(ry).add(0.004)).mul(step(0, ry)).mul(0.75));
     }
     // Each pane sits a little differently, so a tower's reflection breaks up from window to window.
-    mirror = mirror.mul(h2.mul(0.3).add(0.85));
+    // At night it is the city's glow they mirror.
+    mirror = mirror.mul(h2.mul(0.3).add(0.85)).mul(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow as N), night));
     const facing = pow(float(1).sub(rz), 3);
     const shine = clamp(facing.mul(0.75).add(kind === 'glass' ? 0.42 : 0.2), 0, 0.92).mul(mix(float(1), float(0.4), lit));
     const shade = mix(float(0.5), float(1), smoothstep(0, 0.42, hi.sub(gy)));

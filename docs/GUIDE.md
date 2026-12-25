@@ -1331,6 +1331,18 @@ speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a se
 colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
 and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
+For a town by the sea, where people stand at the water's edge, `StormSea` takes these options as well. Left out, the
+sea looks and costs as before.
+
+- `softShore: true`: the edge runs up the sand and drains back, and the sand shows through the first half metre. It
+  needs a seabed drawn under it. `clipLand: true` drops the sea under the land, for a camera that can go below it.
+- `waveScale`, `surfScale`, `facetScale`: lower waves for a lake, a narrower band of surf, finer ripples for a low camera.
+- `collarAt(x, z)`: 0 to 1, foam round what stands in the water. `deckMaskAt(x, z)`: 0 under a road that lies close to
+  the water, so that no wave comes through it.
+- `sea.setFogRange({ near, far, away, toward, sunXZ })` follows a `THREE.Fog` and the sky's edge, `sea.setLevelOffset(y)`
+  a world that moves up and down (`WorldLift`), `sea.setStormSurge(m)` sends the wash further up a beach,
+  `sea.setSurfaceTone(reflection, foam)` dims both at night, and `sea.setFoam(field)` changes the foam field in play.
+
 `WaterWakes` covers whatever else gets wet: cars at the water's edge, hulls, swimmers, buoys. You give it the depth
 of the water and a list of bodies; it lays the foam (its `field` is a `FoamField`) and throws the spray to you. Where
 `depth` is 0 nothing happens, so a car with two wheels in the sea sprays on that side only.
@@ -1717,7 +1729,51 @@ one now, for a debug menu. [Curbside's 35 events](curbside-events.md) are built 
 
 To keep cars out of a road while something goes on, add its edges to `TrafficSystem.closedRoads`. To darken a district,
 call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, signals and lamps within it go out, and
-`hasPower(x, z)` tells you which.
+`hasPower(x, z)` tells you which. For a cut of any shape, `setPowerGrid(minX, minZ, cell, cols, rows, bytes)` takes a
+byte for each square: 0 dark, 255 lit, between the two flickering. `clearPowerGrid()` lights everything again, and
+`setCityGlow(0..1)` is how much of the city's light is left on the sky.
+
+#### Cars' headlights
+
+`HeadlightSlots` (`fresnel-engine/urban`) lights the world with up to six cars' headlights: the player's and the nearest
+others'. Moving, switching and swapping them only writes uniforms, so nothing compiles.
+
+```ts
+import { HeadlightShadow, HeadlightSlots, addWorldLightTo, deferredHeadlightsNode, headlightMode, setHeadlightMode, worldLight } from 'fresnel-engine/urban';
+
+setHeadlightMode(tier === 'high' || tier === 'ultra' ? 'deferred' : 'surface'); // before the materials are made
+addWorldLightTo(scene);
+
+const lights = new HeadlightSlots();
+lights.setCap(tier === 'phone' ? 3 : 6);
+// each frame, with worldLight.night above 0:
+lights.begin(player.x, player.z);
+lights.offer({ key: player, x, y, z, fx, fy, fz, rx, rz, strength: 1, mode: 1, priority: true }); // mode 1: high beams
+for (const car of traffic) lights.offer({ key: car, ... });
+lights.end(dt);
+```
+
+| `HeadlightMode` | Where the light is worked out | For |
+|---|---|---|
+| `off` (default) | Nowhere. No shader has any code for it | Games without them |
+| `surface` | In every material with `addWorldLight` | Tiers without the normals pre-pass |
+| `deferred` | Once for the whole picture, at half size | `high` and `ultra` |
+
+`deferred` needs the pipeline's help. The callback is asked again whenever the post chain is built, and returns null when
+the materials have the light:
+
+```ts
+const shadow = new HeadlightShadow(scene); // optional: what stands in slot 0's beams throws a shadow
+await GamePipeline.create(scene, camera, {
+  deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
+    headlightMode() === 'deferred' ? { light: deferredHeadlightsNode(depth, normal, projInv, camWorld, camPos, { shadow }), white } : null,
+});
+```
+
+`white` (optional) is a colour uniform: what a white wall looks like in the scene's own light. The surface's colour is
+guessed from the picture, and without it a green tree under a blue night sky turns grey in the beam. Changing the mode
+later gives every lit material new code, so do it with the quality tier, behind a card. Curbside's
+`carHeadlights.ts` is a whole example.
 
 ---
 
@@ -1726,6 +1782,13 @@ call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, sig
 `NavMesh`, `NavAgents`, `Senses`, `findCover` and `BehaviorTree` (`fresnel-engine/experimental`) are for people who walk
 through a level with stairs, bridges and streamed tiles, look for somebody and decide what to do. Start with
 [Navigation and behaviour](roadmap/navigation.md). For cars keep the road graph, for a flat square `CrowdNavigation`.
+
+### 6.4 Animated people
+
+`Animator`, `AnimCharacter` and `AnimPhysics` (`fresnel-engine/experimental`) play a state machine with blends, carry a
+character over the ground to an exact spot, keep hands and feet where they belong, take over motions of other skeletons
+and hand the body to DMS and back, all without a jump. Start with [Animation](roadmap/animation.md).
+`AnimationStateMachine` below is enough for one model with a few clips, `CharacterBatch` draws crowds.
 
 ## 7. Assets and animation
 
@@ -2145,6 +2208,10 @@ colours or none). On WebGL 2 the matrices are then vertex attributes, 4 or with 
 have; a shader with no room left is built once per mesh again. The normals pre-pass is built without lights.
 `?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
 
+**Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
+when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
+stopped. Waits of 0.4, 1.5 and 4 s by default. Textures loaded through an image element are not covered.
+
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;
 `yieldToPaint()` lets the page repaint between long synchronous steps. Curbside (`examples/curbside-city/loader.ts`)
@@ -2435,6 +2502,8 @@ up onto a quay, say where hands, feet and hips are instead, on what, and when:
   moves.
 - **`HumanoidPuppet(rig, size)`** bends a rig to a stance: `pose(stance, dt)`. With `hold` 1 the hand is exactly there, and
   the body gives way to keep it so (`gave` says how far). `read(bone, stance)` takes the pose over from a clip.
+- **`CharacterActor.poseAs(rig)`** shows a player's own model as a puppet's rig stands, for one rendered frame: call it after
+  `interpolate`. The next `update` gives the body back to its clips.
 - **`HumanoidFrame`** is a thing to hold on to: `from(object)` or `set(position, quaternion)`, every frame.
 - **`HumanoidMove`** is a timed movement. `body`, `back`, `hand`, `foot`, `look` and `rest` write keys, each in a named
   frame, and `walk` plants steps through a list of `HumanoidWalkPoint`s. `sample(t, frames, puppet, stance)` works the stance out

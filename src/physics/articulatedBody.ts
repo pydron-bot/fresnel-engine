@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three';
 import { hypot2, hypot3 } from '../core/math2d';
-import { humanoidDims, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../assets/humanoid/rig';
+import { HUMANOID_BONES, humanoidDims, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../assets/humanoid/rig';
 
 /** 21 rigid-body links (R4: +hands, +toes, +clavicles) driving the engine's 18-bone humanoid hierarchy. */
 export const ARTICULATED_BODY = {
@@ -859,6 +859,57 @@ export class ArticulatedHumanoid {
     for (let i = 0; i < this.bodies.length; i++) {
       this.frameStartPos[i].copy(this.bodies[i].pos);
       this.frameStartQuat[i].copy(this.bodies[i].quat);
+    }
+  }
+
+  /**
+   * Take over a person something else has moved until now: every bone's place and turn in the world, seven numbers
+   * each in the order of `HUMANOID_BONES`, and the same `dt` seconds earlier for the speeds (`dt` 0: at rest).
+   * Collarbones go with the chest, toes with the foot but flat on the ground when the heel is up. Bones must be as long as this body's.
+   */
+  matchBones(at: ArrayLike<number>, before: ArrayLike<number>, dt: number): void {
+    this.resetStanding();
+    const place = (from: ArrayLike<number>, i: number, pos: THREE.Vector3, quat: THREE.Quaternion, parentPos: THREE.Vector3, parentQuat: THREE.Quaternion): void => {
+      const b = this.bodies[i];
+      if (b.bone) {
+        const o = HUMANOID_BONES.indexOf(b.bone) * 7;
+        quat.set(from[o + 3], from[o + 4], from[o + 5], from[o + 6]).normalize();
+        pos.copy(b.boneOriginLocal).applyQuaternion(quat).negate();
+        pos.x += from[o];
+        pos.y += from[o + 1];
+        pos.z += from[o + 2];
+        return;
+      }
+      const j = this.joints.find((x) => x.child === i)!;
+      quat.copy(parentQuat);
+      if (b.parent === B.FOOT_L || b.parent === B.FOOT_R) {
+        // Toes lie flat on the ground while the heel is up, as far as they bend.
+        const tip = this.v1.set(0, 0, 1).applyQuaternion(parentQuat).y;
+        quat.multiply(this.q2.setFromAxisAngle(this.v1.set(1, 0, 0), THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(tip, -1, 1)), j.minAngle, 0)));
+      }
+      pos.copy(j.localAnchorB).applyQuaternion(quat).negate().add(this.v1.copy(j.localAnchorA).applyQuaternion(parentQuat)).add(parentPos);
+    };
+    // `frameStart*` holds the earlier pose while the speeds are worked out.
+    const order = [B.PELVIS, ...this.jointTopoOrder.map((j) => this.joints[j].child)];
+    for (const i of order) {
+      const b = this.bodies[i], p = Math.max(0, b.parent);
+      place(at, i, b.pos, b.quat, this.bodies[p].pos, this.bodies[p].quat);
+      place(before, i, this.frameStartPos[i], this.frameStartQuat[i], this.frameStartPos[p], this.frameStartQuat[p]);
+      if (dt > 0) {
+        b.vel.copy(b.pos).sub(this.frameStartPos[i]).multiplyScalar(1 / dt).clampLength(0, MAX_LIN_VEL);
+        const q = this.q1.copy(this.frameStartQuat[i]).invert().premultiply(b.quat);
+        if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        const s = Math.hypot(q.x, q.y, q.z);
+        b.angVel.set(q.x, q.y, q.z).multiplyScalar((s < 1e-9 ? 2 : (2 * Math.atan2(s, q.w)) / s) / dt).clampLength(0, MAX_ANG_VEL);
+      }
+      b.frameVel.copy(b.vel);
+      b.frameAngVel.copy(b.angVel);
+    }
+    for (const b of this.bodies) {
+      b.prevPos.copy(b.pos);
+      b.prevQuat.copy(b.quat);
+      this.frameStartPos[b.index].copy(b.pos);
+      this.frameStartQuat[b.index].copy(b.quat);
     }
   }
 

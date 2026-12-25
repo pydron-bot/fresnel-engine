@@ -305,7 +305,10 @@ export interface GamePipelineOptions {
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
    */
   bloomThreshold?: boolean;
-  /** Optional single screen-space deferred light pass run before bloom when depth & normal pre-pass buffers exist. */
+  /**
+   * Lights worked out once for the whole picture, on a tier with the normals pre-pass (`PostOutputOptions.deferredLight`).
+   * Asked again whenever the post chain is built: return null where the materials have those lights themselves.
+   */
   deferredLightNode?: PostOutputOptions['deferredLight'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
@@ -447,8 +450,8 @@ export class GamePipeline {
   private waiting = false;
   private lastRenderTs = 0;
   private unbindResize: () => void = () => {};
-  private readonly onFatal: (m: string) => void;
-  private readonly onLost: ((m: string) => void) | undefined;
+  private onFatal: (m: string) => void;
+  private onLost: ((m: string) => void) | undefined;
   private readonly overrides = new FrameOverrides<PostFrame>();
   private readonly frame: PostFrame = {
     dt: 0,
@@ -483,7 +486,7 @@ export class GamePipeline {
       trackTimestamp: wantTimestamps,
       ...(opts.renderer ?? {}),
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
-      onFatal,
+      onFatal: (m) => holder.live ? holder.live.onFatal(m) : onFatal(m),
       // Before the pipeline exists (a loss during the first awaits), `fail` is reached through the holder.
       onLost: (m) => holder.live ? holder.live.fail(m, false) : (holder.early ??= m),
     });
@@ -548,6 +551,9 @@ export class GamePipeline {
     this.waiting = false;
     this.slot?.adopt();
     this.shared.live = this;
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
+      (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
+    }
     // The GPU may have gone while no world was on screen: the last one retired, this one not up yet.
     if (this.shared.early) this.fail(this.shared.early, false);
     this.applyRendererSettings();
@@ -607,8 +613,12 @@ export class GamePipeline {
     if (this.slot && !this.slot.active) this.slot.run(end);
     else end();
     if (this.shared.live === this) this.shared.live = null;
+    const g = globalThis as { __fresnelPipeline?: GamePipeline };
+    if (g.__fresnelPipeline === this) delete g.__fresnelPipeline;
     const freed = free(steps);
-    // Nothing of the old world held through a pipeline someone still has.
+    // Nothing of the old world held through a pipeline someone still has (or through its error callbacks).
+    this.onFatal = () => {};
+    this.onLost = undefined;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera();
     return freed;
@@ -691,8 +701,8 @@ export class GamePipeline {
         opts.governor?.onChange?.(budget, level, reason);
       },
     });
-    // `?fresneldev`: expose the pipeline to automation (profiling scripts toggle settings and read GPU pass times).
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
+    // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).
+    if (!from && typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
     }
     this.scene = scene;
@@ -1491,21 +1501,22 @@ export class GamePipeline {
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
     const start = performanceNow();
     const deadline = start + budgetMs;
-    let prepared = 0;
+    // Objects finished, not objects begun: a pass is an object too, and is begun before anything in it. Counting that one
+    // let the time run out on the way through what is ready already, and then nothing new was prepared, in any frame.
+    let completed = 0;
     let skipped = false;
     let longest = 0;
     let ended = start;
     this.longestBuild = 'none';
     const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
-      if (prepared > 0 && performanceNow() > deadline) {
+      if (completed > 0 && performanceNow() > deadline) {
         skipped = true;
         return;
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       if (settled?.has(ro)) return;
       const began = performanceNow();
-      prepared++;
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
       this._nodes.updateBefore(ro);
@@ -1517,6 +1528,7 @@ export class GamePipeline {
       this._nodes.updateAfter(ro);
       // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
       if (!skipped) settled?.add(ro);
+      completed++;
       // (Without what was prepared on the way to it.)
       const now = performanceNow();
       const took = now - Math.max(began, ended);

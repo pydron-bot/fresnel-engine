@@ -11,6 +11,26 @@ import { WorldView } from '../../../tools/editor/worldView';
 import { boundsOf, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
+/** A published mission can direct the scene without replacing its live objects or player. */
+export interface Direction {
+  attach(
+    scene: T.Scene,
+    camera: T.PerspectiveCamera,
+    pawn: import('../mission/session').Pawn,
+    ground: (x: number, z: number) => number,
+  ): void;
+  blocked(): boolean;
+  elapsed(): number;
+  step(dt: number): void;
+  render(): void;
+  pause(value: boolean): void;
+  dispose(): void;
+}
+
+/** Whole numbers for a display, and the exact place and time beside them. */
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
+/** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
+export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
 const sky = () => {
   const scene = new T.Scene();
@@ -36,6 +56,11 @@ export async function viewport(
   });
   await renderer.init();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const lost = renderer.onDeviceLost;
+  renderer.onDeviceLost = (info) => {
+    lost.call(renderer, info);
+    log(GRAPHICS_LOST, undefined, 'error');
+  };
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
   const scene = sky(),
     camera = new T.PerspectiveCamera(44, 1, 0.05, 900);
@@ -208,15 +233,28 @@ export async function viewport(
     play?.sim.keys.clear();
   };
   window.addEventListener('blur', clear, { signal });
+  let direction: Direction | undefined;
   let paused = false;
   let elapsed = 0;
-  let report: ((values: Record<string, number>) => void) | undefined;
+  let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    direction?.pause(value);
+    if (play) play.sim.paused = value || !!direction?.blocked();
     clear();
     last = performance.now();
   }
-  function start(score?: import('../../../src/audio/musicTypes').MusicDef, update?: typeof report) {
+  function start(
+    score?: import('../../../src/audio/musicTypes').MusicDef,
+    update?: Report,
+    game?: Layout,
+    controller?: Direction,
+  ) {
+    // Published games have no edit graph. Start directly from the shipped document.
+    if (game) {
+      doc = game;
+      selected.clear();
+    }
     report = update;
     elapsed = 0;
     paused = false;
@@ -268,6 +306,13 @@ export async function viewport(
           : groundAt(doc.terrain, driver.position[0], driver.position[2]));
       restart(false);
     }
+    if (controller && play && !('tiles' in copy)) {
+      direction = controller;
+      direction.attach(activeScene, activeCamera, drive?.state ?? play.sim.player, (x, z) =>
+        groundAt(copy.terrain, x, z),
+      );
+      play.sim.paused = direction.blocked();
+    }
     canvas.focus();
     invalidate();
     return !!driver;
@@ -287,6 +332,8 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    direction?.dispose();
+    direction = undefined;
     report = undefined;
     paused = false;
     overlay?.dispose();
@@ -351,10 +398,12 @@ export async function viewport(
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
-    if (paused || (!dirty && activeScene === scene)) return;
+    const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
+    // A phone turned round while the game is paused still gets its picture in the new shape.
+    if (paused ? !resized : !dirty && activeScene === scene) return;
     dirty = false;
     if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
-    if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
+    if (resized) {
       width = canvas.clientWidth;
       height = canvas.clientHeight;
       renderer.setSize(width, height, false);
@@ -363,24 +412,31 @@ export async function viewport(
       activeCamera.aspect = width / height;
       activeCamera.updateProjectionMatrix();
     }
-    if (activeScene !== scene) {
+    if (activeScene !== scene && !paused) {
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
       while (acc >= 1 / 60) {
-        tick();
-        elapsed += 1 / 60;
+        if (direction && play) play.sim.paused = direction.blocked();
+        if (direction?.blocked()) clear();
+        else {
+          tick();
+          elapsed += 1 / 60;
+        }
+        direction?.step(1 / 60);
         acc -= 1 / 60;
       }
       if (report) {
         const v = drive ? speed(drive.state) : 0;
-        const position = drive?.state ?? walk?.player ?? activeCamera.position;
-        report({
+        const position = drive?.state ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
+        const seconds = direction?.elapsed() ?? elapsed;
+        const readings = {
           speed: Math.round(v * 3.6),
           pace: drive ? Math.round((100 * v) / drive.tuning.maxSpeed) : 0,
           x: Math.round(position.x),
           z: Math.round(position.z),
-          seconds: Math.floor(elapsed),
-        });
+          seconds: Math.floor(seconds),
+        };
+        report(readings, { x: position.x, z: position.z, seconds });
       }
       if (drive && body && driver) {
         const s = drive.state,
@@ -413,6 +469,7 @@ export async function viewport(
         readout.textContent = walk.resident.size + ' tiles · ' + p.x.toFixed(1) + ' / ' + p.z.toFixed(1);
       }
     }
+    direction?.render();
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);

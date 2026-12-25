@@ -6,6 +6,10 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.32.2 — 2026-12-25 — Downloads try again
+
+- A file that fails to arrive is asked for again, and a download that breaks off goes on where it stopped. Before, one lost answer could leave weapons, frames or props missing until you started the game again.
+
 ## 0.32.1 — 2026-12-25 — TETHER as an app
 
 - **Install app** in Options shows the steps on an iPhone, iPad or Mac, where the browser has no dialog of its own. On an iPhone or iPad a card on the menu shows them once, until you close it.

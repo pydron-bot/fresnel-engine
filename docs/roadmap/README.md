@@ -10,9 +10,10 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 
 | Task | Walkthroughs |
 |---|---|
-| Start a project | [Studio home](studio.md) · [Projects](studio-project.md) · [Workspace](studio-shell.md) · [HUDs and menus](studio-ui.md) · [Components and prefabs](components.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
-| Import and edit | [GLB catalog](assets.md) · [Materials](studio-materials.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
+| Start a project | [First game in fifteen minutes](studio-first-game.md) · [Studio home](studio.md) · [Projects](studio-project.md) · [Workspace](studio-shell.md) · [HUDs and menus](studio-ui.md) · [Components and prefabs](components.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
+| Import and edit | [GLB catalog](assets.md) · [Models that come in again](model-import.md) · [Materials](studio-materials.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
 | Build across tiles | [Worlds, models and archives](studio-worlds.md) · [Tab recovery](studio-recovery.md) · [Cell streaming](streaming.md) · [Amber Reach](stream21.md) |
+| Publish and extend | [Publish a game](studio-publishing.md) · [Missions](studio-missions.md) · [Write an extension](studio-extensions.md) |
 | Author and replay a sequence | [Director](director.md) · [Music](studio-music.md) · [Playback](playback.md) |
 
 ## Games and showcases
@@ -24,7 +25,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 | Fresnel Bay | [District tour](bay.md) · [Waterfront](waterfront.md) · [Coast](bay-coast.md) · [Tiles](bay-tiles.md) · [Garage](bay-garage.md) · [Vehicles](bayCars.md) · [Traffic](bay-traffic.md) · [People](bay-people.md) · [Shared rooms](bay-session.md) |
 | Environment | [Coastal reflections](coast81.md) · [Sailboats](sailboats.md) · [Moonlight](moon.md) · [Rain](rain.md) · [Storms](stormFront.md) · [Highlands](highlands.md) · [Garden](garden.md) · [Market](marketDetail.md) · [Facades](facades.md) |
 | Characters | [Athlete](characterDetail.md) · [Locomotion](movement.md) · [Terrain](trail.md) · [Reach](reach18.md) · [Protective steps](stepRecovery.md) · [Diagonal steps](step17.md) · [Falls](fall.md) · [Balance](balance8.md) · [Workbench](workbench.md) |
-| Simulation | [Physics world](physics-world.md) · [Navigation and behaviour](navigation.md) · [Crowds](crowd19.md) · [Handling](driving16.md) · [Cockpit](cockpit.md) · [Rigid fragments](rigid8.md) · [Opt-in game experiments](games.md) |
+| Simulation | [Physics world](physics-world.md) · [Navigation and behaviour](navigation.md) · [Animation](animation.md) · [Crowds](crowd19.md) · [Handling](driving16.md) · [Cockpit](cockpit.md) · [Rigid fragments](rigid8.md) · [Opt-in game experiments](games.md) |
 | Networking | [Replication](networking.md) · [Loss trials](replication-trials.md) · [Relay and reconciliation](sync22.md) |
 | Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Simulation cost](simulation-cost.md) · [Package verification](packaging9.md) |
 

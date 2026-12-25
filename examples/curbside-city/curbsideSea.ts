@@ -16,6 +16,7 @@ import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { coastDistance, sandDistance, type IslandField } from './island/islandField';
+import type { Foot } from './causewayPlan';
 import type { RoadGraph } from './island/roadGraph';
 import { islandBounds } from './island/islandGround';
 import { islandEnv, seaHorizon } from './island/ubTsl';
@@ -57,8 +58,9 @@ interface WaterCollar {
 
 export function planWaterCollars(
   map: Pick<CityMapFile, 'piers' | 'props'>,
-  graph: RoadGraph,
   field: IslandField,
+  /** The bridges' (`causewayPlan.ts`). */
+  feet: readonly Foot[] = [],
 ): WaterCollar[] {
   const collars: WaterCollar[] = [];
   for (const p of (map.piers ?? []) as readonly { x: number; z: number; rot: number; length: number; width: number }[]) {
@@ -75,21 +77,7 @@ export function planWaterCollars(
       }
     }
   }
-  const pt = { x: 0, z: 0, tx: 0, tz: 1 };
-  for (let e = 0; e < graph.edges.length; e++) {
-    const E = graph.edges[e];
-    if (E.length < 18) continue;
-    const count = Math.max(1, Math.floor(E.length / 22));
-    for (let i = 1; i <= count; i++) {
-      graph.centre(e, (i / (count + 1)) * E.length, pt);
-      if (coastDistance(field, pt.x, pt.z) >= -1) continue;
-      const off = E.width * 0.5 + 0.6;
-      for (const side of [-1, 1]) {
-        const cx = pt.x - pt.tz * off * side, czp = pt.z + pt.tx * off * side;
-        if (coastDistance(field, cx, czp) < 0) collars.push({ x: cx, z: czp, r: 2.0 });
-      }
-    }
-  }
+  collars.push(...feet);
   for (const prop of (map.props ?? []) as readonly { kind?: string; x: number; z: number }[]) {
     if (prop.kind && /rock|boulder|pile|stack/i.test(prop.kind) && coastDistance(field, prop.x, prop.z) < 0.5) {
       collars.push({ x: prop.x, z: prop.z, r: 1.9 });
@@ -137,7 +125,7 @@ function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) 
 }
 
 /** Spatial grid of low over-water road segments so waves flatten strictly beneath causeways (`y ≈ 0.04 m`). */
-function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z: number) => number) | null {
+function causewayDeckMask(graph: RoadGraph, field: IslandField, over: (x: number, z: number) => number): ((x: number, z: number) => number) | null {
   interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
   const cell = 32;
   const buckets = new Map<string, Seg[]>();
@@ -151,6 +139,8 @@ function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z:
     for (let i = 0; i < E.xs.length - 1; i++) {
       const ax = E.xs[i], az = E.zs[i], bx = E.xs[i + 1], bz = E.zs[i + 1];
       const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+      // Waves go under a high bridge.
+      if (over(mx, mz) >= 1.8) continue;
       if (coastDistance(field, mx, mz) > 6 && coastDistance(field, ax, az) > 6 && coastDistance(field, bx, bz) > 6) continue;
       const seg: Seg = { ax, az, bx, bz, hw };
       const x0 = Math.floor((Math.min(ax, bx) - hw - pad) / cell);
@@ -193,11 +183,13 @@ function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z:
 export function seaPaletteFor(mapId: string): { deep: number; scatter: number; bottom: number; calmBase: number; waveScale: number } {
   const ground = placeFor(mapId).ground;
   const { sea } = ground;
-  if (mapId === 'testlake') return { deep: sea.deep, scatter: sea.shallow, bottom: 0x9f8f69, calmBase: 0.03, waveScale: 0.35 };
-  if (ground.quay) return { deep: sea.deep, scatter: sea.shallow, bottom: 0x5c5b4f, calmBase: 0.08, waveScale: 0.85 };
-  if (mapId === 'lowkey') return { deep: sea.deep, scatter: sea.shallow, bottom: 0xdcc891, calmBase: 0.14, waveScale: 1.0 };
-  if (mapId === 'palmera') return { deep: sea.deep, scatter: sea.shallow, bottom: 0xe3d3a1, calmBase: 0.10, waveScale: 0.92 };
-  return { deep: sea.deep, scatter: sea.shallow, bottom: 0x9b8a64, calmBase: 0.08, waveScale: 0.9 };
+  return {
+    deep: sea.deep,
+    scatter: sea.shallow,
+    bottom: sea.bottom ?? (ground.quay ? 0x5c5b4f : 0x9b8a64),
+    calmBase: sea.calmBase ?? 0.08,
+    waveScale: sea.waveScale ?? (ground.quay ? 0.85 : 0.9),
+  };
 }
 
 export interface CurbsideSeaLamp {
@@ -237,7 +229,6 @@ export interface CurbsideSeaUpdate {
     angle: number;
     range: number;
   } | null;
-  instantState?: boolean;
 }
 
 export interface CurbsideSeaOptions {
@@ -248,6 +239,8 @@ export interface CurbsideSeaOptions {
   tier: QualityTier;
   scene: THREE.Scene;
   foam: FoamField | null;
+  /** What stands in it under the bridges. */
+  feet?: readonly Foot[];
   lamps?: readonly CurbsideSeaLamp[];
 }
 
@@ -291,6 +284,7 @@ export class CurbsideSea {
   private lampTimer = 0;
   private sprayTimer = 0;
   private seaState = 0.08;
+  private fresh = true;
   private readonly collars: readonly WaterCollar[];
   private readonly sprayRgb = { r: 0.86, g: 0.94, b: 0.98 };
   private readonly sampleOut = { depth: 0, shelter: 1 };
@@ -309,14 +303,17 @@ export class CurbsideSea {
     const sandAt = (x: number, z: number) => sandDistance(opts.field, x, z);
     const quay = !!placeFor(opts.mapId).ground.quay || !!opts.map.terrain?.sea;
     const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => this.sea.time, chop: placeFor(opts.mapId).ground.sea.chop });
-    const collars = planWaterCollars(opts.map, opts.graph, opts.field);
+    const collars = planWaterCollars(opts.map, opts.field, opts.feet);
     this.collars = collars;
     const collarAt = collarLookup(collars);
-    const deckMaskAt = causewayDeckMask(opts.graph, opts.field);
+    const lift = liftOf(opts.scene);
+    const deckMaskAt = causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0));
 
+    const ground = placeFor(opts.mapId).ground;
+    const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
-    this.lift = liftOf(opts.scene);
-    this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, opts.mapId === 'testlake' ? 0.32 : 0.58);
+    this.lift = lift;
+    this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
     // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
     this.bottomDay.setHex(this.palette.bottom);
@@ -341,16 +338,16 @@ export class CurbsideSea {
       windAngle: 32,
       steepness: 0.72,
       waveScale: this.palette.waveScale,
-      surfScale: opts.mapId === 'testlake' ? 0.28 : placeFor(opts.mapId).ground.quay ? 0.78 : 0.62,
+      surfScale: seaSpec.surfScale ?? (ground.quay ? 0.78 : 0.62),
       softShore: true,
-      facetScale: opts.mapId === 'testlake' ? 1.55 : 2.15,
+      facetScale: seaSpec.facetScale ?? 2.15,
       clipLand: true,
       coastSize,
       coastResolution: spec.coastRes,
       depthAt: (x, z) => baseField.depthAt(x, z),
       collarAt: collarAt ?? undefined,
       deckMaskAt: deckMaskAt ?? undefined,
-      shelterAt: (x, z) => (opts.mapId === 'testlake' ? 0.28 : baseField.shelterAt(x, z)),
+      shelterAt: (x, z) => seaSpec.shelter ?? baseField.shelterAt(x, z),
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);
@@ -418,20 +415,16 @@ export class CurbsideSea {
 
   /** 0 a calm … 1 a storm, now. */
   get state(): number { return this.seaState; }
-  /** Immediately set sea state (`0..1`) without waiting for multi-minute weather easing (for cuts/tests). */
-  setStateImmediate(state: number): void {
-    this.seaState = THREE.MathUtils.clamp(state, 0, 1);
-    this.sea.state = this.seaState;
-  }
-
   /** Advance waves, drive colour/fog/weather/lamps/headlights/spray/lightning from the current frame. */
   update(u: CurbsideSeaUpdate): void {
     const night = THREE.MathUtils.clamp(u.night, 0, 1);
     const stormDrive = THREE.MathUtils.clamp(Math.max(u.storm, u.rain * 0.78), 0, 1);
     const flash = THREE.MathUtils.clamp(u.lightning ?? 0, 0, 1);
     const targetState = Math.min(1, this.palette.calmBase + stormDrive * (this.palette.waveScale < 0.5 ? 0.36 : 0.90));
-    if (u.instantState || u.dt <= 0) this.seaState = targetState;
+    // It takes minutes to get up, but whoever arrives in a storm finds it.
+    if (this.fresh) this.seaState = targetState;
     else this.seaState += (targetState - this.seaState) * (1 - Math.exp(-u.dt * 0.085));
+    this.fresh = false;
     this.sea.state = this.seaState;
     // Rolling rogue-wave sets during storm fronts; calm harbour water damps them out via shelterAt.
     const swellWave = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.32) * (0.22 + 0.58 * (0.5 + 0.5 * Math.sin(this.sea.time * 0.31)));
@@ -457,9 +450,16 @@ export class CurbsideSea {
 
     const edge = u.seaEdge ?? { away: seaHorizon.away.value, toward: seaHorizon.toward.value, sun: seaHorizon.sun.value };
     this.baseSunDir.copy(u.sunDir).normalize();
-    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - stormTone * 0.64)));
+    // No sun on the water under a storm's sky, however long the waves take to rise.
+    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - Math.max(stormTone, stormDrive) * 0.9)));
     this.horizonNow.copy(edge.away).multiplyScalar(THREE.MathUtils.lerp(0.72, 0.94, night));
     this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.56, 0.88, night));
+    // Whatever colour the evening has behind it, what a storm's clouds send down to the water is grey.
+    const dull = Math.max(stormTone, stormDrive) * 0.75;
+    for (const c of [this.horizonNow, this.zenithNow]) {
+      const grey = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+      c.setRGB(THREE.MathUtils.lerp(c.r, grey * 0.94, dull), THREE.MathUtils.lerp(c.g, grey, dull), THREE.MathUtils.lerp(c.b, grey * 1.08, dull));
+    }
     if (flash > 0.01) {
       this.sunNow.lerp(LIGHTNING_COL, flash * 0.7).addScalar(flash * 1.4);
       this.horizonNow.lerp(LIGHTNING_COL, flash * 0.55);
@@ -600,7 +600,7 @@ export class CurbsideSea {
         out[count].position.set(l.x, l.y, l.z);
         if (l.r !== undefined && l.g !== undefined && l.b !== undefined) out[count].color.setRGB(l.r, l.g, l.b);
         else out[count].color.copy(LAMP_WARM);
-        out[count].intensity = (l.intensity ?? 1.6) * night;
+        out[count].intensity = (l.intensity ?? 0.8) * night;
         count++;
       }
     }

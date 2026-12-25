@@ -1,5 +1,7 @@
 # Studio workspace
 
+[Make your first game](studio-first-game.md) · [Publish a game](studio-publishing.md) · [Write an extension](studio-extensions.md)
+
 Start the showcase with `npm run dev` and open `/studio/home.html`. Make a project and choose **Edit in Studio**, or choose **Edit** beside a saved project. The project name opens file management, export, recovery and conflict resolution. The Fresnel mark goes home.
 
 The **＋** beside the document picker also opens [Fleet workshop and component scenes](components.md#try-the-fleet-in-studio) and the [HUD and menu designer](studio-ui.md).

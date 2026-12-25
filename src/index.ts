@@ -7,6 +7,7 @@ export { ENGINE_VERSION } from './version';
 export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
 export { FramePacer, type FramePacerOptions } from './core/framePacer';
 export { allAtOnce, inSteps, named, type Rest, type Steps } from './core/steps';
+export { retryFetch, type RetryFetchOptions } from './core/retryFetch';
 export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
 export {
   HITCH_THRESHOLDS_MS,

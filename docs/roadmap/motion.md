@@ -69,6 +69,8 @@ const pose = handLock.sample(
 
 ## Limitations
 
+- For whole characters use [`Animator`](animation.md). These are the small pieces, for a machine with two clips or a limb of your own.
+
 - `locomotion` owns a dedicated `AnimationMixer` on `root` and operates on a 1D speed axis only (no 2D directional blend trees or layer masks yet).
 - Contact markers are authored per clip against a shared normalized cycle phase; extreme speed jumps that skip more than 1024 marker crossings in a single `step` throw `RangeError`.
 - `constrainOrientation` applies a symmetric cone clamp around `restOrientation` (no asymmetric swing/twist limits).

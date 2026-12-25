@@ -17,7 +17,7 @@
  * and the next one boots under the crossing's solid mist or the passage.
  */
 import * as THREE from 'three/webgpu';
-import { FramePacer, bindTapListeners, yieldToPaint } from '../../src/index';
+import { FramePacer, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
 import { GamePipeline, holdShaderCaches } from '../../src/webgpu';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { weatherPixelRatioCaps } from './roadmapWeather';
@@ -33,13 +33,13 @@ import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
 import { deckAsMade, deckMoved } from './travel/deck';
-import { COME_IN_AT } from './travel/stretch';
+import { comeInAt } from './travel/stretch';
 import { CURBSIDE_STANDALONE } from './curbsideRelease';
 import { fillHomeScreen } from '../../src/offline';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
-const PER_MAP_PARAMS = ['look', 'hour', 'rain', 'afterhours'];
+const PER_MAP_PARAMS = ['mission', 'look', 'hour', 'rain', 'afterhours'];
 /** The service worker's state on `<html>` outlives every session. */
 const KEEP_ATTRS = ['data-offline', 'data-update'];
 
@@ -47,6 +47,8 @@ const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
 bindTapListeners();
 const held = new HeldInput();
+// A download that fails or breaks off is tried again, below everything else that wraps `fetch`.
+retryFetch();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);
@@ -132,11 +134,11 @@ function letGo(): void {
 }
 
 /** By road, from `at` on this map's road (`RoadAhead.go`). */
-function go(to: string, at: Gate): boolean {
+function go(to: string, at: Gate, d: number): boolean {
   if (switching) return true;
   const place = next;
   if (!now || !place?.ready || place.map !== to) return false;
-  const gate = place.session!.gate(now.map, COME_IN_AT);
+  const gate = place.session!.gate(now.map, comeInAt(d));
   // The roads have to run the same way: the car, the cars round it and the camera go over as they are.
   if (!gate || gate.dx * at.dx + gate.dz * at.dz < 0.999) return false;
   switching = true;

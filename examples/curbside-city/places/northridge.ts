@@ -34,7 +34,7 @@ export const northridge: CurbsidePlace = {
     grade: CURBSIDE_GRADE_TUNING,
     sky: { show: 'aurora', ridges: 'alpine', clouds: 'Fair-weather cumulus' },
   },
-  ground: { biome: 'forest', bends: true, relief: true, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e } },
+  ground: { biome: 'forest', bends: true, relief: true, roadsOverlap: true, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e } },
   buildings: { blocks: false, pitched: 'all', awnings: true },
   streets: { traffic: CURBSIDE_COUNTRY_TRAFFIC, metresPerCar: 50, always: VALLEY_SERVICES },
   life: {

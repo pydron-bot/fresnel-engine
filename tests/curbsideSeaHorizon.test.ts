@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import type { CityMapFile } from '../src/kits/urban/index';
+import { WorldLift, setHeadlightMode, type CityMapFile } from '../src/kits/urban/index';
 import { createSkyState, sampleSky } from '../src/index';
 import { createAgxGradeUniforms, evalAgxGradeCpu, packAgxGradeUniforms } from '../src/webgpu/grade/agxGrade';
 import { CURBSIDE_GRADE_TUNING } from '../examples/curbside-city/curbsideLook';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
+import { bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { createIslandGround } from '../examples/curbside-city/island/islandGround';
 import { createIslandSky } from '../examples/curbside-city/island/sky';
 import { seaHorizon } from '../examples/curbside-city/island/ubTsl';
@@ -56,4 +57,30 @@ it.each(['wgsl', 'glsl'] as const)('the sea and the sky over it build on %s', (b
   for (const o of [ground.mesh, sky.mesh]) expect(compileNodeMaterial(o, scene, camera, backend).fragment.length).toBeGreaterThan(1000);
   ground.dispose();
   sky.dispose();
+});
+
+it.each(['wgsl', 'glsl'] as const)('in the mountains too, whatever the haze reads of the ground is set first (%s)', (backend) => {
+  const map = load('northpass'), graph = graphFromMap(map);
+  const ground = createIslandGround(map, graph, 'phone', null, new WorldLift(bakeTerrain(map, graph)!));
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x140f2a, 46, 150);
+  scene.add(new THREE.HemisphereLight(), ground.mesh);
+  const { fragment } = compileNodeMaterial(ground.mesh, scene, camera, backend);
+  for (const name of ['islSea', 'islSeaLights']) {
+    const uses = [...fragment.matchAll(new RegExp(`\\b${name}\\b(?!\\s*[:;])\\s*(=(?!=))?`, 'g'))];
+    expect(uses[0]?.[1], name).toBe('=');
+  }
+  ground.dispose();
+});
+
+it("a car's beam goes into the sea more than it lies on it", () => {
+  setHeadlightMode('surface');
+  const map = load('city');
+  const ground = createIslandGround(map, graphFromMap(map), 'phone');
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(), ground.mesh);
+  const { fragment } = compileNodeMaterial(ground.mesh, scene, camera, 'glsl');
+  expect(fragment).toMatch(/mix\( 1\.0, 0\.3, islSea \)/);
+  ground.dispose();
+  setHeadlightMode('off');
 });

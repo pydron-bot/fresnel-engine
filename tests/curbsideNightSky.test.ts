@@ -138,7 +138,7 @@ describe('the sky dome at night', () => {
       const { fragment } = compileNodeMaterial(sky.mesh, scene, new THREE.PerspectiveCamera(), backend);
       sky.dispose();
       const main = fragment.slice(fragment.indexOf(backend === 'wgsl' ? 'fn main' : 'void main'));
-      return (main.match(/textureSample|texture\(/g) ?? []).length;
+      return (main.match(/textureSample|texture(Lod)?\(/g) ?? []).length;
     };
     expect(looks('northridge') - looks('testlake')).toBe(3);
   });

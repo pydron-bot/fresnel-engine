@@ -9,7 +9,8 @@
  *   along the shore.
  * - **Surface.** One draw: a ring grid that follows the camera, dense near it and out to the horizon, with waves too
  *   short for the local grid faded out. Normals are evaluated per pixel. Opaque, so it needs no sorting and no
- *   second render of the scene. It works on both renderers and every tier.
+ *   second render of the scene. Each camera draws only the slices of the grid it can see. It works on both renderers
+ *   and every tier.
  * - **Night.** The scene's lights don't reach an unlit surface, so the sea takes up to two spotlights
  *   ({@link StormSea.setSpot}: a searchlight, a lighthouse) and a few lamps ({@link StormSea.setLamps}) whose
  *   reflections stretch across the water.
@@ -572,7 +573,7 @@ export class StormSea {
     const around = Math.max(16, Math.round(opts.around ?? 160));
     const rings = Math.max(8, Math.round(opts.rings ?? 84));
     this.foamField = opts.foam ?? null;
-    const geometry = ringGrid(radius, around, rings);
+    const geometry = ringGrid(radius, around, rings, this.softShore);
     const lampCount = Math.max(0, Math.min(12, Math.round(opts.lamps ?? 6)));
     this.lampPos = Array.from({ length: lampCount }, () => new THREE.Vector4(0, -1000, 0, 0));
     this.lampColor = Array.from({ length: lampCount }, () => new THREE.Vector4());
@@ -581,6 +582,21 @@ export class StormSea {
     mesh.name = 'storm-sea';
     mesh.frustumCulled = false;
     mesh.position.y = this.level;
+    // Twice round, so that any run of slices is one range: each camera gets only those it can see.
+    const once = Array.from(geometry.index!.array), slice = once.length / around;
+    geometry.setIndex([...once, ...once]);
+    geometry.setDrawRange(0, once.length);
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      let crest = 0;
+      this.waves.forEach((w, i) => (crest += THREE.MathUtils.lerp(w.calm, w.storm, this.uState.value) + (i < 2 ? Math.max(0, this.uSwell.value) : 0)));
+      const at = mesh.matrixWorld.elements;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      // The grid was centred on the camera as it was a moment ago.
+      const view = waterInView(camera, at[13], crest * this.uWaveScale.value + Math.hypot(eye.x - at[12], eye.z - at[14]));
+      const n = view ? Math.min(around, Math.ceil((view.reach * 2 * around) / TAU) + 2) : around;
+      const from = view && n < around ? Math.floor(((view.at - view.reach) * around) / TAU) - 1 : 0;
+      geometry.setDrawRange((((from % around) + around) % around) * slice, n * slice);
+    };
     this.mesh = mesh;
     this.material = material;
     return mesh;
@@ -689,7 +705,7 @@ export class StormSea {
 
       // Ripples: two rotated isotropic sheets drifting at incommensurate scales so calm harbour water never bands.
       const fScale: number = this.facetScale;
-      const chop: N = mix(float(0.11 * fScale), float(0.36 * fScale), uState).mul(mix(float(0.48), float(1), open)).toVar();
+      const chop: N = mix(float(0.11 * fScale), float(0.36 * fScale), uState).mul(mix(float(this.softShore ? 0.48 : 0.45), float(1), open)).toVar();
       const drift: N = uTime.mul(0.032);
       const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
       const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
@@ -698,9 +714,9 @@ export class StormSea {
       const ripple: N = r1.add(r2.mul(0.85)).toVar();
       if (detail) {
         const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
-        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(smoothstep(fScale > 1 ? 110 : 75, 6, eyeDist).mul(0.85 * (fScale > 1 ? 1.35 : 1))));
+        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(fScale > 1 ? smoothstep(110, 6, eyeDist).mul(1.15) : smoothstep(65, 8, eyeDist).mul(0.75)));
       }
-      const near: N = smoothstep(420, 18, eyeDist).mul(0.82).add(0.18);
+      const near: N = smoothstep(420, 20, eyeDist).mul(0.8).add(0.2);
       slope.addAssign(ripple.mul(chop).mul(near));
       If(uRain.greaterThan(0.01), () => {
         slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
@@ -719,10 +735,10 @@ export class StormSea {
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
       const effDepth: N = depth.add(surge.mul(open.mul(0.7).add(0.3))).toVar();
-      const wavePhase: N = fract(effDepth.mul(0.26).add(uTime.mul(0.28)).add(lace.b.mul(0.62)));
+      const wavePhase: N = fract(effDepth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
       const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
-      const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.1)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
-      const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.02, effDepth).mul(wash.mul(0.55).add(0.75));
+      const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
+      const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.75));
       const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
       // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
       amount.addAssign(this.softShore ? min(surf, float(0.92)) : surf);
@@ -820,7 +836,9 @@ export class StormSea {
       const sharp: N = mix(float(this.facetScale > 1 ? 150 : 240), float(this.facetScale > 1 ? 46 : 70), uState);
       const glintBase: N = pow(ndh, sharp).mul(sharp.mul(this.facetScale > 1 ? 0.036 : 0.02));
       const sparkle: N = this.facetScale > 1 ? pow(ndh, float(420)).mul(2.1) : float(0);
-      const glint: N = glintBase.add(sparkle).mul(clamp(L.y.mul(8), 0, 1));
+      const mirror: N = glintBase.add(sparkle);
+      // Close-up facets spread a low sun wide: rolled off, so that it stays a path of light and not one white patch.
+      const glint: N = (this.facetScale > 1 ? mirror.div(mirror.mul(0.55).add(1)) : mirror).mul(clamp(L.y.mul(8), 0, 1));
       const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add(this.uSunColor.mul(glint)).toVar();
       const foamLight: N = ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
 
@@ -891,8 +909,39 @@ export class StormSea {
   }
 }
 
-/** Rings of quads round the origin: even spacing close in, then growing with distance so cells stay near square. */
-export function ringGrid(radius: number, around: number, rings: number): THREE.BufferGeometry {
+const corner = new THREE.Vector3(), eye = new THREE.Vector3();
+/**
+ * Which way from `camera` the water it can see lies, as an angle in the xz plane and how far it reaches to each side of
+ * it; null when that is all round, or not known. The water is `level` high, its crests rise and lean by `crest` at most.
+ */
+function waterInView(camera: THREE.Camera, level: number, crest: number): { at: number; reach: number } | null {
+  if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return null;
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  const above = eye.y - level - crest;
+  if (above <= 0) return null;
+  let first = 0, last = 0, turned = 0, least = 0, most = 0, near = Infinity;
+  for (let i = 0; i <= 4; i++) {
+    const k = i % 4;
+    corner.set(k === 0 || k === 3 ? -1 : 1, k < 2 ? -1 : 1, 0.5).applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld).sub(eye);
+    const angle = Math.atan2(corner.z, corner.x);
+    if (i === 0) first = angle;
+    else turned += Math.atan2(Math.sin(angle - last), Math.cos(angle - last));
+    last = angle;
+    least = Math.min(least, turned);
+    most = Math.max(most, turned);
+    if (corner.y < 0) near = Math.min(near, (above * Math.hypot(corner.x, corner.z)) / -corner.y);
+  }
+  // Going round the picture's edge goes round the camera: it looks straight down, or up.
+  if (Math.abs(turned) > Math.PI) return null;
+  // The nearest point in view may have leaned in from beside it.
+  return near <= crest ? null : { at: first + (least + most) / 2, reach: (most - least) / 2 + Math.asin(crest / near) };
+}
+
+/**
+ * Rings of quads round the origin: even spacing close in, then growing with distance so cells stay near square.
+ * `farFirst` draws the far ones first, for a surface that is blended and writes no depth.
+ */
+export function ringGrid(radius: number, around: number, rings: number, farFirst = false): THREE.BufferGeometry {
   // Solve for the growth that makes the last ring land on `radius` when each step is proportional to the radius.
   const inner = 1.5;
   const growth = (radius / inner) ** (1 / (rings - 1));
@@ -912,16 +961,18 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
       normal[o + 1] = 1;
     }
   }
+  // Slice by slice, so that a run of slices can be drawn alone (`drawSlices`).
   const index: number[] = [];
-  for (let a = 0; a < around; a++) index.push(0, 1 + ((a + 1) % around), 1 + a);
-  for (let r = 0; r < rings - 1; r++) {
-    const i0 = 1 + r * around, i1 = i0 + around;
-    const odd = r % 2 === 1;
-    for (let a = 0; a < around; a++) {
-      const n = (a + 1) % around;
-      if (odd) index.push(i0 + a, i1 + n, i1 + a, i0 + a, i0 + n, i1 + n);
+  for (let a = 0; a < around; a++) {
+    const n = (a + 1) % around;
+    const quad = (r: number) => {
+      const i0 = 1 + r * around, i1 = i0 + around;
+      if (r % 2 === 1) index.push(i0 + a, i1 + n, i1 + a, i0 + a, i0 + n, i1 + n);
       else index.push(i0 + a, i0 + n, i1 + a, i0 + n, i1 + n, i1 + a);
-    }
+    };
+    if (farFirst) for (let r = rings - 2; r >= 0; r--) quad(r);
+    index.push(0, 1 + n, 1 + a);
+    if (!farFirst) for (let r = 0; r < rings - 1; r++) quad(r);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));

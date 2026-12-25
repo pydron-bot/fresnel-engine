@@ -103,7 +103,8 @@ describe('midnight fireworks (original render/fireworks.ts)', () => {
     expect(dry.out.length).toBe(2);
     const [air, road] = dry.out;
     expect([air.x, air.y, air.z, air.w]).toEqual([0, 16, 0, 9]);
-    expect([road.y, road.w]).toEqual([0.06, 22]);
+    // (Over the paving, which hides what lies lower: it writes depth up to 0.095.)
+    expect([road.y, road.w]).toEqual([0.11, 22]);
     expect(air.r).toBeCloseTo(FIREWORKS_COLOURS[0][0] * 1.4, 6);
     expect(road.r).toBeCloseTo(FIREWORKS_COLOURS[0][0] * 0.35, 6);
     const wet = recorder();

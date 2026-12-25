@@ -12,11 +12,14 @@ import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel, rescueSeven } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
+import { SHARK_WATERS } from './wildlifeProfile';
 import type { SoftEmit } from './curbsidePhase6';
 
 export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch', sail: 'sailing boat' };
 /** How high each engine sings. */
 const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4, sail: 0 };
+/** The shark comes no nearer to a boat than this, m. */
+const KEEPS_OFF = 24;
 /** From how far one can step or climb aboard, m from the hull's side. */
 const REACH = 2.6;
 /** How hard a blow has to be to throw whoever steers over the side, m/s: a cabin holds them. */
@@ -25,8 +28,8 @@ const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 
 /** Who sails: an angler who stops to fish, a sail, somebody in a hurry, the coastguard on patrol. */
 const TRAFFIC: readonly { kind: BoatKind; pace: number; linger: number }[] = [{ kind: 'fishing', pace: 0.8, linger: 40 }, { kind: 'sail', pace: 0.9, linger: 0 }, { kind: 'speedboat', pace: 0.5, linger: 0 }, { kind: 'rescue', pace: 0.6, linger: 0 }];
 const NOBODY: readonly Spot[] = [];
-/** Within this she is drawn in full, m. */
-const SEVEN_NEAR = 70;
+/** Within this she is drawn in full, m, and her model is fetched when she is this near for the first time. */
+const SEVEN_NEAR = 70, SEVEN_ASKED = 150;
 /** Room for this many of a kind. */
 const MOST = 8;
 
@@ -45,6 +48,8 @@ export interface CurbsideBoatsOptions {
   /** Beyond this nobody sees one, m. */
   range: number;
   shadows: boolean;
+  /** Fetches Storm Rescue's own boat (`rescue_seven.glb`), once a rescue boat is near. */
+  seven?: () => Promise<THREE.Object3D | null>;
   /** What the player has done at sea before. */
   record: { bestRace: () => number | undefined; rescued: () => boolean };
   news?: (game: 'race' | 'rescue', n: SeaGameNews) => void;
@@ -83,9 +88,12 @@ export class CurbsideBoats {
   /** Rescue Seven, for the rescue boats near by; the simpler one until she is loaded, and farther away. */
   private readonly seven: THREE.InstancedMesh;
   private sevenLoaded = false;
+  private sevenAsked = false;
   private readonly m = new THREE.Matrix4();
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly v = new THREE.Vector3();
+  /** A boat, and room for how far the view turns in a frame. */
+  private readonly ball = new THREE.Sphere(new THREE.Vector3(), 15);
   private readonly size = new THREE.Vector3();
   private readonly still = new THREE.Quaternion();
   private readonly tint = new THREE.Color();
@@ -155,8 +163,10 @@ export class CurbsideBoats {
     });
   }
 
-  /** Her own model is in (`rescue_seven.glb`). */
-  setRescueSeven(root: THREE.Object3D): void {
+  private async fetchSeven(): Promise<void> {
+    this.sevenAsked = true;
+    const root = await this.o.seven?.();
+    if (!root || !this.seven.parent) return;
     this.seven.geometry.dispose();
     this.seven.geometry = rescueSeven(root);
     this.sevenLoaded = true;
@@ -176,6 +186,15 @@ export class CurbsideBoats {
       loop(`boat-${b.id}`, 'truck_idle', p.x, p.z, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
       if (b === this.aboard && pace > 0.08) loop('boat-bow', 'hose', p.x, p.z, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
     }
+  }
+
+  /**
+   * How far out a swimmer at (x, z), `shore` m from land, is to the shark: a boat beside them keeps it off, so that
+   * whoever jumps can climb back; and it takes its time over them however far out they are.
+   */
+  sharkSees(x: number, z: number, shore: number): number {
+    const beside = this.fleet.boats.some((b) => b.alive && Math.hypot(b.hull.position.x - x, b.hull.position.z - z) < b.radius + KEEPS_OFF);
+    return beside ? 0 : Math.min(shore, SHARK_WATERS + 12);
   }
 
   /** The boat somebody at (x, z) can step or climb into, or null. */
@@ -270,7 +289,7 @@ export class CurbsideBoats {
   goals(): { at: Spot; color: string; person: boolean }[] {
     const { race, rescue } = this, out: { at: Spot; color: string; person: boolean }[] = [];
     if (race && !rescue?.running) out.push(...race.goals.map((at) => ({ at, color: '#fbbf24', person: false })));
-    if (rescue && !race?.running) out.push(...rescue.goals.map((at) => ({ at, color: '#fb7185', person: rescue.running && rescue.waiting.length > 0 })));
+    if (rescue && !race?.running) out.push(...rescue.goals.map((at) => ({ at, color: '#ff8a3d', person: rescue.running && rescue.waiting.length > 0 })));
     return out;
   }
 
@@ -380,8 +399,11 @@ export class CurbsideBoats {
     for (let i = this.crews.length - 1; i >= 0; i--) if (!this.crews[i].boat.alive) this.crews.splice(i, 1);
   }
 
-  /** One drawn frame, seen from `eye`; `night` 0 … 1. Optional shared `spray` emits bow plumes at speed (0 extra draws). */
-  draw(dt: number, eye: THREE.Vector3Like, night: number, spray?: SoftEmit | null): void {
+  /**
+   * One drawn frame, seen from `eye`; `night` 0 … 1. Optional shared `spray` emits bow plumes at speed (0 extra draws).
+   * What `view` doesn't hold is left out where nothing casts a shadow into it: a draw for each kind of boat.
+   */
+  draw(dt: number, eye: THREE.Vector3Like, night: number, spray?: SoftEmit | null, view?: THREE.Frustum): void {
     const { fleet, o } = this, foam = this.harbour.input.sea.foam;
     const emitSpray = !!spray && dt > 0 && (this.sprayTimer -= dt) <= 0;
     if (emitSpray) this.sprayTimer = 0.045;
@@ -405,8 +427,9 @@ export class CurbsideBoats {
         this.seat.updateMatrixWorld(true);
       }
       if (d > o.range) continue;
+      if (b.kind === 'rescue' && d < SEVEN_ASKED && !this.sevenAsked) void this.fetchSeven();
       const mesh = b.kind === 'rescue' && this.sevenLoaded && d < SEVEN_NEAR ? this.seven : this.meshes.get(b.kind)!;
-      if (mesh.count < MOST) mesh.setMatrixAt(mesh.count++, this.m.compose(p, hull.renderQuaternion, this.one));
+      if (mesh.count < MOST && this.inView(p, view)) mesh.setMatrixAt(mesh.count++, this.m.compose(p, hull.renderQuaternion, this.one));
       if (b.alive) lit.push({ d, b });
       const wetSpeed = hull.speed * Math.min(1, hull.wet * 1.4);
       if (dt > 0 && b.sinking < SINK_SECONDS * 0.5) {
@@ -448,6 +471,7 @@ export class CurbsideBoats {
       if (this.marks.count >= 10 || Math.hypot(g.at.x - eye.x, g.at.z - eye.z) > o.range) continue;
       const sea = this.harbour.input.sea, k = g.person ? 0.32 : 1;
       this.v.set(g.at.x, sea.heightAt(g.at.x, g.at.z), g.at.z);
+      if (!this.inView(this.v, view)) continue;
       this.marks.setColorAt(this.marks.count, this.tint.set(g.person ? 0xff7a2e : g.color));
       this.marks.setMatrixAt(this.marks.count++, this.m.compose(this.v, this.still, this.size.setScalar(k)));
     }
@@ -457,9 +481,14 @@ export class CurbsideBoats {
     lit.sort((a, b) => a.d - b.d);
     this.lamps.forEach((l, i) => {
       const b = lit[i]?.b;
-      l.intensity = b ? 1.5 * night : 0;
+      l.intensity = b ? 0.32 : 0;
       if (b) b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), l.position);
     });
+  }
+
+  private inView(at: THREE.Vector3, view?: THREE.Frustum): boolean {
+    this.ball.center.copy(at);
+    return this.o.shadows || !view || view.intersectsSphere(this.ball);
   }
 
   /** Shows one of each once, so that nothing compiles later. Put `draw` after it. */

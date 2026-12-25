@@ -508,6 +508,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const mountainColour = lift && canopy ? TSL.Fn(() => {
     const w = positionWorld.xz.toVar();
     glow.assign(vec3(0));
+    // (The haze reads them: unset, they hold anything in WebGL 2.)
+    isSea.assign(0);
+    lights.assign(vec3(0));
     const uv = w.sub(origin).div(fsize);
     const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
     const coast = select(inField, texture(tex, uv).level(0).r.add(ubNoise(w.mul(0.45)).sub(0.5).mul(1.5)), float(200)).toVar();
@@ -548,7 +551,8 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const far = mix(seaHorizon.land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), isSea);
     return vec4(mix(c.rgb, far, f).add(lights.mul(float(1).sub(f.mul(0.45)))), c.a);
   };
-  addWorldLight(mat, { sirens: true, blasts: true });
+  // A beam goes into the sea more than it lies on it.
+  addWorldLight(mat, { sirens: true, blasts: true, headlightTake: mix(float(1), float(0.3), isSea) });
   // In cells (6.10.1): one quad 6 km across lost the depth across it in the low views' clipping, so the paving 7 cm
   // above it (no depth writes, drawn after it) failed its depth test and the bridges vanished into the sea.
   const geo = lift ? liftedGroundGeometry(groundCells(phone)) : new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_CELLS, SEA_CELLS);

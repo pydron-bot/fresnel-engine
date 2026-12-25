@@ -150,7 +150,14 @@ export class WaterWakes {
     let wet = middle;
     if (wheels) for (const e of [-1, 1]) for (const s of [-1, 1]) wet = Math.max(wet, this.o.depth(b.x + fx * axle * e + fz * half * s, b.z + fz * axle * e - fx * half * s));
     let t = this.tracks.get(b.id);
-    if (wet <= 0.004) return 0;
+    if (wet <= 0.004) {
+      // Across a dry stretch: the foam goes on where the water does.
+      if (t) {
+        t.prevX = b.x;
+        t.prevZ = b.z;
+      }
+      return 0;
+    }
     if (!t) {
       t = { step: 0, lap: 0, roll: 0, spray: 0, dry: 0, deep: false, side: 1, seen: 0, prevX: b.x, prevZ: b.z };
       this.tracks.set(b.id, t);

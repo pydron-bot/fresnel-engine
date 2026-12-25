@@ -30,6 +30,7 @@ import {
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bakeTrack, type BakedTrack } from '../animation/bakedTrack';
 import { HUMANOID_BLEND } from './humanoid/body';
 import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
 
@@ -102,18 +103,10 @@ export interface CullBounds {
 // 1. Baked Zero-GC ClipBank, Pose & Layer (`characterAnim.ts`)
 // ============================================================================
 
+export { BAKE_FPS, bakeTrack, type BakedTrack } from '../animation/bakedTrack';
+
 /** Bones the upper-body layers (aim, shoot, punch, throw) drive: the humanoid rig's, and the legacy 8-bone rig's. */
 export const UPPER_BONES: readonly string[] = ['armR', 'armL', ...HUMANOID_UPPER_BONES];
-export const BAKE_FPS = 30;
-const MAX_STEP_ANGLE = (10 * Math.PI) / 180;
-
-export interface BakedTrack {
-  readonly dim: number;
-  readonly frames: number;
-  readonly step: number;
-  readonly values: Float32Array;
-}
-
 export interface ClipData {
   readonly name: string;
   readonly duration: number;
@@ -126,28 +119,6 @@ function splitTrack(t: THREE.KeyframeTrack): [string, string] {
   return [t.name.slice(0, dot), t.name.slice(dot + 1)];
 }
 
-function maxStepCos(v: Float32Array): number {
-  let worst = 1;
-  for (let i = 4; i < v.length; i += 4) {
-    const d = Math.abs(v[i] * v[i - 4] + v[i + 1] * v[i - 3] + v[i + 2] * v[i - 2] + v[i + 3] * v[i - 1]);
-    if (d < worst) worst = d;
-  }
-  return worst;
-}
-
-function evenKeys(t: THREE.KeyframeTrack, duration: number): boolean {
-  const k = t.times;
-  const n = k.length;
-  if (n < 2 || t.getInterpolation() !== THREE.InterpolateLinear || k[0] !== 0 || Math.abs(k[n - 1] - duration) > 1e-5) {
-    return false;
-  }
-  const gap = duration / (n - 1);
-  for (let i = 1; i < n; i++) {
-    if (Math.abs(k[i] - i * gap) > 1e-5) return false;
-  }
-  return true;
-}
-
 function constantAt(t: THREE.KeyframeTrack, rest: THREE.Vector3): boolean {
   const v = t.values;
   for (let i = 0; i + 2 < v.length; i += 3) {
@@ -156,27 +127,6 @@ function constantAt(t: THREE.KeyframeTrack, rest: THREE.Vector3): boolean {
     }
   }
   return true;
-}
-
-export function bakeTrack(t: THREE.KeyframeTrack, duration: number, dim: number): BakedTrack {
-  const sampler = (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
-  let frames = evenKeys(t, duration) ? t.times.length : Math.max(2, Math.ceil(duration * BAKE_FPS) + 1);
-  let step = 0;
-  let values: Float32Array;
-  for (let tries = 0; ; tries++) {
-    step = duration / (frames - 1);
-    values = new Float32Array(frames * dim);
-    for (let f = 0; f < frames; f++) {
-      const v = sampler.evaluate(Math.min(duration, f * step)) as unknown as ArrayLike<number>;
-      for (let c = 0; c < dim; c++) values[f * dim + c] = v[c];
-    }
-    if (dim !== 4 || tries >= 4 || maxStepCos(values) >= Math.cos(MAX_STEP_ANGLE / 2)) break;
-    frames = frames * 2 - 1;
-  }
-  for (let i = dim; i < values.length; i++) {
-    if (Math.abs(values[i] - values[i % dim]) > 1e-6) return { dim, frames, step, values };
-  }
-  return { dim, frames: 1, step, values: values.slice(0, dim) };
 }
 
 export class ClipBank {
@@ -620,11 +570,27 @@ export interface CharacterTemplate {
  * Distance LOD of a batch (a humanoid GLB's `lod` 0 / 1 parts): people within `distance` m of the eye draw the near
  * model, the rest the far one. `split`: near and far people in one frame each get their mesh (up to 2 draws per
  * body); off, the body draws all its people at one LOD — near when anyone is within `distance` (1 draw, as without
- * LODs: for draw-call-bound tiers). 10 % hysteresis either way.
+ * LODs: for draw-call-bound tiers). 10 % hysteresis either way. `near` (with `split`): the most people drawn near at
+ * once in all of a {@link CharacterBodies}, the closest first, so that a crowd round the camera costs no more than a few.
  */
 export interface CharacterLodOptions {
   distance: number;
   split: boolean;
+  near?: number;
+}
+
+const nearPeople: CharacterModel[] = [];
+/** Leave only the `most` closest of the people drawn near so; who was near before keeps the place against somebody up to 10 % closer. */
+function capNear(batches: readonly CharacterBatch[], most: number): void {
+  nearPeople.length = 0;
+  // A body without a far model has nothing else to show.
+  for (const b of batches) if (b.hasFarLod) for (const model of b.gathered) if (!model.lodFar) nearPeople.push(model);
+  if (nearPeople.length > most) {
+    const at = (m: CharacterModel) => m.lodDistance * (m.lodHeld ? 0.9 : 1);
+    nearPeople.sort((a, b) => at(a) - at(b));
+    for (let i = most; i < nearPeople.length; i++) nearPeople[i].lodFar = true;
+  }
+  nearPeople.length = 0;
 }
 
 export type CharacterTemplateInput = Omit<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'> &
@@ -938,6 +904,13 @@ export class CharacterBatch {
    * would go with them.
    */
   flush(shadows?: ContactShadows, view?: CullBounds, eye?: THREE.Vector3Like, frustum?: THREE.Frustum): void {
+    this.gather(view, eye, frustum);
+    if (eye && this.lod?.near !== undefined) capNear([this], this.lod.near);
+    this.writeRows(shadows);
+  }
+
+  /** The first half of {@link flush}: who is shown, and at which LOD. */
+  gather(view?: CullBounds, eye?: THREE.Vector3Like, frustum?: THREE.Frustum): void {
     let live = 0;
     const shown = this.shown;
     shown.length = 0;
@@ -989,9 +962,20 @@ export class CharacterBatch {
       for (const model of shown) model.lodFar = this.farMode;
     } else {
       for (const model of shown) {
+        model.lodHeld = !model.lodFar;
         model.lodFar = model.lodFar ? model.lodDistance > lod.distance * 0.9 : model.lodDistance > lod.distance * 1.1;
       }
     }
+  }
+
+  /** The people {@link gather} found, this frame. */
+  get gathered(): readonly CharacterModel[] {
+    return this.shown;
+  }
+
+  /** The second half of {@link flush}: the rows, the matrices and the contact shadows of who {@link gather} found. */
+  writeRows(shadows?: ContactShadows): void {
+    const shown = this.shown;
     let nearRows = 0;
     for (const model of shown) if (!model.lodFar) nearRows++;
     let row = 0;
@@ -1230,6 +1214,8 @@ export class CharacterModel {
   readonly instanceMatrix = new THREE.Matrix4();
   /** Drawn with the far LOD this frame (set by `CharacterBatch.flush`). */
   lodFar = false;
+  /** Drawn near in the frame before (see `capNear`). */
+  lodHeld = false;
   /** Distance from the LOD eye at the last flush (m). */
   lodDistance = 0;
 
@@ -2077,7 +2063,10 @@ export class CharacterBodies {
     frustum?: THREE.Frustum,
   ): void {
     this.contactShadows.begin();
-    for (const b of this.batchList) b.flush(this.contactShadows, view, eye, frustum);
+    for (const b of this.batchList) b.gather(view, eye, frustum);
+    const near = this.batchList[0]?.lod?.near;
+    if (eye && near !== undefined) capNear(this.batchList, near);
+    for (const b of this.batchList) b.writeRows(this.contactShadows);
     this.heldWeapons.flush(this.batchList);
     if (appendExtraShadows) appendExtraShadows(this.contactShadows);
     this.contactShadows.end();

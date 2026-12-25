@@ -92,6 +92,9 @@ export interface ParityUiContext {
   onStartJob: (job: MapJobDef) => void;
   onStartFrenzy: (fz: MapFrenzyDef) => void;
   onStartChaosRun: () => void;
+  /** The City's blackout job (`lightsOut.ts`); null where there is none. */
+  getLightsOut: () => { done: boolean; reward: number } | null;
+  onStartLightsOut: () => void;
   onStartTaxi: () => void;
   onStartService: (role: 'fire' | 'tow' | 'icecream' | 'garbage') => void;
   onToggleObserve: () => void;
@@ -311,7 +314,9 @@ export class ParityModalController {
 
     this.heading('Side work');
     const fares = this.ctx.getTaxiCompleted();
+    const dark = this.ctx.getLightsOut();
     this.grid([
+      ...(dark ? [{ title: 'Lights Out', text: `The whole city goes dark. Stop the van, bring the power back · ${money(dark.done ? dark.reward / 2 : dark.reward)}`, done: dark.done, action: { label: dark.done ? 'Play again' : 'Start', run: go(() => this.ctx.onStartLightsOut()) } }] : []),
       { title: 'Chaos Run', text: 'Two minutes, all points. 15,000 for bronze, 80,000 for gold.', action: { label: 'Start', run: go(() => this.ctx.onStartChaosRun()) } },
       { title: 'Taxi', text: fares ? `${fares} fares so far. Five in a row pay $500 more.` : 'Drop fares off fast. Five in a row pay $500 more.', action: { label: 'Go on duty', run: go(() => this.ctx.onStartTaxi()) } },
       { title: 'Fire engine', text: 'Drive to the call and put the blaze out.', action: { label: 'Go on duty', run: go(() => this.ctx.onStartService('fire')) } },

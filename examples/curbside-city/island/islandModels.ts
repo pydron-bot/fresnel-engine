@@ -213,8 +213,43 @@ export function planIslandLandmarks(map: CityMapFile, graph: RoadGraph | null = 
   return out;
 }
 
+/** Smooth coincident-position normals + subtle stone strata/crevice shading on low-poly rock/tunnel meshes. */
+function softenRockGeometry(geo: THREE.BufferGeometry): void {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const col = geo.getAttribute('color') as THREE.BufferAttribute;
+  const acc = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Math.round(pos.getX(i) * 50)},${Math.round(pos.getY(i) * 50)},${Math.round(pos.getZ(i) * 50)}`;
+    const prev = acc.get(k);
+    if (prev) {
+      prev[0] += nrm.getX(i);
+      prev[1] += nrm.getY(i);
+      prev[2] += nrm.getZ(i);
+    } else {
+      acc.set(k, [nrm.getX(i), nrm.getY(i), nrm.getZ(i)]);
+    }
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const k = `${Math.round(x * 50)},${Math.round(y * 50)},${Math.round(z * 50)}`;
+    const sum = acc.get(k)!;
+    const len = Math.hypot(sum[0], sum[1], sum[2]) || 1;
+    const nx = sum[0] / len, ny = sum[1] / len, nz = sum[2] / len;
+    nrm.setXYZ(i, nx, ny, nz);
+    // Subtle weathered horizontal granite strata & dark ground-contact crevice shading.
+    const strata = 0.86 + 0.14 * Math.sin(y * 2.7 + x * 0.35 + z * 0.25);
+    const foot = Math.min(1, Math.max(0.68, 0.68 + Math.max(0, y) * 0.08));
+    const moss = 0.90 + 0.10 * Math.max(0, ny);
+    const shade = strata * foot * moss;
+    col.setXYZ(i, col.getX(i) * shade, col.getY(i) * shade, col.getZ(i) * shade);
+  }
+  nrm.needsUpdate = true;
+  col.needsUpdate = true;
+}
+
 /** A model's meshes merged into one geometry in its root's frame, each part painted its material's colour. */
-function mergeModel(root: THREE.Object3D): THREE.BufferGeometry | null {
+function mergeModel(root: THREE.Object3D, smoothRock = false): THREE.BufferGeometry | null {
   const saved = root.position.clone();
   root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);
@@ -240,6 +275,7 @@ function mergeModel(root: THREE.Object3D): THREE.BufferGeometry | null {
   if (parts.length === 0) return null;
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
+  if (merged && smoothRock) softenRockGeometry(merged);
   return merged;
 }
 
@@ -267,7 +303,7 @@ function* place(group: THREE.Group, kinds: ReadonlySet<string>, gltfs: ReadonlyA
       if (root) break;
     }
     if (!root) continue;
-    const geo = mergeModel(root);
+    const geo = mergeModel(root, /^(mine_entrance|tunnel_portal|crag|rock_)/.test(kind));
     if (!geo) continue;
     const list = placements.filter((p) => p.kind === kind);
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);

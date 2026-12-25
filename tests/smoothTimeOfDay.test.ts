@@ -165,6 +165,8 @@ describe('the 12 keyframes (1:1 render/timeOfDay.ts)', () => {
     const t = new TimeOfDay(21.8);
     t.slewTo(13.5, 1.5);
     expect(t.slewing).toBe(true);
+    expect(t.bound).toBeCloseTo(13.5, 6);
+    expect(t.hour).toBeCloseTo(21.8, 6);
     const hours: number[] = [];
     for (let i = 0; i < 100; i++) {
       t.update(1 / 60);
@@ -180,9 +182,11 @@ describe('the 12 keyframes (1:1 render/timeOfDay.ts)', () => {
     u.slewTo(1, 1);
     u.update(0.5);
     expect(u.hour).toBeCloseTo(0, 6);
+    expect(u.bound).toBeCloseTo(1, 6);
     u.set(7);
     expect(u.slewing).toBe(false);
     expect(u.hour).toBe(7);
+    expect(u.bound).toBe(7);
   });
 });
 

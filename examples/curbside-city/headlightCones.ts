@@ -19,6 +19,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
+import { keepSceneVelocity } from '../../src/webgpu/post/velocity';
 import { HEADLIGHT_HALF_W, HEADLIGHT_REACH_HIGH, HEADLIGHT_REACH_LOW, type HeadlightSlots } from '../../src/kits/urban/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,6 +69,8 @@ export class HeadlightCones {
     mat.lights = false;
     mat.fog = false;
     mat.userData.noWorldLight = true;
+    // Light in the air moves with nothing: what is behind it keeps its motion.
+    keepSceneVelocity(mat);
 
     const vCone = varying(attribute('aCone', 'vec4'), 'vHlCone') as N; // rgb = tint * strength, a = unused
     const along = positionLocal.z.clamp(0, 1) as N;

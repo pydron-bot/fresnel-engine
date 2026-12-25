@@ -1,0 +1,48 @@
+{
+ "extension": {
+  "api": 1,
+  "engine": 9,
+  "id": "pit-kit",
+  "version": "1.0.0",
+  "label": "Pit Kit",
+  "fields": {
+   "banner": {
+    "kind": "text",
+    "default": "Sunset challenge",
+    "label": "Event name"
+   },
+   "paint": {
+    "kind": "color",
+    "default": "#ffc55e",
+    "label": "Start colour"
+   },
+   "goal": {
+    "kind": "number",
+    "default": 20,
+    "whole": true,
+    "label": "Time limit",
+    "min": 1,
+    "max": 300,
+    "hint": "Seconds to reach the gate"
+   }
+  },
+  "command": "Set up a time trial",
+  "preset": {
+   "base": "web",
+   "label": "Timed challenge",
+   "bind": {
+    "accent": "paint",
+    "subtitle": "banner",
+    "seconds": "goal"
+   }
+  }
+ },
+ "settings": {
+  "version": 1,
+  "values": {
+   "banner": "High noon",
+   "paint": "#ffc55e",
+   "goal": 35
+  }
+ }
+}

@@ -19,7 +19,7 @@ import {
   Break, cameraPosition, dot, exp, float, floor, Fn, If, instancedBufferAttribute, ivec2, length, Loop, max,
   positionWorld, select, smoothstep, uniform, vec2, vec4,
 } from 'three/tsl';
-import { worldFbm, worldLight } from './worldLight';
+import { powerAt, worldFbm, worldLight } from './worldLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -146,9 +146,9 @@ export function lampGlints(wpIn: N): N {
         If(h.x.greaterThan(9.0e4), () => {
           Break();
         });
-        sum.addAssign(lampGlint(wp, h.xy));
+        sum.addAssign(lampGlint(wp, h.xy).mul(powerAt(h.xy)));
         If(h.z.lessThan(9.0e4), () => {
-          sum.addAssign(lampGlint(wp, h.zw));
+          sum.addAssign(lampGlint(wp, h.zw).mul(powerAt(h.zw)));
         });
       });
     });

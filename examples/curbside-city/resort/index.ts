@@ -13,7 +13,7 @@ import { pavedAt, pavingOf } from '../island/coastGround';
 import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
-import { resortMaterial } from './material';
+import { meshOf, resortMaterial } from './material';
 import { Mesher } from './mesher';
 import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
@@ -26,21 +26,6 @@ import { fireworks, searchlights } from './show';
 const BLOCK = (tier: QualityTier): number => (tier === 'phone' || tier === 'low' ? 52 : 105);
 /** Within this of the player a block is drawn in full, m. */
 const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const;
-
-export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE.Mesh {
-  const g = new THREE.BufferGeometry(), n = m.position.length / 3;
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.position), 3));
-  const nor = new Int8Array(n * 4);
-  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) nor[i * 4 + j] = Math.round(m.normal[i * 3 + j] * 127);
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
-  g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(m.color, (v) => Math.round(v * 255)), 4, true));
-  g.setAttribute('aFace', new THREE.BufferAttribute(new Float32Array(m.face), 4));
-  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(m.index) : new Uint16Array(m.index), 1));
-  g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, material);
-  mesh.name = name;
-  return mesh;
-}
 
 /**
  * The town as it looks from afar: every lot's plain shape in one draw, of which the camera is given those it looks

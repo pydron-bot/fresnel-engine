@@ -2,6 +2,7 @@ import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { playerModule } from './scripts/studio-player.mjs';
 
 // Single version source for HTML badges (`%VITE_APP_VERSION%`) and `import.meta.env.VITE_APP_VERSION`.
 process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
@@ -10,6 +11,10 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [{
+    name: 'studio-player',
+    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-mission') return '\0' + id; },
+    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-mission') return playerModule(true); },
+  }, {
     name: 'fresnel-studio-entry',
     transformIndexHtml: {
       order: 'pre',
@@ -120,6 +125,7 @@ export default defineConfig({
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
+        featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
       },
     },
   },

@@ -730,16 +730,52 @@ def animals():
         d.sphere(0.018, (s * 0.115, 0.05, 0.86), 0x101418, 5, 4, 0.1)
     d.split(0.35)
     d.finish(ao=0.2, reach=0.4)
-    g = Model("gull", 60)  # Wings flat along x; the game flaps them in the vertex shader
-    body = [(0.3, 0.015), (0.2, 0.05), (0.05, 0.075), (-0.12, 0.06), (-0.26, 0.03)]
-    g.loft([[(math.cos(a / 6 * math.tau) * r, math.sin(a / 6 * math.tau) * r, z) for a in range(6)] for z, r in body], 0xF2F1EC, 0.8, closed=True, close_ends=True)
-    g.faces([(0.012, 0, 0.29), (0, 0.012, 0.29), (-0.012, 0, 0.29), (0, 0, 0.38)], [(0, 1, 3), (1, 2, 3), (2, 0, 3)], 0xE2A02C, 0.6)
-    g.faces([(0.02, 0.0, -0.24), (-0.02, 0.0, -0.24), (-0.08, 0.0, -0.42), (0.08, 0.0, -0.42)], [(0, 1, 2, 3), (3, 2, 1, 0)], 0xECEBE6)
+    gull()
+
+
+def gull():
+    """In three models, wings spread flat: the game beats and folds the wings and tucks up the legs in the vertex shader
+    (src/life.ts). It relies on the root of a wing at x = 0.06 and its wrist at x = 0.38."""
+    white, mantle, under, black = 0xF4F3EE, 0x8F9CA8, 0xE9EAE8, 0x1E2226
+    g = Model("gull_body", 60)
+    # Rings along z: (z, half width, height of the middle)
+    body = [(0.325, 0.016, 0.044), (0.29, 0.04, 0.05), (0.235, 0.047, 0.05), (0.165, 0.052, 0.024), (0.05, 0.077, 0.0), (-0.09, 0.072, 0.0), (-0.21, 0.042, 0.012), (-0.27, 0.022, 0.018)]
+    seg = 8
+    rings = [[(math.cos((a + 0.5) / seg * math.tau) * r, y + math.sin((a + 0.5) / seg * math.tau) * r, z) for a in range(seg)] for z, r, y in body]
+    # Back of the head to the shoulders white, then the grey mantle over the top half.
+    g.loft(rings[:5], white, 0.8, closed=True, close_ends=True)
+    g.loft(rings[4:], [mantle if k < 3 else white for k in range(seg)], 0.8, closed=True, close_ends=True)
+    g.faces([(0.013, 0.042, 0.318), (0, 0.056, 0.318), (-0.013, 0.042, 0.318), (0, 0.03, 0.318), (0, 0.034, 0.392)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0xE8B02E, 0.5)
+    tail = [(0.022, 0.018, -0.22), (-0.022, 0.018, -0.22), (-0.075, 0.012, -0.4), (0.0, 0.02, -0.425), (0.075, 0.012, -0.4)]
+    g.faces(tail, [(0, 1, 2, 3), (0, 3, 4)], white)
+    g.faces(tail, [(3, 2, 1, 0), (4, 3, 0)], white)
     for s in (1, -1):
-        w = [(s * 0.04, 0.03, 0.14), (s * 0.04, 0.03, -0.1), (s * 0.36, 0.05, 0.2), (s * 0.36, 0.05, -0.04), (s * 0.62, 0.03, 0.12), (s * 0.62, 0.03, -0.06), (s * 0.84, 0.0, -0.08)]
-        f = [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 6)]
-        g.faces(w, f + [tuple(reversed(x)) for x in f], [0xA9B1B8, 0x9BA4AC, 0x23272B] * 2, 0.8)
+        eye = [(s * 0.0375, 0.069, 0.292), (s * 0.0445, 0.06, 0.279), (s * 0.0385, 0.055, 0.293), (s * 0.0335, 0.063, 0.304)]
+        g.faces(eye, [(0, 1, 2, 3) if s < 0 else (3, 2, 1, 0)], 0x14161A, 0.3)
     g.finish(ao=0.0, reach=0.2, rays=4)
+
+    w = Model("gull_wings", 60)
+    # Out along the wing: (x, front edge, where the white hem begins, back edge, height)
+    ribs = [(0.06, 0.125, -0.07, -0.115, 0.034), (0.2, 0.155, -0.045, -0.095, 0.05), (0.38, 0.2, 0.01, -0.04, 0.052), (0.54, 0.17, 0.005, -0.04, 0.046), (0.68, 0.075, -0.045, -0.08, 0.034), (0.8, -0.03, -0.1, -0.12, 0.022), (0.91, -0.155, -0.165, -0.17, 0.008)]
+    for s in (1, -1):
+        v = [(s * x, y - (0.012 if k else 0), z) for x, front, hem, back, y in ribs for k, z in enumerate((front, hem, back))]
+        top, tops, bottoms = [], [], []
+        for i in range(len(ribs) - 1):
+            for k in (0, 1):
+                a = i * 3 + k
+                top.append((a + 3, a + 4, a + 1, a) if s > 0 else (a, a + 1, a + 4, a + 3))
+                tops.append(black if i >= 4 else white if k else mantle)
+                bottoms.append(0x3A4046 if i >= 4 else white if k else under)
+        w.faces(v, top, tops, 0.8)
+        w.faces(v, [tuple(reversed(f)) for f in top], bottoms, 0.8)
+    w.finish(ao=0.0, reach=0.2, rays=4)
+
+    f = Model("gull_legs", 60)
+    for s in (1, -1):
+        f.tube([(s * 0.03, -0.05, -0.02), (s * 0.034, -0.17, -0.02)], 0.007, 0xD99A8C, 3, 0.7, caps=False)
+        foot = [(s * 0.034, -0.166, -0.03), (s * 0.034 + 0.024, -0.172, 0.035), (s * 0.034 - 0.024, -0.172, 0.035)]
+        f.faces(foot, [(0, 2, 1)], 0xD99A8C, 0.7)
+    f.finish(ao=0.0, reach=0.2, rays=4)
 
 
 SETS = {"boat": [boat], "coast": [cottages, station, lighthouse, harbour, rocks], "sea": [trawler, sea, animals]}

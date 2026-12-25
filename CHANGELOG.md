@@ -1,5 +1,88 @@
 # Changelog
 
+## 9.0.0-rc.69
+
+### Curbside 0.101.0: Lights Out
+
+- **Lights Out**, a new night job in the City. The power fails district by district until only headlights are left. Stop the van without lights, then bring five substations back before the time runs out. A payphone offers it at night once side work is open; after that it is under Activities. $6,000 the first time, half when you replay it.
+- **Real headlights.** Your car and the nearest others light the road, walls and people in front of them: three cars on phones, six on High. On High your beams throw shadows. Press L for high beams; they come on by themselves in the dark. A broken lamp stays dark.
+- **A new wake.** Driving through shallow water leaves broken foam and spray instead of a smooth wave, and wet tyre tracks on the way out.
+- The sea no longer glows at night.
+- Fixed: the next town could stop getting ready behind the one you are in, so that the drive there ended in a wait.
+- High does less hidden work: covered ground is not shaded twice, and Northpass draws 340,000 fewer triangles of far woods.
+- Drives that cross each other no longer flicker.
+- Fixed: hard blue cones stood upside down on the City's tallest towers at night, and stayed lit without power. Curbside's own soft searchlights are the only ones now (`skipSearchlights` of `MapCityBuilder`).
+
+### Light and lamps
+
+- `HeadlightSlots`, `setHeadlightMode` and `deferredHeadlightsNode`: headlights for the nearest cars, worked out in each material (`surface`) or once for the whole picture at half size (`deferred`). Off by default, and a game that leaves them off gets no code for them.
+- `HeadlightShadow`: a shadow map for one car's beams that is no light of the scene. It uses the shaders the sun's shadow already has, so switching it on builds nothing.
+- `GamePipeline` takes `deferredLightNode`: a game's own light for the whole picture, on tiers with the normals pre-pass.
+- `setPowerGrid` and `setCityGlow`: put out lamps, windows and signs block by block, and dim what the city lends to the sky and glass.
+- Preparing a scene a slice of time a frame now gets on in every frame. With short slices it could stand still for good.
+- The benchmark names the shaders that were built in play.
+
+## 9.0.0-rc.68
+
+### Curbside 0.100.2, TETHER 0.32.2, Storm Rescue 1.2.1: downloads try again
+
+- When a file fails to arrive, the games ask for it again, up to three more times, and go on with one that broke off from where it stopped. Before, one lost answer could leave people, weapons or props missing until the game was started again.
+- `retryFetch()` in `fresnel-engine` does it for any game: call it once before the first loader runs.
+
+### Lighter nights and crowds on phones
+
+- Only the stars that can show are drawn: none below the horizon, none that the city's glow or the moon drowns. That is half the triangles of the star field or fewer, with the same picture.
+- `CharacterLodOptions.near`: the most people drawn in full detail at once, the closest first. Curbside's phone tier has four, so a crowd round a crash stays within its budget.
+
+### Studio: publish a game
+
+- **From project to game.** **Publish game** makes a web page, an installable app or a single HTML file. Three starters (a driving game, a walk and an empty field) get you there in fifteen minutes. [First game](docs/roadmap/studio-first-game.md).
+- **Installable games are whole apps.** They have their own icons, say how to install them and when they are ready to play offline, and open an update on the next launch.
+- **The same game from the command line.** `fresnel export Sunrise.fresnel.zip --preset web|pwa|single` writes the same bytes as Studio, for build machines. [Publishing](docs/roadmap/studio-publishing.md).
+- Published games are played by touch, keyboard or gamepad. Models and recordings can come to 200 MB together, and Studio warns from 60 MB.
+
+### Studio: missions
+
+- **A mission in a scene.** Objectives, a conversation with replies, camera shots with performers, cues that come from a place, and a score that follows the mission. Edit it, play it in Studio and publish it. [Five minutes to the radio tower](docs/roadmap/studio-missions.md).
+- **Checkpoints.** The game saves at every objective, on request and when it goes out of sight. If the mission has changed since, it says so and starts from the beginning.
+- One mission for each game, in a classic scene. Tiled worlds and component scenes can be published without one.
+
+### Studio: extensions (experimental)
+
+- An extension is a file that adds settings, a component and a publishing preset. It contains no code that runs in Studio. **Pit Kit**, a timed challenge, is the example. [Write an extension](docs/roadmap/studio-extensions.md).
+- An extension this Studio can't use stays listed with the reason, and the others go on working. Removing one keeps its data in the project.
+
+### Animated people (experimental)
+
+- `Animator` plays state machines, blends and layers from plain data, and a change starts from the pose and speed of the last one, also in the middle of it. `AnimCharacter` ends a motion exactly on a spot, keeps hands and feet where they belong and rides on what moves. `retargetClip` takes motions of other skeletons. `AnimPhysics` hands the body to DMS and takes it back. [Guide and limits](docs/roadmap/animation.md).
+- A [page](https://deeek.org/fresnel-engine/features/animation/index.html) among the feature pages, and `npm run bench:animation`.
+
+### Models that come in again (experimental)
+
+- Export a changed model over the old one and keep its pivots, points, damage parts, materials and game settings, also when parts were renamed, moved, turned or mirrored. Where it had to guess, it says so. A build makes levels of detail and collision shapes again only for what changed. In code or with `npm run model`. [Guide and limits](docs/roadmap/model-import.md).
+- Damaged and oversized files are refused with a plain message.
+
+## 9.0.0-rc.67
+
+### Storm Rescue 1.2.0
+
+- **People climb aboard like people.** They swim to the side, take the grab line, heave themselves over the tube, get up from hands and knees and find a seat. The boat leans under them and the water runs off. Off the dinghy they slide, from the wreck and the lighthouse stage they drop, and from the beach they leap in. Everybody has their own pace.
+- On their seats they hold on to the bench, brace in turns and slams, and look around. At the jetty they step up one after another, a hand on the hoop, and walk off in their own lanes. The last landing is now seen to its end before the morning comes.
+- The boat waits a few seconds for somebody climbing in, then you can drive on while they sit down.
+- **Gulls fly like gulls.** They glide, beat their wings to climb, bank, hang in the wind beside the boat, drop to the water and sit on the piles. Before, a fault threw each bird up and down as a whole, and it looked like a leaf bobbing in the air. They go to shelter from the storm and the dark, and you hear the ones that are really near.
+- The pines have full crowns and bend the way the wind blows.
+
+### Hands and feet on things that move
+
+- `HumanoidStance`, `HumanoidPuppet`, `HumanoidFrame`, `HumanoidMove` and `HumanoidWalk` keep hands and feet on holds that move, such as a boat in a sea. Ready-made moves: `hangOnLine`, `moveAlongLine`, `haulOut`, `stepUp`, `stepOver`, `sitDown`, `standUp`, `dropIntoWater`. `HumanoidSwimmer`, `HumanoidSitter` and `HumanoidHandover` swim, sit and change smoothly from one to the next. They work for adults and children and keep one draw per body. [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
+- `CharacterModel.boneMatrix` reads where a bone is.
+
+### Trees
+
+- Fixed: the pines of `buildBiomeSystem` had sprays of needles hanging in the air beside their branches, most of all on phones. Every spray lies along a branch that is drawn, at every distance, with fewer triangles than before.
+- Biome trees move as one in the wind: trunk, boughs, and the needles and leaves on them.
+- `FoliageField`'s pine has a limb to every clump at every distance, and a far-off `buildHyperForest` birch keeps its branches.
+
 ## 9.0.0-rc.66
 
 ### Studio: components, prefabs and variants
@@ -129,7 +212,7 @@
 ### Music: Songs you write, and a score that follows the game
 
 - `song()` turns a song sheet (chord names, scale degrees, patterns, form) into music for `ProceduralMusicEngine`.
-- `AdaptiveScore` changes piece at the bar, adds and removes layers with tension, and plays stings in key and on the beat. `Mixer` has channels, ducking and a limiter. See the [Guide](docs/GUIDE.md).
+- `AdaptiveScore` changes piece at the bar, adds and removes layers with tension, and plays stings in key and on the beat. `Mixer` has channels, ducking and a limiter. See the [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
 - The music engine has named beats, a second melody, sidechain, swing and a cap on voices. New sounds: a drum kit, guitar, brass, organ and string basses. Held notes take less audio work.
 - `measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered piece.
 - Studio's music editor offers the new sounds, beats and parts.
@@ -190,7 +273,7 @@
 
 ### Hyper foliage: a whole place from two materials
 
-- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md).
+- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
 - `WindField.setDirection` turns the wind.
 - `PropInstancer` and the city map builder can leave out prop kinds that something else draws.
 

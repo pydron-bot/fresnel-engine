@@ -1,6 +1,6 @@
 /** Starts the game: files, renderer, world, first frame, title. */
 import * as THREE from 'three/webgpu';
-import { agxGradeNode, bindViewportResize, delegateTaps, EngineLoop, LoadProgress, recoveryStores, releaseThenGo, RendererRecovery, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
+import { agxGradeNode, bindViewportResize, delegateTaps, EngineLoop, LoadProgress, recoveryStores, releaseThenGo, RendererRecovery, retryFetch, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
 import { drawLaunchImages, fillHomeScreen, installOffline } from 'fresnel-engine/offline';
 import { backendFromUrl, GamePipeline } from 'fresnel-engine/webgpu';
 import { Controls } from './input';
@@ -16,6 +16,8 @@ import { World } from './world';
 declare const __VERSION__: string;
 
 async function boot(): Promise<void> {
+  // A download that fails or breaks off is tried again.
+  retryFetch();
   const query = new URLSearchParams(location.search);
 
   const saves = new Saves();

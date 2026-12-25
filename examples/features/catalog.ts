@@ -543,6 +543,50 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     ],
     keywords: ['physics', 'rigid body', 'solver', 'rapier', 'joints', 'hinge', 'spring', 'motor', 'character controller', 'buoyancy', 'sensor', 'raycast', 'shape cast', 'snapshot', 'debug', 'stack'],
   },
+  {
+    slug: 'animation',
+    title: 'Animated people',
+    summary: 'State machines, blends, IK and motions that end on a spot, with a handover to the DMS body and back that never jumps.',
+    area: 'Physics & Characters',
+    layer: 'core',
+    icon: '🚶',
+    tint: 'linear-gradient(135deg,#7c2f22,#1f4d63)',
+    about: [
+      'Tap the ground and they walk there. Tap the car, or press <b>E</b>, and they go to the door, take the handle, open it and get in; again, and they get out. Tap them, or press <b>F</b>, for a push. <b>Q</b> waves, <b>G</b> shows the bones, and drag looks round. Turn <b>Time</b> down to watch a change closely.',
+      'Nothing ever jumps: a new motion takes over the pose and the speed of the last one, also in the middle of a change, and lets the difference die away. The way over the ground comes from the motion, bent so that it ends exactly at the door or in the seat.',
+      'Hands follow the handle while the door swings. Feet stay where they were put, and take a step when the body turns or moves on without them.',
+      'A push gives the body with all its speed to <a href="../active-ragdoll/index.html">DMS</a>, which stumbles, steps, or falls and gets up. Once it stands quietly, the animation has it again.',
+    ],
+    cost: [
+      ['One person', 'about 5 µs a frame for a blend of two motions, 11 µs with feet, eyes and a hand, on a 2018 desktop'],
+      ['Under forces', 'about 160 µs a frame'],
+      ['This page', 'about 30 draws, with shadows'],
+      ['Backends', 'runs on the CPU, the same on WebGPU and WebGL 2'],
+    ],
+    snippet: `const library = new AnimLibrary(humanoidSkeleton(dims), clips, { Walk: { speed: 1.3 } });
+const animator = new Animator(library, {
+  params: { speed: 0, seated: false },
+  layers: [{
+    name: 'body', start: 'ground',
+    states: {
+      ground: { motion: { by: 'speed', at: [[0, 'Idle'], [1.3, 'Walk'], [5.5, 'Run']] } },
+      seat: { motion: 'Ride' },
+    },
+    transitions: [
+      { from: 'ground', to: 'seat', when: { seated: true } },
+      { from: 'seat', to: 'ground', when: { seated: false } },
+    ],
+  }],
+});
+const person = new AnimCharacter(animator, { body: HUMANOID_BODY });
+
+// every frame:
+animator.set('speed', speed);
+person.update(dt);
+person.write(model, bones);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
+    keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

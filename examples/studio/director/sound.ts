@@ -104,20 +104,20 @@ function effectClip(ctx: AudioContext, effect: DirectorCue['effect']) {
 }
 
 export class DirectorAudio {
-  private level = 0.55;
+  protected level = 0.55;
   private fx = 1;
   levels(music: number, sfx: number) {
     if (this.level !== music) this.music?.setVolume(music, 0.05);
     this.level = music;
     this.fx = sfx;
   }
-  private ctx?: AudioContext;
-  private output?: DynamicsCompressorNode;
+  protected ctx?: AudioContext;
+  protected output?: AudioNode;
   private unbind?: () => void;
-  private score?: MusicDef;
-  private music?: ProceduralMusicEngine;
-  private fading?: ProceduralMusicEngine;
-  private current?: DirectorSound;
+  protected score?: MusicDef;
+  protected music?: ProceduralMusicEngine;
+  protected fading?: ProceduralMusicEngine;
+  protected current?: DirectorSound;
   private previous?: number;
   private readonly decoded = new WeakMap<NonNullable<DirectorCue['voice']>, AudioBuffer>();
   private readonly effects = new Map<DirectorCue['effect'], AudioBuffer>();

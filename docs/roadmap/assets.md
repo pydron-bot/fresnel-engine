@@ -59,10 +59,12 @@ const warnings = catalog.warnings(); // aggregated 'id: warning' list
 catalog.dispose(); // clears assets, metadata, thumbnails, and shared library resources
 ```
 
+For models that change again and again, with settings that stay, see [Models that come in again](model-import.md).
+
 ## Limitations
 
 - Only self-contained GLB 2.0 files are accepted (at most one `BIN` chunk immediately after `JSON`, no external buffer or image URIs).
 - `sourceManifest.revision` uses a non-cryptographic 32-bit FNV-1a hash intended for accidental drift detection, not security integrity.
 - World bounds use accessor `min`/`max` when present, falling back to `FLOAT` `VEC3` reads from the `BIN` chunk (with a warning). Other component types or compressed attributes (e.g. Draco/meshopt) cannot be measured without a decoder and emit a warning.
 - Morph targets, skinning deformations, and runtime shader modifications are not baked into static GLB bounds.
-- Texture resizing, compression, and LOD generation remain out of scope for this milestone.
+- Coarser levels and compression are made by [the model builder](model-import.md).

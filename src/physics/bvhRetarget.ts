@@ -66,7 +66,7 @@ const JOINT_BODY: Readonly<Record<DmsJointName, number>> = {
 };
 
 /** Humanoid bone driven by each body (null for physics-only R4 links: toes, clavicles). */
-const BODY_BONE: readonly (HumanoidBone | null)[] = [
+export const BODY_BONE: readonly (HumanoidBone | null)[] = [
   'hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'upperArmR', 'lowerArmR',
   'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR',
   'handL', 'handR', null, null, null, null,
@@ -111,6 +111,72 @@ const CHEST_NAMES = ['chest', 'spine3', 'spine2', 'upperback', 'thorax'];
 function sided(base: string, side: 'l' | 'r'): string[] {
   const word = side === 'l' ? 'left' : 'right';
   return [`${word}${base}`, `${base}${side}`, `${base}${word}`, `${side}${base}`];
+}
+
+/** For each of our bodies, which of a skeleton's bones it is, by the names CMU, Mixamo, Biped and OpenSim use (-1: none). */
+export function mapBvhBones(names: readonly string[], parents: ArrayLike<number>, overrides: Partial<Record<number, string>> = {}): number[] {
+  const norm = names.map(normalizeBvhBoneName);
+  const root = Array.prototype.findIndex.call(parents, (p: number) => p < 0);
+  const find = (wanted: readonly string[]): number => {
+    for (const n of wanted) {
+      const i = norm.indexOf(n);
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const sidedFind = (key: string, side: 'l' | 'r'): number => {
+    for (const base of ALIASES[key]) {
+      const i = find(sided(base, side));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const out: number[] = new Array<number>(B.COUNT).fill(-1);
+  let hips = find(HIPS_NAMES);
+  if (hips < 0) hips = root;
+  out[B.PELVIS] = hips;
+  const head = find(HEAD_NAMES);
+  let neck = find(NECK_NAMES);
+  if (neck < 0 && head >= 0) neck = parents[head];
+  out[B.NECK] = neck;
+  out[B.HEAD] = head;
+  // trunk = bones strictly between hips and neck
+  const trunk: number[] = [];
+  for (let i = neck >= 0 ? parents[neck] : find(CHEST_NAMES); i >= 0 && i !== hips; i = parents[i]) trunk.unshift(i);
+  if (trunk.length) {
+    out[B.CHEST] = trunk[trunk.length - 1];
+    out[B.SPINE] = trunk[Math.floor((trunk.length - 1) / 2)];
+  }
+  out[B.UPPER_ARM_L] = sidedFind('upperArm', 'l');
+  out[B.LOWER_ARM_L] = sidedFind('lowerArm', 'l');
+  out[B.UPPER_ARM_R] = sidedFind('upperArm', 'r');
+  out[B.LOWER_ARM_R] = sidedFind('lowerArm', 'r');
+  out[B.THIGH_L] = sidedFind('thigh', 'l');
+  out[B.SHIN_L] = sidedFind('shin', 'l');
+  out[B.FOOT_L] = sidedFind('foot', 'l');
+  out[B.THIGH_R] = sidedFind('thigh', 'r');
+  out[B.SHIN_R] = sidedFind('shin', 'r');
+  out[B.FOOT_R] = sidedFind('foot', 'r');
+  out[B.HAND_L] = sidedFind('hand', 'l');
+  out[B.HAND_R] = sidedFind('hand', 'r');
+  out[B.TOE_L] = sidedFind('toe', 'l');
+  out[B.TOE_R] = sidedFind('toe', 'r');
+  out[B.CLAVICLE_L] = sidedFind('clavicle', 'l');
+  out[B.CLAVICLE_R] = sidedFind('clavicle', 'r');
+  // CMU / Mixamo name the clavicle `LeftShoulder` / `RightShoulder` above `LeftArm` / `RightArm`.
+  if (out[B.CLAVICLE_L] < 0) {
+    const shL = find(sided('shoulder', 'l'));
+    if (shL >= 0 && shL !== out[B.UPPER_ARM_L]) out[B.CLAVICLE_L] = shL;
+  }
+  if (out[B.CLAVICLE_R] < 0) {
+    const shR = find(sided('shoulder', 'r'));
+    if (shR >= 0 && shR !== out[B.UPPER_ARM_R]) out[B.CLAVICLE_R] = shR;
+  }
+  for (const [k, name] of Object.entries(overrides)) {
+    const i = names.indexOf(name as string);
+    if (i >= 0) out[+k] = i;
+  }
+  return out;
 }
 
 /** One mapped bone: index into the parsed skeleton, and the rest alignment applied on the world rotation. */
@@ -218,7 +284,7 @@ export class BvhClip {
     const hy = restHy > 1e-6 ? restHy : (rootPos ? rootPos[1] : 0);
     this.positionScale = hy > 1e-6 ? this.restHipsY / hy : 1;
 
-    const lookup = this.resolveBones(opts.boneNames ?? {});
+    const lookup = mapBvhBones(this.boneNames, this.parents, opts.boneNames);
     const missing: string[] = [];
     const down = new THREE.Vector3(0, -1, 0);
     const dir = new THREE.Vector3();
@@ -239,71 +305,6 @@ export class BvhClip {
     if (this.mapped[B.HAND_L].bone >= 0) this.mapped[B.HAND_L].align.copy(this.mapped[B.LOWER_ARM_L].align);
     if (this.mapped[B.HAND_R].bone >= 0) this.mapped[B.HAND_R].align.copy(this.mapped[B.LOWER_ARM_R].align);
     this.missing = missing;
-  }
-
-  /** Bones whose index is mapped to each of our bodies (-1 when missing). */
-  private resolveBones(overrides: Partial<Record<number, string>>): number[] {
-    const norm = this.boneNames.map(normalizeBvhBoneName);
-    const find = (names: readonly string[]): number => {
-      for (const n of names) {
-        const i = norm.indexOf(n);
-        if (i >= 0) return i;
-      }
-      return -1;
-    };
-    const sidedFind = (key: string, side: 'l' | 'r'): number => {
-      for (const base of ALIASES[key]) {
-        const i = find(sided(base, side));
-        if (i >= 0) return i;
-      }
-      return -1;
-    };
-    const out: number[] = new Array<number>(B.COUNT).fill(-1);
-    let hips = find(HIPS_NAMES);
-    if (hips < 0) hips = this.rootIndex;
-    out[B.PELVIS] = hips;
-    const head = find(HEAD_NAMES);
-    let neck = find(NECK_NAMES);
-    if (neck < 0 && head >= 0) neck = this.parents[head];
-    out[B.NECK] = neck;
-    out[B.HEAD] = head;
-    // trunk = bones strictly between hips and neck
-    const trunk: number[] = [];
-    for (let i = neck >= 0 ? this.parents[neck] : find(CHEST_NAMES); i >= 0 && i !== hips; i = this.parents[i]) trunk.unshift(i);
-    if (trunk.length) {
-      out[B.CHEST] = trunk[trunk.length - 1];
-      out[B.SPINE] = trunk[Math.floor((trunk.length - 1) / 2)];
-    }
-    out[B.UPPER_ARM_L] = sidedFind('upperArm', 'l');
-    out[B.LOWER_ARM_L] = sidedFind('lowerArm', 'l');
-    out[B.UPPER_ARM_R] = sidedFind('upperArm', 'r');
-    out[B.LOWER_ARM_R] = sidedFind('lowerArm', 'r');
-    out[B.THIGH_L] = sidedFind('thigh', 'l');
-    out[B.SHIN_L] = sidedFind('shin', 'l');
-    out[B.FOOT_L] = sidedFind('foot', 'l');
-    out[B.THIGH_R] = sidedFind('thigh', 'r');
-    out[B.SHIN_R] = sidedFind('shin', 'r');
-    out[B.FOOT_R] = sidedFind('foot', 'r');
-    out[B.HAND_L] = sidedFind('hand', 'l');
-    out[B.HAND_R] = sidedFind('hand', 'r');
-    out[B.TOE_L] = sidedFind('toe', 'l');
-    out[B.TOE_R] = sidedFind('toe', 'r');
-    out[B.CLAVICLE_L] = sidedFind('clavicle', 'l');
-    out[B.CLAVICLE_R] = sidedFind('clavicle', 'r');
-    // CMU / Mixamo name the clavicle `LeftShoulder` / `RightShoulder` above `LeftArm` / `RightArm`.
-    if (out[B.CLAVICLE_L] < 0) {
-      const shL = find(sided('shoulder', 'l'));
-      if (shL >= 0 && shL !== out[B.UPPER_ARM_L]) out[B.CLAVICLE_L] = shL;
-    }
-    if (out[B.CLAVICLE_R] < 0) {
-      const shR = find(sided('shoulder', 'r'));
-      if (shR >= 0 && shR !== out[B.UPPER_ARM_R]) out[B.CLAVICLE_R] = shR;
-    }
-    for (const [k, name] of Object.entries(overrides)) {
-      const i = this.boneNames.indexOf(name as string);
-      if (i >= 0) out[+k] = i;
-    }
-    return out;
   }
 
   /** Our joint-local quaternions at time `t` (seconds). `loop` wraps `t` around the clip. */
