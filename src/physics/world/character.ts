@@ -7,7 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { PhysicsWorldBase } from './base';
 import { cos, toV3, type V3 } from './math';
 import { shapeDef, type ShapeDef } from './shapes';
-import type { BodyId, CharacterSpec, PhysicsCharacter, PhysicsFilter, PhysicsHit, PhysicsVector } from './types';
+import type { PhysicsBodyId, PhysicsCharacterSpec, PhysicsCharacter, PhysicsFilter, PhysicsHit, PhysicsVector } from './types';
 
 /** Kept between the capsule and everything else, m. */
 const SKIN = 0.01;
@@ -34,21 +34,21 @@ interface Build {
 
 export interface CharacterRecord {
   id: number;
-  body: BodyId;
+  body: PhysicsBodyId;
   build: Build;
   /** Feet, walk (x, z), fall speed, momentum taken into the air (x, z), last velocity, ground normal. */
   state: number[];
-  ground: BodyId | null;
+  ground: PhysicsBodyId | null;
   grounded: boolean;
 }
 
 export class Character implements PhysicsCharacter {
-  readonly body: BodyId;
+  readonly body: PhysicsBodyId;
   readonly position = new Vector3();
   readonly velocity = new Vector3();
   readonly groundNormal = new Vector3(0, 1, 0);
   grounded = false;
-  ground: BodyId | null = null;
+  ground: PhysicsBodyId | null = null;
   private readonly shape: ShapeDef;
   private readonly build: Build;
   private readonly filter: PhysicsFilter;
@@ -60,7 +60,7 @@ export class Character implements PhysicsCharacter {
   private driftZ = 0;
   private climbing = false;
 
-  constructor(private readonly world: PhysicsWorldBase, readonly id: number, spec: CharacterSpec, from?: CharacterRecord) {
+  constructor(private readonly world: PhysicsWorldBase, readonly id: number, spec: PhysicsCharacterSpec, from?: CharacterRecord) {
     if (from) this.build = from.build;
     else {
       const b = (this.build = {
@@ -79,7 +79,7 @@ export class Character implements PhysicsCharacter {
       const solid = { kind: 'capsule', radius, height: height - clear, offset: [0, (height + clear) / 2, 0] } as const;
       this.body = world.addBody({ kind: 'kinematic', shape: solid, position: feet, layer, mask, friction: 0.4, ...(spec.tag === undefined ? {} : { tag: spec.tag }) });
     }
-    const agrees = (id: BodyId): boolean => id !== this.body && world.touches(id, layer);
+    const agrees = (id: PhysicsBodyId): boolean => id !== this.body && world.touches(id, layer);
     this.filter = { mask, test: agrees };
     this.noGround = { mask, test: (id) => agrees(id) && id !== this.ground };
   }
@@ -337,7 +337,7 @@ export class Character implements PhysicsCharacter {
   }
 
   /** Press on the ground, and go where it goes. */
-  private ride(ground: BodyId, h: number): void {
+  private ride(ground: PhysicsBodyId, h: number): void {
     const p = this.position, w = this.world, kind = w.bodyKind(ground);
     if (kind === 'static') return;
     const to = w.carried(ground, p.x, p.y, p.z, new Vector3()).sub(p), len = to.length();

@@ -1,7 +1,7 @@
 /** Draws a physics world as lines, in one draw call, on either renderer: shapes by state, joints and contacts. */
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, Quaternion, Vector3 } from 'three';
 import { convexHull } from './hull';
-import type { BodyId, PhysicsShape, PhysicsWorld } from './types';
+import type { PhysicsBodyId, PhysicsShape, PhysicsWorld } from './types';
 
 export interface PhysicsDebugOptions {
   /** Default true. */
@@ -143,7 +143,7 @@ export function createPhysicsDebugView(world: PhysicsWorld, options: PhysicsDebu
     object,
     show,
     update() {
-      const bodies: BodyId[] = show.shapes ? world.bodies() : [], joints = show.joints ? world.joints() : [], contacts = show.contacts ? world.contacts() : [];
+      const bodies: PhysicsBodyId[] = show.shapes ? world.bodies() : [], joints = show.joints ? world.joints() : [], contacts = show.contacts ? world.contacts() : [];
       let need = joints.length * 14 + contacts.length * 8;
       for (const id of bodies) for (const s of world.bodyShapes(id)) need += outline(s).length / 3;
       room(need);

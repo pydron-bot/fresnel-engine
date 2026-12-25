@@ -3,52 +3,52 @@
  * stopped, saved and gone on with, and after every tick it can say what it is doing and why not something else.
  */
 
-export type Outcome = 'success' | 'failure' | 'running';
+export type BehaviorOutcome = 'success' | 'failure' | 'running';
 
 /** Memory of one node: plain data, kept in saves. */
 type Note = Record<string, unknown>;
 
 /** What a leaf does. `M` is what it has to remember while it runs: plain data only. */
-export interface Act<D, M extends object = object> {
+export interface BehaviorAct<D, M extends object = object> {
   /** Called once when it begins. What it returns is remembered until it ends. */
   start?(data: D): M;
   /** Called every tick, the first included. */
-  run(data: D, dt: number, memory: M): Outcome;
+  run(data: D, dt: number, memory: M): BehaviorOutcome;
   /** Called once when it ends, by itself or because something else is more important. */
   stop?(data: D, memory: M, why: 'success' | 'failure' | 'stopped'): void;
 }
 
-export interface NodeView {
+export interface BehaviorNodeView {
   /** Where it is in the tree: `0.2.1`. */
   path: string;
   kind: string;
   name: string;
   /** How it ended in the last tick, or null if it wasn't asked. */
-  last: Outcome | null;
+  last: BehaviorOutcome | null;
   /** More about it: a check's answer, the seconds left. */
   detail?: string;
-  children: NodeView[];
+  children: BehaviorNodeView[];
 }
 
-export interface TreeView {
+export interface BehaviorTreeView {
   /** The leaf that runs, or the one that ended last. */
   decision: string | null;
   /** The names from the root down to it. */
   way: string[];
   /** Why this and nothing before it. */
   why: string[];
-  outcome: Outcome | null;
-  root: NodeView;
+  outcome: BehaviorOutcome | null;
+  root: BehaviorNodeView;
 }
 
-export interface TreeState {
+export interface BehaviorTreeState {
   format: 1;
   /** Of the tree's shape: a state fits only the tree it came from. */
   shape: string;
   clock: number;
   running: boolean;
   notes: [string, Note][];
-  last: [string, Outcome][];
+  last: [string, BehaviorOutcome][];
   detail: [string, string][];
 }
 
@@ -57,7 +57,7 @@ interface Run<D> {
   dt: number;
   clock: number;
   notes: Map<string, Note>;
-  last: Map<string, Outcome>;
+  last: Map<string, BehaviorOutcome>;
   detail: Map<string, string>;
   /** Stops what a more important act is about to replace. */
   takeOver: (() => void) | null;
@@ -69,14 +69,14 @@ export interface Behavior<D> {
   readonly name: string;
   readonly children: readonly Behavior<D>[];
   /** @internal */
-  tick(r: Run<D>, at: string): Outcome;
+  tick(r: Run<D>, at: string): BehaviorOutcome;
   /** @internal Stop what runs below. */
   halt(r: Run<D>, at: string): void;
 }
 
-type Tick<D> = (r: Run<D>, at: string) => Outcome;
+type Tick<D> = (r: Run<D>, at: string) => BehaviorOutcome;
 
-function ask<D>(n: Behavior<D>, r: Run<D>, at: string): Outcome {
+function ask<D>(n: Behavior<D>, r: Run<D>, at: string): BehaviorOutcome {
   const out = n.tick(r, at);
   r.last.set(at, out);
   return out;
@@ -179,8 +179,8 @@ export function behaviors<D>() {
         return yes ? 'success' : 'failure';
       }),
     /** Do something, over one tick or many. */
-    act: <M extends object>(name: string, act: Act<D, M> | ((data: D, dt: number) => Outcome | void)): B => {
-      const a: Act<D, M> = typeof act === 'function' ? { run: (d, dt) => act(d, dt) ?? 'success' } : act;
+    act: <M extends object>(name: string, act: BehaviorAct<D, M> | ((data: D, dt: number) => BehaviorOutcome | void)): B => {
+      const a: BehaviorAct<D, M> = typeof act === 'function' ? { run: (d, dt) => act(d, dt) ?? 'success' } : act;
       const end = (r: Run<D>, at: string, why: 'success' | 'failure' | 'stopped'): void => {
         const m = r.notes.get(at);
         if (!m) return;
@@ -281,7 +281,7 @@ export class BehaviorTree<D> {
   private clock = 0;
   private busy = false;
   private readonly notes = new Map<string, Note>();
-  private last = new Map<string, Outcome>();
+  private last = new Map<string, BehaviorOutcome>();
   private detail = new Map<string, string>();
   private readonly shape: string;
   private ticking = false;
@@ -300,7 +300,7 @@ export class BehaviorTree<D> {
   }
 
   /** Go through the tree once: every node is asked at most once. */
-  tick(dt: number): Outcome {
+  tick(dt: number): BehaviorOutcome {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Invalid time step');
     if (this.ticking) throw new Error('A behaviour tree can’t be ticked from its own behaviours');
     this.clock += dt;
@@ -325,17 +325,17 @@ export class BehaviorTree<D> {
   }
 
   /** What it did in the last tick, and why. */
-  inspect(): TreeView {
-    const view = (n: Behavior<D>, path: string): NodeView => ({
+  inspect(): BehaviorTreeView {
+    const view = (n: Behavior<D>, path: string): BehaviorNodeView => ({
       path, kind: n.kind, name: n.name, last: this.last.get(path) ?? null, ...(this.detail.has(path) && { detail: this.detail.get(path)! }), children: n.children.map((c, i) => view(c, `${path}.${i}`)),
     });
     const root = view(this.root, '0'), way: string[] = [], why: string[] = [];
     let decision: string | null = null;
     // Down along what counted: what runs, or else what was asked last.
-    for (let n: NodeView | undefined = root.last ? root : undefined; n; ) {
+    for (let n: BehaviorNodeView | undefined = root.last ? root : undefined; n; ) {
       if (n.kind !== 'not' && n.kind !== 'optional') way.push(n.name);
       if (n.kind === 'when' && n.last !== 'failure') why.push(`${n.name}: yes`);
-      const asked: NodeView[] = n.children.filter((c) => c.last), on: NodeView | undefined = asked.find((c) => c.last === 'running') ?? asked[asked.length - 1];
+      const asked: BehaviorNodeView[] = n.children.filter((c) => c.last), on: BehaviorNodeView | undefined = asked.find((c) => c.last === 'running') ?? asked[asked.length - 1];
       if (n.kind === 'select') for (const c of asked) if (c !== on) why.push(c.detail && c.kind === 'when' ? `${c.name}: ${c.detail}` : `not ${c.name}${reason(c)}`);
       if (n.kind === 'sequence') for (const c of asked) if (c !== on && c.kind === 'check') why.push(`${c.name}: ${c.detail}`);
       if (!on) decision = n.name;
@@ -345,12 +345,12 @@ export class BehaviorTree<D> {
   }
 
   /** Where it is, as plain data. Its `data` is the game's to save. */
-  save(): TreeState {
+  save(): BehaviorTreeState {
     return { format: 1, shape: this.shape, clock: this.clock, running: this.busy, notes: [...this.notes].map(([at, n]) => [at, structuredClone(n)]), last: [...this.last], detail: [...this.detail] };
   }
 
   /** Go on from a saved state, without starting anything again. */
-  restore(state: TreeState): void {
+  restore(state: BehaviorTreeState): void {
     if (state?.format !== 1) throw new RangeError('Not a state of a behaviour tree this version can read');
     if (state.shape !== this.shape) throw new RangeError('This state is from another behaviour tree');
     this.clock = state.clock;
@@ -363,7 +363,7 @@ export class BehaviorTree<D> {
 }
 
 /** Why a branch didn't come to anything: the first thing in it that said no. */
-function reason(n: NodeView): string {
+function reason(n: BehaviorNodeView): string {
   if (n.last !== 'failure') return '';
   if (n.detail) return ` (${n.kind === 'check' || n.kind === 'when' ? `${n.name}: ${n.detail}` : n.detail})`;
   const c = n.children.find((k) => k.last === 'failure');

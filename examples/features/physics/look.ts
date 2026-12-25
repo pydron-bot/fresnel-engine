@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { BodyId, PhysicsShape, PhysicsWorld } from 'fresnel-engine/experimental';
+import type { PhysicsBodyId, PhysicsShape, PhysicsWorld } from 'fresnel-engine/experimental';
 import { COLOR, POOL, waves, type Finish } from './yard';
 
 type Node = ReturnType<typeof float>;
@@ -65,7 +65,7 @@ function materials(): Record<Finish, THREE.MeshStandardNodeMaterial> {
 interface Batch {
   finish: Finish;
   geometry: THREE.BufferGeometry;
-  list: { body: BodyId; color: number; offset: THREE.Matrix4 }[];
+  list: { body: PhysicsBodyId; color: number; offset: THREE.Matrix4 }[];
   mesh: THREE.InstancedMesh | null;
 }
 
@@ -74,11 +74,11 @@ export class Painter {
   readonly group = new THREE.Group();
   private readonly finishes = materials();
   private readonly batches = new Map<string, Batch>();
-  private readonly known = new Map<BodyId, { finish: Finish; color: number }>();
+  private readonly known = new Map<PhysicsBodyId, { finish: Finish; color: number }>();
   private dirty = true;
   world!: PhysicsWorld;
 
-  readonly body = (body: BodyId, finish: Finish, color: number): void => {
+  readonly body = (body: PhysicsBodyId, finish: Finish, color: number): void => {
     this.known.set(body, { finish, color });
     this.dirty = true;
   };
@@ -90,11 +90,11 @@ export class Painter {
   }
 
   /** What is drawn now, to put back with a snapshot. */
-  save(): Map<BodyId, { finish: Finish; color: number }> {
+  save(): Map<PhysicsBodyId, { finish: Finish; color: number }> {
     return new Map(this.known);
   }
 
-  restore(saved: Map<BodyId, { finish: Finish; color: number }>): void {
+  restore(saved: Map<PhysicsBodyId, { finish: Finish; color: number }>): void {
     this.known.clear();
     for (const [body, look] of saved) this.known.set(body, look);
     this.dirty = true;

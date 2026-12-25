@@ -9,7 +9,7 @@ import { atan2, mulQ, rotate, spinQ, square, toQ4, toV3, unit, type V3 } from '.
 import { bodyMass, FLOAT_STRIDE, floatPoints, shapeDef, type ShapeDef } from './shapes';
 import { StateReader, StateWriter } from './state';
 import type {
-  BodyId, PhysicsBodyKind, BodySpec, CharacterSpec, HitEvent, JointId, JointMotor, JointSpec, JointState, PhysicsCharacter, PhysicsContact,
+  PhysicsBodyId, PhysicsBodyKind, PhysicsBodySpec, PhysicsCharacterSpec, PhysicsHitEvent, PhysicsJointId, PhysicsJointMotor, PhysicsJointSpec, PhysicsJointState, PhysicsCharacter, PhysicsContact,
   PhysicsEvents, PhysicsFilter, PhysicsHit, PhysicsOverlap, PhysicsRotation, PhysicsShape, PhysicsSnapshot, PhysicsStats, PhysicsVector, PhysicsWater,
   PhysicsWorld, PhysicsWorldOptions,
 } from './types';
@@ -36,7 +36,7 @@ export interface BodyDef {
 
 /** A checked joint. Anchors, axes and the turn from a to b are in the bodies' own frames (origin, not centre of mass). */
 export interface JointDef {
-  kind: JointSpec['kind'];
+  kind: PhysicsJointSpec['kind'];
   a: number;
   b: number;
   collide: boolean;
@@ -46,7 +46,7 @@ export interface JointDef {
   axis: V3;
   turn: [number, number, number, number];
   limits: [number, number] | null;
-  motor: JointMotor | null;
+  motor: PhysicsJointMotor | null;
   /** Springs and `hold`. */
   length: number;
   stiffness: number;
@@ -232,17 +232,17 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
 
   // ---- Ids ----
 
-  protected idOf(slot: number): BodyId {
+  protected idOf(slot: number): PhysicsBodyId {
     return this.gens[slot] * SLOTS + slot;
   }
 
-  protected slotOf(body: BodyId): number {
+  protected slotOf(body: PhysicsBodyId): number {
     const slot = body % SLOTS;
     if (!this.defs[slot] || this.gens[slot] * SLOTS + slot !== body) throw new RangeError(`No body ${body}`);
     return slot;
   }
 
-  private jointSlot(joint: JointId): number {
+  private jointSlot(joint: PhysicsJointId): number {
     const slot = joint % SLOTS;
     if (!this.jointDefs[slot] || this.jointGens[slot] * SLOTS + slot !== joint) throw new RangeError(`No joint ${joint}`);
     return slot;
@@ -250,7 +250,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
 
   // ---- Bodies ----
 
-  addBody(spec: BodySpec): BodyId {
+  addBody(spec: PhysicsBodySpec): PhysicsBodyId {
     this.open();
     const kind = spec.kind ?? 'dynamic';
     if (kind !== 'dynamic' && kind !== 'static' && kind !== 'kinematic') throw new RangeError(`Unknown body kind ${kind as string}`);
@@ -315,7 +315,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.asked = asked;
   }
 
-  removeBody(body: BodyId): void {
+  removeBody(body: PhysicsBodyId): void {
     const slot = this.slotOf(body);
     const person = this.people.find((c) => c.body === body);
     if (person) this.people.splice(this.people.indexOf(person), 1);
@@ -335,43 +335,43 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.free.push(slot);
   }
 
-  hasBody(body: BodyId): boolean {
+  hasBody(body: PhysicsBodyId): boolean {
     const slot = body % SLOTS;
     return !!this.defs[slot] && this.gens[slot] * SLOTS + slot === body;
   }
 
-  bodies(): BodyId[] {
-    const out: BodyId[] = [];
+  bodies(): PhysicsBodyId[] {
+    const out: PhysicsBodyId[] = [];
     this.defs.forEach((d, slot) => d && out.push(this.idOf(slot)));
     return out;
   }
 
-  bodyKind(body: BodyId): PhysicsBodyKind {
+  bodyKind(body: PhysicsBodyId): PhysicsBodyKind {
     return this.defs[this.slotOf(body)]!.kind;
   }
 
-  bodyTag(body: BodyId): string | undefined {
+  bodyTag(body: PhysicsBodyId): string | undefined {
     return this.defs[this.slotOf(body)]!.tag;
   }
 
-  bodyShapes(body: BodyId): readonly PhysicsShape[] {
+  bodyShapes(body: PhysicsBodyId): readonly PhysicsShape[] {
     return this.defs[this.slotOf(body)]!.shapes;
   }
 
-  isSensor(body: BodyId): boolean {
+  isSensor(body: PhysicsBodyId): boolean {
     return this.defs[this.slotOf(body)]!.sensor;
   }
 
-  mass(body: BodyId): number {
+  mass(body: PhysicsBodyId): number {
     return this.defs[this.slotOf(body)]!.mass;
   }
 
-  position(body: BodyId, out: Vector3): Vector3 {
+  position(body: PhysicsBodyId, out: Vector3): Vector3 {
     const k = this.slotOf(body) * 7;
     return out.set(this.poses[k], this.poses[k + 1], this.poses[k + 2]);
   }
 
-  rotation(body: BodyId, out: Quaternion): Quaternion {
+  rotation(body: PhysicsBodyId, out: Quaternion): Quaternion {
     const k = this.slotOf(body) * 7;
     return out.set(this.poses[k + 3], this.poses[k + 4], this.poses[k + 5], this.poses[k + 6]);
   }
@@ -384,17 +384,17 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     return out;
   }
 
-  velocity(body: BodyId, out: Vector3): Vector3 {
+  velocity(body: PhysicsBodyId, out: Vector3): Vector3 {
     this.speedOf(this.slotOf(body), V);
     return out.set(V[0], V[1], V[2]);
   }
 
-  spin(body: BodyId, out: Vector3): Vector3 {
+  spin(body: PhysicsBodyId, out: Vector3): Vector3 {
     this.speedOf(this.slotOf(body), V);
     return out.set(V[3], V[4], V[5]);
   }
 
-  velocityAt(body: BodyId, point: PhysicsVector, out: Vector3): Vector3 {
+  velocityAt(body: PhysicsBodyId, point: PhysicsVector, out: Vector3): Vector3 {
     const slot = this.slotOf(body), p = toV3(point);
     this.speedOf(slot, V);
     this.centre(slot, P);
@@ -410,7 +410,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     return out;
   }
 
-  pose(body: BodyId, position: Vector3, rotation: Quaternion): void {
+  pose(body: PhysicsBodyId, position: Vector3, rotation: Quaternion): void {
     const k = this.slotOf(body) * 7, a = this.alpha, p = this.before, c = this.poses;
     position.set(p[k] + (c[k] - p[k]) * a, p[k + 1] + (c[k + 1] - p[k + 1]) * a, p[k + 2] + (c[k + 2] - p[k + 2]) * a);
     // Straight between two close rotations and then made unit length: no trigonometry for hundreds of bodies.
@@ -420,7 +420,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
       .normalize();
   }
 
-  teleport(body: BodyId, position: PhysicsVector, rotation?: PhysicsRotation): void {
+  teleport(body: PhysicsBodyId, position: PhysicsVector, rotation?: PhysicsRotation): void {
     const slot = this.slotOf(body), k = slot * 7, p = toV3(position, 'position');
     this.poses.set(p, k);
     if (rotation) this.poses.set(toQ4(rotation), k + 3);
@@ -429,7 +429,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.placed(slot);
   }
 
-  moveTo(body: BodyId, position: PhysicsVector, rotation?: PhysicsRotation): void {
+  moveTo(body: PhysicsBodyId, position: PhysicsVector, rotation?: PhysicsRotation): void {
     const slot = this.slotOf(body), k = slot * 7;
     if (this.defs[slot]!.kind !== 'kinematic') throw new RangeError('Only a kinematic body can be moved to a place; use teleport or a velocity');
     this.goal.set(toV3(position, 'position'), k);
@@ -437,7 +437,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.asked[slot] = 1;
   }
 
-  private setSpeed(body: BodyId, value: V3, at: 0 | 3): void {
+  private setSpeed(body: PhysicsBodyId, value: V3, at: 0 | 3): void {
     const slot = this.slotOf(body), kind = this.defs[slot]!.kind;
     if (kind === 'static') throw new RangeError('A static body has no velocity');
     if (kind === 'kinematic') {
@@ -451,15 +451,15 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.rouse(slot);
   }
 
-  setVelocity(body: BodyId, velocity: PhysicsVector): void {
+  setVelocity(body: PhysicsBodyId, velocity: PhysicsVector): void {
     this.setSpeed(body, toV3(velocity, 'velocity'), 0);
   }
 
-  setSpin(body: BodyId, spin: PhysicsVector): void {
+  setSpin(body: PhysicsBodyId, spin: PhysicsVector): void {
     this.setSpeed(body, toV3(spin, 'spin'), 3);
   }
 
-  applyImpulse(body: BodyId, impulse: PhysicsVector, point?: PhysicsVector): void {
+  applyImpulse(body: PhysicsBodyId, impulse: PhysicsVector, point?: PhysicsVector): void {
     const slot = this.slotOf(body), j = toV3(impulse, 'impulse');
     if (this.defs[slot]!.kind !== 'dynamic') return;
     const t = this.lever(slot, j, point);
@@ -475,7 +475,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     return [y * f[2] - z * f[1], z * f[0] - x * f[2], x * f[1] - y * f[0]];
   }
 
-  applyForce(body: BodyId, force: PhysicsVector, point?: PhysicsVector): void {
+  applyForce(body: PhysicsBodyId, force: PhysicsVector, point?: PhysicsVector): void {
     const slot = this.slotOf(body), f = toV3(force, 'force');
     if (this.defs[slot]!.kind !== 'dynamic') return;
     const t = this.lever(slot, f, point);
@@ -483,7 +483,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.addForce(slot, f[0], f[1], f[2], t[0], t[1], t[2]);
   }
 
-  applyTorque(body: BodyId, torque: PhysicsVector): void {
+  applyTorque(body: PhysicsBodyId, torque: PhysicsVector): void {
     const slot = this.slotOf(body), t = toV3(torque, 'torque');
     if (this.defs[slot]!.kind !== 'dynamic') return;
     this.rouse(slot);
@@ -501,19 +501,19 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     f[k + 5] += tz;
   }
 
-  asleep(body: BodyId): boolean {
+  asleep(body: PhysicsBodyId): boolean {
     const slot = this.slotOf(body);
     return this.defs[slot]!.kind === 'dynamic' && this.isAsleep(slot);
   }
 
-  wake(body: BodyId): void {
+  wake(body: PhysicsBodyId): void {
     const slot = this.slotOf(body);
     if (this.defs[slot]!.kind === 'dynamic') this.rouse(slot);
   }
 
   // ---- Joints ----
 
-  addJoint(spec: JointSpec): JointId {
+  addJoint(spec: PhysicsJointSpec): PhysicsJointId {
     const a = this.slotOf(spec.a), b = this.slotOf(spec.b);
     if (a === b) throw new RangeError('A joint needs two bodies');
     if (this.defs[a]!.kind !== 'dynamic' && this.defs[b]!.kind !== 'dynamic') throw new RangeError('A joint needs at least one dynamic body');
@@ -559,20 +559,20 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.jointFree.push(slot);
   }
 
-  removeJoint(joint: JointId): void {
+  removeJoint(joint: PhysicsJointId): void {
     this.dropJoint(this.jointSlot(joint));
   }
 
-  hasJoint(joint: JointId): boolean {
+  hasJoint(joint: PhysicsJointId): boolean {
     const slot = joint % SLOTS;
     return !!this.jointDefs[slot] && this.jointGens[slot] * SLOTS + slot === joint;
   }
 
-  joints(): JointId[] {
+  joints(): PhysicsJointId[] {
     return this.jointDefs.flatMap((d, slot) => (d ? [this.jointGens[slot] * SLOTS + slot] : []));
   }
 
-  jointAnchors(joint: JointId, a: Vector3, b: Vector3): void {
+  jointAnchors(joint: PhysicsJointId, a: Vector3, b: Vector3): void {
     const d = this.jointDefs[this.jointSlot(joint)]!, q = new Quaternion(), p = new Vector3();
     this.pose(this.idOf(d.a), p, q);
     a.set(...d.anchorA).applyQuaternion(q).add(p);
@@ -580,7 +580,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     b.set(...d.anchorB).applyQuaternion(q).add(p);
   }
 
-  setMotor(joint: JointId, motor: JointMotor | null): void {
+  setMotor(joint: PhysicsJointId, motor: PhysicsJointMotor | null): void {
     const slot = this.jointSlot(joint), old = this.jointDefs[slot]!;
     if (old.kind !== 'hinge' && old.kind !== 'slider') throw new RangeError('Only hinges and sliders have motors');
     const def = (this.jointDefs[slot] = { ...old, motor: checkMotor(motor) });
@@ -588,11 +588,11 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     for (const s of [def.a, def.b]) if (this.defs[s]!.kind === 'dynamic') this.rouse(s);
   }
 
-  jointState(joint: JointId): JointState {
+  jointState(joint: PhysicsJointId): PhysicsJointState {
     return this.stateOf(this.jointDefs[this.jointSlot(joint)]!);
   }
 
-  private stateOf(d: JointDef): JointState {
+  private stateOf(d: JointDef): PhysicsJointState {
     const ka = d.a * 7, kb = d.b * 7, q = this.poses;
     if (d.kind === 'fixed' || d.kind === 'ball') return { position: 0, speed: 0 };
     const pa: V3 = [0, 0, 0], pb: V3 = [0, 0, 0], u: V3 = [0, 0, 0], va = new Vector3(), vb = new Vector3();
@@ -674,7 +674,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
       .map((f) => ({ body: this.idOf(f.slot), depth: f.t, point: new Vector3(f.x, f.y, f.z), normal: new Vector3(f.nx, f.ny, f.nz) }));
   }
 
-  inside(sensor: BodyId): BodyId[] {
+  inside(sensor: PhysicsBodyId): PhysicsBodyId[] {
     const slot = this.slotOf(sensor);
     if (!this.defs[slot]!.sensor) throw new RangeError('This body is not a sensor');
     return this.within[slot].filter((id) => this.hasBody(id));
@@ -688,7 +688,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
 
   // ---- Characters ----
 
-  addCharacter(spec: CharacterSpec): PhysicsCharacter {
+  addCharacter(spec: PhysicsCharacterSpec): PhysicsCharacter {
     const c = new Character(this, this.nextPerson++, spec);
     this.people.push(c);
     return c;
@@ -699,7 +699,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   /** Where a body's point will be after this tick if it goes on as it does now. */
-  carried(body: BodyId, x: number, y: number, z: number, out: Vector3): Vector3 {
+  carried(body: PhysicsBodyId, x: number, y: number, z: number, out: Vector3): Vector3 {
     const slot = this.slotOf(body), k = slot * 7, d = this.defs[slot]!;
     if (d.kind === 'static') return out.set(x, y, z);
     if (d.kind === 'dynamic') {
@@ -728,7 +728,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     if (this.ticking) throw new Error('A physics world can’t be stepped from its own events');
     this.left += dt;
     let n = 0;
-    while (this.left >= this.fixedStep * (1 - 1e-9) && n < this.maxSteps) {
+    while (!this.gone && this.left >= this.fixedStep * (1 - 1e-9) && n < this.maxSteps) {
       this.left = Math.max(0, this.left - this.fixedStep);
       this.advance();
       n++;
@@ -744,7 +744,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     if (this.ticking) throw new Error('A physics world can’t be stepped from its own events');
     this.ticking = true;
     try {
-      for (let i = 0; i < ticks; i++) this.one();
+      // An event may dispose of the world: the next level, for one.
+      for (let i = 0; i < ticks && !this.gone; i++) this.one();
     } finally {
       this.ticking = false;
     }
@@ -753,6 +754,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   private one(): void {
     const about = { tick: this.tick + 1, time: this.time, step: this.fixedStep };
     for (const f of this.listeners.before) f(about);
+    if (this.gone) return;
     this.gravitate();
     this.before.set(this.poses);
     this.kinematics();
@@ -817,17 +819,17 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   /** Would this body touch something on a layer? */
-  touches(body: BodyId, layer: number): boolean {
+  touches(body: PhysicsBodyId, layer: number): boolean {
     return (this.defs[this.slotOf(body)]!.mask & (1 << layer)) !== 0;
   }
 
   /** Height of its centre of mass. */
-  middle(body: BodyId): number {
+  middle(body: PhysicsBodyId): number {
     return this.centre(this.slotOf(body), P)[1];
   }
 
   /** Characters set their own body's move after the others are planned. */
-  driveTo(body: BodyId, x: number, y: number, z: number): void {
+  driveTo(body: PhysicsBodyId, x: number, y: number, z: number): void {
     this.moveTo(body, [x, y, z]);
     this.plan(this.slotOf(body));
   }
@@ -921,7 +923,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     const hits: HitRecord[] = [];
     if (this.listeners.hit.size) this.hits(hits);
     hits.sort((p, q) => p.a - q.a || p.b - q.b);
-    const struck: HitEvent[] = hits.map((c) => ({
+    const struck: PhysicsHitEvent[] = hits.map((c) => ({
       a: this.idOf(c.a), b: this.idOf(c.b), impulse: c.impulse, tick, point: new Vector3(c.x, c.y, c.z), normal: new Vector3(c.nx, c.ny, c.nz),
     }));
     for (const e of exit) for (const f of this.listeners.exit) f(e);
@@ -1010,7 +1012,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 }
 
-function checkMotor(m: JointMotor | null): JointMotor | null {
+function checkMotor(m: PhysicsJointMotor | null): PhysicsJointMotor | null {
   if (!m) return null;
   finite(m.force, 0, 'motor force', 0);
   if ('speed' in m) finite(m.speed, 0, 'motor speed');

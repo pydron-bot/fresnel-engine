@@ -1,7 +1,7 @@
 /** Places to hide: next to a wall, out of sight of everybody who looks for one, and not too far to walk. */
 import type { NavMesh, NavSpot } from './mesh';
 import { NavSearch, type NavPath, type NavPoint } from './path';
-import type { ClearLine } from './senses';
+import type { SenseClearLine } from './senses';
 
 export interface CoverOptions {
   /** How far to look for one, m (default 20). */
@@ -14,7 +14,7 @@ export interface CoverOptions {
   away?: number;
 }
 
-export interface Cover extends NavPoint {
+export interface CoverPlace extends NavPoint {
   /** Low cover hides only somebody who crouches. */
   crouch: boolean;
   path: NavPath;
@@ -25,7 +25,7 @@ export interface Cover extends NavPoint {
 /** Looks at a few places per frame. */
 export class CoverSearch {
   /** The best one so far; final once `done`. */
-  best: Cover | null = null;
+  best: CoverPlace | null = null;
   done = false;
   /** How many places were looked at, and why they were no good. */
   readonly tried = { places: 0, seen: 0, near: 0, unreachable: 0 };
@@ -34,7 +34,7 @@ export class CoverSearch {
   private readonly o: Required<CoverOptions>;
   private at = 0;
 
-  constructor(private readonly mesh: NavMesh, private readonly clear: ClearLine, from: NavPoint, private readonly threats: readonly NavPoint[], options: CoverOptions = {}) {
+  constructor(private readonly mesh: NavMesh, private readonly clear: SenseClearLine, from: NavPoint, private readonly threats: readonly NavPoint[], options: CoverOptions = {}) {
     this.o = { radius: options.radius ?? 20, eyes: options.eyes ?? 1.65, standing: options.standing ?? 1.75, crouching: options.crouching ?? 1, away: options.away ?? 5 };
     if (!Object.values(this.o).every((v) => Number.isFinite(v) && v >= 0)) throw new RangeError('Invalid cover options');
     this.start = mesh.nearest(from.x, from.y, from.z);
@@ -104,7 +104,7 @@ export class CoverSearch {
 }
 
 /** The best cover at once, or null. */
-export function findCover(mesh: NavMesh, clear: ClearLine, from: NavPoint, threats: readonly NavPoint[], options?: CoverOptions): Cover | null {
+export function findCover(mesh: NavMesh, clear: SenseClearLine, from: NavPoint, threats: readonly NavPoint[], options?: CoverOptions): CoverPlace | null {
   mesh.refresh();
   const s = new CoverSearch(mesh, clear, from, threats, options);
   s.run();

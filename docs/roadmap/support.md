@@ -116,7 +116,9 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 
 An archive without models is still written as version 1, so older releases read it. A draft or save that can't be read is copied to `<key>.unreadable` or `<key>.corrupt` before anything is written over it, and Studio Home exports the drafts.
 
-Not covered: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
+Not covered: physics snapshots, navigation tiles and the states of agents, senses and behaviour trees. They are experimental, each says its version, and another one is refused, not brought up to date. So keep a game's own progress beside them.
+
+Not covered either: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
 
 Curbside 0.99.29 and earlier showed the last map's packages and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
 

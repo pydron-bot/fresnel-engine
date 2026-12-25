@@ -1,11 +1,11 @@
 /** The playground's bodies, joints and characters: only the common physics interface, so any solver can run it. */
 import { Quaternion, Vector3 } from 'three/webgpu';
-import type { BodyId, BodySpec, JointId, PhysicsCharacter, PhysicsShape, PhysicsWorld } from 'fresnel-engine/experimental';
+import type { PhysicsBodyId, PhysicsBodySpec, PhysicsJointId, PhysicsCharacter, PhysicsShape, PhysicsWorld } from 'fresnel-engine/experimental';
 
 type V3 = [number, number, number];
 export type Finish = 'deck' | 'paint' | 'crate' | 'metal' | 'rubber' | 'tile';
 /** Who draws what the yard builds. */
-export type Paint = (body: BodyId, finish: Finish, color: number) => void;
+export type Paint = (body: PhysicsBodyId, finish: Finish, color: number) => void;
 
 export const COLOR = { deck: 0xb9bfc2, trim: 0x27364d, coral: 0xf2603f, teal: 0x12a594, yellow: 0xf6b73c, wood: 0xc08a52, steel: 0x8e9aa6, cream: 0xf1e7d3, tile: 0x7fc6cf, plum: 0x7a4fb5 } as const;
 export const POOL = { x0: 14, x1: 28, z0: -12, z1: 8, level: -0.35, floor: -2.6 } as const;
@@ -30,18 +30,18 @@ export function waterHeight(x: number, z: number, t: number): number {
 export interface Yard {
   readonly world: PhysicsWorld;
   readonly walker: PhysicsCharacter;
-  readonly gate: BodyId;
+  readonly gate: PhysicsBodyId;
   readonly scanner: V3;
   readonly crane: V3;
   /** Where the wall stands that people walk through and things don't. */
   readonly curtain: V3;
   /** The wrecking ball's last link lets go. False if it already has. */
   release(): boolean;
-  throwBall(from: Vector3, velocity: Vector3): BodyId;
+  throwBall(from: Vector3, velocity: Vector3): PhysicsBodyId;
   /** Push everything loose around a point away from it. */
   blast(at: Vector3): void;
   /** The bodies thrown so far, to put back with a snapshot. */
-  thrown: BodyId[];
+  thrown: PhysicsBodyId[];
 }
 
 const turn = (axis: V3, degrees: number): [number, number, number, number] => new Quaternion().setFromAxisAngle(new Vector3(...axis), (degrees * Math.PI) / 180).toArray() as [number, number, number, number];
@@ -85,12 +85,12 @@ export const BLAST = 5;
 
 export function buildYard(world: PhysicsWorld, paint: Paint): Yard {
   world.setWater({ heightAt: waterHeight, drag: 1.4 });
-  const add = (finish: Finish, color: number, spec: BodySpec): BodyId => {
+  const add = (finish: Finish, color: number, spec: PhysicsBodySpec): PhysicsBodyId => {
     const id = world.addBody(spec);
     paint(id, finish, color);
     return id;
   };
-  const fixed = (finish: Finish, color: number, size: V3, position: V3, rotation?: [number, number, number, number]): BodyId =>
+  const fixed = (finish: Finish, color: number, size: V3, position: V3, rotation?: [number, number, number, number]): PhysicsBodyId =>
     add(finish, color, { kind: 'static', shape: box(size), position, ...(rotation && { rotation }), friction: 0.7 });
   /** A straight ramp whose upper edge starts at `foot` and climbs along x (or z) for `length`. */
   const ramp = (color: number, foot: V3, along: 'x' | 'z', length: number, width: number, degrees: number, thick = 0.25): void => {
@@ -110,7 +110,7 @@ export function buildYard(world: PhysicsWorld, paint: Paint): Yard {
   for (const [size, at] of [[[34, 0.3, 0.35], [-3, 0.15, -15.8]], [[34, 0.3, 0.35], [-3, 0.15, 28.8]], [[0.35, 0.3, 44.3], [-19.8, 0.15, 6.5]], [[0.35, 0.3, 20], [13.8, 0.15, 18.6]]] as [V3, V3][]) fixed('paint', COLOR.trim, size, at);
 
   // ---- Stacks: a pyramid of crates, two towers, and a wrecking ball held back on its chain.
-  const crate = (x: number, y: number, z: number, s = 0.8, color: number = COLOR.wood): BodyId => add('crate', color, { shape: box([s, s, s]), position: [x, y, z], density: 190, friction: 0.7 });
+  const crate = (x: number, y: number, z: number, s = 0.8, color: number = COLOR.wood): PhysicsBodyId => add('crate', color, { shape: box([s, s, s]), position: [x, y, z], density: 190, friction: 0.7 });
   for (let y = 0; y < 7; y++) for (let i = 0; i < 7 - y; i++) crate(-10 + (i - (6 - y) / 2) * 0.84, 0.4 + y * 0.8, -7.2);
   for (const [x, z] of [[-16.6, -9.6], [-17.8, -6.4]]) for (let y = 0; y < 6; y++) crate(x, 0.5 + y, z, 1, y % 2 ? COLOR.teal : COLOR.wood);
   const pivot: V3 = [-10, 7.4, -4.4], length = 5.6, back = 1.15;
@@ -126,7 +126,7 @@ export function buildYard(world: PhysicsWorld, paint: Paint): Yard {
   const wrecker = add('metal', COLOR.trim, { shape: { kind: 'sphere', radius: 0.65 }, position: on(length + 0.5), mass: 700, continuous: true });
   world.addJoint({ kind: 'ball', a: link, b: wrecker, anchor: on(length) });
   const hook = fixed('paint', COLOR.coral, [0.5, on(length + 0.5)[1], 0.5], [pivot[0], on(length + 0.5)[1] / 2, on(length + 1.5)[2]]);
-  const held: JointId = world.addJoint({ kind: 'fixed', a: hook, b: wrecker, anchor: on(length + 1.1) });
+  const held: PhysicsJointId = world.addJoint({ kind: 'fixed', a: hook, b: wrecker, anchor: on(length + 1.1) });
 
   // ---- Joints: a plank bridge with steps, a sweeper on a motor, a lift on rails, a plate on springs.
   const top = 1.5, z = 8.5;
@@ -231,11 +231,11 @@ export function buildYard(world: PhysicsWorld, paint: Paint): Yard {
 }
 
 /** A crash-test dummy: ten bodies whose joints hold their pose with only so much strength. */
-function dummy(world: PhysicsWorld, add: (f: Finish, c: number, s: BodySpec) => BodyId, at: V3): void {
+function dummy(world: PhysicsWorld, add: (f: Finish, c: number, s: PhysicsBodySpec) => PhysicsBodyId, at: V3): void {
   // Its parts don't touch each other, only the rest of the world.
   const own = { layer: DUMMY, mask: 0xffff & ~(1 << DUMMY), friction: 0.8, angularDamping: 0.5 }, place = (x: number, y: number): V3 => [at[0] + x, at[1] + y, at[2]];
-  const part = (shape: PhysicsShape | PhysicsShape[], x: number, y: number, mass: number, color: number = COLOR.yellow): BodyId => add('paint', color, { shape, position: place(x, y), mass, ...own });
-  const hold = (a: BodyId, b: BodyId, x: number, y: number, force: number): number => world.addJoint({ kind: 'ball', a, b, anchor: place(x, y), hold: { stiffness: force * 14, damping: force * 0.7, force } });
+  const part = (shape: PhysicsShape | PhysicsShape[], x: number, y: number, mass: number, color: number = COLOR.yellow): PhysicsBodyId => add('paint', color, { shape, position: place(x, y), mass, ...own });
+  const hold = (a: PhysicsBodyId, b: PhysicsBodyId, x: number, y: number, force: number): number => world.addJoint({ kind: 'ball', a, b, anchor: place(x, y), hold: { stiffness: force * 14, damping: force * 0.7, force } });
   const hips = part(box([0.34, 0.2, 0.22]), 0, 0.98, 12, COLOR.trim), chest = part(box([0.42, 0.48, 0.26]), 0, 1.35, 24), head = part({ kind: 'sphere', radius: 0.14 }, 0, 1.78, 5, COLOR.cream);
   hold(hips, chest, 0, 1.1, 160);
   hold(chest, head, 0, 1.62, 40);

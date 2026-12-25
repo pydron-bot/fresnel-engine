@@ -6,17 +6,17 @@ import type { CollisionWorld } from '../../physics/collision';
 import type { NavPoint } from './path';
 
 /** Is there nothing solid between two points? */
-export type ClearLine = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
+export type SenseClearLine = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
 
 /** Lines of sight through the colliders of a `CollisionWorld`, given their heights. `tags` as in its `raycast3D`. */
-export function clearIn(world: CollisionWorld, tags?: readonly string[]): ClearLine {
+export function senseClearLine(world: CollisionWorld, tags?: readonly string[]): SenseClearLine {
   return (ax, ay, az, bx, by, bz) => {
     const x = bx - ax, y = by - ay, z = bz - az, l = Math.sqrt(x * x + y * y + z * z);
     return l < 1e-6 || !world.raycast3D(ax, ay, az, x, y, z, l, tags);
   };
 }
 
-export interface WatcherSpec {
+export interface SenseWatcherSpec {
   /** How far it sees, m (default 40), and how wide, degrees (default 120). */
   range?: number;
   fov?: number;
@@ -32,14 +32,14 @@ export interface WatcherSpec {
   memory?: number;
 }
 
-export interface Watched extends NavPoint {
+export interface SenseTarget extends NavPoint {
   readonly id: string;
   /** m, from the feet (default 1.8). */
   height: number;
 }
 
 /** What a watcher knows of somebody. */
-export interface Memory extends NavPoint {
+export interface SenseMemory extends NavPoint {
   /** Who, or what a noise was called. */
   readonly id: string;
   /** In sight now. */
@@ -63,20 +63,20 @@ interface Look {
   notice: number;
 }
 
-export class Watcher implements NavPoint {
+export class SenseWatcher implements NavPoint {
   x = 0;
   y = 0;
   z = 0;
   /** Which way it looks: any length. */
   faceX = 0;
   faceZ = 1;
-  readonly spec: Readonly<Required<WatcherSpec>>;
+  readonly spec: Readonly<Required<SenseWatcherSpec>>;
   /** @internal */ readonly looks = new Map<string, Look>();
-  /** @internal */ readonly known = new Map<string, Memory>();
+  /** @internal */ readonly known = new Map<string, SenseMemory>();
   /** @internal Cosine of half its field of view, rounded so that every browser has the same. */
   readonly edge: number;
 
-  constructor(readonly id: string, spec: WatcherSpec) {
+  constructor(readonly id: string, spec: SenseWatcherSpec) {
     this.spec = { range: spec.range ?? 40, fov: spec.fov ?? 120, close: spec.close ?? 1.5, eyes: spec.eyes ?? 1.65, notice: spec.notice ?? 0.2, hearing: spec.hearing ?? 1, memory: spec.memory ?? 20 };
     for (const [k, v] of Object.entries(this.spec)) if (!Number.isFinite(v) || v < 0) throw new RangeError(`Invalid ${k} of a watcher`);
     if (!(this.spec.fov <= 360) || !(this.spec.memory > 0)) throw new RangeError('Invalid watcher');
@@ -84,11 +84,11 @@ export class Watcher implements NavPoint {
   }
 
   /** Everything it knows, the surest first. */
-  memories(): Memory[] {
+  memories(): SenseMemory[] {
     return [...this.known.values()].sort((a, b) => b.sure - a.sure || (a.id < b.id ? -1 : 1));
   }
 
-  recall(id: string): Memory | null {
+  recall(id: string): SenseMemory | null {
     return this.known.get(id) ?? null;
   }
 
@@ -98,7 +98,7 @@ export class Watcher implements NavPoint {
   }
 
   /** Tell it where somebody is. What it sees itself counts for more. */
-  tell(of: Pick<Memory, 'id' | 'x' | 'y' | 'z'> & Partial<Memory>): void {
+  tell(of: Pick<SenseMemory, 'id' | 'x' | 'y' | 'z'> & Partial<SenseMemory>): void {
     const old = this.known.get(of.id), age = of.age ?? 0;
     if (old && old.age <= age) return;
     this.known.set(of.id, { id: of.id, x: of.x, y: of.y, z: of.z, seen: false, by: 'told', age, sure: Math.max(0, 1 - age / this.spec.memory), vx: of.vx ?? 0, vz: of.vz ?? 0 });
@@ -128,7 +128,7 @@ export interface SensesState {
   /** In the order they take turns. */
   targets: string[];
   noises: Noise[];
-  watchers: { id: string; at: number[]; looks: [string, Look][]; known: Memory[] }[];
+  watchers: { id: string; at: number[]; looks: [string, Look][]; known: SenseMemory[] }[];
   last: [string, number, number][];
 }
 
@@ -138,8 +138,8 @@ const NOISES = 200;
 const PARTS = [0.93, 0.68, 0.3] as const;
 
 export class Senses {
-  private readonly watching: Watcher[] = [];
-  private readonly targets: Watched[] = [];
+  private readonly watching: SenseWatcher[] = [];
+  private readonly targets: SenseTarget[] = [];
   private last = new Map<string, [number, number]>();
   private speeds = new Map<string, [number, number]>();
   private noises: Noise[] = [];
@@ -147,24 +147,24 @@ export class Senses {
   private hearer = 0;
   private readonly rays: number;
 
-  constructor(private readonly clear: ClearLine, options: SensesOptions = {}) {
+  constructor(private readonly clear: SenseClearLine, options: SensesOptions = {}) {
     this.rays = options.rays ?? 60;
     if (!(this.rays > PARTS.length)) throw new RangeError(`Senses need at least ${PARTS.length + 1} rays an update`);
   }
 
   /** Somebody who sees and hears. Set its place and `faceX`, `faceZ` before every update. */
-  watcher(id: string, spec: WatcherSpec = {}): Watcher {
+  watcher(id: string, spec: SenseWatcherSpec = {}): SenseWatcher {
     if (this.watching.some((w) => w.id === id)) throw new RangeError(`There is a watcher ${id} already`);
-    const w = new Watcher(id, spec);
+    const w = new SenseWatcher(id, spec);
     this.watching.push(w);
     return w;
   }
 
   /** Somebody who can be seen. Set the place of its feet before every update. A watcher of the same id is itself. */
-  target(id: string, height = 1.8): Watched {
+  target(id: string, height = 1.8): SenseTarget {
     if (this.targets.some((t) => t.id === id)) throw new RangeError(`There is a target ${id} already`);
     if (!(height > 0)) throw new RangeError('Invalid height of a target');
-    const t: Watched = { id, x: 0, y: 0, z: 0, height };
+    const t: SenseTarget = { id, x: 0, y: 0, z: 0, height };
     this.targets.push(t);
     return t;
   }
@@ -260,7 +260,7 @@ export class Senses {
     }
   }
 
-  private inView(w: Watcher, t: Watched): boolean {
+  private inView(w: SenseWatcher, t: SenseTarget): boolean {
     const x = t.x - w.x, y = t.y - w.y, z = t.z - w.z, d = Math.sqrt(x * x + y * y + z * z);
     if (d <= w.spec.close) return true;
     if (d > w.spec.range) return false;
@@ -268,7 +268,7 @@ export class Senses {
     return w.spec.fov >= 360 || !(flat * f > 0) || (x * w.faceX + z * w.faceZ) / (flat * f) >= w.edge;
   }
 
-  private judge(w: Watcher, t: Watched, part: number): void {
+  private judge(w: SenseWatcher, t: SenseTarget, part: number): void {
     let l = w.looks.get(t.id);
     if (!l) w.looks.set(t.id, (l = { part: 0, since: 0, notice: 0 }));
     const { since } = l, m = w.known.get(t.id);

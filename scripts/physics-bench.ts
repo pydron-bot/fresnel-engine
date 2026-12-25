@@ -18,7 +18,7 @@ import { WheelDynamics } from '../src/experimental/wheelDynamics';
 import { ArticulatedHumanoid } from '../src/physics/articulatedBody';
 import {
   createPhysicsWorld, createRapierWorld,
-  type BodyId, type BodySpec, type JointId, type PhysicsWorld, type PhysicsWorldOptions, type RapierModule,
+  type PhysicsBodyId, type PhysicsBodySpec, type PhysicsJointId, type PhysicsWorld, type PhysicsWorldOptions, type RapierModule,
 } from '../src/physics/world';
 
 const args = process.argv.slice(2), only = args.find((a) => !a.startsWith('--'));
@@ -36,17 +36,17 @@ const backends: Record<'builtin' | 'rapier', Make> = { builtin: async (o) => cre
 
 type V3 = [number, number, number];
 const P = new Vector3(), Q = new Quaternion(), V = new Vector3();
-const box = (size: V3, position: V3, more: Partial<BodySpec> = {}): BodySpec => ({ shape: { kind: 'box', size }, position, ...more });
-const ground = (w: PhysicsWorld): BodyId => w.addBody(box([400, 1, 400], [0, -0.5, 0], { kind: 'static' }));
-const at = (w: PhysicsWorld, b: BodyId): Vector3 => w.position(b, new Vector3());
+const box = (size: V3, position: V3, more: Partial<PhysicsBodySpec> = {}): PhysicsBodySpec => ({ shape: { kind: 'box', size }, position, ...more });
+const ground = (w: PhysicsWorld): PhysicsBodyId => w.addBody(box([400, 1, 400], [0, -0.5, 0], { kind: 'static' }));
+const at = (w: PhysicsWorld, b: PhysicsBodyId): Vector3 => w.position(b, new Vector3());
 const about = (axis: V3, angle: number): [number, number, number, number] => new Quaternion().setFromAxisAngle(new Vector3(...axis), angle).toArray() as [number, number, number, number];
 function random(seed: number): () => number {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
-const fastest = (w: PhysicsWorld, list: readonly BodyId[]): number => list.reduce((m, b) => Math.max(m, w.velocity(b, V).length()), 0);
+const fastest = (w: PhysicsWorld, list: readonly PhysicsBodyId[]): number => list.reduce((m, b) => Math.max(m, w.velocity(b, V).length()), 0);
 const deepest = (w: PhysicsWorld): number => Math.max(0, ...w.contacts().map((c) => -c.separation));
 /** The most any joint has come apart, m. */
-function gap(w: PhysicsWorld, joints: readonly JointId[]): number {
+function gap(w: PhysicsWorld, joints: readonly PhysicsJointId[]): number {
   return joints.reduce((m, j) => {
     w.jointAnchors(j, P, V);
     return Math.max(m, P.distanceTo(V));
@@ -114,7 +114,7 @@ const scenes: Scene[] = [
     about: 'Fifteen rows. Sleeps when it has settled.',
     start(w) {
       ground(w);
-      const boxes: BodyId[] = [];
+      const boxes: PhysicsBodyId[] = [];
       for (let y = 0; y < 15; y++) for (let i = 0; i < 15 - y; i++) boxes.push(w.addBody(box([1, 1, 1], [(i - (14 - y) / 2) * 1.05, 0.5 + y, 0])));
       const top = at(w, boxes[119]).clone();
       let quiet = 0;
@@ -150,7 +150,7 @@ const scenes: Scene[] = [
     about: 'Sixty bullets of 2 to 8 cm (balls, boxes, capsules) at 100 to 390 m/s into a 2 cm wall, half of them against a loose 4 kg plate.',
     options: { gravity: [0, 0, 0] },
     start(w) {
-      const r = random(3), shots: { bullet: BodyId; plate: BodyId; fixed: boolean; p: number }[] = [];
+      const r = random(3), shots: { bullet: PhysicsBodyId; plate: PhysicsBodyId; fixed: boolean; p: number }[] = [];
       for (let i = 0; i < 60; i++) {
         const z = i * 3, d = 0.02 + r() * 0.06, speed = 100 + r() * 290, fixed = i % 2 === 0;
         const shape = i % 3 === 0 ? ({ kind: 'sphere', radius: d / 2 } as const) : i % 3 === 1 ? ({ kind: 'box', size: [d * 2, d, d] } as const) : ({ kind: 'capsule', radius: d / 2, height: d * 3 } as const);
@@ -159,7 +159,7 @@ const scenes: Scene[] = [
         shots.push({ bullet, plate, fixed, p: speed * 0.05 });
       }
       // Through means: from the front of the plate to its back between two ticks, within its edges.
-      const through = new Set<BodyId>(), was = new Map<BodyId, Vector3>();
+      const through = new Set<PhysicsBodyId>(), was = new Map<PhysicsBodyId, Vector3>();
       w.on('after', () => {
         for (const s of shots) {
           const now = at(w, s.bullet).sub(at(w, s.plate)).applyQuaternion(w.rotation(s.plate, Q).invert()), old = was.get(s.bullet) ?? new Vector3(-1, 0, 0);
@@ -184,7 +184,7 @@ const scenes: Scene[] = [
     name: 'joints: 1 t on a 12-link chain',
     about: 'A chain of 12 links of 5 kg with 1000 kg at its end, let go sideways: the hardest thing for an iterative solver.',
     start(w) {
-      const joints: JointId[] = [];
+      const joints: PhysicsJointId[] = [];
       let last = w.addBody(box([0.2, 0.2, 0.2], [0, 12, 0], { kind: 'static' }));
       for (let i = 0; i < 12; i++) {
         const link = w.addBody({ shape: { kind: 'capsule', radius: 0.08, height: 0.5 }, mass: 5, position: [0.25 + i * 0.5, 12, 0], rotation: about([0, 0, 1], Math.PI / 2) });
@@ -202,10 +202,10 @@ const scenes: Scene[] = [
     name: 'joints: plank bridge',
     about: 'Twelve planks on hinges between two banks, with four 200 kg crates on it.',
     start(w) {
-      const joints: JointId[] = [], planks: BodyId[] = [];
-      const bank = (x: number): BodyId => w.addBody(box([2, 1, 3], [x, 4.5, 0], { kind: 'static' }));
+      const joints: PhysicsJointId[] = [], planks: PhysicsBodyId[] = [];
+      const bank = (x: number): PhysicsBodyId => w.addBody(box([2, 1, 3], [x, 4.5, 0], { kind: 'static' }));
       let last = bank(-7);
-      const hinge = (a: BodyId, b: BodyId, x: number): number => joints.push(w.addJoint({ kind: 'hinge', a, b, anchor: [x, 4.95, 0], axis: [0, 0, 1] }));
+      const hinge = (a: PhysicsBodyId, b: PhysicsBodyId, x: number): number => joints.push(w.addJoint({ kind: 'hinge', a, b, anchor: [x, 4.95, 0], axis: [0, 0, 1] }));
       for (let i = 0; i < 12; i++) {
         const p = w.addBody(box([0.96, 0.1, 2], [-5.5 + i, 4.95, 0], { mass: 40, angularDamping: 0.5 }));
         planks.push(p);
@@ -290,10 +290,10 @@ const scenes: Scene[] = [
     about: 'A brick wall of 84 is hit by a 200 kg ball at 20 m/s. Each brick hit by 150 N·s or more is replaced with 8 pieces.',
     start(w) {
       ground(w);
-      const bricks = new Set<BodyId>(), pieces: BodyId[] = [];
+      const bricks = new Set<PhysicsBodyId>(), pieces: PhysicsBodyId[] = [];
       for (let y = 0; y < 12; y++) for (let i = 0; i < 7; i++) bricks.add(w.addBody(box([0.98, 0.5, 0.5], [i - 3 + (y % 2) * 0.5, 0.25 + y * 0.5, 0], { density: 1200, hitImpulse: 150 })));
       w.addBody({ shape: { kind: 'sphere', radius: 0.5 }, position: [0, 3, -8], velocity: [0, 0, 20], mass: 200 });
-      const broken = new Set<BodyId>();
+      const broken = new Set<PhysicsBodyId>();
       w.on('hit', (e) => {
         for (const b of [e.a, e.b]) if (bricks.has(b)) broken.add(b);
       });
@@ -348,7 +348,7 @@ const scenes: Scene[] = [
 
 const bump = (x: number, z: number): number => 0.025 * (Math.sin(x * 1.7) + Math.sin(x * 0.63 + z) * Math.cos(z * 1.1));
 /** A car on the common interface: a box, four rays, a spring and a grip for each. */
-function car(w: PhysicsWorld): BodyId {
+function car(w: PhysicsWorld): PhysicsBodyId {
   const columns = 1201, rows = 25, heights: number[] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) heights.push(bump(c * 0.3, (r - 12) * 0.5));
   w.addBody({ kind: 'static', shape: { kind: 'heightfield', columns, rows, heights, size: [360, 12] }, position: [180, 0, 0] });
@@ -375,7 +375,7 @@ function car(w: PhysicsWorld): BodyId {
 }
 
 /** The engine's articulated humanoid, built from the same bodies, masses, anchors and limits. */
-function figure(w: PhysicsWorld, strength: number): { ids: BodyId[]; joints: JointId[] } {
+function figure(w: PhysicsWorld, strength: number): { ids: PhysicsBodyId[]; joints: PhysicsJointId[] } {
   FIGURE.resetStanding(0, 0, 0, 0);
   const ids = FIGURE.bodies.map((b) => w.addBody(box([b.halfSize.x * 2, b.halfSize.y * 2, b.halfSize.z * 2], b.pos.toArray() as V3, { rotation: b.quat, mass: b.mass, friction: 0.85, layer: 1, mask: 1 })));
   const joints = FIGURE.joints.map((j) => {

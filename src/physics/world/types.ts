@@ -17,10 +17,10 @@ export type PhysicsRotation =
  * Identifies a body; an id is never used twice. `restore` goes back with the ids too: what was added after the snapshot is
  * gone, and what is added from there on may get its id. Forget those ids when you go back.
  */
-export type BodyId = number;
-export type JointId = number;
+export type PhysicsBodyId = number;
+export type PhysicsJointId = number;
 /** Identifies a character. Its capsule is a body too: see {@link PhysicsCharacter.body}. */
-export type CharacterId = number;
+export type PhysicsCharacterId = number;
 
 interface ShapePlacement {
   /** Where the shape sits on its body. */
@@ -54,7 +54,7 @@ export type PhysicsShape = ShapePlacement &
 
 export type PhysicsBodyKind = 'dynamic' | 'static' | 'kinematic';
 
-export interface BodySpec {
+export interface PhysicsBodySpec {
   /** `dynamic` (default) is moved by forces, `kinematic` by you, `static` by nobody. */
   kind?: PhysicsBodyKind;
   shape: PhysicsShape | readonly PhysicsShape[];
@@ -97,7 +97,7 @@ export interface BodySpec {
 }
 
 /** Turns towards or keeps at a speed or a target, never pushing harder than `force` (N, or N·m on a hinge). */
-export type JointMotor =
+export type PhysicsJointMotor =
   | { speed: number; force: number }
   | { target: number; /** N/m or N·m/rad. */ stiffness: number; /** N·s/m or N·m·s/rad. */ damping: number; force: number };
 
@@ -105,7 +105,7 @@ export type JointMotor =
  * Two bodies held together. Anchors and axes are given in world space, where the bodies are now. `b` may be a static
  * body. Joined bodies pass through each other unless `collide` is set.
  */
-export type JointSpec = { a: BodyId; b: BodyId; collide?: boolean } & (
+export type PhysicsJointSpec = { a: PhysicsBodyId; b: PhysicsBodyId; collide?: boolean } & (
   | { kind: 'fixed'; anchor: PhysicsVector }
   | {
       kind: 'ball';
@@ -119,7 +119,7 @@ export type JointSpec = { a: BodyId; b: BodyId; collide?: boolean } & (
       axis: PhysicsVector;
       /** Smallest and largest angle of `b` from where it is now, within ±π. */
       limits?: readonly [number, number];
-      motor?: JointMotor;
+      motor?: PhysicsJointMotor;
     }
   | {
       kind: 'slider';
@@ -127,7 +127,7 @@ export type JointSpec = { a: BodyId; b: BodyId; collide?: boolean } & (
       axis: PhysicsVector;
       /** Smallest and largest travel of `b` along `axis` from where it is now. */
       limits?: readonly [number, number];
-      motor?: JointMotor;
+      motor?: PhysicsJointMotor;
     }
   | {
       kind: 'spring';
@@ -141,7 +141,7 @@ export type JointSpec = { a: BodyId; b: BodyId; collide?: boolean } & (
     }
 );
 
-export interface JointState {
+export interface PhysicsJointState {
   /** Angle of a hinge or travel of a slider from where it was made; length of a spring; 0 for the others. */
   position: number;
   /** How fast that changes. */
@@ -151,15 +151,15 @@ export interface JointState {
 export interface PhysicsFilter {
   /** Layers to look at (default all). */
   mask?: number;
-  exclude?: BodyId | readonly BodyId[];
+  exclude?: PhysicsBodyId | readonly PhysicsBodyId[];
   /** Also report sensors (default false). */
   sensors?: boolean;
   /** Return false to look past a body. */
-  test?: (body: BodyId) => boolean;
+  test?: (body: PhysicsBodyId) => boolean;
 }
 
 export interface PhysicsHit {
-  body: BodyId;
+  body: PhysicsBodyId;
   /** From the origin along the direction, m. */
   distance: number;
   point: Vector3;
@@ -168,7 +168,7 @@ export interface PhysicsHit {
 }
 
 export interface PhysicsOverlap {
-  body: BodyId;
+  body: PhysicsBodyId;
   /** Move the shape this far along `normal` to part them. */
   depth: number;
   normal: Vector3;
@@ -176,8 +176,8 @@ export interface PhysicsOverlap {
 }
 
 export interface PhysicsContact {
-  a: BodyId;
-  b: BodyId;
+  a: PhysicsBodyId;
+  b: PhysicsBodyId;
   point: Vector3;
   /** From a to b. */
   normal: Vector3;
@@ -185,15 +185,15 @@ export interface PhysicsContact {
   separation: number;
 }
 
-export interface SensorEvent {
-  sensor: BodyId;
-  other: BodyId;
+export interface PhysicsSensorEvent {
+  sensor: PhysicsBodyId;
+  other: PhysicsBodyId;
   tick: number;
 }
 
-export interface HitEvent {
-  a: BodyId;
-  b: BodyId;
+export interface PhysicsHitEvent {
+  a: PhysicsBodyId;
+  b: PhysicsBodyId;
   /** How hard they were pushed apart in this tick, N·s. */
   impulse: number;
   point: Vector3;
@@ -204,10 +204,10 @@ export interface HitEvent {
 
 export interface PhysicsEvents {
   /** Something came into a sensor, or left it (by moving, or by being removed). */
-  enter: SensorEvent;
-  exit: SensorEvent;
+  enter: PhysicsSensorEvent;
+  exit: PhysicsSensorEvent;
   /** A body with `hitImpulse` was hit that hard. */
-  hit: HitEvent;
+  hit: PhysicsHitEvent;
   /**
    * Just before and after each fixed step: move kinematic bodies and apply forces in the first. `tick` counts the steps
    * from 1 and `time` is the simulated time at that moment.
@@ -228,7 +228,7 @@ export interface PhysicsWater {
   flowAt?(x: number, z: number, time: number, out: { x: number; y: number; z: number }): void;
 }
 
-export interface CharacterSpec {
+export interface PhysicsCharacterSpec {
   /** Where the feet are. */
   position: PhysicsVector;
   /** Default 0.3 and 1.8 m. */
@@ -250,16 +250,16 @@ export interface CharacterSpec {
 
 /** A person-shaped capsule that walks: slopes, steps, moving platforms, pushing. Moved once per fixed step. */
 export interface PhysicsCharacter {
-  readonly id: CharacterId;
+  readonly id: PhysicsCharacterId;
   /** Its kinematic body, for filters, sensors and events. */
-  readonly body: BodyId;
+  readonly body: PhysicsBodyId;
   /** Where the feet are after the last fixed step. */
   readonly position: Vector3;
   /** Its own speed over the ground it stands on, m/s: what it managed, not what was asked. */
   readonly velocity: Vector3;
   readonly grounded: boolean;
   /** What it stands on, or null in the air. */
-  readonly ground: BodyId | null;
+  readonly ground: PhysicsBodyId | null;
   readonly groundNormal: Vector3;
   /** Walk at this speed over the ground, m/s, until told otherwise. */
   walk(x: number, z: number): void;
@@ -327,54 +327,54 @@ export interface PhysicsWorld {
   /** Run exactly this many fixed steps, for tests, replays and servers. */
   advance(ticks?: number): void;
 
-  addBody(spec: BodySpec): BodyId;
+  addBody(spec: PhysicsBodySpec): PhysicsBodyId;
   /** Also removes its joints, and wakes what it touched. */
-  removeBody(body: BodyId): void;
-  hasBody(body: BodyId): boolean;
+  removeBody(body: PhysicsBodyId): void;
+  hasBody(body: PhysicsBodyId): boolean;
   /** Every body, oldest slot first; the characters' too. */
-  bodies(): BodyId[];
-  bodyKind(body: BodyId): PhysicsBodyKind;
-  bodyTag(body: BodyId): string | undefined;
-  bodyShapes(body: BodyId): readonly PhysicsShape[];
-  isSensor(body: BodyId): boolean;
-  mass(body: BodyId): number;
+  bodies(): PhysicsBodyId[];
+  bodyKind(body: PhysicsBodyId): PhysicsBodyKind;
+  bodyTag(body: PhysicsBodyId): string | undefined;
+  bodyShapes(body: PhysicsBodyId): readonly PhysicsShape[];
+  isSensor(body: PhysicsBodyId): boolean;
+  mass(body: PhysicsBodyId): number;
 
   /** Where the body is after the last fixed step. */
-  position(body: BodyId, out: Vector3): Vector3;
-  rotation(body: BodyId, out: Quaternion): Quaternion;
+  position(body: PhysicsBodyId, out: Vector3): Vector3;
+  rotation(body: PhysicsBodyId, out: Quaternion): Quaternion;
   /** Of its centre of mass. */
-  velocity(body: BodyId, out: Vector3): Vector3;
-  spin(body: BodyId, out: Vector3): Vector3;
-  velocityAt(body: BodyId, point: PhysicsVector, out: Vector3): Vector3;
+  velocity(body: PhysicsBodyId, out: Vector3): Vector3;
+  spin(body: PhysicsBodyId, out: Vector3): Vector3;
+  velocityAt(body: PhysicsBodyId, point: PhysicsVector, out: Vector3): Vector3;
   /** Interpolated for drawing: `world.pose(id, mesh.position, mesh.quaternion)`. */
-  pose(body: BodyId, position: Vector3, rotation: Quaternion): void;
+  pose(body: PhysicsBodyId, position: Vector3, rotation: Quaternion): void;
 
   /** Put it somewhere at once, without touching what lies between. */
-  teleport(body: BodyId, position: PhysicsVector, rotation?: PhysicsRotation): void;
+  teleport(body: PhysicsBodyId, position: PhysicsVector, rotation?: PhysicsRotation): void;
   /** Kinematic only: be there at the end of the next fixed step, pushing and carrying on the way. */
-  moveTo(body: BodyId, position: PhysicsVector, rotation?: PhysicsRotation): void;
-  setVelocity(body: BodyId, velocity: PhysicsVector): void;
-  setSpin(body: BodyId, spin: PhysicsVector): void;
+  moveTo(body: PhysicsBodyId, position: PhysicsVector, rotation?: PhysicsRotation): void;
+  setVelocity(body: PhysicsBodyId, velocity: PhysicsVector): void;
+  setSpin(body: PhysicsBodyId, spin: PhysicsVector): void;
   /** N·s, at a world point (default its centre of mass). */
-  applyImpulse(body: BodyId, impulse: PhysicsVector, point?: PhysicsVector): void;
+  applyImpulse(body: PhysicsBodyId, impulse: PhysicsVector, point?: PhysicsVector): void;
   /** N for the next fixed step, at a world point (default its centre of mass). */
-  applyForce(body: BodyId, force: PhysicsVector, point?: PhysicsVector): void;
+  applyForce(body: PhysicsBodyId, force: PhysicsVector, point?: PhysicsVector): void;
   /** N·m for the next fixed step. */
-  applyTorque(body: BodyId, torque: PhysicsVector): void;
-  asleep(body: BodyId): boolean;
-  wake(body: BodyId): void;
+  applyTorque(body: PhysicsBodyId, torque: PhysicsVector): void;
+  asleep(body: PhysicsBodyId): boolean;
+  wake(body: PhysicsBodyId): void;
 
-  addJoint(spec: JointSpec): JointId;
-  removeJoint(joint: JointId): void;
-  hasJoint(joint: JointId): boolean;
-  joints(): JointId[];
+  addJoint(spec: PhysicsJointSpec): PhysicsJointId;
+  removeJoint(joint: PhysicsJointId): void;
+  hasJoint(joint: PhysicsJointId): boolean;
+  joints(): PhysicsJointId[];
   /** Where a joint holds its two bodies, for drawing: the points differ only as far as the joint gives. */
-  jointAnchors(joint: JointId, a: Vector3, b: Vector3): void;
+  jointAnchors(joint: PhysicsJointId, a: Vector3, b: Vector3): void;
   /** Start, change or stop (null) a hinge's or slider's motor. */
-  setMotor(joint: JointId, motor: JointMotor | null): void;
-  jointState(joint: JointId): JointState;
+  setMotor(joint: PhysicsJointId, motor: PhysicsJointMotor | null): void;
+  jointState(joint: PhysicsJointId): PhysicsJointState;
 
-  addCharacter(spec: CharacterSpec): PhysicsCharacter;
+  addCharacter(spec: PhysicsCharacterSpec): PhysicsCharacter;
   characters(): readonly PhysicsCharacter[];
 
   /** The first thing along a ray, or null. */
@@ -391,7 +391,7 @@ export interface PhysicsWorld {
   /** Everything a box, sphere, capsule or convex shape overlaps, and the way out of each. */
   overlap(shape: PhysicsShape, position: PhysicsVector, rotation?: PhysicsRotation | null, filter?: PhysicsFilter): PhysicsOverlap[];
   /** Who was in a sensor after the last fixed step, without those removed since. For right now use `overlap`. */
-  inside(sensor: BodyId): BodyId[];
+  inside(sensor: PhysicsBodyId): PhysicsBodyId[];
   /** Where bodies touch, for tools. */
   contacts(): PhysicsContact[];
 
@@ -409,6 +409,7 @@ export interface PhysicsWorld {
    */
   restore(snapshot: PhysicsSnapshot): void;
   stats(): PhysicsStats;
+  /** Let go of everything. From an event it also ends the `step` or `advance` that is under way. */
   dispose(): void;
 }
 

@@ -53,6 +53,7 @@ const byNumber = (a: number, b: number): number => a - b;
 
 class BuiltinWorld extends PhysicsWorldBase {
   readonly backend = 'builtin';
+  /** Raise it with every change to what a snapshot holds or to what the solver makes of it: a test notices. */
   protected readonly version = '1';
   private B: BodyArrays = { com: new Float64Array(0), q: new Float64Array(0), v: new Float64Array(0), w: new Float64Array(0), im: new Float64Array(0), iw: new Float64Array(0) };
   /** By slot: inverse mass and inertia (own frame), 0 unless dynamic. */

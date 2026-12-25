@@ -8,7 +8,7 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 
 ```ts
 import { CollisionWorld } from 'fresnel-engine';
-import { behaviors, BehaviorTree, buildNavTile, clearIn, NavAgents, navColliders, navHeightfield, NavMesh, Senses } from 'fresnel-engine/experimental';
+import { behaviors, BehaviorTree, buildNavTile, senseClearLine, NavAgents, navColliders, navHeightfield, NavMesh, Senses } from 'fresnel-engine/experimental';
 
 const world = new CollisionWorld();
 world.addBox('house', 24, -6, 32, 2, 'solid', 5, 0);
@@ -18,7 +18,7 @@ const ground = navHeightfield(2, 2, [0, 0, 0, 0], [120, 120]);
 const mesh = new NavMesh();
 for (const x of [0, 1, 2]) for (const z of [-1, 0]) mesh.mount(buildNavTile({}, x, z, [ground, navColliders(world.queryRadius(0, 0, 200))]));
 
-const agents = new NavAgents(mesh), senses = new Senses(clearIn(world));
+const agents = new NavAgents(mesh), senses = new Senses(senseClearLine(world));
 const officer = agents.add({ position: { x: 1, y: 0, z: 1 }, speed: 4 });
 const eyes = senses.watcher('officer', { memory: 8 }), runner = senses.target('runner');
 
@@ -63,7 +63,7 @@ A test plays this chase [over a tile border until the officer loses the runner b
 
 If no way leads to the goal they go as near as they can and wait. They look again when the floor changes.
 
-`Senses` tries `rays` lines of sight an update and takes turns, so more watchers don't cost more, they only notice later. A memory has a place, a speed, an age and how it came about: seen, heard or told. `noise` carries half as far through walls. `clearIn` looks through a `CollisionWorld`. For anything else, such as hills, pass a function that says whether two points see each other.
+`Senses` tries `rays` lines of sight an update and takes turns, so more watchers don't cost more, they only notice later. A memory has a place, a speed, an age and how it came about: seen, heard or told. `noise` carries half as far through walls. `senseClearLine` looks through a `CollisionWorld`. For anything else, such as hills, pass a function that says whether two points see each other.
 
 `findCover` looks along walls, drops and parked cars for the nearest place that nobody on a list can see. `CoverSearch` does the same a few places a frame.
 

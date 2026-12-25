@@ -18,7 +18,7 @@ export interface NavPath {
   complete: boolean;
   /** m. */
   length: number;
-  /** The tiles it crosses as they were; see {@link NavPath.good}. */
+  /** @internal The tiles it crosses, as they were. */
   over: { plot: NavPlot; stamp: number }[];
 }
 

@@ -1,4 +1,5 @@
 /** One suite of behaviour for the common physics interface, run against every backend. */
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as Rapier from '@dimforge/rapier3d-deterministic-compat';
@@ -6,7 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   createPhysicsDebugView, createPhysicsWorld, createRapierWorld, decodePhysicsSnapshot, encodePhysicsSnapshot, layerMask,
-  type BodyId, type BodySpec, type JointSpec, type PhysicsShape, type PhysicsWorld, type PhysicsWorldOptions,
+  type PhysicsBodyId, type PhysicsBodySpec, type PhysicsJointSpec, type PhysicsShape, type PhysicsWorld, type PhysicsWorldOptions,
 } from '../src/physics/world';
 
 const backends: [string, (o?: PhysicsWorldOptions) => Promise<PhysicsWorld>][] = [
@@ -14,11 +15,11 @@ const backends: [string, (o?: PhysicsWorldOptions) => Promise<PhysicsWorld>][] =
   ['rapier', (o) => createRapierWorld(Rapier, o)],
 ];
 type V3 = [number, number, number];
-const box = (size: V3, position: V3, more: Partial<BodySpec> = {}): BodySpec => ({ shape: { kind: 'box', size }, position, ...more });
-const at = (w: PhysicsWorld, b: BodyId): Vector3 => w.position(b, new Vector3());
-const speed = (w: PhysicsWorld, b: BodyId): Vector3 => w.velocity(b, new Vector3());
+const box = (size: V3, position: V3, more: Partial<PhysicsBodySpec> = {}): PhysicsBodySpec => ({ shape: { kind: 'box', size }, position, ...more });
+const at = (w: PhysicsWorld, b: PhysicsBodyId): Vector3 => w.position(b, new Vector3());
+const speed = (w: PhysicsWorld, b: PhysicsBodyId): Vector3 => w.velocity(b, new Vector3());
 const about = (axis: V3, angle: number): [number, number, number, number] => new Quaternion().setFromAxisAngle(new Vector3(...axis), angle).toArray() as [number, number, number, number];
-const ground = (w: PhysicsWorld, more: Partial<BodySpec> = {}): BodyId => w.addBody(box([200, 1, 200], [0, -0.5, 0], { kind: 'static', ...more }));
+const ground = (w: PhysicsWorld, more: Partial<PhysicsBodySpec> = {}): PhysicsBodyId => w.addBody(box([200, 1, 200], [0, -0.5, 0], { kind: 'static', ...more }));
 /** Everything about a world, to compare to the last bit. */
 const all = (w: PhysicsWorld): number[] =>
   w.bodies().flatMap((b) => [b, ...at(w, b).toArray(), ...w.rotation(b, new Quaternion()).toArray(), ...speed(w, b).toArray(), ...w.spin(b, new Vector3()).toArray(), +w.asleep(b)]);
@@ -144,7 +145,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
     const w = await make();
     ground(w);
     const gate = w.addBody(box([1, 4, 4], [3, 2, 0], { kind: 'static', sensor: true, tag: 'gate' }));
-    const events: [string, BodyId, BodyId][] = [];
+    const events: [string, PhysicsBodyId, PhysicsBodyId][] = [];
     w.on('enter', (e) => events.push(['enter', e.sensor, e.other]));
     w.on('exit', (e) => events.push(['exit', e.sensor, e.other]));
     const ball = w.addBody({ shape: { kind: 'sphere', radius: 0.25 }, position: [0, 0.25, 0], velocity: [5, 0, 0], friction: 0, angularDamping: 0 });
@@ -200,7 +201,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
   });
 
   describe('queries', () => {
-    const scene = async (): Promise<[PhysicsWorld, Record<string, BodyId>]> => {
+    const scene = async (): Promise<[PhysicsWorld, Record<string, PhysicsBodyId>]> => {
       const w = await make();
       const ids = {
         ground: ground(w, { layer: 1 }),
@@ -277,7 +278,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
     it('see a body where it was just put, and not where it was removed', async () => {
       const w = await make();
       const b = w.addBody(box([1, 1, 1], [0, 0, 0], { kind: 'static' }));
-      const look = (x: number): BodyId | undefined => w.raycast([x, 5, 0], [0, -1, 0], 9)?.body;
+      const look = (x: number): PhysicsBodyId | undefined => w.raycast([x, 5, 0], [0, -1, 0], 9)?.body;
       expect(look(0)).toBe(b);
       w.teleport(b, [4, 0, 0]);
       expect(look(0)).toBeUndefined();
@@ -316,7 +317,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
           expect(hit.normal.z / hit.normal.y).toBeCloseTo(-0.1, 3);
           expect(w.castShape({ kind: 'sphere', radius: 0.3 }, [x, 20, z], null, [0, -1, 0], 50)!.distance).toBeCloseTo(17 - height(x, z) - 0.3 * Math.hypot(1, 0.2, 0.1), 2);
         }
-        const loose = [box([1, 1, 1], [-4, 4, 2], { friction: 1 }), { shape: { kind: 'capsule', radius: 0.2, height: 1 }, position: [3, 5.5, 3], friction: 1, rotation: about([0, 0, 1], 1.5) } as BodySpec].map((s) => w.addBody(s));
+        const loose = [box([1, 1, 1], [-4, 4, 2], { friction: 1 }), { shape: { kind: 'capsule', radius: 0.2, height: 1 }, position: [3, 5.5, 3], friction: 1, rotation: about([0, 0, 1], 1.5) } as PhysicsBodySpec].map((s) => w.addBody(s));
         w.advance(240);
         const p = at(w, loose[0]);
         // Lies on the slope, on one of its faces.
@@ -343,7 +344,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
   });
 
   describe('joints', () => {
-    const pair = async (kind: 'static' | 'dynamic' = 'static', gravity: V3 = [0, -9.81, 0]): Promise<{ w: PhysicsWorld; a: BodyId; b: BodyId }> => {
+    const pair = async (kind: 'static' | 'dynamic' = 'static', gravity: V3 = [0, -9.81, 0]): Promise<{ w: PhysicsWorld; a: PhysicsBodyId; b: PhysicsBodyId }> => {
       const w = await make({ gravity });
       return { w, a: w.addBody(box([0.5, 0.5, 0.5], [0, 5, 0], { kind })), b: w.addBody(box([1, 0.2, 0.2], [0.75, 5, 0], { mass: 5, angularDamping: 0, linearDamping: 0 })) };
     };
@@ -635,7 +636,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
       const c = w.addCharacter({ position: [0, 0, 0], tag: 'walker' });
       expect(w.characters()).toEqual([c]);
       expect(w.bodyTag(c.body)).toBe('walker');
-      const seen: BodyId[] = [];
+      const seen: PhysicsBodyId[] = [];
       w.on('enter', (e) => e.sensor === zone && seen.push(e.other));
       c.walk(2, 0);
       w.advance(70);
@@ -749,7 +750,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
       const chain = [w.addBody(box([0.2, 0.2, 0.2], [-4, 5, 0], { kind: 'static' }))];
       for (let i = 1; i < 6; i++) {
         chain.push(w.addBody({ shape: { kind: 'capsule', radius: 0.1, height: 0.5 }, position: [-4 + i * 0.5, 5, 0], rotation: about([0, 0, 1], Math.PI / 2) }));
-        w.addJoint({ kind: i === 3 ? 'hinge' : 'ball', a: chain[i - 1], b: chain[i], anchor: [-4.25 + i * 0.5, 5, 0], axis: [0, 0, 1], hold: { stiffness: 20, damping: 2, force: 50 } } as JointSpec);
+        w.addJoint({ kind: i === 3 ? 'hinge' : 'ball', a: chain[i - 1], b: chain[i], anchor: [-4.25 + i * 0.5, 5, 0], axis: [0, 0, 1], hold: { stiffness: 20, damping: 2, force: 50 } } as PhysicsJointSpec);
       }
       const ram = w.addBody(box([1, 1, 3], [-6, 0.6, 1], { kind: 'kinematic' }));
       w.on('before', (e) => w.moveTo(ram, [-6 + 5 * Math.sin(e.time), 0.6, 1]));
@@ -929,7 +930,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
       const car = w.addBody(box([2, 1, 1], [0, 0, 0], { mass: 100, velocity: [5, 0, 0], ...still }));
       const nose = w.addBody(box([1, 1, 1], [2, 0, 0], { mass: 0.1, sensor: true, velocity: [5, 0, 0], ...still }));
       w.addJoint({ kind: 'fixed', a: car, b: nose, anchor: [1.5, 0, 0] });
-      const wall = w.addBody(box([1, 1, 1], [8, 0, 0], { kind: 'kinematic' })), seen: BodyId[] = [];
+      const wall = w.addBody(box([1, 1, 1], [8, 0, 0], { kind: 'kinematic' })), seen: PhysicsBodyId[] = [];
       w.on('enter', (e) => e.sensor === nose && seen.push(e.other));
       w.advance(30);
       expect(at(w, nose).x).toBeCloseTo(4.5, 1);
@@ -1045,8 +1046,8 @@ describe.each(backends)('physics world: %s', (name, make) => {
       const storm = async (seed: number, how: 'plain' | 'saved' | 'back'): Promise<number[]> => {
         const w = await make({ water: { heightAt: (x) => (x > 4 ? 0.8 : -Infinity) } }), r = random(seed);
         ground(w);
-        const loose = (): BodyId[] => w.bodies().filter((b) => w.bodyKind(b) === 'dynamic');
-        const some = (): BodyId | undefined => loose()[Math.floor(r(0, loose().length))];
+        const loose = (): PhysicsBodyId[] => w.bodies().filter((b) => w.bodyKind(b) === 'dynamic');
+        const some = (): PhysicsBodyId | undefined => loose()[Math.floor(r(0, loose().length))];
         const orders: (() => void)[] = [
           () => void w.addBody({
             shape: ([{ kind: 'box', size: [r(0.2, 1), r(0.2, 1), r(0.2, 1)] }, { kind: 'sphere', radius: r(0.1, 0.5) }, { kind: 'capsule', radius: 0.2, height: r(0.6, 1.4) }, { kind: 'convex', points: Array.from({ length: 30 }, () => r(-0.5, 0.5)) }] as PhysicsShape[])[Math.floor(r(0, 4))],
@@ -1123,7 +1124,7 @@ describe.each(backends)('physics world: %s', (name, make) => {
     const far = async (continuous: boolean): Promise<number[]> => {
       const g = await make();
       ground(g, { friction: 0 });
-      const things = [box([1, 0.05, 1], [0, 0.025, 0]), { shape: { kind: 'sphere', radius: 0.25 }, position: [0, 0.25, 5] } as BodySpec].map((s) => g.addBody({ ...s, velocity: [40, 0, 0], friction: 0, linearDamping: 0, continuous }));
+      const things = [box([1, 0.05, 1], [0, 0.025, 0]), { shape: { kind: 'sphere', radius: 0.25 }, position: [0, 0.25, 5] } as PhysicsBodySpec].map((s) => g.addBody({ ...s, velocity: [40, 0, 0], friction: 0, linearDamping: 0, continuous }));
       g.advance(60);
       const out = things.map((b) => at(g, b).x);
       g.dispose();
@@ -1161,6 +1162,25 @@ describe.each(backends)('physics world: %s', (name, make) => {
     expect(p.distanceTo(q)).toBeLessThan(0.01);
     expect(most).toBeLessThan(name === 'builtin' ? 25 : 400);
     w.dispose();
+  });
+
+  it('can be disposed of from any event, and the step ends there', async () => {
+    for (const event of ['before', 'after', 'enter', 'hit'] as const)
+      for (const run of [(w: PhysicsWorld) => w.advance(60), (w: PhysicsWorld) => w.step(1)]) {
+        const w = await make({ maxSteps: 60 });
+        ground(w);
+        w.addBody(box([1, 1, 1], [0, 1, 0], { hitImpulse: 1 }));
+        w.addBody(box([3, 3, 3], [0, 0, 0], { kind: 'static', sensor: true }));
+        w.addCharacter({ position: [3, 0, 0] });
+        let told = 0;
+        w.on(event, () => {
+          told++;
+          w.dispose();
+        });
+        run(w);
+        expect(told, event).toBe(1);
+        expect(() => w.advance(), event).toThrow(/disposed/);
+      }
   });
 
   it('says what is wrong with a bad body or joint', async () => {
@@ -1210,6 +1230,23 @@ describe.each(backends)('physics world: %s', (name, make) => {
 });
 
 describe('physics world', () => {
+  // A stored snapshot goes on only with the solver that made it. This fails when a change to the built-in one alters its
+  // snapshots or its results: then raise `version` in builtin.ts, so that older ones are refused, and write the new pair here.
+  it('has a version that stands for exactly these bits, on every machine', () => {
+    const w = createPhysicsWorld({ water: { heightAt: (x) => (x > 6 ? 1 : -9) } });
+    ground(w);
+    for (let i = 0; i < 12; i++) w.addBody({ shape: i % 2 ? { kind: 'box', size: [0.6, 0.4, 0.8] } : { kind: 'convex', points: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] }, position: [(i % 3) * 0.5, 1 + i * 0.5, 0], rotation: [0.6, 0, 0.8 * (i % 2), 1] });
+    const post = w.addBody(box([0.2, 0.2, 0.2], [-3, 4, 0], { kind: 'static' })), arm = w.addBody({ shape: { kind: 'capsule', radius: 0.1, height: 1 }, position: [-3, 3.4, 0], velocity: [3, 0, 1] });
+    w.addJoint({ kind: 'hinge', a: post, b: arm, anchor: [-3, 3.9, 0], axis: [0, 0, 1], limits: [-1, 1], motor: { speed: 2, force: 5 } });
+    w.addBody(box([1, 0.5, 1], [8, 2, 0]));
+    w.addCharacter({ position: [4, 0, 0] }).walk(-1.5, 0.2);
+    w.advance(90);
+    const s = w.snapshot(), sum = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex').slice(0, 16);
+    w.advance(60);
+    expect([s.version, sum(encodePhysicsSnapshot(s)), sum(JSON.stringify(all(w)))]).toEqual(['1', '8ae1574e203102be', 'fb72bde6c6cc547e']);
+    w.dispose();
+  });
+
   it('needs no backend it was not given, and says so when it gets something else', async () => {
     await expect(createRapierWorld({} as never)).rejects.toThrow(/rapier/i);
     await expect(createRapierWorld(Promise.reject(new Error('offline')))).rejects.toThrow('offline');

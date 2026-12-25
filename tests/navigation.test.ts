@@ -1,8 +1,8 @@
 /** Navigation over tiles, agents, senses, cover and behaviour trees, all without a renderer. */
 import { describe, expect, it, vi } from 'vitest';
 import {
-  behaviors, BehaviorTree, buildNavTile, clearIn, CoverSearch, findCover, findNavPath, NavAgents, navColliders, navHeightfield, navMargin, NavMesh, NavSearch, Senses, TileStream,
-  type NavGeometry, type NavPoint, type NavSettings, type NavSpot, type Outcome, type Watcher,
+  behaviors, BehaviorTree, buildNavTile, senseClearLine, CoverSearch, findCover, findNavPath, NavAgents, navColliders, navHeightfield, navMargin, NavMesh, NavSearch, Senses, TileStream,
+  type NavGeometry, type NavPoint, type NavSettings, type NavSpot, type BehaviorOutcome, type SenseWatcher,
 } from '../src/experimental';
 import { CollisionWorld } from '../src/physics/collision';
 
@@ -476,7 +476,7 @@ describe('senses', () => {
   const scene = (wall = true) => {
     const world = new CollisionWorld();
     if (wall) world.addBox('wall', 5, -3, 5.3, 3, 'solid', 3, 0);
-    const senses = new Senses(clearIn(world)), eye = senses.watcher('guard', { notice: 0.2, memory: 5 }), thief = senses.target('thief');
+    const senses = new Senses(senseClearLine(world)), eye = senses.watcher('guard', { notice: 0.2, memory: 5 }), thief = senses.target('thief');
     eye.faceX = 1;
     eye.faceZ = 0;
     const run = (seconds: number): void => {
@@ -544,7 +544,7 @@ describe('senses', () => {
 
   it('never try more lines than allowed, and still everybody gets a turn', () => {
     let rays = 0;
-    const senses = new Senses(() => ++rays > 0, { rays: 30 }), watchers: Watcher[] = [];
+    const senses = new Senses(() => ++rays > 0, { rays: 30 }), watchers: SenseWatcher[] = [];
     for (let i = 0; i < 20; i++) {
       Object.assign(senses.target(`t${i}`), at(i, 10));
       const w = senses.watcher(`w${i}`, { fov: 360 });
@@ -612,7 +612,7 @@ describe('cover', () => {
     const world = new CollisionWorld();
     world.addBox('house', 2, 4, 6, 7, 'solid', 3, 0);
     world.addBox('far house', -10, 9, -7, 12, 'solid', 3, 0);
-    const mesh = meshOf([flat(), navColliders(collidersOf(world))], 2), clear = clearIn(world), from = at(0, 0), enemy = at(12, -4);
+    const mesh = meshOf([flat(), navColliders(collidersOf(world))], 2), clear = senseClearLine(world), from = at(0, 0), enemy = at(12, -4);
     const cover = findCover(mesh, clear, from, [enemy])!;
     expect(cover.crouch).toBe(false);
     expect(clear(enemy.x, 1.65, enemy.z, cover.x, 1.75, cover.z)).toBe(false);
@@ -627,7 +627,7 @@ describe('cover', () => {
   it('takes low walls for crouching, spreads its work and says what was wrong with the rest', () => {
     const world = new CollisionWorld();
     world.addBox('low', 3, -4, 3.4, 4, 'solid', 1.4, 0);
-    const mesh = meshOf([flat(), navColliders(collidersOf(world))]), clear = clearIn(world), search = new CoverSearch(mesh, clear, at(0, 0), [at(14, 0)]);
+    const mesh = meshOf([flat(), navColliders(collidersOf(world))]), clear = senseClearLine(world), search = new CoverSearch(mesh, clear, at(0, 0), [at(14, 0)]);
     let turns = 0;
     while (!search.run(3)) turns++;
     expect(turns).toBeGreaterThan(0);
@@ -637,7 +637,7 @@ describe('cover', () => {
     // A car can be cover too.
     const open = meshOf([flat()]), street = new CollisionWorld();
     open.block(street.addBox('van', 3, -3, 5, 3, 'solid', 2.4, 0));
-    expect(findCover(open, clearIn(street), at(0, 0), [at(14, 0)])).toMatchObject({ crouch: false });
+    expect(findCover(open, senseClearLine(street), at(0, 0), [at(14, 0)])).toMatchObject({ crouch: false });
     const exposed = new CoverSearch(mesh, () => true, at(0, 0), [at(14, 0)]);
     exposed.run();
     expect(exposed.best).toBeNull();
@@ -652,7 +652,7 @@ describe('behaviour trees', () => {
     log: string[];
   }
   const b = behaviors<Dog>();
-  const lasting = (name: string, seconds: number, end: Outcome = 'success') =>
+  const lasting = (name: string, seconds: number, end: BehaviorOutcome = 'success') =>
     b.act(name, {
       start: (d) => (d.log.push(`+${name}`), { left: seconds }),
       run: (_d, dt, m) => ((m.left -= dt) > 1e-9 ? 'running' : end),
@@ -736,7 +736,7 @@ describe('an officer', () => {
     world.addBox('house', 24, -6, 32, 2, 'solid', 5, 0);
     world.addBox('shed', 6, 3, 8, 5, 'solid', 3, 0);
     const mesh = new NavMesh(), geometry = [flat(60), navColliders(collidersOf(world))];
-    const agents = new NavAgents(mesh), senses = new Senses(clearIn(world));
+    const agents = new NavAgents(mesh), senses = new Senses(senseClearLine(world));
     const officer = agents.add({ position: at(1, 1), speed: 4 }), runner = agents.add({ position: at(9, 1), speed: 3.6 });
     const eyes = senses.watcher('officer', { memory: 8 }), seen = senses.target('runner');
     const b = behaviors<{ target: string }>(), last = () => eyes.recall('runner');
@@ -771,7 +771,7 @@ describe('an officer', () => {
     };
     /** Target, route and decision, as a debug view would show them. */
     const inspect = () => ({ target: last() && { id: last()!.id, seen: last()!.seen, at: [last()!.x, last()!.z] }, route: officer.route, status: officer.status, ...tree.inspect() });
-    return { mesh, agents, senses, officer, runner, tree, tick, inspect, clear: clearIn(world), time: () => time };
+    return { mesh, agents, senses, officer, runner, tree, tick, inspect, clear: senseClearLine(world), time: () => time };
   };
 
   it('chases somebody over a tile border, and one can read whom, which way and why; behind a house he loses him', () => {

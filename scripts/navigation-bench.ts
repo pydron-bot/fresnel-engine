@@ -1,6 +1,6 @@
 /** What navigation costs on this machine: `npm run bench:navigation`. Nothing is drawn. */
 import { cpus } from 'node:os';
-import { buildNavTile, clearIn, findNavPath, NavAgents, navColliders, navHeightfield, NavMesh, Senses } from '../src/ai/navigation';
+import { buildNavTile, senseClearLine, findNavPath, NavAgents, navColliders, navHeightfield, NavMesh, Senses } from '../src/ai/navigation';
 import { CollisionWorld } from '../src/physics/collision';
 
 let seed = 7;
@@ -35,7 +35,7 @@ for (const n of [20, 200]) {
   const all = agents.agents;
   console.log(`a tick of ${String(n).padEnd(3)} agents      ${times(1800, (i) => (all[i % n].go(free()), agents.update(1 / 60)))}`);
 }
-const senses = new Senses(clearIn(world));
+const senses = new Senses(senseClearLine(world));
 for (let i = 0; i < 50; i++) Object.assign(senses.watcher(`w${i}`), { x: r(-30, 30), z: r(-30, 30) });
 for (let i = 0; i < 20; i++) Object.assign(senses.target(`t${i}`), { x: r(-30, 30), z: r(-30, 30) });
 console.log(`50 watchers, 20 targets   ${times(1200, () => senses.update(1 / 60))}`);

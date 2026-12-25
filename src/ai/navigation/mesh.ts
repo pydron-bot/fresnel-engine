@@ -10,7 +10,7 @@ export interface NavSpot {
   readonly x: number;
   readonly y: number;
   readonly z: number;
-  /** Its tile, and which level of that. */
+  /** @internal Its tile, and which level of that. */
   readonly plot: NavPlot;
   readonly level: number;
 }

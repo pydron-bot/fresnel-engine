@@ -8,7 +8,7 @@ import { massInfo, PhysicsWorldBase, type BodyDef, type Found, type HitRecord, t
 import { mulQ, rotate, tangents, type Q4, type V3 } from './math';
 import type { ShapeDef } from './shapes';
 import type { StateReader, StateWriter } from './state';
-import type { JointMotor, PhysicsWorld, PhysicsWorldOptions } from './types';
+import type { PhysicsJointMotor, PhysicsWorld, PhysicsWorldOptions } from './types';
 
 /** What the adapter needs to see of a Rapier build; `import('@dimforge/rapier3d-deterministic-compat')` is one. */
 export interface RapierModule {
@@ -196,7 +196,7 @@ class RapierWorld extends PhysicsWorldBase {
   }
 
   protected motorChanged(slot: number, def: JointDef): void {
-    const joint = this.links[slot] as Rapier.UnitImpulseJoint, m: JointMotor = def.motor ?? { speed: 0, force: 0 };
+    const joint = this.links[slot] as Rapier.UnitImpulseJoint, m: PhysicsJointMotor = def.motor ?? { speed: 0, force: 0 };
     joint.configureMotorModel(this.R.MotorModel.ForceBased);
     if ('speed' in m) joint.configureMotorVelocity(m.speed, m.force * 100);
     else joint.configureMotorPosition(m.target, m.stiffness, m.damping);
