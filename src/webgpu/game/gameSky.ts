@@ -225,6 +225,8 @@ export class GameSky implements PipelineSkySource {
   get effectiveRain(): number { return this.rain + (1 - this.rain) * this.shower; }
   wind = 1;
   cloudCoverage: number;
+  /** Keep `cloudSystem` uniforms and shadow map live while an external renderer (e.g. `CachedSkyClouds`) draws the sky instead of `VolumetricCloudsNode`. */
+  externalClouds = false;
   /**
    * The volumetric cloud look beyond coverage (6.12): cloud type (0 stratus → 1 cumulonimbus), density, silver lining,
    * cirrus amount, base altitude (m), phase model ('Horizon (Nubis)' | 'RDR2' | 'Ghost') and noise
@@ -810,7 +812,7 @@ export class GameSky implements PipelineSkySource {
     const cs = this.cloudSystem;
     if (cs) {
       cs.update(this.pipeline.renderer, cam, front?.time ?? this.time, this.wind, this.effectiveRain, this.sunDir, this.sun.color, this.night, {
-        volumetric: s.clouds === 'volumetric',
+        volumetric: s.clouds === 'volumetric' || this.externalClouds,
         coverage: this.cloudCoverage,
         type: this.cloudLook.type ?? 0.62,
         density: this.cloudLook.density,
