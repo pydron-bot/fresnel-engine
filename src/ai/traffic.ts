@@ -296,6 +296,8 @@ export interface TrafficAgent {
   call: TrafficCall | null;
   /** Borrowed by a scripted game scene (e.g. a medic call-out or street race) so upkeep will not recycle it. */
   sceneLocked: boolean;
+  /** Driving with headlights killed (e.g. the blackout crew van: only brake/reflector glints show). */
+  lightsOut?: boolean;
   /** Road closed in front of it while it stands there, m (road works): whoever goes round goes round that too. */
   siteAhead?: number;
   /** Stood on the verge, clear of the lane: whoever drives past need not wait for it. */
@@ -885,6 +887,8 @@ export class TrafficSystem {
   /** Optional driver response to a wreck ahead, before the ordinary hard stop. */
   wreckApproach?: (distance: number, speed: number, caution: number) => number;
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
+  /** Optional callback returning false when a traffic signal at `(x, z)` has lost power (4-way stop fallback). */
+  signalLivePredicate: ((x: number, z: number) => boolean) | null = null;
   /**
    * Roads shut for now (a parade, a fallen crane): ordinary traffic turns off before them and nothing new appears on
    * them. What is on one already drives on out; cars on a call go through. Where there is no other way, the road is used.
@@ -901,6 +905,9 @@ export class TrafficSystem {
   private readonly blockTime: Float32Array;
   /** Seconds stood in a junction (`BOX_GIVE_UP`). */
   private readonly boxTime: Float32Array;
+  /** Seconds waited at a dead-signal 4-way stop before taking a turn. */
+  private readonly fourWayStop: Float32Array;
+  private readonly fourWayNode: Int32Array;
   /** Seconds each driven car has stood still (`HOPELESS_AFTER`). */
   private readonly stillFor: Float32Array;
   /** What each agent is going round (agent index, -1 nothing), and how long it has waited to, or been at it, s. */
@@ -1051,6 +1058,8 @@ export class TrafficSystem {
     this.waitFrame = new Int32Array(n);
     this.blockTime = new Float32Array(n);
     this.boxTime = new Float32Array(n);
+    this.fourWayStop = new Float32Array(n);
+    this.fourWayNode = new Int32Array(n).fill(-1);
     this.stillFor = new Float32Array(n);
     this.roundWhat = new Int32Array(n).fill(-1);
     this.roundWait = new Float32Array(n);
@@ -2415,12 +2424,16 @@ export class TrafficSystem {
       if (this.crossingBusyPredicate && this.crossingBusyPredicate(a.edge.id)) {
         targetSpeed = 0;
       } else if (!a.emergency && distToEnd < 13.5) {
-        const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
-        const runsAmber = tune.amber < 5.5;
-        if (sig === 'red' || (sig === 'yellow' && !runsAmber && distToEnd > 8.5)) {
-          targetSpeed = 0;
-          if (a.speed < 0.5 && tune.react[1] > 0) {
-            a.reactTimer = tune.react[0] + ((a.id * 17) % 10) * 0.1 * (tune.react[1] - tune.react[0]);
+        const sigNode = this.graph.nodes[a.edge.to];
+        const sigLive = !this.signalLivePredicate || !sigNode || this.signalLivePredicate(sigNode.x, sigNode.z);
+        if (sigLive) {
+          const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
+          const runsAmber = tune.amber < 5.5;
+          if (sig === 'red' || (sig === 'yellow' && !runsAmber && distToEnd > 8.5)) {
+            targetSpeed = 0;
+            if (a.speed < 0.5 && tune.react[1] > 0) {
+              a.reactTimer = tune.react[0] + ((a.id * 17) % 10) * 0.1 * (tune.react[1] - tune.react[0]);
+            }
           }
         }
       }
@@ -2741,11 +2754,30 @@ export class TrafficSystem {
       // keep a reservation: it would block the crossing flow that has green. Past the stop zone it is
       // committed anyway.
       let lightHolds = false;
+      let deadSignal = false;
       if (node.hasSignal && !a.emergency && !now.panicking && distToEnd > 6.2) {
-        const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, now.simTime);
-        lightHolds = sig === 'red' || (sig === 'yellow' && now.tune.amber >= 5.5 && distToEnd > 8.5);
+        const sigLive = !this.signalLivePredicate || this.signalLivePredicate(node.x, node.z);
+        if (sigLive) {
+          const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, now.simTime);
+          lightHolds = sig === 'red' || (sig === 'yellow' && now.tune.amber >= 5.5 && distToEnd > 8.5);
+          if (this.fourWayNode[i] === a.edge.to) this.fourWayNode[i] = -1;
+        } else {
+          deadSignal = true;
+        }
       }
-      const lightAllows = !lightHolds;
+      // Dead traffic light -> 4-way stop: come to a brief stop at the line before claiming the box in turn.
+      let fourWayHold = false;
+      if (deadSignal && this.heldJunction[i] !== a.edge.to) {
+        if (this.fourWayNode[i] !== a.edge.to) {
+          this.fourWayNode[i] = a.edge.to;
+          this.fourWayStop[i] = 0;
+        }
+        if (this.fourWayStop[i] < 0.65) {
+          fourWayHold = true;
+          if (a.speed < 0.8 && distToEnd < 12.5) this.fourWayStop[i] += now.dt;
+        }
+      }
+      const lightAllows = !lightHolds && !fourWayHold;
       if (lightHolds) {
         this.leaveQueue(i);
         if (this.heldJunction[i] === a.edge.to) this.releaseHeldJunction(i);
@@ -2760,6 +2792,9 @@ export class TrafficSystem {
         const left = distToEnd - stopLine;
         now.speed = Math.min(now.speed, left > 0.4 ? Math.sqrt(2 * 5.5 * left) : 0);
       }
+    } else if (this.fourWayNode[i] >= 0 && (a.inTurn || distToEnd >= JUNCTION_CLAIM_DIST)) {
+      this.fourWayNode[i] = -1;
+      this.fourWayStop[i] = 0;
     }
   }
 
@@ -3715,7 +3750,7 @@ export class TrafficSystem {
           batch.wheelRollAttr.setXYZ(k, Math.cos(angle), Math.sin(angle), batch.wheelRadius);
           const sirenOn = !a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0));
           batch.sirenAttr.setX(k, sirenOn ? 1 : 0);
-          const headOn = a.wrecked
+          const headOn = a.wrecked || a.lightsOut
             ? 0
             : lamps
               ? lamps.head
