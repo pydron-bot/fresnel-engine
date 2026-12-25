@@ -183,28 +183,26 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   if (cross) {
     // By the shortest way to the road's mouth, and out along it: past its end the game itself moves everything back.
     const { crossing, traffic: { graph } } = window.curbsideDemo;
-    const { xs, zs, ds, node, edge } = crossing.roads.find((r) => r.to === cross);
-    const ways = crossing.roads.map((r) => r.edge), other = (q, k) => (q.a === k ? q.b : q.a);
-    const mouth = other(graph.edges[edge], node), far = new Map([[mouth, 0]]), via = new Map(), open = [mouth];
+    const { xs, zs, ds } = crossing.roads.find((r) => r.to === cross), end = xs.length - 1;
+    // (On a road out, but for its mouth: no way through the town.)
+    const out = (q) => crossing.roads.some((r) => r.xs.some((x, i) => i < r.xs.length - 1 && Math.hypot(x - q.x, r.zs[i] - q.z) < 8 && r.ds[r.xs.length - 1] - r.ds[i] > 8));
+    const near = (x, z) => graph.nodes.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).id;
+    const mouth = near(xs[end], zs[end]), far = new Map([[mouth, 0]]), via = new Map(), open = [mouth];
     while (open.length) {
       open.sort((a, b) => far.get(a) - far.get(b));
       const k = open.shift();
-      for (const e of graph.nodes[k].edges) {
-        const q = graph.edges[e], o = other(q, k), d = far.get(k) + q.length;
-        if (ways.includes(e) || d >= (far.get(o) ?? Infinity)) continue;
-        far.set(o, d);
-        via.set(o, [q, k]);
-        open.push(o);
+      for (const { to, length } of graph.outgoing.get(k) ?? []) {
+        const d = far.get(k) + length;
+        if (d >= (far.get(to) ?? Infinity) || out(graph.nodes[to])) continue;
+        far.set(to, d);
+        via.set(to, k);
+        open.push(to);
       }
     }
     let k = [...far.keys()].reduce((a, b) => (Math.abs(far.get(b) - before) < Math.abs(far.get(a) - before) ? b : a));
-    cut = far.get(k) + ds[xs.length - 1];
+    cut = far.get(k) + ds[end];
     pts = [];
-    while (k !== mouth) {
-      const [q, to] = via.get(k), line = Array.from(q.xs, (x, i) => [x, q.zs[i]]);
-      pts.push(...(q.a === k ? line : line.reverse()));
-      k = to;
-    }
+    for (; k !== mouth; k = via.get(k)) pts.push([graph.nodes[k].x, graph.nodes[k].z]);
     pts.push(...Array.from(xs, (x, i) => [x, zs[i]]).reverse());
     pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
   }
