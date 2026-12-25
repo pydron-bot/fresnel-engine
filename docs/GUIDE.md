@@ -1597,6 +1597,13 @@ The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `s
 through a level with stairs, bridges and streamed tiles, look for somebody and decide what to do. Start with
 [Navigation and behaviour](roadmap/navigation.md). For cars keep the road graph, for a flat square `CrowdNavigation`.
 
+### 6.4 Animated people
+
+`Animator`, `AnimCharacter` and `AnimPhysics` (`fresnel-engine/experimental`) play a state machine with blends, carry a
+character over the ground to an exact spot, keep hands and feet where they belong, take over motions of other skeletons
+and hand the body to DMS and back, all without a jump. Start with [Animation](roadmap/animation.md).
+`AnimationStateMachine` below is enough for one model with a few clips, `CharacterBatch` draws crowds.
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels

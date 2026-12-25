@@ -8,9 +8,6 @@
  * upright on Y and face +Z.
  */
 import { AnimationClip, QuaternionKeyframeTrack, VectorKeyframeTrack, type KeyframeTrack } from 'three';
-import { HUMANOID_LIMBS } from '../assets/humanoid/pose';
-import type { HumanoidBone } from '../assets/humanoid/rig';
-import { BODY_BONE, mapBvhBones } from '../physics/bvhRetarget';
 import { BAKE_FPS } from './bakedTrack';
 import { AnimLimb } from './ik';
 import { AnimLibrary, sampleMotion } from './motion';
@@ -21,41 +18,31 @@ const S = ANIM_STRIDE;
 /** The target's bone → the source's. */
 export type AnimBoneMap = Readonly<Record<string, string>>;
 
+/** `humanoidRetarget` in `fresnel-engine/characters` fills this in for people. */
 export interface RetargetOptions {
-  /** Default: {@link humanoidBoneMap} of the source, for the engine's standard person. */
-  bones?: AnimBoneMap;
-  /** The bone that carries the body's place (default `hips`). */
-  hips?: string;
-  /** Limbs to straighten between other rest poses, from the body out (default the standard person's). */
+  bones: AnimBoneMap;
+  /** The target's bone that carries the body's place. */
+  hips: string;
+  /** Limbs to lay along the source's where the rest poses differ, from the body out. */
   limbs?: readonly (readonly [string, string, string])[];
-  /** Those of the limbs whose tip stays on its spot (default the standard person's legs). */
+  /** Limbs whose tip goes where the source has it: legs. */
   feet?: readonly (readonly [string, string, string])[];
   name?: string;
   fps?: number;
 }
 
-/** Which bones of a skeleton are the standard person's, by the names common tools give them. */
-export function humanoidBoneMap(source: AnimSkeleton): Record<string, string> {
-  const out: Record<string, string> = {};
-  mapBvhBones(source.names, source.parents).forEach((bone, body) => {
-    const ours: HumanoidBone | null = BODY_BONE[body];
-    if (ours && bone >= 0) out[ours] = source.names[bone];
-  });
-  return out;
-}
-
 const q = new Float64Array(4);
 const arc = new Float64Array(4);
 
-export function retargetClip(source: AnimSkeleton, clip: AnimationClip, target: AnimSkeleton, options: RetargetOptions = {}): AnimationClip {
-  const map = options.bones ?? humanoidBoneMap(source), hipsName = options.hips ?? 'hips';
+export function retargetClip(source: AnimSkeleton, clip: AnimationClip, target: AnimSkeleton, options: RetargetOptions): AnimationClip {
+  const map = options.bones, hipsName = options.hips;
   const from = new Int16Array(target.size).fill(-1);
   for (const [ours, theirs] of Object.entries(map)) from[target.bone(ours)] = source.bone(theirs);
   const hips = target.bone(hipsName);
   if (from[hips] < 0) throw new RangeError(`Nothing in the source is the ${hipsName}`);
   const known = (l: readonly string[]): boolean => l.every((b) => target.indexOf(b) >= 0 && from[target.indexOf(b)] >= 0);
-  const limbs = (options.limbs ?? Object.values(HUMANOID_LIMBS)).filter(known);
-  const feet = (options.feet ?? [HUMANOID_LIMBS.legL, HUMANOID_LIMBS.legR]).filter(known).map((l) => new AnimLimb(target, ...(l as [string, string, string])));
+  const limbs = (options.limbs ?? []).filter(known);
+  const feet = (options.feet ?? []).filter(known).map((l) => new AnimLimb(target, ...l));
 
   const theirRest = new AnimModel(source), ourRest = new AnimModel(target);
   theirRest.update(source.rest);

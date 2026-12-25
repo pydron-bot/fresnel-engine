@@ -5,8 +5,8 @@
 import { cpus } from 'node:os';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { humanoidDims } from '../src/assets/humanoid/index';
-import { AnimCharacter, Animator, AnimPhysics } from '../src/animation/index';
+import { AnimCharacter, Animator } from '../src/animation/index';
+import { AnimPhysics, HUMANOID_BODY, humanoidDims } from '../src/kits/characters/index';
 import { GRAPH, makeLibrary, WALK } from '../examples/features/animation/visit';
 
 setFlagsFromString('--expose_gc');
@@ -28,7 +28,7 @@ const cases: Case[] = [
     };
   } },
   { name: 'Walking, with feet, eyes and a hand on something', make: (i, s) => {
-    const a = animator(s), c = new AnimCharacter(a), on = { get position() { return at; }, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+    const a = animator(s), c = new AnimCharacter(a, { body: HUMANOID_BODY }), on = { get position() { return at; }, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
     const at = { x: 0, y: 0, z: 0 }, target = { ...handle, on };
     a.set('speed', WALK);
     c.place({ x: i, z: 0, yaw: 0 });
@@ -41,7 +41,7 @@ const cases: Case[] = [
     };
   } },
   { name: 'Under forces (DMS)', make: (i, s) => {
-    const c = new AnimCharacter(animator(s)), p = new AnimPhysics(c, { standing: 'ground', quiet: Infinity });
+    const c = new AnimCharacter(animator(s), { body: HUMANOID_BODY }), p = new AnimPhysics(c, { standing: 'ground', quiet: Infinity });
     c.place({ x: i, z: 0, yaw: 0 });
     c.update(DT);
     p.push({ x: 0, y: 0, z: 15 });

@@ -140,6 +140,8 @@ export interface LayerPlan {
   readonly maxLeaves: number;
   readonly maxClocks: number;
   readonly maxSlots: number;
+  /** Nodes on the longest way down to a motion. */
+  readonly depth: number;
 }
 
 export interface GraphPlan {
@@ -158,6 +160,8 @@ const seconds = (v: number | undefined, or: number, where: string): number => {
   if (!(s >= 0) || !Number.isFinite(s)) throw new RangeError(`${where}: seconds must be 0 or more`);
   return s;
 };
+
+const depthOf = (n: NodePlan): number => 1 + Math.max(0, ...n.children.map(depthOf));
 
 export function compileGraph(library: AnimLibrary, graph: AnimGraph): GraphPlan {
   const params = Object.keys(graph.params);
@@ -271,6 +275,7 @@ export function compileGraph(library: AnimLibrary, graph: AnimGraph): GraphPlan 
       name: layer.name, states, start: stateOf(layer.start, 'start'), mask, add: layer.add ?? false, weight,
       weightParam: typeof layer.weight === 'string' ? paramOf(layer.weight, layer.name, 'number') : -1,
       maxLeaves: Math.max(1, ...states.map((s) => s.leaves.length)), maxClocks: Math.max(0, ...states.map((s) => s.clocks)), maxSlots: Math.max(0, ...states.map((s) => s.slots)),
+      depth: Math.max(0, ...states.map((s) => (s.root ? depthOf(s.root) : 0))),
     };
   });
   const shape = JSON.stringify([params, [...library.skeleton.names], layers.map((l) => [l.name, l.states.map((s) => [s.name, s.clocks, s.slots])])]);

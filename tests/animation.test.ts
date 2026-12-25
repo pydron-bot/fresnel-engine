@@ -3,12 +3,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AnimationClip, AnimationMixer, Euler, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
 import {
-  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimPhysics, AnimSkeleton, humanoidBoneMap, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose,
+  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose,
 } from '../src/animation/index';
 import { AnimLimb } from '../src/animation/ik';
 import { AnimOffset, quatFromVector } from '../src/animation/pose';
 import { addTravel, travelOf } from '../src/animation/motion';
 import { buildHumanoidClips, buildHumanoidRig, HumanoidPoser, humanoidDims, HUMANOID_LIMBS, solveTwoBone } from '../src/assets/humanoid/index';
+import { AnimPhysics, HUMANOID_BODY, humanoidRetarget, humanoidSkeleton } from '../src/kits/characters/index';
 import { ArticulatedHumanoid } from '../src/physics/articulatedBody';
 import { GRAPH, makeLibrary, RUN, Visit, WALK, type Params } from '../examples/features/animation/visit';
 
@@ -31,6 +32,7 @@ function gap(a: ArrayLike<number>, b: ArrayLike<number>): { place: number; turn:
   }
   return { place, turn };
 }
+const person = (o: { groundAt?: (x: number, z: number) => number } = {}): AnimCharacter => new AnimCharacter(new Animator(library, GRAPH), { body: HUMANOID_BODY, ...o });
 const finite = (a: ArrayLike<number>): boolean => Array.from(a).every(Number.isFinite);
 
 /** Follows bones in the world and keeps the worst speeds and changes of speed between two updates. */
@@ -67,7 +69,7 @@ class Watch {
 
 describe('motions', () => {
   it('plays a clip as three.js does', () => {
-    const rig = buildHumanoidRig(dims), clips = buildHumanoidClips(dims, []), lib = new AnimLibrary(AnimSkeleton.humanoid(dims), clips);
+    const rig = buildHumanoidRig(dims), clips = buildHumanoidClips(dims, []), lib = new AnimLibrary(humanoidSkeleton(dims), clips);
     const mixer = new AnimationMixer(rig.root), bones = lib.skeleton.bind(rig.root);
     for (const clip of clips) {
       const action = mixer.clipAction(clip).play();
@@ -128,7 +130,7 @@ describe('motions', () => {
   });
 
   it('says what is wrong with a clip or a skeleton', () => {
-    const sk = AnimSkeleton.humanoid(dims), walk = library.get('Walk');
+    const sk = humanoidSkeleton(dims), walk = library.get('Walk');
     const clip = (values: number[]): AnimationClip => new AnimationClip('bad', 1, [new VectorKeyframeTrack('root.position', [0, 1], values)]);
     expect(() => new AnimLibrary(sk, [clip([0, 0, 0, NaN, 0, 0])])).toThrow(/not a number/);
     expect(() => new AnimLibrary(sk, [new AnimationClip('bad', 0, [])])).toThrow(/no length/);
@@ -164,7 +166,7 @@ describe('the graph', () => {
   });
 
   it('moves on by numbers, switches, triggers and the end of a motion, and only then', () => {
-    const lib = new AnimLibrary(AnimSkeleton.humanoid(dims), buildHumanoidClips(dims, []), { Punch: { loop: false }, Walk: { speed: 1.6 } });
+    const lib = new AnimLibrary(humanoidSkeleton(dims), buildHumanoidClips(dims, []), { Punch: { loop: false }, Walk: { speed: 1.6 } });
     const a = new Animator(lib, {
       params: { speed: 0, calm: true, punch: false }, triggers: ['punch'],
       layers: [{
@@ -212,7 +214,7 @@ describe('the graph', () => {
   });
 
   it('cannot be hung by states that lead to each other', () => {
-    const lib = new AnimLibrary(AnimSkeleton.humanoid(dims), buildHumanoidClips(dims, []));
+    const lib = new AnimLibrary(humanoidSkeleton(dims), buildHumanoidClips(dims, []));
     const a = new Animator(lib, {
       params: { on: true },
       layers: [{ name: 'l', start: 'a', states: { a: { motion: 'Idle' }, b: { motion: 'Walk' } }, transitions: [{ from: 'a', to: 'b', when: { on: true } }, { from: 'b', to: 'a', when: { on: true } }] }],
@@ -223,7 +225,7 @@ describe('the graph', () => {
 
   it('blends along a line and on a plane: alone at its place, together 1 everywhere, no holes', () => {
     const clips = buildHumanoidClips(dims, []), names = ['Idle', 'Walk', 'Run', 'Cheer', 'Hail'];
-    const lib = new AnimLibrary(AnimSkeleton.humanoid(dims), clips);
+    const lib = new AnimLibrary(humanoidSkeleton(dims), clips);
     const spots: [number, number][] = [[0, 0], [0, 1.6], [0, 5], [-1.2, 0], [1.2, 0.2]];
     const a = new Animator(lib, { params: { x: 0, z: 0 }, layers: [{ name: 'l', start: 's', states: { s: { motion: { by: ['x', 'z'], at: spots.map(([x, z], i) => [x, z, names[i]] as const), follow: 0 } } } }] });
     const weights = (x: number, z: number): Map<string, number> => {
@@ -323,7 +325,7 @@ describe('the graph', () => {
   });
 
   it('adds one motion to another', () => {
-    const lib = new AnimLibrary(AnimSkeleton.humanoid(dims), buildHumanoidClips(dims, []), { Shoot: { loop: false } });
+    const lib = new AnimLibrary(humanoidSkeleton(dims), buildHumanoidClips(dims, []), { Shoot: { loop: false } });
     const graph = (w: number): AnimGraph => ({ params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: 'Aim' } } }, { name: 'b', start: 's', add: true, weight: w, states: { s: { motion: 'Shoot' } } }] });
     const none = new Animator(lib, graph(0)), all = new Animator(lib, graph(1));
     let most = 0;
@@ -369,7 +371,7 @@ describe('changes', () => {
 
   it('never jump, however often they are interrupted', () => {
     const clips = buildHumanoidClips(dims, []);
-    const lib = new AnimLibrary(AnimSkeleton.humanoid(dims), clips, { Walk: { speed: 1.6 }, Run: { speed: 5.5 } });
+    const lib = new AnimLibrary(humanoidSkeleton(dims), clips, { Walk: { speed: 1.6 }, Run: { speed: 5.5 } });
     const calm = ['Idle', 'IdleHip', 'IdleFold', 'Walk', 'Aim', 'AimBoth', 'Hail', 'Arrested', 'Down', 'Ride'];
     const a = new Animator(lib, { params: {}, layers: [{ name: 'a', start: 'Idle', states: Object.fromEntries(calm.map((n) => [n, { motion: n }])) }] });
     const r = seeded(11), m = new AnimModel(lib.skeleton);
@@ -467,7 +469,7 @@ describe('repeating and saving', () => {
 
 describe('hands, feet and eyes', () => {
   it('bend a limb as the standard person’s own solver does', () => {
-    const poser = new HumanoidPoser(dims), sk = AnimSkeleton.humanoid(dims), r = seeded(3), bones = sk.names.map((n) => poser.bone(n as 'root'));
+    const poser = new HumanoidPoser(dims), sk = humanoidSkeleton(dims), r = seeded(3), bones = sk.names.map((n) => poser.bone(n as 'root'));
     for (let i = 0; i < 300; i++) {
       const limb = (['armL', 'armR', 'legL', 'legR'] as const)[i % 4], [u, m, e] = HUMANOID_LIMBS[limb];
       poser.apply({ rot: { spine: [r() * 40 - 20, r() * 40, 0], [u]: [r() * 90 - 60, 0, r() * 30], [m]: [limb.startsWith('arm') ? -r() * 90 : r() * 90, 0, 0] } });
@@ -492,7 +494,7 @@ describe('hands, feet and eyes', () => {
   });
 
   it('hold something that moves, let go, and stay sane when it is out of reach or in the shoulder', () => {
-    const a = new Animator(library, GRAPH), c = new AnimCharacter(a), w = new Watch();
+    const a = new Animator(library, GRAPH), c = new AnimCharacter(a, { body: HUMANOID_BODY }), w = new Watch();
     c.place({ x: 2, z: 3, yaw: 0.7 });
     const thing = { x: 0, y: 0, z: 0 }, world = new Float64Array(c.pose.length);
     const put = (x: number, y: number, z: number): void => {
@@ -528,7 +530,7 @@ describe('hands, feet and eyes', () => {
   });
 
   it('are the motion’s own again after everything let go', () => {
-    const c = new AnimCharacter(new Animator(library, GRAPH), {}), thing = { x: -0.2, y: 1.2, z: 0.4 };
+    const c = person(), thing = { x: -0.2, y: 1.2, z: 0.4 };
     c.feet = false;
     c.reach('left', thing);
     c.look(thing);
@@ -541,7 +543,7 @@ describe('hands, feet and eyes', () => {
 
   it('stand on uneven ground, step round when the body turns, and don’t slide', () => {
     const ground = (x: number, z: number): number => 0.12 * Math.sin(x * 1.3) + 0.1 * Math.cos(z * 1.1);
-    const c = new AnimCharacter(new Animator(library, GRAPH), { groundAt: ground }), w = new Watch();
+    const c = person({ groundAt: ground }), w = new Watch();
     c.place({ x: 0, z: 0, yaw: 0 });
     const l = new Vector3(), was = new Vector3(), world = new Float64Array(c.pose.length);
     let still = 0, moved = 0, turned = 0;
@@ -572,7 +574,7 @@ describe('hands, feet and eyes', () => {
 describe('places', () => {
   it('a glide ends exactly there, also with a motion that travels, and at any frame rate', () => {
     for (const hz of [24, 60, 144]) {
-      const c = new AnimCharacter(new Animator(library, GRAPH));
+      const c = person();
       c.place({ x: 1, z: 1, yaw: 0 });
       c.animator.set('speed', WALK);
       for (let i = 0; i < hz; i++) c.update(1 / hz);
@@ -586,7 +588,7 @@ describe('places', () => {
   });
 
   it('ride along with something that turns and tilts, and step off upright, without a jump', () => {
-    const c = new AnimCharacter(new Animator(library, GRAPH)), q = new Quaternion(), frame = { position: new Vector3(3, 0.4, -2), quaternion: q }, w = new Watch();
+    const c = person(), q = new Quaternion(), frame = { position: new Vector3(3, 0.4, -2), quaternion: q }, w = new Watch();
     const world = new Float64Array(c.pose.length);
     c.place({ x: 3.4, y: 0, z: -2.2, yaw: 2 });
     for (let i = 0; i < 700; i++) {
@@ -608,7 +610,7 @@ describe('places', () => {
 
 describe('physics', () => {
   it('takes over a pose and its speed', () => {
-    const rig = new ArticulatedHumanoid(), c = new AnimCharacter(new Animator(library, GRAPH)), out = new Vector3(), q = new Quaternion();
+    const rig = new ArticulatedHumanoid(), c = person(), out = new Vector3(), q = new Quaternion();
     c.place({ x: 2, z: -1, yaw: 1 });
     c.animator.set('speed', WALK);
     for (let i = 0; i < 100; i++) c.update(DT);
@@ -631,7 +633,7 @@ describe('physics', () => {
   it('comes back from a push on its feet or from the floor, without a jump at either end', () => {
     let fell = 0;
     for (let k = 0; k < 10; k++) {
-      const c = new AnimCharacter(new Animator(library, GRAPH)), p = new AnimPhysics(c, { standing: 'ground' }), w = new Watch(), g = k * 0.63;
+      const c = person(), p = new AnimPhysics(c, { standing: 'ground' }), w = new Watch(), g = k * 0.63;
       c.place({ x: 5, z: 5, yaw: k });
       if (k % 2) c.animator.set('speed', WALK);
       const world = new Float64Array(c.pose.length);
@@ -667,16 +669,16 @@ describe('physics', () => {
   });
 
   it('refuses a body of another build', () => {
-    const c = new AnimCharacter(new Animator(library, GRAPH));
+    const c = person();
     expect(() => new AnimPhysics(c, { standing: 'ground', proportions: { height: 1.1 } })).toThrow(/same build/);
   });
 });
 
 describe('retargeting', () => {
   it('gives a motion back unchanged for the same skeleton', () => {
-    const sk = AnimSkeleton.humanoid(dims), map = Object.fromEntries(sk.names.filter((n) => n !== 'root').map((n) => [n, n]));
+    const sk = humanoidSkeleton(dims), map = Object.fromEntries(sk.names.filter((n) => n !== 'root').map((n) => [n, n]));
     // The standard clips move the first bone, which the hips take over.
-    const clip = buildHumanoidClips(dims, []).find((c) => c.name === 'Walk')!, out = retargetClip(sk, clip, sk, { bones: map, name: 'copy', fps: 48 });
+    const clip = buildHumanoidClips(dims, []).find((c) => c.name === 'Walk')!, out = retargetClip(sk, clip, sk, { ...humanoidRetarget(sk), bones: map, name: 'copy', fps: 48 });
     const lib = new AnimLibrary(sk, [clip, out]), a = new AnimModel(sk), b = new AnimModel(sk);
     const play = (motion: string): Animator => new Animator(lib, { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion } } }] });
     const x = play('Walk'), y = play('copy');
@@ -695,13 +697,13 @@ describe('retargeting', () => {
     for (const file of names) {
       const { skeleton, clip } = new BVHLoader().parse(readFileSync(new URL(file, folder), 'utf8'));
       clip.name = file;
-      const source = AnimSkeleton.from(skeleton.bones[0]), map = humanoidBoneMap(source);
-      expect(Object.keys(map).sort()).toEqual(AnimSkeleton.humanoid(dims).names.filter((n) => n !== 'root').sort());
+      const source = AnimSkeleton.from(skeleton.bones[0]), how = humanoidRetarget(source), map = how.bones;
+      expect(Object.keys(map).sort()).toEqual(humanoidSkeleton(dims).names.filter((n) => n !== 'root').sort());
       const theirs = new AnimLibrary(source, [clip], { [file]: { loop: false } }), sm = new AnimModel(source);
       const rest = new AnimModel(source);
       rest.update(source.rest);
       for (const height of [0.75, 1, 1.2]) {
-        const target = AnimSkeleton.humanoid(humanoidDims({ height })), out = retargetClip(source, clip, target);
+        const target = humanoidSkeleton(humanoidDims({ height })), out = retargetClip(source, clip, target, how);
         const lib = new AnimLibrary(target, [out], { [file]: { loop: false } }), tm = new AnimModel(target);
         const s = new Animator(theirs, { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: file } } }] }), t = new Animator(lib, { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: file } } }] });
         const sf = source.bone(map.footL) * S, tf = target.bone('footL') * S, hip = (m: AnimModel, b: string): number => m.at[m.skeleton.bone(b) * S + 1];
@@ -733,7 +735,7 @@ describe('retargeting', () => {
   it('lays hanging arms along spread ones', () => {
     // The same person with a T for a rest pose and rolled arm bones.
     const roll = new Quaternion().setFromEuler(new Euler(0, 0.9, 0)), t = new Quaternion().setFromEuler(new Euler(0, 0, Math.PI / 2)).multiply(roll);
-    const plain = AnimSkeleton.humanoid(dims);
+    const plain = humanoidSkeleton(dims);
     const spread = new AnimSkeleton(plain.names.map((name, i) => {
       const parent = plain.parents[i] < 0 ? null : plain.names[plain.parents[i]], p = new Vector3().fromArray(plain.rest as unknown as number[], i * S);
       if (name === 'lowerArmL' || name === 'handL') p.applyQuaternion(roll.clone().invert());
@@ -741,7 +743,7 @@ describe('retargeting', () => {
     }));
     const still = new AnimationClip('still', 1, [new VectorKeyframeTrack('hips.position', [0, 1], [0, dims.hipY, 0, 0, dims.hipY, 0])]);
     const map = Object.fromEntries(plain.names.filter((n) => n !== 'root').map((n) => [n, n]));
-    const out = new AnimLibrary(plain, [retargetClip(spread, still, plain, { bones: map })]);
+    const out = new AnimLibrary(plain, [retargetClip(spread, still, plain, { ...humanoidRetarget(plain), bones: map })]);
     const a = new Animator(out, { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: 'still' } } }] }), m = new AnimModel(plain), s = new AnimModel(spread);
     m.update(a.pose);
     s.update(spread.rest);
@@ -808,11 +810,11 @@ describe('the visit to the car', () => {
       b.update(DT);
       expect(b.character.pose).toEqual(a.character.pose);
       if (i % 23 !== 0) continue;
-      const c = new AnimCharacter(new Animator(library, GRAPH)), from = a.character, save = JSON.parse(JSON.stringify(from.save()));
+      const c = person(), from = a.character, save = JSON.parse(JSON.stringify(from.save()));
       const arm = (from as unknown as { arms: { right: { target: never }; left: { target: never } }; lookAt: never });
       c.restore(save, { frame: from.frame, right: arm.arms.right.target, left: arm.arms.left.target, look: arm.lookAt });
       expect(c.worldPose()).toEqual(from.worldPose());
-      const again = new AnimCharacter(new Animator(library, GRAPH));
+      const again = person();
       again.restore(save, { frame: from.frame, right: arm.arms.right.target, left: arm.arms.left.target, look: arm.lookAt });
       for (let k = 0; k < 5; k++) {
         c.update(DT);

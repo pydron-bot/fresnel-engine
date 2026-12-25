@@ -172,16 +172,17 @@ export class AnimGaze {
     quatApply(this.ahead, 0, r4, 0, [0, 0, 1], 0);
   }
 
-  /** The turn (yaw to the left, pitch down) from where the last bone looks to a point, within the limits. */
-  toward(model: AnimModel, at: ArrayLike<number>, out: { yaw: number; pitch: number }): void {
+  /** The turn, to the left and down, from where the last bone looks to a point, within the limits. */
+  toward(model: AnimModel, at: ArrayLike<number>, out: Float64Array): void {
     const m = model.at, o = this.bones[this.bones.length - 1] * S;
     quatApply(v3, 0, m, o + 3, this.ahead, 0);
     const dx = at[0] - m[o], dy = at[1] - m[o + 1], dz = at[2] - m[o + 2];
-    out.yaw = clamp(wrapAngle(Math.atan2(dx, dz) - Math.atan2(v3[0], v3[2])), this.most.yaw);
-    out.pitch = clamp(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)) - Math.atan2(-v3[1], Math.sqrt(v3[0] * v3[0] + v3[2] * v3[2])), this.most.pitch);
+    out[0] = clamp(wrapAngle(Math.atan2(dx, dz) - Math.atan2(v3[0], v3[2])), this.most.yaw);
+    out[1] = clamp(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)) - Math.atan2(-v3[1], Math.sqrt(v3[0] * v3[0] + v3[2] * v3[2])), this.most.pitch);
   }
 
-  turn(pose: AnimPose, model: AnimModel, yaw: number, pitch: number): void {
+  turn(pose: AnimPose, model: AnimModel, by: ArrayLike<number>): void {
+    const yaw = by[0], pitch = by[1];
     const m = model.at, last = this.bones[this.bones.length - 1] * S;
     quatApply(v3, 0, m, last + 3, this.ahead, 0);
     // Nod about the axis across the way it will look.

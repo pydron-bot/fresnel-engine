@@ -7,7 +7,6 @@
  * bones. For the person's body under forces see `AnimPhysics`.
  */
 import type { Object3D, QuaternionLike, Vector3, Vector3Like } from 'three';
-import { HUMANOID_LIMBS } from '../assets/humanoid/pose';
 import type { Animator, AnimatorSave } from './animator';
 import { AnimGaze, AnimLimb, turnBone } from './ik';
 import { addTravel, type AnimTravel } from './motion';
@@ -49,14 +48,8 @@ export interface AnimBody {
   readonly gaze?: { readonly bones: readonly string[]; readonly shares: readonly number[] };
 }
 
-export const ANIM_HUMANOID: AnimBody = {
-  legs: { left: HUMANOID_LIMBS.legL, right: HUMANOID_LIMBS.legR },
-  arms: { left: HUMANOID_LIMBS.armL, right: HUMANOID_LIMBS.armR },
-  trunk: 'spine',
-  gaze: { bones: ['chest', 'neck', 'head'], shares: [0.2, 0.3, 0.5] },
-};
-
 export interface AnimCharacterOptions {
+  /** For the engine's standard person: `HUMANOID_BODY` in `fresnel-engine/characters`. */
   body?: AnimBody;
   /** Height of the ground, m (default 0 everywhere). */
   groundAt?: (x: number, z: number) => number;
@@ -98,7 +91,7 @@ const b4 = new Float64Array(4);
 const c4 = new Float64Array(4);
 const world = new Float64Array(S);
 const hand = new Float64Array(S);
-const aim = { yaw: 0, pitch: 0 };
+const aim = new Float64Array(3);
 const left: AnimTravel = { x: 0, z: 0, yaw: 0 };
 const spot: AnimTravel = { x: 0, z: 0, yaw: 0 };
 const ahead: AnimTravel = { x: 0, z: 0, yaw: 0 };
@@ -293,7 +286,7 @@ export class AnimCharacter {
   private readonly draft: AnimPose;
 
   constructor(readonly animator: Animator<any>, options: AnimCharacterOptions = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const sk = animator.skeleton, body = options.body ?? ANIM_HUMANOID;
+    const sk = animator.skeleton, body = options.body ?? {};
     this.groundAt = options.groundAt ?? (() => 0);
     this.pose = animator.pose.slice();
     this.before = animator.pose.slice();
@@ -863,18 +856,20 @@ export class AnimCharacter {
 
   private gazeAt(dt: number): void {
     if (!this.gaze) return;
-    aim.yaw = aim.pitch = 0;
+    aim.fill(0);
     if (this.lookAt) {
       this.targetIn(this.lookAt, a3, 0);
       this.gaze.toward(this.model, a3, aim);
     }
     const s = this.looking;
-    b3[0] = aim.yaw;
-    b3[1] = aim.pitch;
-    b3[2] = dt;
-    spring(s, 0, b3, 0, 0.13);
-    spring(s, 2, b3, 1, 0.13);
-    if (Math.abs(s[0]) + Math.abs(s[2]) > 1e-7) this.gaze.turn(this.draft, this.model, s[0], s[2]);
+    aim[2] = dt;
+    spring(s, 0, aim, 0, 0.13);
+    spring(s, 2, aim, 1, 0.13);
+    if (Math.abs(s[0]) + Math.abs(s[2]) > 1e-7) {
+      aim[0] = s[0];
+      aim[1] = s[2];
+      this.gaze.turn(this.draft, this.model, aim);
+    }
   }
 
   private useHands(dt: number): void {

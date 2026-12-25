@@ -87,6 +87,8 @@ class LayerRun {
   readonly weights: Float64Array;
   readonly rates: Float64Array;
   readonly shares: Float64Array;
+  private readonly deepWeight: Float64Array;
+  private readonly deepRate: Float64Array;
   /** Rounds a second of everything in step. */
   pace = 0;
 
@@ -98,6 +100,8 @@ class LayerRun {
     this.rates = new Float64Array(plan.maxLeaves);
     this.shares = new Float64Array(plan.maxLeaves);
     this.offset = new AnimOffset(bones);
+    this.deepWeight = new Float64Array(plan.depth + 1);
+    this.deepRate = new Float64Array(plan.depth + 1);
     this.out = run.skeleton.pose();
     this.before = run.skeleton.pose();
     this.start(plan.start, 0, false);
@@ -152,7 +156,8 @@ class LayerRun {
     this.weights.fill(0);
     this.rates.fill(1);
     if (!s.root) return;
-    this.share(s.root, 1, 1);
+    this.deepWeight[0] = this.deepRate[0] = 1;
+    this.share(s.root, 0);
     let sum = 0, pace = 0, way = 0, stride = 0, walks = true;
     for (let i = 0; i < s.leaves.length; i++) {
       if (s.leaves[i].clock >= 0 || this.weights[i] <= 0) continue;
@@ -168,27 +173,45 @@ class LayerRun {
     this.pace = walks && stride !== 0 ? way / stride : sum > 0 ? pace / sum : 0;
   }
 
-  private share(n: NodePlan, weight: number, rate: number): void {
+  /**
+   * Hands a node's weight and rate down to its leaves. Both lie in arrays by depth: as arguments they would be two
+   * more numbers for the collector, for every node.
+   */
+  private share(n: NodePlan, depth: number): void {
+    const w = this.deepWeight, r = this.deepRate, weight = w[depth], rate = r[depth];
     if (n.kind === 'leaf') {
-      this.weights[n.leaf] += weight;
+      this.weights[n.leaf] = weight;
       this.rates[n.leaf] = rate;
       return;
     }
-    if (n.kind === 'rate') return this.share(n.children[0], weight, rate * (n.params.length ? this.run.values[n.params[0]] : n.rate));
+    r[depth + 1] = rate;
+    if (n.kind === 'rate') {
+      w[depth + 1] = weight;
+      r[depth + 1] = rate * (n.params.length ? this.run.values[n.params[0]] : n.rate);
+      return this.share(n.children[0], depth + 1);
+    }
     const count = n.children.length, at = n.places;
     if (n.kind === 'blend') {
       const v = this.slots[n.slot];
       let i = 0;
       while (i < count - 1 && v > at[i + 1]) i++;
       const k = i === count - 1 ? 0 : Math.min(1, Math.max(0, (v - at[i]) / (at[i + 1] - at[i])));
-      for (let c = 0; c < count; c++) this.share(n.children[c], weight * (c === i ? 1 - k : c === i + 1 ? k : 0), rate);
+      for (let c = 0; c < count; c++) {
+        w[depth + 1] = weight * (c === i ? 1 - k : c === i + 1 ? k : 0);
+        r[depth + 1] = rate;
+        this.share(n.children[c], depth + 1);
+      }
       return;
     }
     // On a plane: how far along the way to each other motion, the nearest to that motion counts (gradient bands).
     const x = this.slots[n.slot], y = this.slots[n.slot + 1];
     let sum = 0;
     for (let c = 0; c < count; c++) sum += band(n, c, x, y);
-    for (let c = 0; c < count; c++) this.share(n.children[c], (weight * band(n, c, x, y)) / sum, rate);
+    for (let c = 0; c < count; c++) {
+      w[depth + 1] = (weight * band(n, c, x, y)) / sum;
+      r[depth + 1] = rate;
+      this.share(n.children[c], depth + 1);
+    }
   }
 
   /** Where each leaf is `ahead` seconds from now, as a share of its motion. */

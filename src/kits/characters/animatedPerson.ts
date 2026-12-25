@@ -1,18 +1,48 @@
 /**
- * The way from animation to physics and back (`AnimPhysics`): a push hits somebody who is walking, the DMS body takes
- * over the pose with all its speed, stumbles, steps, falls and gets up, and once it stands quietly the animation has
- * it again. No jump on either side.
+ * The engine's standard person for `Animator` and `AnimCharacter`: the skeleton, which bones do what, whose bones are
+ * whose in clips from elsewhere, and the way from animation to physics and back (`AnimPhysics`). There a push hits
+ * somebody who is walking, the DMS body takes over the pose with all its speed, stumbles, steps, falls and gets up,
+ * and once it stands quietly the animation has it again. No jump on either side.
  *
  * For a flinch that leaves the legs to the animation, `DmsHybridTracker` is the lighter way.
  */
 import { Quaternion, Vector3, type Vector3Like } from 'three';
-import { HUMANOID_BONES, HUMANOID_PARENT, type HumanoidBone, type HumanoidProportions } from '../assets/humanoid/rig';
-import { ARTICULATED_BODY as B, ArticulatedHumanoid, type ArticulatedEnvironment } from '../physics/articulatedBody';
-import { DmsSupervisor, type DmsSupervisorConfig } from '../physics/dmsSupervisor';
-import type { AnimCharacter, AnimDriver } from './character';
-import { ANIM_STRIDE, quatHeading, quatMulInv, type AnimPose } from './pose';
+import type { AnimBody, AnimCharacter, AnimDriver } from '../../animation/character';
+import { ANIM_STRIDE, AnimSkeleton, quatHeading, quatMulInv, type AnimPose } from '../../animation/pose';
+import type { RetargetOptions } from '../../animation/retarget';
+import { HUMANOID_LIMBS } from '../../assets/humanoid/pose';
+import { HUMANOID_BONES, HUMANOID_PARENT, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../../assets/humanoid/rig';
+import { ARTICULATED_BODY as B, ArticulatedHumanoid, type ArticulatedEnvironment } from '../../physics/articulatedBody';
+import { BODY_BONE, mapBvhBones } from '../../physics/bvhRetarget';
+import { DmsSupervisor, type DmsSupervisorConfig } from '../../physics/dmsSupervisor';
 
 const S = ANIM_STRIDE;
+
+/** The standard person's bones at rest, `humanoidDims()` of any build. */
+export function humanoidSkeleton(dims: HumanoidDims): AnimSkeleton {
+  return new AnimSkeleton(HUMANOID_BONES.map((name) => ({ name, parent: HUMANOID_PARENT[name], position: dims.offsets[name].toArray() })));
+}
+
+/** The `body` of an `AnimCharacter` with that skeleton. */
+export const HUMANOID_BODY: AnimBody = {
+  legs: { left: HUMANOID_LIMBS.legL, right: HUMANOID_LIMBS.legR },
+  arms: { left: HUMANOID_LIMBS.armL, right: HUMANOID_LIMBS.armR },
+  trunk: 'spine',
+  gaze: { bones: ['chest', 'neck', 'head'], shares: [0.2, 0.3, 0.5] },
+};
+
+/**
+ * Whose bones are whose, for `retargetClip` onto the standard person. Knows the names CMU, Mixamo, Biped and OpenSim
+ * use. Bones it doesn't find stay at rest.
+ */
+export function humanoidRetarget(source: AnimSkeleton): RetargetOptions {
+  const bones: Record<string, string> = {};
+  mapBvhBones(source.names, source.parents).forEach((bone, body) => {
+    const ours = BODY_BONE[body];
+    if (ours && bone >= 0) bones[ours] = source.names[bone];
+  });
+  return { bones, hips: 'hips', limbs: Object.values(HUMANOID_LIMBS), feet: [HUMANOID_LIMBS.legL, HUMANOID_LIMBS.legR] };
+}
 
 export interface AnimPhysicsOptions {
   /** The build the character's skeleton was made with (`humanoidDims`). */

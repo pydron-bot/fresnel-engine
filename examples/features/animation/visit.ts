@@ -3,11 +3,10 @@
  * of the animation page without its pictures, so that a test plays the same thing.
  */
 import { Quaternion, Vector3 } from 'three';
-import { HumanoidPoser, buildHumanoidClips, humanoidDims, type HumanoidDims, type PoseKey } from '../../../src/assets/humanoid/index';
+import { AnimPhysics, buildHumanoidClips, HUMANOID_BODY, humanoidDims, HumanoidPoser, humanoidSkeleton, type BodyPoint, type HumanoidDims, type PoseKey } from 'fresnel-engine/characters';
 import {
-  AnimCharacter, Animator, AnimLibrary, AnimPhysics, AnimSkeleton, clipOfPoses, type AnimFrame, type AnimGraph, type AnimSpot, type AnimTarget,
-} from '../../../src/animation/index';
-import type { BodyPoint } from '../../../src/assets/humanoid/pose';
+  AnimCharacter, Animator, AnimLibrary, clipOfPoses, type AnimFrame, type AnimGraph, type AnimSpot, type AnimTarget,
+} from 'fresnel-engine/experimental';
 
 export const WALK = 1.3;
 export const RUN = 5.5;
@@ -60,7 +59,7 @@ export const GRAPH: AnimGraph<Params> = {
 /** The standard clips and two made here: getting in, and a wave with the left hand. */
 export function makeLibrary(dims: HumanoidDims, ground: readonly BodyPoint[] = []): AnimLibrary {
   const clips = buildHumanoidClips(dims, ground, { walkSpeed: WALK, runSpeed: RUN, rideHip: SEAT });
-  const skeleton = AnimSkeleton.humanoid(dims), poser = new HumanoidPoser(dims);
+  const skeleton = humanoidSkeleton(dims), poser = new HumanoidPoser(dims);
   const pose = (key: PoseKey): Float64Array => {
     poser.apply(key);
     return skeleton.read(skeleton.names.map((n) => poser.bone(n as 'root')));
@@ -125,7 +124,7 @@ export class Visit {
 
   constructor(library: AnimLibrary, readonly dims = humanoidDims(), start: AnimSpot = { x: 5, z: -4.5, yaw: -0.6 }) {
     this.animator = new Animator(library, GRAPH);
-    this.character = new AnimCharacter(this.animator);
+    this.character = new AnimCharacter(this.animator, { body: HUMANOID_BODY });
     this.physics = new AnimPhysics(this.character, { standing: 'ground', proportions: { height: dims.h } });
     this.car = { position: new Vector3(0, 0, 0), quaternion: new Quaternion() };
     this.handle = { x: 0.05, y: CAR.handle.y, z: CAR.handle.z - CAR.hinge.z, on: this.leaf };

@@ -6,7 +6,6 @@
  * measured in the parent bone. Scale stays as the model has it.
  */
 import { Object3D, Quaternion, Vector3 } from 'three';
-import { HUMANOID_BONES, HUMANOID_PARENT, type HumanoidDims } from '../assets/humanoid/rig';
 
 /** Numbers per bone in a pose. */
 export const ANIM_STRIDE = 7;
@@ -155,11 +154,6 @@ export class AnimSkeleton {
       for (let k = 0; k < S; k++) if (!Number.isFinite(this.rest[i * S + k])) throw new RangeError(`${b.name} has no finite rest pose`);
       quatNormalize(this.rest, i * S + 3);
     });
-  }
-
-  /** The engine's standard person, `humanoidDims()` of any build. */
-  static humanoid(dims: HumanoidDims): AnimSkeleton {
-    return new AnimSkeleton(HUMANOID_BONES.map((name) => ({ name, parent: HUMANOID_PARENT[name], position: dims.offsets[name].toArray() })));
   }
 
   /**
