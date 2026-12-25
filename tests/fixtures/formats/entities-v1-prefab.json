@@ -1,0 +1,19 @@
+{
+  "entities": {
+    "e-carcarcarcarcarc": {
+      "components": { "car": { "driver": "e-seatseatseatseat", "speed": 50 }, "paint": {} },
+      "name": "Car",
+      "order": 1,
+      "parent": null
+    },
+    "e-hornhornhornhorn": { "components": {}, "name": "Horn", "order": 2, "parent": "e-carcarcarcarcarc" },
+    "e-seatseatseatseat": {
+      "components": { "paint": { "color": "#202020" } },
+      "name": "Seat",
+      "order": 1,
+      "parent": "e-carcarcarcarcarc"
+    }
+  },
+  "format": "fresnel-entities-v1",
+  "versions": { "car": 1, "paint": 1 }
+}
