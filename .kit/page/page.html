@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>%NAME%</title>%META%<link rel="manifest" href="./manifest" />
+<style>*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden;background:#090c0e;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{position:fixed;width:44px;height:44px;border-radius:50%;border:2px solid #0f0;background:#143;color:#fff;touch-action:none}</style></head><body>
+<canvas id="c"></canvas>
+<button id="view" style="left:163px;top:8px">V</button><button id="map" style="left:214px;top:8px">M</button><button id="pause" style="left:163px;top:60px">P</button>
+<script>
+const c=document.getElementById('c');function draw(){const w=c.clientWidth,h=c.clientHeight;c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);g.fillStyle='#246';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='10px monospace';for(let y=0;y<h;y+=20){g.fillRect(0,y,y%100?30:60,1);g.fillText(y,w/2,y+4)}g.strokeStyle='#ff0';g.lineWidth=4;g.strokeRect(2,2,w-4,h-4)}
+new ResizeObserver(draw).observe(c);</script></body></html>
