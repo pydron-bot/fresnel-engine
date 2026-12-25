@@ -181,7 +181,9 @@ export function playBehaviors(
     const node = object(item.id)!;
     syncBarrier(item, node, 0);
     const platform = item.behavior?.program.code.some((i) => i.op === 'standing') ? item.platform : undefined;
-    return { item, node, platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
+    // A live edit belongs to this session. Keep the scene's approved source and program together.
+    const binding = item.behavior && { ...item.behavior };
+    return { item, binding, node, platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
   let time = 0,
     until = 0;
@@ -211,7 +213,7 @@ export function playBehaviors(
         keys.add(item.pickup.key);
         show('Key · ' + item.pickup.key, 1.2);
       }
-      const binding = item.behavior;
+      const binding = s.binding;
       if (!binding) continue;
       try {
         const standing = !!walker && !!s.platform && onDeck(walker, node, s.platform);
@@ -238,12 +240,12 @@ export function playBehaviors(
     }
   }
   function replace(ref: string, program: Program) {
-    const matches = slots.filter((s) => s.item.behavior?.ref === ref);
+    const matches = slots.filter((s) => s.binding?.ref === ref);
     if (!matches.length) return 'Saved. No instance in Play.';
-    if (matches.some((s) => !compatible(s.item.behavior!.program, program)))
+    if (matches.some((s) => !compatible(s.binding!.program, program)))
       return 'Saved. Fields changed. Stop and play again to use the new fields.';
     for (const s of matches) {
-      s.item.behavior!.program = program;
+      s.binding!.program = program;
       s.platform = program.code.some((i) => i.op === 'standing') ? s.item.platform : undefined;
       s.failed = false;
     }
