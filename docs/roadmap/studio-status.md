@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 13 · finished · feat/studio-snapping
+
+[Guide](studio-snapping.md) · [preview](studio-proof/snap-desktop-scene-preview.png) · [Scene](studio-proof/snap-phone-scene-placed.png) · [Worlds](studio-proof/snap-phone-world-placed.png)
+
+Through 130756e1 all 459 test files passed, 4,326 tests passed and one existing test was skipped. Typecheck, library build, package verification, site build, learning, Studio build and all 22 test:studio scripts passed locally. The rebuilt package retained the listed API. The linked prefab browser case passed with touch and desktop. The first runs of Worlds recovery, model counts and project launching failed under concurrent load. I ran the unchanged scripts separately and all three passed, including rollback on reload and the geometry count after repeated laps.
+
+The final seven-placement test took 9.56 s in Scene and 2.64 s in Worlds on 360 × 740, 11.95 s and 10.13 s on 1200 × 800. These are scripted times on software WebGL 2. I did not test physical hardware. The earlier entry has the release wording, search limits and choices. The guide covers the footprint approximation. Job 14 branches here at 130756e1 and will carry this final report forward.
+
 ## Job 13 · implementation pushed, regression run in progress · feat/studio-snapping
 
 [Guide and controls](studio-snapping.md) · [preview](studio-proof/snap-desktop-scene-preview.png) · [Scene](studio-proof/snap-phone-scene-placed.png) · [Worlds](studio-proof/snap-phone-world-placed.png)
