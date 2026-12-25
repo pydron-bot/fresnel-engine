@@ -6,7 +6,7 @@
  * reusable WebGPU/TSL surface helper (`createPuddleUniforms`, `puddleOverlayNode`).
  */
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, floor, Fn, fract, length, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { clamp, dot, float, floor, Fn, fract, If, length, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 
 export const TYRE_SPRAY_MIN_WETNESS = 0.15;
 export const TYRE_SPRAY_MIN_SPEED = 6;
@@ -235,24 +235,28 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
   const darkened = vec3(baseColor).mul(float(1.0).sub(u.uWetness.mul(0.35)).sub(puddle.mul(0.45)));
 
   const emissive = Fn(() => {
-    const w = vec2(worldPosXZ).toVar();
-    const cell = floor(w.div(0.9)).toVar();
-    const rip = puddleRippleFn(w, cell, hash2(cell), hash2(cell.add(7.0)), hash2(cell.add(3.0)), hash2(cell.add(11.0)), u.uTime, u.uRain).toVar();
-    // What stands across the street, without drawing it again: follow the mirrored view 14 m out and read how high it
-    // lands. Low is façade with its lit windows, over about 14 m is sky; the ripples' slope breaks both up.
-    const pv = normalize(vec3(viewDir)).toVar();
-    const flat = max(length(pv.xz), 0.05);
-    const out = pv.xz.negate().div(flat).add(rip.xy.mul(1.5)).toVar();
-    const high = pv.y.div(flat).mul(14.0).add(rip.x.add(rip.y).mul(6.0)).toVar();
-    const hit = w.add(out.mul(14.0));
-    const side = hit.x.mul(0.31).add(hit.y.mul(0.31)).toVar();
-    const lit = fbm2(vec2(side, high.mul(0.22).add(9.0))).toVar();
-    const street = vec3(
-      smoothstep(9.0, 19.0, high.add(lit.mul(4.0))),
-      smoothstep(0.46, 0.68, lit).add(float(1.0).sub(smoothstep(1.5, 5.0, high)).mul(0.28)),
-      smoothstep(0.55, 0.7, fbm2(vec2(side.mul(0.4).add(3.0), 5.0))),
-    );
-    return puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle, street);
+    const out = vec3(0).toVar();
+    If(puddle.greaterThan(0.001), () => {
+      const w = vec2(worldPosXZ).toVar();
+      const cell = floor(w.div(0.9)).toVar();
+      const rip = puddleRippleFn(w, cell, hash2(cell), hash2(cell.add(7.0)), hash2(cell.add(3.0)), hash2(cell.add(11.0)), u.uTime, u.uRain).toVar();
+      // What stands across the street, without drawing it again: follow the mirrored view 14 m out and read how high it
+      // lands. Low is façade with its lit windows, over about 14 m is sky; the ripples' slope breaks both up.
+      const pv = normalize(vec3(viewDir)).toVar();
+      const flat = max(length(pv.xz), 0.05);
+      const outDir = pv.xz.negate().div(flat).add(rip.xy.mul(1.5)).toVar();
+      const high = pv.y.div(flat).mul(14.0).add(rip.x.add(rip.y).mul(6.0)).toVar();
+      const hit = w.add(outDir.mul(14.0));
+      const side = hit.x.mul(0.31).add(hit.y.mul(0.31)).toVar();
+      const lit = fbm2(vec2(side, high.mul(0.22).add(9.0))).toVar();
+      const street = vec3(
+        smoothstep(9.0, 19.0, high.add(lit.mul(4.0))),
+        smoothstep(0.46, 0.68, lit).add(float(1.0).sub(smoothstep(1.5, 5.0, high)).mul(0.28)),
+        smoothstep(0.55, 0.7, fbm2(vec2(side.mul(0.4).add(3.0), 5.0))),
+      );
+      out.assign(puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle, street));
+    });
+    return out;
   })();
 
   return { color: darkened, emissive, puddle };
