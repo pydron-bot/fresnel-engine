@@ -1464,8 +1464,9 @@ flares.offer({ key: car, kind: FLARES.headlight, x, y: 0.7, z, dx: dirX, dy: 0, 
 flares.update(dt, camera);
 ```
 
-- **Kinds.** `FLARES` has `sun`, `headlight`, `lamp` and `spotlight`. Spread one and change what you like: size, glow,
-  rays, streak, reflections, how far it carries, how wide its beam is.
+- **Kinds.** `FLARES` has `sun`, `headlight`, `lamp` and `spotlight`. Each is a `FlareKind`: spread one and change what
+  you like (size, glow, rays, streak, reflections, how far it carries, how wide its beam is). What you offer is a
+  `FlareLight`; reuse one object for all of them, its values are read at once.
 - **Hidden lights.** The GPU looks at the scene's depth round each light. A house or a car in front hides the glare in
   about 0.1 s, and a light half hidden glares half as much. `clear` is the room its own glass and body need. Give `sky`
   a node to let clouds count for the sun.
