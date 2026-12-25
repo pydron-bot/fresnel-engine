@@ -71,11 +71,11 @@ export class SurfaceIndex {
         .map((shape) => ({ shape, box: shape.bounds.clone().applyMatrix4(shape.matrix) })),
     );
   }
-  visit(test: (bounds: Box3) => boolean, visit: (shape: SnapShape) => void) {
+  visit(test: (bounds: Box3) => boolean, visit: (shape: SnapShape, bounds: Box3) => void) {
     function scan(node: Tree) {
       if (!test(node.box)) return;
       if (node.children) node.children.forEach(scan);
-      else for (const leaf of node.leaves!) if (test(leaf.box)) visit(leaf.shape);
+      else for (const leaf of node.leaves!) if (test(leaf.box)) visit(leaf.shape, leaf.box);
     }
     scan(this.root);
   }
@@ -162,21 +162,32 @@ export function snapSurface(index: SurfaceIndex, request: SurfaceRequest) {
   function hit(ray: Ray) {
     let result: Hit | undefined,
       nearest = Infinity;
+    // A terrain patch can contain tens of thousands of triangles. Stop at the
+    // nearest face before testing any mesh whose entire box lies behind it.
+    const candidates: { shape: SnapShape; distance: number }[] = [];
+    const entry = new Vector3();
     index.visit(
       (box) => ray.intersectsBox(box),
-      (s) => {
-        if (omit(s)) return;
+      (shape, box) => {
         tick();
-        checked++;
-        const h = face(ray, s, tick);
-        if (!h) return;
-        const d = h.point.distanceTo(ray.origin);
-        if (d < nearest) {
-          nearest = d;
-          result = h;
-        }
+        if (omit(shape)) return;
+        const distance = box.containsPoint(ray.origin) ? 0 : ray.intersectBox(box, entry)!.distanceTo(ray.origin);
+        candidates.push({ shape, distance });
       },
     );
+    candidates.sort((a, b) => a.distance - b.distance);
+    for (const { shape, distance } of candidates) {
+      if (distance > nearest) break;
+      tick();
+      checked++;
+      const h = face(ray, shape, tick);
+      if (!h) continue;
+      const d = h.point.distanceTo(ray.origin);
+      if (d < nearest) {
+        nearest = d;
+        result = h;
+      }
+    }
     const y = request.floor;
     if (y !== undefined && ray.direction.y < 0) {
       const t = (y - ray.origin.y) / ray.direction.y;

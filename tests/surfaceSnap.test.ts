@@ -109,3 +109,12 @@ it('bounds work and checks the deadline even within a hit mesh in a 256-tile str
     times.map((t) => t.ms).sort((a, b) => a - b)[7],
   );
 });
+it('stops before the terrain when a closer deck covers it, regardless of input order', () => {
+  const deck = shape('deck', 0, 2, 0);
+  const terrain = { ...floor, terrain: true };
+  for (const shapes of [[terrain, deck], [deck, terrain]]) {
+    const result = snapSurface(new SurfaceIndex(shapes), { bodies: [crate] });
+    expect(result.poses[0].support).toBe('deck');
+    expect(result.checked).toBe(1);
+  }
+});
