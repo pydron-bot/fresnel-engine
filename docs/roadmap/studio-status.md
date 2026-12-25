@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 14 · finished · feat/studio-first-hour
+
+[Ten before and after comparisons](studio-first-hour.md) · [the imported model in Play](studio-proof/first-hour/after/desktop-empty-play.png) · [phone menu](studio-proof/first-hour/after/phone-new.png).
+
+All 459 test files passed, with 4,327 passing tests and one existing skip. The first full suite under load had three timeouts, a DMS timing failure and a lap resource-count mismatch. The unchanged full suite passed on its own. All 22 Studio scripts passed. The project and UI scripts caught two wording regressions. Commit 04159b92 restores the No projects yet message and exact Test track name. The affected scripts, Studio home, typecheck and site build all passed again. The library, package, learning and Studio builds had passed before that text change.
+
+I ran both profiles together once more on 04159b92 using scripts/studio-first-hour.mjs. Both downloaded Harbor.html. There were no uncaught page errors or horizontal scrolling at the 42 stops. The new menu fits all choices on the 360 × 740 profile. I checked the captures and updated the home, creation and New pictures to show the restored labels. The guide keeps the remaining friction. These are software-rendered checks in Chromium.
+
+This branch includes the final Job 13 report at aec2dd48. When merging it forward, I kept both sets of status entries in chronological order, newest first. No version or changelog edits.
+
 ## Job 14 · ten fixes and the first visit audit pushed · feat/studio-first-hour
 
 [All ten comparisons and the remaining list](studio-first-hour.md) · [phone starter](studio-proof/first-hour/after/phone-empty.png) · [imported model](studio-proof/first-hour/after/desktop-placed.png) · [Beacon Pass](studio-proof/first-hour/after/phone-beacon.png).
