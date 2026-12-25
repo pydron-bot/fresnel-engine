@@ -46,7 +46,7 @@ export class WorldRuntime {
   private running = true;
   private placed = false;
   constructor(
-    manifest: WorldManifest,
+    manifest: { spawn: WorldManifest['spawn']; tiles: Pick<StudioTile, 'x' | 'z'>[] },
     load: (key: TileKey, signal: AbortSignal) => Promise<StudioTile>,
     private readonly options: WorldRuntimeOptions = {},
   ) {
