@@ -1,6 +1,6 @@
 /** What a game needs to be installed: how each browser does it, what the player reads, and a manifest that is whole. */
 import { describe, expect, it, vi } from 'vitest';
-import { InstallOffer, installSteps, installWay, isInstalledApp, offlineText, type InstallVisitor, type OfflineStatus } from '../src/offline';
+import { InstallOffer, installOffline, installSteps, installWay, isInstalledApp, offlineText, type InstallVisitor, type OfflineStatus } from '../src/offline';
 import { installScreenshots, manifestProblems, offlineApp, pictureSize } from '../src/vite';
 
 const APPLE = 'AppleWebKit/605.1.15 (KHTML, like Gecko)';
@@ -173,5 +173,27 @@ describe('the manifest', () => {
     expect(names('<head></head>')).toEqual(['manifest', 'theme-color', 'apple-mobile-web-app-title', 'apple-touch-icon']);
     expect(names('<meta name="theme-color" content="#000"><link rel="apple-touch-icon" href="a.png">')).toEqual(['manifest', 'apple-mobile-web-app-title']);
     expect(installScreenshots(whole)).toEqual(['shots/wide.jpg']);
+  });
+});
+
+describe('installOffline', () => {
+  it('says ready when the page finds the worker between downloaded and activated', async () => {
+    const worker = Object.assign(new EventTarget(), { state: 'activating', postMessage: vi.fn() });
+    const registration = Object.assign(new EventTarget(), { installing: null, waiting: null, active: worker });
+    const workers = Object.assign(new EventTarget(), { controller: worker, ready: Promise.resolve(registration), register: async () => registration });
+    const root = { dataset: {} as Record<string, string> };
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { documentElement: root }));
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { isSecureContext: true, navigator: {} }));
+    vi.stubGlobal('navigator', { serviceWorker: workers, onLine: true });
+    try {
+      const status = await installOffline();
+      expect(status.state).toBe('installing');
+      worker.state = 'activated';
+      worker.dispatchEvent(new Event('statechange'));
+      expect(status.state).toBe('ready');
+      expect(root.dataset.offline).toBe('ready');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

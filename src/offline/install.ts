@@ -125,7 +125,10 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
   const refresh = (): void => {
     if (!registration) return;
     if (registration.waiting) askForUpdate();
-    const coming = [registration.installing, registration.waiting, registration.active].some((worker) => worker && worker.state !== 'redundant');
+    const mine = [registration.installing, registration.waiting, registration.active];
+    // A page that was busy, or opened halfway through a download, finds the worker a step further than it left it.
+    for (const worker of mine) if (worker) listen.call(worker, 'statechange', refresh);
+    const coming = mine.some((worker) => worker && worker.state !== 'redundant');
     if (registration.active?.state === 'activated') {
       if (!checked) report({ state: 'ready' });
       check();
@@ -135,18 +138,14 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
       if (tries++ < RETRIES) later(again, RETRY_AFTER);
     }
   };
-  const watch = (): void => {
-    if (registration?.installing) listen.call(registration.installing, 'statechange', refresh);
-    refresh();
-  };
   const register = async (): Promise<void> => {
     try {
       const found = await workers.register(opts.worker ?? './sw.js', { scope: opts.scope ?? './', updateViaCache: 'none' });
       if (found !== registration) {
         registration = found;
-        listen.call(registration, 'updatefound', watch);
+        listen.call(registration, 'updatefound', refresh);
       }
-      watch();
+      refresh();
     } catch (error) {
       // A browser that refuses to store anything, such as a private window in Firefox, says so here.
       const refused = error instanceof DOMException && error.name === 'SecurityError';
