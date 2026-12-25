@@ -353,23 +353,27 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** How far ahead a helmsman looks for others in the way, s. */
 const AHEAD = 9;
+/** An angler sails this long from one place to fish to the next, s. */
+const CAST_OFF = 80;
 
 const ahead: BoatContact = { nx: 0, nz: 0, depth: 0 };
 
 /** Steers a boat along a way, round whoever is in it. */
 export class Helmsman {
-  private at = 0;
   private step = 1;
   private stuck = 0;
   private astern = 0;
   private rest = 0;
+  private sailed = 0;
   /** One it makes for and doesn't keep clear of. */
   after: Boat | null = null;
+  /** Stops at the end of its way instead of coasting on. */
+  halts = false;
   /** No faster than this now, m/s: it goes astern to lose way. */
   most = Infinity;
 
-  /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. */
-  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0) {}
+  /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. `at`: the corner it starts from. */
+  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0, private at = 0) {}
 
   get done(): boolean { return !this.round && this.at >= this.way.length; }
 
@@ -383,14 +387,13 @@ export class Helmsman {
     const { boat } = this, h = boat.hull;
     boat.manned = true;
     if (!boat.alive || this.done || !this.way.length) {
-      boat.input = { throttle: 0, steer: 0 };
+      boat.input = { throttle: 0, steer: 0, stop: this.halts };
       return;
     }
     const to = this.way[this.at], dx = to.x - h.position.x, dz = to.z - h.position.z;
     // A slow boat begins its turn early.
     if (Math.hypot(dx, dz) < 10 + Math.hypot(h.velocity.x, h.velocity.z) / boat.spec.hull.turnRate) {
       this.at += this.step;
-      if (this.linger && this.at % 4 === 0) this.rest = this.linger;
       if (this.round && (this.at < 0 || this.at >= this.way.length)) {
         this.step = -this.step;
         this.at += this.step * 2;
@@ -400,7 +403,8 @@ export class Helmsman {
     if (this.rest > 0) {
       this.rest -= dt;
       this.stuck = 0;
-      boat.input = { throttle: 0, steer: 0 };
+      // The way off her first, or she drifts on to the shore.
+      boat.input = { throttle: 0, steer: 0, stop: true };
       return;
     }
     // Against something, it backs off for a while.
@@ -409,6 +413,12 @@ export class Helmsman {
     if (this.stuck > 4) {
       this.stuck = 0;
       this.astern = 3;
+      // And goes back the way it came, or it would be there again.
+      const back = this.at - this.step;
+      if (this.round && this.way[back]) {
+        this.step = -this.step;
+        this.at = back;
+      }
     }
     if (this.astern > 0) {
       this.astern -= dt;
@@ -421,9 +431,9 @@ export class Helmsman {
       if (o === boat || o === this.after) continue;
       const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z;
       // One that lies still it can pass close by, and sees to it later.
-      const lies = Math.hypot(o.hull.velocity.x, o.hull.velocity.z) < 0.6, room = lies ? (o.spec.hull.length + boat.spec.hull.beam) / 2 + 2 : (o.spec.hull.length + boat.spec.hull.length) / 2 + 5, soon = lies ? 3.5 : AHEAD;
+      const lies = Math.hypot(o.hull.velocity.x, o.hull.velocity.z) < 0.6, room = lies ? (o.spec.hull.length + boat.spec.hull.beam) / 2 + 2 : (o.spec.hull.length + boat.spec.hull.length) / 2 + 5, soon = lies ? (this.round ? Math.max(3.5, 20 / Math.max(1, speed)) : 3.5) : AHEAD;
       // When and how near the two will pass if both go on like this.
-      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
+      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : Infinity;
       if (when >= soon || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
       const side = wrap(Math.atan2(ox, oz) - h.yaw);
       if (Math.abs(side) > 1.9) continue;
@@ -443,6 +453,11 @@ export class Helmsman {
         off = course;
         slow = 0.15;
       }
+    }
+    // Not in a bend, nor in somebody's way.
+    if (this.linger && (this.sailed += dt) > CAST_OFF && !giving && Math.abs(off) < 0.3) {
+      this.sailed = 0;
+      this.rest = this.linger;
     }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
     const throttle = this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1);

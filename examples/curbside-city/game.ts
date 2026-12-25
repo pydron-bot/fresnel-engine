@@ -167,7 +167,7 @@ import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStor
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
-import { coastalSea, lakeOf, lakeShore, type SeaField } from './seaField';
+import { coastalSea, lakeOf, lakeShoreSteps, type SeaField } from './seaField';
 import { boatModel } from './boatModels';
 import type { HelmInput } from './boats';
 import { pierHeight, piersOf } from './harbour';
@@ -3576,7 +3576,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const lake = !curbsideSea && lift ? lakeOf(cityData) : null;
   let lakeClock = 0;
   const seaField: SeaField | null = curbsideSea?.field ?? (lake ? {
-    ...coastalSea({ shoreAt: lakeShore(lake), time: () => lakeClock, chop: 0.02 }),
+    ...coastalSea({ shoreAt: await inSteps(lakeShoreSteps(lake), rest), time: () => lakeClock, chop: 0.02 }),
     get foam() { return phase6.wakes?.field ?? null; },
   } : null);
   /** Something hits the water there. */

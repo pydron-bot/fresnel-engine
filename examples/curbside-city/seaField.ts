@@ -7,6 +7,7 @@
  * is the one the ground's shader draws (`island/islandGround.ts`). Lengths in metres, times in seconds. No randomness:
  * the same place at the same time gives the same water, in whatever order it is asked.
  */
+import { allAtOnce, type Steps } from '../../src/core/steps';
 import { DEFAULT_OCEAN_CASCADES, type OceanWaveCascade } from '../../src/webgpu/water/ocean';
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { SeaSample } from '../../src/webgpu/water/stormSea';
@@ -173,7 +174,9 @@ export function lakeOf(map: { surfaces?: unknown }): Outline | null {
  * Signed distance to the outline, m: + on land, − on the lake. The rivers in and out of it count as land: they fall.
  * Kept on a grid, worked out once: every hull asks it many times a step.
  */
-export function lakeShore(poly: Outline): (x: number, z: number) => number {
+export const lakeShore = (poly: Outline): ((x: number, z: number) => number) => allAtOnce(lakeShoreSteps(poly));
+/** {@link lakeShore} in small steps. */
+export function* lakeShoreSteps(poly: Outline): Steps<(x: number, z: number) => number> {
   const exact = (x: number, z: number): number => {
     let near = Infinity, inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -185,7 +188,10 @@ export function lakeShore(poly: Outline): (x: number, z: number) => number {
   };
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), x0 = Math.min(...xs) - LAKE_ROUND, z0 = Math.min(...zs) - LAKE_ROUND;
   const cols = Math.ceil((Math.max(...xs) + LAKE_ROUND - x0) / LAKE_CELL) + 1, rows = Math.ceil((Math.max(...zs) + LAKE_ROUND - z0) / LAKE_CELL) + 1, grid = new Float32Array(cols * rows);
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid[r * cols + c] = exact(x0 + c * LAKE_CELL, z0 + r * LAKE_CELL);
+  for (let r = 0; r < rows; r++) {
+    if (r % 8 === 7) yield 'the lake';
+    for (let c = 0; c < cols; c++) grid[r * cols + c] = exact(x0 + c * LAKE_CELL, z0 + r * LAKE_CELL);
+  }
   return (x, z) => {
     const u = (x - x0) / LAKE_CELL, v = (z - z0) / LAKE_CELL, c = Math.floor(u), r = Math.floor(v);
     if (c < 0 || r < 0 || c >= cols - 1 || r >= rows - 1) return exact(x, z);

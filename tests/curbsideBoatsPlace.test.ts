@@ -1,20 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { type InstancedMesh, Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
 import { SHARK_WATERS } from '../examples/curbside-city/wildlifeProfile';
 import type { Boat, BoatKind } from '../examples/curbside-city/boats';
-import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
-import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
-import { graphFromMap } from '../examples/curbside-city/island/islandMap';
-import { coastalSea } from '../examples/curbside-city/seaField';
 import { WantedDirector } from '../examples/curbside-city/police';
-import type { CityMapFile } from '../src/world/cityMap';
+import { watersOf } from './helpers/curbsideWaters';
 
 function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void, scene = new Scene(), hit?: (speed: number) => void): CurbsideBoats {
-  const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph);
-  const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => 0 });
-  return new CurbsideBoats({ scene, harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, thrown, events: { hit: (_, v) => hit?.(v) }, record: { bestRace: () => undefined, rescued: () => false } });
+  return new CurbsideBoats({ scene, harbour: watersOf(id).harbour, saved, traffic: 2, range: 400, shadows: false, thrown, events: { hit: (_, v) => hit?.(v) }, record: { bestRace: () => undefined, rescued: () => false } });
 }
 
 describe('boats that belong to a place', () => {
@@ -189,6 +182,26 @@ it('comes round the pier between them, and up to a boat that ran aground', () =>
     }
     expect(caught, `${id} ${x}, ${z}`).toBe(true);
   }
+});
+
+it('waits before the way in for somebody among the yachts, and has them there; nobody circles outside', () => {
+  const p = place('palmera'), b = p.fleet.add('speedboat', 298, -70, 0.7);
+  p.board(b);
+  let caught = -1, astray = 0;
+  const pursue = (): boolean => p.pursue(1 / 60, { x: b.hull.position.x, z: b.hull.position.z, speed: 0 }, true);
+  for (let i = 0; i < 60 * 60 && caught < 0; i++) {
+    if (pursue()) caught = i / 60;
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+  }
+  const launch = p.fleet.boats[p.fleet.boats.length - 1].hull, at = launch.position.clone();
+  expect(caught).toBeGreaterThan(10);
+  expect(launch.speed).toBeLessThan(1);
+  for (let i = 0; i < 60 * 30; i++) {
+    pursue();
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    astray = Math.max(astray, at.distanceTo(launch.position));
+  }
+  expect(astray).toBeLessThan(8);
 });
 
 describe('a hard blow', () => {

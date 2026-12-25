@@ -1,34 +1,27 @@
 /** Who sails on Curbside's water by themselves, who comes when somebody is in need, and the lake among the hills. */
-import { readFileSync } from 'node:fs';
 import { Scene } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { BOAT_SPECS } from '../examples/curbside-city/boats';
+import { BOAT_SPECS, type Boat } from '../examples/curbside-city/boats';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
-import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
-import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
-import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { pierHeight } from '../examples/curbside-city/harbour';
-import { coastalSea, lakeOf, lakeShore } from '../examples/curbside-city/seaField';
-import { placeFor } from '../examples/curbside-city/places/index';
-import type { CityMapFile } from '../src/world/cityMap';
+import { lakeOf, lakeShore } from '../examples/curbside-city/seaField';
+import { loadMap, watersOf } from './helpers/curbsideWaters';
 
-const load = (id: string): CityMapFile => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
-function water(id: string, traffic: number) {
-  let t = 0;
-  const map = load(id), graph = graphFromMap(map), lake = id === 'northpass' ? lakeOf(map) : null, field = lake ? null : bakeMapField(map, graph), hits: number[] = [], side = placeFor(id as 'northpass').waterside?.(map, graph);
-  const sea = coastalSea({ shoreAt: lake ? lakeShore(lake) : (x, z) => coastDistance(field!, x, z), sandAt: field ? (x, z) => sandDistance(field, x, z) : undefined, quay: !!map.terrain?.sea, time: () => t, chop: lake ? 0.02 : 0.4 });
-  const boats = new CurbsideBoats({ scene: new Scene(), harbour: { map: { piers: [...(map.piers ?? []), ...(side?.piers ?? [])] as never }, ...(side?.solids && { solids: side.solids }), graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, traffic, range: 400, shadows: false, record: { bestRace: () => undefined, rescued: () => false }, events: { hit: (_, v) => void hits.push(v) } });
+function water(id: string, traffic: number, start = 0) {
+  let t = start;
+  const { sea, harbour, side } = watersOf(id, () => t), hits: { boat: Boat; speed: number }[] = [];
+  const boats = new CurbsideBoats({ scene: new Scene(), harbour, traffic, range: 400, shadows: false, record: { bestRace: () => undefined, rescued: () => false }, events: { hit: (boat, speed) => void hits.push({ boat, speed }) } });
   const step = (dt = 1 / 60): void => {
     t += dt;
     boats.step(dt);
   };
-  return { boats, sea, step, hits };
+  return { boats, sea, step, hits, side, sailing: boats.fleet.boats.filter((b) => !boats.free.includes(b)) };
 }
 
 describe('Mirror Lake', () => {
   it('is found by its shape, and no river is', () => {
-    expect(lakeOf(load('northridge'))).toBeNull();
-    const lake = lakeOf(load('northpass'))!, shore = lakeShore(lake);
+    expect(lakeOf(loadMap('northridge'))).toBeNull();
+    const lake = lakeOf(loadMap('northpass'))!, shore = lakeShore(lake);
     expect(shore(-400, 100)).toBeLessThan(-60);
     expect(shore(108, 330)).toBeGreaterThan(100);
     // The outlet, below the lake, and the Silver Fork above it.
@@ -36,12 +29,12 @@ describe('Mirror Lake', () => {
     expect(shore(400, -600)).toBeGreaterThan(100);
   });
   it('has boats at its shore, traffic, a race and a rescue, all of it on the lake', () => {
-    const { boats, sea, step } = water('northpass', 4);
+    const { boats, sea, step, side } = water('northpass', 4);
     expect(boats.harbour.moorings.length).toBeGreaterThanOrEqual(4);
     expect(boats.race).not.toBeNull();
     expect(boats.rescue).not.toBeNull();
     // Beside the jetties, not in the canoes.
-    const piers = placeFor('northpass').waterside!(load('northpass'), graphFromMap(load('northpass'))).piers;
+    const piers = side!.piers;
     expect(piers.length).toBe(4);
     expect(pierHeight(piers, -326, 245)).toBe(0.39);
     expect(boats.harbour.moorings.filter((m) => piers.some((p) => Math.hypot(m.x - p.x, m.z - p.z) < 20)).length).toBeGreaterThanOrEqual(3);
@@ -55,29 +48,37 @@ describe('Mirror Lake', () => {
 });
 
 describe('the traffic', () => {
-  it('stays out of its own way on Test Lake for ten minutes', () => {
-    const { boats, step, hits } = water('testlake', 4);
-    expect(boats.fleet.boats.length - boats.harbour.moorings.length).toBe(1);
-    for (let i = 0; i < 60 * 600; i++) step();
-    // A touch at a mooring, never a blow that costs anything.
-    for (const v of hits) expect(v).toBeLessThan(3.5);
-    for (const b of boats.fleet.boats) expect(b.health).toBe(b.spec.health);
-  });
-  it('has an angler who stops to fish and goes on again', () => {
-    const { boats, step } = water('lowkey', 1), b = boats.fleet.boats.find((x) => !boats.free.includes(x))!;
-    expect(b.kind).toBe('fishing');
-    let still = 0, longest = 0, moved = 0;
-    const from = b.hull.position.clone();
+  // As many as a phone has, and as many as a desktop.
+  it.each(['city', 'lowkey', 'northpass', 'palmera', 'sterling', 'testlake'].flatMap((id) => [[id, 3], [id, 4]] as const))('gets about in %s for ten minutes, %i of them, and the angler stops to fish', (id, count) => {
+    const { step, hits, sailing, sea } = water(id, count), of = new Map(sailing.map((b) => [b, { astern: 0, shallow: 0, still: 0, longest: 0, stops: 0, sailed: 0 }]));
+    expect(sailing.length).toBe(id === 'testlake' ? 1 : count);
+    expect(sailing[0].kind).toBe('fishing');
     for (let i = 0; i < 60 * 600; i++) {
       step();
-      still = Math.abs(b.hull.speed) < 0.5 ? still + 1 / 60 : 0;
-      longest = Math.max(longest, still);
-      moved = Math.max(moved, b.hull.position.distanceTo(from));
+      for (const [b, a] of of) {
+        if (b.input.throttle < 0) a.astern += 1 / 60;
+        if (sea.depthAt(b.hull.position.x, b.hull.position.z) < 1.5) a.shallow += 1 / 60;
+        a.sailed += Math.abs(b.hull.speed) / 60;
+        a.still = Math.abs(b.hull.speed) < 0.5 ? a.still + 1 / 60 : 0;
+        a.longest = Math.max(a.longest, a.still);
+        if (Math.abs(a.still - 20) < 1 / 120) {
+          a.stops++;
+          expect(sea.depthAt(b.hull.position.x, b.hull.position.z), 'where it fishes').toBeGreaterThan(2);
+        }
+      }
     }
-    expect(longest).toBeGreaterThan(20);
-    expect(longest).toBeLessThan(60);
-    expect(moved).toBeGreaterThan(100);
-  });
+    for (const [b, a] of of) {
+      // Four keep out of each other's way less well where it is narrow.
+      expect(b.health / b.spec.health, b.kind).toBeGreaterThan(count > 3 && id !== 'testlake' ? 0.97 : 0.9999);
+      expect(a.astern, `${b.kind} astern`).toBeLessThan(75);
+      expect(a.shallow, `${b.kind} in the shallows`).toBeLessThan(10);
+      expect(a.sailed, b.kind).toBeGreaterThan(1000);
+      expect(a.longest, b.kind).toBeLessThan(60);
+      if (b.kind === 'fishing') expect(a.stops).toBeGreaterThan(2);
+    }
+    // A touch at a mooring, never a blow that costs anything.
+    for (const h of hits) expect(h.speed).toBeLessThan(count > 3 && id !== 'testlake' ? 5 : 3.5);
+  }, 60_000);
 });
 
 describe('the coastguard', () => {
@@ -125,8 +126,8 @@ it('boats to take are those nobody is in', () => {
 });
 
 it('Palmera’s marina: our boats lie clear of the yachts its kit moors, and leave', () => {
-  const { boats, step } = water('palmera', 4), side = placeFor('palmera').waterside!(load('palmera'), graphFromMap(load('palmera')));
-  expect(side.solids!.length).toBeGreaterThan(10);
+  const { boats, step, side } = water('palmera', 4);
+  expect(side!.solids!.length).toBeGreaterThan(10);
   const { harbour } = boats, touch = { nx: 0, nz: 0, depth: 0 };
   expect(harbour.moorings.length).toBeGreaterThanOrEqual(5);
   for (const m of harbour.moorings) for (const k of [-0.45, -0.2, 0, 0.2, 0.45]) {

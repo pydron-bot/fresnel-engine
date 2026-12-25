@@ -65,7 +65,7 @@ export const HOW_TO_CONTROLS: Record<Exclude<InputDevice, 'touch'>, { title: str
       ['Walk / steer', 'Left stick'],
       ['Aim', 'Right stick'],
       ['Gas / brake', '[[RT]] / [[LT]]'],
-      ['Handbrake · sprint', '[[A]]'],
+      ['Handbrake · sprint', '[[A]] — it stops a boat'],
       ['Nitro', '[[B]] in a car'],
       ['Fire / punch', '[[RT]] on foot, or [[X]] (drive-bys too)'],
       ['Switch weapon', '[[LB]] / [[RB]]'],

@@ -4,11 +4,11 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## For 0.102.0: Palmera's piers (2026-12-25)
 
-**Take 638cc2f8.** It is one commit on `wip/coast` (282223e8), also contained in `feat/curbside-boats-next`. A place whose own kit draws the piers now says how high its planks lie (`buildings.deck`, 0.04 m in Palmera), and the player stands there and not at 0.75 m. The test builds the resort's decks and compares with their planks: it fails without the fix (0.75 against 0.04) and passes with it. Low Key and Sterling are tested as well. `curbsideHarbour`: 25 passed; typecheck passes. The whole suite has not run on that commit alone.
+**Landed (638cc2f8).** It was one commit on `wip/coast` (282223e8), also contained in `feat/curbside-boats-next`. A place whose own kit draws the piers now says how high its planks lie (`buildings.deck`, 0.04 m in Palmera), and the player stands there and not at 0.75 m. The test builds the resort's decks and compares with their planks: it fails without the fix (0.75 against 0.04) and passes with it. Low Key and Sterling are tested as well. `curbsideHarbour`: 25 passed; typecheck passes. The whole suite has not run on that commit alone.
 
 ## Job 7: boats in Curbside (2026-12-25)
 
-**Ready to be taken: 54181079** on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,469 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. It takes the place of 787db2a3. Job 7 is done with it.
+**Landed with `wip/boats2` (54181079 and later).** It was on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,469 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. It takes the place of 787db2a3. Job 7 is done with it.
 
 ### Played through in the running game
 

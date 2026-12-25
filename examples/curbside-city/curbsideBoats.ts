@@ -42,6 +42,8 @@ interface Afloat { x: number; z: number; speed: number }
 const IN_SIGHT = 120;
 /** So long after it was sent the launch knows where to find them, s: it comes from out of sight. */
 const SENT = 30;
+/** From this near whoever comes calls to somebody no boat gets to, m. */
+const SHUT_IN = 50;
 /** Water this deep is out at sea, m. */
 const OFFSHORE = 8;
 
@@ -185,9 +187,9 @@ export class CurbsideBoats {
       this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
     }
     this.harbour.lanes(this.o.traffic).forEach((way, i) => {
-      // Each starts elsewhere on its way.
-      const from = way[Math.min(way.length - 1, i)], { kind, pace, linger } = TRAFFIC[i % TRAFFIC.length];
-      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, pace, true, linger));
+      // Each starts elsewhere on its way, and looks along it.
+      const at = Math.min(way.length - 1, i), from = way[at], to = way[at + 1] ?? way[at - 1], { kind, pace, linger } = TRAFFIC[i % TRAFFIC.length];
+      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, Math.atan2(to.x - from.x, to.z - from.z)), way, pace, true, linger, at));
     });
   }
 
@@ -375,6 +377,7 @@ export class CurbsideBoats {
       // Home, and out of the world once nobody sees it.
       c.held = 0;
       c.crew.most = Infinity;
+      c.crew.halts = false;
       if (!who || Math.hypot(who.x - p.x, who.z - p.z) > this.o.range) {
         this.remove(b);
         return [null, false];
@@ -395,10 +398,15 @@ export class CurbsideBoats {
       // The last lengths may be shallow, or along a pier: turning back there it would go to and fro for ever.
       const near = c.last > 9.9 || (c.last > 0 && d < 30);
       c.look = near ? 0.4 : 1.6;
-      if (near) c.crew.follow([at]);
-      else {
+      if (near) {
+        c.crew.halts = false;
+        c.crew.follow([at]);
+      } else {
         // Round what lies between; from where it is by now, so not back to where the way begins.
-        const way = [...harbour.route(p.x, p.z, at.x, at.z), at];
+        const way = harbour.route(p.x, p.z, at.x, at.z), end = way[way.length - 1];
+        // Where nothing gets in to them, between yachts, it lies before the only way out.
+        c.crew.halts = !!end && Math.hypot(end.x - at.x, end.z - at.z) < SHUT_IN && !harbour.straight(end.x, end.z, at.x, at.z);
+        if (!c.crew.halts) way.push(at);
         while (way.length > 1 && harbour.straight(p.x, p.z, way[1].x, way[1].z)) way.shift();
         c.crew.follow(way);
       }
@@ -407,7 +415,7 @@ export class CurbsideBoats {
     const { length } = b.spec.hull;
     c.crew.after = this.aboard;
     c.crew.most = who.speed + Math.max(0, d - length / 2 - 2.5) * 0.3;
-    c.held = d < length / 2 + 6 && who.speed < still ? c.held + dt : Math.max(0, c.held - dt);
+    c.held = (d < length / 2 + 6 || (c.crew.halts && c.crew.done && d < SHUT_IN)) && who.speed < still ? c.held + dt : Math.max(0, c.held - dt);
     if (c.held < 2.2) return [c, false];
     c.held = 0;
     return [c, true];
