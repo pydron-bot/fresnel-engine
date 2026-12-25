@@ -336,7 +336,12 @@ describe('building the file a game loads', () => {
     // Every part's surface is where it was, to a tenth of a millimetre or so.
     const boxes = (o: Object3D): Box3[] => {
       const out: Box3[] = [];
-      o.traverse((m) => { if ((m as Mesh).isMesh) out.push(new Box3().setFromObject(m, true)); });
+      o.traverse((m) => { if ((m as Mesh).isMesh) {
+        // Alone: in the first file the wheels hang on the body's own mesh.
+        const box = new Box3(), pos = (m as Mesh).geometry.getAttribute('position'), v = new Vector3();
+        for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos as never, i).applyMatrix4(m.matrixWorld));
+        out.push(box);
+      } });
       const key = (v: Box3): number => Math.round(v.min.x * 100) * 1e6 + Math.round(v.min.z * 100) * 1e3 + Math.round(v.min.y * 100);
       return out.sort((a, b) => key(a) - key(b));
     };
