@@ -16,7 +16,7 @@ Pushed on `feat/curbside-boats` (from `origin/feat/blackout`), before Jobs 5 and
 
 **Changed in DMS, for you to look at:** `ArticulatedHumanoid.matchBones` and `DmsSupervisor.resetInPose` are new. Without the second, balance pulled the legs straight at once when it took over. Nothing that was there behaves differently, and its tests and baselines pass unchanged.
 
-**Ran, on the build machine:** `npm test`: 3,551 passed and 1 failed, `codemod70`, which wants the new kit file in its list too. Fixed, and that file, the dependency rules and the animation tests pass; the whole suite was not run again after it. `build`, `test:package` and `typecheck` pass. Smoke of the page passes on WebGPU and WebGL 2 in software.
+**Ran, on the build machine:** `npm test`: all 3,552 pass on the final code. `build`, `test:package` and `typecheck` pass. Smoke of the page passes on WebGPU and WebGL 2 in software.
 
 **Not finished or not known**
 - A save under physics keeps pose and speed, but DMS starts its balance afresh.
