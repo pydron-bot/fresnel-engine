@@ -99,6 +99,8 @@ export function borrow(theirs: Object3D, clip: AnimationClip, ours: AnimSkeleton
 
 `humanoidRetarget` knows the names CMU, Mixamo, Biped and OpenSim use; write `bones` yourself for others. Rest poses may differ, arms out or hanging. Feet stay where the source has them, scaled to the leg. Both must stand on Y and face +Z. Do it when loading: the result is an ordinary clip.
 
+Bought people often hang under a node that turns them and shrinks centimetres to metres. As a source such a skeleton works as it is. To play motions on one, apply its scale in Blender first: distances in clips and `AnimCharacter` are metres.
+
 `AnimSkeleton.from` takes any model with bones, not only people. `AnimCharacter` then needs a `body` of its own that says which bones are legs, arms and head, and `AnimPhysics` works only for the engine's standard person.
 
 ## Into physics and back
@@ -113,7 +115,7 @@ For a flinch that leaves the legs to the animation, use `DmsHybridTracker`.
 
 `AnimCharacter.save` and `Animator.save` give plain JSON, also in the middle of a change, a step or a reach. What it rides on, holds and looks at belongs to your game: hand it to `restore`. Somebody in the air under physics is saved as they lie and fly; call `take` after the restore. The balance starts afresh then, so what follows is alike but not the same.
 
-A save fits only a graph and skeleton with the same names.
+A save fits only a graph and skeleton with the same names. One that doesn't, or is damaged, throws and changes nothing.
 
 ## What it costs
 
@@ -133,6 +135,8 @@ So 100 people with everything take about 1.2 ms. The bytes are single numbers V8
 
 - Scale in clips is left out. Bones turn and move only.
 - One hand doesn't know of the other, and neither knows of the body: an arm may pass through a chest.
+- A hand keeps hold of what you gave it, also when the body has run past. Let go (`reach(side, null)`) before it is behind the back: the elbow may flip there.
+- `place` ends physics. `ride` throws while physics moves the body: call `AnimPhysics.release` first.
 - Feet know the ground's height, not its slope, and don't look ahead for edges.
 - Stepping onto something that moves takes its speed at once. Stepping off keeps it for half a second.
 - Several characters don't share an action. Two people shaking hands are two `reach` calls.
