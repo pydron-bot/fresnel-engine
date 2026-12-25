@@ -69,6 +69,18 @@ function hull(kind: BoatKind, l: Colors): THREE.BufferGeometry[] {
 /** Two rungs on either side, for whoever comes out of the water or off a pier. */
 const steps = (kind: BoatKind, z: number): THREE.BufferGeometry[] => [1, -1].flatMap((s) => [0.33, 0.66].map((k) => box(STEEL, 0.12, 0.05, 0.42, s * (deckAt(kind, z).half * (0.9 + 0.08 * k) + 0.05), deckAt(kind, z).y * k, z)));
 
+/** A wheelhouse open aft: walls to the elbow, posts, a pane in front, a roof, and a seat at the helm. */
+function cabin(kind: BoatKind, c: { wall: number; roof: number; w: number; from: number; to: number; sill: number; top: number; helm: THREE.Vector3 }): THREE.BufferGeometry[] {
+  const { w, from, to, sill, top, helm } = c, d = to - from, mid = (from + to) / 2, floor = deckAt(kind, from).y - 0.02, tall = sill - floor, x = w / 2 - 0.04, seat = deckAt(kind, helm.z).y;
+  return [
+    ...[1, -1].flatMap((s) => [
+      box(c.wall, 0.08, tall, d, s * x, floor + tall / 2, mid), box(c.wall, 0.08, top - sill, 0.1, s * x, (top + sill) / 2, from + 0.05), box(c.wall, 0.08, top - sill, 0.1, s * x, (top + sill) / 2, to - 0.05),
+    ]),
+    box(c.wall, w, tall, 0.08, 0, floor + tall / 2, to - 0.04), box(GLASS, w - 0.16, (top - sill) * 0.45, 0.04, 0, sill + (top - sill) * 0.22, to - 0.05), box(c.roof, w + 0.16, 0.1, d + 0.3, 0, top + 0.05, mid),
+    box(DARK, w - 0.16, 0.3, 0.35, 0, sill - 0.05, to - 0.26), box(DARK, 0.5, helm.y - 0.1 - seat, 0.45, helm.x, (helm.y - 0.1 + seat) / 2, helm.z - 0.04), box(DARK, 0.5, 0.5, 0.08, helm.x, helm.y + 0.18, helm.z - 0.28),
+  ];
+}
+
 const WHITE = 0xe9edf0, DARK = 0x20262d, GLASS = 0x182a36, STEEL = 0x9aa5ad, ORANGE = 0xe0561c, WOOD = 0x8a6238;
 
 const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { parts: THREE.BufferGeometry[] }>> = {
@@ -76,8 +88,8 @@ const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { par
     helm: new THREE.Vector3(0, 1.35, 0.35), lamp: new THREE.Vector3(0, 3.1, -0.4), gate: -1.5, inside: [{ x: 0, z: -1.35 }],
     parts: [
       ...hull('rescue', { bottom: 0x16243f, side: ORANGE, stripe: 0x24364f, deck: 0x4a545c }),
-      box(ORANGE, 2.1, 0.75, 2.7, 0, 1.2, 0.4), box(GLASS, 1.98, 0.62, 2.4, 0, 1.86, 0.4), box(WHITE, 2.2, 0.1, 2.9, 0, 2.22, 0.3), box(ORANGE, 0.12, 0.62, 0.12, 0.98, 1.86, 1.62), box(ORANGE, 0.12, 0.62, 0.12, -0.98, 1.86, 1.62),
-      box(STEEL, 0.08, 1, 0.08, 0.85, 2.6, -0.8), box(STEEL, 0.08, 1, 0.08, -0.85, 2.6, -0.8), box(STEEL, 1.8, 0.08, 0.1, 0, 3.08, -0.8), box(WHITE, 1.1, 0.12, 0.16, 0, 3.2, -0.8), box(0x2a6fe0, 0.2, 0.18, 0.2, 0, 2.38, 0.9),
+      ...cabin('rescue', { wall: ORANGE, roof: WHITE, w: 2.1, from: -0.95, to: 1.75, sill: 1.58, top: 2.4, helm: new THREE.Vector3(0, 1.35, 0.35) }),
+      box(STEEL, 0.08, 1, 0.08, 0.85, 2.6, -0.8), box(STEEL, 0.08, 1, 0.08, -0.85, 2.6, -0.8), box(STEEL, 1.8, 0.08, 0.1, 0, 3.08, -0.8), box(WHITE, 1.1, 0.12, 0.16, 0, 3.2, -0.8), box(0x2a6fe0, 0.2, 0.18, 0.2, 0, 2.58, 0.9),
       box(DARK, 0.5, 0.95, 0.6, 0.6, 0.75, -4.75), box(DARK, 0.5, 0.95, 0.6, -0.6, 0.75, -4.75), ...[1, -1].map((s) => box(WHITE, 0.4, 0.35, 1.7, s * 1.1, 1.02, -2.95)),
     ],
   }),
@@ -97,18 +109,18 @@ const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { par
     ],
   }),
   fishing: () => ({
-    helm: new THREE.Vector3(0, 1.75, 1.45), lamp: new THREE.Vector3(0, 5, 0.4), gate: 0.05, inside: [],
+    helm: new THREE.Vector3(0, 1.75, 1.45), lamp: new THREE.Vector3(0, 5, 0.4), gate: 0.05, inside: [{ x: -0.35, z: 0.2 }],
     parts: [
       ...hull('fishing', { bottom: 0x7b2418, side: 0x2c5b73, stripe: WHITE, deck: WOOD }),
-      box(WHITE, 2.3, 1.5, 2.2, 0, 1.95, 1.6), box(GLASS, 2.34, 0.55, 2.24, 0, 2.3, 1.6), box(0x2c5b73, 2.6, 0.12, 2.6, 0, 2.78, 1.55), rod(WOOD, 0.09, 4, 0, 3.1, 0.2), box(WOOD, 0.09, 0.09, 3.2, 0, 3.4, -1.4, 0.32),
+      ...cabin('fishing', { wall: WHITE, roof: 0x2c5b73, w: 2.3, from: 0.5, to: 2.7, sill: 2.05, top: 2.85, helm: new THREE.Vector3(0, 1.75, 1.45) }), rod(WOOD, 0.09, 4, 0.8, 3.1, 0.3), box(WOOD, 0.09, 0.09, 3.2, 0.8, 3.4, -1.3, 0.32),
       box(DARK, 1.5, 0.35, 1.6, 0, 1.2, -1.2), box(STEEL, 0.9, 0.6, 0.6, 0, 1.35, -3.6), ...[1, -1].map((s) => rod(ORANGE, 0.22, 0.4, s * 1.5, 1.3, -4.4, 8)),
     ],
   }),
   police: () => ({
-    helm: new THREE.Vector3(0, 1.25, 0.2), lamp: new THREE.Vector3(0, 2.7, -0.3), gate: -1.5, inside: [{ x: 0, z: -1.3 }],
+    helm: new THREE.Vector3(0, 1.25, 0.2), lamp: new THREE.Vector3(0, 3.1, -0.6), gate: -1.5, inside: [{ x: 0, z: -1.3 }],
     parts: [
       ...hull('police', { bottom: DARK, side: WHITE, stripe: 0x1d3f8c, deck: 0x515a63 }),
-      box(WHITE, 1.8, 0.6, 2.2, 0, 1.05, 0.2), box(GLASS, 1.72, 0.55, 2, 0, 1.6, 0.2), box(0x1d3f8c, 1.95, 0.1, 2.4, 0, 1.92, 0.1), box(0xd02020, 0.45, 0.16, 0.22, 0.3, 2.06, 0.3), box(0x2a6fe0, 0.45, 0.16, 0.22, -0.3, 2.06, 0.3), rod(STEEL, 0.04, 0.8, 0, 2.3, -0.6),
+      ...cabin('police', { wall: WHITE, roof: 0x1d3f8c, w: 1.8, from: -0.9, to: 1.3, sill: 1.48, top: 2.28, helm: new THREE.Vector3(0, 1.25, 0.2) }), box(0xd02020, 0.45, 0.16, 0.22, 0.3, 2.46, 0.3), box(0x2a6fe0, 0.45, 0.16, 0.22, -0.3, 2.46, 0.3), rod(STEEL, 0.04, 0.8, 0, 2.7, -0.6),
       ...[0.5, -0.5].map((x) => box(DARK, 0.45, 0.9, 0.55, x, 0.7, -4.3)),
     ],
   }),

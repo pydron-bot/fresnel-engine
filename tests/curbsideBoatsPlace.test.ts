@@ -2,16 +2,17 @@ import { readFileSync } from 'node:fs';
 import { Scene } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
+import type { Boat, BoatKind } from '../examples/curbside-city/boats';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { coastalSea } from '../examples/curbside-city/seaField';
 import type { CityMapFile } from '../src/world/cityMap';
 
-function place(id: string, saved?: unknown): CurbsideBoats {
+function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void): CurbsideBoats {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph);
   const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => 0 });
-  return new CurbsideBoats({ scene: new Scene(), harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, record: { bestRace: () => undefined, rescued: () => false } });
+  return new CurbsideBoats({ scene: new Scene(), harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, thrown, record: { bestRace: () => undefined, rescued: () => false } });
 }
 
 describe('boats that belong to a place', () => {
@@ -56,5 +57,29 @@ describe('boats that belong to a place', () => {
     const n = p.fleet.boats.length;
     for (let i = 0; i < 60; i++) p.pursue(1 / 60, null, false);
     expect(p.fleet.boats.length).toBe(n - 1);
+  });
+});
+
+describe('a hard blow', () => {
+  /** At this speed into the side of a fishing boat, out where there is room. */
+  const crash = (kind: BoatKind, speed: number) => {
+    const out: { x: number; z: number; from: { x: number; z: number } }[] = [], p = place('lowkey', undefined, (b, x, _y, z) => void out.push({ x, z, from: { x: b.hull.position.x, z: b.hull.position.z } }));
+    const at = p.race!.start, b = p.fleet.add(kind, at.x, at.z, 0), long = b.spec.hull.length / 2;
+    p.board(b);
+    p.fleet.add('fishing', at.x, at.z + long + 4, Math.PI / 2);
+    b.hull.velocity.set(0, 0, speed);
+    for (let i = 0; i < 60; i++) p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    return { p, out };
+  };
+  it.each(['jetski', 'speedboat'] as const)('throws whoever steers the %s off, to where no hull is', (kind) => {
+    const { p, out } = crash(kind, 18);
+    expect(out.length).toBeGreaterThan(0);
+    const { x, z, from } = out[0];
+    expect(Math.hypot(x, z)).toBeGreaterThan(3);
+    for (const t of [0.8, 1.1, 1.4]) expect(p.inHull(from.x + x * t, from.z + z * t)).toBe(false);
+  });
+  it('does nothing of the kind to somebody in a cabin, or at a walking pace', () => {
+    for (const kind of ['rescue', 'fishing', 'police'] as const) expect(crash(kind, 18).out).toEqual([]);
+    expect(crash('jetski', 3).out).toEqual([]);
   });
 });

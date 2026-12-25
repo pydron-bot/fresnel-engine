@@ -4,7 +4,9 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## Job 7: boats in Curbside (2026-12-25, in progress)
 
-`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (9e9448e3, the second pass), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in. Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (9e9448e3, the second pass), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in, and `main` (rc.65). Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+
+**No commit is ready to land yet:** six tests fail that come from other branches (below), and points 3 to 5 of the notes are open.
 
 **The first boat is ready to be looked at: the rescue boat.** On `?map=lowkey` two are moored. Go up to one, ENTER (E), then steer it like a car. It has its place in the game, its camera, wake, engine sound, damage and save.
 
@@ -16,18 +18,28 @@ One now climbs into a boat and out of it, with the passages of `wip/boarding-mer
 - **For every game:** `CharacterActor.poseAs(rig)` in `src/physics/character.ts` shows the player as a `HumanoidPuppet` stands.
 - **A fault that was there before:** on a pier the player walked 0.75 m below the planks, with their legs hidden. They stand on them now (`pierHeight` in `harbour.ts`). Cars and pedestrians are as they were.
 - Seen in the game on Low Key with the rescue boat, jet ski, speedboat and fishing boat. The police launch only in tests. The jump into the water, too.
-- The last bit into a closed cabin goes through its back wall: the cabins have no door.
+- The cabins of the rescue boat, fishing boat and police launch are open aft and at the sides now, so one walks in and can be seen.
+
+### People at sea, new
+
+- **Crews** (`boatCrew.ts`): somebody sits at the helm of every boat that sails, an officer in the police launch. They are bodies of the game's crowd, so no draw of their own, with random numbers of their own, so the crowd ashore stays the same.
+- **Overboard** (`overboard.ts`): take a boat from somebody and they go over the side, come up, wave and swim for the shore. A blow of 6 m/s on a jet ski or 10 m/s in the speedboat throws whoever steers over the bow, the player too; a cabin holds them. Nobody comes down where a hull is; on a pier or sand the player tumbles as after a car crash.
+- Those who wait to be picked up in the rescue are swimmers who wave.
+- **First person at the helm**: from the seat, the head turns as far as in a car.
+- Seen in the game on Low Key: a speedboat taken from its helmsman, a jet ski crashed so that the player landed on the pier and got up again, first person, all four other boats with crews: 92 draws and 93,000 triangles on the phone tier. Being thrown into the water was seen once, before the landing was made to keep clear of hulls; since then only in tests.
+- `tests/curbsideCrew.test.ts`, `tests/curbsideBoatsPlace.test.ts`.
+- A swimmer far out on Low Key is still food for the game's shark, thrown off or not.
 
 ### Tried in the running game
 
 Software rendering, phone tier. No page errors in any of these.
 
 - **By touch, Low Key, the rescue boat:** ENTER, GAS (13 m/s after 9 s), the stick to both sides, BRAKE until it goes astern, let go. After a reload it lay within a few centimetres of where it was left. 38 to 47 draws and 58,000 triangles at most while aboard.
-- **By keys, the speedboat:** board, drive, turn, get off on Low Key, City, Port Sterling and Test Lake with this merge, at most 86 draws and 136,000 triangles. On Test Lake it ran into something in the turn and lost 8 of 90 health. Palmera and WebGL 2 were tried before the merge, not since.
+- **By keys, the speedboat:** board, drive, turn, get off on Low Key, City, Port Sterling and Test Lake after the first merge, at most 86 draws and 136,000 triangles. On Test Lake it ran into something in the turn and lost 8 of 90 health. Palmera and WebGL 2 were tried before the merge, not since.
 
 ### Not tried
 
-Nobody has listened to the engine sound. Also untried in the game: a gamepad, a whole race, a whole rescue, an arrest at sea, driving to another place and back with a boat left behind (only in tests), first person at the helm, the busiest scene on a phone, a real GPU.
+Nobody has listened to the engine sound. Also untried in the game: a gamepad, a whole race, a whole rescue, an arrest at sea, driving to another place and back with a boat left behind (only in tests), the busiest scene on a phone. The GPU agent has measured boats on a real GPU in its Job 42; the new parts have not been.
 
 ### What is there
 
@@ -38,14 +50,13 @@ Nobody has listened to the engine sound. Also untried in the game: a gamepad, a 
 
 ### Not finished
 
-- People: nobody can be thrown off yet, and crews can't be seen.
 - Rescue Seven's own model, and a camera closer to Storm Rescue's.
 - Boats on Northpass's lake; anglers, sails, a coastguard; boats on the big map.
 - Traffic on Test Lake, which is narrow, still bumps now and then.
 
 ### Tests
 
-With boarding: 4,189 passed, 6 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
+With crews: 4,198 passed, 6 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
 
 The same six tests fail in this branch, and none of them comes from the boats. I have not changed them:
 
@@ -58,7 +69,7 @@ Your `island/sky.ts` and `island/islandLook.ts` are taken as they are in 9e9448e
 
 ### Changelog text
 
-> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
+> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw their crew off, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
 
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 

@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SeaLamp } from '../../src/webgpu/water/stormSea';
 import { BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
+import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
@@ -17,7 +18,10 @@ export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue 
 const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4 };
 /** From how far one can step or climb aboard, m from the hull's side. */
 const REACH = 2.6;
+/** How hard a blow has to be to throw whoever steers over the side, m/s: a cabin holds them. */
+const HOLDS: Readonly<Record<BoatKind, number>> = { rescue: Infinity, speedboat: 10, jetski: 6, fishing: Infinity, police: Infinity };
 const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police'];
+const NOBODY: readonly Spot[] = [];
 /** Room for this many of a kind. */
 const MOST = 8;
 
@@ -35,6 +39,10 @@ export interface CurbsideBoatsOptions {
   record: { bestRace: () => number | undefined; rescued: () => boolean };
   news?: (game: 'race' | 'rescue', n: SeaGameNews) => void;
   events?: BoatEvents;
+  /** Who is at the helms and in the water: bodies of the game's crowd, and how high the `Ride` clip has the hips. */
+  crowd?: { make(kind: BoatKind | null): CrewBody; hip: number; splash?(x: number, z: number): void };
+  /** A blow throws the player off at this speed, m/s. */
+  thrown?: (b: Boat, vx: number, vy: number, vz: number) => void;
 }
 
 export class CurbsideBoats {
@@ -50,6 +58,9 @@ export class CurbsideBoats {
   readonly rescue: ManOverboard | null = null;
   /** The police launch after the player, and how long it has held them. */
   private chase: { crew: Helmsman; look: number; held: number } | null = null;
+  /** The people on the boats and in the water. */
+  readonly crew: BoatCrew | null = null;
+  private readonly pace = new THREE.Vector3();
   private readonly marks: THREE.InstancedMesh;
   private readonly crews: Helmsman[] = [];
   private readonly meshes = new Map<BoatKind, THREE.InstancedMesh>();
@@ -65,7 +76,15 @@ export class CurbsideBoats {
 
   constructor(private readonly o: CurbsideBoatsOptions) {
     this.harbour = new Harbour(o.harbour);
-    this.fleet = new BoatFleet(this.harbour.world(), o.events);
+    this.fleet = new BoatFleet(this.harbour.world(), {
+      ...o.events,
+      hit: (b, speed, other) => {
+        o.events?.hit?.(b, speed, other);
+        this.jolt(b, speed);
+      },
+    });
+    const { sea } = o.harbour;
+    if (o.crowd) this.crew = new BoatCrew({ scene: o.scene, ...o.crowd, water: (x, z) => sea.heightAt(x, z), depth: (x, z) => sea.depthAt(x, z), range: o.range });
     this.resume(o.saved);
     this.material.name = 'curbside-boats';
     for (const kind of KINDS) {
@@ -101,6 +120,7 @@ export class CurbsideBoats {
    */
   resume(saved: unknown): void {
     this.aboard = this.chase = null;
+    this.crew?.clear();
     this.crews.length = 0;
     this.fleet.boats.length = 0;
     if (!this.fleet.load(saved)) for (const m of this.harbour.moorings) this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
@@ -148,9 +168,47 @@ export class CurbsideBoats {
     this.aboard = b;
     b.ropes = null;
     const i = this.crews.findIndex((c) => c.boat === b);
-    if (i >= 0) this.crews.splice(i, 1);
+    if (i >= 0) {
+      this.crews.splice(i, 1);
+      // Over the side with them.
+      const { x, z } = this.clearWay(b, b.hull.yaw + Math.PI / 2, 2.6);
+      this.crew?.throw(b, x, 2.4, z);
+    }
     this.seatAt.copy(boatModel(b.kind).helm);
     return i >= 0;
+  }
+
+  /** A blow: whoever steers an open boat goes over the bow if it was hard enough. */
+  private jolt(b: Boat, speed: number): void {
+    if (speed < HOLDS[b.kind] || !b.alive) return;
+    const i = this.crews.findIndex((c) => c.boat === b), mine = b === this.aboard;
+    if (i < 0 && !mine) return;
+    const v = Math.min(9, speed * 0.6), { yaw } = b.hull, way = this.pace.x * Math.sin(yaw) + this.pace.z * Math.cos(yaw) < 0 && mine ? -1 : 1, { x, z } = this.clearWay(b, yaw + (way < 0 ? Math.PI : 0), v);
+    if (mine) this.o.thrown?.(b, x, 3, z);
+    else {
+      this.crews.splice(i, 1);
+      if (this.chase?.crew.boat === b) this.chase = null;
+      b.input = { throttle: 0, steer: 0 };
+      this.crew?.throw(b, x, 3, z);
+    }
+  }
+
+  /** `v` m/s about that way, but so that whoever flies comes down where no hull is. */
+  private clearWay(b: Boat, a: number, v: number): Spot {
+    const p = b.hull.position;
+    for (const [turn, k] of [[0, 1], [0.6, 1], [-0.6, 1], [1.2, 0.9], [-1.2, 0.9], [1.57, 0.6], [-1.57, 0.6], [2.4, 0.9], [-2.4, 0.9], [Math.PI, 1]] as const) {
+      const x = Math.sin(a + turn) * v * k, z = Math.cos(a + turn) * v * k;
+      // About as long as they are in the air, and a little drift on either side.
+      if ([0.8, 1.1, 1.4].every((t) => !this.inHull(p.x + x * t, p.z + z * t))) return { x, z };
+    }
+    return { x: Math.sin(a) * v, z: Math.cos(a) * v };
+  }
+  /** Whether a swimmer at (x, z) would be inside a boat. */
+  inHull(x: number, z: number): boolean {
+    return this.fleet.boats.some((b) => {
+      const { position: p, yaw } = b.hull, dx = x - p.x, dz = z - p.z;
+      return Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) < b.spec.hull.length / 2 + 0.3 && Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < b.radius + 0.3;
+    });
   }
 
   /** Leave the helm: onto something dry beside the boat if there is, else into the water. `dry` says what is dry. */
@@ -167,8 +225,8 @@ export class CurbsideBoats {
       spots.push({ x: p.x + Math.sin(yaw) * l + Math.cos(yaw) * w, z: p.z + Math.cos(yaw) * l - Math.sin(yaw) * w, yaw: yaw + (side * Math.PI) / 2 });
     }
     // With room for their feet on every side.
-    const firm = (s: { x: number; z: number }): boolean => dry(s.x, s.z) && [1, -1].every((k) => dry(s.x + Math.cos(yaw) * 0.3 * k, s.z - Math.sin(yaw) * 0.3 * k));
-    const land = spots.find(firm), at = land ?? spots.find((s) => this.harbour.input.sea.depthAt(s.x, s.z) > 0) ?? spots[0];
+    const firm = (s: { x: number; z: number }): boolean => dry(s.x, s.z) && !this.inHull(s.x, s.z) && [1, -1].every((k) => dry(s.x + Math.cos(yaw) * 0.3 * k, s.z - Math.sin(yaw) * 0.3 * k));
+    const land = spots.find(firm), at = land ?? spots.find((s) => this.harbour.input.sea.depthAt(s.x, s.z) > 0 && !this.inHull(s.x, s.z)) ?? spots[0];
     // Left beside a pier and nearly at rest, it is made fast.
     if (land && Math.hypot(b.hull.velocity.x, b.hull.velocity.z) < 2) this.fleet.tie(b);
     return { ...at, dry: !!land };
@@ -254,6 +312,7 @@ export class CurbsideBoats {
       const n = game.step(dt, sailor);
       if (n.started || n.gate || n.picked || n.end) this.o.news?.(name, n);
     }
+    if (this.aboard) this.pace.copy(this.aboard.hull.velocity);
     this.fleet.update(dt);
     for (let i = this.crews.length - 1; i >= 0; i--) if (!this.crews[i].boat.alive) this.crews.splice(i, 1);
   }
@@ -313,6 +372,8 @@ export class CurbsideBoats {
         }
       }
     }
+    this.crew?.waiting(this.rescue?.running ? this.rescue.waiting : NOBODY);
+    this.crew?.draw(dt, eye, this.crews.map((c) => c.boat).filter((b) => b.alive));
     for (const mesh of this.meshes.values()) {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
@@ -351,6 +412,7 @@ export class CurbsideBoats {
   }
 
   dispose(): void {
+    this.crew?.clear();
     for (const mesh of this.meshes.values()) {
       mesh.removeFromParent();
       mesh.dispose();

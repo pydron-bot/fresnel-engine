@@ -3605,6 +3605,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lamps: seaLamps,
       })
     : null;
+  let crewDice = 7919;
+  const crewRand = (): number => (crewDice = (crewDice * 48271) % 2147483647) / 2147483647;
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
   const boats: CurbsideBoats | null = curbsideSea ? new CurbsideBoats({
     scene,
@@ -3652,6 +3654,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         curbsideFx.blast('rocket', b.hull.position.x, curbsideSea.field.heightAt(b.hull.position.x, b.hull.position.z), b.hull.position.z, 6);
         audio.playWeaponSfx('explosion', b.hull.position.x, b.hull.position.z);
       },
+    },
+    crowd: {
+      hip: RIDE_HIP,
+      make: (kind) => {
+        // With dice of their own: how many boats one sees must not change the crowd ashore.
+        const body = kind === 'police' ? 'cop' : 'ped_slim', batch = characterBodies.batches[body], theirs = batch.rng;
+        batch.rng = crewRand;
+        const m = characterBodies.create(body, kind === 'police'
+          ? { shirt: COP_OUTFIT_HEX.shirt, pants: COP_OUTFIT_HEX.pants, shoes: COP_OUTFIT_HEX.shoes, hair: COP_OUTFIT_HEX.hair, skin: 0xe0ac84 }
+          : randomCrowdOutfit('ped_slim', crewRand, !!place.life.beachwear));
+        batch.rng = theirs;
+        return m;
+      },
+      splash: (x, z) => curbsideSea.splash(x, z, 0.6, 1),
+    },
+    thrown: (_, vx, vy, vz) => {
+      if (!boarding || !playerModel) return;
+      const to = boarding.throw(playerModel, vx, vy, vz), dry = dryAt(to.x, to.z);
+      leaveBoat(false, dry ? null : to);
+      if (!dry) return;
+      // Onto the pier, or the sand: no water to break it.
+      player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
   }) : null;
   const seaSpotDir = new THREE.Vector3();
@@ -5720,10 +5744,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** Something to stand on beside a boat. */
   const dryAt = (x: number, z: number): boolean => !!waterQuery && !waterQuery.wet(x, z) && !collision.resolveCircle(x, z, 0.4).hit;
   /** `climb`: seen to climb out, not just gone from the helm. */
-  function leaveBoat(climb = false): void {
-    boarding?.stop();
-    const boat = boats?.aboard, to = boats?.leave(dryAt);
-    if (!boat || !to) return;
+  function leaveBoat(climb = false, thrown: { x: number; z: number } | null = null): void {
+    if (!thrown) boarding?.stop();
+    const boat = boats?.aboard, left = boats?.leave(dryAt);
+    if (!boat || !left) return;
+    const to = thrown ? { ...thrown, yaw: Math.atan2(thrown.x - boat.hull.position.x, thrown.z - boat.hull.position.z), dry: false } : left;
     const seen = climb && boat.alive && !!boarding && !!playerModel;
     if (seen) boarding!.leave(boat, playerModel!, { ...to, y: to.dry ? footHeight(to.x, to.z) : waterQuery ? standHeight(waterQuery, 0, to.x, to.z, 0) : 0 });
     player.dismount();
@@ -5731,11 +5756,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.yaw = to.yaw;
     player.resetPose();
     player.resetInterpolation();
-    if (!to.dry && !seen) curbsideSea?.splash(to.x, to.z, 0.6, 1);
+    if (!to.dry && !seen && !thrown) curbsideSea?.splash(to.x, to.z, 0.6, 1);
     controls.setDriving(false);
     controls.resetActions();
     syncControlsUi();
   }
+  /** The eyes of whoever sits at the helm. */
+  const helmEye = (b: CurbsideBoats): THREE.Vector3 => hoodEyeAt.set(b.seatAt.x, b.seatAt.y + 0.72, b.seatAt.z + 0.16).applyMatrix4(b.seat.matrixWorld);
   /** At a helm: the boat stands in for the car the controls and cameras know. */
   const boatSim = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, slide: 0 };
   /** Own car's reach for getting in (the door prompt's, `doorTarget`), m. */
@@ -7214,7 +7241,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const { position: p, yaw } = atHelm.hull;
         player.position.set(p.x, Math.max(0, p.y), p.z);
         player.yaw = yaw;
-        player.mount(boats.seat, boats.seatAt.x, boats.seatAt.y - RIDE_HIP, boats.seatAt.z, true);
+        player.mount(boats.seat, boats.seatAt.x, boats.seatAt.y - RIDE_HIP, boats.seatAt.z, !firstPerson);
       }
 
       // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
@@ -9110,7 +9137,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
       const active: CameraTargetState = helmHull
-        ? { position: helmHull.renderPosition, yaw: helmHull.renderYaw, speed: helmHull.speed, eyeHeight: 1.9, chaseScale: 0.75 + helmHull.spec.length * 0.07, lookHeight: 1.7, lookAhead: 2.5 }
+        ? { position: helmHull.renderPosition, yaw: helmHull.renderYaw, speed: helmHull.speed, eyeHeight: 1.9, chaseScale: 0.75 + helmHull.spec.length * 0.07, lookHeight: 1.7, lookAhead: 2.5, eye: firstPerson ? helmEye(boats!) : undefined }
         : onFoot
         ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
         : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
@@ -9155,13 +9182,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const lk = fpLook.consume(dt, controls.gamepad.aimX, controls.gamepad.aimY, fpLookDelta);
         fpLookState.yaw = camRig.yaw;
         fpLookState.pitch = camRig.pitch;
-        stepLook(fpLookState, lk.x, lk.y, dt, onFoot ? null : car.renderYaw);
+        stepLook(fpLookState, lk.x, lk.y, dt, helmHull ? helmHull.renderYaw : onFoot ? null : car.renderYaw);
         camRig.yaw = fpLookState.yaw;
         camRig.pitch = fpLookState.pitch;
         lastSnap.lookX = 0;
         lastSnap.lookY = 0;
         player.group.visible = false;
-        weapons.fpRoot.visible = onFoot && !player.ragdoll && weapons.current.glbName !== null;
+        weapons.fpRoot.visible = onFoot && !helmHull && !player.ragdoll && weapons.current.glbName !== null;
         // v6.6.2: no sun-shadow draws for the view model on phone (as for the on-foot rig below).
         const fpShadows = pipeline.tier !== 'phone';
         weapons.fpRoot.traverse((o) => { o.castShadow = fpShadows; });

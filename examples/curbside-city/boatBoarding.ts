@@ -10,6 +10,8 @@ import {
 } from '../../src/kits/characters/index';
 import { deckAt, boatModel } from './boatModels';
 import type { Boat } from './boats';
+import { airTime, Overboard } from './overboard';
+import { SWIM_DEPTH } from './waterPhysics';
 
 export interface BoardingBody {
   /** A copy of the player's skeleton at rest, for this alone. */
@@ -62,6 +64,8 @@ export class BoatBoarding {
     boat: new HumanoidFrame(), rail: new HumanoidFrame(), out: new HumanoidFrame(), edge: new HumanoidFrame(), water: new HumanoidFrame(), sea: new HumanoidFrame(),
     pier: new HumanoidFrame(), quay: new HumanoidFrame(), seat: new HumanoidFrame(), world: new HumanoidFrame().set(new THREE.Vector3(), new THREE.Quaternion()),
   };
+  private readonly overboard: Overboard;
+  private falling: { x: number; z: number } | null = null;
   private readonly still = new HumanoidFrame().set(new THREE.Vector3(), new THREE.Quaternion());
   private readonly at = new HumanoidFrame();
   /** What they were on, or in, when they set off. */
@@ -71,14 +75,24 @@ export class BoatBoarding {
   /** `hip`: how far over the seat's floor the hips of the `Ride` clip are. */
   constructor(body: BoardingBody, private readonly shore: BoardingShore, private readonly hip: number, private readonly splash: (x: number, z: number) => void = () => {}) {
     this.puppet = new HumanoidPuppet(body.rig);
+    this.overboard = new Overboard(this.puppet);
     this.rides = clipStance(body, this.puppet, 'ride');
     this.stands = clipStance(body, this.puppet, 'idle');
   }
 
-  get busy(): boolean { return this.now !== null; }
+  get busy(): boolean { return this.now !== null || this.falling !== null; }
   /** Still holding on to something that doesn't come along: the helm waits. */
   get outside(): boolean { return !!this.now && this.now.aboard && this.now.t < this.now.clear; }
-  stop(): void { this.now = null; }
+  stop(): void { this.now = this.falling = null; }
+
+  /** Thrown off by a blow, at this speed (m/s). Returns where in the water they come up. */
+  throw(model: THREE.Object3D, vx: number, vy: number, vz: number): { x: number; z: number } {
+    this.stop();
+    read(model, this.puppet, this.stance);
+    const { hips } = this.stance, t = airTime(hips.y - this.shore.water(hips.x, hips.z), vy) + 0.3;
+    this.overboard.throw(this.stance, vx, vy, vz);
+    return (this.falling = { x: hips.x + vx * t, z: hips.z + vz * t });
+  }
 
   /** From where `model` stands or swims into `boat`. */
   board(boat: Boat, model: THREE.Object3D): void {
@@ -157,6 +171,7 @@ export class BoatBoarding {
 
   /** One drawn frame. The rig to show the body as, or null when it is done and the clips have it again. */
   update(dt: number): THREE.Object3D | null {
+    if (this.falling) return this.fall(dt, this.falling);
     const n = this.now;
     if (!n) return null;
     if (!n.boat.alive || (n.t += dt) >= n.end + n.blend) {
@@ -177,6 +192,21 @@ export class BoatBoarding {
       n.wet = Infinity;
       this.splash(this.stance.hips.x, this.stance.hips.z);
     }
+    return this.puppet.rig;
+  }
+
+  private fall(dt: number, to: { x: number; z: number }): THREE.Object3D | null {
+    const o = this.overboard;
+    if (o.update(dt, (x, z) => this.shore.water(x, z))) this.splash(o.at.x, o.at.z);
+    // Up again, and on with whatever the player does.
+    const k = o.wet ? THREE.MathUtils.smoothstep(o.swum, 1, 1.6) : 0;
+    if (k >= 1) {
+      this.falling = null;
+      return null;
+    }
+    this.stance.copy(o.stance);
+    if (k > 0) this.stance.mix(this.stance, this.last.carry(this.stands, this.still, this.at.set(P.set(to.x, -SWIM_DEPTH, to.z), Q.setFromAxisAngle(UP, o.yaw))), k);
+    this.puppet.pose(this.stance, dt);
     return this.puppet.rig;
   }
 
