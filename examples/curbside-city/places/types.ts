@@ -193,6 +193,8 @@ export interface PlaceKit {
   /** The models are in. */
   ready?: Promise<unknown>;
   update?(time: number, night: number, x: number, z: number): void;
+  /** What draws only what the camera looks towards (`instanceCuller.follow`). */
+  views?: readonly Pick<import('../../../src/world/indexBatch').IndexBatch, 'view'>[];
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** The ground it paved, where no lawn or wood grows. */

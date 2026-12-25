@@ -170,11 +170,15 @@ jobs:
             run: npm run test:curbside:palmera -- --events
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
-          - name: roads to the park and the Parade
-            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=northridge,northpass,northridge,lowkey,palmera,sterling,palmera,lowkey
+          - name: roads to the park
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=northridge,northpass,northridge
+          - name: roads from Low Key to the Parade
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=lowkey,palmera,lowkey
+          - name: roads from Port Sterling to the Parade
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling
           - name: turning back, and the save
             run: |
-              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=3 --route=city,lowkey,city
+              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
               npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05

@@ -83,9 +83,16 @@ class TextureCheck {
 
 const checks = new WeakMap<object, TextureCheck>();
 
-/** Never throws. Costs one small draw, and the answer comes when the GPU has done it. `over`: the texture was let go. */
+/** Runs something in one task, with what it draws counted as somebody's (`GamePipeline.inWorld`). */
+export type Within = <T>(draw: () => T) => T;
+
+/**
+ * Never throws. Costs one small draw, and the answer comes when the GPU has done it. `over`: the texture was let go.
+ * `within`: whose draw it is, where a renderer has two worlds; else it is that of the one on screen by then.
+ */
 export async function checkTexture(
   renderer: THREE.WebGPURenderer, of: THREE.Texture, fits?: (r: number, g: number) => boolean, over: () => boolean = () => false,
+  within: Within = (draw) => draw(),
 ): Promise<Verdict> {
   // After the frame that asks, not in the middle of it.
   await new Promise((done) => setTimeout(done, 0));
@@ -93,7 +100,8 @@ export async function checkTexture(
   try {
     let check = checks.get(renderer);
     if (!check) checks.set(renderer, (check = new TextureCheck(renderer)));
-    return await check.read(of, fits);
+    const { read } = check;
+    return await within(() => read.call(check, of, fits));
   } catch {
     return 'unread';
   }

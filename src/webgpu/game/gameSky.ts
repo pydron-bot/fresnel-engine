@@ -497,7 +497,7 @@ export class GameSky implements PipelineSkySource {
   constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}, later = false) {
     this.scene = scene;
     this.pipeline = pipeline;
-    this.env = new CheckedEnvironment(pipeline.renderer, (into) => this.bakeEnvironment(into));
+    this.env = new CheckedEnvironment(pipeline.renderer, (into) => this.bakeEnvironment(into), (fn) => pipeline.inWorld(fn));
     this.hour = opts.hour ?? 17.3;
     this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
     this.cloudCoverage = opts.cloudCoverage ?? 0.5;

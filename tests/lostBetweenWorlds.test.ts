@@ -1,5 +1,7 @@
-/** The GPU can go while no world is on screen: the old one retired, the next one's code still loading. */
+/** Two worlds in one renderer: what falls between them. The GPU can go while no world is on screen: the old one retired, the next one's code still loading. */
 import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { checkTexture } from '../src/webgpu/core/textureCheck';
 import { GamePipeline } from '../src/webgpu/game/gamePipeline';
 
 /** A world that waits, on a renderer whose loss was heard with `early`. */
@@ -28,4 +30,21 @@ describe('a world put on screen after the GPU was lost', () => {
     expect(p.failed).toBeNull();
     expect(onLost).not.toHaveBeenCalled();
   });
+});
+
+it('looks at a waiting world\'s textures in that world, though the look comes between two tasks', async () => {
+  let inside = false;
+  const drawnIn: boolean[] = [];
+  const known: Record<string, unknown> = { getClearColor: (c: THREE.Color) => c, render: () => drawnIn.push(inside) };
+  const renderer = new Proxy(known, { get: (o, k: string) => (o[k] ??= vi.fn()) });
+  const looked = checkTexture(renderer as never, new THREE.RenderTarget(4, 4).texture, undefined, undefined, (draw) => {
+    inside = true;
+    try {
+      return draw();
+    } finally {
+      inside = false;
+    }
+  });
+  expect(await looked).toBe('unread');
+  expect(drawnIn).toEqual([true]);
 });

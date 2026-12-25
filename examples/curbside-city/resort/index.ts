@@ -1,11 +1,12 @@
 /**
  * Everything Palmera builds for itself, from its map: the hotels and towers (`deco.ts`), the quays, bridges, Skyway and
  * piers (`shore.ts`), the rides, boats and people of the modelled kit (`layout.ts`, `pieces.ts`, `resort.glb`), its
- * lettering, murals and lights. A block of town is one mesh near the player and a plainer one far away, all of one material, so a turn
- * of the camera costs a handful of draws and nothing is compiled in play.
+ * lettering, murals and lights. A block of town is one mesh near the player; every plainer one far away is in one draw (`FarTown`).
+ * All of one material, so a turn of the camera costs a handful of draws and nothing is compiled in play.
  */
 import * as THREE from 'three/webgpu';
-import { allAtOnce, type Steps } from '../../../src/index';
+import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
+import { IndexBatch } from '../../../src/world/indexBatch';
 import { packNeonSources } from '../../../src/kits/urban/index';
 import { coastDistance } from '../island/islandField';
 import { pavedAt, pavingOf } from '../island/coastGround';
@@ -21,8 +22,8 @@ import { murals } from './murals';
 import { placePieces } from './pieces';
 import { fireworks, searchlights } from './show';
 
-/** A block of town, m: what is swapped between near and far together. */
-const BLOCK = 105;
+/** A block of town, m: what is swapped between near and far together. A phone's are small: what stands past `NEAR` costs it twice, in its shadow too. */
+const BLOCK = (tier: QualityTier): number => (tier === 'phone' || tier === 'low' ? 52 : 105);
 /** Within this of the player a block is drawn in full, m. */
 const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const;
 
@@ -39,6 +40,55 @@ export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE
   const mesh = new THREE.Mesh(g, material);
   mesh.name = name;
   return mesh;
+}
+
+/**
+ * The town as it looks from afar: every lot's plain shape in one draw, of which the camera is given those it looks
+ * towards in the blocks that are far now.
+ */
+export class FarTown {
+  readonly batch: IndexBatch;
+  private readonly spheres: Float32Array;
+  private readonly ranges: Uint32Array;
+  private readonly source: Uint32Array;
+  private readonly near = new Set<number>();
+  private readonly nowSpheres: Float32Array;
+  private readonly nowRanges: Uint32Array;
+
+  /** `items`: the first index of each and the block it is in, in the order `m` was made. */
+  constructor(m: Mesher, private readonly items: readonly { from: number; block: number }[], material: THREE.Material) {
+    const whole = meshOf(m, material, 'palmera-far').geometry, n = items.length, box = new THREE.Box3(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
+    this.source = Uint32Array.from(m.index);
+    this.spheres = new Float32Array(n * 4);
+    this.ranges = new Uint32Array(n * 4);
+    items.forEach(({ from }, i) => {
+      const to = items[i + 1]?.from ?? m.index.length;
+      box.makeEmpty();
+      for (let k = from; k < to; k++) box.expandByPoint(v.fromArray(m.position, m.index[k] * 3));
+      box.getBoundingSphere(sphere);
+      this.spheres.set([...sphere.center.toArray(), sphere.radius], i * 4);
+      this.ranges.set([from, to - from], i * 4);
+    });
+    this.nowSpheres = this.spheres.slice();
+    this.nowRanges = this.ranges.slice();
+    this.batch = new IndexBatch(whole, material, m.index.length);
+    this.batch.mesh.name = 'palmera-far';
+    this.batch.mesh.receiveShadow = true;
+    this.batch.setItems(n, this.nowSpheres, this.nowRanges, this.source);
+  }
+
+  /** Whether `block` is drawn here, or near the player as a mesh of its own. */
+  show(block: number, far: boolean): void {
+    if (this.near.has(block) !== far) return;
+    if (far) this.near.delete(block); else this.near.add(block);
+    let n = 0;
+    this.items.forEach((item, i) => {
+      if (this.near.has(item.block)) return;
+      for (let k = 0; k < 4; k++) { this.nowSpheres[n * 4 + k] = this.spheres[i * 4 + k]; this.nowRanges[n * 4 + k] = this.ranges[i * 4 + k]; }
+      n++;
+    });
+    this.batch.setItems(n, this.nowSpheres, this.nowRanges, this.source);
+  }
 }
 
 export function buildResort(ctx: PlaceKitContext): PlaceKit | null {
@@ -64,22 +114,27 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   };
 
   // The town, block by block.
-  const blocks = new Map<string, typeof map.lots>(), tubs = (map.props ?? []).filter((p) => p.kind === 'planter'), blockOf = (p: { x: number; z: number }) => `${Math.floor(p.x / BLOCK)},${Math.floor(p.z / BLOCK)}`, all: Built = { signs: [], neon: [] };
+  const blocks = new Map<string, typeof map.lots>(), tubs = (map.props ?? []).filter((p) => p.kind === 'planter'), side = BLOCK(tier), blockOf = (p: { x: number; z: number }) => `${Math.floor(p.x / side)},${Math.floor(p.z / side)}`, all: Built = { signs: [], neon: [] };
   for (const l of map.lots) { const k = blockOf(l); blocks.set(k, [...(blocks.get(k) ?? []), l]); }
-  const shown: { near: THREE.Mesh; far: THREE.Mesh; x: number; z: number; r: number }[] = [];
+  const shown: { near: THREE.Mesh; block: number; x: number; z: number; r: number }[] = [], far = new Mesher(), afar: { from: number; block: number }[] = [];
   for (const [k, lots] of blocks) {
-    const near = new Mesher(), far = new Mesher();
+    const near = new Mesher(), block = shown.length;
     for (const l of lots) {
       const built = buildLot(near, l, true);
       all.signs.push(...built.signs);
       all.neon.push(...built.neon);
+      afar.push({ from: far.index.length, block });
       buildLot(far, l, false);
     }
+    afar.push({ from: far.index.length, block });
     for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
-    const a = add(near, `palmera-block-${k}`, true), b = add(far, `palmera-far-${k}`, false);
-    if (a && b) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, far: b, x: center.x, z: center.z, r: Math.min(radius, BLOCK * 0.6) }); }
+    const a = add(near, `palmera-block-${k}`, true)!, { center, radius } = a.geometry.boundingSphere!;
+    shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) });
     yield 'palmera: town blocks';
   }
+  const town = new FarTown(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material);
+  group.add(town.batch.mesh);
+  yield 'palmera: the town from afar';
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
@@ -120,6 +175,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     group,
     ready: pieces.ready,
     neon,
+    views: [town.batch],
     stands: solids,
     paved: (x, z) => pavedAt(paving, field, x, z) || onWalk(shore, x, z),
     update(time, night, x, z) {
@@ -129,13 +185,14 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
       for (const b of shown) {
         const near = Math.hypot(b.x - x, b.z - z) - b.r < reach;
         b.near.visible = near;
-        b.far.visible = !near;
+        town.show(b.block, !near);
       }
     },
     dispose() {
       group.removeFromParent();
       for (const key of keys) collision?.remove(key);
       for (const m of meshes) m.geometry.dispose();
+      town.batch.dispose();
       boards?.dispose();
       pieces.dispose();
       walls?.dispose();

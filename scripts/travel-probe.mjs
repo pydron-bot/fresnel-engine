@@ -23,7 +23,7 @@
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
  * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
  * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
- * the car where it was. `--save`: something of everything the save holds is earned while the next place is ready, and
+ * the car where it was. `--save`: something of everything the save holds is earned once the next place has read it, and
  * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
@@ -323,6 +323,7 @@ try {
     closeSync(out);
   };
   let onRoute = 0;
+  let inPlay = (await state(page)).inPlay ?? 0;
   for (let lap = 0; lap < laps; lap++) {
     for (const to of route.slice(1)) {
       const from = (await state(page)).map;
@@ -369,7 +370,7 @@ try {
           printBoot((boot = await lastBoot()));
           printWork((work = s.next.work));
         }
-        if (args.save && !earned && s?.map === from && (s.next?.state === 'ready' || ((args.menu || args.old) && s.next?.progress > 0.6))) {
+        if (args.save && !earned && s?.map === from && s.next?.map === to && s.next.progress > 0.5) {
           // The next place has read the save by now: what is earned after that must be there all the same.
           earned = await page.evaluate(() => (window.curbsideDemo.earnSome(), window.curbsideDemo.progress));
         }
@@ -452,7 +453,12 @@ try {
         printBoot(r.boot);
         printWork(work = ahead?.work);
       }
-      if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
+      // (Counted since the first place was warm, whichever they are in.)
+      if (later.inPlay > inPlay) {
+        const which = later.compiled.slice(inPlay - later.inPlay).join(', ') || 'no longer in the log';
+        problems.push(`${leg}: ${later.inPlay - inPlay} pipelines compiled in play: ${which}`);
+      }
+      inPlay = later.inPlay ?? inPlay;
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);

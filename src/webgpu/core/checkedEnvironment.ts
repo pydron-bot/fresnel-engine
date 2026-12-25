@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { lightingHealth, noteLighting } from '../../core/lightingHealth';
-import { checkTexture, type Verdict } from './textureCheck';
+import { checkTexture, type Verdict, type Within } from './textureCheck';
 
 /** Bad bakes in a row that are made again at once. */
 const TRIES = 3;
@@ -34,7 +34,12 @@ export class CheckedEnvironment {
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
 
   /** `draw` bakes into the target it is given, or into a new one. */
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly draw: (into: THREE.RenderTarget | null) => THREE.RenderTarget) {}
+  constructor(
+    private readonly renderer: THREE.WebGPURenderer,
+    private readonly draw: (into: THREE.RenderTarget | null) => THREE.RenderTarget,
+    /** Where its own draws belong: they come between frames, when the renderer may have another world up. */
+    private readonly within: Within = (fn) => fn(),
+  ) {}
 
   /** The texture for the materials: the same one from the first bake on. */
   get texture(): THREE.Texture | null {
@@ -95,8 +100,8 @@ export class CheckedEnvironment {
   private look(baked: THREE.RenderTarget): void {
     this.waiting = 0;
     const asked = ++this.asked;
-    void checkTexture(this.renderer, baked.texture, undefined, () => asked !== this.asked).then((verdict) => {
-      if (asked === this.asked) this.settle(verdict);
+    void checkTexture(this.renderer, baked.texture, undefined, () => asked !== this.asked, this.within).then((verdict) => {
+      if (asked === this.asked) this.within(() => this.settle(verdict));
     });
   }
 

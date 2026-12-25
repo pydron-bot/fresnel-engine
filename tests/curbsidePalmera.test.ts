@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Frustum, Matrix4, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
+import { Frustum, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
 import { CollisionWorld } from '../src/physics/collision';
 import { RoadGraph, WorldLift } from '../src/kits/urban/index';
@@ -15,6 +15,7 @@ import { straight, type ParkSolid } from '../examples/curbside-city/parkLayout';
 import { PLACES } from '../examples/curbside-city/places';
 import { buildLot } from '../examples/curbside-city/resort/deco';
 import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
+import { FarTown } from '../examples/curbside-city/resort/index';
 import { Mesher } from '../examples/curbside-city/resort/mesher';
 import { bridges, decks, onWalk, quays, skyway } from '../examples/curbside-city/resort/shore';
 import { createFarWoods, treesTo } from '../examples/curbside-city/island/mountainLand';
@@ -90,6 +91,29 @@ describe('Palmera', () => {
     expect(near).toBeLessThan(230_000);
     expect(far).toBeLessThan(60_000);
     expect(letters).toBeGreaterThan(45);
+  });
+
+  it('draws the town far off in one draw: what the camera looks towards, less the blocks that stand near', () => {
+    const m = new Mesher(), items = map.lots.map((l, i) => { const from = m.index.length; buildLot(m, l, false); return { from, block: i % 3 }; });
+    const town = new FarTown(m, items, new MeshBasicMaterial()), g = town.batch.mesh.geometry, eye = new Vector3(-88, 6, 144);
+    const drawn = () => { const at = Array.from(g.index!.array.slice(0, g.drawRange.count)); return new Set(at); };
+    const cornersOf = (i: number) => m.index.slice(items[i].from, items[i + 1]?.from);
+    town.batch.view(null, eye);
+    expect(g.drawRange.count).toBe(m.index.length);
+    town.show(1, false);
+    town.batch.view(null, eye);
+    const without = drawn();
+    items.forEach((o, i) => expect(cornersOf(i).every((v) => without.has(v) === (o.block !== 1)), `lot ${i}`).toBe(true));
+    town.show(1, true);
+    town.batch.view(null, eye);
+    expect([...g.index!.array.slice(0, g.drawRange.count)]).toEqual(m.index);
+    const camera = new PerspectiveCamera(70, 2.17, 0.1, 1200), frustum = new Frustum();
+    camera.position.copy(eye);
+    camera.updateMatrixWorld();
+    town.batch.view(frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), eye);
+    const seen = drawn(), p = new Vector3();
+    expect(seen.size).toBeLessThan(new Set(m.index).size * 0.7);
+    for (const v of new Set(m.index)) if (frustum.containsPoint(p.fromArray(m.position, v * 3))) expect(seen.has(v)).toBe(true);
   });
 
   it('dresses its water’s edge, and rails what a car could leave by', () => {

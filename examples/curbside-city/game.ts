@@ -104,7 +104,7 @@ import {
   type BarkCue,
   type MapGangJson,
 } from './citizensAndGangs';
-import { packHelicopter } from './heliModel';
+import { packHelicopter, type HelicopterLamps } from './heliModel';
 import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
@@ -1009,6 +1009,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const cull = pipeline.instanceCuller;
     for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
     cull.follow(visualParity.kerbs);
+    for (const v of visualParity.own?.views ?? []) cull.follow(v);
     if (city.props) {
       cull.follow(city.props);
       cull.watch(city.props.group, (m) => {
@@ -2699,8 +2700,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   let heliGlbMainRotor: THREE.Object3D | null = null;
   let heliGlbTailRotor: THREE.Object3D | null = null;
-  const heliStrobeBlues: THREE.MeshStandardMaterial[] = [];
-  const heliStrobeReds: THREE.MeshStandardMaterial[] = [];
+  let heliLamps: HelicopterLamps | null = null;
   let heliVisualAltitude = 20;
   let heliVisualPitch = 0;
   let heliVisualBank = 0;
@@ -3258,28 +3258,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
         heliFallback.visible = false;
-        packHelicopter(hModel);
+        heliLamps = packHelicopter(hModel);
         heliGroup.add(hModel);
         heliGlbMainRotor = hModel.getObjectByName('heli_rotor_main') ?? hModel.getObjectByName('rotor') ?? hModel.getObjectByName('main_rotor') ?? null;
         heliGlbTailRotor = hModel.getObjectByName('heli_rotor_tail') ?? hModel.getObjectByName('tail_rotor') ?? null;
-        hModel.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          const mat = m.material as THREE.MeshStandardMaterial;
-          if (!mat || !mat.isMeshStandardMaterial) return;
-          if (mat.name === 'searchlight') {
-            mat.emissive.setHex(0xe0f2fe);
-            mat.emissiveIntensity = 3.2;
-          } else if (mat.name === 'siren_blue') {
-            mat.emissive.setHex(0x2563eb);
-            mat.emissiveIntensity = 1.0;
-            heliStrobeBlues.push(mat);
-          } else if (mat.name === 'siren_red') {
-            mat.emissive.setHex(0xef4444);
-            mat.emissiveIntensity = 1.0;
-            heliStrobeReds.push(mat);
-          }
-        });
       }
       // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
       applyPlayerAvatar(0);
@@ -7901,8 +7883,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // Flash red/blue belly strobes
         const strobeRed = (simTime * 1.3) % 1 > 0.82;
         const strobeBlue = (simTime * 1.3 + 0.5) % 1 > 0.82;
-        for (const mb of heliStrobeBlues) mb.emissiveIntensity = strobeBlue ? 8.5 : 0.6;
-        for (const mr of heliStrobeReds) mr.emissiveIntensity = strobeRed ? 8.5 : 0.6;
+        heliLamps?.set(3.2, strobeBlue ? 8.5 : 0.6, strobeRed ? 8.5 : 0.6);
 
         // Smooth altitude, nose-down speed pitch (`MAX_PITCH = 0.28`), and turn bank (`MAX_BANK = 0.35`)
         const camY = camera.position.y;
@@ -9728,10 +9709,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get ended() { return ended; },
       get storySave() { return storySave; },
       flushStorySave: () => flushStorySave(),
-      /** What this place holds of the save (`travel-probe.mjs`: the next must hold the same). */
+      /** What this place holds of what every place shares of the save (`travel-probe.mjs`: the next must hold the same). */
       get progress() {
         return {
-          cash, day: citizenRoster.day, stamps: [...stampsSet].sort(), exportsDone: [...exportsDoneSet].sort(), exportList: exportList.map((e) => e.id),
+          cash, day: citizenRoster.day, stamps: [...stampsSet].sort(), exportList: exportList.map((e) => e.id),
           upgrades: [...ownedUpgrades].sort(), taxi: save.data.taxiCompleted, chaosMedal: save.data.chaosMedal, bestCred: save.data.bestCred,
           perks: save.data.perks, settings: { ...settings }, maxHealth: playerHealth.maxHealth,
         };
@@ -9741,10 +9722,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         earnCash(1234);
         const stamp = STAMPS.find((x) => !stampsSet.has(x.id));
         if (stamp) awardStamp(stamp.id);
-        const exported = exportList.find((e) => !exportsDoneSet.has(e.id));
-        if (exported) exportsDoneSet.add(exported.id);
         const d = save.data;
-        save.save({ day: ++citizenRoster.day, taxiCompleted: d.taxiCompleted + 1, chaosMedal: true, exportsDone: [...exportsDoneSet], bestCred: d.bestCred + 77 });
+        save.save({ day: ++citizenRoster.day, taxiCompleted: d.taxiCompleted + 1, chaosMedal: true, exportSeed: d.exportSeed + 1, bestCred: d.bestCred + 77 });
+        exportList = generateExportList(d.exportSeed + 1);
         ownedUpgrades.add('armour');
         playerHealth.maxHealth = playerMaxHealth();
         applyCurbsideSettingsPatch({ musicVol: settings.musicVol > 0.3 ? 0.21 : 0.33, lookSensitivity: (settings.lookSensitivity ?? 1) === 1 ? 1.3 : 1 });
