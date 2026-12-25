@@ -317,6 +317,21 @@ export class PerfProbe {
     };
   }
 
+  private behindMs = 0;
+  private behindMost = 0;
+  private behind = '';
+  /**
+   * `ms` of the main thread went, between two frames of the running game, to something that isn't on screen yet (the
+   * next world, a piece at a time), the longest piece of it to `what`: a long frame then says so (`built behind`)
+   * instead of looking like a wait for the GPU.
+   */
+  noteBehind(ms: number, what: string): void {
+    this.behindMs += ms;
+    if (ms <= this.behindMost) return;
+    this.behindMost = ms;
+    this.behind = what;
+  }
+
   /** Record a game event (spawn, asset load, map switch …) so hitches in this frame name it. */
   mark(label: string): void {
     this.tot.marks++;
@@ -419,6 +434,7 @@ export class PerfProbe {
     }
     this.frameStart = t;
     this.hiddenInWindow = false;
+    this.behindMs = this.behindMost = 0;
     const w = this.win;
     // Rotate the window's compile evidence into the history (reusing the two history objects: no allocation).
     const old = this.prev2;
@@ -445,6 +461,7 @@ export class PerfProbe {
       intervalMs: interval,
       jsMs: js,
       waitMs: Math.max(0, interval - js),
+      ...(this.behindMs >= 1 ? { behindMs: this.behindMs, behind: this.behind } : {}),
       pipelines: w.pipelines,
       computePipelines: w.computePipelines,
       programs: w.programs,

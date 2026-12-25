@@ -13,6 +13,9 @@
  * Work cut into pieces much shorter than that asks {@link FramePacer.hasTime} after each, and goes on without a frame
  * in between while there is (`src/core/steps.ts` does it for a generator).
  *
+ * A step also ends before the frame is full: a game whose own work takes most of one leaves the least there is
+ * (`minMs`). {@link FramePacer.hold} puts all of it aside while nobody needs it, and `hurry` goes on with it.
+ *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
  * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
  * with {@link FramePacer.pause} when it stops: the game's own frames may run before the step's end is noticed.
@@ -36,13 +39,18 @@ export interface FramePacerOptions {
 const LONGEST = 1000;
 /** Where frames are so slow that this part of one is more than `maxMs`, a step may take that much: it isn't noticed. */
 const SLOW_SHARE = 0.15;
+/** Frames this long, ms, are late whatever the work takes; and above this share the work comes before them. */
+const SLOW_FRAME = 60;
+const WAITED_FOR = 0.6;
+/** A frame filled further than this by the main thread may miss the screen's next turn. */
+const FULL = 0.8;
 /** With no frames at all (a hidden page) the work goes on this often, ms. */
 const HIDDEN_EVERY = 250;
 
 export class FramePacer {
   share: number;
   private readonly minMs: number;
-  private readonly maxMs: number;
+  private maxMs: number;
   private readonly now: () => number;
   private readonly requestFrame: (fn: (t: number) => void) => unknown;
   private readonly afterFrame: (fn: () => void) => void;
@@ -53,6 +61,10 @@ export class FramePacer {
   private interval = 1000 / 60;
   private lastFrame = NaN;
   private lastWasLong = false;
+  /** When the frame under way began, and the shortest time from one to the next lately (the screen's own), ms. */
+  private began = 0;
+  private tick = Infinity;
+  private held = false;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
   /** A step is under way; what it has taken, and since when it is at work now (NaN: paused). */
@@ -90,9 +102,26 @@ export class FramePacer {
     this.afterTask = o.afterTask ?? ((fn) => void setTimeout(fn, 0));
   }
 
-  /** The work is needed soon: give it this share of the time from now on (never less than it had). */
-  hurry(share: number): void {
+  /**
+   * The work is needed soon: give it this share of the time from now on (never less than it had), and at most `maxMs`
+   * at once. Goes on with it if it was put aside.
+   */
+  hurry(share: number, maxMs?: number): void {
     this.share = Math.max(this.baseShare, Math.min(1, share));
+    if (maxMs !== undefined) this.maxMs = Math.max(this.minMs, maxMs);
+    if (!this.held) return;
+    this.held = false;
+    this.lastFrame = NaN;
+    this.ask();
+  }
+
+  /** Put the work aside: no steps until {@link hurry} asks for it again. Who waits for one keeps waiting. */
+  hold(): void {
+    this.held = true;
+  }
+
+  get holding(): boolean {
+    return this.held;
   }
 
   /** Back to the share it started with. */
@@ -155,15 +184,18 @@ export class FramePacer {
   }
 
   private ask(): void {
-    if (this.asking || !this.waiting.length) return;
+    if (this.asking || this.held || !this.waiting.length) return;
     this.asking = true;
     this.requestFrame(this.frame);
   }
 
   private readonly frame = (t: number): void => {
     if (this.stopped) return;
+    if (this.held) return void (this.asking = false);
+    this.began = t;
     if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
       const dt = t - this.lastFrame;
+      this.tick = Math.min(dt, this.tick * 1.005);
       const long = dt >= LONGEST;
       if (!long || this.lastWasLong) this.interval += (Math.min(dt, LONGEST) - this.interval) * 0.2;
       this.lastWasLong = long;
@@ -177,9 +209,12 @@ export class FramePacer {
     this.afterFrame(() => {
       if (this.stopped) return;
       this.asking = false;
+      if (this.held) return;
       const resolve = this.waiting.shift();
+      // What the game itself has left of this frame. (Over half a share they wait for the work, and not the other way.)
+      const left = this.share > WAITED_FOR || this.interval > SLOW_FRAME ? Infinity : this.tick * FULL - (this.now() - this.began);
       this.begin();
-      this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room));
+      this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room, left));
       resolve?.(this.given);
       this.ask();
     });

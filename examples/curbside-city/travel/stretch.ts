@@ -14,13 +14,20 @@
 import { REPEAT } from '../causewayPlan';
 import { onRoad, type CrossingRoad } from '../crossing';
 
-/** The next place starts getting ready when the player is this near the way to it, m, and coming its way... */
-export const PREPARE_WITHIN = 700;
-/** ...or this near, unless they are driving off. */
+/**
+ * The next place starts getting ready when the player is on the road to it, or this near its mouth, m, and making
+ * straight for it. Not when they are only near: the City's seafront lies between two bridges, and whoever drove along
+ * it had one town after the other built behind them, and thrown away.
+ */
+export const PREPARE_WITHIN = 320;
+/** Straight for it: past the middle of its mouth this far at most, m, and going much as the road does there (the cosine). */
+const MOUTH = 16;
+const ALONG = 0.86;
+/** This near the cut somebody standing still, or turning, still counts as on the way out, m. */
 export const PREPARE_NEAR = 260;
-/** Given up again this far off, m. */
-export const FORGET_BEYOND = 950;
-/** Coming its way: this much of their way is toward it (the cosine); driving off: that much away from it. */
+/** Given up again this far from every road out, m. */
+export const FORGET_BEYOND = 620;
+/** On the road: this much of their way is out along it (the cosine); driving off: that much the other way. */
 const TOWARD = 0.35;
 
 /** The fog starts this far in from the cut, m... */
@@ -83,14 +90,33 @@ export function stretchAir(fog: { near: number; far: number }, level: number, to
 const AIR_NEAR = 16;
 const AIR_FAR = 116;
 
-/** Should the place past the cut at (cx, cz) be got ready for a player at (x, z) going (vx, vz)? */
-export function worthPreparing(x: number, z: number, vx: number, vz: number, cx: number, cz: number): boolean {
-  const dx = cx - x, dz = cz - z;
-  const d = Math.hypot(dx, dz);
-  if (d > PREPARE_WITHIN) return false;
-  const v = Math.hypot(vx, vz);
-  const toward = v > 4 ? (dx * vx + dz * vz) / (d * v) : 0;
-  return toward > (d < PREPARE_NEAR ? -TOWARD : TOWARD);
+/** What {@link wayOut} says: how far the player is from the road's cut by it, m, and whether they are going there. */
+export interface WayOut {
+  left: number;
+  /** ...and from the road itself (0 on it). */
+  off: number;
+  coming: boolean;
+}
+
+/** Is a player at (x, z) going (vx, vz) on their way out by `road`? Allocation-free with `out`. */
+export function wayOut(road: CrossingRoad, x: number, z: number, vx: number, vz: number, out: WayOut = { left: 0, off: 0, coming: false }): WayOut {
+  const { xs, zs, ds } = road;
+  const last = xs.length - 1, v = Math.hypot(vx, vz);
+  const s = onRoad(road, x, z, spot, ds[last]);
+  if (s) {
+    const toward = v > 4 ? (s.ox * vx + s.oz * vz) / v : 0;
+    out.left = Math.max(0, s.d);
+    out.off = 0;
+    out.coming = toward > (s.d < PREPARE_NEAR ? -TOWARD : TOWARD);
+    return out;
+  }
+  const mx = xs[last] - x, mz = zs[last] - z, len = Math.hypot(xs[last - 1] - xs[last], zs[last - 1] - zs[last]) || 1;
+  const ox = (xs[last - 1] - xs[last]) / len, oz = (zs[last - 1] - zs[last]) / len;
+  out.off = Math.hypot(mx, mz);
+  out.left = out.off + ds[last];
+  // Ahead of them, the way the road leaves, and in the line of their driving.
+  out.coming = v > 4 && out.off < PREPARE_WITHIN && mx * vx + mz * vz > 0 && (ox * vx + oz * vz) / v > ALONG && Math.abs(mx * vz - mz * vx) / v < MOUTH;
+  return out;
 }
 
 /** How far back everything goes, m, for a player `d` out on a stretch whose far side isn't ready (0: not yet). */

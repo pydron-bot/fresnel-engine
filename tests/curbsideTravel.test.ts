@@ -27,7 +27,7 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -199,14 +199,58 @@ describe('the stretch between', () => {
   });
 
   it('gets the next place ready for someone going there, not for someone passing by', () => {
-    // The way out at (1000, 0).
-    expect(worthPreparing(400, 0, 20, 0, 1000, 0)).toBe(true);
-    expect(worthPreparing(400, 0, -20, 0, 1000, 0)).toBe(false);
-    expect(worthPreparing(400, 0, 0, 20, 1000, 0)).toBe(false);
-    expect(worthPreparing(400, 0, 0, 0, 1000, 0)).toBe(false);
-    expect(worthPreparing(100, 0, 20, 0, 1000, 0)).toBe(false);
-    expect(worthPreparing(800, 0, 0, 0, 1000, 0)).toBe(true);
-    expect(worthPreparing(800, 0, -20, 0, 1000, 0)).toBe(false);
+    const bridge = roads.get('city')!.find((r) => r.to === 'lowkey')!;
+    const mouth = { x: bridge.xs.at(-1)!, z: bridge.zs.at(-1)! };
+    const coming = (x: number, z: number, vx: number, vz: number) => wayOut(bridge, x, z, vx, vz).coming;
+    // On it: out along it, or standing near its far end; not in the lane home.
+    const p = pointIn(bridge, 150, 0), o = { x: -Math.sin(p.heading), z: -Math.cos(p.heading) };
+    expect(coming(p.x, p.z, o.x * 20, o.z * 20)).toBe(true);
+    expect(coming(p.x, p.z, 0, 0)).toBe(true);
+    expect(coming(p.x, p.z, -o.x * 20, -o.z * 20)).toBe(false);
+    expect(wayOut(bridge, p.x, p.z, 0, 0).left).toBeCloseTo(150, 0);
+    // Down the street that leads onto it; not from too far, not the other way.
+    expect(coming(mouth.x - 200, mouth.z, 20, 0)).toBe(true);
+    expect(coming(mouth.x - 200, mouth.z, -20, 0)).toBe(false);
+    expect(coming(mouth.x - 200, mouth.z, 0, 0)).toBe(false);
+    expect(coming(mouth.x - 400, mouth.z, 20, 0)).toBe(false);
+    // A street over, and along the front past its mouth.
+    expect(coming(mouth.x - 200, mouth.z + 64, 20, 0)).toBe(false);
+    for (let z = -400; z <= 500; z += 10) for (const v of [-20, 20]) expect(coming(mouth.x - 3, z, 0, v)).toBe(false);
+  });
+
+  it('nobody who drives along the City’s seafront sets another town going, and nothing got ready is thrown away there', () => {
+    const me = { driving: true, x: 0, z: 0, heading: 0, speed: 22 };
+    const log: string[] = [];
+    let on = false;
+    const c = new Crossing({
+      world: 'city', roads: roads.get('city')!, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
+      mist: { set: () => {}, setNight: () => {}, card: () => {}, open: () => {}, patch: () => {}, colour: [1, 2, 3] } as unknown as CrossingMist,
+      name: (w) => w, player: (q: CrossingPlayer) => Object.assign(q, me),
+      carry: () => ({ car: null, health: 1, armour: 0, stars: 0, nitro: 0, hour: 1, weather: 'clear' }),
+      night: () => 0, playing: () => true, busy: () => on, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {}, leave: () => {},
+      road: { prepare: (to) => void log.push(to), rest: () => {}, forget: () => void log.push('forget'), state: () => 'preparing', go: () => false },
+    });
+    const drive = (pts: [number, number][]) => {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / (22 / 30));
+        for (let k = 0; k < n; k++) {
+          Object.assign(me, { x: ax + ((bx - ax) * k) / n, z: az + ((bz - az) * k) / n, heading: Math.atan2(bx - ax, bz - az) });
+          c.update(1 / 30);
+        }
+      }
+    };
+    // Both ways round the corner between the two bridges.
+    drive([[512, -300], [512, 512], [-100, 512]]);
+    drive([[-100, 512], [512, 512], [512, -300]]);
+    expect(log).toEqual([]);
+    // Up to the bridge and over the first of it: the place at its other end.
+    drive([[100, 64], [512, 64]]);
+    expect(new Set(log)).toEqual(new Set(['lowkey']));
+    // With a job on, the bridge turns them back anyway.
+    log.length = 0;
+    on = true;
+    drive([[100, 64], [512, 64]]);
+    expect(log).toEqual([]);
   });
 });
 
@@ -312,7 +356,7 @@ describe('driving out of town and into the next', () => {
         me.z += dz;
       },
       road: {
-        prepare: (to, need) => (log.needs.push(need), void log.prepared.push(to)), forget: () => void log.forgot++, state: () => ahead.state,
+        prepare: (to, need) => (log.needs.push(need), void log.prepared.push(to)), rest: () => {}, forget: () => void log.forgot++, state: () => ahead.state,
         go: (_to, gate) => (ahead.accept ? (log.went.push(gate), true) : false),
       },
       ...over,
@@ -418,7 +462,7 @@ describe('driving out of town and into the next', () => {
       carry: () => ({ car: null, health: 1, armour: 0, stars: 0, nitro: 0, hour: 1, weather: 'clear' }),
       night: () => 0, playing: () => true, busy: () => false, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {},
       leave: () => {},
-      road: { prepare: (to) => void prepared.push(to), forget: () => {}, state: () => 'preparing', go: () => false },
+      road: { prepare: (to) => void prepared.push(to), rest: () => {}, forget: () => {}, state: () => 'preparing', go: () => false },
     });
     for (let d = 20; d >= -100; d -= 2) {
       Object.assign(me, pointIn(palmera, d, 0));

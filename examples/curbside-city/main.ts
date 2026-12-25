@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { FramePacer, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
-import { GamePipeline, holdShaderCaches } from '../../src/webgpu';
+import { GamePipeline, holdShaderCaches, type FreedWorld } from '../../src/webgpu';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PageScope } from './pageScope';
@@ -90,8 +90,14 @@ const services: PageServices = {
     prepare(to, need) {
       if (switching) return;
       if (next && next.map !== to) letGo();
-      if (!next && canPrepare(to)) next = getReady(to, () => now!.session.leaving());
+      // (One after the other: there is room for two places, not for what is left of a third.)
+      if (!next && !leaving && canPrepare(to)) next = getReady(to, () => now!.session.leaving());
       next?.hurry(need);
+    },
+    rest() {
+      if (switching || !next || next.pacer.holding) return;
+      next.rest();
+      if (!next.ready) now?.session.note('next place', `${next.map}: put aside`);
     },
     forget: () => !switching && letGo(),
     state: (to) => (switching ? 'preparing' : next?.map === to ? (next.ready ? 'ready' : next.state === 'preparing' ? 'preparing' : 'closed') : canPrepare(to) ? 'preparing' : 'closed'),
@@ -115,7 +121,9 @@ function searchFor(to: string): string {
 function getReady(to: string, arrival: (() => Arrival) | null): NextPlace {
   const page = scope.prepare(pristine, pristineAttrs, cleanGlobals);
   const place = new NextPlace(to, arrival, page, searchFor(to), now!.pipeline, services, bootCurbside);
+  now!.session.note('next place', `${to}: getting ready`);
   void place.done.then(() => {
+    if (place.state !== 'dropped' && !switching) now?.session.note('next place', `${to}: ${place.state}`);
     if (place.state !== 'failed') return;
     failed.add(to);
     if (next === place) next = null;
@@ -124,13 +132,33 @@ function getReady(to: string, arrival: (() => Arrival) | null): NextPlace {
   return place;
 }
 
-/** The place being got ready isn't needed. */
-function letGo(): void {
+/** What a place let go of made is still being freed. */
+let leaving: Promise<unknown> | null = null;
+
+/** The place being got ready isn't needed: freed a little each frame, or `atOnce` where nothing is being played. */
+function letGo(atOnce = false): void {
   if (!next) return;
-  const freed = next.drop();
+  const place = next;
   next = null;
+  now?.session.note('next place', `${place.map}: let go`);
+  if (atOnce) {
+    const freed = place.drop();
+    scope.drop();
+    if (freed) said(freed);
+    return;
+  }
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 }));
+  const freeing = place.drop(() => pacer.next());
   scope.drop();
-  if (freed) console.info(`[Curbside] the next place let go: ${freed.renderObjects} render objects, ${freed.textures} textures freed`);
+  if (!freeing) return;
+  const over = (leaving = freeing.then(said).catch((e) => console.warn('[Curbside] the next place let go, but not all of it freed:', e)).finally(() => {
+    pacer.settle();
+    if (leaving === over) leaving = null;
+  }));
+}
+
+function said(freed: FreedWorld): void {
+  console.info(`[Curbside] the next place let go: ${freed.renderObjects} render objects, ${freed.textures} textures freed`);
 }
 
 /** By road, from `at` on this map's road (`RoadAhead.go`). */
@@ -211,7 +239,7 @@ const COVERED_MS = 450;
 async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> {
   if (switching || !now || to === now.map) return;
   switching = true;
-  if (next && next.map !== to) letGo();
+  if (next && next.map !== to) letGo(true);
   if (how === 'switch') {
     // Once it covers the town, the town stops: all the time goes to the next one.
     const { session } = now;
@@ -234,7 +262,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
       return;
     }
   }
-  letGo();
+  letGo(true);
   await replace(to, how);
 }
 
@@ -368,7 +396,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   },
   crossings,
   /** Let the next place go, as when they turn round for good. */
-  letGo,
+  letGo: () => letGo(),
   get switching() {
     return switching;
   },

@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
-import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, worthPreparing, type Need } from './travel/stretch';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, wayOut, type Need, type WayOut } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
@@ -84,6 +84,8 @@ export interface Gate {
 export interface RoadAhead {
   /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
   prepare(to: WorldId, need: Need): void;
+  /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */
+  rest(): void;
   /** They turned round for good. */
   forget(): void;
   /** Can't be: no memory for two places, or it failed. */
@@ -222,8 +224,11 @@ export class Crossing {
     return this.stretch && this.level > 0 ? { level: this.level, colour: this.d.mist.colour } : null;
   }
 
-  /** The next place, worth getting ready for where the player is going (the nearest of them). */
-  private lookAhead(p: CrossingPlayer, dt: number): void {
+  /**
+   * The next place, worth getting ready for where the player is going (the nearest of them). Not while something is on
+   * that keeps them here: the bridge would only turn them round.
+   */
+  private lookAhead(p: CrossingPlayer, dt: number, free?: boolean): void {
     const { road, roads } = this.d;
     if (!road || !roads.length) return;
     const vx = dt > 0 && !Number.isNaN(this.wasX) ? (p.x - this.wasX) / dt : 0;
@@ -234,19 +239,18 @@ export class Crossing {
     let near = Infinity;
     let nearest = Infinity;
     for (const r of roads) {
-      const cut = (this.cuts[r.node] ??= pointIn(r, 0, 0));
-      const d = Math.hypot(cut.x - p.x, cut.z - p.z);
-      nearest = Math.min(nearest, d);
-      if (d >= near || !worthPreparing(p.x, p.z, vx, vz, cut.x, cut.z)) continue;
+      const { left, off, coming } = wayOut(r, p.x, p.z, vx, vz, this.way);
+      nearest = Math.min(nearest, off);
       // Just come from there (and still on its road): only if they are going back.
-      if (r.to === this.from) continue;
-      near = d;
+      if (!coming || left >= near || r.to === this.from) continue;
+      near = left;
       next = r;
     }
-    if (next) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
+    if (next && (free ?? !this.d.busy())) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
     else if (nearest > FORGET_BEYOND) road.forget();
+    else road.rest();
   }
-  private readonly cuts: Record<number, { x: number; z: number }> = {};
+  private readonly way: WayOut = { left: 0, off: 0, coming: false };
 
   /** Eased, so that turning onto the road or off it doesn't shut or open the view in one frame. */
   private lookOut(dt: number): void {
@@ -326,7 +330,7 @@ export class Crossing {
         return fogAt(s.d);
       }
       if (!free) {
-        this.lookAhead(p, dt);
+        this.lookAhead(p, dt, false);
         if (s.d <= CROSS_AT) this.turnBack(road, s, p);
         return mistAt(s.d);
       }
