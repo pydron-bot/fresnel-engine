@@ -114,7 +114,33 @@ export function stepShellCasings(list: ShellCasingState[], dt: number, groundAt:
   return live;
 }
 
-/** Pure helper: step wind-blown litter & leaves wrapping inside a camera-local box + car wake kick. */
+/** How high a piece lies above the ground, so it neither sinks into the road nor flickers against it, m. */
+export const LITTER_LIES = 0.05;
+/** How fast each kind sinks through still air (leaf, paper, wrapper), m/s. */
+const SINK = [1.0, 0.75, 1.35];
+const turnTo = (angle: number, to: number, period: number, k: number): number =>
+  angle + (to - angle - Math.round((to - angle) / period) * period) * k;
+
+/**
+ * Gusts that travel with the wind, 0..1 at a place and time: nothing for seconds, then a push that comes down the
+ * street. A light breeze only stirs things, a storm keeps them going.
+ */
+export function gustAt(x: number, z: number, time: number, windX: number, windZ: number): number {
+  const wind = Math.hypot(windX, windZ);
+  if (wind < 0.05) return 0;
+  const along = (x * windX + z * windZ) / wind, across = (x * windZ - z * windX) / wind, on = time * (2 + wind);
+  const wave = 0.5 + 0.3 * Math.sin((along - on) * 0.13 + across * 0.05) + 0.2 * Math.sin((along - on * 0.8) * 0.31 - across * 0.11);
+  const k = Math.min(1, Math.max(0, (wave - 0.62) / 0.33));
+  return k * k * (3 - 2 * k) * Math.min(1, 0.45 + wind * 0.11);
+}
+
+/**
+ * Pure helper: step litter and leaves inside a box that follows the player.
+ *
+ * A piece lies flat until a gust or a passing car lifts it. Then it glides down once, rocking from side to side and
+ * slowing at the end of each swing, and lies still again: in the air it never climbs by itself. `wet` 0..1 (rain or
+ * snow) sticks it to the ground. A leaf that comes back in at the far side of the box may do so in the air.
+ */
 export function stepLitterParticles(
   list: LitterPieceState[],
   dt: number,
@@ -127,45 +153,77 @@ export function stepLitterParticles(
   carZ: number,
   carSpeed: number,
   halfSpan = 24,
+  wet = 0,
 ): void {
-  const span = halfSpan * 2;
+  const span = halfSpan * 2, dry = 1 - 0.9 * Math.min(1, Math.max(0, wet));
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
-    const swirl = Math.sin(time * 2.1 + p.phase) * 0.9;
-    p.vx += ((windX * 1.45 + swirl) - p.vx) * Math.min(1, dt * 1.6);
-    p.vz += ((windZ * 1.45 + Math.cos(time * 1.7 + p.phase) * 0.9) - p.vz) * Math.min(1, dt * 1.6);
-    // Passing car aerodynamic wake tosses leaves & papers upward and outward!
+    const gust = gustAt(p.x, p.z, time, windX, windZ) * dry;
+    let lies = p.y <= LITTER_LIES;
+    if (lies) {
+      // Some let go in a breeze, others only in a storm. A gust takes a piece as it arrives, once: a piece that comes
+      // down before it is over scrapes along instead of hopping.
+      const light = (i * 0.618) % 1, holds = 0.3 + light * 0.6;
+      if (gust > holds && gustAt(p.x, p.z, time - dt, windX, windZ) * dry <= holds) {
+        p.vy = 1.4 + gust * (1.2 + light * 1.6) + Math.min(2.2, Math.hypot(windX, windZ) * 0.28);
+        lies = false;
+      } else {
+        // Nearly enough and it scrapes along the ground.
+        const scrape = gust > 0.22 ? gust * 0.8 : 0, k = Math.min(1, dt * 5);
+        p.vx += (windX * scrape - p.vx) * k;
+        p.vz += (windZ * scrape - p.vz) * k;
+        p.vy = 0;
+      }
+    }
+    // The air behind a passing car throws them up and outward.
     if (Math.abs(carSpeed) > 3.5) {
       const dx = p.x - carX;
       const dz = p.z - carZ;
       const d2 = dx * dx + dz * dz;
       if (d2 < 36 && d2 > 0.05) {
         const inv = 1 / Math.sqrt(d2);
-        const kick = (1 - Math.sqrt(d2) / 6) * Math.min(16, Math.abs(carSpeed)) * 0.55 * dt;
+        const kick = (1 - Math.sqrt(d2) / 6) * Math.min(16, Math.abs(carSpeed)) * 0.55 * dt * dry;
         p.vx += dx * inv * kick;
         p.vz += dz * inv * kick;
-        p.vy += kick * 0.95;
+        p.vy += kick * 1.6;
+        if (p.vy > 0) lies = false;
       }
     }
-    // Gentle fluttering lift and settling
-    p.vy += (-1.35 + Math.sin(time * 4.4 + p.phase) * 1.15) * dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.z += p.vz * dt;
-    if (p.y < 0.06) {
-      p.y = 0.06;
-      p.vy = Math.max(0.15, Math.abs(windX) + Math.abs(windZ)) * (0.25 + (i % 3) * 0.12);
-    } else if (p.y > 5.8) {
-      p.vy -= 2.2 * dt;
+    if (!lies) {
+      const swing = time * (2.1 + (i % 4) * 0.25) + p.phase, side = Math.cos(swing) * 0.75;
+      const k = Math.min(1, dt * 1.6), push = 0.55 + gust * 0.9;
+      p.vx += (windX * push + Math.cos(p.phase) * side - p.vx) * k;
+      p.vz += (windZ * push + Math.sin(p.phase) * side - p.vz) * k;
+      // It drops fastest in the middle of a swing and hangs at the ends.
+      const sink = (SINK[p.kind] ?? 1) * (0.55 + 0.45 * Math.cos(swing) ** 2);
+      p.vy += (-sink - p.vy) * Math.min(1, dt * 2.6);
+      p.y += p.vy * dt;
+      const ease = Math.min(1, dt * 5);
+      p.rx = turnTo(p.rx, -Math.PI / 2 + Math.sin(swing) * 0.6, Math.PI * 2, ease);
+      p.ry = turnTo(p.ry, Math.sin(swing * 0.7 + 1) * 0.45, Math.PI * 2, ease);
+      p.rz += (0.5 + (i % 4) * 0.3) * (i % 2 ? 1 : -1) * dt;
+      if (p.y <= LITTER_LIES) {
+        p.y = LITTER_LIES;
+        p.vy = 0;
+      }
     }
+    if (p.y <= LITTER_LIES) {
+      const flat = Math.min(1, dt * 14);
+      p.rx = turnTo(p.rx, -Math.PI / 2, Math.PI * 2, flat);
+      p.ry = turnTo(p.ry, 0, Math.PI * 2, flat);
+    }
+    p.x += p.vx * dt;
+    p.z += p.vz * dt;
     // Wrap seamlessly around focus
+    const fromX = p.x, fromZ = p.z;
     while (p.x - focusX > halfSpan) p.x -= span;
     while (p.x - focusX < -halfSpan) p.x += span;
     while (p.z - focusZ > halfSpan) p.z -= span;
     while (p.z - focusZ < -halfSpan) p.z += span;
-    p.rx += (2.4 + (i % 5) * 0.4) * dt;
-    p.ry += (1.8 + (i % 4) * 0.5) * dt;
-    p.rz += Math.sin(time * 3 + p.phase) * 1.4 * dt;
+    if (p.x !== fromX || p.z !== fromZ) {
+      p.y = p.kind === 0 && i % 2 === 0 ? 1.5 + ((i * 0.377 + time * 0.13) % 1) * 3 : LITTER_LIES;
+      p.vx = p.vy = p.vz = 0;
+    }
   }
 }
 
@@ -244,10 +302,10 @@ export class CurbsideFlourishes {
     for (let i = 0; i < litterCount; i++) {
       this.litter.push({
         x: ((i * 37.3) % (this.litterHalfSpan * 2)) - this.litterHalfSpan,
-        y: 0.1 + ((i * 1.7) % 3.2),
+        y: i % 6 === 0 ? 0.6 + ((i * 1.7) % 3.2) : LITTER_LIES,
         z: ((i * 53.7) % (this.litterHalfSpan * 2)) - this.litterHalfSpan,
         vx: 0, vy: 0, vz: 0,
-        rx: i * 0.7, ry: i * 1.1, rz: i * 0.3,
+        rx: -Math.PI / 2, ry: 0, rz: i * 1.1,
         phase: i * 1.618,
         scale: 0.7 + (i % 5) * 0.16,
         kind: i % 3,
@@ -499,7 +557,7 @@ export class CurbsideFlourishes {
     // 2. Litter & leaves
     stepLitterParticles(
       this.litter, dt, opts.time, opts.focusX, opts.focusZ,
-      opts.windX, opts.windZ, opts.carX, opts.carZ, opts.carSpeed, this.litterHalfSpan,
+      opts.windX, opts.windZ, opts.carX, opts.carZ, opts.carSpeed, this.litterHalfSpan, Math.max(opts.rain, opts.snow),
     );
     for (let i = 0; i < this.litter.length; i++) {
       const p = this.litter[i];
