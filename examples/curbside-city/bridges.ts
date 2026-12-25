@@ -8,7 +8,6 @@
  */
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { graphFromMap } from './island/islandMap';
-import { isPlaceId } from './places/ids';
 import { placeFor } from './places/index';
 
 /** A shape node every this many metres along a causeway's centreline (bends of a few degrees between them). */
@@ -16,15 +15,6 @@ export const SHAPE_STEP = 24;
 
 type Roads = CityMapFile['roads'];
 type FileEdge = Roads['edges'][number] & { id?: string; style?: string; via?: Array<[number, number]> };
-
-/** `roads` with no link to a map this build does not have: a barrier stands there (`planClosedRoadBarriers`), and nobody drives on. */
-export function withLiveLinks(roads: Roads): Roads {
-  const lost = (n: Roads['nodes'][number]): boolean => {
-    const { link } = n as { link?: string };
-    return link !== undefined && !isPlaceId(link);
-  };
-  return roads.nodes.some(lost) ? { ...roads, nodes: roads.nodes.map((n) => (lost(n) ? { ...n, link: undefined } : n)) } : roads;
-}
 
 /** `map.roads` with every causeway (on a place with `shapeRoads`, every road) that curves (has `via` points) cut into straight pieces along its curve. */
 export function withCausewayShapeNodes(map: CityMapFile): Roads {

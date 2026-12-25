@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   brakePoolParams,
-  LITTER_LIES,
   stepLitterParticles,
   stepShellCasings,
   type LitterPieceState,
@@ -55,49 +54,6 @@ describe('Curbside flourishes & third-person touch overhaul', () => {
     list[0].x = 45;
     stepLitterParticles(list, 0.016, 1.0, 0, 0, 0, 0, 100, 100, 0, 20);
     expect(Math.abs(list[0].x)).toBeLessThanOrEqual(20);
-  });
-
-  describe('litter and leaves', () => {
-    const pieces = (y: number): LitterPieceState[] => Array.from({ length: 36 }, (_, i) => ({
-      x: ((i * 37.3) % 36) - 18, y, z: ((i * 53.7) % 36) - 18, vx: 0, vy: 0, vz: 0, rx: 1, ry: 1, rz: i, phase: i * 1.618, scale: 1, kind: i % 3,
-    }));
-
-    it('glides down once and never climbs by itself, then lies still and flat', () => {
-      const list = pieces(3);
-      for (let f = 0; f < 60 * 9; f++) {
-        const before = list.map((p) => p.y);
-        stepLitterParticles(list, 1 / 60, f / 60, 0, 0, 0, 0, 999, 999, 0, 200);
-        list.forEach((p, i) => expect(p.y).toBeLessThanOrEqual(before[i]));
-      }
-      const at = list.map((p) => [p.x, p.z]);
-      for (let f = 0; f < 120; f++) stepLitterParticles(list, 1 / 60, 9 + f / 60, 0, 0, 0, 0, 999, 999, 0, 200);
-      list.forEach((p, i) => {
-        expect(p.y).toBe(LITTER_LIES);
-        expect(Math.abs(Math.cos(p.rx)) + Math.abs(Math.sin(p.ry))).toBeLessThan(0.02);
-        expect(Math.hypot(p.x - at[i][0], p.z - at[i][1])).toBeLessThan(0.05);
-      });
-    });
-
-    it('lies on the ground most of the time in a breeze, flies more in a storm, and sticks when it is wet', () => {
-      const airborne = (wind: number, wet: number, fps = 60) => {
-        const list = pieces(LITTER_LIES);
-        let up = 0, lifts = 0;
-        for (let f = 0; f < fps * 60; f++) {
-          const before = list.map((p) => p.y);
-          stepLitterParticles(list, 1 / fps, f / fps, 0, 0, wind * 0.94, wind * 0.34, 999, 999, 0, 200, wet);
-          list.forEach((p, i) => { if (p.y > LITTER_LIES) up++; if (p.y > LITTER_LIES && before[i] === LITTER_LIES) lifts++; });
-        }
-        return { share: up / (fps * 60 * list.length), lifts: lifts / list.length };
-      };
-      const breeze = airborne(1.17, 0), storm = airborne(6, 0), rain = airborne(1.17, 1), slow = airborne(1.17, 0, 24);
-      expect(breeze.share).toBeGreaterThan(0.01);
-      expect(breeze.share).toBeLessThan(0.3);
-      expect(storm.share).toBeGreaterThan(breeze.share * 1.5);
-      // Up with a gust and down again, not hopping.
-      expect(storm.lifts).toBeLessThan(10);
-      expect(rain.lifts).toBe(0);
-      expect(Math.abs(slow.share - breeze.share)).toBeLessThan(0.06);
-    });
   });
 
   it('touchLookCurve provides gentle precision for small drags and accelerates brisk flicks', () => {

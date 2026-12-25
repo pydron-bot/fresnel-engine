@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.63",
+  "version": "9.0.0-rc.62",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -108,7 +108,6 @@
     "test:curbside:phone": "node scripts/reliability-curbside.mjs",
     "test:curbside:detail": "node scripts/curbside-detail.mjs",
     "test:curbside:screens": "node scripts/curbside-screens.mjs",
-    "test:curbside:touch": "node scripts/curbside-touch.mjs",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
     "test:curbside:sound": "node scripts/curbside-sound.mjs",
@@ -116,6 +115,7 @@
     "test:curbside:water": "node scripts/curbside-water.mjs",
     "test:curbside:night": "node scripts/night-circuit-smoke.mjs",
     "test:curbside:offline": "node scripts/curbside-offline.mjs",
+    "test:pwa": "node scripts/pwa-check.mjs",
     "test:offline:update": "node scripts/offline-update.mjs",
     "test:curbside:upgrade": "CHECK_MIGRATION=1 node scripts/curbside-upgrade.mjs",
     "build:games": "vite build --config vite.tether.config.ts --outDir ../../dist-demo/tether && vite build --config vite.curbside.config.ts --outDir ../../dist-demo/curbside",
@@ -133,8 +133,6 @@
     "probe:load": "node scripts/load-probe.mjs",
     "test:hostiles": "node scripts/hostiles.mjs",
     "bench:sim": "node scripts/sim-bench.mjs",
-    "bench:physics": "vite-node scripts/physics-bench.ts --",
-    "bench:navigation": "vite-node scripts/navigation-bench.ts",
     "bench:ci": "node scripts/bench.mjs --page=curbside-city --backend=both --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --extra=webgpu:high:idle --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000",
     "version:sync": "node scripts/sync-version.mjs",
     "build:people": "vite-node scripts/build-people.ts",
@@ -148,16 +146,9 @@
     "prepublishOnly": "npm run verify"
   },
   "peerDependencies": {
-    "@dimforge/rapier3d-deterministic-compat": ">=0.21.0 <0.22.0",
     "three": ">=0.186.0"
   },
-  "peerDependenciesMeta": {
-    "@dimforge/rapier3d-deterministic-compat": {
-      "optional": true
-    }
-  },
   "devDependencies": {
-    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
     "@types/node": "^24.19.2",
     "@types/three": "^0.186.0",
     "playwright": "1.63.0",

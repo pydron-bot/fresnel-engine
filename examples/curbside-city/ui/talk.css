@@ -105,7 +105,7 @@ body[data-talking] .touch-layer :is(.tbtn, .pedal-pad) { visibility: hidden; }
     left: auto;
     right: var(--edge-r);
     /* Clear of the thumb's stick and of the buttons beside the radar. */
-    width: calc(100vw - var(--edge-l) - var(--edge-r) - max(200px, 6.4rem + 88px + 3 * var(--s-2)));
+    width: calc(100vw - var(--edge-l) - var(--edge-r) - max(200px, 6.4rem + 44px + 2 * var(--s-2)));
     transform: none;
     animation-name: fade-in;
   }

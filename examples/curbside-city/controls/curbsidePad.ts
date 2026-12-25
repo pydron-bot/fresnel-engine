@@ -62,7 +62,6 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
     haptics: o.haptics,
     leftHanded: o.leftHanded,
     steering: o.steering,
-    avoid: () => document.querySelectorAll('#radar-wrap, #vitals, #topbar button, #weapon-hud'),
     stick: {
       roles: { foot: 'walk', car: 'drive' },
       restGap: 22,

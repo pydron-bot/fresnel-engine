@@ -93,12 +93,6 @@ These come from a software renderer, so they show how it looks and not how fast 
 
 The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
 
-## The night sky
-
-`look.sky.show: 'aurora'` hangs an aurora over the north (-Z) and east of a place. It comes with its own movement, dims at dusk and under storm cloud, and gives the light on the ground a little green. It needs no draw of its own: `island/aurora.ts` works its folds out once at load, into a texture of 0.9 MB, and the sky dome reads it at night only. Every place has the same stars (`island/stars.ts`).
-
-![Northridge at 23:00, looking north-east, phone](curbside-foliage/northridge-aurora.jpg)
-
 ## Kits
 
 `kit` is a function that imports the place's own module, so the other maps never download it. It returns a builder, which gets the scene group, the map, the quality tier and the collision world, and hands back what to update and dispose:

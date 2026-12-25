@@ -65,23 +65,6 @@ await runChecks({
         await tap('#paused .pause-resume');
         await pausedIs(page, false);
       });
-      // By the buttons: the stick is drawn clear of them.
-      const base = () => page.evaluate(() => {
-        const b = document.querySelector('.stick-base.active')?.getBoundingClientRect();
-        return b && [...document.querySelectorAll('#radar-wrap, #topbar button')].filter((el) => {
-          const o = el.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
-          return Math.hypot(Math.max(o.left - x, 0, x - o.right), Math.max(o.top - y, 0, y - o.bottom)) < b.width / 2 - 1;
-        }).map((el) => el.id || el.className);
-      });
-      await phone.holding({ x: 176, y: 190 }, async () => assert.deepEqual(await base(), [], 'the stick is up, and not under a button'));
-      // A thumb whose release never comes: the next touch, on any button, lets go of the stick.
-      await phone.holding(holds['the stick'], async () => {
-        assert(await base());
-        await page.evaluate(() => window.__phone.loseReleases(true));
-      });
-      await page.evaluate(() => window.__phone.loseReleases(false));
-      await phone.holding(await phone.centre('#view-btn'), async () => assert.equal(await base(), undefined, 'the stick is let go of'));
-      await phone.holding(holds['the stick'], async () => assert(await base(), 'and answers again'));
       const dead = await page.evaluate(() => [...document.querySelectorAll('#topbar button, #weapon-hud')].filter((b) => b.checkVisibility()).filter((b) => getComputedStyle(b).touchAction !== 'none').map((b) => b.id || b.className));
       assert.deepEqual(dead, [], 'a second finger there can start a pinch, which cancels both');
       assert.deepEqual(await phone.outside('#topbar button, .pedal, #weapon-hud'), [], 'controls clear of the notch and home bar');

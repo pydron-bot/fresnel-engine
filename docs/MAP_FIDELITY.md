@@ -40,8 +40,6 @@ without the far LODs or crown sway. Signal heads stand on Low Key, Northridge an
 Northridge's highways are deliberately not the original's: `countryRoad`'s highway branch paints pale aggregate, rumble
 strips, sealed joints and a concrete shoulder, and `island/highwayDressing.ts` adds the dry verge, guard rail, cable
 barrier and limestone cuts (`tests/highwayDressing.test.ts`). The road graph and paving geometry are still the original's.
-Traffic keeps off closed roads: it turns round before the barriers, which are solid along the whole row, and the barrels
-in front of them fly when hit (`tests/curbsideBarriers.test.ts`).
 Lighting and the cameras of the two capture paths differ slightly (the port's overhead camera is a little lower).
 
 

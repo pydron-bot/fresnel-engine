@@ -1,14 +1,24 @@
 /**
- * Everything you hear, synthesized: the score, the weather, the sea, two outboards, the radio, gulls, a bell buoy,
- * the foghorn. Nobody has a voice: lines are read, and the radio only tells you that somebody is on it.
- * One AudioContext, started by the first tap.
+ * Everything you hear, synthesized: the score, the weather, the sea, two outboards, voices on the radio, gulls,
+ * a bell buoy, the foghorn. One AudioContext, started by the first tap.
  */
 import { getNoiseBuffer, MusicDirector, WeatherSound } from 'fresnel-engine';
+import { FormantVoice, type VoiceProfile } from 'fresnel-engine/stylized';
 import { CUES, type Cue } from './music';
-import type { Line } from './script';
+import type { Line, Speaker } from './script';
 
-/** How loud the open channel hisses, under the sea and the engines. */
-const HISS = 0.04;
+const VOICES: Record<Speaker, VoiceProfile> = {
+  maren: { pitch: 186, tract: 1.12, breath: 0.2, grit: 0.06 },
+  ida: { pitch: 236, tract: 1.2, breath: 0.24, grit: 0.02 },
+  jonas: { pitch: 124, tract: 1.0, breath: 0.22, grit: 0.12 },
+  liv: { pitch: 208, tract: 1.14, breath: 0.24, grit: 0.03 },
+  nils: { pitch: 300, tract: 1.34, breath: 0.2, grit: 0 },
+  edda: { pitch: 158, tract: 1.06, breath: 0.34, grit: 0.24 },
+  tor: { pitch: 96, tract: 0.92, breath: 0.24, grit: 0.32 },
+  pia: { pitch: 196, tract: 1.1, breath: 0.24, grit: 0.08 },
+  emeka: { pitch: 110, tract: 0.95, breath: 0.2, grit: 0.12 },
+  you: { pitch: 142, tract: 1.02, breath: 0.24, grit: 0.08 },
+};
 
 export interface SoundFrame {
   /** 0 … 1 engine power, and how fast she is going (0 … 1.3). */
@@ -35,13 +45,15 @@ export class GameSound {
   private ctx: AudioContext | null = null;
   private world: GainNode | null = null;
   private ui: GainNode | null = null;
-  private hiss: GainNode | null = null;
+  private radio: GainNode | null = null;
+  private near: GainNode | null = null;
   private weather: WeatherSound | null = null;
+  private radioVoice: FormantVoice | null = null;
+  private nearVoice: FormantVoice | null = null;
   private engines: { osc: OscillatorNode[]; filter: BiquadFilterNode; gain: GainNode; wash: GainNode; washFilter: BiquadFilterNode } | null = null;
   private surf: GainNode | null = null;
   private swash: GainNode | null = null;
-  /** Seconds until whoever is on the radio lets go of the key. */
-  private onAir = 0;
+  private speech: { voice: FormantVoice; who: Speaker; left: number; next: number; rise: number } | null = null;
   private bellWait = 2;
   private gullWait = 3;
   private hornWait = 6;
@@ -80,7 +92,21 @@ export class GameSound {
     };
     this.world = bus(this.effectsLevel);
     this.ui = bus(this.effectsLevel);
-    this.buildRadio(ctx, this.ui);
+    this.near = bus(this.effectsLevel * 0.8);
+    // A marine radio: a narrow band, a little grit, a bed of hiss that opens with each call.
+    this.radio = ctx.createGain();
+    this.radio.gain.value = 1.5;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 480;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2700;
+    const grit = ctx.createWaveShaper();
+    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 2.6) * 0.75);
+    this.radio.connect(hp).connect(lp).connect(grit).connect(this.ui);
+    this.radioVoice = new FormantVoice(ctx, this.radio, Math.random, VOICES);
+    this.nearVoice = new FormantVoice(ctx, this.near, Math.random, VOICES);
     this.weather = new WeatherSound(ctx, this.world, 1);
     this.buildEngines(ctx, this.world);
     this.buildSea(ctx, this.world);
@@ -94,6 +120,7 @@ export class GameSound {
     const t = this.ctx?.currentTime ?? 0;
     this.world?.gain.setTargetAtTime(effects, t, 0.05);
     this.ui?.gain.setTargetAtTime(effects, t, 0.05);
+    this.near?.gain.setTargetAtTime(effects * 0.8, t, 0.05);
   }
 
   /** Paused: the world drops away and the tune goes under water. */
@@ -203,7 +230,7 @@ export class GameSound {
       this.hornWait = 22;
       if (f.rain > 0.35) this.horn(f.hornDistance, f.hornPan);
     }
-    if (this.onAir > 0 && (this.onAir -= dt) <= 0) this.over();
+    this.babble(dt);
     // The score follows the sea: more of the band as things get worse.
     const busy = f.tension;
     if (this.cue === 'storm') {
@@ -220,65 +247,35 @@ export class GameSound {
     }
   }
 
-  // ---------------------------------------------------------------- the radio
-  /** An open channel: a narrow band of hiss that breathes, shut until somebody calls. */
-  private buildRadio(ctx: AudioContext, out: AudioNode): void {
-    const s = ctx.createBufferSource();
-    s.buffer = getNoiseBuffer(ctx);
-    s.loop = true;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 700;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 2400;
-    const hiss = this.hiss = ctx.createGain();
-    hiss.gain.value = 0;
-    s.connect(hp).connect(lp).connect(hiss).connect(out);
-    s.start();
-  }
-  /** A line comes up. Over the radio the channel opens for it; face to face it only gets one quiet note. */
+  // ---------------------------------------------------------------- voices
+  /** Speak a line in made-up syllables, paced over most of the time it is on screen. */
   speak(line: Line, seconds: number): void {
-    this.hush();
-    if (!this.ctx || !this.ui) return;
-    const t = this.ctx.currentTime;
-    if (line.near) {
-      this.tone(this.ui, t, 0.3, 0.07, 'sine', 587, 587, 0.02);
-      return;
-    }
-    this.key(t);
-    // Your own set doesn't hiss at you while you hold the key.
-    if (line.who !== 'you') {
-      this.hiss?.gain.setTargetAtTime(HISS, t + 0.03, 0.03);
-      // One beep: a clear note is heard through rain that covers any click.
-      this.tone(this.ui, t + 0.04, 0.09, 0.15, 'sine', 1320, 1320, 0.008);
-    }
-    this.onAir = seconds * 0.8;
+    const voice = line.near || line.who === 'you' ? this.nearVoice : this.radioVoice;
+    if (!voice) return;
+    if (voice === this.radioVoice) this.squelch(0.05);
+    const syllables = Math.max(2, Math.min(34, Math.round(line.text.length / 5.2)));
+    this.speech = { voice, who: line.who, left: syllables, next: 0.12, rise: (seconds * 0.72) / syllables };
   }
-  /** Nobody is on the air any more, at once and without a sound. */
   hush(): void {
-    this.onAir = 0;
-    if (this.ctx) this.hiss?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    this.speech = null;
   }
-  /** The key is let go: the channel shuts with a short burst. */
-  private over(): void {
-    this.hush();
-    if (!this.ctx || !this.ui) return;
-    const t = this.ctx.currentTime;
-    this.noise(this.ui, t, 0.12, 0.3, 'bandpass', 1900, 1400);
-    this.key(t + 0.1);
-  }
-  private key(at: number): void {
-    if (this.ui) this.noise(this.ui, at, 0.035, 0.42, 'bandpass', 2300, 1500, 0.002);
-  }
-  /** Somebody comes aboard: boots on the deck. */
-  aboard(): void {
-    if (!this.ctx || !this.world) return;
-    const t = this.ctx.currentTime;
-    for (const [at, level] of [[0, 0.2], [0.17, 0.13]]) {
-      this.tone(this.world, t + at, 0.14, level, 'sine', 120, 62);
-      this.noise(this.world, t + at, 0.07, level * 0.4, 'lowpass', 900, 300, 0.003);
+  private babble(dt: number): void {
+    const s = this.speech;
+    if (!s) return;
+    s.next -= dt;
+    if (s.next > 0) return;
+    s.voice.say(0, s.who, 'talk', 0.35 + Math.random() * 0.4);
+    s.left--;
+    // Syllables bunch into words with small gaps between them.
+    s.next = s.rise * (Math.random() < 0.24 ? 2 : 0.55 + Math.random() * 0.5);
+    if (s.left <= 0) {
+      if (s.voice === this.radioVoice) this.squelch(0.09);
+      this.speech = null;
     }
+  }
+  /** A person calling out, near. */
+  call(who: Speaker, kind: 'shout' | 'effort' = 'shout'): void {
+    this.nearVoice?.say(1, who, kind, 0.7);
   }
 
   // ---------------------------------------------------------------- one-shots
@@ -316,6 +313,9 @@ export class GameSound {
     o.start(at);
     o.stop(at + dur + 0.05);
     o.onended = () => g.disconnect();
+  }
+  private squelch(dur: number): void {
+    if (this.ctx && this.ui) this.noise(this.ui, this.ctx.currentTime, dur, 0.09, 'bandpass', 2200, 1500);
   }
   /** The hull comes down: a thump, then water. */
   slam(speed: number): void {
@@ -381,6 +381,8 @@ export class GameSound {
 
   dispose(): void {
     this.weather?.dispose();
+    this.radioVoice?.dispose();
+    this.nearVoice?.dispose();
     this.music.dispose();
     this.ctx = null;
   }

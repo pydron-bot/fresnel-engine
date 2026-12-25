@@ -249,7 +249,7 @@ export class Game {
         this.actors.board(e.id, this.story.aboard.length - 1);
         this.ui.notice(`${person(e.id).name.split(' ')[0]} is aboard`, 'good');
         this.sound.chime('aboard');
-        this.sound.aboard();
+        this.sound.call(e.id, 'effort');
         this.controls.haptics.pulse(0.35, 90);
         break;
       }

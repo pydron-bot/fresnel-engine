@@ -1,15 +1,5 @@
 # Curbside
 
-## [0.99.36] - 2026-12-25 — Sticks that let go, and a new northern sky
-
-The sticks no longer get stuck: if the phone loses track of a finger, your next touch frees the stick. They also stay clear of the radar and the buttons. On phones the camera, map, pause and talk buttons now sit two by two.
-
-Northridge's aurora hangs in the sky as folded curtains, green below and violet above. Its brightness travels along the folds, clouds pass in front of it and it colours the light on the ground a little. Stars are small round points in every place, each with its own brightness and colour, and an overcast hides nearly all of them.
-
-Traffic no longer drives through the barriers of a closed road. Cars turn round before them, one at a time. The barriers are solid along the whole row, and the barrels in front of them fly when you hit them. Tow trucks and ambulances no longer stand for ever behind a parked car.
-
-Leaves and litter lie on the street until a gust or a passing car lifts them, and then glide down again. They used to bob up and down in the air.
-
 ## [0.99.35] - 2026-12-24 — Streets that stay lit, on the whole screen
 
 Streets, walls and cars could turn black on an iPhone until the game was opened again. The game now checks that the light for shiny surfaces reached the graphics chip and sends it again if it did not. Even then nothing is drawn black.

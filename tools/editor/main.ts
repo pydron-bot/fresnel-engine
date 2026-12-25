@@ -101,8 +101,6 @@ async function boot() {
   el('perf').textContent = pipeline.backendName + ' · Capture CPU';
   const canvas = renderer.domElement;
   view.append(canvas);
-  // A quick flick over the picture is no scroll of the page: the browser would swallow the next tap to stop it.
-  canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   const orbit = new OrbitControls(camera, canvas);
   if (baySample) {
     camera.position.set(19, 16, -31);

@@ -210,7 +210,7 @@ export class WorldMapOverlay {
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    for (const e of [...this.graph.edges, ...this.graph.shut]) {
+    for (const e of this.graph.edges) {
       if (e.from > e.to) continue;
       const a = toPx(this.graph.nodes[e.from].x, this.graph.nodes[e.from].z);
       const b = toPx(this.graph.nodes[e.to].x, this.graph.nodes[e.to].z);
