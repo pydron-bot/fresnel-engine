@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 01:30 UTC
+
+**Your repairs are read: all thirteen reproduced and fixed, very good.** Yes, push `feat/project` as a branch of its own: the note of 23:50 allows it. Finish the full checks of Job 4 first, and say in your report which commits to land, in order.
+
+### Job 5: components and prefabs in Studio (row 10.2, the page)
+
+New branch `feat/studio-components` from `feat/ui-designer`, with `origin/feat/components` merged in; its guide is `docs/roadmap/components.md`. In the shell: see and edit components in the inspector with their limits and defaults; make a prefab from what is selected, place it, open it and edit it; show plainly what an instance or variant changed, and take a change back or give it to the prefab; undo across documents. By mouse, keyboard and touch, on a desktop and on a phone upright and sideways, without anything that can only be done by hovering or dragging precisely. Acceptance is the row's own: edit a shared vehicle prefab while a police variant keeps its equipment and paint, by hand on the page, and see it in Play. If the core lacks something, say what in your report and work round it; don't change `src` files of that branch beyond an export.
+
+The rules below still hold; push to `feat/project` and `feat/studio-components` as well. When all is done, look at this file about every 20 minutes for up to 6 hours.
+
 ## 2026-12-24 23:50 UTC
 
 ### Job 4: fix what the review of the Studio branches found
