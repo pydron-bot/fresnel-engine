@@ -44,6 +44,8 @@ export interface LiftGrid {
 
 /** Samples along each side of the blocks whose lowest and highest are kept, for culling. */
 const BLOCK = 16;
+/** Land that falls away faster than this from a bridge is its edge, m a metre. */
+const EDGE = 0.3;
 const KEY = 0x1f7;
 const _dir = new THREE.Vector3(), _aim = new THREE.Vector3();
 
@@ -55,6 +57,9 @@ export class WorldLift {
   readonly texture: THREE.DataTexture;
   /** The land's height under the focus: drawn at 0. */
   base = 0;
+  private below = false;
+  /** They stand on something well over the ground: a bridge, a pier. */
+  private onDeck = false;
   private readonly uBase = uniform(0);
   private readonly uBefore = uniform(0);
   private readonly uFocus = uniform(new THREE.Vector2());
@@ -240,10 +245,16 @@ export class WorldLift {
     return out;
   }
 
-  /** Draw the land under (x, z) at 0 from now on. Once a frame, before the frame is drawn. */
-  focus(x: number, z: number): void {
+  /**
+   * Draw the land under (x, z) at 0 from now on. Once a frame, before the frame is drawn. `bare`: they are on the ground
+   * below whatever stands there (a boat under a bridge), and {@link carry} keeps the camera down there with them.
+   */
+  focus(x: number, z: number, bare = false): void {
     this.uBefore.value = this.base;
-    this.base = this.height(x, z);
+    const ground = this.ground(x, z);
+    this.base = bare ? ground : this.height(x, z);
+    this.below = bare;
+    this.onDeck = !bare && this.base - ground > 0.5;
     this.uBase.value = this.base;
     this.uFocus.value.set(x, z);
   }
@@ -251,6 +262,7 @@ export class WorldLift {
   /**
    * Set a camera placed in the flat world on the land: raised by the land under it, and looking at what it looked at,
    * `ahead` m away, where that is drawn. Never closer to the ground than `clear` m. After the game placed it, each time.
+   * With somebody on a bridge or a pier it goes down no steeper than a road does, and doesn't drop over the edge.
    */
   carry(camera: THREE.Camera, ahead = 10, clear = 0.5): void {
     const p = camera.position;
@@ -266,12 +278,19 @@ export class WorldLift {
     camera.getWorldDirection(_dir);
     const run = Math.hypot(_dir.x, _dir.z), far = run < 0.05 ? 0 : ahead;
     _aim.copy(p).addScaledVector(_dir, ahead);
-    if (far) _aim.y += this.at(_aim.x, _aim.z);
-    const land = this.at(p.x, p.z);
+    if (far) _aim.y += this.under(_aim.x, _aim.z);
+    const land = this.under(p.x, p.z);
     p.y = Math.max(p.y + land, Math.max(land, this.ground(p.x, p.z) - this.base) + clear);
     if (far) camera.lookAt(_aim);
     carried.to.copy(p);
     camera.updateMatrixWorld();
+  }
+
+  /** The land the camera goes by at (x, z), from the one in focus, m. */
+  private under(x: number, z: number): number {
+    if (this.below) return this.ground(x, z) - this.base;
+    const { x: fx, y: fz } = this.uFocus.value;
+    return this.onDeck ? Math.max(this.at(x, z), -EDGE * Math.hypot(x - fx, z - fz)) : this.at(x, z);
   }
 
   // ---- Shaders

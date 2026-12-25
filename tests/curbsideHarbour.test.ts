@@ -21,12 +21,14 @@ import type { CityMapFile } from '../src/world/cityMap';
 const load = (id: string, relief = false) => {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph), clock = { t: 0 };
   const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => clock.t, chop: 0.8 });
+  let ground = (_x: number, _z: number): number => 0;
   const input = { map, graph, sea, bounds: islandBounds(map, graph), boats: planIslandLandmarks(map).filter((p) => p.kind.startsWith('boat_')), spawn: map.places.spawn };
   if (relief) {
     const lift = new WorldLift(allAtOnce(terrainSteps(map, graph, field))!);
+    ground = (x, z) => lift.ground(x, z);
     Object.assign(input, { raised: (x: number, z: number) => (coastDistance(field, x, z) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0), berths: moorings(map).map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })) } satisfies Partial<HarbourInput>);
   }
-  return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field };
+  return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field, ground };
 };
 
 describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbour of %s', (id) => {
@@ -126,7 +128,7 @@ describe('a pier’s planks', () => {
 });
 
 describe('the harbour of Palmera, whose piers and bridges stand high over the sea', () => {
-  const { harbour, input, field } = load('palmera', true), raised = input.raised!, { x, z } = input.spawn;
+  const { harbour, input, field, ground } = load('palmera', true), raised = input.raised!, { x, z } = input.spawn;
 
   it('moors boats of every kind on the water and not in the air, clear of those that belong to the place, two of them near the start', () => {
     expect(new Set(harbour.moorings.map((m) => m.kind)).size).toBe(5);
@@ -148,6 +150,27 @@ describe('the harbour of Palmera, whose piers and bridges stand high over the se
       expect(harbour.walls.resolveCircle(px, pz, 1).hit, `${px}, ${pz}`).toBe(true);
     }
     expect(high).toBeGreaterThan(50);
+  });
+
+  it('has its sea at height 0, and a boat at full speed towards the high bridge is held back before it, unhurt', () => {
+    let below = 0, tried = 0;
+    const b = input.bounds;
+    for (let px = b.minX; px < b.maxX; px += 9) for (let pz = b.minZ; pz < b.maxZ; pz += 9) if (coastDistance(field, px, pz) < -8) below = Math.max(below, Math.abs(ground(px, pz)));
+    expect(below).toBeLessThan(0.05);
+    for (const [px, pz, yaw] of [[-300, -450, Math.PI], [-330, -460, Math.PI], [-300, -650, 0]]) {
+      if (harbour.walls.resolveCircle(px, pz, 6).hit || raised(px, pz) > 0.1) continue;
+      tried++;
+      const hits: number[] = [], told: boolean[] = [];
+      const fleet = new BoatFleet(harbour.world(), { hit: (_, speed) => void hits.push(speed), turnedBack: (_, bridge) => void told.push(bridge) }), boat = fleet.add('speedboat', px, pz, yaw);
+      boat.manned = true;
+      boat.input = { throttle: 1, steer: 0, boost: true };
+      for (let i = 0; i < 60 * 12; i++) fleet.update(1 / 60);
+      expect(boat.health).toBe(BOAT_SPECS.speedboat.health);
+      expect(hits.every((v) => v < 3)).toBe(true);
+      expect(told).toEqual([true]);
+      expect(raised(boat.hull.position.x, boat.hull.position.z)).toBeLessThan(0.1);
+    }
+    expect(tried).toBeGreaterThan(0);
   });
 
   it('still has its lanes, its race and its rescue', () => {

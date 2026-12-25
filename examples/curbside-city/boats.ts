@@ -37,7 +37,7 @@ export interface BoatWorld {
   /** Piers, quays, rocks and buoys: fills `out` and returns true where a circle touches one. */
   solidAt(x: number, z: number, radius: number, out: BoatContact): boolean;
   /** How near the end of the sea a place is, each way: 0 with room left, 1 (or -1) at the edge itself. */
-  outAt?(x: number, z: number): { x: number; z: number };
+  outAt?(x: number, z: number): { x: number; z: number; bridge?: boolean };
   /** Wind's velocity now, m/s; it moves boats with somebody at the helm. */
   readonly wind?: { x: number; z: number };
 }
@@ -46,8 +46,8 @@ export interface BoatEvents {
   /** `other`: the boat it hit, or null for something that stands. */
   hit?(b: Boat, speed: number, other: Boat | null): void;
   aground?(b: Boat): void;
-  /** It is held back at the end of the sea (once each time). */
-  turnedBack?(b: Boat): void;
+  /** It is held back at the end of the sea, or before a high bridge (once each time). */
+  turnedBack?(b: Boat, bridge: boolean): void;
   burning?(b: Boat): void;
   /** It blows up and starts to go down. */
   sinking?(b: Boat): void;
@@ -213,7 +213,7 @@ export class BoatFleet {
     }
     if (most > 0.4 && !b.turned) {
       b.turned = true;
-      this.events.turnedBack?.(b);
+      this.events.turnedBack?.(b, !!out!.bridge);
     } else if (!out || Math.max(Math.abs(out.x), Math.abs(out.z)) < 0.05) b.turned = false;
   }
 

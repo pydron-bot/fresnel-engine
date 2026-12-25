@@ -14,6 +14,8 @@ export interface Mooring { kind: BoatKind; x: number; z: number; yaw: number; pa
 export interface HarbourBounds { minX: number; minZ: number; maxX: number; maxZ: number }
 /** Over the last so many metres of the sea a boat is held back, and stops this far from its end (half the longest hull and a bit), m. */
 const LAST = 45, KEEP = 8;
+/** Raised this far over the sea a road is a high bridge, m. */
+const OVERHEAD = 4;
 export interface HarbourInput {
   map: Pick<CityMapFile, 'piers'>;
   graph: Pick<RoadGraph, 'edges'>;
@@ -130,10 +132,20 @@ export class Harbour {
     return true;
   };
 
-  /** For the fleet: the last of the sea, on each side of the map. */
-  readonly outAt = (x: number, z: number): { x: number; z: number } => {
+  /** Under a bridge that high (its walls are in `walls`): how near, from none at 38 m to all at 14, before what is drawn there goes up with it. */
+  private bridge(x: number, z: number, dx: number, dz: number): number {
+    const { raised } = this.input;
+    if (raised) for (let d = 14; d < 38; d += 4) if (raised(x + dx * d, z + dz * d) >= OVERHEAD) return 1 - (d - 14) / 24;
+    return 0;
+  }
+  /** For the fleet: the last of the sea on each side of the map, and the water under a high bridge, which nothing shows to be closed. */
+  readonly outAt = (x: number, z: number): { x: number; z: number; bridge: boolean } => {
     const b = this.input.bounds, near = (low: number, high: number): number => Math.max(0, 1 - Math.max(0, high) / LAST) - Math.max(0, 1 - Math.max(0, low) / LAST);
-    return { x: near(x - b.minX - KEEP, b.maxX - KEEP - x), z: near(z - b.minZ - KEEP, b.maxZ - KEEP - z) };
+    const out = { x: near(x - b.minX - KEEP, b.maxX - KEEP - x), z: near(z - b.minZ - KEEP, b.maxZ - KEEP - z), bridge: false };
+    const across = this.bridge(x, z, 1, 0) - this.bridge(x, z, -1, 0), along = this.bridge(x, z, 0, 1) - this.bridge(x, z, 0, -1);
+    if (Math.abs(across) > Math.abs(out.x)) { out.x = across; out.bridge = true; }
+    if (Math.abs(along) > Math.abs(out.z)) { out.z = along; out.bridge = true; }
+    return out;
   };
 
   world(wind?: { x: number; z: number }): BoatWorld {

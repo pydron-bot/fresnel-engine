@@ -65,6 +65,34 @@ describe('WorldLift', () => {
     expect(d.y).toBeGreaterThan(0.1);
   });
 
+  it('keeps the camera below a bridge with whoever is down there, and on it with whoever is up there', () => {
+    const l = hill(), camera = new THREE.PerspectiveCamera(), at = (x: number) => {
+      camera.position.set(x, 3, 0);
+      camera.lookAt(0, 1, 0);
+      l.carry(camera, 9);
+      return camera.position.y;
+    };
+    // In the pit under the bridge: the ground there is drawn at nothing, the bridge 12 m over it.
+    l.focus(0, 0, true);
+    expect(l.at(0, 0)).toBeCloseTo(12);
+    expect(at(-2)).toBeCloseTo(3 - 0.5, 4);
+  });
+
+  it('keeps the camera from dropping over the edge of a pier', () => {
+    // 6 m over the sea, 8 m wide.
+    const h = new Float32Array(441).map((_, i) => (Math.abs((i % 21) - 10) <= 1 ? 6 : 0));
+    const l = new WorldLift({ minX: -40, minZ: -40, cell: 4, cols: 21, rows: 21, heights: h, ground: new Float32Array(441) }), camera = new THREE.PerspectiveCamera();
+    l.focus(3, 0);
+    camera.position.set(9, 3, 0);
+    camera.lookAt(3, 1.5, 0);
+    l.carry(camera, 9);
+    expect(camera.position.y).toBeCloseTo(3 - 6 * 0.3, 4);
+    // Walking along it, as ever.
+    camera.position.set(3, 3, 8);
+    l.carry(camera, 9);
+    expect(camera.position.y).toBeCloseTo(3, 4);
+  });
+
   it('keeps the camera out of a hillside', () => {
     const l = hill(), camera = new THREE.PerspectiveCamera();
     l.focus(-60, 0);

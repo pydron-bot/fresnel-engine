@@ -3633,7 +3633,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           boatView.shake(Math.min(0.9, 0.2 + speed * 0.08));
         }
       },
-      turnedBack: (b) => { if (b === boats?.aboard) showToast('Nothing but open sea out there. Turn back'); },
+      turnedBack: (b, bridge) => { if (b === boats?.aboard) showToast(bridge ? 'The current under the bridge is too strong. Turn back' : 'Nothing but open sea out there. Turn back'); },
       burning: (b) => { if (b === boats?.aboard) showToast(`The ${BOAT_NAMES[b.kind]} is on fire. Get off!`); },
       sinking: (b) => {
         if (b === boats?.aboard) leaveBoat();
@@ -5792,6 +5792,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   /** The eyes of whoever sits at the helm. */
   const helmEye = (b: CurbsideBoats): THREE.Vector3 => hoodEyeAt.copy(boatModel(b.aboard!.kind).eye).applyMatrix4(b.seat.matrixWorld);
+  const swimmerAt = new THREE.Vector3();
   /** At a helm: the boat stands in for the car the controls and cameras know. */
   const boatSim = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, slide: 0 };
   /** Own car's reach for getting in (the door prompt's, `doorTarget`), m. */
@@ -9179,10 +9180,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (climber) player.poseAs(climber);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
+      // (Under a bridge they are on the water, not on the deck over them.)
+      const inWater = onFoot && !helmHull && (playerSwimming || playerWading);
       const active: CameraTargetState = helmHull
         ? { position: helmHull.renderPosition, yaw: helmHull.renderYaw, speed: helmHull.speed, eyeHeight: 1.9, chaseScale: 0.75 + helmHull.spec.length * 0.07, lookHeight: 1.7, lookAhead: 2.5, eye: firstPerson ? helmEye(boats!) : undefined }
         : onFoot
-        ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
+        ? { position: inWater && raisedAt ? swimmerAt.copy(player.renderPosition).setY(player.renderPosition.y + raisedAt(player.renderPosition.x, player.renderPosition.z)) : player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
         : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
       // v6.6.1: first-person mouse / touch / pad look, the hood (or bars) view in a vehicle, chase framing by size.
       // 6.7.2: the chase view looks (orbits) on the same input as first person; the top-down / tilt views don't.
@@ -9351,7 +9354,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // On hills: the land under the player at the height the game plays at, and the camera over the land it is above.
       if (lift) {
-        lift.focus(active.position.x, active.position.z);
+        lift.focus(active.position.x, active.position.z, !!helmHull || inWater);
         lift.carry(camera, firstPerson ? 14 : 9);
       }
       const stopLift = lift && cullOn(lift);
