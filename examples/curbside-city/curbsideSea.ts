@@ -98,14 +98,14 @@ export function planWaterCollars(
   return collars;
 }
 
-/** Spatial grid around water collars for O(1) depth baking across 256²–384² coast cells. */
-function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number, baseDepth: number) => number) | null {
+/** Spatial grid around water collars returning `0..1` piling foam without lifting the seabed depth under deep piers. */
+function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) => number) | null {
   if (collars.length === 0) return null;
   const cell = 16;
   const buckets = new Map<string, WaterCollar[]>();
   const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
   for (const c of collars) {
-    const pad = c.r + 3.0;
+    const pad = c.r + 3.2;
     const x0 = Math.floor((c.x - pad) / cell), x1 = Math.floor((c.x + pad) / cell);
     const z0 = Math.floor((c.z - pad) / cell), z1 = Math.floor((c.z + pad) / cell);
     for (let cz = z0; cz <= z1; cz++) {
@@ -120,20 +120,72 @@ function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number, 
       }
     }
   }
-  return (x, z, baseDepth) => {
-    if (baseDepth <= 0.14) return baseDepth;
+  return (x, z) => {
     const list = buckets.get(keyOf(Math.floor(x / cell), Math.floor(z / cell)));
-    if (!list) return baseDepth;
-    let d = baseDepth;
+    if (!list) return 0;
+    let best = 0;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const dist = Math.hypot(x - c.x, z - c.z) - c.r;
       if (dist < 3.0) {
-        // Clamp at +0.14 m so `clipLand` never drops a vertex hole under pilings while collar foam clings cleanly.
-        d = Math.min(d, Math.max(0.14, dist * 0.65));
+        const t = Math.max(0, Math.min(1, 1 - dist / 3.0));
+        best = Math.max(best, t * t * (3 - 2 * t));
       }
     }
-    return d;
+    return best;
+  };
+}
+
+/** Spatial grid of low over-water road segments so waves flatten strictly beneath causeways (`y ≈ 0.04 m`). */
+function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z: number) => number) | null {
+  interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
+  const cell = 32;
+  const buckets = new Map<string, Seg[]>();
+  const pad = 16;
+  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+  let added = 0;
+  for (let e = 0; e < graph.edges.length; e++) {
+    const E = graph.edges[e];
+    if (E.deck && E.deck.height >= 1.8) continue;
+    const hw = E.width * 0.5;
+    for (let i = 0; i < E.xs.length - 1; i++) {
+      const ax = E.xs[i], az = E.zs[i], bx = E.xs[i + 1], bz = E.zs[i + 1];
+      const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+      if (coastDistance(field, mx, mz) > 6 && coastDistance(field, ax, az) > 6 && coastDistance(field, bx, bz) > 6) continue;
+      const seg: Seg = { ax, az, bx, bz, hw };
+      const x0 = Math.floor((Math.min(ax, bx) - hw - pad) / cell);
+      const x1 = Math.floor((Math.max(ax, bx) + hw + pad) / cell);
+      const z0 = Math.floor((Math.min(az, bz) - hw - pad) / cell);
+      const z1 = Math.floor((Math.max(az, bz) + hw + pad) / cell);
+      for (let cz = z0; cz <= z1; cz++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          const k = keyOf(cx, cz);
+          let list = buckets.get(k);
+          if (!list) buckets.set(k, (list = []));
+          list.push(seg);
+        }
+      }
+      added++;
+    }
+  }
+  if (added === 0) return null;
+  const inner = 4.5, outer = 14.0;
+  return (x, z) => {
+    const list = buckets.get(keyOf(Math.floor(x / cell), Math.floor(z / cell)));
+    if (!list) return 1;
+    let best = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      const dx = s.bx - s.ax, dz = s.bz - s.az;
+      const len2 = dx * dx + dz * dz;
+      const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / len2)) : 0;
+      const dist = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t)) - s.hw;
+      if (dist < best) best = dist;
+    }
+    if (best <= inner) return 0;
+    if (best >= outer) return 1;
+    const u = (best - inner) / (outer - inner);
+    return u * u * (3 - 2 * u);
   };
 }
 
@@ -201,6 +253,9 @@ export interface CurbsideSeaOptions {
 
 const NIGHT_DEEP = new THREE.Color(0x02060d);
 const OCEAN_DEEP = new THREE.Color(0x041a2a);
+const STORM_DEEP = new THREE.Color(0x0b1617);
+const STORM_SCATTER = new THREE.Color(0x1f3632);
+const STORM_BOTTOM = new THREE.Color(0x333832);
 const LIGHTNING_COL = new THREE.Color(0xbcd8ff);
 const LAMP_WARM = new THREE.Color(1.0, 0.72, 0.42);
 const SPRAY_DAY = { r: 0.86, g: 0.94, b: 0.98 };
@@ -256,6 +311,7 @@ export class CurbsideSea {
     const collars = planWaterCollars(opts.map, opts.graph, opts.field);
     this.collars = collars;
     const collarAt = collarLookup(collars);
+    const deckMaskAt = causewayDeckMask(opts.graph, opts.field);
 
     this.palette = seaPaletteFor(opts.mapId);
     this.lift = liftOf(opts.scene);
@@ -290,10 +346,9 @@ export class CurbsideSea {
       clipLand: true,
       coastSize,
       coastResolution: spec.coastRes,
-      depthAt: (x, z) => {
-        const d = baseField.depthAt(x, z);
-        return collarAt ? collarAt(x, z, d) : d;
-      },
+      depthAt: (x, z) => baseField.depthAt(x, z),
+      collarAt: collarAt ?? undefined,
+      deckMaskAt: deckMaskAt ?? undefined,
       shelterAt: (x, z) => (opts.mapId === 'testlake' ? 0.28 : baseField.shelterAt(x, z)),
     });
     this.sea.state = this.seaState;
@@ -380,25 +435,26 @@ export class CurbsideSea {
     this.sea.swell = swellWave;
     this.sea.setRain(u.rain);
 
-    // Storm surge climbs surf up beaches and darkens the wet sand & shore road edge.
-    const surgeM = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.14) * 2.4;
+    // Storm surge climbs surf up wet beach sand without flooding straight lawn edges on coarse phone coast maps.
+    const surgeM = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.22) * 1.25;
     this.sea.setStormSurge(surgeM);
     islandEnv.stormSurge.value = surgeM;
 
-    // Curbside turquoise shallows by day, deep navy-teal wave faces (like Storm Rescue), moonlit navy by night.
+    // Curbside turquoise shallows in fine weather -> moody Storm Rescue grey-green as the front builds -> deep navy at night.
     const dayScale = 1 - night;
-    this.deepNow.copy(this.deepDay).multiplyScalar(0.82 + 0.14 * dayScale).lerp(NIGHT_DEEP, night * 0.78);
-    this.scatterNow.copy(this.scatterDay).multiplyScalar(1.48 * dayScale + 0.22 * night);
-    this.bottomNow.copy(this.bottomDay).multiplyScalar(1.06 * dayScale + 0.22 * night);
+    const stormTone = THREE.MathUtils.clamp((this.seaState - 0.24) / 0.62, 0, 1);
+    this.deepNow.copy(this.deepDay).multiplyScalar(0.82 + 0.14 * dayScale).lerp(STORM_DEEP, stormTone * 0.84).lerp(NIGHT_DEEP, night * 0.78);
+    this.scatterNow.copy(this.scatterDay).multiplyScalar(1.48 * dayScale + 0.22 * night).lerp(STORM_SCATTER, stormTone * 0.86);
+    this.bottomNow.copy(this.bottomDay).multiplyScalar(1.06 * dayScale + 0.22 * night).lerp(STORM_BOTTOM, stormTone * 0.72);
     this.sea.setColors(this.deepNow, this.scatterNow, this.bottomNow);
     this.sea.setSurfaceTone(
-      THREE.MathUtils.lerp(0.86, 1.0, night) + stormDrive * 0.14 * dayScale + flash * 0.25,
-      THREE.MathUtils.lerp(0.95, 0.70, night) + stormDrive * 0.24 + flash * 0.55,
+      THREE.MathUtils.lerp(0.86, 1.0, night) + stormTone * 0.08 * dayScale + flash * 0.25,
+      THREE.MathUtils.lerp(0.95, 0.70, night) + stormTone * 0.20 + flash * 0.55,
     );
 
     const edge = u.seaEdge ?? { away: seaHorizon.away.value, toward: seaHorizon.toward.value, sun: seaHorizon.sun.value };
     this.baseSunDir.copy(u.sunDir).normalize();
-    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45)));
+    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - stormTone * 0.64)));
     this.horizonNow.copy(edge.away).multiplyScalar(THREE.MathUtils.lerp(0.72, 0.94, night));
     this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.56, 0.88, night));
     if (flash > 0.01) {
