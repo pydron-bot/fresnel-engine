@@ -260,7 +260,7 @@ export class CurbsideBoats {
   goals(): { at: Spot; color: string; person: boolean }[] {
     const { race, rescue } = this, out: { at: Spot; color: string; person: boolean }[] = [];
     if (race && !rescue?.running) out.push(...race.goals.map((at) => ({ at, color: '#fbbf24', person: false })));
-    if (rescue && !race?.running) out.push(...rescue.goals.map((at) => ({ at, color: '#fb7185', person: rescue.running && rescue.waiting.length > 0 })));
+    if (rescue && !race?.running) out.push(...rescue.goals.map((at) => ({ at, color: '#ff8a3d', person: rescue.running && rescue.waiting.length > 0 })));
     return out;
   }
 
@@ -418,7 +418,7 @@ export class CurbsideBoats {
     lit.sort((a, b) => a.d - b.d);
     this.lamps.forEach((l, i) => {
       const b = lit[i]?.b;
-      l.intensity = b ? 1.5 * night : 0;
+      l.intensity = b ? 0.32 : 0;
       if (b) b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), l.position);
     });
   }

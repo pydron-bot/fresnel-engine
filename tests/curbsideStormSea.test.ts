@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { FoamField, StormSea } from 'fresnel-engine/webgpu';
 import { CURBSIDE_SEA_TIERS, CurbsideSea, planWaterCollars, seaPaletteFor, usesStormSea } from '../examples/curbside-city/curbsideSea';
+import { planCauseways } from '../examples/curbside-city/causewayPlan';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import type { CityMapFile } from '../src/world/cityMap';
@@ -74,7 +75,7 @@ describe('CurbsideSea map selection & SeaField contract', () => {
     const map = loadMap('lowkey');
     const graph = graphFromMap(map);
     const field = bakeMapField(map, graph);
-    const collars = planWaterCollars(map, graph, field);
+    const collars = planWaterCollars(map, field, planCauseways(graph, field).feet);
     expect(collars.length).toBeGreaterThan(10);
 
     const scene = new THREE.Scene();

@@ -689,7 +689,7 @@ export class StormSea {
 
       // Ripples: two rotated isotropic sheets drifting at incommensurate scales so calm harbour water never bands.
       const fScale: number = this.facetScale;
-      const chop: N = mix(float(0.11 * fScale), float(0.36 * fScale), uState).mul(mix(float(0.48), float(1), open)).toVar();
+      const chop: N = mix(float(0.11 * fScale), float(0.36 * fScale), uState).mul(mix(float(this.softShore ? 0.48 : 0.45), float(1), open)).toVar();
       const drift: N = uTime.mul(0.032);
       const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
       const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
@@ -698,9 +698,9 @@ export class StormSea {
       const ripple: N = r1.add(r2.mul(0.85)).toVar();
       if (detail) {
         const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
-        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(smoothstep(fScale > 1 ? 110 : 75, 6, eyeDist).mul(0.85 * (fScale > 1 ? 1.35 : 1))));
+        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(fScale > 1 ? smoothstep(110, 6, eyeDist).mul(1.15) : smoothstep(65, 8, eyeDist).mul(0.75)));
       }
-      const near: N = smoothstep(420, 18, eyeDist).mul(0.82).add(0.18);
+      const near: N = smoothstep(420, 20, eyeDist).mul(0.8).add(0.2);
       slope.addAssign(ripple.mul(chop).mul(near));
       If(uRain.greaterThan(0.01), () => {
         slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
@@ -719,10 +719,10 @@ export class StormSea {
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
       const effDepth: N = depth.add(surge.mul(open.mul(0.7).add(0.3))).toVar();
-      const wavePhase: N = fract(effDepth.mul(0.26).add(uTime.mul(0.28)).add(lace.b.mul(0.62)));
+      const wavePhase: N = fract(effDepth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
       const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
-      const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.1)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
-      const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.02, effDepth).mul(wash.mul(0.55).add(0.75));
+      const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
+      const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.75));
       const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
       // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
       amount.addAssign(this.softShore ? min(surf, float(0.92)) : surf);
@@ -820,7 +820,9 @@ export class StormSea {
       const sharp: N = mix(float(this.facetScale > 1 ? 150 : 240), float(this.facetScale > 1 ? 46 : 70), uState);
       const glintBase: N = pow(ndh, sharp).mul(sharp.mul(this.facetScale > 1 ? 0.036 : 0.02));
       const sparkle: N = this.facetScale > 1 ? pow(ndh, float(420)).mul(2.1) : float(0);
-      const glint: N = glintBase.add(sparkle).mul(clamp(L.y.mul(8), 0, 1));
+      const mirror: N = glintBase.add(sparkle);
+      // Close-up facets spread a low sun wide: rolled off, so that it stays a path of light and not one white patch.
+      const glint: N = (this.facetScale > 1 ? mirror.div(mirror.mul(0.55).add(1)) : mirror).mul(clamp(L.y.mul(8), 0, 1));
       const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add(this.uSunColor.mul(glint)).toVar();
       const foamLight: N = ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
 

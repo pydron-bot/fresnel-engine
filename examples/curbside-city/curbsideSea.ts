@@ -16,7 +16,7 @@ import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { coastDistance, sandDistance, type IslandField } from './island/islandField';
-import { planCausewayPiers } from './causewayPlan';
+import type { Foot } from './causewayPlan';
 import type { RoadGraph } from './island/roadGraph';
 import { islandBounds } from './island/islandGround';
 import { islandEnv, seaHorizon } from './island/ubTsl';
@@ -58,8 +58,9 @@ interface WaterCollar {
 
 export function planWaterCollars(
   map: Pick<CityMapFile, 'piers' | 'props'>,
-  graph: RoadGraph,
   field: IslandField,
+  /** The bridges' (`causewayPlan.ts`). */
+  feet: readonly Foot[] = [],
 ): WaterCollar[] {
   const collars: WaterCollar[] = [];
   for (const p of (map.piers ?? []) as readonly { x: number; z: number; rot: number; length: number; width: number }[]) {
@@ -76,9 +77,7 @@ export function planWaterCollars(
       }
     }
   }
-  for (const p of planCausewayPiers(graph, field)) {
-    collars.push({ x: p.x, z: p.z, r: p.collarR });
-  }
+  collars.push(...feet);
   for (const prop of (map.props ?? []) as readonly { kind?: string; x: number; z: number }[]) {
     if (prop.kind && /rock|boulder|pile|stack/i.test(prop.kind) && coastDistance(field, prop.x, prop.z) < 0.5) {
       collars.push({ x: prop.x, z: prop.z, r: 1.9 });
@@ -126,7 +125,7 @@ function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) 
 }
 
 /** Spatial grid of low over-water road segments so waves flatten strictly beneath causeways (`y ≈ 0.04 m`). */
-function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z: number) => number) | null {
+function causewayDeckMask(graph: RoadGraph, field: IslandField, over: (x: number, z: number) => number): ((x: number, z: number) => number) | null {
   interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
   const cell = 32;
   const buckets = new Map<string, Seg[]>();
@@ -140,6 +139,8 @@ function causewayDeckMask(graph: RoadGraph, field: IslandField): ((x: number, z:
     for (let i = 0; i < E.xs.length - 1; i++) {
       const ax = E.xs[i], az = E.zs[i], bx = E.xs[i + 1], bz = E.zs[i + 1];
       const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+      // Waves go under a high bridge.
+      if (over(mx, mz) >= 1.8) continue;
       if (coastDistance(field, mx, mz) > 6 && coastDistance(field, ax, az) > 6 && coastDistance(field, bx, bz) > 6) continue;
       const seg: Seg = { ax, az, bx, bz, hw };
       const x0 = Math.floor((Math.min(ax, bx) - hw - pad) / cell);
@@ -239,6 +240,8 @@ export interface CurbsideSeaOptions {
   tier: QualityTier;
   scene: THREE.Scene;
   foam: FoamField | null;
+  /** What stands in it under the bridges. */
+  feet?: readonly Foot[];
   lamps?: readonly CurbsideSeaLamp[];
 }
 
@@ -300,15 +303,16 @@ export class CurbsideSea {
     const sandAt = (x: number, z: number) => sandDistance(opts.field, x, z);
     const quay = !!placeFor(opts.mapId).ground.quay || !!opts.map.terrain?.sea;
     const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => this.sea.time, chop: placeFor(opts.mapId).ground.sea.chop });
-    const collars = planWaterCollars(opts.map, opts.graph, opts.field);
+    const collars = planWaterCollars(opts.map, opts.field, opts.feet);
     this.collars = collars;
     const collarAt = collarLookup(collars);
-    const deckMaskAt = causewayDeckMask(opts.graph, opts.field);
+    const lift = liftOf(opts.scene);
+    const deckMaskAt = causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0));
 
     const ground = placeFor(opts.mapId).ground;
     const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
-    this.lift = liftOf(opts.scene);
+    this.lift = lift;
     this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
     // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
@@ -450,7 +454,8 @@ export class CurbsideSea {
 
     const edge = u.seaEdge ?? { away: seaHorizon.away.value, toward: seaHorizon.toward.value, sun: seaHorizon.sun.value };
     this.baseSunDir.copy(u.sunDir).normalize();
-    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - stormTone * 0.64)));
+    // No sun on the water under a storm's sky, however long the waves take to rise.
+    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - Math.max(stormTone, stormDrive) * 0.86)));
     this.horizonNow.copy(edge.away).multiplyScalar(THREE.MathUtils.lerp(0.72, 0.94, night));
     this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.56, 0.88, night));
     if (flash > 0.01) {

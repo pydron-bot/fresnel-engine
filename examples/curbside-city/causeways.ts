@@ -1,768 +1,468 @@
 /**
- * Curbside's roads over the water (`examples/curbside-city/causeways.ts`):
- * builds the entire structural, lighting, wildlife, and landmark kit from `causewayPlan.ts` in 5 draws total
- * using stock `MeshStandardNodeMaterial` / `MeshBasicNodeMaterial` (zero custom shaders, zero in-play compiles):
- *   1. `curbside-causeway-concrete`: piers + waterline collars + pile caps + deck fascia thickness + expansion joints
- *      + lay-by deck/bollards/cooler + Skyway A-frame pylons & crossbeams (vertexColors).
- *   2. `curbside-causeway-steel`: coastal lamp poles/arms + Skyway stay cables + cable anchor plates + timber rails
- *      + distance board frames & posts (vertexColors).
- *   3. `curbside-causeway-glow`: lamp luminaire heads + crimson tower aviation warning beacons (unlit emissive).
- *   4. `curbside-causeway-parapets`: instanced breakable jersey barrier / steel rail panels (hold at 60 km/h, snap
- *      and tumble into the sea at 150 km/h).
- *   5. `curbside-causeway-life`: instanced perched gulls (on lamps, scatter upward when a car blasts past) plus
- *      merged angler silhouettes holding curved fishing rods in the lay-by.
+ * Curbside's roads over the water, built from their plan (`causewayPlan.ts`): the deck and its edge, a concrete barrier
+ * with a steel rail that holds a car until it is driven at it flat out, lamps with a gull on every other one, a lay-by
+ * where people fish, and the two cable-stayed towers one sees from town.
+ *
+ * It is the resort's kit (`resort/mesher.ts`, `resort/material.ts`): one material, cut into stretches so that only what
+ * is in view and in the fog's reach is drawn. The barrier is part of that; a length that is knocked out is taken from
+ * the stretch's index, and its pieces come out of one small pool. In the collision world each length is a wall like any
+ * other, so everybody on the bridge is held by it.
  */
 import * as THREE from 'three/webgpu';
-import {
-  PARAPET_BREAK_SPEED,
-  planCauseways,
-  type CausewayPlan,
-  type ParapetSeg,
-} from './causewayPlan';
-import type { IslandField } from './island/islandField';
-import type { RoadGraph } from './island/roadGraph';
+import type { CollisionWorld } from '../../src/physics/collision';
+import type { WorldLift } from '../../src/world/worldLift';
 import type { QualityTier } from '../../src/index';
 import type { SoftEmit } from './curbsidePhase6';
+import { BENT, BREAKS_AT, DECK_Y, RAIL, RAIL_HIGH, RAIL_OUT, TOWER, type Bridge, type CausewayPlan, type Edge } from './causewayPlan';
+import { accent, hex, Mesher, shade, type Rgb } from './resort/mesher';
+import { meshOf, resortMaterial } from './resort/material';
 
-const UP = new THREE.Vector3(0, 1, 0);
-const TMP_MAT = new THREE.Matrix4();
-const TMP_POS = new THREE.Vector3();
-const TMP_QUAT = new THREE.Quaternion();
-const TMP_SCALE = new THREE.Vector3();
-const TMP_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
-const TMP_COL = new THREE.Color();
+const CONCRETE = hex('#b9b8b2'), COPING = hex('#d3d1c9'), SOFFIT = shade(CONCRETE, 0.55), STEEL = hex('#76808a'), DARK = hex('#33383d'), LAMP: Rgb = [1, 0.8, 0.52], PYLON = hex('#dcdcd6'), STAY = hex('#c3ccd4'), TIMBER = hex('#7d5c3c');
+/** Lengths of deck in one mesh. */
+const STRETCH = 28;
+/** Pieces of broken barrier at most, and those of one length: two halves in the air, two ends left standing. */
+const PIECES = 24, EACH = 4;
+/** A broken barrier is whole again once the player is this far off, m. */
+const MENDED = 260;
+/** Somebody fishes in a lay-by within this, m. */
+const SEEN = 85;
+/** A car reaches this far from its middle, m. */
+const NOSE = 2.6;
+const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), S = new THREE.Vector3(1, 1, 1);
 
-interface GeoBuilder {
-  pos: number[];
-  norm: number[];
-  col: number[];
-  idx: number[];
+/** What this needs of a body of the game's crowd. */
+export interface Angler { readonly root: THREE.Object3D; update(dt: number, groundSpeed: number, down?: boolean, downLeft?: number, visible?: boolean): void; dispose(): void }
+export interface CausewaysOptions {
+  scene: THREE.Scene;
+  plan: CausewayPlan;
+  tier: QualityTier;
+  collision: CollisionWorld;
+  lift: WorldLift | null;
 }
-
-function makeBuilder(): GeoBuilder {
-  return { pos: [], norm: [], col: [], idx: [] };
-}
-
-function pushBox(
-  b: GeoBuilder,
-  cx: number, cy: number, cz: number,
-  sx: number, sy: number, sz: number,
-  yaw: number,
-  hex: number,
-  pitch = 0,
-): void {
-  const geo = new THREE.BoxGeometry(sx, sy, sz);
-  const q = new THREE.Quaternion().setFromEuler(TMP_EULER.set(pitch, yaw, 0, 'YXZ'));
-  const m = new THREE.Matrix4().compose(TMP_POS.set(cx, cy, cz), q, TMP_SCALE.set(1, 1, 1));
-  geo.applyMatrix4(m);
-  appendGeo(b, geo, hex);
-  geo.dispose();
-}
-
-function pushCyl(
-  b: GeoBuilder,
-  cx: number, cy: number, cz: number,
-  rt: number, rb: number, h: number, segs: number,
-  hex: number,
-  rx = 0, rz = 0, yaw = 0,
-): void {
-  const geo = new THREE.CylinderGeometry(rt, rb, h, segs, 1);
-  const q = new THREE.Quaternion().setFromEuler(TMP_EULER.set(rx, yaw, rz, 'YXZ'));
-  const m = new THREE.Matrix4().compose(TMP_POS.set(cx, cy, cz), q, TMP_SCALE.set(1, 1, 1));
-  geo.applyMatrix4(m);
-  appendGeo(b, geo, hex);
-  geo.dispose();
-}
-
-function pushBeam(
-  b: GeoBuilder,
-  ax: number, ay: number, az: number,
-  bx: number, by: number, bz: number,
-  radius: number,
-  segs: number,
-  hex: number,
-): void {
-  const dx = bx - ax, dy = by - ay, dz = bz - az;
-  const len = Math.hypot(dx, dy, dz);
-  if (len < 0.05) return;
-  const geo = new THREE.CylinderGeometry(radius, radius, len, segs, 1);
-  const dir = new THREE.Vector3(dx / len, dy / len, dz / len);
-  const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
-  const m = new THREE.Matrix4().compose(
-    TMP_POS.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5),
-    q,
-    TMP_SCALE.set(1, 1, 1),
-  );
-  geo.applyMatrix4(m);
-  appendGeo(b, geo, hex);
-  geo.dispose();
-}
-
-function appendGeo(b: GeoBuilder, geo: THREE.BufferGeometry, hex: number): void {
-  const nonIdx = geo.index ? geo.toNonIndexed() : geo;
-  const p = nonIdx.attributes.position as THREE.BufferAttribute;
-  const n = nonIdx.attributes.normal as THREE.BufferAttribute;
-  const base = b.pos.length / 3;
-  TMP_COL.setHex(hex);
-  for (let i = 0; i < p.count; i++) {
-    b.pos.push(p.getX(i), p.getY(i), p.getZ(i));
-    b.norm.push(n.getX(i), n.getY(i), n.getZ(i));
-    b.col.push(TMP_COL.r, TMP_COL.g, TMP_COL.b);
-    b.idx.push(base + i);
-  }
-  if (nonIdx !== geo) nonIdx.dispose();
-}
-
-function buildGeometry(b: GeoBuilder): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-  g.setIndex(b.idx);
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** Build a small crisp gull silhouette (wings tucked while perched, raised when flushed). */
-function makeGullGeometry(): THREE.BufferGeometry {
-  const b = makeBuilder();
-  pushBox(b, 0, 0.14, 0, 0.22, 0.14, 0.42, 0, 0xf3f6fa); // body
-  pushBox(b, 0, 0.24, 0.16, 0.13, 0.13, 0.14, 0, 0xffffff); // head
-  pushBox(b, 0, 0.22, 0.26, 0.04, 0.04, 0.12, 0, 0xf59e0b); // beak
-  pushBox(b, -0.18, 0.16, -0.02, 0.22, 0.05, 0.34, 0.06, 0x9aa7b6); // left folded wing
-  pushBox(b, 0.18, 0.16, -0.02, 0.22, 0.05, 0.34, -0.06, 0x9aa7b6); // right folded wing
-  return buildGeometry(b);
-}
-
-/** Build one modular jersey barrier + top galvanized rail panel (`length` scaled along local Z). */
-function makeParapetGeometry(): THREE.BufferGeometry {
-  const b = makeBuilder();
-  // Tapered concrete jersey base (0.95 m high total with rail)
-  pushBox(b, 0, 0.22, 0, 0.56, 0.44, 1, 0, 0xbfc4c9);
-  pushBox(b, 0, 0.54, 0, 0.32, 0.28, 1, 0, 0xd0d4d8);
-  // Steel top rail & end posts
-  pushBox(b, 0, 0.90, 0, 0.10, 0.10, 1, 0, 0x6c7580);
-  pushBox(b, 0, 0.78, -0.34, 0.12, 0.26, 0.08, 0, 0x5c646e);
-  pushBox(b, 0, 0.78, 0.34, 0.12, 0.26, 0.08, 0, 0x5c646e);
-  // Subtle hazard stripe band facing road
-  pushBox(b, 0, 0.58, 0, 0.34, 0.08, 0.24, 0, 0xf5b82e);
-  return buildGeometry(b);
-}
-
-/** Make a crisp distance board canvas texture (1 small texture shared across all mid-span boards). */
-function makeBoardTexture(km: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 96;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#0d5b44';
-  g.fillRect(0, 0, 256, 96);
-  g.strokeStyle = '#f4f7f5';
-  g.lineWidth = 6;
-  g.strokeRect(6, 6, 244, 84);
-  g.fillStyle = '#f4f7f5';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '700 42px system-ui, sans-serif';
-  g.fillText(`BAY SPAN ${km} km`, 128, 49);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-interface ParapetRuntime {
-  seg: ParapetSeg;
-  broken: boolean;
-  flying: boolean;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  rx: number;
-  ry: number;
-  rz: number;
-  vrx: number;
-  vry: number;
-  vrz: number;
-  splashed: boolean;
-}
-
-interface GullRuntime {
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  yaw: number;
-  seed: number;
-  scared: boolean;
-  t: number;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-}
-
-export interface CausewayCarImpact {
-  hit: boolean;
-  broke: boolean;
-  impactSpeed: number;
+/** What the frame is like. */
+export interface CausewaysFrame {
+  dt: number;
+  time: number;
+  night: number;
+  /** 0..1. */
+  storm: number;
+  eye: THREE.Vector3Like;
+  /** The end of what the air lets through, m. */
+  far: number;
+  /** The player's car, or they themselves. */
   x: number;
   z: number;
-  jointThump: boolean;
+  speed: number;
+  spray: SoftEmit | null;
+  /** Something heavy falls into the water. */
+  splash(x: number, z: number): void;
 }
+/** The car as `curbsidePhysics.ts` moves it. */
+export interface CausewaysCar { x: number; z: number; vx: number; vz: number; airborne?: boolean }
 
-export interface CausewayPhysicsCar {
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  heading: number;
-  y: number;
-  airborne?: boolean;
-}
+interface Rail { id: string; x: number; z: number; rot: number; long: number; nx: number; nz: number; mesh: THREE.Mesh; at: number; index: number[]; pieces: number }
+interface Piece { on: boolean; still: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; turn: number; wet: boolean }
+interface Gull { x: number; z: number; rot: number; own: number; /** Seconds in the air; negative on its lamp. */ up: number; fx: number; fz: number }
 
 export class CurbsideCauseways {
   readonly group = new THREE.Group();
   readonly plan: CausewayPlan;
-  readonly lampHeads: { x: number; y: number; z: number; color?: number }[];
-  private readonly parapets: ParapetRuntime[] = [];
-  private readonly gulls: GullRuntime[] = [];
-  private readonly parapetMesh: THREE.InstancedMesh | null = null;
+  /** Barriers knocked out now. */
+  get broken(): number { return this.rails.reduce((n, r) => n + (r.pieces >= 0 ? 1 : 0), 0); }
+  private readonly material: THREE.MeshStandardNodeMaterial;
+  private readonly stretches: THREE.Mesh[] = [];
+  private readonly rails: Rail[] = [];
+  private readonly pieces: Piece[] = Array.from({ length: PIECES }, () => ({ on: false, still: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, turn: 0, wet: false }));
+  private readonly pieceMesh: THREE.InstancedMesh | null = null;
   private readonly gullMesh: THREE.InstancedMesh | null = null;
-  private readonly glowMat: THREE.MeshBasicNodeMaterial;
-  private readonly beaconMat: THREE.MeshBasicNodeMaterial;
-  private readonly disposables: { dispose(): void }[] = [];
-  private readonly prevCar = new Map<object, { x: number; z: number; rearPending: number; rearGain: number }>();
-  private sprayTimer = 0;
-  private readonly sprayRgb = { r: 0.78, g: 0.86, b: 0.92 };
-  private readonly phone: boolean;
+  private readonly gulls: Gull[] = [];
+  private readonly anglers: { body: Angler; x: number; z: number }[] = [];
+  private next = 0;
+  /** Going through a barrier, s: the rest of it gives way too. */
+  private through = 0;
+  private sprayIn = 0;
+  private look = 0;
 
-  constructor(
-    scene: THREE.Scene,
-    graph: RoadGraph,
-    field: IslandField,
-    tier: QualityTier,
-  ) {
-    this.phone = tier === 'phone';
+  constructor(private readonly o: CausewaysOptions) {
+    const { plan, tier, scene } = o, phone = tier === 'phone' || tier === 'low';
+    this.plan = plan;
     this.group.name = 'curbside-causeways';
-    this.plan = planCauseways(graph, field);
-    this.lampHeads = this.plan.lampHeads;
-
-    this.glowMat = new THREE.MeshBasicNodeMaterial({ color: 0xffe0a8 });
-    this.beaconMat = new THREE.MeshBasicNodeMaterial({ color: 0xff2f2f });
-    this.disposables.push(this.glowMat, this.beaconMat);
-
-    if (
-      this.plan.piers.length === 0 &&
-      this.plan.edges.length === 0 &&
-      this.plan.parapets.length === 0
-    ) {
-      return;
+    this.material = resortMaterial(phone);
+    this.material.name = 'curbside-causeway';
+    for (const b of plan.bridges) this.build(b, !phone);
+    if (this.rails.length) {
+      const m = new Mesher();
+      barrierPiece(m, RAIL / 2);
+      this.pieceMesh = this.pool(m, 'pieces', PIECES);
     }
-
-    const castShadow = tier === 'high' || tier === 'ultra';
-    const concrete = makeBuilder();
-    const steel = makeBuilder();
-    const glow = makeBuilder();
-    const beacons = makeBuilder();
-    const life = makeBuilder();
-    const segs = this.phone ? 6 : 8;
-
-    // 1. Concrete piers with waterline collar flares + pile caps (aligned 1:1 with StormSea collarAt).
-    for (const p of this.plan.piers) {
-      const r = p.heavy ? 1.55 : 0.92;
-      const yaw = Math.atan2(p.tx, p.tz);
-      // Submerged column down to y = -6 m so waves never reveal pier undersides.
-      pushCyl(concrete, p.x, -2.9, p.z, r, r * 1.12, 6.2, segs, 0x8f949a, 0, 0, yaw);
-      // Wet tidal waterline collar (darker algae/wet band right at sea surface y = -0.35..+0.45).
-      pushCyl(concrete, p.x, 0.08, p.z, r * 1.24, r * 1.38, 0.85, segs, 0x5c6368, 0, 0, yaw);
-      // Concrete cap beam projecting slightly above water beneath the deck edge.
-      pushBox(concrete, p.x, -0.36, p.z, p.heavy ? 4.2 : 2.8, 0.72, p.heavy ? 4.2 : 2.5, yaw, 0xa8adb3);
-    }
-
-    // 2. Solid bridge deck slab (depthWrite: true under painted WorldLift roads like Palmera's Skyway so StormSea
-    //    never shows through the asphalt) + fascia girders (real bridge thickness & coping lip).
-    const deckSegsDone = new Set<string>();
-    for (const e of this.plan.edges) {
-      const dx = e.bx - e.ax, dz = e.bz - e.az;
-      const len = Math.hypot(dx, dz);
-      if (len < 0.2) continue;
-      const mx = (e.ax + e.bx) * 0.5;
-      const mz = (e.az + e.bz) * 0.5;
-      const yaw = Math.atan2(dx, dz);
-      // Main fascia girder (y = topY down to topY - 0.93)
-      pushBox(concrete, mx, e.topY - 0.46, mz, 0.65, 0.94, len + 0.14, yaw, 0xa8adb4);
-      // Top overhang coping lip (subtle crisp shadow rim)
-      pushBox(concrete, mx + e.nx * 0.08, e.topY - 0.08, mz + e.nz * 0.08, 0.82, 0.20, len + 0.16, yaw, 0xc3c8ce);
-      // Darker drip shadow soffit underneath
-      pushBox(concrete, mx - e.nx * 0.12, e.topY - 0.92, mz - e.nz * 0.12, 0.70, 0.14, len + 0.12, yaw, 0x676d74);
-      // Full-width structural deck slab once per segment pair (sits strictly under islandPaving at topY - 0.07).
-      if (e.side === 1) {
-        const cx = mx - e.nx * (e.hw + 0.15);
-        const cz = mz - e.nz * (e.hw + 0.15);
-        const key = `${Math.round(cx)}:${Math.round(cz)}`;
-        if (!deckSegsDone.has(key)) {
-          deckSegsDone.add(key);
-          pushBox(concrete, cx, e.topY - 0.50, cz, e.hw * 2 + 0.55, 0.86, len + 0.25, yaw, 0x7b8088);
-        }
-      }
-    }
-
-    // 3. Transverse steel expansion joint strips flush on the asphalt (0 extra draws).
-    for (const j of this.plan.joints) {
-      const yaw = Math.atan2(j.nx, j.nz);
-      pushBox(concrete, j.x, 0.068, j.z, 0.42, 0.018, j.hw * 2 - 0.2, yaw, 0x393d42);
-    }
-
-    // 4. Fishing lay-bys: widened deck, timber railing, cooler box, and anglers holding curved rods.
-    for (const lb of this.plan.laybys) {
-      const yaw = Math.atan2(lb.tx, lb.tz);
-      pushBox(concrete, lb.x, -0.42, lb.z, lb.depth + 0.4, 0.96, lb.length, yaw, 0xb6bbc0);
-      pushBox(concrete, lb.x, 0.06, lb.z, lb.depth + 0.2, 0.08, lb.length - 0.4, yaw, 0x9aa0a6);
-      // Support piers beneath the lay-by outer corners
-      for (const sgn of [-1, 1]) {
-        const px = lb.x + lb.nx * (lb.depth * 0.42) + lb.tx * (lb.length * 0.36 * sgn);
-        const pz = lb.z + lb.nz * (lb.depth * 0.42) + lb.tz * (lb.length * 0.36 * sgn);
-        pushCyl(concrete, px, -3.0, pz, 0.75, 0.85, 6.1, 6, 0x7b8187, 0, 0, yaw);
-      }
-      // Outer timber rail & posts
-      const rx = lb.x + lb.nx * (lb.depth * 0.46);
-      const rz = lb.z + lb.nz * (lb.depth * 0.46);
-      pushBox(steel, rx, 1.05, rz, 0.14, 0.10, lb.length, yaw, 0x8b6b49);
-      pushBox(steel, rx, 0.62, rz, 0.10, 0.08, lb.length, yaw, 0x785a3c);
-      for (let k = -2; k <= 2; k++) {
-        pushBox(steel, rx + lb.tx * (k * lb.length * 0.22), 0.58, rz + lb.tz * (k * lb.length * 0.22), 0.14, 1.12, 0.14, yaw, 0x6b4e34);
-      }
-      // Tackle box & cooler
-      pushBox(life, lb.x + lb.nx * 1.1 - lb.tx * 2.2, 0.32, lb.z + lb.nz * 1.1 - lb.tz * 2.2, 0.55, 0.44, 0.85, yaw, 0x3b82f6);
-      pushBox(life, lb.x + lb.nx * 1.1 + lb.tx * 4.5, 0.24, lb.z + lb.nz * 1.1 + lb.tz * 4.5, 0.38, 0.30, 0.56, yaw + 0.3, 0xef4444);
-      // Anglers holding curved fishing rods out over the water
-      for (const a of lb.anglers) {
-        const ax = a.x, az = a.z;
-        const fy = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-        pushBox(life, ax, 0.48, az, 0.36, 0.86, 0.28, a.yaw, 0x334155); // legs
-        pushBox(life, ax, 1.18, az, 0.42, 0.62, 0.26, a.yaw, a.color); // windbreaker
-        pushCyl(life, ax, 1.66, az, 0.15, 0.14, 0.28, 6, 0xe8c4a2); // head
-        pushCyl(life, ax, 1.80, az, 0.24, 0.26, 0.07, 6, 0xd4b483); // sun hat
-        // Angled fishing rod arching out past the rail over the water
-        pushBeam(life, ax + fy * 0.25, 1.25, az + fz * 0.25, ax + fy * 2.6, 2.35, az + fz * 2.6, 0.025, 4, 0x40444a);
-        pushBeam(life, ax + fy * 2.6, 2.35, az + fz * 2.6, ax + fy * 4.1, 2.15, az + fz * 4.1, 0.018, 4, 0x525760);
-      }
-    }
-
-    // 5. Coastal road lamps + luminaire heads + perched gull targets.
-    for (const l of this.plan.lamps) {
-      const armYaw = Math.atan2(l.ix, l.iz);
-      pushCyl(steel, l.x, 4.35, l.z, 0.10, 0.16, 8.7, 6, 0x535c66);
-      pushBox(steel, l.x, 0.38, l.z, 0.44, 0.76, 0.44, armYaw, 0x7b838c); // base plinth
-      pushBeam(steel, l.x, 8.2, l.z, l.headX, l.headY + 0.15, l.headZ, 0.07, 5, 0x5e6873);
-      pushBox(steel, l.headX, l.headY + 0.06, l.headZ, 0.46, 0.12, 0.86, armYaw, 0x3b434d);
-      // Warm emissive lamp lens underneath
-      pushBox(glow, l.headX, l.headY - 0.03, l.headZ, 0.38, 0.08, 0.74, armYaw, 0xffe4ad);
-      if (l.gull && !this.phone) {
-        this.gulls.push({
-          baseX: l.headX,
-          baseY: l.headY + 0.12,
-          baseZ: l.headZ,
-          yaw: armYaw + (l.seed % 5) * 0.4,
-          seed: l.seed,
-          scared: false,
-          t: 0,
-          x: l.headX,
-          y: l.headY + 0.12,
-          z: l.headZ,
-          vx: 0,
-          vy: 0,
-          vz: 0,
-        });
-      }
-    }
-
-    // 6. Signature twin cable-stayed Skyway towers + fanned stay cables + aviation beacons.
-    for (const t of this.plan.towers) {
-      const yaw = Math.atan2(t.tx, t.tz);
-      const h = t.height;
-      // Left & right slightly inward-canting A-frame concrete pylons (set cleanly outside the parapets)
-      const foot = t.hw + 1.85;
-      for (const sgn of [-1, 1]) {
-        const bx = t.x + t.nx * foot * sgn;
-        const bz = t.z + t.nz * foot * sgn;
-        const tx = t.x + t.nx * (foot * 0.52) * sgn;
-        const tz = t.z + t.nz * (foot * 0.52) * sgn;
-        pushBeam(concrete, bx, -2.5, bz, tx, h, tz, 1.25, 6, 0xb8bec6);
-        // Heavy stepped fender base in the water
-        pushBox(concrete, bx, 0.15, bz, 3.6, 2.2, 5.2, yaw, 0x8e959e);
-        // Crimson warning beacon at apex
-        pushCyl(beacons, tx, h + 1.0, tz, 0.48, 0.48, 1.1, 6, 0xff2b2b);
-        // Fan of 5 stay cables each way along deck (clean cable-stayed silhouette)
-        const nStay = this.phone ? 3 : 5;
-        for (let k = 1; k <= nStay; k++) {
-          const frac = k / nStay;
-          const anchorH = h * (0.48 + 0.48 * frac);
-          const ax = bx + (tx - bx) * (anchorH / h);
-          const az = bz + (tz - bz) * (anchorH / h);
-          const reach = t.reach * (0.28 + 0.72 * frac);
-          for (const dir of [-1, 1]) {
-            const dx = t.x + t.nx * (t.hw - 0.1) * sgn + t.tx * reach * dir;
-            const dz = t.z + t.nz * (t.hw - 0.1) * sgn + t.tz * reach * dir;
-            pushBeam(steel, ax, anchorH, az, dx, 0.85, dz, 0.085, 4, 0xd0d7e0);
-          }
-        }
-      }
-      // Upper and lower portal crossbeams tying the pylons together high above traffic
-      for (const frac of [0.38, 0.82]) {
-        const y = h * frac;
-        const span = foot * (1 - 0.48 * frac) * 2;
-        pushBox(concrete, t.x, y, t.z, span + 1.4, frac > 0.5 ? 2.2 : 1.7, 2.2, yaw, 0xc3c9d1);
-      }
-      // Decorative crisp cyan coastal accent stripe on upper portal
-      pushBox(glow, t.x, h * 0.82 + 0.1, t.z, foot * 1.18, 0.35, 2.52, yaw, 0x9de6ff);
-    }
-
-    // 7. Mid-span distance boards (1 small shared CanvasTexture, crisp posts).
-    for (const b of this.plan.boards) {
-      const yaw = Math.atan2(b.tx, b.tz);
-      pushBox(steel, b.x, 2.1, b.z, 0.14, 4.2, 0.14, yaw, 0x5c646e);
-      const boardGeo = new THREE.BoxGeometry(0.18, 1.35, 3.6);
-      const boardTex = makeBoardTexture(b.km);
-      const boardMat = new THREE.MeshStandardNodeMaterial({ map: boardTex, roughness: 0.45 });
-      const boardMesh = new THREE.Mesh(boardGeo, boardMat);
-      boardMesh.position.set(b.x, 3.8, b.z);
-      boardMesh.rotation.y = yaw;
-      this.group.add(boardMesh);
-      this.disposables.push(boardGeo, boardTex, boardMat);
-    }
-
-    const addStatic = (builder: GeoBuilder, name: string, mat: THREE.Material, shadows: boolean): void => {
-      if (builder.idx.length === 0) return;
-      const geo = buildGeometry(builder);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = name;
-      mesh.castShadow = shadows;
-      mesh.receiveShadow = shadows || mat instanceof THREE.MeshStandardNodeMaterial;
-      this.group.add(mesh);
-      this.disposables.push(geo);
-    };
-
-    const concreteMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.04 });
-    const steelMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.62 });
-    const lifeMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 });
-    this.disposables.push(concreteMat, steelMat, lifeMat);
-
-    addStatic(concrete, 'curbside-causeway-concrete', concreteMat, castShadow);
-    addStatic(steel, 'curbside-causeway-steel', steelMat, castShadow);
-    addStatic(glow, 'curbside-causeway-glow', this.glowMat, false);
-    addStatic(beacons, 'curbside-causeway-beacons', this.beaconMat, false);
-    addStatic(life, 'curbside-causeway-anglers', lifeMat, castShadow);
-
-    // 8. Instanced breakable parapet / guardrail panels (1 draw for the entire bridge!).
-    if (this.plan.parapets.length > 0) {
-      const pGeo = makeParapetGeometry();
-      const pMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.22 });
-      const pMesh = new THREE.InstancedMesh(pGeo, pMat, this.plan.parapets.length);
-      pMesh.name = 'curbside-causeway-parapets';
-      pMesh.castShadow = castShadow;
-      pMesh.receiveShadow = true;
-      pMesh.frustumCulled = false;
-      pMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.parapetMesh = pMesh;
-      this.disposables.push(pGeo, pMat);
-      this.plan.parapets.forEach((seg, i) => {
-        const yaw = Math.atan2(seg.tx, seg.tz);
-        TMP_POS.set(seg.x, 0.04, seg.z);
-        TMP_QUAT.setFromEuler(TMP_EULER.set(0, yaw, 0, 'YXZ'));
-        TMP_SCALE.set(1, 1, seg.length);
-        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
-        pMesh.setMatrixAt(i, TMP_MAT);
-        this.parapets.push({
-          seg,
-          broken: false,
-          flying: false,
-          x: seg.x,
-          y: 0.04,
-          z: seg.z,
-          vx: 0,
-          vy: 0,
-          vz: 0,
-          rx: 0,
-          ry: yaw,
-          rz: 0,
-          vrx: 0,
-          vry: 0,
-          vrz: 0,
-          splashed: false,
-        });
-      });
-      pMesh.instanceMatrix.needsUpdate = true;
-      this.group.add(pMesh);
-    }
-
-    // 9. Instanced gulls perched on lamps (1 draw, scatter upward when blasted past).
-    if (this.gulls.length > 0) {
-      const gGeo = makeGullGeometry();
-      const gMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.65 });
-      const gMesh = new THREE.InstancedMesh(gGeo, gMat, this.gulls.length);
-      gMesh.name = 'curbside-causeway-gulls';
-      gMesh.frustumCulled = false;
-      gMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.gullMesh = gMesh;
-      this.disposables.push(gGeo, gMat);
-      this.gulls.forEach((g, i) => {
-        TMP_POS.set(g.baseX, g.baseY, g.baseZ);
-        TMP_QUAT.setFromEuler(TMP_EULER.set(0, g.yaw, 0, 'YXZ'));
-        TMP_SCALE.set(1, 1, 1);
-        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
-        gMesh.setMatrixAt(i, TMP_MAT);
-      });
-      gMesh.instanceMatrix.needsUpdate = true;
-      this.group.add(gMesh);
-    }
-
+    if (!phone) for (const b of plan.bridges) for (const [k, l] of b.lamps.entries()) if (l.gull) this.gulls.push({ x: l.hx, z: l.hz, rot: k * 1.7, own: k * 2.399 + b.edge, up: -1, fx: 0, fz: 0 });
+    if (this.gulls.length) this.gullMesh = this.pool(gull(), 'gulls', this.gulls.length);
     scene.add(this.group);
   }
 
-  /**
-   * Check car against intact parapets (holds solidly under 105 km/h / 29 m/s, breaks away at >= 125 km/h / 34.5 m/s)
-   * and check expansion joint crossings for subtle double-axle wheel thumps.
-   */
-  stepCar(
-    phys: CausewayPhysicsCar,
-    fromX: number,
-    fromZ: number,
-    dt: number,
-    onJointThump?: (gain: number) => void,
-    onParapetHold?: (x: number, z: number, imp: number) => void,
-    onParapetBreak?: (x: number, z: number, imp: number) => void,
-  ): CausewayCarImpact {
-    const out: CausewayCarImpact = { hit: false, broke: false, impactSpeed: 0, x: phys.x, z: phys.z, jointThump: false };
-    if (phys.airborne || phys.y > 1.2) return out;
-    const speed = Math.hypot(phys.vx, phys.vz);
-
-    // Expansion joint wheel thumps (front axle now, rear axle ~2.6 m later).
-    let state = this.prevCar.get(phys);
-    if (!state) {
-      state = { x: fromX, z: fromZ, rearPending: 0, rearGain: 0 };
-      this.prevCar.set(phys, state);
-    }
-    if (state.rearPending > 0) {
-      state.rearPending -= dt;
-      if (state.rearPending <= 0) {
-        onJointThump?.(state.rearGain * 0.78);
-        out.jointThump = true;
-      }
-    }
-    if (speed > 3 && this.plan.joints.length > 0) {
-      for (let i = 0; i < this.plan.joints.length; i++) {
-        const j = this.plan.joints[i];
-        const dx = phys.x - j.x, dz = phys.z - j.z;
-        if (dx * dx + dz * dz > (j.hw + 2) ** 2) continue;
-        const dPrev = (fromX - j.x) * j.tx + (fromZ - j.z) * j.tz;
-        const dNow = dx * j.tx + dz * j.tz;
-        const lat = Math.abs(dx * j.nx + dz * j.nz);
-        if (lat < j.hw - 0.3 && dPrev * dNow <= 0 && Math.abs(dNow - dPrev) > 0.01) {
-          const gain = Math.min(0.42, 0.12 + speed / 95);
-          onJointThump?.(gain);
-          out.jointThump = true;
-          state.rearPending = Math.max(0.055, Math.min(0.28, 2.6 / speed));
-          state.rearGain = gain;
-          break;
-        }
-      }
-    }
-
-    // Parapet containment & high-speed breakaway.
-    const carR = 1.05;
-    for (let i = 0; i < this.parapets.length; i++) {
-      const p = this.parapets[i];
-      if (p.broken) continue;
-      const seg = p.seg;
-      const dx = phys.x - seg.x, dz = phys.z - seg.z;
-      const halfL = seg.length * 0.5 + 0.35;
-      const along = dx * seg.tx + dz * seg.tz;
-      if (Math.abs(along) > halfL) continue;
-      const prevOut = (fromX - seg.x) * seg.nx + (fromZ - seg.z) * seg.nz;
-      const nowOut = dx * seg.nx + dz * seg.nz;
-      if (prevOut > 0.8) continue; // already outside in the sea
-      if (nowOut <= -carR - 0.25) continue;
-
-      const vn = phys.vx * seg.nx + phys.vz * seg.nz;
-      if (vn <= 0.2 && nowOut < -carR) continue;
-      out.hit = true;
-      out.impactSpeed = speed;
-      out.x = phys.x;
-      out.z = phys.z;
-
-      // High-speed breakaway: >= ~125 km/h (34.5 m/s) total speed (or hard direct hit) shatters the rail!
-      if (speed >= PARAPET_BREAK_SPEED && vn > 4.5) {
-        p.broken = true;
-        p.flying = true;
-        p.vx = seg.nx * Math.max(9, vn * 0.78) + phys.vx * 0.25;
-        p.vy = 3.2 + Math.random() * 2.1;
-        p.vz = seg.nz * Math.max(9, vn * 0.78) + phys.vz * 0.25;
-        p.vrx = (Math.random() - 0.5) * 4.5;
-        p.vry = (Math.random() - 0.5) * 3.0;
-        p.vrz = (Math.random() - 0.5) * 4.5;
-        // Brief speed scrub so the car bursts cleanly through into the air over the water.
-        phys.vx *= 0.84;
-        phys.vz *= 0.84;
-        out.broke = true;
-        onParapetBreak?.(seg.x, seg.z, speed);
-      } else {
-        // Hold the car solidly on the bridge (60 km/h and ordinary glancing bumps).
-        const push = nowOut + carR + 0.22;
-        if (push > 0) {
-          phys.x -= seg.nx * push;
-          phys.z -= seg.nz * push;
-        }
-        if (vn > 0) {
-          phys.vx -= seg.nx * vn * 1.28;
-          phys.vz -= seg.nz * vn * 1.28;
-          phys.vx *= 0.94;
-          phys.vz *= 0.94;
-        }
-        onParapetHold?.(seg.x, seg.z, Math.max(2.5, vn));
-      }
-      break;
-    }
-    return out;
+  private pool(m: Mesher, name: string, most: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(meshOf(m, this.material, '').geometry, this.material, most);
+    mesh.name = `curbside-causeway-${name}`;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(mesh);
+    return mesh;
   }
 
-  /** Step flying broken parapets, gull scatter, beacon pulse, and storm spray over windward parapets. */
-  update(
-    dt: number,
-    time: number,
-    night: number,
-    cityGlow: number,
-    storm: number,
-    carX: number,
-    carZ: number,
-    carSpeed: number,
-    sprayEmit?: SoftEmit | null,
-    onSplash?: (x: number, z: number) => void,
-  ): void {
-    // Dim/brighten lamps & pulse crimson tower aviation beacons.
-    const lampOn = Math.max(0.08, night * cityGlow);
-    this.glowMat.color.setRGB(lampOn * 1.0, lampOn * 0.86, lampOn * 0.62);
-    const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 3.1), 4);
-    this.beaconMat.color.setRGB(Math.max(0.2, pulse * (0.4 + 0.6 * night)), 0.04, 0.04);
-
-    // Animate broken parapet panels tumbling into the sea.
-    if (this.parapetMesh) {
-      let dirty = false;
-      for (let i = 0; i < this.parapets.length; i++) {
-        const p = this.parapets[i];
-        if (!p.flying) continue;
-        p.vy -= 9.8 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        p.rx += p.vrx * dt;
-        p.ry += p.vry * dt;
-        p.rz += p.vrz * dt;
-        if (!p.splashed && p.y <= 0.0) {
-          p.splashed = true;
-          p.vx *= 0.25;
-          p.vz *= 0.25;
-          p.vy = -1.2;
-          onSplash?.(p.x, p.z);
-        }
-        if (p.y < -5) p.flying = false;
-        TMP_POS.set(p.x, p.y, p.z);
-        TMP_QUAT.setFromEuler(TMP_EULER.set(p.rx, p.ry, p.rz, 'YXZ'));
-        TMP_SCALE.set(1, 1, p.seg.length);
-        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
-        this.parapetMesh.setMatrixAt(i, TMP_MAT);
-        dirty = true;
+  private build(b: Bridge, detail: boolean): void {
+    const { lift } = this.o, over = (x: number, z: number) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0);
+    let m = new Mesher(), made: { seg: Omit<Rail, 'mesh' | 'at' | 'index' | 'pieces'>; from: number; to: number }[] = [];
+    const close = (): void => {
+      if (!m.triangles) return;
+      const mesh = meshOf(m, this.material, 'curbside-causeway');
+      mesh.castShadow = detail;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+      this.stretches.push(mesh);
+      for (const { seg, from, to } of made) this.rails.push({ ...seg, mesh, at: from, index: m.index.slice(from, to), pieces: -1 });
+      m = new Mesher();
+      made = [];
+    };
+    b.lengths.forEach((l, i) => {
+      if (i % STRETCH === 0) close();
+      // The road's own top, for the paving to lie on (painted on lifted land it writes no depth, and the sea would show),
+      // and what one sees from a boat.
+      const lip = (e: Edge, y: number, out = 0): [number, number, number] => [e.x + e.nx * out, y, e.z + e.nz * out];
+      flat(m, [lip(l.left[0], DECK_Y - 0.09), lip(l.right[0], DECK_Y - 0.09), lip(l.right[1], DECK_Y - 0.09), lip(l.left[1], DECK_Y - 0.09)], 1, DARK, 'plaster');
+      flat(m, [lip(l.left[0], -0.62, 0.7), lip(l.right[0], -0.62, 0.7), lip(l.right[1], -0.62, 0.7), lip(l.left[1], -0.62, 0.7)], -1, SOFFIT, 'plaster');
+      [l.left, l.right].forEach(([p, q], k) => {
+        // The Skyway's own edge is `resort/shore.ts`'s.
+        if (!b.plain && !l.rail[k]) return;
+        const o = 0.78;
+        ribbon(m, p, q, [[0, DECK_Y - 0.05], [p.out || q.out ? -1 : 0.12, DECK_Y - 0.05]], CONCRETE);
+        if (p.out || q.out) flat(m, [lip(p, DECK_Y), lip(p, DECK_Y, p.out + RAIL_OUT), lip(q, DECK_Y, q.out + RAIL_OUT), lip(q, DECK_Y)], 1, shade(CONCRETE, 0.8), 'stone');
+        ribbon(m, p, q, [[RAIL_OUT, DECK_Y - 0.02], [o, DECK_Y - 0.02], [o, -0.66]], b.plain ? COPING : CONCRETE);
+        if (!l.rail[k]) return;
+        const from = m.index.length, ax = p.x + p.nx * (p.out + RAIL_OUT), az = p.z + p.nz * (p.out + RAIL_OUT), bx = q.x + q.nx * (q.out + RAIL_OUT), bz = q.z + q.nz * (q.out + RAIL_OUT);
+        barrier(m, p, q, detail);
+        const nx = bz - az, nz = ax - bx, n = Math.hypot(nx, nz), way = nx * p.nx + nz * p.nz < 0 ? -1 : 1;
+        made.push({ seg: { id: `causeway-${b.edge}-${i}-${k}`, x: (ax + bx) / 2, z: (az + bz) / 2, rot: Math.atan2(bx - ax, bz - az), long: n, nx: (nx / n) * way, nz: (nz / n) * way }, from, to: m.index.length });
+      });
+      const mx = (l.a.x + l.b.x) / 2, mz = (l.a.z + l.b.z) / 2, here = (x: number, z: number): boolean => Math.hypot(x - mx, z - mz) < b.width && nearest(b, x, z) === i;
+      for (const j of b.joints) if (here(j.x, j.z)) joint(m, j, b.width / 2);
+      for (const p of b.lamps) if (here(p.hx, p.hz)) {
+        const tall = 8.6;
+        m.post(p.x, -0.5, p.z, 1, 0.24, CONCRETE, 'plaster', detail ? 7 : 5, 0.2);
+        m.post(p.x, 1, p.z, tall, 0.13, STEEL, 'metal', detail ? 7 : 4, 0.075);
+        m.bar([p.x, tall, p.z], [p.hx, tall + 0.45, p.hz], 0.1, STEEL);
+        m.box(p.hx, tall + 0.32, p.hz, 0.36, 0.12, 0.95, DARK, 'metal', Math.atan2(p.hx - p.x, p.hz - p.z));
+        flat(m, [[-0.15, -0.42], [0.15, -0.42], [0.15, 0.42], [-0.15, 0.42]].map(([u, v]) => { const a = Math.atan2(p.hx - p.x, p.hz - p.z), s = Math.sin(a), c = Math.cos(a); return [p.hx + u * c + v * s, tall + 0.3, p.hz - u * s + v * c] as [number, number, number]; }), -1, LAMP, 'lamp');
       }
-      if (dirty) this.parapetMesh.instanceMatrix.needsUpdate = true;
-    }
-
-    // Animate perched gulls bobbing & scattering when a fast car approaches.
-    if (this.gullMesh) {
-      let dirty = false;
-      for (let i = 0; i < this.gulls.length; i++) {
-        const g = this.gulls[i];
-        if (!g.scared) {
-          const d2 = (g.baseX - carX) ** 2 + (g.baseZ - carZ) ** 2;
-          if (carSpeed > 14 && d2 < 24 * 24) {
-            g.scared = true;
-            g.t = 0;
-            const ang = Math.atan2(g.baseX - carX, g.baseZ - carZ) + (Math.random() - 0.5) * 0.8;
-            g.vx = Math.sin(ang) * (7 + Math.random() * 4);
-            g.vz = Math.cos(ang) * (7 + Math.random() * 4);
-            g.vy = 3.2 + Math.random() * 2.2;
-          } else {
-            const bob = Math.sin(time * 2.1 + g.seed) * 0.02;
-            const yaw = g.yaw + Math.sin(time * 0.9 + g.seed * 1.7) * 0.16;
-            TMP_POS.set(g.baseX, g.baseY + bob, g.baseZ);
-            TMP_QUAT.setFromEuler(TMP_EULER.set(0, yaw, 0, 'YXZ'));
-            TMP_SCALE.set(1, 1, 1);
-            TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
-            this.gullMesh.setMatrixAt(i, TMP_MAT);
-            dirty = true;
-          }
-        } else {
-          g.t += dt;
-          g.x += g.vx * dt;
-          g.y += g.vy * dt;
-          g.z += g.vz * dt;
-          g.vy = Math.sin(g.t * 4.5) * 0.6 + 1.4;
-          const bank = Math.sin(g.t * 8.0) * 0.25;
-          TMP_POS.set(g.x, g.y, g.z);
-          TMP_QUAT.setFromEuler(TMP_EULER.set(bank, Math.atan2(g.vx, g.vz), 0, 'YXZ'));
-          TMP_SCALE.set(1 + Math.abs(Math.sin(g.t * 9)) * 1.2, 1, 1);
-          TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
-          this.gullMesh.setMatrixAt(i, TMP_MAT);
-          dirty = true;
-          if (g.t > 12) {
-            g.scared = false;
-            g.x = g.baseX;
-            g.y = g.baseY;
-            g.z = g.baseZ;
-          }
-        }
+      for (const t of b.towers) if (here(t.x, t.z)) this.tower(m, t, b.width / 2, detail, over);
+      for (const y of b.laybys) if (here(...middleOf(y))) for (const r of y.rods) {
+        // A rod against the rail, its line out over the water, and a crate beside it.
+        const s = Math.sin(r.rot), c = Math.cos(r.rot);
+        m.bar([r.x + 0.5 * c - s * 0.45, DECK_Y, r.z - 0.5 * s - c * 0.45], [r.x + 0.5 * c + s * 1.15, 2.7, r.z - 0.5 * s + c * 1.15], 0.035, DARK);
+        m.bar([r.x + 0.5 * c + s * 1.15, 2.7, r.z - 0.5 * s + c * 1.15], [r.x + 0.5 * c + s * 3.4, -0.4, r.z - 0.5 * s + c * 3.4], 0.012, COPING);
+        m.box(r.x - 0.9 * c - s * 0.5, DECK_Y, r.z + 0.9 * s - c * 0.5, 0.5, 0.34, 0.36, r.x > r.z ? hex('#3d7f8f') : TIMBER, 'plank', r.rot + 0.3);
       }
-      if (dirty) this.gullMesh.instanceMatrix.needsUpdate = true;
+    });
+    for (const f of this.o.plan.feet) {
+      if (f.r > 2 || !b.lengths.some((l) => Math.hypot(l.a.x - f.x, l.a.z - f.z) < b.width / 2 + 6)) continue;
+      const l = b.lengths[nearest(b, f.x, f.z)];
+      // The foot's nose, out from under the deck.
+      m.box(f.x, -2.2, f.z, 1.5, 2.36, 2, shade(CONCRETE, 0.82), 'stone', Math.atan2(l.b.x - l.a.x, l.b.z - l.a.z));
     }
+    close();
+    for (const r of this.rails) if (r.id.startsWith(`causeway-${b.edge}-`)) this.wall(r);
+  }
 
-    // Wind-driven storm spray bursting over windward parapets (shared soft particle pool: 0 extra draws).
-    if (sprayEmit && storm > 0.32 && this.plan.spraySpots.length > 0 && !this.phone) {
-      this.sprayTimer -= dt;
-      if (this.sprayTimer <= 0) {
-        this.sprayTimer = 0.08 + (1 - storm) * 0.22;
-        const nearSpots = this.plan.spraySpots;
-        const stride = Math.max(1, Math.floor(nearSpots.length / 8));
-        for (let i = Math.floor(Math.random() * stride); i < nearSpots.length; i += stride) {
-          const s = nearSpots[i];
-          const d2 = (s.x - carX) ** 2 + (s.z - carZ) ** 2;
-          if (d2 > 130 * 130) continue;
-          const strength = 0.55 + storm * 0.85;
-          sprayEmit.emit({
-            x: s.x + s.nx * 0.6,
-            y: 0.45,
-            z: s.z + s.nz * 0.6,
-            vx: -s.nx * (4.5 + Math.random() * 3.5) * strength,
-            vy: (3.8 + Math.random() * 3.2) * strength,
-            vz: -s.nz * (4.5 + Math.random() * 3.5) * strength,
-            gravity: -9.8,
-            drag: 0.65,
-            life: 0.85 + Math.random() * 0.4,
-            sizeStart: 0.9,
-            sizeEnd: 2.8,
-            rgb: this.sprayRgb,
-            alpha: 0.45 * storm,
-          });
-        }
+  private wall(r: Rail): void {
+    this.o.collision.addOrientedBox(r.id, r.x, r.z, 0.5, r.long + 0.3, r.rot, 'solid', RAIL_HIGH);
+  }
+
+  /** One pair of legs, leaning in, tied twice, a fan of cables each way and a red light on top. */
+  private tower(m: Mesher, t: { x: number; z: number; tx: number; tz: number }, half: number, detail: boolean, over: (x: number, z: number) => number): void {
+    const { high, reach, out } = TOWER, nx = -t.tz, nz = t.tx, turn = Math.atan2(t.tx, t.tz), foot = half + out;
+    const leg = (s: number, y: number): [number, number, number] => { const o = foot * (1 - 0.48 * Math.max(0, y / high)) * s; return [t.x + nx * o, y, t.z + nz * o]; };
+    for (const s of [-1, 1]) {
+      const [x, , z] = leg(s, 0), down = over(x, z);
+      m.box(x, -down - 2, z, 3.8, 3.1, 6, shade(CONCRETE, 0.8), 'stone', turn);
+      m.bar(leg(s, -down), leg(s, high * 0.4), 2.7, PYLON, 'plaster');
+      m.bar(leg(s, high * 0.4), leg(s, high), 2, PYLON, 'plaster');
+      const top = leg(s, high);
+      m.box(top[0], high, top[2], 1.5, 0.5, 1.5, COPING, 'plaster', turn);
+      m.box(top[0], high + 0.5, top[2], 0.55, 0.7, 0.55, accent(0), 'neon', turn);
+      const n = detail ? 6 : 4;
+      for (let k = 1; k <= n; k++) for (const way of [-1, 1]) {
+        const a = leg(s, high * (0.42 + 0.54 * (k / n))), r = reach * (0.2 + 0.8 * (k / n)) * way, e = half + RAIL_OUT + 0.3;
+        m.bar(a, [t.x + nx * e * s + t.tx * r, 0.3, t.z + nz * e * s + t.tz * r], detail ? 0.15 : 0.2, STAY);
       }
     }
+    for (const [y, tall] of [[high * 0.38, 1.7], [high * 0.84, 2.3]] as const) {
+      const [ax, , az] = leg(-1, y), [bx, , bz] = leg(1, y);
+      m.box((ax + bx) / 2, y, (az + bz) / 2, 1.9, tall, Math.hypot(bx - ax, bz - az), PYLON, 'plaster', Math.atan2(bx - ax, bz - az), true);
+      // Light up under the crossbeam.
+      m.box((ax + bx) / 2, y - 0.14, (az + bz) / 2, 0.3, 0.14, Math.hypot(bx - ax, bz - az) * 0.86, LAMP, 'lamp', Math.atan2(bx - ax, bz - az), true);
+    }
+  }
+
+  /**
+   * Before the walls stop the car: does it go through the barrier it is at? Says how hard it went, m/s, or 0. The
+   * barrier is no wall any more then, and `hit` is where.
+   */
+  crash(car: CausewaysCar, dt: number, hit: { x: number; z: number }): number {
+    this.through = Math.max(0, this.through - dt);
+    const v = Math.hypot(car.vx, car.vz);
+    if (car.airborne || (v < BREAKS_AT.speed && !this.through)) return 0;
+    let most = 0;
+    for (const r of this.rails) {
+      const dx = car.x - r.x, dz = car.z - r.z;
+      if (r.pieces >= 0 || dx * dx + dz * dz > 40) continue;
+      const across = car.vx * r.nx + car.vz * r.nz, off = dx * r.nx + dz * r.nz, along = dx * Math.sin(r.rot) + dz * Math.cos(r.rot);
+      if (across < (this.through ? 1 : BREAKS_AT.across) || off > 0.6 || off + across * dt < -NOSE || Math.abs(along) > r.long / 2 + (this.through ? NOSE : 1.4)) continue;
+      this.knockOut(r, car.vx, car.vz);
+      if (!this.through) {
+        car.vx *= 0.86;
+        car.vz *= 0.86;
+      }
+      this.through = 0.35;
+      most = Math.max(most, v);
+      hit.x = r.x;
+      hit.z = r.z;
+    }
+    return most;
+  }
+
+  private knockOut(r: Rail, vx: number, vz: number): void {
+    const index = r.mesh.geometry.index!, a = index.array;
+    for (let k = 0; k < r.index.length; k++) a[r.at + k] = r.index[0];
+    index.needsUpdate = true;
+    this.o.collision.remove(r.id);
+    // Those whose pieces these were stay open; the pieces have long sunk.
+    r.pieces = this.next;
+    const s = Math.sin(r.rot), c = Math.cos(r.rot);
+    for (let k = 0; k < EACH; k++) {
+      const p = this.pieces[(this.next + k) % PIECES], half = k % 2 ? 1 : -1, still = k > 1, u = still ? (r.long / 2 - 0.12) * half : (r.long / 4) * half;
+      Object.assign(p, { on: true, still, x: r.x + s * u, y: DECK_Y, z: r.z + c * u, rx: 0, ry: r.rot, rz: 0, wet: false, turn: still ? 0 : (0.8 + (k + this.next) % 3) * half });
+      p.vx = vx * 0.55 + s * half * 2;
+      p.vz = vz * 0.55 + c * half * 2;
+      p.vy = 3.4 + k;
+    }
+    this.next = (this.next + EACH) % PIECES;
+  }
+
+  private mend(r: Rail): void {
+    const index = r.mesh.geometry.index!;
+    index.array.set(r.index, r.at);
+    index.needsUpdate = true;
+    for (let k = 0; k < EACH; k++) this.pieces[(r.pieces + k) % PIECES].on = false;
+    r.pieces = -1;
+    this.wall(r);
+  }
+
+  /** The axles over a joint between two steps: 0 to 2, for the ear and the hand. */
+  thumps(car: CausewaysCar, fromX: number, fromZ: number): number {
+    let n = 0;
+    for (const b of this.plan.bridges) for (const j of b.joints) {
+      const dx = car.x - j.x, dz = car.z - j.z;
+      if (Math.abs(dx) + Math.abs(dz) > BENT || Math.abs(dz * j.tx - dx * j.tz) > b.width / 2) continue;
+      const now = dx * j.tx + dz * j.tz, was = (fromX - j.x) * j.tx + (fromZ - j.z) * j.tz;
+      for (const axle of [-1.3, 1.3]) if ((now + axle) * (was + axle) <= 0 && now !== was) n++;
+    }
+    return n;
+  }
+
+  /** Whoever fishes in the lay-bys: made when somebody comes near, by day and in fair weather. */
+  private fish(f: CausewaysFrame, make: (() => Angler) | null): void {
+    for (const b of this.plan.bridges) for (const y of b.laybys) {
+      const [cx, cz] = middleOf(y), near = Math.hypot(cx - f.x, cz - f.z) < SEEN, mine = this.anglers.filter((a) => y.rods.some((r) => r.x === a.x && r.z === a.z));
+      if (!mine.length && near && make && f.night < 0.55 && f.storm < 0.4) for (const r of y.rods) {
+        const body = make();
+        body.root.position.set(r.x - Math.sin(r.rot) * 0.35, DECK_Y, r.z - Math.cos(r.rot) * 0.35);
+        body.root.rotation.y = r.rot;
+        this.group.add(body.root);
+        this.anglers.push({ body, x: r.x, z: r.z });
+      } else if (mine.length && Math.hypot(cx - f.x, cz - f.z) > SEEN * 1.2) for (const a of mine) this.leave(a);
+    }
+  }
+  private leave(a: { body: Angler }): void {
+    this.anglers.splice(this.anglers.indexOf(a as never), 1);
+    a.body.root.removeFromParent();
+    a.body.dispose();
+  }
+
+  /** One drawn frame. `angler`: a body of the crowd for somebody who fishes. */
+  update(f: CausewaysFrame, angler: (() => Angler) | null = null): void {
+    for (const m of this.stretches) {
+      const { center, radius } = m.geometry.boundingSphere!;
+      m.visible = Math.hypot(center.x - f.eye.x, center.z - f.eye.z) - radius < f.far;
+    }
+    if ((this.look -= f.dt) <= 0) {
+      this.look = 0.5;
+      this.fish(f, angler);
+      for (const r of this.rails) if (r.pieces >= 0 && Math.hypot(r.x - f.x, r.z - f.z) > MENDED) this.mend(r);
+    }
+    for (const a of this.anglers) a.body.update(f.dt, 0, false, Infinity, true);
+    if (this.pieceMesh) this.fall(f, this.pieceMesh);
+    if (this.gullMesh) this.fly(f, this.gullMesh);
+    if (f.spray && f.storm > 0.32 && (this.sprayIn -= f.dt) <= 0) {
+      this.sprayIn = 0.08 + (1 - f.storm) * 0.22;
+      this.burst(f, f.spray);
+    }
+  }
+
+  private fall(f: CausewaysFrame, mesh: THREE.InstancedMesh): void {
+    let n = 0;
+    for (const p of this.pieces) {
+      if (!p.on) continue;
+      if (!p.still) {
+        p.vy -= 9.8 * f.dt;
+        p.x += p.vx * f.dt;
+        p.y += p.vy * f.dt;
+        p.z += p.vz * f.dt;
+        p.rx += p.turn * 1.7 * f.dt;
+        p.rz += p.turn * f.dt;
+        if (!p.wet && p.y < 0) {
+          p.wet = true;
+          p.vx *= 0.2;
+          p.vz *= 0.2;
+          p.vy = -1.3;
+          f.splash(p.x, p.z);
+        }
+        if (p.y < -4) { p.on = false; continue; }
+      }
+      // What is left standing is a short end of it.
+      mesh.setMatrixAt(n++, M.compose(P.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.rx, p.ry, p.rz)), S.set(1, p.still ? 0.86 : 1, p.still ? 0.16 : 1)));
+    }
+    S.set(1, 1, 1);
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private fly(f: CausewaysFrame, mesh: THREE.InstancedMesh): void {
+    let n = 0;
+    for (const g of this.gulls) {
+      const away = Math.hypot(g.x - f.eye.x, g.z - f.eye.z);
+      if (away > Math.min(f.far, 170)) { g.up = -1; continue; }
+      if (g.up < 0 && f.speed > 14 && Math.hypot(g.x - f.x, g.z - f.z) < 22) {
+        // Off, away from what is coming, and round.
+        g.up = 0;
+        const a = Math.atan2(g.x - f.x, g.z - f.z) + Math.sin(g.own * 7) * 0.7;
+        g.fx = Math.sin(a) * 8;
+        g.fz = Math.cos(a) * 8;
+      }
+      if (g.up >= 0) {
+        g.up += f.dt;
+        if (g.up > 14 && away > 60) g.up = -1;
+        const t = g.up, beat = Math.sin(t * 17) * Math.max(0.25, 1 - t * 0.12);
+        // Wings out: the folded ones drawn wide.
+        P.set(g.x + g.fx * t, 9.2 + Math.min(16, t * 3.2) + beat * 0.08, g.z + g.fz * t);
+        M.compose(P, Q.setFromEuler(E.set(-0.15, Math.atan2(g.fx, g.fz), beat * 0.35)), S.set(3.4, 0.8 + beat * 0.3, 1.1));
+      } else M.compose(P.set(g.x, 9.06, g.z), Q.setFromEuler(E.set(0, g.rot + Math.sin(f.time * 0.4 + g.own) * 0.5, 0)), S.set(1, 1, 1));
+      mesh.setMatrixAt(n++, M);
+    }
+    S.set(1, 1, 1);
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A sea that breaks on the bridge throws some of itself over the windward rail. */
+  private burst(f: CausewaysFrame, to: SoftEmit): void {
+    let left = 2;
+    for (let k = 0, i = Math.floor(Math.random() * this.rails.length); k < 60 && left && this.rails.length; k++, i = (i + 37) % this.rails.length) {
+      const r = this.rails[i];
+      if (r.nx * 0.85 + r.nz * 0.53 < 0.3 || Math.hypot(r.x - f.x, r.z - f.z) > 90) continue;
+      left--;
+      const hard = 0.55 + f.storm * 0.85, dark = 1 - f.night * 0.72;
+      to.emit({
+        x: r.x + r.nx * 0.8, y: 0.3, z: r.z + r.nz * 0.8, vx: -r.nx * (3 + Math.random() * 4) * hard, vy: (4 + Math.random() * 3.4) * hard, vz: -r.nz * (3 + Math.random() * 4) * hard,
+        gravity: -9.8, drag: 0.65, life: 0.8 + Math.random() * 0.4, sizeStart: 0.7, sizeEnd: 2.6, rgb: { r: 0.78 * dark, g: 0.85 * dark, b: 0.91 * dark }, alpha: 0.34 * f.storm,
+      });
+    }
+  }
+
+  /** Shows one of everything once, so that nothing compiles later. `update` puts it right. */
+  showAll(): void {
+    for (const m of this.stretches) m.visible = true;
+    for (const m of [this.pieceMesh, this.gullMesh]) if (m) { m.count = 1; m.visible = true; }
   }
 
   dispose(): void {
+    for (const a of [...this.anglers]) this.leave(a);
     this.group.removeFromParent();
-    for (const d of this.disposables) d.dispose();
-    this.disposables.length = 0;
+    for (const m of [...this.stretches, this.pieceMesh, this.gullMesh]) {
+      m?.geometry.dispose();
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+    }
+    this.material.dispose();
   }
+}
+
+const middleOf = (y: { x: number; z: number; rot: number; length: number }): [number, number] => [y.x + (Math.sin(y.rot) * y.length) / 2, y.z + (Math.cos(y.rot) * y.length) / 2];
+/** The length of `b` nearest to (x, z). */
+function nearest(b: Bridge, x: number, z: number): number {
+  let best = 0, least = Infinity;
+  b.lengths.forEach((l, i) => { const d = Math.hypot((l.a.x + l.b.x) / 2 - x, (l.a.z + l.b.z) / 2 - z); if (d < least) { least = d; best = i; } });
+  return best;
+}
+/** A flat piece facing up (1) or down (-1). */
+function flat(m: Mesher, p: readonly (readonly [number, number, number])[], up: 1 | -1, c: Rgb, finish: Parameters<Mesher['vertex']>[7]): void {
+  const v = p.map((q) => m.vertex(q[0], q[1], q[2], 0, up, 0, c, finish));
+  m.quad(v[0], v[1], v[2], v[3]);
+}
+/** A band from station to station along the deck's edge, its outline given as [out from the edge, height], inside first. */
+function ribbon(m: Mesher, p: Edge, q: Edge, line: readonly (readonly [number, number])[], c: Rgb | readonly Rgb[], finish: Parameters<Mesher['vertex']>[7] = 'plaster'): void {
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [o0, y0] = line[i], [o1, y1] = line[i + 1], l = Math.hypot(o1 - o0, y1 - y0) || 1, no = -(y1 - y0) / l, ny = (o1 - o0) / l, col = Array.isArray(c[0]) ? (c as readonly Rgb[])[i] : (c as Rgb);
+    const at = (e: Edge, o: number, y: number) => m.vertex(e.x + e.nx * (e.out + o), y, e.z + e.nz * (e.out + o), e.nx * no, ny, e.nz * no, col, finish);
+    const [a, b, d, f] = [at(p, o0, y0), at(p, o1, y1), at(q, o1, y1), at(q, o0, y0)];
+    m.quad(a, b, d, f);
+  }
+}
+/** One length of barrier: concrete, narrower at the top, and a steel rail over it. */
+function barrier(m: Mesher, p: Edge, q: Edge, detail: boolean): void {
+  const inside = RAIL_OUT - 0.26, top = RAIL_HIGH - 0.25;
+  ribbon(m, p, q, detail ? [[inside, DECK_Y - 0.02], [inside + 0.05, 0.2], [RAIL_OUT - 0.1, 0.42], [RAIL_OUT - 0.08, top], [RAIL_OUT + 0.12, top], [RAIL_OUT + 0.26, DECK_Y - 0.02]] : [[inside, DECK_Y - 0.02], [RAIL_OUT - 0.09, top], [RAIL_OUT + 0.12, top], [RAIL_OUT + 0.26, DECK_Y - 0.02]],
+    detail ? [shade(CONCRETE, 0.78), CONCRETE, CONCRETE, COPING, CONCRETE] : [CONCRETE, COPING, CONCRETE]);
+  const line = (e: Edge, y: number): [number, number, number] => [e.x + e.nx * (e.out + RAIL_OUT + 0.02), y, e.z + e.nz * (e.out + RAIL_OUT + 0.02)];
+  if (detail) {
+    m.bar(line(p, RAIL_HIGH), line(q, RAIL_HIGH), 0.09, STEEL);
+    for (const k of [0.25, 0.75]) {
+      const [a, b] = [line(p, top), line(q, top)];
+      m.box(a[0] + (b[0] - a[0]) * k, top, a[2] + (b[2] - a[2]) * k, 0.07, RAIL_HIGH - top, 0.07, STEEL, 'metal');
+    }
+  } else ribbon(m, p, q, [[RAIL_OUT - 0.04, RAIL_HIGH - 0.07], [RAIL_OUT, RAIL_HIGH + 0.03], [RAIL_OUT + 0.08, RAIL_HIGH - 0.07]], STEEL, 'metal');
+}
+/** A piece of the same, along z, closed at its ends. */
+function barrierPiece(m: Mesher, long: number): void {
+  const at = (z: number): Edge => ({ x: -RAIL_OUT, z, nx: 1, nz: 0, out: 0 });
+  barrier(m, at(-long / 2), at(long / 2), true);
+  for (const s of [-1, 1]) {
+    const p: [number, number, number][] = [[-0.26, 0.03, (s * long) / 2], [0.26, 0.03, (s * long) / 2], [0.12, 0.7, (s * long) / 2], [-0.09, 0.7, (s * long) / 2]];
+    m.poly(s > 0 ? p : p.reverse(), shade(CONCRETE, 0.62), 'stone');
+  }
+}
+/** Two steel edges and the dark gap between them, across the road. */
+function joint(m: Mesher, j: { x: number; z: number; tx: number; tz: number }, half: number): void {
+  for (const [a, b, c] of [[-0.17, -0.06, STEEL], [-0.06, 0.06, DARK], [0.06, 0.17, STEEL]] as const) {
+    const at = (u: number, s: number): [number, number, number] => [j.x + j.tx * u - j.tz * half * s, DECK_Y + 0.02, j.z + j.tz * u + j.tx * half * s];
+    flat(m, [at(a, -1), at(a, 1), at(b, 1), at(b, -1)], 1, c, 'metal');
+  }
+}
+/** A gull on a lamp, looking along z: a body, a head, a bill, folded wings and a tail. */
+function gull(): Mesher {
+  const m = new Mesher(), white: Rgb = [0.95, 0.96, 0.96], grey: Rgb = [0.6, 0.66, 0.72];
+  const ring = (z: number, y: number, r: number): [number, number, number][] => Array.from({ length: 6 }, (_, k) => [Math.cos((k / 6) * Math.PI * 2) * r, y + Math.sin((k / 6) * Math.PI * 2) * r * 0.9, z]);
+  const hull = [ring(-0.24, 0.16, 0.02), ring(-0.1, 0.16, 0.085), ring(0.06, 0.18, 0.1), ring(0.15, 0.24, 0.06), ring(0.2, 0.31, 0.062), ring(0.27, 0.31, 0.012)];
+  for (let i = 0; i + 1 < hull.length; i++) for (let k = 0; k < 6; k++) {
+    const n = (k + 1) % 6, v = ([x, y, z]: [number, number, number], c: number) => { const l = Math.hypot(x, y - c) || 1; return m.vertex(x, y, z, x / l, (y - c) / l, 0, white, 'plaster'); };
+    m.quad(v(hull[i][k], hull[i][0][1]), v(hull[i][n], hull[i][0][1]), v(hull[i + 1][n], hull[i + 1][0][1]), v(hull[i + 1][k], hull[i + 1][0][1]));
+  }
+  m.bar([0, 0.305, 0.25], [0, 0.29, 0.35], 0.028, [0.95, 0.66, 0.16], 'plaster');
+  for (const s of [-1, 1]) {
+    m.bar([0.08 * s, 0.2, 0.08], [0.06 * s, 0.18, -0.3], 0.05, grey, 'plaster');
+    m.bar([0.035 * s, 0.1, 0], [0.035 * s, 0, 0], 0.014, [0.9, 0.6, 0.2], 'plaster');
+  }
+  return m;
 }

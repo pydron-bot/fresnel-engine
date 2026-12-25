@@ -193,6 +193,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
+  // Beside a raised bridge the drawn land is the deck's: they float on the water under it.
+  if (opts.lift) for (const b of buoyPlacements) b.y = opts.lift.ground(b.x, b.z) - opts.lift.height(b.x, b.z);
   const barriers = planClosedRoadBarriers(graph);
   const barrierSolids: BarrierSolid[] = city ? [] : barriers.solids;
   // Boats are afloat now, where there is a sea for them (`curbsideBoats.ts`).

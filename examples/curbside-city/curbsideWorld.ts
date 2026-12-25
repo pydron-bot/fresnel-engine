@@ -155,7 +155,7 @@ export function* enhanceCurbsideVisualParity(
   /** The place's own builder, loaded (`CurbsidePlace.kit`). */
   kit: Awaited<ReturnType<NonNullable<CurbsidePlace['kit']>>> | null = null,
   /** The map's roads and ground field, already baked. */
-  made?: Pick<IslandLook, 'graph' | 'field'>,
+  made?: Pick<IslandLook, 'graph' | 'field'> & { /** Decks over the water besides its piers (a bridge's lay-bys). */ decks?: Parameters<typeof islandWaterAt>[2] },
   /** For what it loads, called between the pieces of taking that in (`inSteps`). */
   rest?: Rest,
 ): Steps<{
@@ -520,7 +520,7 @@ export function* enhanceCurbsideVisualParity(
   // original's `islandWater(...).wet` (past the shore's grace, but not on a causeway or a pier's deck: a car driving
   // a bridge over the sea is on the road, not in the water).
   const field = islandLook.field;
-  const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2], true) : null;
+  const waterAt = field ? islandWaterAt(islandLook.graph, field, [...((data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]), ...(made?.decks ?? [])], true) : null;
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {

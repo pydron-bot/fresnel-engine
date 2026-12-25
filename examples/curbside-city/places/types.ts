@@ -85,6 +85,8 @@ export interface PlaceGround {
   relief?: boolean;
   /** Some of its roads lie over one another beside their junctions (`islandPaving.ts`, `Builder.steps`). */
   roadsOverlap?: boolean;
+  /** Its builder makes the causeways (`PlaceKit`): decks, parapets, feet and lamps. */
+  ownCauseways?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
   /** The offshore sea: how steep its chop is, its deep and shallow colours, and optional StormSea tuning. */

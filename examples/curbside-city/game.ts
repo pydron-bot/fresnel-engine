@@ -172,7 +172,8 @@ import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
 import { CurbsideSea, usesStormSea, type CurbsideSeaLamp } from './curbsideSea';
-import { CurbsideCauseways } from './causeways';
+import { laybyDecks, planCauseways } from './causewayPlan';
+import { CurbsideCauseways, type CausewaysFrame } from './causeways';
 import { waterDepth, WAVES_REACH } from './island/waterline';
 import {
   RoadmapWeatherController,
@@ -897,6 +898,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
   const lift = terrain ? new WorldLift(terrain) : null;
   if (terrain) await rest('hills');
+  // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
+  const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
@@ -979,7 +982,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await host.breathe();
   timer.lap('(paint)');
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField }, rest), rest);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -998,13 +1001,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
-  // Roads over the water: concrete piers (1:1 with StormSea collars), deck fascia, expansion joints, breakable parapets,
-  // coastal lamps (fed directly into `lampHeads` so they light the asphalt at night), Skyway towers, lay-bys & gulls.
-  const causeways = new CurbsideCauseways(scene, leftoverGraph, leftoverField, pipeline.tier);
-  const farLamps = lampHeads([
-    ...(city.props?.lampPositions ?? []),
-    ...causeways.lampHeads.map((h) => ({ x: h.x, z: h.z })),
-  ]);
+  const causeways = new CurbsideCauseways({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift });
+  const farLamps = lampHeads([...(city.props?.lampPositions ?? []), ...causewayPlan.posts]);
   const distantLights = nightCity ? null : new DistantLights({
     map: distantMap(cityData),
     lamps: farLamps,
@@ -3557,6 +3555,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         tier: pipeline.tier,
         scene,
         foam: phase6.wakes?.field ?? null,
+        feet: causewayPlan.feet,
         lamps: seaLamps,
       })
     : null;
@@ -3565,6 +3564,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let boatViewOn = false;
   let crewDice = 7919;
   const crewRand = (): number => (crewDice = (crewDice * 48271) % 2147483647) / 2147483647;
+  const causewaysFrame: CausewaysFrame = {
+    dt: 0, time: 0, night: 0, storm: 0, eye: camera.position, far: 0, x: 0, z: 0, speed: 0, spray: null,
+    splash: (x, z) => {
+      curbsideSea?.splash(x, z, 0.85, 2.2);
+      audio.playSound('splash', 0, { x, z, gain: 0.6, rate: 0.8 });
+    },
+  };
+  /** Somebody who fishes off a bridge: one of the crowd, by the boats' dice, that drops nothing when they go. */
+  const anglerBody = () => {
+    const batch = characterBodies.batches.ped_slim, theirs = batch.rng;
+    batch.rng = crewRand;
+    const body = characterBodies.create('ped_slim', randomCrowdOutfit('ped_slim', crewRand));
+    batch.rng = theirs;
+    return body;
+  };
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
   const boats: CurbsideBoats | null = curbsideSea ? new CurbsideBoats({
     scene,
@@ -5736,10 +5750,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   const modeBtn = mkBtn('Driving (E)', () => toggleOnFoot(true));
-  /** Off the boat: onto the pier or the sand beside it, else into the water. */
   /** Something to stand on beside a boat. */
   const dryAt = (x: number, z: number): boolean => !!waterQuery && !waterQuery.wet(x, z) && !collision.resolveCircle(x, z, 0.4).hit;
-  /** `climb`: seen to climb out, not just gone from the helm. */
+  /** Off the boat: onto the pier or the sand beside it, else into the water. `climb`: seen to climb out, not just gone from the helm. */
   function leaveBoat(climb = false, thrown: { x: number; z: number } | null = null): void {
     if (!thrown) boarding?.stop();
     const boat = boats?.aboard, left = boats?.leave(dryAt);
@@ -7046,27 +7059,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.0 (1:1 original): before the walls, street furniture flies and a lamp post snaps (a bike bounces off).
         playerKnock.canSnap = !isBike(currentCarArch);
         streetDamage.car(playerPhys, playerKnock);
-        let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ, crashAt);
-        const railImpact = causeways.stepCar(
-          playerPhys,
-          fromX,
-          fromZ,
-          dt,
-          (gain) => { if (!autoDemo) audio.playImpact(gain * 0.55, playerPhys.x, playerPhys.z); },
-          (rx, rz, imp) => {
-            carFx.scrape(rx, rz, playerPhys.vx, playerPhys.vz);
-            if (!autoDemo && imp > 3.2) audio.playImpact(Math.min(0.85, imp / 16), rx, rz);
-          },
-          (rx, rz, imp) => {
-            particles.burst({ x: rx, y: 0.7, z: rz, count: 14, speedMin: 2.5, speedMax: 9, upBias: 0.6, gravity: -9.8, lifeMin: 0.45, lifeMax: 0.9, sizeStart: 0.45, sizeEnd: 1.0, colorStart: 0xd1d5db, colorEnd: 0x6b7280 });
-            if (!autoDemo) {
-              audio.playImpact(1, rx, rz);
-              if (!settings.reduceMotion) curbsideCam.addTrauma(0.55);
-            }
-            if (imp > 10) curbsideCam.punchFov(4);
-          },
-        );
-        if (railImpact.hit) wallImpact = Math.max(wallImpact, railImpact.broke ? 12 : Math.min(8, railImpact.impactSpeed * 0.25));
+        // A bridge's barrier holds, until it is driven at flat out.
+        const railImpact = causeways.crash(playerPhys, dt, crashAt);
+        if (railImpact > 0) {
+          particles.burst({ x: crashAt.x, y: 0.7, z: crashAt.z, count: 14, speedMin: 2.5, speedMax: 9, upBias: 0.6, gravity: -9.8, lifeMin: 0.45, lifeMax: 0.9, sizeStart: 0.45, sizeEnd: 1.0, colorStart: 0xd1d5db, colorEnd: 0x6b7280 });
+          if (!autoDemo) {
+            audio.playImpact(1, crashAt.x, crashAt.z);
+            if (!settings.reduceMotion) curbsideCam.addTrauma(0.55);
+          }
+        }
+        let wallImpact = Math.max(railImpact > 0 ? 12 : 0, collideCurbsideStatic(playerPhys, collision, fromX, fromZ, railImpact > 0 ? undefined : crashAt));
+        if (!autoDemo && !playerPhys.airborne) {
+          const thumps = causeways.thumps(playerPhys, fromX, fromZ), pace = Math.min(1, Math.abs(forwardSpeed(playerPhys)) / 30);
+          if (thumps > 0 && pace > 0.15) audio.playSound('crash_light', 0, { gain: 0.05 + 0.07 * pace, rate: 0.62 });
+        }
         if (wallImpact > 7) makeNoise('crash', crashAt.x, crashAt.z, !autoDemo);
         if (!autoDemo && wallImpact > 7) sportWheels?.dent(playerPhys, crashAt, wallImpact);
         if (wallImpact > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, wallImpact);
@@ -9785,7 +9791,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         place.look.air?.(fog, sky);
         // Out between two places the air is neither's.
         const air = crossing.air;
-        const stormDriveNow = Math.max(
+        const stormDrive = Math.max(
           curbsideWeather.mode === 'storm' ? 1 : 0,
           storm?.here.rain ?? 0,
           (storm?.here.cloud ?? 0) * 0.7,
@@ -9793,21 +9799,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         );
         if (air) {
           fog.color.lerp(stretchColour.setRGB(air.colour[0] / 255, air.colour[1] / 255, air.colour[2] / 255, THREE.SRGBColorSpace), air.level);
-          if (!isOverheadNow) stretchAir(fog, air.level, sky.night, stormDriveNow);
         }
+        if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
-        causeways.update(
-          paused || ended ? 0 : dt,
-          simTime,
-          sky.night,
-          worldLight.cityGlow.value as number,
-          stormDriveNow,
-          car.position.x,
-          car.position.z,
-          Math.abs(car.speed),
-          paused || ended ? null : particles,
-          (sx, sz) => curbsideSea?.splash(sx, sz, 0.85, 2.2),
-        );
+        const live = !paused && !ended;
+        Object.assign(causewaysFrame, {
+          dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
+          x: onFoot ? player.position.x : car.position.x, z: onFoot ? player.position.z : car.position.z, speed: onFoot ? 0 : Math.abs(car.speed), spray: live ? particles : null,
+        });
+        causeways.update(causewaysFrame, anglerBody);
         if (curbsideSea) {
           curbsideSea.syncFoam(phase6.wakes?.field ?? null);
           const highBeamsOn = headlights.high;
@@ -9830,12 +9830,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
                 };
               })()
             : null;
-          const stormDrive = Math.max(
-            curbsideWeather.mode === 'storm' ? 1 : 0,
-            storm?.here.rain ?? 0,
-            (storm?.here.cloud ?? 0) * 0.7,
-            localStorm ? Math.max(localStorm.sample.rain, 0.55) : 0,
-          );
           curbsideSea.update({
             dt: paused || ended ? 0 : dt,
             camera: camera.position,
@@ -10909,6 +10903,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.5.0: the street lamps light the cars, people and props too (1:1 original: every lit material takes
         // `ubStreetLight`); added once, before the warm-up compiles them.
         boats?.showAll();
+        causeways.showAll();
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {

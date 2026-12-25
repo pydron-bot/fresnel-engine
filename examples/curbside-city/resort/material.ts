@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
-import { ACCENTS, FINISH, WINDOWS, type Finish } from './mesher';
+import { ACCENTS, FINISH, WINDOWS, type Finish, type Mesher } from './mesher';
 
 /** `walls`: it has windows (`aFace`). `afloat`: it rides the water (`aBerth`: its middle, how long it is, its own time). `chase`: its lights run round (m from its middle). */
 export interface ResortLook { walls?: boolean; afloat?: boolean; chase?: boolean }
@@ -191,4 +191,19 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
   }
   addWorldLight(m, { sirens: true, blasts: true });
   return m;
+}
+
+export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE.Mesh {
+  const g = new THREE.BufferGeometry(), n = m.position.length / 3;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.position), 3));
+  const nor = new Int8Array(n * 4);
+  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) nor[i * 4 + j] = Math.round(m.normal[i * 3 + j] * 127);
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+  g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(m.color, (v) => Math.round(v * 255)), 4, true));
+  g.setAttribute('aFace', new THREE.BufferAttribute(new Float32Array(m.face), 4));
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(m.index) : new Uint16Array(m.index), 1));
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = name;
+  return mesh;
 }
