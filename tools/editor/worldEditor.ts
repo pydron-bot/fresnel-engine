@@ -1,3 +1,5 @@
+import { surfaceTool } from './surfaceTool';
+import { placeAcrossTiles } from './surfacePlacement';
 import { aimAt } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
@@ -465,10 +467,12 @@ export async function startWorlds() {
   el('save').onclick = () => (conflict ? void showConflict() : void save());
 
   // ---- tools ---------------------------------------------------------------------------
+  let surface: ReturnType<typeof surfaceTool> | undefined;
   let tool: Tool = 'orbit';
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button[data-tool]'))
     b.onclick = () => setTool(b.dataset.tool as Tool);
   function setTool(t: Tool) {
+    if (t !== 'move') surface?.off();
     tool = t;
     for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button[data-tool]'))
       b.setAttribute('aria-pressed', String(b.dataset.tool === t));
@@ -606,6 +610,27 @@ export async function startWorlds() {
     selection = ids;
     showSelection();
   }
+  surface = surfaceTool({
+    camera,
+    canvas,
+    tiled: true,
+    items: () => view.surfaceItems(),
+    terrain: () => view.terrainMeshes(),
+    selection: () => [...selection],
+    choose: select,
+    grid: snapSize,
+    allowed: () => !play && !stroke && !dragging,
+    toggle(on) {
+      if (on) setTool('move');
+      showSelection();
+    },
+    show: showSelection,
+    commit(poses) {
+      refresh(placeAcrossTiles(doc, poses));
+      showSelection();
+      schedule();
+    },
+  });
   function adjust(change: Parameters<typeof transform>[2]) {
     if (!stroke && !dragging && !play && selection.length) edit(() => transform(doc, selection, change));
   }
@@ -1360,6 +1385,7 @@ export async function startWorlds() {
       },
       { onMount: (t) => playView.show(t), onUnmount: (t) => playView.hide(tileKey(t.x, t.z)) },
     );
+    surface?.off();
     play = { sim, scene: playScene, camera: playCamera, view: playView, acc: 0, t0: performance.now() };
     pipeline.setView(playScene, playCamera);
     el('pad').hidden = false;

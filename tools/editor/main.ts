@@ -1,3 +1,5 @@
+import { surfaceTool } from './surfaceTool';
+import { applyPoses } from './surfacePlacement';
 import { aimAt, sceneRows } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
@@ -118,6 +120,7 @@ async function boot() {
   world.add(grid, key, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6));
 
   const meshes = new Map<string, T.Object3D>();
+  let surface: ReturnType<typeof surfaceTool> | undefined;
   const gizmo = new TransformControls(camera, canvas);
   gizmo.setSize(0.8);
   world.add(gizmo.getHelper());
@@ -131,6 +134,7 @@ async function boot() {
     el('translate').textContent = id ? 'Offset' : 'Move';
     el('scale').textContent = id ? 'Size' : 'Scale';
     (el('rotate') as HTMLButtonElement).disabled = !!id;
+    if (id) surface?.off();
     gizmo.setSpace(id ? 'local' : 'world');
     if (id && gizmo.mode === 'rotate') el('translate').click();
   }
@@ -206,6 +210,7 @@ async function boot() {
   });
   for (const mode of ['translate', 'rotate', 'scale'] as const) {
     el(mode).onclick = () => {
+      surface?.off();
       gizmo.setMode(mode);
       for (const button of ['translate', 'rotate', 'scale'])
         el(button).setAttribute('aria-pressed', String(button === mode));
@@ -727,7 +732,7 @@ async function boot() {
     }
     world.updateMatrixWorld();
     selection.box.setFromObject(mesh);
-    if (!brush.active()) gizmo.attach(colliderTarget ? colliderProxy : mesh);
+    if (!brush.active() && !surface?.active()) gizmo.attach(colliderTarget ? colliderProxy : mesh);
     function heading(text: string) {
       const h = document.createElement('h2');
       h.textContent = text;
@@ -1140,6 +1145,7 @@ async function boot() {
     blocked: () => busy || !!preview,
     commit: (fn) => guard(() => edit(fn)),
     mode: (on) => {
+      if (on) surface?.off();
       // One finger draws, two still move the camera.
       orbit.enableRotate = !on;
       gizmo.enabled = !on;
@@ -1147,6 +1153,41 @@ async function boot() {
       else if (selected) gizmo.attach(colliderTarget ? colliderProxy : meshes.get(selected)!);
       grid.visible = !on && !history.read().terrain;
       notify(on ? 'Drag to sculpt or tap to place · two fingers move the camera · Esc to finish' : 'Select and orbit');
+    },
+  });
+  surface = surfaceTool({
+    camera,
+    canvas,
+    items: () => history.read().nodes.map((node) => ({ node, object: meshes.get(node.id)! })),
+    terrain: brush.terrain,
+    selection: () => [...picks],
+    choose(ids) {
+      picks = new Set(ids);
+      selected = ids.at(-1) ?? '';
+      refresh();
+    },
+    grid: () => gizmo.translationSnap ?? 0,
+    allowed: () => !preview && !busy && !brush.active() && !gizmo.dragging && !colliderTarget,
+    toggle(on) {
+      if (on) gizmo.detach();
+      else if (selected && meshes.has(selected)) gizmo.attach(meshes.get(selected)!);
+    },
+    show() {
+      selection.box.makeEmpty();
+      for (const id of picks) {
+        const m = meshes.get(id);
+        if (m) {
+          m.updateWorldMatrix(true, true);
+          selection.box.expandByObject(m);
+        }
+      }
+    },
+    commit(poses) {
+      try {
+        edit((d) => applyPoses(d.nodes, poses));
+      } finally {
+        refresh();
+      }
     },
   });
   const ray = new T.Raycaster();
@@ -1271,6 +1312,7 @@ async function boot() {
     clearProbe();
     for (const id of ['undo', 'redo', 'open', 'new', 'draftReview'])
       (el(id) as HTMLButtonElement).disabled = !!preview;
+    if (preview) surface?.off();
     document.querySelector('aside')!.inert = !!preview;
     document.querySelector('nav')!.hidden = !!preview;
     document.querySelector('nav')!.style.display = preview ? 'none' : 'flex';

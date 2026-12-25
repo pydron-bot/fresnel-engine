@@ -83,8 +83,8 @@ export class WorldView {
   savedTriangles = 0;
   detail(eye: T.Vector3) {
     this.savedTriangles = 0;
-    if (this.options.lod) for (const v of this.views.values())
-      this.savedTriangles += this.options.lod.update(v.details, eye);
+    if (this.options.lod)
+      for (const v of this.views.values()) this.savedTriangles += this.options.lod.update(v.details, eye);
   }
   /** Advance model animation (Play). */
   update(dt: number) {
@@ -113,6 +113,17 @@ export class WorldView {
   }
   terrainMeshes() {
     return [...this.views.values()].map((v) => v.terrain);
+  }
+  surfaceItems() {
+    const items: import('./surfacePlacement').SurfaceItem[] = [];
+    for (const v of this.views.values()) {
+      const nodes = new Map(v.tile.nodes.map((n) => [n.id, n]));
+      v.objects.traverse((object) => {
+        const node = nodes.get(object.userData.node);
+        if (node) items.push({ node, object });
+      });
+    }
+    return items;
   }
   objectGroups() {
     return [...this.views.values()].map((v) => v.objects);

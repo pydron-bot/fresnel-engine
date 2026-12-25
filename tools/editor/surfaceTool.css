@@ -1,0 +1,66 @@
+.surfacePanel:not([hidden]) {
+  z-index: 3;
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(470px, calc(100% - 12px));
+  border-radius: 14px;
+  padding: 5px;
+  gap: 3px;
+  background: #122130f7;
+  border: 1px solid #49627a;
+  color: #c8d7e8;
+  box-sizing: border-box;
+  box-shadow: 0 3px 14px #07111c66;
+}
+.surfacePanel button {
+  flex: 1 1 auto;
+  padding: 0 4px;
+  min-width: 44px;
+  min-height: 44px;
+  font: 600 13px system-ui;
+  color: #e3edf5;
+  border: 1px solid #456178;
+  background: #1f3549;
+  border-radius: 9px;
+  touch-action: manipulation;
+}
+.surfacePanel button:first-child {
+  color: #122637;
+  background: #76e6ce;
+}
+.surfacePanel button[aria-pressed='true'],
+#surface[aria-pressed='true'] {
+  background: #205352;
+  border-color: #79ead1;
+  color: #acffed;
+}
+.surfacePanel output {
+  flex: 1 0 100%;
+  font: 13px/1.4 system-ui;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#viewport.placing #selection,
+#viewport.placing #map {
+  display: none;
+}
+.placing canvas {
+  cursor: crosshair;
+}
+@media (max-width: 440px) {
+  main nav[aria-label='Transform tools'] {
+    gap: 2px;
+  }
+  main nav[aria-label='Transform tools'] button {
+    padding: 0 4px;
+    font-size: 12px;
+    min-height: 42px;
+    min-width: 44px;
+  }
+}
