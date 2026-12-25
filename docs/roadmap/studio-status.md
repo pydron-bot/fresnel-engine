@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 6 · playable exports and Pit Kit · verification in progress
+
+The project page and the installed `fresnel export` command share the player and site writer. The [first game](studio-first-game.md), [publishing](studio-publishing.md) and [extension](studio-extensions.md) guides accompany the work. The extension API is declarative and versioned. A package supplies its own fields, one component and settings kind, a command and a preset. The editor never imports package code.
+
+At edb52c85, typecheck passed. Nine focused export and extension tests passed during development, along with 28 archive tests. I installed a locally packed engine with Three.js in a separate folder and built Pit Kit from its public imports. The browser check finished all three games by touch in software Chromium. Studio bytes matched both archive and folder CLI input for web (1,578,605 bytes), installed PWA (1,580,116) and single HTML (1,560,026). Offline PWA reload and offline local HTML both worked. Pit Kit’s timed download matched the CLI (1,578,632 bytes). Removing it left the editable ZIP identical. A first full verification process stopped with 143 after typecheck. I restarted from build.
+
+[Sizes](studio-proof/publish-review.png) · [Driving](studio-proof/publish-drive.png) · [Offline trail](studio-proof/publish-walk.png) · [Pit Kit](studio-proof/publish-extension.png)
+
+Limitations so far include software rendering, no real phone timing and no tests of actual home screen installation. Game-specific Curbside and TETHER documents still need their games. I kept the blank project for compatibility in addition to the three playable templates. A top-level object named Finish defines the end gate in the exported player.
+
 ## Job 6 · publishing · started
 
 Based on the delivered components branch and RC64 (merge 93cd7dfc). I kept RC64’s complete API list. I’m using the same player and file writer for the browser and CLI, with local downloads and a separate installable preset. Extension packages will supply versioned data to Studio without running code in the editor. No game changes. Verification pending.
