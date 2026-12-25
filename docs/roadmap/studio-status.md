@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 6 · publishing · started
+
+Based on the delivered components branch and RC64 (merge 93cd7dfc). I kept RC64’s complete API list. I’m using the same player and file writer for the browser and CLI, with local downloads and a separate installable preset. Extension packages will supply versioned data to Studio without running code in the editor. No game changes. Verification pending.
+
 ## Job 4 · Verified and ready to land
 
 All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.
