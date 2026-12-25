@@ -10,8 +10,8 @@ import { NextPlace } from '../examples/curbside-city/travel/nextPlace';
 let now = 0;
 let frames: ((t: number) => void)[] = [];
 /** One frame of the running game, and all that follows from it. */
-async function frame(): Promise<void> {
-  now = (Math.floor(now / 16) + 1) * 16;
+async function frame(ms = 16): Promise<void> {
+  now = (Math.floor(now / ms) + 1) * ms;
   for (const fn of frames.splice(0)) fn(now);
   for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r, 1));
 }
@@ -120,6 +120,52 @@ describe('a map got ready behind the running one', () => {
     for (let i = 0; i < 60; i++) await frame();
     expect(p.next.work.get('houses')!.times).toBeGreaterThan(had + 10);
     p.next.drop();
+  });
+
+  it('takes a small bite of each frame while they still drive, and a large one only when they wait for it', async () => {
+    const bites: number[] = [];
+    const p = place(async ({ rest }) => {
+      for (;;) {
+        now += 1;
+        bites[bites.length - 1]++;
+        await rest!('houses');
+      }
+    });
+    // At 25 frames a second a part of each would be 10, 18 and 32 ms.
+    const most = async (need: 'street' | 'ahead' | 'soon' | 'now') => {
+      p.next.hurry(need);
+      for (let i = 0; i < 30; i++) {
+        if (i === 10) bites.length = 0;
+        bites.push(0);
+        await frame(40);
+      }
+      return Math.max(...bites);
+    };
+    bites.push(0);
+    expect(await most('street')).toBe(6);
+    expect(await most('ahead')).toBe(6);
+    expect(await most('soon')).toBe(8);
+    expect(await most('now')).toBe(24);
+    p.next.drop();
+  });
+
+  it('let go with a pace, it is freed at that pace; without one, at once', async () => {
+    const retired: string[] = [];
+    const pipeline = () => ({
+      renderer: {}, enterWorld: () => () => {},
+      retire: () => (retired.push('at once'), {}), retireSlowly: async (_: unknown, pace: () => Promise<unknown>) => (await pace(), retired.push('slowly'), {}),
+    });
+    for (const slowly of [true, false]) {
+      const p = place(async () => {});
+      await frame();
+      p.next.pipeline = pipeline() as never;
+      let turns = 0;
+      if (slowly) await p.next.drop(async () => void turns++);
+      else p.next.drop();
+      expect(turns).toBe(slowly ? 1 : 0);
+      expect(p.next.state).toBe('dropped');
+    }
+    expect(retired).toEqual(['slowly', 'at once']);
   });
 
   it('compiles nothing while they are only in the street that leads to the bridge, and goes on once they are on it', async () => {

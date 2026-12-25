@@ -29,6 +29,7 @@ import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import { HeldInput } from './travel/heldInput';
 import { NextPlace, type PageServices } from './travel/nextPlace';
+import { PlaceAhead } from './travel/placeAhead';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
@@ -70,10 +71,6 @@ interface Running {
 let now: Running | null = null;
 /** The first pipeline's callbacks (it closes over nothing of the session: one that did would keep its whole map). */
 let first: CurbsidePipelineOptions = {};
-/** The next place, being got ready or ready. */
-let next: NextPlace | null = null;
-/** Places that couldn't be got ready on the way: the old way goes there. */
-const failed = new Set<string>();
 let switching = false;
 /** The last places' leaving: what a crossing took (for probes). */
 const crossings: { from: string; to: string; how: string; taskMs: number; readyInMs: number; longestStepMs: number }[] = [];
@@ -87,28 +84,25 @@ const services: PageServices = {
   heard: () => audioContext?.state === 'running',
   radio: scope.keep(new CurbsideAudioController()),
   road: {
-    prepare(to, need) {
-      if (switching) return;
-      if (next && next.map !== to) letGo();
-      // (One after the other: there is room for two places, not for what is left of a third.)
-      if (!next && !leaving && canPrepare(to)) next = getReady(to, () => now!.session.leaving());
-      next?.hurry(need);
-    },
-    rest() {
-      if (switching || !next || next.pacer.holding) return;
-      next.rest();
-      if (!next.ready) now?.session.note('next place', `${next.map}: put aside`);
-    },
-    forget: () => !switching && letGo(),
-    state: (to) => (switching ? 'preparing' : next?.map === to ? (next.ready ? 'ready' : next.state === 'preparing' ? 'preparing' : 'closed') : canPrepare(to) ? 'preparing' : 'closed'),
+    begun: () => ahead.place?.map ?? null,
+    prepare: (to, need) => !switching && ahead.prepare(to, need),
+    rest: () => !switching && ahead.rest(),
+    forget: () => !switching && ahead.letGo(),
+    state: (to) => (switching ? 'preparing' : ahead.state(to)),
     go,
   },
   switchMap: (to, how) => void switchMap(to, how),
 };
 
-function canPrepare(to: string): boolean {
-  return !!now && now.pipeline.canFork && !failed.has(to) && roomForTwo(now.pipeline);
-}
+/** The next place, being got ready or ready, and the player on their way to it by road. */
+const ahead = new PlaceAhead<NextPlace>({
+  room: () => !!now && now.pipeline.canFork && roomForTwo(now.pipeline),
+  make: (to, byRoad) => getReady(to, byRoad ? () => now!.session.leaving() : null),
+  left: () => scope.drop(),
+  pacer: () => scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 })),
+  note: (text) => now?.session.note('next place', text),
+  freed: (f: FreedWorld) => console.info(`[Curbside] the next place let go: ${f.renderObjects} render objects, ${f.textures} textures freed`),
+});
 
 function searchFor(to: string): string {
   const q = new URLSearchParams(location.search);
@@ -119,52 +113,13 @@ function searchFor(to: string): string {
 
 /** Get `to` ready behind the map on screen; `arrival`: they will come in by road, at that hour. */
 function getReady(to: string, arrival: (() => Arrival) | null): NextPlace {
-  const page = scope.prepare(pristine, pristineAttrs, cleanGlobals);
-  const place = new NextPlace(to, arrival, page, searchFor(to), now!.pipeline, services, bootCurbside);
-  now!.session.note('next place', `${to}: getting ready`);
-  void place.done.then(() => {
-    if (place.state !== 'dropped' && !switching) now?.session.note('next place', `${to}: ${place.state}`);
-    if (place.state !== 'failed') return;
-    failed.add(to);
-    if (next === place) next = null;
-    scope.drop();
-  });
-  return place;
-}
-
-/** What a place let go of made is still being freed. */
-let leaving: Promise<unknown> | null = null;
-
-/** The place being got ready isn't needed: freed a little each frame, or `atOnce` where nothing is being played. */
-function letGo(atOnce = false): void {
-  if (!next) return;
-  const place = next;
-  next = null;
-  now?.session.note('next place', `${place.map}: let go`);
-  if (atOnce) {
-    const freed = place.drop();
-    scope.drop();
-    if (freed) said(freed);
-    return;
-  }
-  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 }));
-  const freeing = place.drop(() => pacer.next());
-  scope.drop();
-  if (!freeing) return;
-  const over = (leaving = freeing.then(said).catch((e) => console.warn('[Curbside] the next place let go, but not all of it freed:', e)).finally(() => {
-    pacer.settle();
-    if (leaving === over) leaving = null;
-  }));
-}
-
-function said(freed: FreedWorld): void {
-  console.info(`[Curbside] the next place let go: ${freed.renderObjects} render objects, ${freed.textures} textures freed`);
+  return new NextPlace(to, arrival, scope.prepare(pristine, pristineAttrs, cleanGlobals), searchFor(to), now!.pipeline, services, bootCurbside);
 }
 
 /** By road, from `at` on this map's road (`RoadAhead.go`). */
 function go(to: string, at: Gate, d: number): boolean {
   if (switching) return true;
-  const place = next;
+  const { place } = ahead;
   if (!now || !place?.ready || place.map !== to) return false;
   const gate = place.session!.gate(now.map, comeInAt(d));
   // The roads have to run the same way: the car, the cars round it and the camera go over as they are.
@@ -196,7 +151,7 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   setUrl(place.map);
   place.pipeline!.activate();
   now = { map: place.map, session: place.session!, pipeline: place.pipeline! };
-  next = null;
+  ahead.taken();
   place.standDown();
   now.session.takeUpSave(carry?.settings);
   if (carry) now.session.carryOn(carry);
@@ -239,7 +194,7 @@ const COVERED_MS = 450;
 async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> {
   if (switching || !now || to === now.map) return;
   switching = true;
-  if (next && next.map !== to) letGo(true);
+  if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
   if (how === 'switch') {
     // Once it covers the town, the town stops: all the time goes to the next one.
     const { session } = now;
@@ -250,8 +205,9 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
       setTimeout(() => switching && session.loop.stop(), COVERED_MS);
     });
   }
-  if (how === 'switch' && (next || canPrepare(to))) {
-    const place = (next ??= getReady(to, null));
+  if (how === 'switch') await ahead.cleared();
+  if (how === 'switch' && (ahead.place || ahead.can(to))) {
+    const place = ahead.place ?? ahead.begin(to, false);
     place.hurry('now');
     scope.outside(() => passage.follow(() => place.progress));
     await place.done;
@@ -262,7 +218,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
       return;
     }
   }
-  letGo(true);
+  ahead.letGo(true);
   await replace(to, how);
 }
 
@@ -391,12 +347,12 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   replace: (to: string) => {
     if (switching || !now) return Promise.resolve();
     switching = true;
-    letGo(true);
+    ahead.letGo(true);
     return replace(to, 'switch');
   },
   crossings,
   /** Let the next place go, as when they turn round for good. */
-  letGo: () => letGo(),
+  letGo: () => ahead.letGo(),
   get switching() {
     return switching;
   },
@@ -404,6 +360,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     return now?.map ?? null;
   },
   get next() {
+    const next = ahead.place;
     return next && { map: next.map, state: next.state, progress: next.progress, stats: next.pacer.stats, work: Object.fromEntries(next.work) };
   },
 };

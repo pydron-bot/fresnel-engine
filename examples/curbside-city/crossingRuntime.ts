@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
-import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, wayOut, type Need, type WayOut } from './travel/stretch';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, roadAhead, stepBack, type Ahead, type Need } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
@@ -55,6 +55,10 @@ const HOLD_MIN = 0.6;
 const OPEN_TIME = 0.9;
 /** This near the way out, m, the next place is needed soon: more of each frame goes to it. */
 const SOON_WITHIN = 220;
+/** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment. */
+const SURE_AFTER = 1;
+/** The first of a road out is the crossroads at its mouth, m: whoever only turns the corner there is still in the street. */
+const MOUTH = 16;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -82,6 +86,8 @@ export interface Gate {
 
 /** The next place, as the page gets it ready behind this one (`main.ts`). */
 export interface RoadAhead {
+  /** The place being got ready, or ready; null: none. */
+  begun(): WorldId | null;
   /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
   prepare(to: WorldId, need: Need): void;
   /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */
@@ -235,24 +241,19 @@ export class Crossing {
     const vz = dt > 0 && !Number.isNaN(this.wasZ) ? (p.z - this.wasZ) / dt : 0;
     this.wasX = p.x;
     this.wasZ = p.z;
-    let next: CrossingRoad | null = null;
-    let near = Infinity;
-    let nearest = Infinity;
-    let street = false;
-    for (const r of roads) {
-      const { left, off, coming } = wayOut(r, p.x, p.z, vx, vz, this.way);
-      nearest = Math.min(nearest, off);
-      // Just come from there (and still on its road): only if they are going back.
-      if (!coming || left >= near || r.to === this.from) continue;
-      near = left;
-      street = off > 0;
-      next = r;
-    }
-    if (next && (free ?? !this.d.busy())) road.prepare(next.to, street ? 'street' : near < SOON_WITHIN ? 'soon' : 'ahead');
-    else if (nearest > FORGET_BEYOND) road.forget();
+    // (`from`: just come from there, and still on its road.)
+    const begun = road.begun(), ahead = roadAhead(roads, p.x, p.z, vx, vz, begun, this.from, this.ahead);
+    const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
+    this.sure = to === this.toward ? this.sure + dt : 0;
+    this.toward = to;
+    if (to && (to === begun || this.sure >= SURE_AFTER)) road.prepare(to, ahead.street || ahead.left > ahead.road!.ds[ahead.road!.ds.length - 1] - MOUTH ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
+    else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget();
     else road.rest();
   }
-  private readonly way: WayOut = { left: 0, off: 0, coming: false };
+  private readonly ahead: Ahead = { road: null, street: false, left: 0, nearest: 0 };
+  /** Where they have been making for since, and for how long, s. */
+  private toward: WorldId | null = null;
+  private sure = 0;
 
   /** Eased, so that turning onto the road or off it doesn't shut or open the view in one frame. */
   private lookOut(dt: number): void {

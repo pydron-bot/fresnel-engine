@@ -27,7 +27,7 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -218,39 +218,157 @@ describe('the stretch between', () => {
     for (let z = -400; z <= 500; z += 10) for (const v of [-20, 20]) expect(coming(mouth.x - 3, z, 0, v)).toBe(false);
   });
 
-  it('nobody who drives along the City’s seafront sets another town going, and nothing got ready is thrown away there', () => {
-    const me = { driving: true, x: 0, z: 0, heading: 0, speed: 22 };
-    const log: string[] = [];
-    let on = false;
+  /** The crossing of `map`, a car to drive about in, and what it asks of the place ahead. */
+  function town(map: string, speed = 22) {
+    const me = { driving: true, x: 0, z: 0, heading: 0, speed };
+    const t = { busy: false, begun: null as string | null, need: '', aside: 0, log: [] as string[] };
+    /** `street` or `road` where the place was begun or changed. */
+    const say = (what: string) => void (t.log.at(-1) !== what && t.log.push(what));
     const c = new Crossing({
-      world: 'city', roads: roads.get('city')!, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
+      world: map, roads: roads.get(map)!, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
       mist: { set: () => {}, setNight: () => {}, card: () => {}, open: () => {}, patch: () => {}, colour: [1, 2, 3] } as unknown as CrossingMist,
       name: (w) => w, player: (q: CrossingPlayer) => Object.assign(q, me),
       carry: () => ({ car: null, health: 1, armour: 0, stars: 0, nitro: 0, hour: 1, weather: 'clear' }),
-      night: () => 0, playing: () => true, busy: () => on, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {}, leave: () => {},
-      road: { prepare: (to) => void log.push(to), rest: () => {}, forget: () => void log.push('forget'), state: () => 'preparing', go: () => false },
+      night: () => 0, playing: () => true, busy: () => t.busy, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {}, leave: () => {},
+      road: {
+        begun: () => t.begun,
+        prepare: (to, need) => {
+          if (to !== t.begun) say(`${to} from the ${need === 'street' ? 'street' : 'road'}`);
+          t.begun = to;
+          t.need = need;
+        },
+        rest: () => {
+          if (t.need) t.aside++;
+          t.need = '';
+        },
+        forget: () => {
+          t.begun = null;
+          t.need = '';
+        },
+        state: () => 'preparing', go: () => false,
+      },
     });
+    /** Along these points, in the right lane and not quite straight. */
     const drive = (pts: [number, number][]) => {
+      let k = 0;
       for (let i = 0; i + 1 < pts.length; i++) {
-        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / (22 / 30));
-        for (let k = 0; k < n; k++) {
-          Object.assign(me, { x: ax + ((bx - ax) * k) / n, z: az + ((bz - az) * k) / n, heading: Math.atan2(bx - ax, bz - az) });
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / (speed / 30));
+        if (len < 0.01) continue;
+        const ox = (bx - ax) / len, oz = (bz - az) / len;
+        for (let j = 0; j < n; j++) {
+          const f = j / n, side = 3.2 + 0.25 * Math.sin(k++ / 20);
+          Object.assign(me, { x: ax + (bx - ax) * f - oz * side, z: az + (bz - az) * f + ox * side, heading: Math.atan2(ox, oz) });
           c.update(1 / 30);
         }
       }
     };
+    /** By the map's own roads, over these nodes. */
+    const graph = graphFromMap(maps.get(map)!);
+    const over = (...nodes: number[]) => {
+      for (let i = 0; i + 1 < nodes.length; i++) {
+        const e = graph.edges.find((q) => (q.a === nodes[i] && q.b === nodes[i + 1]) || (q.b === nodes[i] && q.a === nodes[i + 1]))!;
+        const pts = Array.from(e.xs, (x, k): [number, number] => [x, e.zs[k]]);
+        drive(e.a === nodes[i] ? pts : pts.reverse());
+      }
+    };
+    return { t, me, c, drive, over, graph };
+  }
+
+  it('nobody who drives along the City’s seafront sets another town going, and nothing got ready is thrown away there', () => {
+    const { t, drive } = town('city');
     // Both ways round the corner between the two bridges.
     drive([[512, -300], [512, 512], [-100, 512]]);
     drive([[-100, 512], [512, 512], [512, -300]]);
-    expect(log).toEqual([]);
+    expect(t.log).toEqual([]);
     // Up to the bridge and over the first of it: the place at its other end.
     drive([[100, 64], [512, 64]]);
-    expect(new Set(log)).toEqual(new Set(['lowkey']));
+    expect(t.log).toEqual(['lowkey from the street']);
+    expect(t.need).toBe('street');
     // With a job on, the bridge turns them back anyway.
-    log.length = 0;
-    on = true;
+    t.log.length = 0;
+    t.begun = null;
+    t.busy = true;
     drive([[100, 64], [512, 64]]);
-    expect(log).toEqual([]);
+    expect(t.log).toEqual([]);
+  });
+
+  it('who turns off before the bridge has the place put aside at once, all along the front, and gone on with when they come back', () => {
+    const { t, drive } = town('city');
+    drive([[100, 64], [512, 64]]);
+    expect(t.need).toBe('street');
+    // Round the corner, along the front past the other bridge: never asked for again, and not thrown away.
+    drive([[512, 64], [512, 76]]);
+    expect([t.need, t.aside, t.begun]).toEqual(['', 1, 'lowkey']);
+    drive([[512, 76], [512, 512], [300, 512]]);
+    // (Once put aside and never again: it was not asked for in between.)
+    expect([t.need, t.aside, t.begun, t.log]).toEqual(['', 1, 'lowkey', ['lowkey from the street']]);
+    // Back up the street: the same place goes on, from the first moment.
+    drive([[300, 64], [330, 64]]);
+    expect(t.need).toBe('street');
+    expect(t.log).toEqual(['lowkey from the street']);
+  });
+
+  it('Low Key: along the boulevard to either bridge in the west one place is begun, and never changed for the other in the street', () => {
+    // (Its nodes: 1 and 0 on the boulevard, 8 and 26 the mouths of the roads to the City and to Palmera, 53 m apart.)
+    const city = town('lowkey', 25);
+    city.drive([[-24, -13]]);
+    city.over(2, 1, 0, 8, 10);
+    expect(city.t.log).toEqual(['city from the street']);
+    // To Palmera by the same boulevard: whatever is begun in the street stays till they are on the other road.
+    for (const way of [[2, 1, 0, 8, 26, 28], [2, 1, 0, 12, 26, 28], [13, 12, 26, 28]]) {
+      const palmera = town('lowkey', 25);
+      palmera.over(...way);
+      expect(palmera.t.begun).toBe('palmera');
+      expect(palmera.t.log.length, String(palmera.t.log)).toBeLessThanOrEqual(2);
+      if (palmera.t.log.length === 2) expect(palmera.t.log[1]).toBe('palmera from the road');
+    }
+  });
+
+  it('on every map, by the shortest way from anywhere to a way out, no place is changed for another in the street', () => {
+    for (const [map, out] of roads) {
+      const { t, over, graph } = town(map, 25);
+      for (const r of out) {
+        // Every way in to the road's mouth from about a kilometre off (a tree of shortest ways, by its leaves).
+        const far = new Map([[r.node, 0]]), next = new Map<number, number>(), open = [r.node];
+        while (open.length) {
+          open.sort((a, b) => far.get(a)! - far.get(b)!);
+          const n = open.shift()!;
+          for (const e of graph.nodes[n].edges) {
+            const q = graph.edges[e], o = q.a === n ? q.b : q.a, d = far.get(n)! + q.length;
+            if (d >= (far.get(o) ?? 1500)) continue;
+            far.set(o, d);
+            next.set(o, n);
+            open.push(o);
+          }
+        }
+        const inner = new Set(next.values());
+        const starts = [...far.keys()].filter((n) => !inner.has(n) && !graph.nodes[n].linked);
+        // (The City has hundreds: some of them.)
+        for (const start of starts.filter((_, i) => i % Math.ceil(starts.length / 12) === 0)) {
+          t.log.length = 0;
+          t.begun = null;
+          const way = [start];
+          while (way.at(-1) !== r.node) way.push(next.get(way.at(-1)!)!);
+          over(...way);
+          expect(t.begun, `${map} to ${r.to} from ${start}`).toBe(r.to);
+          expect(t.log.slice(1).filter((l) => l.endsWith('street')), `${map} to ${r.to} from ${start}: ${t.log}`).toEqual([]);
+        }
+      }
+    }
+  }, 60_000);
+
+  it('where a road out stands alone it is got ready from further off: Northridge’s and Northpass’s', () => {
+    const at = (map: string, to: string, from: number) => {
+      const out = roads.get(map)!, r = out.find((q) => q.to === to)!, n = r.xs.length - 1;
+      const len = Math.hypot(r.xs[n - 1] - r.xs[n], r.zs[n - 1] - r.zs[n]), ox = (r.xs[n - 1] - r.xs[n]) / len, oz = (r.zs[n - 1] - r.zs[n]) / len;
+      return roadAhead(out, r.xs[n] - ox * from + 40 * oz, r.zs[n] - oz * from - 40 * ox, ox * 20, oz * 20, null, null).road?.to;
+    };
+    expect(at('northridge', 'lowkey', 450)).toBe('lowkey');
+    expect(at('northridge', 'northpass', 450)).toBe('northpass');
+    expect(at('northpass', 'northridge', 450)).toBe('northridge');
+    // Not where another way out is near.
+    expect(at('city', 'lowkey', 450)).toBeUndefined();
+    expect(at('city', 'lowkey', 250)).toBeUndefined();
   });
 });
 
@@ -356,7 +474,7 @@ describe('driving out of town and into the next', () => {
         me.z += dz;
       },
       road: {
-        prepare: (to, need) => (log.needs.push(need), void log.prepared.push(to)), rest: () => {}, forget: () => void log.forgot++, state: () => ahead.state,
+        begun: () => log.prepared.at(-1) ?? null, prepare: (to, need) => (log.needs.push(need), void log.prepared.push(to)), rest: () => {}, forget: () => void log.forgot++, state: () => ahead.state,
         go: (_to, gate) => (ahead.accept ? (log.went.push(gate), true) : false),
       },
       ...over,
@@ -462,7 +580,7 @@ describe('driving out of town and into the next', () => {
       carry: () => ({ car: null, health: 1, armour: 0, stars: 0, nitro: 0, hour: 1, weather: 'clear' }),
       night: () => 0, playing: () => true, busy: () => false, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {},
       leave: () => {},
-      road: { prepare: (to) => void prepared.push(to), rest: () => {}, forget: () => {}, state: () => 'preparing', go: () => false },
+      road: { begun: () => prepared.at(-1) ?? null, prepare: (to) => void prepared.push(to), rest: () => {}, forget: () => {}, state: () => 'preparing', go: () => false },
     });
     for (let d = 20; d >= -100; d -= 2) {
       Object.assign(me, pointIn(palmera, d, 0));
