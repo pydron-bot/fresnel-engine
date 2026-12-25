@@ -1,0 +1,36 @@
+{
+  "entities": {
+    "e-barebarebarebare": {
+      "components": { "car": { "driver": "e-unitunitunitunit/e-seatseatseatseat" } },
+      "name": "Light bar",
+      "order": 1,
+      "parent": "e-unitunitunitunit/e-seatseatseatseat"
+    },
+    "e-unitunitunitunit": {
+      "changes": {
+        ".": {
+          "components": {
+            "car": {
+              "handling": { "grip": 2 },
+              "lights": { "bar": { "$added": { "color": "#2040ff", "power": 9 } }, "head": { "$removed": true } }
+            },
+            "paint": { "color": "#1040a0" }
+          }
+        },
+        "e-hornhornhornhorn": { "removed": true },
+        "e-seatseatseatseat": {
+          "added": { "car": { "speed": 1 } },
+          "name": "Driver",
+          "order": 3,
+          "without": ["paint"]
+        }
+      },
+      "name": "Unit 7",
+      "order": 1,
+      "parent": null,
+      "prefab": "ref:entities:d-carcarcarcarcarc"
+    }
+  },
+  "format": "fresnel-entities-v1",
+  "versions": { "car": 1, "paint": 1 }
+}
