@@ -5,5 +5,7 @@
  "tethered.settings": "{\"team\":1,\"difficulty\":\"normal\",\"sens\":1.2,\"fov\":95,\"volume\":0.6,\"invertY\":true,\"stickSens\":1,\"keepAwake\":true,\"graphics\":\"low\",\"motionBlur\":0}",
  "tethered.tuning": "{\"move.gravity\":22}",
  "tethered.tuning.presets": "{\"Heavy\":{\"move.gravity\":18}}",
- "tether.pilot.1.wss://play.example.org": "{\"key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"profile\":{\"callsign\":\"Kestrel-204\",\"id\":3,\"xp\":410,\"games\":5,\"wins\":2,\"kills\":18,\"deaths\":11}}"
+ "tether.pilot.1.wss://play.example.org": "{\"key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"profile\":{\"callsign\":\"Kestrel-204\",\"id\":3,\"xp\":410,\"games\":5,\"wins\":2,\"kills\":18,\"deaths\":11}}",
+ "tether.campaign.v1": "{\"version\":1,\"cycle\":2,\"turn\":5,\"owners\":{\"terminal\":0,\"yard\":0,\"railhead\":0,\"smelter\":0,\"rift\":1,\"basin\":1,\"nightfall\":1,\"deepcut\":1},\"lastTheaterWinner\":1,\"battlesWon\":[9,7],\"log\":[{\"cycle\":2,\"turn\":4,\"sectorId\":\"smelter\",\"winner\":0,\"ai\":false}]}",
+ "tethered.flight.1 (0.32)": "{\"xp\":1280,\"sorties\":6,\"wins\":4,\"kills\":31,\"sectors\":{\"terminal\":1},\"recent\":[],\"identity\":\"guest\",\"cpSpent\":3,\"bonusCp\":1,\"certs\":[\"visor-ice\",\"badge-wing\"],\"equipped\":{\"visor\":\"visor-ice\",\"badge\":\"badge-wing\"},\"mastery\":{\"weapons\":{},\"roles\":{},\"vehicles\":{},\"repairs\":4,\"captures\":6},\"orders\":{\"dateKey\":\"2026-12-24\",\"counts\":{\"cap-1\":1},\"claimed\":[\"cap-1\"]}}"
 }

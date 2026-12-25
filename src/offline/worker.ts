@@ -6,12 +6,15 @@ export interface OfflineWorkerOptions {
   revision: string;
   /** Every shipped file, relative to the worker. */
   files: readonly string[];
+  /** The size of each file in bytes, in the same order: for the progress, and to see beforehand whether they fit. */
+  sizes?: readonly number[];
 }
 
 /**
  * The source of an offline worker for one release of a game. It stores every shipped file, then names itself the
  * release that the next launch gets. Whichever release's worker is running opens it, so a new release never waits for
- * the browser to swap workers. Every window keeps the files of the release it was opened with.
+ * the browser to swap workers. Every window keeps the files of the release it was opened with. A download that breaks
+ * off goes on where it stopped, and files that went missing are fetched again.
  * `fresnel-engine/vite` writes it into a build; call this only for another build tool.
  */
 export function offlineWorkerSource(opts: OfflineWorkerOptions): string {
@@ -20,14 +23,27 @@ const scope = self.registration.scope;
 const prefix = 'fresnel-' + ${JSON.stringify(opts.id)} + ':' + encodeURIComponent(scope) + ':';
 const name = prefix + ${JSON.stringify(opts.revision)};
 const files = ${JSON.stringify(opts.files)}.map((file) => new URL(file, scope).href);
+const sizes = new Map(${JSON.stringify(opts.sizes ?? [])}.map((size, i) => [files[i], size]));
+const sum = (urls) => urls.reduce((bytes, url) => bytes + (sizes.get(url) ?? 0), 0);
+const total = sum(files);
 
 // What every release's worker knows, whichever of them runs: the release the next launch gets ('next'), and the one
-// each window was opened with ('client/<id>'). A release is named by its cache. Later releases read this too.
+// each window was opened with ('client/<id>'), and the releases that are only stored in part ('part/<cache>'). A release
+// is named by its cache. Later releases read this too.
 const notes = 'fresnel-launches:' + ${JSON.stringify(opts.id)} + ':' + encodeURIComponent(scope);
+// 'part/' + a cache's name, which holds a URL of its own.
+const part = (key) => 'part/' + encodeURIComponent(key);
 const noteUrl = (key) => new URL('__launches/' + key, scope).href;
 const read = async (key) => (await (await caches.open(notes)).match(noteUrl(key)))?.text();
 const write = async (key, value) => (await caches.open(notes)).put(noteUrl(key), new Response(value));
-const stored = async () => (await caches.keys()).filter((key) => key.startsWith(prefix));
+const forget = async (key) => (await caches.open(notes)).delete(noteUrl(key));
+const stored = async () => {
+  const cache = await caches.open(notes);
+  const found = [];
+  for (const key of await caches.keys())
+    if (key.startsWith(prefix) && !(await cache.match(noteUrl(part(key))))) found.push(key);
+  return found;
+};
 
 const opened = new Map();
 async function openedWith(id) {
@@ -53,33 +69,84 @@ async function tidy(...keep) {
   for (const key of await stored()) if (!keep.includes(key)) await caches.delete(key);
 }
 
+async function tell(message) {
+  for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    if (client.url.startsWith(scope)) client.postMessage({ offline: message });
+}
+
+// Fetch these files into the cache, a few at a time: the game is loading, too. Reuse hashed chunks from the page's own
+// load; refresh the stable metadata, HTML and model names.
+async function download(cache, urls, bytes) {
+  const { quota, usage } = (await navigator.storage?.estimate?.().catch(() => {})) ?? {};
+  if (quota && sum(urls) > quota - usage) throw new DOMException('Not enough space for the game', 'QuotaExceededError');
+  const queue = [...urls];
+  let told = 0;
+  const next = async () => {
+    for (let url; (url = queue.shift()); ) {
+      const hashed = /^assets\\/[^/]+-[\\w-]{8}\\./.test(url.slice(scope.length));
+      const response = await fetch(new Request(url, { cache: hashed ? 'default' : 'reload' }));
+      if (!response.ok) throw new Error(url + ' answered ' + response.status);
+      await cache.put(url, response);
+      bytes += sizes.get(url) ?? 0;
+      if (Date.now() - told < 250) continue;
+      told = Date.now();
+      await tell({ stored: bytes, total });
+    }
+  };
+  const all = await Promise.allSettled(Array.from({ length: 6 }, () => next().catch((error) => ((queue.length = 0), Promise.reject(error)))));
+  const failed = all.find((one) => one.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+const why = (error) => (error?.name === 'QuotaExceededError' ? 'full' : 'network');
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
-      // A release that comes back may still be open in a window: a failed download must not take its files away.
-      const had = await caches.has(name);
-      const cache = await caches.open(name);
+      // Whole already: a release that comes back, and may still be open in a window. All of it is fetched again, and a
+      // failed download takes nothing away.
+      const had = (await stored()).includes(name);
       try {
-        // addAll commits only after every response succeeds. Reuse hashed chunks from the initial page load. Refresh
-        // the stable metadata, HTML and model names for every new build.
-        await cache.addAll(
-          files.map(
-            (url) =>
-              new Request(url, {
-                cache: /^assets\\/[^/]+-[\\w-]{8}\\./.test(url.slice(scope.length)) ? 'default' : 'reload',
-              }),
-          ),
-        );
+        if (!had) {
+          // Only the newest download is worth going on with.
+          const whole = await stored();
+          for (const key of await caches.keys()) {
+            if (key === name || !key.startsWith(prefix) || whole.includes(key)) continue;
+            await caches.delete(key);
+            await forget(part(key));
+          }
+          await write(part(name), '');
+        }
+        const cache = await caches.open(name);
+        const there = new Set(had ? [] : (await cache.keys()).map((request) => request.url));
+        await download(cache, files.filter((url) => !there.has(url)), sum(files.filter((url) => there.has(url))));
       } catch (error) {
-        if (!had) await caches.delete(name);
+        await tell({ failed: why(error) });
+        if (!had && why(error) === 'full') {
+          await caches.delete(name);
+          await forget(part(name));
+        }
         throw error;
       }
       const before = await nextLaunch(); // a window may be opening with it right now
+      await forget(part(name));
       await write('next', name);
       await tidy(name, before);
     })(),
   );
 });
+
+// Is this release all there? A browser short of space, or another page of this origin, may have deleted files. They are
+// fetched again, unless the server has another release by now: that one is on its way.
+let mending;
+async function missing() {
+  const there = new Set((await (await caches.open(name)).keys()).map((request) => request.url));
+  return files.filter((url) => !there.has(url));
+}
+async function mend(urls) {
+  const now = await fetch(new Request(self.location.href, { cache: 'no-store' }));
+  if (!now.ok || !(await now.text()).includes(${JSON.stringify(JSON.stringify(opts.revision))})) throw new Error('Another release is out');
+  await download(await caches.open(name), urls, total - sum(urls));
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -104,6 +171,23 @@ self.addEventListener('message', (event) => {
       (async () => {
         const release = await openedWith(event.source?.id);
         event.ports[0]?.postMessage(!!release && release !== (await nextLaunch()));
+      })(),
+    );
+  // The page asks every worker it has; the one with the release of the next launch answers.
+  if (event.data === 'offline?')
+    event.waitUntil(
+      (async () => {
+        if ((await nextLaunch()) !== name) return;
+        const answer = (message) => event.ports[0]?.postMessage(message);
+        const gone = await missing();
+        if (!gone.length) return answer({ stored: total, total, whole: true });
+        answer({ stored: total - sum(gone), total });
+        try {
+          await (mending ??= mend(gone).finally(() => (mending = undefined)));
+          answer({ stored: total, total, whole: true });
+        } catch (error) {
+          answer({ failed: why(error) });
+        }
       })(),
     );
   // Pages of games built with an older engine ask a waiting worker to take over, and reload when it has.

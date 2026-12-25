@@ -263,6 +263,7 @@
     "LifeCycleStateMachine": "class",
     "LifePhase": "type",
     "LifeTransitionEvent": "type",
+    "LightingHealth": "type",
     "LoadProgress": "class",
     "LoadProgressState": "type",
     "LoadStage": "type",
@@ -3126,12 +3127,26 @@
   },
   "fresnel-engine/offline": {
    "supported": {
+    "InstallOffer": "class",
+    "InstallVisitor": "type",
+    "InstallWay": "type",
     "OfflineOptions": "type",
     "OfflineState": "type",
     "OfflineStatus": "type",
     "OfflineWorkerOptions": "type",
+    "SHARE_ICON": "value",
+    "ScreenSize": "type",
+    "drawLaunchImages": "function",
+    "fillHomeScreen": "function",
     "installOffline": "function",
-    "offlineWorkerSource": "function"
+    "installSteps": "function",
+    "installWay": "function",
+    "isInstalledApp": "function",
+    "missingHeight": "function",
+    "offlineText": "function",
+    "offlineWorkerSource": "function",
+    "watchOffline": "function",
+    "withoutViewportFit": "function"
    },
    "experimental": {}
   },
@@ -3140,7 +3155,10 @@
     "OfflineAppOptions": "type",
     "OfflineAppPlugin": "type",
     "WebManifest": "type",
-    "offlineApp": "function"
+    "installScreenshots": "function",
+    "manifestProblems": "function",
+    "offlineApp": "function",
+    "pictureSize": "function"
    },
    "experimental": {}
   }
