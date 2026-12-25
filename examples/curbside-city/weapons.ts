@@ -260,6 +260,8 @@ export interface CombatContext {
    */
   leftCar?: () => { sim: VehicleState; damage: DamageState } | null;
   onLeftCarDamaged?: (dmg: number) => void;
+  /** Called when a bullet strikes open water (returns true to spawn a water splash instead of dry dust). */
+  onWaterHit?: (x: number, z: number) => boolean;
 }
 
 /**
@@ -1110,10 +1112,20 @@ export class CurbsideWeapons {
 
       if (pel === 0) this.ctx.onAddHeat(0.05, false, 'gunfire');
 
-      if (hitKind === 'wall') {
+      if (hitKind === 'wall' && endY <= 0.14 && this.ctx.onWaterHit?.(endX, endZ)) {
+        this.ctx.particles.burst({ x: endX, y: 0.15, z: endZ, count: 6, speedMax: 4.5, colorStart: 0xe6f6f9, colorEnd: 0x7cb8c9 });
+      } else if (hitKind === 'wall') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 5, speedMax: 5, colorStart: 0xffe49a, colorEnd: 0x94a3b8, additive: true });
         if (endY < 0.35) {
           this.ctx.decals.spawn({ kind: 'bullet', x: endX, y: 0.08, z: endZ, width: 0.32, length: 0.32, life: 24 });
+        }
+      } else if (hitKind === 'none' && ry < -0.01 && origin.y > 0) {
+        const wt = -origin.y / ry;
+        if (wt > 0.5 && wt <= hitDist) {
+          const wx = origin.x + rx * wt, wz = origin.z + rz * wt;
+          if (this.ctx.onWaterHit?.(wx, wz)) {
+            this.ctx.particles.burst({ x: wx, y: 0.15, z: wz, count: 6, speedMax: 4.5, colorStart: 0xe6f6f9, colorEnd: 0x7cb8c9 });
+          }
         }
       } else if (hitKind === 'ped' && hitPed) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });

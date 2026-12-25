@@ -17,8 +17,8 @@
  *  - Every control captures its pointer and hears the end of it wherever the browser delivers it; multi-touch is
  *    tracked per pointerId. A finger that leaves without a word (a system gesture, an alert) is found missing in the
  *    browser's own list at the next touch (`FingerWatch`), so nothing stays held once every finger is up.
- *  - A stick floats up to the thumb; its base is drawn clear of the buttons and of whatever `avoid` names
- *    (`clearance.ts`). Only the drawing moves: the stick still answers to where the thumb went down.
+ *  - A stick comes up exactly under the thumb and starts from rest there. Where that is over a button, or over
+ *    something `avoid` names, it is drawn fainter (class `over`), so that both can be seen.
  *  - `reset()` (pause, resume, blur) releases everything; a thumb still down on a stick or the pedals
  *    takes it back when it next moves, buttons need a fresh press.
  *  - Left-handed mirroring (`data-hand`), steering mode (`data-steer`), mode (`data-mode`) and the
@@ -27,7 +27,6 @@
  */
 import type { ControlSource, TouchSteering } from './actions';
 import { AIM_FIRE_AT } from './aim';
-import { nearestClear, slideClear, type Box } from './clearance';
 import { FingerWatch } from './fingers';
 import { chordBetween, pedalsAt, type PedalCircle, type PedalLayout, type PedalState } from './pedalZones';
 import { safeInsets } from './safeArea';
@@ -110,8 +109,8 @@ export interface VirtualControllerOptions<H extends string = string, P extends s
   };
   buttons?: readonly ControllerButtonDef<H, P>[];
   /**
-   * What else a floating stick must not lie under (the game's own buttons, a radar). Asked at each press of a stick.
-   * The controller's own buttons and pedals are always kept clear.
+   * What else a floating stick must not hide (the game's own buttons, a radar): over it, and over the controller's own
+   * buttons and pedals, the stick is drawn fainter. Asked at each press of a stick.
    */
   avoid?: () => Iterable<Element>;
   haptics?: { touch(press?: boolean): void };
@@ -128,13 +127,6 @@ export interface ControllerButton {
   readonly pressed: boolean;
 }
 
-/** Where a floating stick's base is drawn while a thumb is on it, and what it keeps clear of. */
-interface Drawn {
-  readonly at: Vec2;
-  area: Box;
-  boxes: Box[];
-}
-
 /** A finger let go of; the type tells a lift from a finger taken away. */
 interface Release {
   pointerId: number;
@@ -145,8 +137,27 @@ interface Release {
 /** The ways a finger ends. */
 const ENDS = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
 
-/** How far the knobs reach past the rim, px: kept clear too where there is room. */
-const KNOB_REACH = 27;
+/** How far past the pedal pad's outer edges a thumb still counts as on them, px: more than any phone's margins. */
+const GLASS = 72;
+
+/**
+ * A finger on the pedal pad, for {@link pedalsAt}, where it is outward of GAS and HAND or below GAS and BRAKE: there is only
+ * glass there, so it counts as beside the pedal at its own height (never as on the chord band), up to `room` px past
+ * the pad's `width` × `height`. `left`: the outer side is the left one.
+ */
+function inFromGlass(x: number, y: number, layout: PedalLayout, width: number, height: number, room: number, left: boolean, out: { x: number; y: number }): void {
+  const c = layout.chord;
+  const side = left ? c.minX - 1 : c.maxX + 1;
+  const low = Math.max(layout.gas.y, layout.brake.y);
+  out.x = left ? x + Math.min(side + room, Math.max(0, side - x)) : x - Math.min(width - side + room, Math.max(0, x - side));
+  out.y = y - Math.min(height - low + room, Math.max(0, y - low));
+}
+
+/**
+ * A thumb this near the edge of the glass (in stick radii) has no room to push that way: the stick's centre stays this
+ * far in. Anywhere else it is under the thumb: the margins for the notch and the rounded corners are glass too.
+ */
+const EDGE_ROOM = 0.6;
 
 interface ButtonState<H extends string, P extends string> {
   def: ControllerButtonDef<H, P>;
@@ -180,7 +191,6 @@ export class VirtualController<H extends string = string, P extends string = str
   private stickParked = false;
   /** A finger that came down on the stick's half while another had the stick: it follows if that one turns out to be gone. */
   private stickNext: PointerEvent | null = null;
-  private readonly stickDrawn: Drawn = { at: { x: 0, y: 0 }, area: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, boxes: [] };
   // aim
   private readonly aimZone: HTMLElement | null = null;
   private readonly aimBase: HTMLElement | null = null;
@@ -190,7 +200,8 @@ export class VirtualController<H extends string = string, P extends string = str
   private aimPointer: number | null = null;
   private aimParked = false;
   private aimNext: PointerEvent | null = null;
-  private readonly aimDrawn: Drawn = { at: { x: 0, y: 0 }, area: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, boxes: [] };
+  /** Where the buttons, and what `avoid` names, were when a stick last came up. */
+  private near: DOMRect[] = [];
   private redrawing = 0;
   private aimDownAt = 0;
   private aimTravel = 0;
@@ -207,6 +218,9 @@ export class VirtualController<H extends string = string, P extends string = str
   private layout: PedalLayout | null = null;
   private padLeft = 0;
   private padTop = 0;
+  private padWidth = 0;
+  private padHeight = 0;
+  private readonly onPad = { x: 0, y: 0 };
   // buttons
   private readonly buttons = new Map<string, ButtonState<H, P>>();
   private readonly modeShown: Array<{ el: HTMLElement; modes: readonly string[] }> = [];
@@ -372,14 +386,12 @@ export class VirtualController<H extends string = string, P extends string = str
         this.redrawing = 0;
         this.redraw();
       });
-      this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
       if (this.o.stick.roles[m] === 'drive' && this.driveStick !== 'floating') {
         // A walking thumb may have dragged the base for several metres. Start the car from neutral.
         this.contact.x = this.origin.x = this.thumb.x;
         this.contact.y = this.origin.y = this.thumb.y;
         if (!this.stickParked) this.updateStick();
       } else {
-        if (!this.stickParked) placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
         this.writeStick(this.thumb.x - this.origin.x, this.thumb.y - this.origin.y);
       }
     }
@@ -485,54 +497,31 @@ export class VirtualController<H extends string = string, P extends string = str
     if (this.stickPointer === null || this.stickParked) placeBase(this.stickBase, x, y);
   }
 
-  /** Keep a stick origin inside its half of the screen and the safe area. */
-  private clampOrigin(p: Vec2, ownHalfIsLeft: boolean, r: number): void {
-    const a = this.originArea(ownHalfIsLeft, r);
-    clampToRect(p, a.minX, a.maxX, a.minY, a.maxY);
+  /** Keep a stick's centre where a thumb can still push every way. */
+  private clampOrigin(p: Vec2, r: number): void {
+    const m = r * EDGE_ROOM;
+    clampToRect(p, m, window.innerWidth - m, m, window.innerHeight - m);
   }
 
-  private originArea(ownHalfIsLeft: boolean, r: number): Box {
-    const s = safeInsets();
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const m = r * 0.6;
-    const minX = ownHalfIsLeft ? s.left + m : w / 2 + m;
-    const maxX = ownHalfIsLeft ? w / 2 - m : w - s.right - m;
-    return { minX, maxX, minY: s.top + m, maxY: h - s.bottom - m };
-  }
-
-  /** The buttons have changed or moved under thumbs that stay: draw the sticks clear of where they are now. */
+  /** The buttons have changed or moved under thumbs that stay: see what the sticks are over now. */
   private redraw(): void {
-    if (this.stickPointer !== null && !this.stickParked) {
-      this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
-      placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
-    }
-    if (this.aimPointer !== null && !this.aimParked) {
-      this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
-      placeBase(this.aimBase!, this.aimDrawn.at.x, this.aimDrawn.at.y);
-    }
+    this.look();
+    if (this.stickPointer !== null && !this.stickParked) this.draw(this.stickBase, this.origin, this.t.stickR);
+    if (this.aimPointer !== null && !this.aimParked) this.draw(this.aimBase!, this.aimOrigin, this.t.aimR);
   }
 
-  /** The stick has just come up at `origin`: find the clear spot nearest to it to draw it at. */
-  private placeDrawn(d: Drawn, origin: Vec2, ownHalfIsLeft: boolean, r: number): void {
-    d.area = this.originArea(ownHalfIsLeft, r);
+  private look(): void {
     const nodes: Element[] = [...(this.o.avoid?.() ?? [])];
     for (const st of this.buttons.values()) nodes.push(st.el);
     if (this.pedalEls) nodes.push(this.pedalEls.gas, this.pedalEls.brake, this.pedalEls.hand);
     // Buttons that come and go keep their place while they are away (only `display: none` gives it up).
-    const rects = nodes.map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
-    const spot = (by: number): { at: Vec2; boxes: Box[]; off: number } => {
-      const boxes = rects.map((b) => ({ minX: b.left - by, maxX: b.left + b.width + by, minY: b.top - by, maxY: b.top + b.height + by }));
-      const at = { x: origin.x, y: origin.y };
-      const found = nearestClear(at, d.area, boxes);
-      return { at, boxes: found ? boxes : [], off: found ? len2(at.x - origin.x, at.y - origin.y) : Infinity };
-    };
-    // Room for the knob at full push as well, unless that would take the stick much further from the thumb.
-    const roomy = spot(r + KNOB_REACH), close = spot(r);
-    const pick = roomy.off <= close.off + r ? roomy : close;
-    d.boxes = pick.off < Infinity ? pick.boxes : [];
-    d.at.x = pick.at.x;
-    d.at.y = pick.at.y;
+    this.near = nodes.map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+  }
+
+  /** Draw a stick where it answers, fainter over anything the player may want to see. */
+  private draw(base: HTMLElement, at: Vec2, r: number): void {
+    placeBase(base, at.x, at.y);
+    base.classList.toggle('over', this.near.some((b) => len2(Math.max(b.left - at.x, 0, at.x - b.left - b.width), Math.max(b.top - at.y, 0, at.y - b.top - b.height)) < r));
   }
 
   /** Give the stick to this finger. */
@@ -543,8 +532,8 @@ export class VirtualController<H extends string = string, P extends string = str
     capture(this.stickZone, e.pointerId);
     this.contact.x = this.origin.x = this.thumb.x = e.clientX;
     this.contact.y = this.origin.y = this.thumb.y = e.clientY;
-    this.clampOrigin(this.origin, !this.leftHanded, this.t.stickR);
-    this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
+    this.clampOrigin(this.origin, this.t.stickR);
+    this.look();
     this.stickBase.classList.add('active');
     this.updateStick();
   }
@@ -567,7 +556,7 @@ export class VirtualController<H extends string = string, P extends string = str
       if (e.pointerId !== this.stickPointer) return;
       if (this.stickParked) {
         this.stickParked = false;
-        this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
+        this.look();
         this.stickBase.classList.add('active');
       }
       this.thumb.x = e.clientX;
@@ -611,12 +600,11 @@ export class VirtualController<H extends string = string, P extends string = str
     const r = this.t.stickR;
     const anchored = this.driveStick !== 'floating' && this.o.stick.roles[this._mode] === 'drive';
     if (!anchored) followThumb(this.origin, this.thumb.x, this.thumb.y, r);
-    this.clampOrigin(this.origin, !this.leftHanded, r);
+    this.clampOrigin(this.origin, r);
     const centre = anchored ? this.contact : this.origin;
     const dx = this.thumb.x - centre.x;
     const dy = anchored && this.driveStick === 'horizontal' ? 0 : this.thumb.y - centre.y;
-    slideClear(this.stickDrawn.at, this.origin.x, this.origin.y, this.stickDrawn.area, this.stickDrawn.boxes);
-    placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
+    this.draw(this.stickBase, this.origin, r);
     const len = len2(dx, dy);
     const k = len > r ? r / len : 1;
     moveKnob(this.stickKnob, dx * k, dy * k);
@@ -669,7 +657,7 @@ export class VirtualController<H extends string = string, P extends string = str
       if (e.pointerId !== this.aimPointer) return;
       if (this.aimParked) {
         this.aimParked = false;
-        this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
+        this.look();
         base.classList.remove('resting');
         base.classList.add('active');
       }
@@ -688,8 +676,8 @@ export class VirtualController<H extends string = string, P extends string = str
     capture(this.aimZone!, e.pointerId);
     this.aimOrigin.x = this.aimThumb.x = e.clientX;
     this.aimOrigin.y = this.aimThumb.y = e.clientY;
-    this.clampOrigin(this.aimOrigin, this.leftHanded, this.t.aimR);
-    this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
+    this.clampOrigin(this.aimOrigin, this.t.aimR);
+    this.look();
     this.aimDownAt = eventTime(e);
     this.aimTravel = 0;
     this.aimBase!.classList.remove('resting');
@@ -734,11 +722,10 @@ export class VirtualController<H extends string = string, P extends string = str
     const base = this.aimBase!;
     const r = this.t.aimR;
     followThumb(this.aimOrigin, this.aimThumb.x, this.aimThumb.y, r);
-    this.clampOrigin(this.aimOrigin, this.leftHanded, r);
+    this.clampOrigin(this.aimOrigin, r);
     const dx = this.aimThumb.x - this.aimOrigin.x;
     const dy = this.aimThumb.y - this.aimOrigin.y;
-    slideClear(this.aimDrawn.at, this.aimOrigin.x, this.aimOrigin.y, this.aimDrawn.area, this.aimDrawn.boxes);
-    placeBase(base, this.aimDrawn.at.x, this.aimDrawn.at.y);
+    this.draw(base, this.aimOrigin, r);
     const len = len2(dx, dy);
     const k = len > r ? r / len : 1;
     moveKnob(this.aimKnob!, dx * k, dy * k);
@@ -761,9 +748,14 @@ export class VirtualController<H extends string = string, P extends string = str
     const r = this.pad!.getBoundingClientRect();
     this.padLeft = r.left;
     this.padTop = r.top;
+    this.padWidth = r.width;
+    this.padHeight = r.height;
+    // The size it is laid out at, times the pad's own scale: one just let go of is still springing back from being
+    // pressed, and measured as drawn it would stay that much smaller until the last finger lifts.
+    const scale = r.width / this.pad!.offsetWidth || 1;
     const circle = (p: HTMLElement): PedalCircle => {
       const b = p.getBoundingClientRect();
-      return { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top, r: Math.max(b.width, b.height) / 2 };
+      return { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top, r: (Math.max(p.offsetWidth, p.offsetHeight) * scale || Math.max(b.width, b.height)) / 2 };
     };
     const els = this.pedalEls!;
     const gas = circle(els.gas);
@@ -776,7 +768,10 @@ export class VirtualController<H extends string = string, P extends string = str
     const held = this.held;
     const els = this.pedalEls!;
     next.gas = next.brake = next.hand = false;
-    if (this.layout) for (const f of this.fingers.values()) pedalsAt(f.x - this.padLeft, f.y - this.padTop, this.layout, next, this.t.pedalReach);
+    if (this.layout) for (const f of this.fingers.values()) {
+      inFromGlass(f.x - this.padLeft, f.y - this.padTop, this.layout, this.padWidth, this.padHeight, GLASS, this.leftHanded, this.onPad);
+      pedalsAt(this.onPad.x, this.onPad.y, this.layout, next, this.t.pedalReach);
+    }
     if (next.gas !== held.gas) els.gas.classList.toggle('pressed', (held.gas = next.gas));
     if (next.brake !== held.brake) els.brake.classList.toggle('pressed', (held.brake = next.brake));
     if (next.hand !== held.hand) els.hand.classList.toggle('pressed', (held.hand = next.hand));

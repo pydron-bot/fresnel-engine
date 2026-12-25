@@ -28,6 +28,7 @@ import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
+import { usesStormSea } from './curbsideSea';
 import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
 import { placeFor, type CurbsideMapId, type CurbsidePlace } from './places/index';
@@ -154,7 +155,7 @@ export function* enhanceCurbsideVisualParity(
   /** The place's own builder, loaded (`CurbsidePlace.kit`). */
   kit: Awaited<ReturnType<NonNullable<CurbsidePlace['kit']>>> | null = null,
   /** The map's roads and ground field, already baked. */
-  made?: Pick<IslandLook, 'graph' | 'field'>,
+  made?: Pick<IslandLook, 'graph' | 'field'> & { /** Decks over the water besides its piers (a bridge's lay-bys). */ decks?: Parameters<typeof islandWaterAt>[2] },
   /** For what it loads, called between the pieces of taking that in (`inSteps`). */
   rest?: Rest,
 ): Steps<{
@@ -176,7 +177,7 @@ export function* enhanceCurbsideVisualParity(
   /** How far into a beach's sand (x, z) is, m; null without an island. */
   sandAt: ((x: number, z: number) => number) | null;
   /** What the place's own builder stands on and lays over (`PlaceKit`). */
-  own: Pick<PlaceKit, 'stands' | 'paved' | 'over' | 'neon' | 'views'> | null;
+  own: Pick<PlaceKit, 'stands' | 'berths' | 'paved' | 'over' | 'neon' | 'views'> | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
   /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
@@ -211,6 +212,7 @@ export function* enhanceCurbsideVisualParity(
     made,
     rest,
     lift: liftOf(scene),
+    hasStormSea: usesStormSea(mapId, data),
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
@@ -518,7 +520,7 @@ export function* enhanceCurbsideVisualParity(
   // original's `islandWater(...).wet` (past the shore's grace, but not on a causeway or a pier's deck: a car driving
   // a bridge over the sea is on the road, not in the water).
   const field = islandLook.field;
-  const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2], true) : null;
+  const waterAt = field ? islandWaterAt(islandLook.graph, field, [...((data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]), ...(made?.decks ?? [])], true) : null;
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {

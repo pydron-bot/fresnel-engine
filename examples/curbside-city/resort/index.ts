@@ -13,11 +13,11 @@ import { pavedAt, pavingOf } from '../island/coastGround';
 import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
-import { resortMaterial } from './material';
+import { meshOf, resortMaterial } from './material';
 import { Mesher } from './mesher';
 import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
-import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
+import { HULLS, moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
 import { placePieces } from './pieces';
 import { fireworks, searchlights } from './show';
@@ -26,21 +26,6 @@ import { fireworks, searchlights } from './show';
 const BLOCK = (tier: QualityTier): number => (tier === 'phone' || tier === 'low' ? 52 : 105);
 /** Within this of the player a block is drawn in full, m. */
 const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const;
-
-export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE.Mesh {
-  const g = new THREE.BufferGeometry(), n = m.position.length / 3;
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.position), 3));
-  const nor = new Int8Array(n * 4);
-  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) nor[i * 4 + j] = Math.round(m.normal[i * 3 + j] * 127);
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
-  g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(m.color, (v) => Math.round(v * 255)), 4, true));
-  g.setAttribute('aFace', new THREE.BufferAttribute(new Float32Array(m.face), 4));
-  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(m.index) : new Uint16Array(m.index), 1));
-  g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, material);
-  mesh.name = name;
-  return mesh;
-}
 
 /**
  * The town as it looks from afar: every lot's plain shape in one draw, of which the camera is given those it looks
@@ -152,7 +137,8 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   const scenes = resortScenes(map);
   solids.push(...resortSolids(scenes));
   all.signs.push(...resortLetters(scenes));
-  const pieces = placePieces(group, scenes, moorings(map), { plain, afloat, lit }, map, phone);
+  const berths = moorings(map);
+  const pieces = placePieces(group, scenes, berths, { plain, afloat, lit }, map, phone);
   yield 'palmera: kit';
   const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
   if (walls) group.add(walls.mesh);
@@ -180,6 +166,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     neon,
     views: [town.batch],
     stands: solids,
+    berths: berths.map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })),
     paved: (x, z) => pavedAt(paving, field, x, z) || onWalk(shore, x, z),
     update(time, night, x, z) {
       pieces.update(time, night, x, z);

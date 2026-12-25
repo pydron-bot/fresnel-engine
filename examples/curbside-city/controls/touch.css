@@ -118,6 +118,12 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
   transition: none;
 }
 
+/* Under the thumb, wherever that is: over the radar or a button both can be seen. */
+.stick-base.active.over,
+.aim-base.active.over {
+  opacity: 0.55;
+}
+
 .stick-knob,
 .aim-knob {
   position: absolute;
@@ -257,6 +263,15 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
   touch-action: none;
   transition: transform 0.08s ease-out, background-color 0.08s;
   will-change: transform;
+}
+
+/* A button takes a touch a little beside it too, about half way to its neighbour. */
+.tbtn::before,
+.btn-nitro::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
 }
 
 .tbtn b,
@@ -419,6 +434,14 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
   transform-origin: right bottom;
 }
 
+/* A thumb lands beside a pedal as often as on it: the pad reaches to the edges of the glass. */
+.pedal-pad::before {
+  content: '';
+  position: absolute;
+  --k: calc(-1 / var(--pedal-scale, 1));
+  inset: -6px calc(var(--k) * var(--edge-r)) calc(var(--k) * var(--edge-b)) -6px;
+}
+
 .pedal {
   position: absolute;
   pointer-events: none;
@@ -493,6 +516,10 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
 
 .touch-layer[data-hand='left'] .pedal-pad {
   transform-origin: left bottom;
+}
+
+.touch-layer[data-hand='left'] .pedal-pad::before {
+  inset: -6px -6px calc(var(--k) * var(--edge-b)) calc(var(--k) * var(--edge-l));
 }
 
 .touch-layer[data-hand='left'] .btn-swap {

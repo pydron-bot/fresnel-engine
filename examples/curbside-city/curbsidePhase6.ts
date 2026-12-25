@@ -44,7 +44,7 @@ import {
 } from '../../src/kits/vehicles/index';
 import { uniform } from 'three/tsl';
 import { WaterWakes, type WakeBody, type WakeKind, type WakeSpray } from '../../src/webgpu/water/waterWakes';
-import { islandWake, useIslandFoam, useIslandWake } from './island/ubTsl';
+import { islandWake, resetIslandFoam, resetIslandWake, useIslandFoam, useIslandWake } from './island/ubTsl';
 import { placeFor } from './places/index';
 import { WakeSpraySheet } from './wakeSpray';
 
@@ -236,10 +236,10 @@ export class SteamVents {
   /**
    * The original plans them on every map from the map's seed on its old 64 m lattice (`main.ts`:
    * `new SteamLook(effects, planSteamVents(city.seed))`, whatever the map): on the City they lie in its roads, on Low
-   * Key and Northridge wherever the lattice falls (a car park, a lawn). Kept as it is.
+   * Key and Northridge wherever the lattice falls (a car park, a lawn). Kept as it is, but for those in the water.
    */
-  static forMap(_mapId: string, seed: number): SteamVents {
-    return new SteamVents(planSteamVents(seed));
+  static forMap(_mapId: string, seed: number, wet: ((x: number, z: number) => boolean) | null = null): SteamVents {
+    return new SteamVents(planSteamVents(seed).filter((v) => !wet?.(v.x, v.z)));
   }
 
   /** Puffs emitted this frame (for tests). */
@@ -344,6 +344,8 @@ export interface Phase6Frame {
   windZ: number;
   /** White water in this light ({@link sprayLight}); daylight without it. */
   spray?: { r: number; g: number; b: number };
+  /** False while a background NextPlace warms up, so it never steals the running world's wake/foam textures. */
+  bindWake?: boolean;
 }
 
 /** The wake field's span, m (`WaterDisturbers` round the player). */
@@ -379,7 +381,7 @@ export class CurbsidePhase6World {
   puffs = 0;
 
   constructor(private readonly o: Phase6Options) {
-    this.steam = SteamVents.forMap(o.mapId, o.seed);
+    this.steam = SteamVents.forMap(o.mapId, o.seed, o.waterAt);
     this.tier = o.tier;
     this.floaters = (o.floaters ?? []).map((f, i) => ({ id: `float${i}`, vx: 0, vz: 0, near: false, ...f }));
     if (o.waterAt) this.buildWater(o.tier);
@@ -397,10 +399,15 @@ export class CurbsidePhase6World {
   }
 
   private buildWater(tier: QualityTier): void {
-    this.water?.dispose();
-    this.wakes?.dispose();
+    if (this.water) {
+      resetIslandWake(this.water.texture);
+      this.water.dispose();
+    }
+    if (this.wakes) {
+      resetIslandFoam(this.wakes.field.texture);
+      this.wakes.dispose();
+    }
     this.water = new WaterDisturbers({ tier, span: WAKE_SPAN, waterY: 0 });
-    useIslandWake(this.water.texture, this.water.span, this.water.res);
     const [resolution, patches] = FOAM[tier];
     const wet = this.o.waterAt!;
     this.wakes = new WaterWakes({
@@ -412,7 +419,6 @@ export class CurbsidePhase6World {
         this.o.onSplash?.(x, z, strength, kind);
       },
     });
-    useIslandFoam(this.wakes.field.texture, WAKE_SPAN);
   }
 
   private readonly throwSpray = (s: WakeSpray): void => {
@@ -492,8 +498,10 @@ export class CurbsidePhase6World {
     }
     const w = this.water!, k = this.wakes!;
     // The next place, built behind this one, has pointed the water at its own.
-    if (islandWake.tex.value !== w.texture) useIslandWake(w.texture, w.span, w.res);
-    if (islandWake.foam.value !== k.field.texture) useIslandFoam(k.field.texture, WAKE_SPAN);
+    if (f.bindWake !== false) {
+      if (islandWake.tex.value !== w.texture) useIslandWake(w.texture, w.span, w.res);
+      if (islandWake.foam.value !== k.field.texture) useIslandFoam(k.field.texture, WAKE_SPAN);
+    }
     if (f.dt > 0) {
       w.step(f.dt, f.focusX, f.focusZ, this.bodies);
       if ((this.lookAgain -= f.dt) <= 0) {
@@ -505,17 +513,25 @@ export class CurbsidePhase6World {
       for (const b of this.floaters) if (b.near) this.afloat.push(b);
       k.step(f.dt, f.focusX, f.focusZ, this.afloat, this.scale);
     }
-    const u = w.wake;
-    islandWake.center.value.copy(u.centerUniform.value);
-    islandWake.on.value = u.activeUniform.value;
-    islandWake.foamCenter.value.copy(k.field.centre.value);
-    islandWake.foamOn.value = k.field.calm ? 0 : 1;
+    if (f.bindWake !== false) {
+      const u = w.wake;
+      islandWake.center.value.copy(u.centerUniform.value);
+      islandWake.on.value = u.activeUniform.value;
+      islandWake.foamCenter.value.copy(k.field.centre.value);
+      islandWake.foamOn.value = k.field.calm ? 0 : 1;
+    }
     this.spraySheet?.update(f.dt, f.windX, f.windZ, this.light, f.night);
   }
 
   dispose(): void {
-    this.water?.dispose();
-    this.wakes?.dispose();
+    if (this.water) {
+      resetIslandWake(this.water.texture);
+      this.water.dispose();
+    }
+    if (this.wakes) {
+      resetIslandFoam(this.wakes.field.texture);
+      this.wakes.dispose();
+    }
     this.spraySheet?.dispose();
     this.water = null;
     this.wakes = null;

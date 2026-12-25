@@ -256,6 +256,9 @@ describe('Night-only and water-only effects cost nothing otherwise', () => {
 
   it('steam: the original\'s planned vents (on every map, as it plans them), none by day, district tints at night', () => {
     expect(SteamVents.forMap('lowkey', 4711).vents.length).toBe(planSteamVents(4711).length);
+    // None in the sea, wherever the lattice falls.
+    const wet = (x: number): boolean => x > 0;
+    expect(SteamVents.forMap('palmera', 4711, wet).vents).toEqual(planSteamVents(4711).filter((v) => v.x <= 0));
     const steam = SteamVents.forMap('city', 1337);
     expect(steam.vents.length).toBe(planSteamVents(1337).length);
     const fxs = new CountingFx();
