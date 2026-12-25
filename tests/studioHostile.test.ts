@@ -28,7 +28,7 @@ import { walker } from '../examples/studio/motion/runtime';
 import { addPass } from '../examples/studio/mission/pass';
 import { Journey } from '../examples/studio/mission/journey';
 import type { MissionGame } from '../examples/studio/mission/session';
-import { merge, snapshot } from '../examples/studio/team/review';
+import { compare, merge, snapshot } from '../examples/studio/team/review';
 import { mergeLines, edits } from '../examples/studio/team/code';
 import { box } from '../src/experimental/scene';
 
@@ -219,6 +219,7 @@ it('asks which code stays when two edits that work alone do not work together', 
   await write(ours, gateSource.replace('  if (', '  let n = 1;\n  if ('));
   await write(theirs, gateSource.replace('    game.lift(0);\n', '    game.lift(0);\n    let n = 2;\n'));
   const [b, l, r] = await Promise.all([base, ours, theirs].map((q) => snapshot(q.contents())));
+  expect(compare(b, l).map((c) => [c.message, c.before, c.after])).toEqual([['Key gate · Line 9 added', undefined, '  let n = 1;']]);
   const review = await merge(b, l, r);
   expect(review.questions).toHaveLength(1);
   expect(review.questions[0].message).toMatch(/Key gate do not fit together: Line \d+.*Which should stay whole/);

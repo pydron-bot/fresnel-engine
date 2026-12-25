@@ -167,8 +167,8 @@ export function differences(before: Value, after: Value, label: string, path = '
         if(k==='source'&&a.format==='fresnel-behavior-v1'&&b.format===a.format&&typeof l==='string'&&typeof r==='string'&&l!==r){
           const lines=l.split('\n');
           for(const h of edits(lines,r.split('\n'))){
-            const before=lines.slice(h.at,h.end).join('\n'),after=h.lines.join('\n');
-            out.push({label:name,path:pointer(pointer(p,k),String(h.at+1)),message:name+' · Line '+(h.at+1)+'\n- '+before+'\n+ '+after,before,after});
+            const before=h.end>h.at?lines.slice(h.at,h.end).join('\n'):undefined,after=h.lines.length?h.lines.join('\n'):undefined;
+            out.push({label:name,path:pointer(pointer(p,k),String(h.at+1)),message:name+' · Line '+(h.at+1)+(h.end===h.at?' added':h.lines.length?' changed':' removed'),before,after});
           }
         }else walk(l, r, childLabel(name, k, r ?? l), pointer(p, k), k);
       }

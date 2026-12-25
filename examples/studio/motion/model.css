@@ -21,6 +21,10 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+.reviewModel summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
 .reviewModel select {
   width: 100%;
   margin-top: 6px;
