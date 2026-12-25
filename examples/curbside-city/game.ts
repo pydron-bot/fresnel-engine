@@ -427,7 +427,7 @@ import {
   type NavCommand,
 } from '../../src/index';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
-import { GLOW } from '../../src/index';
+import { GLOW, SeededRandom } from '../../src/index';
 import {
   atlasPlace,
   properName,
@@ -1559,6 +1559,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   traffic.wreckApproach = trafficYieldFactor;
   traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
   await rest('the crowd');
+  // Where in its step each of them starts: from the place's seed, not from how many random numbers loading took.
+  const strides = new SeededRandom(cityData.seed || 1337);
   const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
     ...CURBSIDE_CHARACTER_BODIES,
     lod: curbsideCharacterLod(pipeline.tier),
@@ -1566,6 +1568,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     shadowCapacity: 320,
     weaponCapacity: 64,
     cacheBust: CURBSIDE_VERSION,
+    rng: () => strides.next(),
   });
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
