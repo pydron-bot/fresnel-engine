@@ -76,7 +76,7 @@ Initial frame-time targets are **33.3 ms at 30 FPS** and **16.7 ms at 60 FPS**. 
 
 ### 9.0 stable decision
 
-- [ ] Supported public APIs have runnable examples, compatibility tests and documented limitations.
+- [ ] Supported public APIs have runnable examples, compatibility tests and documented limitations. Every supported export has an example or a running test in the [reference](learning.md), and the build stops at one without. Most limits are written per module, not per export.
 - [ ] The hardware matrix passes its agreed budgets and recovery checks. Missing runs remain visible.
 - [ ] Existing worlds, campaigns, scores and game saves survive supported upgrades.
 - [ ] CI catches rendering, input, editor and packaging regressions.
@@ -172,10 +172,10 @@ The same project should scale automatically while preserving gameplay, visibilit
 ## 12 · Platform and ecosystem
 
 - **Multiplayer** — Extend TETHER trials into replicated components, prediction, reconciliation, lag compensation, reconnects, dedicated builds, matchmaking, load tests and server monitoring.
-- **Team workflows** — Support scene and entity diffs, merge tools, shared asset libraries, versioned packages and optional collaboration.
+- **Team workflows** — [Built for work on files](studio-teamwork.md): comparing and merging two versions of a project in Studio, on the command line and as a git merge driver, and shared libraries of prefabs, components, scores and interfaces with versions. Not yet: editing together at the same moment, libraries of whole scenes or worlds, and merging the drafts that single editors keep outside a project.
 - **Distribution** — Ship incremental content updates, rollback tools and crash diagnostics. Evaluate packaged desktop and native mobile targets against maintenance cost and measured demand.
 - **Extensions** — Publish plugin lifecycle rules, compatible versions, example importers, templates and an installation workflow. Verify a third-party plugin through an engine upgrade.
-- **Learning** — Maintain a searchable API reference, runnable examples, starter projects and a complete blank-project-to-release tutorial.
+- **Learning** — [Built](learning.md): a searchable reference of all entry points that works offline, an example or a running test for each supported export, three [starter games](studio-first-game.md), and a [tutorial](first-release.md) from an empty folder to an installable game that CI follows step by step. Not yet: examples for most experimental exports, limits written for each export instead of each module, and a second tutorial with game code.
 
 ## Execution and evidence
 

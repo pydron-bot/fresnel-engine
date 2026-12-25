@@ -103,6 +103,10 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
+          - name: learning
+            run: |
+              npm run build
+              npm run test:learning
           - name: projects
             run: npm run test:studio-project
           - name: workspace
@@ -116,6 +120,8 @@ jobs:
             run: npm run test:studio-export
           - name: missions
             run: npm run test:studio-missions
+          - name: teamwork
+            run: npm run test:studio-teamwork
           - name: world files and touch
             run: |
               npm run test:studio-portability

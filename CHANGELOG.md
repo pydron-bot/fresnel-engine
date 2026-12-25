@@ -1,5 +1,22 @@
 # Changelog
 
+## 9.0.0-rc.72
+
+### Studio: work on one project together
+
+- Compare two versions of a project, by thing and not by line: what moved, which colour or line of dialogue changed, which model was replaced. Take archives, project folders or a restore point, in Studio or with `fresnel diff`.
+- Merge two versions made from one starting point. What does not clash goes in by itself; the rest is asked in plain words, can be tried in Play, and is one undo step. `fresnel merge` does the same on the command line and as a git merge driver.
+- Share prefabs, component scenes, interfaces and music as a library with versions. See what an update changes before you take it, and go back. See [teamwork](docs/roadmap/studio-teamwork.md).
+
+### Learn Fresnel
+
+- A [reference](https://deeek.org/fresnel-engine/learn/) of everything the engine exports: search by name, subject or import path, with examples to run and what each API does not do. It works offline.
+- A [tutorial](docs/roadmap/first-release.md) from an empty folder to a game that installs. A check follows it step by step.
+
+### Project files (experimental)
+
+- `joinedHistory` in `fresnel-engine/experimental` records which two versions a merged project came from.
+
 ## 9.0.0-rc.71
 
 ### Curbside 0.101.2: on the road sooner
