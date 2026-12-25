@@ -2,6 +2,49 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 50 (pushed WIP): `feat/curbside-smooth-roads` — widened twins, builder slicing, and native shader A/B
+
+Pushed `feat/curbside-smooth-roads` from `origin/wip/rc70` (`aa304d99`) in three separate commits:
+- `735a89b8` — **shared `src/` + `tests/`**: widened `instanceTwins` (plain node-less cross-UUID reuse, declared `twinShape`/`twinSlots`, `'car-coat'` only on declared shapes, WebGPU buffer `usage` ignored, live `referenceNode` tracking, `twinCacheFor` hook), `stableShaders._getBindGroup` alphabetical shared uniform order, `DualWorldLightNode` (native WGSL/GLSL single functions, preferring `GLSLNodeBuilder`), `distantShading`/`characterBatch`/`vehicleGlb`/`traffic` tags + `setShadowCut`/`prePassSkipColor`, `WorldLift.buildSteps`/`drapeSteps`, `FramePacer.hurry(share, maxMs)`, `gamePipeline` `matrixWorldAutoUpdate` freeze + cross-frame `NodeBuilder` stage-slicer (`['fragment','vertex','compute']` + `SavedRenderContext` + pre-captured `p.twinKey`), and unit tests (**49/49 pass** across `framePacer`, `worldLift`, `instanceTwins`, `recordFrame`, `worldLightDual`).
+- `4981e4ac` — **`examples/curbside-city/` (no native shader copies)**: time-sliced `coastGround`, `islandField`, `islandLook`, `terrain`, `WorldLift.buildSteps` in `game.ts`, `await rest(...)` in `prewarmCurbside`, `FramePacer` `maxMs` in `travel/nextPlace.ts`.
+- `55169e2b` — **`examples/curbside-city/` (WIP native shader copies + `setShadowCut`/`prePassSkipColor`)**: `nativeNode.ts`, `cityGroundNative.ts`, `islandGroundNative.ts`, `islandWallsNative.ts`, `resortNative.ts`, wired into `cityGround.ts`, `islandGround.ts`, `islandBuildings.ts`, `resort/material.ts`. **Note:** `islandBuildings.ts` and `resort/material.ts` also include the 1-line `setShadowCut`/`prePassSkipColor` additions. **Not final:** still needs a quiet-machine A/B, merge with `origin/wip/coast`, and either dropping the 3 duplicate native shader copies (recommended unless quiet numbers prove them essential) or adding the CI side-by-side day/night/rain/snow/blackout parity test + debug switch-back flag.
+
+### Bonus: `wip/rc70` vs `feat/curbside-loading` (`city`, 3 loads each, Quadro P1000, WebGPU)
+| Tier / Visit | `feat/curbside-loading` | `wip/rc70` median (3 runs) | Notes |
+|---|---:|---:|---|
+| `city high` cold | `17,923 ms` | **`13,671 ms`** (`[13324, 13673, 13671]`) | sky `1,220`, build `6,810`, comp `55`, `22,041 KB`, reused `482`, shared `34`, pipes `270`, `inPlay: 0` |
+| `city high` warm | `16,060 ms` | **`12,515 ms`** (`[12655, 12515, 12460]`) | sky `1,134`, build `6,756`, comp `1`, `0 KB`, `inPlay: 0` |
+| `city phone` cold | — | **`10,976 ms`** (`[11147, 10966, 10976]`) | sky `1,223`, build `5,018`, comp `88`, `17,485 KB`, reused `236`, shared `17`, pipes `167`, `inPlay: 0` |
+| `city phone` warm | — | **`10,182 ms`** (`[10145, 10182, 10288]`) | sky `1,136`, build `5,062`, comp `38`, `0 KB`, `inPlay: 0` |
+
+### Twin & shader validation (`55169e2b`, Quadro P1000 WebGPU, `?instanceTwins=check`)
+- All 7 standalone places + cross-world `city → lowkey`: **`diff=0`, `err=0`** (`city` `592`, `port` `592`, `lowkey` `623`, `northridge` `925`, `northpass` `715`, `palmera` `666`, `lake` `592`, `city → lowkey` `1,176`).
+- Node `tsx` build cost (WGSL & GLSL, `getDataFromNode` calls / warm build ms):
+  - `DualWorldLightNode` (`all(def+sir+bla)`): `19,008 → 4,026` (`34.4 → 5.5 ms`)
+  - `city island-ground`: `85,173 → 6,336` (`199.8 → 36.3 ms`)
+  - `curbside-zones-park`: `30,377 → 4,848` (`93.2 → 9.1 ms`)
+  - `curbside-zones-paved`: `26,602 → 4,918` (`58.0 → 7.6 ms`)
+  - `resort-walls`: `55,804 → 5,469` (`95.5 → 7.6 ms`)
+  - `resort-plain` / `resort-afloat` / `resort-phone-walls`: `32.8k–51.0k → 5.2k–6.4k` (`7.0–11.6 ms`)
+  - `islandWallsNative` (all 4 `country × port` × WGSL/GLSL): `~5,000–5,400` (`7.6–11.3 ms` warm)
+- Unit tests (`typecheck` clean on all 3 tsconfigs; `vite build` clean): `framePacer` (`8/8`), `worldLift` (`11/11`), `instanceTwins` (`23/23`), `recordFrame` (`5/5`), `worldLightDual` (`2/2`) — **49/49 pass**.
+
+### Crossing benchmarks (`over33` / `p95 ms` / `mainBuild ms` / `readyMs`, WebGPU, `0` compiled in play)
+| Crossing | `rc70` (quiet) | `pass5` (quiet, twins + `worldLight` + `prePassSkip` + `matrixAuto`, **no slicer / no native**) | `4981e4ac` (`load=12.8`, slicer, **no native**) | `55169e2b` (`load=13.7–14.0`, slicer + **native**) |
+|---|---|---|---|---|
+| `high city → lowkey` | `157` / `44.2` / `4,917` / `18,732` | **`48`** / `33.1` / `3,487` / `17,833` | `313` / `59.1` / `6,903` / `37,324` | `142` / `41.4` / `5,941` / `27,211` |
+| `high lowkey → city` | `185` / `45.0` / `6,226` / `23,455` | **`103`** / `37.3` / `4,781` / `23,344` | `468` / `64.5` / `9,534` / `50,056` | `242` / `47.5` / `7,245` / `36,118` |
+| `high lowkey → palmera` | `189` / `46.7` / `6,391` / `27,153` | **`95`** / `35.2` / `4,622` / `26,584` | `604` / `68.0` / `9,637` / `63,467` | `345` / `51.6` / `8,439` / `47,882` |
+| `phone city → lowkey` | `58` / `33.5` / `3,547` / `13,927` | **`17`** / `25.4` / `2,520` / `13,405` | `150` / `50.0` / `4,450` / `25,192` | `57` / `33.7` / `3,268` / `19,998` |
+| `phone lowkey → city` | `66` / `32.2` / `4,502` / `17,718` | **`25`** / `24.9` / `3,233` / `16,903` | `77` / `32.6` / `4,033` / `24,411`\* | `123` / `38.6` / `4,916` / `28,112`\* |
+| `phone lowkey → palmera` | `74` / `29.1` / `4,958` / `22,222` | **`26`** / `22.2` / `3,550` / `20,376` | `32` / `22.9` / `4,206` / `25,337`\* | `99` / `33.3` / `4,968` / `32,000`\* |
+
+\* **Honest contention note:** All `4981e4ac` and `55169e2b` runs overlapped other agents' SwiftShader jobs (`load=12.8–14.0`, `chrome=12–26`), inflating `med` to `22–28 ms` on `high` and shifting `wait for assets` by `~0.6 s` between the final two `phone` legs (`phone lowkey → city` `med 13.1 → 15.8`, `lowkey → palmera` `med 11.2 → 14.3`). In the steady-load first four legs, `55169e2b` beat `4981e4ac` (`over33` −43% to −62%, `mainBuild` −1.0 to −2.3 s). Re-measurement on a quiet host is required before deciding whether to keep or drop the 3 duplicate native shader copies. Also saw an intermittent `renderPipeline_MeshBasicNodeMaterial_2782: Binding doesn't exist in [BindGroupLayoutInternal ...]` once in `pass9` and once in `pass10_native` on `city → lowkey`, with `0` errors across all 12/12 legs of `task-31587` and `0` in `j50_check_twins.mjs`.
+
+### Next
+1. Merge `origin/wip/coast` into `feat/curbside-smooth-roads` (note: `wip/coast` edits `islandGround.ts` for `hasStormSea`/`stormSurge`/`wetSand`/`Discard`, confirming duplicate shader maintenance cost — strongly leaning toward keeping only `735a89b8` + `4981e4ac` + 1-line `setShadowCut`/`prePassSkipColor` unless quiet-host A/B proves native copies indispensable, in which case we'll add the CI parity test + debug switch-back flag).
+2. Run **Job 51** (`docs/benchmarks/CURBSIDE_TIERS_REPORT.md` on `feat/tether-aaa`, measuring `origin/main` `fd528305` — `8c31150` is already on `main`) on a quiet machine.
+
 ## 2026-12-25 — Job 49: `feat/curbside-loading` — Cold & warm loading on `high`, `ultra`, and `phone` (P1000)
 
 Branched from `feat/curbside-night-gpu` (`9bfda683`). Commits: shared `src/` `7acc331a`, `examples/curbside-city/game.ts` `9bb11db4`, benchmarks/sheet `520143f5` (`docs/benchmarks/curbside-loading-shots/`).
