@@ -6,7 +6,7 @@
 
 | I want to… | Start here |
 |---|---|
-| Build a game | [Developer guide](GUIDE.md) · [Local setup](roadmap/README.md#start-locally) · [Compiled examples](../tests/docs/) |
+| Build a game | [First game](roadmap/first-release.md) · [API reference and examples](roadmap/learning.md) · [Developer guide](GUIDE.md) · [Local setup](roadmap/README.md#start-locally) · [Compiled examples](../tests/docs/) |
 | Understand the runtime | [Architecture](ARCHITECTURE.md) · [WebGPU modules](WEBGPU_MODULES.md) · [Core and kit dependency rules](SPLIT_7_0.md) |
 | Author content | [Studio handbook](../tools/editor/README.md) · [Worlds, materials, music and Director](roadmap/README.md#studio-and-assets) |
 | Add a feature | [Examples by subsystem](roadmap/README.md#integrate-by-feature) · [Rigid bodies, joints and characters](roadmap/physics-world.md) · [Navigation and behaviour](roadmap/navigation.md) · [Character simulation](DMS.md) · [Cloud formations](cloud-formations.md) |
