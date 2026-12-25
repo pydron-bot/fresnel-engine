@@ -628,6 +628,11 @@ kbd.pad {
   border-radius: var(--r-sm);
 }
 
+/* Beside a long note its word would touch the rim. */
+.ui-setting-row > .ui-action-btn {
+  flex: none;
+}
+
 .ui-setting-note {
   display: block;
   color: var(--ink-dim);
