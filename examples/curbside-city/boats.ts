@@ -36,7 +36,7 @@ export interface BoatWorld {
   readonly sea: SeaField;
   /** Piers, quays, rocks and buoys: fills `out` and returns true where a circle touches one. */
   solidAt(x: number, z: number, radius: number, out: BoatContact): boolean;
-  /** Wind's velocity, m/s. */
+  /** Wind's velocity now, m/s; it moves boats with somebody at the helm. */
   readonly wind?: { x: number; z: number };
 }
 export interface BoatEvents {
@@ -69,6 +69,11 @@ export class Boat {
   /** Where it is tied up, bow and stern, or null. */
   ropes: { bow: { x: number; z: number }; stern: { x: number; z: number } } | null = null;
   aground = false;
+  /** Somebody is at the helm. Without, it rides to its anchor and stays where it was left. */
+  manned = false;
+  /** 0 … 1: full power is a sprint of 9 s, and needs 16 to come back. */
+  sprint = 1;
+  private spent = false;
   /** What the helm does until told otherwise. */
   input: HullInput = CALM;
   private hitWait = 0;
@@ -102,8 +107,15 @@ export class Boat {
     events.hit?.(this, speed, other);
     this.damage(Math.max(0, speed - 3.5) ** 1.5 * share, events);
   }
-  /** @internal */
-  tick(dt: number): void { this.hitWait = Math.max(0, this.hitWait - dt); }
+  /** @internal What the engines are asked for this step. */
+  tick(dt: number): HullInput {
+    this.hitWait = Math.max(0, this.hitWait - dt);
+    if (this.sprint <= 0) this.spent = true;
+    if (this.sprint > 0.3) this.spent = false;
+    const { throttle, steer, boost } = this.input, on = !!boost && throttle > 0.3 && !this.spent && !this.ropes;
+    this.sprint = Math.min(1, Math.max(0, this.sprint + (on ? -dt / 9 : dt / 16)));
+    return this.ropes ? CALM : { throttle, steer, boost: on };
+  }
 }
 
 export interface BoatSave { id: number; kind: BoatKind; paint: number; x: number; z: number; yaw: number; health: number; tied: boolean }
@@ -147,7 +159,7 @@ export class BoatFleet {
     const h = BOAT_STEP, { sea, wind } = this.world;
     for (const b of this.boats) {
       const { hull } = b;
-      b.tick(h);
+      const asked = b.tick(h);
       if (b.burning >= 0 && b.sinking < 0 && (b.burning += h) >= BURN_SECONDS) {
         b.sinking = 0;
         b.ropes = null;
@@ -161,7 +173,7 @@ export class BoatFleet {
         hull.place(p.x + hull.velocity.x * h, sea.heightAt(p.x, p.z) - drop, p.z + hull.velocity.z * h, hull.yaw);
         continue;
       }
-      hull.update(h, b.ropes ? CALM : b.input, sea, wind);
+      hull.update(h, asked, sea, b.manned ? wind : undefined);
       if (b.ropes) this.tug(b, h);
       if (hull.slam) {
         this.events.slam?.(b, hull.slam.speed, hull.slam.x, hull.slam.z);
@@ -195,8 +207,9 @@ export class BoatFleet {
     for (let round = 0; round < 2; round++) for (let i = 0; i <= 2; i++) {
       const along = b.reach(i), s = Math.sin(hull.yaw), c = Math.cos(hull.yaw);
       if (!this.world.solidAt(hull.position.x + s * along, hull.position.z + c * along, r, contact)) continue;
-      const speed = hull.push(contact.nx, contact.nz, contact.depth, 0.25);
-      if (along) hull.yawRate += Math.sign(along) * (contact.nx * c - contact.nz * s) * Math.min(1, speed * 0.1);
+      const speed = hull.push(contact.nx, contact.nz, contact.depth, 0.3);
+      // A glancing touch turns it along whatever it touched.
+      if (along) hull.yawRate += Math.sign(along) * (contact.nx * c - contact.nz * s) * Math.min(1.2, 0.2 + speed * 0.12);
       b.knock(speed, null, this.events);
     }
   }

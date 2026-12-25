@@ -47,6 +47,7 @@ await verifyOffline({
       'harbor.glb',
       'park.glb',
       'resort.glb',
+      'rescue_seven.glb',
       'vehicles.glb',
       'coachwork.glb',
       'canopy.glb',

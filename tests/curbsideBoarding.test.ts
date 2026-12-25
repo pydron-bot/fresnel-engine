@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildHumanoidRig, humanoidDims, HumanoidStance } from '../src/kits/characters/index';
 import { BoatBoarding } from '../examples/curbside-city/boatBoarding';
-import { boatModel, deckAt } from '../examples/curbside-city/boatModels';
+import { boatModel } from '../examples/curbside-city/boatModels';
 import { BOAT_SPECS, BoatFleet, type Boat, type BoatKind } from '../examples/curbside-city/boats';
 
 const KINDS = Object.keys(BOAT_SPECS) as BoatKind[], DT = 1 / 60, HIP = 0.75, PIER = 0.75;
@@ -21,7 +21,7 @@ function scene(kind: BoatKind, side: 1 | -1, waves: number, gap = 0.4) {
   const wave = (x: number, z: number): number => waves * Math.sin(time * 1.5 + x * 0.2 + z * 0.1), at = { height: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0 };
   const sea = { level: 0, heightAt: wave, depthAt: () => 6, shelterAt: () => 0, foam: null, sample: (x: number, z: number, out: typeof at) => Object.assign(out, at, { height: wave(x, z) }) };
   const fleet = new BoatFleet({ sea: sea as never, solidAt: () => false }), boat = fleet.add(kind, 40, 25, 0.7, { tied: true });
-  const edge = deckAt(kind, boatModel(kind).gate).half + gap, across = (x: number, z: number): number => (Math.cos(0.7) * (x - 40) - Math.sin(0.7) * (z - 25)) * side;
+  const edge = boatModel(kind).side.outer + gap, across = (x: number, z: number): number => (Math.cos(0.7) * (x - 40) - Math.sin(0.7) * (z - 25)) * side;
   const shore = { dry: (x: number, z: number) => across(x, z) > edge, ground: () => PIER, water: wave };
   const step = (): void => {
     time += DT;

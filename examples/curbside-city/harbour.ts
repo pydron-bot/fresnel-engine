@@ -278,6 +278,7 @@ export class Helmsman {
 
   update(dt: number, fleet: BoatFleet): void {
     const { boat } = this, h = boat.hull;
+    boat.manned = true;
     if (!boat.alive || this.done || !this.way.length) {
       boat.input = { throttle: 0, steer: 0 };
       return;

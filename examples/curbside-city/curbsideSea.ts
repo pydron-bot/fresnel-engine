@@ -296,8 +296,9 @@ export class CurbsideSea {
   private readonly sampleOut = { depth: 0, shelter: 1 };
   private readonly baseSunDir = new THREE.Vector3(0.4, 0.6, 0.4).normalize();
   private readonly lift: WorldLift | null;
-  private readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
-  private readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
+  /** Which way the wind blows and the waves run. */
+  readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
+  readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
 
   constructor(opts: CurbsideSeaOptions) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
@@ -415,6 +416,8 @@ export class CurbsideSea {
     });
   }
 
+  /** 0 a calm … 1 a storm, now. */
+  get state(): number { return this.seaState; }
   /** Immediately set sea state (`0..1`) without waiting for multi-minute weather easing (for cuts/tests). */
   setStateImmediate(state: number): void {
     this.seaState = THREE.MathUtils.clamp(state, 0, 1);

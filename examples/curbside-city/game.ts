@@ -165,6 +165,8 @@ import { CurbsideFracture } from './fracture';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
+import { BoatChase } from './boatChase';
+import { boatModel } from './boatModels';
 import { pierHeight } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
@@ -3185,6 +3187,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
   }
 
+  /** Storm Rescue's own boat (`external/storm-rescue/blender/`), for the rescue boats on this map. */
+  async function loadRescueSeven(on: CurbsideBoats): Promise<void> {
+    await charAssets.loadManifest(curbsideAssetBase, ['rescue_seven'], CURBSIDE_VERSION);
+    const root = charAssets.clone('rescue_seven');
+    if (root) on.setRescueSeven(root);
+  }
+
   function applyPlayerAvatar(idx: number): void {
     playerAvatarIdx = idx % 2;
     const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
@@ -3605,6 +3614,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lamps: seaLamps,
       })
     : null;
+  /** The view behind the boat the player steers, and whether it was in use the frame before. */
+  const boatView = new BoatChase(camera, (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, citySurfaceHeight);
+  let boatViewOn = false;
   let crewDice = 7919;
   const crewRand = (): number => (crewDice = (crewDice * 48271) % 2147483647) / 2147483647;
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
@@ -3640,13 +3652,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         curbsideSea.splash(x, z, Math.min(1, speed / 9), b.radius);
         if (b === boats?.aboard) {
           audio.playSound('splash', 0, { x, z, gain: Math.min(0.8, speed / 12), rate: 0.85 });
-          if (!settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.35, speed * 0.03));
+          if (!settings.reduceMotion) {
+            curbsideCam.addTrauma(Math.min(0.35, speed * 0.03));
+            boatView.shake(Math.min(0.55, speed * 0.055));
+          }
           haptics.pulse(Math.min(1, speed / 12), 50);
         }
       },
       hit: (b, speed) => {
         carFx.crash(b.hull.position.x, b.hull.position.z, speed);
-        if (b === boats?.aboard && !settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.55, speed * 0.05));
+        if (b === boats?.aboard && !settings.reduceMotion) {
+          curbsideCam.addTrauma(Math.min(0.55, speed * 0.05));
+          boatView.shake(Math.min(0.9, 0.2 + speed * 0.08));
+        }
       },
       burning: (b) => { if (b === boats?.aboard) showToast(`The ${BOAT_NAMES[b.kind]} is on fire. Get off!`); },
       sinking: (b) => {
@@ -3678,6 +3696,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
   }) : null;
+  if (boats) void loadRescueSeven(boats);
   const seaSpotDir = new THREE.Vector3();
   const seaSpotColor = new THREE.Color(1.0, 0.9, 0.72);
   // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows).
@@ -4989,7 +5008,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const target = onFoot && !player.ragdoll ? doorTarget() : 'none';
     pad.setMode(onFoot && !boats?.aboard ? 'foot' : 'car', target !== 'none', target === 'talk' ? 'TALK' : undefined);
     const dbw = onFoot ? null : weapons.getDriveByWeapon();
-    pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, nitro.charge, nitro.ready, onFoot ? null : serviceToolFor(currentCarArch));
+    const helm = boats?.aboard;
+    pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, helm ? helm.sprint : nitro.charge, helm ? helm.sprint > 0.3 : nitro.ready, onFoot ? null : serviceToolFor(currentCarArch));
   }
 
   // In the pause hub, Enter / Space confirm through `controls` (navigateMenu): stop the browser activating the
@@ -5762,7 +5782,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     syncControlsUi();
   }
   /** The eyes of whoever sits at the helm. */
-  const helmEye = (b: CurbsideBoats): THREE.Vector3 => hoodEyeAt.set(b.seatAt.x, b.seatAt.y + 0.72, b.seatAt.z + 0.16).applyMatrix4(b.seat.matrixWorld);
+  const helmEye = (b: CurbsideBoats): THREE.Vector3 => hoodEyeAt.copy(boatModel(b.aboard!.kind).eye).applyMatrix4(b.seat.matrixWorld);
   /** At a helm: the boat stands in for the car the controls and cameras know. */
   const boatSim = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, slide: 0 };
   /** Own car's reach for getting in (the door prompt's, `doorTarget`), m. */
@@ -9130,6 +9150,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       lastSnap.lookY += polled.lookY;
       syncTouchHud();
 
+      if (boats && curbsideSea) {
+        // As Storm Rescue has it: 3 m/s on a calm day, 15 in a storm, the way the waves run.
+        const blow = 3 + curbsideSea.state * 12;
+        boats.wind.x = curbsideSea.windX * blow;
+        boats.wind.z = curbsideSea.windZ * blow;
+      }
       boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles);
       if (player.ragdoll) boarding?.stop();
       const climber = boarding?.update(paused || ended ? 0 : dt);
@@ -9200,6 +9226,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           // 6.7.2: chase / third-person orbit (as 1P's look): eases back behind after ORBIT_EASE_AFTER s left alone
           // while moving (in a vehicle the rig's own swing-round does it); standing still it stays put.
           const lk = fpLook.consume(dt, controls.gamepad.aimX, controls.gamepad.aimY, fpLookDelta);
+          if (helmHull) boatView.turn(lk.x, lk.y);
           fpLookState.yaw = camRig.yaw;
           fpLookState.pitch = camRig.pitch;
           const moving = Math.abs(helmHull ? helmHull.speed : onFoot ? player.speed : car.speed) > 1.2;
@@ -9223,7 +9250,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else {
           camera.up.set(0, 1, 0);
           camRig.feel = settings.reduceMotion ? null : chaseFeel;
+          const { fov } = camera, behind = !!helmHull && camRig.mode === 'chase';
           camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
+          if (helmHull && behind) {
+            // The rig follows along, so it can take over again when they leave the boat.
+            camera.fov = fov;
+            if (!boatViewOn) boatView.board(helmHull.renderYaw);
+            const { x, z } = helmHull.renderPosition;
+            const waits = boats?.rescue?.running ? [...boats.rescue.waiting].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] : undefined;
+            boatView.update(paused ? 0 : dt, helmHull, waits ?? null, !settings.reduceMotion);
+          }
+          boatViewOn = behind;
         }
       }
 

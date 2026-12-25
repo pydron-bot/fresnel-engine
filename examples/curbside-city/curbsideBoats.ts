@@ -4,11 +4,12 @@
  * police and saves need to know nothing of it.
  */
 import * as THREE from 'three/webgpu';
+import { attribute, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SeaLamp } from '../../src/webgpu/water/stormSea';
 import { BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
 import { BoatCrew, type CrewBody } from './boatCrew';
-import { boatModel } from './boatModels';
+import { boatModel, rescueSeven } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
 import type { SoftEmit } from './curbsidePhase6';
@@ -22,6 +23,8 @@ const REACH = 2.6;
 const HOLDS: Readonly<Record<BoatKind, number>> = { rescue: Infinity, speedboat: 10, jetski: 6, fishing: Infinity, police: Infinity };
 const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police'];
 const NOBODY: readonly Spot[] = [];
+/** Within this she is drawn in full, m. */
+const SEVEN_NEAR = 70;
 /** Room for this many of a kind. */
 const MOST = 8;
 
@@ -60,11 +63,17 @@ export class CurbsideBoats {
   private chase: { crew: Helmsman; look: number; held: number } | null = null;
   /** The people on the boats and in the water. */
   readonly crew: BoatCrew | null = null;
+  /** The wind over the water, m/s. */
+  readonly wind = { x: 0, z: 0 };
   private readonly pace = new THREE.Vector3();
   private readonly marks: THREE.InstancedMesh;
   private readonly crews: Helmsman[] = [];
   private readonly meshes = new Map<BoatKind, THREE.InstancedMesh>();
-  private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.46, side: THREE.DoubleSide });
+  private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private readonly night = uniform(0);
+  /** Rescue Seven, for the rescue boats near by; the simpler one until she is loaded, and farther away. */
+  private readonly seven: THREE.InstancedMesh;
+  private sevenLoaded = false;
   private readonly m = new THREE.Matrix4();
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly v = new THREE.Vector3();
@@ -76,7 +85,7 @@ export class CurbsideBoats {
 
   constructor(private readonly o: CurbsideBoatsOptions) {
     this.harbour = new Harbour(o.harbour);
-    this.fleet = new BoatFleet(this.harbour.world(), {
+    this.fleet = new BoatFleet(this.harbour.world(this.wind), {
       ...o.events,
       hit: (b, speed, other) => {
         o.events?.hit?.(b, speed, other);
@@ -87,17 +96,22 @@ export class CurbsideBoats {
     if (o.crowd) this.crew = new BoatCrew({ scene: o.scene, ...o.crowd, water: (x, z) => sea.heightAt(x, z), depth: (x, z) => sea.depthAt(x, z), range: o.range });
     this.resume(o.saved);
     this.material.name = 'curbside-boats';
-    for (const kind of KINDS) {
-      const mesh = new THREE.InstancedMesh(boatModel(kind).geometry, this.material, MOST);
-      mesh.name = `curbside-boats-${kind}`;
+    const finish = attribute<'vec2'>('finish', 'vec2');
+    this.material.roughnessNode = finish.x;
+    this.material.emissiveNode = attribute<'vec3'>('color', 'vec3').mul(finish.y).mul(this.night.mul(1.6).add(0.25));
+    const instanced = (geometry: THREE.BufferGeometry, name: string): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, this.material, MOST);
+      mesh.name = `curbside-boats-${name}`;
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = o.shadows;
       mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.meshes.set(kind, mesh);
       o.scene.add(mesh);
-    }
+      return mesh;
+    };
+    for (const kind of KINDS) this.meshes.set(kind, instanced(boatModel(kind).geometry, kind));
+    this.seven = instanced(boatModel('rescue').geometry.clone(), 'seven');
     const plan = planSeaGames(this.harbour);
     if (plan) {
       this.race = new BuoyRace(plan.gates, o.record.bestRace);
@@ -129,6 +143,13 @@ export class CurbsideBoats {
       const from = way[Math.min(way.length - 1, i)], kind = (['fishing', 'speedboat', 'rescue'] as const)[i % 3];
       this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, [0.8, 0.5, 0.6][i % 3]));
     });
+  }
+
+  /** Her own model is in (`rescue_seven.glb`). */
+  setRescueSeven(root: THREE.Object3D): void {
+    this.seven.geometry.dispose();
+    this.seven.geometry = rescueSeven(root);
+    this.sevenLoaded = true;
   }
 
   /** What is to be heard of the boats nearest to the ear: an engine each, and the water at the player's own bow. */
@@ -166,6 +187,7 @@ export class CurbsideBoats {
   /** Take the helm. Returns whether somebody had to be thrown off for it. */
   board(b: Boat): boolean {
     this.aboard = b;
+    b.manned = true;
     b.ropes = null;
     const i = this.crews.findIndex((c) => c.boat === b);
     if (i >= 0) {
@@ -188,6 +210,7 @@ export class CurbsideBoats {
     else {
       this.crews.splice(i, 1);
       if (this.chase?.crew.boat === b) this.chase = null;
+      b.manned = false;
       b.input = { throttle: 0, steer: 0 };
       this.crew?.throw(b, x, 3, z);
     }
@@ -216,6 +239,7 @@ export class CurbsideBoats {
     const b = this.aboard;
     if (!b) return null;
     this.aboard = null;
+    b.manned = false;
     b.input = { throttle: 0, steer: 0 };
     const { position: p, yaw } = b.hull, spots: { x: number; z: number; yaw: number }[] = [];
     // Beside the gate first.
@@ -328,6 +352,8 @@ export class CurbsideBoats {
       this.sprayRgb.g = 0.95 * k;
       this.sprayRgb.b = 0.99 * k;
     }
+    this.night.value = night;
+    this.seven.count = 0;
     for (const mesh of this.meshes.values()) mesh.count = 0;
     const lit: { d: number; b: Boat }[] = [];
     for (const b of fleet.boats) {
@@ -340,7 +366,7 @@ export class CurbsideBoats {
         this.seat.updateMatrixWorld(true);
       }
       if (d > o.range) continue;
-      const mesh = this.meshes.get(b.kind)!;
+      const mesh = b.kind === 'rescue' && this.sevenLoaded && d < SEVEN_NEAR ? this.seven : this.meshes.get(b.kind)!;
       if (mesh.count < MOST) mesh.setMatrixAt(mesh.count++, this.m.compose(p, hull.renderQuaternion, this.one));
       if (b.alive) lit.push({ d, b });
       const wetSpeed = hull.speed * Math.min(1, hull.wet * 1.4);
@@ -374,7 +400,7 @@ export class CurbsideBoats {
     }
     this.crew?.waiting(this.rescue?.running ? this.rescue.waiting : NOBODY);
     this.crew?.draw(dt, eye, this.crews.map((c) => c.boat).filter((b) => b.alive));
-    for (const mesh of this.meshes.values()) {
+    for (const mesh of [...this.meshes.values(), this.seven]) {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     }
@@ -399,7 +425,7 @@ export class CurbsideBoats {
 
   /** Shows one of each once, so that nothing compiles later. Put `draw` after it. */
   showAll(): void {
-    for (const mesh of [...this.meshes.values(), this.marks]) {
+    for (const mesh of [...this.meshes.values(), this.seven, this.marks]) {
       mesh.count = 1;
       mesh.visible = true;
     }
@@ -417,6 +443,9 @@ export class CurbsideBoats {
       mesh.removeFromParent();
       mesh.dispose();
     }
+    this.seven.removeFromParent();
+    this.seven.geometry.dispose();
+    this.seven.dispose();
     this.marks.removeFromParent();
     this.marks.geometry.dispose();
     (this.marks.material as THREE.Material).dispose();

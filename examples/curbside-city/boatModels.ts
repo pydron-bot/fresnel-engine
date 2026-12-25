@@ -10,6 +10,10 @@ export interface BoatModel {
   lamp: THREE.Vector3;
   /** Where one comes over the side (m ahead of the middle; clear deck on both sides), and the way in from there. */
   gate: number;
+  /** What one climbs over there: out from the keel to the middle of the rail and to the outermost, the floor inside, the rail's top over it. */
+  side: { rail: number; outer: number; floor: number; top: number; radius: number };
+  /** First person, in the boat's axes. */
+  eye: THREE.Vector3;
   inside: readonly { x: number; z: number }[];
 }
 
@@ -83,9 +87,11 @@ function cabin(kind: BoatKind, c: { wall: number; roof: number; w: number; from:
 
 const WHITE = 0xe9edf0, DARK = 0x20262d, GLASS = 0x182a36, STEEL = 0x9aa5ad, ORANGE = 0xe0561c, WOOD = 0x8a6238;
 
-const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { parts: THREE.BufferGeometry[] }>> = {
+const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry' | 'side' | 'eye'> & Partial<Pick<BoatModel, 'side' | 'eye'>> & { parts: THREE.BufferGeometry[] }>> = {
   rescue: () => ({
-    helm: new THREE.Vector3(0, 1.35, 0.35), lamp: new THREE.Vector3(0, 3.1, -0.4), gate: -1.5, inside: [{ x: 0, z: -1.35 }],
+    helm: new THREE.Vector3(0, 1.35, 0.35), lamp: new THREE.Vector3(0, 4.08, -2.5), gate: -0.84, inside: [{ x: 0, z: -0.8 }],
+    // Rescue Seven's (`external/storm-rescue/src/deck.ts`), who stands in for this one near by: over the tube, into the wheelhouse.
+    side: { rail: 1.42, outer: 1.7, floor: 0.45, top: 0.37, radius: 0.28 }, eye: new THREE.Vector3(0, 2.05, 2.3),
     parts: [
       ...hull('rescue', { bottom: 0x16243f, side: ORANGE, stripe: 0x24364f, deck: 0x4a545c }),
       ...cabin('rescue', { wall: ORANGE, roof: WHITE, w: 2.1, from: -0.95, to: 1.75, sill: 1.58, top: 2.4, helm: new THREE.Vector3(0, 1.35, 0.35) }),
@@ -126,16 +132,47 @@ const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { par
   }),
 };
 
+/** How rough each corner is and how much it glows at night; what the shared material reads. */
+function withFinish(g: THREE.BufferGeometry, rough = 0.46): THREE.BufferGeometry {
+  if (!g.getAttribute('finish')) g.setAttribute('finish', new THREE.BufferAttribute(Float32Array.from({ length: g.getAttribute('position').count * 2 }, (_, i) => (i % 2 ? 0 : rough)), 2));
+  return g;
+}
+
+/** Rescue Seven herself, from Storm Rescue's `boat.glb` (hull, radar and searchlight): one geometry in the shared material's terms. */
+export function rescueSeven(root: THREE.Object3D): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [name, at] of [['boat', [0, 0, 0]], ['boat_radar', [0, 3.06, -2.31]], ['boat_light', [0, 2.72, 0.95]]] as const) {
+    root.getObjectByName(name)?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, glow = (mesh.material as THREE.Material).name === 'glow' ? 1 : 0, n = src.getAttribute('position').count, g = new THREE.BufferGeometry();
+      for (const key of ['position', 'normal', 'color']) {
+        const from = src.getAttribute(key), to = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) to[i * 3 + c] = from.getComponent(i, c);
+        g.setAttribute(key, new THREE.BufferAttribute(to, 3));
+      }
+      const paint = src.getAttribute('color');
+      g.setAttribute('finish', new THREE.BufferAttribute(Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? glow : glow ? 0.5 : paint.getComponent(i >> 1, 3))), 2));
+      parts.push(g.translate(at[0], at[1], at[2]));
+    });
+  }
+  const g = mergeGeometries(parts)!;
+  g.name = 'rescue-seven';
+  g.computeBoundingSphere();
+  return g;
+}
+
 const made = new Map<BoatKind, BoatModel>();
 export function boatModel(kind: BoatKind): BoatModel {
   let m = made.get(kind);
   if (!m) {
     const { parts, ...rest } = BUILD[kind]();
     if (kind !== 'jetski') parts.push(...steps(kind, rest.gate));
-    const geometry = mergeGeometries(parts)!;
+    const geometry = withFinish(mergeGeometries(parts)!), deck = deckAt(kind, rest.gate);
+    const side = { rail: deck.half, outer: deck.half, floor: deck.y, top: 0, radius: 0.05 }, eye = rest.helm.clone().add(new THREE.Vector3(0, 0.72, 0.16));
     geometry.name = `boat-${kind}`;
     geometry.computeBoundingSphere();
-    made.set(kind, (m = { geometry, ...rest }));
+    made.set(kind, (m = { geometry, side, eye, ...rest }));
   }
   return m;
 }

@@ -4,9 +4,9 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## Job 7: boats in Curbside (2026-12-25, in progress)
 
-`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (9e9448e3, the second pass), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in, and `main` (rc.65). Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (1c2e3013, its Job 43), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in, and `main` (rc.65). Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
 
-**No commit is ready to land yet:** six tests fail that come from other branches (below), and points 3 to 5 of the notes are open.
+**No commit is ready to land yet:** five tests fail that come from `feat/blackout` (below), and points 4 and 5 of the notes are open.
 
 **The first boat is ready to be looked at: the rescue boat.** On `?map=lowkey` two are moored. Go up to one, ENTER (E), then steer it like a car. It has its place in the game, its camera, wake, engine sound, damage and save.
 
@@ -19,6 +19,27 @@ One now climbs into a boat and out of it, with the passages of `wip/boarding-mer
 - **A fault that was there before:** on a pier the player walked 0.75 m below the planks, with their legs hidden. They stand on them now (`pierHeight` in `harbour.ts`). Cars and pedestrians are as they were.
 - Seen in the game on Low Key with the rescue boat, jet ski, speedboat and fishing boat. The police launch only in tests. The jump into the water, too.
 - The cabins of the rescue boat, fishing boat and police launch are open aft and at the sides now, so one walks in and can be seen.
+
+### Rescue Seven, new
+
+She is the rescue boat now: her own model from Storm Rescue (`rescue_seven.glb`, a copy of `boat.glb`), drawn within 70 m in the boats' shared material; farther away, and until she is loaded, the simpler hull. One climbs over her tube and in through the wheelhouse door. Her windows are dark, as they are in Storm Rescue, so whoever steers her can't be seen. First person looks out ahead of the windscreen.
+
+Measured against `Handling` and `Rig` of Storm Rescue, flat water, before (without wind on our side) and now:
+
+| | Rescue Seven | before | now |
+|---|---:|---:|---:|
+| to 14 m/s | 4.45 s | 3.97 s | as hers |
+| top speed | 14.6 m/s | 15.0 | as hers |
+| after 10 s of full power | 16.1 m/s | 19.0 | as hers |
+| after 20 s of full power | 14.7 m/s | 19.0 | as hers |
+| turned in 2 s | 1.69 rad | 1.69 | as hers |
+| heel in that turn | 0.11 rad | 0.11 | as hers |
+
+- What was missing: the wind, which pushed nothing, and the sprint, which never ran out. It lasts 9 s and takes 16 s to come back, for every boat; the NOS button shows it. A boat nobody steers feels no wind, so it stays where it was left.
+- Glancing off a pier turns a hull as hard as hers now.
+- **The view** (`boatChase.ts`) is her chase camera, with its lag, its rise over waves, its opening lens, its heel and its shake, nearer for smaller boats. Looking round is the car's.
+- `tests/curbsideBoatFeel.test.ts` holds both to hers for a minute at the helm: under 1 m apart in a calm and a middling sea, under 3 m in a storm, heel within 0.02 rad, the camera within 2 cm. The slam is the same code with the same numbers; I haven't measured it apart.
+- Seen in the game on Low Key: 59 draws and 71,000 triangles at most on the phone tier.
 
 ### People at sea, new
 
@@ -50,26 +71,24 @@ Nobody has listened to the engine sound. Also untried in the game: a gamepad, a 
 
 ### Not finished
 
-- Rescue Seven's own model, and a camera closer to Storm Rescue's.
 - Boats on Northpass's lake; anglers, sails, a coastguard; boats on the big map.
 - Traffic on Test Lake, which is narrow, still bumps now and then.
 
 ### Tests
 
-With crews: 4,198 passed, 6 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
+With Rescue Seven: 4,206 passed, 5 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
 
-The same six tests fail in this branch, and none of them comes from the boats. I have not changed them:
+The same five tests fail in this branch, and none of them comes from the boats. I have not changed them:
 
 - `apiSurface`, `storyLogic1to1` (26 jobs, 25 expected), `curbsideInPageSwitch`, `curbsideWorldFx1to1` (the firework's flash on the road at 0.11 m, 0.06 expected) and `curbsidePlaces` fail on `origin/feat/blackout` alone. `wip/curbside-rel` alone passes them all. In `curbsidePlaces`, nine lines compare a map's name, in `game.ts` for the blackout and in `curbsideSea.ts`.
-- `curbsideNightSky` (the aurora, GLSL) passes on `wip/curbside-rel` and fails once the new sea is merged with it. It fails in the GPU agent's own merge too.
 
 ### For the GPU agent
 
-Your `island/sky.ts` and `island/islandLook.ts` are taken as they are in 9e9448e3. The aurora test in `curbsideNightSky` still fails with them.
+Your files are taken as they are in 1c2e3013; the aurora test passes with them. In `curbsideSea.ts` I made `windX` and `windZ` readable and added `state`, for the wind on the boats.
 
 ### Changelog text
 
-> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw their crew off, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
+> **Boats.** Every coast in Curbside now has boats to take: Rescue Seven from Storm Rescue, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw their crew off, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
 
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 

@@ -70,7 +70,7 @@ export class BoatBoarding {
   private readonly at = new HumanoidFrame();
   /** What they were on, or in, when they set off. */
   private from = this.still;
-  private now: { boat: Boat; aboard: boolean; move: HumanoidMove; t: number; clear: number; end: number; blend: number; wet: number; side: 1 | -1; to: { x: number; y: number; z: number; yaw: number }; pier: { x: number; z: number } } | null = null;
+  private now: { boat: Boat; aboard: boolean; move: HumanoidMove; t: number; clear: number; end: number; blend: number; wet: number; side: 1 | -1; dry: boolean; to: { x: number; y: number; z: number; yaw: number }; pier: { x: number; z: number } } | null = null;
 
   /** `hip`: how far over the seat's floor the hips of the `Ride` clip are. */
   constructor(body: BoardingBody, private readonly shore: BoardingShore, private readonly hip: number, private readonly splash: (x: number, z: number) => void = () => {}) {
@@ -97,10 +97,10 @@ export class BoatBoarding {
   /** From where `model` stands or swims into `boat`. */
   board(boat: Boat, model: THREE.Object3D): void {
     read(model, this.puppet, this.stance);
-    const { hips } = this.stance, { gate, inside } = boatModel(boat.kind), k = this.puppet.scale, deck = deckAt(boat.kind, gate), jet = boat.kind === 'jetski';
+    const { hips } = this.stance, { gate, inside, side: rim } = boatModel(boat.kind), k = this.puppet.scale, jet = boat.kind === 'jetski';
     this.world(boat);
     const side: 1 | -1 = P.copy(hips).applyMatrix4(M.copy(this.frames.boat.matrix).invert()).x >= 0 ? 1 : -1, pier = this.pier(boat, side);
-    this.now = { boat, aboard: true, move: new HumanoidMove(), t: 0, clear: 0, end: 0, blend: 0, wet: Infinity, side, to: { x: 0, y: 0, z: 0, yaw: 0 }, pier: pier ?? { x: 0, z: 0 } };
+    this.now = { boat, aboard: true, move: new HumanoidMove(), t: 0, clear: 0, end: 0, blend: 0, wet: Infinity, side, dry: true, to: { x: 0, y: 0, z: 0, yaw: 0 }, pier: pier ?? { x: 0, z: 0 } };
     this.place();
     const { move: m } = this.now;
     let t: number, x: number;
@@ -115,26 +115,26 @@ export class BoatBoarding {
       if (far > 0.35) t = m.walk(t, 'world', [{ x: hips.x, z: hips.z, yaw: way }, { x: sx, z: sz, yaw: way }, { x: sx, z: sz, yaw }], this.puppet, { stride: 0.9 * k, beat: 0.3, lean: 9, floor: () => y });
       if (high > STEP) {
         t = stepUp(m, t, this.puppet, { on: 'pier', top: 0, radius: 0.05 }, { on: 'rail', tread: [0, -high * 0.45, -0.06] }, { tempo: tempo(high) }).end;
-        x = deck.half - 0.4 * k;
+        x = rim.rail - 0.4 * k;
       } else {
         // Level with the pier, or below it.
         this.frames.edge.set(P.set(sx, y, sz), Q.setFromAxisAngle(UP, yaw));
-        const over = stepOver(m, t, this.puppet, { on: 'rail', water: 'water', floor: 0, top: 0, radius: 0.05, grips: NO_GRIPS }, 'edge', { tempo: tempo(-high * 1.5) });
+        const over = stepOver(m, t, this.puppet, { on: 'rail', water: 'water', floor: 0, top: rim.top, radius: rim.radius, grips: NO_GRIPS }, 'edge', { tempo: tempo(-high * 1.5) });
         t = over.end;
-        x = deck.half - over.inside;
+        x = rim.rail - over.inside;
       }
       this.handover.start(this.stance, (this.from = this.still), 0.25);
     } else {
       // To the rung, and out of the water.
-      const reach = 0.08, grip = (s: number): HumanoidPoint => [0.25 * s * k, 0.01, -0.02], far = Math.hypot(hips.x - this.frames.rail.matrix.elements[12], hips.z - this.frames.rail.matrix.elements[14]);
-      const { end, inside: into } = haulOut(m, 0, this.puppet, { on: 'rail', water: 'water', floor: deck.y, top: 0, radius: reach, grips: { L: grip(1), R: grip(-1) } }, { tempo: TEMPO, breath: 0 });
+      const grip = (s: number): HumanoidPoint => (rim.top ? [0.25 * s * k, 0.1, -rim.radius - 0.02] : [0.25 * s * k, 0.01, -0.02]), far = Math.hypot(hips.x - this.frames.rail.matrix.elements[12], hips.z - this.frames.rail.matrix.elements[14]);
+      const { end, inside: into } = haulOut(m, 0, this.puppet, { on: 'rail', water: 'water', floor: rim.floor, top: rim.top, radius: Math.max(0.08, rim.radius), grips: { L: grip(1), R: grip(-1) } }, { tempo: TEMPO, breath: 0 });
       // Astride a jet ski straight from their knees.
       t = jet ? 1.75 / TEMPO : end;
-      x = deck.half - into;
+      x = rim.rail - into;
       this.handover.start(this.stance, (this.from = this.still), THREE.MathUtils.clamp(far / 2.5, 0.35, 0.6));
     }
     this.now.clear = t;
-    if (inside.length) t = m.walk(t, 'boat', [{ x: side * x, z: gate, yaw: (-side * Math.PI) / 2 }, ...inside.map((p) => ({ ...p, yaw: 0 }))], this.puppet, { stride: 0.7 * k, beat: 0.27, lean: 8, floor: (_, z) => deckAt(boat.kind, z).y });
+    if (inside.length) t = m.walk(t, 'boat', [{ x: side * x, z: gate, yaw: (-side * Math.PI) / 2 }, ...inside.map((p) => ({ ...p, yaw: 0 }))], this.puppet, { stride: 0.7 * k, beat: 0.27, lean: 8, floor: (_, z) => (rim.top ? rim.floor : deckAt(boat.kind, z).y) });
     // The rest of the way is one movement, down into the seat.
     const from = inside[inside.length - 1] ?? { x: side * x, z: gate }, { helm } = boatModel(boat.kind);
     this.now.blend = THREE.MathUtils.clamp(Math.hypot(helm.x - from.x, helm.z - from.z) / 2.4, jet ? 0.35 : 0.5, 0.8);
@@ -146,8 +146,8 @@ export class BoatBoarding {
     read(model, this.puppet, this.stance);
     this.world(boat);
     P.set(to.x, 0, to.z).applyMatrix4(M.copy(this.frames.boat.matrix).invert());
-    const side: 1 | -1 = P.x >= 0 ? 1 : -1, { gate } = boatModel(boat.kind), deck = deckAt(boat.kind, gate), k = this.puppet.scale;
-    this.now = { boat, aboard: false, move: new HumanoidMove(), t: 0, clear: 0, end: 0, blend: 0.4, wet: Infinity, side, to, pier: { x: 0, z: 0 } };
+    const side: 1 | -1 = P.x >= 0 ? 1 : -1, { side: rim } = boatModel(boat.kind), k = this.puppet.scale;
+    this.now = { boat, aboard: false, move: new HumanoidMove(), t: 0, clear: 0, end: 0, blend: 0.4, wet: Infinity, side, dry: to.dry, to, pier: { x: 0, z: 0 } };
     this.place();
     const { move: m } = this.now;
     if (to.dry) {
@@ -155,12 +155,14 @@ export class BoatBoarding {
       this.now.pier = ledge;
       this.place();
       const top = P.setFromMatrixPosition(this.frames.out.matrix).y - to.y, r = THREE.MathUtils.clamp(Math.hypot(to.x - P.x, to.z - P.z) - 0.5 * k, 0.12, 0.35);
-      if (-top > STEP) {
+      if (-top > STEP || rim.top) {
+        // Over a tube: both feet on it, then one long step across the gap.
+        const gap = Math.hypot(this.frames.quay.matrix.elements[12] - this.frames.out.matrix.elements[12], this.frames.quay.matrix.elements[14] - this.frames.out.matrix.elements[14]);
         this.standing('edge', 0, 0, 0, 0);
-        this.now.end = stepUp(m, 0, this.puppet, { on: 'out', top: 0, radius: 0.05 }, { on: 'quay', tread: [0, top * 0.45, -0.06] }, { tempo: tempo(-top) }).end;
+        this.now.end = stepUp(m, 0, this.puppet, { on: 'out', top: rim.top, radius: rim.radius }, { on: 'quay', tread: rim.top ? [0, top + rim.top, 0.12 - gap] : [0, top * 0.45, -0.06] }, { tempo: tempo(-top) }).end;
       } else this.now.end = stepOver(m, 0, this.puppet, { on: 'pier', water: 'pier', floor: 0, top, radius: r, grips: NO_GRIPS }, 'edge', { tempo: tempo(top) }).end;
     } else {
-      const drop = dropIntoWater(m, 0, this.puppet, 'edge', 'sea', deck.y, { tempo: TEMPO, over: 0.4 });
+      const drop = dropIntoWater(m, 0, this.puppet, 'edge', 'sea', rim.floor + rim.top, { tempo: TEMPO, over: rim.outer - rim.rail + rim.radius + 0.35, floor: -rim.top });
       this.now.end = drop.end;
       this.now.wet = drop.wet!;
     }
@@ -212,7 +214,7 @@ export class BoatBoarding {
 
   /** The nearest thing to stand on beside the gate, or null. */
   private pier(boat: Boat, side: 1 | -1): { x: number; z: number } | null {
-    const { half } = deckAt(boat.kind, boatModel(boat.kind).gate), { gate } = boatModel(boat.kind);
+    const { gate, side: { outer: half } } = boatModel(boat.kind);
     for (let out = 0; out <= GAP; out += 0.1) {
       P.set(side * (half + out), 0, gate).applyMatrix4(this.frames.boat.matrix);
       if (this.shore.dry(P.x, P.z)) return { x: P.x, z: P.z };
@@ -226,10 +228,10 @@ export class BoatBoarding {
   }
   /** Every frame where it is now. */
   private place(): void {
-    const n = this.now!, { hull, kind } = n.boat, { gate } = boatModel(kind), deck = deckAt(kind, gate), f = this.frames;
+    const n = this.now!, { hull, kind } = n.boat, { gate, side: rim } = boatModel(kind), f = this.frames;
     this.world(n.boat);
     // Heading across the boat: inboard and out over the side, tilting with it; and the same on the level.
-    const across = Q.setFromAxisAngle(UP, (-n.side * Math.PI) / 2), edge = P.set(n.side * deck.half, deck.y, gate).applyMatrix4(f.boat.matrix);
+    const across = Q.setFromAxisAngle(UP, (-n.side * Math.PI) / 2), edge = P.set(n.side * rim.rail, rim.floor, gate).applyMatrix4(f.boat.matrix);
     f.rail.set(edge, R.copy(hull.renderQuaternion).multiply(across));
     const x = edge.x, y = edge.y, z = edge.z, level = hull.renderYaw - (n.side * Math.PI) / 2, h = this.shore.water(x, z);
     f.water.set(P.set(x, h, z), Q.setFromAxisAngle(UP, level));
@@ -239,7 +241,8 @@ export class BoatBoarding {
     }
     across.setFromAxisAngle(UP, (n.side * Math.PI) / 2);
     f.out.set(P.set(x, y, z), R.copy(hull.renderQuaternion).multiply(across));
-    f.edge.set(P.set(n.side * (deck.half - 0.4), deck.y, gate).applyMatrix4(f.boat.matrix), R);
+    // At the foot of a rail for the pier; over the side, its top is the edge.
+    f.edge.set(P.set(n.side * (rim.rail - rim.radius - 0.35), rim.floor + (n.dry ? 0 : rim.top), gate).applyMatrix4(f.boat.matrix), R);
     Q.setFromAxisAngle(UP, level + Math.PI);
     f.pier.set(P.set(x, n.to.y, z), Q);
     f.quay.set(P.set(n.pier.x, n.to.y, n.pier.z), Q);
