@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 37: `feat/wake-polish` (`9949ef8b`) — merged `curbside-next`, night taillights, moonlit wake, confetti, night sand & 1-draw day spray
+
+Merged `origin/feat/curbside-next` (`adfcbce2`) into **`feat/wake-polish`** first (**`1c2cc6f9`**; 8 conflicts resolved keeping both sides across `citySounds.ts`, `curbsideWorld.ts`, `game.ts`, `islandGround.ts`, `islandLook.ts`, `islandModels.ts`, `sky.ts`, and `ubTsl.ts`; `38/38` touched tests passed immediately). `feat/curbside-next` was left untouched. No pushes to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs.
+
+### Commits (`feat/wake-polish`)
+1. **`1c2cc6f9`** — merge `origin/feat/curbside-next` (`adfcbce2`).
+2. **`793772b0` — `feat(curbside): add single-draw rooster-tail spray sheet for wet wheels`** (`examples/curbside-city/wakeSpray.ts`, `curbsidePhase6.ts`)
+   - Added `WakeSpraySheet`: 1 instanced draw of velocity-aligned, camera-facing stretched arcs textured with a procedural `128×64` feathered rooster-tail fan of water streaks (zero round polka-dot discs, zero external assets, `0` draws on dry land with `visible = false`, **`1` draw while actively spraying on water — within the `≤ 2` phone limit**). Cool-aqua root tint helps daytime spray separate over bright pale sand; night dims cleanly via `sprayLight(..., sky.night)`.
+3. **`ffb6af9d` — `fix(curbside): elongate dim brake wash across vehicle classes and keep motes off sea`** (`curbsideFlourishes.ts`, `game.ts`)
+   - Replaced the glaring `GLOW.disc` oval behind cars with **`GLOW.beam`** pointing astern (`v.yaw + Math.PI`), starting gently behind each vehicle's real bumper via `carFx.dimsOf(...)` (`rear`, `halfWidth`) and `citySurfaceHeight(...)` across **player, traffic, and police** (`bus`, `garbage_truck`, `scooter`, `cop_bike`, `sedan`, `sports`, `pickup`, `van` all sized correctly, longer than wide: `width = max(0.85, halfWidth * 1.65)`, `length = max(width * 1.85, 3.8 + wetness * 1.8 + night * 1.2)`).
+   - Dimmed brightness (`gain = brake * (0.04 + 0.08 * night + 0.14 * wetness)` → soft dim red wash with no oval or flat edge on water, sand, or asphalt).
+   - Lowered night `flourish:motes` opacity (`0.72 → 0.34`) and masked them off water via `waterAt` so lamp bugs never drift like confetti over the sea.
+4. **`72f653c1` — `fix(curbside): reveal soft grey-blue night wake, calm sea confetti, darken night sand`** (`islandGround.ts`)
+   - Added a continuous velvety `wakeRibbon` under the lacy crest foam at night, tinted soft moonlit grey-blue (`srgb(0.32, 0.39, 0.48)` base + `srgb(0.38, 0.46, 0.56)` crest highlights, never glowing white) so the wake clearly follows the car.
+   - Calmed sea confetti flecks: replaced `nightLights` high-frequency `w * 7.3` dots with broader smooth wavelet ridges (`w * 2.8`), widened `threads`, softened `lampGlints` (`1.2 → 0.55`), smoothed `foamLace` at night (`0.65/0.35 → 0.88/0.12`), and calmed distant `breakers`/`lip`/`left`/`surf` at night (`shoreTint = srgb(0.16, 0.20, 0.26)` at `0.52` opacity).
+   - Darkened beach sand material itself at night (`dry × (0.30, 0.32, 0.38)`, `wetSand × (0.23, 0.26, 0.32)`, exposure untouched) so `high` night sand no longer glows chalk-white.
+5. **`9949ef8b` — `docs(benchmarks): add Job 37 night wake, land brake, and day spray shots`** (`docs/benchmarks/wake-shots/`, `337 KB` of 4 new labeled WebP contact sheets + updated `README.md`):
+   - `j37_phone_night_beach_sedan_60.webp`, `j37_phone_day_beach_sedan_60.webp`, `j37_high_night_deep_bus_60.webp`, `j37_phone_night_city_brake_classes.webp`.
+
+### Verification (`FRESNEL_GPU=1`, Quadro P1000 WebGPU)
+- `npm run typecheck` (`0` errors), `waterWakes` (`12/12`), `curbsidePhase6` (`17/17`), `curbsideSeaHorizon` (`4/4`, WGSL + GLSL), `curbsideFlourishesAndTouch` (`5/5`), `npm run build:site` succeeded.
+- **`0` console/page/shader errors** across all 8 capture runs (`phone` day walk `83`/`calm 79`, `phone` day 60 `86`/`calm 76` with `70` spray sheets, `phone` night 60 `66`/`calm 59`, `phone` night braking `62`/`calm 59`, `phone` night bus turn `67`/`calm 59`, `high` day bus turn `345`/`calm 318`, `high` night bus 60 `286`/`calm 229`, `phone` night City 9-class brake sweep `111` draws with **`drySprayVis=false`**).
+- **Pre-existing unrelated notes:** `sports` cars on City streets still draw a pink chassis `drawUnderglow` disc, and `GLOW.cone` headlight beams end softly on asphalt; neither was touched here.
+
+### Next
+- Starting **Job 38** on **`feat/high-60`** (branched from `origin/feat/curbside-next` @ `adfcbce2`): profiling the 5 slowest `high` views (GPU pass time, shadows, foliage, overdraw, post) on a quiet machine, checking host load, and winning back frametime without dropping features or visual fidelity on both WebGPU and WebGL 2.
+
 ## 2026-12-25 — Job 36: `feat/wake-polish` (`fec2fc80`) — wake, foam, spray & night sea polish
 
 Branched **`feat/wake-polish`** from `origin/wip/look` (`a648a423`) and pushed 3 small commits (no push to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs). **`examples/curbside-city/island/sky.ts` and `src/webgpu/grade/agxGrade.ts` are untouched.** Captured on a hardware Quadro P1000 (`FRESNEL_GPU=1`, WebGPU) along Low Key's south shore (`Sunset Beach`, `seed=17`, chase camera, `rain=clear`, day `hour=13.5`, night `hour=23.0`).
