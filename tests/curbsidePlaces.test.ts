@@ -2,13 +2,50 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PLACES, PLACE_IDS, eachPlace, isPlaceId, placeFor, placeList } from '../examples/curbside-city/places';
+import { forestSolids } from '../examples/curbside-city/island/forest';
+import { curbsideRampsFor, nearSpan, type RampMapSource } from '../examples/curbside-city/ramps';
 import { mapExtent, parseMapFile } from '../examples/curbside-city/workshop/mapFile';
 
 const root = join(__dirname, '..');
 const mapsDir = join(root, 'examples/public/assets/curbside/maps');
 const extent = (id: string) => mapExtent(parseMapFile(readFileSync(join(mapsDir, `${id}.json`), 'utf8')).map!);
 
+const mapOf = (id: string) => JSON.parse(readFileSync(join(mapsDir, `${id}.json`), 'utf8')) as RampMapSource & { props: { kind: string; x: number; z: number }[] };
+/** The models in one of the prop packs, by name. */
+const modelsIn = (pack: string): Set<string> => {
+  const b = readFileSync(join(mapsDir, `../${pack}.glb`));
+  const gltf = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))) as { scenes: { nodes: number[] }[]; nodes: { name: string }[] };
+  return new Set(gltf.scenes[0].nodes.map((i) => gltf.nodes[i].name));
+};
+
 describe('Curbside places', () => {
+  it('loads the pack that has the models its map stands about', () => {
+    const stock = modelsIn('props'), forest = modelsIn('forest');
+    for (const p of placeList) {
+      const only = [...new Set((mapOf(p.id).props ?? []).map((q) => q.kind))].filter((k) => forest.has(k) && !stock.has(k));
+      if (!p.forestProps) expect(only, p.id).toEqual([]);
+    }
+    // And they stop a car: every rail of the hill roads.
+    const rails = mapOf('palmera').props.filter((q) => q.kind === 'guard_rail');
+    const solids = forestSolids(null, rails);
+    expect(solids).toHaveLength(299);
+    rails.forEach((r, i) => expect([solids[i].x, solids[i].z]).toEqual([r.x, r.z]));
+  });
+
+  it('jumps nobody into a bridge, a tunnel or a palm on the median', () => {
+    for (const id of ['northpass', 'palmera']) {
+      const map = mapOf(id), ramps = curbsideRampsFor(map).filter((r) => r.id !== 'pier-ramp');
+      expect(ramps.length, id).toBe(12);
+      for (const r of ramps) {
+        // (Fitting one to the road drawn moves it a few metres.)
+        expect(nearSpan(map, r.x, r.z, 30), `${id}: ${r.kind} at ${r.x}, ${r.z}`).toBe(false);
+        expect(map.props.filter((q) => q.kind === 'palm' && Math.hypot(q.x - r.x, q.z - r.z) < 6), `${id}: ${r.x}, ${r.z}`).toEqual([]);
+      }
+    }
+    const tunnel = { terrain: { spans: [{ from: [0, 0], to: [0, 100], width: 15 }] } } as const;
+    expect([[0, 50], [7, 50], [40, 50], [0, 130], [0, 140], [-20, 120]].map(([x, z]) => nearSpan(tunnel, x, z, 35))).toEqual([true, true, true, true, false, true]);
+  });
+
   it('has one definition for every published map and one map for every definition', () => {
     const maps = readdirSync(mapsDir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
     expect([...PLACE_IDS].sort()).toEqual(maps);

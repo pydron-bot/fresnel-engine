@@ -1,14 +1,16 @@
 # Travelling between Curbside's places
 
-Curbside's places are one country. The City, Port Sterling, Low Key, Northridge and Northpass are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
+Curbside's places are one country. The City, Port Sterling, Palmera, Low Key, Northridge and Northpass are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
 
 ```text
-City — Port Sterling
+City ———— Port Sterling
+ |              |
+Low Key ———— Palmera
  |
-Low Key — Northridge — Northpass
+Northridge — Northpass
 ```
 
-Palmera joins the ring between Port Sterling and Low Key once its map is in. Test Lake stays on its own.
+Test Lake stays on its own.
 
 ## On the road
 

@@ -245,9 +245,9 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
 
 // --- The far woods ---------------------------------------------------------------------------------------------------
 
-/** A crown: a broadleaf's dome, a fir's cone or a palm's tuft on its trunk, all from one mesh (`aLook.w` picks) of ten triangles a ring. */
-function crownGeometry(rings: number): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 5, rings, true);
+/** A crown: a broadleaf's dome, a fir's cone or a palm's tuft on its trunk, all from one mesh (`aLook.w` picks) in 16 triangles, 20 where most are palms. */
+function crownGeometry(sides: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, sides, 2, true);
   g.translate(0, 0.5, 0);
   g.deleteAttribute('uv');
   return g;
@@ -273,9 +273,9 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   const trees = plants.filter((p) => FOLIAGE_KINDS[p.kind].height >= TREE && FOLIAGE_KINDS[p.kind].trunk > 0);
   if (!trees.length || most <= 0) return null;
   const count = Math.min(most, trees.length), every = trees.length / count;
-  // A dome takes three rings to look round, a palm two.
+  // (A forest has up to eleven thousand of them in one draw: a third ring would double what the hills cost.)
   // A clump is as wide as the trees it stands for, no taller; wider than it is tall it would look like a tent.
-  const wide = Math.min(2.1, Math.sqrt(every)), base = crownGeometry(trees.filter((p) => farCrown(p.kind) === CROWN.palm).length * 2 > trees.length ? 2 : 3);
+  const wide = Math.min(2.1, Math.sqrt(every)), base = crownGeometry(trees.filter((p) => farCrown(p.kind) === CROWN.palm).length * 2 > trees.length ? 5 : 4);
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   g.attributes.position = base.attributes.position;

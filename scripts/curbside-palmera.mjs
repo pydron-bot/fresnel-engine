@@ -4,8 +4,9 @@
  *
  *   ROADMAP_SHOTS=/some/dir node scripts/curbside-palmera.mjs [--webgpu] [--tier=high] [--only=pier,casino] [--meshes] [--budget]
  *
- * --meshes: say what the triangles of each view are.
- * --budget: drive every road instead, and measure the ten heaviest views on it. Run it on the phone tier.
+ * --meshes: say what the triangles of each view are (with --events, of the last of each four).
+ * --budget: drive every road instead, and measure the ten heaviest views on it, and the police helicopter coming down in
+ * the road (what happens in the street with the most draws of its own). Run it on the phone tier. --events: only that.
  * Serves the sources; no build needed. PALMERA_CACHE: where Vite keeps its work.
  */
 import assert from 'node:assert/strict';
@@ -76,7 +77,23 @@ try {
     const s = window.__fresnel.stats();
     return { draws: s.draws, triangles: s.triangles };
   });
-  if (has('budget')) {
+  /** What the triangles of the view are, by mesh. */
+  const meshes = () => page.evaluate(() => {
+    const { scene, camera } = window.curbsideDemo, eye = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), all = new Map();
+    const seen = (o) => {
+      if (!o.frustumCulled || !o.geometry.boundingSphere) return true;
+      const { center, radius } = o.geometry.boundingSphere, c = center.clone().applyMatrix4(o.matrixWorld), [a, b, , w] = [0, 1, 2, 3].map((r) => eye.elements[r] * c.x + eye.elements[r + 4] * c.y + eye.elements[r + 8] * c.z + eye.elements[r + 12]);
+      return w > -radius && Math.abs(a) < w * 1 + radius * 2.2 && Math.abs(b) < w + radius * 2.6;
+    };
+    scene.traverseVisible((o) => {
+      if (!o.isMesh || !o.count && o.isInstancedMesh || !seen(o)) return;
+      const g = o.geometry, n = Math.min(g.drawRange.count, (g.index ?? g.attributes.position).count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e6) : 1), k = o.name || o.material.name || o.parent?.name || '?';
+      const at = all.get(k) ?? { draws: 0, triangles: 0 };
+      at.draws++; at.triangles += Math.round(n); all.set(k, at);
+    });
+    return Object.fromEntries([...all].sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 26));
+  });
+  if (has('budget') || has('events')) {
     const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
     const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/palmera.json', import.meta.url), 'utf8'));
     const stops = graphFromMap(map).edges.flatMap((E) => Array.from({ length: Math.ceil((E.xs.length - 2) / 20) }, (_, k) => {
@@ -96,7 +113,7 @@ try {
         return out;
       };
     });
-    for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
+    if (!has('events')) for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
       const r = await page.evaluate(async ([px, pz, a]) => {
         const d = window.curbsideDemo;
         window.__at = `${px | 0}, ${pz | 0}`;
@@ -107,10 +124,45 @@ try {
       }, [x, z, h + turn]);
       seen.push({ x: Math.round(x), z: Math.round(z), turn: +(h + turn).toFixed(2), ...r });
     }
+    // Its crew, its barriers and its smoke as well, from the hotel front to the hill: as it falls, down, and put out.
+    let down = 0;
+    for (const [i, j] of [[51, 444], [-172, -20], [-90, -120], [-164, 182]].entries()) {
+      await page.evaluate(([x, z, k]) => { const d = window.curbsideDemo; window.__at = 'the helicopter'; d.setTime(13 + k * 3); d.teleport(x, z, 0); }, [...j, i]);
+      const from = await page.evaluate(async () => {
+        for (let n = 0; n < 8; n++) {
+          for (let f = 0; f < 4; f++) await new Promise(requestAnimationFrame);
+          if (window.curbsideDemo.events.start('helicopter-down')) return true;
+        }
+        return false;
+      });
+      if (!from) continue;
+      down++;
+      for (const seconds of [6, 12, 16]) {
+        const views = await page.evaluate(async (sec) => {
+          const d = window.curbsideDemo, e = d.events, views = [], l = { ...d.livingCity.deps, dt: 1 / 60 };
+          for (let t = 0; t < sec; t += l.dt) { l.simTime += l.dt; e.world.deps = l; e.director.step(l.dt, e.world); }
+          for (let k = 0; k < 4; k++) {
+            const w = e.where('helicopter-down');
+            if (!w) break;
+            const a = k * Math.PI / 2, x = w.x + Math.sin(a) * 13, z = w.z + Math.cos(a) * 13;
+            d.teleport(x, z, a + Math.PI); d.setLook(a, 0.1); d.camRig.snap();
+            for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+            const s = window.__fresnel.stats();
+            views.push({ x: Math.round(x), z: Math.round(z), turn: `helicopter ${k}`, draws: s.draws, triangles: s.triangles });
+          }
+          return views;
+        }, seconds);
+        seen.push(...views);
+        if (has('meshes')) console.table(await meshes());
+      }
+      await page.evaluate(() => window.curbsideDemo.events.stop());
+    }
+    assert.ok(down > 1, `the helicopter came down ${down} times`);
+    console.log('the helicopter:', Math.max(...seen.filter((v) => String(v.turn).startsWith('heli')).map((v) => v.draws)), 'draws at most');
     const worst = [...new Set([...[...seen].sort((a, b) => b.triangles - a.triangles).slice(0, 10), ...[...seen].sort((a, b) => b.draws - a.draws).slice(0, 10)])];
     console.table(worst);
     const compiled = await page.evaluate(() => window.__compiled);
-    console.log(`${stops.length * 2} views, ${compiled.length} pipelines compiled in play`, compiled);
+    console.log(`${seen.length} views, ${compiled.length} pipelines compiled in play`, compiled);
     if (phone) assert.deepEqual(compiled, []);
     if (phone) for (const w of worst) assert.ok(w.draws <= DRAWS && w.triangles <= TRIANGLES, `over budget at ${w.x}, ${w.z}: ${w.draws} draws, ${w.triangles} triangles`);
   } else {
@@ -150,21 +202,7 @@ try {
       const s = await measure();
       if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: `${process.env.ROADMAP_SHOTS}/${name}-${backend}-${tier}.png` });
       console.log(name, s);
-      if (has('meshes')) console.table(await page.evaluate(() => {
-        const { scene, camera } = window.curbsideDemo, eye = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), all = new Map();
-        const seen = (o) => {
-          if (!o.frustumCulled || !o.geometry.boundingSphere) return true;
-          const { center, radius } = o.geometry.boundingSphere, c = center.clone().applyMatrix4(o.matrixWorld), [a, b, , w] = [0, 1, 2, 3].map((r) => eye.elements[r] * c.x + eye.elements[r + 4] * c.y + eye.elements[r + 8] * c.z + eye.elements[r + 12]);
-          return w > -radius && Math.abs(a) < w * 1 + radius * 2.2 && Math.abs(b) < w + radius * 2.6;
-        };
-        scene.traverseVisible((o) => {
-          if (!o.isMesh || !o.count && o.isInstancedMesh || !seen(o)) return;
-          const g = o.geometry, n = Math.min(g.drawRange.count, (g.index ?? g.attributes.position).count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e6) : 1), k = o.name || o.material.name || o.parent?.name || '?';
-          const at = all.get(k) ?? { draws: 0, triangles: 0 };
-          at.draws++; at.triangles += Math.round(n); all.set(k, at);
-        });
-        return Object.fromEntries([...all].sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 26));
-      }));
+      if (has('meshes')) console.table(await meshes());
       if (phone && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
       // One flat colour, clear of the HUD: nothing was drawn.
       const { width, height } = page.viewportSize(), clip = { x: width * 0.35, y: height * 0.2, width: width * 0.3, height: height * 0.25 };

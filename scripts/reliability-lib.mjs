@@ -74,6 +74,11 @@ async function makePhone(page, backend, base, shots) {
   page.on('pageerror', (e) => note(e.message));
   page.on('console', (m) => m.type() === 'error' && note(m.text()));
   await page.addInitScript(() => {
+    // Ahead of the page's own listeners: while set, no release gets through, as after a system gesture.
+    let deaf = false;
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel']) {
+      window.addEventListener(type, (e) => deaf && e.stopImmediatePropagation(), { capture: true });
+    }
     // The page's own visibility, settable, and every audio context it makes.
     let state = 'visible';
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -92,6 +97,7 @@ async function makePhone(page, backend, base, shots) {
     };
     window.__phone = {
       contexts,
+      loseReleases: (on) => (deaf = on),
       setVisible(on) {
         state = on ? 'visible' : 'hidden';
         document.dispatchEvent(new Event('visibilitychange'));

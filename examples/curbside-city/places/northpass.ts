@@ -62,6 +62,7 @@ export const northpass: CurbsidePlace = {
     walls: ['#6d4a32', '#7d5a3c', '#5b4636', '#87694a', '#49604f', '#8a4b36', '#a88a62', '#5d6a63', '#6f5140', '#94714b', '#3f5247'],
     pitched: 'all',
     awnings: true,
+    beacons: false,
   },
   streets: { traffic: CURBSIDE_COUNTRY_TRAFFIC, metresPerCar: 95, always: TOWN_SERVICES },
   life: {
@@ -180,5 +181,6 @@ export const northpass: CurbsidePlace = {
     hospitalSteps: { x: 2, z: 341.5, heading: 3.1416 },
   },
   forestProps: true,
+  weatheredLogs: true,
   kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy }) => m.buildParkSteps({ parent, map, tier, collision, lift, canopy })),
 };

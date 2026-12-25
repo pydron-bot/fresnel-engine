@@ -930,7 +930,7 @@ export class MapCityBuilder {
     };
 
     let laid = 0;
-    for (const e of opts.skipPaving ? [] : this.graph.edges) {
+    for (const e of opts.skipPaving ? [] : [...this.graph.edges, ...this.graph.shut]) {
       if (++laid % 60 === 0) yield 'the city: roads';
       if (e.from > e.to) continue; // draw undirected segment once
       const a = this.graph.nodes[e.from];
@@ -963,7 +963,8 @@ export class MapCityBuilder {
     }
     for (const n of opts.skipPaving ? [] : this.graph.nodes) {
       if (++laid % 60 === 0) yield 'the city: roads';
-      if (n.shape) continue;
+      // Not where the graph itself cut a road (its bends, and the spot before a barrier).
+      if (n.shape || n.id >= map.roads.nodes.length) continue;
       const pad = new THREE.PlaneGeometry(16.4, 16.4);
       pad.rotateX(-Math.PI / 2);
       pad.translate(n.x, 0.042, n.z);

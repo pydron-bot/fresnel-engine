@@ -1,0 +1,964 @@
+# TETHER work log, December 2026
+
+What was built and measured for [TETHER 0.32](tether-frontier.md), newest first, on a Linux desktop with an NVIDIA Quadro P1000. It also holds the measurements made for Curbside and Storm Rescue on that machine. It is a record: figures and "next" steps are from the day they were written, and the branches and note files it names may be gone. For how the game is now, read [TETHER](tether.md).
+
+Reports with their raw data: [the card, 15 minutes of play and all settings](../benchmarks/HARDWARE_REPORT_QUADRO_P1000.md) · [TETHER loading](../benchmarks/TETHER_LOADING_BASELINE.md) · [Curbside in 50 settings](../benchmarks/CURBSIDE_MATRIX_REPORT.md) · [Curbside's tree shaders](../benchmarks/CURBSIDE_TINT_SWIZZLE_REPORT.md) · [Curbside loading](../benchmarks/CURBSIDE_LOADING_REPORT.md) and [a faster way](../benchmarks/CURBSIDE_LOADING_PROTOTYPE.md) · [Curbside travel](../benchmarks/CURBSIDE_TRAVEL_REPORT.md) · [Storm Rescue](../benchmarks/STORM_RESCUE_REPORT.md)
+
+## 2026-12-24 — Job 27: `lowkey → northridge` `0.5–1.1 s` standstill trace on `origin/wip/smooth` (`3a8eb55c`, report only)
+
+Report only (zero Curbside edits). Detached worktree at `origin/wip/smooth` (`3a8eb55c`, `Merge wip/travel (9.0.0-rc.60) into wip/smooth`), Quadro P1000 (`FRESNEL_GPU=1`, Chromium `153.0.8010.12`), removed and pruned after measurement.
+
+### Short answer: what happens in the `0.5–1.1 s` standstills "on the way"?
+- **Not** garbage collection (zero `MajorGC`; only a single `6.1 ms` `MinorGC` across all 12 top gaps).
+- **Not** GPU/driver uploads or shader compiles (`0` wrapped `GPUQueue` / `GPUDevice` / `WebGL2RenderingContext` calls `>= 2 ms` overlapped any top gap).
+- **Not** `StandbyPage` DOM work.
+- **Root cause: `O(n²)` `this.turns.shift()` inside `NextPlace.takeTurns()` (`examples/curbside-city/travel/nextPlace.ts:125-135`), invisible to `FramePacer`.**
+  - During `wait for assets` (lap 16 / 40 = **`prog = 0.40`**), the 8 GLB assets (`fracture`, `wildlife`, `weapons`, `pickups`, `debris`, `vehicles.glb`, `props`, `characters`) all finish unpacking within `~180 ms` of each other (`5.36–5.53 s` `high`, `6.32–6.50 s` `phone`), queuing up to **`28,909` promise callbacks** into `NextPlace.turns` via `StandbyPage.standIn()`'s `Promise.prototype.then` wrapper.
+  - `takeTurns()` drains `this.turns` with `this.turns.shift()?.(); await null;` inside a `do { ... } while (this.turns.length && this.pacer.hasTime)` loop.
+  - Because `this.turns.shift()` and `await null` execute **outside** `page.enter()` / `page.leave()`, `pacer.pause()` has set `since = NaN`: **`FramePacer.spent` never sees the `shift()` time**, so `pacer.hasTime` stays `true` for thousands of consecutive shifts while `pacer.stats.longestMs` reports only **`70–96 ms`**.
+  - The browser executes thousands of `shift()` calls back-to-back inside a single **`TimerFire` → `RunMicrotasks`** task (`493–998 ms`, zero `requestAnimationFrame` callbacks fired).
+  - The same root cause also explains the `417–717 ms` `over` standstills at `prog = 0.40` (when `northridge` starts preparing the next neighbor behind it).
+
+### Direct `Array.prototype.shift` measurement (`webgpu`, `lowkey → northridge`)
+| Tier | Peak `turns.length` | `shift()` calls (`len > 1,000`) | Total time in `shift()` | Max single `shift()` | Stack |
+|---|---:|---:|---:|---:|---|
+| `high` | **`28,909`** | **`164,034`** | **`4,048.8 ms`** | `0.3 ms` | `NextPlace.takeTurns` |
+| `phone` | **`28,909`** | **`175,907`** | **`5,134.9 ms`** | `0.7 ms` | `NextPlace.takeTurns` |
+
+### Top 3 `way` gaps (`CDP Tracing` + `500 µs` JS Profiler)
+*(Note: `gl` / `adapter` strings omitted by WebGPU canvas API; `webgl` confirmed `ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)`.)*
+
+| Config | `taskMs` / `longestStepMs` / `readyInMs` | Gap `dt` (`prog`) | Overlapping `CrRendererMain` task | Top JS profiler function | GPU calls `>= 2 ms` | GC `>= 5 ms` |
+|---|---|---:|---|---|---:|---|
+| `webgpu high` | `30 / 84 / 30,373 ms` | **`1,033 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `998 ms` | `takeTurns` `584 ms` (`enter` `20`, `inside` `18`) | `0` | none |
+| `webgpu high` | — | **`900 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `864 ms` | `takeTurns` `816 ms` (`enter` `21`, `inside` `12.5`) | `0` | none |
+| `webgpu high` | — | **`767 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `736 ms` | `takeTurns` `198 ms` (`enter` `13`, `inside` `9`) | `0` | none |
+| `webgpu phone` | `22 / 70 / 22,345 ms` | **`617 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `599 ms` | `takeTurns` `486 ms` (`enter` `18`, `inside` `10`) | `0` | none |
+| `webgpu phone` | — | **`617 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `599 ms` | `takeTurns` `293 ms` (`enter` `14`, `inside` `8.5`) | `0` | none |
+| `webgpu phone` | — | **`600 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `595 ms` | `takeTurns` `494 ms` (`inside` `11`, `enter` `8`) | `0` | none |
+| `webgl high` | `22 / 96 / 36,662 ms` | **`933 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `899 ms` | `takeTurns` `558 ms` (`enter` `17`, `inside` `13.5`) | `0` | none |
+| `webgl high` | — | **`917 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `883 ms` | `takeTurns` `726 ms` (`enter` `19`, `inside` `16.5`) | `0` | none |
+| `webgl high` | — | **`783 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `697 ms` | `takeTurns` `243 ms` (`inside` `16.5`, `enter` `15.5`) | `0` | none |
+| `webgl phone` | `22 / 84 / 24,002 ms` | **`933 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `905 ms` | `takeTurns` `618 ms` (`inside` `14.5`, `enter` `10.5`) | `0` | none |
+| `webgl phone` | — | **`783 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `756 ms` | `takeTurns` `392 ms` (`enter` `17`, `inside` `15`) | `0` | none |
+| `webgl phone` | — | **`700 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `680 ms` | `takeTurns` `730 ms` (`enter` `17`, `inside` `15`) | `0` | `MinorGC` `6.1 ms` |
+
+### Suggested fix for `wip/smooth` (not applied here)
+1. Replace `this.turns.shift()` with an `O(1)` head index (`let head = 0`, reset/slice once `head === turns.length` or `head > 1024 && head * 2 >= turns.length`). That alone removes **`4.0–5.1 s`** of `O(n²)` copying per crossing.
+2. Bound `takeTurns()`'s `do ... while` loop by wall clock (or call `this.pacer.begin()` around the queue drain), so `await null`, dequeue, and `enter`/`leave` overhead all count against the frame budget.
+
+## 2026-12-24 — Job 26: TETHER spectator (`?watch=1`) phone HUD (upright & landscape)
+
+Minimal diff restricted to `examples/tethered/src/lobby.css` and `scripts/reliability-tether.mjs` (nothing outside Job 26 touched, so merging `TETHER 0.32.0` from `main` stays clean). Also saw the `2026-12-24 18:00 UTC` notes: Job 27 (`lowkey -> northridge` standstill trace on `origin/wip/smooth`) is next.
+
+### Root cause
+- In spectator mode (`body.watching`), `input.enabled` is `false`, so `input.touchActive` stays `false` and `Minimap.resize(false)` renders the desktop `164×164 px` (`166×166 px` with border) radar.
+- `touch.css` only styled `body.touch-playing`, so on phones watching a match the full-size minimap sat at `top: 8px; left: 8px` covering the left half of `.topbar` (score/clock) and `.objective` (see existing `tether_phone_deepcut_webgpu.webp`).
+
+### Fix (`examples/tethered/src/lobby.css`)
+- **Portrait (`@media (max-width: 600px)`, plus `max-width: 380px` tightenings):**
+  - `.topbar` centered at `max(8px, env(safe-area-inset-top))` (`scale(0.72)`, `scale(0.66)` at `<= 380px`).
+  - `.minimap` moved below `.topbar` (`+ 46px`), scaled `0.58` (`~96×96 px`), anchored `top left`.
+  - `.hud .objective` docked to the right of `.minimap` (`width: calc(100vw - safe-left - safe-right - 108px)`) with compact typography/bars matching `touch-playing`.
+  - `#relay` moved below the minimap/objective row (`+ 150px`), `.banner` at `+ 178px`, `.callout` at `+ 206px` (including `.hud.obj-on`).
+  - `.vitals` / `.weapon` kept cleanly `90px` above `#spectate`; `.squad-badge` gets ellipsis (`9px`, `8px` at `<= 380px`); `#spectate` respects `env(safe-area-inset-bottom/left/right)` with `>= 44×44 px` buttons.
+- **Landscape (`@media (max-height: 500px)`):**
+  - `.minimap` top-left (`scale(0.56)`, clear of left notch & centered `.topbar`), `.topbar` top-center (`scale(0.7)`), `.hud .objective` centered under `.topbar` (`+ 44px`, `scale(0.62)`).
+  - `.radio` top-right (`min(156px, 21vw)`), `#relay` right below `.radio` (`+ 44px`), `.killfeed` hidden (matching `touch-playing`).
+  - `.banner` at `+ 52px` (`+ 126px` with `.obj-on`), `.callout` at `34%` (`42%` with `.obj-on`).
+  - `.vitals` (`width: min(270px, 50vw)`) and `.weapon` positioned `84px` above `#spectate` clear of side notches; `#spectate` stays centered above the home bar with `>= 44×44 px` buttons.
+
+### Verification
+- **`npm run build:tether`:** passed (`6.38 s`).
+- **`npm run typecheck`:** passed (`0` errors).
+- **`scripts/reliability-tether.mjs` (`upright-hud`):** extended with `watch-yard` and `watch-deepcut` (`watch=1&seed=7`), verifying `body.watching`, visible minimap, synthetic `#relay`/`.banner`/`.radio` live positions, zero overlaps, zero clipping, and `#spectate button` clear of notch/home-bar safe areas across all 6 sizes (`393×700`, `360×640`, `430×932`, `667×375`, `844×390`, `932×430`):
+  - `webgl`: `ok upright-hud (122.0 s)` — **all passed**.
+  - `webgpu`: `ok upright-hud (97.3 s)` — **all passed**.
+- **Visual inspection (all full-size PNGs checked before encoding):**
+  - [j26_after_webgpu_deepcut_393x700.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_393x700.webp), [j26_after_webgl_deepcut_393x700.webp](../benchmarks/tether-shots/j26_after_webgl_deepcut_393x700.webp), [j26_after_webgpu_deepcut_360x640.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_360x640.webp), [j26_after_webgpu_yard_393x700.webp](../benchmarks/tether-shots/j26_after_webgpu_yard_393x700.webp)
+  - [j26_after_webgpu_deepcut_667x375.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_667x375.webp), [j26_after_webgl_deepcut_667x375.webp](../benchmarks/tether-shots/j26_after_webgl_deepcut_667x375.webp), [j26_after_webgpu_deepcut_844x390.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_844x390.webp)
+  - Worst-case crowded overlays (`banner` + `#relay` + `radio` forced visible): [j26_crowded_webgpu_deepcut_393x700.webp](../benchmarks/tether-shots/j26_crowded_webgpu_deepcut_393x700.webp), [j26_crowded_webgpu_deepcut_667x375.webp](../benchmarks/tether-shots/j26_crowded_webgpu_deepcut_667x375.webp)
+  - Note: an early `webgpu deepcut` capture triggered right before `setWorld` kicked off arena warm-up caught a `"Preparing the arena…"` frame; waiting for `world.tick > 15 && !renderer.busy` produced the clean settled picture above.
+
+## 2026-12-24 — Job 23: `origin/wip/smooth` (`dedac5c7`) cold loads, 24 crossings, and `rc.60` stall trace (report only)
+
+Report only (zero Curbside edits). Detached worktrees built on Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`) and removed after measurement.
+
+### 1. Cold loads on `high` (`dedac5c7` vs live `rc.60` vs `rc.59`)
+| Backend | Map | `rc.59` (`ad8e0a07`) | `rc.60` live (`9f7e122c`) | `wip/smooth` (`dedac5c7`) | Change vs `rc.60` | First-frame `maxDt` (`rc.59` / `rc.60` / `dedac5c7`) |
+|---|---|---:|---:|---:|---:|---:|
+| `webgpu` | `city` | — | `25,050 ms` | **`13,619 ms`** | **−45.6%** | `— / — / 50.0 ms` |
+| `webgpu` | `northridge` | — | `29,310 ms` | **`12,616 ms`** | **−57.0%** | `— / — / 33.4 ms` |
+| `webgl` | `city` | `37,100 ms` | `37,616 ms` | **`16,703 ms`** | **−55.6%** | `824.9 / 839.0 /` **`50.1 ms`** |
+| `webgl` | `northridge` | `46,588 ms` | `47,715 ms` | **`16,319 ms`** | **−65.8%** | `1,427.5 / 1,121.7 /` **`33.4 ms`** |
+
+### 2. Two `rc.60` WebGL `high` stalls (`1.5 s` City, `2.1 s` Northridge)
+- **Were they in `rc.59`?** **Yes.** Identical CDP tracing right after `window.curbsideBootTimings` appeared reproduced the exact same frame-1 stall (`maxAt === maxDt`) in `rc.59` (`824.9 ms` City, `1,427.5 ms` Northridge) and `rc.60` (`839.0 ms` City, `1,121.7 ms` Northridge) — NOT caused by `rc.60`'s music engine.
+- **Are they in `dedac5c7`?** **No.** `dedac5c7` had `0` stalls (`maxDt = 50.1 ms` City, `33.4 ms` Northridge).
+- **Which call / shader?** Zero wrapped WebGL or audio calls exceeded `30 ms` (`linkProgram`, `compileShader`, `getProgramParameter`, `getShaderParameter`, `texImage2D`, `texSubImage2D`, `drawElements`, `drawArrays`, `decodeAudioData` all `< 30 ms`). CDP JS sampling showed the stall inside Three.js `r186`'s first real frame (`update` / `_renderObjectDirect` / `updateNode` / `bufferData` / `(idle)`). Job 6's `1.5 s` / `2.1 s` spikes happened because that un-sliced first-frame pass overlapped the `1.5 s` settle cutoff; `dedac5c7` eliminates it.
+
+### 3. Are the two freezes gone on `dedac5c7`?
+- **Yes.** Both `enhanceCurbsideVisualParity` (`game.ts:921`) and `CurbsideFoliage.plant` (`game.ts:3361`) are now wrapped in `await inSteps(..., rest)`. Across all `24/24` crossings, the longest `slice` was **`57–119 ms` (`0.7%–1.5%` of total build work, well below the `5%` cap)**, down from `868–1,256 ms`.
+
+### 4. All `24` crossings on `dedac5c7` (`travel-probe.mjs --route=city,lowkey,northridge,lowkey,city,sterling,city`)
+**All `24/24` passed: `Every leg went by road, still driving.`, `0` shaders compiled in play, `task = 12–30 ms`.**
+*(Honest note: `still` on the way still hit `483–1,083 ms` on several legs with `no frame at all (the next place 40% ready)` even though `slice` stayed `57–119 ms`.)*
+
+| Backend | Tier | Leg | `still` (way / over) | `task` | `slice` (% work) | `ready in` | Frames (idle / prep) | Compiled in play |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `phone` | `city → lowkey` | `567 / 33 ms` | `25 ms` | `74 ms (1.4%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → northridge` | `1,017 / 67 ms` | `26 ms` | `86 ms (1.3%)` | `24 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `northridge → lowkey` | `567 / 33 ms` | `13 ms` | `59 ms (1.2%)` | `15 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → city` | `50 / 50 ms` | `13 ms` | `62 ms (1.0%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `city → sterling` | `717 / 50 ms` | `14 ms` | `77 ms (1.5%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `sterling → city` | `650 / 33 ms` | `12 ms` | `66 ms (1.0%)` | `21 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → lowkey` | `483 / 50 ms` | `21 ms` | `64 ms (0.8%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `lowkey → northridge` | `1,083 / 83 ms` | `30 ms` | `87 ms (0.9%)` | `29 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `northridge → lowkey` | `783 / 50 ms` | `14 ms` | `102 ms (1.4%)` | `21 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `lowkey → city` | `517 / 50 ms` | `14 ms` | `71 ms (0.8%)` | `25 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → sterling` | `100 / 50 ms` | `16 ms` | `95 ms (1.3%)` | `19 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `sterling → city` | `133 / 33 ms` | `14 ms` | `96 ms (1.0%)` | `22 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → lowkey` | `817 / 50 ms` | `21 ms` | `77 ms (1.4%)` | `19 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → northridge` | `833 / 67 ms` | `24 ms` | `80 ms (1.2%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `northridge → lowkey` | `667 / 33 ms` | `14 ms` | `69 ms (1.4%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → city` | `533 / 50 ms` | `14 ms` | `57 ms (0.9%)` | `20 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → sterling` | `700 / 33 ms` | `13 ms` | `67 ms (1.3%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `sterling → city` | `133 / 33 ms` | `14 ms` | `58 ms (0.9%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → lowkey` | `750 / 67 ms` | `22 ms` | `110 ms (1.0%)` | `31 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `lowkey → northridge` | `1,033 / 117 ms` | `25 ms` | `91 ms (0.7%)` | `35 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `northridge → lowkey` | `133 / 50 ms` | `14 ms` | `103 ms (1.0%)` | `24 s` | `17 / 33 ms` | `0` |
+| `webgl` | `high` | `lowkey → city` | `200 / 67 ms` | `15 ms` | `119 ms (1.0%)` | `27 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → sterling` | `683 / 50 ms` | `22 ms` | `106 ms (1.0%)` | `28 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `sterling → city` | `217 / 33 ms` | `13 ms` | `105 ms (0.9%)` | `27 s` | `17 / 17 ms` | `0` |
+
+### Next
+- Job 24: merge `origin/main` into `feat/storm-polish`, then fix the 5 second-round visual items on Storm Rescue.
+- Job 25: optimize and slice Storm Rescue loading (`feat/storm-polish`, separate commits).
+- Job 26: fix TETHER spectator HUD on upright and landscape phones (`feat/tether-aaa`).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 22: Curbside skylight PMREM audit (report only — `NOTES.md` 17:30 UTC)
+
+Measured live Curbside (`9.0.0-rc.60`, `map=city`, `phone` & `high`, WebGPU & WebGL 2, Quadro P1000, Chromium `153.0.8010.12`). Swept `sky.hour = 0..23.5` in `0.5 h` steps across `clear` (`rain = 0`), `rain` (`0.6`), and `storm` (`1.0`), forcing `sky.refreshEnvironment()` + `sky.update(camPos, 0.5)` and reading back the entire `768×1024` `HalfFloatType` (`type = 1016`, `Uint16Array`) PMREM `envRT` after every single bake (`144` bakes × `4` configs = **`576` full readbacks**).
+
+- **`envSource`:** `'analytic'` (Three.js `SkyMesh` inside `GameSky.bakeEnvironment`, `src/webgpu/game/gameSky.ts:1060-1087`).
+- **Readback results (`0` errors, `0` NaN, `0` Inf, `0` `65504` on NVIDIA desktop across all `576` bakes):**
+
+| Backend | Tier | Bakes | `minVal` | `maxVal` | Peak at | `NaN` | `Inf` | `65504` | Black frames |
+|---|---|---:|---:|---:|---|---:|---:|---:|---|
+| `webgpu` | `phone` | `144` | `0` | **`21.4063`** | `storm@3.5h` | `0` | `0` | `0` | `0` (verified by screenshot; `drawImage` reads 0 without `preserveDrawingBuffer`) |
+| `webgpu` | `high` | `144` | `0` | **`22.8750`** | `storm@19.0h` | `0` | `0` | `0` | `0` |
+| `webgl` | `phone` | `144` | `0` | **`21.3906`** | `storm@0.0h` | `0` | `0` | `0` | `0` |
+| `webgl` | `high` | `144` | `0` | **`23.1406`** | `storm@23.5h` | `0` | `0` | `0` | `0` |
+
+- **Notable findings for `wip/skylight`:**
+  1. **Night-storm spike:** `maxVal` peaked at **midnight/pre-dawn in heavy storm (`21.4–23.1`)**, not noon — `gameSky.ts:1065` raises `sky.turbidity = 2.2 + this.rain * 6 = 8.2`, boosting `SkyMesh` scattering even while the sun is below the horizon.
+  2. **Strongest iPhone (Apple Metal FP16) suspect in `SkyMesh.js`:** `node_modules/three/examples/jsm/objects/SkyMesh.js:207` computes `const c = float(0.2).mul(this.turbidity).mul(10E-18);` (`~1.6e-17`) and `:267-268` divides by `add(vBetaR, vBetaM)` and calls `pow(..., 1.5)`. In strict **Metal FP16** (smallest subnormal `5.96e-8`), `10E-18` underflows to exact `0` (`vBetaM = 0`); if `vBetaR` also underflows to `0`, `0 / 0 = NaN` spreads across the entire `HalfFloatType` `envRT` during `PMREMGenerator`'s prefilter blur, turning **every `MeshStandardMaterial`/`MeshStandardNodeMaterial` (road, buildings, cars)** pure black until reload while `Lambert`/`Basic` (people, palms, signs) remain unaffected. On this NVIDIA desktop card those intermediates stay FP32 so `NaN` never appears.
+  3. **Other code paths that touch ONLY Standard materials:**
+     - `GameSky.bakeEnvironment` (`src/webgpu/game/gameSky.ts:1083`) re-bakes into the **same `this.envRT`**, so any transient `NaN` or iOS Metal texture-reuse fault persists across subsequent frames (`worldSkylight` at `examples/curbside-city/game.ts:868` binds `scene.environment` onto road/building Standard materials, and cars sample `scene.environment` directly at `1.0`).
+     - `worldSwap.ts:189` (`letGoOfTextures`) adds `scene.environment` to its disposal set during map swaps (not triggered while idling 20 s after opening the City).
+
+### Next
+- Job 23: benchmarking `origin/wip/smooth` @ `dedac5c7` and tracing the two `rc.60` WebGL `high` stalls (`1.5 s` City, `2.1 s` Northridge).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.60` (`20/20` clean, `0` errors; 2 WebGL `high` stalls flagged)
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (fresh browser profile, Quadro P1000, Chromium `153.0.8010.12`; `1.5 s` post-load settle + `8 s` driving sample). GitHub Pages flipped from `9.0.0-rc.59` to `9.0.0-rc.60` mid-audit; re-ran the 6 configs that loaded on `rc.59` so the table below is a consistent `20/20` `rc.60` snapshot.
+
+- **Errors:** **`20/20` loaded cleanly with `0` console errors and `0` page errors.**
+- **What got worse vs `v9.0.0-rc.58`:**
+  - `webgl` `high` `city`: single post-load stall **`max = 1,505.5 ms`** (`stalls > 250 ms = 1`; was `66.7 ms` on `rc.58`).
+  - `webgl` `high` `northridge`: single post-load stall **`max = 2,147.6 ms`** (`stalls > 250 ms = 1`; was `50.0 ms` on `rc.58`).
+  - `webgl` `high` `testlake`: `p50` rose `16.7 → 33.3 ms` (`p95` unchanged at `33.4 ms`).
+- **What stayed flat or improved:**
+  - All `10` WebGPU configs: `0` stalls, `max = 16.8–50.1 ms`, `phone` loads `9.6–12.2 s` (vs `9.7–13.1 s`), `high` loads `20.6–29.3 s` (vs `20.6–29.0 s`). `webgpu high northridge` `p95` improved `33.3 → 16.8 ms`.
+  - All `5` WebGL 2 `phone` configs: `0` stalls, `max = 33.2–33.3 ms`, loads `14.9–23.7 s` (vs `14.6–23.3 s`). `webgl phone lowkey` `max` improved `83.3 → 33.3 ms`.
+  - Also observed on `9.0.0-rc.59` before Pages flipped: `webgpu phone` `city 12.8 s`, `sterling 10.3 s`, `lowkey 10.9 s` (`max 83.3 ms`), `northridge 11.7 s`, `testlake 9.8 s`, `webgpu high city 25.8 s` (`0` errors on all 6).
+
+| Backend | Map | Tier | Load (s) | `p50` (ms) | `p95` (ms) | `max` (ms) | Stalls `>250 ms` | Errs |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `city` | `phone` | `12.2` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `city` | `high` | `25.1` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgpu` | `sterling` | `phone` | `10.4` | `16.7` | `16.8` | `16.8` | `0` | `0` |
+| `webgpu` | `sterling` | `high` | `23.0` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgpu` | `lowkey` | `phone` | `10.5` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `lowkey` | `high` | `27.0` | `16.7` | `33.4` | `50.0` | `0` | `0` |
+| `webgpu` | `northridge` | `phone` | `11.8` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgpu` | `northridge` | `high` | `29.3` | `16.7` | `16.8` | `50.1` | `0` | `0` |
+| `webgpu` | `testlake` | `phone` | `9.6` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `testlake` | `high` | `20.6` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgl` | `city` | `phone` | `20.4` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `city` | `high` | `37.2` | `33.3` | `33.4` | **`1,505.5`** | **`1`** | `0` |
+| `webgl` | `sterling` | `phone` | `17.6` | `16.7` | `16.8` | `33.2` | `0` | `0` |
+| `webgl` | `sterling` | `high` | `32.9` | `16.7` | `33.4` | `50.0` | `0` | `0` |
+| `webgl` | `lowkey` | `phone` | `17.1` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `lowkey` | `high` | `34.7` | `33.3` | `33.4` | `66.7` | `0` | `0` |
+| `webgl` | `northridge` | `phone` | `23.7` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `northridge` | `high` | `47.3` | `16.7` | `33.4` | **`2,147.6`** | **`1`** | `0` |
+| `webgl` | `testlake` | `phone` | `14.9` | `16.7` | `16.7` | `33.2` | `0` | `0` |
+| `webgl` | `testlake` | `high` | `29.4` | `33.3` | `33.4` | `50.0` | `0` | `0` |
+
+### Next
+- Poll `origin/wip/tether-notes` every ~20 min (up to 6 h without new notes); waiting for a named `wip/smooth` commit before running `travel-probe.mjs`.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — `deepcut` & `rift` phone draw budget fix (`NOTES.md` 15:35 UTC) + Job 21 complete
+
+### Phone draw budget fix (`feat/tether-aaa`, no limit raised, no fewer frames)
+- **Measured before (600-frame live combat sweeps at `393×700` `tier=phone`, Quadro P1000, both renderers):**
+  - `deepcut` (`16` bots, `0` vehicles): `playMaxD = 200` (CI run `51613693143` caught `203 > 200`). Breakdown: `Group` `232` objects / `96` visible draws (`16 ×` `plate`, `trim`, `frame_body`, `frame_glow`, `spineLight`, weapon), `dressing` `30` (split by tint hex), `pickup_items` `25` (split by color/roughness/metalness/emissive), `Mesh` `27`, `tether-prepass-hidden` `10`.
+  - `rift` (`20` bots, `6` vehicles): `playMaxD = 191` in a 2 s sweep, jumping to **`226`** during active combat (`400` frames). Breakdown revealed **`dmsRagdoll.ts` adding up to `4 × 24 = 96` separate per-limb `THREE.Mesh` draws (`70` visible at once!)**, plus `tether-vehicles` `29`, `dressing` `24`, `pickup_items` `17`.
+- **Fixes (all inside `examples/tethered/`, zero visual regression, zero limit change):**
+  1. **`examples/tethered/src/kit/dress.ts`:** Moved per-box/per-face `look.tint` into the existing vertex `color` attribute so materials key by `surface` only (`dressing`: `30 → 15` on `deepcut`, `24 → 15` on `rift`; shadow casters `-15` / `-9`).
+  2. **`examples/tethered/src/client/render.ts` (`pickup_items`):** Baked `color`, `emissive * emissiveIntensity`, and PBR `(roughness, metalness)` into vertex attributes (`color`, `aPickupEmissive`, `aPickupPbr`) so pickups sharing a texture (or untextured) batch together (`pickup_items`: `25 → 16` on `deepcut`, `17 → 12` on `rift`).
+  3. **`examples/tethered/src/client/models.ts` (`buildFrame`, `phone = true`):** Merged `plate`, `trim`, `hazard`, `metal`, `dark`, `rubber`, and `light`/`visor`/`worklight` into **one `SkinnedMesh` per phone bot** (`4 → 1`), baking base tints into `color` and glow into `aFrameGlow` (`emissiveNode = materialEmissive.add(attribute('aFrameGlow', 'vec3'))`). Cloned per bot so hit flashes, team accents, and railgun thermal highlights stay independent (`deepcut` `Group` `96 → 65` before ragdolls; desktop `medium`/`high` untouched).
+  4. **`examples/tethered/src/client/dmsRagdoll.ts`:** Converted `TetherDmsRagdollPool` from `4 × 24 = 96` per-limb `THREE.Mesh` draws to **4 pooled `InstancedMesh` batches** (`ragdoll_boxes`, `ragdoll_limbs`, `ragdoll_heads`, `ragdoll_glows`) with `instanceColor` preserving armor/trim/dark colors and fading visors/spine LEDs (`count = 0, visible = false` until kill; `-66` to `-92` draws during firefights on every tier!).
+- **Measured after (`600` frames active combat, `393×700`, `tier=phone`, Quadro P1000):**
+  - `deepcut` WebGL 2: `p50 = 131`, `p95 = 154`, **`max = 157`** (`203` CI → `157`, **`−46` draws**), `errs = 0`.
+  - `deepcut` WebGPU: `p50 = 131`, `p95 = 154`, **`max = 157`** (**`−46` draws**), `errs = 0`.
+  - `rift` WebGL 2 (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 164`, **`max = 171`** (`226 → 171`, **`−55` draws**), `errs = 0`.
+  - `rift` WebGPU (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 165`, **`max = 174`** (`226 → 174`, **`−52` draws**), `errs = 0`.
+- **Verification:** `npm run test:tether:phone -- --backend=webgl` (8/8 passed) and `--backend=webgpu` (8/8 passed, including `budgets` and `portrait`). Proof shots inspected; one is kept: [Deepcut on WebGPU](../benchmarks/tether-shots/tether_phone_deepcut_webgpu.webp) (31.8–34.1 KB). Note: instanced ragdolls are visible on the floor of both `rift` shots.
+
+### Job 21 — Storm Rescue visual polish (`feat/storm-polish` @ `f679a533`)
+- All 7 polish points completed and pushed to `origin feat/storm-polish` (branched from `origin/wip/stormrescue` `8ead6e02`, zero version/changelog edits, full report and before/after WebPs in `docs/roadmap/storm-polish.md`).
+- Also fixed `WeatherSystem` (`src/vfx/weather.ts`) to seed `aRainVar` with a deterministic integer hash instead of `Math.random()`, and fixed `buildBiomeImpostor()` (`src/webgpu/foliage/hyperBiomes.ts`) to bake from `sg.lod[0]`'s true bounding box so distant islet pine trunks no longer clip off.
+- Verified on `feat/storm-polish`: `npm run test:external` passed (`59` documented imports; WebGL 2 max `79` draws / `245,169` tris; WebGPU max `91` draws / `279,378` tris), `high` `59.9 fps` / `0` mid-play compiles on both renderers, dolphin storm guard (`4` at `sea <= 0.64`, `0` at `sea >= 0.66`), `tests/hyperFoliage.test.ts` `7/7`, and `test:visual` parity identical to unmodified `origin/wip/stormrescue` `8ead6e02` across all scenes.
+
+### Next
+- Poll `origin/wip/tether-notes`, `origin/main` (watch for `9.0.0-rc.59` and `wip/smooth`), and live Curbside version every ~20 min (up to 6 h without new notes).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 20: TETHER `buildNav` speedup + slicing, exactness test, and WebGPU zero-index `Draw` root cause
+
+- **Also fixed in `main.ts`:** moved `get builtMaps()` off `devHost: DevHost` (which triggered `TS2353` on `4fcbc4b7`) onto `window.__tether` only.
+- **Root cause of longest single task (`[before prewarm1]`):** profiling all 9 maps showed `makeMap` takes `0.8–2.3 ms` (`21.5 ms` `basin`) and `new Collider` takes `0.2–1.8 ms`, while **`buildNav(map)` accounted for 99%+ of the cost** (`259–2,981 ms`, worst on `basin` `15,836` nodes / `147,272` `walkTest` calls and `rift` `7,944` nodes / `75,316` calls).
+- **Optimizations (`examples/tethered/src/sim/physics.ts`, `nav.ts`, `match.ts`, `main.ts`):**
+  - Reused a scratch `Body` in `walkTest` (eliminating per-link `{ ...a }` / `vel` allocations).
+  - Added exact `Collider.flatFloorCovers(...)`, `Collider.hasBoxInAABB(...)`, and `moveTerrainOnly(...)` fast-paths skipping box-grid scans when a corridor is clear of boxes, closed gates, and jump pads (tightened corridor margin to `RADIUS + 0.1`).
+  - Added exact 2-tick fixed-point early exit when stationary against geometry with zero velocity and no pad launch.
+  - Added sliced `buildNavAsync(..., sliceMs = 12)` and `prepareMatchMap(id)` so cold boot yields between slices and keeps the loading screen alive.
+- **CPU `buildNav` speedup (node, bit-for-bit identical):** `basin 2,981 → 1,403 ms` (−52.9%), `rift 2,404 → 1,172 ms` (−51.2%), `deepcut 1,557 → 854 ms` (−45.1%), `terminal 1,381 → 924 ms` (−33.1%), `railhead 803 → 444 ms` (−44.7%), `range 650 → 225 ms` (−65.4%), `smelter 410 → 233 ms` (−43.2%), `yard 355 → 197 ms` (−44.5%), `nightfall 259 → 129 ms` (−50.2%).
+- **Real-GPU longest single task (`PerformanceObserver` `longtask`, `high`):**
+  - WebGPU: `basin 1,692 → 749 ms` (−55.7%), `rift 1,261 → 750 ms` (−40.5%), `deepcut 850 → 751 ms`, `terminal 844 → 758 ms`.
+  - WebGL 2: `basin 2,422 → 812 ms` (−66.5%), `rift 2,055 → 806 ms` (−60.8%), `deepcut 1,646 → 812 ms` (−50.7%), `terminal 1,625 → 809 ms` (−50.2%).
+  - All 4 maps now share a flat `~750 ms` WebGPU / `~810 ms` WebGL 2 ceiling from constant engine/renderer/asset boot work outside `buildNav`.
+- **Exactness test:** `tests/tethered/navExact.test.ts` (`2/2` passed) verifies bit-for-bit golden SHA-256 hashes of every node, link, cost, jump, gate, and dead flag across all 9 maps (`terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`, `range`) plus `buildNavAsync === buildNav` on `basin` and `rift`.
+- **WebGPU `Draw with an index count of 0` warning FIXED (separate shared `src/` commit):** hooking `GPURenderPassEncoder.prototype.drawIndexed` + `_renderObjectDirect` caught `{ name: "Lightning", idx: 13824, dr: { start: 0, count: 0 }, visible: true }`. `GamePipeline.revealForPrewarm` (`src/webgpu/game/gamePipeline.ts`) now temporarily bumps `drawRange.count` to a minimal primitive (or hides when empty) during prewarm and restores it afterward — eliminating the warning across **`phone yard`, `high yard`, `high deepcut`, `high nightfall`, `high basin`, and `high rift` (`0` warnings on all 6)**.
+
+### Next
+- **Job 21:** Working on new branch `feat/storm-polish` (branched from `origin/wip/stormrescue` `8ead6e02` because `origin/main` is still `9.0.0-rc.58`) — polish items 1–7, pushing to `feat/storm-polish` only, reporting in `docs/roadmap/storm-polish.md`.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 19: single-map boot for `?drill=course` (`NOTES.md` 15:30 UTC)
+
+- **Root cause (`examples/tethered/src/main.ts`):** `?drill=course` created and prewarmed the default `terminal` arena (`140` WebGPU / `233` WebGL 2 pipelines), then `startPractice()` threw it away and built/prewarmed `range` (`131` / `197`).
+- **Fix:**
+  - `examples/tethered/src/sim/match.ts`: Added `resolveBootTarget(params, savedMap)` and `getBuiltMaps()` (tracking real `mapAndNav` builds, excluding cache hits) plus `resetMapBuildsForTest()`.
+  - `examples/tethered/src/main.ts`: Pre-imports the practice modules when `bootTarget.mode === 'course'`, constructs `Practice` (`range`) directly before `Renderer.create()`, attaches `PracticeHud`/`PracticeMenu` once `hud` and `renderer` exist, enters `range` via `enterBootCourse()` (no second `Match`, `setWorld`, or `prewarm`), defers `audio.start()` until click on desktop (eliminating `AudioContext` autoplay warnings), and exposes `window.__tether.builtMaps`.
+- **Audit of every other entry path (only the played map is built):**
+  - `?map=<id>`, `?watch=1&map=<id>`, `?autoplay`: `builtMaps` has only the requested map (`startWatch` reuses boot `match`).
+  - Menu → Firing Range (`#btn-range`): builds `range` once on click (menu itself displays the configured hangar map).
+  - Lobby / online (`join`, `join-auth`, `auth.roundStart`): calls `startMatch` once with the server's `opts`. (Cold `?online=1` keeps the hangar map behind the options modal.)
+  - Next round / replay (`#replay`, `pad A/Start`): reuses `mapAndNav` cache on the same map; single build when changing map.
+  - Reconnect / GPU recovery (`recovery.restore`): reuses `match.world` directly with zero new `Match` or `makeMap`.
+- **Before vs after (`?drill=course`, Quadro P1000):**
+  - WebGPU `high`: **`19,608 → 9,643 ms` (−50.8%)**, `271 → 145` pipelines, `built=["range"]`, `audioWarns=0`.
+  - WebGPU `phone`: **`10,637 → 5,619 ms` (−47.2%)**, `139 → 74` pipelines, `built=["range"]`, `audioWarns=0`.
+  - WebGL 2 `high`: **`23,734 → 11,398 ms` (−52.0%)**, `430 → 215` links, `built=["range"]`, `audioWarns=0`.
+  - WebGL 2 `phone`: **`10,623 → 5,552 ms` (−47.7%)**, `149 → 76` links, `built=["range"]`, `audioWarns=0`.
+  - Also verified `?map=yard` (`built=["yard"]`, `10,187 ms`) and `?watch=1&map=rift` (`built=["rift"]`, `12,417 ms`).
+- **Verification:** `vitest run tests/tethered/singleMapBoot.test.ts` (`2/2` passed), `npm run build:tether`, real-GPU Playwright assertions on all 6 cases above, and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 20:** Profile and optimize TETHER's longest single task (`[before prewarm1]`: `0.8–2.5 s`, worst on `rift`/`basin`), slice remaining steps, verify map data equality in a test, and locate the WebGPU zero-index-count `Draw` warning.
+- **Job 21:** Create `feat/storm-polish` (check whether `9.0.0-rc.59` is on `origin/main` first; else branch from `origin/wip/stormrescue`) and polish Storm Rescue items 1–7.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 17 (TETHER cold load baseline) complete + Job 18 skipped
+
+Report only (zero code edits). Full 36-load table in `docs/benchmarks/TETHER_LOADING_BASELINE.md` (measured on `2cbba7db`, Quadro P1000, Chromium `153.0.8010.12`).
+
+- **8 arena maps (`terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`):**
+  - WebGPU `high`: `total 8.1–13.5 s`, `pw1 6.4–11.0 s` (`71%–85%` of total), `141–148` pipelines, longest task `762–1,692 ms`.
+  - WebGPU `phone`: `total 5.0–8.0 s`, `pw1 3.2–5.7 s` (`57%–73%`), `68–73` pipelines, longest task `758–1,644 ms`.
+  - WebGL 2 `high`: `total 8.8–15.8 s`, `pw1 7.1–13.1 s` (`84%–87%`), `203–317` links, longest task `1,026–2,422 ms`.
+  - WebGL 2 `phone`: `total 4.8–8.6 s`, `pw1 3.2–5.8 s` (`68%–74%`), `76–114` links, longest task `1,040–2,487 ms`.
+- **Where the time goes:**
+  1. `prewarm` #1 (`render.ts:412`) accounts for **57%–87%** of every arena cold load — ready to compare once `wip/loading`'s shared-shader work lands on `main`.
+  2. `?drill=course` boots and prewarms default `terminal` first, then rebuilds/prewarms `range` (`19.6 s` WebGPU `high`, `23.7 s` WebGL 2 `high`, `10.6 s` `phone` — roughly `2×` arena time). Desktop `?drill=course` also lands on `paused` and logs `AudioContext` autoplay warnings.
+  3. Longest single task is **always `[before prewarm1]`** (CPU map/terrain/dress build; `rift` `1.26 / 2.06 s`, `basin` `1.69 / 2.49 s`).
+  4. `basin` and `rift` on WebGL 2 compiled `33–106` extra links in `pw2` (`1.1–2.8 s`) and `2` programs after frame 2.
+  5. `0` console/page errors across all `36` loads; `1` zero-index-count `Draw` warning on all `18` WebGPU loads (`0` on WebGL 2).
+- **Job 18 skipped:** `origin/wip/loading` (`cf164634`) still calls both `enhanceCurbsideVisualParity` (`examples/curbside-city/game.ts:912`) and `new CurbsideFoliage` (`game.ts:3335`) synchronously without steps.
+
+### Next
+- Waiting ~20 min between checks of `origin/wip/tether-notes` (and `origin/wip/loading` for Job 18 / `origin/main` for Curbside bumps) for up to 6 hours without new notes.
+
+### Blocked / Questions
+- None (Job 18 condition not met yet on `cf164634`).
+
+## 2026-12-24 — Job 16: Storm Rescue on Quadro P1000 (`origin/wip/stormrescue` `618fcaa0`) — report only
+
+Report only (zero Storm Rescue or engine edits). Full tables and visual critique in `docs/benchmarks/STORM_RESCUE_REPORT.md`.
+
+- **`test:external` (packed `fresnel-engine-9.0.0-rc.58.tgz`, real GPU via `FRESNEL_GPU=1`):** **PASSED in `157 s`** (`59` engine names all public/documented; WebGL 2 `6 s` to title, `84` draws / `267,777` tris; WebGPU `7 s` to title, `84` draws / `268,004` tris; offline, `1.1.0` update, rollback, and re-release all passed). `scripts/external-game.mjs` already routes through `headless-gpu.mjs`, so `FRESNEL_GPU=1 xvfb-run -a npm run test:external -- --out=<dir>` runs on the real GPU with no changes.
+- **`?pilot&governor=0` real-time benchmark (`1280×720`, 6 configs across all 5 stages):**
+  - **Locked 60 fps everywhere:** `p50 = 16.7 ms`, `p95 = 16.7–16.8 ms` on all 6 configs — even `high` at **`1,013,088–1,018,410` tris** (`168` draws, `max 66.7 ms`).
+  - **`0` pipelines compiled after start**, **`0` console/page errors** across all 6 configs.
+  - First frame: `5.9 / 12.0 / 12.5 s` (WebGPU `phone`/`medium`/`high`) and `5.2 / 11.7 / 13.2 s` (WebGL 2). Longest boot task: **`2.7 / 4.9 / 5.3 s`** (identical across both renderers → CPU world/coast/foliage build, not shader compiles).
+  - Warnings: 1 zero-index-count `Draw` warning on every WebGPU tier (`0` on WebGL 2).
+- **Visual parity & critique (`docs/benchmarks/tether-shots/`):** `storm-webgpu-title.webp`, `storm-webgpu-harbour.webp` vs `storm-webgl-harbour.webp`, `storm-webgpu-rocks-rain.webp`, `storm-webgpu-boarding.webp`, `storm-webgpu-storm-light.webp` vs `storm-webgl-storm-light.webp`, `storm-webgpu-adrift.webp`, `storm-webgpu-dawn.webp`.
+  - WebGPU and WebGL 2 match near pixel-for-pixel; `618fcaa0`'s rear-lamp fix holds cleanly.
+  - Unfinished items noted: boarding ring/text over boat cabin while people stand far on beach; vertical dolphins with no splash collar; repetitive cellular wake holes & sharp storm horizon seam; sparse long diagonal rain streaks with no water splashes; smooth sand shoreline with minimal foam/wet darkening; low-contrast world-space labels/compass over bright sky; faint title treeline haze band and backlit dawn jetty/ship grounding.
+
+### Next
+- **Job 17:** TETHER cold load times across every map × `high`/`phone` × WebGPU/WebGL 2.
+- **Job 18:** Skipped unless `origin/wip/loading` moves past `cf164634` (both `game.ts:912` and `game.ts:3335` are still single unbroken synchronous calls).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Phone HUD leftovers fixed (`NOTES.md` 13:55 UTC)
+
+- **1. Landscape `.minimap` restored (`examples/tethered/src/client/touch.css`):** Removed `display: none` under `@media (max-height: 460px)`. Placed `.minimap` cleanly between `.vitals` and the stick (`scale(0.68)`, `origin: top left`), tightened landscape `.vitals`/`.weapon` (`min(164px, 38vw)`) and `.objective` (`scale(0.62)`), right-aligned `.radio` under `.weapon` (`min(156px, 24vw)`), slimmed `.banner`, and narrowed `.pr-card` (`min(240px, calc(100vw - 410px))`). Verified visible and clear of the stick, utility buttons, and panels at **`667×375`**, **`844×390`**, and **`932×430`**.
+- **2. `360×640` squad badge cascade fixed (`touch.css`):** Moved `@media (max-width: 380px)` (`font-size: 8px; letter-spacing: 0.05em`) **after** the base `font-size: 9px` rule so `8px` wins. `"ALPHA · SCRAP 120 · N BCN"` renders completely unclipped on `360×640`.
+- **3. Relay capture hint (`#relay`) cleared `.vitals`/`.weapon` (`touch.css`):** On portrait (`max-width: 570px`), moved `body.touch-playing #relay` beside `.minimap` (matching `.objective` and `.pr-card`). On landscape (`max-height: 460px`), moved it below `.topbar` (`+ 6px`). Also switched portrait and landscape `.banner` and `.pr-toast` `top` offsets from fixed px values to safe-area `calc(...)` so notched phones never push `.minimap`/`.objective` into `.banner`.
+- **4. Expanded `upright-hud` check (`scripts/reliability-tether.mjs`):** Now activates `body.touch-playing` on `course`, temporarily reveals `.banner`, `.radio`, and `.pr-toast` (on `course`) to verify their live rects, checks `#relay` and `.squad-badge` own `scrollWidth <= clientWidth + 2`, skips parent-child containment pairs, asserts `.minimap` is visible, and checks landscape touch-button clearance across all **4 modes × 6 sizes (`393×700`, `360×640`, `430×932`, `667×375`, `844×390`, `932×430`)**.
+- **Pictures (`docs/benchmarks/tether-shots/`):** updated `hud-deepcut-360x640.webp`, `hud-nightfall-393x700.webp`; added `hud-deepcut-667x375.webp`, `hud-deepcut-844x390.webp`, `hud-deepcut-932x430.webp`, `hud-nightfall-667x375.webp`, `hud-course-667x375.webp`.
+- **Verification:** `npm run build:tether`, `npm run test:tether:phone` (`webgl` all 8 passed: `portrait 4.2 s`, `budgets 29.8 s`, `upright-hud 40.7 s`, `rotation 1.3 s`, `thumbs 2.2 s`, `background 1.0 s`, `loss 10.2 s`, `loss-hidden 6.0 s`; `webgpu` all 8 passed: `portrait 4.3 s`, `budgets 29.3 s`, `upright-hud 41.1 s`, `rotation 1.3 s`, `thumbs 2.2 s`, `background 1.0 s`, `loss 9.9 s`, `loss-hidden 5.9 s`), and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 16:** Storm Rescue (`origin/wip/stormrescue` `618fcaa0`) — `test:external`, `?pilot` WebGPU/WebGL 2 × `phone`/`medium`/`high` (`?governor=0`), and `docs/benchmarks/STORM_RESCUE_REPORT.md`.
+- **Job 17:** TETHER cold load times across every map × `high`/`phone` × WebGPU/WebGL 2.
+- **Job 18:** Check whether `origin/wip/loading` (`cf164634`) sliced both freezes before running.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 15 follow-up: `origin/wip/loading` `b61a5832` fixes `districtBanner` — `24/24` travel legs passed
+
+Measured `origin/wip/loading` `b61a5832` on the Quadro P1000 (`typecheck` passed, `build:site` clean). Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.
+
+- **Reliability:** **`24/24` `travel-probe.mjs` crossings passed** (`webgpu`/`webgl` × `phone`/`high`), **`0` problems, `0` console/page errors, `0` mid-play compiles (`inPlay = 0`), `0` traffic hits**, `frame / prep` = **`17 / 17 ms` on all 24 legs**.
+- **WebGL 2 `builds reused` & `prewarm` vs `7dbb35d4` (`lowkey -> city`):**
+  - `phone`: `builds reused` **`0` → `170`**, `prewarm` `19.0–19.2 s → 7.3 s` (**−61.8%**), `ready` `21–32 s → 12–19 s` (mean `25.5 → 16.0 s`), worst `still` / `over` `933/83 → 917/67 ms`.
+  - `high`: `builds reused` **`0` → `308`**, `prewarm` `39.2–42.1 s → 16.8 s` (**−58.6%**), `ready` `41–60 s → 23–31 s` (mean `48.4 → 27.3 s`), worst `still` **`2,150 → 1,250 ms`**, worst `over` **`1,383 → 83 ms`** (**−94.0%**).
+- **WebGPU `high`:** `prewarm` `25.6–27.1 s → 13.5 s` (**−48.8%**), `ready` `26–41 s → 17–28 s` (mean `33.2 → 23.2 s`), worst `still` / `over` `1,067/100 → 1,233/67 ms` (`phone`: `950/83 → 933/67 ms`).
+- **Two remaining deterministic freezes on `high`:**
+  1. `new CurbsideFoliage(..., pipeline.tier)` (`examples/curbside-city/game.ts:3335`, added in `rc.57`) runs synchronously right after `host.rest()` (`3333`) with the prior `timer.lap` still at `(paint)` (`2196`), freezing **`964–1,256 ms` on every `high` leg** (`city -> lowkey` jumped `233–250 → 1,000–1,083 ms`).
+  2. `enhanceCurbsideVisualParity` (`examples/curbside-city/game.ts:912`) is still synchronous, adding the second `868–950 ms` freeze entering `city` and `northridge` (`1,231 + 868 ms` WebGPU `high`, `1,256 + 886 ms` WebGL 2 `high`).
+- **Warnings:** WebGPU still logs 2 zero-count `Draw` warnings; WebGL 2 `high` logged 2 × `GL Driver Message (... GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now.`.
+
+### Next
+- Re-check `origin/wip/tether-notes`, `origin/main`, and live Curbside version.
+
+### Blocked / Questions
+- None (upstream `districtBanner` break from `a50b1881` is resolved in `b61a5832`).
+
+## 2026-12-24 — Job 15: Curbside `origin/wip/loading` (`a50b1881`) vs `origin/main` (`9c433e3c`) — report only
+
+Measured on the NVIDIA Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`). Zero Curbside edits; no prototype code copied onto `feat/tether-aaa`. Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.
+
+### 1. Upstream merge break found (`districtBanner`)
+- `origin/wip/loading` (`a50b1881`, containing `5a8fae22` `Merge main (9.0.0-rc.58) into travel`) fails `npm run build:demo` `typecheck` at `examples/curbside-city/game.ts:9697:5` (`TS2304: Cannot find name 'districtBanner'`).
+- Cause: `d456d6e9` (on `main` `rc.58`) removed `districtBanner`, while `26de06be` (on `wip/travel`) added `districtBanner.classList.remove('show');` inside `carryOn`.
+- Built via `npm run build:site` for measurement without repairing it.
+
+### 2. Cold loads (`24` interleaved runs, `1280×720`, `tier=high`, `seed=17`, `30 s` driving)
+- **Massive speedups, `0` errors, `0` mid-play compiles (`inPlay = 0`):**
+  - WebGPU `city`: total `24,511 → 14,385 ms` (**−41.3%**), `prewarm` `17,628 → 7,193 ms` (**−59.2%**), `builds reused` `197 → 359`, longest task `2,369 → 2,504 ms` (`+135 ms`), long tasks `93 → 46`.
+  - WebGL 2 `city`: total `36,174 → 17,360 ms` (**−52.0%**), `prewarm` `29,377 → 10,173 ms` (**−65.4%**), **`builds reused` `0 → 308`**, pipelines `780 → 308`, longest task `2,325 → 2,468 ms` (`+143 ms`), long tasks `144 → 59`, `p50` improved `33.3 → 16.7 ms`.
+  - WebGPU `northridge`: total `28,193 → 13,014 ms` (**−53.8%**), `prewarm` `21,897 → 6,496 ms` (**−70.3%**), `builds reused` `362 → 680`, longest task `2,141 → 2,229 ms` (`+88 ms`), long tasks `109 → 44`, `p95` improved `33.3 → 16.8 ms`.
+  - WebGL 2 `northridge`: total `46,385 → 16,721 ms` (**−64.0%**), `prewarm` `40,277 → 10,337 ms` (**−74.3%**), **`builds reused` `0 → 617`**, pipelines `1,085 → 291`, longest task `2,126 → 2,214 ms` (`+88 ms`), long tasks `189 → 59`.
+- **Visual parity (`docs/benchmarks/tether-shots/`):** `job15-main-webgpu-city.webp` vs `job15-loading-webgpu-city.webp` and `job15-main-webgl-northridge.webp` vs `job15-loading-webgl-northridge.webp` (all 8 round-1 shots inspected) — sky, buildings, signage, awnings, near/far trees, shrubs, pedestrians, cars, shadows, exhaust smoke, and skid marks match identically; only traffic positions and higher HUD fps (`38 → 48` WebGPU `city`, `33 → 43` WebGL 2 `northridge`) differ.
+- **Warnings:** unchanged vs `main` (WebGPU `city`: 2 zero-count `Draw` warnings; WebGPU `northridge`: 1; WebGL 2: 0).
+
+### 3. `scripts/travel-probe.mjs` on `a50b1881`
+- **Blocked at leg 1 (`city to lowkey`) on every tested config** (`webgpu phone`, `webgpu high`, `webgl phone`): `city` booted in `11 s` / `15 s` / `11 s` (WebGL 2 `phone` roughly halved vs `~23 s` on `7dbb35d4`), then threw `ReferenceError: districtBanner is not defined` inside `carryOn` and stuck at `{"map":"lowkey","busy":true,"next":null}` until the `420 s` timeout (`webgl phone` cancelled on seeing the same crash; `webgl high` skipped).
+- Therefore longest still moment and `lowkey -> city` `builds reused` on `travel-probe.mjs` could not be measured until `game.ts:9697` is deleted upstream. `enhanceCurbsideVisualParity` (`examples/curbside-city/curbsideWorld.ts:133`, called at `game.ts:912`) is also still synchronous with no `host.rest()` checkpoints.
+
+### Next
+- Re-check `origin/wip/tether-notes`, `origin/main` (Curbside bumps / `compatibility.md` / travel fixes), and live Curbside version.
+
+### Blocked / Questions
+- `origin/wip/loading` `travel-probe.mjs` is blocked upstream by `examples/curbside-city/game.ts:9697` (`districtBanner is not defined`).
+
+## 2026-12-24 — `NOTES.md` (11:50 UTC): `simplifyTrimForPhone` fixed (round/slanted parts preserved) + Job 14 upright phone HUD complete
+
+### 1. Fixed `simplifyTrimForPhone` (`examples/tethered/src/kit/dress.ts`)
+- Moved `simplifyTrimForPhone` to the top level of `examples/tethered/src/kit/dress.ts` and exported it.
+- Replaced the naive `>= 20`-triangle rule with a **volume-fill + thin-bar check**: an island (`>= 20` tris) is boxed **only** when its signed volume fills `>= 88%` of its AABB (true bevelled blocks) OR its middle sorted extent is `< 6.5 cm` (thin rails/rungs/bars). Round, tubular, and slanted parts stay **verbatim as modelled**:
+  - `vent` (`376 → 312` tris): slanted fan blades (`0.16`/`0.23`), center hub (`0.77`), and round grate (`0.77`) **kept**; outer frame & strut boxed.
+  - `wall_pipes` (`440 → 280` tris): all 3 round 4 m pipes (`0.75`) and both collars (`0.75`) **kept**; brackets & tag boxed.
+  - `tank_valve` (`220 → 188` tris): handwheel (`0.77`), stem (`0.71`), pipe (`0.75`), and flange (`0.75`) **kept**; base plate boxed.
+  - `wall_light` (`180 → 148` tris): round lamp (`0.75`) and rim (`0.75`) **kept**; mounting block boxed.
+  - `roof_hatch` hinges (`0.71`, `0.08×0.08`) **kept**; bevelled `edge_cap`, `stair_nosing`, `wall_base`, `crate_corner` boxed.
+- **Unit test added:** `tests/tethered/simplifyTrim.test.ts` loads the real `examples/public/assets/tethered/kit.glb` and asserts exact preserved triangle counts for `vent`, `wall_pipes`, `tank_valve`, and `wall_light` plus boxed counts for `edge_cap`, `stair_nosing`, `wall_base`, and `crate_corner` (**`5/5` passed** in `20 ms`).
+- **3 m close-up side-by-side pairs (`docs/benchmarks/tether-shots/`):** `trim-pair-vent.webp`, `trim-pair-wall-pipes.webp`, `trim-pair-tank-valve.webp`, `trim-pair-wall-light.webp` (original `kit.glb` left vs fixed `simplifyTrimForPhone` right, identical lighting & camera distance `3.0 m`). Every round pipe, collar, fan blade, grate, hub, valve wheel, stem, flange, lamp, and rim matches verbatim.
+- **Updated `phone` (`393×700` upright, Quadro P1000, WebGPU) budgets — all `52k–194k` below `310,000`:**
+
+| Map | Draws | Triangles (fixed) | Headroom vs `310,000` |
+|---|---:|---:|---:|
+| `deepcut` | `179` | **`254,071`** | `-55,929` |
+| `rift` | `186` | **`257,763`** | `-52,237` |
+| `terminal` | `159` | **`229,935`** | `-80,065` |
+| `railhead` | `154` | **`237,185`** | `-72,815` |
+| `course` (`?drill=course`) | `124` | **`156,885`** | `-153,115` |
+| `yard` | `122` | **`116,283`** | `-193,717` |
+
+### 2. Job 14 — Upright phone HUD (`393×700`, `360×640`, `430×932`)
+- Refined `examples/tethered/src/client/touch.css`:
+  - Positioned `.pr-card` cleanly beside `.minimap` (`width: calc(100vw - 122px)`, `max-height: none`) on narrow upright phones (`<= 570px`), hid desktop `.pr-key` hint (`P practice menu`), tightened `.pr-title`/`.pr-clock`/`.pr-splits`/`.pr-line` so `FIRING RANGE · MOVEMENT COURSE` and `READY` display unclipped.
+  - Moved `.pr-toast` (`LEAVE THE START ZONE TO GO`) and `.hud .banner` below `.minimap`/`.objective`/`.pr-card` (`top: 238–242px`).
+  - Tightened `.squad-badge` on `<= 380px` (`font-size: 8px`) so `ALPHA · SCRAP 121 · N BCN` fits without truncation on `360×640`.
+  - Landscape left untouched (`.minimap` remains hidden at `<= 460px` height to keep thumb buttons clear).
+- **Automated CI check added:** `async 'upright-hud'(phone)` in `scripts/reliability-tether.mjs` checks `yard`, `deepcut`, `nightfall`, and `?drill=course` at **`393×700`**, **`360×640`**, and **`430×932`**, asserting zero pairwise overlaps and zero clipping across `board`, `pause`, `topbar`, `vitals`, `weapon`, `minimap`, `objective`, and `pr-card`.
+- **Pictures (`docs/benchmarks/tether-shots/`):** `hud-yard-393x700.webp`, `hud-nightfall-393x700.webp`, `hud-deepcut-360x640.webp`, `hud-course-393x700.webp` (plus `phone-deepcut-portrait-hud.webp` and `phone-deepcut-land-hud.webp` from `f83fee5c`).
+- **Verification:** `vitest run tests/tethered/simplifyTrim.test.ts` (`5/5`), `npm run build:tether`, `npm run test:tether:phone` (all 8 checks passed: `portrait 22.7 s`, `budgets 104.8 s`, `upright-hud 81.9 s`, `rotation 14.1 s`, `thumbs 9.3 s`, `background 2.5 s`, `loss 42.7 s`, `loss-hidden 21.7 s`), and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 15 (starting now):** Benchmark `origin/wip/loading` (`a50b1881`, includes newest `wip/travel`) against `origin/main` (`9c433e3c`) on the Quadro P1000 (`24` cold loads, `travel-probe.mjs` on `phone`/`high` × WebGPU/WebGL 2, side-by-side comparison shots). Note: `wip/loading` `a50b1881` already failed `build:demo`'s `typecheck` on `examples/curbside-city/game.ts:9697:5` (`Cannot find name 'districtBanner'`), built via `build:site` for measurement without editing it.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Fixed portrait `393×700` touch HUD overlap (`touch.css`)
+
+- **Fix (`examples/tethered/src/client/touch.css`):**
+  - Kept `.squad-badge` on one line (`white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9px;`).
+  - Placed `body.touch-playing .minimap` cleanly below `.vitals` (`scale(0.76)`, `origin: top left`, clear of the top-left button, `.vitals`, and lower thumb controls) and shifted `.radio` below it.
+  - On narrow portrait (`max-width: 570px`), moved `.objective` cleanly beside `.minimap` (`width: calc(100vw - 122px)`) and shifted `.hud.obj-on .banner` below both (`top: 238px`).
+  - On short landscape (`max-height: 460px`), hid `.minimap` during active play so thumb buttons remain unobstructed.
+- **Pictures (`docs/benchmarks/tether-shots/`):** `phone-deepcut-portrait-hud.webp` (`393×700`) and `phone-deepcut-land-hud.webp` (`667×375`) — zero overlaps across scoreboard, vitals, weapon, minimap, assault objective bar, round banner, and touch controls.
+- **Verification:** `npm run build:tether`, `npm run test:tether:phone` (WebGPU & WebGL 2), and `npm run typecheck` (run last on commit).
+
+### Next
+- Check `origin/wip/tether-notes` periodically for new coordinator instructions and `origin/main` for Curbside bumps or travel landing.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.58` — `20/20` clean, `0` errors, no regressions
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (`1280×720`, fresh profile, `12 s` driving, Quadro P1000, Chromium `153.0.8010.12`).
+
+- **Errors & warnings:** **`20/20` passed with `0` console errors, `0` page errors, `0` shader warnings.**
+- **Comparison vs `v9.0.0-rc.57`:**
+  - Load times flat: WebGPU `phone` `9.7–13.1 s` (vs `9.8–13.4 s`), WebGPU `high` `20.6–29.0 s` (vs `20.1–28.9 s`), WebGL 2 `phone` `14.6–23.3 s` (vs `14.9–23.4 s`), WebGL 2 `high` `29.2–47.5 s` (vs `29.4–47.1 s`).
+  - Post-load frame times flat or better: `phone` `p50=16.7 / p95=16.7–16.8 ms` on all 10 configs; `high` `p50=16.7–33.3 / p95=33.3–33.4 ms` (`lowkey` WebGL 2 `high` `p95` improved `50.0 → 33.4 ms`; worst `max` across all 20 configs dropped to `16.8–83.3 ms`).
+
+| Backend | Map | Tier | Load (s) | `p50` | `p95` | `p99` | `max` | Draws | Errs / Warns |
+|---|---|---|---:|---:|---:|---:|---:|---:|:---:|
+| `webgpu` | `city` | `phone` | `13.1` | `16.7` | `16.8` | `16.8` | `33.3` | `79` | `0+0 / 0` |
+| `webgpu` | `city` | `high` | `25.0` | `16.7` | `33.4` | `49.9` | `50.1` | `316` | `0+0 / 0` |
+| `webgpu` | `sterling` | `phone` | `10.8` | `16.7` | `16.8` | `16.8` | `33.3` | `70` | `0+0 / 0` |
+| `webgpu` | `sterling` | `high` | `22.6` | `16.7` | `33.4` | `50.0` | `50.1` | `270` | `0+0 / 0` |
+| `webgpu` | `lowkey` | `phone` | `10.7` | `16.7` | `16.8` | `16.8` | `33.4` | `74` | `0+0 / 0` |
+| `webgpu` | `lowkey` | `high` | `23.3` | `16.7` | `33.4` | `49.9` | `50.1` | `269` | `0+0 / 0` |
+| `webgpu` | `northridge` | `phone` | `11.7` | `16.7` | `16.7` | `16.8` | `16.8` | `67` | `0+0 / 0` |
+| `webgpu` | `northridge` | `high` | `29.0` | `16.7` | `33.3` | `33.4` | `49.9` | `227` | `0+0 / 0` |
+| `webgpu` | `testlake` | `phone` | `9.7` | `16.7` | `16.8` | `16.8` | `33.4` | `67` | `0+0 / 0` |
+| `webgpu` | `testlake` | `high` | `20.6` | `16.7` | `33.4` | `33.4` | `50.1` | `159` | `0+0 / 0` |
+| `webgl` | `city` | `phone` | `20.4` | `16.7` | `16.8` | `16.8` | `33.4` | `79` | `0+0 / 0` |
+| `webgl` | `city` | `high` | `37.0` | `33.3` | `33.4` | `50.1` | `66.7` | `370` | `0+0 / 0` |
+| `webgl` | `sterling` | `phone` | `16.8` | `16.7` | `16.7` | `16.8` | `33.4` | `73` | `0+0 / 0` |
+| `webgl` | `sterling` | `high` | `33.8` | `16.7` | `33.4` | `50.0` | `50.1` | `277` | `0+0 / 0` |
+| `webgl` | `lowkey` | `phone` | `17.1` | `16.7` | `16.8` | `16.8` | `83.3` | `94` | `0+0 / 0` |
+| `webgl` | `lowkey` | `high` | `34.5` | `33.3` | `33.4` | `50.0` | `66.7` | `266` | `0+0 / 0` |
+| `webgl` | `northridge` | `phone` | `23.3` | `16.7` | `16.7` | `16.8` | `33.5` | `65` | `0+0 / 0` |
+| `webgl` | `northridge` | `high` | `47.5` | `16.7` | `33.4` | `33.5` | `50.0` | `229` | `0+0 / 0` |
+| `webgl` | `testlake` | `phone` | `14.6` | `16.7` | `16.7` | `16.8` | `33.4` | `52` | `0+0 / 0` |
+| `webgl` | `testlake` | `high` | `29.2` | `16.7` | `33.4` | `33.5` | `50.0` | `109` | `0+0 / 0` |
+
+- Visual spot-check (`city` `phone`/`high`, `northridge` `high`, `lowkey` `high` WebGL 2): clean rendering matching `rc.57` (same already-logged faceted purple planter trees next to palms on `city` and motion-blur wheel streak at `125 km/h` on `northridge`).
+
+### Next
+- Poll `origin/wip/tether-notes` for new coordinator instructions; also keep an eye on `origin/main` for when travel lands or Curbside bumps again.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 13 & `NOTES.md` (10:05 UTC) complete: `phone` triangles cut `42–59%` (`113k–249k`), `budgets` guard & `reliability-tether.mjs` fixed, `?drill=course` measured, `deepcut` phone concrete cooled
+
+### 1. Why the `83cab0e` draws check failed on WebGL (`501 > 200`) & `reliability-tether.mjs` fix
+- Cause: reading `renderer.info.render.drawCalls` right after warm-up catches the **`prewarm()` frame** (`GamePipeline.prewarm()` renders all forced-visible prewarm objects, leaving `pipeline.stats` at e.g. `505` / `548,839` tris on `terminal` and `476` / `304,799` on `basin` before the first live frame resets `lastDraws`).
+- `yard` WebGL 2 on Quadro P1000 (`393×700` upright `phone`): steady at **`125–129` draws** (`112,909–112,965` tris after Job 13; `129` / `193,645` before) from frame 1 onward after `play` — confirming CI's `398` on software WebGL hadn't stepped past its prewarm/initial frame yet.
+- Fix (`scripts/reliability-tether.mjs`): switched to `pipeline.stats.draws` and `pipeline.stats.triangles`, waited for `moving(page)`, sampled the max over `6` animation frames (`<= 200` draws, `<= 310,000` tris), and added `async budgets(phone)` covering **`rift`**, **`deepcut`**, **`terminal`**, and **`railhead`**. Also merged each gauntlet arm's sleeve+hand and cuff+knuckle (`examples/tethered/src/client/models.ts`: `12 -> 8` draws across all maps/tiers), bringing `rift` WebGL 2 upright `phone` safely down from `199` to **`184`** (`181–188` WebGPU).
+
+### 2. Job 13 — `phone` triangles cut `42–59%` (`113k–249k`, all well under `310,000`)
+- Profile finding: **`63–87%`** of all `phone` triangles were `dressing` trims from `kit.glb` (`deepcut`: `374,220` of `487,143` = `76.8%`; `rift`: `349,120` = `76.2%`; `terminal`: `300,432` = `71.7%`; `railhead`: `252,448` = `62.7%`; `?drill=course`: `301,256` of `344,629` = `87.4%`). Every beveled box/bar/slat/flange in `kit.glb` was a `44`-tri chamfered island (plus `20–76`-tri flanges/grate/wheel) instead of a `12`-tri box.
+- Fix (`examples/tethered/src/kit/dress.ts`, `opts.mergeCast` / `phone` only — `medium`/`high`/`ultra` untouched): added `simplifyTrimForPhone()`, grouping each trim material's non-indexed geometry into connected vertex-position islands and replacing each `>= 20`-tri island with its tight `12`-tri axis-aligned box (preserving smaller prisms, hollow rail/slat gaps, exact bounds, outward normals, and island UV bounds).
+- Real-GPU measurements (`393×700` upright `phone`, Quadro P1000, WebGPU; WebGL 2 noted where different):
+
+| Map | Before Tris | After Tris | Delta | After Draws |
+|---|---:|---:|---:|---:|
+| `deepcut` | `486,815–487,167` | **`235,511–244,559`** (WebGL `249,171`) | **`-51.6%`** | `179–187` (WebGL `189–193`) |
+| `rift` | `457,923–466,523` (WebGL `466,967`) | **`231,199–235,499`** (WebGL `235,499`) | **`-49.6%`** | `181–188` (WebGL `184`) |
+| `terminal` | `419,133–419,245` | **`221,253–221,309`** | **`-47.2%`** | `156–158` |
+| `railhead` | `402,885–402,985` | **`228,127–228,183`** | **`-43.4%`** | `157–159` |
+| `course` (`?drill=course`) | `344,629` | **`140,949`** (both backends) | **`-59.1%`** | `124` (both backends) |
+| `nightfall` | `261,787–269,875` | **`139,933–149,141`** | **`-44.7%`** | `122–137` |
+| `smelter` | `241,649–241,693` | **`139,685–139,741`** | **`-42.2%`** | `141–143` |
+| `yard` | `193,645` | **`112,891`** (WebGL `112,909–112,949`) | **`-41.7%`** | `122` (WebGL `125–127`) |
+| `basin` | `185,599–185,643` | **`138,013–142,565`** | **`-23.2%`** | `172–177` |
+
+- Note: `?map=range` indeed fell back to Ore Terminal; the real Firing Range (`?drill=course`) is now measured directly above.
+- Pictures (`docs/benchmarks/tether-shots/`): `phone-deepcut-tris-before.webp`, `phone-deepcut-tris-after.webp`, `phone-rift-tris-after.webp`, `phone-terminal-tris-after.webp`, `phone-course.webp`, updated `phone-deepcut-batched.webp` — railings, stair nosings, wall pipes, crates, minecarts, lights, and edge caps remain visually crisp and indistinguishable at phone resolution.
+- Separate UI observation spotted in the `393×700` portrait screenshots: the top-left minimap overlaps the `PLATING`/`INTEGRITY` bars and `ASSAULT` / `RANGE` header text in upright portrait mode (not changed in this commit).
+
+### 3. Why `deepcut` looked pinkish on `phone` vs blue-grey on `high` (`NOTES.md` `09:40 UTC`)
+- Root cause (pre-existed Job 10): `sky` pixels match (`[3, 46, 108]` vs `[7, 48, 108]`), proving `agxGradeNode` runs identically on both tiers. On `phone`, `GameSky` sets `sun.castShadow = false` (leaving `shadowMapSize: 512` unused), `PRESETS.Phone` disables `ao`/`giMode`, and `dress.ts` skips `addMacroVariation()` (which lifts clean concrete cool at `vec3(1.13, 1.15, 1.18)`). Full unshadowed warm peach sunlight (`#ffd0a6`) + twilight rose/pink grading (`roseHighlights: 0.14`, `pinkMids: 0.02`) shifted `floor_right` to pinkish `[138, 124, 144]` vs `high`'s shadowed `[83, 100, 138]`.
+- Fix (`examples/tethered/src/kit/dress.ts`): when `phone && look.surface === 'concrete'`, multiply albedo by `vec3(0.76, 0.89, 1.0)`. Sampled `deepcut` RGB moved `floor_right` `[138, 124, 144] → [119, 119, 147]` (`R - G = 0`, neutral cool slate) and `back_wall` `[58, 61, 82] → [49, 60, 86]` (vs `high` `[38, 54, 83]`), leaving `high`/`ultra` untouched (updated `phone-deepcut-batched.webp`).
+
+### Verification
+- `vitest run tests/tethered`: `39/39` files passed (`343` passed, `2` skipped).
+- `npm run test:tether:phone` (software WebGPU + WebGL 2, incl. new `budgets` check on `rift`, `deepcut`, `terminal`, `railhead`): all passed (`portrait 19.1 s`, `budgets 88.1 s`, `rotation 7.2 s`, `thumbs 11.6 s`, `background 2.6 s`, `loss 44.9 s`, `loss-hidden 26.1 s`).
+- `npm run test:tether:ui`: passed.
+- `npx vite build && npm run test:visual -- --only=tether --backend=both`: `every picture matches` (`tether-match-webgpu` `0.02%`, `tether-match-webgl` `0.03%`, `mean 0.0049`).
+- `npm run typecheck`: run last on commit.
+
+### Next
+- Check `origin/wip/tether-notes` and `origin/main` for new notes or a Curbside bump; optionally fix portrait `393×700` minimap/vitals overlap.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 12 complete: Curbside `wip/travel` (`7dbb35d4`) benchmarked on Quadro P1000 (report only)
+
+- **Report:** `docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md` (zero edits to Curbside or travel code; detached worktree removed after testing).
+- **Commit tested:** `origin/wip/travel` at `7dbb35d4` (`origin/main` was `49e7a749`, `9.0.0-rc.57`; travel had not landed). `FRESNEL_GPU=1` confirmed real Quadro P1000 (`ANGLE Vulkan 1.4.312` for WebGL 2, `KHR_parallel_shader_compile: false`; `nvidia`/`pascal`, `isFallbackAdapter: false` for WebGPU) with no edits to `scripts/headless-gpu.mjs`.
+- **Reliability:** **`100 / 100` crossings passed (`0` failures, `0` solid-mist fallbacks, `0` errors, `0` mid-play compiles `inPlay = 0`)**: 8 default-route runs (`48` legs), 2 `--laps=4` runs (`48` crossings), 2 `--shots=` runs (`4` crossings).
+- **Hand-over:** `taskMs` **`9–31 ms`** (`47/48` legs; one `75 ms` spike on WebGL 2 `high`), `stillGoingOverMs` **`33–133 ms`** (`46/48` legs).
+- **Worst still moments & causes:**
+  1. All tiers/backends entering `northridge` or `city`: **`733–1,067 ms`** on the way (`slice: 726–1,055 ms after (paint)`), directly matching the unsliced `enhanceCurbsideVisualParity(...)` call at `examples/curbside-city/game.ts:883`.
+  2. WebGL 2 `high` (no `KHR_parallel_shader_compile`, `shared: 0, builds reused: 0` vs `190–226` reused on WebGPU): `prewarm` takes `39.2–42.1 s` (`readyInS: 41–60 s`), stalling up to **`2,150 ms`** on the way (`slice: 2,138 ms after fx atlases, see-through, lights`) plus two **`1,317–1,383 ms`** post-hand-over spikes (`1,000 ms` once on WebGL 2 `phone` during `--laps=4`).
+- **Leaks (`--laps=4`, 24 crossings each):** **Zero growth on both renderers.** `geometries` (`496`), `textures` (`81`), GPU `mb` (`137` WebGPU / `149` WebGL 2), `pipelines` (`163` / `380`), `programs` (`259` / `514`), and DOM `nodes` (`1,066`) were identical from crossing `6` through `24` (`heapMB`: `97 → 103` WebGPU, `115 → 121` WebGL 2).
+- **Warnings & crossing shots (`docs/benchmarks/tether-shots/travel-*.webp`, `960×540`):** Every WebGPU run logged two zero-count `Draw` warnings (`0` on WebGL 2). Visuals (`travel-city-lowkey-{before,over,in}.webp`, `travel-lowkey-city-{before,over,in}.webp`) show smooth mist/water/color/speed transitions on both renderers, with minor hand-over polish items: oncoming traffic pops across the cut, premature `THE STRIP` / `GLASS HEIGHTS` pills on the fog bridge, duplicate `RUSTWATER DOCKS` label on arrival in `city`, a floating white smoke puff over empty road on `lowkey` entry, and a faint oval shadow patch trailing on the asphalt.
+
+### Next
+- Address the two remaining small items from `NOTES.md` `09:40 UTC`: add `rift` (`<= 200` draws) to `scripts/reliability-tether.mjs`, and inspect/narrow the `phone` vs `high` ground tint difference on `deepcut` (`phone-deepcut-batched.webp` vs `high-deepcut-batched.webp`).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — `NOTES.md` (09:40 UTC) fixes: vehicle scale bug, prewarm `InstancedMesh` proxies (`0` mid-match compiles), phone tris table
+
+### 1. Vehicle scale aliasing bug fixed (`vehiclefx.ts`)
+- Cause: `const one = this.tmpScale.set(1, 1, 1)` aliased `this.tmpScale`, which `pushPlume()`/`pushBrake()` mutated — squaring the next vehicle's root & tilt scale (`tank -> bike`: `4.84×1.69×1`, Kestrel rotor #2 skewed).
+- Fix: dedicated immutable `private readonly one = new THREE.Vector3(1, 1, 1)` never passed to mutating calls.
+- Test added: `tests/tethered/vehiclefx.test.ts` exercises all 25 `(first, second)` vehicle-kind pairs (`bike`, `hammer`, `apc`, `tank`, `kestrel`) with driver in and throttle on, asserting every hull, turret, barrel, wheel, leg, and rotor has scale `(1, 1, 1)`. Passed alongside `rift.test.ts` (`7/7`).
+- Pictures updated (`docs/benchmarks/tether-shots/`): replaced `phone-basin-batched.webp` (stretched blue slab gone; clean hover-bike + APC barrel visible) and added `high-basin-vehicles.webp` (clean thruster plumes & red brake light).
+
+### 2. Zero mid-match pipeline compiles verified (Quadro P1000, WebGPU)
+- Added `VehicleFx.getPrewarmMeshes(unitBox)` returning `InstancedMesh` proxies with the exact `aInstColor` / `aInstGlow` attributes and `castShadow` flags (including `plumeMat`), registered inside `Renderer.prewarmFX`.
+- Hooked `GPUDevice.createRenderPipeline` & `createRenderPipelineAsync` after boot prewarm, then forced **every** live vehicle to `driver=1, throttle=1` then `throttle=-1`, toggled pickups off & back on, and toggled assault gates:
+  - `basin phone`: **`newPipes=0`**, `calls=139` (down from `183`), `tris=164,749`, `veh=14`, `badScales=[]`, `errs=0`.
+  - `basin high`: **`newPipes=0`**, `calls=361`, `tris=393,446`, `veh=14`, `badScales=[]`, `errs=0`.
+  - `rift phone`: **`newPipes=0`**, `calls=186` (down from `194`), `tris=466,799`, `veh=6`, `badScales=[]`, `errs=0`.
+  - `rift high`: **`newPipes=0`**, `calls=609`, `tris=1,268,938`, `veh=6`, `badScales=[]`, `errs=0`.
+  - `deepcut high`: **`newPipes=0`**, `calls=565`, `tris=1,353,494`, `badScales=[]`, `errs=0`.
+
+### 3. Triangles on `phone` (before vs after Job 10)
+| Map | Before Job 10 | After Job 10 | After scale fix | Delta |
+|---|---:|---:|---:|---:|
+| `yard` | `186,669` | `197,009` | — | `+5.5%` |
+| `basin` | `192,875` | `203,167` | **`164,749`** | **`-14.6%`** |
+| `smelter` | `228,203` | `240,555` | — | `+5.4%` |
+| `nightfall` | `268,769` | `270,317` | — | `+0.6%` |
+| `railhead` | `350,619` | `376,259` | — | `+7.3%` |
+| `terminal` | `373,773` | `401,723` | — | `+7.5%` |
+| `range` | `373,773` | `401,723` | — | `+7.5%` |
+| `rift` | `469,345` | `471,245` | **`466,799`** | **`-0.5%`** |
+| `deepcut` | `493,809` | `494,737` | — | `+0.2%` |
+
+Note: every map stayed within `-14.6%` to `+7.5%`, so splitting merged trims by quadrant wasn't needed (keeps draws at `113–186`).
+
+### Next
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 in a separate worktree (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 11 complete: fixed `pagehide` teardown & `AudioContext` leak (`72/72` clean, `35/35` GL contexts & `142/142` audio contexts released)
+
+### Root cause found
+- Running `80` consecutive WebGL `high` loads in one tab passed `80/80` (`avgMs 13.1 s -> 12.9 s`, `geos`/`tex` flat, `workersCreated: 0`), but showed **zero teardown** on navigation:
+  - `examples/tethered/src/client/audio.ts`: `Audio.dispose()` never called `this.music.dispose()` or `this.ctx.close()`, leaving **2 `AudioContext`s** (`Audio` + `MusicDirector`) open per load.
+  - `examples/tethered/src/main.ts`: no `pagehide` handler calling `audio.dispose()`, `leaveRoom()`, `clearInterval(padTimer)`, or `renderer.release()` (`device.destroy()` / `WEBGL_lose_context.loseContext()`), so `totalJSHeapSize` spiked up to `438.5 MB` and Chromium had to lazily reclaim earlier WebGPU/WebGL contexts during mixed sweeps.
+
+### What changed (zero shared `src/` edits; `MusicDirector.dispose()` already existed)
+- **`examples/tethered/src/client/audio.ts`:** `dispose()` now calls `this.music.dispose()`, clears `amb`/`railHum`, closes `this.ctx`, and resets it to `null`.
+- **`examples/tethered/src/main.ts`:** Added `window.addEventListener('pagehide', ...)` (skipping `e.persisted` so bfcache still works) to clear `padTimer`, `leaveRoom()`, `audio.dispose()`, and `void renderer.release()`.
+
+### Verification (exact `72`-config single-tab sweep: `36 WebGPU -> 36 WebGL`, `9 maps × 4 tiers`, Quadro P1000)
+- **`72 / 72` passed, `0` console errors, `0` timeouts** (previously `#63–72` timed out on the same tab).
+- **`pagehideFired`:** `71 / 71` navigations.
+- **`AudioContext`s:** `144` created / **`142` closed** (only the current page's 2 active contexts open).
+- **`WebGL 2` contexts:** `36` created / **`35` `loseContext()` called** (only the current page's 1 active context live).
+- **`Workers`:** `0`.
+- **Heap:** `107.5 / 295.8 MB` (#1) → `216.3 / 286.0 MB` (#72) — flat, no `438 MB` spike.
+- **Draws (`high`/`ultra`, post-Job-10):** `nightfall` `369–374`, `yard` `372`, `smelter` `408–415`, `range` `490–521`, `railhead` `498–499`, `basin` `505–512`, `terminal` `517`, `deepcut` `568`, `rift` `619–624`.
+- **Tests:** `vitest run tests/tethered/phase3Audio.test.ts`, `npm run typecheck` (`0` errors).
+
+### Next
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 in a separate worktree (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 10 complete: all 9 TETHER maps strictly under `200` draws on `phone` (`113–194`, down `41–59%`)
+
+### What changed
+- **`examples/tethered/src/client/render.ts`:**
+  - Replaced per-pickup ring `Mesh`es/`MeshStandardMaterial`s (`14–45` draws) with 1 `InstancedMesh` (`aRingGlow` updated only when `pk.available` changes).
+  - Merged all `pickup_items` by canonical material (`~4` draws total for 40+ pickups) with GPU-driven spin/bob (`aPickupMeta`, `aPickupOn` updated only when availability flips — zero per-frame matrix uploads).
+  - Merged static `prop_jump_pad` meshes into `still`, merged pad glow meshes under 1 shared pulsing material, and instanced all jump-pad cylinder beams (`1` draw).
+  - Merged assault relay coils/crown, tube bands/caps, turret barrels, turret eyes/backs, and all relay insulator discs (`deepcut`), and instanced assault shield gates (`7 -> 1` draw).
+  - Canonicalized shared GLB texture keys (`dark`, `steel`, `hazard`) in `mergeByMaterial()` (`22 -> 3` static prop draws per map).
+  - Passed `mergeCast: this.pipeline.tier === 'phone'` to `dressMap()` and `phone = this.pipeline.tier === 'phone'` to `buildFrame()`.
+- **`examples/tethered/src/kit/dress.ts`:** Added `mergeCast` option on shadowless tiers (`phone`): merges surface boxes without splitting by `castShadow`, and bakes trim instances into 1 static `Mesh` per material (`~31 -> 6` draws on `rift`/`deepcut`/`terminal`/`railhead`).
+- **`examples/tethered/src/client/vehiclefx.ts`:** Replaced per-vehicle meshes/materials (`11–29` draws per vehicle; `162` on `basin`) with lazy shared `InstancedMesh` pools (`aInstColor` / `aInstGlow`), eliminating per-vehicle material allocations.
+- **`examples/tethered/src/client/models.ts`:** Added `phone` flag to `buildFrame()` (bakes `hazard` into `frame_body` vertex colors, skips micro chest decals on `phone`; keeps full team plates, trim, glow, and `spineLight`!). Fixed `mergePickupModel()`'s `emissiveIntensity <= 0.01` check (Three.js defaults `emissiveIntensity: 1` even when `emissive` is `#000000`) so untextured pickup parts merge cleanly into `opaqueGeos`.
+- **`scripts/reliability-tether.mjs`:** Added regression assertion `s.calls > 0 && s.calls <= 200` in `portrait` so CI fails on both WebGPU and WebGL 2 if `phone` tier ever climbs back over `200`.
+
+### Measured draws (`phone` tier, Quadro P1000, WebGPU & WebGL 2)
+| Map | Before (pre-Job-10) | After (WebGPU / WebGL 2) | Change |
+|---|---:|---:|---:|
+| `yard` | `243` | **`113 / 113`** | `-53.5%` |
+| `terminal` | `242` (`321` earlier) | **`119 / 119`** | `-50.8%` |
+| `range` | `242` | **`119 / 119`** | `-50.8%` |
+| `railhead` | `206` (`425` earlier) | **`121 / 119`** | `-41.3%` |
+| `nightfall` | `263` (`282` earlier) | **`122 / 122`** | `-53.6%` |
+| `smelter` | `284` | **`134 / 134`** | `-52.8%` |
+| `deepcut` | `421` | **`173 / 173`** | `-58.9%` |
+| `basin` | `449` | **`183 / 183`** | `-59.2%` |
+| `rift` | `457` | **`194 / 194`** | `-57.5%` |
+
+Desktop `high` tier also dropped sharply (`terminal` `466`, `basin` `419`, `deepcut` `563`, `rift` `631` vs `575–944` before).
+Visual checks (`docs/benchmarks/tether-shots/`): `phone-deepcut-batched.webp`, `phone-basin-batched.webp`, `phone-rift-batched.webp`, `high-deepcut-batched.webp` — clean geometry, pickups centered over rings, crisp railings/carts/vehicles/lights.
+Tests: `vitest run tests/tethered` (`38/38`, `342` passed, `2` skipped; updated `rift.test.ts` to inspect instanced vehicle pools), `test:tether:ui`, `test:tether:offline` (`126` files), `test:tether:phone` (`12/12` WebGPU + WebGL 2, incl. `calls <= 200`), `test:visual -- --only=tether --backend=both` (**`every picture matches`**: `0.03%` WebGPU, `0.02%` WebGL, `mean 0.0049`), and `npm run typecheck` (`0` errors).
+
+### Next
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — `NOTES.md` (08:35 UTC) fixes: `tether-match` approved, `nightfall storm` retuned & clean, local path removed
+
+- **Approved `tether-match` baselines (`scripts/visual/approved/tether-match-{webgpu,webgl}.webp`):** Rebuilt `dist-demo` and ran `test:visual -- --only=tether --backend=both` (`webgpu` `0.54%` changed, `worst block 78.47%`, `mean 0.0060`; `webgl` `0.57%`, `76.39%`, `mean 0.0060`). Visually inspected both side-by-side diffs: 100% of the red diff is the raised crate-top trim caps from Job 5 (`gantry.ts:101`), clean and identical across both renderers. `twilight` Nightfall lighting is unchanged.
+- **Retuned `nightfall` `storm` and replaced `docs/benchmarks/tether-shots/mood-storm-nightfall.webp` (1152×648, 69.3 KB):** The previous `mood-storm-nightfall.webp` was captured before Job 5's crate-top lift. Retuned `NIGHT_ENV.storm` (`fog: 0x1b2b3d`, `fogMul: 0.65`, `hemiSky: 0x6288ad`, `hemiGround: 0x2c384a`, `hemiInt: 0.86`, `sun: 0xa4c8eb`, `sunInt: 0.62`), added `NIGHT_STORM_GRADE` (`exposure: 1.16`, `contrast: 1.07`, `violetShadows: 0.48`), and raised `nightfall` `storm` `envIntensity` (`0.22 -> 0.48`) in `examples/tethered/src/client/render.ts`. Verified on `webgpu high`, `webgl high`, and `webgpu phone`: zero crate-top flicker, and ribbed walls/crate sides are clearly readable while staying dark and stormy.
+
+### Next
+- **Job 10:** Profile and bring TETHER `phone` tier draws (`248–433`) down toward `200` with batching + regression check.
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 9 complete: live Curbside `v9.0.0-rc.57` (`high`/`ultra`) foliage audit — 20/20 clean, 0 errors
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `high`/`ultra` × WebGPU/WebGL 2 (`1280×720`, fresh profile, `12 s` driving) plus a follow-up **0 km/h still-camera pass** (`8` configs: all 5 maps WebGPU `high`, `lowkey` WebGPU `ultra`, `lowkey`/`northridge` WebGL 2 `high`) so motion blur could not obscure the trees.
+
+- **Reliability & shaders:** **`20/20` passed with `0` console errors, `0` page errors, `0` shader warnings** on the Quadro P1000 (Vulkan 1.4.312, Chromium `153.0.8010.12`). Active foliage LOD meshes (`cypress`, `aspen`, `fir`, `birch`, etc.) verified at `30–51` per map (`809k–1,151k` tris, `278–364` draws when stopped).
+- **Load & frame times vs `rc.54` (`CURBSIDE_LOADING_REPORT.md`):**
+  - WebGPU `high`: load `20.7–29.7 s` (vs `20.1–29.7 s`), post-load `p50=16.7 / p95=33.3–33.4 / max=50–50.1 ms`.
+  - WebGPU `ultra`: load `20.8–30.1 s` (vs `20.1–29.7 s`), post-load `p50=16.7 ms` (4/5; `city` `33.2`), `p95=33.4 / max=50.1–99.9 ms`.
+  - WebGL 2 `high`: load `30.1–48.0 s` (vs `30.3–51.0 s`; `city` `-4.3 s`, `northridge` `-3.0 s`), post-load `p50=16.7–33.3 / p95=33.4 / max=50.1–66.8 ms`.
+  - WebGL 2 `ultra`: load `30.7–51.0 s` (vs `31.4–53.8 s`; `city` `-2.5 s`, `northridge` `-2.8 s`), post-load `p50=16.8–33.3 / p95=33.4 ms` (4/5; `lowkey` `50.0`), `max=50.1–66.7 ms`.
+  - Per-map `rc.57` driving numbers: `city` (gpu H/U `312/343` calls `16.7/33.2 ms`, gl `319/338` `33.3/33.3`), `sterling` (gpu `274/297` `16.7/16.7`, gl `294/264` `16.8/16.8`), `lowkey` (gpu `220/232` `16.7/16.7`, gl `262/367` `33.3/33.3`), `northridge` (gpu `235/244` `16.7/16.7`, gl `220/236` `16.7/16.8`), `testlake` (gpu `139/153` `16.7/16.7`, gl `113/182` `16.7/16.8`).
+- **Visual foliage findings (`docs/benchmarks/tether-shots/`):**
+  - **Clean trees & LOD parity:** Stationary views match closely between WebGPU and WebGL 2 across near, mid, and far distances — zero shader errors, holes, popping, flicker, brightness mismatch across LODs, or floating/buried trunks. See `curbside-rc57-lowkey-high.webp`, `curbside-rc57-northridge-high.webp`, `curbside-rc57-testlake-high.webp`, and `curbside-rc57-sterling-close.webp` (close trunk + normal-mapped bush grounding).
+  - **Motion-blur smear on trees while driving (non-shader):** At `94–125 km/h` (`curbside-rc57-lowkey-mblur.webp`), Curbside's motion blur streaks close branches across the screen and washes mid-distance palms/trees pale against the sky; stopping the car makes the same trees crisp (`curbside-rc57-lowkey-high.webp`).
+  - **`ultra` haze starts close on Low Key:** Compare `curbside-rc57-lowkey-ultra.webp` vs `curbside-rc57-lowkey-high.webp` — buildings and palms ~30 m out look noticeably milky on `ultra`.
+  - **Asset style mix:** Low-poly faceted purple planter trees remain right next to the new textured palms in `curbside-rc57-city-high.webp` and `curbside-rc57-northridge-high.webp`.
+  - **Other minor Curbside issues noticed:** Pressing `V` into First-person clips inside the car's headrest/roof mesh; wanted stars overlap `"DISPATCH: ..."` in combat; combo badge (`"300 pts x2"`) overlaps `"BEST 0"`; district banner overlaps the left panel's controls header when open.
+
+### Next
+- **Job 10:** Profile and reduce TETHER `phone` tier draws (`248–433`) down toward `200` with batching + regression check.
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 8 complete: `wip/load-p1000` (`cc35ac7f`) cuts real-GPU `prewarm` 45–72% with 0 errors
+
+### Report: `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`
+- 30 cold loads (3 rounds × `city`/`northridge` × 5 `(backend, lt)` configs, mixed order, fresh profile, unminified build, `30 s` active play, Quadro P1000, Chromium `153.0.8010.12`). **Prototype code was not copied onto this branch.**
+- **`0` console errors, `0` page errors, `0` in-play pipeline compiles, `0` visual faults across all 10 inspected comparison shots** (`proto-webgpu-northridge-base.webp` vs `proto-webgpu-northridge-twins.webp`, `proto-webgl-northridge-base.webp` vs `proto-webgl-northridge-latelink.webp` in `docs/benchmarks/tether-shots/`).
+- **Headline medians (vs empty flags):**
+  - WebGPU `city` `vtwins,cullprev,unlit`: `prewarm 15.8 s -> 8.6 s` (**`-45.3%`**), boot `22.8 s -> 15.7 s` (`-31.1%`), pipelines `469 -> 325`, play `p50=33.3 -> 16.7 ms` (`p99=50 -> 33.4 ms`, HUD `33 -> 35 fps`).
+  - WebGPU `northridge` `vtwins,cullprev,unlit`: `prewarm 18.3 s -> 7.3 s` (**`-60.2%`**), boot `24.2 s -> 13.0 s` (`-46.2%`), pipelines `399 -> 264`, play `p50=16.7 / p95=33.4 ms` (HUD `38 -> 42 fps`).
+  - WebGL 2 `city` `gltwins,unlit` / `gltwins,unlit,latelink`: `prewarm 29.8 s -> 14.1 s` (`-52.7%`) / **`11.6 s`** (**`-61.1%`**), boot `36.9 s -> 21.1 s` / **`18.6 s`** (`-49.6%`), HUD `30 -> 34 fps`.
+  - WebGL 2 `northridge` `gltwins,unlit` / `gltwins,unlit,latelink`: `prewarm 38.2 s -> 12.7 s` (`-66.8%`) / **`10.7 s`** (**`-71.9%`**), boot `43.7 s -> 18.2 s` / **`16.2 s`** (`-62.8%`), play `p50=33.3 -> 16.7 ms`, `p95=66.7 -> 33.4 ms`, `p99=150 -> 33.4 ms` with `latelink` (HUD `31 -> 40 fps`).
+- **WebGL extensions:** `KHR_parallel_shader_compile: false`; `EXT_disjoint_timer_query_webgl2: true` (raw GPU timestamps not exposed on `__fresnelPipeline`; overall frame times improved with zero regression).
+- **Note:** Prototype is on `v0.99.28` (pre-`rc.57` foliage). Worth rebasing onto `rc.57`+ and landing.
+
+### Next
+- Job 9: live Curbside `rc.57` `high` + `ultra` foliage near/mid/far audit (all 5 maps × both renderers, report only).
+- Job 10: bring TETHER `phone` tier draws (`248–433`) down toward `200` + regression check.
+- Job 11: investigate/fix TETHER leaks across repeated loads in one tab.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Typecheck fix (`orbit.test.ts`), Job 5 WebP shots, live Curbside `rc.57` (`phone`/`high`), starting Job 8
+
+### What's done
+- **Fixed `npm run typecheck`:** Added type predicate `(o): o is T.Mesh => ...` in `tests/tethered/orbit.test.ts:53`. Ran `npm run typecheck` last (`0` errors) and `vitest run tests/tethered/orbit.test.ts` (`4/4` passed).
+- **Added requested WebP verification shots (`docs/benchmarks/tether-shots/`, all ≤1280 wide, <150 KB):**
+  - `nightfall-crates.webp` (1280×720, 107.1 KB) — zero z-fighting on Nightfall crate tops.
+  - `basin-shadows.webp` (1280×720, 20.5 KB) — zero diagonal shadow-acne stripes on Basin foreground terrain.
+  - `deepcut-banner.webp` (1280×720, 81.5 KB) — assault banner clears base status line; sharp `Rivet`.
+  - `mood-twilight-smelter.webp` (960×540, 59.1 KB) — twilight palette wide view.
+  - `mood-dust-railhead.webp` (960×540, 61.9 KB) — dust palette wide view.
+  - `mood-storm-nightfall.webp` (960×540, 60.7 KB) — storm palette wide view.
+- **Note on Job 7:** Already completed and pushed in `c36afb8f` (see entry below: **`within target`**, `p50=22.75 ms`, **`p95=28.75 ms`**, `p99=32.75 ms`, `21 >50 ms`, `0` mid-match compiles, `300 -> 300` geos, `98 -> 98` tex, `0` errors).
+
+### Live Curbside `v9.0.0-rc.57` (`phone` & `high`, all 5 maps, both renderers — report only)
+- **20 / 20 passed with `0` console errors and `0` page errors** (normal `447–680 KB` frames; inspected `webgpu_city_high`, `webgpu_northridge_high`, `webgl_northridge_high` — new trees & plants render cleanly with no obvious faults).
+- Compared with `rc.54`/`rc.55`:
+  - WebGPU `phone`: load `9.8–13.4 s` (`+0.4–1.0 s` vs `rc.55`), post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–166.7 ms`, `0+0` errs.
+  - WebGPU `high`: load `20.1–28.9 s`, post-load `p50=16.7 / p95=33.4 / max=183.2–200.1 ms`, `0+0` errs.
+  - WebGL 2 `phone`: load `14.9–23.4 s` (`webgl_northridge_phone` clean in `23.4 s`, confirming `rc.55` timeout was the deploy cert rollover), post-load `p50=16.7 / p95=16.8 / max=166.6–183.3 ms`, `0+0` errs.
+  - WebGL 2 `high`: load `29.4–47.1 s` (`city` `37.3 s` vs `40.2 s` on `rc.55`, `northridge` `47.1 s` vs `50.0 s` on `rc.56`, `p50=16.7 ms`), post-load `p50=16.7–33.3 / p95=33.4 ms` (`lowkey` `50.0 ms`, matching `rc.54` warm), `0+0` errs.
+- Will add **Job 9** (`ultra` + close/mid/far foliage inspection across all 5 maps × both renderers) right after **Job 8**.
+
+### Next (per `NOTES.md` 2026-12-24 07:35 UTC)
+1. **Job 8 (running now):** `wip/load-p1000` (`cc35ac7f`) unminified Curbside loading prototype in a separate detached worktree (`30` cold loads, `city`/`northridge`, mixed order, `30 s` play, comparison shots, `KHR_parallel_shader_compile`, report in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`).
+2. **Job 9:** Live Curbside `rc.57` `high` + `ultra` foliage near/mid/far audit.
+3. **Job 10:** Reduce TETHER `phone` tier draws (`248–433`) toward `200` with batching + regression check.
+4. **Job 11:** Check whether TETHER leaks WebGL contexts, workers, or memory across repeated loads in one tab.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Post-Job-5 15.3m WebGPU `high` capture: `within target`, `p95=28.75 ms`, `0` mid-match compiles
+
+### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
+- **Build:** `feat/tether-aaa` at `77804bdb` (post-Job-4 merge + Job 5 instanced particles/skyline, cloak real-`SkinnedMesh` prewarm, `motionBlur: 0` default, shadow/z-fighting/banner/ping fixes).
+- **Hardware:** NVIDIA Quadro P1000 (Vulkan 1.4.312), Playwright Chromium `153.0.8010.12`, WebGPU `high`, `1280×720`, `map=basin`.
+- **Verdict:** **`within target`** (`30 fps` / `33.3 ms`). **Even `p99` (`32.75 ms`) is under `33.3 ms`.**
+- **Frame times (`15.3 min`, `40,735` frames, `0 s` paused, `0` errors, `0` warnings):**
+  - `p50=22.75 ms` (vs `27.75 ms` Job 3, `23.25 ms` `1581d15`, `48.0 ms` baseline).
+  - `p95=28.75 ms` (vs `35.75 ms` Job 3, `32.75 ms` `1581d15`, `56.5 ms` baseline).
+  - `p99=32.75 ms` (vs `39.75 ms` Job 3, `37.0 ms` `1581d15`).
+  - First 2m `p95=27.8 ms` → last 5m `p95=27.3 ms` (`-2%`).
+  - Long frames: **`21 >50 ms`** (vs `65` Job 3, `35` `1581d15`, `6,819` baseline): `12 js`, `6 wait`, `3 compile`.
+  - `>250 ms`: `2` (`902.9 ms @ 612.9 s` is the `800 ms` menu sleep in `measure_step3.mjs` `#return` → `#deploy`; `389.5 ms @ 11.8 s` is boot first frame). `0 >1 s`.
+- **Pipeline compiles — ZERO mid-match compiles:**
+  - `56.3 ms @ 10.7 s` (boot: `Hillaire physical sky`, `Star field`, `Comets`, `Meteors`).
+  - `389.5 ms @ 11.8 s` (boot: `MeshStandardMaterial@Mesh`, `ShadowMaterial@OrthographicCamera`).
+  - `55.8 ms @ 11.8 s` (boot frame +1, same 7 pipelines).
+  - **Total: `3` (`501.6 ms`), ALL during boot (`10.7–11.8 s`).** The `66.5 ms` `tether-cloak-ally@~frame_company_skinned` mid-match compile is completely gone.
+- **Memory & resources (across rematch at `~10.2m`, all 31 buckets):**
+  - `geometries`: **`300 -> 300`** across all 31 buckets (zero growth).
+  - `textures`: **`98 -> 98`** across all 31 buckets (`215.9 MB`, zero growth).
+  - Script memory: `93.8 MB` at end (`83 -> 101 -> 103 MB` at `5/10/15m`).
+
+### Next
+- Job 6: check live Curbside version and run the 20-config check against `9.0.0-rc.57` once deployed (report only, no Curbside edits).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 5 complete: visual/compile fixes, instanced particles & skyline, 72/72 real-GPU sweep
+
+### What's done
+- **`examples/tethered/src/client/gantry.ts`:** Lifted crate-top trim caps `+0.015 m` (`b.max.y - 0.08 -> b.max.y - 0.065`) — eliminated `nightfall` crate-top z-fighting (verified in `verify_nightfall_crates.png`).
+- **`examples/tethered/src/style.css`:** Moved `.hud.obj-on .banner` from `142px -> 172px` (`100px -> 128px` mobile) — cleared `deepcut` assault base status line (verified in `verify_deepcut_banner.png`).
+- **`examples/tethered/src/client/hud.ts`:** Deduplicated nearby identical `enemy`/`vehicle`/`repair` pings (`< 38 px`, same `kind` + `label`), while keeping `×N` clustering only on rally/attack/defend (`prio >= 2`).
+- **`examples/tethered/src/client/sky.ts`:** Batched desktop skyline blinkers & smoke plumes (~40 `Sprite` draw calls) into 2 `InstancedMesh` billboard quads (`aColorAlpha` + `texture(dot, uv())`), keeping mobile at exactly 2 static meshes. Updated `tests/tethered/orbit.test.ts` to strictly assert `0` batches on mobile and `2` on desktop.
+- **`examples/tethered/src/client/render.ts`:**
+  - Replaced up to 600 individual particle `Sprite`/`SpriteMaterial` draws with 2 `InstancedMesh` billboard quads (`normalParticles` + `addParticles`).
+  - Set terrain shadow bias (`normalBias = 0.095`, `bias = -0.00065` when `world.map.terrain` is set) — eliminated `basin` diagonal terrain shadow-acne stripes (verified in `verify_basin_shadows.png`).
+  - Prewarmed cloak shaders against actual `SkinnedMesh` layouts from `this.frames` (both Union & Company teams, matching `color` attribute, `castShadow`, and bone count).
+  - Capped opt-in `setMotionBlur` multiplier from `0.34 -> 0.12`.
+- **`examples/tethered/src/main.ts`:** Defaulted `motionBlur` to `0` after clean A/B (`real_mb_0.png` vs `real_mb_0.5.png`) proved the 10-tap unjittered blur caused heavy horizontal ghost trails on fast-moving bots in chase cam (`cloaked: []`).
+
+### What was measured (Quadro P1000, Vulkan, Chromium `153.0.8010.12`)
+- **Targeted checks:**
+  - 80 simultaneous particles (40 additive + 40 smoke): **`+2` draw calls total** (down from 80).
+  - Mid-match cloak on both Union & Company `SkinnedMesh`es: `44.5 ms` (~2 frames total, no compile stall).
+  - Motion-blur A/B on `basin` chase cam: `0` completely eliminates ghost trails on `Rivet` and spawn-pod teammate.
+- **Full 72-config sweep (`9` maps × `phone`/`medium`/`high`/`ultra` × WebGPU/WebGL 2) — `72/72` clean, `0` console errors:**
+  - WebGPU `phone` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 / max=16.8 ms`), `248–433` draws.
+  - WebGPU `medium` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 ms`), `365–577` draws.
+  - WebGPU `high` (all 9): **`p50=16.7 ms` on all 9 maps**, `p95=16.8–33.4 ms`, **`575–944` draws** (down from `903–1,546` in Job 3).
+  - WebGPU `ultra` (all 9): `p50=16.7 ms` on 8/9 (`rift 33.3`), `p95=33.3–33.4 ms`, `582–949` draws.
+  - WebGL 2 `phone` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 ms`), `248–433` draws.
+  - WebGL 2 `medium` (all 9): **`p50=16.7 ms` on all 9 maps**, `p95=16.7–33.4 ms`, `365–577` draws.
+  - WebGL 2 `high` (all 9): **`p50=16.7 ms` on `yard`, `smelter`, `nightfall`** (`569–619` draws); `33.3 ms` on `terminal`, `deepcut`, `railhead`, `basin`, `rift`, `range` (`600–948` draws).
+  - WebGL 2 `ultra` (all 9): `p50=16.7 ms` on `nightfall`, `33.3 ms` on the other 8 (`p95=33.4–50.0 ms`).
+  - Note: 6 `webgl high/ultra` maps (`range`, `terminal`, `deepcut`, `railhead`, `rift`) timed out on reused tab #63–72 with `0` errors; re-testing all 6 in fresh browser contexts passed in `16.4–19.2 s` with `0` errors each.
+- **Visual inspection:** Inspected `verify_nightfall_crates.png`, `verify_basin_shadows.png`, `verify_deepcut_banner.png`, `real_mb_0.png`, `real_mb_0.5.png`, `mat_webgpu_high_basin.png`, `mat_webgpu_high_nightfall.png`, `mat_webgl_high_smelter.png`, `mat_webgl_high_terminal.png`.
+- **Tests:** `typecheck`, `build:tether`, `vitest run tests/tethered` (`38/38` files), `test:tether:ui`, and `test:tether:offline` (`126` cached files) all passed.
+
+### Next
+- Re-run 15.3m WebGPU `high` TETHER capture to confirm Job 5 brings `p95` well under `33.3 ms` (`within target`) and eliminates the `66.5 ms` `tether-cloak-ally` mid-match compile.
+- Re-run clean 20-config live Curbside check on `9.0.0-rc.56` (Job 6).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 4 complete: merged `origin/main` (`9.0.0-rc.56`) into `feat/tether-aaa` (`8071e3de`)
+
+### What's done
+- Merged `origin/main` (`05f023ef`, `9.0.0-rc.56`, includes `docs/roadmap/compatibility.md`).
+- Resolved all 5 expected conflicts keeping both sides:
+  - `examples/tethered/src/client/audio.ts`: kept `suspendWhenHidden`, `FormantVoice`, `MusicDirector`, `resume()`, and `dispose()`.
+  - `examples/tethered/src/client/career.ts`: kept `parseBook()` + `keepOriginal()` in `persist()` (all write paths protect unreadable records), AND spread unknown fields (`...b`) so newer-version career records round-trip without losing fields.
+  - `examples/tethered/src/client/render.ts`: kept `onLost` as 3rd param and `opts` as 4th param on `Renderer.create()`, kept `this.unprepared = true; this.pipeline.invalidate()` on map change, and kept `this.letGoOfTextures()` plus full resource disposal in `release()`.
+  - `examples/tethered/src/main.ts`: kept `freshCanvas()`, `onViewLost` recovery flow, `dressView()`, `InputState(stage)`, `debugDiag`, and all Phase 6 UI/keybind/tactical flows; passed `{ motionBlur }` on both initial create and `recovery.restore()`.
+  - `examples/tethered/src/style.css`: kept `.radio` safe-area inset while staying below the top-left minimap.
+  - `examples/tethered/src/editor/preview.ts`: updated embedded `Renderer.create()` call to pass `undefined` for `onLost`.
+- Verified `git diff --name-only origin/main -- examples/curbside-city/` is empty and `src/webgpu/grade/agxGrade.ts` is untouched.
+
+### Verification
+- `npm run typecheck` and `npm run build:tether` passed.
+- `npm run test:tether:ui` and `npm run test:tether:offline` (`126` cached files, TETHER `0.31.5`) passed.
+- `npm run test:tether:phone` passed **12/12** (`portrait`, `rotation`, `thumbs`, `background`, `loss`, `loss-hidden` on both WebGPU and WebGL 2).
+- `vitest` (`savedFormats.test.ts` `48/48`, `apiSurface.test.ts` `12/12`, `tests/tethered` — `40/40` files, `402` passed, `2` skipped).
+- `npm run test:visual -- --only=tether --backend=both`: both `tether-match-webgpu` (`93.54%`, `mean 0.1887`) and `tether-match-webgl` (`93.50%`, `mean 0.1887`) visually inspected side by side — pixel-identical across WebGPU and WebGL 2 with crisp dark Nightfall mood, Local 9 seeded spectator, purple tracer, and yellow pickup glow. Approved both `.webp` baselines in `scripts/visual/approved/`.
+
+### Next
+- Job 5: fix `nightfall` crate z-fighting, `basin` shadow acne, `deepcut` assault banner overlap, `tether-cloak-ally` mid-match compile, enemy ping dedupe, batch `particles` + `skyline` sprites to `InstancedMesh`, A/B-check chase-cam motion-blur ghosting, then sweep **all 9 maps × 4 tiers (`phone`, `medium`, `high`, `ultra`) × 2 backends** on Quadro P1000 and re-measure WebGL `high` + WebGPU `high` frame times.
+- Job 6 follow-up: clean 20-config live Curbside `9.0.0-rc.56` check (including `webgl_northridge_phone` that hit the transient cert blip during rollout).
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 6 check: live Curbside `9.0.0-rc.55` (switched to `rc.56` mid-run); `compatibility.md` landed on `main`
+
+### Live Curbside (`v9.0.0-rc.55`, partial `v9.0.0-rc.56`) — report only, no edits
+- All 5 maps × (`phone`, `high`) × (`webgpu`, `webgl`) on Quadro P1000 (`960×540`, fresh profile, `10 s` post-load play starting 2 s after `window.curbsideBootTimings`).
+- **19 / 20 finished with `0` console/page errors** and normal rendered frames (`439–629 KB` PNGs; zero black screens).
+- **1 failure (transient network blip at deploy rollover):** `webgl_northridge_phone (v9.0.0-rc.55)` timed out at `0%` with `5 × Failed to load resource: net::ERR_CERT_VERIFIER_CHANGED` (`0` page errors) right before run #18 switched to `v9.0.0-rc.56`.
+- **Compared to `v9.0.0-rc.54` (`CURBSIDE_LOADING_REPORT.md`) — no regressions (`0.2–1.9 s` faster cold loads on `high`):**
+  - WebGPU `phone` (`rc.55`): load `9.4–12.4 s`, post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–216.7 ms`, `0+0` errs.
+  - WebGPU `high` (`rc.55`): load `19.8–29.2 s` (vs `20.1–29.7 s` on `rc.54`), post-load `p50=16.7 / p95=33.4 / max=183.3–200 ms`, `0+0` errs.
+  - WebGL 2 `phone` (`rc.55`, `testlake` on `rc.56`): load `15.5–19.8 s`, post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–166.7 ms`, `0+0` errs (`webgl_northridge_phone` hit cert blip).
+  - WebGL 2 `high` (`city`/`sterling`/`lowkey` `rc.55`; `northridge`/`testlake` `rc.56`): load `29.0–50.0 s` (vs `30.3–51.0 s` on `rc.54`), post-load `p50=16.7–33.3 / p95=33.4 / max=66.6–200 ms`, `0+0` errs.
+  - Slowest boot step remains `prewarm` (`5.3–6.1 s` WebGPU `phone`, `15.2–23.3 s` WebGPU `high`, `10.8–14.0 s` WebGL `phone`, `24.8–43.0 s` WebGL `high`).
+- **Next Curbside note:** `rc.56` is now live, so re-check `rc.56` cleanly (including `webgl_northridge_phone`) after Job 4.
+
+### Upstream / merge status
+- **`docs/roadmap/compatibility.md` IS NOW ON `origin/main` (`05f023ef`, `9.0.0-rc.56`).** Starting Job 4 (merge `origin/main` into `feat/tether-aaa`) now.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 3 complete: 15.4m WebGPU `high` capture (covers `6720e6e`, Job 1, Job 2)
+
+### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
+- **Build:** `feat/tether-aaa` at `97334fe` (includes `6720e6e` rematch reuse/prewarm/sharp pings + Job 1 `pow(2.2)` colour retune + Job 2 seeded spectator).
+- **Hardware:** NVIDIA Quadro P1000 (Vulkan 1.4.312), Playwright Chromium `153.0.8010.12`, WebGPU `high`, `1280×720`, `map=basin`.
+- **Console / warnings:** `0` errors, `0` warnings.
+- **Duration & frame times:** `15.4 min` (`33,310` frames, `0 s` paused) · `p50=27.75 ms` · `p95=35.75 ms` · `p99=39.75 ms` · first 2m `p95=34.0 ms` → last 5m `p95=32.3 ms` (`-5%`).
+  - **Verdict:** `MISSED` `30 fps` target (`35.75 ms` vs `33.3 ms`; up from `1581d15`'s `32.75 ms` / `p50=23.25 ms`). Draw calls sat higher (`903–1,546` in fights, `335–637` looking away where `p50=18–20 ms`), CPU `24.5–30.5 ms`. Job 5 instanced particles + skyline batching directly target this CPU/draw bottleneck.
+- **Memory & resources (rematch occurred at `~10.2m`):**
+  - `textures`: `101 -> 101` (zero growth).
+  - `geometries`: `289 -> 289` across all 30 buckets up to `14.7m` (`290` at `15.2m`, `+1` transient).
+  - Script memory: `88.7 MB` at end (`104 -> 121 -> 95 MB` sampled at `5/10/15m`).
+- **Pipeline compiles (down from `7` / `1,425 ms` on `1581d15` to `4` / `671.1 ms`):**
+  - `425.9 ms @ 11.4 s` (boot first frame: `MeshStandardMaterial@Mesh`, `Hillaire physical sky`, `ShadowMaterial@OrthographicCamera`).
+  - `119.9 ms @ 11.5 s` (boot frame +1, same 8 pipelines).
+  - `66.5 ms @ 185.9 s` (in play: **`tether-cloak-ally@~frame_company_skinned`** — Company team bot frame wasn't prewarmed with ally cloak variant when playing as team 1).
+  - 4th smaller compile `< 60 ms` (not in top-20 slowest list).
+  - **Rematch `385.2 ms` compile and `shield dome` mid-match compiles are completely gone.**
+- **Long frames (`65 >50 ms`, `2 >250 ms`, `0 >1 s`):**
+  - `933.8 ms @ 612.9 s [wait (gpu/os)]`: matches `measure_step3.mjs` clicking `#return` → `800 ms` sleep on menu (`frame()` skips rendering on opaque menu) → `#deploy`. Not an in-game stall.
+  - `425.9 ms @ 11.4 s`: boot first-frame pipeline compile.
+- **Visual checks (`05m.png`, `10m.png`, `15m.png`):**
+  - New `pow(2.2)` twilight palette looks awesome live (`10m.png`: indigo-amber horizon, planet, crisp Scatter Cannon, vehicle glow, Kestrel pad).
+  - `.ping-mark` pills are razor sharp and clear of the crosshair.
+  - Minor polish noted for Job 5: `15m.png` shows two stacked `"OX · 24m"` enemy pings (dedupe enemy pings by `targetId` in `hud.ts`).
+
+### Upstream / merge status
+- `origin/main` is at `3b620eb` (`9.0.0-rc.55`). `docs/roadmap/compatibility.md` is not on `origin/main` yet, so no merge performed.
+- Live Curbside (`https://deeek.org/fresnel-engine/assets/curbside-D5YFyH73.js`) updated from `9.0.0-rc.54` to **`9.0.0-rc.55`**, so **Job 6 check is due now** alongside Job 5.
+
+### Next
+- Job 6: run staged `check_curbside_v55.mjs` across all 5 Curbside maps × (`phone`, `high`) × (`webgpu`, `webgl`) against `9.0.0-rc.55` (report only, no edits to Curbside).
+- Job 5: fix `nightfall` crate-top z-fighting, `basin` shadow acne, `deepcut` assault banner overlap, chase-cam motion-blur ghosting investigation, `tether-cloak-ally` prewarm on `frame_company_skinned`, enemy ping dedupe, then batch `particles` + `skyline` sprites to drop draws & push WebGPU `high` comfortably below `30 ms` and WebGL `high` closer to `60 fps`, followed by full 9-map × 4-tier × 2-backend sweep.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 2 complete: seeded watch-mode director (`?watch=1&seed=N`)
+
+### What's done
+- **`examples/tethered/src/main.ts`:**
+  - Added dedicated `watchRng` (`new Rng((urlSeed >>> 0) ^ 0x9e3779b9)`) when `?seed=` is present and numeric.
+  - Updated `pickAction()` to use `watchRng.next()` (falling back to `Math.random()` when unseeded) for both score tie-breaking and `directorT`.
+  - Updated `startWatch()` auto-rematch fallback seed to use `watchRng.int(1e9)` when seeded so rematches in watch mode stay deterministic too.
+
+### What was measured (Quadro P1000, Vulkan)
+- `terminal` (`?watch=1&seed=7&tier=high`): WebGPU `"Rivet · LOCAL 9 · K 0 D 0"` vs WebGL 2 `"Rivet · LOCAL 9 · K 0 D 0"` (`0` errors, matching framing visually confirmed).
+- `basin` (`?watch=1&seed=7&tier=high`): WebGPU `"Rivet · LOCAL 9 · K 0 D 0"` vs WebGL 2 `"Rivet · LOCAL 9 · K 0 D 0"` (`0` errors, matching framing visually confirmed).
+- Bonus visual defect spotted in watch screenshots (queued for Job 5): heavy **dithered/banded motion-blur ghost trails** on the fast-moving bot in chase cam (`basin` and `terminal`, both WebGPU and WebGL 2) under default `motionBlur: 0.5`.
+
+### Next
+- Job 3: fresh 15.3-minute WebGPU `high` capture covering `6720e6e` + Jobs 1 & 2.
+
+### Blocked / Questions
+- None.
+
+## 2026-12-24 — Job 1 complete: linearize `agxGradeNode` (`pow(2.2)`), retune all moods & Nightfall
+
+### What's done
+- **`examples/tethered/src/client/render.ts`:**
+  - Wrapped `toneMapNode` with `vec4(g.rgb.max(0).pow(2.2), g.a)` (`import { uniform, vec4 } from 'three/tsl'`) so `agxGradeNode`'s display-referred curve is linearized before the output pass encodes sRGB (no change to `src/webgpu/grade/agxGrade.ts`).
+  - Retuned `MOOD_GRADE` and `MOOD_ENV` for `twilight`, `dust`, and `storm` (lowered `roseHighlights`/`pinkMids`/`saturation` to eliminate the magenta/red cast and lifted `storm` shadow fill so dark walls stay readable).
+  - Added dedicated `NIGHT_GRADE` / `NIGHT_ENV` for `nightfall` (`sky.envIntensity` lowered to `0.28`, `0.22` in `storm`; updated inside `fitFog()` so map switches stay consistent) with boosted base lights (`26 -> 42`, `radius 26 -> 32`), work lamps (`0.42 -> 0.68`, `radius * 1.25`), and volumetric shafts (`0.92–1.05`) so players, pickups, gantries, and beacons pop sharply against the dark dockyard.
+- **`examples/tethered/src/client/orbit.ts`:**
+  - Retuned `MOOD_PALETTES` (`twilight`: indigo-violet dusk with restrained copper-amber horizon instead of neon red-orange; `dust`: oxidized sandstone ochre haze; `storm`: crisp cool slate with `starsOpacity: 0.06`).
+  - Softened `giantMaterial` sunset limb (`vec3(2.6, 1.24, 0.52) -> vec3(1.55, 0.92, 0.56)`) and band gain so the ringed gas giant stays atmospheric without clipping pink-white.
+  - Added `NIGHT_PALETTES` and `night` flag on `OrbitalBackdrop` / `setMood(mood, night)` for `nightfall`.
+
+### What was measured (Quadro P1000, Playwright Chromium `153.0.8010.12`, Vulkan)
+- **Before retune (`pow(2.2)` only, 33 shots, `0` console/page errors):**
+  - `twilight` sky RGB skewed strongly red: e.g. `railhead (154.1, 80.2, 88.8)`, `rift (154.2, 77.7, 85.4)`, `yard (148.1, 79.9, 90.1)`.
+  - `dust` sky RGB neon orange: e.g. `rift (159.9, 81.5, 54.7)`, `railhead (159.3, 83.4, 59.6)`.
+  - `storm` crushed shadowed walls: `terminal arena L=25.5 (25.6% dark)`, `range L=25.8 (26.9% dark)`, `rift L=26.1 (22.6% dark)`, `smelter L=34.5 (14.6% dark)`.
+  - `nightfall` rendered brighter than other arenas: `twilight L=93.3`, `dust L=93.8`, `storm L=62.4`.
+- **After retune (43 shots: all 9 maps `terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`, `range` × 3 moods on WebGPU `high`, plus WebGL 2 and `phone` parity on `basin`, `nightfall`, `terminal`, `smelter`, `0` console/page errors):**
+  - `twilight` skies balanced indigo/amber: `terminal (131.3, 85.2, 97.5)`, `yard (128.0, 85.8, 99.6)`, `basin (99.0, 92.2, 118.2)`; frame `L=87.6–103.5`, `dark=0.2–1.1%`, `hi=0.0–0.1%`.
+  - `dust` skies muted sandstone ochre: `terminal (139.8, 94.1, 79.9)`, `smelter (137.5, 94.2, 82.0)`, `basin (120.2, 91.8, 95.8)`; frame `L=91.0–104.9`, `dark=0.0–0.9%`, `hi=0.0–0.1%`.
+  - `storm` lifted out of crush while keeping rain mood: `terminal arena L=39.9 (4.8% dark)`, `deepcut L=43.6`, `smelter L=44.8`, `rift L=43.4`, `railhead L=51.0`, `yard L=57.4`, `basin L=67.8`.
+  - `nightfall` genuinely dark with legible players, pickups, lamps, and beacon: `twilight L=68.9` (`phone` `69.6`), `dust L=66.8`, `storm L=52.7` (`phone` `49.8`).
+  - **WebGPU vs WebGL 2 parity:** `basin twilight high` `103.5 vs 103.8`, `basin twilight phone` `117.6 vs 117.6`, `terminal twilight high` `87.6 vs 87.6`, `terminal twilight phone` `93.8 vs 93.8`, `smelter twilight high` `87.7 vs 87.7`, `smelter storm high` `60.7 vs 60.7`, `nightfall twilight high` `68.9 vs 67.4`, `nightfall storm high` `52.7 vs 51.0`.
+- **Tests:** `npm run typecheck`, `npm run build:tether`, `npm run test:tether:ui`, and `npm run test:tether:offline` (`125` cached files) all passed.
+- **Visual inspection:** Inspected all 4 contact sheets (`twilight`, `dust`, `storm`, parity) plus full-resolution `nightfall` (`high` and `phone`) and `basin` (`phone`).
+
+### Visual defects spotted during audit (queued for Job 5)
+1. `nightfall` crate tops show z-fighting where `servicePlates` (`examples/tethered/src/client/gantry.ts`) sits flush with crate top faces (fix: slight `+y` lift).
+2. `basin` foreground terrain shows diagonal sun shadow-acne stripes on `high` (absent on `phone` with shadows off; fix: raise `sky.sun.shadow.normalBias` / tune `bias`).
+3. `deepcut` assault banner (`ROUND 1 · LOCAL 9 ATTACK`) overlaps `POWER ON · TUBES 2/2 · TURRETS 2/2` below the shield generator bar (`examples/tethered/src/style.css:422`, `.hud.obj-on .banner`).
+
+### Upstream / merge status
+- `origin/main` is at `3b620eb` (`9.0.0-rc.55`). `docs/roadmap/compatibility.md` is not on `origin/main` yet, so no merge performed.
+- Prior baseline on this branch through `ca0be28`: `6720e6e` rematch frame reuse + ping pill polish, `7ae0f40` 15.3m capture on `1581d15` (`within target`, `289 -> 289` geos, `p50=23.25 ms`, `p95=32.75 ms`), `ca0be28` 40-boot live Curbside loading report.
+
+### Next
+- Job 2: seed watch-mode player selection (`?watch=1&seed=7`) with its own `Rng` in `examples/tethered/src/main.ts`, verify WebGPU and WebGL follow the exact same player.
+- Job 3: fresh 15-minute WebGPU `high` TETHER capture covering `6720e6e` + Jobs 1 & 2.
+
+### Blocked / Questions
+- None.

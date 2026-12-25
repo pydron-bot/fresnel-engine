@@ -133,14 +133,20 @@ export class CombatFeel {
     const seat = smooth((u - 0.5) / 0.12) * smooth((0.76 - u) / 0.14);
     const draw = smooth(p.switchT / (WEAPONS[p.weapon].draw ?? RULES.switchTime));
     const brace = p.weapon === W.Rail ? p.railCharge : p.weapon === W.Hydra ? p.load / 3 : 0;
+    // Per-weapon action personality: Scatter pump rack, Hydra drum tilt, Rail tension tremor, Mortar lob dip.
+    const pump = p.weapon === W.Scatter ? cycle : 0;
+    const drumTilt = p.weapon === W.Hydra ? (p.load / 3) * weight : 0;
+    const railTremor = p.weapon === W.Rail && p.railCharge > 0.25 ? Math.sin(this.sinceFire * 95) * 0.0028 * (p.railCharge - 0.25) * weight : 0;
+    const mortarDip = p.weapon === W.Mortar ? cycle : 0;
+    const smgBuzz = p.weapon === W.Smg ? twist * 0.4 : 0;
 
-    this.x = -0.055 * side - 0.04 * twist + motion * (0.018 * draw - 0.05 * lift);
-    this.y = -0.3 * draw - 0.032 * cycle - 0.04 * down + motion * (0.028 * lift + 0.023 * seat);
+    this.x = -0.055 * side - 0.04 * twist + railTremor + smgBuzz * 0.02 + motion * (0.018 * draw - 0.05 * lift);
+    this.y = -0.3 * draw - 0.032 * cycle - 0.024 * pump - 0.03 * mortarDip - 0.04 * down + motion * (0.028 * lift + 0.023 * seat + 0.014 * drumTilt);
     this.z =
-      0.069 * recoil + 0.038 * front + 0.046 * cycle + motion * (0.05 * lift - 0.026 * seat - 0.012 * brace);
-    this.pitch = 0.137 * recoil - 0.09 * down - 0.1 * cycle + motion * (0.21 * lift - 0.095 * seat - 0.26 * draw);
+      0.069 * recoil + 0.038 * front + 0.046 * cycle + 0.042 * pump + motion * (0.05 * lift - 0.026 * seat - 0.018 * brace);
+    this.pitch = 0.137 * recoil - 0.09 * down - 0.1 * cycle - 0.085 * pump + 0.09 * mortarDip + motion * (0.21 * lift - 0.095 * seat - 0.26 * draw + 0.09 * drumTilt);
     this.yaw = 0.065 * twist + 0.08 * side + motion * (0.16 * lift - 0.09 * draw);
-    this.roll = 0.21 * twist + 0.16 * side + 0.1 * cycle + motion * (0.57 * lift - 0.32 * draw);
+    this.roll = 0.21 * twist + 0.16 * side + 0.1 * cycle + 0.11 * pump + motion * (0.57 * lift - 0.32 * draw + 0.08 * drumTilt);
     this.cameraRoll = 0.024 * twist + 0.046 * side;
   }
 }

@@ -1,0 +1,1016 @@
+{
+ "format": "fresnel-session-v1",
+ "app": "Curbside City",
+ "version": "9.0.0-rc.53",
+ "started": "2026-12-24T00:43:14.039Z",
+ "page": "/fresnel-engine/curbside-city/index.html?play=1&view=chase&fresneldev=1",
+ "device": {
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+  "backend": "WebGPU",
+  "gpu": "WebGPU · nvidia pascal",
+  "cores": 6,
+  "memoryGB": 16,
+  "screen": "1280×720",
+  "pixelRatio": 1,
+  "touch": false
+ },
+ "load": {
+  "firstFrame": 7843,
+  "ready": 27815,
+  "firstInput": 9809,
+  "steps": [
+   {
+    "step": "page + modules",
+    "ms": 660,
+    "at": 660
+   },
+   {
+    "step": "map json",
+    "ms": 201,
+    "at": 862
+   },
+   {
+    "step": "renderer",
+    "ms": 90,
+    "at": 951
+   },
+   {
+    "step": "save + settings",
+    "ms": 3,
+    "at": 954
+   },
+   {
+    "step": "(paint)",
+    "ms": 2,
+    "at": 956
+   },
+   {
+    "step": "world: sky",
+    "ms": 1743,
+    "at": 2700
+   },
+   {
+    "step": "world: ramps, roads",
+    "ms": 45,
+    "at": 2744
+   },
+   {
+    "step": "world: field, power lines, clutter",
+    "ms": 176,
+    "at": 2921
+   },
+   {
+    "step": "world: neon",
+    "ms": 66,
+    "at": 2987
+   },
+   {
+    "step": "world: city builder",
+    "ms": 336,
+    "at": 3323
+   },
+   {
+    "step": "world: neon reflect",
+    "ms": 1,
+    "at": 3324
+   },
+   {
+    "step": "(paint)",
+    "ms": 3,
+    "at": 3327
+   },
+   {
+    "step": "world: look, edges, collision",
+    "ms": 1361,
+    "at": 4688
+   },
+   {
+    "step": "(paint)",
+    "ms": 4,
+    "at": 4692
+   },
+   {
+    "step": "world: traffic, people, police",
+    "ms": 166,
+    "at": 4858
+   },
+   {
+    "step": "(paint)",
+    "ms": 8,
+    "at": 4866
+   },
+   {
+    "step": "asset: wildlife",
+    "ms": 989,
+    "at": 5915,
+    "parallel": true
+   },
+   {
+    "step": "world: systems, HUD, wiring",
+    "ms": 1050,
+    "at": 5916
+   },
+   {
+    "step": "asset: island models",
+    "ms": 1099,
+    "at": 6026,
+    "parallel": true
+   },
+   {
+    "step": "asset: weapons",
+    "ms": 1238,
+    "at": 6165,
+    "parallel": true
+   },
+   {
+    "step": "asset: fracture",
+    "ms": 1275,
+    "at": 6194,
+    "parallel": true
+   },
+   {
+    "step": "asset: props",
+    "ms": 1334,
+    "at": 6261,
+    "parallel": true
+   },
+   {
+    "step": "asset: characters",
+    "ms": 1406,
+    "at": 6332,
+    "parallel": true
+   },
+   {
+    "step": "asset: debris",
+    "ms": 1406,
+    "at": 6333,
+    "parallel": true
+   },
+   {
+    "step": "asset: pickups",
+    "ms": 1415,
+    "at": 6342,
+    "parallel": true
+   },
+   {
+    "step": "asset: vehicles.glb",
+    "ms": 1550,
+    "at": 6471,
+    "parallel": true
+   },
+   {
+    "step": "asset: street materials",
+    "ms": 1555,
+    "at": 6473,
+    "parallel": true
+   },
+   {
+    "step": "asset: park materials",
+    "ms": 1555,
+    "at": 6473,
+    "parallel": true
+   },
+   {
+    "step": "asset: storefronts",
+    "ms": 1557,
+    "at": 6476,
+    "parallel": true
+   },
+   {
+    "step": "wait for assets",
+    "ms": 563,
+    "at": 6479
+   },
+   {
+    "step": "fx atlases, see-through, lights",
+    "ms": 1025,
+    "at": 7504
+   },
+   {
+    "step": "prewarm",
+    "ms": 19980,
+    "at": 27484
+   },
+   {
+    "step": "  prewarm: main-thread build",
+    "ms": 18694,
+    "at": 27484,
+    "parallel": true
+   },
+   {
+    "step": "  prewarm: compile wait",
+    "ms": 75,
+    "at": 27484,
+    "parallel": true
+   },
+   {
+    "step": "  prewarm: first frames",
+    "ms": 82,
+    "at": 27484,
+    "parallel": true
+   },
+   {
+    "step": "  prewarm: GPU finishing them",
+    "ms": 181,
+    "at": 27484,
+    "parallel": true
+   }
+  ],
+  "notes": {
+   "pipelines": 456,
+   "shared": 66,
+   "builds reused": 232,
+   "compiled while building": 450,
+   "tier": "high",
+   "backend": "webgpu"
+  }
+ },
+ "total": {
+  "seconds": 904.3,
+  "paused": 0,
+  "frames": 46048,
+  "p50": 18.75,
+  "p95": 25.75,
+  "p99": 38.75,
+  "over50": 26,
+  "over250": 0,
+  "over1000": 0
+ },
+ "segments": [
+  {
+   "at": 27.5,
+   "seconds": 30,
+   "frames": 1221,
+   "fps": 40.7,
+   "p50": 23.7,
+   "p95": 29.6,
+   "max": 170.9,
+   "cpuP95": 27.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 4,
+   "over250": 0,
+   "draws": 356,
+   "triangles": 1121642,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 275.2
+  },
+  {
+   "at": 57.6,
+   "seconds": 30,
+   "frames": 1360,
+   "fps": 45.3,
+   "p50": 21.2,
+   "p95": 26.1,
+   "max": 67.4,
+   "cpuP95": 24.6,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 2,
+   "over250": 0,
+   "draws": 304,
+   "triangles": 1026494,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 277.8
+  },
+  {
+   "at": 87.6,
+   "seconds": 30,
+   "frames": 1371,
+   "fps": 45.7,
+   "p50": 20.7,
+   "p95": 26.9,
+   "max": 84.3,
+   "cpuP95": 24.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 3,
+   "over250": 0,
+   "draws": 300,
+   "triangles": 1079105,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 332.5
+  },
+  {
+   "at": 117.6,
+   "seconds": 30,
+   "frames": 1283,
+   "fps": 42.8,
+   "p50": 22.5,
+   "p95": 27.1,
+   "max": 44.8,
+   "cpuP95": 25.3,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 316,
+   "triangles": 1194073,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 313.7
+  },
+  {
+   "at": 147.6,
+   "seconds": 30,
+   "frames": 1252,
+   "fps": 41.7,
+   "p50": 23,
+   "p95": 30.4,
+   "max": 50.1,
+   "cpuP95": 27.1,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 304,
+   "triangles": 1174717,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 313.4
+  },
+  {
+   "at": 177.6,
+   "seconds": 30,
+   "frames": 1185,
+   "fps": 39.5,
+   "p50": 24.5,
+   "p95": 35.3,
+   "max": 55.4,
+   "cpuP95": 29.8,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 302,
+   "triangles": 1168563,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 319.1
+  },
+  {
+   "at": 207.6,
+   "seconds": 30,
+   "frames": 1203,
+   "fps": 40.1,
+   "p50": 24.1,
+   "p95": 31.3,
+   "max": 82.6,
+   "cpuP95": 26.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 4,
+   "over250": 0,
+   "draws": 287,
+   "triangles": 762850,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 286
+  },
+  {
+   "at": 237.6,
+   "seconds": 30,
+   "frames": 1380,
+   "fps": 46,
+   "p50": 21.2,
+   "p95": 25.2,
+   "max": 50.3,
+   "cpuP95": 21.4,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 279,
+   "triangles": 834396,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 298.4
+  },
+  {
+   "at": 267.6,
+   "seconds": 30,
+   "frames": 1401,
+   "fps": 46.7,
+   "p50": 20.8,
+   "p95": 24.1,
+   "max": 65.7,
+   "cpuP95": 22,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 2,
+   "over250": 0,
+   "draws": 264,
+   "triangles": 846633,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 303.1
+  },
+  {
+   "at": 297.6,
+   "seconds": 30,
+   "frames": 1447,
+   "fps": 48.2,
+   "p50": 20.2,
+   "p95": 23.5,
+   "max": 41.7,
+   "cpuP95": 22,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 276,
+   "triangles": 913977,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 304
+  },
+  {
+   "at": 327.7,
+   "seconds": 30,
+   "frames": 1458,
+   "fps": 48.6,
+   "p50": 20,
+   "p95": 23.8,
+   "max": 56.2,
+   "cpuP95": 22.4,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 252,
+   "triangles": 865536,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 307.4
+  },
+  {
+   "at": 357.7,
+   "seconds": 30,
+   "frames": 1643,
+   "fps": 54.8,
+   "p50": 17.6,
+   "p95": 20.4,
+   "max": 42,
+   "cpuP95": 18.9,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 227,
+   "triangles": 822052,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 285.8
+  },
+  {
+   "at": 387.7,
+   "seconds": 30,
+   "frames": 1694,
+   "fps": 56.5,
+   "p50": 17,
+   "p95": 20,
+   "max": 51.6,
+   "cpuP95": 18.4,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 165,
+   "triangles": 660452,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 283.8
+  },
+  {
+   "at": 417.7,
+   "seconds": 30,
+   "frames": 1746,
+   "fps": 58.2,
+   "p50": 16.7,
+   "p95": 18.2,
+   "max": 49,
+   "cpuP95": 15.8,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 135,
+   "triangles": 533214,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 287.3
+  },
+  {
+   "at": 447.7,
+   "seconds": 30,
+   "frames": 1748,
+   "fps": 58.2,
+   "p50": 16.7,
+   "p95": 18.5,
+   "max": 38.3,
+   "cpuP95": 15.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 135,
+   "triangles": 492582,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 301.1
+  },
+  {
+   "at": 477.7,
+   "seconds": 30,
+   "frames": 1765,
+   "fps": 58.8,
+   "p50": 16.7,
+   "p95": 18.5,
+   "max": 46.9,
+   "cpuP95": 14.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 128,
+   "triangles": 464447,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 274.9
+  },
+  {
+   "at": 507.7,
+   "seconds": 30,
+   "frames": 1772,
+   "fps": 59.1,
+   "p50": 16.7,
+   "p95": 18.2,
+   "max": 33.9,
+   "cpuP95": 13.9,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 130,
+   "triangles": 447143,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 289.5
+  },
+  {
+   "at": 537.7,
+   "seconds": 30,
+   "frames": 1759,
+   "fps": 58.6,
+   "p50": 16.7,
+   "p95": 17.9,
+   "max": 45.7,
+   "cpuP95": 14.6,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 139,
+   "triangles": 449225,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 544,
+   "textureMB": 268.1,
+   "heapMB": 288.7
+  },
+  {
+   "at": 567.7,
+   "seconds": 30,
+   "frames": 1766,
+   "fps": 58.8,
+   "p50": 16.7,
+   "p95": 18.3,
+   "max": 37,
+   "cpuP95": 15.3,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 136,
+   "triangles": 439152,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 545,
+   "textureMB": 268.1,
+   "heapMB": 296.1
+  },
+  {
+   "at": 597.7,
+   "seconds": 30,
+   "frames": 1656,
+   "fps": 55.2,
+   "p50": 17.1,
+   "p95": 21.5,
+   "max": 99.7,
+   "cpuP95": 20.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 3,
+   "over250": 0,
+   "draws": 288,
+   "triangles": 794183,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 545,
+   "textureMB": 268.1,
+   "heapMB": 294.8
+  },
+  {
+   "at": 627.7,
+   "seconds": 30,
+   "frames": 1560,
+   "fps": 52,
+   "p50": 18.7,
+   "p95": 21.4,
+   "max": 45.3,
+   "cpuP95": 20,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 280,
+   "triangles": 850191,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 545,
+   "textureMB": 268.1,
+   "heapMB": 282.6
+  },
+  {
+   "at": 657.7,
+   "seconds": 30,
+   "frames": 1442,
+   "fps": 48,
+   "p50": 20.3,
+   "p95": 23.8,
+   "max": 41.4,
+   "cpuP95": 22,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 285,
+   "triangles": 954627,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 545,
+   "textureMB": 268.1,
+   "heapMB": 303.2
+  },
+  {
+   "at": 687.8,
+   "seconds": 30,
+   "frames": 1420,
+   "fps": 47.3,
+   "p50": 20.7,
+   "p95": 23.7,
+   "max": 42.2,
+   "cpuP95": 21.9,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 279,
+   "triangles": 895428,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 545,
+   "textureMB": 268.1,
+   "heapMB": 324.7
+  },
+  {
+   "at": 717.8,
+   "seconds": 30,
+   "frames": 1462,
+   "fps": 48.7,
+   "p50": 19.8,
+   "p95": 24.8,
+   "max": 89,
+   "cpuP95": 22.5,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 2,
+   "over250": 0,
+   "draws": 287,
+   "triangles": 805673,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 312.7
+  },
+  {
+   "at": 747.8,
+   "seconds": 30,
+   "frames": 1600,
+   "fps": 53.3,
+   "p50": 18.2,
+   "p95": 21.2,
+   "max": 50.8,
+   "cpuP95": 19.8,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 1,
+   "over250": 0,
+   "draws": 262,
+   "triangles": 768143,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 301
+  },
+  {
+   "at": 777.8,
+   "seconds": 30,
+   "frames": 1569,
+   "fps": 52.3,
+   "p50": 18.5,
+   "p95": 21.2,
+   "max": 39.9,
+   "cpuP95": 19.7,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 265,
+   "triangles": 866588,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 312.5
+  },
+  {
+   "at": 807.8,
+   "seconds": 30,
+   "frames": 1622,
+   "fps": 54,
+   "p50": 17.8,
+   "p95": 20.7,
+   "max": 49.7,
+   "cpuP95": 19.1,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 261,
+   "triangles": 787736,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 298.4
+  },
+  {
+   "at": 837.8,
+   "seconds": 30,
+   "frames": 1638,
+   "fps": 54.6,
+   "p50": 17.4,
+   "p95": 21.1,
+   "max": 45.6,
+   "cpuP95": 19.2,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 233,
+   "triangles": 768428,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 289.5
+  },
+  {
+   "at": 867.8,
+   "seconds": 30,
+   "frames": 1680,
+   "fps": 56,
+   "p50": 17,
+   "p95": 20.8,
+   "max": 42,
+   "cpuP95": 18.8,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 182,
+   "triangles": 673247,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 278.2
+  },
+  {
+   "at": 897.8,
+   "seconds": 30,
+   "frames": 1739,
+   "fps": 58,
+   "p50": 16.7,
+   "p95": 18.6,
+   "max": 43,
+   "cpuP95": 17,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 142,
+   "triangles": 635831,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 299.9
+  },
+  {
+   "at": 927.8,
+   "seconds": 4,
+   "frames": 206,
+   "fps": 51.1,
+   "p50": 18.2,
+   "p95": 28.8,
+   "max": 37.8,
+   "cpuP95": 23,
+   "gpu": {
+    "unavailable": "no timestamp queries here, or not asked for"
+   },
+   "over50": 0,
+   "over250": 0,
+   "draws": 270,
+   "triangles": 702500,
+   "tier": "high",
+   "buffer": "1280×720",
+   "textures": 146,
+   "geometries": 546,
+   "textureMB": 268.1,
+   "heapMB": 299.9
+  }
+ ],
+ "causes": {
+  "pipeline compile": {
+   "count": 2,
+   "totalMs": 272.8,
+   "maxMs": 170.9
+  },
+  "js": {
+   "count": 13,
+   "totalMs": 777.3,
+   "maxMs": 89
+  },
+  "wait (gpu/os)": {
+   "count": 11,
+   "totalMs": 731.9,
+   "maxMs": 99.7
+  }
+ },
+ "slowest": [
+  "170.9ms @27.7s [pipeline compile] js 147.3 / wait 23.6 — 2 render + 0 compute pipelines; 8 node builds; 4 shaders; compile js 10.1ms; uploads 21 tex / 20 buf 0.7ms; longtask 148.2ms; (MeshBasicNodeMaterial@Mesh [OrthographicCamera])",
+  "101.9ms @27.8s [pipeline compile] js 95.3 / wait 6.6 — uploads 5 tex / 0 buf 0.3ms; frames before: 2 pipelines (MeshBasicNodeMaterial@Mesh [OrthographicCamera])",
+  "99.7ms @611.3s [wait (gpu/os)] js 9.4 / wait 90.3 — uploads 4 tex / 0 buf 0ms",
+  "89ms @718.1s [js] js 85 / wait 4 — uploads 6 tex / 0 buf 0.1ms; longtask 86.8ms",
+  "84.3ms @115.5s [js] js 80.2 / wait 4.1 — uploads 5 tex / 0 buf 0.2ms",
+  "82.6ms @228.4s [wait (gpu/os)] js 17.2 / wait 65.4 — uploads 5 tex / 0 buf 0ms",
+  "80.2ms @733.5s [js] js 77.2 / wait 3 — uploads 2 tex / 0 buf 0.1ms",
+  "68.3ms @612.4s [wait (gpu/os)] js 10.2 / wait 58.1 — uploads 4 tex / 0 buf 0.2ms",
+  "67.9ms @229.5s [wait (gpu/os)] js 17.7 / wait 50.2 — uploads 5 tex / 0 buf 0.1ms",
+  "67.4ms @82.1s [long task] js 29.9 / wait 37.5 — uploads 5 tex / 0 buf 0.1ms; longtask 66.1ms",
+  "65.7ms @290.1s [wait (gpu/os)] js 17.4 / wait 48.3 — uploads 5 tex / 0 buf 0.2ms",
+  "62.8ms @291.2s [wait (gpu/os)] js 17.9 / wait 44.9 — uploads 5 tex / 0 buf 0.2ms",
+  "61.7ms @610s [wait (gpu/os)] js 10.1 / wait 51.6 — uploads 4 tex / 0 buf 0.2ms",
+  "56.4ms @29.2s [js] js 55.6 / wait 0.8 — uploads 5 tex / 0 buf 0.2ms; longtask 56ms",
+  "56.2ms @331.5s [js] js 52.1 / wait 4.1 — uploads 6 tex / 0 buf 0.2ms; longtask 51.9ms",
+  "55.4ms @187s [wait (gpu/os)] js 21.7 / wait 33.7 — uploads 5 tex / 0 buf 0.1ms",
+  "53ms @218.4s [js] js 46.2 / wait 6.8 — uploads 5 tex / 0 buf 0.1ms",
+  "52ms @104.4s [js] js 51.1 / wait 0.9 — uploads 5 tex / 0 buf 0ms; longtask 50.9ms",
+  "51.9ms @82.1s [js] js 50.4 / wait 1.5 — uploads 5 tex / 0 buf 0.2ms",
+  "51.6ms @413.3s [js] js 45.4 / wait 6.2 — uploads 6 tex / 0 buf 0.2ms"
+ ],
+ "events": [
+  {
+   "at": 22.8,
+   "kind": "error",
+   "detail": "console.error: THREE.WebGPURenderer: Async render pipeline creation failed (renderPipeline_hyper-impostor:oak_364): An error occurred while generating Tint IR\nerror: swizzle view instruction still has usages after lowering\n - While initializing [RenderPipeline \"renderPipeline_hyper-impostor:oak_364\""
+  },
+  {
+   "at": 22.8,
+   "kind": "error",
+   "detail": "console.error: THREE.WebGPURenderer: Async render pipeline creation failed (renderPipeline_hyper-impostor:birch_370): An error occurred while generating Tint IR\nerror: swizzle view instruction still has usages after lowering\n - While initializing [RenderPipeline \"renderPipeline_hyper-impostor:birch_"
+  },
+  {
+   "at": 22.8,
+   "kind": "error",
+   "detail": "console.error: THREE.WebGPURenderer: Async render pipeline creation failed (renderPipeline_hyper-impostor:spruce_376): An error occurred while generating Tint IR\nerror: swizzle view instruction still has usages after lowering\n - While initializing [RenderPipeline \"renderPipeline_hyper-impostor:spruc"
+  },
+  {
+   "at": 22.8,
+   "kind": "error",
+   "detail": "console.error: THREE.WebGPURenderer: Async render pipeline creation failed (renderPipeline_hyper-impostor:maple_382): An error occurred while generating Tint IR\nerror: swizzle view instruction still has usages after lowering\n - While initializing [RenderPipeline \"renderPipeline_hyper-impostor:maple_"
+  }
+ ],
+ "cutShort": null
+}

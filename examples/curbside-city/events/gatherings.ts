@@ -60,6 +60,9 @@ function* filmShoot(s: Stage, at: Spot, stunt: TrafficAgent): Script {
   stunt.hazards = true;
   const out = s.out(stunt, camera, STUNT);
   stunt.occupied = false;
+  // Whenever this ends, nobody's car drives on with nobody in it.
+  const manned = (): void => { if (!s.lost(stunt)) stunt.occupied = true; };
+  s.finally(manned);
   if (alight && !s.lost(stunt)) {
     s.say('Director', 'That’s not in the script. RUN!', 3);
     for (const p of [...crew, out]) if (p) s.deps.crowd.scare(p, stunt.x, stunt.z, 6);
@@ -76,6 +79,8 @@ function* filmShoot(s: Stage, at: Spot, stunt: TrafficAgent): Script {
     if (s.deps.playerInCar && s.near(at, 70)) {
       yield* s.wait(4);
       const marks = [s.off(at, -1.4, 4), s.off(at, 1.4, 4)].map((p) => s.put('cone', p.x, p.z));
+      yield* s.until(() => !out || s.board(out, stunt), 8);
+      manned();
       s.letGo(stunt);
       s.say('Director', 'You! Between the cones, faster than a hundred. I’m paying!', 5);
       const line = s.off(at, 0, 4);

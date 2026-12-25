@@ -11,7 +11,7 @@ const DT = 1 / 30;
 /** Two minutes of a map's traffic about nine of its junctions: the share of car time spent stood over 20 s, and mean speed. */
 async function jams(name: string, cars: number, metresPerCar: number): Promise<{ stuck: number; speed: number }> {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${name}.json`, 'utf8'));
-  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges, true);
+  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
   const junctions = graph.nodes.filter((n) => !n.shape && (graph.outgoing.get(n.id)?.length ?? 0) >= 3);
   let time = 0, stuck = 0, speed = 0;
   for (let k = 0; k < 9; k++) {
@@ -29,7 +29,14 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
         healthFor: (a) => VEHICLE_HEALTH[a as VehicleArchetype],
       },
     });
-    const eye = new THREE.Vector3(at.x + 14, 0, at.z + 14);
+    // Whoever looks on stands at a corner, off the roads: cars rightly wait for somebody who stands in one.
+    const off = ([x, z]: number[]) => Math.min(...graph.edges.map((e) => {
+      const p = graph.nodes[e.from], along = (x - p.x) * e.dx + (z - p.z) * e.dz;
+      return along < -e.roadWidth / 2 || along > e.length + e.roadWidth / 2 ? Infinity : Math.abs((x - p.x) * e.dz - (z - p.z) * e.dx) - e.roadWidth / 2;
+    }));
+    const corners = [[14, 14], [-14, 14], [14, -14], [-14, -14]].map(([x, z]) => [at.x + x, at.z + z]);
+    const [ex, ez] = corners.find((c) => off(c) > 2) ?? corners.reduce((a, b) => (off(b) > off(a) ? b : a));
+    const eye = new THREE.Vector3(ex, 0, ez);
     const still = new Map<number, number>();
     for (let t = 0; t < 120; t += DT) {
       traffic.update(DT, t, eye);

@@ -143,9 +143,9 @@ export class StandbyPage {
     // What the session does when a promise settles, it does in its own page (a model arriving).
     const self = this;
     const { prototype } = win.Promise;
-    const then = prototype.then;
+    const then = (this.plainThen = prototype.then);
     prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
-      return self.inside ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
+      return self.inside && !self.unbound ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
     return () => {
       prototype.then = then;
@@ -191,13 +191,38 @@ export class StandbyPage {
     }
   }
 
+  /**
+   * Run `start` now, in this page, with what it goes on to do on promises the page's own work: that is done also once
+   * this session is let go. What it is to tell the session goes through `own`, and comes back here in its turn, or
+   * not at all.
+   */
+  seeThrough<T>(start: (own: <F>(fn: F) => F) => T): T {
+    const was = this.unbound;
+    const own = <F>(fn: F): F => this.bound(fn) as F;
+    this.unbound = true;
+    try {
+      return start(own);
+    } finally {
+      this.unbound = was;
+    }
+  }
+  private unbound = false;
+
   private bound(fn: unknown): unknown {
     if (typeof fn !== 'function') return fn;
     return (...a: unknown[]) => {
       const back = () => this.run(() => (fn as Fn)(...a));
-      return this.inTurn && this.state === 'waiting' ? this.inTurn(back) : back();
+      if (!this.inTurn || this.state !== 'waiting') return back();
+      let had = false;
+      const result = this.inTurn(() => ((had = true), back()));
+      // Whoever waits for this callback now waits for that promise, with a `then` the browser calls itself. Bound like
+      // the session's own, it would queue once more, and so on: three in the queue kept each other in it for good.
+      if (!had) Object.defineProperty(result, 'then', { value: this.plainThen });
+      return result;
     };
   }
+  /** `then` as the page on screen has it. */
+  private plainThen!: Promise<unknown>['then'];
 
   // --- what `PageScope`'s wrappers hand over while the session's code runs ---
 

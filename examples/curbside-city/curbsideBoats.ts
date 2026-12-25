@@ -12,6 +12,8 @@ import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
 
 export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
+/** How high each engine sings. */
+const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4 };
 /** From how far one can step or climb aboard, m from the hull's side. */
 const REACH = 2.6;
 const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police'];
@@ -61,12 +63,7 @@ export class CurbsideBoats {
   constructor(private readonly o: CurbsideBoatsOptions) {
     this.harbour = new Harbour(o.harbour);
     this.fleet = new BoatFleet(this.harbour.world(), o.events);
-    if (!this.fleet.load(o.saved)) for (const m of this.harbour.moorings) this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
-    this.harbour.lanes(o.traffic).forEach((way, i) => {
-      // Each starts elsewhere on its way.
-      const from = way[Math.min(way.length - 1, i)], kind = (['fishing', 'speedboat', 'rescue'] as const)[i % 3];
-      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, [0.8, 0.5, 0.6][i % 3]));
-    });
+    this.resume(o.saved);
     this.material.name = 'curbside-boats';
     for (const kind of KINDS) {
       const mesh = new THREE.InstancedMesh(boatModel(kind).geometry, this.material, MOST);
@@ -93,6 +90,38 @@ export class CurbsideBoats {
     o.scene.add(this.marks);
     this.seat.name = 'curbside-boat-seat';
     o.scene.add(this.seat);
+  }
+
+  /**
+   * Everybody where the save left them, or at the map's piers without one, and the traffic anew. For the start, and
+   * for a place that was built ahead and is entered now: its save may have been written since.
+   */
+  resume(saved: unknown): void {
+    this.aboard = this.chase = null;
+    this.crews.length = 0;
+    this.fleet.boats.length = 0;
+    if (!this.fleet.load(saved)) for (const m of this.harbour.moorings) this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
+    this.harbour.lanes(this.o.traffic).forEach((way, i) => {
+      // Each starts elsewhere on its way.
+      const from = way[Math.min(way.length - 1, i)], kind = (['fishing', 'speedboat', 'rescue'] as const)[i % 3];
+      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, [0.8, 0.5, 0.6][i % 3]));
+    });
+  }
+
+  /** What is to be heard of the boats nearest to the ear: an engine each, and the water at the player's own bow. */
+  sound(ear: { x: number; z: number }, loop: (id: string, name: string, x: number, z: number, gain: number, rate: number) => void): void {
+    const heard: { b: Boat; d: number }[] = [];
+    for (const b of this.fleet.boats) {
+      const d = Math.hypot(b.hull.position.x - ear.x, b.hull.position.z - ear.z);
+      if (b.alive && !b.ropes && d < 90 && (b === this.aboard || Math.abs(b.hull.power) > 0.05)) heard.push({ b, d });
+    }
+    heard.sort((p, q) => p.d - q.d);
+    for (const { b } of heard.slice(0, 3)) {
+      const { position: p, power, propWet, velocity: v } = b.hull, work = Math.abs(power), pace = Math.min(1, Math.hypot(v.x, v.z) / b.spec.hull.topSpeed);
+      // Out of the water the propeller has nothing to hold on to, and races.
+      loop(`boat-${b.id}`, 'truck_idle', p.x, p.z, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
+      if (b === this.aboard && pace > 0.08) loop('boat-bow', 'hose', p.x, p.z, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
+    }
   }
 
   /** The boat somebody at (x, z) can step or climb into, or null. */

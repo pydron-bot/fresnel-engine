@@ -124,6 +124,8 @@ button svg {
 .utility button {
   font-size: 13px;
   background: #071725db;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .utility button:first-child svg {
   color: var(--mint);
@@ -450,21 +452,50 @@ body:not(.touch) #left-label {
   color: #081320;
 }
 .topbar,
-.vitals,
-.weapon {
+.vitals {
   background: linear-gradient(100deg, #071721ed, #102031b8);
   border: 1px solid var(--line);
   border-radius: 2px;
 }
-.vitals,
-.weapon {
-  padding: 10px 14px;
-}
 .vitals {
+  padding: 10px 14px;
   border-left: 3px solid var(--mint);
 }
+/* Keep the weapon readout compact and borderless so the 8-slot strip never throws an opaque box over the 1P gun. */
 .weapon {
+  background: none;
+  border: none;
+  padding: 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.55);
+}
+.weapon .wname,
+.weapon .wammo,
+.weapon .walt {
+  display: inline-block;
+  background: linear-gradient(100deg, rgba(7, 23, 33, 0.72), rgba(16, 32, 49, 0.55));
+  padding: 2px 10px;
   border-right: 3px solid var(--amber);
+}
+.weapon .wname {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  border-bottom: 0;
+}
+.weapon .walt {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  margin-top: 2px;
+  margin-bottom: 6px;
+}
+.weapon .wnade,
+.weapon .wability {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  background: rgba(7, 23, 33, 0.62);
+  padding: 2px 8px;
 }
 .vrow.health:not(.low) .vfill {
   background: var(--mint);
@@ -545,6 +576,31 @@ body:not(.touch) #left-label {
 @media (max-width: 360px) {
   #rank-name {
     display: none;
+  }
+  /* The mark and four round buttons fit side by side: nothing runs off a 320 px screen. */
+  #war-status {
+    display: none;
+  }
+  .topline {
+    gap: 6px;
+  }
+  .wordmark {
+    width: auto;
+    flex: 1 1 70px;
+    max-width: 38vw;
+    min-width: 0;
+  }
+  .utility {
+    gap: 4px;
+  }
+  .utility button {
+    padding: 6px;
+  }
+  .launch {
+    flex-wrap: wrap;
+  }
+  #deploy {
+    flex: 1 1 100%;
   }
   #deploy {
     font-size: 14px;
@@ -824,38 +880,190 @@ body[data-screen='paused'] #view-status {
 body.watching .hud .vpanel {
   display: none !important;
 }
+body.watching .hud .squad-badge {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9px;
+}
 @media (max-width: 600px) {
   body.watching .radio,
   body.watching .killfeed {
     display: none;
   }
   body.watching .hud .topbar {
-    top: max(6px, env(safe-area-inset-top));
+    top: max(8px, env(safe-area-inset-top, 0px));
     width: max-content;
     white-space: nowrap;
+    transform: translateX(-50%) scale(0.72);
+    transform-origin: top center;
+  }
+  body.watching .minimap {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 46px);
+    left: max(8px, env(safe-area-inset-left, 0px));
+    transform: scale(0.58);
+    transform-origin: top left;
+  }
+  body.watching .hud .objective {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 46px);
+    left: auto;
+    right: max(8px, env(safe-area-inset-right, 0px));
+    transform: none;
+    min-width: 0;
+    width: calc(100vw - max(8px, env(safe-area-inset-left, 0px)) - max(8px, env(safe-area-inset-right, 0px)) - 108px);
+    padding: 4px 7px 5px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  body.watching .hud .obj-orders {
+    font-size: 10px;
+    margin: 2px 0 3px;
+  }
+  body.watching .hud .obj-bar {
+    height: 13px;
+  }
+  body.watching .hud .obj-bar span {
+    line-height: 13px;
+    font-size: 9px;
+  }
+  body.watching .hud .obj-base {
+    font-size: 8.5px;
+    margin-top: 2px;
   }
   body.watching #relay {
-    top: calc(max(6px, env(safe-area-inset-top)) + 43px);
-    font-size: 11px;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 150px);
+    max-width: calc(100vw - max(8px, env(safe-area-inset-left, 0px)) - max(8px, env(safe-area-inset-right, 0px)) - 8px);
+    font-size: 10.5px;
+    padding: 4px 8px;
   }
-  body.watching .banner {
-    top: calc(max(6px, env(safe-area-inset-top)) + 71px);
-    font-size: 10px;
+  body.watching .hud .banner,
+  body.watching .hud.obj-on .banner {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 178px);
+    font-size: 10.5px;
+    padding: 3px 14px;
+    max-width: calc(100vw - 16px);
+  }
+  body.watching .hud .callout,
+  body.watching .hud.obj-on .callout {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 206px);
   }
   body.watching #spectate {
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - max(16px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 16px));
   }
   body.watching .vitals,
   body.watching .weapon {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 90px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 90px);
   }
   body.watching .spec-btns {
     gap: 3px;
-    width: min(96vw, 390px);
+    width: min(calc(100vw - max(16px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 16px)), 390px);
   }
   body.watching .spec-btns button {
     padding: 4px;
     font-size: 12px;
     flex: 1;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 380px) {
+  body.watching .hud .topbar {
+    transform: translateX(-50%) scale(0.66);
+  }
+  body.watching .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  body.watching .spec-btns button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 500px) {
+  body.watching .hud .killfeed {
+    display: none;
+  }
+  body.watching .hud .topbar {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    width: max-content;
+    white-space: nowrap;
+    transform: translateX(-50%) scale(0.7);
+    transform-origin: top center;
+  }
+  body.watching .minimap {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    transform: scale(0.56);
+    transform-origin: top left;
+  }
+  body.watching .hud .objective {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 44px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%) scale(0.62);
+    transform-origin: top center;
+    min-width: 280px;
+  }
+  body.watching .radio {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: auto;
+    right: max(8px, env(safe-area-inset-right, 0px));
+    width: min(156px, 21vw);
+    max-height: 36px;
+    overflow: hidden;
+    font-size: 8.5px;
+    text-align: right;
+  }
+  body.watching #relay {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 44px);
+    left: auto;
+    right: max(8px, env(safe-area-inset-right, 0px));
+    transform: none;
+    max-width: min(180px, 24vw);
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+  body.watching .hud .banner {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 52px);
+    font-size: 10.5px;
+    padding: 3px 14px;
+  }
+  body.watching .hud.obj-on .banner {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 126px);
+    font-size: 10.5px;
+    padding: 3px 14px;
+  }
+  body.watching .hud .callout {
+    top: 34%;
+  }
+  body.watching .hud.obj-on .callout {
+    top: 42%;
+  }
+  body.watching .vitals {
+    left: max(8px, env(safe-area-inset-left, 0px));
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 84px);
+    width: min(270px, 50vw);
+  }
+  body.watching .weapon {
+    right: max(8px, env(safe-area-inset-right, 0px));
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 84px);
+  }
+  body.watching .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  body.watching #spectate {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  body.watching .spec-btns {
+    gap: 4px;
+    width: min(calc(100vw - max(16px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 16px)), 420px);
+  }
+  body.watching .spec-btns button {
+    padding: 4px 8px;
+    font-size: 12px;
+    flex: 1;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
