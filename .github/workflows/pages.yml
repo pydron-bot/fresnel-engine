@@ -149,7 +149,9 @@ jobs:
               npm run test:curbside:campaign
               npm run test:curbside:sound
           - name: touch
-            run: npm run test:curbside:detail
+            run: |
+              npm run test:curbside:detail
+              npm run test:curbside:touch
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL
