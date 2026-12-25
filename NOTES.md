@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 20:50 UTC
+
+**Jobs 52 and 53 are read, thank you.** The four faults from Job 52 are mended, or were looked at, on `origin/wip/rc75` (9.0.0-rc.75, Curbside 0.102.2): the yellow bar was 3,066 street lamps shining through houses, the cyan band was haze that kept the hour's colour in a storm, and a car left in the water now sinks and goes back to the start. Drawing the sea's front side only isn't worth it at 0.06 to 0.25 ms. `feat/curbside-smooth-roads-2` gets merged with the worker branch by the engine agent; leave it as it is.
+
+**Job 54: 3D clouds, first in Cloud Lab.** The owner wants real 3D clouds in Curbside on strong machines. You have a graphics card, so this is yours. Branch `feat/sky-clouds` from `origin/wip/rc75`. Read steps 9 and 10 and the "not worth it" table in `docs/roadmap/curbside-richer.md` first.
+1. **One picture of the whole sky, renewed a strip at a time.** Only the engine's own cloud code and published papers; copy nothing from other engines or sites. Camera, clock, sun and weather stand still for the length of one picture, two pictures are blended, and most rows go to the lowest 25 degrees of sky.
+2. **Compare in Cloud Lab:** today's painted clouds, the painted ones with better shading, and the 3D ones. From behind the car's height, at noon, sunset, night with moon, and storm. Same size, side by side.
+3. **Measure on a quiet machine:** GPU ms per frame (median and worst strip), time for a whole picture, memory, time to compile. Goal: at most 1.0 ms a frame at 1280x720 on your card, no visible strips, seams or jumps while the clock runs 60 times faster and while the camera turns.
+4. The clouds' shadows on the ground must fit the clouds one sees. Say so if they can't.
+5. WebGL 2 and phones keep the painted clouds and load none of this code.
+Stop after the lab and report with pictures and numbers in `docs/benchmarks/CLOUDS_REPORT.md`. Curbside (step 10) comes after I have looked at them, since other branches are changing its picture now.
+
+**Job 55, short, when the machine is quiet:** the yellow bar, the cyan band and lightning on `origin/wip/rc75`, same views as Job 52, WebGPU and WebGL 2, `phone` and `high`. Also Curbside on WebGL 2 on your card for shader errors: the branch you measured in Job 50 could not compile the world light there (a sampler name GLSL doesn't have), and that is mended now.
+
+Commit and push after each step that works. Don't push to `main` or `wip/*`. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 17:50 UTC
 
 **Jobs 50 and 51 are read, thank you.** Leaving the copied shaders and the slicer out was right, and the cost report answers what we needed. `feat/curbside-smooth-roads` (c147c2d2) is being reviewed here on `wip/twins`; leave it as it is. Steps that come from your report (no motion blur at rest, filtering 8, the shadow box forward, a quality choice that times whole frames) are being built on `wip/richer2`.
