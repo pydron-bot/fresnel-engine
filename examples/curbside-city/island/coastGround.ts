@@ -9,7 +9,7 @@ import type { Steps } from '../../../src/core/steps';
 import { worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { cityLawn, islandGrass } from './grassTsl';
 import type { IslandField } from './islandField';
-import { FORECOURT, PAVED, pavedAt, pavingOf, planPaving, type CoastPaving } from './paving';
+import { FORECOURT, PAVED, pavedAt, pavingOf, pavingOfSteps, planPaving, type CoastPaving } from './paving';
 export { FORECOURT, PAVED, pavedAt, pavingOf, planPaving, type CoastPaving };
 import { rock } from './mountainLand';
 import { islandEnv, srgb, ubBand, ubHash, ubNoise, type N } from './ubTsl';
@@ -25,7 +25,7 @@ export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N): N; /** 1 be
 /** The shore's ground, a piece at a time. */
 export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: WorldLift): Steps<CoastGround> {
   const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  const plan = pavingOf(map, f), data = new Uint8Array(f.cols * f.rows * 4);
+  const plan = yield* pavingOfSteps(map, f), data = new Uint8Array(f.cols * f.rows * 4);
   let since = now();
   for (let i = 0; i < f.cols * f.rows; i++) {
     data[i * 4] = Math.round(Math.max(0, Math.min(1, plan.edge[i] / (2 * EDGE) + 0.5)) * 255);

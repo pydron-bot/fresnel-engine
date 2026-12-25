@@ -61,8 +61,13 @@ export function* planPavingSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f:
 const plans = new WeakMap<IslandField, CoastPaving>();
 /** {@link planPaving}, worked out once for a map's ground. */
 export function pavingOf(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): CoastPaving {
+  return allAtOnce(pavingOfSteps(map, f));
+}
+
+/** {@link pavingOf}, a piece at a time. */
+export function* pavingOfSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): Steps<CoastPaving> {
   let plan = plans.get(f);
-  if (!plan) plans.set(f, (plan = planPaving(map, f)));
+  if (!plan) plans.set(f, (plan = yield* planPavingSteps(map, f)));
   return plan;
 }
 /** This is it, worked out elsewhere. */
