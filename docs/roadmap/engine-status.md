@@ -2,9 +2,33 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Job 7, first part: `seaField.ts`
+## Job 7: boats in Curbside, under way
 
-Pushed on `feat/curbside-boats` (from `origin/feat/blackout`), before Jobs 5 and 6 because the GPU agent waits for it. `examples/curbside-city/seaField.ts` has the agreed interface and `coastalSea`, a plain implementation over today's waves with the depth the ground's shader draws. 8 tests, four of them on the real maps. Today's picture near the coast is flat, so heights and picture only agree there once the new sea is in. The boats come after Job 6.
+`feat/curbside-boats`, on `origin/feat/blackout` as of 23:00 local time.
+
+**There, with 30 tests:** `seaField.ts`, the agreed interface over today's waves, for the GPU agent to replace. `boats.ts`: rescue boat, speedboat, jet ski, fishing boat and police launch, without pictures. They float upright in calm and storm, turn, stop, never get through a pier at full speed, run aground, bump each other by weight, tug at ropes, burn, sink, and come back from a save. Fixed steps, the same at 30, 60 and 120 frames a second.
+
+**Not begun:** models, taking and steering one in the game, the camera, boarding, traffic and the launch that chases, radar, map and the game's own save, the race and the job. Nothing in the game uses `boats.ts` yet.
+
+Today's picture near the coast is flat, so heights and picture only agree there once the new sea is in.
+
+## Job 6: incremental reimport (row 10.3)
+
+`feat/reimport`, from `feat/components` with `feat/studio-shell` and also `origin/main` (rc.64) merged in, which holds the physics shapes it builds. The guide is `docs/roadmap/model-import.md` there.
+
+Done: a setup document with stable part IDs that keeps only what somebody set; finding parts again by ID, name, shape and place; pivots and points that follow a moved, scaled, renamed or re-originned part; a question instead of a guess where parts look alike; file and setup as one undo step; who uses what in a project; levels of detail, collision shapes, smaller numbers and texture packing as steps that run again only for what changed; and `npm run model -- import | build | list | watch` on a project folder.
+
+**Tried with real Blender files:** a car reshaped, repainted, one wheel renamed, one with its rotation applied, one with its origin moved. All pivots and springs stayed on their spots to the millimetre. meshoptimizer's encoder was tried by hand, and three.js loads the result.
+
+**Ran:** its own 29 tests and `tsc` pass. The whole suite, `build` and `test:package` are running as I write; wait for the next entry before landing it.
+
+**Not done or not known:** no picture encoder comes with it, so KTX2 is only tested with a stand-in. No Blender add-on and no Studio page. Nothing switches levels in a game by itself.
+
+**Changelog text**
+
+> ### Models that come in again (experimental)
+>
+> - Export a changed model over the old one and keep its pivots, points, damage parts, materials and game settings, also when parts were renamed or moved. A build makes levels of detail and collision shapes again only for what changed. In code or with `npm run model`. [Guide and limits](docs/roadmap/model-import.md).
 
 ## Job 5: animation (row 10.5)
 
