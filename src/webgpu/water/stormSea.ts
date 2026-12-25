@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, mix, normalize, positionGeometry, pow, reflect, select, sin,
+  cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fxHash } from '../core/shaderfx';
@@ -56,6 +56,10 @@ export interface StormSeaOptions {
   depthAt?: (x: number, z: number) => number;
   /** 1 on the open sea … 0 in water no wave reaches. Default 1. */
   shelterAt?: (x: number, z: number) => number;
+  /** Optional `0..1` foam collar around fixed pilings/rocks, baked into `coastTexture.b` without lifting seabed depth. */
+  collarAt?: (x: number, z: number) => number;
+  /** Optional `0..1` deck mask baked into `coastTexture.a` (`1` open water, `0` low causeway/bridge road so waves never flood asphalt). */
+  deckMaskAt?: (x: number, z: number) => number;
   /** Side of the square round the origin that the coast map covers, m (default 1400). Outside it is open sea. */
   coastSize?: number;
   /** Coast map cells per side (default 256). */
@@ -247,6 +251,7 @@ export class StormSea {
   private readonly softShore: boolean;
   private readonly facetScale: number;
   private readonly clipLand: boolean;
+  private readonly hasDeckMask: boolean;
   private readonly coastSize: number;
   private readonly res: number;
   /** r depth in metres, g shelter: one row of cells per z. */
@@ -305,6 +310,7 @@ export class StormSea {
     this.softShore = opts.softShore === true;
     this.facetScale = Math.max(0.1, opts.facetScale ?? 1);
     this.clipLand = opts.clipLand === true;
+    this.hasDeckMask = typeof opts.deckMaskAt === 'function';
     const wind = opts.windAngle ?? 30;
     this.waves = (opts.waves ?? DEFAULT_SEA_WAVES).map((w) => {
       const a = THREE.MathUtils.degToRad(wind + w.angle);
@@ -323,12 +329,15 @@ export class StormSea {
         const z = (j + 0.5) * cell - this.coastSize / 2;
         const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
         const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
+        const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
+        const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
         const o = j * n + i;
         this.coast[o * 2] = depth;
         this.coast[o * 2 + 1] = shelter;
         half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
         half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
-        half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+        half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
+        half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
       }
     }
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
@@ -597,7 +606,8 @@ export class StormSea {
     const vc = coastOf(base);
     const vCoast: N = coastTex.sample(vc.at).level(float(0));
     const vDepth: N = mix(float(MAX_DEPTH), vCoast.r, vc.inside);
-    const vDamp: N = mix(float(1), vCoast.g, vc.inside).mul(smoothstep(0, DEEP, vDepth));
+    const vDeck: N = this.hasDeckMask ? mix(float(1), vCoast.a, vc.inside) : float(1);
+    const vDamp: N = mix(float(1), vCoast.g, vc.inside).mul(smoothstep(0, DEEP, vDepth)).mul(vDeck);
     const offset: N = Fn(() => {
       const o: N = vec3(0).toVar();
       this.waves.forEach((w, i) => {
@@ -610,6 +620,10 @@ export class StormSea {
       if (this.softShore) {
         // Keep shallow wave troughs above the flat y = 0 sand plane so dry ground never pokes Angular triangles through swash.
         o.y.assign(mix(max(o.y, float(0.025)), o.y, smoothstep(0.6, 3.2, vDepth)));
+      }
+      if (this.hasDeckMask) {
+        // Depress sea strictly beneath low flat causeways/bridges (`y ≈ 0.04 m`) so hardware depth clips cleanly at the curb.
+        o.y.assign(mix(float(-0.24), o.y, vDeck));
       }
       return o;
     })();
@@ -657,7 +671,9 @@ export class StormSea {
       const coast: N = coastTex.sample(fc.at).level(float(0)).toVar();
       const depth: N = mix(float(MAX_DEPTH), coast.r, fc.inside).toVar();
       const open: N = mix(float(1), coast.g, fc.inside).toVar();
-      const damp: N = open.mul(smoothstep(0, DEEP, depth)).toVar();
+      const pileCollar: N = mix(float(0), coast.b, fc.inside);
+      const fDeck: N = this.hasDeckMask ? mix(float(1), coast.a, fc.inside) : float(1);
+      const damp: N = open.mul(smoothstep(0, DEEP, depth)).mul(fDeck).toVar();
 
       // The waves' own normal and how close the crest is to breaking, per pixel. Far away a wave shorter than a
       // couple of pixels would only sparkle, so it hands over to roughness.
@@ -707,23 +723,27 @@ export class StormSea {
       const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
       const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.1)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
       const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.02, effDepth).mul(wash.mul(0.55).add(0.75));
-      const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(2.15), uState) : float(0.88))).mul(mix(float(0.72), float(1.58), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
-      amount.addAssign(surf);
+      const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
+      // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
+      amount.addAssign(this.softShore ? min(surf, float(0.92)) : surf);
+      // Piling/rock collar foam read from coast.b so pilings foam cleanly without raising the sandy seabed under deep piers.
+      amount.addAssign(pileCollar.mul(mix(float(0.95), float(1.65), uState)).mul(wash.mul(0.4).add(0.75)));
       const swashAlpha: N = float(1).toVar();
       const shoreLipFoam: N = float(0).toVar();
       if (this.softShore) {
-        // Organic curved swash edge running smoothly up the beach sand and back; thin lacy foam clings to its leading lip.
-        const raggedEdge: N = lace.b.sub(0.5).mul(0.24).add(lace.r.sub(0.5).mul(0.11));
+        // Organic curved swash edge running smoothly up the beach sand and back; stronger warp hides coarse phone coast texels.
+        const raggedEdge: N = lace.b.sub(0.5).mul(0.48).add(lace.r.sub(0.5).mul(0.24)).mul(float(1).sub(smoothstep(0.0, 1.4, depth)));
         const runPhase: N = fract(uTime.div(7.0).add(lace.b.mul(0.45)).add(world.x.mul(0.004)).add(world.z.mul(0.004)));
         const runWave: N = select(runPhase.lessThan(0.24), sin(runPhase.div(0.24).mul(1.5708)), float(1).sub(smoothstep(0.24, 0.96, runPhase)));
-        const swashUp: N = runWave.mul(mix(float(0.22), float(0.58), uState)).add(surge.mul(0.6)).mul(open.mul(0.65).add(0.35));
-        const waterDist: N = depth.add(swashUp).add(raggedEdge.mul(float(1).sub(smoothstep(0.0, 0.9, depth)))).toVar();
-        const aa: N = clamp(eyeDist.mul(0.003).add(0.04), 0.04, 0.35);
+        const swashUp: N = runWave.mul(mix(float(0.20), float(0.46), uState)).add(surge.mul(0.48)).mul(open.mul(0.65).add(0.35));
+        const waterDist: N = depth.add(swashUp).add(raggedEdge).toVar();
+        const aa: N = clamp(eyeDist.mul(0.003).add(0.05), 0.05, 0.42);
         const edgeIn: N = smoothstep(aa.negate(), aa, waterDist);
-        const lip: N = float(1).sub(smoothstep(0.0, mix(float(0.13), float(0.28), uState), waterDist.sub(0.03).abs())).mul(smoothstep(0.24, 0.80, lace.r.mul(0.65).add(lace.g.mul(0.35))));
-        shoreLipFoam.assign(lip.mul(1.12).mul(edgeIn));
+        const drainBreak: N = smoothstep(0.30, 0.84, lace.r.mul(0.62).add(lace.g.mul(0.38)));
+        const lip: N = float(1).sub(smoothstep(0.0, mix(float(0.13), float(0.26), uState), waterDist.sub(0.03).abs())).mul(drainBreak);
+        shoreLipFoam.assign(lip.mul(1.02).mul(edgeIn));
         // Crystal-clear sand shows through the first ~0.55 m depth; past 0.55 m the surface is 100% opaque over deep troughs and boat hulls.
-        swashAlpha.assign(clamp(max(edgeIn.mul(smoothstep(-0.04, 0.56, waterDist)), shoreLipFoam.mul(0.95)), 0, 1));
+        swashAlpha.assign(clamp(max(edgeIn.mul(smoothstep(-0.04, 0.54, waterDist)), shoreLipFoam.mul(0.88)), 0, 1));
       }
       const churn: N = float(0).toVar();
       if (this.foamTexNode) {
