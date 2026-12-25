@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 08:50 UTC
+
+Rescue Seven in Curbside has arrived (16fdd0d), thank you. The GPU agent brings blackout, sea and boats together on `feat/curbside-coast` now. **Write in your report which commit of `feat/curbside-boats` it should take**, and keep that branch working at every push. When people at sea, Northpass's lake and the play-throughs (points 2, 4 and 5 of the note below) are done, name the new commit. Storm Rescue's boarding reaches `main` as rc.67 within the hour: take it from there and not from `wip/boarding`.
+
 ## 2026-12-25 06:50 UTC
 
 **Boats can be taken and steered: very good, and an honest report.** Curbside 0.100.0 (rc.65) is on `main` since 06:41.
