@@ -1,3 +1,4 @@
+import { motionKind } from '../motion/document';
 import { prepareModel, setups } from '../motion/models';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
@@ -44,7 +45,7 @@ export class PublishError extends Error {
   }
 }
 export const playable = ['scene', 'world', 'entities', missionKind.kind];
-const kinds = new ProjectKinds().with(hudKind, missionKind);
+const kinds = new ProjectKinds().with(hudKind, missionKind, motionKind);
 
 /** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
 const GAME_LIMIT = 200 << 20;
@@ -106,7 +107,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud', missionKind.kind].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', 'motion', missionKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -139,7 +140,17 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       if (entity.parent === null)
         for (const [name, data] of Object.entries(entity.components))
           if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
-    layout = entityLayout(resolved);
+    for (const entity of resolved.entities) {
+      const { walker, prop } = entity.components;
+      if (walker && !walker.graph) throw new PublishError('Choose a motion graph for ' + entity.name + '.', start.id);
+      if (prop && !prop.model) throw new PublishError('Choose a model for ' + entity.name + '.', start.id);
+      if (prop?.seat) {
+        const setup=setupFiles.get(String(prop.model))?.setup;
+        if(!setup || !Object.entries(setup.set.parts).some(([key,part])=>part.points?.seat&&!setup.parts[key].gone))
+          throw new PublishError('Set a seat point on the model for '+entity.name+'.',start.id);
+      }
+    }
+    layout = entityLayout(resolved, documents);
   } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
@@ -186,6 +197,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   return {
     json,
     hasMission: !!game.mission,
+    hasMotion: nodes(layout).some(n=>!!n.person),
     used,
     overrides,
     skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,

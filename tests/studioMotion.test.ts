@@ -83,3 +83,68 @@ it('upgrades a plain GLB only on apply and rejects an outdated review', async ()
   await p.undo();
   expect((await setups(p.contents())).size).toBe(0);
 });
+
+import { checkMotion, walkingGraph, isolated } from '../examples/studio/motion/document';
+import { walker } from '../examples/studio/motion/runtime';
+import { park } from '../examples/studio/motion/sample';
+import { studioTypes } from '../examples/studio/project/components';
+import { EntityEditor } from 'fresnel-engine/experimental';
+
+it('reports unreachable states, a missing clip and a broken blend', () => {
+  const doc = walkingGraph();
+  checkMotion(doc);
+  expect(isolated(doc)).toEqual([]);
+  doc.layers[0].states.Extra = { motion: 'Swivel' };
+  expect(isolated(doc).join(' ')).toContain('Extra');
+  expect(() => checkMotion(doc)).toThrow(/missing clip.*Swivel/);
+  doc.layers[0].states.Extra.motion = {
+    by: 'speed',
+    at: [
+      [1, 'Walk'],
+      [1, 'Idle'],
+    ],
+  };
+  expect(() => checkMotion(doc)).toThrow();
+});
+it('walks to a point, sits level with the bench and stands again at 60 Hz', () => {
+  const actor = walker(walkingGraph(), { x: 0, y: 0, z: 3, yaw: Math.PI }, [{ x: 0, y: 0, z: 0, yaw: 0 }]);
+  const run = (s: number, key = '') => {
+    const input = new Set([key]);
+    for (let i = 0; i < s * 60; i++) actor.step(1 / 60, input);
+  };
+  run(0.5, 'KeyW');
+  expect(actor.body.z).toBeLessThan(2.8);
+  actor.use();
+  run(5);
+  expect(actor.action()).toBe('Get up');
+  expect(actor.animator.state()).toBe('Rest');
+  const hips = actor.model.getObjectByName('hips')!.getWorldPosition(new Vector3());
+  expect(hips.y).toBeCloseTo(0.552, 2);
+  expect(hips.z).toBeCloseTo(0, 2);
+  actor.use();
+  run(2);
+  expect(actor.animator.state()).toBe('Stride');
+  expect(actor.body.z).toBeCloseTo(0.41, 2);
+  actor.dispose();
+});
+it('keeps a placed seat prefab and its override through a new GLB, publication and undo', async () => {
+  const p = await workspaceStore(new MemoryProjectBackend()).create('Park');
+  let sample!: Awaited<ReturnType<typeof park>>;
+  await new EntityEditor(p, studioTypes).edit('Make park', async (e) => {
+    sample = await park(e, bench());
+  });
+  const bake = async () => prepareGame(p.contents());
+  const was = await bake();
+  expect(was.hasMotion).toBe(true);
+  const d = p.manifest.documents;
+  const hashes = [d[sample.scene].hash, d[sample.graph].hash, d[sample.bench].hash];
+  await (await reviewModel(p, sample.model, 'wide.glb', bench(true))).apply({});
+  const next = await bake();
+  expect(next.json).not.toBe(was.json);
+  const now = p.manifest.documents;
+  expect([now[sample.scene].hash, now[sample.graph].hash, now[sample.bench].hash]).toEqual(hashes);
+  const nodes = JSON.parse(next.json).layout.nodes;
+  expect(nodes.find((n: { id: string }) => n.id === sample.instance).position[2]).toBe(-1);
+  await p.undo();
+  expect((await bake()).json).toBe(was.json);
+});

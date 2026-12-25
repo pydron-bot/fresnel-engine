@@ -4,6 +4,7 @@ import { playerModule, settings } from './studio-player.mjs';
 
 const player = await playerModule();
 const mission = await playerModule(true);
+const motion = await playerModule(false, true);
 const outfile = 'dist/cli.mjs';
 await build({
   ...settings,
@@ -17,8 +18,8 @@ await build({
     {
       name: 'studio-runtime',
       setup(api) {
-        api.onResolve({ filter: /^virtual:studio-(player|mission)$/ }, ({path}) => ({ path, namespace: 'studio' }));
-        api.onLoad({ filter: /.*/, namespace: 'studio' }, ({path}) => ({ contents: path === 'virtual:studio-mission' ? mission : player }));
+        api.onResolve({ filter: /^virtual:studio-(player|mission|motion)$/ }, ({path}) => ({ path, namespace: 'studio' }));
+        api.onLoad({ filter: /.*/, namespace: 'studio' }, ({path}) => ({ contents: path === 'virtual:studio-mission' ? mission : path === 'virtual:studio-motion' ? motion : player }));
       },
     },
   ],

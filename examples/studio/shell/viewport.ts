@@ -48,6 +48,7 @@ export async function viewport(
   log: Log,
   select: (id: string, multi: boolean) => void,
   move: (x: number, z: number) => void,
+  cast?: typeof import('../motion/runtime').cast,
 ) {
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -126,9 +127,13 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let actors: ReturnType<NonNullable<typeof cast>['play']>;
+  const posed:(()=>void)[]=[];
+  function clearPoses(){for(const remove of posed.splice(0))remove();}
   function show(data: Layout, ids: Set<string>, reset: boolean) {
     doc = data;
     selected = ids;
+    clearPoses();
     view.dispose();
     scene.add(view.root);
     objects.clear();
@@ -141,6 +146,10 @@ export async function viewport(
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
+    if(cast)for(const n of nodes(doc)){
+      const parent=objects.get(n.id);
+      if(n.person&&parent)posed.push(cast.rest(n.person,parent));
+    }
     highlight();
     if (reset) focus();
   }
@@ -216,8 +225,9 @@ export async function viewport(
     'keydown',
     (e) => {
       if (activeScene === scene || e.ctrlKey || e.metaKey || e.altKey) return;
+      if(actors&&e.code==='KeyE'&&!e.repeat&&!paused){actors.use();e.preventDefault();return;}
       if (
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) &&
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft'].includes(e.code) &&
         e.target === canvas
       ) {
         key(e.code, true);
@@ -239,6 +249,7 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    actors?.pause(value);
     direction?.pause(value);
     if (play) play.sim.paused = value || !!direction?.blocked();
     clear();
@@ -293,6 +304,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
+      if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera);
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
@@ -341,6 +353,7 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
     worldView?.dispose();
@@ -395,6 +408,7 @@ export async function viewport(
     const fired = play.sim.rules?.fired;
     const before = fired?.size;
     play.sim.step();
+    actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
@@ -427,7 +441,7 @@ export async function viewport(
       }
       if (report) {
         const v = drive ? speed(drive.state) : 0;
-        const position = drive?.state ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
+        const position = drive?.state ?? actors?.body ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
         const seconds = direction?.elapsed() ?? elapsed;
         const readings = {
           speed: Math.round(v * 3.6),
@@ -461,7 +475,7 @@ export async function viewport(
           s.x.toFixed(3) +
           ' · Z ' +
           s.z.toFixed(3);
-      } else if (play) play.cameraPose();
+      } else if (play && !actors) play.cameraPose();
       else if (walk) {
         const p = walk.player;
         activeCamera.position.set(p.x, p.y + 1.6, p.z);
@@ -492,6 +506,7 @@ export async function viewport(
       resize.disconnect();
       controls.dispose();
       stop();
+      clearPoses();
       view.dispose();
       selection.dispose();
       grid.dispose();

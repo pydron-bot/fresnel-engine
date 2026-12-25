@@ -1,4 +1,5 @@
 import {
+  projectRef, type ProjectManifest,
   type EntitiesEdit,
   type Field,
   type Json,
@@ -23,7 +24,14 @@ function display(v: Json): string {
 const sixDigits = (hex: string) => '#' + hex.replace('#', '').toLowerCase().replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3');
 
 /** The control and the limits beside it come from the same schema as the file check. */
-function control(f: Field, label: string, value: Json, write: (next: Next) => void) {
+function control(f: Field, label: string, value: Json, manifest: ProjectManifest, write: (next: Next) => void) {
+  if (f.kind === 'ref') {
+    const options: [string,string][] = [['','None']];
+    for(const [id,doc] of Object.entries({...manifest.documents,...manifest.assets}))
+      if(doc.kind===f.refers) options.push([projectRef(doc.kind,id),doc.name]);
+    if (value && !options.some(([ref])=>ref===value)) options.push([String(value),'Missing file']);
+    return choice(label,options,String(value??''),key=>write(key||null));
+  }
   if (f.kind === 'number') return numberField(label, Number(value), write, f.whole ? 1 : 0.01, f.min, f.max);
   if (f.kind === 'choice')
     return choice(
@@ -93,6 +101,7 @@ export function componentFields(
   source: string,
   edit: Edit,
   closed: Set<string>,
+  manifest: ProjectManifest,
 ) {
   const { path, components } = entity;
   function transfer(target: string, label: string) {
@@ -163,7 +172,7 @@ export function componentFields(
         value = data[key];
       const row = make('div', '', 'property');
       row.append(
-        control(f, title, value, (next) =>
+        control(f, title, value, manifest, (next) =>
           edit('Set ' + title, (d) => d.set(path, at, typeof next === 'function' ? next(d.field(path, at).value) : next)),
         ),
       );

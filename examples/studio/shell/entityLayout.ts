@@ -4,7 +4,7 @@ import type { ResolvedEntities } from 'fresnel-engine/experimental';
 import { block, carAt, type Drive, type Item } from './document';
 
 /** A transient scene for both the viewport and Play. Only the component data goes into the project. */
-export function entityLayout(resolved: ResolvedEntities): SceneDocument {
+export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<string,unknown>): SceneDocument {
   const nodes: Item[] = [];
   for (const { path, parent, name, components: c } of resolved.entities) {
     const position = (c.transform?.position as Triple | undefined) ?? [0, 0, 0];
@@ -22,6 +22,13 @@ export function entityLayout(resolved: ResolvedEntities): SceneDocument {
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
+    if (c.walker?.graph) root.person = graphs?.get(String(c.walker.graph)) as Item['person'];
+    if (c.prop?.model) {
+      const prop = block('Model', [0,0,0], [1,1,1], paint);
+      prop.model = String(c.prop.model);
+      prop.seat = !!c.prop.seat;
+      parts.push(prop);
+    }
     if (c.vehicle) {
       root.drive = { preset: c.vehicle.preset as Drive['preset'], grip: Number(c.vehicle.grip) };
       parts.push(...carAt([0, 0, 0]).slice(1));
