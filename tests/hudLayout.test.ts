@@ -1,3 +1,4 @@
+import { keyGate } from '../examples/studio/behavior/sample';
 import { park } from '../examples/studio/motion/sample';
 import { packLibrary, updateLibrary } from '../examples/studio/team/library';
 import { inspect, snapshot, contents } from '../examples/studio/team/review';
@@ -186,6 +187,10 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   expect(review.issues).toEqual([]);
   expect(review.notes).toEqual(['Already broken before this: Dead Air · Repair missions[0].sound.pressure (Lost tune).']);
   await p.replace(contents(review.result, [p.contents(), library.contents()]), 'Install library');
+  let gate!: Awaited<ReturnType<typeof keyGate>>;
+  await fleet.edit('Add a gate behavior', async (edit) => {
+    gate = await keyGate(edit);
+  });
   let walk!: Awaited<ReturnType<typeof park>>;
   await fleet.edit('Add a walking character', async (edit) => {
     walk = await park(edit, new Uint8Array(readFileSync('examples/public/studio-samples/park-bench.glb')).buffer);
@@ -198,6 +203,8 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   );
   expect(await saved.read(id)).toEqual(doc);
   expect(await saved.read(shared)).toEqual(doc);
+  expect(await saved.read(gate.script)).toEqual(await p.read(gate.script));
+  expect(await new EntityEditor(saved, studioTypes).resolve(gate.scene)).toEqual(await fleet.resolve(gate.scene));
   expect(await saved.read(walk.graph)).toEqual(await p.read(walk.graph));
   expect(await saved.read(walk.setup)).toEqual(await p.read(walk.setup));
   expect(await new EntityEditor(saved, studioTypes).resolve(walk.scene)).toEqual(await fleet.resolve(walk.scene));
