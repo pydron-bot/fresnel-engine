@@ -83,7 +83,7 @@ export const FLARES = {
   /** The sun, by its direction (`far`). The moon is the same with a tenth of the level. */
   sun: { ...LAMP, size: 0.52, glow: 0.42, core: 9, rays: 0.11, ghosts: 3, ghost: 0.02, half: Infinity, reach: Infinity, above: [180, 180], radius: 0.012, clear: 0, edge: 0.22 },
   /** A pair of headlights or one of them: only when it points at the camera. */
-  headlight: { ...LAMP, size: 0.17, glow: 0.3, core: 5, rays: 0.07, streak: 0.09, streakLength: 0.24, ghosts: 2, ghost: 0.012, half: 30, reach: 150, beam: [6, 44], above: [14, 34], radius: 0.11, clear: 0.9 },
+  headlight: { ...LAMP, size: 0.17, glow: 0.3, core: 5, rays: 0.07, streak: 0.09, streakLength: 0.24, ghosts: 2, ghost: 0.012, half: 30, reach: 150, beam: [6, 40], above: [14, 34], radius: 0.11, clear: 0.9 },
   /** A street lamp, a lantern, a boat's or harbour light. */
   lamp: LAMP,
   /** A searchlight, a lighthouse: a narrow beam that dazzles for a moment. */
