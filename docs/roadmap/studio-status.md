@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 13 · starting · feat/studio-snapping
+
+Base 3a3bbad7 on wip/studio3 includes the reviewed stories tip. I read the four surface snapping goals on main. I will use an opt-in surface tool in the scene editor and Worlds with a shared engine query, a preview and one commit per selection. The existing grid and terrain placement stay available. I will exercise a sloped pier, wall and roof on desktop and a 360 px touch screen, and bound the search in a 256-tile test. The story, behavior and motion branches stay untouched.
+
 ## Job 12 · finished · feat/studio-stories
 
 [Try Beacon Pass](studio-stories.md) · [story editor](studio-proof/story-phone-graph.png) · [choice](studio-proof/story-phone-trial.png) · [guide](studio-proof/story-phone-guide.png) · [after crossing the seam](studio-proof/story-phone-seam.png).
