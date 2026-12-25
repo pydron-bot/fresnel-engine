@@ -20,6 +20,8 @@ export interface Direction {
     camera: T.PerspectiveCamera,
     pawn: import('../mission/session').Pawn,
     ground: (x: number, z: number) => number,
+    collision: WorldRuntime['collision'],
+    loaded: (x:number,z:number)=>boolean,
   ): void;
   blocked(): boolean;
   elapsed(): number;
@@ -323,12 +325,21 @@ export async function viewport(
           : groundAt(doc.terrain, driver.position[0], driver.position[2]));
       restart(false);
     }
-    if (controller && play && !('tiles' in copy)) {
+    if (controller) {
       direction = controller;
-      direction.attach(activeScene, activeCamera, drive?.state ?? play.sim.player, (x, z) =>
-        groundAt(copy.terrain, x, z),
+      const pawn = drive?.state ?? walk?.player ?? play!.sim.player;
+      if (actors && !drive) {
+        const { x, y, z, yaw } = actors.body;
+        Object.assign(pawn, { x, y, z, yaw });
+      }
+      direction.attach(activeScene, activeCamera, pawn,
+        (x,z) => 'tiles' in copy ? groundInWorld(copy,x,z) : groundAt(copy.terrain,x,z),
+        walk?.collision ?? play!.sim.collision,
+        (x,z) => walk ? walk.ground(x,z)!==undefined : Math.max(Math.abs(x),Math.abs(z))<=20,
       );
-      play.sim.paused = direction.blocked();
+      if (walk && drive) walk.teleport(pawn.x,pawn.z);
+      if (actors && !('heading' in pawn)) actors.body.place(pawn);
+      if (play) play.sim.paused = direction.blocked();
     }
     canvas.focus();
     invalidate();
@@ -437,13 +448,20 @@ export async function viewport(
       last = time;
       while (acc >= 1 / 60) {
         if (direction && play) play.sim.paused = direction.blocked();
-        if (direction?.blocked()) clear();
+        if (direction?.blocked()) {
+          clear();
+          walk?.step();
+        }
         else {
           tick();
           behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
           elapsed += 1 / 60;
         }
-        direction?.step(1 / 60);
+        if (direction && play && actors && !drive) {
+          const { x, y, z, yaw } = actors.body;
+          Object.assign(play.sim.player, { x, y, z, yaw });
+        }
+        if (!walk || walk.ready) direction?.step(1 / 60);
         acc -= 1 / 60;
       }
       if (report) {

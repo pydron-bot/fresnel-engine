@@ -54,7 +54,7 @@ export async function playerModule(mission = false, motion = false) {
     entryPoints: ['examples/studio/publish/player.ts'],
     write: false,
     format: 'iife',
-    define: { 'import.meta': '{}', __STUDIO_MISSION__: String(mission), __STUDIO_MOTION__: String(motion) },
+    define: { 'import.meta': '{}', __STUDIO_MISSION__: String(mission), __STUDIO_MOTION__: String(motion || mission) },
     target: 'es2022',
   });
   const player = { script: outputFiles[0].text, icons: Object.fromEntries([180, 192, 512].map((n) => [n + '.png', icon(n)])) };

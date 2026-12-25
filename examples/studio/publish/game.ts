@@ -125,8 +125,10 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const overrides = new Map<string, unknown>();
   let layout: Layout;
   const file = start.kind === missionKind.kind ? (documents.get(m.entry!) as MissionFile) : undefined;
-  if (start.kind === 'entities') {
-    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
+  const setting=file?.scene??m.entry!;
+  const location=parseProjectRef(setting)!;
+  if (location.kind === 'entities') {
+    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(location.id);
     const problem = resolved.issues[0];
     if (problem)
       throw new PublishError(
@@ -158,7 +160,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     try{
       await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
     }catch(error){throw new PublishError((error as Error).message,start.id);}
-  } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
+  } else layout = documents.get(setting) as Layout;
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
@@ -169,7 +171,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
   const game: Omit<Game, 'models'> = {
     name: m.name,
-    ...(start.kind==='entities' && nodes(layout).some(n=>n.behavior||n.pickup) && {behaviors:true}),
+    ...(location.kind==='entities' && nodes(layout).some(n=>n.behavior||n.pickup) && {behaviors:true}),
     layout,
     hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
   };
@@ -179,7 +181,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     game.music = resolveMusic(layout.music);
     delete layout.music;
   }
-  if (file && !('tiles' in layout)) {
+  if (file) {
     try {
       const {
         missions: [mission],
