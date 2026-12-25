@@ -27,6 +27,37 @@ export const builtins = new ComponentTypes([
       guard: field.boolean(true, { label: 'Front guard' }),
     },
   }),
+  component('behavior', {
+    label: 'Behavior',
+    fields: {
+      barrier: field.boolean(false,{label:'Block walking',hint:'A block lets the player through once it rises 1.8 m.'}),
+      script: field.ref('behavior', { label: 'TypeScript file' }),
+      numbers: field.map(field.number(0)),
+      flags: field.map(field.boolean(false)),
+      words: field.map(field.text('', { max: 160 })),
+    },
+  }),
+  component('pickup', {
+    label: 'Key pickup',
+    fields: {
+      key: field.text('brass', { label: 'Key name', max: 40 }),
+      radius: field.number(1, {label: 'Pickup radius', min: 0.1, max: 50, unit: 'm'}),
+    },
+  }),
+  component('walker', {
+    label: 'Character',
+    fields: {
+      graph: field.ref('motion', { label: 'Motion graph', hint: 'Speed follows movement. A seat sets the seated switch.' }),
+      path: field.boolean(false, { label: 'Park path', hint: 'Use a gravel path and lawn for the scene.' }),
+    },
+  }),
+  component('prop', {
+    label: 'Model',
+    fields: {
+      model: field.ref('model', { label: 'Model file' }),
+      seat: field.boolean(false, { label: 'Seat', hint: 'Use the point named seat in this model.' }),
+    },
+  }),
   component('block', {
     label: 'Block',
     fields: { size: field.vector3([1, 1, 1], { label: 'Size', min: 0.01, max: 1000, unit: 'm' }) },

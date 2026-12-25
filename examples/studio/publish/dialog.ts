@@ -57,6 +57,8 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     if (choice === 'open') {
       if (error.document && m.documents[error.document]?.kind === 'studio-mission')
         await (await import('../mission/editor')).missions(project, error.document);
+      else if(error.document&&m.documents[error.document]?.kind==='studio-story')
+        await (await import('../mission/storyEditor')).stories(project,error.document);
       else edit(error.document);
     }
     if (choice === 'pick' && (await pick())) return publish(project, repair);
@@ -84,6 +86,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
         note: notes[p.base],
         value: p.id,
       })),
+      ...(game.hasBehaviors?[{label:'HTML with TypeScript source',value:'with-source',note:'Includes your readable code. Other exports leave it out.'}]:[]),
       ...(starts.length > 1 ? [{ label: 'Change start', value: 'change' }] : []),
     ],
   );
@@ -92,11 +95,12 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     if (await pick()) return publish(project, repair);
     return;
   }
+  if(answer==='with-source')game=await prepareGame(source,undefined,true);
   const item = studioExtensions.find((e) => e.output.id === answer);
-  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === answer)!;
+  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === (answer==='with-source'?'single':answer))!;
   const { default: player } = game.hasMission
     ? await import('virtual:studio-mission')
-    : await import('virtual:studio-player');
+    : game.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const site = await buildSite(m, game.json, preset, player);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(

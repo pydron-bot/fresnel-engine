@@ -1,0 +1,313 @@
+.motionDesk {
+  --accent: #80ecd2;
+  border: 1px solid #3d495a;
+  background: #131b25;
+  padding: 0;
+  width: min(1040px, 96vw);
+  height: min(774px, 94dvh);
+  max-width: none;
+  max-height: none;
+  border-radius: 16px;
+  color: #f3f7fa;
+  overflow: hidden;
+}
+.motionDesk[open] {
+  display: grid;
+  grid-template-columns: 1fr minmax(405px, 46%);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.motionDesk::backdrop {
+  background: #050c16da;
+  backdrop-filter: blur(5px);
+}
+.motionDesk header,
+.motionDesk nav,
+.motionRow,
+.motionBar,
+.motionLive,
+.motionStrip,
+.motionRail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.motionDesk header {
+  grid-column: 1/-1;
+  padding: 8px 16px;
+  border-bottom: 1px solid #354556;
+  height: auto;
+}
+.motionDesk header strong {
+  font-size: 1.14rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.motionDesk header strong::before {
+  content: '◇  ';
+  color: var(--accent);
+}
+.motionDesk button {
+  background: #263342;
+  border: 1px solid #344352;
+  line-height: 1.15;
+}
+.motionDesk button:enabled:hover {
+  border-color: #9cd6ff;
+}
+.motionDesk button.primary {
+  background: var(--accent);
+  color: #0f2424;
+}
+.motionDesk button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #173b3c;
+  color: var(--accent);
+}
+.motionDesk label {
+  display: grid;
+  gap: 5px;
+  color: #b0c2d0;
+  font-size: 13px;
+}
+.motionDesk input,
+.motionDesk select {
+  width: 100%;
+  color: #f4fbff;
+  background: #101923;
+  border-color: #394a59;
+  font-size: 15px;
+}
+.motionDesk input[type='range'] {
+  padding: 0;
+  accent-color: var(--accent);
+  border: 0;
+  touch-action: none;
+  background: none;
+}
+.motionDesk small,
+.motionDesk p {
+  color: #b0c2d0;
+  line-height: 1.5;
+  margin: 0;
+}
+.motionView {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  min-height: 0;
+  position: relative;
+  background: #111b24;
+}
+.motionStage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.motionStage {
+  overflow: hidden;
+  min-height: 0;
+}
+.motionLive {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.motionLive span {
+  font-weight: 650;
+}
+.motionLive output {
+  color: var(--accent);
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.motionBar {
+  padding: 6px 12px 12px;
+  gap: 10px;
+}
+.motionBar button {
+  flex: none;
+}
+.motionBar output {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+}
+.motionRail {
+  position: relative;
+  background: linear-gradient(90deg, #345777 var(--start), #327668 calc(var(--start) + var(--fade)));
+  margin: 0 14px;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  overflow: hidden;
+}
+.motionRail::after {
+  content: '';
+  position: absolute;
+  background: #ffdb95;
+  inset: 0 auto 0 var(--at);
+  width: 2px;
+}
+.motionSide {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid #354556;
+  background: #1b2530;
+}
+.motionSide nav {
+  position: static;
+  width: auto;
+  flex-direction: row;
+  padding: 8px;
+  gap: 4px;
+  background: #131b25;
+}
+.motionSide nav button {
+  flex: 1 1 auto;
+  font-size: 13px;
+  padding: 4px;
+  border-color: transparent;
+  background: none;
+}
+.motionError {
+  color: #ffce83;
+  background: #3a3027;
+  max-height: 88px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 16px;
+}
+.motionError:empty {
+  display: none;
+}
+.motionFields {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.motionFields > * {
+  flex-shrink: 0;
+}
+.motionRow {
+  align-items: end;
+}
+.motionRow > * {
+  flex: 1 1 0;
+}
+.motionRow button[aria-label^='Remove'] {
+  flex: 0 0 44px;
+}
+.motionStrip {
+  padding: 12px 0;
+  overflow-x: auto;
+  align-items: stretch;
+  background: radial-gradient(#354656 1px, transparent 1px) 0 0 / 14px 14px;
+}
+.motionStrip button {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  justify-content: start;
+  align-items: start;
+  max-width: 180px;
+  min-width: 86px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.motionStrip small {
+  font-size: 11px;
+}
+.motionStrip strong {
+  font-size: 16px;
+}
+.motionLink {
+  display: grid;
+  gap: 10px;
+  border-left: 3px solid #76c5fa;
+  padding: 10px;
+  background: #15202c;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .motionDesk[open] {
+    width: 100%;
+    height: 100dvh;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(152px, 38%) minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 0;
+  }
+  .motionSide {
+    border-left: 0;
+  }
+  .motionBar {
+    padding: 0 10px 4px;
+  }
+  .motionLive {
+    padding: 3px 12px;
+    gap: 2px;
+  }
+  .motionRail {
+    padding: 3px 8px;
+  }
+  .motionFields {
+    padding: 6px 12px 18px;
+    gap: 10px;
+  }
+  .motionStrip {
+    padding: 4px 0;
+  }
+}
+@media (max-width: 760px), (max-height: 450px) {
+  .motionDesk header {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .motionDesk header strong {
+    font-size: 14px;
+  }
+  .motionSide nav {
+    padding: 3px;
+    gap: 0;
+  }
+  .motionSide nav button {
+    font-size: 12px;
+  }
+  .motionDesk input,
+  .motionDesk select {
+    font-size: 16px;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .motionDesk[open] {
+    width: 100vw;
+    height: 100dvh;
+    grid-template-columns: 40% 60%;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    border-radius: 0;
+  }
+  .motionBar,
+  .motionLive {
+    padding: 3px 7px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .motionRail {
+    padding: 2px 6px;
+  }
+  .motionLive span {
+    display: none;
+  }
+}

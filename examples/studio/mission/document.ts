@@ -12,18 +12,21 @@ import {
 } from '../../../src/experimental/projectPack';
 import { projectPacker, projectUnpacker } from '../../../src/experimental/projectEmbeds';
 import type { GameProject, ProjectDraft } from '../../../src/experimental/projectStore';
-import type { SceneDocument } from '../../../src/experimental/scene';
-import type { Item } from '../shell/document';
+import { tileAt } from '../../../src/experimental/worldTiles';
+import { nodes, type Layout, type Item } from '../shell/document';
+
+export type Setting = ProjectRef<'scene' | 'world' | 'entities'>;
+export const settingVersion = (scene: Setting) => (parseProjectRef(scene)?.kind === 'scene' ? 1 : 2);
 
 export type Mix = { music: number; effects: number; source: string };
 export interface MissionFile {
-  version: 1;
-  scene: ProjectRef<'scene'>;
+  version: 1 | 2;
+  scene: Setting;
   script: CampaignProjectDocument;
   mix: Mix;
 }
 export interface MissionData {
-  scene: ProjectRef<'scene'>;
+  scene: Setting;
   mission: DirectorMission;
   mix: Mix;
 }
@@ -34,10 +37,12 @@ export const missionKind: ProjectDocumentKind = {
   extension: 'mission.json',
   check(value) {
     const file = value as MissionFile;
-    refuseNewer('mission', file?.version, 1);
+    const kind = parseProjectRef(file?.scene)?.kind;
+    refuseNewer('mission', file?.version, kind === 'world' || kind === 'entities' ? 2 : 1);
     if (
-      file?.version !== 1 ||
-      parseProjectRef(file.scene)?.kind !== 'scene' ||
+      !(file?.version === 1
+        ? kind === 'scene'
+        : file?.version === 2 && (kind === 'entities' || kind === 'world')) ||
       file.script?.missions?.length !== 1 ||
       file.script.map !== undefined
     )
@@ -55,21 +60,29 @@ export const missionKind: ProjectDocumentKind = {
   describe: (file: MissionFile) =>
     file.script.missions[0].goals.length + ' objectives · ' + file.script.missions[0].title,
 };
-export function checkRoute(m: DirectorMission, scene: SceneDocument) {
-  const driving = scene.nodes.some((n: Item) => !n.parent && n.drive);
+export function checkRoute(m: DirectorMission, scene: Layout) {
+  const driving = nodes(scene).some((n: Item) => !n.parent && n.drive);
   for (const goal of m.goals) {
     if (goal.kind === 'escape') throw Error('Use the Curbside editor for police escapes.');
     if (driving ? goal.kind === 'walk' : ['drive', 'stop'].includes(goal.kind))
       throw Error('Change the action of “' + goal.label + '” to suit the scene.');
-    if (
+    if ('tiles' in scene) {
+      const [x, z] = tileAt(goal.x, goal.z);
+      if (!scene.tiles.some((t) => t.x === x && t.z === z))
+        throw Error('Move “' + goal.label + '” onto a tile in this world.');
+    } else if (
       !driving &&
       Math.hypot(Math.max(0, Math.abs(goal.x) - 19.72), Math.max(0, Math.abs(goal.z) - 19.72)) > goal.radius
     )
       throw Error('Move “' + goal.label + '” inside the walking area.');
   }
 }
-export function sampleMission(sceneId: string, scene: SceneDocument): MissionData {
-  const car = scene.nodes.find((n: Item) => !n.parent && n.drive);
+export function sampleMission(
+  sceneId: string,
+  scene: Layout,
+  kind: 'scene' | 'world' | 'entities' = 'scene',
+): MissionData {
+  const car = nodes(scene).find((n: Item) => !n.parent && n.drive);
   const [x, z] = car ? [car.position[0], car.position[2]] : (scene.spawn ?? [0, 5]);
   const direction = !car && z < 0 ? 1 : -1;
   const sequence = sampleSequence(x, z + direction * 5);
@@ -103,12 +116,12 @@ export function sampleMission(sceneId: string, scene: SceneDocument): MissionDat
       },
     ],
   };
-  return { scene: projectRef('scene', sceneId), mission, mix: { music: 0.45, effects: 0.8, source: 'Guide' } };
+  return { scene: projectRef(kind, sceneId), mission, mix: { music: 0.45, effects: 0.8, source: 'Guide' } };
 }
 export async function packMission(d: ProjectDraft, data: MissionData): Promise<MissionFile> {
   const script: DirectorProject = { version: 1, title: data.mission.title, missions: [data.mission] };
   return {
-    version: 1,
+    version: settingVersion(data.scene),
     scene: data.scene,
     mix: data.mix,
     script: await packCampaign(script, undefined, projectPacker(d)),

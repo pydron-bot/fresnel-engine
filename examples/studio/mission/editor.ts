@@ -1,6 +1,10 @@
 import type { GameProject } from '../../../src/experimental/projectStore';
 import { findProjectRefs, parseProjectRef, projectRef } from '../../../src/experimental/projectManifest';
-import type { SceneDocument } from '../../../src/experimental/scene';
+import { EntityEditor } from 'fresnel-engine/experimental';
+import { studioTypes } from '../project/components';
+import { entityLayout } from '../shell/entityLayout';
+import { nodes, type Layout } from '../shell/document';
+import { settingVersion } from './document';
 import { sampleSequence } from '../../../src/experimental/directorSequence';
 import { sampleSound } from '../../../src/experimental/directorSound';
 import type { DirectorMission, DirectorGoal } from '../../../src/experimental/director';
@@ -17,29 +21,53 @@ import { ridge } from './sample';
 import '../director/sound.css';
 import './editor.css';
 
+async function setting(project: GameProject, id: string): Promise<Layout> {
+  if (project.manifest.documents[id]?.kind !== 'entities') return project.read<Layout>(id);
+  const resolved = await new EntityEditor(project, studioTypes).resolve(id);
+  if (resolved.issues.length) throw Error('Repair the component scene first.');
+  return entityLayout(resolved);
+}
+
 async function create(project: GameProject) {
-  const choices = Object.entries(project.manifest.documents).filter(([, d]) => d.kind === 'scene');
-  const sceneId = await choose('New mission', 'Choose a scene. The new mission becomes the start of this game.', [
-    { label: 'Signal Ridge', note: 'Add a scene with a guide and a radio tower', value: 'sample' },
-    ...choices.map(([value, d]) => ({ label: d.name, note: d.path, value })),
-  ]);
+  const choices = Object.entries(project.manifest.documents).filter(([, d]) =>
+    ['scene', 'world', 'entities'].includes(d.kind),
+  );
+  const keepStory = parseProjectRef(project.manifest.entry)?.kind === 'studio-story';
+  const sceneId = await choose(
+    'New mission',
+    keepStory
+      ? 'Choose a scene or world. Your story stays the start of this game.'
+      : 'Choose a scene or world. The new mission becomes the start of this game.',
+    [
+      { label: 'Signal Ridge', note: 'Add a scene with a guide and a radio tower', value: 'sample' },
+      ...choices.map(([value, d]) => ({ label: d.name, note: d.path, value })),
+    ],
+  );
   if (!sceneId) return;
-  const scene = sceneId === 'sample' ? ridge() : await project.read<SceneDocument>(sceneId);
+  const scene = sceneId === 'sample' ? ridge() : await setting(project, sceneId);
   let id = '';
   await project.commit('Add mission', async (d) => {
     const ref = sceneId === 'sample' ? await d.add('scene', 'Signal Ridge', scene) : sceneId;
-    const data = sampleMission(ref, scene);
+    const data = sampleMission(
+      ref,
+      scene,
+      sceneId === 'sample'
+        ? 'scene'
+        : (project.manifest.documents[sceneId].kind as 'scene' | 'entities' | 'world'),
+    );
     id = await d.add(missionKind.kind, data.mission.title, await packMission(d, data));
-    d.set({ entry: projectRef(missionKind.kind, id) });
+    if (!keepStory) d.set({ entry: projectRef(missionKind.kind, id) });
   });
   return id;
 }
 
-async function preview(project: GameProject, id: string, seconds: number) {
+export async function preview(project: GameProject, id: string, seconds: number) {
   const source = project.contents();
-  source.manifest.entry = projectRef(missionKind.kind, id);
+  source.manifest.entry = projectRef(project.manifest.documents[id].kind, id);
   const compiled = await prepareGame(source);
   const game = JSON.parse(compiled.json);
+  if (game.behaviors && !(await (await import('../behavior/permission')).permit(project.id, game.layout.nodes)))
+    return;
   game.mission.previewAt = seconds;
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
   const { default: player } = await import('virtual:studio-mission');
@@ -84,7 +112,9 @@ export async function missions(project: GameProject, existing?: string) {
 async function editMission(project: GameProject, id: string) {
   /** The mission and what is written back with it. The scene is only read, so it may be edited in another tab meanwhile. */
   const linkedHashes = async () => {
-    const refs = findProjectRefs(await project.read(id)).filter(({ ref }) => parseProjectRef(ref)!.kind !== 'scene');
+    const refs = findProjectRefs(await project.read(id)).filter(
+      ({ ref }) => parseProjectRef(ref)!.kind !== 'scene',
+    );
     const { assets, documents } = project.manifest;
     return [id, ...refs.map(({ ref }) => parseProjectRef(ref)!.id)]
       .map((key) => (documents[key] ?? assets[key])?.hash)
@@ -94,7 +124,7 @@ async function editMission(project: GameProject, id: string) {
   let data = await readMission(project, id),
     saved = data;
   const sceneId = parseProjectRef(data.scene)!.id;
-  const scene = await project.read<SceneDocument>(sceneId);
+  const scene = await setting(project, sceneId);
   const undo: MissionData[] = [],
     redo: MissionData[] = [];
   let tab = 'Objectives',
@@ -152,7 +182,7 @@ async function editMission(project: GameProject, id: string) {
       fn(next);
       const { mission, mix } = next;
       missionKind.check({
-        version: 1,
+        version: settingVersion(next.scene),
         scene: next.scene,
         script: { version: 1, title: mission.title, missions: [mission] },
         mix,
@@ -179,7 +209,7 @@ async function editMission(project: GameProject, id: string) {
       await project.refresh();
       if ((await linkedHashes()) !== original)
         throw Error('This mission or a linked file changed in another tab. Reopen it before editing.');
-      checkRoute(data.mission, await project.read<SceneDocument>(sceneId));
+      checkRoute(data.mission, await setting(project, sceneId));
       if (saved !== data) {
         const result = await project.commit('Edit mission', async (d) => d.write(id, await packMission(d, data)));
         if (result.conflicts.length) throw Error('Another tab saved first. Open your copy in Project files.');
@@ -204,7 +234,7 @@ async function editMission(project: GameProject, id: string) {
         input('Reward', m.reward, (v) => edit((a) => (a.reward = v))),
       ),
     );
-    const car = scene.nodes.some((n) => n.parent === null && 'drive' in n);
+    const car = nodes(scene).some((n) => n.parent === null && 'drive' in n);
     const kinds = [
       ['reach', 'Reach'],
       ...(car

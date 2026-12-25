@@ -2,7 +2,7 @@
 
 Change a car in Blender, export it over the old file, and keep everything that was set for it in the project: wheel pivots, suspension points, damage parts, materials and game settings. Only what the change touched is built again.
 
-This is the core and a command line, in `fresnel-engine/experimental`. Studio has no page for it yet, and names may change until it does.
+The core and command line use `fresnel-engine/experimental`. Names may change. In Studio you can [compare two versions of a model and keep the settings](studio-motion.md#replace-the-bench).
 
 ## Use it
 

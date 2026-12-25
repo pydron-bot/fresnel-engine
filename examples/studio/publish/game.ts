@@ -1,3 +1,8 @@
+import { bind } from '../behavior/bind';
+import type { BehaviorFile } from '../behavior/document';
+import { behaviorKind } from '../behavior/document';
+import { motionKind } from '../motion/document';
+import { prepareModel, setups } from '../motion/models';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
 import {
@@ -21,11 +26,13 @@ import { studioTypes } from '../project/components';
 import { nodes, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 
+import { checkChapter,storyKind,type StoryFile,type StoryGame } from '../mission/story';
 import { checkRoute, missionKind, type MissionFile } from '../mission/document';
 import type { MissionGame } from '../mission/session';
 import { unpackCampaign } from '../../../src/experimental/projectPack';
 
 export interface Game {
+  behaviors?: boolean;
   mission?: MissionGame;
   name: string;
   layout: Layout;
@@ -42,14 +49,14 @@ export class PublishError extends Error {
     super(message);
   }
 }
-export const playable = ['scene', 'world', 'entities', missionKind.kind];
-const kinds = new ProjectKinds().with(hudKind, missionKind);
+export const playable = ['scene', 'world', 'entities', missionKind.kind, storyKind.kind];
+const kinds = new ProjectKinds().with(hudKind, missionKind, storyKind, motionKind, behaviorKind);
 
 /** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
 const GAME_LIMIT = 200 << 20;
 
 /** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
-export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
+export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes, includeSource=false) {
   const { manifest: m } = source;
   const start = parseProjectRef(m.entry);
   if (!start || !playable.includes(start.kind))
@@ -64,6 +71,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const entities = new Map<string, EntitiesDocument>();
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
+  const setupFiles = await setups(source);
   let heavy = 0;
   for (const [ref, from] of pending) {
     const { id, kind, dependency } = parseProjectRef(ref)!;
@@ -85,7 +93,17 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
         if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');
         kinds.assets.get(kind)!.check!(data);
         if (kind === 'audio') recordings.set(ref, { name: record.name, data });
-        else models[ref] = { name: record.name, bytes: encodeAsset(data) };
+        else {
+          const file = setupFiles.get(ref);
+          const glb = await prepareModel(data, file);
+          heavy += glb.byteLength - data.byteLength;
+          if (heavy > GAME_LIMIT) throw Error('The built models and recordings exceed 200 MB.');
+          models[ref] = { name: record.name, bytes: encodeAsset(glb) };
+          if (file) {
+            used.push({ name: m.documents[file.id].path, bytes: new TextEncoder().encode(await source.text(file.id)).length });
+            hashes.set(projectRef('model-setup', file.id), file.hash);
+          }
+        }
         used.push({ name: record.path, bytes: data.byteLength });
         continue;
       }
@@ -94,7 +112,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud', missionKind.kind].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', missionKind.kind, storyKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -108,8 +126,11 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const overrides = new Map<string, unknown>();
   let layout: Layout;
   const file = start.kind === missionKind.kind ? (documents.get(m.entry!) as MissionFile) : undefined;
-  if (start.kind === 'entities') {
-    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
+  const story=start.kind===storyKind.kind?documents.get(m.entry!) as StoryFile:undefined;
+  const setting=story?.scene??file?.scene??m.entry!;
+  const location=parseProjectRef(setting)!;
+  if (location.kind === 'entities') {
+    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(location.id);
     const problem = resolved.issues[0];
     if (problem)
       throw new PublishError(
@@ -127,8 +148,21 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       if (entity.parent === null)
         for (const [name, data] of Object.entries(entity.components))
           if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
-    layout = entityLayout(resolved);
-  } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
+    for (const entity of resolved.entities) {
+      const { walker, prop } = entity.components;
+      if (walker && !walker.graph) throw new PublishError('Choose a motion graph for ' + entity.name + '.', start.id);
+      if (prop && !prop.model) throw new PublishError('Choose a model for ' + entity.name + '.', start.id);
+      if (prop?.seat) {
+        const setup=setupFiles.get(String(prop.model))?.setup;
+        if(!setup || !Object.entries(setup.set.parts).some(([key,part])=>part.points?.seat&&!setup.parts[key].gone))
+          throw new PublishError('Set a seat point on the model for '+entity.name+'.',start.id);
+      }
+    }
+    layout = entityLayout(resolved, documents);
+    try{
+      await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
+    }catch(error){throw new PublishError((error as Error).message,start.id);}
+  } else layout = documents.get(setting) as Layout;
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
@@ -139,6 +173,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
   const game: Omit<Game, 'models'> = {
     name: m.name,
+    ...(location.kind==='entities' && nodes(layout).some(n=>n.behavior||n.pickup) && {behaviors:true}),
     layout,
     hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
   };
@@ -148,17 +183,33 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     game.music = resolveMusic(layout.music);
     delete layout.music;
   }
-  if (file && !('tiles' in layout)) {
+  if (file || story) {
     try {
-      const {
-        missions: [mission],
-      } = await unpackCampaign(file.script, {
-        document: async (ref) => documents.get(ref),
-        asset: async (ref) => recordings.get(ref)!,
-      });
-      checkRoute(mission, layout);
+      const read = async (f: MissionFile) => {
+        const { missions: [script] } = await unpackCampaign(f.script, {
+          document: async (ref) => documents.get(ref),
+          asset: async (ref) => recordings.get(ref)!,
+        });
+        checkRoute(script,layout);
+        return {script,mix:f.mix};
+      };
+      let route:StoryGame|undefined;
+      if(story){
+        route={chapters:[]};
+        for(const c of story.chapters){
+          const linked=documents.get(c.mission) as MissionFile;
+          checkChapter(story,c,linked);
+          route.chapters.push({...c,...await read(linked)});
+        }
+        if(story.guide){
+          const graph=documents.get(story.guide.graph) as import('../motion/document').MotionFile;
+          if(typeof graph.params.speed!=='number')throw Error('Choose a guide graph with a numeric speed parameter.');
+          route.guide={...story.guide,graph};
+        }
+      }
+      const {script:mission,mix}=route?route.chapters[0]:await read(file!);
       const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
-      game.mission = { slot: m.id + '/' + start.id, revision, mission, mix: file.mix };
+      game.mission = { slot: m.id + '/' + start.id, revision, mission, mix,...(route&&{story:route}) };
     } catch (e) {
       throw new PublishError((e as Error).message, start.id);
     }
@@ -173,7 +224,9 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const json = '{"models":{' + shipped.join() + '},' + text(JSON.parse(canonicalJson(game))).slice(1);
   return {
     json,
+    hasBehaviors: !!game.behaviors,
     hasMission: !!game.mission,
+    hasMotion: nodes(layout).some(n=>!!n.person),
     used,
     overrides,
     skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,

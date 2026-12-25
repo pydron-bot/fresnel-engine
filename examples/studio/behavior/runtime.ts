@@ -1,0 +1,227 @@
+import { Vector3, type Object3D } from 'three';
+import type { Item } from '../shell/document';
+import { compatible, type Binding, type Value, type Program } from './document';
+
+export interface Frame {
+  time: number;
+  distance: number;
+  dt: number;
+  state: number;
+  keys: Set<string>;
+}
+type Output = { lift?: number; turn?: number; say?: string; state: number };
+export function tick(binding: Binding, frame: Frame): Output {
+  const { code, defaults } = binding.program;
+  const stack: Value[] = [],
+    locals = new Map<string, Value>(),
+    out: Output = { state: frame.state };
+  let pc = 0,
+    line = 1,
+    left = 2048;
+  function number(v: Value) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw Error('Expected a finite number.');
+    return v;
+  }
+  const pop = () => stack.pop()!;
+  try {
+    while (pc < code.length) {
+      const i = code[pc++],
+        k = String(i.arg);
+      line = i.line;
+      if (--left < 0) throw Error('Too many steps. Check the loop.');
+      switch (i.op) {
+        case 'stop':
+          return out;
+        case 'value':
+          stack.push(i.arg!);
+          break;
+        case 'field':
+          stack.push(binding.values[k] ?? defaults[k]);
+          break;
+        case 'read':
+          stack.push(locals.get(k)!);
+          break;
+        case 'write':
+          if (k === 'game.state') out.state = number(pop());
+          else locals.set(k, pop());
+          break;
+        case 'state':
+          stack.push(out.state);
+          break;
+        case 'time':
+        case 'dt':
+        case 'distance':
+          stack.push(frame[i.op]);
+          break;
+        case 'hasKey':
+          stack.push(frame.keys.has(String(pop())));
+          break;
+        case 'not':
+          stack.push(!pop());
+          break;
+        case 'neg':
+          stack.push(-number(pop()));
+          break;
+        case 'unless':
+          if (!pop()) pc = Number(i.arg);
+          break;
+        case 'goto':
+          pc = Number(i.arg);
+          break;
+        case '&&':
+        case '||':
+          if (Boolean(stack.at(-1)) === (i.op === '||')) pc = Number(i.arg);
+          else pop();
+          break;
+        case 'lift':
+        case 'turn':
+          out[i.op] = Math.max(-1000, Math.min(1000, number(pop())));
+          break;
+        case 'say':
+          out.say = String(pop()).slice(0, 160);
+          break;
+        case 'throw':
+          throw Error(String(pop()).slice(0, 160));
+        default: {
+          const b = pop(),
+            a = pop();
+          switch (i.op) {
+            case '===':
+              stack.push(a === b);
+              break;
+            case '!==':
+              stack.push(a !== b);
+              break;
+            case '<':
+              stack.push(a < b);
+              break;
+            case '>':
+              stack.push(a > b);
+              break;
+            case '<=':
+              stack.push(a <= b);
+              break;
+            case '>=':
+              stack.push(a >= b);
+              break;
+            case '+':
+              if (typeof a === 'string' || typeof b === 'string') {
+                const text = String(a) + b;
+                if (text.length > 256) throw Error('Text is too long.');
+                stack.push(text);
+              } else stack.push(number(number(a) + number(b)));
+              break;
+            case '-':
+              stack.push(number(number(a) - number(b)));
+              break;
+            case '*':
+              stack.push(number(number(a) * number(b)));
+              break;
+            case '/':
+              stack.push(number(number(a) / number(b)));
+              break;
+            case '%':
+              stack.push(number(number(a) % number(b)));
+              break;
+            default:
+              throw Error('Unknown operation.');
+          }
+        }
+      }
+    }
+    return out;
+  } catch (e) {
+    throw Error('Line ' + line + ' · ' + (e as Error).message);
+  }
+}
+
+export function playBehaviors(
+  items: Item[],
+  object: (id: string) => Object3D | undefined,
+  collision: import('../../../src/physics/collision').CollisionWorld,
+  log: (s: string, id?: string, level?: 'error') => void,
+) {
+  const active = items.filter((n) => n.behavior || n.pickup);
+  if (!active.length) return;
+  const keys = new Set<string>();
+  function syncBarrier(item: Item, node: Object3D, raised: number) {
+    if (!item.barrier) return;
+    collision.remove(item.id);
+    if (raised >= 1.8) return;
+    const [width, height, depth] = item.barrier;
+    const at = node.getWorldPosition(new Vector3()),
+      dir = node.getWorldDirection(new Vector3());
+    collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, at.y);
+  }
+  const slots = active.map((item) => {
+    const node = object(item.id)!;
+    syncBarrier(item, node, 0);
+    return { item, node, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
+  });
+  let time = 0,
+    until = 0;
+  const status = document.createElement('output');
+  status.setAttribute('role', 'status');
+  status.style.cssText =
+    'position:absolute;top:12%;left:50%;transform:translateX(-50%);color:white;background:#12243bed;padding:8px 14px;border-radius:12px;pointer-events:none;z-index:8;max-width:90%;overflow-wrap:anywhere';
+  status.hidden = true;
+  (document.getElementById('pad')?.parentElement ?? document.body).append(status);
+  function show(text: string, seconds: number) {
+    if (status.textContent !== text) status.textContent = text;
+    status.hidden = false;
+    until = time + seconds;
+  }
+  const pos = new Vector3();
+  function step(player: { x: number; z: number }) {
+    time += 1 / 60;
+    if (time > until) status.hidden = true;
+    for (const s of slots) {
+      const { node, item } = s;
+      if (s.failed) continue;
+      node.getWorldPosition(pos);
+      const distance = Math.hypot(player.x - pos.x, player.z - pos.z);
+      if (item.pickup && node.visible && distance <= item.pickup.radius) {
+        node.visible = false;
+        keys.add(item.pickup.key);
+        show('Key · ' + item.pickup.key, 1.2);
+      }
+      const binding = item.behavior;
+      if (!binding) continue;
+      try {
+        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys });
+        s.state = out.state;
+        if (out.lift !== undefined) s.lift = out.lift;
+        const closed = node.position.y - s.y < 1.8,
+          angle = node.rotation.y;
+        node.position.y += Math.max(-0.065, Math.min(0.065, s.y + s.lift - node.position.y));
+        if (out.turn !== undefined) node.rotation.y = s.heading + (out.turn * Math.PI) / 180;
+        if (closed !== node.position.y - s.y < 1.8 || angle !== node.rotation.y)
+          syncBarrier(item, node, node.position.y - s.y);
+        if (out.say && until - time <= 0.4) show(out.say, 0.35);
+      } catch (e) {
+        s.failed = true;
+        const message = binding.name + ' · ' + item.name + ' · ' + (e as Error).message;
+        log(message, item.id, 'error');
+        show(message, 6);
+      }
+    }
+  }
+  function replace(ref: string, program: Program) {
+    const matches = slots.filter((s) => s.item.behavior?.ref === ref);
+    if (!matches.length) return 'Saved. No instance in Play.';
+    if (matches.some((s) => !compatible(s.item.behavior!.program, program)))
+      return 'Saved. Fields changed. Stop and play again to use the new fields.';
+    for (const s of matches) {
+      s.item.behavior!.program = program;
+      s.failed = false;
+    }
+    return 'Updated in Play · ' + matches.length + ' active';
+  }
+  return {
+    step,
+    replace,
+    dispose() {
+      status.remove();
+    },
+  };
+}

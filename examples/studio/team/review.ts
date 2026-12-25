@@ -18,8 +18,13 @@ import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { libraryKind, type Catalog } from './catalog';
+import { behaviorKind } from '../behavior/document';
+import { motionKind } from '../motion/document';
+import { modelSetupKind } from '../../../src/experimental/imports';
+import { checkChapter, storyKind, type StoryFile } from '../mission/story';
 import { missionKind, checkRoute, type MissionFile } from '../mission/document';
-import type { SceneDocument } from '../../../src/experimental/scene';
+import type { Layout } from '../shell/document';
+import { entityLayout } from '../shell/entityLayout';
 import { studioTypes } from '../project/components';
 import { gameKinds } from '../project/gameKinds';
 import type { EditorDoc } from '../../tethered/src/editor/doc.ts';
@@ -136,7 +141,7 @@ export function compare(a: Snapshot, b: Snapshot) {
   return list;
 }
 
-const kinds = new ProjectKinds().with(...gameKinds, hudKind, missionKind, libraryKind);
+const kinds = new ProjectKinds().with(...gameKinds, hudKind, motionKind, behaviorKind, modelSetupKind, missionKind, storyKind, libraryKind);
 interface Problem {
   /** The document it is in, or null for the project itself. */
   doc: string | null;
@@ -174,17 +179,30 @@ function problems(result: Snapshot): Problem[] {
           problem(id, 'Repair ' + r.at + ' (' + (link.name || link.kind) + ').', r.ref, link.target);
       }
       if (d.kind === 'entities') entities.set(id, readEntities(data, studioTypes));
-      if (d.kind === missionKind.kind) {
-        const mission = data as MissionFile;
-        const scene = parseProjectRef(mission.scene)!.id;
-        if (m.documents[scene]?.kind === 'scene')
-          checkRoute(mission.script.missions[0], JSON.parse(result.texts[scene]) as SceneDocument);
+      if (d.kind === storyKind.kind) {
+        const story = data as StoryFile;
+        for (const c of story.chapters) {
+          const key = parseProjectRef(c.mission)!.id;
+          if (!result.texts[key]) continue;
+          const mission = JSON.parse(result.texts[key]) as MissionFile;
+          checkChapter(story,c,mission);
+        }
       }
     } catch (e) {
       problem(id, e);
     }
   }
   const resolver = new EntityResolver((key) => entities.get(key), studioTypes);
+  for (const [id,d] of Object.entries(m.documents)) {
+    if(d.kind !== missionKind.kind)continue;
+    try {
+      const mission = JSON.parse(result.texts[id]) as MissionFile;
+      const scene = parseProjectRef(mission.scene)!.id;
+      if (!result.texts[scene]) continue;
+      const layout=m.documents[scene]?.kind==='entities' ? entityLayout(resolver.resolve(scene)) : JSON.parse(result.texts[scene]) as Layout;
+      checkRoute(mission.script.missions[0],layout);
+    }catch(e){problem(id,e);}
+  }
   for (const id of entities.keys()) {
     try {
       for (const issue of resolver.resolve(id).issues)
