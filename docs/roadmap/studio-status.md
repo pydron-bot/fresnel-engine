@@ -1,5 +1,12 @@
 # Studio work log
 
+## Job 4 · All 13 reproduced and fixed, full checks in progress
+
+- Local `feat/project` through `ef9f40f1`, pushed through shell merge `432c5dc5`. #1/#12 `716694d7`, #3/#7/#8 `4991e1fd`, #4 `666e3148`, #9 `ef9f40f1`. Journals recover independently, paths retain their stems, shared-lock storage is collected every eight saves past the undo window, and a damaged undo record no longer blocks the project. The bin survives a stale Undo. Unsure scene or campaign replacements require a choice. Asset copies share bytes until replaced. The cache is bounded even without Web Locks. For safety, cross-tab blob deletion still needs a shared lock.
+- Shell #6 `175bb493` makes dragging and preview agree under transformed parents, with a test for selecting parent and child at once. #5/#10/#13 `f949aa51` refreshes on Stop, explains the first Undo on a stale tab and loads models for the active document plus the file being inspected. The shelf checks unused files when selected. A real second tab reproduced all three in one run (position 0, no notice, one unwanted read). The same test passed with position 2, an Undo notice and zero unwanted reads. Current world models can still be large.
+- Designer #2/#11 `ad41de06` keeps a linked world's HUD on editor sync. Menus with no return action get an authoring warning and a runtime Back button. Existing documents still open. All nine HUD tests passed, including the two new ones after they failed before the fixes.
+- Every report has a regression case. Focused runs passed 71 store tests, 17 sync tests, 28 archive tests, five shell tests and the extended shell file browser test. Full checks on the combined versions are still pending. On this busy host there were timeouts, model geometry mismatches and a temporary-directory write error. I am repeating the checks with unchanged budgets and checking each log directly.
+
 ## Job 4 · Project repairs underway
 
 `feat/project` starts at `566d68c2`, with rc.61 merged. I keep this branch local under the two-branch push restriction. Its commits are available on GitHub through the shell branch, starting with merge `7ab80d57`. Land the project commits before the shell, then the designer.
