@@ -99,7 +99,7 @@ Numbers, vectors, rotations, booleans, choices, colours, texts and entity paths 
 | To each player | under 700 bytes a second for two cars and a crate |
 | From each player | under 600 bytes a second |
 
-The server's work, on a six-year-old desktop processor that was busy with other things (one run each):
+The server's work, on an Intel i5-8500T that was busy with other things (one run each):
 
 | Players | Things | A tick | Worst tick | To each player |
 |---:|---:|---:|---:|---:|
