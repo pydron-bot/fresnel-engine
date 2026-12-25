@@ -84,6 +84,7 @@
     "test:studio-shell": "node scripts/studio-shell-smoke.mjs",
     "test:studio-shell-files": "node scripts/studio-shell-files.mjs",
     "test:studio-ui": "node scripts/studio-ui-smoke.mjs",
+    "test:studio-components": "node scripts/studio-components-smoke.mjs",
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
     "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs",
