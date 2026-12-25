@@ -34,10 +34,16 @@ City, night, rain:
 | `phone` without | 2.92 |
 | `phone`, three cars' in every material (`surface`) | 2.93 |
 
-These were taken before the code was landed. Since then the player's beam shadows moved from a light in the scene to `HeadlightShadow`, and the beams take their colour differently. Neither has been measured again.
+These were taken before the code was landed. Since then the player's beam shadows moved from a light in the scene to `HeadlightShadow`, the beams take their colour differently, and Northpass and Northridge paint their roads layer by layer again, because some lie over one another. None of it has been measured again, so `high` in Northpass may cost more than the table says.
+
+The City with its power out, on `high`:
+
+![A dark street lit by the headlights of a few cars, from behind the car and from above](curbside-night/lights-out-high.webp)
+
+These two pictures and the wake's below are software-rendered, from the landed code.
 
 ## The wake
 
-A car in shallow water leaves broken foam and spray instead of a smooth wave. It is part of the ground's shader and the shared particles, and adds one draw while something is spraying. Low Key's beach at 60 km/h on `phone`, at night:
+A car in shallow water leaves broken foam and spray instead of a smooth wave. It is part of the ground's shader and the shared particles, and adds one draw while something is spraying. Low Key's beach at 60 km/h on `phone`, by day and at night:
 
-![A car driving along the beach at night, foam behind it](curbside-night/wake-phone.webp)
+![A car driving along the beach by day and at night, broken foam behind it](curbside-night/wake-phone.webp)
