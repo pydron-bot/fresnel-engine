@@ -29,8 +29,22 @@ canvas.style.touchAction = 'none';
 await load.step('scene');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 700);
 const sun = light(scene, renderer, small ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
+// Closer round the scene than on the physics page, so that shadows begin at the shoes.
+const SHADOW = 10, TEXEL = (2 * SHADOW) / sun.shadow.mapSize.x, sunWay = sun.position.clone().sub(sun.target.position), sunFar = sunWay.length(), sunTurn = new THREE.Quaternion(), shade = new THREE.Vector3();
+sunTurn.setFromRotationMatrix(new THREE.Matrix4().lookAt(sunWay, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+Object.assign(sun.shadow.camera, { left: -SHADOW, right: SHADOW, top: SHADOW, bottom: -SHADOW, near: sunFar - 22, far: sunFar + 22 });
+sun.shadow.bias = -0.0002;
+sun.shadow.normalBias = 0.014;
 sun.shadow.camera.updateProjectionMatrix();
+/** Halfway between the car and the person, so that both have a shadow; by whole texels, so that its edges don't crawl. */
+function moveShadow(x: number, z: number): void {
+  shade.set(x / 2, 0, z / 2).applyQuaternion(sunTurn.invert());
+  shade.x = Math.round(shade.x / TEXEL) * TEXEL;
+  shade.y = Math.round(shade.y / TEXEL) * TEXEL;
+  sun.target.position.copy(shade.applyQuaternion(sunTurn.invert()));
+  sun.position.copy(sun.target.position).add(sunWay);
+  sun.target.updateMatrixWorld();
+}
 const names = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'handL', 'upperArmR', 'lowerArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const who = person(names), vehicle = car(), goal = marker();
 const library = makeLibrary(who.asset.dims, who.asset.ground), visit = new Visit(library, who.asset.dims, { x: 4.2, z: -3.4, yaw: -0.7 }), bones = new Bones(library.skeleton.parents);
@@ -49,7 +63,7 @@ const inOut = (): void => {
 const push = (): void => {
   // Away from the camera, so that the fall can be seen.
   const x = visit.character.x - camera.position.x, z = visit.character.z - camera.position.z, l = Math.hypot(x, z) || 1;
-  if (visit.step !== 'free' && visit.step !== 'body' && visit.step !== 'walk') return say('Safe in the car');
+  if (visit.step !== 'free' && visit.step !== 'body' && visit.step !== 'walk') return say(visit.step === 'seated' || visit.step === 'board' ? 'Safe in the car' : 'In a moment');
   visit.push((x / l) * force, (z / l) * force);
 };
 const wave = (): void => visit.animator.set('wave', !visit.animator.get('wave'));
@@ -139,6 +153,7 @@ function update(dt: number): void {
   vehicle.door.position.copy(CAR.hinge);
   vehicle.door.rotation.y = -visit.door;
   visit.character.boneAt('hips', hips);
+  moveShadow(hips.x, hips.z);
   goal.show.value = Math.max(0, goal.show.value - dt * 0.5);
   bones.object.visible = showBones;
   if (showBones) bones.update(visit.character.worldPose(world));

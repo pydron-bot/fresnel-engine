@@ -56,11 +56,11 @@ export interface BuiltModel {
 }
 
 /** Raise a step's number when it gives something else for the same input. The whole model is made anew with any of them. */
-const STEPS = { model: 2, collision: 2, lod: 2, texture: 1 };
+const STEPS = { model: 3, collision: 2, lod: 2, texture: 1 };
 
 const FLOAT = 5126, SHORT = 5122, USHORT = 5123, UINT = 5125, BYTE = 5120, UBYTE = 5121;
 /** Extensions whose own data this builder knows how to carry over. */
-const KNOWN = new Set(['KHR_materials_emissive_strength', 'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_sheen', 'KHR_materials_unlit', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_dispersion', 'KHR_materials_variants', 'KHR_texture_transform', 'KHR_lights_punctual', 'KHR_mesh_quantization', 'EXT_texture_webp', 'EXT_texture_avif', 'KHR_texture_basisu']);
+const KNOWN = new Set(['KHR_materials_emissive_strength', 'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_sheen', 'KHR_materials_unlit', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_dispersion', 'KHR_materials_variants', 'KHR_texture_transform', 'KHR_lights_punctual', 'KHR_mesh_quantization', 'EXT_mesh_gpu_instancing', 'EXT_texture_webp', 'EXT_texture_avif', 'KHR_texture_basisu']);
 
 const u8 = (a: ArrayBufferView): Uint8Array => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 const pad = (n: number): number => (4 - (n % 4)) % 4;
@@ -143,6 +143,12 @@ function foreign(g: GlbData): string | null {
 const scaleOf = ({ at: m }: GlbPart): Point => {
   const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
   return [0, 1, 2].map((c) => Math.hypot(m[c * 4], m[c * 4 + 1], m[c * 4 + 2]) * (det < 0 && !c ? -1 : 1)) as Point;
+};
+
+/** How often an extension draws a part, or null for an ordinary one. */
+const copies = (g: GlbData, p: GlbPart): number | null => {
+  const at = g.doc.nodes[p.node].extensions?.EXT_mesh_gpu_instancing?.attributes as Record<string, number> | undefined;
+  return at ? g.doc.accessors?.[Object.values(at)[0]]?.count ?? 1 : null;
 };
 
 /** All corners of a mesh and its triangles as one list. Null when some of it can't be read. */
@@ -286,6 +292,7 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
     });
     const shape = JSON.parse(new TextDecoder().decode(made)) as PhysicsShape | null;
     if (shape) collision.push({ part: id, name: p.name, shape });
+    if (shape && copies(g, p) !== null) issues.push(`“${p.name}” is drawn many times. Its collision shape is that of one, where the part is.`);
   }
 
   // ---- Surfaces.
@@ -363,7 +370,7 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
       }
       if (own.length) levels.set(i, own);
       const per = [i, ...own].map((m) => (meshes[m].primitives as Obj[]).reduce((n, p) => n + ((p.mode ?? 4) === 4 ? Math.floor((p.indices === undefined ? writer.accessors[p.attributes.POSITION]?.count ?? 0 : writer.accessors[p.indices].count) / 3) : 0), 0));
-      const times = parts.filter((p) => p.mesh === i).length;
+      const times = parts.reduce((n, p) => n + (p.mesh === i ? copies(g, p) ?? 1 : 0), 0);
       triangles.forEach((_, l) => { triangles[l] += times * (per[Math.min(l, per.length - 1)] ?? 0); });
     }
     if (frames.size || build.quantize) need(doc, 'KHR_mesh_quantization');
@@ -567,6 +574,7 @@ async function pictures(g: GlbData, doc: Obj, writer: Writer, steps: BuildSteps,
   const images: Obj[] = doc.images ?? [];
   if (!images.length) return;
   const packer = want?.format ? options.textures : undefined;
+  if (want?.size && !want.format) issues.push('Pictures keep their size: the settings name no format to write them in.');
   if (want?.format && !packer) issues.push(`Pictures are not written as ${want.format}: this program has no encoder for it.`);
   // What each picture is for.
   const color = new Set<number>(), normal = new Set<number>();

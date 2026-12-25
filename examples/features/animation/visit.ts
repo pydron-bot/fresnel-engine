@@ -3,7 +3,7 @@
  * of the animation page without its pictures, so that a test plays the same thing.
  */
 import { Quaternion, Vector3 } from 'three';
-import { AnimPhysics, buildHumanoidClips, HUMANOID_BODY, humanoidDims, HumanoidPoser, humanoidSkeleton, type BodyPoint, type HumanoidDims, type PoseKey } from 'fresnel-engine/characters';
+import { AnimPhysics, buildHumanoidClips, HUMANOID_BODY, humanoidDims, HumanoidPoser, humanoidSkeleton, type BodyPoint, type Deg3, type HumanoidDims, type PoseKey } from 'fresnel-engine/characters';
 import {
   AnimCharacter, Animator, AnimLibrary, clipOfPoses, type AnimCharacterSave, type AnimFrame, type AnimGraph, type AnimSpot, type AnimTarget,
 } from 'fresnel-engine/experimental';
@@ -13,6 +13,10 @@ export const RUN = 5.5;
 /** Hips of somebody in the seat over the ground, m. */
 const SEAT = 0.56;
 const BOARD = 1.5;
+/** How long of that the left foot stands beside the car. */
+const FOOT_DOWN = 0.54;
+/** Poses on the way down under the roof. */
+const DUCK = 13;
 
 /** The car: its middle on the ground, ahead along +Z. It is driven from the left, which is +X. */
 export const CAR = { width: 1.8, length: 4.2, hinge: new Vector3(0.9, 0, 0.62), door: 1.18, handle: new Vector3(0.96, 1, -0.42), wheel: new Vector3(0.4, SEAT + 0.29, 0.43) };
@@ -64,19 +68,27 @@ export function makeLibrary(dims: HumanoidDims, ground: readonly BodyPoint[] = [
     poser.apply(key);
     return skeleton.read(skeleton.names.map((n) => poser.bone(n as 'root')));
   };
-  const h = dims.h, stand: PoseKey['rot'] = { upperArmL: [2, 0, 5], upperArmR: [2, 0, -5], lowerArmL: [-12, 0, 0], lowerArmR: [-12, 0, 0] };
+  const h = dims.h, stand: NonNullable<PoseKey['rot']> = { upperArmL: [2, 0, 5], upperArmR: [2, 0, -5], lowerArmL: [-12, 0, 0], lowerArmR: [-12, 0, 0] };
   const seat = SEAT - dims.hipY;
   // From the doorway: the right foot first, the head under the roof, down, and the left foot after.
+  // Ducking is worked out frame by frame, so that the left foot stays on the ground while the knee bends.
+  const legL = [dims.offsets.thighL.x, dims.ankle, 0], legR = [dims.offsets.thighR.x, dims.ankle, 0], ducks: { at: number; pose: Float64Array; straight: boolean }[] = [];
+  for (let i = 0; i <= DUCK; i++) {
+    const t = i / DUCK, k = t * t * (3 - 2 * t), at = (from: readonly number[], to: readonly number[], c: number): number => from[c] + (to[c] - from[c]) * k, mix = (from: readonly number[], to: readonly number[]): Deg3 => [at(from, to, 0), at(from, to, 1), at(from, to, 2)];
+    ducks.push({ at: t * 0.38, straight: i < DUCK, pose: pose({
+      root: mix([0, 0, 0], [0, -0.24 * h, -0.1]),
+      rot: {
+        spine: mix([0, 0, 0], [30, 0, 0]), chest: mix([0, 0, 0], [22, 0, 0]), neck: mix([0, 0, 0], [8, 0, 0]), head: mix([0, 0, 0], [-14, 0, 0]),
+        upperArmL: mix(stand.upperArmL!, [-26, 0, 12]), lowerArmL: mix(stand.lowerArmL!, [-35, 0, 0]), upperArmR: mix(stand.upperArmR!, [-40, 0, -10]), lowerArmR: mix(stand.lowerArmR!, [-45, 0, 0]),
+      },
+      ik: { legL: { target: mix(legL, [0.11, dims.ankle, 0]), pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: mix(legR, [-0.14, 0.34, 0.3]), pole: [-0.2, 0, 1], end: mix([0, 0, 0], [6, 0, 0]) } },
+    }) });
+  }
   const board = clipOfPoses(skeleton, 'Board', [
-    { at: 0, pose: pose({ rot: stand }) },
-    { at: 0.42, pose: pose({
-      root: [0.02, -0.07 * h, 0],
-      rot: { spine: [16, 0, 0], chest: [14, 0, 0], head: [8, 0, 0], upperArmL: [-18, 0, 12], lowerArmL: [-35, 0, 0], upperArmR: [-30, 0, -10], lowerArmR: [-45, 0, 0] },
-      ik: { legL: { target: [0.11, dims.ankle, 0], pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: [-0.14, 0.36, 0.3], pole: [-0.2, 0, 1], end: [6, 0, 0] } },
-    }) },
+    ...ducks,
     { at: 0.86, pose: pose({
-      root: [0, seat * 0.72, -0.04],
-      rot: { spine: [20, 0, 0], chest: [16, 0, 0], head: [2, 0, 0], upperArmL: [-25, 0, 24], lowerArmL: [-50, 0, 0], upperArmR: [-45, 0, -8], lowerArmR: [-50, 0, 0] },
+      root: [0, seat * 0.86, -0.04],
+      rot: { spine: [26, 0, 0], chest: [18, 0, 0], neck: [6, 0, 0], head: [-10, 0, 0], upperArmL: [-25, 0, 24], lowerArmL: [-50, 0, 0], upperArmR: [-45, 0, -8], lowerArmR: [-50, 0, 0] },
       ik: { legL: { target: [0.36, 0.2, 0.12], pole: [0.5, 0, 1], end: [10, 15, 0] }, legR: { target: [-0.14, 0.27, 0.45], pole: [-0.3, 0.2, 1], end: [-4, 0, 0] } },
     }) },
     { at: 1.18, pose: pose({
@@ -104,10 +116,13 @@ export function makeLibrary(dims: HumanoidDims, ground: readonly BodyPoint[] = [
 type Point = { x: number; z: number };
 const CORNERS: Point[] = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => ({ x: x * (CAR.width / 2 + 0.6), z: z * (CAR.length / 2 + 0.6) }));
 const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
-/** Whether the straight way from one place to another keeps a shoulder's breadth from the car. */
+/** How far a place is from the car; below 0 inside. */
+const beside = (p: Point): number => Math.max(Math.abs(p.x) - CAR.width / 2, Math.abs(p.z) - CAR.length / 2);
+/** Whether the straight way from one place to another keeps a shoulder's breadth from the car, or for somebody who stands closer, as far as they are. */
 function clear(a: Point, b: Point): boolean {
+  const keep = Math.min(0.35, beside(a) - 0.01);
   let from = 0, to = 1;
-  for (const [p, q, most] of [[a.x, b.x, CAR.width / 2 + 0.35], [a.z, b.z, CAR.length / 2 + 0.35]]) {
+  for (const [p, q, most] of [[a.x, b.x, CAR.width / 2 + keep], [a.z, b.z, CAR.length / 2 + keep]]) {
     if (p === q) {
       if (Math.abs(p) >= most) return true;
       continue;
@@ -243,6 +258,8 @@ export class Visit {
 
   update(dt: number): void {
     const c = this.character, a = this.animator;
+    // A pause decides nothing.
+    if (dt === 0) return c.update(0);
     this.time += dt;
     switch (this.step) {
       case 'free':
@@ -280,13 +297,14 @@ export class Visit {
         if (this.stepped && !c.gliding) {
           c.ride(this.car);
           c.look(null);
-          c.feet = false;
           a.set('seated', true);
           c.glide(SEATED, BOARD * 0.8);
           this.go('board');
         }
         break;
       case 'board':
+        // The left foot stays on the ground until the weight is on the seat.
+        if (this.time > FOOT_DOWN) c.feet = false;
         if (a.state() === 'seat') {
           this.moveDoor(dt, 0);
           if (this.door < 0.01) this.go('seated');
@@ -300,9 +318,9 @@ export class Visit {
           a.set('seated', false);
           c.glide({ ...IN_DOORWAY, y: 0 }, BOARD);
         }
+        if (a.state() === 'alight' && a.progress() < FOOT_DOWN / BOARD) c.feet = true;
         if (!a.get('seated') && a.state() === 'ground') {
           c.ride(null);
-          c.feet = true;
           c.glide(this.world(ASIDE), 0.9);
           this.go('close');
         }

@@ -813,8 +813,9 @@ export class AnimCharacter {
     l.drift.go(dt);
     l.fall.go(dt);
     let gx = x, gz = z, gy = yaw, lift = 0;
-    const down = high < DOWN * l.scale && vx * vx + vz * vz < SETTLES * SETTLES, lifted = high > LIFTED * l.scale;
-    if (l.mode === Foot.Held) {
+    // In a pause everything seems to stand; nothing is decided then.
+    const decides = dt > 0 || fresh, down = decides && high < DOWN * l.scale && vx * vx + vz * vz < SETTLES * SETTLES, lifted = high > LIFTED * l.scale;
+    if (decides && l.mode === Foot.Held) {
       const dx = l.held[0] - x, dz = l.held[1] - z, turn = wrapAngle(l.held[2] - yaw), far = Math.sqrt(dx * dx + dz * dz);
       if (fresh && far > LET_GO * l.scale) {
         // Put down far from under the body, such as by somebody who lies: nobody can stand on it.
@@ -826,7 +827,7 @@ export class AnimCharacter {
         l.mode = Foot.Step;
         l.t = 0;
       }
-    } else if (l.mode === Foot.Step && lifted) {
+    } else if (decides && l.mode === Foot.Step && lifted) {
       const k = 1 - easeInOut(l.t / STEP_SECONDS);
       l.mode = Foot.Free;
       l.fall.begin(l.up, 0, 0, STEP_HEIGHT * l.scale * Math.sin((2 * Math.PI * l.t) / STEP_SECONDS) * (Math.PI / STEP_SECONDS), 0, 0, 0.18, 0.03);

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Box3, BufferGeometry, Mesh, Quaternion, Vector3, type Object3D } from 'three';
+import { Box3, BufferGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   buildModel, buildProjectModel, checkModelSetup, collisionShape, createPhysicsWorld, firstImport, importModel, materialOf, MemoryBuildCache, MemoryProjectBackend, modelExtras, modelLevels, modelParts, modelPoints,
@@ -483,6 +483,27 @@ describe('building the file a game loads', () => {
     const t = firstImport(slides, REF, 'x.glb'), kept = await buildModel(slides, setPart(t, partOf(t, 'hood'), { pivot: [0, 0, -0.5] }), { cache: new MemoryBuildCache() });
     expect(kept.issues.join()).toMatch(/slides in an animation/);
     expect(openGlb(kept.glb).doc.animations).toHaveLength(1);
+  });
+
+  it('carries a part that is drawn many times through, with its places', async () => {
+    const many = glb(car(), PAINTS, (d) => {
+      const at = d.accessors[d.meshes[d.nodes[5].mesh].primitives[0].attributes.POSITION];
+      d.extensionsUsed = ['EXT_mesh_gpu_instancing'];
+      // The first three corners of the hood as places.
+      d.nodes[5].extensions = { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: d.accessors.push({ ...at, count: 3 }) - 1 } } };
+    });
+    const s = firstImport(many, REF, 'x.glb'), built = await buildModel(many, { ...setPart(s, partOf(s, 'hood'), { points: { latch: { at: [0, 0, 0.5] } } }), build: { quantize: true, collision: 'box', textures: { size: 256 } } }, { cache: new MemoryBuildCache() });
+    expect(built.issues).toHaveLength(2);
+    expect(built.issues.join()).toMatch(/“hood” is drawn many times.*Pictures keep their size/);
+    const plain = await buildModel(glb(car(), PAINTS), { ...firstImport(glb(car(), PAINTS), REF, 'x.glb'), build: {} }, { cache: new MemoryBuildCache() });
+    expect(built.triangles[0]).toBe(plain.triangles[0] + 2 * HOOD.faces.length);
+    expect(built.glb.byteLength).toBeLessThan(many.byteLength * 0.8);
+    const loaded = await load(built.glb), hoods: InstancedMesh[] = [], place = new Matrix4();
+    loaded.scene.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) hoods.push(o as InstancedMesh); });
+    expect(hoods.map((h) => h.count)).toEqual([3]);
+    hoods[0].getMatrixAt(1, place);
+    close(new Vector3().setFromMatrixPosition(place).toArray(), HOOD.points[1]);
+    expect(modelPoints(loaded).get(partOf(s, 'hood'))?.has('latch')).toBe(true);
   });
 
   it.each(['studio-samples/rally.glb', 'studio-samples/trail-windmill.glb', 'assets/tethered/frame_union.glb', 'assets/tethered/vm_pulse_carbine.glb'])('takes the real %s through', async (path) => {

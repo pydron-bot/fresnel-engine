@@ -264,8 +264,8 @@ export function travelOf(m: AnimMotion, a: number, by: number, out: AnimTravel):
   return out;
 }
 
-/** A clip out of poses, each held for a moment and eased into the next: for motions made in code. */
-export function clipOfPoses(skeleton: AnimSkeleton, name: string, keys: readonly { at: number; pose: AnimPose }[], fps = 30): AnimationClip {
+/** A clip out of poses, each held for a moment and eased into the next, or gone through on the way with `straight`: for motions made in code. */
+export function clipOfPoses(skeleton: AnimSkeleton, name: string, keys: readonly { at: number; pose: AnimPose; straight?: boolean }[], fps = 30): AnimationClip {
   if (keys.length < 2 || keys.some((k, i) => k.pose.length !== skeleton.size * S || !(k.at >= 0) || (i > 0 && k.at <= keys[i - 1].at))) throw new RangeError(`${name} needs two poses or more, one after the other`);
   const start = keys[0].at, duration = keys[keys.length - 1].at - start, frames = Math.max(2, Math.ceil(duration * fps) + 1);
   const times = Array.from({ length: frames }, (_, f) => (f / (frames - 1)) * duration);
@@ -274,7 +274,7 @@ export function clipOfPoses(skeleton: AnimSkeleton, name: string, keys: readonly
   let k = 0;
   for (const t of times) {
     while (k < keys.length - 2 && t + start >= keys[k + 1].at) k++;
-    const a = keys[k], b = keys[k + 1], f = easeInOut((t + start - a.at) / (b.at - a.at));
+    const a = keys[k], b = keys[k + 1], share = Math.min(1, Math.max(0, (t + start - a.at) / (b.at - a.at))), f = a.straight ? share : easeInOut(share);
     for (let i = 0; i < skeleton.size; i++) {
       const o = i * S;
       for (let c = 0; c < 3; c++) place[i].push(a.pose[o + c] + (b.pose[o + c] - a.pose[o + c]) * f);

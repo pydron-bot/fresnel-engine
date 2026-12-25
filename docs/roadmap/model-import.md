@@ -83,6 +83,7 @@ Smaller numbers need no decoder. `--meshopt` packs further, with the package `me
 - The command line has no picture encoder. Without one, a build says so and leaves pictures as they are.
 - A file with surfaces that are already compressed, or an extension this builder doesn't know, keeps its surfaces as they are. Materials, points and settings still work.
 - A pivot is left out, with a note, for a part bent by bones, drawn many times by an extension, sliding in an animation, or that is itself a lamp or a camera.
+- A part an extension draws many times gets the collision shape of one. The build says so; put the others where you need them.
 - At most 5,000 parts, 5,000 materials and 20 million triangles, counted as often as they are drawn. A second material of the same name is called `Paint (2)`.
 - Two parts of the same shape and place can't be told apart, and a mirrored one counts as another shape. A point's turn on a part whose mirror was applied keeps up and forward, not left and right.
 - Coarser levels are chosen by your game; nothing switches them by itself yet.

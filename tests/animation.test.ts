@@ -492,6 +492,7 @@ describe('repeating and saving', () => {
     };
     for (const bad of [
       edit((s) => s.numbers.pop()), edit((s) => s.numbers.push(0)), edit((s) => { s.numbers[3] = null; }), edit((s) => { delete s.numbers; }), edit((s) => { s.animator.layers[0].state = 40; }),
+      edit((s) => { s.animator.layers[1].shown = -1; }), edit((s) => { s.animator.layers[0].state = -1; }), edit((s) => { s.animator.layers[0].phase = -4.3; }), edit((s) => { s.animator.layers[0].shown = 1; }), edit((s) => { s.animator.layers[0] = null; }), edit((s) => { delete s.animator.layers[0].fresh; }),
       edit((s) => { s.animator.layers[1].clocks = []; }), edit((s) => { s.animator.params = [1]; }), edit((s) => { s.animator.layers[0].out.length = 9; }), edit((s) => { s.version = 2; }),
     ]) expect(() => c.restore(bad)).toThrow(RangeError);
     expect(JSON.stringify(c.save())).toBe(text);
@@ -516,6 +517,38 @@ describe('repeating and saving', () => {
       expect(other.travel).toEqual(one.travel);
     }
     expect(() => new Animator(library, { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: 'Idle' } } }] }).restore(one.save())).toThrow(/another graph/);
+  });
+});
+
+describe('a pause', () => {
+  it('changes nothing, wherever it falls', () => {
+    const a = new Visit(library, dims), b = new Visit(library, dims);
+    a.enter();
+    b.enter();
+    for (let i = 0; i < 1500; i++) {
+      if (b.step === 'seated') [a, b].forEach((v) => v.leave());
+      if (b.step === 'free' && i === 1100) [a, b].forEach((v) => v.push(35, 10));
+      a.update(DT);
+      b.update(DT);
+      a.update(0);
+      const x = a.character.save().numbers, y = b.character.save().numbers;
+      expect([a.step, a.animator.state(), x.length], `at ${i}`).toEqual([b.step, b.animator.state(), y.length]);
+      expect(x.reduce((m, v, k) => Math.max(m, Math.abs(v - y[k])), 0), `at ${i}, ${b.step}`).toBeLessThan(1e-9);
+    }
+    expect(b.step).toBe('free');
+  });
+
+  it('doesn’t hide that a motion that goes round has come to its point', () => {
+    const go = (pause: boolean): number => {
+      const a = new Animator(library, { params: { ready: true }, layers: [{ name: 'body', start: 'walk', states: { walk: { motion: 'Walk' }, stand: { motion: 'Idle' } }, transitions: [{ from: 'walk', to: 'stand', when: { ready: true }, after: 0.5 }] }] });
+      let n = 0;
+      for (; n < 400 && a.state() === 'walk'; n++) {
+        a.update(DT);
+        if (pause) a.update(0);
+      }
+      return n;
+    };
+    expect(go(true)).toBe(go(false));
   });
 });
 
@@ -929,6 +962,48 @@ describe('the visit to the car', () => {
     }
     const hips = library.skeleton.bone('hips') * S;
     expect(run.end[hips + 1]).toBeGreaterThan(0.85);
+  });
+
+  it('gets in and out with the head under the roof and the left foot on the ground', () => {
+    const v = new Visit(library, dims), q = new Quaternion(), p = new Vector3(), foot = library.skeleton.bone('footL') * S, head = library.skeleton.bone('head') * S;
+    // The top of the opening over the seat, as the page draws it.
+    const lintel = 1.4;
+    let under = 0, down = 0, last: Float64Array | null = null, slid = 0;
+    const see = (): void => {
+      const w = v.character.worldPose();
+      expect(w[foot + 1], `${v.step}: the foot in the ground`).toBeGreaterThan(dims.ankle - 0.03);
+      for (const side of [-0.07, 0, 0.07]) {
+        p.set(side, 0.17, 0).applyQuaternion(q.fromArray(w as unknown as number[], head + 3));
+        if (w[head] + p.x > 0.92 || w[head] + p.x < 0.8) continue;
+        under++;
+        expect(w[head + 1] + p.y, `${v.step}: the head in the roof`).toBeLessThan(lintel);
+      }
+      if (v.step === 'board' && v.animator.state() === 'board' && v.animator.progress() < 0.3) {
+        down++;
+        if (last) slid += Math.hypot(w[foot] - last[foot], w[foot + 2] - last[foot + 2]);
+        last = w;
+      }
+    };
+    v.enter();
+    for (let i = 0; i < 2400 && v.step !== 'seated'; i++, see()) v.update(DT);
+    v.leave();
+    for (let i = 0; i < 2400 && v.step !== 'free'; i++, see()) v.update(DT);
+    expect(v.step).toBe('free');
+    expect(under).toBeGreaterThan(8);
+    expect(down).toBeGreaterThan(20);
+    expect(slid).toBeLessThan(0.05);
+  });
+
+  it('walks away round the car from right beside it, as after a push against it', () => {
+    for (const [x, z] of [[1.1, 0], [1, -0.5], [-1.1, 1], [0, 2.3], [1.2, -2.4], [-0.95, -2.15]]) for (const to of [-3, 3]) {
+      const v = new Visit(library, dims, { x, z, yaw: 0 });
+      v.walkTo(to, 0.2);
+      for (let i = 0; i < 900; i++) {
+        v.update(DT);
+        expect(Math.abs(v.character.x) < 0.9 && Math.abs(v.character.z) < 2.1, `from ${x}, ${z} to ${to}`).toBe(false);
+      }
+      expect(Math.hypot(v.character.x - to, v.character.z - 0.2)).toBeLessThan(0.4);
+    }
   });
 
   it('walks round the car, not through it, from any side', () => {

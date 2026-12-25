@@ -66,7 +66,7 @@ export const hit = (): void => body.push({ x: 20, y: 0, z: 0 });
 | What happened | `marks` of a motion, `onEvent`. Called once a round at any frame rate. In a blend the heavier motion's count. |
 | Many people | One library, one graph: `new Animator(library, first.shared)` |
 
-A graph is plain data. Wrong names, impossible conditions and states nobody can leave are errors when it is made, not in play.
+A graph is plain data. Wrong names, transitions without a condition and a `next` after a motion that goes round are errors when it is made, not in play.
 
 A transition doesn't fade between two motions. The new one starts at once and takes over the pose and speed of what was shown; the difference dies away over `fade` seconds. So only one state is ever worked out, and a change may be interrupted by the next at any moment.
 

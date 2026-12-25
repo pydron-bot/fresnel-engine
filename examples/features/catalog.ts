@@ -560,7 +560,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     cost: [
       ['One person', 'about 5 µs a frame for a blend of two motions, 11 µs with feet, eyes and a hand, on a 2018 desktop'],
       ['Under forces', 'about 160 µs a frame'],
-      ['This page', '20 draws or so, with shadows'],
+      ['This page', 'about 30 draws, with shadows'],
       ['Backends', 'runs on the CPU, the same on WebGPU and WebGL 2'],
     ],
     snippet: `const library = new AnimLibrary(humanoidSkeleton(dims), clips, { Walk: { speed: 1.3 } });

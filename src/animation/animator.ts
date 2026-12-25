@@ -366,7 +366,8 @@ class LayerRun {
       if (clock === 0 && !s.inStep) gone = by;
     }
     // A motion that stops at its end keeps its direction, so that `after` knows which end it stands at.
-    this.passed = s.loop ? gone : this.progress === was ? Math.sign(gone) * 1e-12 : gone;
+    // A pause leaves it as it is: what the last step went past still counts.
+    if (dt > 0) this.passed = s.loop ? gone : this.progress === was ? Math.sign(gone) * 1e-12 : gone;
     this.fresh = dt > 0 ? false : this.fresh;
     this.offset.advance(dt);
   }
@@ -613,7 +614,9 @@ export class Animator<P extends AnimParams = AnimParams> {
     const list = (a: unknown, n: number, none = false): boolean => Array.isArray(a) && (a.length === n || (none && !a.length)) && a.every(Number.isFinite);
     const fits = list(from.params, this.values.length) && Array.isArray(from.layers) && from.layers.length === this.layers.length && from.layers.every((s, i) => {
       const l = this.layers[i], n = this.pose.length;
-      return [s.state, s.shown].every((v) => Number.isInteger(v) && v >= -1 && v < l.plan.states.length) && list([s.phase, s.passed, s.h], 3) && list(s.clocks, l.clocks.length) &&
+      const share = (v: number): boolean => v >= 0 && v <= 1;
+      return !!s && [s.state, s.shown].every((v) => Number.isInteger(v) && v >= 0 && v < l.plan.states.length) && (s.state === s.shown || !l.plan.states[s.state].root) &&
+        list([s.phase, s.passed, s.h], 3) && share(s.phase) && list(s.clocks, l.clocks.length) && s.clocks.every(share) && typeof s.fresh === 'boolean' &&
         list(s.slots, l.slots.length) && list(s.show, l.show.length) && Array.isArray(s.offset) && list(s.offset.slice(0, 2), 2) && list(s.offset[2], l.offset.data.length, true) &&
         list(s.carry, l.carry.length) && list(s.speed, l.speed.length) && list(s.out, n, true) && list(s.before, s.out.length) && list(s.sides, l.sides.length);
     });
