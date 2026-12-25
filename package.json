@@ -86,9 +86,11 @@
     "test:studio-shell-files": "node scripts/studio-shell-files.mjs",
     "test:studio-ui": "node scripts/studio-ui-smoke.mjs",
     "test:studio-components": "node scripts/studio-components-smoke.mjs && node scripts/studio-prefabs-smoke.mjs",
+    "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
+    "test:studio-export": "node scripts/build-studio-cli.mjs && node scripts/studio-export-smoke.mjs",
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
-    "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs",
+    "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs && node scripts/build-studio-cli.mjs",
     "api": "node scripts/api/build.mjs",
     "test:package": "node scripts/check-package.mjs",
     "test:external": "node scripts/external-game.mjs",
@@ -174,7 +176,8 @@
     "typescript": "^5.8.3",
     "vite": "^6.2.0",
     "vitest": "^3.1.4",
-    "ws": "8.21.3"
+    "ws": "8.21.3",
+    "esbuild": "0.25.12"
   },
   "files": [
     "dist",
@@ -195,5 +198,8 @@
     "scripts/api/changes.json"
   ],
   "sideEffects": false,
-  "module": "./dist/index.js"
+  "module": "./dist/index.js",
+  "bin": {
+    "fresnel": "dist/cli.mjs"
+  }
 }

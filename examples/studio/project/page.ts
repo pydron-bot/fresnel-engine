@@ -21,6 +21,7 @@ import { CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { isPlaceId } from '../../curbside-city/places/ids';
 import { shippedMap, studioEditors, type EditorWork } from './editors';
 import { addFile, FILE_TYPES } from './files';
+import { studioExtensions } from './components';
 import { workspaceStore } from './kinds';
 import { canUseFolders, exportFile, folderOf, saveFolder } from './portable';
 import { ask, button, choose, make, pickFile, size, when, type Choice } from './sheet';
@@ -147,7 +148,7 @@ async function menu(id: string) {
   const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
   if (isDocument) choices.push({ label: 'Duplicate', value: 'duplicate' });
   choices.push({ label: 'Move to a folder', note: e.path, value: 'move' });
-  if (isDocument && playable.concat('scene', 'world', 'entities').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
+  if (isDocument && playable.concat('scene', 'world', 'entities', 'studio-mission').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
   if (!isDocument) choices.push({ label: 'Replace the file', note: 'Everything that uses it gets the new one', value: 'replace' });
   choices.push({ label: 'Remove from the project', note: users.length ? `${listed(users)} will miss it` : 'You can undo it', value: 'remove', danger: true });
   const what = await choose(e.name, users.length ? `Used by ${listed(users)}.` : 'Nothing in the project uses it.', choices);
@@ -264,7 +265,7 @@ const list = (...items: HTMLElement[]) => {
 };
 const GROUPS: [string, string[]][] = [
   ['Maps and worlds', ['curbside-map', 'tether-map', 'tether-session', 'world']],
-  ['Missions', ['campaign']],
+  ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
   ['Music', ['music']],
@@ -291,6 +292,15 @@ const stepForward = () =>
     if (!what) return;
     return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now. Look at it first, then redo.';
   });
+const missions = (id?: string) => act(async () => (await import('../mission/editor')).missions(project, id));
+async function publishGame() {
+  // Finish the export check before the repair sheet starts its own project transaction.
+  let missing: ProjectRef | undefined;
+  await act(async () => (await import('../publish/dialog')).publish(project, (ref) => { missing = ref; }));
+  if (!missing) return;
+  const where = references.filter(r => r.ref === missing && isBroken(r));
+  if (where.length) await mend(missing, where);
+}
 function drawActions() {
   const undo = button('Undo', stepBack, `Undo: ${project.undoLabel ?? 'nothing'}`);
   const redo = button('Redo', stepForward, `Redo: ${project.redoLabel ?? 'nothing'}`);
@@ -301,9 +311,12 @@ function drawActions() {
   el('actions').replaceChildren(
     button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
+    button('Missions', () => missions()),
+    button('Publish game', publishGame),
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,
+    button('Extensions', () => act(async () => (await import('./extensionPanel')).extensionPanel(project))),
     button('More', more),
   );
   el('saved').textContent = `${project.undoLabel ?? 'New project'} · saved ${when(project.savedAt)}`;
@@ -356,7 +369,10 @@ async function drawContents() {
   for (const [title, kinds] of groups) {
     const items: HTMLElement[] = [];
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
+      const ext = studioExtensions.find(e => e.document.kind === d.kind);
       const buttons = [
+        ...(d.kind === 'studio-mission' ? [button('Edit', () => missions(id), 'Edit ' + d.name)] : []),
+        ...(ext ? [button('Edit', () => act(async () => (await import('./extensionPanel')).settings(project, ext, id)), 'Edit ' + d.name)] : []),
         ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : workspaceKinds.includes(d.kind) ? [button('Open', () => location.assign(`./shell.html?id=${project.id}&doc=${id}`), `Open ${d.name}`)] : []),
         ...(playable.includes(d.kind) ? [button('Play', () => play(id), `Play ${d.name}`)] : []),
         button('⋯', () => menu(id), `More for ${d.name}`, 'dots'),

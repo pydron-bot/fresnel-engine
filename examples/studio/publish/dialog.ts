@@ -1,0 +1,123 @@
+import {
+  fileNameFor,
+  parseProjectRef,
+  projectRef,
+  type GameProject,
+  type ProjectRef,
+} from 'fresnel-engine/experimental';
+import { button, choose, download, make, sheet, size } from '../project/sheet';
+import { studioExtensions } from '../project/components';
+import { prepareGame, extensionPreset, PublishError, playable } from './game';
+import { buildSite, presets } from './site';
+
+export async function publish(project: GameProject, repair: (ref: ProjectRef) => void): Promise<string | void> {
+  const source = project.contents();
+  const { manifest: m } = source;
+  const starts = Object.entries(m.documents).filter(([, d]) => playable.includes(d.kind));
+  const first = starts.find(([id]) => id === parseProjectRef(m.entry)?.id);
+  const edit = (id?: string) => location.assign('./shell.html?id=' + m.id + (id ? '&doc=' + id : ''));
+  if (!starts.length) {
+    if (
+      await choose(
+        'Add a starting scene',
+        'Make a scene, world or component scene in Studio first. Curbside and TETHER maps need their own games.',
+        [{ label: 'Edit in Studio', value: true }],
+      )
+    )
+      edit();
+    return;
+  }
+  const pick = async () => {
+    const id = await choose(
+      'Start the game here',
+      'This also sets the start in the editable project.',
+      starts.map(([value, d]) => ({ label: d.name, note: d.path, value })),
+    );
+    if (id) await project.commit('Set the start', (d) => d.set({ entry: projectRef(m.documents[id].kind, id) }));
+    return id;
+  };
+  if (!first) {
+    if (await pick()) return publish(project, repair);
+    return;
+  }
+  let game: Awaited<ReturnType<typeof prepareGame>>;
+  try {
+    game = await prepareGame(source);
+  } catch (error) {
+    if (!(error instanceof PublishError)) throw error;
+    const choice = await choose('Before publishing', error.message, [
+      ...(error.missing ? [{ label: 'Repair link', value: 'repair' }] : []),
+      { label: 'Open in Studio', value: 'open' },
+      { label: 'Change start', value: 'pick' },
+    ]);
+    if (choice === 'repair' && error.missing) repair(error.missing);
+    if (choice === 'open') {
+      if (error.document && m.documents[error.document]?.kind === 'studio-mission')
+        await (await import('../mission/editor')).missions(project, error.document);
+      else edit(error.document);
+    }
+    if (choice === 'pick' && (await pick())) return publish(project, repair);
+    return;
+  }
+  const bytes = game.used.reduce((total, f) => total + f.bytes, 0);
+  const notes = {
+    web: 'Unzip onto a static host',
+    pwa: 'Install and play offline after the first visit over HTTPS',
+    single: 'One HTML file that opens offline',
+  };
+  const answer = await choose(
+    'Publish game',
+    'Starts with “' +
+      first[1].name +
+      '” · ' +
+      size(bytes) +
+      ' of project content · ' +
+      game.skipped +
+      ' unused files left out. Nothing is uploaded.',
+    [
+      ...[...presets, ...studioExtensions.map((e) => e.output)].map((p) => ({
+        label: p.label,
+        note: notes[p.base],
+        value: p.id,
+      })),
+      ...(starts.length > 1 ? [{ label: 'Change start', value: 'change' }] : []),
+    ],
+  );
+  if (!answer) return;
+  if (answer === 'change') {
+    if (await pick()) return publish(project, repair);
+    return;
+  }
+  const item = studioExtensions.find((e) => e.output.id === answer);
+  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === answer)!;
+  const { default: player } = game.hasMission
+    ? await import('virtual:studio-mission')
+    : await import('virtual:studio-player');
+  const site = await buildSite(m.name, game.json, preset, player);
+  const name = fileNameFor(m.name) + site.extension;
+  const saved = await sheet<boolean>(
+    preset.label,
+    size(game.used.reduce((total, f) => total + f.bytes, 0)) +
+      ' of content · ' +
+      size(site.blob.size) +
+      ' with player',
+    (box, done) => {
+      const details = make('details');
+      details.append(make('summary', 'Included files (' + game.used.length + ')'));
+      for (const f of game.used) details.append(make('p', f.name + ' · ' + size(f.bytes)));
+      box.append(
+        details,
+        button(
+          'Download ' + name,
+          () => {
+            download(site.blob, name);
+            done(true);
+          },
+          '',
+          'primary',
+        ),
+      );
+    },
+  );
+  if (saved) return 'Exported ' + name + ' · ' + size(site.blob.size);
+}

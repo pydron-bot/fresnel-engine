@@ -1,0 +1,196 @@
+import type { MusicDef } from '../../../src/audio/musicTypes';
+import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
+import {
+  EntityResolver,
+  readEntities,
+  type ComponentTypes,
+  type EntitiesDocument,
+} from '../../../src/experimental/components';
+import {
+  findProjectRefs,
+  parseProjectRef,
+  projectRef,
+  type ProjectRef,
+} from '../../../src/experimental/projectManifest';
+import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
+import type { ProjectContents } from '../../../src/experimental/projectStore';
+import { encodeAsset, sha256Hex } from '../../../src/experimental/worldAssets';
+import type { HudDocument } from '../../../src/ui/hudLayout';
+import type { Extension } from '../project/extensions';
+import { studioTypes } from '../project/components';
+import { nodes, spec, type Layout } from '../shell/document';
+import { entityLayout } from '../shell/entityLayout';
+
+import { checkRoute, missionKind, type MissionFile } from '../mission/document';
+import type { MissionGame } from '../mission/session';
+import { unpackCampaign } from '../../../src/experimental/projectPack';
+
+export interface Game {
+  mission?: MissionGame;
+  name: string;
+  layout: Layout;
+  hud?: HudDocument;
+  music?: MusicDef;
+  models: Record<string, { name: string; bytes: string }>;
+}
+export class PublishError extends Error {
+  constructor(
+    message: string,
+    readonly document?: string,
+    readonly missing?: ProjectRef,
+  ) {
+    super(message);
+  }
+}
+export const playable = ['scene', 'world', 'entities', missionKind.kind];
+const kinds = new ProjectKinds().with(hudKind, missionKind);
+
+/** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
+export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
+  const { manifest: m } = source;
+  const start = parseProjectRef(m.entry);
+  if (!start || !playable.includes(start.kind))
+    throw new PublishError(
+      'Choose a scene, world, mission or component scene as the start of the game.',
+      start?.id,
+    );
+  const pending = new Map<ProjectRef, string | undefined>([[m.entry!, undefined]]);
+  const documents = new Map<string, unknown>();
+  const recordings = new Map<ProjectRef, { name: string; data: ArrayBuffer }>();
+  const hashes = new Map<string, string>();
+  const entities = new Map<string, EntitiesDocument>();
+  const models: Game['models'] = Object.create(null);
+  const used: { name: string; bytes: number }[] = [];
+  for (const [ref, from] of pending) {
+    const { id, kind, dependency } = parseProjectRef(ref)!;
+    const record = m.documents[id] ?? m.assets[id];
+    if (dependency || !record || record.kind !== kind) {
+      const owner = from ? '“' + m.documents[from].name + '”' : 'The start of the game';
+      throw new PublishError(
+        owner + ' needs a ' + kind + ' that is missing. Repair the link or choose another start.',
+        from,
+        ref,
+      );
+    }
+    try {
+      hashes.set(ref, record.hash);
+      if (kind === 'model' || kind === 'audio') {
+        const data = await source.asset(id);
+        if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');
+        kinds.assets.get(kind)!.check!(data);
+        if (kind === 'audio') recordings.set(ref, { name: record.name, data });
+        else models[ref] = { name: record.name, bytes: encodeAsset(data) };
+        used.push({ name: record.path, bytes: data.byteLength });
+        continue;
+      }
+      const text = await source.text(id);
+      if ((await hashText(text)) !== record.hash) throw Error('The document changed. Check it and try again.');
+      const data = JSON.parse(text);
+      if (kind === 'entities') entities.set(id, readEntities(data, types));
+      else {
+        if (!['scene', 'world', 'music', 'hud', missionKind.kind].includes(kind))
+          throw Error('This file needs its own game player.');
+        kinds.documents.get(kind)!.check(data);
+      }
+      documents.set(ref, data);
+      used.push({ name: record.path, bytes: new TextEncoder().encode(text).length });
+      for (const found of findProjectRefs(data)) if (!pending.has(found.ref)) pending.set(found.ref, id);
+    } catch (e) {
+      throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, id);
+    }
+  }
+  const overrides = new Map<string, unknown>();
+  let layout: Layout;
+  const file = start.kind === missionKind.kind ? (documents.get(m.entry!) as MissionFile) : undefined;
+  if (start.kind === 'entities') {
+    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
+    const problem = resolved.issues[0];
+    if (problem)
+      throw new PublishError(
+        'Repair “' +
+          m.documents[problem.document]?.name +
+          '” at ' +
+          problem.at +
+          ' (' +
+          problem.kind.replaceAll('-', ' ') +
+          '). Check installed extensions and prefabs.',
+        problem.document,
+      );
+    // The first root with a package component overrides that package’s project settings.
+    for (const entity of resolved.entities)
+      if (entity.parent === null)
+        for (const [name, data] of Object.entries(entity.components))
+          if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
+    layout = entityLayout(resolved);
+  } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
+  try {
+    for (const item of nodes(layout)) if (item.drive) spec(item.drive);
+    if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
+  } catch (e) {
+    throw new PublishError((e as Error).message, start.id);
+  }
+  const resolveMusic = (value?: MusicDef) =>
+    typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
+  const game: Game = {
+    name: m.name,
+    layout,
+    models,
+    hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
+  };
+  if ('tiles' in layout) {
+    for (const tile of layout.tiles) if (tile.music) tile.music = resolveMusic(tile.music);
+  } else {
+    game.music = resolveMusic(layout.music);
+    delete layout.music;
+  }
+  if (file && !('tiles' in layout)) {
+    try {
+      const {
+        missions: [mission],
+      } = await unpackCampaign(file.script, {
+        document: async (ref) => documents.get(ref),
+        asset: async (ref) => recordings.get(ref)!,
+      });
+      checkRoute(mission, layout);
+      const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
+      game.mission = { revision, mission, mix: file.mix };
+    } catch (e) {
+      throw new PublishError((e as Error).message, start.id);
+    }
+  }
+  delete layout.hud;
+  // Stored project text and hand-edited folder JSON may use different key order or whitespace.
+  const json = JSON.stringify(JSON.parse(canonicalJson(game))).replaceAll('<', '\\u003c');
+  return {
+    json,
+    hasMission: !!game.mission,
+    used,
+    overrides,
+    skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,
+  };
+}
+
+/** Settings are a dependency only when that package's preset is chosen. */
+export async function extensionPreset(
+  source: ProjectContents,
+  game: Awaited<ReturnType<typeof prepareGame>>,
+  item: Extension,
+) {
+  const value = game.overrides.get(item.type.name);
+  if (value) return item.apply(value);
+  const settings = Object.entries(source.manifest.documents).filter(([, d]) => d.kind === item.document.kind);
+  if (!settings.length) return item.apply(item.defaults);
+  const [id, d] = settings[0];
+  if (settings.length > 1)
+    throw new PublishError('Keep just one ' + item.title + ' settings file before publishing.', id);
+  const text = await source.text(id);
+  if ((await hashText(text)) !== d.hash) throw new PublishError('Settings changed during export. Try again.', id);
+  try {
+    const preset = item.apply(item.read(JSON.parse(text)));
+    game.used.push({ name: d.path, bytes: new TextEncoder().encode(text).length });
+    game.skipped--;
+    return preset;
+  } catch (e) {
+    throw new PublishError('Check “' + d.name + '”. ' + (e as Error).message, id);
+  }
+}

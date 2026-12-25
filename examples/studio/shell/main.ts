@@ -846,7 +846,16 @@ async function boot() {
       start();
       return;
     }
-    if (playing) return;
+    if (playing) {
+      // A touch browser can put focus back on the launch button after canvas.focus().
+      // Keep Enter and Space for Stop and send movement to the same input as the pad.
+      if (e.target === play && !mod && !e.altKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+        canvas.focus();
+        view.key(e.code, true);
+      }
+      return;
+    }
     if (mod && e.code === 'KeyZ') {
       e.preventDefault();
       historyStep(e.shiftKey);
