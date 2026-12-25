@@ -166,10 +166,16 @@ jobs:
             run: REGIONS=testlake,lowkey npm run test:curbside:regions
           - name: regions 2
             run: REGIONS=northridge,sterling,northpass,palmera npm run test:curbside:regions
+          - name: Palmera's phone budget
+            run: npm run test:curbside:palmera -- --events
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
           - name: roads to the park and the Parade
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=northridge,northpass,northridge,lowkey,palmera,sterling,palmera,lowkey
+          - name: turning back, and the save
+            run: |
+              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=3 --route=city,lowkey,city
+              npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour

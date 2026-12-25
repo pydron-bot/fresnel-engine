@@ -56,6 +56,7 @@ export class CurbsideEvents {
   readonly everyday: Everyday;
   private readonly bulletins: Bulletins;
   private readonly titles = new Map<string, string>();
+  private readonly seed: number;
   private simTime = 0;
   /** What events alone took to step lately, ms (smoothed; for the debug panel). */
   stepMs = 0;
@@ -73,8 +74,19 @@ export class CurbsideEvents {
     this.world = new EventWorld(hooks, this.props, o.life);
     this.director = new EventDirector<EventWorld>({ seed: o.seed, tracks: TRACKS });
     for (const e of [...CATALOGUE, ...(o.life.events ?? [])]) this.add(e);
-    if (remembered) this.director.restore({ ...remembered, rng: (remembered.rng ^ o.seed) >>> 0 });
+    this.seed = o.seed;
+    this.recall();
     this.everyday = new Everyday(this.world, o.shops ?? [], this.director.rand, o.phone ? 7 : 11);
+  }
+
+  /** What has been seen here, for the next map ({@link recall}): it may be made already, before this one goes. */
+  remember(): void {
+    remembered = this.director.save();
+  }
+
+  /** What had been seen on the map before. */
+  recall(): void {
+    if (remembered) this.director.restore({ ...remembered, rng: (remembered.rng ^ this.seed) >>> 0 });
   }
 
   /** One more event: a place's, a mission's, a mod's. */
@@ -178,7 +190,6 @@ export class CurbsideEvents {
   }
 
   dispose(): void {
-    remembered = this.director.save();
     this.stop();
     this.world.hooks.power(0, 0, 0);
     this.world.hooks.fog(0);

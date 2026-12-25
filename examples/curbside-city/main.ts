@@ -24,7 +24,7 @@ import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PageScope } from './pageScope';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
-import { endMapAssets, keepVersionedDownloads, separateLoads } from './pageAssets';
+import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import { HeldInput } from './travel/heldInput';
@@ -49,6 +49,7 @@ const held = new HeldInput();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);
+finishLoads(THREE.FileLoader as never, () => scope.nextPage);
 // Every session's screen: also the page's.
 fillHomeScreen();
 /** The page's markup as index.html wrote it, before any session touched it: each next map starts from a copy. */
@@ -151,11 +152,14 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   const old = now!;
   old.session.loop.stop();
   const carry = move ? old.session.carry(place.map, move.dx, move.dz) : null;
+  if (!carry) old.session.store();
   const cuts = [old.session.gate(place.map, 0), place.session!.gate(old.map, 0)];
   if (move && cuts[0] && cuts[1]) deckMoved(cuts[0], cuts[1], move.dx, move.dz);
   else deckAsMade();
   old.session.hush();
   const canvas = old.pipeline.renderer.domElement;
+  // (A canvas moved to another body lets go of the mouse; a view that doesn't look with it lets go itself.)
+  const mouse = !!carry && document.pointerLockElement === canvas;
   const keep = passage.element ? [passage.element] : [];
   scope.goLive(canvas, keep, KEEP_ATTRS);
   setUrl(place.map);
@@ -163,10 +167,12 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   now = { map: place.map, session: place.session!, pipeline: place.pipeline! };
   next = null;
   place.standDown();
+  now.session.takeUpSave(carry?.settings);
   if (carry) now.session.carryOn(carry);
   // By road the song goes on; put down somewhere else, a dial nobody has turned is on the local station.
   else services.radio.localStation(place.map);
   place.goLive();
+  if (mouse && document.pointerLockElement !== canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
   if (carry) services.radio.playSting('crossing');
   window.dispatchEvent(new Event('resize'));
   held.press();
@@ -234,6 +240,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   const old = now!;
   const timer = new BootTimer(to, how);
   old.session.loop.stop();
+  old.session.store();
   old.session.hush();
   // The page is about to be too busy to write the music as it goes.
   services.radio.brace();

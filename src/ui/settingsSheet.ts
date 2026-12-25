@@ -52,6 +52,17 @@ export class SettingsStore<T extends object> {
     }
   }
 
+  /** Read it again from storage, where another store of the same settings has written since. */
+  reread(): Readonly<T> {
+    if (!this.storage) return this.value;
+    const prev = this.value;
+    const next = this.load();
+    for (const k of this.ephemeral) next[k] = prev[k];
+    this.value = next;
+    for (const fn of this.listeners) fn(next, prev);
+    return next;
+  }
+
   update(patch: Partial<T>): Readonly<T> {
     const prev = { ...this.value };
     const merged = { ...this.value, ...patch };

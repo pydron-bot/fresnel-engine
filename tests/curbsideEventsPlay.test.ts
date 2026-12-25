@@ -193,6 +193,34 @@ describe('taking part', () => {
     expectNoTrace(t);
   });
 
+  it('helicopter: called to a chase, it leaves nothing in the road that nobody sees', () => {
+    const t = staged('helicopter-down');
+    expect(t.run(30, undefined, () => [...t.solids].some((k) => k.endsWith(':heli')))).toBe(true);
+    t.state.heliTaken = true;
+    t.run(0.2);
+    expect(t.state.heli).toBe(false);
+    expect([...t.solids].filter((k) => k.endsWith(':heli'))).toEqual([]);
+    expect(t.run(200, undefined, () => over(t))).toBe(true);
+    expectNoTrace(t);
+    const falling = staged('helicopter-down');
+    falling.run(3);
+    falling.state.heliTaken = true;
+    falling.run(0.2);
+    expect(over(falling)).toBe(true);
+    expectNoTrace(falling);
+  });
+
+  it('film shoot: the stunt car never drives off with nobody in it', () => {
+    const t = staged('film-shoot', [3, 4, 5, 6]);
+    const stunt = t.traffic.agents.find((a) => a.sceneLocked && a.occupied)!;
+    const at = { x: running(t).x, z: running(t).z };
+    let empty = 0;
+    t.run(200, () => { t.towards(at, 12, 30); if (!stunt.sceneLocked && !stunt.wrecked && !stunt.occupied) empty++; }, () => over(t));
+    expect(over(t)).toBe(true);
+    expect(said(t, 'Between the cones')).toBe(true);
+    expect([empty, stunt.occupied]).toEqual([0, true]);
+  });
+
   it('wallet: given back, its owner remembers it well; kept, badly', () => {
     for (const honest of [true, false]) {
       const t = staged('lost-wallet');

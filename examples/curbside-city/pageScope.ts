@@ -187,7 +187,7 @@ export class PageScope {
   }
 
   /** The next session's page if its code is what runs now. */
-  private get nextPage(): StandbyPage | null {
+  get nextPage(): StandbyPage | null {
     return this.behind?.entered && !this.away ? this.behind : null;
   }
 

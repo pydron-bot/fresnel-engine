@@ -355,8 +355,10 @@ function* helicopterDown(s: Stage, at: Spot): Script {
     hooks.loop('event-heli', 'heli', x, z, 1.4, 0.85 + Math.sin(s.clock * 5) * 0.08);
     if (s.every(0.07)) s.smoke(x - Math.sin(yaw) * 5, y + 2.2, z - Math.cos(yaw) * 5, 1.6, 0x2f2d2b);
     if (k > 0.55 && s.every(0.4)) { s.panic(at.x, at.z, 24); s.dust(at.x, at.z, 2, 5); }
-    return k >= 1;
+    return k >= 1 || !hooks.heliFree();
   }, 20);
+  // The police have only the one: with a chase on, it is up there after all.
+  if (!hooks.heliFree()) return;
   hooks.sound('crash_heavy', at.x, at.z, 1.2);
   s.shakeFor(at, 60, 0.7);
   s.dust(at.x, at.z, 3, 22);
@@ -366,6 +368,12 @@ function* helicopterDown(s: Stage, at: Spot): Script {
   const spill = s.water('flood', at.x, at.z, 0.1);
   let rotor = 22, burn = 0.3;
   s.also(() => {
+    if (!hooks.heliFree()) {
+      hooks.heli(null);
+      s.soft('heli');
+      burn = 0;
+      return false;
+    }
     rotor = Math.max(0, rotor - s.dt * 1.8);
     hooks.heli({ x: at.x, y: g, z: at.z, yaw, pitch: 0.05, bank: 0.2, rotor });
     spill.size = Math.min(3.4, spill.size + s.dt * 0.4);

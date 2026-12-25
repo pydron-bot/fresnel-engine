@@ -145,7 +145,7 @@ export class StandbyPage {
     const { prototype } = win.Promise;
     const then = prototype.then;
     prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
-      return self.inside ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
+      return self.inside && !self.unbound ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
     return () => {
       prototype.then = then;
@@ -190,6 +190,23 @@ export class StandbyPage {
       this.enter();
     }
   }
+
+  /**
+   * Run `start` now, in this page, with what it goes on to do on promises the page's own work: that is done also once
+   * this session is let go. What it is to tell the session goes through `own`, and comes back here in its turn, or
+   * not at all.
+   */
+  seeThrough<T>(start: (own: <F>(fn: F) => F) => T): T {
+    const was = this.unbound;
+    const own = <F>(fn: F): F => this.bound(fn) as F;
+    this.unbound = true;
+    try {
+      return start(own);
+    } finally {
+      this.unbound = was;
+    }
+  }
+  private unbound = false;
 
   private bound(fn: unknown): unknown {
     if (typeof fn !== 'function') return fn;

@@ -273,6 +273,7 @@
     "LifeCycleStateMachine": "class",
     "LifePhase": "type",
     "LifeTransitionEvent": "type",
+    "LightingHealth": "type",
     "LiveEvent": "type",
     "LoadProgress": "class",
     "LoadProgressState": "type",

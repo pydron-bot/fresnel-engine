@@ -3,12 +3,12 @@
  * what it sets on the window stays its own, and it all becomes the page's in one go. On a stand-in document: enough
  * of a DOM to move a body and a canvas about.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageScope } from '../examples/curbside-city/pageScope';
 import { StandbyPage } from '../examples/curbside-city/standbyPage';
-import { separateLoads } from '../examples/curbside-city/pageAssets';
+import { finishLoads, separateLoads } from '../examples/curbside-city/pageAssets';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
-import type * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 
 class Target {
   readonly on = new Map<string, Set<(e: unknown) => void>>();
@@ -298,6 +298,37 @@ describe('a page getting ready behind the one on screen', () => {
     expect(new Set([here, there, third].map((u) => u.split('#')[0])).size).toBe(1);
     expect(name('blob:http://x/1')).toBe('blob:http://x/1');
     scope.drop();
+  });
+
+  it('let go while a file is on its way, it hears no more of it, and nobody after it waits on it', async () => {
+    const { load } = THREE.FileLoader.prototype;
+    vi.stubGlobal('ProgressEvent', class {});
+    const answers: ((r: Response) => void)[] = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((r) => answers.push(r)));
+    try {
+      finishLoads(THREE.FileLoader as never, () => scope.nextPage);
+      const heard: string[] = [];
+      const ask = (who: string) => new THREE.FileLoader().load('http://x/pickups.glb', () => heard.push(`${who} in ${scope.nextPage ? 'its own page' : 'the one on screen'}`));
+      const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
+      next.run(() => ask('waiting'));
+      answers.shift()!(new Response('a'));
+      await settle();
+      expect(heard.splice(0)).toEqual(['waiting in its own page']);
+      next.run(() => ask('let go'));
+      scope.drop();
+      answers.shift()!(new Response('b'));
+      await settle();
+      expect(heard).toEqual([]);
+      // (three asks no second time for a file it still has somebody down for.)
+      ask('next');
+      expect(answers).toHaveLength(1);
+      answers.shift()!(new Response('c'));
+      await settle();
+      expect(heard).toEqual(['next in the one on screen']);
+    } finally {
+      THREE.FileLoader.prototype.load = load;
+      vi.unstubAllGlobals();
+    }
   });
 
   it('what the page keeps from session to session is nobody\'s to take off', () => {

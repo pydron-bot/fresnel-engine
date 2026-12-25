@@ -37,7 +37,7 @@ export function town(id: CurbsideMapId, seed: number, o: { shops?: readonly Shop
   crowd.pedestrians.forEach((p, i) => { p.citizenId = i; });
   const log: string[] = [];
   const solids = new Set<string>();
-  const state = { power: 0, fog: 0, guide: null as { x: number; z: number } | null, heli: false, shark: false, beast: false, busy: false, cash: 0, heat: 0, hurt: 0, remembered: 0, gossip: [] as string[] };
+  const state = { power: 0, fog: 0, guide: null as { x: number; z: number } | null, heli: false, heliTaken: false, shark: false, beast: false, busy: false, cash: 0, heat: 0, hurt: 0, remembered: 0, gossip: [] as string[] };
   // One bear, one herd of four.
   const beasts = ['bear', 'elk', 'elk', 'elk', 'elk'].map((kind) => ({ kind, mode: 'graze', timer: 0, x: 0, z: 0, heading: 0, goalX: 0, goalZ: 0, awayX: 0, awayZ: 0 }) as WildlifeAnimal);
   const held = new Set<WildlifeAnimal>();
@@ -46,7 +46,7 @@ export function town(id: CurbsideMapId, seed: number, o: { shops?: readonly Shop
     pay: (n, why) => { state.cash += n; log.push(`$${n} ${why}`); }, heat: (n, why) => { state.heat += n; log.push(`heat ${n} ${why}`); }, hurt: (n) => { state.hurt += n; },
     drag: () => {}, shake: () => {}, sound: () => {}, loop: () => {}, blast: () => {}, sparks: () => {}, firework: () => {},
     solid: (k, at) => { if (at) solids.add(k); else solids.delete(k); }, guide: (to) => { state.guide = to; }, power: (_x, _z, r) => { state.power = r; }, fog: (n) => { state.fog = n; },
-    heli: (at) => { state.heli = at !== null; }, heliFree: () => true, shark: (at) => { state.shark = at !== null; }, hasShark: () => id === 'lowkey',
+    heli: (at) => { state.heli = at !== null; }, heliFree: () => !state.heliTaken, shark: (at) => { state.shark = at !== null; }, hasShark: () => id === 'lowkey',
     beast: (kind, x, z, back) => {
       if (back) held.delete(back);
       const b = back || !valley ? undefined : beasts.find((q) => q.kind === kind && !held.has(q));

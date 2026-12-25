@@ -546,6 +546,8 @@ export class GamePipeline {
     this.waiting = false;
     this.slot?.adopt();
     this.shared.live = this;
+    // The GPU may have gone while no world was on screen: the last one retired, this one not up yet.
+    if (this.shared.early) this.fail(this.shared.early, false);
     this.applyRendererSettings();
     if (typeof window !== 'undefined') this.unbindResize = bindViewportResize(this.renderer.domElement, (w, h) => this.resize(w, h));
   }

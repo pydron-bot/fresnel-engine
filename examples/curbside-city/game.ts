@@ -104,6 +104,7 @@ import {
   type BarkCue,
   type MapGangJson,
 } from './citizensAndGangs';
+import { packHelicopter } from './heliModel';
 import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
@@ -538,6 +539,13 @@ export interface CurbsideSession {
   leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
   carry(to: string, dx: number, dz: number): TravelCarry;
+  /** Write down everything of this place's play: another takes it up from there. ({@link carry} does too.) */
+  store(): void;
+  /**
+   * The save as the last place left it: this one read it when it was made, minutes ago, and would write what it read
+   * over everything done since. When it takes over, before anything else. `settings`: as they are now, else the saved.
+   */
+  takeUpSave(settings?: CurbsideSettings): void;
   /** Play goes on here, from another place's. Before the first frame. */
   carryOn(c: TravelCarry): void;
   /** This place's sounds fade (the radio plays on). */
@@ -751,6 +759,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   let restoring = false;
+  /** Another place is on screen: what this one knows of the save grows old, so it writes nothing. */
+  let waiting = true;
+  host.whenLive(() => (waiting = false));
   let storySaveTimer = 0;
   const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
@@ -1101,7 +1112,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
   const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
   const stampsSet = new Set<string>(save.data.stamps ?? []);
-  const settings: CurbsideSettings = {
+  const savedSettings = (): CurbsideSettings => ({
     sound: save.data.settings?.sound !== false,
     reduceMotion: save.data.settings?.reduceMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     batterySaver: save.data.settings?.batterySaver === true,
@@ -1124,7 +1135,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     driving: driveMode(save.data.settings?.driving),
     horizontalStick: save.data.settings?.horizontalStick === true,
     ...savedReading(save.data.settings),
-  };
+  });
+  const settings = savedSettings();
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (importedSettings) {
     settings.leftHanded = importedSettings.leftHanded;
@@ -3246,6 +3258,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
         heliFallback.visible = false;
+        packHelicopter(hModel);
         heliGroup.add(hModel);
         heliGlbMainRotor = hModel.getObjectByName('heli_rotor_main') ?? hModel.getObjectByName('rotor') ?? hModel.getObjectByName('main_rotor') ?? null;
         heliGlbTailRotor = hModel.getObjectByName('heli_rotor_tail') ?? hModel.getObjectByName('tail_rotor') ?? null;
@@ -3795,7 +3808,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     nearest(heardSirens, at.x, at.z, 3);
     nearest(heardAlarms, at.x, at.z, 1);
     nearest(heardFires, at.x, at.z, 2);
-    heard.heli = heliGroup.visible ? heliGroup.position : null;
+    // (Down in the road with its rotor stopped, it is silent.)
+    heard.heli = heliGroup.visible && (policeForce.heli.active || (eventHeli?.rotor ?? 0) > 1) ? heliGroup.position : null;
     soundsAround.update(heard, dt, crowd.pedestrians, sky.hour);
     citySounds.frame(heard);
     for (const sc of livingCity.activeScenes) {
@@ -4371,11 +4385,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
     firstPerson = mode === 'firstPerson';
-    if (!firstPerson) {
-      fpLook.releaseLock();
-      fpLook.reset();
-    }
+    if (!firstPerson) fpLook.reset();
     if (mode === 'overhead') {
+      // (The chase view looks with the mouse too.)
+      fpLook.releaseLock();
       settings.cameraStyle = 'overhead';
       player.group.visible = onFoot;
       weapons.fpRoot.visible = false;
@@ -5050,7 +5063,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   function flushStorySave(): void {
-    if (restoring) return;
+    if (restoring || waiting) return;
     storySave.cash = Math.max(0, Math.floor(cash));
     storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
     storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
@@ -9715,6 +9728,27 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get ended() { return ended; },
       get storySave() { return storySave; },
       flushStorySave: () => flushStorySave(),
+      /** What this place holds of the save (`travel-probe.mjs`: the next must hold the same). */
+      get progress() {
+        return {
+          cash, day: citizenRoster.day, stamps: [...stampsSet].sort(), exportsDone: [...exportsDoneSet].sort(), exportList: exportList.map((e) => e.id),
+          upgrades: [...ownedUpgrades].sort(), taxi: save.data.taxiCompleted, chaosMedal: save.data.chaosMedal, bestCred: save.data.bestCred,
+          perks: save.data.perks, settings: { ...settings }, maxHealth: playerHealth.maxHealth,
+        };
+      },
+      /** A bit of everything the save holds, as play earns it. */
+      earnSome: () => {
+        earnCash(1234);
+        const stamp = STAMPS.find((x) => !stampsSet.has(x.id));
+        if (stamp) awardStamp(stamp.id);
+        const exported = exportList.find((e) => !exportsDoneSet.has(e.id));
+        if (exported) exportsDoneSet.add(exported.id);
+        const d = save.data;
+        save.save({ day: ++citizenRoster.day, taxiCompleted: d.taxiCompleted + 1, chaosMedal: true, exportsDone: [...exportsDoneSet], bestCred: d.bestCred + 77 });
+        ownedUpgrades.add('armour');
+        playerHealth.maxHealth = playerMaxHealth();
+        applyCurbsideSettingsPatch({ musicVol: settings.musicVol > 0.3 ? 0.21 : 0.33, lookSensitivity: (settings.lookSensitivity ?? 1) === 1 ? 1.3 : 1 });
+      },
       triggerWasted: () => playerHealth.hurt(playerHealth.maxHealth + 1000),
       triggerBusted: () => startArrest(),
       grantCred: (amount: number) => {
@@ -9918,6 +9952,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function setHourAndWeather(hour: number, weather: Arrival['weather']): void {
     clock.set(hour);
     sky.hour = clock.hour;
+    // (Midnight wasn't passed.)
+    lastHour = clock.hour;
     if (!stormMode) curbsideWeather.restore(weather);
   }
   function standAt(arrival: Arrival | null): () => void {
@@ -9944,8 +9980,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       loop.timeScale = scale;
     };
   }
-  function carryTo(to: string, dx: number, dz: number): TravelCarry {
+  function store(): void {
     flushStorySave();
+    events.remember();
+  }
+  function carryTo(to: string, dx: number, dz: number): TravelCarry {
+    store();
     const p = onFoot ? player.position : playerPhys;
     const cars = traffic.agents.filter((a) => !a.away && !a.parked && !a.wrecked)
       .map((a) => ({ archetype: a.archetype, paint: a.paintHex, x: a.x, z: a.z, yaw: a.yaw, speed: a.speed, emergency: a.emergency }));
@@ -9970,20 +10010,37 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       police: moved(policeForce.pursuing(), p.x, p.z, dx, dz),
     };
   }
-  /** The wallet, the unlocks and the settings as the last place left them (each session reads the save as it is made). */
-  function readSaveAgain(): void {
-    const now = loadCurbsideSave(profile, currentMapId);
-    Object.assign(storySave, now);
-    cash = storySave.cash;
-    ownedUpgrades.clear();
-    for (const u of storySave.unlocks) ownedUpgrades.add(u);
+  function takeUpSave(carried?: CurbsideSettings): void {
+    waiting = false;
+    // Both stores from storage again, then everything made of them when this place was.
+    save.load();
+    Object.assign(storySave, loadCurbsideSave(profile, currentMapId));
     const perks = Object.fromEntries(STORY_PERKS.map((p) => [p.id, rankOf(storySave.cred, p.id)])) as Record<ParityPerkId, number>;
-    save.save({ ...progressFor(storySave, save.data), perks });
+    const now = save.save({ ...progressFor(storySave, save.data), perks });
+    cash = now.cash;
+    const holds = <T>(set: Set<T>, list: readonly T[]): void => {
+      set.clear();
+      for (const x of list) set.add(x);
+    };
+    holds(missionEngine.passedIds, now.passedJobs);
+    holds(frenzyEngine.passedIds, now.passedFrenzies);
+    holds(ownedUpgrades, now.ownedUpgrades);
+    holds(exportsDoneSet, now.exportsDone);
+    holds(stampsSet, now.stamps);
+    holds(foundPkgSet, now.foundPackages);
+    exportList = generateExportList(now.exportSeed);
+    citizenRoster.day = Math.max(0, Math.floor(now.day));
+    citizenMemory.restore(storySave.town);
+    gangDirector.restoreRespect(now.gangRespect);
+    haptics.enabled = frontDoorSettingsStore.reread().haptics;
+    applyCurbsideSettingsPatch(carried ?? savedSettings());
+    startPlayerLife();
+    events.recall();
+    progressHud?.setCash(cash, 0);
+    syncScoreHud();
   }
   function carryOn(c: TravelCarry): void {
     const h = c.handoff;
-    readSaveAgain();
-    applyCurbsideSettingsPatch(c.settings);
     if (h.car) {
       if (onFoot) toggleOnFoot();
       applyArchetypeVehicle(h.car.archetype as VehicleArchetype, h.car.paint);
@@ -10273,5 +10330,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -23,7 +23,8 @@
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
  * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
  * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
- * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
+ * the car where it was. `--save`: something of everything the save holds is earned while the next place is ready, and
+ * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
  *
@@ -357,6 +358,7 @@ try {
       let boot = null;
       let work = null;
       let ahead = null;
+      let earned = null;
       const history = [];
       for (;;) {
         await sleep(args.shots ? 900 : 300);
@@ -366,6 +368,10 @@ try {
         if (!boot && s?.next?.state === 'ready') {
           printBoot((boot = await lastBoot()));
           printWork((work = s.next.work));
+        }
+        if (args.save && !earned && s?.map === from && (s.next?.state === 'ready' || ((args.menu || args.old) && s.next?.progress > 0.6))) {
+          // The next place has read the save by now: what is earned after that must be there all the same.
+          earned = await page.evaluate(() => (window.curbsideDemo.earnSome(), window.curbsideDemo.progress));
         }
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
@@ -379,6 +385,15 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
+      if (args.save) {
+        const there = await page.evaluate(() => ({ is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));
+        if (!earned) problems.push(`${leg}: nothing could be earned on the way`);
+        // (On the way they may still earn a little: never less than there was.)
+        for (const [when, got] of Object.entries(there)) for (const [k, was] of Object.entries(earned ?? {})) {
+          if (['cash', 'bestCred'].includes(k) ? got[k] < was : JSON.stringify(got[k]) !== JSON.stringify(was)) problems.push(`${leg}: ${k} ${when === 'is' ? 'over there' : 'after saving there'} is ${JSON.stringify(got[k])}, was ${JSON.stringify(was)}`);
+        }
+        say(`${leg}: ${earned ? `$${earned.cash} and day ${earned.day}, there $${there.is.cash} and day ${there.is.day}` : 'nothing earned'}`);
+      }
       // On into the town, but not off the end of the road.
       const onward = async (ms) => {
         for (const until = Date.now() + ms; Date.now() < until && (args.menu || args.old || (await page.evaluate(roadLeft)) > 90); ) await sleep(150);
