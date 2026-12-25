@@ -37,7 +37,7 @@ export function* planPavingSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f:
   const n = f.cols * f.rows, kind = new Uint8Array(n), hard = new Uint8Array(n), wall = new Uint8Array(n);
   if (f.urban) for (let i = 0; i < n; i++) {
     if (f.urban[i]) kind[i] = KIND[map.surfaces[f.urban[i] - 1].kind] ?? PAVED.tiles;
-    if ((i & 32767) === 32767 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if ((i & 8191) === 8191 && now() - since >= 3) { yield 'the ground'; since = now(); }
   }
   for (let li = 0; li < map.lots.length; li++) {
     const l = map.lots[li];
@@ -49,7 +49,7 @@ export function* planPavingSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f:
         if (a < out && b < out && !house && f.coast[i] > 0 && (f.sand.length === 1 || f.sand[i] < 0) && (!kind[i] || kind[i] === PAVED.lawn)) kind[i] = PAVED.tiles;
       }
     }
-    if ((li & 7) === 7 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if ((li & 3) === 3 && now() - since >= 3) { yield 'the ground'; since = now(); }
   }
   for (let i = 0; i < n; i++) hard[i] = kind[i] && kind[i] !== PAVED.lawn ? 1 : 0;
   yield 'the ground';
@@ -59,14 +59,14 @@ export function* planPavingSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f:
   since = now();
   for (let i = 0; i < n; i++) {
     open[i] = 1 - 0.55 * Math.exp(Math.min(0, toWall[i]) / 1.6);
-    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if ((i & 4095) === 4095 && now() - since >= 3) { yield 'the ground'; since = now(); }
   }
   // The edge runs between cells: those just past it keep their neighbour's paving.
   for (let pass = 0; pass < 2; pass++) {
     const was = kind.slice();
     for (let i = f.cols; i < n - f.cols; i++) {
       if (!hard[i] && edge[i] > -6 && (was[i] === PAVED.none || was[i] === PAVED.lawn)) for (const o of [1, -1, f.cols, -f.cols]) if (was[i + o] && was[i + o] !== PAVED.lawn) { kind[i] = was[i + o] | (was[i] === PAVED.lawn ? 8 : was[i] & 8); break; }
-      if ((i & 32767) === 32767 && now() - since >= 4) { yield 'the ground'; since = now(); }
+      if ((i & 8191) === 8191 && now() - since >= 3) { yield 'the ground'; since = now(); }
     }
     yield 'the ground';
   }
@@ -102,7 +102,7 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
     data[i * 4 + 1] = Math.round(plan.open[i] * 255);
     data[i * 4 + 2] = plan.kind[i];
     data[i * 4 + 3] = 255;
-    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if ((i & 4095) === 4095 && now() - since >= 3) { yield 'the ground'; since = now(); }
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;

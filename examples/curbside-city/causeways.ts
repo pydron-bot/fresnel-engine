@@ -9,6 +9,7 @@
  * other, so everybody on the bridge is held by it.
  */
 import * as THREE from 'three/webgpu';
+import { allAtOnce, type Steps } from '../../src/core/steps';
 import type { CollisionWorld } from '../../src/physics/collision';
 import type { WorldLift } from '../../src/world/worldLift';
 import type { QualityTier } from '../../src/index';
@@ -77,8 +78,8 @@ export class CurbsideCauseways {
   private readonly low = new Set<THREE.Mesh>();
   private readonly rails: Rail[] = [];
   private readonly pieces: Piece[] = Array.from({ length: PIECES }, () => ({ on: false, still: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, turn: 0, wet: false }));
-  private readonly pieceMesh: THREE.InstancedMesh | null = null;
-  private readonly gullMesh: THREE.InstancedMesh | null = null;
+  private pieceMesh: THREE.InstancedMesh | null = null;
+  private gullMesh: THREE.InstancedMesh | null = null;
   private readonly gulls: Gull[] = [];
   private readonly anglers: { body: Angler; x: number; z: number }[] = [];
   private next = 0;
@@ -87,13 +88,29 @@ export class CurbsideCauseways {
   private sprayIn = 0;
   private look = 0;
 
-  constructor(private readonly o: CausewaysOptions) {
+  constructor(private readonly o: CausewaysOptions, prebuilt?: true) {
     const { plan, tier, scene } = o, phone = tier === 'phone' || tier === 'low';
     this.plan = plan;
     this.group.name = 'curbside-causeways';
     this.material = resortMaterial(phone);
     this.material.name = 'curbside-causeway';
-    for (const b of plan.bridges) this.build(b, !phone);
+    if (!prebuilt) {
+      for (const b of plan.bridges) allAtOnce(this.buildSteps(b, !phone, Infinity));
+      this.finish(phone, scene);
+    }
+  }
+
+  /** Build causeways in small steps so long bridges never stall a frame during a crossing. */
+  static *buildSteps(o: CausewaysOptions, sliceMs = 4): Steps<CurbsideCauseways> {
+    const phone = o.tier === 'phone' || o.tier === 'low';
+    const c = new CurbsideCauseways(o, true);
+    for (const b of o.plan.bridges) yield* c.buildSteps(b, !phone, sliceMs);
+    c.finish(phone, o.scene);
+    return c;
+  }
+
+  private finish(phone: boolean, scene: THREE.Scene): void {
+    const { plan } = this.o;
     if (this.rails.length) {
       const m = new Mesher();
       barrierPiece(m, RAIL / 2);
@@ -116,8 +133,30 @@ export class CurbsideCauseways {
     return mesh;
   }
 
-  private build(b: Bridge, detail: boolean): void {
+  private *buildSteps(b: Bridge, detail: boolean, sliceMs: number): Steps<void> {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
     const { lift } = this.o, over = (x: number, z: number) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0);
+    // Bucket bridge features once by nearest length instead of rescanning every length per feature.
+    const bucket = <T,>(items: readonly T[], pos: (item: T) => readonly [number, number], checkNear: boolean): T[][] => {
+      const out: T[][] = Array.from({ length: b.lengths.length }, () => []);
+      for (const item of items) {
+        const [x, z] = pos(item);
+        const idx = nearest(b, x, z);
+        if (!checkNear) {
+          out[idx].push(item);
+          continue;
+        }
+        const l = b.lengths[idx];
+        if (Math.hypot(x - (l.a.x + l.b.x) / 2, z - (l.a.z + l.b.z) / 2) < b.width) out[idx].push(item);
+      }
+      return out;
+    };
+    const jointsAt = bucket(b.joints, (j) => [j.x, j.z], true);
+    const lampsAt = bucket(b.lamps, (p) => [p.hx, p.hz], true);
+    const feetAt = bucket(b.feet, (f) => [f.x, f.z], false);
+    const towersAt = bucket(b.towers, (t) => [t.x, t.z], true);
+    const laybysAt = bucket(b.laybys, (y) => middleOf(y), true);
     let m = new Mesher(), made: { seg: Omit<Rail, 'mesh' | 'at' | 'index' | 'pieces'>; from: number; to: number }[] = [];
     const close = (): void => {
       if (!m.triangles) return;
@@ -131,8 +170,12 @@ export class CurbsideCauseways {
       m = new Mesher();
       made = [];
     };
-    b.lengths.forEach((l, i) => {
-      if (i % STRETCH === 0) close();
+    for (let i = 0; i < b.lengths.length; i++) {
+      const l = b.lengths[i];
+      if (i % STRETCH === 0) {
+        close();
+        if (i > 0 && now() - since >= sliceMs) { yield 'distant lights: causeways'; since = now(); }
+      }
       // The road's own top, for the paving to lie on (painted on lifted land it writes no depth, and the sea would show),
       // and what one sees from a boat.
       const lip = (e: Edge, y: number, out = 0): [number, number, number] => [e.x + e.nx * out, y, e.z + e.nz * out];
@@ -151,9 +194,8 @@ export class CurbsideCauseways {
         const nx = bz - az, nz = ax - bx, n = Math.hypot(nx, nz), way = nx * p.nx + nz * p.nz < 0 ? -1 : 1;
         made.push({ seg: { id: `causeway-${b.edge}-${i}-${k}`, x: (ax + bx) / 2, z: (az + bz) / 2, rot: Math.atan2(bx - ax, bz - az), long: n, nx: (nx / n) * way, nz: (nz / n) * way }, from, to: m.index.length });
       });
-      const mx = (l.a.x + l.b.x) / 2, mz = (l.a.z + l.b.z) / 2, here = (x: number, z: number): boolean => Math.hypot(x - mx, z - mz) < b.width && nearest(b, x, z) === i;
-      for (const j of b.joints) if (here(j.x, j.z)) joint(m, j, b.width / 2);
-      for (const p of b.lamps) if (here(p.hx, p.hz)) {
+      for (const j of jointsAt[i]) joint(m, j, b.width / 2);
+      for (const p of lampsAt[i]) {
         const tall = 8.6;
         m.post(p.x, -0.5, p.z, 1, 0.24, CONCRETE, 'plaster', detail ? 7 : 5, 0.2);
         m.post(p.x, 1, p.z, tall, 0.13, STEEL, 'metal', detail ? 7 : 4, 0.075);
@@ -162,18 +204,22 @@ export class CurbsideCauseways {
         flat(m, [[-0.15, -0.42], [0.15, -0.42], [0.15, 0.42], [-0.15, 0.42]].map(([u, v]) => { const a = Math.atan2(p.hx - p.x, p.hz - p.z), s = Math.sin(a), c = Math.cos(a); return [p.hx + u * c + v * s, tall + 0.3, p.hz - u * s + v * c] as [number, number, number]; }), -1, LAMP, 'lamp');
       }
       // The feet's noses, out from under the deck.
-      for (const f of b.feet) if (nearest(b, f.x, f.z) === i) m.box(f.x, -2.2, f.z, 1.5, 2.36, 2, shade(CONCRETE, 0.82), 'stone', Math.atan2(l.b.x - l.a.x, l.b.z - l.a.z));
-      for (const t of b.towers) if (here(t.x, t.z)) this.tower(m, t, b.width / 2, detail, over);
-      for (const y of b.laybys) if (here(...middleOf(y))) for (const r of y.rods) {
+      for (const f of feetAt[i]) m.box(f.x, -2.2, f.z, 1.5, 2.36, 2, shade(CONCRETE, 0.82), 'stone', Math.atan2(l.b.x - l.a.x, l.b.z - l.a.z));
+      for (const t of towersAt[i]) this.tower(m, t, b.width / 2, detail, over);
+      for (const y of laybysAt[i]) for (const r of y.rods) {
         // A rod against the rail, its line out over the water, and a crate beside it.
         const s = Math.sin(r.rot), c = Math.cos(r.rot);
         m.bar([r.x + 0.5 * c - s * 0.45, DECK_Y, r.z - 0.5 * s - c * 0.45], [r.x + 0.5 * c + s * 1.15, 2.7, r.z - 0.5 * s + c * 1.15], 0.035, DARK);
         m.bar([r.x + 0.5 * c + s * 1.15, 2.7, r.z - 0.5 * s + c * 1.15], [r.x + 0.5 * c + s * 3.4, -0.4, r.z - 0.5 * s + c * 3.4], 0.012, COPING);
         m.box(r.x - 0.9 * c - s * 0.5, DECK_Y, r.z + 0.9 * s - c * 0.5, 0.5, 0.34, 0.36, r.x > r.z ? hex('#3d7f8f') : TIMBER, 'plank', r.rot + 0.3);
       }
-    });
+    }
     close();
-    for (const r of this.rails) if (r.id.startsWith(`causeway-${b.edge}-`)) this.wall(r);
+    for (let i = 0; i < this.rails.length; i++) {
+      const r = this.rails[i];
+      if (r.id.startsWith(`causeway-${b.edge}-`)) this.wall(r);
+      if ((i & 31) === 31 && now() - since >= sliceMs) { yield 'distant lights: causeways'; since = now(); }
+    }
   }
 
   private wall(r: Rail): void {

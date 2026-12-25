@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
+import { allAtOnce, type Steps } from '../../src/core/steps';
 import { StormSea, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier } from '../../src/index';
@@ -90,8 +91,8 @@ export function planWaterCollars(
 function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) => number) | null {
   if (collars.length === 0) return null;
   const cell = 16;
-  const buckets = new Map<string, WaterCollar[]>();
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+  const buckets = new Map<number, WaterCollar[]>();
+  const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
   for (const c of collars) {
     const pad = c.r + 3.2;
     const x0 = Math.floor((c.x - pad) / cell), x1 = Math.floor((c.x + pad) / cell);
@@ -128,9 +129,9 @@ function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) 
 function causewayDeckMask(graph: RoadGraph, field: IslandField, over: (x: number, z: number) => number): ((x: number, z: number) => number) | null {
   interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
   const cell = 32;
-  const buckets = new Map<string, Seg[]>();
+  const buckets = new Map<number, Seg[]>();
   const pad = 16;
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+  const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
   let added = 0;
   for (let e = 0; e < graph.edges.length; e++) {
     const E = graph.edges[e];
@@ -294,7 +295,7 @@ export class CurbsideSea {
   readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
   readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
 
-  constructor(opts: CurbsideSeaOptions) {
+  private static prepare(opts: CurbsideSeaOptions) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
     const bounds = islandBounds(opts.map, opts.graph);
     const maxExtent = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX), Math.abs(bounds.minZ), Math.abs(bounds.maxZ));
@@ -302,16 +303,54 @@ export class CurbsideSea {
     const shoreAt = (x: number, z: number) => coastDistance(opts.field, x, z);
     const sandAt = (x: number, z: number) => sandDistance(opts.field, x, z);
     const quay = !!placeFor(opts.mapId).ground.quay || !!opts.map.terrain?.sea;
-    const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => this.sea.time, chop: placeFor(opts.mapId).ground.sea.chop });
     const collars = planWaterCollars(opts.map, opts.field, opts.feet);
-    this.collars = collars;
     const collarAt = collarLookup(collars);
     const lift = liftOf(opts.scene);
     const deckMaskAt = causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0));
-
+    const seaSpec = placeFor(opts.mapId).ground.sea;
+    const palette = seaPaletteFor(opts.mapId);
+    const seaHolder: { sea: StormSea | null } = { sea: null };
+    const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => seaHolder.sea?.time ?? 0, chop: seaSpec.chop });
     const ground = placeFor(opts.mapId).ground;
-    const seaSpec = ground.sea;
-    this.palette = seaPaletteFor(opts.mapId);
+    const stormOpts = {
+      level: 0,
+      windAngle: 32,
+      steepness: 0.72,
+      waveScale: palette.waveScale,
+      surfScale: seaSpec.surfScale ?? (ground.quay ? 0.78 : 0.62),
+      softShore: true,
+      facetScale: seaSpec.facetScale ?? 2.15,
+      clipLand: true,
+      coastSize,
+      coastResolution: spec.coastRes,
+      depthAt: (x: number, z: number) => baseField.depthAt(x, z),
+      collarAt: collarAt ?? undefined,
+      deckMaskAt: deckMaskAt ?? undefined,
+      shelterAt: (x: number, z: number) => seaSpec.shelter ?? baseField.shelterAt(x, z),
+    };
+    return { spec, collars, lift, palette, seaSpec, seaHolder, stormOpts };
+  }
+
+  /** Build a CurbsideSea in steps so coast baking never holds up a crossing frame. */
+  static *buildSteps(opts: CurbsideSeaOptions, sliceMs = 4): Steps<CurbsideSea> {
+    const prep = CurbsideSea.prepare(opts);
+    yield 'sea: coast plan';
+    const sea = yield* StormSea.buildSteps(prep.stormOpts, sliceMs);
+    prep.seaHolder.sea = sea;
+    return new (CurbsideSea as unknown as new (opts: CurbsideSeaOptions, ready?: { prep: ReturnType<typeof CurbsideSea.prepare>; sea: StormSea }) => CurbsideSea)(opts, { prep, sea });
+  }
+
+  constructor(opts: CurbsideSeaOptions);
+  constructor(opts: CurbsideSeaOptions, ready?: { prep: ReturnType<typeof CurbsideSea.prepare>; sea: StormSea }) {
+    const { prep, sea: builtSea } = ready ?? (() => {
+      const p = CurbsideSea.prepare(opts);
+      const s = new StormSea(p.stormOpts);
+      p.seaHolder.sea = s;
+      return { prep: p, sea: s };
+    })();
+    const { spec, collars, lift, palette, seaSpec } = prep;
+    this.collars = collars;
+    this.palette = palette;
     this.lift = lift;
     this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
@@ -333,22 +372,7 @@ export class CurbsideSea {
       zenith: this.zenithNow,
     };
 
-    this.sea = new StormSea({
-      level: 0,
-      windAngle: 32,
-      steepness: 0.72,
-      waveScale: this.palette.waveScale,
-      surfScale: seaSpec.surfScale ?? (ground.quay ? 0.78 : 0.62),
-      softShore: true,
-      facetScale: seaSpec.facetScale ?? 2.15,
-      clipLand: true,
-      coastSize,
-      coastResolution: spec.coastRes,
-      depthAt: (x, z) => baseField.depthAt(x, z),
-      collarAt: collarAt ?? undefined,
-      deckMaskAt: deckMaskAt ?? undefined,
-      shelterAt: (x, z) => seaSpec.shelter ?? baseField.shelterAt(x, z),
-    });
+    this.sea = builtSea;
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);
 

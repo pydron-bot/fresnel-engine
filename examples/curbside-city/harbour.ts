@@ -3,6 +3,7 @@
  * open water as a grid with ways through it, and helmsmen that follow them. Worked out from the map alone, the same
  * every time.
  */
+import { allAtOnce, type Steps } from '../../src/core/steps';
 import { CollisionWorld } from '../../src/physics/collision';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { BOAT_SPECS, type Boat, type BoatContact, type BoatFleet, type BoatKind, type BoatWorld } from './boats';
@@ -72,11 +73,29 @@ export class Harbour {
   readonly water: Uint16Array;
   private readonly from: Int32Array;
 
-  constructor(readonly input: HarbourInput) {
-    const { map, graph, sea, bounds: b } = input;
+  /** Build a Harbour in slices of about `sliceMs` ms so water/road scans never stall a crossing frame. */
+  static *buildSteps(input: HarbourInput, sliceMs = 4): Steps<Harbour> {
+    const h = new Harbour(input, true);
+    yield* h.initSteps(sliceMs);
+    return h;
+  }
+
+  constructor(readonly input: HarbourInput, prebuilt?: true) {
+    const { bounds: b } = input;
+    this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
+    this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
+    this.water = new Uint16Array(this.cols * this.rows);
+    this.from = new Int32Array(this.water.length);
+    if (!prebuilt) allAtOnce(this.initSteps(Infinity));
+  }
+
+  private *initSteps(sliceMs: number): Steps<void> {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
+    const { map, graph, sea } = this.input;
     /** How far from its middle a thing `half` m wide keeps boats off, that runs `long` m along (dx, dz) about (x, z). */
     const keeps = (x: number, z: number, dx: number, dz: number, long: number, half: number): number => {
-      const { raised } = input;
+      const { raised } = this.input;
       let most = half;
       if (raised) for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
         const mx = x + dx * long * k, mz = z + dz * long * k, high = raised(mx, mz) >= HIGH;
@@ -90,13 +109,15 @@ export class Harbour {
       }
       return most;
     };
-    ((map.piers ?? []) as readonly Pier[]).forEach((p, i) => {
-      const mid = (p.length - 1) / 2, s = Math.sin(p.rot), c = Math.cos(p.rot), x = p.x + s * mid, z = p.z + c * mid, half = keeps(x, z, s, c, p.length - 1, p.width / 2);
+    const piers = (map.piers ?? []) as readonly Pier[];
+    for (let i = 0; i < piers.length; i++) {
+      const p = piers[i], mid = (p.length - 1) / 2, s = Math.sin(p.rot), c = Math.cos(p.rot), x = p.x + s * mid, z = p.z + c * mid, half = keeps(x, z, s, c, p.length - 1, p.width / 2);
       this.walls.addOrientedBox(`pier-${i}`, x, z, half * 2, p.length + 1 + (half * 2 - p.width), p.rot, 'solid', 3, 0);
-    });
-    (input.berths ?? []).forEach((o, i) => this.walls.addOrientedBox(`berth-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
+    }
+    (this.input.berths ?? []).forEach((o, i) => this.walls.addOrientedBox(`berth-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
     // Roads on the water lie low: nobody sails under them.
-    graph.edges.forEach((e, k) => {
+    for (let k = 0; k < graph.edges.length; k++) {
+      const e = graph.edges[k];
       for (let i = 1; i < e.xs.length; i++) {
         const ax = e.xs[i - 1], az = e.zs[i - 1], dx = e.xs[i] - ax, dz = e.zs[i] - az, l = Math.hypot(dx, dz);
         if (l < 0.01) continue;
@@ -104,12 +125,9 @@ export class Harbour {
         if (half === e.width / 2 && Math.max(sea.depthAt(ax, az), sea.depthAt(ax + dx / 2, az + dz / 2), sea.depthAt(ax + dx, az + dz)) <= 0) continue;
         this.walls.addOrientedBox(`road-${k}-${i}`, ax + dx / 2, az + dz / 2, 2 * half, l + 1, Math.atan2(dx, dz), 'solid', 3, 0);
       }
-    });
-    this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
-    this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
-    this.water = new Uint16Array(this.cols * this.rows);
-    this.from = new Int32Array(this.water.length);
-    this.findWater();
+      if ((k & 15) === 15 && now() - since >= sliceMs) { yield 'boats: harbour'; since = now(); }
+    }
+    yield* this.findWaterSteps(sliceMs);
     this.moor();
   }
 
@@ -160,7 +178,9 @@ export class Harbour {
     return { x: this.input.bounds.minX + ((cell % this.cols) + 0.5) * CELL, z: this.input.bounds.minZ + (Math.floor(cell / this.cols) + 0.5) * CELL };
   }
 
-  private findWater(): void {
+  private *findWaterSteps(sliceMs: number): Steps<void> {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
     const { sea } = this.input, open = new Uint8Array(this.water.length);
     for (let i = 0; i < open.length; i++) {
       const { x, z } = this.middle(i), c = i % this.cols, r = Math.floor(i / this.cols);
@@ -168,6 +188,7 @@ export class Harbour {
       let ok = !this.walls.resolveCircle(x, z, LANE_CLEAR).hit;
       for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) ok &&= sea.depthAt(x + dx * LANE_CLEAR, z + dz * LANE_CLEAR) > LANE_DEPTH;
       open[i] = ok ? 1 : 0;
+      if ((i & 63) === 63 && now() - since >= sliceMs) { yield 'boats: harbour'; since = now(); }
     }
     const sizes: number[] = [0], list: number[] = [];
     for (let i = 0; i < open.length; i++) {

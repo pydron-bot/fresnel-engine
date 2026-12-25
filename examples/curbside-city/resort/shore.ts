@@ -5,6 +5,7 @@
  *
  * Heights come out as the lifted world takes them, over what things stand on at that place (`WorldLift`).
  */
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, MapTerrainSpan } from '../../../src/kits/urban/index';
 import { alongSpan } from '../island/terrain';
 import { coastDistance, sandDistance, type IslandField } from '../island/islandField';
@@ -23,7 +24,14 @@ const WALK = 6.6;
 const spanAt = (spans: readonly MapTerrainSpan[], x: number, z: number, more = 0): MapTerrainSpan | undefined => spans.find((s) => { const a = alongSpan(s, x, z); return a.t > 0 && a.t < 1 && Math.abs(a.side) < s.width / 2 + more; });
 
 /** The walls and walks along every quay: the map's water, cut off where it is beach, rock or a road. */
-export function quays(m: Mesher, { map, graph, field, land }: Shore): { lamps: { x: number; z: number }[] } {
+export function quays(m: Mesher, shore: Shore): { lamps: { x: number; z: number }[] } {
+  return allAtOnce(quaysSteps(m, shore, Infinity));
+}
+
+/** Sliced version of {@link quays} so long Palmera seawalls yield between frames during a crossing. */
+export function* quaysSteps(m: Mesher, { map, graph, field, land }: Shore, sliceMs = 4): Steps<{ lamps: { x: number; z: number }[] }> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const lamps: { x: number; z: number }[] = [], spans = map.terrain?.spans ?? [];
   const hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
   const paved = (x: number, z: number) => { const h = graph.nearest(x, z, 24, hit); return !!h && h.dist < graph.edges[h.edge].width / 2 + 3.2; };
@@ -38,8 +46,9 @@ export function quays(m: Mesher, { map, graph, field, land }: Shore): { lamps: {
       const d = 1 + a[0] * b[0] + a[1] * b[1];
       run.push({ x: ax, z: az, ix: (a[0] + b[0]) / Math.max(0.4, d), iz: (a[1] + b[1]) / Math.max(0.4, d), corner: true });
       for (let q = 1; q < k; q++) run.push({ x: ax + ((bx - ax) * q) / k, z: az + ((bz - az) * q) / k, ix: b[0], iz: b[1], corner: false });
+      if ((i & 15) === 15 && now() - since >= sliceMs) { yield 'palmera: quays'; since = now(); }
     }
-    let since = 9;
+    let sinceLamp = 9;
     for (let i = 0; i < run.length; i++) {
       const p = run[i], q = run[(i + 1) % run.length], mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, l = Math.hypot(q.x - p.x, q.z - p.z);
       if (l < 0.1) continue;
@@ -61,12 +70,19 @@ export function quays(m: Mesher, { map, graph, field, land }: Shore): { lamps: {
       m.poly([at(a, 0.45, top + 0.06), at(b, 0.45, top + 0.06), at(b, 0.45, top + 0.2), at(a, 0.45, top + 0.2)] as [number, number, number][], WHITE, 'stone');
       flat(0.45, 1.1, top + 0.06, top + 0.06, CORAL, 'terrazzo');
       if (!paved(mx + nx * WALK, mz + nz * WALK)) flat(1.1, WALK, top + 0.06, land.height(mx + nx * WALK, mz + nz * WALK) + 0.05, STONE, 'terrazzo');
-      since += l;
-      if (since > 23) { since = 0; const e = at(p, 0.9, top); lamps.push({ x: e[0], z: e[2] }); }
+      sinceLamp += l;
+      if (sinceLamp > 23) { sinceLamp = 0; const e = at(p, 0.9, top); lamps.push({ x: e[0], z: e[2] }); }
+      if ((i & 15) === 15 && now() - since >= sliceMs) { yield 'palmera: quays'; since = now(); }
     }
   }
   // A lamp on a post: a white globe.
-  for (const { x, z } of lamps) { const y = 0.05; m.post(x, y, z, y + 3.1, 0.07, STEEL, 'metal', 5); globe(m, x, y + 3.3, z, 0.24); }
+  for (let i = 0; i < lamps.length; i++) {
+    const { x, z } = lamps[i];
+    const y = 0.05;
+    m.post(x, y, z, y + 3.1, 0.07, STEEL, 'metal', 5);
+    globe(m, x, y + 3.3, z, 0.24);
+    if ((i & 15) === 15 && now() - since >= sliceMs) { yield 'palmera: quays'; since = now(); }
+  }
   return { lamps };
 }
 
