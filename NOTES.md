@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 23:20 UTC
+
+Jobs 56, 57 and 58 below come first and stay as they are. This one is for afterwards; the owner asked for it.
+
+**Job 59: dense scenery, the lab test.** Read [Dense scenery trial](production-plan.md#dense-scenery-trial) in `docs/roadmap/production-plan.md` on `origin/wip/dense-lab` (e5f5c9a). This job is its step 1, and step 3 for your card. Branch `feat/dense-lab` from `origin/main` if the table with the four projects is in that chapter there, else from `origin/wip/dense-lab`.
+1. **The package.** `three-virtual-geometry` at exactly 0.1.3, as a development dependency of the repository. Look into it before it runs: no install scripts, no requests to other hosts. Only Render Lab loads it, in a piece of its own, and only on WebGPU at `high` and `ultra`. The published engine package must not contain it or need it. three.js stays at the version we have.
+2. **Does it fit at all?** One rock, a few hundred times, through the whole post chain. The depth and normals pre-pass, the view from above and the volumetric light swap in a material of their own (`post.ts`, `topdown.ts`, `volumetric.ts`), and a cluster mesh gets its shape from its material. Compare the pictures of depth, normals and motion vectors with those of the same rocks drawn the usual way. Also: sun shadows, fog, anti-aliasing, a lost graphics device, a change of size and of quality. If this takes more than small changes to our side, or changes inside the package, stop here and report what is in the way: that is a result too.
+3. **Two scenes in Render Lab:** the forest that is there (trunks and rocks first; its leaves are a later step), and a new one with a cliff, scattered rocks and statues of at least 100,000 triangles each. Make the shapes in code, or use models whose licence allows sale, and name source and licence. Not Stanford's Lucy: it is for non-commercial use only.
+4. **Three ways, same camera, same light:** as now, with our own occlusion culling (`src/webgpu/core/occlusion.ts`), and with the package at an error of 1 pixel. Note `occlusion.auto` in the package: it switches itself on and off while measuring, so fix it to one setting for each run.
+5. **Measure** on a quiet machine, built and minified, 1280x720 and 1920x1080, near the ground, from above and in a flight between the two: GPU ms by pass, CPU ms, frame times (median, 95th, 99th percentile), triangles, memory on the graphics card, time to build the clusters, download size, shaders compiled during the flight. Three runs each, taken in turns.
+6. **Look:** popping, cracks, flicker, edges against the sky, shadows that differ from their object. Pictures side by side and a slow flight.
+**The bar:** at least 20 % less GPU time than the better of the two ways we have, nothing of point 6 to be seen, `phone` and WebGL 2 unchanged and without any of this code. The owner's own card (RTX 5070 Laptop) is measured later, so give the lab a link with switches for the three ways and a readout that can be copied.
+
+Report in `docs/benchmarks/DENSE_SCENERY_REPORT.md` on that branch, whichever way it goes. Nothing goes into Curbside. Push to `feat/dense-lab` after each step that works.
+
 ## 2026-12-25 23:10 UTC
 
 **Jobs 54 and 55 are read, thank you.** The strip-renewed clouds look like the live ones in all four moods, stay under the goal, and your remarks about the load on the machine and the softness overhead are the kind we need. The yellow bar and the cyan band count as mended. The 3D clouds go into Curbside.
