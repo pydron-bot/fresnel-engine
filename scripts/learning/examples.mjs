@@ -3,6 +3,8 @@ import ts from 'typescript';
 // Type-only exports disappear at runtime. Use actual literals or a checked property list
 // (e.g. columns for an inspector). Only the latter is a partial view of a record.
 const hand = {
+  HumanoidFrames:
+    "import { HumanoidFrame } from 'fresnel-engine/characters';\nconst places: HumanoidFrames = { seat: new HumanoidFrame() };\nconsole.log(places.seat.matrix.elements);",
   EntityId: 'const ids = new Set<EntityId>([1, 2]);\nconsole.log(ids.has(2));',
   Pt2: 'const point: Pt2 = [3, 4];\nconsole.log(Math.hypot(...point));',
   Deg3: 'const angles: Deg3 = [0, 90, 0];\nconsole.log(angles.map(deg => deg * Math.PI / 180));',
@@ -32,11 +34,11 @@ const hand = {
   OfflineWorkerOptions:
     "const site: OfflineWorkerOptions = { id: 'trail', revision: 'v1', files: ['index.html'] };\nconsole.log(site.files);",
   OfflineStatus:
-    "const cached: OfflineStatus = { state: 'ready', updateReady: false };\nconsole.log(cached.state === 'ready');",
+    "const cached: OfflineStatus = { state: 'ready', updateReady: false, stored: 1200, size: 1200 };\nconsole.log(cached.state === 'ready');",
   OfflineAppOptions:
     "const app: OfflineAppOptions = { id: 'trail', version: '1', manifest: { name: 'Trail' } };\nconsole.log(app.manifest);",
   OfflineAppPlugin:
-    "import { offlineApp } from 'fresnel-engine/vite';\nconst site: OfflineAppPlugin = offlineApp({ id: 'trail', version: '1', manifest: { name: 'Trail' } });\nconsole.log(site.transformIndexHtml());",
+    "import { offlineApp } from 'fresnel-engine/vite';\nconst site: OfflineAppPlugin = offlineApp({ id: 'trail', version: '1', manifest: { name: 'Trail' } });\nconsole.log(site.transformIndexHtml('<html><head></head><body></body></html>'));",
   Reading:
     "const values: Reading[] = [16, { unavailable: 'No timer' }];\nconsole.log(values.map(x => typeof x === 'number' ? x + ' ms' : x.unavailable));",
   EventHandler: 'const receive: EventHandler<number> = score => console.log(score);\nreceive(100);',

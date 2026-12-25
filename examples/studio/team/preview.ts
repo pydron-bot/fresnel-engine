@@ -27,7 +27,7 @@ export async function tryGame(source: ProjectContents) {
     ? await import('virtual:studio-mission')
     : await import('virtual:studio-player');
   const { blob } = await buildSite(
-    source.manifest.documents[id].name,
+    { id: source.manifest.id, name: source.manifest.documents[id].name },
     JSON.stringify(game).replaceAll('<', '\\u003c'),
     presets.find((p) => p.base === 'single')!,
     player,
