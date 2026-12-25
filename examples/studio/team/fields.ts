@@ -40,9 +40,9 @@ export function display(v: Value) {
 function message(label: string, field: string, a: Value, b: Value) {
   if (field === 'position' && Array.isArray(a) && Array.isArray(b) && a.length === 3 && b.length === 3) {
     const metres = Math.hypot(...b.map((v, i) => v - a[i]));
-    return label + ' moved ' + Number(metres.toFixed(3)) + ' m';
+    return label.replace(/ · position$/, '') + ' moved ' + Number(metres.toFixed(3)) + ' m';
   }
-  if (field === 'hash') return label + ' was replaced';
+  if (field === 'hash') return label.replace(/ · hash$/, '') + ' was replaced';
   if (a === undefined) return 'Added ' + label;
   if (b === undefined) return 'Removed ' + label;
   return label + ' changed';
@@ -70,10 +70,14 @@ function itemName(key: string, i: number, v: Value) {
   return kind + ' ' + (i + 1) + (nameOf(v) ? ' · ' + nameOf(v) : '');
 }
 function childLabel(parent: string, key: string, v: Value) {
-  if (key === 'data') return parent;
+  if (['data', 'script', 'missions', 'changes', '.', 'story', 'line'].includes(key)) return parent;
   if (key === 'entities' || key === 'nodes') return parent;
   if (key === 'components' || key === 'added') return parent + ' · Component';
-  return parent + ' · ' + (nameOf(v) ?? readable(key));
+  if (key === 'equipment' && parent.endsWith(' · Component'))
+    return parent.slice(0, -' · Component'.length) + ' · Equipment';
+  if (key === 'bar' && parent.endsWith(' · Equipment')) return parent + ' · Light bar';
+  const label = nameOf(v) ?? readable(key);
+  return parent === label || parent.endsWith(' · ' + label) ? parent : parent + ' · ' + label;
 }
 
 /** Compare by ID even when an array is reordered. A position is one movement in a review, three axes in a merge. */

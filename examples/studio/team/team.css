@@ -1,0 +1,106 @@
+.teamReview {
+  overflow-wrap: anywhere;
+  cursor: auto;
+}
+.teamReview .issue {
+  color: #ffd08b;
+}
+.teamReview .issue:empty {
+  display: none;
+}
+.teamReview button {
+  margin: 4px 6px 4px 0;
+  min-height: 44px;
+  white-space: normal;
+  padding: 6px 12px;
+}
+.teamPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px auto;
+}
+.teamPair > div {
+  min-width: 0;
+}
+.teamPair small {
+  display: block;
+  color: var(--dim);
+  margin-bottom: 6px;
+}
+.teamPair code {
+  display: block;
+  border-radius: 10px;
+  background: #0c1624;
+  font:
+    14px/1.35 ui-monospace,
+    monospace;
+  padding: 10px;
+  max-height: 155px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.teamPair button {
+  width: 100%;
+}
+.teamPair .swatch {
+  border: 1px solid #fff4;
+  height: 35px;
+  border-radius: 10px;
+}
+.teamPair .plot {
+  position: relative;
+  height: 84px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background:
+    linear-gradient(90deg, transparent 49.5%, #fff3 49.5% 50.5%, transparent 50.5%),
+    linear-gradient(transparent 49%, #fff3 49% 51%, transparent 51%);
+}
+.teamPair .plot span {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+}
+.teamList article {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sheet .teamCheck {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+}
+.teamCheck input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}
+.teamPlay[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: auto;
+  background: var(--panel);
+  width: 100%;
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  border: 0;
+}
+.teamPlay iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+@media (min-width: 700px) {
+  dialog.teamReview {
+    width: min(700px, 95%);
+    max-width: 700px;
+  }
+}

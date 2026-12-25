@@ -1,3 +1,4 @@
+import { wholeComponent } from '../../../src/experimental/components/types';
 import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
 import { EntityResolver, readEntities, type EntitiesDocument } from '../../../src/experimental/components';
 import {
@@ -69,6 +70,30 @@ function file(s: Snapshot, id: string): FileData | undefined {
   const { hash, ...rest } = item;
   return { ...rest, data: JSON.parse(s.texts[id]) };
 }
+/** Missing fields on owned components mean the default. Missing overrides mean inheritance, so leave those sparse. */
+function described(s: Snapshot, id: string) {
+  const item = file(s, id);
+  if (item?.kind === libraryKind.kind) {
+    // The actual content changes are already listed under their file names.
+    const { name, version } = item.data as { name: string; version: string };
+    item.data = { name, version };
+  }
+  if (item?.kind === 'entities') {
+    const doc = readEntities(item.data, studioTypes);
+    for (const entity of Object.values(doc.entities)) {
+      const groups =
+        'components' in entity ? [entity.components] : Object.values(entity.changes).map((c) => c.added);
+      for (const group of groups)
+        if (group)
+          for (const [name, value] of Object.entries(group)) {
+            const type = studioTypes.get(name);
+            if (type) group[name] = wholeComponent(type, value, name);
+          }
+    }
+    item.data = doc;
+  }
+  return item;
+}
 export function compare(a: Snapshot, b: Snapshot) {
   const list = differences(settings(a.manifest), settings(b.manifest), 'Project', '/project');
   for (const id of documents(a, b)) {
@@ -84,7 +109,7 @@ export function compare(a: Snapshot, b: Snapshot) {
       left.copyOf === right.copyOf
     )
       continue;
-    differences(file(a, id), file(b, id), (right ?? left).name, '/documents/' + id, list);
+    differences(described(a, id), described(b, id), (right ?? left).name, '/documents/' + id, list);
   }
   for (const id of [...new Set([a, b].flatMap((d) => Object.keys(d.manifest.assets)))].sort()) {
     const left = a.manifest.assets[id],

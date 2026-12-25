@@ -1,0 +1,308 @@
+import { readProjectArchive, writeProjectArchive } from '../../../src/experimental/projectArchive';
+import { readProjectFolder } from '../../../src/experimental/projectFolder';
+import type { GameProject, ProjectContents } from '../../../src/experimental/projectStore';
+import { make, button, sheet, choose, pickFile, when, download } from '../project/sheet';
+import { canUseFolders } from '../project/portable';
+import { contents, snapshot, type Review } from './review';
+import { catalogs, shareable } from './library';
+import { display, type Change, type Answers, type Side } from './fields';
+import type { Operation, Request, Reply } from './worker';
+import { tryGame } from './preview';
+import './team.css';
+
+async function selectSource(p: GameProject, title: string, now = true) {
+  const points = p.restorePoints();
+  const source = await choose(title, 'Only local files are read.', [
+    ...(now ? [{ label: 'Current project', value: 'current' }] : []),
+    { label: 'Open archive', value: 'file', note: 'Choose a .fresnel.zip' },
+    ...(canUseFolders() ? [{ label: 'Open folder', value: 'folder' }] : []),
+    ...points.map((point) => ({ label: 'Before ' + point.label, note: when(point.at), value: point.hash })),
+  ]);
+  if (!source) return;
+  if (source === 'current') return p.contents();
+  if (source === 'file') {
+    const file = await pickFile('.zip');
+    if (file) return readProjectArchive(file, { kinds: p.store.kinds });
+    return;
+  }
+  if (source === 'folder') {
+    try {
+      const folder = await (
+        window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }
+      ).showDirectoryPicker();
+      return await readProjectFolder(folder, { kinds: p.store.kinds });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') throw e;
+      return;
+    }
+  }
+  return p.restorePoint(source);
+}
+
+async function compute(request: Request): Promise<Review & { ms: number }> {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onerror = (e) => reject(Error(e.message || 'Could not run this review.'));
+      worker.onmessage = ({ data }: MessageEvent<Reply>) =>
+        data.review ? resolve({ ...data.review, ms: data.ms }) : reject(Error(data.error));
+      worker.postMessage(request);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
+function values(change: Change, left: string, right: string) {
+  const row = make('div', '', 'teamPair');
+  for (const [label, v] of [
+    [left, change.before],
+    [right, change.after],
+  ] as const) {
+    const cell = make('div'),
+      text = display(v);
+    cell.append(make('small', label));
+    if (/^#[0-9a-f]{6}$/i.test(text)) {
+      const color = make('div', '', 'swatch');
+      color.style.background = text;
+      cell.append(color);
+    }
+    if (change.path.endsWith('/position') && Array.isArray(v) && v.length === 3) {
+      const plot = make('div', '', 'plot'),
+        dot = make('span');
+      const extent = Math.max(
+        1,
+        ...[change.before, change.after].flatMap((pos) => (Array.isArray(pos) ? pos.map((n) => Math.abs(n)) : [])),
+      );
+      dot.style.left = 50 + (42 * v[0]) / extent + '%';
+      dot.style.top = 50 + (42 * v[2]) / extent + '%';
+      plot.append(dot);
+      cell.append(plot);
+    }
+    const code = make('code', text.length > 2048 ? text.slice(0, 2048) + '…' : text);
+    cell.append(code);
+    if (text.length > 2048)
+      cell.append(
+        button('Read all', () => {
+          code.textContent = text;
+        }),
+      );
+    row.append(cell);
+  }
+  return row;
+}
+function reviewList(box: HTMLElement, changes: Change[]) {
+  const search = make('input'),
+    list = make('div', '', 'teamList');
+  search.type = 'search';
+  search.placeholder = 'Find a change';
+  search.setAttribute('aria-label', search.placeholder);
+  let page = 0;
+  function draw() {
+    const query = search.value.trim().toLowerCase(),
+      items = query ? changes.filter((c) => c.message.toLowerCase().includes(query)) : changes;
+    const start = page * 20;
+    list.replaceChildren();
+    for (const item of items.slice(start, start + 20)) {
+      const section = make('article');
+      section.append(make('strong', item.message), values(item, 'Before', 'After'));
+      list.append(section);
+    }
+    if (!items.length) list.append(make('p', query ? 'No matches.' : 'No changes.'));
+    const previous = button('Previous', () => {
+      page--;
+      draw();
+      list.scrollIntoView({ block: 'start' });
+    });
+    const next = button('Next', () => {
+      page++;
+      draw();
+      list.scrollIntoView({ block: 'start' });
+    });
+    previous.disabled = !page;
+    next.disabled = start + 20 >= items.length;
+    if (items.length > 20)
+      list.append(
+        previous,
+        make('span', ' ' + (start + 1) + '–' + Math.min(start + 20, items.length) + ' of ' + items.length + ' '),
+        next,
+      );
+  }
+  search.oninput = () => {
+    page = 0;
+    draw();
+  };
+  if (changes.length > 5) box.append(search);
+  box.append(list);
+  draw();
+}
+
+async function author(p: GameProject) {
+  const files = Object.entries(p.manifest.documents).filter(([, d]) => shareable.includes(d.kind));
+  if (!files.length) throw Error('Add a prefab, component scene, score or HUD first.');
+  const selection = await sheet<{ version: string; roots: string[] }>(
+    'Share a library',
+    'Choose files to include. Referenced files come with them.',
+    (box, done) => {
+      const label = make('label', 'Version'),
+        version = make('input');
+      version.value = '1.0.0';
+      label.append(version);
+      box.append(label);
+      const roots = new Set<string>();
+      for (const [id, file] of files) {
+        const line = make('label', '', 'teamCheck'),
+          check = make('input');
+        check.type = 'checkbox';
+        check.onchange = () => {
+          if (check.checked) roots.add(id);
+          else roots.delete(id);
+        };
+        line.append(check, make('span', file.name + ' · ' + file.kind));
+        box.append(line);
+      }
+      box.append(
+        button(
+          'Download library',
+          () => done({ version: version.value.trim(), roots: [...roots] }),
+          '',
+          'primary',
+        ),
+      );
+    },
+  );
+  if (!selection) return;
+  const local = p.contents();
+  const { result } = await compute({
+    operation: 'pack',
+    items: [await snapshot(local)],
+    answers: {},
+    ...selection,
+  });
+  const { blob } = await writeProjectArchive(contents(result, [local]));
+  download(blob, 'library-' + selection.version + '.fresnel.zip');
+  return 'Library ' + selection.version + ' exported.';
+}
+
+async function review(p: GameProject, operation: Operation, sources: ProjectContents[], commit: string) {
+  const items = await Promise.all(sources.map(snapshot)),
+    answers: Answers = {},
+    picked: string[] = [];
+  const ask = (choices: Answers) => compute({ operation, items, answers: choices });
+  const library = operation === 'library' ? catalogs(items[1])[0] : undefined;
+  const old = library && catalogs(items[0]).find((c) => c.source === library.source);
+  const caption = library
+    ? library.name + ' · ' + (old ? old.version + ' → ' : '') + library.version
+    : operation === 'merge'
+      ? 'Merge projects'
+      : 'Compare projects';
+  for (;;) {
+    const result = await ask(answers);
+    const q = result.questions.find((item) => !item.choice);
+    const decision = await sheet<Side | 'back' | 'apply'>(
+      caption,
+      q
+        ? 'Question ' + (picked.length + 1) + ' of ' + result.questions.length
+        : result.changes.length + ' changes · ' + result.ms + ' ms',
+      (box, done) => {
+        box.classList.add('teamReview');
+        const error = make('p', '', 'issue');
+        error.setAttribute('role', 'alert');
+        const trial = async (side?: Side) => {
+          try {
+            const test = side && q ? await ask({ ...answers, [q.path]: side }) : result;
+            if (test.issues.length) throw Error(test.issues[0]);
+            await tryGame(contents(test.result, sources));
+          } catch (e) {
+            error.textContent = (e as Error).message;
+          }
+        };
+        if (q) {
+          box.append(
+            make('strong', q.message),
+            make('p', 'Original · ' + display(q.ancestor).slice(0, 200)),
+            values(q, 'Here', 'Incoming'),
+          );
+          const buttons = make('div', '', 'teamPair');
+          for (const side of ['ours', 'theirs'] as const) {
+            const wrap = make('div'),
+              name = side === 'ours' ? 'ours' : 'theirs';
+            wrap.append(
+              button('Use ' + name, () => done(side), '', 'primary'),
+              button('Try ' + name, () => trial(side)),
+            );
+            buttons.append(wrap);
+          }
+          box.append(buttons);
+          if (result.questions.length > picked.length + 1)
+            box.append(make('small', 'Trial runs use this project for unanswered questions.'));
+        } else {
+          if (result.issues.length) box.append(make('p', result.issues.join(' · '), 'issue'));
+          if (operation !== 'compare' && result.changes.length && !result.issues.length)
+            box.append(button(library ? 'Apply library' : 'Apply merge', () => done('apply'), '', 'primary'));
+          if (!result.issues.length) box.append(button('Try result', () => trial()));
+        }
+        if (picked.length) box.append(button('Previous answer', () => done('back')));
+        box.append(error);
+        if (!q) reviewList(box, result.changes);
+      },
+    );
+    if (!decision) return;
+    if (decision === 'back') {
+      delete answers[picked.pop()!];
+      continue;
+    }
+    if (decision === 'apply') {
+      await p.refresh();
+      if (commit !== p.commitId)
+        throw Error('Another tab changed this project. Review the new version before applying.');
+      const saved = await p.replace(
+        contents(result.result, sources),
+        library ? 'Apply library' : 'Merge projects',
+      );
+      if (saved.merged) return 'Another tab also saved. Check the files and any conflict copies.';
+      return 'Applied ' + result.changes.length + ' changes. Undo restores the previous project.';
+    }
+    if (q) {
+      answers[q.path] = decision;
+      picked.push(q.path);
+    }
+  }
+}
+
+export async function teamwork(p: GameProject) {
+  const installed = catalogs(await snapshot(p.contents()));
+  const mode = await choose<Operation>('Teamwork', 'Reviews stay on this device.', [
+    { value: 'compare', label: 'Compare versions', note: 'Archives, folders or restore points' },
+    { value: 'merge', label: 'Merge into this project', note: 'Start with the version both editors used' },
+    { value: 'pack', label: 'Share a library', note: 'Prefabs, components, scores and HUDs' },
+    {
+      value: 'library',
+      label: 'Install or update library',
+      note: installed.map((c) => c.name + ' ' + c.version).join(' · ') || 'Review changes first',
+    },
+  ]);
+  if (!mode) return;
+  if (mode === 'pack') return author(p);
+  const commit = p.commitId;
+  const sources: ProjectContents[] = [];
+  if (mode === 'compare') {
+    const first = await selectSource(p, 'Before');
+    if (!first) return;
+    sources.push(first);
+    const last = await selectSource(p, 'After');
+    if (!last) return;
+    sources.push(last);
+  } else {
+    if (mode === 'merge') {
+      const base = await selectSource(p, 'Common starting point', false);
+      if (!base) return;
+      sources.push(base);
+    }
+    sources.push(p.contents());
+    const incoming = await selectSource(p, mode === 'merge' ? 'Incoming project' : 'Choose a library', false);
+    if (!incoming) return;
+    sources.push(incoming);
+  }
+  return review(p, mode, sources, commit);
+}
