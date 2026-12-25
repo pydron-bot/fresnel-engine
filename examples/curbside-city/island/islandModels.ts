@@ -268,7 +268,9 @@ function* place(group: THREE.Group, kinds: ReadonlySet<string>, gltfs: ReadonlyA
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    // Buoys lie all round the island, so one of them is always near enough to draw them all; nothing takes their shadow.
+    mesh.castShadow = kind !== 'buoy';
     group.add(mesh);
     yield `models: ${kind}`;
   }

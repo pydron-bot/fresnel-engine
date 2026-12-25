@@ -4,7 +4,7 @@
  *
  *   ROADMAP_SHOTS=/some/dir node scripts/curbside-palmera.mjs [--webgpu] [--tier=high] [--only=pier,casino] [--meshes] [--budget]
  *
- * --meshes: say what the triangles of each view are.
+ * --meshes: say what the triangles of each view are (with --events, of the last of each four).
  * --budget: drive every road instead, and measure the ten heaviest views on it, and the police helicopter coming down in
  * the road (what happens in the street with the most draws of its own). Run it on the phone tier. --events: only that.
  * Serves the sources; no build needed. PALMERA_CACHE: where Vite keeps its work.
@@ -77,6 +77,22 @@ try {
     const s = window.__fresnel.stats();
     return { draws: s.draws, triangles: s.triangles };
   });
+  /** What the triangles of the view are, by mesh. */
+  const meshes = () => page.evaluate(() => {
+    const { scene, camera } = window.curbsideDemo, eye = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), all = new Map();
+    const seen = (o) => {
+      if (!o.frustumCulled || !o.geometry.boundingSphere) return true;
+      const { center, radius } = o.geometry.boundingSphere, c = center.clone().applyMatrix4(o.matrixWorld), [a, b, , w] = [0, 1, 2, 3].map((r) => eye.elements[r] * c.x + eye.elements[r + 4] * c.y + eye.elements[r + 8] * c.z + eye.elements[r + 12]);
+      return w > -radius && Math.abs(a) < w * 1 + radius * 2.2 && Math.abs(b) < w + radius * 2.6;
+    };
+    scene.traverseVisible((o) => {
+      if (!o.isMesh || !o.count && o.isInstancedMesh || !seen(o)) return;
+      const g = o.geometry, n = Math.min(g.drawRange.count, (g.index ?? g.attributes.position).count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e6) : 1), k = o.name || o.material.name || o.parent?.name || '?';
+      const at = all.get(k) ?? { draws: 0, triangles: 0 };
+      at.draws++; at.triangles += Math.round(n); all.set(k, at);
+    });
+    return Object.fromEntries([...all].sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 26));
+  });
   if (has('budget') || has('events')) {
     const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
     const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/palmera.json', import.meta.url), 'utf8'));
@@ -137,6 +153,7 @@ try {
           return views;
         }, seconds);
         seen.push(...views);
+        if (has('meshes')) console.table(await meshes());
       }
       await page.evaluate(() => window.curbsideDemo.events.stop());
     }
@@ -185,21 +202,7 @@ try {
       const s = await measure();
       if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: `${process.env.ROADMAP_SHOTS}/${name}-${backend}-${tier}.png` });
       console.log(name, s);
-      if (has('meshes')) console.table(await page.evaluate(() => {
-        const { scene, camera } = window.curbsideDemo, eye = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), all = new Map();
-        const seen = (o) => {
-          if (!o.frustumCulled || !o.geometry.boundingSphere) return true;
-          const { center, radius } = o.geometry.boundingSphere, c = center.clone().applyMatrix4(o.matrixWorld), [a, b, , w] = [0, 1, 2, 3].map((r) => eye.elements[r] * c.x + eye.elements[r + 4] * c.y + eye.elements[r + 8] * c.z + eye.elements[r + 12]);
-          return w > -radius && Math.abs(a) < w * 1 + radius * 2.2 && Math.abs(b) < w + radius * 2.6;
-        };
-        scene.traverseVisible((o) => {
-          if (!o.isMesh || !o.count && o.isInstancedMesh || !seen(o)) return;
-          const g = o.geometry, n = Math.min(g.drawRange.count, (g.index ?? g.attributes.position).count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e6) : 1), k = o.name || o.material.name || o.parent?.name || '?';
-          const at = all.get(k) ?? { draws: 0, triangles: 0 };
-          at.draws++; at.triangles += Math.round(n); all.set(k, at);
-        });
-        return Object.fromEntries([...all].sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 26));
-      }));
+      if (has('meshes')) console.table(await meshes());
       if (phone && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
       // One flat colour, clear of the HUD: nothing was drawn.
       const { width, height } = page.viewportSize(), clip = { x: width * 0.35, y: height * 0.2, width: width * 0.3, height: height * 0.25 };
