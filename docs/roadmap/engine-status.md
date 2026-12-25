@@ -2,6 +2,76 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 9: the next town in a worker (2026-12-25)
+
+`feat/town-worker`, from `origin/wip/twins` (e9bf5cbf, later merged up to 764771a7). [Guide](beside-work.md).
+
+### 1. Measured first
+
+`scripts/travel-probe.mjs`, City to Low Key to Palmera, software rendering, `--own` (waits for the software GPU left out), with a CPU profile of each leg, dev server. The profile says who called what, so each millisecond on the main thread falls into one row:
+
+| Main thread, before | City to Low Key, `phone` | `high` | Low Key to Palmera, `phone` | `high` |
+|---|---:|---:|---:|---:|
+| Calculation and set-up | 3,427 / 3,564 ms | 4,872 | 6,734 / 5,998 | 7,156 |
+| Shaders and first draws | 9,911 / 8,511 | 21,433 | 12,805 / 10,075 | 21,851 |
+| Unpacking models and pictures | 2,722 / 2,567 | 2,603 | 3,172 / 3,112 | 3,007 |
+| Garbage collection | 2,021 / 1,984 | 3,164 | 3,007 / 1,931 | 5,136 |
+
+`phone` was run twice, `high` once. The profile covers the whole leg, play included, so its rows add up to more than the "work" below, which is only the next place's own steps.
+
+So shader building is the larger part, but **the longest single pieces were calculation**: in `StormSea`'s constructor (called "small effects" in the probe) and in the paving ("the ground"). Those were worth moving, and the distance fields and hills with them:
+
+| Piece of calculation on the page, `phone` | Low Key | Palmera |
+|---|---:|---:|
+| Distances to coast and beach | 339 ms | 252 ms |
+| Hills and their texture | none | 995 ms |
+| What the sea knows of its coast | 216 ms | 731 ms |
+| Paving by the sea | none | 332 ms |
+
+### 2. Moved
+
+Two jobs: `land` (distances, hills, their texture, paving) and `sea` (depth, shelter, foam round piles, calm water under bridges). `examples/curbside-city/town/plain.ts` holds them. For that, some functions moved out of files with three.js into files of their own, unchanged: `island/mapField.ts`, `island/paving.ts`, `seaDepth.ts`, `town/coast.ts`, and in the engine `src/world/liftGrid.ts`, `src/webgpu/water/seaCoast.ts`, `src/core/halfFloat.ts`. `WorldLift` and `StormSea` take what was worked out before as an option, and do as they did without it. Storm Rescue and TETHER are untouched.
+
+Before (e9bf5cbf) and after, the same probe:
+
+| | Work on the page | Longest single piece | Ready after |
+|---|---:|---:|---:|
+| City to Low Key, `phone`, run 1 | 11,230 → 11,353 ms | 305 → **205 ms** | 140 → 138 s |
+| run 2 | 11,000 → 9,646 | 469 → **209** | 134 → 125 |
+| City to Low Key, `high` | 16,026 → 13,941 | 534 → **262** | 430 → 392 |
+| Low Key to Palmera, `phone`, run 1 | 19,040 → 15,235 | 964 → **243** | 248 → 239 |
+| run 2 | 15,835 → 11,371 | 421 → **207** | 221 → 189 |
+| Low Key to Palmera, `high` | 21,569 → 18,321 | 590 → **234** | 806 → 695 |
+
+- The longest piece is shorter in every run, and what is longest now is mostly shader building. Palmera's calculation on the page went from 6.7 to 3.6 s and from 6.0 to 2.9 s (`phone`), and from 7.2 to 4.8 s (`high`).
+- Low Key gains little work on `phone`: run 1 shows none. The difference between two runs of the same code is as large as that, so only the longest piece is a safe gain there.
+- `high` ran once each, and the "before" one shared its first minutes with another probe of mine that I had left running by mistake. Don't rely on City to Low Key `high` for the seconds. The GPU agent's repeat should settle it.
+- Every leg went by road without a break, with nothing compiled in play.
+
+### 3. What holds
+
+- **Same bytes.** `tests/curbsideTownWorker.test.ts` bundles the real worker, runs it in a thread and compares every array with the page's, in all seven places. Against the code before the change I compared the sea's coast and the hills' texture once, by a throwaway script: identical in City, Low Key, Test Lake, Sterling and Palmera, on both tiers.
+- **Turning back.** `--turnback=0.02,0.2,0.6` let each next place go at 3 to 28 % (with the worker at work), and once per leg at 100 %. Each still got ready afterwards and was reached by road.
+- **No worker.** The probe has a new option, `--alone`, under which the game's worker can't start. Both legs passed, longest piece 222 and 190 ms: the page does the same calculations in small steps now.
+- **A broken or silent worker** ends in `null`, and the page does the work (`tests/besideWork.test.ts`: won't start, throws, never answers, slow, stopped).
+- **Offline.** `npm run test:curbside:offline` now also reloads without a network and requires the worker to come from the cache. It passes.
+- **Size.** One more file of 32.6 kB (13.3 kB gzipped), without three.js; a test keeps it so. No shared memory.
+
+### 4. General
+
+`BesideWork` and `serveBeside` in `fresnel-engine/experimental`, 1.1 kB in the worker, with a guide whose example is type-checked.
+
+### Not done, and next
+
+- **Not on a real card**: that is the GPU agent's part. The page runs in software on a machine shared with others, so compare the columns with each other, not with a phone.
+- The next long calculation on the page is the mesh of the bridges (`CurbsideCauseways.build`, "distant lights" in the probe, about 180 ms at once). It makes typed arrays already, so it could be the next job, or go in steps.
+- Navigation and collision weren't worth it: neither shows among the pieces over 50 ms.
+- `wip/twins` moved on while I worked, so I merged it (764771a7). `worldLift.ts` and `coastGround.ts` met changes there and keep this branch's version, which does the same. The measurements are from before that merge, both sides on e9bf5cbf.
+
+**Changelog text**
+
+> **Smoother roads between towns.** The next town's ground, hills, paving and sea are worked out beside the game now, in a worker. Where a browser has none, the page does it in small steps as before.
+
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 
 Read at 566d68c, 542e4e5 and 4904a6f, and tried on 4904a6f, which holds the other two. Nothing there was changed. **Tried** means a small script outside the repository showed it on `MemoryProjectBackend` with `workspaceStore`. **Read** means I only followed the code. No browser was used for this.
