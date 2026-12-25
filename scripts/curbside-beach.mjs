@@ -260,7 +260,7 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const town = [];
   let did = '';
   const here = page?.map;
-  if (cross) crossed = { began: null, cut: null, over: null, back: 0, how: '' };
+  if (cross) crossed = { began: null, cut: null, over: null, how: '', told: 0, line: [] };
   while ((cross ? !crossed.over && (!crossed.cut || performance.now() - crossed.cut < 150_000) : s < total) && (!seconds || performance.now() - from < seconds * 1000)) {
     let p;
     const clock = performance.now();
@@ -274,6 +274,11 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
       const t = performance.now();
       if (next && !crossed.began) crossed.began = t;
       if (s >= cut && !crossed.cut) crossed.cut = t;
+      if (next && t - crossed.told >= 3000) {
+        crossed.told = t;
+        const top = Object.entries(next.work).sort((a, b) => b[1].ms - a[1].ms).slice(0, 4).map(([what, w]) => `${what} ${Math.round(w.ms)}`);
+        crossed.line.push(`${((t - from) / 1000).toFixed(0)} s: ${Math.round(next.progress * 100)}%, ${next.stats.steps} steps, ${Math.round(next.stats.totalMs)} ms, ${next.aside ? 'aside' : `share ${next.share}`} (${top.join(', ')})`);
+      }
       if (page.map !== here || page.switching) crossed.over = t;
       crossed.how = page.map !== here ? 'on the road' : page.switching ? 'the old way' : '';
     }
@@ -418,6 +423,7 @@ try {
     if (r.crossed) {
       const { began, cut, over, how } = r.crossed, s = (x) => (x === null ? 'never' : `${x.toFixed(1)} s`);
       console.log(`  CROSSING ${args.map ?? 'city'} to ${args.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
+      for (const l of r.crossed.line) console.log(`    ${l}`);
     }
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
