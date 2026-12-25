@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 52 complete: Curbside sea & boats real-GPU report (`docs/benchmarks/CURBSIDE_BOATS_REPORT.md`)
+
+Measured `008f7801` (`9.0.0-rc.74` / Curbside `0.102.1`, merged `wip/coast` + `wip/richer`), **measure only (no code changes)**, on Quadro P1000 (`1280×720`, WebGPU and WebGL 2, `phone`/`high`/`ultra`, `city`, `lowkey`, `palmera`, `sterling` — noting `port` in Job 51 fell back to `city`). Full tables, 5 WebP proofs, and host-load notes are in [CURBSIDE_BOATS_REPORT.md](../benchmarks/CURBSIDE_BOATS_REPORT.md).
+
+Key findings:
+- **`0` console/shader errors** across all 288 matrix rows, 4 WebGPU + 4 WebGL 2 fault checks, and the 10-minute `phone` soak.
+- **Sea cost (quiet WebGPU, `sea ON − OFF` GPU ms):** `phone` overhead `+0.04`, chase `+0.07`, helm **`+0.39–0.59 ms`**; `high` overhead `+0.20`, chase `+0.10`, helm **`+0.72–1.72 ms`**; `ultra` overhead `+0.40`, chase `+0.12`, helm **`+0.31–1.52 ms`**. WebGL 2 `phone`: helm **`+0.45–0.61 ms`**. (WebGL 2 `high`/`ultra` ran during `loadavg=12–20.4` background contention: noisy `+1.3–4.1 ms` with inverted `palmera` deltas and one `1,083.8 ms` outlier, flagged in the report.)
+- **`FrontSide` vs `DoubleSide` (`high` WebGPU):** saves only **`0.06–0.25 ms` GPU** on matched-draw helm views (`city`, `lowkey`, `sterling`), with no visible difference from normal boat-helm height.
+- **Real visual faults found:**
+  1. **`city` harbour `storm-night`:** blinding horizontal yellow-white streak across the bay horizon (both `DoubleSide` and `FrontSide`, even stopped at `1 km/h`, absent in calm day).
+  2. **`sterling` `storm-night`:** sharp cyan horizontal band at the far wave edge before the misty skyline.
+  3. **`palmera` `calm-day`:** moored trawler sits right in/on shallow wet sand with tiny shrubs along the waterline (turquoise shoreline feathering itself looks great).
+  4. **Under-bridge `y=0` separation:** in the 10-minute `sterling` soak, between `t=0m` and `t=1m` the player separated from the boat and landed chest-deep under the raised bridge feet beside the car at `y=0` (same `y=0` under-deck drop occurs with `curbsideDemo.teleport` on `palmera`'s Skyway).
+- **10-minute `phone` WebGPU soak (`sterling`):** `geos` (`517 → 1,075`) and `texes` (`91 → 171`) stepped up once by `t=1m`, then stayed completely flat through `t=10m` (`pipes=165`, `memMB=333–360`, `frameMed=10.9–15.1 ms`, `gpuMed=2.44–3.07 ms`, zero black/missing patches, `0` errors).
+- Next: **Job 53** (`feat/curbside-smooth-roads-2` from `origin/wip/twins` @ `e9bf5cbf`).
+
 ## 2026-12-25 — Job 51 complete: Curbside `high` and `ultra` cost report (`docs/benchmarks/CURBSIDE_TIERS_REPORT.md`)
 
 Measured `origin/main` @ `fd528305` (includes `9.0.0-rc.72` / `8c311506`), built and minified, **measure only (no code changes)**, on the **quiet** host (`loadavg` `3.24 → 1.67`, Quadro P1000 4096 MiB WebGPU, Chromium 153 / Dawn / Vulkan). **No second or faster GPU exists on this host.** Full tables, pass breakdowns, caveats, and 8 WebP proofs are in [CURBSIDE_TIERS_REPORT.md](../benchmarks/CURBSIDE_TIERS_REPORT.md).
