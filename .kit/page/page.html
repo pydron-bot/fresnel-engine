@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>%NAME%</title>%META%<link rel="manifest" href="./manifest.webmanifest" />
+<style>*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden;background:#090c0e;color:#fff;touch-action:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}#t{position:fixed;left:70px;top:0;font:12px/1.3 monospace;white-space:pre;pointer-events:none;text-shadow:0 0 3px #000}
+#b{position:fixed;right:70px;bottom:20px;width:90px;height:60px;border-radius:30px;background:#0a8}#hit i{position:fixed;width:44px;height:44px;border:2px solid #0f0}</style></head><body>
+<canvas id="c"></canvas><div id="t"></div><div id="hit"><i style="left:90px;top:20px"></i><i style="left:400px;top:150px"></i><i style="right:90px;bottom:25px"></i><i style="left:90px;bottom:25px"></i></div>
+<div id="p" style="position:fixed;left:0;top:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
+<div id="u" style="position:absolute;left:0;top:0;width:1px;visibility:hidden"></div>
+<script>
+const c=document.getElementById('c');function draw(){const w=c.clientWidth,h=c.clientHeight;c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);g.fillStyle='#246';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='10px monospace';for(let y=0;y<h;y+=20){g.fillRect(0,y,y%100?30:60,1);g.fillText(y,w/2,y+4)}g.strokeStyle='#ff0';g.lineWidth=4;g.strokeRect(2,2,w-4,h-4)}
+new ResizeObserver(draw).observe(c);</script></body></html>
