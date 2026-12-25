@@ -15,7 +15,7 @@ export async function stories(project: GameProject, existing?: string) {
   const files = list('studio-mission');
   let selected =
     existing ??
-    (await choose('Stories', 'Join missions in one scene or world. Each story has one checkpoint.', [
+    (await choose('Stories', 'A story links missions in one scene or world. Start with Beacon Pass to try two routes.', [
       { label: 'Beacon Pass', note: 'Add a tiled world, a guide and three missions', value: 'sample' },
       ...(files.length
         ? [{ label: 'New story', note: 'Start with a mission in this project', value: 'new' }]
@@ -183,7 +183,7 @@ export async function stories(project: GameProject, existing?: string) {
       if (i + 1 < chapters.length) {
         group.append(
           row(
-            pick('After success', c.next ?? '', later, (v) =>
+            pick(c.when ? 'Otherwise, go to' : 'After success', c.next ?? '', later, (v) =>
               set((a) => (a.next = (v || null) as MissionRef | null)),
             ),
             pick(
@@ -217,11 +217,15 @@ export async function stories(project: GameProject, existing?: string) {
                 w.value,
                 (v) => set((a) => (a.when!.value = v)),
               ),
-              pick('If true, go to', w.then ?? '', later, (v) =>
+              pick('If matched, go to', w.then ?? '', later, (v) =>
                 set((a) => (a.when!.then = (v || null) as MissionRef | null)),
               ),
             ),
           );
+          const destination = (ref: MissionRef | null) => ref ? name(ref) : 'End story';
+          const match = w.test === 'reply' ? 'Reply ' + w.value
+            : w.test === 'seconds' ? 'At most ' + w.value + ' s' : 'At least ' + w.value + ' total reward';
+          group.append(tag('small', match + ' → ' + destination(w.then) + ' · Otherwise → ' + destination(c.next)));
           if (w.test === 'reply') {
             const exits = choices
               .get(c.mission)

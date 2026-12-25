@@ -701,7 +701,7 @@ body.playing #play {
 #toolbar i { display: none; }
 #new { margin-right: auto; }
 #toolbar button[aria-pressed=true] { background: #205352; border-color: var(--accent); }
-.sheet .choices button { align-items: flex-start; height: auto; text-align: left; padding: 8px 12px; gap: 2px; }
+.sheet .choices button { align-items: flex-start; height: auto; text-align: left; padding: 3px 12px; gap: 0; margin-block: 4px; }
 .sheet .choices small { color: var(--weak); font-size: 13px; }
 @media (max-width: 620px) {
   #toolbar { padding-inline: 5px; gap: 4px; }
