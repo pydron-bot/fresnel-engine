@@ -443,7 +443,7 @@ export class Game {
       return STILL;
     }
     this.boat.castOff();
-    boarding.berthed = false;
+    boarding.castOff();
     if (this.mode === 'play' && boarding.outside && this.clock - this.boardedAt < WAIT_SECONDS) return { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
     return helm;
   }

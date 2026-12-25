@@ -315,6 +315,11 @@ export class Boarding {
     return b;
   }
   private readonly lie: Berth = { x: 0, z: 0, yaw: 0, out: 1 };
+  /** She doesn't lie at the steps any more. The next time she makes for whichever are nearest then. */
+  castOff(): void {
+    this.berthed = false;
+    if (!this.leaving) this.landing = null;
+  }
 
   // ---------------------------------------------------------------- every frame
   /** `root` is the boat as drawn. `calls` has an entry for everybody still waiting. */
@@ -820,7 +825,12 @@ export class Boarding {
     for (const o of this.people.values()) if (o !== p && o.wait >= 0 && o.wait < p.wait && o.doing === 'seated') return;
     // The one ahead has to be up on the jetty by the time they are at the tube.
     let ready = 0;
-    for (const o of this.people.values()) if (o !== p && o.doing === 'move' && o.wait >= 0) ready = Math.max(ready, o.clear - o.t);
+    for (const o of this.people.values()) {
+      if (o === p || o.doing !== 'move' || o.wait < 0) continue;
+      // Nor two on their feet between the benches: a slow one would set out into the quick one's way.
+      if (o.t < o.walk * 0.8) return;
+      ready = Math.max(ready, o.clear - o.t);
+    }
     if (p.walk < ready) return;
     const W1 = V.set(l.x, JETTY.deck, l.z).applyMatrix4(this.toBoat), s: Side = W1.x >= 0 ? 1 : -1;
     const m = new HumanoidMove(), puppet = p.body.puppet, seat = SEATS[p.seat], face = -Math.sign(seat.x), k = p.size, manner = p.manner;

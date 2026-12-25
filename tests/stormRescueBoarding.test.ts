@@ -79,6 +79,10 @@ interface Options {
   route: 'light' | 'lanterns';
   from?: Checkpoint;
   until?: Stage;
+  /** Steps of the world to a picture: 1 is sixty a second. */
+  every?: number;
+  /** What the player does with the boat for a while after somebody is aboard, whoever is still climbing. */
+  after?: Helm;
   frame?: (t: number, people: Map<PersonId, Dummy>, boarding: Boarding, story: Story) => void;
 }
 
@@ -95,7 +99,7 @@ function night(o: Options) {
     people.set(id, d);
     return { puppet: d.puppet, bone: (name, out) => d.bone(name, out) };
   }));
-  const events: (StoryEvent & { at: number })[] = [];
+  const events: (StoryEvent & { at: number })[] = [], every = o.every ?? 1;
   let t = 0, boardedAt = -9, landing = false, wreckGone = false;
   const story = new Story((e) => {
     events.push({ ...e, at: t });
@@ -150,7 +154,7 @@ function night(o: Options) {
           const on = p.carrierName === 'boat' ? 1 : 0;
           carried.copy(was).applyMatrix4(wasBoat).applyMatrix4(root.matrixWorld);
           const steps: [THREE.Vector3, THREE.Vector3] = [now.clone().sub(was), now.clone().sub(carried)], before = d.step.get(part);
-          watch.fast.add(`${part} of ${what}`, steps[on].length() / STEP, when);
+          watch.fast.add(`${part} of ${what}`, steps[on].length() / (STEP * every), when);
           if (before) watch.jerk.add(`${part} of ${what}`, before[on].distanceTo(steps[on]), when);
           d.step.set(part, steps);
           was.copy(now);
@@ -180,7 +184,7 @@ function night(o: Options) {
   sea.state = state;
   if (o.from) story.resume(o.from);
   else story.begin();
-  let after = 0;
+  let after = 0, step = 0;
   for (; t < 1500 && after < 26; t += STEP) {
     if (story.stage === 'end' || (o.until && story.stage === o.until)) after += STEP;
     state = o.sea ?? state + (story.mood.sea - state) * (1 - Math.exp(-STEP * 0.055));
@@ -191,12 +195,14 @@ function night(o: Options) {
     if (story.stage === 'choice') {
       if (!o.until && events[events.length - 1]?.type === 'choice') story.choose(o.route);
     } else if (story.stage !== 'end') helm = pilot.steer(STEP, at, story.target(p) ?? story.holds[0] ?? null, story.rogueIn !== null);
-    if (landing && !boarding.leaving) landing = boarding.berthed = false;
+    if (o.after && t - boardedAt < 9 && story.stage !== 'return' && story.stage !== 'end') helm = o.after;
+    if (landing && !boarding.leaving) landing = false;
     if (landing) {
       helm = { throttle: 0, steer: 0, boost: false };
       if (boat.moor(STEP, boarding.berth(at))) boarding.berthed = true;
     } else {
       boat.castOff();
+      boarding.castOff();
       if (boarding.outside && t - boardedAt < 8) helm = { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
     }
     boat.step(STEP, helm, state, { slam: () => {}, hit: () => {} }, !wreckGone);
@@ -208,7 +214,8 @@ function night(o: Options) {
     root.updateMatrixWorld();
     place();
     crew.call(story, p, boat.hull.speed, t);
-    boarding.update(STEP, root.matrixWorld, crew.calls);
+    if (step++ % every) continue;
+    boarding.update(STEP * every, root.matrixWorld, crew.calls);
     look();
     o.frame?.(t, people, boarding, story);
   }
@@ -262,6 +269,66 @@ describe('Storm Rescue boarding', () => {
     expect(run.seats).toEqual([]);
     expectSmooth(run.watch);
   }, 120_000);
+
+  it('goes on whatever the player does with the boat, and at thirty pictures a second', () => {
+    const run = night({ sea: 1, route: 'lanterns', after: { throttle: 1, steer: 0, boost: true } });
+    expect(run.took.size).toBe(8);
+    expect(run.seats).toEqual([]);
+    expectSmooth(run.watch);
+    // At half the rate a hand goes twice as far from picture to picture; what is held stays held.
+    const slow = night({ sea: 1, route: 'light', every: 2 });
+    expect(slow.took.size).toBe(7);
+    expect(slow.watch.slip.max, slow.watch.slip.top(3).join()).toBeLessThan(0.01);
+    expect(slow.watch.through.max, slow.watch.through.top(3).join()).toBeLessThan(0.02);
+    expect(slow.watch.close.max, slow.watch.close.top(3).join()).toBeLessThan(0);
+    expect(slow.watch.fast.max, slow.watch.fast.top(3).join()).toBeLessThan(10.5);
+  }, 120_000);
+
+  it('lies at the nearest steps every time she comes in, and goes round the end of the jetty rather than into it', () => {
+    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 160 });
+    const boarding = new Boarding({ surface: () => 0, footing: L.footing, splash: () => {}, drip: () => {} });
+    sea.state = 0.7;
+    let t = 0;
+    const arrive = (x: number, z: number, yaw: number): number => {
+      const boat = new Handling(sea);
+      let hits = 0;
+      boat.place({ x, z }, yaw);
+      for (let s = 0; s < 12; s += STEP) {
+        sea.time = t += STEP;
+        const p = boat.hull.position;
+        if (boat.moor(STEP, boarding.berth({ x: p.x, z: p.z, yaw: boat.hull.yaw }))) {
+          boarding.castOff();
+          expect(hits, `bumps on the way in from ${x}, ${z}`).toBe(0);
+          return Math.sign(p.x - L.JETTY.x);
+        }
+        boat.step(STEP, { throttle: 0, steer: 0, boost: false }, 0.7, { slam: () => {}, hit: () => void hits++ }, true);
+      }
+      throw new Error(`never alongside from ${x}, ${z}`);
+    };
+    expect(arrive(23, 190, 0)).toBe(-1);
+    expect(arrive(36, 190, 0)).toBe(1);
+    expect(arrive(29, 203, 0)).toBe(-1);
+    expect(arrive(31, 203, 3.1)).toBe(1);
+    sea.dispose();
+  }, 60_000);
+
+  it('keeps a slow one and a quick one out of each other’s way between the benches', () => {
+    const boarding = new Boarding({ surface: () => 0, footing: L.footing, splash: () => {}, drip: () => {} }), root = new THREE.Matrix4(), calls = new Map();
+    const crew = (['ida', 'liv', 'tor', 'edda'] as const).map((id) => boarding.person(id, () => ({ puppet: new Dummy(id).puppet, bone: () => {} })));
+    for (const p of crew) boarding.seated(p);
+    const at = boarding.berth({ x: 26, z: 194, yaw: 0 });
+    root.makeTranslation(at.x, 0, at.z);
+    boarding.berthed = true;
+    boarding.leave(crew.map((p) => p.id));
+    let least = Infinity, t = 0;
+    for (; boarding.leaving && t < 20; t += STEP) {
+      boarding.update(STEP, root, calls);
+      for (const a of crew) for (const b of crew) if (a !== b && a.posed && b.posed) least = Math.min(least, a.stance.hips.distanceTo(b.stance.hips));
+    }
+    expect(crew.map((p) => p.doing)).toEqual(['off', 'off', 'off', 'off']);
+    expect(t).toBeLessThan(14);
+    expect(least).toBeGreaterThan(0.55);
+  });
 
   it('forgets a boarding when the boat is put somewhere else', () => {
     let seen = 0;
