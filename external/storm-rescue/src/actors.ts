@@ -119,7 +119,7 @@ export class Actors {
   /** The village: a few people with somewhere to be, and Maren on the jetty. */
   private populate(phone: boolean): void {
     const walks: L.Spot[][] = [
-      [{ x: 6, z: 140 }, { x: 74, z: 139 }], [{ x: -14, z: 141 }, { x: -76, z: 140 }], [{ x: 29, z: 150 }, { x: 29.4, z: 182 }],
+      [{ x: 6, z: 140 }, { x: 74, z: 139 }], [{ x: -14, z: 141 }, { x: -76, z: 140 }], [{ x: 29.2, z: 150 }, { x: 29.2, z: 177 }],
       [{ x: 52, z: 102 }, { x: 24, z: 104 }], [{ x: 2, z: 139 }, { x: -50, z: 142 }],
     ];
     const add = (look: Look, home: L.Spot[]): Villager => {
@@ -264,7 +264,7 @@ export class Actors {
       f.z = who.z;
       f.yaw = who.yaw;
       f.speed = 0;
-      const lane = 29.7 + (who.wait % 4) * 0.55;
+      const lane = 29.95 + (who.wait % 4) * 0.45;
       f.path = [{ x: lane, z: who.z - 1.6 }, { x: lane, z: 145 }, { x: 10, z: 142.6 }, { x: -28, z: 141.4 }];
     }
     if (f.on === 'jetty') this.walk(f, dt, 1.45);

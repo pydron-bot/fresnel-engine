@@ -56,7 +56,7 @@ class Worst {
     return [...this.of].sort((a, b) => b[1].v - a[1].v).slice(0, n).map(([k, o]) => `${o.v.toFixed(3)} ${k} at ${o.when}`);
   }
   get max(): number {
-    return Math.max(0, ...[...this.of.values()].map((o) => o.v));
+    return Math.max(...[...this.of.values()].map((o) => o.v));
   }
 }
 interface Watch {
@@ -70,6 +70,8 @@ interface Watch {
   gave: Worst;
   /** How far a foot was under the deck, m. */
   through: Worst;
+  /** How far two people's middles came inside half a metre of each other, m. */
+  close: Worst;
 }
 interface Options {
   /** 0 flat calm … 1 storm; undefined: as the story has it. */
@@ -121,7 +123,7 @@ function night(o: Options) {
     dinghy.updateMatrixWorld();
     crew.dinghy.from(dinghy);
   };
-  const watch: Watch = { jerk: new Worst(), fast: new Worst(), slip: new Worst(), gave: new Worst(), through: new Worst() };
+  const watch: Watch = { jerk: new Worst(), fast: new Worst(), slip: new Worst(), gave: new Worst(), through: new Worst(), close: new Worst() };
   const seats: string[] = [], took = new Map<PersonId, number>(), off = new Map<PersonId, number>();
   const toBoat = new THREE.Matrix4(), carried = new THREE.Vector3(), now = new THREE.Vector3(), wasBoat = new THREE.Matrix4();
   const doing = new Map<PersonId, string>();
@@ -162,6 +164,12 @@ function night(o: Options) {
           if (p.carrierName === 'boat' && Math.abs(local.x) < 1.05) watch.through.add(`${part} of ${what}`, DECK - local.y, when);
         }
       }
+    }
+    const bodies = [...boarding.people.values()].filter((p) => p.doing !== 'gone' && p.doing !== 'off');
+    for (const a of bodies) for (const b of bodies) {
+      if (a.id >= b.id) continue;
+      const between = people.get(a.id)!.now.hips.distanceTo(people.get(b.id)!.now.hips), size = (a.size + b.size) / 2;
+      watch.close.add(`${a.id} ${a.doing} and ${b.id} ${b.doing}`, 0.5 * size - between, `${t.toFixed(2)} (${a.t.toFixed(2)}, ${b.t.toFixed(2)})`);
     }
     wasBoat.copy(toBoat);
     const taken = [...boarding.people.values()].filter((p) => p.seat >= 0 && p.doing !== 'gone' && p.doing !== 'off').map((p) => p.seat);
@@ -209,10 +217,65 @@ function night(o: Options) {
   return { story, events, watch, seats, took, off, splashes, drips, boarding };
 }
 
+/** What a frame at sixty a second may do: 0.1 m is a hand that starts or stops at 6 m/s, 9 m/s a drop of four metres. */
+const expectSmooth = (w: Watch): void => {
+  expect(w.jerk.max, `a jump: ${w.jerk.top(3)}`).toBeLessThan(0.1);
+  expect(w.fast.max, `too fast: ${w.fast.top(3)}`).toBeLessThan(10.5);
+  expect(w.slip.max, `a hold slips: ${w.slip.top(3)}`).toBeLessThan(0.01);
+  expect(w.gave.max, `dragged by the holds: ${w.gave.top(3)}`).toBeLessThan(0.3);
+  expect(w.through.max, `through the deck: ${w.through.top(3)}`).toBeLessThan(0.02);
+  expect(w.close.max, `through each other: ${w.close.top(3)}`).toBeLessThan(0);
+};
+
 describe('Storm Rescue boarding', () => {
   it.each([['in a calm', 0.05, 'light'], ['in a calm, off the wreck', 0.05, 'lanterns'], ['in a storm', 1, 'light'], ['in a storm, off the wreck', 1, 'lanterns']] as const)('%s nobody jumps, slips or falls through the deck', (_, sea, route) => {
     const run = night({ sea, route });
-    console.log(JSON.stringify({ jerk: run.watch.jerk.top(14), fast: run.watch.fast.top(8), slip: run.watch.slip.top(6), gave: run.watch.gave.top(+(process.env.GAVE ?? 6)), through: run.watch.through.top(5), seats: run.seats, splashes: run.splashes, drips: run.drips, took: run.events.filter((e) => e.type === 'boarded').map((e) => `${e.id} ${(run.took.get(e.id)! - e.at).toFixed(1)}`), off: run.events.filter((e) => e.type === 'ashore').map((e) => e.ids.map((id) => `${id} ${(run.off.get(id)! - e.at).toFixed(1)}`)) }, null, 1));
     expect(run.story.stage).toBe('end');
+    expectSmooth(run.watch);
+    expect(run.seats, 'two on one seat').toEqual([]);
+    const boarded = run.events.filter((e) => e.type === 'boarded'), ashore = run.events.filter((e) => e.type === 'ashore');
+    for (const e of boarded) {
+      // The last of three waits for the line and swims there first.
+      const seconds = run.took.get(e.id)! - e.at;
+      expect(seconds, `${e.id} to a seat`).toBeGreaterThan(4);
+      expect(seconds, `${e.id} to a seat`).toBeLessThan(13);
+    }
+    for (const e of ashore) for (const id of e.ids) expect(run.off.get(id)! - e.at, `${id} to the jetty`).toBeLessThan(16);
+    // No two of them set foot on it at once.
+    const steps = [...run.off.values()].sort((a, b) => a - b);
+    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeGreaterThan(1);
+    expect(run.splashes).toBeGreaterThan(20);
+    expect(run.drips).toBeGreaterThan(50);
   }, 120_000);
+
+  it('puts everybody on a seat when a checkpoint is taken up in the middle of a boarding', () => {
+    // The game saves the moment the story has somebody: they are still in the water then.
+    const before = night({ sea: 0.6, route: 'light', until: 'home' });
+    const kept = before.events.filter((e) => e.type === 'checkpoint').at(-1)!;
+    expect(kept.data.aboard).toHaveLength(4);
+    expect(kept.data.aboard.filter((id) => before.took.get(id)! > kept.at).length).toBeGreaterThan(0);
+    const first = new Map<PersonId, string>();
+    const run = night({ sea: 0.6, route: 'light', from: kept.data, until: 'choice', frame: (t, _, boarding) => {
+      if (t === 0) for (const p of boarding.people.values()) first.set(p.id, `${p.doing} ${p.seat}`);
+    } });
+    expect([...first.values()].sort()).toEqual(['seated 0', 'seated 1', 'seated 2', 'seated 3']);
+    expect(run.off.size, 'and they all go ashore').toBe(4);
+    expect(run.seats).toEqual([]);
+    expectSmooth(run.watch);
+  }, 120_000);
+
+  it('forgets a boarding when the boat is put somewhere else', () => {
+    let seen = 0;
+    const run = night({ sea: 0.3, route: 'light', until: 'teeth', frame: (_t, __, boarding) => {
+      const p = boarding.people.get('ida');
+      if (p?.doing !== 'move' || seen++ !== 40) return;
+      boarding.clear();
+      expect(p.doing).toBe('gone');
+      expect(boarding.outside).toBe(0);
+      boarding.seated(p);
+      expect(p.doing).toBe('seated');
+    } });
+    expect(seen).toBeGreaterThan(40);
+    expect(run.boarding.load).toBe(0);
+  }, 60_000);
 });

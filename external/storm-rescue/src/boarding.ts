@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import {
   dropIn, hang, haulOut, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidSitter, HumanoidStance, HumanoidSwimmer, moveAlong, sitDown, standUp, stepOver, stepUp,
-  type ClimbRail, type HumanoidBone, type HumanoidPuppet, type Vec3, type WalkPoint,
+  type ClimbRail, type HumanoidBone, type HumanoidPuppet, type HumanoidPoint, type WalkPoint,
 } from 'fresnel-engine/characters';
 import { BENCH, DECK, GATE, HANDRAIL, lineAt, SEATS, STATIONS, TUBE } from './deck';
 import type { Berth } from './handling';
@@ -103,8 +103,13 @@ export class Passenger {
   carrier: HumanoidFrame;
   readonly velocity = new THREE.Vector3();
   dripping = 0;
+  /** How fast they are turning, rad/s; and how fast the ground takes them down, m/s. */
+  spin = 0;
+  sink = 0;
   /** The surface as a floating body follows it: a breaking crest goes over them. */
   level = NaN;
+  /** Where they come down in the water (x, z) and when in the move (y), while they do: `own.sea` rises and falls with it. */
+  dive: THREE.Vector3 | null = null;
 
   constructor(readonly id: PersonId, readonly body: Body, readonly manner: Manner, shared: Record<string, HumanoidFrame>, still: HumanoidFrame) {
     this.frames = { ...shared, ...this.own };
@@ -143,6 +148,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const turnTo = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const smooth = THREE.MathUtils.smoothstep;
 const HALF_PI = Math.PI / 2;
+/** How the surface carries a body: it lags, and what comes faster than this goes over their heads. */
+const follow = (was: number, now: number, rate: number, dt: number): number => (Number.isNaN(was) ? now : was + THREE.MathUtils.clamp((now - was) * (1 - Math.exp(-dt * rate)), -4 * dt, 4 * dt));
 /** Everybody's outstretched hands and feet, past the tube. */
 const BESIDE = TUBE.x + TUBE.radius;
 
@@ -208,12 +215,13 @@ export class Boarding {
     p.seat = p.station = -1;
     p.wait = -1;
     p.walk = Infinity;
-    p.wet = p.speed = 0;
+    p.wet = p.speed = p.spin = 0;
     p.boarded = false;
     p.float = null;
     p.edges = [];
     p.velocity.set(0, 0, 0);
     p.level = NaN;
+    p.dive = null;
     p.handover.stop();
   }
 
@@ -355,8 +363,7 @@ export class Boarding {
       // The rail's heading, level, on the water beside her.
       W.set(0, 0, 1).applyQuaternion(rail.turn);
       const x = V.x - W.x * 0.6, z = V.z - W.z * 0.6;
-      const now = this.shore.surface(x, z);
-      this.level[s] = fresh ? now : this.level[s] + (now - this.level[s]) * (1 - Math.exp(-dt * 7));
+      this.level[s] = follow(fresh ? NaN : this.level[s], this.shore.surface(x, z), 7, dt);
       this.shared[`water${s}`].set(V.set(V.x, this.level[s], V.z), Q.setFromAxisAngle(UP, Math.atan2(W.x, W.z)));
     }
   }
@@ -403,6 +410,12 @@ export class Boarding {
   private moving(p: Passenger, dt: number): void {
     const m = p.move!;
     p.t += dt;
+    if (p.dive) {
+      // From the moment they let go of the edge it is the water as it is then that they fall to.
+      const near = smooth(p.t, p.dive.y - 0.6, p.dive.y);
+      p.level += THREE.MathUtils.clamp((this.shore.surface(p.dive.x, p.dive.z) - p.level) * near * dt * 8, -3 * dt, 3 * dt);
+      p.own.sea.set(V.setFromMatrixPosition(p.own.sea.matrix).setY(p.level), p.own.sea.turn);
+    }
     for (let i = 0; i < p.marks.length; i++) {
       if (p.marks[i].t > p.t) continue;
       const [mark] = p.marks.splice(i--, 1);
@@ -448,18 +461,25 @@ export class Boarding {
     p.speed += (pace - p.speed) * (1 - Math.exp(-dt * 6));
     if (!there) {
       const step = Math.min(d, p.speed * dt);
-      p.x += (dx / d) * step;
-      p.z += (dz / d) * step;
+      this.past(p, D.set(dx / d, 0, dz / d));
+      p.x += D.x * step;
+      p.z += D.z * step;
     }
     const facing = there || d < 0.25 ? (edge ? Math.atan2(edge.frame.matrix.elements[8], edge.frame.matrix.elements[10]) : Math.atan2(bx - p.x, bz - p.z)) : Math.atan2(dx, dz);
     const off = turnTo(p.yaw, facing);
     p.yaw += off * Math.min(1, dt * 7);
     p.doing = there ? 'stand' : 'go';
-    p.y = p.edges.length ? p.edges[0].ground(p.x, p.z) : this.shore.footing(p.x, p.z);
+    if (p.edges.length) p.y = p.edges[0].ground(p.x, p.z);
+    else {
+      // Down a steep place no faster than the water lets them sink.
+      const was = p.y;
+      p.y = Math.max(this.shore.footing(p.x, p.z), p.y - 1.8 * dt);
+      p.sink = dt > 0 ? (p.y - was) / dt : 0;
+    }
     if (come && !p.edges.length && !there && Math.abs(off) < 0.4) {
       // Where the rock drops away they jump.
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), level = this.shore.surface(p.x + s * 1.2, p.z + c * 1.2);
-      if (this.shore.footing(p.x + s * 0.45, p.z + c * 0.45) < p.y - 0.3 && p.y > level - 0.1 && this.shore.footing(p.x + s * 1.3, p.z + c * 1.3) < level - 0.9 * p.size) return this.leap(p, level);
+      if (this.shore.footing(p.x + s * 0.45, p.z + c * 0.45) < p.y - 0.3 && p.y > level - 0.1 && this.shore.footing(p.x + s * 1.3, p.z + c * 1.3) < level - 0.9 * p.size) return this.leap(p);
     }
     if (edge && there && Math.abs(off) < 0.2) return this.offEdge(p, edge, along);
     if (!p.edges.length && depth > 0.88 * p.size) {
@@ -468,11 +488,23 @@ export class Boarding {
       p.wet = 1;
       D.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)).multiplyScalar(p.speed);
       p.velocity.copy(D);
+      D.y = p.sink;
       p.handover.start(p.stance, this.still, 0.6, D);
       p.carrier = this.still;
       this.shore.splash(p.x, 0, p.z, 0.5);
       this.toSwim(p);
     } else if (depth > 0.12 && p.speed > 0.4) this.wade(p, dt, depth);
+  }
+
+  /** Round whoever stands in the way. */
+  private past(p: Passenger, way: THREE.Vector3): void {
+    for (const o of this.people.values()) {
+      if (o === p || (o.doing !== 'stand' && o.doing !== 'go')) continue;
+      const x = o.x - p.x, z = o.z - p.z, ahead = x * way.x + z * way.z, beside = x * way.z - z * way.x, room = 0.34 * (p.size + o.size);
+      if (ahead < -0.1 || ahead > 1.1 || Math.abs(beside) > room) continue;
+      const aside = (beside > 0 ? -1 : 1) * (1 - Math.abs(beside) / room) * (1.3 - ahead);
+      way.set(way.x + way.z * aside, 0, way.z - way.x * aside).normalize();
+    }
   }
 
   private wade(p: Passenger, dt: number, depth: number): void {
@@ -511,25 +543,25 @@ export class Boarding {
       }
     }
     V.set(along, 0, 1).applyMatrix4(e.frame.matrix);
-    this.drop(p, this.shore.surface(V.x, V.z), { tempo: p.manner.tempo, careful: p.manner.careful || e.floor < 0, over: STAND_BACK, floor: e.floor });
+    this.drop(p, V.x, V.z, { tempo: p.manner.tempo, careful: p.manner.careful || e.floor < 0, over: STAND_BACK, floor: e.floor });
   }
   /** Off the rocks at a run. */
-  private leap(p: Passenger, level: number): void {
+  private leap(p: Passenger): void {
     this.read(p);
     p.own.edge.set(V.set(p.x, p.y, p.z), Q.setFromAxisAngle(UP, p.yaw));
     p.velocity.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)).multiplyScalar(p.speed);
-    this.drop(p, level, { tempo: 1.15, over: 0.3 }, p.velocity);
+    this.drop(p, p.x + Math.sin(p.yaw) * 1.2, p.z + Math.cos(p.yaw) * 1.2, { tempo: 1.15, over: 0.3 }, p.velocity);
   }
-  /** From `own.edge` into the water at `level`. */
-  private drop(p: Passenger, level: number, how: Parameters<typeof dropIn>[6], drift?: THREE.Vector3): void {
-    const m = new HumanoidMove(), top = W.setFromMatrixPosition(p.own.edge.matrix), height = Math.max(0.2, top.y - level);
-    p.own.sea.set(P.set(top.x, level, top.z), p.own.edge.turn);
+  /** From `own.edge` into the water about (x, z). */
+  private drop(p: Passenger, x: number, z: number, how: Parameters<typeof dropIn>[6], drift?: THREE.Vector3): void {
+    const m = new HumanoidMove(), top = W.setFromMatrixPosition(p.own.edge.matrix), height = Math.max(0.2, top.y - this.water(p, top.x, top.z, p.own.edge.turn, x, z));
     const into = dropIn(m, 0, p.body.puppet, 'edge', 'sea', height, how);
     this.begin(p, m, 0.35, this.still, () => {
       p.velocity.set(0, 0, 0);
       p.handover.start(p.stance, this.still, 0.6);
       this.toSwim(p);
     }, drift);
+    p.dive!.y = into.wet!;
     p.marks.push({ t: into.wet!, do: () => {
       p.wet = 1;
       this.shore.splash(p.stance.hips.x, this.shore.surface(p.stance.hips.x, p.stance.hips.z), p.stance.hips.z, 1);
@@ -559,12 +591,14 @@ export class Boarding {
     const s: Side = P.x >= 0 ? 1 : -1, go = new HumanoidMove();
     onKeel(go, 0);
     offKeel(go, s, k);
-    p.own.sea.set(V.setFromMatrixPosition(f.matrix).setY(this.shore.surface(V.x, V.z)), Q.setFromAxisAngle(UP, Math.atan2(f.matrix.elements[8], f.matrix.elements[10])));
+    V.setFromMatrixPosition(f.matrix);
+    this.water(p, V.x, V.z, Q.setFromAxisAngle(UP, Math.atan2(f.matrix.elements[8], f.matrix.elements[10])), V.x, V.z);
     this.begin(p, go, 0.25, f, () => {
       p.velocity.set(0, 0, 0);
       p.handover.start(p.stance, this.still, 0.5);
       this.toSwim(p);
     });
+    p.dive!.y = 1.05;
     p.marks.push({ t: 1.05, do: () => this.shore.splash(p.stance.hips.x, this.shore.surface(p.stance.hips.x, p.stance.hips.z), p.stance.hips.z, 0.6) });
   }
 
@@ -577,7 +611,17 @@ export class Boarding {
     p.z = p.stance.hips.z;
     p.yaw = Math.atan2(p.stance.turn.x * p.stance.turn.z + p.stance.turn.w * p.stance.turn.y, 0.5 - p.stance.turn.x ** 2 - p.stance.turn.y ** 2);
     p.station = -1;
-    p.level = NaN;
+    p.spin = 0;
+    if (!p.dive) p.level = NaN;
+    p.dive = null;
+  }
+
+  /** `own.sea` at (x, z), heading as `turn` does; somebody is about to come down in it near (ox, oz). */
+  private water(p: Passenger, x: number, z: number, turn: THREE.Quaternion, ox: number, oz: number): number {
+    p.dive = new THREE.Vector3(ox, 0, oz);
+    p.level = this.shore.surface(ox, oz);
+    p.own.sea.set(P.set(x, p.level, z), turn);
+    return p.level;
   }
 
   private swim(p: Passenger, dt: number, call: Call | undefined): void {
@@ -601,12 +645,13 @@ export class Boarding {
       tx = V.x;
       tz = V.z;
       const d = Math.hypot(tx - p.x, tz - p.z);
-      const hurry = p.boarded ? 3.2 + Math.min(1.8, this.way * 0.6) : THREE.MathUtils.clamp(d / Math.max(0.5, (call?.left ?? 2) - 0.35), 1.5, 2.9);
-      pace = Math.min(hurry, d * 3.2);
       near = 1 - smooth(d, 0.8, 5);
+      const hurry = p.boarded ? 3.2 + (1 - near) * Math.min(3, this.way) : THREE.MathUtils.clamp(d / Math.max(0.5, (call?.left ?? 2) - 0.35), 1.5, 2.9);
+      pace = Math.min(hurry, d * 3.2);
       V.set(p.side, 0, 0).transformDirection(this.boat);
       heading = d < 1.1 ? Math.atan2(-V.x, -V.z) : null;
-      if (d < 0.16 && Math.abs(turnTo(p.yaw, Math.atan2(-V.x, -V.z))) < 0.5) return this.takeHold(p);
+      // A boat under way has to be caught at arm's length.
+      if (d < 0.16 + Math.min(0.4, this.way * 0.16) && Math.abs(turnTo(p.yaw, Math.atan2(-V.x, -V.z))) < 0.5 + Math.min(0.4, this.way * 0.16)) return this.takeHold(p, dt);
     } else {
       p.station = -1;
       tx = call?.x ?? p.home.x;
@@ -634,8 +679,10 @@ export class Boarding {
     }
     const through = Math.hypot(p.velocity.x - this.boatVelocity.x * near, p.velocity.z - this.boatVelocity.z * near);
     if (heading === null && through > 0.2) heading = Math.atan2(dx, dz);
-    if (heading !== null) p.yaw += turnTo(p.yaw, heading) * (1 - Math.exp(-dt * 4.5));
-    const now = this.shore.surface(p.x, p.z), surface = (p.level = Number.isNaN(p.level) ? now : p.level + (now - p.level) * (1 - Math.exp(-dt * 6)));
+    const spin = heading === null ? 0 : THREE.MathUtils.clamp(turnTo(p.yaw, heading) * 4.5, -3.6, 3.6);
+    p.spin += (spin - p.spin) * (1 - Math.exp(-dt * 8));
+    p.yaw += p.spin * dt;
+    const surface = (p.level = follow(p.level, this.shore.surface(p.x, p.z), 6, dt));
     p.swimmer.pose(dt, p.x, p.z, surface, p.yaw, through, call?.wave && !come ? 1 : 0, p.stance);
     if (p.swimmer.struck) this.shore.splash(p.swimmer.hand.x, surface, p.swimmer.hand.z, 0.22);
     // Back on the beach they came from: on their feet again.
@@ -652,20 +699,21 @@ export class Boarding {
   }
 
   /** The line under a hand of somebody hanging `x` along from the way in, in the rail's frame. */
-  private grip(p: Passenger, s: Side, side: 'L' | 'R', x: number): Vec3 {
+  private grip(p: Passenger, s: Side, side: 'L' | 'R', x: number): HumanoidPoint {
     const u = x + (side === 'L' ? 0.25 : -0.25) * p.size, l = lineAt(GATE + s * u, L2);
     return [u, l.y - DECK, -(l.x - TUBE.x)];
   }
   private rail(p: Passenger, s: Side, station = 0): ClimbRail {
-    const post: Vec3 = [s * (HANDRAIL.z - GATE), HANDRAIL.y - DECK - (1 - p.size) * 0.9, TUBE.x - HANDRAIL.x], x = s * (STATIONS[station] - GATE);
+    const post: HumanoidPoint = [s * (HANDRAIL.z - GATE), HANDRAIL.y - DECK - (1 - p.size) * 0.9, TUBE.x - HANDRAIL.x], x = s * (STATIONS[station] - GATE);
     return { on: `rail${s}`, water: `water${s}`, floor: DECK, top: TUBE.top, radius: TUBE.radius, grips: { L: this.grip(p, s, 'L', x), R: this.grip(p, s, 'R', x) }, inside: s > 0 ? { L: post } : { R: post } };
   }
 
-  private takeHold(p: Passenger): void {
+  private takeHold(p: Passenger, dt: number): void {
     const m = new HumanoidMove(), s = p.side;
     hang(m, 0, p.body.puppet, this.rail(p, s, p.station), s * (STATIONS[p.station] - GATE));
-    // The hands get there while the body drifts in.
-    p.handover.start(p.stance, this.shared.boat, 0.5);
+    // The hands get there while the body drifts in. The boat has gone on since they were last seen.
+    p.stance.shift(D.copy(this.boatVelocity).multiplyScalar(dt));
+    p.handover.start(p.stance, this.shared.boat, 0.6, D.subVectors(p.velocity, this.boatVelocity).setY(0));
     p.carrier = this.shared.boat;
     p.move = m;
     p.t = 0;
@@ -786,7 +834,7 @@ export class Boarding {
     m.rest(t, 'back', 'armL', 'armR');
     p.walk = t;
     if (t < ready) return;
-    const post: Vec3 = [-s * (HANDRAIL.z - GATE), HANDRAIL.y - DECK + 0.2 - (1 - k) * 0.9, -(TUBE.x - HANDRAIL.x)];
+    const post: HumanoidPoint = [-s * (HANDRAIL.z - GATE), HANDRAIL.y - DECK + 0.2 - (1 - k) * 0.9, -(TUBE.x - HANDRAIL.x)];
     stepUp(m, t, puppet, { on: `out${s}`, top: TUBE.top, radius: TUBE.radius, inside: s > 0 ? { R: post } : { L: post } },
       { on: 'ledge', tread: [0, -0.37, -0.12], hoops: { L: [0.36, 0.86 - (1 - k) * 0.9, 0.05], R: [-0.36, 0.86 - (1 - k) * 0.9, 0.05] } }, { ...manner, lead: p.wait % 2 ? 'R' : 'L' });
     p.own.ledge.set(V.set(l.x, JETTY.deck, l.z), Q.setFromAxisAngle(UP, -l.side * HALF_PI));
@@ -844,6 +892,6 @@ function offKeel(m: HumanoidMove, s: Side, k: number): void {
   }
   // One hand stays on the keel until the water has her.
   m.rest(0.4, `arm${near}`).hand(near, 0.8, 'chest', [0.42 * (near === 'L' ? 1 : -1), -0.2, 0.2], { fingers: [0, -0.5, 1], palm: [0, -1, 0] });
-  m.rest(0.55, `arm${far}`).hand(far, 0.86, 'float', [0.26 * s, 0.52, -0.82], { fingers: [0.4 * s, 0, 1], palm: [0, -1, 0], hold: 1 }).rest(0.94, `arm${far}`);
+  m.rest(0.55, `arm${far}`).hand(far, 0.86, 'float', [0.26 * s, 0.52, -0.82], { fingers: [0.4 * s, 0, 1], palm: [0, -1, 0] }).rest(0.94, `arm${far}`);
   for (const [side, x] of [['L', 1], ['R', -1]] as const) m.hand(side, 1.6, 'chest', [0.42 * x, 0.02, 0.3], { fingers: [0.6 * x, 0, 0.8], palm: [0, -1, 0] });
 }

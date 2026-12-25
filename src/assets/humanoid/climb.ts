@@ -6,6 +6,7 @@
  * | passage | what it is |
  * |---|---|
  * | {@link haulOut} | out of the water over a rail: hang, bob, heave, chest over, a leg up, hands and knees, on the feet |
+ * | {@link hang} / {@link moveAlong} | waiting on the grab line in the water, and hand over hand along it |
  * | {@link stepOver} | over a rail standing: a hand on it, a foot on it, the other one down inside |
  * | {@link sitDown} / {@link standUp} | onto a seat behind them, and up from it |
  * | {@link stepUp} | up onto a ledge as high as their hip: a hand on a post, a big step; the small ones on hands and knees |
@@ -14,7 +15,7 @@
  * Each takes a move, the second it starts and the body, writes its keys and returns when it ends. `tempo` 1 is somebody
  * in a hurry who can; 0.8 is old, cold or careful.
  */
-import type { HumanoidMove, Vec3 } from './moves';
+import type { HumanoidMove, HumanoidPoint } from './moves';
 import type { HumanoidPuppet } from './stance';
 
 /**
@@ -31,9 +32,9 @@ export interface ClimbRail {
   top: number;
   radius: number;
   /** What hangs outside to hold on to: a grab line. Left and right hand. */
-  grips: { L: Vec3; R: Vec3 };
+  grips: { L: HumanoidPoint; R: HumanoidPoint };
   /** Holds beside the way in, at standing height: a handrail, a post, the corner of a locker. */
-  inside?: { L?: Vec3; R?: Vec3 };
+  inside?: { L?: HumanoidPoint; R?: HumanoidPoint };
 }
 
 export interface ClimbStyle {
@@ -46,14 +47,14 @@ export interface ClimbStyle {
 
 const other = (s: 'L' | 'R'): 'L' | 'R' => (s === 'L' ? 'R' : 'L');
 /** Hooked over a line, laid flat on something, flat with the fingers ahead. */
-const GRIP = { fingers: [0, 0.85, 0.5] as Vec3, palm: [0, -0.5, 0.85] as Vec3 };
-const FLAT = { fingers: [0, -0.1, 1] as Vec3, palm: [0, -1, -0.1] as Vec3 };
-const KNEELING = { toe: [0, -1, 0.2] as Vec3, up: [0, 0.2, 1] as Vec3 };
+const GRIP = { fingers: [0, 0.85, 0.5] as HumanoidPoint, palm: [0, -0.5, 0.85] as HumanoidPoint };
+const FLAT = { fingers: [0, -0.1, 1] as HumanoidPoint, palm: [0, -1, -0.1] as HumanoidPoint };
+const KNEELING = { toe: [0, -1, 0.2] as HumanoidPoint, up: [0, 0.2, 1] as HumanoidPoint };
 
 /** What there is to hang on to outside. */
 export type GrabLine = Pick<ClimbRail, 'on' | 'water' | 'floor' | 'top' | 'radius' | 'grips'>;
 /** As deep as they like to hang, or as their arms let them. */
-const hipsIn = (p: HumanoidPuppet, rail: Pick<ClimbRail, 'floor'>, grip: Vec3, depth: number, reach: number): number => Math.max(-depth * p.scale, rail.floor + grip[1] - p.armReach * reach - p.shoulderHeight * 0.97);
+const hipsIn = (p: HumanoidPuppet, rail: Pick<ClimbRail, 'floor'>, grip: HumanoidPoint, depth: number, reach: number): number => Math.max(-depth * p.scale, rail.floor + grip[1] - p.armReach * reach - p.shoulderHeight * 0.97);
 
 /**
  * They hang from the grab line in the water, ready to climb: the first keys of {@link haulOut}, and a pose to wait in.
@@ -74,7 +75,7 @@ export function hang(m: HumanoidMove, t: number, p: HumanoidPuppet, rail: GrabLi
  * Hand over hand along the grab line from `x0` to `x1`. `grip` is where a hand finds the line when the body hangs at
  * `x`. Reaches no further at a time than their arms allow.
  */
-export function moveAlong(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Omit<GrabLine, 'grips'>, grip: (side: 'L' | 'R', x: number) => Vec3, x0: number, x1: number, style: ClimbStyle = {}): Passage {
+export function moveAlong(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Omit<GrabLine, 'grips'>, grip: (side: 'L' | 'R', x: number) => HumanoidPoint, x0: number, x1: number, style: ClimbStyle = {}): Passage {
   const k = p.scale, n = Math.ceil(Math.abs(x1 - x0) / (0.42 * k)), step = 0.52 / (style.tempo ?? 1), at = (u: number): number => t0 + u * step;
   hang(m, t0, p, { ...rail, grips: { L: grip('L', x0), R: grip('R', x0) } }, x0);
   // The hand on the side they are going to reaches first, the other one follows.
@@ -124,7 +125,7 @@ export function haulOut(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Cl
 
   // One hand after the other from the line to the inside of the rail, then to the floor.
   const x = 0.19 * k, floor = 0.035, high = top + 0.02;
-  const over = { ...FLAT, palm: [0, -1, -0.4] as Vec3, hold: 1 };
+  const over = { ...FLAT, palm: [0, -1, -0.4] as HumanoidPoint, hold: 1 };
   m.rest(at(0.66), `arm${trail}`).hand(trail, at(0.86), on, [-s * x, high, r * 0.5], { ...over, elbow: [-0.9 * s, 0.1, -0.5], lift: 0.05 });
   m.rest(at(0.8), `arm${lead}`).hand(lead, at(1), on, [s * x, high, r * 0.6], { ...over, elbow: [0.9 * s, 0.1, -0.5], lift: 0.05 });
   m.rest(at(1.2), `arm${trail}`).hand(trail, at(1.48), on, [-s * x, floor, r + 0.4 * k], { ...FLAT, hold: 1, elbow: [-0.8 * s, 0, -0.6] });
@@ -136,7 +137,7 @@ export function haulOut(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Cl
 
   // Knees drawn up, the kick, legs trailing out of the water; then the leading knee on the rail and both feet over.
   const wet = at(1.05);
-  const point = { toe: [0, -1, 0.1] as Vec3, up: [0, 0.1, 1] as Vec3 };
+  const point = { toe: [0, -1, 0.1] as HumanoidPoint, up: [0, 0.1, 1] as HumanoidPoint };
   for (const [side, sx] of [[lead, s], [trail, -s]] as const) {
     m.foot(side, at(0.32), 'hips', [0.14 * sx, side === lead ? -0.58 : -0.66, 0.06], point);
     m.foot(side, at(0.6), 'hips', [0.09 * sx, -0.89, side === lead ? -0.12 : 0.02], point);
@@ -164,9 +165,9 @@ export function haulOut(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Cl
 export interface ClimbLedge {
   on: string;
   /** A foothold on the way, below the edge. */
-  tread?: Vec3;
+  tread?: HumanoidPoint;
   /** Holds for the left and right hand of somebody going up. */
-  hoops?: { L: Vec3; R: Vec3 };
+  hoops?: { L: HumanoidPoint; R: HumanoidPoint };
 }
 
 /**
@@ -180,7 +181,8 @@ export function stepUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Pic
   const tread = ledge.tread ?? [0, -0.3, -0.1];
   // The hand by the way out holds that until the feet are on the rail.
   const steady: 'L' | 'R' = rail.inside?.L ? 'L' : 'R', free = other(steady), hold = rail.inside?.[steady];
-  // Short arms let go sooner.
+  // To a child the ledge is chest high: it lets go sooner and puts both hands on the planks instead.
+  const small = k < 0.8;
   m.body(at(0.42), on, [0.03 * s, hip * 0.92, -(r + 0.24 * k)], [16, 0, 0]);
   m.body(at(0.84), on, [0.03 * s, top + hip * 0.93, -0.04], [11, 0, 0]);
   m.body(at(1.04), on, [0, top + hip * 0.96, 0.06], [12, 0, 0]);
@@ -196,12 +198,17 @@ export function stepUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Pic
   m.rest(at(1.58), `leg${trail}`).foot(trail, at(2.04), ledge.on, [-0.1 * s * k, 0, 0.42 * k], { toe: [-0.12 * s, 0, 1], hold: 1, lift: 0.06 });
   m.rest(at(2.35), `leg${lead}`, `leg${trail}`);
 
-  const grasp = (side: 'L' | 'R'): { fingers: Vec3; palm: Vec3; hold: number; elbow: Vec3 } => ({ fingers: [0, 0.45, 0.9], palm: [side === 'L' ? 0.95 : -0.95, 0, 0.3], hold: 1, elbow: [side === 'L' ? 0.7 : -0.7, -0.8, -0.1] });
+  const grasp = (side: 'L' | 'R'): { fingers: HumanoidPoint; palm: HumanoidPoint; hold: number; elbow: HumanoidPoint } => ({ fingers: [0, 0.45, 0.9], palm: [side === 'L' ? 0.95 : -0.95, 0, 0.3], hold: 1, elbow: [side === 'L' ? 0.7 : -0.7, -0.8, -0.1] });
   const loose = (side: 'L' | 'R', t: number, z = 0.12): void => {
     m.hand(side, t, 'chest', [(side === 'L' ? 1 : -1) * 0.27, -0.38, z], { fingers: [0, -1, 0.25] });
   };
-  if (hold) m.hand(steady, at(0.3), on, hold, grasp(steady)).rest(at(k < 0.8 ? 0.42 : 0.6), `arm${steady}`);
-  if (ledge.hoops) {
+  if (hold) m.hand(steady, at(0.3), on, hold, grasp(steady)).rest(at(small ? 0.42 : 0.6), `arm${steady}`);
+  if (small) {
+    for (const [side, late] of [[free, 0], [steady, 0.14]] as const) {
+      const x = side === 'L' ? 1 : -1;
+      m.hand(side, at(0.8 + late), ledge.on, [0.2 * x * k, 0.03, 0.2 * k], { fingers: [0.1 * x, 0, 1], palm: [0, -1, 0], hold: 1, elbow: [0.8 * x, 0.1, -0.6], lift: 0.06 }).rest(at(1.34 + late), `arm${side}`);
+    }
+  } else if (ledge.hoops) {
     m.hand(free, at(0.5), 'chest', [(free === 'L' ? 1 : -1) * 0.32, -0.24, 0.25], { fingers: [0, -0.6, 0.8] });
     m.hand(free, at(0.92), ledge.on, ledge.hoops[free], grasp(free)).rest(at(1.6), `arm${free}`);
     m.hand(steady, at(1.24), ledge.on, ledge.hoops[steady], grasp(steady)).rest(at(1.52), `arm${steady}`);
@@ -251,9 +258,10 @@ export interface ClimbSeat {
 }
 
 /** Where a foot rests when somebody this size sits there: flat on the floor, or hanging. */
-export function seatedFoot(p: HumanoidPuppet, seat: ClimbSeat, side: 'L' | 'R'): Vec3 {
-  const k = p.scale, hang = 0.1 * k - 0.47 * k;
-  return [(side === 'L' ? 1 : -1) * 0.12 * k, Math.max(seat.floor, hang), Math.max(0.38 * k, seat.edge + 0.12 * k)];
+export function seatedFoot(p: HumanoidPuppet, seat: ClimbSeat, side: 'L' | 'R'): HumanoidPoint {
+  // Thighs that slope down over the edge reach a little further than a knee's height.
+  const k = p.scale, reaches = seat.floor >= -0.54 * k;
+  return [(side === 'L' ? 1 : -1) * 0.12 * k, reaches ? seat.floor : -0.37 * k, Math.max(0.38 * k, seat.edge + 0.12 * k)];
 }
 
 /** From standing in front of the seat, facing away from it (0.42 of their size ahead of where the hips will be). */

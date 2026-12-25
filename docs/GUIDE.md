@@ -1670,6 +1670,10 @@ distance LOD):
   `split: false` keeps one draw per body (all near while anyone is within `distance`).
 - **Player model.** `CharacterActor.attachSkinnedModel` takes a cloned humanoid GLB (`keepHumanoidLod(root, 0)`,
   `mergeRigidParts(root)` for a draw per material); its ragdoll then bends every joint of the skeleton.
+- **One of them by hand.** `model.cloneRig()` gives a rig to pose yourself and `model.followRig(rig, fade)` draws the
+  person as that rig stands, still in the batch's one draw; `followRig(null)` goes back to the clips.
+  `model.boneMatrix(name, out)` says where a clip has a bone, to start from there. See
+  [Hands and feet on things that move](#hands-and-feet-on-things-that-move).
 
 ---
 
@@ -2256,6 +2260,47 @@ to the 17 ragdoll particles), procedural body & clothing geometry with near/far 
 24 procedural clips (`clips.ts`), IK/FK posing (`pose.ts`), and deterministic GLB export (`humanoidGlb`,
 `scripts/build-people.ts`). Crowds draw in one GPU-skinned instanced batch per body type via `CharacterBatch`
 (`src/assets/characterBatch.ts`). Compiled snippet: [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
+
+#### Hands and feet on things that move
+
+A baked clip knows nothing of the rail a hand is on. For climbing into a boat, sitting in one that heaves or stepping
+up onto a quay, say where hands, feet and hips are instead, on what, and when:
+
+- **`HumanoidStance`** is one moment: hips, back, head and gaze, and each hand (`armL`, `armR`) and foot (`legL`,
+  `legR`) in the world, with a `hold` of 0 to 1. Two stances blend (`mix`), and one can be `carry`-ed by something that
+  moves.
+- **`HumanoidPuppet(rig, size)`** bends a rig to a stance: `pose(stance, dt)`. With `hold` 1 the hand is exactly there, and
+  the body gives way to keep it so (`gave` says how far). `read(bone, stance)` takes the pose over from a clip.
+- **`HumanoidFrame`** is a thing to hold on to: `from(object)` or `set(position, quaternion)`, every frame.
+- **`HumanoidMove`** is a timed movement. `body`, `back`, `hand`, `foot`, `look` and `rest` write keys, each in a named
+  frame, and `walk` plants steps through a list of `WalkPoint`s. `sample(t, frames, puppet, stance)` works the stance out
+  from where the frames are now, so a hand stays on a rail that heaves. Points are `HumanoidPoint`s, in metres; bones go by
+  their `HumanoidBone` names.
+- **Passages** write the keys for you, for any size of person and for a `ClimbRail`, `ClimbLedge` or `ClimbSeat` you
+  describe: `hang` (on a grab line in the water), `moveAlong` (hand over hand), `haulOut` (out of the water, over the
+  rail, onto the feet), `stepOver`, `stepUp`, `sitDown`, `standUp` and `dropIn` (a jump, or sitting on the edge first with
+  `careful`). `tempo`, `lead` and `breath` make two people do the same thing differently.
+- **`HumanoidSwimmer`** swims, treads water and waves; **`HumanoidSitter`** sits on a seat that moves, leans against it,
+  takes hold when it gets rough and looks about.
+- **`HumanoidHandover`** goes from what the body was doing to the next stance without a jump: `start(stance, frame,
+  seconds, drift)`, then `apply(dt, frame, stance)` before `pose`.
+
+```ts
+import { haulOut, HumanoidFrame, HumanoidMove, HumanoidPuppet, HumanoidStance } from 'fresnel-engine/characters';
+
+const puppet = new HumanoidPuppet(model.cloneRig()!, 1), stance = new HumanoidStance(), move = new HumanoidMove();
+const frames = { rail: new HumanoidFrame(), water: new HumanoidFrame() };
+haulOut(move, 0, puppet, { on: 'rail', water: 'water', floor: 0.45, top: 0.37, radius: 0.28, grips: { L: [0.25, 0, -0.27], R: [-0.25, 0, -0.27] } });
+model.followRig(puppet.rig);
+// Every frame: +Z of both frames leads inboard, the rail's origin is on the floor under the rail.
+frames.rail.from(railObject);
+frames.water.from(waterObject);
+move.sample(t, frames, puppet, stance);
+puppet.pose(stance, dt);
+```
+
+Nothing here allocates per frame. Storm Rescue's `external/storm-rescue/src/boarding.ts` uses all of it for eight people
+and a boat in a storm; `tests/stormRescueBoarding.test.ts` measures that no hip, hand or foot jumps and no hold slips.
 
 ### 13.6 Active Ragdolls and `RagdollBudgetPool` (`kit:characters`)
 

@@ -1,7 +1,8 @@
 /**
  * Humanoid person model (`src/assets/humanoid/`): the standard skeleton (`rig.ts`), the stylised low-poly body with
- * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 26 standard clips (`clips.ts`), a
- * Node-safe GLB writer (`glb.ts`) and the player-model helpers (`avatar.ts`). `buildHumanoid` ties them together:
+ * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 26 standard clips (`clips.ts`), hands
+ * and feet on things that move (`stance.ts`, `moves.ts`, `climb.ts`, `afloat.ts`), a Node-safe GLB writer (`glb.ts`) and
+ * the player-model helpers (`avatar.ts`). `buildHumanoid` ties them together:
  * a game describes its bodies, a script writes the GLBs (Curbside: `npm run build:people`).
  */
 import * as THREE from 'three';

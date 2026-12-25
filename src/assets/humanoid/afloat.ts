@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { seatedFoot, type ClimbSeat } from './climb';
-import { bendBack, footTurn, handTurn, HumanoidFrame, type Vec3 } from './moves';
+import { bendBack, footTurn, handTurn, HumanoidFrame, type HumanoidPoint } from './moves';
 import { HumanoidStance, type HumanoidPuppet, type StanceLimb } from './stance';
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -14,7 +14,7 @@ const D2R = Math.PI / 180;
 const V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), M = new THREE.Matrix4();
 const back: [number, number, number] = [0, 0, 0], head: [number, number, number] = [0, 0, 0];
 const along: [number, number, number] = [0, 0, 0], face: [number, number, number] = [0, 0, 0];
-const put = (o: [number, number, number], x: number, y: number, z: number): Vec3 => {
+const put = (o: [number, number, number], x: number, y: number, z: number): HumanoidPoint => {
   o[0] = x;
   o[1] = y;
   o[2] = z;

@@ -18,7 +18,8 @@ import * as THREE from 'three';
 import { axesQuat, degQuat, type Deg3 } from './pose';
 import type { HumanoidPuppet, HumanoidStance, StanceLimb } from './stance';
 
-export type Vec3 = readonly [number, number, number];
+/** Metres or a direction in some frame: right-handed, +Y up. */
+export type HumanoidPoint = readonly [number, number, number];
 
 /** Something a body can stand on or hold: a position and a rotation in the world, kept up to date by whoever moves it. */
 export class HumanoidFrame {
@@ -46,10 +47,10 @@ export type BodyFrame = 'chest' | 'hips';
 
 export interface HandKey {
   /** Where the fingers and the palm point, in the frame the hand is on. Default: hanging, palm to the thigh. */
-  fingers?: Vec3;
-  palm?: Vec3;
+  fingers?: HumanoidPoint;
+  palm?: HumanoidPoint;
   /** Which way the elbow goes, seen from the chest. Default: down, back and a little out. */
-  elbow?: Vec3;
+  elbow?: HumanoidPoint;
   /** 0 … 1: how firmly it is on something. */
   hold?: number;
   /** Rises this far on its way here, m. */
@@ -57,10 +58,10 @@ export interface HandKey {
 }
 export interface FootKey {
   /** Where the toes and the top of the foot point, in the frame the foot is on. Default +Z and +Y. */
-  toe?: Vec3;
-  up?: Vec3;
+  toe?: HumanoidPoint;
+  up?: HumanoidPoint;
   /** Which way the knee goes, seen from the hips. Default: ahead and a little out. */
-  knee?: Vec3;
+  knee?: HumanoidPoint;
   hold?: number;
   lift?: number;
 }
@@ -81,14 +82,14 @@ const Q = new THREE.Quaternion(), V = new THREE.Vector3(), W = new THREE.Vector3
 const HAND_L = axesQuat([0, -1, 0], [-1, 0, 0], new THREE.Quaternion()).invert();
 const HAND_R = axesQuat([0, -1, 0], [1, 0, 0], new THREE.Quaternion()).invert();
 const FOOT = axesQuat([0, 0, 1], [0, 1, 0], new THREE.Quaternion()).invert();
-const ELBOW_L: Vec3 = [0.5, -0.6, -0.6], ELBOW_R: Vec3 = [-0.5, -0.6, -0.6];
+const ELBOW_L: HumanoidPoint = [0.5, -0.6, -0.6], ELBOW_R: HumanoidPoint = [-0.5, -0.6, -0.6];
 
 /** The rotation of a hand whose fingers point along `fingers` and whose palm faces `palm`. */
-export function handTurn(side: 'L' | 'R', fingers: Vec3, palm: Vec3, out = new THREE.Quaternion()): THREE.Quaternion {
+export function handTurn(side: 'L' | 'R', fingers: HumanoidPoint, palm: HumanoidPoint, out = new THREE.Quaternion()): THREE.Quaternion {
   return axesQuat(fingers, palm, out).multiply(side === 'L' ? HAND_L : HAND_R);
 }
 /** The rotation of a foot whose toes point along `toe` and whose instep faces `up`. */
-export function footTurn(toe: Vec3, up: Vec3, out = new THREE.Quaternion()): THREE.Quaternion {
+export function footTurn(toe: HumanoidPoint, up: HumanoidPoint, out = new THREE.Quaternion()): THREE.Quaternion {
   return axesQuat(toe, up, out).multiply(FOOT);
 }
 
@@ -221,7 +222,7 @@ export interface WalkOptions {
   /** Height of the ground at (x, z) of the frame. Default 0. */
   floor?: (x: number, z: number) => number;
   /** Which way is up out of the ground, for the soles. Default +Y. */
-  up?: Vec3;
+  up?: HumanoidPoint;
 }
 /** A place to walk through: `yaw` in radians, 0 facing +Z. */
 export interface WalkPoint {
@@ -239,7 +240,7 @@ export class HumanoidMove {
   private readonly limbs = { armL: new Track(WIDTH), armR: new Track(WIDTH), legL: new Track(WIDTH), legR: new Track(WIDTH) };
 
   /** The hips joint, and how the pelvis is turned: degrees tipped forward, to the left, and leaning to the right. */
-  body(t: number, on: string, at: Vec3, turn: Deg3 = [0, 0, 0]): this {
+  body(t: number, on: string, at: HumanoidPoint, turn: Deg3 = [0, 0, 0]): this {
     // Yaw first, then the tip and the lean: "facing there, bent forward".
     Q.setFromEuler(E.set(turn[0] * D2R, turn[1] * D2R, turn[2] * D2R, 'YXZ'));
     this.hips.add(t, on, [...at, Q.x, Q.y, Q.z, Q.w]);
@@ -252,14 +253,14 @@ export class HumanoidMove {
     return this.until(t);
   }
 
-  hand(side: 'L' | 'R', t: number, on: string, at: Vec3, k: HandKey = {}): this {
+  hand(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: HandKey = {}): this {
     const s = side === 'L' ? 1 : -1;
     const q = handTurn(side, k.fingers ?? [0, -1, 0.12], k.palm ?? [-s, 0, 0], Q), e = k.elbow ?? (side === 'L' ? ELBOW_L : ELBOW_R);
     this.limbs[`arm${side}`].add(t, on, [...at, q.x, q.y, q.z, q.w, ...e], k.hold ?? 0, k.lift ?? 0);
     return this.until(t);
   }
 
-  foot(side: 'L' | 'R', t: number, on: string, at: Vec3, k: FootKey = {}): this {
+  foot(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: FootKey = {}): this {
     const s = side === 'L' ? 1 : -1;
     const q = footTurn(k.toe ?? [0, 0, 1], k.up ?? [0, 1, 0], Q);
     this.limbs[`leg${side}`].add(t, on, [...at, q.x, q.y, q.z, q.w, ...(k.knee ?? [0.12 * s, 0, 1])], k.hold ?? 0, k.lift ?? 0);
@@ -267,7 +268,7 @@ export class HumanoidMove {
   }
 
   /** Something to look at, and how much. */
-  look(t: number, on: string, at: Vec3, weight = 1): this {
+  look(t: number, on: string, at: HumanoidPoint, weight = 1): this {
     this.gaze.add(t, on, [...at, 0, 0, 0, 1], weight);
     return this.until(t);
   }
@@ -281,6 +282,7 @@ export class HumanoidMove {
         continue;
       }
       const track = n === 'hips' ? this.hips : this.limbs[n], k = track.keys[track.keys.length - 1];
+      if (!k) throw new Error(`HumanoidMove: ${n} has no key to rest on`);
       track.add(t, k.on, Array.from(k.v), k.hold);
     }
     return this.until(t);
