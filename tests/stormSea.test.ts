@@ -76,7 +76,8 @@ describe('StormSea', () => {
   });
 
   it('draws every piece of water a camera sees, and leaves out much of what it does not', () => {
-    const around = 48, sea = new StormSea({ state: 0.2 }), mesh = sea.createMesh({ radius: 300, around, rings: 20, detail: false, lamps: 0 });
+    const around = 48, sea = new StormSea(), mesh = sea.createMesh({ radius: 300, around, rings: 20, detail: false, lamps: 0 });
+    sea.state = 0.2;
     const g = mesh.geometry, p = g.attributes.position, idx = g.index!, all = idx.count / 2, v = new THREE.Vector3();
     const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 1000);
     const draw = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Scene } from 'three/webgpu';
+import { type InstancedMesh, Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
 import { SHARK_WATERS } from '../examples/curbside-city/wildlifeProfile';
@@ -10,10 +10,10 @@ import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { coastalSea } from '../examples/curbside-city/seaField';
 import type { CityMapFile } from '../src/world/cityMap';
 
-function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void): CurbsideBoats {
+function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void, scene = new Scene()): CurbsideBoats {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph);
   const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => 0 });
-  return new CurbsideBoats({ scene: new Scene(), harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, thrown, record: { bestRace: () => undefined, rescued: () => false } });
+  return new CurbsideBoats({ scene, harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, thrown, record: { bestRace: () => undefined, rescued: () => false } });
 }
 
 describe('boats that belong to a place', () => {
@@ -71,6 +71,21 @@ it('the shark leaves whoever is beside a boat alone, and is no quicker for someb
   expect(p.sharkSees(at.x, at.z, 400)).toBe(0);
   b.sinking = 0;
   expect(p.sharkSees(at.x, at.z, 400)).toBe(alone);
+});
+
+it('draws no boat behind the camera, and those before it', () => {
+  const scene = new Scene(), p = place('lowkey', undefined, undefined, scene), at = p.race!.start, camera = new PerspectiveCamera(60, 2, 0.1, 500);
+  p.fleet.add('jetski', at.x + 60, at.z, 0);
+  const drawn = (x: number) => {
+    camera.position.set(at.x, 3, at.z);
+    camera.lookAt(at.x + x, 3, at.z);
+    camera.updateMatrixWorld();
+    p.draw(1 / 60, camera.position, 0, null, new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
+    const mesh = scene.getObjectByName('curbside-boats-jetski') as InstancedMesh, m = new Matrix4();
+    return mesh.visible && Array.from({ length: mesh.count }, (_, i) => (mesh.getMatrixAt(i, m), new Vector3().setFromMatrixPosition(m))).some((v) => Math.abs(v.x - at.x - 60) < 2);
+  };
+  expect(drawn(10)).toBe(true);
+  expect(drawn(-10)).toBe(false);
 });
 
 describe('a hard blow', () => {

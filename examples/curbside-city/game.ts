@@ -3135,10 +3135,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   /** Storm Rescue's own boat (`external/storm-rescue/blender/`), for the rescue boats on this map. */
-  async function loadRescueSeven(on: CurbsideBoats): Promise<void> {
+  async function loadRescueSeven(): Promise<THREE.Object3D | null> {
     await charAssets.loadManifest(curbsideAssetBase, ['rescue_seven'], CURBSIDE_VERSION);
-    const root = charAssets.clone('rescue_seven');
-    if (root) on.setRescueSeven(root);
+    return charAssets.clone('rescue_seven');
   }
 
   function applyPlayerAvatar(idx: number): void {
@@ -3593,6 +3592,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     traffic: pipeline.tier === 'phone' ? 2 : 3,
     range: pipeline.tier === 'phone' ? 160 : 420,
     shadows: pipeline.tier !== 'phone',
+    seven: loadRescueSeven,
     record: { bestRace: () => storySave.raceTimes['sea-buoys'], rescued: () => storySave.seaRescued === true },
     news: (game, n) => {
       if (n.started) {
@@ -3659,7 +3659,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
   }) : null;
-  if (boats) void loadRescueSeven(boats);
+  const boatView = new THREE.Frustum(), boatViewM = new THREE.Matrix4();
   const seaSpotOrigin = new THREE.Vector3();
   const seaSpotFwd = new THREE.Vector3();
   const seaSpotDir = new THREE.Vector3();
@@ -9155,7 +9155,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         boats.wind.x = curbsideSea.windX * blow;
         boats.wind.z = curbsideSea.windZ * blow;
       }
-      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles);
+      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatView.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       if (player.ragdoll) boarding?.stop();
       const climber = boarding?.update(paused || ended ? 0 : dt);
       if (climber) player.poseAs(climber);

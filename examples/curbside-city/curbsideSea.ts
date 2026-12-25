@@ -229,7 +229,6 @@ export interface CurbsideSeaUpdate {
     angle: number;
     range: number;
   } | null;
-  instantState?: boolean;
 }
 
 export interface CurbsideSeaOptions {
@@ -285,6 +284,7 @@ export class CurbsideSea {
   private lampTimer = 0;
   private sprayTimer = 0;
   private seaState = 0.08;
+  private fresh = true;
   private readonly collars: readonly WaterCollar[];
   private readonly sprayRgb = { r: 0.86, g: 0.94, b: 0.98 };
   private readonly sampleOut = { depth: 0, shelter: 1 };
@@ -415,20 +415,16 @@ export class CurbsideSea {
 
   /** 0 a calm … 1 a storm, now. */
   get state(): number { return this.seaState; }
-  /** Immediately set sea state (`0..1`) without waiting for multi-minute weather easing (for cuts/tests). */
-  setStateImmediate(state: number): void {
-    this.seaState = THREE.MathUtils.clamp(state, 0, 1);
-    this.sea.state = this.seaState;
-  }
-
   /** Advance waves, drive colour/fog/weather/lamps/headlights/spray/lightning from the current frame. */
   update(u: CurbsideSeaUpdate): void {
     const night = THREE.MathUtils.clamp(u.night, 0, 1);
     const stormDrive = THREE.MathUtils.clamp(Math.max(u.storm, u.rain * 0.78), 0, 1);
     const flash = THREE.MathUtils.clamp(u.lightning ?? 0, 0, 1);
     const targetState = Math.min(1, this.palette.calmBase + stormDrive * (this.palette.waveScale < 0.5 ? 0.36 : 0.90));
-    if (u.instantState || u.dt <= 0) this.seaState = targetState;
+    // It takes minutes to get up, but whoever arrives in a storm finds it.
+    if (this.fresh) this.seaState = targetState;
     else this.seaState += (targetState - this.seaState) * (1 - Math.exp(-u.dt * 0.085));
+    this.fresh = false;
     this.sea.state = this.seaState;
     // Rolling rogue-wave sets during storm fronts; calm harbour water damps them out via shelterAt.
     const swellWave = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.32) * (0.22 + 0.58 * (0.5 + 0.5 * Math.sin(this.sea.time * 0.31)));
