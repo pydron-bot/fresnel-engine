@@ -614,12 +614,11 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
           const dir = new THREE.Vector3(Math.cos(yaw) * Math.cos(elev), Math.sin(elev), Math.sin(yaw) * Math.cos(elev));
           const len = (2.4 - frac * 1.25) * (st === 0 ? 1.0 : 0.82) + rng() * 0.35;
           const bPts = buildCurveBranch(org, dir, len, 0.58, -0.25, (rng() - 0.5) * 0.22, lodIdx === 0 ? 3 : 2, rng);
-          if (lodIdx < 2) {
-            const bRad = bPts.map((_, k) => (0.062 - frac * 0.022) * (1 - (k / (bPts.length - 1)) * 0.78));
-            const bGeo = buildBranchTube(bPts, bRad, 3);
-            parts.push(tagBotanicalPart(bGeo, 0, H, crownCenterY, crownRad, 1, { vary: 0.06 }));
-            bGeo.dispose();
-          }
+          // Drawn at every level: a birch is open enough to see a clump that hangs on nothing.
+          const bRad = bPts.map((_, k) => (0.062 - frac * 0.022) * (1 - (k / (bPts.length - 1)) * 0.78));
+          const bGeo = buildBranchTube(lodIdx === 2 ? [bPts[0], bPts[bPts.length - 1]] : bPts, lodIdx === 2 ? [bRad[0], bRad[bRad.length - 1]] : bRad, 3);
+          parts.push(tagBotanicalPart(bGeo, 0, H, crownCenterY, crownRad, 1, { vary: 0.06 }));
+          bGeo.dispose();
           const tip = bPts[bPts.length - 1];
           placeCrownLobe(parts, tip, 1.38 - frac * 0.25, 1.55 - frac * 0.25, lodIdx === 0 ? 6 : lodIdx === 1 ? 4 : 3, lodIdx, 'birch', H, crownCenterY, crownRad, rng, frac * 0.10 - 0.04);
         }

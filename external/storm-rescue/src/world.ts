@@ -147,6 +147,8 @@ export class World {
     const paint = paintMaterial();
     const glass = glassMaterial();
     this.skins = { paint, glass, glow: glowMaterial(this.village) };
+    // The trees bend the way the sea runs and the gulls are carried.
+    this.wind.setDirection?.(WIND.x, WIND.z);
     this.buildVillage(kit, paint, glass);
     this.lightTop = this.buildLighthouse(kit, paint, glass);
     this.beam = lightCone(430, 0.7, 11, new THREE.Color(1, 0.9, 0.68), this.uBeam);
