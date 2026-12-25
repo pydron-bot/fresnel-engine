@@ -34,7 +34,9 @@ button:hover, .button:hover { border-color: var(--dim); }
 #status { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #status:empty { display: none; }
 .game { display: grid; gap: 20px; --accent: #ffb454; }
-.tether { --accent: #7fd8ff; padding-top: 32px; border-top: 1px solid var(--line); }
+.projects { --accent: #6bfadd; }
+.curbside, .tether { padding-top: 32px; border-top: 1px solid var(--line); }
+.tether { --accent: #7fd8ff; }
 .lead { display: grid; gap: 10px; align-content: start; }
 .lead h2 { color: var(--accent); }
 .lead p, .tools p, .note { color: var(--dim); }
