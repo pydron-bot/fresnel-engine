@@ -35,6 +35,8 @@ const MOST = 8;
 
 interface Caller { crew: Helmsman; look: number; held: number }
 interface Afloat { x: number; z: number; speed: number }
+/** How far one is seen from the launch, over open water, m. */
+const IN_SIGHT = 120;
 /** Water this deep is out at sea, m. */
 const OFFSHORE = 8;
 
@@ -302,6 +304,11 @@ export class CurbsideBoats {
     this.chase = c;
     return has;
   }
+  /** Whether the police launch has somebody there in sight. */
+  sees(x: number, z: number): boolean {
+    const p = this.chase?.crew.boat.hull.position;
+    return !!p && Math.hypot(p.x - x, p.z - z) < IN_SIGHT;
+  }
   /**
    * The coastguard, once a step: it comes for somebody who swims far from the shore and has done so for a while. True
    * when it lies alongside and they let it take them, not swimming on.
@@ -337,6 +344,7 @@ export class CurbsideBoats {
     if (!who || !needed) {
       // Home, and out of the world once nobody sees it.
       c.held = 0;
+      c.crew.most = Infinity;
       if (!who || Math.hypot(who.x - p.x, who.z - p.z) > this.o.range) {
         this.remove(b);
         return [null, false];
@@ -353,7 +361,11 @@ export class CurbsideBoats {
       c.look = d < 60 ? 0.4 : 1.6;
       c.crew.follow(d < 60 ? [{ x: who.x, z: who.z }] : [...harbour.route(p.x, p.z, who.x, who.z).slice(1), { x: who.x, z: who.z }]);
     }
-    c.held = d < b.spec.hull.length / 2 + 6 && who.speed < still ? c.held + dt : Math.max(0, c.held - dt);
+    // Full ahead from afar, then off the throttle in time to come alongside and lie there.
+    const { length } = b.spec.hull;
+    c.crew.after = this.aboard;
+    c.crew.most = who.speed + Math.max(0, d - length / 2 - 2.5) * 0.3;
+    c.held = d < length / 2 + 6 && who.speed < still ? c.held + dt : Math.max(0, c.held - dt);
     if (c.held < 2.2) return [c, false];
     c.held = 0;
     return [c, true];

@@ -8657,7 +8657,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const distName = city.areaMap.lookup(pPos.x, pPos.z).name || currentMapMeta.name;
       const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
       const prevWantedState = wantedDirector.state;
-      const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen, inSmokeNow, save.data.perks?.ghost ?? 0, distName, carLabel);
+      const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen || !!boats?.sees(pPos.x, pPos.z), inSmokeNow, save.data.perks?.ghost ?? 0, distName, carLabel);
       if (wStep.scannerLine) {
         hud.scanner(wStep.scannerLine);
         radioAudio.playScannerPip();

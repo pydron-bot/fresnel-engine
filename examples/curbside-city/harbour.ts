@@ -277,6 +277,10 @@ export class Helmsman {
   private stuck = 0;
   private astern = 0;
   private rest = 0;
+  /** One it makes for and doesn't keep clear of. */
+  after: Boat | null = null;
+  /** No faster than this now, m/s: it goes astern to lose way. */
+  most = Infinity;
 
   /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. */
   constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0) {}
@@ -328,7 +332,7 @@ export class Helmsman {
     const course = wrap(Math.atan2(dx, dz) - h.yaw);
     let off = course, slow = 1, giving = false;
     for (const o of fleet.boats) {
-      if (o === boat) continue;
+      if (o === boat || o === this.after) continue;
       const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
       // When and how near the two will pass if both go on like this.
       const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
@@ -353,6 +357,7 @@ export class Helmsman {
       }
     }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
-    boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };
+    const throttle = this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1);
+    boat.input = { throttle: h.speed > this.most + 0.8 ? -0.9 : h.speed > this.most ? 0 : throttle, steer };
   }
 }
