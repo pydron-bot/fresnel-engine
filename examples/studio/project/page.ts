@@ -109,7 +109,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -146,7 +146,7 @@ async function menu(id: string) {
   const users = [...new Set(usedBy(id).map((r) => nameOf(r.from)))];
   const starts = project.manifest.entry && parseProjectRef(project.manifest.entry)?.id === id;
   const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
-  if (isDocument) choices.push({ label: 'Duplicate', value: 'duplicate' });
+  if (isDocument && e.kind !== 'model-setup') choices.push({ label: 'Duplicate', value: 'duplicate' });
   choices.push({ label: 'Move to a folder', note: e.path, value: 'move' });
   if (isDocument && playable.concat('scene', 'world', 'entities', 'studio-mission').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
   if (!isDocument) choices.push({ label: 'Replace the file', note: 'Everything that uses it gets the new one', value: 'replace' });
@@ -170,6 +170,7 @@ const extension = (kind: string) => (kind === 'audio' ? 'wav' : 'glb');
 async function replaceFile(id: string, kind: string) {
   const file = await pickFile('.' + extension(kind));
   if (!file) return;
+  if (kind === 'model') return act(async () => (await import('../motion/review')).replaceModel(project, id, file));
   const name = file.name.replace(/\.[^.]+$/, '');
   await act(() => commit(`New file for “${entryOf(project.manifest, id)?.name ?? name}”`, async (d) => d.replaceAsset(id, await file.arrayBuffer(), extension(kind), { kind, name })));
 }

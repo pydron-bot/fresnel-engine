@@ -682,8 +682,3 @@ body.playing #play {
 }
 
 #files .dropModel { outline: 2px solid #56e2ca; background: #113733; }
-.reviewModel .modelPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.modelPair figure { background: #152331; padding: 12px; margin: 0; border-radius: 10px; text-align: center; }
-.modelPair img, .modelPair small { display: block; margin: 4px auto; max-width: 100%; }
-.reviewModel ul { padding-left: 20px; line-height: 1.55; overflow-wrap: anywhere; }
-.reviewModel select { width: 100%; margin-top: 6px; }

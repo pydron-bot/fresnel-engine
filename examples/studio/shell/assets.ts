@@ -144,6 +144,14 @@ export class Shelf {
     const ref = projectRef(kind, id);
     if (this.errors.has(id)) f.append(make('p', this.errors.get(id), 'error'));
     if (this.models.has(ref)) {
+      f.append(
+        button('Parts and points', () =>
+          this.act(async () => {
+            await (await import('../motion/setup')).editSetup(this.p, id);
+            this.preview = id;
+          }),
+        ),
+      );
       f.append(button('Place in scene', () => this.place(ref), '', 'subtle'));
       for (const w of this.models.warnings(ref)) f.append(make('p', w, 'warning'));
     }
@@ -162,13 +170,17 @@ export class Shelf {
             const next = await ask('Rename file', 'Name', name, 'Rename');
             if (next) this.act(() => this.p.commit('Rename file', (d) => d.rename(id, next)));
           }),
-          button('Copy', () =>
-            this.act(() =>
-              this.p.commit('Duplicate file', (d) => {
-                d.duplicate(id);
-              }),
-            ),
-          ),
+          ...(kind === 'model-setup'
+            ? []
+            : [
+                button('Copy', () =>
+                  this.act(() =>
+                    this.p.commit('Duplicate file', (d) => {
+                      d.duplicate(id);
+                    }),
+                  ),
+                ),
+              ]),
           button(
             'Delete',
             async () => {

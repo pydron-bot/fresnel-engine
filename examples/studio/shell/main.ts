@@ -418,6 +418,13 @@ async function boot() {
     }
     enter();
     drawer();
+    if (entry.kind === 'model-setup') {
+      run(async () => {
+        const ref = (await p.read<{ source: string }>(id)).source;
+        await (await import('../motion/setup')).editSetup(p, parseProjectRef(ref)!.id);
+      });
+      return;
+    }
     if (entry.kind === 'motion') {
       run(async () => (await import('../motion/editor')).editMotion(p, id));
       return;
@@ -932,7 +939,9 @@ async function boot() {
   });
   for (const _ of recovered) log('Recovered a project save');
   if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
+  const initial = current;
   run(pull);
+  if (['motion', 'model-setup'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
 }
 boot().catch((e) => {
   warn(String(e));

@@ -1,3 +1,4 @@
+import './model.css';
 import type { GameProject, ModelSetup } from 'fresnel-engine/experimental';
 import { buildModel, MemoryBuildCache } from '../../../src/experimental/imports';
 import { ModelCatalog } from '../../../tools/editor/models';
@@ -74,7 +75,7 @@ export async function replaceModel(p: GameProject, id: string, file: File) {
           lines.unshift(
             c.name +
               ' · ' +
-              c.setting +
+              c.setting.replace('points.', '') +
               ' · ' +
               (c.why === 'guess'
                 ? 'Estimated position. Check this spot.'
@@ -107,10 +108,32 @@ export async function replaceModel(p: GameProject, id: string, file: File) {
           ' estimated · ' +
           pending.length +
           ' unresolved';
+        const coords = (s: ModelSetup) => {
+          const out = make('div');
+          for (const [id, part] of Object.entries(s.set.parts)) {
+            const print = (label: string, at: number[]) =>
+              out.append(
+                make('small', s.parts[id].name + ' · ' + label),
+                make('code', at.map((v) => Number(v.toFixed(4))).join(', ')),
+              );
+            if (part.pivot) print('pivot', part.pivot);
+            for (const [name, point] of Object.entries(part.points ?? {})) print(name, point.at);
+          }
+          return out;
+        };
+        if (review.before && plan?.carried.length) {
+          const positions = make('div', '', 'modelPair');
+          positions.append(coords(review.before), coords(setup));
+          changes.append(make('strong', 'Local positions (m)'), positions);
+        }
         if (lines.length) {
           const list = make('ul');
           for (const line of lines) list.append(make('li', line));
-          changes.append(list);
+          if (lines.length > 16) {
+            const details = make('details');
+            details.append(make('summary', 'All changes (' + lines.length + ')'), list);
+            changes.append(details);
+          } else changes.append(list);
         } else changes.append(make('p', 'No changes to part names or settings.'));
         back.hidden = !Object.keys(answers).length;
         const q = pending[0];
