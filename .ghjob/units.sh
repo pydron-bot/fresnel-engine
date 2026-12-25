@@ -1,0 +1,1 @@
+npx vitest run tests/curbsideNorthpass.test.ts tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts tests/curbsidePlaces.test.ts tests/curbsideTravel.test.ts tests/trafficJams.northpass.test.ts tests/trafficJams.palmera.test.ts tests/curbsideEdge.test.ts
