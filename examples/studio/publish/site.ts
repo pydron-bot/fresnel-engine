@@ -6,6 +6,8 @@ export type Preset = {
   label: string;
   base: 'web' | 'pwa' | 'single';
   accent?: string;
+  subtitle?: string;
+  seconds?: number;
 };
 export const presets: Preset[] = [
   { id: 'web', label: 'Web page', base: 'web' },
@@ -67,7 +69,7 @@ button{border:1px solid #ffffff4d;border-radius:18px;color:white;background:#101
 #pad button:active,#pad button[aria-pressed=true]{background:var(--accent);color:#101c29}
 #hud{height:auto;pointer-events:none}#cover small{letter-spacing:.14em;color:var(--accent)}[hidden]{display:none!important}
 </style><body><canvas tabindex="0" aria-label="Game"></canvas><div id="hud"></div><div id="pad" hidden></div>
-<section id="cover"><small id="tag">LOADING</small><h1>${html(name)}</h1><p id="hint">Preparing the game…</p><button id="start" hidden>Play</button></section>
+<section id="cover" data-limit="${Number(preset.seconds ?? 0)}"><small id="tag">LOADING</small><h1>${html(name)}</h1>${preset.subtitle ? '<strong>' + html(preset.subtitle) + '</strong>' : ''}<p id="hint">Preparing the game…</p><button id="start" hidden>Play</button></section>
 <script type="application/json" id="data">${json}</script>${script}</body></html>`;
   files.set('index.html', bytes(page));
   if (!single) files.set('player.js', bytes(player.script));

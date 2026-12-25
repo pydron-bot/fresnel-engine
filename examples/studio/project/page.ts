@@ -21,6 +21,7 @@ import { CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { isPlaceId } from '../../curbside-city/places/ids';
 import { shippedMap, studioEditors, type EditorWork } from './editors';
 import { addFile, FILE_TYPES } from './files';
+import { studioExtensions } from './components';
 import { workspaceStore } from './kinds';
 import { canUseFolders, exportFile, folderOf, saveFolder } from './portable';
 import { ask, button, choose, make, pickFile, size, when, type Choice } from './sheet';
@@ -302,6 +303,7 @@ function drawActions() {
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,
+    button('Extensions', () => act(async () => (await import('./extensionPanel')).extensionPanel(project))),
     button('More', more),
   );
   el('saved').textContent = `${project.undoLabel ?? 'New project'} · saved ${when(project.savedAt)}`;
@@ -354,7 +356,9 @@ async function drawContents() {
   for (const [title, kinds] of groups) {
     const items: HTMLElement[] = [];
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
+      const ext = studioExtensions.find(e => e.document.kind === d.kind);
       const buttons = [
+        ...(ext ? [button('Edit', () => act(async () => (await import('./extensionPanel')).settings(project, ext, id)), 'Edit ' + d.name)] : []),
         ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : []),
         ...(playable.includes(d.kind) ? [button('Play', () => play(id), `Play ${d.name}`)] : []),
         button('⋯', () => menu(id), `More for ${d.name}`, 'dots'),

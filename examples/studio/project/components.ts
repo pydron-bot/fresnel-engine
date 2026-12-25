@@ -1,8 +1,10 @@
 import { component, ComponentTypes, field, projectRef, type EntityEdit } from 'fresnel-engine/experimental';
+import { installedExtensions } from './extensions';
 import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
 
 const [min, max] = HANDLING_GRIP_RANGE;
-export const studioTypes = new ComponentTypes([
+export const studioExtensions = installedExtensions();
+export const builtins = new ComponentTypes([
   component('vehicle', {
     label: 'Vehicle',
     fields: {
@@ -37,6 +39,8 @@ export const studioTypes = new ComponentTypes([
     },
   }),
 ]);
+
+export const studioTypes = new ComponentTypes([...builtins, ...studioExtensions.map(e => e.type)]);
 
 /** One undo step creates all three documents. Only the street owns the parking positions. */
 export async function fleetWorkshop(edit: EntityEdit, name: string) {

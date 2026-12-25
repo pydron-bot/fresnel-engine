@@ -1,6 +1,7 @@
 import { fileNameFor, parseProjectRef, projectRef, type GameProject } from 'fresnel-engine/experimental';
 import { button, choose, download, make, sheet, size } from '../project/sheet';
-import { prepareGame, PublishError, playable } from './game';
+import { studioExtensions } from '../project/components';
+import { prepareGame, extensionPreset, PublishError, playable } from './game';
 import { buildSite, presets } from './site';
 
 export async function publish(project: GameProject): Promise<string | void> {
@@ -62,7 +63,11 @@ export async function publish(project: GameProject): Promise<string | void> {
       game.skipped +
       ' unused files left out. Nothing is uploaded.',
     [
-      ...presets.map((p) => ({ label: p.label, note: notes[p.base], value: p.id })),
+      ...[...presets, ...studioExtensions.map((e) => e.output)].map((p) => ({
+        label: p.label,
+        note: notes[p.base],
+        value: p.id,
+      })),
       ...(starts.length > 1 ? [{ label: 'Change start', value: 'change' }] : []),
     ],
   );
@@ -71,13 +76,17 @@ export async function publish(project: GameProject): Promise<string | void> {
     if (await pick()) return publish(project);
     return;
   }
-  const preset = presets.find((p) => p.id === answer)!;
+  const item = studioExtensions.find((e) => e.output.id === answer);
+  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === answer)!;
   const { default: player } = await import('virtual:studio-player');
   const site = await buildSite(m.name, game.json, preset, player);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,
-    size(bytes) + ' of content · ' + size(site.blob.size) + ' with player',
+    size(game.used.reduce((total, f) => total + f.bytes, 0)) +
+      ' of content · ' +
+      size(site.blob.size) +
+      ' with player',
     (box, done) => {
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));

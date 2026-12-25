@@ -43,12 +43,14 @@ async function boot() {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
     delete game.models[id];
   }
+  const limit = Number(cover.dataset.limit);
   const items = nodes(game.layout);
   const finish = items.find((n) => n.parent === null && n.name === 'Finish');
   const car = items.some((n) => n.parent === null && n.drive);
   tag.textContent = car ? 'TIME TRIAL' : 'ON FOOT';
   hint.textContent =
     (finish ? 'Reach the gold gate. ' : '') +
+    (limit ? 'Time limit · ' + limit + ' s. ' : '') +
     (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
     ' On a keyboard use W and S, ' +
     (car ? 'A and D.' : '← and →.');
@@ -132,6 +134,7 @@ async function boot() {
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
     if (finish && Math.abs(finish.position[0] - x) <= finish.scale[0] / 2 && Math.abs(finish.position[2] - z) <= 1)
       queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
+    else if (limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
   start.onclick = () => {
     try {

@@ -5,7 +5,10 @@ import { readProjectArchive } from '../../../src/experimental/projectArchive';
 import { readProjectFiles } from '../../../src/experimental/projectFiles';
 import { PROJECT_LIMITS } from '../../../src/experimental/projectManifest';
 import player from 'virtual:studio-player';
-import { prepareGame } from './game';
+import { ComponentTypes } from '../../../src/experimental/components';
+import { builtins } from '../project/components';
+import { loadExtensions } from '../project/extensions';
+import { prepareGame, extensionPreset } from './game';
 import { buildSite, presets } from './site';
 
 async function source(path: string) {
@@ -41,11 +44,16 @@ async function source(path: string) {
 }
 
 const usage =
-  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html]';
+  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json]';
 async function run() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { preset: { type: 'string', default: 'web' }, out: { type: 'string' }, help: { type: 'boolean' } },
+    options: {
+      extension: { type: 'string', multiple: true },
+      preset: { type: 'string', default: 'web' },
+      out: { type: 'string' },
+      help: { type: 'boolean' },
+    },
   });
   if (values.help) {
     console.log(usage);
@@ -53,10 +61,20 @@ async function run() {
   }
   const [command, input] = positionals;
   if (command !== 'export' || positionals.length !== 2) throw Error(usage);
-  const preset = presets.find((p) => p.id === values.preset);
-  if (!preset) throw Error('Unknown preset. ' + usage);
+  const packages = loadExtensions(
+    await Promise.all(
+      (values.extension ?? []).map(async (path) => {
+        if ((await lstat(path)).size > 32768) throw Error('Choose a package under 32 KB.');
+        return readFile(path, 'utf8');
+      }),
+    ),
+  );
   const project = await source(input);
-  const { json, used, skipped } = await prepareGame(project);
+  const game = await prepareGame(project, new ComponentTypes([...builtins, ...packages.map((p) => p.type)]));
+  const item = packages.find((e) => e.output.id === values.preset);
+  const preset = item ? await extensionPreset(project, game, item) : presets.find((p) => p.id === values.preset);
+  if (!preset) throw Error('Unknown preset. ' + usage);
+  const { json, used, skipped } = game;
   console.log(
     used.length + ' files · ' + used.reduce((n, v) => n + v.bytes, 0) + ' source bytes · ' + skipped + ' unused',
   );

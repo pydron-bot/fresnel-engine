@@ -16,6 +16,7 @@ import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { encodeAsset, sha256Hex } from '../../../src/experimental/worldAssets';
 import type { HudDocument } from '../../../src/ui/hudLayout';
+import type { Extension } from '../project/extensions';
 import { studioTypes } from '../project/components';
 import { nodes, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
@@ -84,6 +85,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, id);
     }
   }
+  const overrides = new Map<string, unknown>();
   let layout: Layout;
   if (start.kind === 'entities') {
     const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
@@ -99,6 +101,11 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
           '). Check installed extensions and prefabs.',
         problem.document,
       );
+    // The first root with a package component overrides that package’s project settings.
+    for (const entity of resolved.entities)
+      if (entity.parent === null)
+        for (const [name, data] of Object.entries(entity.components))
+          if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
     layout = entityLayout(resolved);
   } else layout = documents.get(projectRef(start.kind, start.id)) as Layout;
   try {
@@ -124,5 +131,35 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   delete layout.hud;
   // Stored project text and hand-edited folder JSON may use different key order or whitespace.
   const json = JSON.stringify(JSON.parse(canonicalJson(game))).replaceAll('<', '\\u003c');
-  return { json, used, skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length };
+  return {
+    json,
+    used,
+    overrides,
+    skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,
+  };
+}
+
+/** Settings are a dependency only when that package's preset is chosen. */
+export async function extensionPreset(
+  source: ProjectContents,
+  game: Awaited<ReturnType<typeof prepareGame>>,
+  item: Extension,
+) {
+  const value = game.overrides.get(item.type.name);
+  if (value) return item.apply(value);
+  const settings = Object.entries(source.manifest.documents).filter(([, d]) => d.kind === item.document.kind);
+  if (!settings.length) return item.apply(item.defaults);
+  const [id, d] = settings[0];
+  if (settings.length > 1)
+    throw new PublishError('Keep just one ' + item.title + ' settings file before publishing.', id);
+  const text = await source.text(id);
+  if ((await hashText(text)) !== d.hash) throw new PublishError('Settings changed during export. Try again.', id);
+  try {
+    const preset = item.apply(item.read(JSON.parse(text)));
+    game.used.push({ name: d.path, bytes: new TextEncoder().encode(text).length });
+    game.skipped--;
+    return preset;
+  } catch (e) {
+    throw new PublishError('Check “' + d.name + '”. ' + (e as Error).message, id);
+  }
 }
