@@ -708,3 +708,8 @@ body.playing #play {
   #toolbar button { font-size: 13px; padding-inline: 7px; }
   #docs { padding-inline: 5px; font-size: 14px; }
 }
+
+#files .modelFile b { color: var(--accent); font-size: 15px; font-weight: 650; }
+.modelPreview { display: block; width: 100%; height: clamp(72px, 18vh, 144px); object-fit: contain; background: #111821; border-radius: 9px; }
+#fields > button.primary { background: var(--accent); color: #102833; justify-content: center; font-weight: 650; }
+#fields p { overflow-wrap: anywhere; }

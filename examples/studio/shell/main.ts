@@ -139,6 +139,7 @@ async function boot() {
     (ref) => {
       const n = box(uid());
       n.model = ref;
+      if (layout && !components.active) n.position = view.modelPosition(ref) ?? n.position;
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       add([n]);
     },

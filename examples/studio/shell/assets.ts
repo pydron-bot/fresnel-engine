@@ -84,7 +84,9 @@ export class Shelf {
           this.act(() => this.import(files, id));
         };
       }
-      b.prepend(model ? img : make('b', this.errors.has(id) ? '!' : a.kind === 'model' ? '◇' : '♫'));
+      const icon = model ? img : make('b', this.errors.has(id) ? '!' : a.kind === 'model' ? 'GLB' : '♫');
+      if (a.kind === 'model') b.classList.add('modelFile');
+      b.prepend(icon);
       items.push(b);
     }
     const missing = new Set<string>();
@@ -98,7 +100,7 @@ export class Shelf {
       b.prepend(make('b', d.kind === 'music' ? '♫' : d.kind === 'world' ? '◎' : '◇'));
       items.push(b);
     }
-    if (!Object.keys(m.assets).length) items.push(make('p', 'Drop a model, recording or editor file here.'));
+    if (!Object.keys(m.assets).length) items.push(make('p', 'Choose Import or drop a GLB model, WAV recording or editor file here.'));
     this.list.replaceChildren(...items);
   }
   async import(files: File[], replace?: string) {
@@ -144,7 +146,12 @@ export class Shelf {
     const ref = projectRef(kind, id);
     if (this.errors.has(id)) f.append(make('p', this.errors.get(id), 'error'));
     if (this.models.has(ref)) {
+      const preview = make('img', '', 'modelPreview');
+      preview.src = this.models.thumbnail(ref);
+      preview.alt = 'Preview of ' + name;
+      f.prepend(preview);
       f.append(
+        button('Place in scene', () => this.place(ref), '', 'primary'),
         button('Parts and points', () =>
           this.act(async () => {
             await (await import('../motion/setup')).editSetup(this.p, id);
@@ -152,7 +159,6 @@ export class Shelf {
           }),
         ),
       );
-      f.append(button('Place in scene', () => this.place(ref), '', 'subtle'));
       for (const w of this.models.warnings(ref)) f.append(make('p', w, 'warning'));
     }
     if (e && m.documents[id]) f.append(button('Open document', () => this.visit(id), '', 'subtle'));

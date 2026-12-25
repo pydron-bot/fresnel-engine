@@ -10,7 +10,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { boundsOf, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
+import { boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 /** A published mission can direct the scene without replacing its live objects or player. */
@@ -539,6 +539,17 @@ export async function viewport(
     focus,
     mark,
     models,
+    modelPosition(ref: string) {
+      const box = models.metadata(ref)?.bounds;
+      if (!box || box.empty || 'tiles' in doc) return;
+      const bounds = new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max));
+      view.root.updateMatrixWorld();
+      const occupied = doc.nodes.flatMap(n => {
+        const o = objects.get(n.id);
+        return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
+      });
+      return initialModelPosition(doc, bounds, occupied);
+    },
     backend,
     replaceBehavior:(ref:string,program:Program)=>behaviors?.replace(ref,program)??'Stop and play again to start this behavior.',
     start,
