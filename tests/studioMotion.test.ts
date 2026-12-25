@@ -148,3 +148,22 @@ it('keeps a placed seat prefab and its override through a new GLB, publication a
   await p.undo();
   expect((await bake()).json).toBe(was.json);
 });
+
+import { transfer } from '../examples/studio/motion/borrow';
+import { buildHumanoidClips, humanoidDims, humanoidSkeleton } from 'fresnel-engine/characters';
+it('retargets a taller skeleton and plays the stored clip without the source', () => {
+  const dims = humanoidDims({ height: 1.28, shoulders: 1.2 });
+  const clip = buildHumanoidClips(dims, []).find((c) => c.name === 'IdleFold')!;
+  const graph = walkingGraph();
+  graph.clips.push(transfer(humanoidSkeleton(dims), clip, 'Fold'));
+  graph.layers[0].states.Stride.motion = 'Fold';
+  const stored = JSON.parse(JSON.stringify(graph));
+  checkMotion(stored);
+  const actor = walker(stored, { x: 0, y: 0, z: 0, yaw: 0 }, []);
+  actor.step(0.1, new Set());
+  expect(actor.animator.inspect()[0].motions[0].name).toBe('Fold');
+  expect(actor.model.getObjectByName('lowerArmR')!.quaternion.angleTo(actor.model.quaternion)).toBeGreaterThan(
+    0.4,
+  );
+  actor.dispose();
+});

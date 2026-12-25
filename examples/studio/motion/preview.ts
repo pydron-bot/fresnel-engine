@@ -1,0 +1,199 @@
+import {
+  Color,
+  DirectionalLight,
+  GridHelper,
+  HemisphereLight,
+  PerspectiveCamera,
+  Scene,
+  WebGLRenderer,
+  Mesh,
+  MeshStandardMaterial,
+  BoxGeometry,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { person } from './actor';
+import { button, make } from '../project/sheet';
+import { motions, type Layer, type Link, type MotionFile } from './document';
+
+/** Pause, orbit or scrub. Seeking restores the same pose and replays fixed ticks up to the selected time. */
+export function preview(root: HTMLElement) {
+  const mount = make('div', '', 'motionStage'),
+    bar = make('div', '', 'motionBar'),
+    state = make('output'),
+    now = make('output');
+  const title = make('span'),
+    info = make('div', '', 'motionLive');
+  info.append(title, state);
+  const scrub = make('input');
+  scrub.type = 'range';
+  scrub.min = '0';
+  scrub.step = '1';
+  scrub.setAttribute('aria-label', 'Transition time');
+  const toggle = button('Pause', () => running(!playing), 'Pause preview');
+  const reset = button(
+    '↺',
+    () => {
+      seek(0);
+      running(true);
+    },
+    'Replay transition',
+  );
+  bar.append(toggle, scrub, now, reset);
+  const rail = make('div', '', 'motionRail');
+  root.append(mount, info, rail, bar);
+  const scene = new Scene(),
+    camera = new PerspectiveCamera(36, 1, 0.03, 50);
+  scene.background = new Color(0x182733);
+  const key = new DirectionalLight(0xfff0dd, 2.45);
+  key.position.set(4, 5, 4);
+  const rim = new DirectionalLight(0x8bd6fe, 2.2);
+  rim.position.set(-2, 3, -4);
+  const floor = new GridHelper(18, 36, 0x5c8894, 0x324855);
+  const chair = new Mesh(new BoxGeometry(1.38, 0.09, 0.48), new MeshStandardMaterial({ color: 0xa1724f }));
+  chair.position.set(0, 0.425, 0);
+  scene.add(key, rim, new HemisphereLight(0xe4faff, 0x988994, 1.55), floor, chair);
+  const renderer = new WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+  const canvas = renderer.domElement;
+  mount.append(canvas);
+  canvas.setAttribute('aria-label', 'Animated character. Drag to orbit, pinch to zoom.');
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 0.87, 0);
+  controls.minDistance = 1;
+  controls.maxDistance = 8;
+  controls.enablePan = false;
+  camera.position.set(2, 1.48, 2.8);
+  controls.update();
+  let actor: ReturnType<typeof person> | undefined;
+  let time = 0,
+    frames = 180,
+    playing = true,
+    started = 0,
+    raf = 0,
+    layer = '',
+    expected = '',
+    changed = () => {},
+    restore = () => {},
+    dirty = true;
+  function running(on: boolean) {
+    playing = on;
+    started = performance.now() - (time * 1000) / 60;
+    toggle.textContent = on ? 'Pause' : 'Play';
+    toggle.setAttribute('aria-label', toggle.textContent + ' preview');
+  }
+  function seek(frame: number) {
+    if (!actor) return;
+    if (frame <= time) {
+      restore();
+      time = 0;
+    }
+    while (time < frame) {
+      if (time === 30) changed();
+      actor.step(1 / 60);
+      time++;
+    }
+    // Walk in place so an arbitrarily long stride stays in the shot.
+    actor.model.position.set(0, 0, 0);
+    const view = actor.animator.inspect().find((v) => v.layer === layer)!;
+    state.textContent =
+      view.state + ' · ' + view.motions.map((v) => v.name + ' ' + Math.round(v.weight * 100) + '%').join(' + ');
+    chair.visible = view.motions.some((m) => ['Sit down', 'Stand up', 'Seated'].includes(m.name));
+    now.textContent = (time / 60).toFixed(2) + ' s';
+    scrub.value = String(time);
+    rail.style.setProperty('--at', (100 * time) / frames + '%');
+    dirty = true;
+  }
+  scrub.oninput = () => {
+    running(false);
+    seek(scrub.valueAsNumber);
+  };
+  controls.addEventListener('change', () => {
+    dirty = true;
+  });
+  function draw(t: number) {
+    const w = mount.clientWidth,
+      h = mount.clientHeight;
+    if (actor && w && h) {
+      const next = Math.floor((t - started) * 0.06);
+      if (playing && next !== time) {
+        if (next >= frames) {
+          seek(0);
+          started = t;
+        } else if (next >= 0) seek(next);
+      }
+      if (dirty) {
+        renderer.render(scene, camera);
+        dirty = false;
+      }
+    }
+    raf = requestAnimationFrame(draw);
+  }
+  const resize = new ResizeObserver(() => {
+    const w = mount.clientWidth,
+      h = mount.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    dirty = true;
+  });
+  resize.observe(mount);
+  raf = requestAnimationFrame(draw);
+  return {
+    load(file: MotionFile, l: Layer, selected: string, edge?: Link) {
+      actor?.dispose();
+      actor = person(file);
+      scene.add(actor.model);
+      const { body, animator } = actor;
+      layer = l.name;
+      const s = l.states[selected];
+      expected = edge?.to ?? s.next ?? '';
+      title.textContent = layer + '  /  ' + selected + (expected ? ' → ' + expected : '');
+      const fade = edge?.fade ?? s.fade ?? 0.2;
+      frames = Math.max(180, Math.ceil((fade + 2) * 60));
+      scrub.max = String(frames);
+      const begin = edge ? 0.5 : s.next && typeof s.motion === 'string' ? motions(file).get(s.motion).duration : 0;
+      rail.style.setProperty('--start', (100 * begin * 60) / frames + '%');
+      rail.style.setProperty('--fade', (100 * fade * 60) / frames + '%');
+      rail.hidden = !expected;
+      rail.replaceChildren(make('span', selected), make('span', expected));
+      const drive = (on: boolean) => {
+        for (const [key, test] of Object.entries(edge?.when ?? {})) {
+          const value =
+            typeof test === 'boolean'
+              ? on
+                ? test
+                : !test
+              : test.above !== undefined
+                ? test.above + (on ? 0.1 : 0)
+                : test.below !== undefined
+                  ? test.below - (on ? 0.1 : 0)
+                  : (test.is ?? 0) + (on ? 0 : 1);
+          actor!.set(key, value);
+        }
+      };
+      drive(false);
+      animator.go(selected, { layer, fade: 0 });
+      body.feet = false;
+      actor.step(0);
+      const initial = body.save();
+      changed = () => drive(true);
+      restore = () => {
+        body.restore(initial);
+        actor!.step(0);
+      };
+      seek(0);
+      running(true);
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      resize.disconnect();
+      actor?.dispose();
+      controls.dispose();
+      floor.dispose();
+      chair.geometry.dispose();
+      chair.material.dispose();
+      renderer.dispose();
+    },
+  };
+}
