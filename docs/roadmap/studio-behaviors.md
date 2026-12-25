@@ -2,6 +2,20 @@
 
 [Workspace](studio-shell.md) · [Components](components.md) · [Teamwork](studio-teamwork.md) · [Publishing](studio-publishing.md)
 
+## Design for a script on an object
+
+**Project and source.** A component scene can already run a gate behavior. Use the same component, document ID, compiler, editor and player for an imported script. New files belong under `Scripts/`. A folder or ZIP should contain readable UTF-8 TypeScript, for example `Scripts/Lift.ts`. The project store still edits the versioned source record so its references, overrides, recovery, diff, merge and undo work exactly as for a gate. Convert only at file boundaries. Keep reading and writing existing `Behaviors/*.behavior.json` in their original form. Import copies text into the project. It never executes the file or follows imports.
+
+**Available code.** A file exports literal defaults in `fields` and one `update(game: Game)` function. Use the documented Studio operations below. Studio grants no direct module imports in this first version. In particular, no internal engine paths, third-party libraries, browser globals, dynamic calls or arbitrary JavaScript enter the game. The compiler supplies the supported declarations locally. Future package bindings must be limited to documented exports, with explicit argument checks and an interpreter operation for each.
+
+**Editing.** Choose a component object, add Behavior and select the file. The inspector builds controls from the names and types of its defaults. An instance may override the height and speed without modifying the script or a second instance. Stop discards simulation state. Undo reverses the last saved edit. Unsaved source stays in the editor’s draft. A compile error points to the source line and leaves the last working file intact.
+
+**A lift.** A thin level block starts flush with the floor. A read-only `game.standing` reports feet supported by the top of this block, taking its footprint and heading into account. The script advances a target by speed times the fixed step while occupied and returns it to zero when empty. The player rides the actual vertical movement, can walk off and falls under normal gravity. Start with the walking player and a root block. Keep ordinary gates, cars and animated characters independent of this support.
+
+**Building and running.** Studio and `npm run export -- Project.zip --preset single --out game.html` use the same strict TypeScript checks and the same small instruction set. The command wraps the built Fresnel CLI. Neither path executes source during export. Ship instructions and line numbers, leaving source out unless requested. Play and the downloaded game use the same fixed-step interpreter. A throw, invalid number or update that exceeds 2,048 instructions stops that instance and identifies its script, object and line. Stop and repair it or save a compatible revision during Play. Other instances continue. The checks are application limits, not process isolation.
+
+**Consent.** Opening, importing or inspecting a project cannot start a behavior. Before Play or a preview, Studio lists unapproved files and short revisions and asks **Allow and play** or **Keep editing**. Closing the question declines. A grant is local to this browser, project ID, script reference and full hash computed from source. It never travels in the project. A changed file or new copy asks again. When browser storage is unavailable a grant lasts only for this page. A live edit requires the same approval before replacing running instructions. A published game identifies its behaviors on its own Start screen and waits for Start.
+
 ## Open a gate with a key
 
 1. Open `/studio/home.html` with `npm run dev`. Create an empty project. Choose **Edit in Studio** and **＋ → Key walk**. With no previous start this becomes the starting scene.

@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 16 · design before code · feat/studio-second-hour
+
+[Design for a script on an object](studio-behaviors.md#design-for-a-script-on-an-object). The Job 11 compiler, editor, inspector, permissions and player are in this base. I will keep those and add a raw TypeScript import and project file path, a lift that moves the player, and a command line shortcut. The first version grants no direct module imports. The status and design go to the only new branch named in the 20:50 entry. The Job 15 checks are still running on its code.
+
 ## Job 15 · five changes ready for review · feat/studio-second-hour
 
 [Before and after on both screens](studio-second-hour.md) · [Trail gate](studio-proof/second-hour/after/phone-walk-play.png) · [Reply by name](studio-proof/second-hour/after/phone-beacon.png).
