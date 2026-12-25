@@ -1,0 +1,1 @@
+set -e; npm run -s typecheck; npm run -s build > /tmp/b.log 2>&1 || (tail -30 /tmp/b.log; exit 1); npx playwright install chromium >/dev/null; npm run -s test:learning 2>&1 | tail -40; exit ${PIPESTATUS[0]}
