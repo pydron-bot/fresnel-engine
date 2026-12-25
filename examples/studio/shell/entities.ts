@@ -11,7 +11,7 @@ import {
   type GameProject,
   type ResolvedEntities,
 } from 'fresnel-engine/experimental';
-import { fleetWorkshop, studioTypes } from '../project/components';
+import { extractPrefab, fleetWorkshop, studioTypes } from '../project/components';
 import { ask, button, choose, make } from '../project/sheet';
 import { line, textField } from './fields';
 import { componentFields } from './componentFields';
@@ -113,7 +113,7 @@ export class Components {
       // From where it is by now: earlier moves may still have been on their way when this one was made.
       const now = await this.editor.resolve(doc.id);
       for (const { n, position } of movedPositions(entityLayout(now), chosen, x, z)) {
-        if (!now.entities.find((e) => e.path === n.id)?.components.transform) doc.addComponent(n.id, 'transform');
+        if (!doc.has(n.id, 'transform')) doc.addComponent(n.id, 'transform');
         // Horizontal drags leave the stored elevation unchanged, including the root's floor offset.
         position[1] = (doc.field(n.id, 'transform.position').value as number[])[1];
         doc.set(n.id, 'transform.position', position);
@@ -228,16 +228,7 @@ export class Components {
     const name = await ask(action, 'Name', initial + (variant ? ' variant' : ' prefab'), 'Create');
     if (name)
       this.edit(action, async (doc) => {
-        const placed = !!(await this.editor.resolve(doc.id)).entities.find((e) => e.path === path)?.components.transform;
-        const at = (field: string) => doc.field(path, 'transform.' + field).value;
-        const [position, yaw] = placed ? [at('position'), at('yaw')] : [];
-        const prefab = await doc.extract(path, name);
-        if (!placed) return;
-        // Where it stands belongs to this document. In the prefab it would move every other placement with it.
-        prefab.set(path, 'transform.position', [0, 0, 0]);
-        prefab.set(path, 'transform.yaw', 0);
-        doc.set(path, 'transform.position', position);
-        doc.set(path, 'transform.yaw', yaw);
+        await extractPrefab(doc, path, name);
       });
   }
 

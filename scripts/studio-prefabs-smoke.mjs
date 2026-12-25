@@ -190,7 +190,7 @@ const cases = {
     assert.equal(await name.inputValue(), 'One of four');
     await me.page.keyboard.press('Enter');
     await me.ready();
-    await me.page.locator('#rows button', { hasText: 'One of four' }).waitFor();
+    await me.page.locator('#rows button', { hasText: 'One of four' }).waitFor({ state: 'attached' });
     // The car both use, changed in the other tab, is there without a reload.
     await other.press('Open prefab');
     await other.ready();
@@ -288,7 +288,7 @@ const cases = {
     // A local name is a change like any other.
     await me.row('One');
     await me.set('Local name', '');
-    await me.page.locator('#rows button', { hasText: 'Car' }).first().waitFor();
+    await me.page.locator('#rows button', { hasText: 'Car' }).first().waitFor({ state: 'attached' });
     assert.equal(await me.page.getByLabel('Local name', { exact: true }).getAttribute('placeholder'), 'Car');
     // A component taken out of the prefab goes everywhere, and comes back everywhere.
     await me.open('Car');
@@ -460,6 +460,7 @@ const cases = {
       return ids;
     });
     const me = await hands(context, p.url);
+    await me.panel('tree');
     await me.press('Add entity');
     await me.choose('Block');
     await me.press('Add');

@@ -1,4 +1,4 @@
-import { component, ComponentTypes, field, projectRef, type EntityEdit } from 'fresnel-engine/experimental';
+import { component, ComponentTypes, field, projectRef, type EntitiesEdit, type EntityEdit } from 'fresnel-engine/experimental';
 import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
 
 const [min, max] = HANDLING_GRIP_RANGE;
@@ -53,4 +53,26 @@ export async function fleetWorkshop(edit: EntityEdit, name: string) {
   street.set(unit, 'transform.position', [1.55, 0, 0]);
   if (!edit.draft.manifest.entry) edit.draft.set({ entry: projectRef('entities', street.id) });
   return { street: street.id, base: base.id, police: police.id, car, unit, patrol };
+}
+
+/**
+ * Make a prefab of an entity and leave an instance. Where it stands stays with the instance: in the prefab it would move
+ * every other placement as well.
+ */
+export async function extractPrefab(doc: EntitiesEdit, path: string, name: string) {
+  const fields = [
+    ['transform.position', [0, 0, 0]],
+    ['transform.yaw', 0],
+  ] as const;
+  const placed = doc.has(path, 'transform');
+  const was = placed ? fields.map(([at]) => doc.field(path, at).value) : [];
+  const variant = doc.isInstance(path);
+  const prefab = await doc.extract(path, name);
+  if (placed)
+    fields.forEach(([at, zero], i) => {
+      if (variant) prefab.reset(path, at);
+      if (prefab.field(path, at).from === 'here') prefab.set(path, at, zero);
+      if (JSON.stringify(doc.field(path, at).value) !== JSON.stringify(was[i])) doc.set(path, at, was[i]);
+    });
+  return prefab;
 }

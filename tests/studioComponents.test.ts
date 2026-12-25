@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { EntityEditor, MemoryProjectBackend } from 'fresnel-engine/experimental';
-import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
+import { extractPrefab, fleetWorkshop, studioTypes } from '../examples/studio/project/components';
 import { workspaceStore } from '../examples/studio/project/kinds';
 import { issueLines } from '../examples/studio/shell/entityIssues';
 import { entityLayout } from '../examples/studio/shell/entityLayout';
@@ -87,4 +87,24 @@ it('says what has no effect in words, once for each thing and with the names peo
   expect(await lines()).toEqual(['The prefab “Police variant” is missing, so an instance of it is empty here.']);
   await editor.edit('Name', (e) => e.open(street).rename(unit, 'Unit 7'));
   expect(await lines()).toEqual(['The prefab “Police variant” is missing, so “Unit 7” is empty here.']);
+});
+
+it('leaves a place in the scene to the scene when a part becomes a prefab or a variant', async () => {
+  const { editor, project, street, unit } = await fleet();
+  const state = async (id: string, path: string) => (await editor.resolve(id)).entities.find((e) => e.path === path)!.components.transform;
+  let van = '', shared = '', variant = '';
+  await editor.edit('Van', (e) => void (van = e.open(street).add('Van', { components: { vehicle: {}, transform: { position: [6, 0, 2], yaw: 90 } } })));
+  await editor.edit('Prefab', async (e) => void (shared = (await extractPrefab(e.open(street), van, 'Van')).id));
+  await editor.edit('Variant', async (e) => void (variant = (await extractPrefab(e.open(street), unit, 'Unit')).id));
+  expect(await state(street, van)).toEqual({ position: [6, 0, 2], yaw: 90 });
+  expect(await state(shared, van)).toEqual({ position: [0, 0, 0], yaw: 0 });
+  expect(await state(street, unit)).toEqual({ position: [1.55, 0, 0], yaw: 0 });
+  expect(await state(variant, unit)).toEqual({ position: [0, 0, 0], yaw: 0 });
+  expect((await editor.read(variant)).entities[unit]).toMatchObject({ changes: {} });
+  // Something without a place of its own still becomes a prefab.
+  let idea = '';
+  await editor.edit('Idea', (e) => void (idea = e.open(street).add('Idea')));
+  await editor.edit('Prefab', async (e) => void (await extractPrefab(e.open(street), idea, 'Idea')));
+  expect((await editor.resolve(street)).issues).toEqual([]);
+  expect(project.undoLabel).toBe('Prefab');
 });

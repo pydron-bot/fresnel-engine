@@ -246,6 +246,15 @@ export class EntitiesEdit {
   paths() {
     return [...this.edit.view(this.id).keys()];
   }
+  /** Whether an entity has a component, from here or from a prefab. */
+  has(path: string, component: string) {
+    return own(this.need(path).components, component);
+  }
+  /** Whether this document has an instance of a prefab there. */
+  isInstance(path: string) {
+    const e = entityOf(this.doc, path);
+    return !!e && isInstance(e);
+  }
 
   // ---- entities ----
   add(name: string, o: { parent?: string | null; order?: number; components?: ComponentMap } = {}): string {
