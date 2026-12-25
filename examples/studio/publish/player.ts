@@ -63,6 +63,10 @@ async function boot() {
   if (mission && Number.isFinite(limit)) {
     mission.mission.seconds = limit;
     mission.revision += ':' + limit;
+    if(mission.story&&presetLimit){
+      mission.revision+='/'+presetLimit;
+      for(const c of mission.story.chapters)c.script.seconds=Math.min(c.script.seconds||Infinity,presetLimit);
+    }
   }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
@@ -207,6 +211,7 @@ async function boot() {
       if (__STUDIO_MISSION__ && mission) {
         const sound = (mission.mission.sound ??= { cues: [] });
         sound.drive ??= score;
+        if(mission.story) for(const c of mission.story.chapters)(c.script.sound??={cues:[]}).drive??=score;
         director = createMission(mission, save, {
           controls(value) {
             blocked = value;

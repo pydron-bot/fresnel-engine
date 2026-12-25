@@ -26,6 +26,7 @@ import { studioTypes } from '../project/components';
 import { nodes, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 
+import { storyKind,type StoryFile,type StoryGame } from '../mission/story';
 import { checkRoute, missionKind, type MissionFile } from '../mission/document';
 import type { MissionGame } from '../mission/session';
 import { unpackCampaign } from '../../../src/experimental/projectPack';
@@ -48,8 +49,8 @@ export class PublishError extends Error {
     super(message);
   }
 }
-export const playable = ['scene', 'world', 'entities', missionKind.kind];
-const kinds = new ProjectKinds().with(hudKind, missionKind, motionKind, behaviorKind);
+export const playable = ['scene', 'world', 'entities', missionKind.kind, storyKind.kind];
+const kinds = new ProjectKinds().with(hudKind, missionKind, storyKind, motionKind, behaviorKind);
 
 /** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
 const GAME_LIMIT = 200 << 20;
@@ -111,7 +112,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', missionKind.kind].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', missionKind.kind, storyKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -125,7 +126,8 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const overrides = new Map<string, unknown>();
   let layout: Layout;
   const file = start.kind === missionKind.kind ? (documents.get(m.entry!) as MissionFile) : undefined;
-  const setting=file?.scene??m.entry!;
+  const story=start.kind===storyKind.kind?documents.get(m.entry!) as StoryFile:undefined;
+  const setting=story?.scene??file?.scene??m.entry!;
   const location=parseProjectRef(setting)!;
   if (location.kind === 'entities') {
     const resolved = new EntityResolver((id) => entities.get(id), types).resolve(location.id);
@@ -181,17 +183,36 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     game.music = resolveMusic(layout.music);
     delete layout.music;
   }
-  if (file) {
+  if (file || story) {
     try {
-      const {
-        missions: [mission],
-      } = await unpackCampaign(file.script, {
-        document: async (ref) => documents.get(ref),
-        asset: async (ref) => recordings.get(ref)!,
-      });
-      checkRoute(mission, layout);
+      const read = async (f: MissionFile) => {
+        if (f.scene!==setting) throw Error('Choose missions set in the same scene or world.');
+        const { missions: [script] } = await unpackCampaign(f.script, {
+          document: async (ref) => documents.get(ref),
+          asset: async (ref) => recordings.get(ref)!,
+        });
+        checkRoute(script,layout);
+        return {script,mix:f.mix};
+      };
+      let route:StoryGame|undefined;
+      if(story){
+        route={chapters:[]};
+        for(const c of story.chapters){
+          const part=await read(documents.get(c.mission) as MissionFile);
+          const w=c.when;
+          if(w?.test==='reply'&&!part.script.story?.some(line=>line.choices[w.value-1]?.next===null))
+            throw Error('Choose an exit reply in “'+part.script.title+'”.');
+          route.chapters.push({...c,...part});
+        }
+        if(story.guide){
+          const graph=documents.get(story.guide.graph) as import('../motion/document').MotionFile;
+          if(typeof graph.params.speed!=='number')throw Error('Choose a guide graph with a numeric speed parameter.');
+          route.guide={...story.guide,graph};
+        }
+      }
+      const {script:mission,mix}=route?route.chapters[0]:await read(file!);
       const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
-      game.mission = { slot: m.id + '/' + start.id, revision, mission, mix: file.mix };
+      game.mission = { slot: m.id + '/' + start.id, revision, mission, mix,...(route&&{story:route}) };
     } catch (e) {
       throw new PublishError((e as Error).message, start.id);
     }
