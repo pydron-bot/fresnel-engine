@@ -19,8 +19,8 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, dot, float, floor, Fn, fract, If, inverseSqrt, ivec2, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
-  pow, select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
+  abs, clamp, dot, float, floor, Fn, fract, getViewPosition, If, inverseSqrt, ivec2, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
+  pow, screenUV, select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
 } from 'three/tsl';
 import { fx, fxHash } from '../webgpu/core/shaderfx';
 import { standingPosition } from './worldLift';
@@ -670,12 +670,20 @@ const headlightLampFn = Fn(([wp, n, p, d, ext]: [N, N, N, N, N]) => {
   ],
 });
 
+/** True on `high`/`ultra` tiers where a single screen-space deferred pass applies headlights instead of every lit material. */
+let deferredHeadlights = false;
+export function setDeferredHeadlights(on: boolean): void {
+  deferredHeadlights = on;
+}
+export function isDeferredHeadlights(): boolean {
+  return deferredHeadlights;
+}
+
 /**
- * Analytic car headlights illuminating walls, roads, vehicles, trees and pedestrians (`emissive += albedo × light`).
- * Skips the loop entirely by day or when no slots are active. `headlightCount` gates slots per quality tier
- * (`phone`: 3, `low`/`medium`: 4, `high`/`ultra`: 6).
+ * Analytic car headlights illuminating walls, road, cars, trees and pedestrians (`emissive += albedo × light`).
+ * Returns `vec3(0)` at graph-build time when `setDeferredHeadlights(true)` is active (zero shader bloat in `scenePass`).
  */
-export function headlightWash(wpIn: N, nIn: N): N {
+function headlightWashCore(wpIn: N, nIn: N): N {
   return Fn(() => {
     const wp = vec3(wpIn).toVar();
     const n = vec3(nIn).toVar();
@@ -699,8 +707,11 @@ export function headlightWash(wpIn: N, nIn: N): N {
   })();
 }
 
-/** Wet-road specular streaks under nearby headlights (0 dry / day). */
-export function headlightWetStreak(wpIn: N, camPosIn: N): N {
+export function headlightWash(wpIn: N, nIn: N): N {
+  return deferredHeadlights ? vec3(0) : headlightWashCore(wpIn, nIn);
+}
+
+function headlightWetStreakCore(wpIn: N, camPosIn: N): N {
   return Fn(() => {
     const wp = vec3(wpIn).toVar();
     const toEye = camPosIn.sub(wp).toVar();
@@ -739,6 +750,55 @@ export function headlightWetStreak(wpIn: N, camPosIn: N): N {
   })();
 }
 
+/** Wet-road specular streaks under nearby headlights (0 dry / day / deferred tier). */
+export function headlightWetStreak(wpIn: N, camPosIn: N): N {
+  return deferredHeadlights ? vec3(0) : headlightWetStreakCore(wpIn, camPosIn);
+}
+
+/**
+ * Computes half-res additive headlight irradiance (`rgb = dual-beam irradiance`, `a = wet-road specular scalar`)
+ * inside a dedicated `0.5×` pass so neither `scenePass` nor the full-res output pass suffers register bloat.
+ */
+export function deferredHeadlightsNode(
+  depthTex: N,
+  normalTex: N,
+  uProjInv: N,
+  uCamWorld: N,
+  uCamPos: N,
+  uWetness: N,
+): N {
+  return Fn(() => {
+    const out = vec4(0, 0, 0, 0).toVar();
+    const uv0 = screenUV.toVar();
+    const d0 = depthTex.sample(uv0).r.toVar();
+    If(
+      d0.lessThan(0.9995)
+        .and(worldLight.night.greaterThanEqual(0.01))
+        .and(worldLight.headlightCount.greaterThan(0))
+        .and(worldLight.headlightActive.greaterThan(0)),
+      () => {
+        const vp0 = getViewPosition(uv0, d0, uProjInv).toVar();
+        const wp = uCamWorld.mul(vec4(vp0, 1.0)).xyz.toVar();
+        const nView = normalTex.sample(uv0).level(float(0)).rgb.toVar();
+        const nLen2 = dot(nView, nView).toVar();
+        If(nLen2.greaterThan(0.01), () => {
+          const nW = uCamWorld.mul(vec4(nView.mul(inverseSqrt(nLen2)), 0.0)).xyz.toVar();
+          const n = nW.mul(inverseSqrt(max(dot(nW, nW), float(1e-5)))).toVar();
+          const beam = headlightWashCore(wp, n).toVar();
+          const upMask = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(uWetness, float(0), float(1)).mul(0.65).add(0.18)).toVar();
+          const streakL = float(0).toVar();
+          If(upMask.greaterThan(0.01), () => {
+            const st = headlightWetStreakCore(wp, uCamPos).mul(upMask);
+            streakL.assign(dot(st, vec3(0.333)));
+          });
+          out.assign(vec4(beam, streakL));
+        });
+      },
+    );
+    return out;
+  })();
+}
+
 export interface WorldLightOptions {
   /** The police light bars' wash (walls and road only in the original: default false). */
   sirens?: boolean;
@@ -765,7 +825,7 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
       emissive: (prev) => {
         const wp = standingPosition;
         const n = normalWorld;
-        let light: N = streetLight(wp, n).add(headlightWash(wp, n));
+        let light: N = deferredHeadlights ? streetLight(wp, n) : streetLight(wp, n).add(headlightWash(wp, n));
         if (opts.sirens) light = light.add(sirenWash(wp, n));
         if (opts.blasts) light = light.add(blastFlash(wp, n));
         return (prev as N).add((diffuseColor as N).rgb.mul(light));

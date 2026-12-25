@@ -303,6 +303,8 @@ export interface GamePipelineOptions {
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
    */
   bloomThreshold?: boolean;
+  /** Optional single screen-space deferred light pass run before bloom when depth & normal pre-pass buffers exist. */
+  deferredLightNode?: PostOutputOptions['deferredLight'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
   /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
@@ -331,7 +333,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
@@ -697,7 +699,7 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true };
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
