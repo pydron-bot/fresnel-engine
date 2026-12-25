@@ -1,0 +1,9 @@
+{
+  "name": "pit-kit",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Create a timed challenge in Fresnel Studio.",
+  "files": ["pit-kit.studio.json", "build.mjs"],
+  "scripts": { "build": "node build.mjs" },
+  "peerDependencies": { "fresnel-engine": ">=9.0.0-rc.64 <10" }
+}

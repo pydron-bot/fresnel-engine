@@ -19,7 +19,7 @@ export interface Choice<T> {
   /** Takes something away. */
   danger?: boolean;
 }
-function sheet<T>(title: string, text: string, fill: (box: HTMLElement, done: (value: T) => void) => void): Promise<T | undefined> {
+export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, done: (value: T) => void) => void): Promise<T | undefined> {
   return new Promise((resolve) => {
     const dialog = make('dialog', '', 'sheet');
     const heading = make('h2', title);

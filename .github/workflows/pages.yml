@@ -112,6 +112,10 @@ jobs:
               npm run test:studio-ui
           - name: components
             run: npm run test:studio-components
+          - name: published games
+            run: npm run test:studio-export
+          - name: missions
+            run: npm run test:studio-missions
           - name: world files and touch
             run: |
               npm run test:studio-portability

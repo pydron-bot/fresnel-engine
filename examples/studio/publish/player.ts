@@ -1,0 +1,264 @@
+import { decodeAsset } from '../../../src/experimental/worldAssets';
+import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { mountHud } from '../../../src/ui/hudRuntime';
+import { SceneMusic } from '../../../tools/editor/music/playback';
+import { nodes } from '../shell/document';
+import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
+import { createMission, checkpoint } from '../mission/runtime';
+declare const __STUDIO_MISSION__: boolean;
+import { installable } from './app';
+import { gamepad } from './gamepad';
+import { reached, type Spot } from './gate';
+import type { Game } from './game';
+
+const el = (id: string) => document.getElementById(id)!;
+const cover = el('cover'),
+  start = el('start'),
+  pad = el('pad'),
+  hud = el('hud'),
+  hint = el('hint'),
+  tag = el('tag');
+const canvas = document.querySelector('canvas')!;
+function failed(e: unknown) {
+  cover.hidden = false;
+  tag.textContent = 'COULD NOT PLAY';
+  hint.textContent = e instanceof Error ? e.message : String(e);
+  start.hidden = false;
+  const simpler = e !== GRAPHICS_LOST && !new URLSearchParams(location.search).has('backend');
+  start.textContent = simpler ? 'Try WebGL 2' : 'Try again';
+  start.onclick = () => {
+    if (!simpler) return location.reload();
+    const url = new URL(location.href);
+    url.searchParams.set('backend', 'webgl');
+    location.assign(url);
+  };
+}
+
+/** Something gave way while the game ran. Until it has started there is nothing to stop. */
+let broken: (e: unknown) => void = failed;
+
+async function boot() {
+  const game = JSON.parse(el('data').textContent!) as Game;
+  el('data').remove();
+  const view = await viewport(
+    canvas,
+    document.createElement('output'),
+    (msg, _, level) => {
+      if (level === 'error') broken(msg);
+    },
+    () => {},
+    () => {},
+  );
+  for (const [id, model] of Object.entries(game.models)) {
+    await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
+    delete game.models[id];
+  }
+  const presetLimit = Number(cover.dataset.limit);
+  const items = nodes(game.layout);
+  const mission = __STUDIO_MISSION__ ? game.mission : undefined;
+  const limit = mission ? Math.min(mission.mission.seconds || Infinity, presetLimit || Infinity) : presetLimit;
+  if (mission && Number.isFinite(limit)) {
+    mission.mission.seconds = limit;
+    mission.revision += ':' + limit;
+  }
+  let director: ReturnType<typeof createMission> | undefined;
+  let blocked = false;
+  const finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
+  const car = items.some((n) => n.parent === null && n.drive);
+  tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
+  hint.textContent =
+    (finish ? 'Reach the gold gate. ' : '') +
+    (limit && Number.isFinite(limit) ? 'Time limit · ' + limit + ' s. ' : '') +
+    (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
+    (matchMedia('(any-pointer: fine)').matches
+      ? ' On a keyboard use W and S, ' + (car ? 'A and D.' : '← and →.') + ' A gamepad works, too.'
+      : '');
+  start.hidden = false;
+  let playing = false,
+    menu = false,
+    music = true,
+    vibration = false,
+    overlay: ReturnType<typeof mountHud> | undefined;
+  let track: SceneMusic | undefined;
+  const scores = new Map(
+    ('tiles' in game.layout ? game.layout.tiles : []).map((t) => [tileKey(t.x, t.z), t.music]),
+  );
+  let current: Game['music'];
+  function soundtrack(next?: Game['music']) {
+    if (current === next) return;
+    track?.dispose();
+    track = undefined;
+    current = next;
+    if (next) {
+      try {
+        track = new SceneMusic(next);
+        void track.pause(!music).catch(() => {});
+      } catch {
+        console.warn('Music unavailable on this device.');
+      }
+    }
+  }
+  function controls() {
+    hud.hidden = blocked;
+    pad.hidden = blocked || menu || !playing;
+    // The scene's own displays stay above the controls, and above a mission's line where that is at the bottom.
+    let top = pad.hidden ? innerHeight : pad.getBoundingClientRect().top;
+    const line = document.querySelector('#mission[data-mode=play] section')?.getBoundingClientRect();
+    if (line?.height && line.top > innerHeight / 2) top = Math.min(top, line.top);
+    hud.style.bottom = top < innerHeight ? Math.ceil(innerHeight - top + 6) + 'px' : '0';
+  }
+  window.addEventListener('resize', controls);
+  function end(message: string) {
+    if (!playing) return;
+    playing = false;
+    overlay?.dispose();
+    overlay = undefined;
+    soundtrack();
+    view.stop();
+    blocked = menu = false;
+    director = undefined;
+    offerResume();
+    controls();
+    cover.hidden = false;
+    tag.textContent = message;
+    start.textContent = 'Play again';
+    start.focus();
+  }
+  for (const [symbol, label, code] of [
+    ['◀', 'Left', car ? 'KeyA' : 'ArrowLeft'],
+    ['▶', 'Right', car ? 'KeyD' : 'ArrowRight'],
+    ['↻', 'Restart', ''],
+    ['↓', 'Back', 'KeyS'],
+    ['↑', 'Forward', 'KeyW'],
+  ]) {
+    const button = document.createElement('button');
+    button.textContent = symbol;
+    button.setAttribute('aria-label', label);
+    pad.append(button);
+    if (!code) {
+      button.onclick = () => end('READY TO RESTART');
+      continue;
+    }
+    const press = (down: boolean) => {
+      if (down && vibration) navigator.vibrate?.(12);
+      button.setAttribute('aria-pressed', String(down));
+      view.key(code, down);
+    };
+    button.onpointerdown = (e) => {
+      e.preventDefault();
+      button.setPointerCapture(e.pointerId);
+      press(true);
+    };
+    button.onlostpointercapture = button.onpointercancel = button.onpointerup = () => press(false);
+    button.onkeydown = (e) => {
+      if (e.key === ' ' || e.key === 'Enter') press(true);
+    };
+    button.onkeyup = button.onblur = () => press(false);
+  }
+  broken = (e) => {
+    if (e === GRAPHICS_LOST) director?.keep();
+    end('PLAY STOPPED');
+    resume.hidden = true; // Nothing here can go on. The next page offers it.
+    failed(e);
+  };
+  let from: Spot | undefined;
+  const update: Report = (values, { x, z, seconds }) => {
+    if (director && blocked) return;
+    overlay?.update(values);
+    if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
+    const there = finish && reached(finish, (from ??= { x, z }), { x, z });
+    from = { x, z };
+    if (there) queueMicrotask(() => end('FINISH · ' + seconds.toFixed(1) + ' S'));
+    else if (!director && limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
+  };
+  const resume = document.createElement('button');
+  const note = document.createElement('p');
+  note.textContent = 'This game has changed since your checkpoint, so the mission starts from the beginning.';
+  note.style.marginBottom = '0';
+  start.after(note);
+  function offerResume() {
+    resume.remove();
+    note.hidden = true;
+    if (!__STUDIO_MISSION__ || !mission) return;
+    const { save, stale } = checkpoint(mission, car);
+    note.hidden = !stale;
+    if (!save) return;
+    resume.textContent = 'Resume checkpoint';
+    resume.style.cssText = 'margin-top:8px;padding:0 22px;justify-self:center;min-width:180px';
+    resume.onclick = () => begin(save);
+    start.after(resume);
+  }
+  offerResume();
+  start.onclick = () => begin();
+  function begin(save?: string) {
+    try {
+      playing = true;
+      menu = false;
+      from = undefined;
+      cover.hidden = true;
+      const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
+      if (__STUDIO_MISSION__ && mission) {
+        const sound = (mission.mission.sound ??= { cues: [] });
+        sound.drive ??= score;
+        director = createMission(mission, save, {
+          controls(value) {
+            blocked = value;
+            controls();
+          },
+          pause: view.pause,
+          focus: () => canvas.focus(),
+          end,
+        });
+      } else soundtrack(score);
+      view.start(score, update, game.layout, director);
+      director?.music(music);
+      controls();
+      if (game.hud)
+        overlay = mountHud(hud, game.hud, {
+          state: { music, vibration },
+          gamepad: false, // The game reads it, for the HUD as well.
+          onPage: (page) => {
+            menu = page === 'menu';
+            controls();
+            view.pause(menu);
+            // The HUD focuses its first button after onPage. Restore driving keys once that navigation finishes.
+            if (!menu) queueMicrotask(() => {
+              if (playing && !menu && !blocked) canvas.focus();
+            });
+          },
+          onAction: (widget, state) => {
+            if (widget.binding === 'music') {
+              music = !!state.music;
+              director?.music(music);
+              void track?.pause(!music).catch(() => {});
+            }
+            if (widget.binding === 'vibration') vibration = !!state.vibration;
+          },
+        });
+    } catch (e) {
+      broken(e);
+    }
+  }
+  function pause() {
+    if (!playing) return;
+    if (menu) overlay!.navigate('back');
+    else if (director) director.toggle();
+    else if (hasMenu) overlay!.show('menu', true);
+  }
+  const hasMenu = !!game.hud?.widgets.some((w) => w.page === 'menu');
+  gamepad({ car, steering: () => playing && !menu && !blocked, key: view.key, pause });
+  // The scene hears its keys only while the canvas has the focus, and a tap or a click can take that away.
+  const moves: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', KeyW: 'KeyW', KeyS: 'KeyS', KeyA: 'KeyA', KeyD: 'KeyD' };
+  for (const [arrow, turn] of [['ArrowLeft', 'KeyA'], ['ArrowRight', 'KeyD']]) moves[arrow] = car ? turn : arrow;
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !playing) return;
+    if (e.code === 'Escape') pause();
+    else if (moves[e.code] && !menu && !blocked) view.key(moves[e.code], true);
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => moves[e.code] && view.key(moves[e.code], false));
+  start.focus();
+  installable(cover);
+}
+void boot().catch(failed);

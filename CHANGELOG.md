@@ -7,6 +7,24 @@
 - When a file fails to arrive, the games ask for it again, up to three more times, and go on with one that broke off from where it stopped. Before, one lost answer could leave people, weapons or props missing until the game was started again.
 - `retryFetch()` in `fresnel-engine` does it for any game: call it once before the first loader runs.
 
+### Studio: publish a game
+
+- **From project to game.** **Publish game** makes a web page, an installable app or a single HTML file. Three starters (a driving game, a walk and an empty field) get you there in fifteen minutes. [First game](docs/roadmap/studio-first-game.md).
+- **Installable games are whole apps.** They have their own icons, say how to install them and when they are ready to play offline, and open an update on the next launch.
+- **The same game from the command line.** `fresnel export Sunrise.fresnel.zip --preset web|pwa|single` writes the same bytes as Studio, for build machines. [Publishing](docs/roadmap/studio-publishing.md).
+- Published games are played by touch, keyboard or gamepad. Models and recordings can come to 200 MB together, and Studio warns from 60 MB.
+
+### Studio: missions
+
+- **A mission in a scene.** Objectives, a conversation with replies, camera shots with performers, cues that come from a place, and a score that follows the mission. Edit it, play it in Studio and publish it. [Five minutes to the radio tower](docs/roadmap/studio-missions.md).
+- **Checkpoints.** The game saves at every objective, on request and when it goes out of sight. If the mission has changed since, it says so and starts from the beginning.
+- One mission for each game, in a classic scene. Tiled worlds and component scenes can be published without one.
+
+### Studio: extensions (experimental)
+
+- An extension is a file that adds settings, a component and a publishing preset. It contains no code that runs in Studio. **Pit Kit**, a timed challenge, is the example. [Write an extension](docs/roadmap/studio-extensions.md).
+- An extension this Studio can't use stays listed with the reason, and the others go on working. Removing one keeps its data in the project.
+
 ### Animated people (experimental)
 
 - `Animator` plays state machines, blends and layers from plain data, and a change starts from the pose and speed of the last one, also in the middle of it. `AnimCharacter` ends a motion exactly on a spot, keeps hands and feet where they belong and rides on what moves. `retargetClip` takes motions of other skeletons. `AnimPhysics` hands the body to DMS and takes it back. [Guide and limits](docs/roadmap/animation.md).

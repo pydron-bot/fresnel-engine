@@ -2,7 +2,7 @@
 import { IndexedProjectBackend, type GameProject, type ProjectInfo } from 'fresnel-engine/experimental';
 import { workspaceStore } from './kinds';
 import { canUseFolders, exportFile, importFile, openFolder, type Arrival } from './portable';
-import { ask, button, choose, make, pickFile, size, when } from './sheet';
+import { ask, button, choose, make, pickFile, sheet, size, when } from './sheet';
 
 const el = (id: string) => document.getElementById(id)!;
 const store = workspaceStore(new IndexedProjectBackend());
@@ -26,8 +26,32 @@ export function projectsHome(status: (text: string) => void) {
     go(a.project);
   }
   const create = async () => {
-    const name = await ask('New project', 'Name', 'My game', 'Create');
-    if (name) await act(async () => go(await store.create(name)));
+    const { templates, applyTemplate } = await import('../publish/templates');
+    type Template = keyof typeof templates;
+    const choice = await sheet<{name: string; template: Template | ''}>('New project', '', (box, done) => {
+      const form = make('form');
+      const label = make('label', 'Name'), input = make('input');
+      input.required = true;
+      input.maxLength = 100;
+      input.value = 'My game';
+      label.append(input);
+      const starter = make('label', 'Template'), select = make('select');
+      select.add(new Option('Blank project · no files', ''));
+      for (const [id, name] of Object.entries(templates)) select.add(new Option(name, id));
+      starter.htmlFor = select.id = 'project-template';
+      form.append(label, starter, select, make('button', 'Create', 'primary'));
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        if (input.value.trim()) done({name: input.value.trim(), template: select.value as Template | ''});
+      };
+      box.append(form);
+      queueMicrotask(() => input.select());
+    });
+    if (choice) await act(async () => {
+      const project = await store.create(choice.name);
+      if (choice.template) await applyTemplate(project, choice.template);
+      go(project);
+    });
   };
   const bring = (file: File) => act(async () => arrive(await importFile(store, file)));
 
