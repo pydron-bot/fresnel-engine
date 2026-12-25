@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { Worker as Thread } from 'node:worker_threads';
 import { build } from 'esbuild';
 import * as THREE from 'three';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Scene, type Mesh } from 'three/webgpu';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { planCauseways } from '../examples/curbside-city/causewayPlan';
+import { CurbsideCauseways, STRETCH } from '../examples/curbside-city/causeways';
 import { coastInputOf, usesStormSea } from '../examples/curbside-city/curbsideSea';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/mapField';
@@ -14,10 +16,12 @@ import { bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { PLACE_IDS, placeFor } from '../examples/curbside-city/places/index';
 import { landInput, seaInput, TOWN_JOBS, type Land, type SeaInput } from '../examples/curbside-city/town/plain';
 import { withLinks } from '../examples/curbside-city/travel/links';
-import { allAtOnce } from '../src/core/steps';
+import { allAtOnce, type Steps } from '../src/core/steps';
 import { toHalfFloat } from '../src/core/halfFloat';
 import { BesideWork } from '../src/experimental/besideWork';
+import { CollisionWorld } from '../src/physics/collision';
 import { gridHeight } from '../src/world/liftGrid';
+import { WorldLift } from '../src/world/worldLift';
 import type { CityMapFile } from '../src/world/cityMap';
 
 /** The browser's `Worker` over a thread of node's, running the very file the page would start. */
@@ -38,6 +42,16 @@ class WebWorker {
 const digest = (v: unknown): unknown =>
   ArrayBuffer.isView(v) ? [v.constructor.name, v.byteLength, createHash('sha256').update(Buffer.from(v.buffer, v.byteOffset, v.byteLength)).digest('hex')]
     : Array.isArray(v) ? v.map(digest) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, digest(x)])) : v;
+/** A piece of work that rests wherever it may, as it would beside play on a very slow page. */
+function restless<T>(steps: Steps<T>): { result: T; rests: number } {
+  let t = 0, rests = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (t += 5));
+  try {
+    let step = steps.next();
+    for (; !step.done; step = steps.next()) rests++;
+    return { result: step.value, rests };
+  } finally { clock.mockRestore(); }
+}
 let code = '', inputs: string[] = [], work: BesideWork<typeof TOWN_JOBS>;
 beforeAll(async () => {
   const r = await build({ entryPoints: ['examples/curbside-city/town/worker.ts'], bundle: true, write: false, metafile: true, minify: true, format: 'cjs' });
@@ -70,6 +84,10 @@ describe.each(PLACE_IDS)('%s', (id) => {
     if (land.paving) expect(digest(land.paving)).toStrictEqual(digest(planPaving(linked, field)));
     if (linked !== asMade) expect(digest(land.madeField)).toStrictEqual(digest(bakeMapField(asMade, graphFromMap(asMade))));
     else expect(land.madeField).toBeNull();
+    // Without a worker: in steps on the page.
+    const slow = restless(TOWN_JOBS.land(wanted));
+    expect(slow.rests).toBeGreaterThan(50);
+    expect(digest(slow.result)).toStrictEqual(digest(land));
   }, 60_000);
 
   it('and the same coast, in every cell what the sea was told before', async () => {
@@ -81,8 +99,37 @@ describe.each(PLACE_IDS)('%s', (id) => {
       if (!sea) return void expect(usesStormSea(id, linked)).toBe(false);
       const beside = await work.ask('sea', sea), here = allAtOnce(TOWN_JOBS.sea(sea));
       expect(digest(beside)).toStrictEqual(digest(here));
+      const slow = restless(TOWN_JOBS.sea(sea));
+      expect(slow.rests).toBeGreaterThan(200);
+      expect(digest(slow.result)).toStrictEqual(digest(here));
       expect(here.resolution).toBe(tier === 'phone' ? 256 : 384);
       expect(here.cells.some((d) => d < 0) && here.cells.some((d) => d > 5)).toBe(true);
+    }
+  }, 60_000);
+
+  it('builds its bridges in steps, the same as at once, and leaves nothing in the scene when nobody wants them any more', () => {
+    const { hills } = land, lift = hills && new WorldLift(hills);
+    const over = (x: number, z: number): number => (lift ? lift.height(x, z) - lift.ground(x, z) : 0);
+    const plan = planCauseways(graphFromMap(linked), land.field, placeFor(id).ground.ownCauseways ? over : null);
+    const meshes = (scene: Scene): unknown => {
+      const all: unknown[] = [];
+      scene.traverse((o) => { const { geometry: g } = o as Mesh; if (g) all.push([o.name, o.castShadow, digest(g.index?.array), Object.entries(g.attributes).map(([k, a]) => [k, digest(a.array)])]); });
+      return all;
+    };
+    for (const tier of ['phone', 'high'] as const) {
+      const options = () => ({ scene: new Scene(), plan, tier, collision: new CollisionWorld(), lift });
+      const once = options(), slow = options(), dropped = options();
+      new CurbsideCauseways(once);
+      const { rests } = restless(CurbsideCauseways.buildSteps(slow));
+      expect(meshes(slow.scene)).toStrictEqual(meshes(once.scene));
+      expect(slow.collision).toEqual(once.collision);
+      // A short bridge is one piece.
+      expect(rests > 0).toBe(plan.bridges.some((b) => b.lengths.length > STRETCH));
+      if (!rests) continue;
+      const half = CurbsideCauseways.buildSteps(dropped, 0);
+      half.next();
+      half.return(undefined as never);
+      expect(dropped.scene.children).toEqual([]);
     }
   }, 60_000);
 });

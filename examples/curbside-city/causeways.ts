@@ -20,7 +20,7 @@ import { meshOf, resortMaterial } from './resort/material';
 
 const CONCRETE = hex('#b9b8b2'), COPING = hex('#d3d1c9'), SOFFIT = shade(CONCRETE, 0.55), STEEL = hex('#76808a'), DARK = hex('#33383d'), LAMP: Rgb = [1, 0.8, 0.52], PYLON = hex('#dcdcd6'), STAY = hex('#c3ccd4'), TIMBER = hex('#7d5c3c');
 /** Lengths of deck in one mesh. */
-const STRETCH = 28;
+export const STRETCH = 28;
 /** A short low bridge is drawn from here on, m. */
 const LOW_FAR = 110;
 /** Pieces of broken barrier at most, and those of one length: two halves in the air, two ends left standing. */
