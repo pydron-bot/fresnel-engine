@@ -1,5 +1,26 @@
 # Changelog
 
+## 9.0.0-rc.69
+
+### Curbside 0.101.0: Lights Out
+
+- **Lights Out**, a new night job in the City. The power fails district by district until only headlights are left. Stop the van without lights, then bring five substations back before the time runs out. A payphone offers it at night once side work is open; after that it is under Activities. $6,000 the first time, half when you replay it.
+- **Real headlights.** Your car and the nearest others light the road, walls and people in front of them: three cars on phones, six on High. On High your beams throw shadows. Press L for high beams; they come on by themselves in the dark. A broken lamp stays dark.
+- **A new wake.** Driving through shallow water leaves broken foam and spray instead of a smooth wave, and wet tyre tracks on the way out.
+- The sea no longer glows at night.
+- Fixed: the next town could stop getting ready behind the one you are in, so that the drive there ended in a wait.
+- High does less hidden work: covered ground is not shaded twice, and Northpass draws 340,000 fewer triangles of far woods.
+- Drives that cross each other no longer flicker.
+
+### Light and lamps
+
+- `HeadlightSlots`, `setHeadlightMode` and `deferredHeadlightsNode`: headlights for the nearest cars, worked out in each material (`surface`) or once for the whole picture at half size (`deferred`). Off by default, and a game that leaves them off gets no code for them.
+- `HeadlightShadow`: a shadow map for one car's beams that is no light of the scene. It uses the shaders the sun's shadow already has, so switching it on builds nothing.
+- `GamePipeline` takes `deferredLightNode`: a game's own light for the whole picture, on tiers with the normals pre-pass.
+- `setPowerGrid` and `setCityGlow`: put out lamps, windows and signs block by block, and dim what the city lends to the sky and glass.
+- Preparing a scene a slice of time a frame now gets on in every frame. With short slices it could stand still for good.
+- The benchmark names the shaders that were built in play.
+
 ## 9.0.0-rc.68
 
 ### Curbside 0.100.2, TETHER 0.32.2, Storm Rescue 1.2.1: downloads try again

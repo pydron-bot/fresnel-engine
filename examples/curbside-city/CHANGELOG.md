@@ -1,5 +1,15 @@
 # Curbside
 
+## [0.101.0] - 2026-12-25 — Lights Out
+
+The power fails in the City, one district after the other, until only headlights are left. In **Lights Out** you stop a van that drives without lights, then switch on five substations before the time runs out. A payphone offers the job at night once side work is open. After that it is under Activities.
+
+Cars have real headlights now: yours and the nearest others light the road, walls and people in front of them, in every town. Press L for high beams. On the High setting your beams throw shadows. A broken lamp stays dark.
+
+Driving through shallow water leaves broken foam and spray instead of a smooth wave, and wet tracks on the way out. The sea no longer glows at night.
+
+The next town could stop getting ready while you drove towards it, and the drive ended in a wait. That is fixed.
+
 ## [0.100.2] - 2026-12-25 — Nothing missing after a bad connection
 
 A file that fails to arrive is asked for again, and a download that breaks off goes on where it stopped. Before, one lost answer could leave people, weapons or props missing until you started the game again.

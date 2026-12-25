@@ -1494,21 +1494,22 @@ export class GamePipeline {
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
     const start = performanceNow();
     const deadline = start + budgetMs;
-    let prepared = 0;
+    // Objects finished, not objects begun: a pass is an object too, and is begun before anything in it. Counting that one
+    // let the time run out on the way through what is ready already, and then nothing new was prepared, in any frame.
+    let completed = 0;
     let skipped = false;
     let longest = 0;
     let ended = start;
     this.longestBuild = 'none';
     const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
-      if (prepared > 0 && performanceNow() > deadline) {
+      if (completed > 0 && performanceNow() > deadline) {
         skipped = true;
         return;
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       if (settled?.has(ro)) return;
       const began = performanceNow();
-      prepared++;
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
       this._nodes.updateBefore(ro);
@@ -1520,6 +1521,7 @@ export class GamePipeline {
       this._nodes.updateAfter(ro);
       // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
       if (!skipped) settled?.add(ro);
+      completed++;
       // (Without what was prepared on the way to it.)
       const now = performanceNow();
       const took = now - Math.max(began, ended);
