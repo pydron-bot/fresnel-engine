@@ -17,11 +17,14 @@ describe('StormSea opt-in Curbside extensions', () => {
     const camera = new THREE.PerspectiveCamera();
     for (const backend of ['wgsl', 'glsl'] as const) {
       const foam = new FoamField({ resolution: 16, span: 48 });
-      const sea = new StormSea({ clipLand: true, waveScale: 0.45, depthAt: (x) => x });
+      const sea = new StormSea({ clipLand: true, softShore: true, facetScale: 1.65, surfScale: 0.55, waveScale: 0.45, depthAt: (x) => x });
       sea.setFogRange({ near: 60, far: 260, away: 0x6688aa, toward: 0xffccaa, sunXZ: new THREE.Vector2(1, 0) });
+      sea.setStormSurge(1.2);
       const mesh = sea.createMesh({ around: 32, rings: 8, detail: true, lamps: 4, foam });
       expect(mesh.material).toBeTruthy();
       expect((mesh.material as THREE.Material).side).toBe(THREE.DoubleSide);
+      expect((mesh.material as THREE.Material).transparent).toBe(true);
+      expect((mesh.material as THREE.Material).depthWrite).toBe(false);
       const { vertex, fragment } = compileNodeMaterial(mesh, scene, camera, backend);
       expect(vertex).toContain('vSeaOffset');
       expect(fragment.length).toBeGreaterThan(2000);
@@ -88,10 +91,11 @@ describe('CurbsideSea map selection & SeaField contract', () => {
     const before = foam.active;
     cs.splash(0, 0, 0.8, 1.5);
     expect(foam.active).toBe(before);
-    // Live update with weather storm builds sea state smoothly:
+    // Live update with weather storm builds sea state smoothly over time, and lightning flashes brighten the water.
     const calmState = cs.sea.state;
+    const sprayed: unknown[] = [];
     cs.update({
-      dt: 5,
+      dt: 15,
       camera: new THREE.Vector3(0, 10, 260),
       sunDir: new THREE.Vector3(0.4, 0.7, 0.3),
       sunColor: new THREE.Color(1, 0.95, 0.85),
@@ -99,10 +103,14 @@ describe('CurbsideSea map selection & SeaField contract', () => {
       night: 0,
       rain: 1,
       storm: 1,
+      lightning: 0.9,
       lightIntensity: 1,
       fog: new THREE.Fog(0x8aa8c8, 60, 260),
+      spray: { emit: (o) => sprayed.push(o) },
     });
     expect(cs.sea.state).toBeGreaterThan(calmState + 0.5);
+    expect(cs.sea.swell).toBeGreaterThan(0);
+    expect(sprayed.length).toBeGreaterThan(0);
     cs.dispose();
   });
 });

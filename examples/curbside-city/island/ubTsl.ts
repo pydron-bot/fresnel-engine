@@ -26,6 +26,8 @@ export const islandEnv = {
   wetness: uniform(0),
   rain: uniform(0),
   snow: uniform(0),
+  /** Extra storm swash climb up the beach sand, m (keeps calm beaches unchanged at 0). */
+  stormSurge: uniform(0),
 };
 
 /**

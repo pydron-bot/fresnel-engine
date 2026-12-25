@@ -81,6 +81,8 @@ const ORIGINAL_FAR = 400;
 
 export interface IslandSky {
   readonly mesh: THREE.Mesh;
+  /** Per-instance horizon edge colors for this world's sea (prevents two simultaneously loaded places bleeding into each other). */
+  readonly seaEdge: { away: THREE.Color; toward: THREE.Color; sun: THREE.Vector2 };
   /**
    * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
    * night); call once the fog is set for the frame, before rendering.
@@ -333,8 +335,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   mesh.renderOrder = -10;
   mesh.layers.set(NO_DEPTH);
   mesh.name = 'curbside-sky';
+  const seaEdge = { away: new THREE.Color(), toward: new THREE.Color(), sun: new THREE.Vector2(0, 1) };
   return {
     mesh,
+    seaEdge,
     update(camera, fog, lightDir, tier, storm) {
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
@@ -366,6 +370,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       }
       h.light.value.copy(uSun.value);
       h.sun.value.set(lightDir[0], lightDir[2]).normalize();
+      seaEdge.away.copy(h.away.value);
+      seaEdge.toward.copy(h.toward.value);
+      seaEdge.sun.copy(h.sun.value);
       h.land.value.copy(fog.color);
       h.near.value = fog.near;
       h.reach.value = fog.far;

@@ -10,6 +10,7 @@
  * swimmers, cars, bullets, and debris share the exact surface and `FoamField` the picture shows.
  */
 import * as THREE from 'three/webgpu';
+import { NO_DEPTH } from '../../src/webgpu/core/world';
 import { StormSea, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier } from '../../src/index';
@@ -17,9 +18,10 @@ import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/i
 import { coastDistance, sandDistance, type IslandField } from './island/islandField';
 import type { RoadGraph } from './island/roadGraph';
 import { islandBounds } from './island/islandGround';
-import { seaHorizon } from './island/ubTsl';
+import { islandEnv, seaHorizon } from './island/ubTsl';
 import { placeFor } from './places/index';
 import { coastalSea, type SeaField } from './seaField';
+import type { SoftEmit } from './curbsidePhase6';
 
 export interface CurbsideSeaMeshSpec {
   readonly radius: number;
@@ -30,13 +32,13 @@ export interface CurbsideSeaMeshSpec {
   readonly coastRes: number;
 }
 
-/** Single-draw ring-grid sizing per tier (phone ~9.9k tris, stays inside 165 draws / 310k tris budget). */
+/** Single-draw ring-grid sizing per tier (phone ~8.4k tris, high ~16.1k tris on NO_DEPTH for ≤ 2 ms sea cost on P1000). */
 export const CURBSIDE_SEA_TIERS: Readonly<Record<QualityTier, CurbsideSeaMeshSpec>> = {
-  phone: { radius: 460, around: 104, rings: 48, detail: false, lamps: 4, coastRes: 256 },
-  low: { radius: 720, around: 136, rings: 60, detail: true, lamps: 6, coastRes: 256 },
-  medium: { radius: 1050, around: 168, rings: 72, detail: true, lamps: 6, coastRes: 320 },
-  high: { radius: 1450, around: 216, rings: 92, detail: true, lamps: 8, coastRes: 384 },
-  ultra: { radius: 1550, around: 240, rings: 104, detail: true, lamps: 8, coastRes: 384 },
+  phone: { radius: 440, around: 96, rings: 44, detail: false, lamps: 4, coastRes: 256 },
+  low: { radius: 680, around: 112, rings: 48, detail: true, lamps: 6, coastRes: 256 },
+  medium: { radius: 850, around: 132, rings: 52, detail: true, lamps: 6, coastRes: 320 },
+  high: { radius: 980, around: 144, rings: 56, detail: true, lamps: 8, coastRes: 384 },
+  ultra: { radius: 1200, around: 176, rings: 70, detail: true, lamps: 8, coastRes: 384 },
 };
 
 /** Maps whose water uses `StormSea` (excludes lifted mountain rivers/lakes on Northridge and Northpass). */
@@ -167,6 +169,12 @@ export interface CurbsideSeaUpdate {
   storm: number;
   lightIntensity: number;
   fog: THREE.Fog;
+  /** Per-world horizon edge from `islandSky.seaEdge` so two simultaneously loaded worlds never bleed into each other. */
+  seaEdge?: { away: THREE.Color; toward: THREE.Color; sun: THREE.Vector2 };
+  /** Lightning flash level (`0..1`) from storm clouds so thunder lights up breaking waves. */
+  lightning?: number;
+  /** Optional shared soft particle emitter for breaking crest & pier/seawall burst spray (0 extra draws). */
+  spray?: SoftEmit | null;
   hasPower?: (x: number, z: number) => boolean;
   extraLamps?: readonly SeaLamp[];
   spot?: {
@@ -192,8 +200,13 @@ export interface CurbsideSeaOptions {
 }
 
 const NIGHT_DEEP = new THREE.Color(0x02060d);
+const OCEAN_DEEP = new THREE.Color(0x041a2a);
+const LIGHTNING_COL = new THREE.Color(0xbcd8ff);
 const LAMP_WARM = new THREE.Color(1.0, 0.72, 0.42);
+const SPRAY_DAY = { r: 0.86, g: 0.94, b: 0.98 };
+const SPRAY_STORM = { r: 0.42, g: 0.50, b: 0.62 };
 const LAMP_MAX_DIST2 = 280 * 280;
+const SPRAY_MAX_DIST2 = 135 * 135;
 
 /**
  * Live Curbside `StormSea` controller and `SeaField` provider.
@@ -221,10 +234,15 @@ export class CurbsideSea {
   private readonly extraBuffer: SeaLamp[] = [];
   private foamRef: FoamField | null;
   private lampTimer = 0;
+  private sprayTimer = 0;
   private seaState = 0.08;
+  private readonly collars: readonly WaterCollar[];
+  private readonly sprayRgb = { r: 0.86, g: 0.94, b: 0.98 };
   private readonly sampleOut = { depth: 0, shelter: 1 };
   private readonly baseSunDir = new THREE.Vector3(0.4, 0.6, 0.4).normalize();
   private readonly lift: WorldLift | null;
+  private readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
+  private readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
 
   constructor(opts: CurbsideSeaOptions) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
@@ -235,13 +253,16 @@ export class CurbsideSea {
     const sandAt = (x: number, z: number) => sandDistance(opts.field, x, z);
     const quay = !!placeFor(opts.mapId).ground.quay || !!opts.map.terrain?.sea;
     const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => this.sea.time, chop: placeFor(opts.mapId).ground.sea.chop });
-    const collarAt = collarLookup(planWaterCollars(opts.map, opts.graph, opts.field));
+    const collars = planWaterCollars(opts.map, opts.graph, opts.field);
+    this.collars = collars;
+    const collarAt = collarLookup(collars);
 
     this.palette = seaPaletteFor(opts.mapId);
     this.lift = liftOf(opts.scene);
-    this.deepDay.setHex(this.palette.deep);
+    this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, opts.mapId === 'testlake' ? 0.32 : 0.58);
     this.scatterDay.setHex(this.palette.scatter);
-    this.bottomDay.setHex(opts.mapId === 'lowkey' ? 0x6cb7ad : opts.mapId === 'palmera' ? 0x72c2b6 : opts.mapId === 'testlake' ? 0x689082 : placeFor(opts.mapId).ground.quay ? 0x454c46 : 0x5e8c84);
+    // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
+    this.bottomDay.setHex(this.palette.bottom);
     this.seaState = this.palette.calmBase;
     this.foamRef = opts.foam;
     this.lampCap = spec.lamps;
@@ -261,9 +282,11 @@ export class CurbsideSea {
     this.sea = new StormSea({
       level: 0,
       windAngle: 32,
-      steepness: 0.68,
+      steepness: 0.72,
       waveScale: this.palette.waveScale,
-      surfScale: opts.mapId === 'testlake' ? 0.25 : placeFor(opts.mapId).ground.quay ? 0.52 : 0.34,
+      surfScale: opts.mapId === 'testlake' ? 0.28 : placeFor(opts.mapId).ground.quay ? 0.78 : 0.62,
+      softShore: true,
+      facetScale: opts.mapId === 'testlake' ? 1.55 : 2.15,
       clipLand: true,
       coastSize,
       coastResolution: spec.coastRes,
@@ -285,15 +308,15 @@ export class CurbsideSea {
       foam: opts.foam,
     });
     mesh.name = 'curbside-storm-sea';
-    // After buildings/piers/bridges (0) and paving (0.15), before island-ground (0.2) which discards coast < -0.15.
-    mesh.renderOrder = 0.17;
+    // Skip depth/normal pre-pass & shadow passes (matches Fresnel's water convention; cuts Curbside sea cost in half).
+    mesh.layers.set(NO_DEPTH);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    // Transparent pass order: draws after opaque land/sand/seabed/piers/boats/cars, before spray/rain/particles (0+).
+    mesh.renderOrder = -2;
     if (this.sea.material) {
       // Never lift the sea surface onto hills on WorldLift maps (e.g. Palmera): sea stays at true y = 0 - lift.base.
       this.sea.material.userData.unlifted = true;
-      // At the exact waterline (y = 0) let island-ground's wet sand/shore rock win without Z-fighting.
-      this.sea.material.polygonOffset = true;
-      this.sea.material.polygonOffsetFactor = 1;
-      this.sea.material.polygonOffsetUnits = 2;
     }
     this.mesh = mesh;
     opts.scene.add(mesh);
@@ -337,44 +360,64 @@ export class CurbsideSea {
     });
   }
 
-  /** Advance waves, drive colour/fog/weather/lamps/headlights from the current frame. */
+  /** Immediately set sea state (`0..1`) without waiting for multi-minute weather easing (for cuts/tests). */
+  setStateImmediate(state: number): void {
+    this.seaState = THREE.MathUtils.clamp(state, 0, 1);
+    this.sea.state = this.seaState;
+  }
+
+  /** Advance waves, drive colour/fog/weather/lamps/headlights/spray/lightning from the current frame. */
   update(u: CurbsideSeaUpdate): void {
     const night = THREE.MathUtils.clamp(u.night, 0, 1);
-    const stormDrive = THREE.MathUtils.clamp(Math.max(u.storm, u.rain * 0.72), 0, 1);
-    const targetState = Math.min(1, this.palette.calmBase + stormDrive * (this.palette.waveScale < 0.5 ? 0.35 : 0.86));
+    const stormDrive = THREE.MathUtils.clamp(Math.max(u.storm, u.rain * 0.78), 0, 1);
+    const flash = THREE.MathUtils.clamp(u.lightning ?? 0, 0, 1);
+    const targetState = Math.min(1, this.palette.calmBase + stormDrive * (this.palette.waveScale < 0.5 ? 0.36 : 0.90));
     if (u.instantState || u.dt <= 0) this.seaState = targetState;
-    else this.seaState += (targetState - this.seaState) * (1 - Math.exp(-u.dt * 0.45));
+    else this.seaState += (targetState - this.seaState) * (1 - Math.exp(-u.dt * 0.085));
     this.sea.state = this.seaState;
+    // Rolling rogue-wave sets during storm fronts; calm harbour water damps them out via shelterAt.
+    const swellWave = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.32) * (0.22 + 0.58 * (0.5 + 0.5 * Math.sin(this.sea.time * 0.31)));
+    this.sea.swell = swellWave;
     this.sea.setRain(u.rain);
 
-    // Curbside turquoise by day, deep moonlit navy by night (no glowing cyan shallows after dark or washed-out noon milk).
+    // Storm surge climbs surf up beaches and darkens the wet sand & shore road edge.
+    const surgeM = this.palette.waveScale < 0.5 ? 0 : Math.max(0, this.seaState - 0.14) * 2.4;
+    this.sea.setStormSurge(surgeM);
+    islandEnv.stormSurge.value = surgeM;
+
+    // Curbside turquoise shallows by day, deep navy-teal wave faces (like Storm Rescue), moonlit navy by night.
     const dayScale = 1 - night;
-    this.deepNow.copy(this.deepDay).multiplyScalar(1 + 0.35 * dayScale).lerp(NIGHT_DEEP, night * 0.72);
-    this.scatterNow.copy(this.scatterDay).multiplyScalar(1.42 * dayScale + 0.20 * night);
-    this.bottomNow.copy(this.bottomDay).multiplyScalar(0.72 * dayScale + 0.22 * night);
+    this.deepNow.copy(this.deepDay).multiplyScalar(0.82 + 0.14 * dayScale).lerp(NIGHT_DEEP, night * 0.78);
+    this.scatterNow.copy(this.scatterDay).multiplyScalar(1.48 * dayScale + 0.22 * night);
+    this.bottomNow.copy(this.bottomDay).multiplyScalar(1.06 * dayScale + 0.22 * night);
     this.sea.setColors(this.deepNow, this.scatterNow, this.bottomNow);
-    // Curbside's bright daylight sky/horizon would wash out turquoise water at grazing angles; keep full sky reflection at night.
     this.sea.setSurfaceTone(
-      THREE.MathUtils.lerp(0.36, 0.88, night) + stormDrive * 0.16 * dayScale,
-      THREE.MathUtils.lerp(0.60, 0.65, night) + stormDrive * 0.16,
+      THREE.MathUtils.lerp(0.86, 1.0, night) + stormDrive * 0.14 * dayScale + flash * 0.25,
+      THREE.MathUtils.lerp(0.95, 0.70, night) + stormDrive * 0.24 + flash * 0.55,
     );
 
+    const edge = u.seaEdge ?? { away: seaHorizon.away.value, toward: seaHorizon.toward.value, sun: seaHorizon.sun.value };
     this.baseSunDir.copy(u.sunDir).normalize();
-    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(1.0, u.lightIntensity * (night > 0.5 ? 0.36 : 0.42)));
-    this.horizonNow.copy(seaHorizon.away.value).multiplyScalar(THREE.MathUtils.lerp(0.62, 0.92, night));
-    this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.58, 0.92, night));
+    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45)));
+    this.horizonNow.copy(edge.away).multiplyScalar(THREE.MathUtils.lerp(0.72, 0.94, night));
+    this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.56, 0.88, night));
+    if (flash > 0.01) {
+      this.sunNow.lerp(LIGHTNING_COL, flash * 0.7).addScalar(flash * 1.4);
+      this.horizonNow.lerp(LIGHTNING_COL, flash * 0.55);
+      this.zenithNow.lerp(LIGHTNING_COL, flash * 0.65);
+    }
     this.sea.setLighting(this.lighting);
 
     // Keep sea locked to exact sea level relative to the player's terrain elevation on WorldLift maps (Palmera).
     this.sea.setLevelOffset(this.lift ? -this.lift.base : 0);
 
-    // Seamless linear horizon match to `islandSky` on every camera far plane (including phone 240–400 m).
+    // Seamless linear horizon match to this world's own `islandSky` (no cross-world bleed during place transitions).
     this.sea.setFogRange({
       near: u.fog.near,
       far: u.fog.far,
-      away: seaHorizon.away.value,
-      toward: seaHorizon.toward.value,
-      sunXZ: seaHorizon.sun.value,
+      away: edge.away,
+      toward: edge.toward,
+      sunXZ: edge.sun,
     });
 
     this.sea.setSpot(0, u.spot ?? null);
@@ -384,7 +427,77 @@ export class CurbsideSea {
       this.updateLamps(u.camera, night, u.hasPower, u.extraLamps);
     }
 
+    if (u.spray && u.dt > 0 && this.seaState > 0.42 && this.palette.waveScale >= 0.5) {
+      this.emitStormSpray(u.dt, u.camera, night, u.spray);
+    }
+
     this.sea.update(u.dt, u.camera);
+  }
+
+  /** Emit wind-blown wave-crest spindrift and pier/seawall burst spray via the shared soft particle pool (0 extra draws). */
+  private emitStormSpray(dt: number, cam: THREE.Vector3, night: number, fx: SoftEmit): void {
+    this.sprayTimer -= dt;
+    if (this.sprayTimer > 0) return;
+    const intensity = Math.min(1, (this.seaState - 0.42) / 0.52);
+    this.sprayTimer = THREE.MathUtils.lerp(0.18, 0.032, intensity);
+    const liftY = this.lift ? -this.lift.base : 0;
+    const baseCol = night > 0.5 ? SPRAY_STORM : SPRAY_DAY;
+    this.sprayRgb.r = baseCol.r;
+    this.sprayRgb.g = baseCol.g;
+    this.sprayRgb.b = baseCol.b;
+
+    // 1. Bursting spray plumes along windward piers / bridge piles near the camera.
+    if (this.collars.length > 0 && Math.random() < 0.85) {
+      const start = Math.floor(Math.random() * this.collars.length);
+      for (let k = 0; k < Math.min(16, this.collars.length); k++) {
+        const c = this.collars[(start + k) % this.collars.length];
+        const dx = c.x - cam.x, dz = c.z - cam.z;
+        if (dx * dx + dz * dz > SPRAY_MAX_DIST2) continue;
+        const speed = 4.2 + intensity * 6.2;
+        fx.emit({
+          x: c.x + (Math.random() - 0.5) * 1.8,
+          y: liftY + 0.4,
+          z: c.z + (Math.random() - 0.5) * 1.8,
+          vx: this.windX * (2.4 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.8,
+          vy: speed * (0.75 + Math.random() * 0.55),
+          vz: this.windZ * (2.4 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.8,
+          gravity: -8.2,
+          drag: 0.85,
+          life: 0.85 + Math.random() * 0.6,
+          sizeStart: 0.9 + intensity * 0.75,
+          sizeEnd: 3.6 + intensity * 3.0,
+          rgb: this.sprayRgb,
+          alpha: 0.38 + intensity * 0.24,
+        });
+        break;
+      }
+    }
+
+    // 2. Spindrift blowing off open-water breaking wave crests.
+    for (let t = 0; t < 4; t++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 10 + Math.random() * 78;
+      const sx = cam.x + Math.cos(a) * dist;
+      const sz = cam.z + Math.sin(a) * dist;
+      if (this.field.depthAt(sx, sz) < 2.0 || this.field.shelterAt(sx, sz) < 0.4) continue;
+      const wy = this.sea.heightAt(sx, sz);
+      fx.emit({
+        x: sx,
+        y: liftY + wy + 0.25,
+        z: sz,
+        vx: this.windX * (5.2 + intensity * 5.8),
+        vy: 1.8 + intensity * 3.0,
+        vz: this.windZ * (5.2 + intensity * 5.8),
+        gravity: -4.6,
+        drag: 1.05,
+        life: 0.72 + Math.random() * 0.55,
+        sizeStart: 0.72 + intensity * 0.65,
+        sizeEnd: 2.9 + intensity * 2.4,
+        rgb: this.sprayRgb,
+        alpha: 0.28 + intensity * 0.24,
+      });
+      break;
+    }
   }
 
   private updateLamps(

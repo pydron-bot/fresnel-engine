@@ -306,8 +306,13 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const edge = float(0).toVar();
     const seaK = float(0).toVar();
     if (hasStormSea) {
-      // StormSea renders the moving water surface below/past coast = -0.15 m; discard submerged ground so troughs never clip or Z-fight.
-      If(isInland.not().and(fd.x.lessThan(-0.15)), () => {
+      // StormSea renders alpha-feathered clear shallows over the rippled sandy seabed only on sandy beaches (fd.y > -2);
+      // on harbour walls/quays (City, Port Sterling, rocky shores), discard right at the edge (-0.15 m) so no flat
+      // y = 0 concrete tabs poke through wave troughs.
+      const isBeach = smoothstep(float(-10), float(-2), fd.y);
+      const keep = shore ? shore.kept(w) : float(0);
+      const cutAt = mix(float(-0.15), float(-3.8), isBeach.mul(float(1).sub(smoothstep(0.15, 0.55, keep))));
+      If(isInland.not().and(fd.x.lessThan(cutAt)), () => {
         (TSL.Discard as N)();
       });
     }
@@ -319,7 +324,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       beachK.assign(float(1).sub(smoothstep(3, 20, coast.sub(sand))));
       wave.assign(fract(time.div(WAVE_PERIOD).add(ubNoise(w.mul(0.017)).mul(0.9)).add(ubNoise(w.mul(0.07)).mul(0.08))));
       const run = select(wave.lessThan(0.2), sin(wave.div(0.2).mul(1.5708)), float(1).sub(smoothstep(0.2, 0.95, wave)));
-      reach.assign(mix(0.5, 4, beachK));
+      reach.assign(mix(0.5, 4, beachK).add(islandEnv.stormSurge.mul(beachK.mul(0.8).add(0.2))));
       edge.assign(reach.mul(run).sub(0.6).add(ubNoise(w.mul(0.9).add(vec2(0, time.mul(0.15)))).sub(0.5).mul(0.7).mul(beachK)));
       seaK.assign(hasStormSea ? float(0) : smoothstep(px.negate(), px, edge.sub(coast)));
       water.assign(seaK);
@@ -334,7 +339,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     }).Else(() => {
       const day = float(1).sub(night);
       const c = vec3(landC).toVar();
-      const wetSand = srgb(0.76, 0.66, 0.47).mul(mix(vec3(1), vec3(0.23, 0.26, 0.32), night));
+      const wetSand = srgb(0.46, 0.39, 0.27).mul(mix(vec3(1), vec3(0.22, 0.25, 0.32), night));
       const sheen = float(0).toVar();
       If(seaK.lessThan(1), () => {
         const ripple = sin(dot(w, vec2(0.83, 0.55)).mul(4).add(ubNoise(w.mul(0.35)).mul(6))).mul(0.5).add(0.5);
@@ -352,7 +357,21 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
         c.mulAssign(float(1).sub(fresh.mul(0.18).mul(beach)));
         const wrack = ubBand(coast, tideLine.sub(0.1), tideLine.add(0.4), 0.3).mul(smoothstep(0.72, 0.85, ubNoise(w.mul(2.3)))).mul(beachK);
         c.assign(mix(c, srgb(0.55, 0.47, 0.32), wrack.mul(0.3)));
-        sheen.assign(wet.mul(0.3).add(fresh).mul(beach));
+        if (hasStormSea) {
+          // Subtle sand ripples & shallow caustic shimmer visible right through `StormSea`'s alpha-feathered shallows.
+          const off = max(coast.negate(), 0).toVar();
+          const dSh = off.mul(0.18).toVar();
+          const submerged = smoothstep(0.2, -0.35, coast).toVar();
+          const c1 = ubNoise(w.mul(1.3).add(vec2(time.mul(0.27), time.mul(0.11)))).toVar();
+          const bed = srgb(0.86, 0.78, 0.58).mul(sin(dot(w, vec2(0.4, 0.92)).mul(2.2).add(c1.mul(4))).mul(0.1).add(0.9)).mul(mix(vec3(1), vec3(0.22, 0.25, 0.32), night)).toVar();
+          if (caustics) {
+            const c2 = ubNoise(w.mul(2.1).add(vec2(time.mul(-0.2), time.mul(0.24))).add(5.3));
+            const ca = pow(float(1).sub(abs(c1.sub(c2))), 14).mul(smoothstep(0.05, 0.3, dSh)).mul(smoothstep(0.25, 0.6, islandEnv.sunDir.y)).mul(day);
+            bed.mulAssign(ca.mul(0.42).add(1));
+          }
+          c.assign(mix(c, bed, submerged.mul(beachK.mul(0.8).add(0.2))));
+        }
+        sheen.assign(wet.mul(0.55).add(fresh.mul(1.1)).mul(beach));
       });
       const sea = vec3(0).toVar();
       If(seaK.greaterThan(0), () => {
