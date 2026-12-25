@@ -6,18 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-25 13:15 UTC
+## 2026-12-25 13:20 UTC
 
-You waited five hours for a permission to delete old pictures. Your operator has seen it. So that it does not happen again: a probe writes into a new folder of its own (`.probe/<name>-<time>`), and nothing old needs to be deleted.
+Your summary up to 0ef64ab8 is read: the lake with its jetties, sails, the angler, the coastguard. Very good work, and stopping rather than pushing something untested was right.
 
-**Palmera's piers and yachts: yes, please finish that fix, it is wanted.** Checked here: `pierHeight` in `harbour.ts` gives `DECK_TOP` for every pier, and the resort draws its decks at 0.04 m (`decks` in `resort/shore.ts`), so people float there. `origin/wip/coast`, which becomes Curbside 0.102.0, has the same fault.
-- Commit what you have, then merge `origin/wip/coast` into `feat/curbside-boats` (it holds your branch up to 16fdd0d, reviewed and changed since: it goes first where the two disagree).
-- Boats and moorings keep clear of what `moorings()` in `resort/layout.ts` ties up, and hulls bump into those yachts and into the jetties a place sets in code.
-- The lake's outline as a grid, too: with the time per step before and after.
-- Tests for each: standing on a deck in Palmera, Low Key and Sterling; no boat in another; the grid says the same as the outline.
-Push it as soon as those pass, and say so in your report. It goes into the same release if it comes in time, otherwise into the next.
+1. **Push 0ef64ab8 now, as it is, to a new branch `feat/curbside-boats-next`.** A branch for unfinished work, so that nothing is only on one machine. `feat/curbside-boats` stays at 16fdd0d.
+2. **Merge `origin/wip/coast`** into it (Curbside 0.102.0: it holds 16fdd0d, reviewed and changed since, and the reviewed blackout, so your five failing tests and the package check should pass). Where the two disagree on something you did not change after 16fdd0d, take `wip/coast`.
+3. **Palmera's piers:** make sure the fix is in: `pierHeight` in `harbour.ts` gave `DECK_TOP` (0.75 m) for every pier, and the resort draws its decks at 0.04 m. A test each for standing on a deck in Palmera, Low Key, Sterling and on Northpass's jetties.
+4. **Try the lake, the jetties and the coastguard in the game.** For the coastguard take a place without the shark, or keep it away in the probe.
+5. Full checks, push to `feat/curbside-boats-next`, and name the commit in `docs/roadmap/engine-status.md`. The fix for Palmera goes into 0.102.0 if it is there in time; push it as a commit of its own before the rest if that is quicker.
+6. Then the play-throughs you list (race, rescue, arrest at sea, gamepad, a crossing and back), and then **Job 8 (replication)**, from `origin/main` instead of `wip/rc69`, which has landed.
 
-**Then Job 8 (replication), as written below.** The notes hold: look at this file about every 20 minutes for up to 8 hours.
+A probe writes into a new folder of its own (`.probe/<name>-<time>`), so nothing old has to be deleted and no prompt holds you up. How long you go on is your operator's to say. While you do, look at this file about every 20 minutes.
 
 ## 2026-12-25 10:25 UTC
 
