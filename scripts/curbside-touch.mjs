@@ -107,6 +107,7 @@ try {
       window.dispatchEvent(new Event('resize'));
     }, [side, foot, hand, mode]);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await page.evaluate(() => window.screens.pad.controller.mode), mode);
   };
 
   /** What the active sticks lie under, in the page. */
@@ -171,7 +172,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.screens.taps), [], 'a drag across the buttons presses none');
   assert.deepEqual(await held(), []);
   // The other finger's taps are the buttons' own, and the stick keeps its direction.
-  const thumb = await press(120, 300);
+  let thumb = await press(120, 300);
   await move(thumb, 120, 240);
   for (const b of await page.$$('#topbar button')) {
     const r = await b.boundingBox();
@@ -187,6 +188,35 @@ try {
   await size(SIZES.owner, 'right', 'foot');
   // Down and up again, further than the base has followed the thumb down.
   await move(thumb, 120, 300);
+  await move(thumb, 120, 180);
+  await lift(thumb);
+  // Out of a vehicle with the thumb held: the talk button comes up a moment after the controls have changed.
+  const covered = new Set();
+  for (const [name, s] of Object.entries(SIZES)) {
+    for (const hand of ['right', 'left']) {
+      await size(s, hand, 'car');
+      const talk = await page.evaluate(() => {
+        document.body.dataset.foot = '1';
+        const b = document.getElementById('talk-btn').getBoundingClientRect();
+        document.body.dataset.foot = '0';
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      });
+      for (const [dx, dy] of [[0, 40], [60, 20], [60, 60], [-60, 60]]) {
+        await size(s, hand, 'car');
+        const own = await press(talk.x + (hand === 'left' ? -dx : dx), talk.y + dy);
+        await page.evaluate(() => {
+          window.screens.pad.setMode('foot', true);
+          document.body.dataset.foot = '1';
+        });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        for (const f of await under()) covered.add(`${f}: ${name}, ${hand}-handed, ${dx},${dy}`);
+        await lift(own);
+      }
+    }
+  }
+  assert.deepEqual([...covered], [], 'out of a vehicle with the thumb held');
+  await size(SIZES.owner, 'right', 'foot');
+  thumb = await press(120, 300);
   await move(thumb, 120, 180);
   // On a button it is the button's: the stick is left alone, also when it slides off.
   const own = await press(185, 30);

@@ -211,7 +211,7 @@ const SCREENS: Record<string, () => void> = {
   title: () => { front.showTitle(18420); front.title.showCaption('Neon Row · The City'); },
   world: () => { front.showTitle(18420); front.openWorldMap(); },
   town: () => { document.body.dataset.scene = 'pause'; town.show(keys); everyFrame(() => town.render({ playerX: at.x, playerZ: at.z, playerYaw: 0.6, route: [at, { x: at.x + 128, z: at.z }, { x: at.x + 128, z: at.z - 256 }], objective: { x: at.x + 128, z: at.z - 256 } })); },
-  'hud-car': () => play({}),
+  'hud-car': () => play({ onFoot: false }),
   'hud-quiet': () => { play({ health: 1, armour: 0, carHealth: 1, nitro: 1 }); for (let i = 0; i < 40; i++) hud.update(0.5, state); },
   'hud-foot': () => { play({ onFoot: true, armour: 0 }); progress.prompt(keys ? 'E: answer the phone' : 'Answer the phone'); area.show('Neon Row', '', 1e6); },
   'hud-busy': () => {

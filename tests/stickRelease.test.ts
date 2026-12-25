@@ -48,6 +48,9 @@ function phone() {
   const body = new El();
   vi.stubGlobal('document', { head: new El(), body, createElement: () => (made.push(new El()), made.at(-1)) });
   vi.stubGlobal('getComputedStyle', () => ({}));
+  let frame: (() => void) | null = null;
+  vi.stubGlobal('requestAnimationFrame', (fn: () => void) => ((frame = fn), 1));
+  vi.stubGlobal('cancelAnimationFrame', () => (frame = null));
   const out = emptyControlSource(['fire', 'sprint', 'handbrake', 'boost'] as const, ['punch', 'action'] as const);
   const pedal = { label: '', icon: '' };
   const pad = new VirtualController<'fire' | 'sprint' | 'handbrake' | 'boost', 'punch' | 'action'>({
@@ -127,6 +130,12 @@ function phone() {
       send(how === 'elsewhere' ? 'pointerup' : how, f.on, f, how !== 'elsewhere');
       if (how !== 'elsewhere') send('lostpointercapture', f.on, f);
       if (api.touchEvents) send(how === 'pointercancel' ? 'touchcancel' : 'touchend', f.on);
+    },
+    /** The frame after this one. */
+    frame(): void {
+      const fn = frame;
+      frame = null;
+      fn?.();
     },
     loseCapture: (f: Finger) => send('lostpointercapture', f.on, f),
     /** Every control something is still doing, by name. */
@@ -290,6 +299,27 @@ describe('a release that comes some other way', () => {
     p.lift(other);
     expect(p.held()).toEqual([]);
   });
+});
+
+it('a stick held while the mode changes is drawn clear of a button the game shows later in that frame', () => {
+  p.pad.setMode('car');
+  const f = p.press(180, 150);
+  const at = () => p.el('stick-base').style.transform;
+  p.pad.setMode('foot');
+  const before = at();
+  p.el('door').box = [150, 120, 60, 60];
+  p.frame();
+  expect(at()).not.toBe(before);
+  const [x, y] = at().match(/-?[\d.]+(?=px)/g)!.map(Number);
+  expect(x <= 150 - 58 || x >= 210 + 58 || y <= 120 - 58 || y >= 180 + 58).toBe(true);
+  p.lift(f);
+  // Let go before the frame: nothing is drawn for a thumb that has gone.
+  const g = p.press(180, 150);
+  p.pad.setMode('car');
+  p.lift(g);
+  const rest = at();
+  p.frame();
+  expect(at()).toBe(rest);
 });
 
 it('a thumb that rests keeps the stick through any number of other touches', () => {

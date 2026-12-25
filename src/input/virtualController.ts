@@ -191,6 +191,7 @@ export class VirtualController<H extends string = string, P extends string = str
   private aimParked = false;
   private aimNext: PointerEvent | null = null;
   private readonly aimDrawn: Drawn = { at: { x: 0, y: 0 }, area: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, boxes: [] };
+  private redrawing = 0;
   private aimDownAt = 0;
   private aimTravel = 0;
   private armed = false;
@@ -275,15 +276,7 @@ export class VirtualController<H extends string = string, P extends string = str
     this.cleanups.push(() => this.watch.dispose());
     this.on(window, 'resize', () => {
       this.restStick();
-      // The buttons have moved under a thumb that stays.
-      if (this.stickPointer !== null && !this.stickParked) {
-        this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
-        placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
-      }
-      if (this.aimPointer !== null && !this.aimParked) {
-        this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
-        placeBase(this.aimBase!, this.aimDrawn.at.x, this.aimDrawn.at.y);
-      }
+      this.redraw();
       if (this.fingers.size) this.layout = this.measurePedals();
     });
     // Deliver any iOS haptic tick queued by a crash or shot on the next touch.
@@ -373,7 +366,12 @@ export class VirtualController<H extends string = string, P extends string = str
     }
     if (this.aimPointer !== null) this.releaseAim({ pointerId: this.aimPointer });
     if (this.stickPointer !== null) {
-      // Other buttons are up now.
+      // Other buttons are up now, and the game may show or hide its own later in this frame: look again after it.
+      if (this.redrawing) cancelAnimationFrame(this.redrawing);
+      this.redrawing = requestAnimationFrame(() => {
+        this.redrawing = 0;
+        this.redraw();
+      });
       this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
       if (this.o.stick.roles[m] === 'drive' && this.driveStick !== 'floating') {
         // A walking thumb may have dragged the base for several metres. Start the car from neutral.
@@ -408,6 +406,7 @@ export class VirtualController<H extends string = string, P extends string = str
   /** Remove the layer and every listener. */
   dispose(): void {
     this.reset();
+    if (this.redrawing) cancelAnimationFrame(this.redrawing);
     for (const fn of this.cleanups) fn();
     this.cleanups.length = 0;
     this.layer.remove();
@@ -500,6 +499,18 @@ export class VirtualController<H extends string = string, P extends string = str
     const minX = ownHalfIsLeft ? s.left + m : w / 2 + m;
     const maxX = ownHalfIsLeft ? w / 2 - m : w - s.right - m;
     return { minX, maxX, minY: s.top + m, maxY: h - s.bottom - m };
+  }
+
+  /** The buttons have changed or moved under thumbs that stay: draw the sticks clear of where they are now. */
+  private redraw(): void {
+    if (this.stickPointer !== null && !this.stickParked) {
+      this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
+      placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
+    }
+    if (this.aimPointer !== null && !this.aimParked) {
+      this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
+      placeBase(this.aimBase!, this.aimDrawn.at.x, this.aimDrawn.at.y);
+    }
   }
 
   /** The stick has just come up at `origin`: find the clear spot nearest to it to draw it at. */
