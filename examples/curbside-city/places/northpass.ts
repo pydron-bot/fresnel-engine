@@ -180,5 +180,5 @@ export const northpass: CurbsidePlace = {
     hospitalSteps: { x: 2, z: 341.5, heading: 3.1416 },
   },
   forestProps: true,
-  kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy }) => m.buildPark({ parent, map, tier, collision, lift, canopy })),
+  kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy }) => m.buildParkSteps({ parent, map, tier, collision, lift, canopy })),
 };

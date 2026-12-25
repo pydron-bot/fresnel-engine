@@ -93,6 +93,8 @@ try {
     });
     for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
       const r = await page.evaluate(async ([px, pz, a]) => {
+        // Near Northridge's road, StandbyPage can briefly stand in for the real document between tasks.
+        while (!document.body?.isConnected || !window.curbsideDemo) await new Promise((done) => setTimeout(done, 10));
         const d = window.curbsideDemo;
         window.__at = `${px | 0}, ${pz | 0}`;
         d.teleport(px, pz, a); d.setLook(a + Math.PI, 0.1); d.camRig.snap();

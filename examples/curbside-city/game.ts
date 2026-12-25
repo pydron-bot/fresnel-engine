@@ -470,7 +470,7 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
-import { bakeTerrain, cliffWalls, hillPull } from './island/terrain';
+import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
 import { mapFieldSteps } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
@@ -861,11 +861,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
    * Installed before anything compiles.
    */
-  const terrain = bakeTerrain(cityData, leftoverGraph, leftoverField);
+  const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
   const lift = terrain ? new WorldLift(terrain) : null;
+  if (terrain) await rest('hills');
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
+    await rest('cliff walls');
   }
   /** How far above the flat world the land at (x, z) is drawn, m, and the street's surface as drawn: for marks on the screen. */
   const landAt = lift ? (x: number, z: number) => lift.at(x, z) : undefined;

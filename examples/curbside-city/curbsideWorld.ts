@@ -219,7 +219,10 @@ export function* enhanceCurbsideVisualParity(
   if (landmarks) disposables.push(landmarks);
   yield 'district landmarks';
   // What only this place has (its cottages, its cranes).
-  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest, lift: liftOf(scene), canopy: islandLook.canopy, graph: islandLook.graph, field: islandLook.field });
+  const builtKit = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest, lift: liftOf(scene), canopy: islandLook.canopy, graph: islandLook.graph, field: islandLook.field }) ?? null;
+  const own = builtKit && typeof (builtKit as Steps<PlaceKit | null>).next === 'function'
+    ? yield* (builtKit as Steps<PlaceKit | null>)
+    : (builtKit as PlaceKit | null);
   if (own) disposables.push(own);
   yield "the place's own buildings";
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the

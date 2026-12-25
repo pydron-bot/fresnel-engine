@@ -249,5 +249,5 @@ export interface CurbsidePlace {
   forestProps?: boolean;
   /** Low Key's flame trees among the yards' and medians' palms. */
   flameTrees?: boolean;
-  kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null>;
+  kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null | import('../../../src/index').Steps<PlaceKit | null>>;
 }

@@ -5,6 +5,7 @@
  * of the camera costs a handful of draws and nothing is compiled in play.
  */
 import * as THREE from 'three/webgpu';
+import { allAtOnce, type Steps } from '../../../src/index';
 import { packNeonSources } from '../../../src/kits/urban/index';
 import { coastDistance } from '../island/islandField';
 import { pavedAt, pavingOf } from '../island/coastGround';
@@ -40,7 +41,12 @@ export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE
   return mesh;
 }
 
-export function buildResort({ parent, map, tier, collision, lift, graph, field }: PlaceKitContext): PlaceKit | null {
+export function buildResort(ctx: PlaceKitContext): PlaceKit | null {
+  return allAtOnce(buildResortSteps(ctx));
+}
+
+/** Sliced version of {@link buildResort} so blocks and shore pieces yield between frames during road crossings. */
+export function* buildResortSteps({ parent, map, tier, collision, lift, graph, field }: PlaceKitContext): Steps<PlaceKit | null> {
   if (!lift) return null;
   const group = new THREE.Group();
   group.name = 'palmera-resort';
@@ -72,22 +78,31 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
     for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
     const a = add(near, `palmera-block-${k}`, true), b = add(far, `palmera-far-${k}`, false);
     if (a && b) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, far: b, x: center.x, z: center.z, r: Math.min(radius, BLOCK * 0.6) }); }
+    yield 'palmera: town blocks';
   }
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
   const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
-  for (const [name, make] of parts) { const m = new Mesher(); make(m); m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays')); }
+  for (const [name, make] of parts) {
+    const m = new Mesher();
+    make(m);
+    m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays'));
+    yield `palmera: ${name}`;
+  }
 
   const scenes = resortScenes(map);
   solids.push(...resortSolids(scenes));
   all.signs.push(...resortLetters(scenes));
   const pieces = placePieces(group, scenes, moorings(map), { plain, afloat, lit }, map, phone);
+  yield 'palmera: kit';
   const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
   if (walls) group.add(walls.mesh);
   group.add(beams, sparks.mesh);
+  yield 'palmera: murals & show';
   const boards = hangSigns(all.signs, phone);
   if (boards) group.add(boards.mesh);
+  yield 'palmera: signs';
 
   const keys: string[] = [];
   if (collision) for (const s of solids) { const key = `resort-${keys.length}`; collision.addOrientedBox(key, s.x, s.z, s.w, s.d, s.rot, 'solid', s.h); keys.push(key); }

@@ -2,8 +2,8 @@
  * Where Northpass's own buildings stand (`park.ts` draws them, `scripts/blender/curbside_park.py` models them): each
  * at its place in metres, what of it is solid, what steams, and the hill the pass tunnel goes under. Pure: no three.js.
  */
-import type { CityMapFile, MapTerrain, MapTerrainSpan } from '../../src/kits/urban/index';
-import { alongSpan, roughHeight, type Terrain } from './island/terrain';
+import type { CityMapFile, LiftGrid, MapTerrain, MapTerrainSpan } from '../../src/kits/urban/index';
+import { alongSpan, roughHeight } from './island/terrain';
 import type { RoadGraph } from './island/roadGraph';
 
 /** A model of `park.glb` at (x, z), turned `rot` (its front faces +z at 0), `y` m up. `far`: how far off it is drawn, m. */
@@ -171,7 +171,7 @@ export interface HillOver {
 }
 
 /** The land over the map's tunnels: spans the file's land stands well above. Null with none. */
-export function hillOver(map: Pick<CityMapFile, 'terrain'>, land: Terrain | null): HillOver | null {
+export function hillOver(map: Pick<CityMapFile, 'terrain'>, land: LiftGrid | null): HillOver | null {
   const t = map.terrain;
   if (!t || !land) return null;
   const spans = (t.spans ?? []).filter((s) => s.y && roughHeight(t, (s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2) > (s.y[0] + s.y[1]) / 2 + 10);

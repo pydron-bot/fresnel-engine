@@ -8,12 +8,12 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CollisionWorld, QualityTier } from '../../src/index';
+import { allAtOnce, type CollisionWorld, type QualityTier, type Steps } from '../../src/index';
 import { addWorldLight, worldLight, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import { graphFromMap } from './island/islandMap';
 import { rock, type Canopy } from './island/mountainLand';
-import { alongSpan, bakeTerrain } from './island/terrain';
+import { alongSpan } from './island/terrain';
 import { islandEnv, srgb, ubCloudShade, ubNoise, type N } from './island/ubTsl';
 import { FALLS, HILL_SIDE, SPRINGS, SPRING_POOLS, hillOver, parkScenes, parkSolids, straight, type HillOver, type ParkPiece, type ParkSolid } from './parkLayout';
 import type { PlaceKit } from './places/types';
@@ -625,7 +625,12 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
 // --- All of it -------------------------------------------------------------------------------------------------------
 
 /** Builds the park. Its bridges, tunnel and hill come from the map's own spans, so they move with them in the Studio. */
-export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkContext): PlaceKit | null {
+export function buildPark(ctx: ParkContext): PlaceKit | null {
+  return allAtOnce(buildParkSteps(ctx));
+}
+
+/** Sliced version of {@link buildPark} for seamless road crossings. */
+export function* buildParkSteps({ parent, map, tier, collision, lift, canopy }: ParkContext): Steps<PlaceKit | null> {
   if (!lift) return null;
   const group = new THREE.Group();
   group.name = 'northpass-park';
@@ -633,7 +638,8 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
   const graph = graphFromMap(map), scenes = parkScenes(map, graph), pieces = scenes.flatMap((s) => s.pieces), phone = tier === 'phone' || tier === 'low';
   const solids: ParkSolid[] = parkSolids(scenes), keys: string[] = [];
   if (collision) for (const s of solids) for (const b of straight(s)) { const key = `park-${keys.length}`; collision.addBoxCenter(key, b.x, b.z, b.w, b.d, 'solid', b.h); keys.push(key); }
-  const hill = hillOver(map, bakeTerrain(map, graph));
+  const hill = hillOver(map, lift.grid);
+  yield 'northpass: hill & solids';
   const meshes: THREE.Mesh[] = [], shown: { mesh: THREE.Mesh; x: number; z: number; reach: number }[] = [];
   const add = (mesh: THREE.Mesh | null, solid = false) => {
     if (!mesh) return;
@@ -644,10 +650,12 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
   const stone = hillMaterial(lift);
   const archSpan = map.terrain?.spans?.find((s) => s.id === 'arch-bridge');
   const cliffGeo = cliff(lift);
+  yield 'northpass: cliff';
   // Solid stone thrust abutments merged into the cliff mesh (0 extra draws), anchoring both steel arch rib ends into the gorge walls.
   const rockGeo = archSpan ? (mergeGeometries([cliffGeo, archAbutments(archSpan.from, archSpan.to, lift)], false) ?? cliffGeo) : cliffGeo;
   if (rockGeo !== cliffGeo) cliffGeo.dispose();
   add(new THREE.Mesh(rockGeo, stone), true);
+  yield 'northpass: cliff';
   // From above, the hill over a tunnel opens for whoever is in it.
   const uOpen = uniform(0), away = new THREE.Vector3();
   if (hill) {
@@ -659,14 +667,17 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
       mesh.onBeforeRender = (_r, _s, camera) => { uOpen.value = camera.getWorldDirection(away).y < -0.72 ? 1 : 0; };
       add(mesh, true);
     }
+    yield 'northpass: tunnel hill';
   }
   add(falls(lift));
   add(vapour(lift, phone));
   const air = AIR[tier];
   if (canopy) add(leaves(air.leaves, lift, canopy));
   if (air.shafts) add(shafts(air.shafts, map, lift));
+  yield 'northpass: air & water';
   const boards = signs(pieces, map.lots);
   add(boards);
+  yield 'northpass: signs';
   const wood = parkMaterial(vec3(positionWorld.x, varying(positionGeometry.y, 'vStanding'), positionWorld.z));
   wood.userData.standsAt = attribute('aFoot', 'vec2');
   let gone = false;

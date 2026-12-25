@@ -183,5 +183,5 @@ export const palmera: CurbsidePlace = {
     hospitalSteps: { x: -76.4, z: 118, heading: -1.5708 },
   },
   exportBay: { x: -160, z: -550 },
-  kit: () => import('../resort/index').then((m) => m.buildResort),
+  kit: () => import('../resort/index').then((m) => m.buildResortSteps),
 };
