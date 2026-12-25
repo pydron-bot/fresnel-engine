@@ -1396,6 +1396,7 @@ ground.frustumCulled = false;
 scene.add(ground);
 
 const flat = cullOn(lift);                           // culling follows the land while this scene draws
+lift.release(camera);                                // each frame, before the game moves its camera
 lift.focus(player.x, player.z);                      // each frame: the land here is drawn at 0
 lift.carry(camera);                                  // the camera climbs with it, and stays out of the hillside
 renderer.render(scene, camera);
