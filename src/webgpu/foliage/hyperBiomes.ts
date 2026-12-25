@@ -15,7 +15,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, Discard, dot, float, Fn,
-  length, max, mix, normalLocal, normalWorldGeometry, normalize, positionGeometry, positionWorld,
+  length, log2, max, mix, normalLocal, normalWorldGeometry, normalize, positionGeometry, positionWorld,
   pow, screenCoordinate, select, sin, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -325,27 +325,24 @@ function bakeBiomeTile(
     }
     paintLine(alb, hgt, dat, size, cx, size * 0.02, cx, cy + size * 0.04, size * 0.03, size * 0.022, [88, 96, 48], 0.1);
   } else if (kind === 'pine') {
-    const cx = size * 0.5;
-    paintLine(alb, hgt, dat, size, cx, size * 0.06, cx, size * 0.62, size * 0.018, size * 0.008, [58, 42, 30], 0.05);
-    const shoots = 6;
-    for (let s = 0; s < shoots; s++) {
-      const f = (s / (shoots - 1)) - 0.5;
-      const sx = cx + f * size * 0.22;
-      const sy = size * (0.28 + Math.abs(f) * 0.32);
-      const ang = f * 1.45 + (rng() - 0.5) * 0.25;
-      const len = size * (0.34 + rng() * 0.14);
-      const ex = sx + Math.sin(ang) * len, ey = sy + Math.cos(ang) * len * 0.85;
-      paintLine(alb, hgt, dat, size, cx, sy * 0.7 + size * 0.06, ex, ey, size * 0.010, size * 0.004, [62, 46, 32], 0.04);
-      const nCount = 54;
-      for (let ni = 0; ni < nCount; ni++) {
-        const nt = 0.14 + (ni / nCount) * 0.86;
-        const bx = lerp(sx, ex, nt), by = lerp(sy, ey, nt);
-        const na = ang + (ni % 2 === 0 ? 1 : -1) * (0.34 + rng() * 0.82);
-        const nl = size * (0.08 + rng() * 0.065);
-        const v = 0.78 + rng() * 0.38;
-        paintLine(alb, hgt, dat, size, bx, by, bx + Math.sin(na) * nl, by + Math.cos(na) * nl, 2.7 * (size / 256), 1.0 * (size / 256), [lerp(36, 76, nt) * v, lerp(58, 96, nt) * v, lerp(30, 50, nt) * v], 0.58);
+    // A bough from above: the wood up the middle, side shoots off it, and a brush of needles along every one.
+    const cx = size * 0.5, k = size / 256;
+    const brush = (x0: number, y0: number, ang: number, len: number, count: number, tip: number): void => {
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count, bx = x0 + Math.sin(ang) * len * t, by = y0 + Math.cos(ang) * len * t;
+        const na = ang + (i % 2 ? 1 : -1) * (0.3 + rng() * 0.75), nl = size * (0.066 + rng() * 0.05), v = 0.78 + rng() * 0.38, light = lerp(0.2, 1, t * tip);
+        paintLine(alb, hgt, dat, size, bx, by, bx + Math.sin(na) * nl, by + Math.cos(na) * nl, 2.7 * k, 1.1 * k, [lerp(40, 82, light) * v, lerp(62, 104, light) * v, lerp(32, 52, light) * v], 0.58);
       }
+    };
+    paintLine(alb, hgt, dat, size, cx, 0, cx, size * 0.84, size * 0.02, size * 0.008, [58, 42, 30], 0.05);
+    const pairs = 7;
+    for (let s = 0; s < pairs; s++) for (const side of [-1, 1]) {
+      const t = s / (pairs - 1), y = size * (0.08 + t * 0.62 + side * 0.022);
+      const ang = side * lerp(1.12, 0.5, t) + (rng() - 0.5) * 0.16, len = size * (0.2 + 0.2 * Math.sin((0.2 + t * 0.62) * Math.PI)) * (0.88 + rng() * 0.2);
+      paintLine(alb, hgt, dat, size, cx, y, cx + Math.sin(ang) * len, y + Math.cos(ang) * len, size * 0.01, size * 0.004, [62, 46, 32], 0.04);
+      brush(cx, y, ang, len, 34, 1);
     }
+    brush(cx, size * 0.05, 0, size * 0.83, 74, 0.8);
   } else if (kind === 'tropical') {
     const cx = size * 0.5;
     for (let y = 0; y < size; y++) {
@@ -525,16 +522,23 @@ function tagBiome(
   maxH: number,
   aoFn: (x: number, y: number, z: number) => number,
   quad?: readonly [number, number],
+  /** Middle of the crown: leaves are lit by where they are on it, so flat cards read as one soft mass. */
+  roundY?: number,
 ): THREE.BufferGeometry {
   const g = raw.index ? raw.toNonIndexed() : raw.clone();
   if (quad) remapQuad(g, quad);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const n = pos.count, col = new Float32Array(n * 3), fol = new Float32Array(n * 4);
+  const pos = g.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute;
+  const n = pos.count, col = new Float32Array(n * 3), fol = new Float32Array(n * 4), out = new THREE.Vector3(), own = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
     const ao = Math.max(0.26, Math.min(1.0, aoFn(px, py, pz)));
     col[i * 3] = ao; col[i * 3 + 1] = ao; col[i * 3 + 2] = ao;
+    if (roundY !== undefined) {
+      out.set(px, (py - roundY) * 0.7 + 0.8, pz).normalize().multiplyScalar(0.75).addScaledVector(own.fromBufferAttribute(nrm, i), 0.35).normalize();
+      nrm.setXYZ(i, out.x, out.y, out.z);
+    }
     fol[i * 4] = leafMask; fol[i * 4 + 1] = clamp01(py / Math.max(1, maxH));
+    // How far out on its branch: by place alone, so needles move with the wood they grow on (see the wind in `makeMat`).
     fol[i * 4 + 2] = clamp01(Math.hypot(px, pz) / 4.5); fol[i * 4 + 3] = ao;
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -542,9 +546,103 @@ function tagBiome(
   return g;
 }
 
+/** A point `t` along a line of points (0 its start, 1 its end), and on past the end the way it was going. */
+function along(path: readonly THREE.Vector3[], t: number, out = new THREE.Vector3()): THREE.Vector3 {
+  const n = path.length - 1, i = Math.max(0, Math.min(n - 1, Math.floor(t * n)));
+  return out.copy(path[i + 1]).sub(path[i]).multiplyScalar(t * n - i).add(path[i]);
+}
+
+/**
+ * Needles on a branch: a sheet whose middle line is the wood itself, from `from` to `to` along `path`, so there is no
+ * place for a gap. `roll` turns it about the branch and `fold` lifts its edges, a share of its width (only with `segW` 2:
+ * without a middle row the whole sheet would leave the wood).
+ */
+function buildSpray(path: readonly THREE.Vector3[], from: number, to: number, width: number, roll: number, fold: number, segL: number, segW: 1 | 2): THREE.BufferGeometry {
+  const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
+  const dir = path[path.length - 1].clone().sub(path[0]).normalize(), up = new THREE.Vector3(0, 1, 0);
+  const side = new THREE.Vector3().crossVectors(Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up, dir).normalize().applyAxisAngle(dir, roll);
+  const over = new THREE.Vector3().crossVectors(dir, side), p = new THREE.Vector3();
+  for (let iz = 0; iz <= segL; iz++) for (let ix = 0; ix <= segW; ix++) {
+    const u = ix / segW, v = iz / segL, w = (u - 0.5) * width;
+    along(path, lerp(from, to, v), p).addScaledVector(side, w).addScaledVector(over, Math.abs(w) * fold);
+    pos.push(p.x, p.y, p.z);
+    uvs.push(u, v);
+  }
+  const row = segW + 1;
+  for (let iz = 0; iz < segL; iz++) for (let ix = 0; ix < segW; ix++) { const a = iz * row + ix; idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A branch far off: three sides that run to a point. */
+function buildSpike(from: THREE.Vector3, to: THREE.Vector3, r: number): THREE.BufferGeometry {
+  const g = buildTube([from, to], [r, 0.001], 3, 1, 0.6);
+  g.setIndex([0, 4, 1, 1, 5, 2, 2, 6, 3]);
+  return g;
+}
+
+/**
+ * A pine: one skeleton of boughs climbing round the trunk, whatever the distance. Further off some boughs drop out and
+ * the rest carry wider sprays, but every spray lies along a branch that is drawn. `thick` is the thinnest wood, for a
+ * picture whose pixels are bigger than a branch.
+ */
+function buildPine(slim: boolean, lod: 0 | 1 | 2, thick = 0): THREE.BufferGeometry {
+  const rng = makeRng(slim ? 7411 : 1949), parts: THREE.BufferGeometry[] = [];
+  const H = slim ? 18.2 : 16.5, crownY = slim ? 7.4 : 6.2, top = -0.35 + H * 0.96, middle = lerp(crownY, H, 0.42);
+  const add = (g: THREE.BufferGeometry, leaf: 0 | 1, ao: (x: number, y: number, z: number) => number): void => {
+    parts.push(leaf ? tagBiome(g, 1, H, ao, LEAF_QUADS.pine, middle) : tagBiome(g, 0, H, ao));
+    g.dispose();
+  };
+  const trunk: THREE.Vector3[] = [], girth: number[] = [], rings = lod === 2 ? 4 : 7;
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    trunk.push(new THREE.Vector3(Math.sin(t * (slim ? 3.2 : 2.5)) * (slim ? 0.36 : 0.16), lerp(-0.35, top, t), Math.cos(t * 2.0) * (slim ? 0.22 : 0.12)));
+    girth.push(Math.max(thick, (slim ? 0.37 : 0.42) * Math.pow(1 - t * 0.9, 0.85) + (t < 0.12 ? (0.12 - t) * 0.9 : 0)));
+  }
+  const trunkAt = (y: number): THREE.Vector3 => along(trunk, (y + 0.35) / (top + 0.35));
+  add(buildTube(trunk, girth, lod === 0 ? 8 : lod === 1 ? 6 : 4, 1.8, 0.55), 0, (_x, y) => 0.45 + clamp01(y / 2.2) * 0.55);
+
+  // Dead stubs below the crown.
+  if (lod === 0) for (let d = 0; d < 5; d++) {
+    const a = d * 2.3 + rng() * 0.6, l = 0.75 + rng() * 0.9, from = trunkAt((slim ? 3.2 : 2.6) + d * 0.8);
+    add(buildTube([from, new THREE.Vector3(from.x + Math.cos(a) * l, from.y - 0.18, from.z + Math.sin(a) * l)], [Math.max(thick, 0.055), 0.015], 3), 0, () => 0.65);
+  }
+
+  const reach = slim ? 2.35 : 3.1, boughs = 30, shade = (x: number, y: number, z: number): number => 0.46 + clamp01(Math.hypot(x, z) / 3.4) * 0.32 + clamp01((y - crownY) / (H - crownY)) * 0.3;
+  for (let i = 0; i < boughs; i++) {
+    const f = i / (boughs - 1), yaw = i * 2.39996 + (rng() - 0.5) * 0.5, rise = -0.1 + f * f * 0.95 + (rng() - 0.5) * 0.22, size = 0.8 + rng() * 0.4;
+    // Two in three, then every other: the golden angle keeps what is left even round the trunk.
+    if (lod === 1 ? i % 3 === 1 : lod === 2 && i % 2 === 1) continue;
+    const len = (0.75 + reach * (0.66 + 0.34 * Math.sin(Math.min(1, f / 0.34) * Math.PI * 0.5)) * Math.pow(1 - f * 0.94, 0.55)) * size;
+    const root = trunkAt(lerp(crownY, top - 0.5, Math.pow(f, 0.92)));
+    const tip = root.clone().add(new THREE.Vector3(Math.cos(yaw) * Math.cos(rise), Math.sin(rise), Math.sin(yaw) * Math.cos(rise)).multiplyScalar(len));
+    const path = lod === 0 ? [root, root.clone().lerp(tip, 0.5).add(new THREE.Vector3(0, -0.055 * len, 0)), tip] : [root, tip];
+    const w = 0.105 - f * 0.05;
+    add(lod === 2 ? buildSpike(root, tip, Math.max(thick, w)) : buildTube(path, path.map((_, k) => Math.max(thick * (1 - k * 0.2), w * (1 - (k / (path.length - 1)) * 0.8))), 3), 0, () => 0.56 + f * 0.3);
+    const wide = (0.62 + len * 0.6) * (lod === 0 ? 1 : lod === 1 ? 1.36 : 1.6), turn = (rng() - 0.5) * 0.3;
+    // Two sheets crossed along the wood: something to see from the side as well as from above.
+    add(buildSpray(path, 0.1, 1.16, wide, 0.52 + turn, lod === 2 ? 0 : 0.12, lod === 0 ? 2 : 1, lod === 2 ? 1 : 2), 1, shade);
+    add(buildSpray(path, 0.24, 1.22, wide * 0.92, -0.56 + turn, lod === 2 ? 0 : 0.1, lod === 0 ? 2 : 1, lod === 2 ? 1 : 2), 1, shade);
+    if (lod === 0) add(buildSpray(path, 0.42, 1.12, wide * 0.6, 1.45 + turn, 0, 1, 2), 1, shade);
+  }
+  // The leader, on the end of the trunk.
+  const lead = [trunkAt(top - 1.7), trunk[rings]], sheets = lod === 0 ? 3 : 2;
+  for (let k = 0; k < sheets; k++) add(buildSpray(lead, 0, 1.55, 1.9, (k / sheets) * Math.PI, 0, 1, lod === 2 ? 1 : 2), 1, shade);
+  const merged = mergeGeometries(parts, false)!;
+  parts.forEach((p) => p.dispose());
+  merged.computeBoundingSphere();
+  return merged;
+}
+
 export interface BiomeSpeciesGeometry {
   species: BiomeTreeSpecies;
   lod: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry];
+  /** What the far-off picture is taken of. A pine's branches are thicker there, or they would fall between its pixels. */
+  far: THREE.BufferGeometry;
   tris: [number, number, number];
   height: number;
   radius: number;
@@ -554,73 +652,12 @@ export interface BiomeSpeciesGeometry {
 export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 | 1 = 0): BiomeSpeciesGeometry {
   const isVar = variant === 1;
   const buildLod = (lodIdx: 0 | 1 | 2): THREE.BufferGeometry => {
+    if (species === 'pine') return buildPine(isVar, lodIdx);
     const rng = makeRng(species.charCodeAt(0) * 193 + species.charCodeAt(1) * 71 + 31 + (isVar ? 5471 : 0));
     const parts: THREE.BufferGeometry[] = [];
     const segs = lodIdx === 0 ? 8 : lodIdx === 1 ? 6 : 5;
 
-    if (species === 'pine') {
-      const H = isVar ? 18.2 : 16.5;
-      const tPts: THREE.Vector3[] = [], tRad: number[] = [];
-      for (let i = 0; i <= 7; i++) {
-        const t = i / 7;
-        tPts.push(new THREE.Vector3(Math.sin(t * (isVar ? 3.2 : 2.5)) * (isVar ? 0.36 : 0.16), -0.35 + t * (H * 0.96), Math.cos(t * 2.0) * (isVar ? 0.22 : 0.12)));
-        tRad.push((isVar ? 0.37 : 0.42) * Math.pow(1 - t * 0.90, 0.85) + (t < 0.12 ? (0.12 - t) * 0.9 : 0));
-      }
-      const trunk = buildTube(tPts, tRad, segs, 1.8, 0.55);
-      parts.push(tagBiome(trunk, 0, H, (_x, y) => 0.45 + clamp01(y / 2.2) * 0.55));
-      trunk.dispose();
-
-      if (lodIdx === 0) {
-        for (let d = 0; d < 5; d++) {
-          const y = (isVar ? 3.6 : 2.8) + d * 1.05, a = d * 2.3 + rng() * 0.6, l = 0.75 + rng() * 0.9;
-          const st = buildTube([new THREE.Vector3(0, y, 0), new THREE.Vector3(Math.cos(a) * l, y - 0.18, Math.sin(a) * l)], [0.055, 0.015], 3);
-          parts.push(tagBiome(st, 0, H, () => 0.65)); st.dispose();
-        }
-      }
-      const tiers = lodIdx === 0 ? (isVar ? 9 : 8) : lodIdx === 1 ? 6 : 5;
-      const startY = isVar ? 8.2 : 6.8;
-      for (let ti = 0; ti < tiers; ti++) {
-        const frac = ti / Math.max(1, tiers - 1);
-        const y = startY + frac * (H - startY - 1.0) + (rng() - 0.5) * 0.45;
-        const maxR = Math.pow(1 - frac * 0.72, 0.8) * (isVar ? 3.1 : 3.8) + 0.9;
-        const per = lodIdx === 0 ? Math.max(3, Math.round(5 - frac * 1.8)) : lodIdx === 1 ? 3 : 3;
-        for (let k = 0; k < per; k++) {
-          const yaw = ti * 1.65 + (k / per) * Math.PI * 2 + (rng() - 0.5) * 0.55;
-          const len = maxR * (0.72 + rng() * 0.48);
-          const dir = new THREE.Vector3(Math.cos(yaw), -0.06 + frac * 0.28 + (rng() - 0.5) * 0.16, Math.sin(yaw)).normalize();
-          const bEnd = new THREE.Vector3(0, y, 0).addScaledVector(dir, len);
-          const bMid = new THREE.Vector3(0, y - 0.14, 0).addScaledVector(dir, len * 0.52);
-          if (lodIdx < 2) {
-            const b = buildTube([new THREE.Vector3(0, y, 0), bMid, bEnd], [0.10 * (1 - frac * 0.4), 0.055, 0.02], 3);
-            parts.push(tagBiome(b, 0, H, () => 0.58 + frac * 0.30)); b.dispose();
-          }
-          // Anchor LOD2 pads directly to the trunk so pine crowns NEVER float from top-down or aerial views!
-          const pads = lodIdx === 0 ? 3 : lodIdx === 1 ? 2 : 1;
-          for (let p = 0; p < pads; p++) {
-            const wScale = lodIdx === 0 ? 0.80 : lodIdx === 1 ? 1.08 : 1.15;
-            const lScale = lodIdx === 0 ? 0.84 : lodIdx === 1 ? 1.06 : 1.32;
-            const g = buildFrond(len * wScale, len * lScale, 0.18, -0.14, lodIdx === 0 ? 2 : 1);
-            if (lodIdx === 2) {
-              g.rotateX(-0.08 + frac * 0.12);
-              g.rotateY(yaw + Math.PI * 0.5);
-              g.translate(0, y + 0.08, 0);
-            } else {
-              g.rotateZ((p - 1) * 0.26); g.rotateX(-0.08 + (rng() - 0.5) * 0.25); g.rotateY(yaw + (p - 1) * 0.35 + Math.PI * 0.5);
-              const pt = p === 0 ? bEnd : bMid.clone().lerp(bEnd, 0.55);
-              g.translate(pt.x, pt.y + (p === 1 ? 0.18 : 0.0), pt.z);
-            }
-            parts.push(tagBiome(g, 1, H, (x, _py, z) => 0.42 + clamp01(Math.hypot(x, z) / maxR) * 0.36 + frac * 0.26, LEAF_QUADS.pine));
-            g.dispose();
-          }
-        }
-      }
-      // Crossed top-down rosette caps close the crown center from straight overhead (85°)!
-      for (let c = 0; c < (lodIdx === 2 ? 2 : 3); c++) {
-        const cap = buildFrond(2.2, 2.5, 0.12, 0.10, 1);
-        cap.rotateX(-0.18); cap.rotateY((c / (lodIdx === 2 ? 2 : 3)) * Math.PI * 2); cap.translate(0, H - 1.15, 0);
-        parts.push(tagBiome(cap, 1, H, () => 0.94, LEAF_QUADS.pine)); cap.dispose();
-      }
-    } else if (species === 'snag') {
+    if (species === 'snag') {
       const H = isVar ? 10.6 : 12.2;
       const tPts = isVar
         ? [new THREE.Vector3(0, -0.35, 0), new THREE.Vector3(-0.26, 2.2, 0.15), new THREE.Vector3(0.18, 4.8, -0.12), new THREE.Vector3(0.45, 7.6, 0.20), new THREE.Vector3(0.62, 9.5, 0.15)]
@@ -709,7 +746,7 @@ export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 
     palm: { height: isVar ? 12.6 : 11.4, radius: 6.2, centerY: 6.6 },
     fanPalm: { height: isVar ? 12.2 : 10.6, radius: 5.2, centerY: 6.0 },
   }[species];
-  return { species, lod: [l0, l1, l2], tris: [tc(l0), tc(l1), tc(l2)], ...spec };
+  return { species, lod: [l0, l1, l2], far: species === 'pine' ? buildPine(isVar, 0, 0.13) : l0, tris: [tc(l0), tc(l1), tc(l2)], ...spec };
 }
 
 /** Compact 8×8 2-RT hemi-octahedral impostor for distant pine/palm/fanPalm. */
@@ -744,13 +781,15 @@ function buildBiomeImpostor(
   const ndRT = mkRt(`bimp-nd:${sg.species}`);
   const lTex = tex.leafAtlas.albedo, uTex = tex.underAtlas.albedo, bTex = bark.albedo;
   const aFol = attribute<'vec4'>('aFoliage', 'vec4'), vCol = attribute<'vec3'>('color', 'vec3');
+  // A spray is a dozen or so pixels across in these pictures.
+  const mip = Math.max(0, Math.log2((lTex.image as { width: number }).width / 2 / 24));
   const mkBake = (mode: 'alb' | 'nd') => {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     m.lights = false;
     m.colorNode = Fn(() => {
       const u0 = uv(), fm = aFol.x;
       const isLeaf = fm.greaterThan(0.5).and(fm.lessThan(1.5)), isUnder = fm.greaterThan(1.5);
-      const lS = texture(lTex, u0).level(float(0)), uS = texture(uTex, u0).level(float(0)), bS = texture(bTex, u0).level(float(0));
+      const lS = texture(lTex, u0).level(float(mip)), uS = texture(uTex, u0).level(float(mip)), bS = texture(bTex, u0).level(float(2));
       Discard(isLeaf.and(lS.a.lessThan(0.42)).or(isUnder.and(uS.a.lessThan(0.48))));
       if (mode === 'alb') return vec4(clamp(vCol.mul(select(isUnder, uS.rgb.mul(1.18), select(isLeaf, lS.rgb, bS.rgb.mul(1.22)))), 0.0, 1.0), 1);
       const nrm = normalize(normalLocal), l1 = max(abs(nrm.x).add(abs(nrm.y)).add(abs(nrm.z)), 1e-4);
@@ -759,10 +798,10 @@ function buildBiomeImpostor(
     return m;
   };
   const bMatA = mkBake('alb'), bMatN = mkBake('nd');
-  const scA = new THREE.Scene(); scA.add(new THREE.Mesh(sg.lod[0], bMatA));
-  const scN = new THREE.Scene(); scN.add(new THREE.Mesh(sg.lod[0], bMatN));
-  sg.lod[0].computeBoundingBox();
-  const bb = sg.lod[0].boundingBox!;
+  const scA = new THREE.Scene(); scA.add(new THREE.Mesh(sg.far, bMatA));
+  const scN = new THREE.Scene(); scN.add(new THREE.Mesh(sg.far, bMatN));
+  sg.far.computeBoundingBox();
+  const bb = sg.far.boundingBox!;
   const impCenterY = (bb.min.y + bb.max.y) * 0.5;
   const halfY = (bb.max.y - bb.min.y) * 0.5 + 0.35;
   const halfXZ = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x), Math.abs(bb.min.z), Math.abs(bb.max.z)) + 0.35;
@@ -827,7 +866,7 @@ function buildBiomeImpostor(
     const wv = wind.windAt(vec2(aPose.x, aPose.z)), tm = smoothstep(0.0, 1.0, uv().y);
     const vis = select(abs(aMeta.y).greaterThan(1e-4), float(1), float(0));
     return center.add(right.mul(positionGeometry.x.mul(aPose.w).mul(vis))).add(up.mul(positionGeometry.y.mul(aMeta.w).mul(vis)))
-      .add(vec3(wv.x, float(0), wv.y).mul(tm.mul(tm)).mul(0.26).mul(shared.uWindOn).mul(vis));
+      .add(vec3(wv.x, float(0), wv.y).mul(tm.mul(tm)).mul(0.34).mul(shared.uWindOn).mul(vis));
   })();
   const sTri = (node: N, q: N) => node.sample(vC0.add(clamp(q, 0.02, 0.98)).div(BIMP_GRID)).level(float(0)).mul(vW.x)
     .add(node.sample(vC1.add(clamp(q, 0.02, 0.98)).div(BIMP_GRID)).level(float(0)).mul(vW.y))
@@ -951,12 +990,24 @@ export function buildBiomeSystem(
       id: `${name}-wind`,
       slots: {
         position: (p) => Fn(() => {
-          const wv = wind.windAt(positionWorld.xz).toVar();
-          const sw = aFol.y.mul(aFol.y).mul(isSnag ? 0.14 : 0.34).add(select(aFol.x.greaterThan(0.5), aFol.z.mul(0.08), float(0)));
-          const bow = aMeta
-            ? vec3(sin(aMeta.w.mul(17.3).add(aMeta.y.mul(0.11))).mul(0.45).mul(aFol.y).mul(uVarOn), float(0), cos(aMeta.w.mul(23.1).add(aMeta.z.mul(0.13))).mul(0.45).mul(aFol.y).mul(uVarOn))
-            : vec3(0, 0, 0);
-          return p.add(bow).add(vec3(wv.x.mul(sw), float(0), wv.y.mul(sw)).mul(uWindOn));
+          if (!aMeta) {
+            const wv = wind.windAt(positionWorld.xz).toVar();
+            return p.add(vec3(wv.x, float(0), wv.y).mul(aFol.y.mul(aFol.y).mul(0.34).add(select(aFol.x.greaterThan(0.5), aFol.z.mul(0.08), float(0)))).mul(uWindOn));
+          }
+          // One wind for the whole tree, and a move that depends on place alone, never on what is there: a branch and
+          // the needles on it start from the same point, so they end at the same point.
+          const wv = wind.windAt(vec2(aMeta.y, aMeta.z)).toVar();
+          const h = aFol.y, out = aFol.z, t = wind.uTime, own = aMeta.w.mul(43.7);
+          const force = wv.xy.length().toVar(), gust = float(force.mul(wv.z.mul(0.5).add(0.6))).toVar();
+          const bow = vec3(sin(aMeta.w.mul(17.3).add(aMeta.y.mul(0.11))), float(0), cos(aMeta.w.mul(23.1).add(aMeta.z.mul(0.13)))).mul(h.mul(0.45).mul(uVarOn));
+          // The trunk leans and comes back, slowly; the boughs swing about it, a little out of step with one another.
+          const lean = h.mul(h).mul(isSnag ? 0.14 : 0.34).mul(sin(t.mul(1.35).add(own)).mul(0.16).add(1));
+          const swing = sin(t.mul(2.1).add(own).add(p.x.mul(0.62)).add(p.z.mul(0.55)).add(p.y.mul(0.5))).toVar();
+          const carry = out.mul(out.mul(0.6).add(0.4)).mul(isSnag ? 0.4 : 1).toVar();
+          const downwind = lean.add(carry.mul(swing.mul(0.07).add(0.12))), across = carry.mul(gust).mul(sin(t.mul(1.7).add(own.mul(1.7)).add(p.y.mul(0.6)).sub(p.x.mul(0.5)))).mul(0.075);
+          const n = wv.xy.div(max(force, 1e-3));
+          const dip = carry.mul(gust).mul(swing.mul(0.022).add(0.03));
+          return p.add(bow).add(vec3(wv.x.mul(downwind).sub(n.y.mul(across)), dip.negate(), wv.y.mul(downwind).add(n.x.mul(across))).mul(uWindOn));
         })(),
       },
     });
@@ -966,7 +1017,9 @@ export function buildBiomeSystem(
         color: (prev) => Fn(() => {
           const u = uv(), m = aFol.x;
           const isLeaf = m.greaterThan(0.5).and(m.lessThan(1.5)), isUnder = m.greaterThan(1.5);
-          const lS = leafAlb.sample(u).level(float(0)), uS = underAlb.sample(u).level(float(0));
+          // Far off a needle is thinner than a pixel: a smaller picture keeps the spray whole where the full one falls to dots.
+          const mip = clamp(log2(max(length(cameraPosition.sub(positionWorld)).mul(0.045), 1.0)), 0.0, 2.5);
+          const lS = leafAlb.sample(u).level(mip), uS = underAlb.sample(u).level(mip);
           const cutAlpha = isLeaf.and(lS.a.lessThan(0.38)).or(isUnder.and(uS.a.lessThan(0.38)));
           if (aMeta) {
             const thr = select(uCrossFade.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
@@ -1226,8 +1279,8 @@ export function buildBiomeSystem(
     },
     dispose() {
       group.removeFromParent();
-      for (const sg of speciesGeos) sg.lod.forEach((g) => g.dispose());
-      for (const sg of speciesVar1) sg.lod.forEach((g) => g.dispose());
+      for (const sg of speciesGeos) { sg.lod.forEach((g) => g.dispose()); sg.far.dispose(); }
+      for (const sg of speciesVar1) { sg.lod.forEach((g) => g.dispose()); sg.far.dispose(); }
       for (const b of buckets) if (b.imp) b.imp.dispose();
       for (const d of disposables) d.dispose();
     },
