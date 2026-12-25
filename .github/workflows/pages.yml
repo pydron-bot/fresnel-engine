@@ -110,6 +110,8 @@ jobs:
               npm run test:studio-shell
               npm run test:studio-shell-files
               npm run test:studio-ui
+          - name: components
+            run: npm run test:studio-components
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -193,6 +195,8 @@ jobs:
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour
             run: npm run test:tour -- --phone
+          - name: installed apps
+            run: npm run test:pwa
           - name: offline
             run: |
               TETHER_DIST=dist-demo/tether npm run test:tether:offline

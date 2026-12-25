@@ -1,0 +1,78 @@
+import { component, ComponentTypes, field, projectRef, type EntitiesEdit, type EntityEdit } from 'fresnel-engine/experimental';
+import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
+
+const [min, max] = HANDLING_GRIP_RANGE;
+export const studioTypes = new ComponentTypes([
+  component('vehicle', {
+    label: 'Vehicle',
+    fields: {
+      preset: field.choice(['sedan', 'sports', 'pickup'], 'sedan', { label: 'Handling preset' }),
+      grip: field.number(1, { label: 'Grip', min, max, hint: 'Higher grip tightens turns.' }),
+      wing: field.boolean(false, { label: 'Rear wing' }),
+    },
+  }),
+  component('paint', {
+    label: 'Paint',
+    fields: {
+      color: field.color('#ef6235', { label: 'Body colour' }),
+      finish: field.choice(['satin', 'gloss', 'matt'], 'satin', { label: 'Finish' }),
+    },
+  }),
+  component('equipment', {
+    label: 'Equipment',
+    fields: {
+      bar: field.choice(['patrol', 'amber', 'off'], 'patrol', { label: 'Light bar' }),
+      guard: field.boolean(true, { label: 'Front guard' }),
+    },
+  }),
+  component('block', {
+    label: 'Block',
+    fields: { size: field.vector3([1, 1, 1], { label: 'Size', min: 0.01, max: 1000, unit: 'm' }) },
+  }),
+  component('transform', {
+    label: 'Transform',
+    fields: {
+      position: field.vector3([0, 0, 0], { label: 'Position', unit: 'm', min: -100000, max: 100000 }),
+      yaw: field.number(0, { label: 'Heading', min: -360, max: 360, unit: '°' }),
+    },
+  }),
+]);
+
+/** One undo step creates all three documents. Only the street owns the parking positions. */
+export async function fleetWorkshop(edit: EntityEdit, name: string) {
+  const base = await edit.create('Shared vehicle');
+  base.add('Road car', { components: { vehicle: {}, paint: {}, transform: {} } });
+  const police = await edit.create('Police variant');
+  const patrol = police.place(base.id, { name: 'Patrol car' });
+  police.set(patrol, 'paint.color', '#1656b6');
+  police.addComponent(patrol, 'equipment');
+  const street = await edit.create(name, 'Scenes');
+  const car = street.place(base.id);
+  const unit = street.place(police.id);
+  street.set(car, 'transform.position', [-1.55, 0, 0]);
+  street.set(unit, 'transform.position', [1.55, 0, 0]);
+  if (!edit.draft.manifest.entry) edit.draft.set({ entry: projectRef('entities', street.id) });
+  return { street: street.id, base: base.id, police: police.id, car, unit, patrol };
+}
+
+/**
+ * Make a prefab of an entity and leave an instance. Where it stands stays with the instance: in the prefab it would move
+ * every other placement as well.
+ */
+export async function extractPrefab(doc: EntitiesEdit, path: string, name: string) {
+  const fields = [
+    ['transform.position', [0, 0, 0]],
+    ['transform.yaw', 0],
+  ] as const;
+  const placed = doc.has(path, 'transform');
+  const was = placed ? fields.map(([at]) => doc.field(path, at).value) : [];
+  const variant = doc.isInstance(path);
+  const prefab = await doc.extract(path, name);
+  if (placed)
+    fields.forEach(([at, zero], i) => {
+      if (variant) prefab.reset(path, at);
+      if (prefab.field(path, at).from === 'here') prefab.set(path, at, zero);
+      if (JSON.stringify(doc.field(path, at).value) !== JSON.stringify(was[i])) doc.set(path, at, was[i]);
+    });
+  return prefab;
+}

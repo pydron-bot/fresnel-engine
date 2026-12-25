@@ -57,6 +57,7 @@ export class Designer {
     private edit: EditHud,
     private drawer: (id?: string) => void,
     private log: (message: string, id?: string, level?: string) => void,
+    private panel: () => void,
   ) {
     host.prepend(this.preview);
     this.preview.hidden = true;
@@ -200,7 +201,7 @@ export class Designer {
       );
     } else this.info.append(make('span', '✓ Targets clear'));
     this.tree();
-    this.inspect();
+    this.panel();
   }
   tree() {
     const query = this.search.value.trim().toLowerCase();
@@ -231,7 +232,7 @@ export class Designer {
       el.setAttribute('aria-pressed', String(el.dataset.widget === id));
     for (const el of this.board.querySelectorAll<HTMLElement>('[data-widget]'))
       el.classList.toggle('picked', el.dataset.widget === id);
-    this.inspect();
+    this.panel();
     this.fields.parentElement!.scrollTop = 0;
   }
   private change(w: HudWidget, label: string, fn: (item: HudWidget) => void) {
@@ -313,7 +314,8 @@ export class Designer {
     this.edit('Add ' + type, (d) => d.widgets.push(next));
     this.drawer('inspector');
   }
-  private inspect() {
+  /** Fill the inspector. The workspace calls it, when nobody is typing in it. */
+  inspect() {
     const f = this.fields;
     f.replaceChildren();
     const issues = hudLayout(this.doc!, this.page, this.frame).issues;
