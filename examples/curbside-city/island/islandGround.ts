@@ -196,6 +196,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';
+  mat.userData.prePassSkipColor = true;
   const { quay } = placeFor(map.id).ground;
   if (quay) mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
@@ -384,13 +385,14 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const dw = fwidth(w);
     const wpx = max(dw.x, dw.y).toVar();
     const water = smoothstep(0.25, -0.25, coast).toVar();
+    const y0 = lift.heightNode(w, true).toVar();
+    const n0 = lift.normalNode(w, true).toVar();
     // None on a wall: an outline may run a little way into the rock behind a fall.
-    If(water.greaterThan(0), () => { water.mulAssign(smoothstep(0.55, 0.78, lift.normalNode(w, true).y)); });
+    If(water.greaterThan(0), () => { water.mulAssign(smoothstep(0.55, 0.78, n0.y)); });
     const out = vec3(0).toVar();
     If(water.lessThan(1), () => {
       const bank = float(1).sub(smoothstep(0.6, 4.5, coast.add(ubNoise(w.mul(0.8)).mul(2)))).toVar();
-      const c = landOnly(w, float(-100), wpx).toVar();
-      c.assign(mountainLand(c, w, lift, canopy, bank, !phone));
+      const c = mountainLand(vec3(0), w, lift, canopy, bank, !phone, { y: y0, n: n0, lazyBase: () => landOnly(w, float(-100), wpx) }).toVar();
       // Shingle at the water's edge, dark where it is wet.
       const pebble = ubNoise(w.mul(3.1)).mul(0.6).add(ubNoise(w.mul(7.3)).mul(0.4));
       const shingle = mix(srgb(0.34, 0.33, 0.31), srgb(0.6, 0.57, 0.52), pebble).mul(smoothstep(0.1, 1.6, coast).mul(0.45).add(0.55));
@@ -398,7 +400,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     });
     If(water.greaterThan(0), () => {
       const shine = vec3(0).toVar();
-      const c = mountainWater(w, max(coast.negate(), 0), shine, { lift, canopy, phone });
+      const c = mountainWater(w, max(coast.negate(), 0), shine, { lift, canopy, phone, y: y0, n: n0 });
       out.assign(mix(out, c, water));
       glow.addAssign(shine.mul(water));
     });

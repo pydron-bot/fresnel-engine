@@ -242,6 +242,10 @@ export class CurbsideCarFx {
   private readonly dims = new Map<string, CarDims>();
   private streakDebt = 0;
   private ownView: object | null = null;
+  private liftFy = 0;
+  // Keeps ground-hugging additive pools (underglow 0.05, wet smear 0.06, beam 0.07, washes 0.08) above paving that writes
+  // depth (K_ROAD 0.072, K_JUNCTION 0.086, L_DECK 0.095) without changing shared carLights.ts numbers or facing flares.
+  private readonly liftedGlows: GlowSprites;
   private dustLeft = 0;
   private readonly streaks: { x: number; y: number; z: number; h: number; len: number; alpha: number; age: number; life: number }[] = [];
 
@@ -252,8 +256,32 @@ export class CurbsideCarFx {
     glowCapacity = 640,
   ) {
     this.glows = new GlowSprites(glowCapacity);
+    const glows = this.glows;
+    const self = this;
+    this.liftedGlows = {
+      addFlat(x, y, z, heading, w, l, r, g, b, shape) {
+        const lift = y - self.liftFy < 0.2 || y < 0.2 ? 0.055 : 0;
+        glows.addFlat(x, y + lift, z, heading, w, l, r, g, b, shape);
+      },
+      addFacing(x, y, z, heading, w, l, r, g, b, shape, mode) {
+        glows.addFacing(x, y, z, heading, w, l, r, g, b, shape, mode);
+      },
+      addUpright(x, y, z, yaw, w, h, r, g, b, shape) {
+        glows.addUpright(x, y, z, yaw, w, h, r, g, b, shape);
+      },
+      lampFacing(x, y, z, dx, dz) {
+        return glows.lampFacing(x, y, z, dx, dz);
+      },
+      nearness(x, y, z) {
+        return glows.nearness(x, y, z);
+      },
+      faceAmount(x, y, z) {
+        return glows.faceAmount(x, y, z);
+      },
+    } as GlowSprites;
     this.ribbons = new GroundRibbons();
-    this.ribbons.heightAt = heightAt;
+    this.ribbons.heightAt = (x, z) => heightAt(x, z) + 0.085;
+    this.ribbons.mesh.renderOrder = 0.35;
     scene.add(this.glows.mesh, this.ribbons.mesh, this.shade.mesh);
     for (let i = 0; i < STREAKS; i++) this.streaks.push({ x: 0, y: 0, z: 0, h: 0, len: 0, alpha: 0, age: 1, life: 0 });
   }
@@ -609,12 +637,13 @@ export class CurbsideCarFx {
 
   private drawLights(c: FxCar, rec: CarRecord, sin: number, cos: number, night: number, time: number): void {
     const s = c.sim;
-    const glows = this.glows;
+    const glows = this.liftedGlows;
     const d = this.dimsOf(c.archetype);
     const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
+    this.liftFy = fy;
     drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
-    this.shade.add(s.x, fy, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
+    this.shade.add(s.x, fy + 0.055, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
     // A neon tube is lost in daylight.
     if (rec.underglow >= 0 && !c.charred && night > 0.02) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
     if (c.charred) return;

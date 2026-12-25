@@ -1302,7 +1302,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.position.set(sb.x, 4.35, sb.z);
       d.updateMatrix();
       canopies.setMatrixAt(i, d.matrix);
-      d.position.set(sb.x, 0.06, sb.z);
+      d.position.set(sb.x, 0.10, sb.z);
       d.updateMatrix();
       pads.setMatrixAt(i, d.matrix);
     });
@@ -2484,7 +2484,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.position.set(ph.x, 1.18, ph.z);
       d.updateMatrix();
       booths.setMatrixAt(i, d.matrix);
-      d.position.set(ph.x, 0.06, ph.z);
+      d.position.set(ph.x, 0.10, ph.z);
       d.updateMatrix();
       rings.setMatrixAt(i, d.matrix);
       collision.addBoxCenter(`phone-${ph.id}`, ph.x, ph.z, 1.15, 1.15, 'prop', 2.4);
@@ -2724,7 +2724,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     new THREE.MeshBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.42, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
   );
   heliSpotGroup.add(heliSpotDisc, heliSpotRing);
-  heliSpotGroup.position.y = 0.085;
+  heliSpotGroup.position.y = 0.11;
   heliSpotGroup.visible = false;
   scene.add(heliSpotGroup);
 
@@ -3422,7 +3422,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
     treesTo.value = foliage.reach;
     const far = createFarWoods(foliage.plants, place.foliage!.season, FAR_CROWNS[pipeline.tier]);
-    if (far) { scene.add(far.mesh); pipeline.instanceCuller?.follow(far); }
+    if (far) { scene.add(far.root ?? far.mesh); pipeline.instanceCuller?.follow(far); }
   }
   if (foliage) {
     scene.add(foliage.group);
@@ -3511,7 +3511,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     fireworks.update(dt, sky.hour, carFxView);
     flyovers.update(dt, sky.hour, focus.x, focus.z);
-    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5 });
+    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, bindWake: !pipeline.isWaiting });
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
   const trafficLamps = { brake: 0, head: 0 };
@@ -3824,6 +3824,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const totalShadowCars = 1 + policeUnits.length + traffic.agents.length;
   const carShadowMesh = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, totalShadowCars);
   carShadowMesh.frustumCulled = false;
+  carShadowMesh.renderOrder = 0.55;
   carShadowMesh.name = 'car-shadows';
   scene.add(carShadowMesh);
 
@@ -4478,8 +4479,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!inPreview()) areaCard?.show(properName(name), '');
   }
 
-  // Closed on touch screens: the panel would sit over the move stick's half (Original Curbside has no such panel).
-  let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches;
+  // Closed on touch screens, with `?play=1`, and across map crossings (toggleable via `Menu` / `H`).
+  let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches && !urlParams.has('play') && !host.skipTitle;
   function setMenuOpen(open: boolean): void {
     if (!engineTools) open = false;
     menuOpen = open;
@@ -6908,7 +6909,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         aimLaserMat.color.setHex(!Number.isNaN(lockedTargetX) || isTriggerDown ? 0xff4d6d : 0x38e8ff);
         aimLaserLine.visible = true;
         if (!Number.isNaN(lockedTargetX)) {
-          aimLockRing.position.set(lockedTargetX, 0.08, lockedTargetZ);
+          aimLockRing.position.set(lockedTargetX, 0.105, lockedTargetZ);
           aimLockRing.scale.setScalar(1 + Math.sin(simTime * 12) * 0.08);
           aimLockRing.visible = true;
         } else {
@@ -7909,7 +7910,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // Ground Spotlight Pool (`SPOT_RADIUS = 7.5m`)
         heliSpotGroup.visible = !hSim.leaving;
         if (heliSpotGroup.visible) {
-          heliSpotGroup.position.set(hSim.spotX, 0.085, hSim.spotZ);
+          heliSpotGroup.position.set(hSim.spotX, 0.11, hSim.spotZ);
           heliSpotRing.rotation.z = simTime * 0.7;
           const nightBoost = 0.22 + 0.36 * sky.night;
           (heliSpotDisc.material as THREE.MeshBasicMaterial).opacity = nightBoost;
@@ -9133,7 +9134,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (lift >= 5) return;
         const fadeScale = 1 - lift * 0.2;
         const mid = (d.front - d.rear) * 0.5;
-        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.048, z + Math.cos(yaw) * mid);
+        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.098, z + Math.cos(yaw) * mid);
         carShadowDummy.rotation.set(0, yaw, 0);
         carShadowDummy.scale.set(fadeScale * d.halfWidth / 0.95, 1, fadeScale * (d.front + d.rear) / 4.4);
         carShadowDummy.updateMatrix();
@@ -10310,5 +10311,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

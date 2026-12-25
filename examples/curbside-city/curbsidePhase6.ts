@@ -45,7 +45,7 @@ import {
   setCarWetness,
 } from '../../src/kits/vehicles/index';
 import { uniform } from 'three/tsl';
-import { islandWake, useIslandWake } from './island/ubTsl';
+import { islandWake, resetIslandWake, useIslandWake } from './island/ubTsl';
 import { placeFor } from './places/index';
 
 /** The debug button's / `?rain=`'s modes; 'auto' hands the weather back to the cycle. */
@@ -368,6 +368,8 @@ export interface Phase6Frame {
   focusZ: number;
   windX: number;
   windZ: number;
+  /** False while a background NextPlace warms up, so it never steals the running world's wake texture. */
+  bindWake?: boolean;
 }
 
 /** The wake field's span, m (`WaterDisturbers` round the player). */
@@ -408,13 +410,15 @@ export class CurbsidePhase6World {
   }
 
   private buildWater(tier: QualityTier): void {
-    this.water?.dispose();
+    if (this.water) {
+      resetIslandWake(this.water.texture);
+      this.water.dispose();
+    }
     const w = new WaterDisturbers({ tier, span: WAKE_SPAN, waterY: 0 });
     w.onSplash((ev) => {
       this.splashes++;
       splashSpray(this.o.particles, ev, this.scale);
     });
-    useIslandWake(w.texture, w.span, w.res);
     this.water = w;
   }
 
@@ -455,10 +459,13 @@ export class CurbsidePhase6World {
       this.buildWater(f.tier);
     }
     const w = this.water!;
+    if (f.bindWake !== false && islandWake.tex.value !== w.texture) useIslandWake(w.texture, w.span, w.res);
     if (f.dt > 0) w.step(f.dt, f.focusX, f.focusZ, this.bodies);
-    const u = w.wake;
-    islandWake.center.value.copy(u.centerUniform.value);
-    islandWake.on.value = u.activeUniform.value;
+    if (f.bindWake !== false) {
+      const u = w.wake;
+      islandWake.center.value.copy(u.centerUniform.value);
+      islandWake.on.value = u.activeUniform.value;
+    }
   }
 
   /** The rings round the bodies and floaters (a glow source: `CarFxFrame.extraGlows`). */
@@ -468,7 +475,10 @@ export class CurbsidePhase6World {
   };
 
   dispose(): void {
-    this.water?.dispose();
+    if (this.water) {
+      resetIslandWake(this.water.texture);
+      this.water.dispose();
+    }
     this.water = null;
   }
 }

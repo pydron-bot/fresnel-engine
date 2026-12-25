@@ -55,8 +55,10 @@ function calmWake(): THREE.DataTexture {
  * b: foam), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
  * {@link useIslandWake} and each frame by the disturbers; the ground's water reads it (no compiles: uniforms).
  */
+const CALM_WAKE = calmWake();
+
 export const islandWake = {
-  tex: texture(calmWake()) as N,
+  tex: texture(CALM_WAKE) as N,
   center: uniform(new THREE.Vector2()),
   span: uniform(48),
   texel: uniform(1),
@@ -68,6 +70,14 @@ export function useIslandWake(tex: THREE.Texture, span: number, res: number): vo
   islandWake.tex.value = tex;
   islandWake.span.value = span;
   islandWake.texel.value = 1 / res;
+}
+
+/** Release `tex` from the shared island wake slot if it is still bound, restoring the calm 1×1 wake. */
+export function resetIslandWake(tex: THREE.Texture): void {
+  if (islandWake.tex.value === tex) {
+    islandWake.tex.value = CALM_WAKE;
+    islandWake.on.value = 0;
+  }
 }
 
 /**
