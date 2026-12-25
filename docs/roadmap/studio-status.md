@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 6 · finished · 0c23dfaa
+
+Verified locally. The full suite passed in 844 s across 408 files (3,533 passed, one existing skip). All 16 Studio browser scripts passed including the project check, export, components and HUD. Typecheck, library, site and Studio builds and the package check passed. The longer run started while the keyboard and repair work was in progress. I repeated typecheck and the affected builds, package and browser publishing checks, including production preview, with the fixes. See the guide results below. No hardware or home screen installation claim.
+
+Suggested release note — Build a game from three editable starters. Publish a web page, an installable web app or one offline HTML file from Studio or the packaged command line. Install typed settings, component fields, commands and presets from extension packages. Includes Pit Kit, three guides and direct repair for missing files.
+
 ## Job 6 · actual release build · 0c23dfaa
 
 Followed the three guides against a production Vite preview. The first run found a touch launch leaving keyboard focus on Stop. Fixed in 49463f6d and verified movement with W and D after a tap. Changed grip to 1.15, played, stopped, returned to files and checked the value inside the game. Removed Dashboard, tried to publish and used **Repair link → Bring it back**. Publishing worked again.
