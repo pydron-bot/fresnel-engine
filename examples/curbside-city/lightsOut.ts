@@ -126,7 +126,7 @@ export class LightsOutController {
     this.hooks.setBlackoutAudio(true);
     this.hooks.powerGrid.failDistrict('downtown-0', 0, -20, 48);
     this.hooks.onCall('DISPATCH', 'Surge at Glass Heights! Grid is going down across the city!');
-    this.hooks.onToast('LIGHTS OUT — High beams: H');
+    this.hooks.onToast('LIGHTS OUT — High beams: L');
     this.hooks.onObjective('HOLD ON — The grid is failing', null);
   }
 

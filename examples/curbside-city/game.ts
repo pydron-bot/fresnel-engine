@@ -302,9 +302,11 @@ import {
   SirenSlots,
   BlastFlashes,
   HeadlightSlots,
+  deferredHeadlightsNode,
   evalHeadlightBeam,
   clearPowerGrid,
   setCityGlow,
+  setDeferredHeadlights,
 } from '../../src/kits/urban/index';
 import {
   bodiesMayTouch,
@@ -485,7 +487,7 @@ import { PowerGridController } from './powerGrid';
 import { LightsOutController, LIGHTS_OUT_ID, LIGHTS_OUT_TITLE } from './lightsOut';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -681,12 +683,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomStrength: curbsideBloomForNight(0).strength,
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
+    deferredLightNode: (depthTex, normalTex, uProjInv, uCamWorld, uCamPos) =>
+      deferredHeadlightsNode(depthTex, normalTex, uProjInv, uCamWorld, uCamPos, islandEnv.wetness),
     onFatal: (m) => {
       document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
     },
     onLost: (m) => onGpuLost(m),
   }));
   timer.lap('renderer');
+  // High/ultra evaluate analytic headlights once in a deferred screen-space pass (0 shader bloat on scenePass materials!).
+  setDeferredHeadlights(pipeline.tier === 'high' || pipeline.tier === 'ultra');
   /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
@@ -1009,7 +1015,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       });
     }
-    const envScale = 1 - bDark * 0.8;
+    const envScale = 1 - bDark * 0.88;
     for (const [m, base] of blackoutEnvMats) m.envMapIntensity = base * envScale;
   };
   const lightWorldFromSky = () => {
@@ -1071,10 +1077,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     playerBeamSpot.castShadow = true;
     playerBeamSpot.shadow.mapSize.set(512, 512);
     playerBeamSpot.shadow.camera.near = 1.6;
-    playerBeamSpot.shadow.camera.far = 50;
+    playerBeamSpot.shadow.camera.far = 36;
     playerBeamSpot.shadow.bias = -0.0009;
+    playerBeamSpot.shadow.autoUpdate = false;
+    playerBeamSpot.shadow.needsUpdate = true;
     scene.add(playerBeamSpot, playerBeamSpot.target);
   }
+  let lastSpotX = NaN;
+  let lastSpotZ = NaN;
+  let lastSpotH = NaN;
   const hlFwd = new THREE.Vector3(0, 0, 1);
   const hlRight = new THREE.Vector3(1, 0, 0);
   const hlOrigin = new THREE.Vector3();
@@ -3742,12 +3753,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           strength: 1, mode: highBeamsOn ? 1 : 0, mask: pMask, colorMix: 0.45, priority: true,
         });
         if (playerBeamSpot) {
+          const wantSpot = pMask !== 0 && sky.night > 0.15 && (Math.abs(car.speed) > 0.35 || lightsOut.active || highBeamsOn);
           playerBeamSpot.position.copy(hlOrigin);
-          playerBeamSpot.target.position.copy(hlOrigin).addScaledVector(hlFwd, 26);
-          playerBeamSpot.angle = highBeamsOn ? 0.68 : 0.54;
-          playerBeamSpot.distance = highBeamsOn ? 62 : 46;
-          playerBeamSpot.intensity = pMask === 0 ? 0 : (highBeamsOn ? 4.2 : 2.8) * sky.night * (1 + 0.25 * (1 - worldLight.cityGlow.value));
-          playerBeamSpot.visible = playerBeamSpot.intensity > 0.1;
+          playerBeamSpot.target.position.copy(hlOrigin).addScaledVector(hlFwd, 24);
+          playerBeamSpot.angle = highBeamsOn ? 0.64 : 0.50;
+          playerBeamSpot.distance = highBeamsOn ? 46 : 36;
+          playerBeamSpot.intensity = wantSpot ? (highBeamsOn ? 5.2 : 3.2) * sky.night * (1 + 0.4 * (1 - worldLight.cityGlow.value)) : 0;
+          playerBeamSpot.visible = wantSpot && playerBeamSpot.intensity > 0.1;
+          if (playerBeamSpot.visible && (isNaN(lastSpotX) || Math.hypot(hlOrigin.x - lastSpotX, hlOrigin.z - lastSpotZ) > 0.18 || Math.abs(playerPhys.heading - lastSpotH) > 0.02)) {
+            playerBeamSpot.shadow.needsUpdate = true;
+            lastSpotX = hlOrigin.x;
+            lastSpotZ = hlOrigin.z;
+            lastSpotH = playerPhys.heading;
+          }
         }
       } else if (playerBeamSpot) {
         playerBeamSpot.intensity = 0;
@@ -3787,7 +3805,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerBeamSpot.visible = false;
     }
     const activeHl = headlightSlots.end(dt);
-    worldLight.headlightGain.value = 1.0 + 0.75 * (1 - worldLight.cityGlow.value);
+    worldLight.headlightGain.value = 1.35 + 1.55 * (1 - worldLight.cityGlow.value);
     headlightCones.update(headlightSlots, activeHl > 0 ? (pipeline.tier === 'phone' ? 3 : pipeline.tier === 'low' || pipeline.tier === 'medium' ? 4 : 6) : 0, {
       night: sky.night,
       rain: weather.rainIntensity,
@@ -9488,19 +9506,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       exposureFlash *= Math.exp(-dt / 0.065);
       const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
       const blackoutDark = (1 - worldLight.cityGlow.value) * sky.night;
-      const blackoutDim = 1 - blackoutDark * 0.56;
+      const blackoutDim = 1 - blackoutDark * 0.68;
       curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }, skyKeys) * phoneNightScale * blackoutDim
         // A storm's cloud takes the daylight (the lamps have the night to themselves), and lightning gives some back.
         * (1 - 0.3 * stormSky.cloud * (1 - sky.night)) * (1 + 0.3 * stormSky.flash));
       // Dim sky hemi, moonlight & per-material envMap IBL right after sky.update() so a city blackout drops into deep moonlit navy instead of dusk!
       if (blackoutDark > 0.001) {
-        sky.hemi.intensity *= 1 - blackoutDark * 0.78;
-        sky.sun.intensity *= 1 - blackoutDark * 0.45;
+        sky.hemi.intensity *= 1 - blackoutDark * 0.86;
+        sky.sun.intensity *= 1 - blackoutDark * 0.58;
       }
       syncBlackoutEnv(blackoutDark);
       const bloomNow = curbsideBloomForNight(sky.night);
-      pipeline.setBloomStrength(bloomNow.strength);
-      pipeline.setBloomThreshold(bloomNow.threshold);
+      pipeline.setBloomStrength(bloomNow.strength * (1 - 0.18 * blackoutDark));
+      pipeline.setBloomThreshold(bloomNow.threshold + 0.45 * blackoutDark);
       // The city's neon near the camera (packed per 32 m cell), and its reflections in the road.
       cityNeon?.update(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 110 : 280);
       if (impactPreview && !paused && !ended && (nextImpact -= dt) <= 0) {
@@ -9560,8 +9578,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // Drop city-bounced ambient & sky IBL during blackouts so streets/facades fall into deep moonlit navy while silhouettes stay readable on a phone.
         const g = worldLight.cityGlow.value;
-        ambientFill.intensity = CURBSIDE_AMBIENT.intensity * (1 - (1 - g) * 0.82 * sky.night);
-        scene.environmentIntensity = 1 - (1 - g) * 0.80 * sky.night;
+        ambientFill.intensity = CURBSIDE_AMBIENT.intensity * (1 - (1 - g) * 0.90 * sky.night);
+        scene.environmentIntensity = 1 - (1 - g) * 0.88 * sky.night;
       }
       if (!lightsOutStartedFromUrl && urlParams.get('mission') === 'lightsout' && currentMapId === 'city' && !paused && !ended) {
         lightsOutStartedFromUrl = true;
@@ -10069,6 +10087,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       headlightCones,
       waterAt: (x: number, z: number) => visualParity.waterAt?.(x, z, 0) ?? false,
       groundAt: (x: number, z: number) => citySurfaceHeight(x, z),
+      get crewVan() { return crewVan && !crewVan.away ? { x: crewVan.x, z: crewVan.z, yaw: crewVan.yaw, hp: crewVanHp } : null; },
       setHighBeams: (on: boolean) => { highBeamsOn = on; },
       get highBeams() { return highBeamsOn; },
       get curbsideFx() { return curbsideFx; },
@@ -10636,5 +10655,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); setDeferredHeadlights(false); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

@@ -125,6 +125,8 @@ export interface Post {
 export interface PostOutputOptions {
   toneMap?: ((hdr: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   bloomThreshold?: boolean;
+  /** Optional half-res deferred light pass returning `vec4(beamRGB, wetSpecScalar)`, composited inline with zero register bloat on main passes. */
+  deferredLight?: ((depthTex: any, normalTex: any, uProjInv: any, uCamWorld: any, uCamPos: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
@@ -220,6 +222,59 @@ function withoutClear<T>(node: T): T {
     THREE.QuadMesh.prototype.render.call(q, renderer);
   };
   return node;
+}
+
+class HalfResLightNode extends THREE.TempNode {
+  static get type(): string { return 'HalfResLightNode'; }
+  private readonly rt: THREE.RenderTarget;
+  private readonly mat = new THREE.NodeMaterial();
+  private readonly size = new THREE.Vector2();
+  private lastW = 0;
+  private lastH = 0;
+  private built = false;
+
+  constructor(private readonly buildNode: () => N) {
+    super('vec4');
+    this.rt = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.rt.texture.minFilter = this.rt.texture.magFilter = THREE.LinearFilter;
+    this.rt.texture.generateMipmaps = false;
+    this.rt.texture.name = 'deferred-headlights-half';
+    this.updateBeforeType = THREE.NodeUpdateType.FRAME;
+  }
+
+  updateBefore(frame: THREE.NodeFrame): undefined {
+    const renderer = frame.renderer as THREE.Renderer;
+    postState = THREE.RendererUtils.resetRendererState(renderer, postState);
+    renderer.getDrawingBufferSize(this.size);
+    const w = Math.max(1, Math.round(this.size.x * 0.5));
+    const h = Math.max(1, Math.round(this.size.y * 0.5));
+    if (w !== this.lastW || h !== this.lastH) {
+      this.lastW = w;
+      this.lastH = h;
+      this.rt.setSize(w, h);
+    }
+    renderer.autoClear = false;
+    postQuad.material = this.mat;
+    renderer.setRenderTarget(this.rt);
+    postQuad.render(renderer);
+    THREE.RendererUtils.restoreRendererState(renderer, postState);
+    return undefined;
+  }
+
+  setup(builder: THREE.NodeBuilder): N {
+    if (!this.built) {
+      this.built = true;
+      this.mat.contextNode = context((builder as N).getSharedContext());
+      this.mat.fragmentNode = this.buildNode();
+      this.mat.needsUpdate = true;
+    }
+    return texture(this.rt.texture, screenUV);
+  }
+
+  dispose(): void {
+    this.rt.dispose();
+    this.mat.dispose();
+  }
 }
 
 class BilateralAoNode extends THREE.TempNode {
@@ -1697,6 +1752,16 @@ export function buildPost(
     energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
     energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
+  }
+
+  // ---- Optional half-res deferred screen-space light pass after bloom: zero register bloat on scenePass AND output pass!
+  if (outputOpts.deferredLight && final && flatPreDepth && flatPreNormal) {
+    const deferredBuild = outputOpts.deferredLight;
+    const hlNode = own(new HalfResLightNode(() => deferredBuild(flatPreDepth, flatPreNormal, uProjInv, uCamWorld, uCamPos)));
+    const hl = (hlNode as N).toVar();
+    const baseCol = vec4(color).toVar();
+    const albedoEst = clamp(baseCol.rgb.mul(2.4).add(vec3(0.12)), vec3(0.12), vec3(1.15));
+    color = vec4(baseCol.rgb.add(albedoEst.mul(hl.rgb)).add(vec3(0.95, 0.92, 0.86).mul(hl.a)), baseCol.a);
   }
 
   // ---- H3: Software VRS (Drobot Weber-Fechner contrast & depth-edge rate classifier + edge-aware reconstruction)
