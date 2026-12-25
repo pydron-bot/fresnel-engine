@@ -4,9 +4,19 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## Job 7: boats in Curbside (2026-12-25, in progress)
 
-`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (2faa9b80) and `wip/curbside-rel` (78c88ac1) merged in. Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (9e9448e3, the second pass), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in. Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
 
 **The first boat is ready to be looked at: the rescue boat.** On `?map=lowkey` two are moored. Go up to one, ENTER (E), then steer it like a car. It has its place in the game, its camera, wake, engine sound, damage and save.
+
+### Boarding, new
+
+One now climbs into a boat and out of it, with the passages of `wip/boarding-merged`: along the pier and over the side, up or down as the boat lies; out of the water over the rail; back onto the pier; off the edge into the water. Hands and feet stay on the boat and the pier while both move. The game has the player aboard from the first moment, so an arrest, an explosion or a save on the way needs no care. The helm answers as soon as they hold on to nothing ashore: about 1.5 to 3.5 s.
+
+- `examples/curbside-city/boatBoarding.ts`, `tests/curbsideBoarding.test.ts`: five boats, both sides, pier and water, calm and swell; no hand, foot or hip jumps, and they end at the helm or where the game has them.
+- **For every game:** `CharacterActor.poseAs(rig)` in `src/physics/character.ts` shows the player as a `HumanoidPuppet` stands.
+- **A fault that was there before:** on a pier the player walked 0.75 m below the planks, with their legs hidden. They stand on them now (`pierHeight` in `harbour.ts`). Cars and pedestrians are as they were.
+- Seen in the game on Low Key with the rescue boat, jet ski, speedboat and fishing boat. The police launch only in tests. The jump into the water, too.
+- The last bit into a closed cabin goes through its back wall: the cabins have no door.
 
 ### Tried in the running game
 
@@ -28,27 +38,27 @@ Nobody has listened to the engine sound. Also untried in the game: a gamepad, a 
 
 ### Not finished
 
-- People: boarding is a step from one place to the other, without the new movements of `wip/boarding-merged`. Nobody can be thrown off yet, and crews can't be seen.
+- People: nobody can be thrown off yet, and crews can't be seen.
 - Rescue Seven's own model, and a camera closer to Storm Rescue's.
 - Boats on Northpass's lake; anglers, sails, a coastguard; boats on the big map.
 - Traffic on Test Lake, which is narrow, still bumps now and then.
 
 ### Tests
 
-On the merge, 150c7155: 4,058 passed, 6 failed, 1 skipped. Typecheck passes. `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
+With boarding: 4,189 passed, 6 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
 
 The same six tests fail in this branch, and none of them comes from the boats. I have not changed them:
 
-- `apiSurface`, `storyLogic1to1` (26 jobs, 25 expected), `curbsideInPageSwitch`, `curbsideWorldFx1to1` (the firework's flash on the road at 0.11 m, 0.06 expected) and `curbsidePlaces` fail on `origin/feat/blackout` alone. `wip/curbside-rel` alone passes them all. In `curbsidePlaces`, eight lines compare a map's name: two in `game.ts` for the blackout, six in `curbsideSea.ts`.
+- `apiSurface`, `storyLogic1to1` (26 jobs, 25 expected), `curbsideInPageSwitch`, `curbsideWorldFx1to1` (the firework's flash on the road at 0.11 m, 0.06 expected) and `curbsidePlaces` fail on `origin/feat/blackout` alone. `wip/curbside-rel` alone passes them all. In `curbsidePlaces`, nine lines compare a map's name, in `game.ts` for the blackout and in `curbsideSea.ts`.
 - `curbsideNightSky` (the aurora, GLSL) passes on `wip/curbside-rel` and fails once the new sea is merged with it. It fails in the GPU agent's own merge too.
 
 ### For the GPU agent
 
-Merging `wip/curbside-rel` clashed in `island/sky.ts`. I kept both sides. The stars are now `starlight`, and I multiplied them by `mix(2.2, 1, cityGlow)`, so that they still get brighter in a blackout. The aurora test fails with and without that line. Please check it; the sky is yours.
+Your `island/sky.ts` and `island/islandLook.ts` are taken as they are in 9e9448e3. The aurora test in `curbsideNightSky` still fails with them.
 
 ### Changelog text
 
-> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Step aboard at a pier, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
+> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
 
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 

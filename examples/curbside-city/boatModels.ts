@@ -8,6 +8,9 @@ export interface BoatModel {
   /** Where whoever steers sits, and the lamp that shows at night, in the boat's axes. */
   helm: THREE.Vector3;
   lamp: THREE.Vector3;
+  /** Where one comes over the side (m ahead of the middle; clear deck on both sides), and the way in from there. */
+  gate: number;
+  inside: readonly { x: number; z: number }[];
 }
 
 const paint = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => {
@@ -20,14 +23,26 @@ const paint = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => 
 const box = (color: number, w: number, h: number, d: number, x: number, y: number, z: number, tilt = 0): THREE.BufferGeometry => paint(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), color);
 const rod = (color: number, r: number, h: number, x: number, y: number, z: number, sides = 6): THREE.BufferGeometry => paint(new THREE.CylinderGeometry(r, r, h, sides).translate(x, y, z), color);
 
-interface Lines { free: number; sheer: number; bottom: number; side: number; stripe: number; deck: number; fine?: number }
+/** Freeboard at the stern, how much more at the stem, and where the bow begins (0 stern … 1). */
+interface Lines { free: number; sheer: number; fine: number }
+const LINES: Readonly<Record<BoatKind, Lines>> = {
+  rescue: { free: 0.85, sheer: 0.4, fine: 0.45 }, speedboat: { free: 0.62, sheer: 0.32, fine: 0.35 }, jetski: { free: 0.36, sheer: 0.2, fine: 0.4 },
+  fishing: { free: 1.05, sheer: 0.9, fine: 0.55 }, police: { free: 0.78, sheer: 0.34, fine: 0.45 },
+};
+function section(kind: BoatKind, t: number): { z: number; w: number; keel: number; rail: number } {
+  const { length, beam, draft } = BOAT_SPECS[kind].hull, l = LINES[kind], bow = Math.max(0, (t - l.fine) / (1 - l.fine));
+  return { z: (t - 0.5) * length, w: (beam / 2) * (1 - bow ** 2.4) * (0.92 + 0.08 * Math.min(1, t * 4)), keel: -draft + (draft + l.free * 0.55) * bow ** 3, rail: l.free + l.sheer * t ** 2 };
+}
+/** The deck `z` m ahead of the middle: its height, and how far it goes to either side. */
+export function deckAt(kind: BoatKind, z: number): { y: number; half: number } {
+  const s = section(kind, Math.min(1, Math.max(0, z / BOAT_SPECS[kind].hull.length + 0.5)));
+  return { y: s.rail - 0.04, half: s.w };
+}
+
+interface Colors { bottom: number; side: number; stripe: number; deck: number }
 /** A planing hull: keel, chine and rail from stern to stem, a stripe under the rail and a deck on top. */
-function hull(kind: BoatKind, l: Lines): THREE.BufferGeometry[] {
-  const { length, beam, draft } = BOAT_SPECS[kind].hull, n = 9, out: THREE.BufferGeometry[] = [];
-  const at = (t: number): { z: number; w: number; keel: number; rail: number } => {
-    const bow = Math.max(0, (t - (l.fine ?? 0.45)) / (1 - (l.fine ?? 0.45)));
-    return { z: (t - 0.5) * length, w: (beam / 2) * (1 - bow ** 2.4) * (0.92 + 0.08 * Math.min(1, t * 4)), keel: -draft + (draft + l.free * 0.55) * bow ** 3, rail: l.free + l.sheer * t ** 2 };
-  };
+function hull(kind: BoatKind, l: Colors): THREE.BufferGeometry[] {
+  const { free } = LINES[kind], n = 9, out: THREE.BufferGeometry[] = [], at = (t: number): ReturnType<typeof section> => section(kind, t);
   const rings = Array.from({ length: n + 1 }, (_, i) => at(i / n));
   const strip = (a: (r: ReturnType<typeof at>) => [number, number], b: (r: ReturnType<typeof at>) => [number, number], color: number, both = true): void => {
     const pos: number[] = [];
@@ -41,7 +56,7 @@ function hull(kind: BoatKind, l: Lines): THREE.BufferGeometry[] {
     out.push(paint(g, color));
   };
   type R = ReturnType<typeof at>;
-  const chine = (r: R): [number, number] => [r.w * 0.86, r.keel + (r.rail - r.keel) * 0.32], band = (r: R): [number, number] => [r.w * 0.97, r.rail - l.free * 0.3];
+  const chine = (r: R): [number, number] => [r.w * 0.86, r.keel + (r.rail - r.keel) * 0.32], band = (r: R): [number, number] => [r.w * 0.97, r.rail - free * 0.3];
   strip(chine, (r) => [0, r.keel], l.bottom);
   strip(band, chine, l.side);
   strip((r) => [r.w, r.rail], band, l.stripe);
@@ -51,45 +66,48 @@ function hull(kind: BoatKind, l: Lines): THREE.BufferGeometry[] {
   return out;
 }
 
+/** Two rungs on either side, for whoever comes out of the water or off a pier. */
+const steps = (kind: BoatKind, z: number): THREE.BufferGeometry[] => [1, -1].flatMap((s) => [0.33, 0.66].map((k) => box(STEEL, 0.12, 0.05, 0.42, s * (deckAt(kind, z).half * (0.9 + 0.08 * k) + 0.05), deckAt(kind, z).y * k, z)));
+
 const WHITE = 0xe9edf0, DARK = 0x20262d, GLASS = 0x182a36, STEEL = 0x9aa5ad, ORANGE = 0xe0561c, WOOD = 0x8a6238;
 
 const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry'> & { parts: THREE.BufferGeometry[] }>> = {
   rescue: () => ({
-    helm: new THREE.Vector3(0, 1.35, 0.35), lamp: new THREE.Vector3(0, 3.1, -0.4),
+    helm: new THREE.Vector3(0, 1.35, 0.35), lamp: new THREE.Vector3(0, 3.1, -0.4), gate: -1.5, inside: [{ x: 0, z: -1.35 }],
     parts: [
-      ...hull('rescue', { free: 0.85, sheer: 0.4, bottom: 0x16243f, side: ORANGE, stripe: 0x24364f, deck: 0x4a545c }),
+      ...hull('rescue', { bottom: 0x16243f, side: ORANGE, stripe: 0x24364f, deck: 0x4a545c }),
       box(ORANGE, 2.1, 0.75, 2.7, 0, 1.2, 0.4), box(GLASS, 1.98, 0.62, 2.4, 0, 1.86, 0.4), box(WHITE, 2.2, 0.1, 2.9, 0, 2.22, 0.3), box(ORANGE, 0.12, 0.62, 0.12, 0.98, 1.86, 1.62), box(ORANGE, 0.12, 0.62, 0.12, -0.98, 1.86, 1.62),
       box(STEEL, 0.08, 1, 0.08, 0.85, 2.6, -0.8), box(STEEL, 0.08, 1, 0.08, -0.85, 2.6, -0.8), box(STEEL, 1.8, 0.08, 0.1, 0, 3.08, -0.8), box(WHITE, 1.1, 0.12, 0.16, 0, 3.2, -0.8), box(0x2a6fe0, 0.2, 0.18, 0.2, 0, 2.38, 0.9),
-      box(DARK, 0.5, 0.95, 0.6, 0.6, 0.75, -4.75), box(DARK, 0.5, 0.95, 0.6, -0.6, 0.75, -4.75), ...[1, -1].map((s) => box(WHITE, 0.4, 0.35, 1.7, s * 1.1, 1.02, -2.2)),
+      box(DARK, 0.5, 0.95, 0.6, 0.6, 0.75, -4.75), box(DARK, 0.5, 0.95, 0.6, -0.6, 0.75, -4.75), ...[1, -1].map((s) => box(WHITE, 0.4, 0.35, 1.7, s * 1.1, 1.02, -2.95)),
     ],
   }),
   speedboat: () => ({
-    helm: new THREE.Vector3(0.45, 0.98, -0.42), lamp: new THREE.Vector3(0, 1.4, 0.5),
+    helm: new THREE.Vector3(0.45, 0.98, -0.42), lamp: new THREE.Vector3(0, 1.4, 0.5), gate: -1.25, inside: [{ x: 0, z: -1.2 }, { x: 0, z: -0.85 }],
     parts: [
-      ...hull('speedboat', { free: 0.62, sheer: 0.32, bottom: WHITE, side: 0xb3182c, stripe: WHITE, deck: 0xd9c9a8, fine: 0.35 }),
+      ...hull('speedboat', { bottom: WHITE, side: 0xb3182c, stripe: WHITE, deck: 0xd9c9a8 }),
       box(DARK, 1.7, 0.1, 2.5, 0, 0.62, -1), box(GLASS, 1.75, 0.42, 0.06, 0, 1, 0.42, -0.65), ...[0.45, -0.45].flatMap((x) => [box(WHITE, 0.6, 0.22, 0.55, x, 0.74, -0.5), box(WHITE, 0.6, 0.5, 0.14, x, 0.98, -0.82)]),
       box(WHITE, 1.7, 0.4, 0.6, 0, 0.8, -1.9), box(DARK, 0.4, 0.85, 0.5, 0, 0.55, -3.75), box(0xb3182c, 0.44, 0.3, 0.54, 0, 1.05, -3.75),
     ],
   }),
   jetski: () => ({
-    helm: new THREE.Vector3(0, 0.8, -0.45), lamp: new THREE.Vector3(0, 0.9, 1),
+    helm: new THREE.Vector3(0, 0.8, -0.45), lamp: new THREE.Vector3(0, 0.9, 1), gate: -0.45, inside: [],
     parts: [
-      ...hull('jetski', { free: 0.36, sheer: 0.2, bottom: DARK, side: 0xf2c21a, stripe: DARK, deck: 0xf2c21a, fine: 0.4 }),
+      ...hull('jetski', { bottom: DARK, side: 0xf2c21a, stripe: DARK, deck: 0xf2c21a }),
       box(DARK, 0.42, 0.3, 1.4, 0, 0.55, -0.55), box(0xf2c21a, 0.6, 0.38, 0.9, 0, 0.6, 0.5, 0.35), box(GLASS, 0.5, 0.2, 0.05, 0, 0.9, 0.35, -0.5), box(DARK, 0.85, 0.05, 0.05, 0, 0.88, 0.12), box(STEEL, 0.05, 0.3, 0.05, 0, 0.74, 0.16),
     ],
   }),
   fishing: () => ({
-    helm: new THREE.Vector3(0, 1.75, 1.45), lamp: new THREE.Vector3(0, 5, 0.4),
+    helm: new THREE.Vector3(0, 1.75, 1.45), lamp: new THREE.Vector3(0, 5, 0.4), gate: 0.05, inside: [],
     parts: [
-      ...hull('fishing', { free: 1.05, sheer: 0.9, bottom: 0x7b2418, side: 0x2c5b73, stripe: WHITE, deck: WOOD, fine: 0.55 }),
+      ...hull('fishing', { bottom: 0x7b2418, side: 0x2c5b73, stripe: WHITE, deck: WOOD }),
       box(WHITE, 2.3, 1.5, 2.2, 0, 1.95, 1.6), box(GLASS, 2.34, 0.55, 2.24, 0, 2.3, 1.6), box(0x2c5b73, 2.6, 0.12, 2.6, 0, 2.78, 1.55), rod(WOOD, 0.09, 4, 0, 3.1, 0.2), box(WOOD, 0.09, 0.09, 3.2, 0, 3.4, -1.4, 0.32),
       box(DARK, 1.5, 0.35, 1.6, 0, 1.2, -1.2), box(STEEL, 0.9, 0.6, 0.6, 0, 1.35, -3.6), ...[1, -1].map((s) => rod(ORANGE, 0.22, 0.4, s * 1.5, 1.3, -4.4, 8)),
     ],
   }),
   police: () => ({
-    helm: new THREE.Vector3(0, 1.25, 0.2), lamp: new THREE.Vector3(0, 2.7, -0.3),
+    helm: new THREE.Vector3(0, 1.25, 0.2), lamp: new THREE.Vector3(0, 2.7, -0.3), gate: -1.5, inside: [{ x: 0, z: -1.3 }],
     parts: [
-      ...hull('police', { free: 0.78, sheer: 0.34, bottom: DARK, side: WHITE, stripe: 0x1d3f8c, deck: 0x515a63 }),
+      ...hull('police', { bottom: DARK, side: WHITE, stripe: 0x1d3f8c, deck: 0x515a63 }),
       box(WHITE, 1.8, 0.6, 2.2, 0, 1.05, 0.2), box(GLASS, 1.72, 0.55, 2, 0, 1.6, 0.2), box(0x1d3f8c, 1.95, 0.1, 2.4, 0, 1.92, 0.1), box(0xd02020, 0.45, 0.16, 0.22, 0.3, 2.06, 0.3), box(0x2a6fe0, 0.45, 0.16, 0.22, -0.3, 2.06, 0.3), rod(STEEL, 0.04, 0.8, 0, 2.3, -0.6),
       ...[0.5, -0.5].map((x) => box(DARK, 0.45, 0.9, 0.55, x, 0.7, -4.3)),
     ],
@@ -100,10 +118,12 @@ const made = new Map<BoatKind, BoatModel>();
 export function boatModel(kind: BoatKind): BoatModel {
   let m = made.get(kind);
   if (!m) {
-    const { parts, helm, lamp } = BUILD[kind](), geometry = mergeGeometries(parts)!;
+    const { parts, ...rest } = BUILD[kind]();
+    if (kind !== 'jetski') parts.push(...steps(kind, rest.gate));
+    const geometry = mergeGeometries(parts)!;
     geometry.name = `boat-${kind}`;
     geometry.computeBoundingSphere();
-    made.set(kind, (m = { geometry, helm, lamp }));
+    made.set(kind, (m = { geometry, ...rest }));
   }
   return m;
 }

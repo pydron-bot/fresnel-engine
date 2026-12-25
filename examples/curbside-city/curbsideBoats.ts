@@ -159,15 +159,19 @@ export class CurbsideBoats {
     if (!b) return null;
     this.aboard = null;
     b.input = { throttle: 0, steer: 0 };
-    const { position: p, yaw } = b.hull, spots: { x: number; z: number }[] = [];
-    for (const out of [1, 1.8]) for (const along of [0, 0.25, -0.25, 0.5, -0.5]) for (const side of [1, -1]) {
-      const l = b.spec.hull.length * along, w = (b.radius + out) * side;
-      spots.push({ x: p.x + Math.sin(yaw) * l + Math.cos(yaw) * w, z: p.z + Math.cos(yaw) * l - Math.sin(yaw) * w });
+    const { position: p, yaw } = b.hull, spots: { x: number; z: number; yaw: number }[] = [];
+    // Beside the gate first.
+    const { gate } = boatModel(b.kind), { length } = b.spec.hull;
+    for (const out of [0.7, 1, 1.4, 1.8]) for (const along of [0, 0.25, -0.25, 0.5, -0.5]) for (const side of [1, -1]) {
+      const l = THREE.MathUtils.clamp(gate + length * along, -length / 2, length / 2), w = (b.radius + out) * side;
+      spots.push({ x: p.x + Math.sin(yaw) * l + Math.cos(yaw) * w, z: p.z + Math.cos(yaw) * l - Math.sin(yaw) * w, yaw: yaw + (side * Math.PI) / 2 });
     }
-    const land = spots.find((s) => dry(s.x, s.z)), at = land ?? spots.find((s) => this.harbour.input.sea.depthAt(s.x, s.z) > 0) ?? spots[0];
+    // With room for their feet on every side.
+    const firm = (s: { x: number; z: number }): boolean => dry(s.x, s.z) && [1, -1].every((k) => dry(s.x + Math.cos(yaw) * 0.3 * k, s.z - Math.sin(yaw) * 0.3 * k));
+    const land = spots.find(firm), at = land ?? spots.find((s) => this.harbour.input.sea.depthAt(s.x, s.z) > 0) ?? spots[0];
     // Left beside a pier and nearly at rest, it is made fast.
     if (land && Math.hypot(b.hull.velocity.x, b.hull.velocity.z) < 2) this.fleet.tie(b);
-    return { ...at, dry: !!land, yaw };
+    return { ...at, dry: !!land };
   }
 
   /** Where to sail next, with a colour for the radar: the two starts, or what the running game wants. */

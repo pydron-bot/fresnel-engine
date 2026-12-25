@@ -7,6 +7,7 @@ import { CollisionWorld } from '../../src/physics/collision';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { BOAT_SPECS, type Boat, type BoatContact, type BoatFleet, type BoatKind, type BoatWorld } from './boats';
 import type { SeaField } from './seaField';
+import { DECK_TOP } from './island/islandBuildings';
 import type { RoadGraph } from './island/roadGraph';
 
 export interface Mooring { kind: BoatKind; x: number; z: number; yaw: number; paint: number }
@@ -30,6 +31,15 @@ const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 
 const CELL = 24;
 const LANE_DEPTH = 2.2;
 const LANE_CLEAR = 9;
+/** How high the planks of a pier lie at (x, z), m, with a step up where they begin; 0 beside them. */
+export function pierHeight(piers: readonly Pier[], x: number, z: number): number {
+  for (const p of piers) {
+    const s = Math.sin(p.rot), c = Math.cos(p.rot), along = (x - p.x) * s + (z - p.z) * c;
+    if (along > -1.7 && along < p.length && Math.abs((x - p.x) * c - (z - p.z) * s) <= p.width / 2) return DECK_TOP * Math.min(1, (along + 1.7) / 0.7);
+  }
+  return 0;
+}
+
 /** The shortest way worth sailing up and down, m. */
 const SHORTEST = 120;
 

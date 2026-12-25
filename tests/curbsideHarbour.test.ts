@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BoatFleet, BOAT_SPECS } from '../examples/curbside-city/boats';
-import { Harbour, Helmsman, MOORINGS } from '../examples/curbside-city/harbour';
+import { Harbour, Helmsman, MOORINGS, pierHeight } from '../examples/curbside-city/harbour';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
@@ -65,5 +65,26 @@ describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbou
     expect(fleet.boats).toHaveLength(harbour.moorings.length + crew.length);
     for (const b of fleet.boats) expect(b.health, b.kind).toBeGreaterThan(b.spec.health * 0.5);
     harbour.moorings.forEach((m, i) => expect(Math.hypot(fleet.boats[i].hull.position.x - m.x, fleet.boats[i].hull.position.z - m.z), m.kind).toBeLessThan(4));
+  });
+});
+
+describe('a pier’s planks', () => {
+  const piers = [{ x: 10, z: 5, rot: Math.PI / 2, width: 4, length: 20 }];
+  it('carry whoever walks on them at the height they are drawn', () => {
+    expect(pierHeight(piers, 20, 5)).toBe(0.75);
+    expect(pierHeight(piers, 29.9, 6.9)).toBe(0.75);
+    expect(pierHeight(piers, 20, 7.1)).toBe(0);
+    expect(pierHeight(piers, 30.1, 5)).toBe(0);
+    expect(pierHeight(piers, 8, 5)).toBe(0);
+  });
+  it('are reached by a step, not a wall', () => {
+    let last = 0;
+    for (let x = 7; x < 12; x += 0.05) {
+      const y = pierHeight(piers, x, 5);
+      expect(y - last).toBeGreaterThanOrEqual(-1e-9);
+      expect(y - last).toBeLessThan(0.06);
+      last = y;
+    }
+    expect(last).toBe(0.75);
   });
 });
