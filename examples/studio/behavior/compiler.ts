@@ -10,10 +10,21 @@ interface Game {
   readonly distance:number; readonly time:number; readonly dt:number; state:number;
   hasKey(name:string):boolean; lift(metres:number):void; turn(degrees:number):void; say(message:string):void;
 }`;
+/** Deeper than this is refused by count, not when some browser's stack ends: every machine takes the same programs. */
+const NESTING = 512;
 const binary = ['+', '-', '*', '/', '%', '===', '!==', '<', '>', '<=', '>=', '&&', '||'];
 
 /** Strict TypeScript, then lower only a finite set of syntax nodes to instructions. No JS emission. */
 export function compile(source: string): Program {
+  try {
+    return lower(source);
+  } catch (e) {
+    // The parser itself recurses. It keeps nothing between two runs, so nothing is left half done.
+    if (e instanceof RangeError) throw Error('Line 1 · Nested too deeply. Use fewer brackets.');
+    throw e;
+  }
+}
+function lower(source: string): Program {
   behaviorKind.check({ format: 'fresnel-behavior-v1', source });
   if (source.split('\n').length > 500) throw Error('Line 501 · Use up to 500 lines.');
   const file = ts.createSourceFile('behavior.ts', source, ts.ScriptTarget.ES2022, true);
@@ -79,6 +90,7 @@ export function compile(source: string): Program {
     fn.parameters[0].type?.getText() !== 'Game' ||
     fn.parameters[0].initializer ||
     fn.parameters[0].questionToken ||
+    fn.parameters[0].dotDotDotToken ||
     fn.typeParameters ||
     fn.asteriskToken ||
     fn.modifiers?.some((m) => m.kind !== ts.SyntaxKind.ExportKeyword) ||
@@ -119,7 +131,14 @@ export function compile(source: string): Program {
     return inst;
   };
   const locals = new Set<string>();
-  const expression = (e: ts.Expression): void => {
+  let depth = 0;
+  const nested = (node: ts.Node, visit: () => void) => {
+    if (++depth > NESTING) fail(node, 'Nested too deeply. Use fewer brackets.');
+    visit();
+    depth--;
+  };
+  const expression = (e: ts.Expression) => nested(e, () => value(e));
+  const value = (e: ts.Expression): void => {
     if (ts.isParenthesizedExpression(e)) return expression(e.expression);
     if (ts.isPropertyAccessExpression(e)) {
       const owner = e.expression.getText(),
@@ -155,7 +174,7 @@ export function compile(source: string): Program {
       else push(e, op);
       return;
     }
-    if (ts.isCallExpression(e) && e.expression.getText() === 'game.hasKey' && e.arguments.length === 1) {
+    if (ts.isCallExpression(e) && !e.questionDotToken && e.expression.getText() === 'game.hasKey' && e.arguments.length === 1) {
       expression(e.arguments[0]);
       push(e, 'hasKey');
       return;
@@ -164,7 +183,8 @@ export function compile(source: string): Program {
     push(e, 'value', v);
     return;
   };
-  function statement(s: ts.Statement): void {
+  const statement = (s: ts.Statement) => nested(s, () => step(s));
+  function step(s: ts.Statement): void {
     if (ts.isBlock(s)) {
       for (const child of s.statements) statement(child);
       return;
@@ -222,6 +242,7 @@ export function compile(source: string): Program {
       const e = s.expression;
       if (
         ts.isCallExpression(e) &&
+        !e.questionDotToken &&
         ['game.lift', 'game.turn', 'game.say'].includes(e.expression.getText()) &&
         e.arguments.length === 1
       ) {

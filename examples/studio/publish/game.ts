@@ -23,7 +23,7 @@ import { encodeAsset, sha256Hex } from '../../../src/experimental/worldAssets';
 import type { HudDocument } from '../../../src/ui/hudLayout';
 import type { Extension } from '../project/extensions';
 import { studioTypes } from '../project/components';
-import { nodes, spec, type Layout } from '../shell/document';
+import { nodes, saved, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 
 import { checkChapter,storyKind,type StoryFile,type StoryGame } from '../mission/story';
@@ -162,7 +162,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     try{
       await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
     }catch(error){throw new PublishError((error as Error).message,start.id);}
-  } else layout = documents.get(setting) as Layout;
+  } else layout = saved(documents.get(setting) as Layout);
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');

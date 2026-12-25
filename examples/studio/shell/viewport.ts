@@ -230,7 +230,7 @@ export async function viewport(
     'keydown',
     (e) => {
       if (activeScene === scene || e.ctrlKey || e.metaKey || e.altKey) return;
-      if(actors&&e.code==='KeyE'&&!e.repeat&&!paused){actors.use();e.preventDefault();return;}
+      if(actors&&e.code==='KeyE'&&!e.repeat&&!paused&&!(e.target as Element).matches?.('input,textarea,select')){actors.use();e.preventDefault();return;}
       if (
         ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft'].includes(e.code) &&
         e.target === canvas
@@ -311,7 +311,7 @@ export async function viewport(
       activeScene = play.scene;
       activeCamera = play.camera;
       if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),play.sim.collision,log);
-      if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera);
+      if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;

@@ -9,15 +9,18 @@ export interface Frame {
   state: number;
   keys: Set<string>;
 }
+/** One update may take this many steps, and all of a scene's behaviors together this many in one sixtieth of a second. */
+export const STEPS = 2048;
+export const SCENE_STEPS = 32768;
 type Output = { lift?: number; turn?: number; say?: string; state: number };
-export function tick(binding: Binding, frame: Frame): Output {
+export function tick(binding: Binding, frame: Frame, scene = { left: SCENE_STEPS }): Output {
   const { code, defaults } = binding.program;
   const stack: Value[] = [],
     locals = new Map<string, Value>(),
     out: Output = { state: frame.state };
   let pc = 0,
     line = 1,
-    left = 2048;
+    left = STEPS;
   function number(v: Value) {
     if (typeof v !== 'number' || !Number.isFinite(v)) throw Error('Expected a finite number.');
     return v;
@@ -29,6 +32,7 @@ export function tick(binding: Binding, frame: Frame): Output {
         k = String(i.arg);
       line = i.line;
       if (--left < 0) throw Error('Too many steps. Check the loop.');
+      if (--scene.left < 0) throw Error('The behaviors of this scene take too many steps together.');
       switch (i.op) {
         case 'stop':
           return out;
@@ -175,6 +179,7 @@ export function playBehaviors(
   function step(player: { x: number; z: number }) {
     time += 1 / 60;
     if (time > until) status.hidden = true;
+    const scene = { left: SCENE_STEPS };
     for (const s of slots) {
       const { node, item } = s;
       if (s.failed) continue;
@@ -188,7 +193,7 @@ export function playBehaviors(
       const binding = item.behavior;
       if (!binding) continue;
       try {
-        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys });
+        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys }, scene);
         s.state = out.state;
         if (out.lift !== undefined) s.lift = out.lift;
         const closed = node.position.y - s.y < 1.8,

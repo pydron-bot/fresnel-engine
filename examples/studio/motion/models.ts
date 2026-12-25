@@ -18,16 +18,22 @@ export interface SetupFile {
   setup: ModelSetup;
 }
 
-export async function setups(source: ProjectContents) {
+/** `problem` hears what is wrong with one and the others are still used. Without it the first problem ends the call. */
+export async function setups(source: ProjectContents, problem?: (message: string) => void) {
   const bySource = new Map<string, SetupFile>();
   for (const [id, doc] of Object.entries(source.manifest.documents)) {
     if (doc.kind !== modelSetupKind.kind) continue;
-    const text = await source.text(id);
-    if ((await hashText(text)) !== doc.hash) throw Error('The setup changed. Open it again.');
-    const setup: ModelSetup = JSON.parse(text);
-    checkModelSetup(setup);
-    if (bySource.has(setup.source)) throw Error('Two setups use “' + setup.file + '”. Keep one setup per model.');
-    bySource.set(setup.source, { id, hash: doc.hash, setup });
+    try {
+      const text = await source.text(id);
+      if ((await hashText(text)) !== doc.hash) throw Error('The setup changed. Open it again.');
+      const setup: ModelSetup = JSON.parse(text);
+      checkModelSetup(setup);
+      if (bySource.has(setup.source)) throw Error('Two setups use “' + setup.file + '”. Keep one setup per model.');
+      bySource.set(setup.source, { id, hash: doc.hash, setup });
+    } catch (e) {
+      if (!problem) throw e;
+      problem(doc.name + ' · ' + (e as Error).message);
+    }
   }
   return bySource;
 }

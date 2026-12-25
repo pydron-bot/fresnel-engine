@@ -1,5 +1,7 @@
 import { choose } from '../project/sheet';
 import type { Binding } from './document';
+/** A name is somebody else's. It may not turn the rest of the question around, or start a line of its own. */
+const plain = (name: string) => '“' + name.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ') + '”';
 const memory = new Set<string>();
 const key = (project: string, b: Pick<Binding, 'revision' | 'ref'>) =>
   'studio:allow-v1:' + JSON.stringify([project, b.ref, b.revision]);
@@ -15,7 +17,7 @@ export async function permit(project: string, items: { behavior?: Pick<Binding, 
   for (const { behavior: b } of items)
     if (b) {
       const id = key(project, b);
-      if (!allowed(id)) pending.set(id, b.name + ' · ' + b.revision.slice(0, 10));
+      if (!allowed(id)) pending.set(id, plain(b.name) + ' · ' + b.revision.slice(0, 10));
     }
   if (!pending.size) return true;
   const ok = await choose(

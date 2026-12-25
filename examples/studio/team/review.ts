@@ -18,9 +18,9 @@ import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { libraryKind, type Catalog } from './catalog';
-import { behaviorKind } from '../behavior/document';
+import { behaviorKind, type BehaviorFile } from '../behavior/document';
 import { motionKind } from '../motion/document';
-import { modelSetupKind } from '../../../src/experimental/imports';
+import { modelSetupKind, type ModelSetup } from '../../../src/experimental/imports';
 import { checkChapter, storyKind, type StoryFile } from '../mission/story';
 import { missionKind, checkRoute, type MissionFile } from '../mission/document';
 import type { Layout } from '../shell/document';
@@ -152,10 +152,13 @@ interface Problem {
   /** The ID of what is missing. */
   target?: string;
 }
-function problems(result: Snapshot): Problem[] {
+/** Checks the code of the documents that were put together from two versions. */
+type CodeCheck = (id: string, source: string) => void;
+function problems(result: Snapshot, code?: CodeCheck): Problem[] {
   const m = result.manifest;
   const out: Problem[] = [];
   const entities = new Map<string, EntitiesDocument>();
+  const set = new Set<string>();
   const problem = (doc: string | null, error: unknown, key?: string, target?: string) => {
     const reason = error instanceof Error ? error.message : String(error);
     const text = (doc ? m.documents[doc].name : 'Project') + ' · ' + reason;
@@ -173,6 +176,12 @@ function problems(result: Snapshot): Problem[] {
     try {
       const data = JSON.parse(result.texts[id]);
       kinds.documents.get(d.kind)?.check(data);
+      if (d.kind === behaviorKind.kind) code?.(id, (data as BehaviorFile).source);
+      if (d.kind === modelSetupKind.kind) {
+        const { source, file } = data as ModelSetup;
+        if (set.has(source)) throw Error('Another setup already describes “' + file + '”. Keep one setup per model.');
+        set.add(source);
+      }
       for (const r of findProjectRefs(data)) {
         const link = resolveProjectRef(m, id, r);
         if (isBroken(link))
@@ -229,9 +238,9 @@ export interface Review {
   left: Change[];
 }
 /** Problems neither version had, and a line for each that one of them brought along. */
-export function judge(result: Snapshot, before: Snapshot[]) {
-  const known = new Set(before.flatMap(problems).map((p) => p.key));
-  const all = problems(result);
+export function judge(result: Snapshot, before: Snapshot[], code?: CodeCheck) {
+  const known = new Set(before.flatMap((s) => problems(s, code)).map((p) => p.key));
+  const all = problems(result, code);
   return {
     fresh: all.filter((p) => !known.has(p.key)),
     notes: all.filter((p) => known.has(p.key)).map((p) => 'Already broken before this: ' + p.text),
@@ -348,6 +357,7 @@ export function settle(
   questions: Question[],
   path: (id: string) => string,
   gone: Record<Side, string>,
+  code?: CodeCheck,
 ) {
   const { ours, theirs } = sides;
   const asked = new Set(questions.map((q) => q.path));
@@ -359,7 +369,7 @@ export function settle(
   for (;;) {
     separate(result, ours);
     noteMissing(result, [ours, theirs]);
-    const { fresh, notes } = judge(result, [ours, theirs]);
+    const { fresh, notes } = judge(result, [ours, theirs], code);
     const before = asked.size;
     for (const p of fresh) {
       let id = p.target ?? p.doc;
@@ -430,9 +440,10 @@ function noteMissing(result: Snapshot, inputs: Snapshot[]) {
   }
 }
 /** Whole things the incoming project has and the result does not. Answered questions are not repeated. */
-function leftOut(theirs: Snapshot, result: Snapshot, questions: Question[]) {
+function leftOut(theirs: Snapshot, result: Snapshot, questions: Question[], settled: Set<string>) {
   const out: Change[] = [];
   for (const id of filesOf(theirs)) {
+    if (settled.has(id)) continue;
     const e = entryOf(theirs.manifest, id)!,
       now = result.manifest.documents[id];
     const where = theirs.manifest.assets[id] ? '/assets/' : '/documents/';
@@ -473,6 +484,59 @@ function renumber(base: EditorDoc, ours: EditorDoc, theirs: EditorDoc) {
   for (const v of theirs.stages ?? []) v.box = now(v.box);
   for (const v of theirs.gates ?? []) v.opens = now(v.opens);
   theirs.nextUid = free;
+}
+/** Two people can each be the first to set up the same model. A model has one setup, so one of the two stays. */
+function oneSetup(result: Snapshot, sides: Record<Side, Snapshot>, answers: Answers, questions: Question[]) {
+  const settled = new Set<string>();
+  const { manifest: m, texts } = result;
+  const first = new Map<string, string>();
+  const drop = (id: string) => {
+    settled.add(id);
+    delete m.documents[id];
+    delete texts[id];
+  };
+  const all = Object.entries(m.documents).filter(([, d]) => d.kind === modelSetupKind.kind);
+  const mine = ([id]: (typeof all)[number]) => !!sides.ours.manifest.documents[id];
+  for (const [id] of [...all.filter(mine), ...all.filter((x) => !mine(x))]) {
+    const { source, file } = JSON.parse(texts[id]) as ModelSetup;
+    const other = first.get(source);
+    // Twice in one version already: that is no question about two versions, and is reported as what it is.
+    if (!other || sides.ours.manifest.documents[id] || sides.theirs.manifest.documents[other]) {
+      if (!other) first.set(source, id);
+      continue;
+    }
+    const before: unknown = JSON.parse(texts[other]),
+      after: unknown = JSON.parse(texts[id]);
+    if (same(before, after)) {
+      drop(id);
+      continue;
+    }
+    const path = '/documents/' + other,
+      choice = Object.hasOwn(answers, path) ? answers[path] : undefined;
+    questions.push({
+      path,
+      label: m.documents[other].name,
+      message: 'Both versions set up the model ' + file + '. Which setup should stay?',
+      ancestor: undefined,
+      before,
+      after,
+      choice,
+    });
+    drop(choice === 'theirs' ? other : id);
+    if (choice === 'theirs') first.set(source, id);
+  }
+  return settled;
+}
+/** Two edits that each work alone may not work together, such as the same new name in two places. */
+async function mergedCode(result: Snapshot, sides: Snapshot[]): Promise<CodeCheck | undefined> {
+  const merged = new Set(
+    Object.entries(result.manifest.documents)
+      .filter(([id, d]) => d.kind === behaviorKind.kind && !sides.some((s) => s.manifest.documents[id]?.hash === d.hash))
+      .map(([id]) => id),
+  );
+  if (!merged.size) return;
+  const { compile } = await import('../behavior/compiler');
+  return (id, source) => void (merged.has(id) && compile(source));
 }
 export async function merge(
   base: Snapshot,
@@ -538,6 +602,7 @@ export async function merge(
       bytes: from.bytes,
     };
   }
+  const settled = oneSetup(result, sides, answers, questions);
   const { issues, notes } = settle(
     result,
     sides,
@@ -545,6 +610,7 @@ export async function merge(
     questions,
     (id) => (inputs.some((p) => p.manifest.assets[id]) ? '/assets/' : '/documents/') + id,
     { ours: 'this project deleted', theirs: 'the incoming project deleted' },
+    await mergedCode(result, [ours, theirs]),
   );
   return {
     result,
@@ -552,6 +618,6 @@ export async function merge(
     questions,
     issues,
     notes: [...doubtful, ...notes],
-    left: leftOut(theirs, result, questions),
+    left: leftOut(theirs, result, questions, settled),
   };
 }

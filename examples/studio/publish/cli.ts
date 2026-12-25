@@ -191,6 +191,6 @@ async function run() {
   );
 }
 run().catch((error) => {
-  console.error(['merge', 'diff'].includes(process.argv[2]) ? plain(error.message) : error.message);
+  console.error(error.message.endsWith(usage) ? error.message : plain(error.message));
   process.exitCode = ['merge', 'diff'].includes(process.argv[2]) ? 2 : 1;
 });

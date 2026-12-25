@@ -4,6 +4,18 @@ import { hashText } from '../../../src/experimental/canonicalJson';
 import { values, type BehaviorFile, type Program } from './document';
 import type { Item } from '../shell/document';
 
+/** Every edit of a scene binds it again. A text always gives the same program, so only a new one is checked. */
+const checked = new Map<string, Program>();
+async function check(source: string, revision: string) {
+  let program = checked.get(revision);
+  if (!program) {
+    program = (await import('./compiler')).compile(source);
+    if (checked.size >= 256) checked.delete(checked.keys().next().value!);
+    checked.set(revision, program);
+  }
+  return program;
+}
+
 /** Both Studio and publication lower the exact same source snapshot. No calls to the game happen here. */
 export async function bind(
   items: Item[],
@@ -15,7 +27,6 @@ export async function bind(
   const instances = resolved.entities.filter((e) => e.components.behavior);
   if (!instances.length) return;
   if (instances.length > 128) throw Error('Use at most 128 behaviors in a scene.');
-  const { compile } = await import('./compiler');
   const programs = new Map<string, { program: Program; revision: string; source?: string }>();
   const byPath = new Map(items.map((n) => [n.id, n]));
   for (const e of instances) {
@@ -28,7 +39,8 @@ export async function bind(
       let doc = programs.get(ref);
       if (!doc) {
         const { source } = await read(ref, r.id);
-        doc = { program: compile(source), revision: await hashText(source), ...(includeSource && { source }) };
+        const revision = await hashText(source);
+        doc = { program: await check(source, revision), revision, ...(includeSource && { source }) };
         programs.set(ref, doc);
       }
       byPath.get(e.path)!.behavior = { ref, name: entry.name, ...doc, values: values(data, doc.program) };

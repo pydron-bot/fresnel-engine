@@ -35,6 +35,7 @@ import {
   uid,
   type Layout,
   type Item,
+  saved,
 } from './document';
 import { line, properties, choice, type Edit } from './fields';
 import { viewport } from './viewport';
@@ -560,7 +561,7 @@ async function boot() {
     try {
       next = await components.load(kind === 'entities' ? current : '');
       if (kind === 'hud') hud = await p.read<HudDocument>(current);
-      else if (current) next ??= await p.read<Layout>(current);
+      else if (current) next ??= saved(await p.read<Layout>(current));
     } catch (e) {
       await components.load('');
       next = undefined;

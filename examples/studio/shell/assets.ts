@@ -23,12 +23,17 @@ export class Shelf {
     private warn: (s: string) => void,
   ) {}
   private preview?: string;
+  private reported: string[] = [];
   async sync(current: string) {
     const m = this.p.manifest;
     this.refs = await this.p.references();
     // The shelf shows metadata for every file. Decode models for the active document
     // and at most one other file the author explicitly asked to inspect.
-    const files = await setups(this.p.contents());
+    // One damaged setup must not keep the rest of the project from opening. Each problem is said once.
+    const problems: string[] = [];
+    const files = await setups(this.p.contents(), (text) => problems.push(text));
+    for (const text of problems) if (!this.reported.includes(text)) this.warn(text);
+    this.reported = problems;
     const needed = new Set<string>();
     const owners = new Set([current]);
     for (const id of owners)

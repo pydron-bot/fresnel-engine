@@ -1,8 +1,13 @@
 import { Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { span } from '../../../src/experimental/landscape';
+import type { CollisionWorld } from '../../../src/physics/collision';
 import type { Item } from '../shell/document';
 import { person, restPerson } from './actor';
 import { stance, seatHeight, type MotionFile } from './document';
 
+/** How wide a character is, as a radius in metres. */
+const WIDTH = 0.28;
+type Point = { x: number; z: number };
 type Spot = { x: number; y: number; z: number; yaw: number };
 export function seats(items: Item[], object: (id: string) => Object3D | undefined) {
   const result: Spot[] = [];
@@ -21,7 +26,7 @@ export function seats(items: Item[], object: (id: string) => Object3D | undefine
 }
 
 /** E or the action button takes the last steps, aligns to the point, then asks the graph to sit. */
-export function walker(file: MotionFile, from: Spot, places: Spot[]) {
+export function walker(file: MotionFile, from: Spot, places: Spot[], room: (to: Point) => Point = (to) => to) {
   const actor = person(file),
     { body } = actor;
 
@@ -87,11 +92,17 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
     if (mode === 'free') {
       const turn = held(keys, 'ArrowLeft', 'KeyA') - held(keys, 'ArrowRight', 'KeyD');
       body.yaw += turn * dt * 2.2;
-      if (keys.has('KeyW')) pace = keys.has('ShiftLeft') ? 5.5 : 1.6;
+      if (keys.has('KeyW')) {
+        pace = keys.has('ShiftLeft') ? 5.5 : 1.6;
+        // The motion carries the character. Where something is in the way, its place is given instead.
+        const to = { x: body.x + Math.sin(body.yaw) * pace * dt, z: body.z + Math.cos(body.yaw) * pace * dt },
+          free = room(to);
+        if (Math.hypot(free.x - to.x, free.z - to.z) > 1e-4) body.glide({ ...free, yaw: body.yaw }, dt);
+      }
       if (keys.has('KeyS')) {
         // Backsteps have no forward root motion.
         body.glide(
-          { x: body.x - Math.sin(body.yaw) * dt, z: body.z - Math.cos(body.yaw) * dt, yaw: body.yaw },
+          { ...room({ x: body.x - Math.sin(body.yaw) * dt, z: body.z - Math.cos(body.yaw) * dt }), yaw: body.yaw },
           dt,
         );
         pace = 0.95;
@@ -106,7 +117,7 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
         pace = 1.6;
         // Match the path speed even with a borrowed walk that has no root travel.
         const fraction = Math.min(1, (pace * dt) / Math.hypot(x, z));
-        body.glide({ x: body.x + x * fraction, z: body.z + z * fraction, yaw: body.yaw }, dt);
+        body.glide({ ...room({ x: body.x + x * fraction, z: body.z + z * fraction }), yaw: body.yaw }, dt);
       }
     }
     if (speed) actor.set('speed', pace);
@@ -125,7 +136,13 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
 
 export const cast = {
   rest: restPerson,
-  play(items: Item[], object: (id: string) => Object3D | undefined, scene: Object3D, camera: PerspectiveCamera) {
+  play(
+    items: Item[],
+    object: (id: string) => Object3D | undefined,
+    scene: Object3D,
+    camera: PerspectiveCamera,
+    collision?: CollisionWorld,
+  ) {
     const people = items.filter((n) => n.person);
     if (!people.length) return;
     const spots = seats(items, object);
@@ -133,7 +150,14 @@ export const cast = {
       const node = object(n.id)!;
       const pos = node.getWorldPosition(new Vector3()),
         dir = node.getWorldDirection(new Vector3());
-      const actor = walker(n.person!, { x: pos.x, y: pos.y, z: pos.z, yaw: Math.atan2(dir.x, dir.z) }, spots);
+      // Inside the ground of the scene, unless it was placed outside, and not through what blocks a player.
+      const edge = (start: number) => Math.max(span / 2 - WIDTH, Math.abs(start)),
+        [ex, ez] = [edge(pos.x), edge(pos.z)];
+      const room = ({ x, z }: Point) => {
+        const at = collision?.resolveCircle(x, z, WIDTH) ?? { x, z };
+        return { x: Math.max(-ex, Math.min(ex, at.x)), z: Math.max(-ez, Math.min(ez, at.z)) };
+      };
+      const actor = walker(n.person!, { x: pos.x, y: pos.y, z: pos.z, yaw: Math.atan2(dir.x, dir.z) }, spots, room);
       scene.add(actor.model);
       return actor;
     });

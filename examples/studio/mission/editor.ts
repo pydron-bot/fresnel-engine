@@ -3,7 +3,7 @@ import { findProjectRefs, parseProjectRef, projectRef } from '../../../src/exper
 import { EntityEditor } from 'fresnel-engine/experimental';
 import { studioTypes } from '../project/components';
 import { entityLayout } from '../shell/entityLayout';
-import { nodes, type Layout } from '../shell/document';
+import { nodes, saved as authored, type Layout } from '../shell/document';
 import { settingVersion } from './document';
 import { sampleSequence } from '../../../src/experimental/directorSequence';
 import { sampleSound } from '../../../src/experimental/directorSound';
@@ -22,7 +22,7 @@ import '../director/sound.css';
 import './editor.css';
 
 async function setting(project: GameProject, id: string): Promise<Layout> {
-  if (project.manifest.documents[id]?.kind !== 'entities') return project.read<Layout>(id);
+  if (project.manifest.documents[id]?.kind !== 'entities') return authored(await project.read<Layout>(id));
   const resolved = await new EntityEditor(project, studioTypes).resolve(id);
   if (resolved.issues.length) throw Error('Repair the component scene first.');
   return entityLayout(resolved);
