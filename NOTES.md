@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 14:00 UTC
+
+**Job 51, after Job 50: what `high` and `ultra` really cost in Curbside.** The owner wants strong computers to get better clouds, water, light and reflections, and nobody has measured what is left to spend. Measure only, change nothing (`origin/main` once 8c31150 is on it, 9.0.0-rc.72; report in `docs/benchmarks/CURBSIDE_TIERS_REPORT.md` on `feat/tether-aaa`).
+1. `high` and `ultra`, WebGPU, at 1280x720 and at 1920x1080, a quiet machine, the game built and minified: GPU ms by pass, CPU ms, and frame times as a player gets them (median, 95th and 99th percentile). Places: City by day, City at night in rain, Northpass, Palmera, a harbour. Views: from above (the default camera) and behind the car, driving.
+2. Earlier pictures of yours show 39 to 46 fps on `high` by day beside GPU times of 10 to 14 ms. Where does the rest of the frame go: CPU, waiting for the screen, the readout itself?
+3. The five dearest things on `high`, each switched off alone: what does it save, and does one see it?
+4. Two small trials, numbers and pictures only: texture filtering 8 instead of 4 on roads, and the sun's shadow box moved 40 m forward along the view at the same size.
+A table per place is enough. Say which numbers were noisy. If the machine has a second, faster card, or you know of one, the same for `ultra` there; if not, say so.
+
 ## 2026-12-25 13:20 UTC
 
 **Job 50: pass 5 is very good** (slow frames down 44 to 71 %, no twin differences, nothing compiled in play). Push it to `feat/curbside-smooth-roads` as it stands, before the stage slicer of pass 6, in a commit of its own: it can land without the slicer.
