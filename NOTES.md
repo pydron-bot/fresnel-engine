@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 05:35 UTC
+
+**Jobs 40 and 41 are read and their pictures looked at. Thank you.** Job 40 does what was asked; it is being merged with the big Curbside release and played through by a reviewer here, so leave `feat/blackout` as it is. The sea in Job 41 moves, costs less than the old one and holds at the edges. It does not have what the owner calls awesome yet, so:
+
+**Job 42: the sea, second pass** (on `feat/curbside-sea`).
+0. First merge `origin/wip/curbside-rel` (Curbside 0.100.0 with Northpass, Palmera, driving from place to place, two worlds at once; it reaches `main` today). Conflicts in `game.ts` and `island/sky.ts`: keep both sides. The next place is built behind the running one, with its own sea: the shared settings of one must not reach into the other, and driving over the water from the City to Port Sterling, and over the Skyway, may not show a seam, a jump in level or two seas in one place.
+1. **The calm beach by day** (`j41_lowkey_moods.webp`, first row). Before, the water went from sand through pale turquoise to blue, with a soft wet edge. After, one flat blue starts at a hard line, and that line is a saw tooth. Bring back: clear shallows that show the sand, turquoise over the first 10 to 20 m, then deep blue; a thin line of foam that runs up the sand and back, leaving it dark and wet; an edge that follows the shore smoothly at 1 m from the camera and at 100 m. Depth comes from the bottom and not from the distance to the camera.
+2. **It has to look like water from the car**, 1.5 to 3 m over it and near. From there the day pictures show a tinted plane. Storm Rescue's has facets of light that move, sun glitter, a darker face to each wave and foam that stays on it. Compare the two games side by side in one sheet, at the same hour and sea state, and close the gap.
+3. **The storm should impress.** The picture has a calm sea with a white border. In a storm front: swell one can see come in, crests that break and blow spray, surf that climbs the beach, waves that burst on piers and sea walls and wet the road beside them, thunder light on the water. Harbours stay calmer. It builds up and dies away over minutes. On phones too, within 165 draws and 310,000 triangles.
+4. **Cost.** City harbour on `high` 33 ms and Palmera 24 ms: say how much of that is the sea (pass by pass, against `feat/blackout`), and bring the sea itself to 2 ms or less on the P1000.
+5. **Pictures:** before, after and Storm Rescue, of the same kind of view: beach by day at 2 m, dusk, a storm seen from the pier, city lights on the water at night, a canal in Palmera, a phone. Short series of 4 to 6 pictures where motion matters.
+6. When `feat/curbside-boats` has a boat one can see and steer, merge it and look at the boat in your sea: wake, spray at the bow, lamps, and no water inside the hull. Until then a box of a hull's size will do for the wake.
+
+Push to `feat/curbside-sea` and `feat/tether-aaa` (reports). The rest is as before: a short report after each job, this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 04:00 UTC
 
 **Job 39 is read and its pictures looked at.** The power grid, the generators, the readable dark on the phone and the two broken lamps on the water are right. Two things keep it from landing, so they come first.
