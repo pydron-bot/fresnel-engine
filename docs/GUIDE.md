@@ -1147,10 +1147,11 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
   takes its stick back when it moves. A finger whose release never reaches the page (a system gesture, an alert) is
   noticed at the next touch anywhere, by the browser's own list of fingers, and lets go of what it held; one that
-  only rests keeps its control. A stick comes up exactly under the thumb and at
-  rest. Over the controller's buttons, and over your own where `avoid: () => document.querySelectorAll('…')` names
-  them, it has the class `over` and is drawn fainter. The pedals are read up to 72 px past the pad's outer edges, if
-  your skin lets those touches reach it (a `::before` with a negative `inset`). The layout and look are CSS
+  only rests keeps its control. A stick comes up under the thumb and at rest
+  (within 0.6 of its radius of the screen's edge it is held in, so there is room to push that way). Over the controller's buttons, and over your own where `avoid: () => document.querySelectorAll('…')` names
+  them, it has the class `over` and is drawn fainter. The pedals are read out to the glass beside and below them,
+  up to 72 px past the pad, if your skin lets those touches reach it (as the default skin does: a `::before` with a
+  negative `inset`). The layout and look are CSS
   (`installControllerSkin(css)`); the engine's `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own. The layer covers the whole
   screen at `z-index: 10`: put your own buttons above it, and where a drag should still reach the canvas (a free
   camera), add `.touch-layer { pointer-events: none } .stick-zone, .pedal-pad { pointer-events: auto }`.

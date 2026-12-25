@@ -141,6 +141,19 @@ const ENDS = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
 const GLASS = 72;
 
 /**
+ * A finger on the pedal pad, for {@link pedalsAt}, where it is outward of GAS and HAND or below GAS and BRAKE: there is only
+ * glass there, so it counts as beside the pedal at its own height (never as on the chord band), up to `room` px past
+ * the pad's `width` × `height`. `left`: the outer side is the left one.
+ */
+function inFromGlass(x: number, y: number, layout: PedalLayout, width: number, height: number, room: number, left: boolean, out: { x: number; y: number }): void {
+  const c = layout.chord;
+  const side = left ? c.minX - 1 : c.maxX + 1;
+  const low = Math.max(layout.gas.y, layout.brake.y);
+  out.x = left ? x + Math.min(side + room, Math.max(0, side - x)) : x - Math.min(width - side + room, Math.max(0, x - side));
+  out.y = y - Math.min(height - low + room, Math.max(0, y - low));
+}
+
+/**
  * A thumb this near the edge of the glass (in stick radii) has no room to push that way: the stick's centre stays this
  * far in. Anywhere else it is under the thumb: the margins for the notch and the rounded corners are glass too.
  */
@@ -207,6 +220,7 @@ export class VirtualController<H extends string = string, P extends string = str
   private padTop = 0;
   private padWidth = 0;
   private padHeight = 0;
+  private readonly onPad = { x: 0, y: 0 };
   // buttons
   private readonly buttons = new Map<string, ButtonState<H, P>>();
   private readonly modeShown: Array<{ el: HTMLElement; modes: readonly string[] }> = [];
@@ -752,10 +766,8 @@ export class VirtualController<H extends string = string, P extends string = str
     const els = this.pedalEls!;
     next.gas = next.brake = next.hand = false;
     if (this.layout) for (const f of this.fingers.values()) {
-      // Past the pad's outer edges is only glass: a thumb there is on the pedal beside it.
-      const x = f.x - this.padLeft, y = f.y - this.padTop;
-      const past = this.leftHanded ? Math.max(-GLASS, Math.min(0, x)) : Math.min(GLASS, Math.max(0, x - this.padWidth));
-      pedalsAt(x - past, y - Math.min(GLASS, Math.max(0, y - this.padHeight)), this.layout, next, this.t.pedalReach);
+      inFromGlass(f.x - this.padLeft, f.y - this.padTop, this.layout, this.padWidth, this.padHeight, GLASS, this.leftHanded, this.onPad);
+      pedalsAt(this.onPad.x, this.onPad.y, this.layout, next, this.t.pedalReach);
     }
     if (next.gas !== held.gas) els.gas.classList.toggle('pressed', (held.gas = next.gas));
     if (next.brake !== held.brake) els.brake.classList.toggle('pressed', (held.brake = next.brake));

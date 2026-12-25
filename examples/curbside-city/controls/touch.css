@@ -119,7 +119,8 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
 }
 
 /* Under the thumb, wherever that is: over the radar or a button both can be seen. */
-.stick-base.active.over {
+.stick-base.active.over,
+.aim-base.active.over {
   opacity: 0.55;
 }
 
@@ -437,7 +438,8 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
 .pedal-pad::before {
   content: '';
   position: absolute;
-  inset: -6px calc(-1 * var(--edge-r)) calc(-1 * var(--edge-b)) -6px;
+  --k: calc(-1 / var(--pedal-scale, 1));
+  inset: -6px calc(var(--k) * var(--edge-r)) calc(var(--k) * var(--edge-b)) -6px;
 }
 
 .pedal {
@@ -517,7 +519,7 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
 }
 
 .touch-layer[data-hand='left'] .pedal-pad::before {
-  inset: -6px -6px calc(-1 * var(--edge-b)) calc(-1 * var(--edge-l));
+  inset: -6px -6px calc(var(--k) * var(--edge-b)) calc(var(--k) * var(--edge-l));
 }
 
 .touch-layer[data-hand='left'] .btn-swap {

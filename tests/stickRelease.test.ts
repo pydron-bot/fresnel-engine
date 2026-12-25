@@ -357,7 +357,7 @@ describe('a control answers where it is touched', () => {
     expect(tap(744, 330)).toEqual([1, false]);
     for (const [x, y] of [[800, 330], [820, 340], [848, 320], [848, 390], [744, 388], [780, 390]]) expect(tap(x!, y!), `${x},${y}`).toEqual([1, false]);
     expect(tap(630, 388)).toEqual([-1, false]);
-    expect(tap(785, 226)).toEqual([0, true]);
+    for (const [x, y] of [[785, 226], [795, 226], [820, 200], [850, 226], [850, 250]]) expect(tap(x!, y!), `${x},${y}`).toEqual([0, true]);
   });
 });
 

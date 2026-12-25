@@ -180,6 +180,25 @@ try {
           await lift(id);
           tried++;
         }
+        // Each pedal, pressed on its middle, its rim and out to the glass beside it (GAS and BRAKE: below them too).
+        if (mode === 'car') {
+          const pedals = await page.evaluate(() => Object.fromEntries(['gas', 'brake', 'hand'].map((k) => {
+            const b = document.querySelector('.pedal-' + k).getBoundingClientRect();
+            return [k, { x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 }];
+          })));
+          const { gas, brake, hand: drift } = pedals, out = hand === 'left' ? -1 : 1, glass = hand === 'left' ? 1 : w - 2;
+          const spots = [['gas', gas.x, gas.y + 8], ['brake', brake.x, brake.y], ['hand', drift.x, drift.y - 6], ['brake', brake.x, h - 2], ['gas', gas.x, h - 2], ['gas', glass, h - 2]];
+          for (const part of [0.95, 1.25, 1.6, 2]) for (const [k, p] of [['gas', gas], ['hand', drift]]) {
+            const px = p.x + out * p.r * part;
+            if (px > 0 && px < w - 1) spots.push([k, px, p.y + (k === 'gas' ? 8 : -6)], [k, glass, p.y + (k === 'gas' ? 8 : -6)]);
+          }
+          for (const [k, px, py] of spots) {
+            const f = await press(px, py);
+            const got = await page.evaluate(() => ['gas', 'brake', 'hand'].filter((k) => document.querySelector('.pedal-' + k).classList.contains('pressed')).join('+'));
+            if (got !== k) faults.add(`${Math.round(px)},${Math.round(py)} presses ${got || 'nothing'}, not ${k}`);
+            await lift(f);
+          }
+        }
         assert.deepEqual([...faults], [], `${name}, ${hand}-handed, ${mode}`);
         assert.deepEqual(await held(), []);
       }

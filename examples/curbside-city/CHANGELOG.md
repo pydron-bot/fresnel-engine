@@ -2,7 +2,7 @@
 
 ## [0.101.1] - 2026-12-25 — Controls where your thumbs are
 
-The joystick comes up exactly under your thumb and at rest, wherever you put it down. The pedals answer out to the edges of the screen, and the round buttons a little past their rims.
+The joystick comes up exactly under your thumb and at rest, except right at the edge of the screen. The pedals answer out to the edges of the screen, and the round buttons a little past their rims.
 
 ## [0.101.0] - 2026-12-25 — Lights Out
 

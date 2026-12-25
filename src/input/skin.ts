@@ -39,7 +39,7 @@ export const DEFAULT_CONTROLLER_SKIN = `
 .stick-base { width: calc(2 * var(--stick-r, 58px)); height: calc(2 * var(--stick-r, 58px));
   margin: calc(-1 * var(--stick-r, 58px)) 0 0 calc(-1 * var(--stick-r, 58px));
   border: 2px solid rgb(255 255 255 / 0.4); background: rgb(0 0 0 / 0.2); opacity: 0.42; transition: opacity 0.15s; }
-.stick-base.active { opacity: 1; transition: none; } .stick-base.active.over { opacity: 0.55; }
+.stick-base.active { opacity: 1; transition: none; } .stick-base.active.over, .aim-base.active.over { opacity: 0.55; }
 .stick-knob, .aim-knob { position: absolute; left: 50%; top: 50%; border-radius: 50%; will-change: transform; }
 .stick-knob { width: 54px; height: 54px; margin: -27px 0 0 -27px; background: #d9dde6; opacity: 0.85; }
 .stick-arrow { position: absolute; inset: -15px; border-radius: 50%; transform: rotate(var(--dir, 0rad)); opacity: 0; }
@@ -69,6 +69,7 @@ export const DEFAULT_CONTROLLER_SKIN = `
 .touch-layer[data-hand='left'] .tbtn.vc-slot-6 { right: auto; left: calc(var(--edge-l) + var(--pad-w) + 20px); }
 .pedal-pad { position: fixed; right: var(--edge-r); bottom: var(--edge-b); width: var(--pad-w); height: var(--pad-h); touch-action: none;
   transform: scale(var(--pedal-scale, 1)); transform-origin: right bottom; }
+.pedal-pad::before { content: ''; position: absolute; --k: calc(-1 / var(--pedal-scale, 1)); inset: -6px calc(var(--k) * var(--edge-r)) calc(var(--k) * var(--edge-b)) -6px; }
 .pedal { position: absolute; pointer-events: none; }
 .pedal-gas { --accent: #3ddc84; right: 0; bottom: 0; width: 98px; height: 98px; }
 .pedal-brake { --accent: #ff4d5e; left: 0; bottom: 4px; width: 80px; height: 80px; }
@@ -77,6 +78,7 @@ export const DEFAULT_CONTROLLER_SKIN = `
   pointer-events: none; border: 1.5px solid rgb(255 255 255 / 0.6); color: #fff; font-size: 8px; background: rgb(255 255 255 / 0.15); }
 .pedal-chord.pressed { background: rgb(255 255 255 / 0.6); }
 .touch-layer[data-hand='left'] .pedal-pad { right: auto; left: var(--edge-l); transform-origin: left bottom; }
+.touch-layer[data-hand='left'] .pedal-pad::before { inset: -6px -6px calc(var(--k) * var(--edge-b)) calc(var(--k) * var(--edge-l)); }
 .touch-layer[data-hand='left'] .pedal-gas { right: auto; left: 0; }
 .touch-layer[data-hand='left'] .pedal-brake { left: auto; right: 0; }
 .touch-layer[data-hand='left'] .pedal-hand { right: auto; left: 16px; }
