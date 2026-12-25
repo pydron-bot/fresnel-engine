@@ -484,6 +484,18 @@ label > select {
   justify-content: center;
   flex-wrap: wrap;
 }
+#pad .courseHint {
+  flex: 1 0 100%;
+  text-align: center;
+  pointer-events: none;
+  background: #111d2df0;
+  color: #eaf0f8;
+  border-radius: 10px;
+  padding: 6px;
+  font-size: 13px;
+}
+.courseHint strong, .courseHint span { display: block; }
+.courseHint strong { color: var(--accent); }
 #pad button {
   touch-action: none;
   background: #111d2df0;

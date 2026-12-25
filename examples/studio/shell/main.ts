@@ -733,7 +733,9 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined,undefined,undefined,components.active);
+      const course = layout && nodes(layout).some((n) => !n.parent && n.name === 'Finish');
+      const trail = course && layout && !nodes(layout).some((n) => !n.parent && n.drive) && nodes(layout).some((n) => n.rule?.action.do === 'open');
+      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined, undefined, undefined, components.active, !!trail);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -741,6 +743,23 @@ async function boot() {
       const pad = el('pad');
       pad.hidden = false;
       pad.replaceChildren();
+      if (course && (trail || car)) {
+        const hint = make('div', '', 'courseHint');
+        const touch = matchMedia('(pointer: coarse)').matches;
+        if (car) {
+          hint.append(
+            make('strong', 'Drive through the gold gate'),
+            make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
+          );
+        } else {
+          hint.append(
+            make('strong', 'Walk to the gold finish'),
+            make('span', 'The wooden gate opens as you approach.'),
+            make('span', (touch ? 'Hold ↑' : 'Hold W') + ' to walk and start the clock.'),
+          );
+        }
+        pad.append(hint);
+      }
       for (const [name, code] of [
         ['◀', car ? 'KeyA' : 'ArrowLeft'],
         ['▶', car ? 'KeyD' : 'ArrowRight'],

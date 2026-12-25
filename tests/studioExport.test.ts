@@ -1,3 +1,4 @@
+import { SceneRuntime } from '../src/experimental/runtime';
 import { applyTemplate } from '../examples/studio/publish/templates';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -113,6 +114,35 @@ it.each(['drive', 'walk', 'empty'] as const)('publishes the editable %s template
     expect(game.music.score.length).toBeGreaterThan(0);
     expect(game.hud.widgets.length).toBeGreaterThan(0);
   }
+});
+
+it('opens both rails and all nine pickets before the walker reaches the trail gate', async () => {
+  const p = await project();
+  await applyTemplate(p, 'walk');
+  const { layout } = JSON.parse((await prepareGame(p.contents())).json);
+  const opened = new Set<string>();
+  const sim = new SceneRuntime(layout, {
+    onRule: (id, action) => {
+      if (action.do === 'open') opened.add(id);
+    },
+  });
+  sim.keys.add('KeyW');
+  for (let i = 0; i < 60; i++) sim.step();
+  expect(opened.size).toBe(0);
+  for (let i = 0; i < 75; i++) sim.step();
+  expect(sim.player.z).toBeGreaterThan(-1);
+  expect(opened.size).toBe(11);
+  for (let i = 0; i < 190; i++) sim.step();
+  expect(sim.player.z).toBeLessThan(-12);
+  sim.dispose();
+});
+
+it('gives every object on Open ground a distinct name', async () => {
+  const p = await project();
+  await applyTemplate(p, 'empty');
+  const { layout } = JSON.parse((await prepareGame(p.contents())).json);
+  const names = layout.nodes.map((n: { name: string }) => n.name);
+  expect(new Set(names).size).toEqual(names.length);
 });
 
 it('includes a tiled map, its per-tile score and its distant model once', async () => {

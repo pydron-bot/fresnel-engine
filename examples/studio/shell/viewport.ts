@@ -265,6 +265,7 @@ export async function viewport(
   let direction: Direction | undefined;
   let paused = false;
   let elapsed = 0;
+  let waitingForWalk = false;
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
@@ -280,6 +281,7 @@ export async function viewport(
     game?: Layout,
     controller?: Direction,
     runBehaviors=false,
+    waitForWalk = false,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
     if (game) {
@@ -288,6 +290,7 @@ export async function viewport(
     }
     report = update;
     elapsed = 0;
+    waitingForWalk = waitForWalk;
     paused = false;
     cancel();
     controls.enabled = false;
@@ -469,7 +472,8 @@ export async function viewport(
         else {
           tick();
           behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
-          elapsed += 1 / 60;
+          if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
+          if (!waitingForWalk) elapsed += 1 / 60;
         }
         if (direction && play && actors && !drive) {
           const { x, y, z, yaw } = actors.body;

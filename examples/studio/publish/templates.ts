@@ -28,10 +28,21 @@ function trail(): Item[] {
       items.push(lamp);
     }
   }
-  const gate = block('Trail door', [0, 0.65, -1], [3, 2.3, 0.14], '#27645e');
-  gate.collider = { size: [1, 1, 1], offset: [0, 0, 0] };
-  gate.rule = { trigger: { when: 'near', meters: 3 }, action: { do: 'open' } };
-  items.push(gate);
+  // Keep the path visible through the gate. The middle rail owns the entire collision box.
+  for (const side of [-1, 1]) {
+    const name = side < 0 ? 'Left' : 'Right';
+    items.push(block(name + ' hinge post', [side * 1.56, 0.6, -1], [0.22, 2.2, 0.25], '#563827'));
+    items.push(block(name + ' cap', [side * 1.56, 1.73, -1], [0.29, 0.12, 0.32], '#ffb530'));
+  }
+  const rail = block('Trail gate', [0, 0.48, -1], [2.96, 0.2, 0.14], '#27645e');
+  rail.collider = { size: [1, 10, 1], offset: [0, 0, 0] };
+  const leaves = [rail, block('Top rail', [0, 1.24, -1], [2.96, 0.16, 0.14], '#27645e')];
+  for (let i = 0; i < 9; i++)
+    leaves.push(block('Picket ' + (i + 1), [(i - 4) * 0.33, 0.57, -0.9], [0.16, 1.74, 0.08], '#bb703e'));
+  for (const part of leaves) {
+    part.rule = { trigger: { when: 'near', meters: 3 }, action: { do: 'open' } };
+    items.push(part);
+  }
   return items;
 }
 
@@ -44,11 +55,23 @@ export async function applyTemplate(project: GameProject, key: Template) {
     const z = key === 'empty' ? 0 : -12;
     const half = driving ? 3.8 : 1.6;
     for (const side of [-1, 1])
-      scene.nodes.push(block('Gate post', [side * half, 1.4, z], [0.24, 3.8, 0.24], '#ffb530'));
+      scene.nodes.push(
+        block(
+          side === -1 ? 'Left gate post' : 'Right gate post',
+          [side * half, 1.4, z],
+          [0.24, 3.8, 0.24],
+          '#ffb530',
+        ),
+      );
     scene.nodes.push(block('Finish', [0, 3.15, z], [2 * half + 0.24, 0.4, 0.28], '#ffb530'));
     for (let i = 0; i < 8; i++)
       scene.nodes.push(
-        block('Line', [((i - 3.5) * half) / 4, -0.406, z], [half / 4, 0.014, 0.46], i % 2 ? '#212830' : '#faf7ea'),
+        block(
+          'Finish stripe ' + (i + 1),
+          [((i - 3.5) * half) / 4, -0.406, z],
+          [half / 4, 0.014, 0.46],
+          i % 2 ? '#212830' : '#faf7ea',
+        ),
       );
     if (key !== 'empty') {
       const music = song({
