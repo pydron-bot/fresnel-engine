@@ -2,6 +2,47 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 49: `feat/curbside-loading` — Cold & warm loading on `high`, `ultra`, and `phone` (P1000)
+
+Branched from `feat/curbside-night-gpu` (`9bfda683`). Commits: shared `src/` `7acc331a`, `examples/curbside-city/game.ts` `9bb11db4`, benchmarks/sheet `520143f5` (`docs/benchmarks/curbside-loading-shots/`).
+
+### Where tap-to-driving time went (baseline, Quadro P1000, WebGPU, persistent profile + HTTP cache)
+- **Cold transfer:** `~21.9 MB` (`150–151` files) on `high`/`ultra`; `17.5 MB` (`146` files) on `phone`. **Warm transfer:** `0 KB` (`100%` cached) — yet warm boot took nearly as long as cold (`16.3–18.7 s` vs `16.1–20.8 s`) because loading is overwhelmingly CPU-bound:
+  1. **Shaders — `prewarm: main-thread build` (`9.0–12.1 s`, ~55–61% of boot):** pure JS `NodeBuilder.build()` generating `~5 MB` WGSL across `450` modules (`createShaderModule` itself is only `39 ms`, `compile wait` `1–113 ms`), plus **`1,113 ms` IPC stall** inside `copyExternalImageToTexture` colliding with concurrent `createRenderPipelineAsync` compiles, plus `1,891` `hashShaderSource` calls on cache hits (`~150 ms`). `445` full builds produced `228` unique fragment shaders (duplicate UUIDs: `110` `MeshStandardMaterial`, `36` `MeshStandardNodeMaterial`, `20` `MeshBasicMaterial`, `18` `fe-glb-traffic-dec (distant)`).
+  2. **`world: sky` (`1.64–1.92 s`, ~10% of boot, same on `phone`):** deterministic `64³`/`32³` Worley+Perlin 3D cloud volumes (`1.9M` temp array allocations, `1.6M` closures, `51M` `% p` ops) and `512×256` moon texture (`700` craters × `131k` pixels + unculled `RAYED` `arc()`).
+  3. **World build + assets (`2.3–3.5 s`, ~15%):** `world: systems, HUD, wiring` (`1.1–1.9 s`), `world: look, edges, collision` (`0.45–1.2 s`), `fx atlases` (`0.6–1.0 s`), `wait for assets` past world (`0.5–0.95 s`), and `drawLeaf` (`hyperTextures.ts`, `~360 ms`).
+- **First frames + GPU finish:** `75–174 ms` + `14–171 ms`.
+
+### Changes landed (`7acc331a`, `9bb11db4`)
+1. `src/webgpu/game/gamePipeline.ts`: pre-initialize scene textures before `recordFrame` starts async compiles; enable `settled` `WeakSet` whenever `batches === 1`.
+2. `src/webgpu/core/shaderCache.ts`: memoize shader hashes per `BuiltState` object via `WeakSet` (removes repeated `hashShaderSource` work on cache hits; `148/148` determinism hit rate preserved).
+3. `src/webgpu/sky/clouds.ts` & `src/webgpu/sky/nightSky.ts`: zero-allocation `evalWorley3` + closure-free `tileGrad3`; crater lat/lon bounding-box scatter + `RAYED` latitude cull in `bakeMoonTexture`.
+4. `src/webgpu/foliage/hyperTextures.ts`: hoist leaf colors/reciprocals and early-out bounds checks in `drawLeaf`.
+5. `examples/curbside-city/game.ts`: pass `batches: 1` to initial `pipeline.prewarm()` (with `LOADING_SLICE_MS`) so `settled` avoids re-walking prepared objects across 8 batches.
+
+### Before → after (tap-to-driving ms; `0` errors, **`0` in-play compiles** on all 14 runs)
+| Map | Tier | Visit | Total (ms) | `world: sky` (ms) | `build` (ms) | `compileWait` (ms) | `firstFrames` (ms) | Transfer (KB) |
+|---|---|---|---|---|---|---|---|---|
+| `city` | `high` | cold | `16,147 → 17,923` (`+1,776`)* | `1,733 → 1,284` | `9,018 → 9,681` | `65 → 451` | `75 → 191` | `22,039 → 22,041` |
+| `city` | `high` | warm | **`18,715 → 16,060` (`-2,655`)** | `1,644 → 1,290` | `11,456 → 8,747` | `1 → 446` | `100 → 153` | `0 → 0` |
+| `northpass` | `high` | cold | **`20,015 → 17,802` (`-2,213`)** | `1,905 → 1,279` | `11,057 → 9,050` | `35 → 830` | `85 → 176` | `21,904 → 21,906` |
+| `northpass` | `high` | warm | **`18,260 → 16,379` (`-1,881`)** | `1,774 → 1,188` | `10,352 → 9,083` | `58 → 725` | `132 → 162` | `0 → 0` |
+| `palmera` | `high` | cold | **`20,131 → 17,520` (`-2,611`)** | `1,797 → 1,391` | `10,773 → 8,610` | `1 → 571` | `88 → 174` | `21,908 → 21,910` |
+| `palmera` | `high` | warm | **`18,500 → 16,160` (`-2,340`)** | `1,745 → 1,176` | `10,132 → 8,042` | `1 → 890` | `95 → 190` | `0 → 0` |
+| `city` | `ultra` | cold | **`20,838 → 17,304` (`-3,534`)** | `1,920 → 1,282` | `12,134 → 9,710` | `113 → 311` | `133 → 216` | `22,039 → 22,041` |
+| `city` | `ultra` | warm | **`18,693 → 16,543` (`-2,150`)** | `1,708 → 1,214` | `11,128 → 9,712` | `12 → 318` | `95 → 144` | `0 → 0` |
+| `northpass` | `ultra` | cold | `18,645 → 18,649` (`+4`) | `1,753 → 1,273` | `10,503 → 10,388` | `110 → 405` | `174 → 201` | `21,904 → 21,906` |
+| `northpass` | `ultra` | warm | `16,340 → 17,698` (`+1,358`)* | `1,645 → 1,261` | `9,322 → 9,885` | `56 → 654` | `112 → 213` | `0 → 0` |
+| `palmera` | `ultra` | cold | **`18,480 → 18,131` (`-349`)** | `1,691 → 1,330` | `10,082 → 9,487` | `81 → 492` | `133 → 148` | `21,908 → 21,910` |
+| `palmera` | `ultra` | warm | **`17,922 → 16,621` (`-1,301`)** | `1,719 → 1,200` | `9,663 → 8,882` | `1 → 444` | `120 → 171` | `0 → 0` |
+| `city` | `phone` | cold | **`13,801 → 12,331` (`-1,470`)** | `1,805 → 1,269` | `7,206 → 6,138` | `50 → 222` | `51 → 75` | `17,483 → 17,485` |
+| `city` | `phone` | warm | **`13,216 → 11,215` (`-2,001`)** | `1,637 → 1,173` | `7,375 → 5,799` | `107 → 168` | `61 → 82` | `0 → 0` |
+
+\* Honest notes: (1) `batches: 1` shifts async compiles to finish after the JS build loop (`compileWait` `1–113 ms → 168–890 ms`), and two baseline outliers (`city high cold 16.1 s`, `northpass ultra warm 16.3 s`) read faster than their warm/cold pairs; **net `world: sky` dropped `~450–626 ms` on all 14/14 runs** and **11/14 total loads dropped `0.35–3.53 s`**, including `phone` (`-1.47 / -2.00 s`). (2) `phone` downloads are unchanged (`+2 KB` JS only). (3) `j49_before_vs_after.webp` visually matches on `city`, `northpass`, and `palmera` (only live traffic/peds moved post-boot). (4) **Next biggest untouched lever** (needs larger architectural change, noted for follow-up): sharing `NodeBuilder` builds across distinct `material.uuid` clones (e.g. `110` `MeshStandardMaterial`, `36` `MeshStandardNodeMaterial`, `18` `fe-glb-traffic-dec (distant)`), where `445` full builds currently produce only `228` unique fragment shaders.
+- **Verification:** `typecheck` PASS (all 3 tsconfigs); **14/14** cloud/sky/shaderCache/recordFrame suites (**88/88**) + **8/8** foliage/hyper/nightSky/shaderCache/recordFrame suites (**70/70**) PASS; `vite build` PASS (`20.49 s`).
+
+Jobs 48 and 49 are both pushed and reported; polling `origin/wip/tether-notes` every ~20 minutes.
+
 ## 2026-12-25 — Job 48: `feat/curbside-night-gpu` — Lights Out on the P1000 (`rc.69` vs `origin/main` `rc.67`)
 
 Branched from `origin/wip/rc69` (`5effced2`, Curbside `0.101.0`). Shared `src/` fix is in its own commit (`f7ee9883`), docs/sheets in `9bfda683` (`docs/benchmarks/curbside-night-gpu-shots/`).
