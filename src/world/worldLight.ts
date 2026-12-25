@@ -973,12 +973,11 @@ export const WORLD_LIGHT_FEATURE = 'world-light';
 export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOptions = {}): void {
   const set = fx(material);
   if (set.has(WORLD_LIGHT_FEATURE)) return;
-  // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice, and so
-  // `instanceTwins` knows the exact shader shape added by `worldLight`.
+  // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice.
   material.userData.worldLight = true;
-  material.userData.worldLightKey = `${opts.sirens ? 1 : 0}${opts.blasts ? 1 : 0}${opts.headlightTake ? 't' : '0'}`;
   set.add({
     id: WORLD_LIGHT_FEATURE,
+    shape: () => (opts.headlightTake ? null : `${opts.sirens ? 'sirens ' : ''}${opts.blasts ? 'blasts ' : ''}${headlights === 'surface' ? 'headlights' : ''}`),
     slots: {
       emissive: (prev) => {
         const wp = standingPosition;

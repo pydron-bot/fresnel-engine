@@ -16,8 +16,8 @@
  * so a shader that would need more than there are is built three's own way.
  */
 import * as THREE from 'three/webgpu';
-import { fxOf } from './shaderfx';
 import { STABLE, stabilizeInstances } from './stableShaders';
+import { hasTwinShape, materialShape, twinSlotsOf } from './twinShape';
 
 interface Range { start: number; count: number }
 interface Attribute {
@@ -218,12 +218,6 @@ function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<
   return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes } : null;
 }
 
-/** Per-material slot declarations for custom node materials that share one shader shape across instances. */
-export interface TwinSlots {
-  nodes?: readonly object[];
-  textures?: readonly THREE.Texture[];
-}
-
 interface UniformEntry {
   name?: string;
   nodeUniform?: ValueNode & { node?: object };
@@ -233,127 +227,6 @@ interface GroupBinding extends Binding {
   uniforms?: UniformEntry[];
   textureNode?: { value?: unknown };
   isNodeSampler?: boolean;
-}
-
-/** Everything in a material that can alter the compiled shader for plain materials or declared `twinShape`s. */
-const CUSTOM_NODE_SLOTS = [
-  'positionNode', 'colorNode', 'emissiveNode', 'roughnessNode', 'metalnessNode', 'normalNode', 'opacityNode',
-  'aoNode', 'alphaTestNode', 'maskNode', 'maskShadowNode', 'castShadowNode', 'castShadowPositionNode',
-  'depthNode', 'envNode', 'backdropNode', 'transmissionNode', 'clearcoatNode', 'clearcoatRoughnessNode',
-  'clearcoatNormalNode', 'sheenColorNode', 'sheenRoughnessNode', 'iridescenceNode', 'iridescenceThicknessNode',
-  'outputNode', 'vertexNode', 'fragmentNode',
-] as const;
-
-const TEXTURE_SLOTS = [
-  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'bumpMap', 'alphaMap',
-  'envMap', 'lightMap', 'specularColorMap', 'displacementMap', 'transmissionMap', 'thicknessMap',
-  'clearcoatMap', 'clearcoatRoughnessMap', 'clearcoatNormalMap', 'sheenColorMap', 'sheenRoughnessMap',
-  'iridescenceMap', 'iridescenceThicknessMap', 'gradientMap', 'matcap',
-] as const;
-
-function texSig(t: THREE.Texture | null | undefined): string {
-  if (!t || !t.isTexture) return '-';
-  const tx = t as THREE.Texture & { isDataTexture?: boolean; wrapR?: number };
-  return `${tx.isDataTexture ? 1 : 0}${t.type},${t.format},${t.colorSpace},${t.mapping},${t.magFilter},${t.minFilter},${t.wrapS},${t.wrapT},${tx.wrapR ?? 0},${t.channel},${t.flipY ? 1 : 0},${t.generateMipmaps ? 1 : 0},${t.anisotropy > 1 ? 1 : 0}`;
-}
-
-function twinSlotsOf(m: THREE.Material): TwinSlots | undefined {
-  return m.userData?.twinSlots as TwinSlots | undefined;
-}
-
-/**
- * Returns a shader-shape key allowing two distinct `material.uuid`s to share one `BuiltState`, or `null` when
- * the material must stay keyed strictly by its own `uuid` and `version`.
- */
-function materialShapeKey(material: THREE.Material): string | null {
-  const m = material as unknown as Record<string, unknown>;
-  const ud = material.userData ?? {};
-  const declared = typeof ud.twinShape === 'string' && ud.twinShape.length > 0 ? ud.twinShape : '';
-  const features = fxOf(material)?.ids() ?? [];
-  // Only allow sharing when features are empty or drawn solely from shared-uniform engine features (`world-light`, `car-coat`).
-  if (!features.every((id) => id === 'world-light' || id === 'car-coat')) return null;
-  if (features.includes('world-light') && !ud.worldLightKey) return null;
-  if (features.includes('car-coat') && !declared) return null;
-  // ShadowMaterial overrides are managed per-light by three; keep them safe unless explicitly declared.
-  if (m.isShadowPassMaterial === true) return null;
-  // Custom `setupFog` overrides (e.g. island-ground's sea horizon) change generated WGSL.
-  if (Object.hasOwn(material, 'setupFog')) return null;
-  // Dynamic node `userData.reflectivity` alters the pre-pass shader (`ssrProgramCacheKey`).
-  const refl = ud.reflectivity as { isNode?: boolean } | undefined;
-  if (refl?.isNode === true) return null;
-  // Plain node-less materials (no custom nodes except `emissiveNode` injected by `world-light`) share safely because
-  // three binds standard properties via `materialReference(prop, type, null)` reading `frame.material` dynamically.
-  if (!declared) {
-    for (const slot of CUSTOM_NODE_SLOTS) {
-      if (slot === 'emissiveNode' && features.length === 1 && features[0] === 'world-light') continue;
-      if (m[slot] != null) return null;
-    }
-    // Reject any unexpected `userData` shader hook keys on undeclared materials.
-    for (const k of Object.keys(ud)) {
-      if (k !== 'worldLight' && k !== 'worldLightKey' && k !== 'twinShape' && k !== 'twinSlots' &&
-          k !== 'onGround' && k !== 'unlifted' && k !== 'portMasonry' && k !== 'quaySurface' &&
-          k !== 'prePassSkipColor' && k !== 'noPrewarm') {
-        return null;
-      }
-    }
-  } else if (declared === 'fe-distant-lambert' || declared === 'fe-distant-std') {
-    for (const slot of CUSTOM_NODE_SLOTS) {
-      if (slot === 'emissiveNode' && features.length === 1 && features[0] === 'world-light') continue;
-      if (m[slot] != null) return null;
-    }
-  }
-  const slots = twinSlotsOf(material);
-  const slotSig = slots
-    ? `${(slots.nodes ?? []).map((n) => {
-        const nn = n as { type?: string; isTextureNode?: boolean; value?: unknown };
-        return nn.isTextureNode ? `T(${texSig(nn.value as THREE.Texture | null)})` : (nn.type ?? 'N');
-      }).join(',')}|${(slots.textures ?? []).map((t) => texSig(t)).join(',')}`
-    : '-';
-  const texes = TEXTURE_SLOTS.map((k) => texSig(m[k] as THREE.Texture | null)).join(';');
-  const p = material as THREE.MeshStandardMaterial;
-  const flags = [
-    declared || 'plain',
-    material.constructor?.name ?? '',
-    material.type,
-    features.join(','),
-    ud.worldLightKey ?? '-',
-    ud.carCoat ? 1 : 0,
-    (material as { roundness?: number }).roundness ?? 0,
-    ud.onGround ? 1 : 0,
-    ud.unlifted ? 1 : 0,
-    ud.portMasonry ? 1 : 0,
-    ud.quaySurface ? 1 : 0,
-    ud.prePassSkipColor ? 1 : 0,
-    declared && declared !== 'fe-distant-lambert' && declared !== 'fe-distant-std' ? declared : material.customProgramCacheKey(),
-    material.side,
-    material.shadowSide ?? -1,
-    material.transparent ? 1 : 0,
-    material.alphaTest > 0 ? 1 : 0,
-    material.alphaHash ? 1 : 0,
-    material.depthWrite ? 1 : 0,
-    material.depthTest ? 1 : 0,
-    material.depthFunc,
-    material.colorWrite ? 1 : 0,
-    material.blending,
-    material.blendEquation,
-    material.blendSrc,
-    material.blendDst,
-    material.premultipliedAlpha ? 1 : 0,
-    material.vertexColors ? 1 : 0,
-    p.flatShading ? 1 : 0,
-    p.fog ? 1 : 0,
-    material.toneMapped ? 1 : 0,
-    p.wireframe ? 1 : 0,
-    material.dithering ? 1 : 0,
-    material.polygonOffset ? 1 : 0,
-    (p.envMapIntensity ?? 0) > 0 ? 1 : 0,
-    (p.roughness ?? 0) > 0 ? 1 : 0,
-    (p.metalness ?? 0) > 0 ? 1 : 0,
-    (p.emissiveIntensity ?? 0) > 0 ? 1 : 0,
-    slotSig,
-    texes,
-  ].join('|');
-  return flags;
 }
 
 /** `state`, built for `from`, for `to`; null where it can't be. */
@@ -366,12 +239,8 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
   const nodeSwap = new Map<object, object>();
   const texSwap = new Map<object, object>();
   if (diffMat) {
-    const fs = twinSlotsOf(fm);
-    const ts = twinSlotsOf(tm);
-    const fn = fs?.nodes ?? [];
-    const tn = ts?.nodes ?? [];
-    const ft = fs?.textures ?? [];
-    const tt = ts?.textures ?? [];
+    const { nodes: fn, textures: ft } = twinSlotsOf(fm);
+    const { nodes: tn, textures: tt } = twinSlotsOf(tm);
     if (fn.length !== tn.length || ft.length !== tt.length) return null;
     for (let i = 0; i < fn.length; i++) {
       if (fn[i] === tn[i]) continue;
@@ -384,6 +253,15 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
       }
     }
     for (let i = 0; i < ft.length; i++) if (ft[i] !== tt[i]) texSwap.set(ft[i], tt[i]);
+    // A group all shaders have in common (`uniform.setGroup(renderGroup)`) stays as it is: nothing in it can be exchanged.
+    for (const group of state.bindings) {
+      if (own(group)) continue;
+      for (const b of group.bindings as GroupBinding[]) {
+        if (b.uniforms?.some((u) => u.nodeUniform?.node && nodeSwap.has(u.nodeUniform.node))) return null;
+        const tex = b.textureNode as { value?: object; referenceNode?: object } | undefined;
+        if (tex && (nodeSwap.has(tex) || (tex.referenceNode && nodeSwap.has(tex.referenceNode)) || (tex.value && texSwap.has(tex.value)))) return null;
+      }
+    }
     // Refuse if any update node pins directly to `from.material` (dynamic `MaterialReferenceNode` has `material === null`).
     for (const u of [...state.updateNodes, ...state.updateBeforeNodes]) {
       const ref = u as { isReferenceNode?: boolean; material?: unknown; object?: unknown };
@@ -469,20 +347,16 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
 function twinKey(r: RenderObject, isWebGPU: boolean): string {
   const { object, material } = r;
   const { uuid, instanceColor: c, instanceMatrix: m } = object;
-  const shape = !Array.isArray(material) ? materialShapeKey(material) : null;
-  const declared = !Array.isArray(material) && typeof material.userData?.twinShape === 'string' && material.userData.twinShape.length > 0
-    && material.userData.twinShape !== 'fe-distant-lambert' && material.userData.twinShape !== 'fe-distant-std';
+  const shape = Array.isArray(material) ? null : materialShape(material);
+  // The nodes of a material that says its shape are left to that. (three keys them by what they are, not what they write.)
+  const swapped = shape !== null && hasTwinShape(material) ? (material as { customProgramCacheKey?: () => string }) : null;
   let key: number;
   object.uuid = '';
-  const hasOwnKey = declared && Object.hasOwn(material, 'customProgramCacheKey');
-  const prevKey = declared ? material.customProgramCacheKey : null;
-  if (declared) (material as { customProgramCacheKey(): string }).customProgramCacheKey = () => String(material.userData.twinShape);
+  if (swapped) swapped.customProgramCacheKey = () => '';
   try { key = r.getCacheKey(); } finally {
     object.uuid = uuid;
-    if (declared) {
-      if (hasOwnKey) (material as { customProgramCacheKey(): string }).customProgramCacheKey = prevKey!;
-      else delete (material as Partial<THREE.Material>).customProgramCacheKey;
-    }
+    // (Its own would have been a reason not to share: `materialShape`.)
+    if (swapped) delete swapped.customProgramCacheKey;
   }
   const matKey = shape !== null ? `shape:${shape}` : `${material.uuid}|${material.version}`;
   // Buffer usage (Static vs Dynamic) does not change WGSL storage-buffer bindings on WebGPU.

@@ -92,11 +92,7 @@ export function pavedAt({ edge }: CoastPaving, f: IslandField, x: number, z: num
 
 export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N): N; /** 1 behind a quay's wall and under a deck, where the shore keeps to its line. */ kept(w: N): N; dispose(): void }
 
-export function createCoastGround(map: CityMapFile, f: IslandField, lift: WorldLift): CoastGround {
-  return allAtOnce(createCoastGroundSteps(map, f, lift));
-}
-
-/** Sliced version of {@link createCoastGround}. */
+/** The shore's ground, a piece at a time. */
 export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: WorldLift): Steps<CoastGround> {
   const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   const plan = yield* pavingOfSteps(map, f), data = new Uint8Array(f.cols * f.rows * 4);

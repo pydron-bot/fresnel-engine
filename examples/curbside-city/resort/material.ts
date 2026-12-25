@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/index';
-import { setShadowCut } from '../../../src/webgpu/core/shadowCut';
+import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
 import { ACCENTS, FINISH, WINDOWS, type Finish, type Mesher } from './mesher';
 
@@ -191,7 +191,7 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     m.userData.onGround = true;
   }
   addWorldLight(m, { sirens: true, blasts: true });
-  setShadowCut(m, () => {});
+  setShadowCut(m, NO_CUT);
   return m;
 }
 

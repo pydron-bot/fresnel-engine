@@ -20,7 +20,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, materialMetalness, materialRoughness, step, uniform, varying, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { setShadowCut } from '../webgpu/core/shadowCut';
+import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
+import { declareTwinShape } from '../webgpu/core/twinShape';
 import { CarPartMaterial, carPartColor, instancePaint, PART, perPart, perPartEmissive } from '../assets/carShading';
 import { hypot2 } from '../core/math2d';
 import { RoadGraph, type RoadEdge } from './roadGraph';
@@ -1423,10 +1424,9 @@ export class TrafficSystem {
     });
     // v6.3.0, 1:1 original `CAR_WEAR_GLSL`: grime, rust, scratches and dents; a charred shell once it blew up.
     applyCarWear(mat, varying(attribute('aWear', 'vec4'), 'vCarWear'), decalsTex !== null);
-    mat.userData.twinShape = mat.name;
-    mat.userData.twinSlots = { nodes: [night, phase], textures: decalsTex ? [decalsTex] : [] };
+    declareTwinShape(mat, mat.name, { nodes: [night, phase], textures: decalsTex ? [decalsTex] : [] });
     mat.userData.prePassSkipColor = true;
-    setShadowCut(mat, () => {});
+    setShadowCut(mat, NO_CUT);
     return mat;
   }
 

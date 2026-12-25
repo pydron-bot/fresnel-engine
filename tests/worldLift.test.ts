@@ -236,6 +236,10 @@ describe('WorldLift', () => {
     while (!res.done) { yielded++; res = gen.next(); }
     const asyncLift = res.value;
     expect(yielded).toBeGreaterThan(0);
+    // The same object, with everything the constructor gives it.
+    expect(asyncLift).toBeInstanceOf(WorldLift);
+    expect(Object.keys(asyncLift)).toEqual(Object.keys(syncLift));
+    for (const [k, v] of Object.entries(syncLift)) if (typeof v !== 'object') expect([k, (asyncLift as unknown as Record<string, unknown>)[k]]).toEqual([k, v]);
     for (let z = -30; z <= 30; z += 15) for (let x = -30; x <= 30; x += 15) {
       expect(asyncLift.height(x, z)).toBeCloseTo(syncLift.height(x, z), 5);
     }

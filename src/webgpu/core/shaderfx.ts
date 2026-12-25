@@ -57,6 +57,12 @@ export interface Feature {
   id: string;
   /** For each slot: the slot's node so far in, the new node out. A feature may ignore what it is given. */
   slots: { [K in Slot]?: (prev: THREE.Node<SlotTypes[K]>) => THREE.Node<SlotTypes[K]> };
+  /**
+   * Whatever makes this feature's code differ between two materials that have it, as text: with the same text, one's
+   * shader may be given to the other. As a function where that changes ({@link FeatureSet.refresh}); null: not to be shared,
+   * as without it.
+   */
+  shape?: string | (() => string | null);
 }
 
 /** Shared TSL. Value noise: `fxHash(vec2)` in [0,1) and smooth `fxNoise(vec2)`, as v0.5.0's GLSL. */

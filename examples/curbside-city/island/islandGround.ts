@@ -13,7 +13,7 @@ import * as TSL from 'three/tsl';
 import { addWorldLight, liftedGroundGeometry, worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { lampGlints } from '../../../src/world/lampStreaks';
 import { cityYardColour, type CityAo } from './cityGround';
-import { createCoastGround } from './coastGround';
+import { createCoastGroundSteps } from './coastGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
@@ -232,7 +232,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
   // By the sea in relief: this shader's water and sand on lifted ground, a resort's land between.
-  const shore = lift && map.terrain?.sea ? createCoastGround(map, field, lift) : null;
+  const shore = lift && map.terrain?.sea ? yield* createCoastGroundSteps(map, field, lift) : null;
   const urban = field.urban && !shore ? urbanTexture(field) : null;
   yield 'the ground';
   const origin = vec2(field.minX, field.minZ);

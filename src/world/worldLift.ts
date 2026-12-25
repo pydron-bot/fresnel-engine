@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, floor, Fn, min, modelWorldMatrix, modelWorldMatrixInverse, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { allAtOnce } from '../core/steps';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,6 +54,9 @@ const _dir = new THREE.Vector3(), _aim = new THREE.Vector3();
 interface NodeManagerLike { getCacheKey(scene: THREE.Scene, lights: unknown): number; liftKeys?: true }
 interface BuilderLike { scene?: THREE.Scene | null; renderer: { getMRT(): { has(name: string): boolean } | null } }
 
+/** The grid as the shaders read it, and the lowest and highest land of each block. */
+interface Encoded { texture: THREE.DataTexture; low: Float32Array; high: Float32Array; blockCols: number }
+
 export class WorldLift {
   readonly grid: LiftGrid;
   readonly texture: THREE.DataTexture;
@@ -70,42 +74,24 @@ export class WorldLift {
   private scene: THREE.Scene | null = null;
   private carried: { from: THREE.Vector3; facing: THREE.Quaternion; to: THREE.Vector3 } | null = null;
 
-  constructor(grid: LiftGrid) {
-    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+  constructor(grid: LiftGrid);
+  constructor(grid: LiftGrid, encoded?: Encoded) {
     this.grid = grid;
-    const built = WorldLift.encode(grid, Infinity);
-    let r = built.next();
-    while (!r.done) r = built.next();
-    this.texture = r.value.texture;
-    this.low = r.value.low;
-    this.high = r.value.high;
-    this.blockCols = r.value.blockCols;
+    const { texture, low, high, blockCols } = encoded ?? allAtOnce(WorldLift.encode(grid, Infinity));
+    this.texture = texture;
+    this.low = low;
+    this.high = high;
+    this.blockCols = blockCols;
   }
 
-  /** Sliced constructor yielding every ~`sliceMs` ms so large hill grids never stall a running frame. */
+  /** The constructor in steps of about `sliceMs` ms, so that a large grid doesn't hold up a running frame. */
   static *buildSteps(grid: LiftGrid, sliceMs = 4): Generator<string, WorldLift, void> {
-    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
-    const built = yield* WorldLift.encode(grid, sliceMs);
-    const lift = Object.create(WorldLift.prototype) as WorldLift;
-    const w = lift as unknown as {
-      grid: LiftGrid; texture: THREE.DataTexture; base: number; uBase: N; uBefore: N; uFocus: N;
-      low: Float32Array; high: Float32Array; blockCols: number; scene: THREE.Scene | null; carried: null;
-    };
-    w.grid = grid;
-    w.texture = built.texture;
-    w.base = 0;
-    w.uBase = uniform(0);
-    w.uBefore = uniform(0);
-    w.uFocus = uniform(new THREE.Vector2());
-    w.low = built.low;
-    w.high = built.high;
-    w.blockCols = built.blockCols;
-    w.scene = null;
-    w.carried = null;
-    return lift;
+    const encoded = yield* WorldLift.encode(grid, sliceMs);
+    return new (WorldLift as unknown as new (grid: LiftGrid, encoded: Encoded) => WorldLift)(grid, encoded);
   }
 
-  private static *encode(grid: LiftGrid, sliceMs: number): Generator<string, { texture: THREE.DataTexture; low: Float32Array; high: Float32Array; blockCols: number }, void> {
+  private static *encode(grid: LiftGrid, sliceMs: number): Generator<string, Encoded, void> {
+    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
     const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
     let since = now();
     const { cols, rows, heights, ground = heights } = grid;
@@ -185,11 +171,7 @@ export class WorldLift {
    * corners are raised, so a long one would cut through rises and hang over dips. Order, groups and attributes stay.
    */
   drape(geometry: THREE.BufferGeometry, off = 0.03): THREE.BufferGeometry {
-    const steps = this.drapeSteps(geometry, off, Infinity);
-    for (;;) {
-      const r = steps.next();
-      if (r.done) return r.value;
-    }
+    return allAtOnce(this.drapeSteps(geometry, off, Infinity));
   }
 
   /**
