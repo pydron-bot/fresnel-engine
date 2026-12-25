@@ -6,6 +6,8 @@ TETHER has servers of its own: [Quick play](tether-quick.md) for pairs, and a [s
 
 Use the preview entry point `fresnel-engine/experimental` in a built package.
 
+To replicate a game's own components, with prediction and lag compensation, see [Replication](replication.md). What follows is about whole scene documents.
+
 ## Key primitives
 
 - `REPLICATION_PROTOCOL_VERSION` (`1`) — versioned independently from `SceneDocument.version` (`1`).
