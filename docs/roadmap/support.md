@@ -93,6 +93,7 @@ A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes
 |---|---|
 | Home | Checked: `npm run test:studio:home` |
 | [Projects](studio-project.md): work from all six editors in one, exported and opened in a clean browser, with a page killed during a save, two tabs, a missing part, a hostile file and a folder | Checked: `npm run test:studio-project`, and [which side wins](../../tests/studioProjectSync.test.ts) between a project and an editor. The folder is the browser's private one: the picker needs a person. |
+| [Components, prefabs and variants](components.md): a shared vehicle and its police variant, nested prefabs, changes applied and reverted, undo across files, a page killed during a save, two tabs, a deleted prefab, a loop, components this Studio doesn't know, and a project in a second browser | Checked: `npm run test:studio-components`, on WebGPU at a computer's size and WebGL 2 at a phone's |
 | Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery`, and by touch `npm run test:studio-signals` |
 | Touch editing and interrupted work in Scenes and Worlds | Checked: `npm run test:studio-touch` |
 | Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability`, and by touch `npm run test:studio-authoring` |

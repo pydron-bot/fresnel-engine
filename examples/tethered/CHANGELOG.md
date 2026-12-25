@@ -6,6 +6,13 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.32.1 — 2026-12-25 — TETHER as an app
+
+- **Install app** in Options shows the steps on an iPhone, iPad or Mac, where the browser has no dialog of its own. On an iPhone or iPad a card on the menu shows them once, until you close it.
+- Chrome and Edge keep TETHER beside Curbside now. Installing one used to replace the other.
+- Options says when the game is ready to play offline, and how much it stores.
+- Opened from an iPhone's Home Screen, TETHER fills the whole screen, upright and sideways.
+
 ## 0.32.0 — 2026-12-24 — The Frontier
 
 - **Tactical map.** Press M or tap the small map to choose where you come back, call vehicles, place a squad beacon and send callouts. The match goes on behind it.

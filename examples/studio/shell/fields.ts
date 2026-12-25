@@ -17,6 +17,7 @@ export function field(title: string, input: HTMLElement) {
 }
 export function textField(title: string, value: string, write: (v: string) => void) {
   const input = make('input');
+  input.setAttribute('aria-label', title);
   input.value = value;
   input.onchange = () => write(input.value.trim());
   input.onkeydown = (e) => {

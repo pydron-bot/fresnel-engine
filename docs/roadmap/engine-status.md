@@ -70,7 +70,7 @@ What I chose:
 - Data stores only what was set. A new default reaches everything that never set it, unless a migration says `keepDefault`.
 - Something added below an entity the prefab loses moves up to the instance. It isn't deleted.
 
-Not done: a page in Studio, a component for a place in space, and moving a prefab's entity under another parent within one instance.
+Not done here: a component for a place in space (Studio's workspace has since brought its own, with the [editor](components.md#try-the-fleet-in-studio)), and moving a prefab's entity under another parent within one instance.
 
 Changelog text:
 

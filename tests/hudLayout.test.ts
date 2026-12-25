@@ -1,3 +1,5 @@
+import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
+import { EntityEditor } from '../src/experimental/components';
 import { studioEditors } from '../examples/studio/project/editors';
 import { StudioSync } from '../examples/studio/project/sync';
 import { projectRef } from '../src/experimental/projectManifest';
@@ -158,6 +160,11 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   await p.commit('Interface', async (draft) => {
     id = await draft.add('hud', 'Race', doc);
   });
+  const fleet = new EntityEditor(p, studioTypes);
+  let street = '';
+  await fleet.edit('Add vehicles', async (edit) => {
+    street = (await fleetWorkshop(edit, 'Fleet workshop')).street;
+  });
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());
   const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
@@ -165,5 +172,9 @@ it('keeps the original game project whole, then transports a HUD alongside all i
     new Set(other.kinds.documents.keys()),
   );
   expect(await saved.read(id)).toEqual(doc);
+  const restored = await new EntityEditor(saved, studioTypes).resolve(street);
+  expect(restored.issues).toEqual([]);
+  expect(restored.entities[1].components.equipment.bar).toBe('patrol');
+  expect(restored).toEqual(await fleet.resolve(street));
   expect(await saved.references()).toEqual(await p.references());
 });

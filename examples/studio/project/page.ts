@@ -107,6 +107,8 @@ const open = (id: string) =>
     if (url) location.assign(url);
   });
 
+/** Without an editor of their own: they open in the workspace. */
+const workspaceKinds = ['entities', 'hud'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -145,7 +147,7 @@ async function menu(id: string) {
   const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
   if (isDocument) choices.push({ label: 'Duplicate', value: 'duplicate' });
   choices.push({ label: 'Move to a folder', note: e.path, value: 'move' });
-  if (isDocument && playable.concat('scene', 'world').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
+  if (isDocument && playable.concat('scene', 'world', 'entities').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
   if (!isDocument) choices.push({ label: 'Replace the file', note: 'Everything that uses it gets the new one', value: 'replace' });
   choices.push({ label: 'Remove from the project', note: users.length ? `${listed(users)} will miss it` : 'You can undo it', value: 'remove', danger: true });
   const what = await choose(e.name, users.length ? `Used by ${listed(users)}.` : 'Nothing in the project uses it.', choices);
@@ -263,7 +265,8 @@ const list = (...items: HTMLElement[]) => {
 const GROUPS: [string, string[]][] = [
   ['Maps and worlds', ['curbside-map', 'tether-map', 'tether-session', 'world']],
   ['Missions', ['campaign']],
-  ['Scenes and prefabs', ['scene', 'prefab']],
+  ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
+  ['Interfaces', ['hud']],
   ['Music', ['music']],
 ];
 
@@ -354,7 +357,7 @@ async function drawContents() {
     const items: HTMLElement[] = [];
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
       const buttons = [
-        ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : []),
+        ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : workspaceKinds.includes(d.kind) ? [button('Open', () => location.assign(`./shell.html?id=${project.id}&doc=${id}`), `Open ${d.name}`)] : []),
         ...(playable.includes(d.kind) ? [button('Play', () => play(id), `Play ${d.name}`)] : []),
         button('⋯', () => menu(id), `More for ${d.name}`, 'dots'),
       ];
