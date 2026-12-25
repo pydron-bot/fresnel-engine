@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { context } from 'three/tsl';
+import { shadowLights } from '../webgpu/core/shadowLights';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -15,10 +16,19 @@ type N = any;
 /** Half the angle the map covers, rad: the low beam's cone, near enough. */
 const HALF_ANGLE = 0.86;
 
+type Cascaded = THREE.LightShadow & { shadowNode?: { lights?: THREE.Light[] } };
+
+const shadowMaterialOf = (node: { light: THREE.Light }): THREE.NodeMaterial =>
+  (THREE.ShadowBaseNode.prototype as unknown as { getShadowMaterial(this: { light: THREE.Light }): THREE.NodeMaterial }).getShadowMaterial.call(node);
+
 /** Three's own shadow map, drawn from inside a full-screen pass: of the game's scene, and only when it is on. */
 class BeamShadowNode extends THREE.ShadowNode {
   constructor(private readonly owner: HeadlightShadow) {
     super(owner.light, owner.light.shadow);
+  }
+  /** Three keeps one shadow material a light, and builds every caster's shader again for each: the sun's has them all. */
+  getShadowMaterial(): THREE.NodeMaterial {
+    return shadowMaterialOf({ light: this.owner.programs() });
   }
   updateBefore(frame: THREE.NodeFrame): undefined {
     if (!this.owner.on) return undefined;
@@ -63,6 +73,14 @@ export class HeadlightShadow {
     light.updateMatrixWorld();
     light.target.updateMatrixWorld();
     light.shadow.needsUpdate = true;
+  }
+
+  /** The light whose shadow already has a shader for every caster: the scene's sun (or its first cascade), else this one. */
+  programs(): THREE.Light {
+    for (const l of shadowLights(this.scene)) {
+      if ((l as THREE.DirectionalLight).isDirectionalLight) return (l.shadow as Cascaded).shadowNode?.lights?.[0] ?? l;
+    }
+    return this.light;
   }
 
   /** 1 where the lamps reach the world point `wp`, 0 in the shadow of something. */

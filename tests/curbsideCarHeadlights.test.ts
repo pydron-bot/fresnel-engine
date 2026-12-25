@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TrafficAgent } from '../src/ai/traffic';
 import { addWorldLight, headlightMode, setCityGlow, setHeadlightMode, worldLight } from '../src/world/worldLight';
+import { HeadlightShadow } from '../src/world/headlightShadow';
 import { BlackoutLook } from '../examples/curbside-city/blackoutLook';
 import { CarHeadlights, headlightCars, lampsWorking, type HeadlightCar } from '../examples/curbside-city/carHeadlights';
 import { CrewVan } from '../examples/curbside-city/crewVan';
@@ -73,6 +74,26 @@ describe('the cars’ headlights', () => {
     // From the lamps, not from the car's middle.
     expect(lights.slots.slots[0].z).toBeCloseTo(1.85);
     lights.dispose();
+  });
+
+  it('throw shadows with the shaders of the sun’s, of its first cascade when it has them', () => {
+    const scene = new THREE.Scene();
+    const alone = new HeadlightShadow(scene);
+    expect(alone.programs()).toBe(alone.light);
+    const town = new THREE.Scene(), sun = new THREE.DirectionalLight(), cascade = new THREE.DirectionalLight();
+    sun.castShadow = true;
+    town.add(sun);
+    const shadow = new HeadlightShadow(town);
+    expect(shadow.programs()).toBe(sun);
+    Object.assign(sun.shadow, { shadowNode: { lights: [cascade] } });
+    expect(shadow.programs()).toBe(cascade);
+    const material = (light: THREE.Light): unknown => (new THREE.ShadowNode(light, light.shadow!) as unknown as { getShadowMaterial(): unknown }).getShadowMaterial();
+    const own = (shadow as unknown as { node: { getShadowMaterial(): unknown } }).node;
+    expect(own.getShadowMaterial()).toBe(material(cascade));
+    expect(own.getShadowMaterial()).not.toBe(material(sun));
+    shadow.dispose();
+    expect(material(cascade)).toBe(own.getShadowMaterial());
+    alone.dispose();
   });
 
   it('go out by day', () => {
