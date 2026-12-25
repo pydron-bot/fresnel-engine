@@ -223,6 +223,13 @@ async function drive({ pts, foot, speed, seconds }) {
   let was = page?.next?.map ?? null, i = 0;
   const from = performance.now();
   const places = [];
+  // What is going on in the town: the job or errand under way, the stars, the surprises, a panel that is open.
+  const doing = () => [
+    document.body.dataset.scene, document.body.dataset.activity === '1' ? 'an activity' : '', demo.wantedDirector?.stars ? `${demo.wantedDirector.stars} stars` : '',
+    ...(demo.events?.director?.live ?? []).map((l) => l.id), [...document.querySelectorAll('[role=dialog]')].filter((d) => d.offsetParent).map((d) => d.id || d.className).join(' '),
+  ].filter(Boolean).join(', ');
+  const town = [];
+  let did = '';
   while (s < total && (!seconds || performance.now() - from < seconds * 1000)) {
     let p;
     const clock = performance.now();
@@ -234,13 +241,17 @@ async function drive({ pts, foot, speed, seconds }) {
     if (B.big.length) f.big = B.big.splice(0);
     const now = next?.map ?? null;
     if (now !== was) { places.push({ s: f.s, x: f.x, z: f.z, at: f.at, from: was, to: now }); was = now; }
+    if (f.i % 10 === 0) {
+      const d = doing();
+      if (d !== did) { town.push({ x: f.x, z: f.z, at: f.at, now: d }); did = d; }
+    }
     mark = { ...n };
     heap = h;
     out.push(f);
   }
   const work = page?.next?.work ?? {};
   const mem = demo.pipeline.renderer.info.memory;
-  return { frames: out, places, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
+  return { frames: out, places, town, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
 }
 
 const q = (a, f) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))] : 0);
@@ -351,6 +362,7 @@ try {
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
     console.log(`  another place got ready during ${getting.length} frames (${(getting.length / frames.length * 100).toFixed(0)}%): then median ${ms(q(wg, 0.5))}, 95% ${ms(q(wg, 0.95))}, over 33: ${wg.filter((w) => w > 33).length}; otherwise median ${ms(q(wo, 0.5))}, 95% ${ms(q(wo, 0.95))}, over 33: ${wo.filter((w) => w > 33).length}`);
+    for (const p of r.town) console.log(`    at (${p.x}, ${p.z}), ${(p.at / 1000).toFixed(1)} s, the town: ${p.now || 'nothing'}`);
     for (const p of r.places) console.log(`    at (${p.x}, ${p.z}), ${(p.at / 1000).toFixed(1)} s: ${p.from ?? 'nothing'} → ${p.to ?? 'nothing'}`);
     console.log(`    now: ${r.state ?? 'nothing'}${r.pacer ? `, steps ${r.pacer.steps}, longest ${Math.round(r.pacer.longestMs)} ms, together ${Math.round(r.pacer.totalMs)} ms` : ''}`);
     for (const [what, w] of Object.entries(r.work).sort((a, b) => b[1].most - a[1].most).slice(0, LIST)) console.log(`      ${String(Math.round(w.most)).padStart(5)} ms at most  ${what} (${w.times}×, ${Math.round(w.ms)} ms)`);
