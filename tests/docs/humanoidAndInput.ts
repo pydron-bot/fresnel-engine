@@ -16,6 +16,12 @@ import {
 import {
   buildHumanoid,
   CharacterActor,
+  haulOut,
+  HumanoidFrame,
+  HumanoidMove,
+  HumanoidPuppet,
+  HumanoidStance,
+  type CharacterModel,
   type HumanoidAssetSpec,
 } from 'fresnel-engine/characters';
 
@@ -25,6 +31,22 @@ export function snippetHumanoidRig(spec: HumanoidAssetSpec) {
   return {
     partCount: asset.parts.length,
     clipCount: asset.clips.length,
+  };
+}
+
+/** §13.5 — somebody climbs out of the water over a rail that heaves, hands and feet on it (`kit:characters`). */
+export function snippetClimbAboard(model: CharacterModel, railObject: THREE.Object3D, waterObject: THREE.Object3D) {
+  const puppet = new HumanoidPuppet(model.cloneRig()!, 1), stance = new HumanoidStance(), move = new HumanoidMove();
+  const frames = { rail: new HumanoidFrame(), water: new HumanoidFrame() };
+  haulOut(move, 0, puppet, { on: 'rail', water: 'water', floor: 0.45, top: 0.37, radius: 0.28, grips: { L: [0.25, 0, -0.27], R: [-0.25, 0, -0.27] } });
+  model.followRig(puppet.rig);
+  let t = 0;
+  return (dt: number): boolean => {
+    frames.rail.from(railObject);
+    frames.water.from(waterObject);
+    move.sample((t += dt), frames, puppet, stance);
+    puppet.pose(stance, dt);
+    return t < move.seconds;
   };
 }
 

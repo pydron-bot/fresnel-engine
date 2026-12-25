@@ -147,6 +147,8 @@ export class World {
     const paint = paintMaterial();
     const glass = glassMaterial();
     this.skins = { paint, glass, glow: glowMaterial(this.village) };
+    // The trees bend the way the sea runs and the gulls are carried.
+    this.wind.setDirection?.(WIND.x, WIND.z);
     this.buildVillage(kit, paint, glass);
     this.lightTop = this.buildLighthouse(kit, paint, glass);
     this.beam = lightCone(430, 0.7, 11, new THREE.Color(1, 0.9, 0.68), this.uBeam);
@@ -178,6 +180,7 @@ export class World {
     }
     spots.push({ name: 'station', matrix: placeMatrix(L.STATION.x, L.STATION.y ?? 0, L.STATION.z, L.STATION.yaw) });
     for (let z = L.JETTY.z0 + 9; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
+    for (const l of L.LANDINGS) spots.push({ name: 'landing', matrix: placeMatrix(l.x, L.JETTY.deck, l.z, (-l.side * Math.PI) / 2) });
     spots.push({ name: 'gangway', matrix: placeMatrix(L.GANGWAY.x, L.QUAY.y, (L.GANGWAY.z0 + L.GANGWAY.z1) / 2) });
     for (let x = L.QUAY.x0 + 3; x < L.QUAY.x1; x += 6) spots.push({ name: 'quay', matrix: placeMatrix(x, L.QUAY.y, L.QUAY.z) });
     for (const arm of L.BREAKWATERS) {

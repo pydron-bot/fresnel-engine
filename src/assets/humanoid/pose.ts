@@ -7,6 +7,7 @@
  * (three's `'ZYX'` order). Conventions: see `rig.ts`.
  */
 import * as THREE from 'three';
+import { twoBoneJoint } from './ik';
 import { buildHumanoidRig, HUMANOID_BONES, type HumanoidBone, type HumanoidDims, type HumanoidRig } from './rig';
 
 export type Deg3 = readonly [number, number, number];
@@ -103,20 +104,10 @@ export function solveTwoBone(
   target: THREE.Vector3,
   pole: THREE.Vector3,
 ): void {
-  const l1 = mid.position.length();
-  const l2 = end.position.length();
   const j = upper.getWorldPosition(new THREE.Vector3());
-  const toT = new THREE.Vector3().subVectors(target, j);
-  const raw = toT.length();
-  const d = THREE.MathUtils.clamp(raw, Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.9995);
-  const n = raw > 1e-6 ? toT.multiplyScalar(1 / raw) : new THREE.Vector3(0, -1, 0);
-  const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
-  const sinA = Math.sqrt(1 - cosA * cosA);
-  const p = pole.clone().addScaledVector(n, -pole.dot(n));
-  if (p.lengthSq() < 1e-8) p.set(0, 0, 1).addScaledVector(n, -n.z);
-  p.normalize();
-  const m = j.clone().addScaledVector(n, l1 * cosA).addScaledVector(p, l1 * sinA);
-  const reach = j.clone().addScaledVector(n, d);
+  const m = new THREE.Vector3();
+  const reach = target.clone();
+  twoBoneJoint(mid.position.length(), end.position.length(), j, reach, pole, m);
   aimBone(upper, mid.position.clone().normalize(), m.sub(j));
   const mj = mid.getWorldPosition(new THREE.Vector3());
   aimBone(mid, end.position.clone().normalize(), reach.sub(mj));

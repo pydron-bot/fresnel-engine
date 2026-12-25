@@ -144,10 +144,12 @@ def boat():
     m.tube([(0, 2.88, -2.31), (0, 3.2, -2.5)], 0.035, WHITE, 5)
     m.cyl(0.09, 0.09, 0.62, (0, 0.42, -2.75), STEEL, seg=8, rough=0.35)
     m.cyl(0.13, 0.13, 0.05, (0, 0.95, -2.75), STEEL, seg=8, rough=0.35)
-    # Aft benches (survivors sit here) and engine box
+    # Aft benches (survivors sit here) and engine box. The gap ahead of each bench is the way in over the tube, with a
+    # handrail on the corner of the wheelhouse to pull up on: GATE and HANDRAIL in src/boat.ts.
     for s in (1, -1):
-        m.box((0.42, 0.42, 1.7), (s * 0.86, 0.66, -1.75), 0x2B3947, bevel=0.03, rough=0.7)
-        m.box((0.44, 0.09, 1.66), (s * 0.86, 0.91, -1.75), 0xC74A18, bevel=0.03, rough=0.85)
+        m.box((0.42, 0.42, 1.5), (s * 0.86, 0.66, -1.85), 0x2B3947, bevel=0.03, rough=0.7)
+        m.box((0.44, 0.09, 1.46), (s * 0.86, 0.91, -1.85), 0xC74A18, bevel=0.03, rough=0.85)
+        m.tube([(s * 0.9, 0.98, -0.54), (s * 0.9, 1.0, -0.63), (s * 0.9, 1.72, -0.63), (s * 0.88, 1.74, -0.54)], 0.02, 0xE6E4DC, 5, 0.4)
     m.box((1.5, 0.5, 0.72), (0, 0.7, -3.72), 0xD9DAD5, bevel=0.05, rough=0.5)
     for x in (-0.45, -0.15, 0.15, 0.45):
         m.box((0.2, 0.012, 0.42), (x, 0.956, -3.72), 0x2A3036, rough=0.7)
@@ -406,6 +408,15 @@ def harbour():
             m.tube([(0, math.cos(a / 10 * math.tau) * 0.3, math.sin(a / 10 * math.tau) * 0.3) for a in range(10)], 0.1, RUBBER, 6, 0.95, closed=True)
             m.pop()
     m.finish(ao=0.65, reach=1.6, rays=32)
+
+    # Where people climb up from a boat, hung on the jetty's edge between two tyres: +z leads onto the deck, y = 0 is the
+    # deck. A tread below the edge and a hoop each side to pull on: LANDINGS and STEP in src/layout.ts.
+    m = Model("landing")
+    m.box((0.86, 0.05, 0.24), (0, -0.395, -0.13), 0x7A6A54, bevel=0.01, rough=0.9)
+    for x in (-0.36, 0.36):
+        m.tube([(x, -0.39, -0.24), (x, -0.2, -0.06), (x, -0.06, -0.03)], 0.02, 0x3C4246, 5, 0.6)
+        m.tube([(x, 0.02, 0.05), (x, 0.8, 0.05), (x, 0.88, 0.12), (x, 0.88, 0.5), (x, 0.8, 0.57), (x, 0.02, 0.57)], 0.022, 0xD9A52A, 6, 0.5)
+    m.finish(ao=0.4, reach=0.6)
 
     # Quay wall, 6 m along x: its face at z = 0 looks at +z, y = 0 is the top.
     q = Model("quay", 38)
@@ -719,16 +730,52 @@ def animals():
         d.sphere(0.018, (s * 0.115, 0.05, 0.86), 0x101418, 5, 4, 0.1)
     d.split(0.35)
     d.finish(ao=0.2, reach=0.4)
-    g = Model("gull", 60)  # Wings flat along x; the game flaps them in the vertex shader
-    body = [(0.3, 0.015), (0.2, 0.05), (0.05, 0.075), (-0.12, 0.06), (-0.26, 0.03)]
-    g.loft([[(math.cos(a / 6 * math.tau) * r, math.sin(a / 6 * math.tau) * r, z) for a in range(6)] for z, r in body], 0xF2F1EC, 0.8, closed=True, close_ends=True)
-    g.faces([(0.012, 0, 0.29), (0, 0.012, 0.29), (-0.012, 0, 0.29), (0, 0, 0.38)], [(0, 1, 3), (1, 2, 3), (2, 0, 3)], 0xE2A02C, 0.6)
-    g.faces([(0.02, 0.0, -0.24), (-0.02, 0.0, -0.24), (-0.08, 0.0, -0.42), (0.08, 0.0, -0.42)], [(0, 1, 2, 3), (3, 2, 1, 0)], 0xECEBE6)
+    gull()
+
+
+def gull():
+    """In three models, wings spread flat: the game beats and folds the wings and tucks up the legs in the vertex shader
+    (src/life.ts). It relies on the root of a wing at x = 0.06 and its wrist at x = 0.38."""
+    white, mantle, under, black = 0xF4F3EE, 0x8F9CA8, 0xE9EAE8, 0x1E2226
+    g = Model("gull_body", 60)
+    # Rings along z: (z, half width, height of the middle)
+    body = [(0.325, 0.016, 0.044), (0.29, 0.04, 0.05), (0.235, 0.047, 0.05), (0.165, 0.052, 0.024), (0.05, 0.077, 0.0), (-0.09, 0.072, 0.0), (-0.21, 0.042, 0.012), (-0.27, 0.022, 0.018)]
+    seg = 8
+    rings = [[(math.cos((a + 0.5) / seg * math.tau) * r, y + math.sin((a + 0.5) / seg * math.tau) * r, z) for a in range(seg)] for z, r, y in body]
+    # Back of the head to the shoulders white, then the grey mantle over the top half.
+    g.loft(rings[:5], white, 0.8, closed=True, close_ends=True)
+    g.loft(rings[4:], [mantle if k < 3 else white for k in range(seg)], 0.8, closed=True, close_ends=True)
+    g.faces([(0.013, 0.042, 0.318), (0, 0.056, 0.318), (-0.013, 0.042, 0.318), (0, 0.03, 0.318), (0, 0.034, 0.392)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0xE8B02E, 0.5)
+    tail = [(0.022, 0.018, -0.22), (-0.022, 0.018, -0.22), (-0.075, 0.012, -0.4), (0.0, 0.02, -0.425), (0.075, 0.012, -0.4)]
+    g.faces(tail, [(0, 1, 2, 3), (0, 3, 4)], white)
+    g.faces(tail, [(3, 2, 1, 0), (4, 3, 0)], white)
     for s in (1, -1):
-        w = [(s * 0.04, 0.03, 0.14), (s * 0.04, 0.03, -0.1), (s * 0.36, 0.05, 0.2), (s * 0.36, 0.05, -0.04), (s * 0.62, 0.03, 0.12), (s * 0.62, 0.03, -0.06), (s * 0.84, 0.0, -0.08)]
-        f = [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 6)]
-        g.faces(w, f + [tuple(reversed(x)) for x in f], [0xA9B1B8, 0x9BA4AC, 0x23272B] * 2, 0.8)
+        eye = [(s * 0.0375, 0.069, 0.292), (s * 0.0445, 0.06, 0.279), (s * 0.0385, 0.055, 0.293), (s * 0.0335, 0.063, 0.304)]
+        g.faces(eye, [(0, 1, 2, 3) if s < 0 else (3, 2, 1, 0)], 0x14161A, 0.3)
     g.finish(ao=0.0, reach=0.2, rays=4)
+
+    w = Model("gull_wings", 60)
+    # Out along the wing: (x, front edge, where the white hem begins, back edge, height)
+    ribs = [(0.06, 0.125, -0.07, -0.115, 0.034), (0.2, 0.155, -0.045, -0.095, 0.05), (0.38, 0.2, 0.01, -0.04, 0.052), (0.54, 0.17, 0.005, -0.04, 0.046), (0.68, 0.075, -0.045, -0.08, 0.034), (0.8, -0.03, -0.1, -0.12, 0.022), (0.91, -0.155, -0.165, -0.17, 0.008)]
+    for s in (1, -1):
+        v = [(s * x, y - (0.012 if k else 0), z) for x, front, hem, back, y in ribs for k, z in enumerate((front, hem, back))]
+        top, tops, bottoms = [], [], []
+        for i in range(len(ribs) - 1):
+            for k in (0, 1):
+                a = i * 3 + k
+                top.append((a + 3, a + 4, a + 1, a) if s > 0 else (a, a + 1, a + 4, a + 3))
+                tops.append(black if i >= 4 else white if k else mantle)
+                bottoms.append(0x3A4046 if i >= 4 else white if k else under)
+        w.faces(v, top, tops, 0.8)
+        w.faces(v, [tuple(reversed(f)) for f in top], bottoms, 0.8)
+    w.finish(ao=0.0, reach=0.2, rays=4)
+
+    f = Model("gull_legs", 60)
+    for s in (1, -1):
+        f.tube([(s * 0.03, -0.05, -0.02), (s * 0.034, -0.17, -0.02)], 0.007, 0xD99A8C, 3, 0.7, caps=False)
+        foot = [(s * 0.034, -0.166, -0.03), (s * 0.034 + 0.024, -0.172, 0.035), (s * 0.034 - 0.024, -0.172, 0.035)]
+        f.faces(foot, [(0, 2, 1)], 0xD99A8C, 0.7)
+    f.finish(ao=0.0, reach=0.2, rays=4)
 
 
 SETS = {"boat": [boat], "coast": [cottages, station, lighthouse, harbour, rocks], "sea": [trawler, sea, animals]}

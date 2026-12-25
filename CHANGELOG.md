@@ -1,5 +1,26 @@
 # Changelog
 
+## 9.0.0-rc.67
+
+### Storm Rescue 1.2.0
+
+- **People climb aboard like people.** They swim to the side, take the grab line, heave themselves over the tube, get up from hands and knees and find a seat. The boat leans under them and the water runs off. Off the dinghy they slide, from the wreck and the lighthouse stage they drop, and from the beach they leap in. Everybody has their own pace.
+- On their seats they hold on to the bench, brace in turns and slams, and look around. At the jetty they step up one after another, a hand on the hoop, and walk off in their own lanes. The last landing is now seen to its end before the morning comes.
+- The boat waits a few seconds for somebody climbing in, then you can drive on while they sit down.
+- **Gulls fly like gulls.** They glide, beat their wings to climb, bank, hang in the wind beside the boat, drop to the water and sit on the piles. Before, a fault threw each bird up and down as a whole, and it looked like a leaf bobbing in the air. They go to shelter from the storm and the dark, and you hear the ones that are really near.
+- The pines have full crowns and bend the way the wind blows.
+
+### Hands and feet on things that move
+
+- `HumanoidStance`, `HumanoidPuppet`, `HumanoidFrame`, `HumanoidMove` and `HumanoidWalk` keep hands and feet on holds that move, such as a boat in a sea. Ready-made moves: `hangOnLine`, `moveAlongLine`, `haulOut`, `stepUp`, `stepOver`, `sitDown`, `standUp`, `dropIntoWater`. `HumanoidSwimmer`, `HumanoidSitter` and `HumanoidHandover` swim, sit and change smoothly from one to the next. They work for adults and children and keep one draw per body. [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
+- `CharacterModel.boneMatrix` reads where a bone is.
+
+### Trees
+
+- Fixed: the pines of `buildBiomeSystem` had sprays of needles hanging in the air beside their branches, most of all on phones. Every spray lies along a branch that is drawn, at every distance, with fewer triangles than before.
+- Biome trees move as one in the wind: trunk, boughs, and the needles and leaves on them.
+- `FoliageField`'s pine has a limb to every clump at every distance, and a far-off `buildHyperForest` birch keeps its branches.
+
 ## 9.0.0-rc.66
 
 ### Studio: components, prefabs and variants
@@ -129,7 +150,7 @@
 ### Music: Songs you write, and a score that follows the game
 
 - `song()` turns a song sheet (chord names, scale degrees, patterns, form) into music for `ProceduralMusicEngine`.
-- `AdaptiveScore` changes piece at the bar, adds and removes layers with tension, and plays stings in key and on the beat. `Mixer` has channels, ducking and a limiter. See the [Guide](docs/GUIDE.md).
+- `AdaptiveScore` changes piece at the bar, adds and removes layers with tension, and plays stings in key and on the beat. `Mixer` has channels, ducking and a limiter. See the [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
 - The music engine has named beats, a second melody, sidechain, swing and a cap on voices. New sounds: a drum kit, guitar, brass, organ and string basses. Held notes take less audio work.
 - `measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered piece.
 - Studio's music editor offers the new sounds, beats and parts.
@@ -190,7 +211,7 @@
 
 ### Hyper foliage: a whole place from two materials
 
-- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md).
+- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md#hands-and-feet-on-things-that-move).
 - `WindField.setDirection` turns the wind.
 - `PropInstancer` and the city map builder can leave out prop kinds that something else draws.
 

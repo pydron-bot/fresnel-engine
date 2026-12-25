@@ -41,8 +41,10 @@ Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to k
 | `src/story.ts`, `src/script.ts` | What happens, and every line spoken. No graphics, so tests can run it |
 | `src/layout.ts` | The chart: island, shoals, harbour, where people wait |
 | `src/handling.ts`, `src/boat.ts` | The boat's physics, then its looks |
-| `src/world.ts`, `src/life.ts`, `src/effects.ts` | Sea, weather, island, lights, birds, spray |
-| `src/actors.ts`, `src/people.ts` | Who is who, where they stand, how they climb aboard |
+| `src/world.ts`, `src/life.ts`, `src/effects.ts` | Sea, weather, island, lights, animals, spray |
+| `src/gulls.ts` | How the gulls fly, sit and take shelter. No graphics, so tests can watch them |
+| `src/actors.ts`, `src/people.ts` | Who is who, the village, and drawing everybody |
+| `src/boarding.ts`, `src/crew.ts`, `src/deck.ts` | How people climb aboard, sit down and step ashore, and what there is to hold on to. No graphics |
 | `src/music.ts`, `src/sound.ts` | The score and everything else you hear. No audio files |
 | `src/save.ts` | Settings and checkpoints |
 | `src/pilot.ts` | Sails the game for tests |
