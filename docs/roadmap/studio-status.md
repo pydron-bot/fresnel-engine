@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 15 · finished · feat/studio-second-hour
+
+[The five changes in pictures](studio-second-hour.md). At 6cd7dc27, before the script implementation, all 22 Studio checks passed, including zero reads for the unused GLB on reopen, selecting a reply by name, undo and both preview destinations. The separate full run finished with 459 test files, 4,329 passes and one existing skip. Typecheck, build, test:package, build:site, build:studio and test:learning passed. The two terminated unit runs and a terminated Worlds run passed on retry with no assertion or budget changes.
+
+The Job 16 tree has also passed all 460 unit test files, with 4,336 passes and the same skip. Its Studio runs are still in progress.
+
 ## Job 16 · script workflow and lift pushed · feat/studio-second-hour
 
 [Design and guide](studio-behaviors.md) · [Inspector](studio-proof/lift/phone-fields.png) · [Line 4](studio-proof/lift/phone-error.png) · [Ride](studio-proof/lift/desktop-game-top.png).
