@@ -405,4 +405,27 @@ describe('driving out of town and into the next', () => {
     t.c.update(1 / 30);
     expect(t.log.forgot).toBeGreaterThan(0);
   });
+
+  it('keeps preparing palmera on lowkey’s bridge even with the city link cut nearby', () => {
+    const lkRoads = roads.get('lowkey')!;
+    const palmera = lkRoads.find((r) => r.to === 'palmera')!;
+    const me = { driving: true, x: 0, z: 0, heading: 0, speed: 42 };
+    const prepared: string[] = [];
+    const c = new Crossing({
+      world: 'lowkey', roads: lkRoads, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
+      mist: { set: () => {}, setNight: () => {}, card: () => {}, open: () => {}, patch: () => {}, colour: [1, 2, 3] } as unknown as CrossingMist,
+      name: (w) => w, player: (o: CrossingPlayer) => Object.assign(o, me),
+      carry: () => ({ car: null, health: 1, armour: 0, stars: 0, nitro: 0, hour: 1, weather: 'clear' }),
+      night: () => 0, playing: () => true, busy: () => false, place: () => {}, takeCar: () => {}, restore: () => {}, notice: () => {},
+      leave: () => {},
+      road: { prepare: (to) => void prepared.push(to), forget: () => {}, state: () => 'preparing', go: () => false },
+    });
+    for (let d = 20; d >= -100; d -= 2) {
+      Object.assign(me, pointIn(palmera, d, 0));
+      me.heading += Math.PI;
+      c.update(1 / 30);
+    }
+    expect(prepared.length).toBeGreaterThan(0);
+    expect(new Set(prepared)).toEqual(new Set(['palmera']));
+  });
 });

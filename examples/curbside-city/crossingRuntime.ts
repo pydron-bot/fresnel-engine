@@ -285,7 +285,6 @@ export class Crossing {
     const d = this.d;
     if (!d.playing()) return 0;
     const p = d.player(this.me);
-    if (this.phase === 'roam') this.lookAhead(p, dt);
     for (const road of d.roads) {
       const s = onRoad(road, p.x, p.z, this.at);
       if (!s) continue;
@@ -302,21 +301,28 @@ export class Crossing {
       if (road.to === this.from) {
         // Coming in off the stretch: the fog thins behind them. Turned round on it, it is a way out like any other.
         if (Math.sin(p.heading) * s.ox + Math.cos(p.heading) * s.oz > 0.3) this.from = null;
+        this.lookAhead(p, dt);
         return fogAt(s.d);
       }
       if (!free) {
+        this.lookAhead(p, dt);
         if (s.d <= CROSS_AT) this.turnBack(road, s, p);
         return mistAt(s.d);
       }
       if (!open) {
+        this.lookAhead(p, dt);
         if (s.d <= CROSS_AT) this.cross(road, s, p);
         return mistAt(s.d);
       }
+      // Already on this road out: don't let lookAhead pick another nearby link and drop this one.
+      this.wasX = p.x;
+      this.wasZ = p.z;
       d.road!.prepare(road.to, this.out > NOW_AFTER ? 'now' : 'soon');
       if (s.d <= HAND_OVER_FROM) this.onStretch(road, s, p, dt);
       else this.out = 0;
       return fogAt(s.d);
     }
+    if (this.phase === 'roam') this.lookAhead(p, dt);
     this.told = this.stretch = false;
     this.from = null;
     this.out = 0;
