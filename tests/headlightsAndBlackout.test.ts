@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   HEADLIGHT_REACH_HIGH,
@@ -7,9 +8,10 @@ import {
   evalHeadlightBeam,
   worldLight,
 } from '../src/world/worldLight';
+import { pointInPolygon } from '../src/world/cityMap';
 import { GLOW } from '../src/vfx/glowSprites';
 import { brakePoolParams } from '../examples/curbside-city/curbsideFlourishes';
-import { PowerGridController } from '../examples/curbside-city/powerGrid';
+import { GRID_CELL, GRID_COLS, PowerGridController } from '../examples/curbside-city/powerGrid';
 import {
   CITY_SUBSTATIONS,
   LIGHTS_OUT_HOUR,
@@ -246,6 +248,27 @@ describe('LightsOutController', () => {
     h.ctrl.retry();
     expect(h.ctrl.phase).toBe('restore');
     expect(h.getBlackoutAudio()).toBe(true);
+  });
+
+  it('has every substation on a road of its own district', () => {
+    const map = JSON.parse(readFileSync(new URL('../examples/curbside-city/maps/city.json', import.meta.url), 'utf8')) as {
+      areas: { style: string; name: string; poly: [number, number][] }[];
+      roads: { nodes: { id: string; x: number; z: number }[]; edges: { a: string; b: string; width: number }[] };
+    };
+    const at = new Map(map.roads.nodes.map((n) => [n.id, n]));
+    for (const s of CITY_SUBSTATIONS) {
+      const area = map.areas[Number(s.id.split('-')[1])];
+      expect(area.name).toBe(s.name.toUpperCase());
+      expect(pointInPolygon(area.poly, s.x, s.z)).toBe(true);
+      const off = Math.min(...map.roads.edges.map((e) => {
+        const a = at.get(e.a)!, b = at.get(e.b)!, dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((s.x - a.x) * dx + (s.z - a.z) * dz) / (dx * dx + dz * dz)));
+        return Math.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) - e.width / 2;
+      }));
+      expect(off).toBeLessThan(-2);
+    }
+    // And no district has streets the grid leaves lit.
+    for (const a of map.areas) for (const p of a.poly) expect(Math.max(Math.abs(p[0]), Math.abs(p[1]))).toBeLessThan((GRID_COLS * GRID_CELL) / 2);
   });
 
   it('runs out of time in the chase, and starts over with the van next time', () => {

@@ -5,9 +5,12 @@
  * shadow; below that they are in the materials.
  */
 import * as THREE from 'three/webgpu';
-import { HeadlightShadow, HeadlightSlots, setHeadlightMode, worldLight, type HeadlightOffer } from '../../src/kits/urban/index';
+import { uniform } from 'three/tsl';
+import { HeadlightShadow, HeadlightSlots, deferredHeadlightsNode, headlightMode, setHeadlightMode, worldLight, type HeadlightOffer } from '../../src/kits/urban/index';
+import type { DeferredLight } from '../../src/webgpu/index';
 import type { QualityTier } from '../../src/core/quality';
 import { HeadlightCones } from './headlightCones';
+import { islandEnv } from './island/ubTsl';
 
 /** Over the ground, m. */
 const LAMP_HEIGHT = 0.72;
@@ -55,6 +58,9 @@ export class CarHeadlights {
   readonly shadow: HeadlightShadow;
   /** What the player chose; `auto`: high where the city is dark. */
   beams: 'auto' | 'low' | 'high' = 'auto';
+  /** What white looks like in the night's own light. */
+  private readonly white = uniform(new THREE.Color(1, 1, 1));
+  private readonly mixed = new THREE.Color();
   private tier: QualityTier = 'phone';
   private night = 0;
   private lit = false;
@@ -73,6 +79,25 @@ export class CarHeadlights {
   setTier(tier: QualityTier): void {
     this.tier = tier;
     setHeadlightMode(deferred(tier) ? 'deferred' : 'surface');
+  }
+
+  /** `GamePipelineOptions.deferredLightNode`: null where the materials have the light themselves. */
+  light(...given: [depth: THREE.Node, normal: THREE.Node, projInv: THREE.Node, camWorld: THREE.Node, camPos: THREE.Node]): DeferredLight | null {
+    if (headlightMode() !== 'deferred') return null;
+    return { light: deferredHeadlightsNode(...given, { wetness: islandEnv.wetness, shadow: this.shadow }), white: this.white };
+  }
+
+  /** The night's own light this frame: with the lamps on it is near enough white. */
+  sees(sky: THREE.Light, moon: THREE.Light): void {
+    const c = this.mixed.copy(moon.color).multiplyScalar(moon.intensity * 0.35);
+    c.r += sky.color.r * sky.intensity;
+    c.g += sky.color.g * sky.intensity;
+    c.b += sky.color.b * sky.intensity;
+    const most = Math.max(c.r, c.g, c.b);
+    if (most > 0) c.multiplyScalar(1 / most);
+    else c.setRGB(1, 1, 1);
+    const lamps = 0.7 * (worldLight.cityGlow.value as number);
+    this.white.value.setRGB(c.r + (1 - c.r) * lamps, c.g + (1 - c.g) * lamps, c.b + (1 - c.b) * lamps);
   }
 
   get high(): boolean {

@@ -130,7 +130,17 @@ export interface PostOutputOptions {
    * pre-pass's depth and normals and the camera, `vec4(light, shine)`. The light falls on the surface's colour, guessed
    * from the picture; the shine is added as it is. Not on a tier without that pre-pass, nor when it returns null.
    */
-  deferredLight?: ((depthTex: any, normalTex: any, uProjInv: any, uCamWorld: any, uCamPos: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  deferredLight?: ((depthTex: any, normalTex: any, uProjInv: any, uCamWorld: any, uCamPos: any) => DeferredLight | null) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
+export interface DeferredLight {
+  light: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /**
+   * What white looks like in the scene's own light, its brightest channel 1 (a uniform; left out: white). Without it a
+   * green tree under a blue night sky shows grey in a white beam.
+   */
+  white?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
@@ -1760,13 +1770,14 @@ export function buildPost(
   }
 
   // ---- The game's own lights (`deferredLight`), after bloom: they don't bloom, and neither pass grows by their code.
-  const light = final && flatPreDepth && flatPreNormal ? outputOpts.deferredLight?.(flatPreDepth, flatPreNormal, uProjInv, uCamWorld, uCamPos) : null;
-  if (light) {
-    const hl = (own(new HalfResLightNode(light)) as N).toVar();
+  const gameLight = final && flatPreDepth && flatPreNormal ? outputOpts.deferredLight?.(flatPreDepth, flatPreNormal, uProjInv, uCamWorld, uCamPos) ?? null : null;
+  if (gameLight) {
+    const hl = (own(new HalfResLightNode(gameLight.light)) as N).toVar();
     const lit = vec4(color).toVar();
     // What the picture shows of the surface's colour: its hue, held back where there is little to see it by.
     const most = max(max(lit.r, lit.g), lit.b).toVar();
-    const hue = mix(vec3(1), lit.rgb.div(most.add(0.01)), 0.6);
+    const seen: N = gameLight.white ? lit.rgb.div(max(vec3(gameLight.white), 0.08)).toVar() : lit.rgb;
+    const hue = mix(vec3(1), seen.div(max(max(seen.r, seen.g), seen.b).add(0.01)), 0.7);
     const albedo = hue.mul(clamp(most.mul(2.4).add(0.14), 0.14, 1.15));
     color = vec4(lit.rgb.add(albedo.mul(hl.rgb)).add(vec3(0.95, 0.92, 0.86).mul(hl.a)), lit.a);
   }

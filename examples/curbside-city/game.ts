@@ -303,9 +303,7 @@ import {
   addWorldLightTo,
   SirenSlots,
   BlastFlashes,
-  deferredHeadlightsNode,
   evalHeadlightBeam,
-  headlightMode,
 } from '../../src/kits/urban/index';
 import {
   bodiesMayTouch,
@@ -694,7 +692,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
-      headlightMode() === 'deferred' ? deferredHeadlightsNode(depth, normal, projInv, camWorld, camPos, { wetness: islandEnv.wetness, shadow: headlights.shadow }) : null,
+      headlights.light(depth, normal, projInv, camWorld, camPos),
     onFatal: (m) => {
       document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
     },
@@ -3661,6 +3659,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         headlights.other(c, phys.heading);
       }
     }
+    headlights.sees(sky.hemi, sky.sun);
     headlights.end(dt, { rain: weather.rainIntensity, fog: eventFog, dust: Math.min(1, Math.abs(car.speed) / 36) * 0.25 });
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
@@ -4000,10 +3999,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Glowing Delivery / Drop-Off Beacon Column
   const beaconGroup = new THREE.Group();
   beaconGroup.name = 'delivery-beacon';
-  const beaconRing = new THREE.Mesh(
-    new THREE.TorusGeometry(3.4, 0.16, 10, 32),
-    new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff4fd8, emissiveIntensity: 3.2 }),
-  );
+  const beaconRingMat = new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff4fd8, emissiveIntensity: 3.2 });
+  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.16, 10, 32), beaconRingMat);
   beaconRing.rotation.x = Math.PI * 0.5;
   beaconRing.position.y = 0.22;
   const beaconBeamMat = new THREE.MeshBasicNodeMaterial({
@@ -9191,6 +9188,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if(ghost&&nightRun)ghost(nightRun,car.position.x,car.position.z);
       broadcast?.update(car.position.x,car.position.z,car.yaw,paused||ended||worldMap.open||parityModal.isOpen);
       beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
+      // In the dark it needs less to be seen by, and the van is not behind it once they are close.
+      const beacon = 0.3 + 0.7 * (1 - blackout.dark);
+      beaconRingMat.emissiveIntensity = 3.2 * beacon;
+      beaconBeamMat.color.set(0xff4fd8).multiplyScalar(beacon);
+      const job = lightsOut?.phase;
+      beaconRing.visible = job !== 'finale';
+      beaconBeam.visible = job !== 'finale' && !(job === 'chase' && Math.hypot(beaconGroup.position.x - car.position.x, beaconGroup.position.z - car.position.z) < 45);
       // v6.5.0: the clock runs on the render frame (a glide runs even behind a menu).
       clock.speed = settings.dayCycle && !lightsOut?.active ? 24 / CYCLE_SECONDS : 0;
       clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);

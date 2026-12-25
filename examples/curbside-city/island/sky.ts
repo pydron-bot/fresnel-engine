@@ -251,6 +251,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
     if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
+    // It is the city that lights them from below.
+    cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     // Broad blue undersides, warm rim where the low sun catches thin edges.

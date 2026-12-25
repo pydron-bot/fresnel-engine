@@ -28,21 +28,13 @@ export const LIGHTS_OUT_TITLE = 'LIGHTS OUT';
 export const LIGHTS_OUT_REWARD = 6000;
 export const LIGHTS_OUT_HOUR = 23.25;
 
-/** The five districts, once round the city and into the middle: the towers come on last. */
+/** On a road of each district, once round the city and into the middle: the towers come on last. */
 export const CITY_SUBSTATIONS: readonly SubstationDef[] = [
-  { id: 'industrial-2', name: 'Rustwater Docks', x: 185, z: 165 },
-  { id: 'oldtown-1', name: 'Cobble Row', x: -155, z: 155 },
-  { id: 'residential-3', name: 'Maple Flats', x: -165, z: -155 },
-  { id: 'arts-4', name: 'Neon Mile', x: 155, z: -155 },
+  { id: 'industrial-2', name: 'Rustwater Docks', x: 256, z: 165 },
+  { id: 'residential-3', name: 'Maple Flats', x: -160, z: 192 },
+  { id: 'oldtown-1', name: 'Cobble Row', x: -160, z: -192 },
+  { id: 'arts-4', name: 'Neon Mile', x: 160, z: -192 },
   { id: 'downtown-0', name: 'Glass Heights', x: 0, z: -8 },
-];
-
-/** The van's round. */
-const VAN_ROUND: readonly { x: number; z: number }[] = [
-  { x: 185, z: 165 },
-  { x: -155, z: 155 },
-  { x: -165, z: -155 },
-  { x: 155, z: -155 },
 ];
 
 export interface LightsOutHooks {
@@ -147,13 +139,13 @@ export class LightsOutController {
     if (this.phase === 'failing') {
       if (this.failStage === 0 && this.phaseTime >= 3) {
         this.failStage = 1;
-        powerGrid.failDistrict('arts-4', 155, -155, 58);
-        powerGrid.failDistrict('oldtown-1', -155, 155, 58);
+        powerGrid.failDistrict('arts-4', 160, -192, 58);
+        powerGrid.failDistrict('oldtown-1', -160, -192, 58);
         hooks.onCall('DISPATCH', 'Neon Mile and Cobble Row are out. The hospital and the precinct are on generators.');
       } else if (this.failStage === 1 && this.phaseTime >= 6.5) {
         this.failStage = 2;
-        powerGrid.failDistrict('residential-3', -165, -155, 62);
-        powerGrid.failDistrict('industrial-2', 185, 165, 62);
+        powerGrid.failDistrict('residential-3', -160, 192, 62);
+        powerGrid.failDistrict('industrial-2', 256, 165, 62);
       } else if (this.phaseTime >= FAIL_DURATION) this.enterChase();
       return;
     }
@@ -182,7 +174,7 @@ export class LightsOutController {
     if (this.phase === 'restore') {
       const sub = CITY_SUBSTATIONS[this.restoredCount];
       if (Math.hypot(playerX - sub.x, playerZ - sub.z) <= SUBSTATION_RADIUS) {
-        powerGrid.restoreDistrict(sub.id, sub.x, sub.z, 84);
+        powerGrid.restoreDistrict(sub.id, sub.x, sub.z, 110);
         this.restoredCount++;
         this.score += 650;
         hooks.onRestored?.(sub);
@@ -239,7 +231,7 @@ export class LightsOutController {
 
   private enterChase(): void {
     this.phaseTime = 0;
-    if (!this.hooks.onSpawnCrewVan(VAN_ROUND)) {
+    if (!this.hooks.onSpawnCrewVan(CITY_SUBSTATIONS)) {
       this.checkpoint = 'restore';
       this.enterRestore();
       return;

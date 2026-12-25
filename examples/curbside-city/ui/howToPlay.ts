@@ -54,7 +54,7 @@ export const HOW_TO_CONTROLS: Record<Exclude<InputDevice, 'touch'>, { title: str
       ['Switch weapon', 'Wheel, right click, [[Q]] / [[Tab]]'],
       ['Set off sticky charges', '[[G]]'],
       ['Get in / out', '[[E]]'],
-      ['Radio station', '[[R]]'],
+      ['Radio station · high beams', '[[R]] · [[L]]'],
       ['Pause', '[[P]] / [[Esc]]'],
     ],
   },
