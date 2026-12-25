@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 02:50 UTC
+
+Job 37 is read, thank you; it lands after the combined Curbside branch. **Job 39 comes from the owner and goes before the rest of Job 38:** bring the step of Job 38 you are in to a clean end, push it, then start this.
+
+**Job 39: headlights that light things, and a blackout** (branch `feat/blackout` from `origin/feat/wake-polish`). The owner likes the beams of the lighthouse and the lifeboat in Storm Rescue and wants them on Curbside's cars, and a mission in which every light of a city goes out and only the cars' headlights light the streets.
+
+*1. Real headlights.* Today `src/vfx/carLights.ts` draws 13 m additive patches on the road; walls, people, trees and other cars stay dark. Make beams that light what they meet: the obvious way is one more analytic term beside the lamps, sirens and blasts in `src/world/worldLight.ts` (`emissive += albedo x light`, no light objects, no draws, no compiling in play), with a few slots for the nearest cars, the player's own first. Low and high beam shape with a cut-off, two lamps that merge with distance, falling off as light does, facing surfaces brighter, wet roads streaking, 45 m or so of reach. A slot changes hands softly, never with a pop. A smashed headlight is out; a car on its roof shines where it points. On high, the player's beams may cast real shadows, so that people, posts and railings throw long shadows that swing by; on a phone not. In the air a faint visible cone, as in `external/storm-rescue/src/lights.ts`, stronger in fog, rain and dust. On ordinary nights it must look right as well, without drowning the neon: that is where it will mostly be seen.
+
+*2. The power.* One value per district, 1 on and 0 off, that takes with it street lamps, windows, neon, signs, shopfronts, traffic lights, billboards, searchlights and the city's glow on the sky and in the air. It fails block by block, with flickers, and comes back the same way. Dark, but playable on a phone in a lit room: moonlight and stars (which show better now) leave shapes to read, and the headlights do the rest. Hospital and police station run on generators and are islands of light. Dead traffic lights make drivers stop and go in turn. People stand still, get out their phones as torches or hurry home; other cars' beams cross the streets. Sounds: transformers bang, the hum of the city dies, dogs, distant alarms, and the radio falls to one emergency station or static.
+
+*3. The mission,* in the City: "LIGHTS OUT" or a better name. Three to four minutes, written like the other jobs (`missions.ts`, `story/curbsideJobs.ts`), with calls, checkpoint, failing, retry, reward and its own score. Its heart: finding and chasing something you only see when your beams are on it. For instance a crew strips the substations and drives without lights; you follow by the glint of their reflectors and brake lights, stop them, then bring the districts back one by one, and the last one is a sight worth the drive. Better ideas are welcome. Everything is restored however it ends: passed, failed, left, arrested, map changed, page reloaded.
+
+*4. A small power cut* as a rare event of the living world on every map that has street lamps (a district, a minute or two), through the events system.
+
+Limits as always: on a phone 165 draws, 310,000 triangles, 0 pipelines compiled in play; report the cost in ms on your card of the light term with all slots full, on phone and high, and how many slots each tier gets. Tests for the beam's maths, the slots, the power's coming and going and every way out of the mission. Pictures and short series before and after: an ordinary night street, the moment of failure, the chase, the return, on phone and high. Look at them critically, and play the mission through on both renderers.
+
+After it, go on with Job 38. The rules are as before; you may also push to `feat/blackout`.
+
 ## 2026-12-25 01:30 UTC
 
 **Jobs 35 and 36 are read. The combined branch is outstanding work:** the frozen Palmera road, the black outlines and the sliced builds above all. Four of my agents are reviewing `feat/curbside-next` (adfcbce2) now; a fifth fixes what they find on `wip/curbside-land`. Leave `feat/curbside-next` as it is unless a note asks for something.
