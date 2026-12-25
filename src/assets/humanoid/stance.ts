@@ -5,7 +5,8 @@
  * rig to it: hands and feet go exactly where they are said to be, and the body gives way before a hold does.
  *
  * Any two stances blend ({@link HumanoidStance.mix}), so somebody swimming in one frame and holding a boat in the next
- * goes from one to the other without a jump. Timed movements: `moves.ts`. In a crowd, `CharacterModel.cloneRig()`
+ * goes from one to the other without a jump (`HumanoidHandover`). Timed movements: `moves.ts`; getting on and off things:
+ * `climb.ts`; swimming, and sitting on something that heaves: `afloat.ts`. In a crowd, `CharacterModel.cloneRig()`
  * gives the puppet its rig and `CharacterModel.followRig(puppet.rig)` draws it, in the batch's one draw.
  *
  * Nothing here allocates once built, so a phone can hold half a dozen people up every frame.
@@ -28,6 +29,9 @@ export interface StanceLimb {
   hold: number;
 }
 
+const cm = new THREE.Matrix4();
+const cq = new THREE.Quaternion();
+
 /** A whole body, in the world. */
 export class HumanoidStance {
   /** The hips joint and the pelvis' rotation. */
@@ -48,6 +52,31 @@ export class HumanoidStance {
 
   copy(s: HumanoidStance): this {
     return this.mix(s, s, 0);
+  }
+
+  /** `s` as it is once what carries it has gone from `from` to `to`. */
+  carry(s: HumanoidStance, from: { matrix: THREE.Matrix4; turn: THREE.Quaternion }, to: { matrix: THREE.Matrix4; turn: THREE.Quaternion }): this {
+    if (s !== this) this.copy(s);
+    cm.copy(from.matrix).invert().premultiply(to.matrix);
+    cq.copy(from.turn).invert().premultiply(to.turn);
+    this.hips.applyMatrix4(cm);
+    this.turn.premultiply(cq);
+    this.look.applyMatrix4(cm);
+    for (const n of HUMANOID_LIMB_NAMES) {
+      const l = this[n];
+      l.at.applyMatrix4(cm);
+      l.turn.premultiply(cq);
+      l.pole.applyQuaternion(cq);
+    }
+    return this;
+  }
+
+  /** The whole body moved by `d`. */
+  shift(d: THREE.Vector3): this {
+    this.hips.add(d);
+    this.look.add(d);
+    for (const n of HUMANOID_LIMB_NAMES) this[n].at.add(d);
+    return this;
   }
 
   /** `a` at `k` 0, `b` at 1. Either may be this stance itself. */
@@ -95,6 +124,8 @@ interface Chain {
   readonly arm: boolean;
 }
 
+const rm = new THREE.Matrix4();
+const rs = new THREE.Vector3();
 const A3 = [0, 0, 0], T3 = [0, 0, 0];
 const basis = (along: THREE.Vector3, toward: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion => axesQuat(along.toArray(A3), toward.toArray(T3), out);
 
@@ -111,7 +142,7 @@ export class HumanoidPuppet {
   readonly legReach: number;
   /** Hips joint to the line through the shoulders. */
   readonly shoulderHeight: number;
-  /** How far the body had to move this frame to keep its holds, m. */
+  /** How far the body is from where the stance has it, to keep its holds, m. */
   gave = 0;
   private readonly b: Record<HumanoidBone, THREE.Object3D>;
   private readonly hipsRest = new THREE.Vector3();
@@ -186,6 +217,43 @@ export class HumanoidPuppet {
     return out.compose(this.pChest, this.qChest, this.v);
   }
 
+  /**
+   * What a rig posed by something else (baked clips) is doing now, as a stance: `bone` fills in the world matrix of a
+   * bone. The first frame of a movement that starts where the clip was.
+   */
+  read(bone: (name: HumanoidBone, out: THREE.Matrix4) => void, out: HumanoidStance): void {
+    const place = (name: HumanoidBone, at: THREE.Vector3, turn: THREE.Quaternion): void => {
+      bone(name, rm);
+      rm.decompose(at, turn, rs);
+    };
+    place('hips', out.hips, out.turn);
+    place('spine', this.v, this.q1);
+    out.spine.copy(out.turn).invert().multiply(this.q1);
+    place('chest', this.v, this.qChest);
+    out.chest.copy(this.q1).invert().multiply(this.qChest);
+    place('neck', this.v, this.q2);
+    out.neck.copy(this.qChest).invert().multiply(this.q2);
+    place('head', this.v, this.q1);
+    out.head.copy(this.q2).invert().multiply(this.q1);
+    out.looking = 0;
+    out.look.set(0, 0, 4).applyQuaternion(this.q1).add(this.v);
+    this.gazeYaw = this.gazePitch = 0;
+    for (const n of HUMANOID_LIMB_NAMES) {
+      const l = out[n], c = this.chains[n], [upper, mid, end] = HUMANOID_LIMBS[n];
+      place(upper, this.v, this.q);
+      place(mid, this.joint, this.q);
+      place(end, l.at, l.turn);
+      // Which way the joint sticks out of the line between the ends; a straight limb bends the usual way.
+      this.w.subVectors(l.at, this.v);
+      this.joint.sub(this.v);
+      l.pole.copy(this.joint).addScaledVector(this.w, -this.joint.dot(this.w) / Math.max(1e-9, this.w.lengthSq()));
+      if (l.pole.length() < 0.02 * this.scale) l.pole.set(0, 0, c.arm ? -1 : 1).applyQuaternion(c.arm ? this.qChest : out.turn);
+      else l.pole.normalize();
+      l.at.add(this.v2.copy(c.tip).applyQuaternion(l.turn));
+      l.hold = 0;
+    }
+  }
+
   private trunk(s: HumanoidStance): void {
     this.qSpine.multiplyQuaternions(s.turn, s.spine);
     this.qChest.multiplyQuaternions(this.qSpine, s.chest);
@@ -201,11 +269,14 @@ export class HumanoidPuppet {
     return c.arm ? out.copy(c.root).applyQuaternion(this.qChest).add(this.pChest) : out.copy(c.root).applyQuaternion(s.turn).add(this.hipsAt);
   }
 
-  /** Bend the rig to `s`. `dt` moves the eyes: a head takes a moment to turn (0 turns it at once). */
+  /** Bend the rig to `s`. What takes a moment (a head turning, the body settling when a hand lets go) takes `dt` of it; 0 does it at once. */
   pose(s: HumanoidStance, dt = 0): void {
     this.trunk(s);
     this.hipsAt.copy(s.hips);
-    this.shift.set(0, 0, 0);
+    // Let go, the body eases back to where it was going.
+    this.shift.multiplyScalar(dt > 0 ? Math.exp(-dt * 7) : 0);
+    this.hipsAt.add(this.shift);
+    this.pChest.add(this.shift);
     // What a firm hold can't reach pulls the whole body after it.
     for (let pass = 0; pass < 4; pass++) {
       for (const n of HUMANOID_LIMB_NAMES) {
@@ -225,7 +296,7 @@ export class HumanoidPuppet {
     const b = this.b;
     this.rig.quaternion.copy(s.turn);
     this.rig.position.copy(this.hipsRest).multiplyScalar(-this.size).applyQuaternion(s.turn).add(this.hipsAt);
-    b.root.quaternion.identity();
+    if (b.root !== this.rig) b.root.quaternion.identity();
     b.hips.quaternion.identity();
     b.spine.quaternion.copy(s.spine);
     b.chest.quaternion.copy(s.chest);

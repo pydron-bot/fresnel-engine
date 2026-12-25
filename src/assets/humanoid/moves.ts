@@ -220,6 +220,8 @@ export interface WalkOptions {
   lean?: number;
   /** Height of the ground at (x, z) of the frame. Default 0. */
   floor?: (x: number, z: number) => number;
+  /** Which way is up out of the ground, for the soles. Default +Y. */
+  up?: Vec3;
 }
 /** A place to walk through: `yaw` in radians, 0 facing +Z. */
 export interface WalkPoint {
@@ -308,12 +310,18 @@ export class HumanoidMove {
     const lean = o.lean ?? 4, apart = 0.095 * p.scale;
     let side: 'L' | 'R' = o.lead ?? 'L';
     for (let i = 0; i <= n; i++) {
-      const s = side === 'L' ? 1 : -1, leave = t + i * beat, land = leave + beat * 0.86, to = on3((i + 1) / n), mid = on3((i + 0.55) / n);
+      const s = side === 'L' ? 1 : -1, leave = t + i * beat, land = leave + beat * 0.86, to = on3((i + 1) / n), mid = on3((i + 0.06) / n);
       const x = to.x + Math.cos(to.yaw) * apart * s, z = to.z - Math.sin(to.yaw) * apart * s;
       const toe = to.yaw + s * 0.12;
-      this.rest(leave, `leg${side}`);
-      this.foot(side, land, on, [x, floor(x, z), z], { toe: [Math.sin(toe), 0, Math.cos(toe)], hold: 1, lift: 0.075 * p.scale });
-      // Over the standing foot while the other swings.
+      // The heel comes up and they push off the ball of the foot.
+      const leg = this.limbs[`leg${side}`], was = leg.keys[leg.keys.length - 1];
+      if (i && was?.on === on) {
+        this.rest(leave - beat * 0.45, `leg${side}`);
+        const from = on3((i - 1) / n), roll = 0.62, ball = 0.13 * p.scale, sx = Math.sin(from.yaw), sz = Math.cos(from.yaw), c = Math.cos(roll), d = Math.sin(roll);
+        this.foot(side, leave, on, [was.v[0] + sx * ball * (1 - c), was.v[1] + ball * d, was.v[2] + sz * ball * (1 - c)], { toe: [sx * c, -d, sz * c], up: [sx * d, c, sz * d] });
+      } else this.rest(leave, `leg${side}`);
+      this.foot(side, land, on, [x, floor(x, z), z], { toe: [Math.sin(toe), 0, Math.cos(toe)], up: o.up, hold: 1, lift: 0.075 * p.scale });
+      // Over the standing foot while the other swings, so between the two when it lands.
       const sway = -s * 0.022 * p.scale * (i === n ? 0.3 : 1);
       const when = leave + beat * 0.45;
       if (when > t) this.body(when, on, [mid.x + Math.cos(mid.yaw) * sway, floor(mid.x, mid.z) + up, mid.z - Math.sin(mid.yaw) * sway], [lean, mid.yaw / D2R, sway * 30]);
@@ -327,11 +335,7 @@ export class HumanoidMove {
 
   /** The whole body at `t` seconds, as the frames are now. */
   sample(t: number, frames: HumanoidFrames, p: HumanoidPuppet, out: HumanoidStance): void {
-    const world = (on: string): HumanoidFrame => {
-      const f = on === 'chest' ? CHEST : on === 'hips' ? HIPS : frames[on];
-      if (!f) throw new Error(`HumanoidMove: no frame named ${on}`);
-      return f;
-    };
+    current = frames;
     this.hips.at(t, world);
     const h = this.hips.value;
     out.hips.set(h[0], h[1], h[2]);
@@ -343,13 +347,13 @@ export class HumanoidMove {
       out.look.set(this.gaze.value[0], this.gaze.value[1], this.gaze.value[2]);
       out.looking = lerpHold(this.gaze.keys, t);
     } else out.looking = 0;
-    this.limb(this.limbs.legL, t, world, p, out, out.legL, 'hips');
-    this.limb(this.limbs.legR, t, world, p, out, out.legR, 'hips');
-    this.limb(this.limbs.armL, t, world, p, out, out.armL, 'chest');
-    this.limb(this.limbs.armR, t, world, p, out, out.armR, 'chest');
+    this.limb(this.limbs.legL, t, p, out, out.legL, 'hips');
+    this.limb(this.limbs.legR, t, p, out, out.legR, 'hips');
+    this.limb(this.limbs.armL, t, p, out, out.armL, 'chest');
+    this.limb(this.limbs.armR, t, p, out, out.armR, 'chest');
   }
 
-  private limb(track: Track, t: number, world: (on: string) => HumanoidFrame, p: HumanoidPuppet, s: HumanoidStance, out: StanceLimb, body: BodyFrame): void {
+  private limb(track: Track, t: number, p: HumanoidPuppet, s: HumanoidStance, out: StanceLimb, body: BodyFrame): void {
     const f = body === 'chest' ? CHEST : HIPS;
     p.frame(body, s, f.matrix).decompose(W, f.turn, S);
     track.at(t, world);
@@ -371,6 +375,14 @@ function lerpHold(ks: readonly Key[], t: number): number {
   while (i < ks.length - 1 && ks[i + 1].t <= t) i++;
   const a = ks[i], b = ks[i + 1];
   return !b || t <= a.t ? a.hold : a.hold + (b.hold - a.hold) * ((t - a.t) / (b.t - a.t));
+}
+
+/** The frames of the sample being taken. */
+let current: HumanoidFrames = {};
+function world(on: string): HumanoidFrame {
+  const f = on === 'chest' ? CHEST : on === 'hips' ? HIPS : current[on];
+  if (!f) throw new Error(`HumanoidMove: no frame named ${on}`);
+  return f;
 }
 
 const turnTo = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));

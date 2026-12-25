@@ -19,6 +19,7 @@ export * from './pose';
 export * from './stance';
 export * from './moves';
 export * from './climb';
+export * from './afloat';
 export * from './clips';
 export * from './glb';
 export * from './avatar';

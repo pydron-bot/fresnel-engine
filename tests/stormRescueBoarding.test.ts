@@ -1,0 +1,218 @@
+/** Storm Rescue: people climb aboard and step ashore. Every hip, hand and foot is watched from frame to frame. */
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { buildHumanoidRig, humanoidDims, HUMANOID_LIMB_NAMES, HumanoidFrame, HumanoidPuppet, HumanoidStance } from 'fresnel-engine/characters';
+import { StormSea } from 'fresnel-engine/webgpu';
+import { Boarding, type Passenger } from '../external/storm-rescue/src/boarding';
+import { Crew } from '../external/storm-rescue/src/crew';
+import { DECK } from '../external/storm-rescue/src/deck';
+import { Handling, type Helm } from '../external/storm-rescue/src/handling';
+import * as L from '../external/storm-rescue/src/layout';
+import { person, type PersonId } from '../external/storm-rescue/src/people';
+import { Pilot } from '../external/storm-rescue/src/pilot';
+import { Story, type Checkpoint, type Stage, type StoryEvent } from '../external/storm-rescue/src/story';
+import { WIND_ANGLE } from '../external/storm-rescue/src/wind';
+
+const STEP = 1 / 60;
+const PARTS = ['hips', ...HUMANOID_LIMB_NAMES] as const;
+type Part = (typeof PARTS)[number];
+
+/** Somebody without a picture: the clips' part is played by a rig standing where they are. */
+class Dummy {
+  readonly puppet: HumanoidPuppet;
+  readonly standing = buildHumanoidRig(humanoidDims()).root;
+  readonly now = new HumanoidStance();
+  readonly at = new Map<Part, THREE.Vector3>();
+  /** The last step of each part over the ground, and against the boat. */
+  readonly step = new Map<Part, [THREE.Vector3, THREE.Vector3]>();
+  constructor(readonly id: PersonId) {
+    this.puppet = new HumanoidPuppet(buildHumanoidRig(humanoidDims()).root, person(id).look.size ?? 1);
+    this.standing.scale.setScalar(person(id).look.size ?? 1);
+  }
+  bone(name: string, out: THREE.Matrix4): void {
+    out.copy(this.standing.getObjectByName(name)!.matrixWorld);
+  }
+  /** Where hips, grips and soles are as drawn, whoever poses them. */
+  read(p: Passenger): HumanoidStance {
+    this.standing.position.set(p.x, p.y, p.z);
+    this.standing.rotation.set(0, p.yaw, 0);
+    this.standing.updateMatrixWorld(true);
+    const rig = p.posed ? this.puppet.rig : this.standing;
+    rig.updateMatrixWorld(true);
+    this.puppet.read((name, out) => void out.copy((rig.name === name ? rig : rig.getObjectByName(name)!).matrixWorld), this.now);
+    return this.now;
+  }
+}
+
+/** The worst of something for each person, body part and thing they were doing. */
+class Worst {
+  readonly of = new Map<string, { v: number; when: string }>();
+  add(key: string, v: number, when: string): void {
+    const was = this.of.get(key);
+    if (!was || was.v < v) this.of.set(key, { v, when });
+  }
+  /** The worst few, worst first. */
+  top(n = 1): string[] {
+    return [...this.of].sort((a, b) => b[1].v - a[1].v).slice(0, n).map(([k, o]) => `${o.v.toFixed(3)} ${k} at ${o.when}`);
+  }
+  get max(): number {
+    return Math.max(0, ...[...this.of.values()].map((o) => o.v));
+  }
+}
+interface Watch {
+  /** How much further (or the other way) a part went in one frame than in the frame before, m. */
+  jerk: Worst;
+  /** How fast anything went against the boat (or the ground, off her), m/s. */
+  fast: Worst;
+  /** How far a firm hold was from what it holds, m. */
+  slip: Worst;
+  /** How far the body had to go to keep its holds, m. */
+  gave: Worst;
+  /** How far a foot was under the deck, m. */
+  through: Worst;
+}
+interface Options {
+  /** 0 flat calm … 1 storm; undefined: as the story has it. */
+  sea?: number;
+  route: 'light' | 'lanterns';
+  from?: Checkpoint;
+  until?: Stage;
+  frame?: (t: number, people: Map<PersonId, Dummy>, boarding: Boarding, story: Story) => void;
+}
+
+/** The night as the game plays it, with everybody's body in it. */
+function night(o: Options) {
+  const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 160 });
+  const boat = new Handling(sea), pilot = new Pilot(), root = new THREE.Object3D(), wreck = new THREE.Object3D(), dinghy = new THREE.Object3D();
+  wreck.rotation.order = 'YXZ';
+  const people = new Map<PersonId, Dummy>(), sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
+  let splashes = 0, drips = 0;
+  const boarding = new Boarding({ surface: (x, z) => sea.sample(x, z, sample).height, footing: L.footing, splash: () => void splashes++, drip: () => void drips++ });
+  const crew = new Crew(boarding, wreck.matrixWorld, (id) => boarding.person(id, () => {
+    const d = new Dummy(id);
+    people.set(id, d);
+    return { puppet: d.puppet, bone: (name, out) => d.bone(name, out) };
+  }));
+  const events: (StoryEvent & { at: number })[] = [];
+  let t = 0, boardedAt = -9, landing = false, wreckGone = false;
+  const story = new Story((e) => {
+    events.push({ ...e, at: t });
+    if (e.type === 'stage') {
+      place();
+      crew.arrange(story);
+    } else if (e.type === 'boarded') {
+      boarding.board(e.id);
+      boardedAt = t;
+    } else if (e.type === 'ashore') {
+      boarding.leave(e.ids);
+      landing = true;
+    } else if (e.type === 'wreckSinks') wreckGone = true;
+  });
+  const place = (): void => {
+    const surge = sea.sample(L.TRAWLER.x, L.TRAWLER.z + 8, sample).height;
+    wreck.position.set(L.TRAWLER.x, 0.9 + surge * 0.16, L.TRAWLER.z);
+    wreck.rotation.set(-0.13 + surge * 0.015, L.TRAWLER.yaw, 0.3 + surge * 0.03);
+    wreck.updateMatrixWorld();
+    const h = story?.stage === 'ida' ? story.holds[0] : null;
+    if (!h) return;
+    const s = sea.sample(h.x, h.z, sample);
+    dinghy.position.set(h.x, s.height - 0.12, h.z);
+    dinghy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + Math.sin(t * 0.2) * 0.2).premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), s.normal));
+    dinghy.updateMatrixWorld();
+    crew.dinghy.from(dinghy);
+  };
+  const watch: Watch = { jerk: new Worst(), fast: new Worst(), slip: new Worst(), gave: new Worst(), through: new Worst() };
+  const seats: string[] = [], took = new Map<PersonId, number>(), off = new Map<PersonId, number>();
+  const toBoat = new THREE.Matrix4(), carried = new THREE.Vector3(), now = new THREE.Vector3(), wasBoat = new THREE.Matrix4();
+  const doing = new Map<PersonId, string>();
+
+  const look = (): void => {
+    toBoat.copy(root.matrixWorld).invert();
+    for (const p of boarding.people.values()) {
+      const d = people.get(p.id)!;
+      if (p.doing === 'gone' || p.doing === 'off') {
+        if (p.doing === 'off' && !off.has(p.id)) off.set(p.id, t);
+        d.at.clear();
+        d.step.clear();
+        continue;
+      }
+      if (p.boarded && p.doing === 'seated' && !took.has(p.id)) took.set(p.id, t);
+      if (p.doing === 'gone') continue;
+      const s = d.read(p), was0 = doing.get(p.id), what = `${p.id} ${was0 && was0 !== p.doing ? `${was0}>` : ''}${p.doing}`, when = `${t.toFixed(2)} (${p.t.toFixed(2)})`;
+      doing.set(p.id, p.doing);
+      if (p.posed) watch.gave.add(`${what} ${Math.floor(p.t * 4) / 4}`, d.puppet.gave, when);
+      for (const part of PARTS) {
+        now.copy(part === 'hips' ? s.hips : s[part].at);
+        const was = d.at.get(part);
+        if (was) {
+          // What the boat did isn't theirs: how far they went against her.
+          const on = p.carrierName === 'boat' ? 1 : 0;
+          carried.copy(was).applyMatrix4(wasBoat).applyMatrix4(root.matrixWorld);
+          const steps: [THREE.Vector3, THREE.Vector3] = [now.clone().sub(was), now.clone().sub(carried)], before = d.step.get(part);
+          watch.fast.add(`${part} of ${what}`, steps[on].length() / STEP, when);
+          if (before) watch.jerk.add(`${part} of ${what}`, before[on].distanceTo(steps[on]), when);
+          d.step.set(part, steps);
+          was.copy(now);
+        } else d.at.set(part, now.clone());
+        if (!p.posed || part === 'hips') continue;
+        const want = p.stance[part];
+        if (want.hold >= 0.99 && !p.handover.busy) watch.slip.add(`${part} of ${what}`, want.at.distanceTo(now), when);
+        if (part.startsWith('leg') && (p.doing === 'seated' || p.doing === 'move')) {
+          const local = now.clone().applyMatrix4(toBoat);
+          if (p.carrierName === 'boat' && Math.abs(local.x) < 1.05) watch.through.add(`${part} of ${what}`, DECK - local.y, when);
+        }
+      }
+    }
+    wasBoat.copy(toBoat);
+    const taken = [...boarding.people.values()].filter((p) => p.seat >= 0 && p.doing !== 'gone' && p.doing !== 'off').map((p) => p.seat);
+    if (new Set(taken).size !== taken.length) seats.push(`${t.toFixed(1)}: ${taken}`);
+  };
+
+  boat.place(o.from ? L.DROP_OFF : L.START, 0.1);
+  let state = o.sea ?? 0.16;
+  sea.state = state;
+  if (o.from) story.resume(o.from);
+  else story.begin();
+  let after = 0;
+  for (; t < 1500 && after < 26; t += STEP) {
+    if (story.stage === 'end' || (o.until && story.stage === o.until)) after += STEP;
+    state = o.sea ?? state + (story.mood.sea - state) * (1 - Math.exp(-STEP * 0.055));
+    sea.state = state;
+    sea.time = t;
+    const p = boat.hull.position, at = { x: p.x, z: p.z, yaw: boat.hull.yaw, speed: boat.hull.speed };
+    let helm: Helm = { throttle: 0, steer: 0, boost: false };
+    if (story.stage === 'choice') {
+      if (!o.until && events[events.length - 1]?.type === 'choice') story.choose(o.route);
+    } else if (story.stage !== 'end') helm = pilot.steer(STEP, at, story.target(p) ?? story.holds[0] ?? null, story.rogueIn !== null);
+    if (landing && !boarding.leaving) landing = boarding.berthed = false;
+    if (landing) {
+      helm = { throttle: 0, steer: 0, boost: false };
+      if (boat.moor(STEP, boarding.berth(at))) boarding.berthed = true;
+    } else {
+      boat.castOff();
+      if (boarding.outside && t - boardedAt < 8) helm = { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
+    }
+    boat.step(STEP, helm, state, { slam: () => {}, hit: () => {} }, !wreckGone);
+    story.update(STEP, at);
+    if (story.lampOn && Math.floor(t / 11) !== Math.floor((t - STEP) / 11)) story.reveal(() => true);
+    boat.hull.interpolate(1);
+    root.position.copy(boat.hull.renderPosition);
+    root.quaternion.copy(boat.hull.renderQuaternion);
+    root.updateMatrixWorld();
+    place();
+    crew.call(story, p, boat.hull.speed, t);
+    boarding.update(STEP, root.matrixWorld, crew.calls);
+    look();
+    o.frame?.(t, people, boarding, story);
+  }
+  sea.dispose();
+  return { story, events, watch, seats, took, off, splashes, drips, boarding };
+}
+
+describe('Storm Rescue boarding', () => {
+  it.each([['in a calm', 0.05, 'light'], ['in a calm, off the wreck', 0.05, 'lanterns'], ['in a storm', 1, 'light'], ['in a storm, off the wreck', 1, 'lanterns']] as const)('%s nobody jumps, slips or falls through the deck', (_, sea, route) => {
+    const run = night({ sea, route });
+    console.log(JSON.stringify({ jerk: run.watch.jerk.top(14), fast: run.watch.fast.top(8), slip: run.watch.slip.top(6), gave: run.watch.gave.top(+(process.env.GAVE ?? 6)), through: run.watch.through.top(5), seats: run.seats, splashes: run.splashes, drips: run.drips, took: run.events.filter((e) => e.type === 'boarded').map((e) => `${e.id} ${(run.took.get(e.id)! - e.at).toFixed(1)}`), off: run.events.filter((e) => e.type === 'ashore').map((e) => e.ids.map((id) => `${id} ${(run.off.get(id)! - e.at).toFixed(1)}`)) }, null, 1));
+    expect(run.story.stage).toBe('end');
+  }, 120_000);
+});

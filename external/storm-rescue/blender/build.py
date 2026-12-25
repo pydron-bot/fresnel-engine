@@ -409,6 +409,15 @@ def harbour():
             m.pop()
     m.finish(ao=0.65, reach=1.6, rays=32)
 
+    # Where people climb up from a boat, hung on the jetty's edge between two tyres: +z leads onto the deck, y = 0 is the
+    # deck. A tread below the edge and a hoop each side to pull on: LANDINGS and STEP in src/layout.ts.
+    m = Model("landing")
+    m.box((0.86, 0.05, 0.24), (0, -0.395, -0.13), 0x7A6A54, bevel=0.01, rough=0.9)
+    for x in (-0.36, 0.36):
+        m.tube([(x, -0.39, -0.24), (x, -0.2, -0.06), (x, -0.06, -0.03)], 0.02, 0x3C4246, 5, 0.6)
+        m.tube([(x, 0.02, 0.05), (x, 0.8, 0.05), (x, 0.88, 0.12), (x, 0.88, 0.5), (x, 0.8, 0.57), (x, 0.02, 0.57)], 0.022, 0xD9A52A, 6, 0.5)
+    m.finish(ao=0.4, reach=0.6)
+
     # Quay wall, 6 m along x: its face at z = 0 looks at +z, y = 0 is the top.
     q = Model("quay", 38)
     q.box((6.0, 5.4, 0.7), (0, -2.92, -0.42), 0x5E5C56, rough=0.95)
