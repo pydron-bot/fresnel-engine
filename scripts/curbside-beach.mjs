@@ -98,10 +98,17 @@ function takeOver() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const n = { writes: 0, bytes: 0, pictures: 0, pictureBytes: 0, pipelines: 0, shaders: 0, buffers: 0, textures: 0, binds: 0, dom: 0 };
+  /** This frame's large buffer writes, by name. */
+  const big = [];
   const of = (x, off, size) => size ?? (x ? (x.byteLength ?? 0) - (ArrayBuffer.isView(x) ? (off ?? 0) * (x.BYTES_PER_ELEMENT ?? 1) : (off ?? 0)) : 0);
   const count = {
     GPUQueue: {
-      writeBuffer: (b, o, d, from, size) => { n.writes++; n.bytes += size !== undefined ? size * (ArrayBuffer.isView(d) ? d.BYTES_PER_ELEMENT ?? 1 : 1) : of(d, from); },
+      writeBuffer: (b, o, d, from, size) => {
+        const bytes = size !== undefined ? size * (ArrayBuffer.isView(d) ? d.BYTES_PER_ELEMENT ?? 1 : 1) : of(d, from);
+        n.writes++;
+        n.bytes += bytes;
+        if (bytes > 131072) big.push(`${b.label || 'a buffer'} ${Math.round(bytes / 1024)} KB`);
+      },
       writeTexture: (t, d) => { n.pictures++; n.pictureBytes += d.byteLength ?? 0; },
       copyExternalImageToTexture: (s, t, size) => { n.pictures++; n.pictureBytes += (size.width ?? size[0]) * (size.height ?? size[1] ?? 1) * 4; },
       submit: () => {},
@@ -132,6 +139,7 @@ function takeOver() {
   drop(window.WebGL2RenderingContext?.prototype, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']);
   drop(window.GPURenderPassEncoder?.prototype, ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']);
   window.__beach = {
+    big,
     n, now,
     hold() { held = true; tick = now(); began = tick; waited = 0; },
     seed(k) { state = Math.imul(k, 2654435761) | 0; },
@@ -209,6 +217,8 @@ async function drive({ pts, foot, speed, seconds }) {
     return p;
   };
   for (let i = 0; i < 90; i++) await B.frame(() => step(true));
+  mark = { ...B.n };
+  B.big.length = 0;
   const boots = page?.next ? 1 : 0;
   let was = page?.next?.map ?? null, i = 0;
   const from = performance.now();
@@ -221,6 +231,7 @@ async function drive({ pts, foot, speed, seconds }) {
     const n = B.n, h = performance.memory?.usedJSHeapSize ?? 0, st = demo.pipeline.stats, next = page?.next ?? null;
     const f = { i: i++, at: Math.round(clock - from), real: t0, end: B.now(), s: Math.round(s), x: Math.round(p.x), z: Math.round(p.z), gap: performance.now() - clock, frame: r.frame, after: r.after, waited: r.waited, draws: st.draws, tris: Math.round(st.triangles), heap: h - heap, next: next ? `${next.map} ${next.state}` : '' };
     for (const k in n) f[k] = n[k] - mark[k];
+    if (B.big.length) f.big = B.big.splice(0);
     const now = next?.map ?? null;
     if (now !== was) { places.push({ s: f.s, x: f.x, z: f.z, at: f.at, from: was, to: now }); was = now; }
     mark = { ...n };
@@ -328,6 +339,9 @@ try {
     for (const p of r.places) console.log(`    at (${p.x}, ${p.z}), ${(p.at / 1000).toFixed(1)} s: ${p.from ?? 'nothing'} → ${p.to ?? 'nothing'}`);
     console.log(`    now: ${r.state ?? 'nothing'}${r.pacer ? `, steps ${r.pacer.steps}, longest ${Math.round(r.pacer.longestMs)} ms, together ${Math.round(r.pacer.totalMs)} ms` : ''}`);
     for (const [what, w] of Object.entries(r.work).sort((a, b) => b[1].most - a[1].most).slice(0, LIST)) console.log(`      ${String(Math.round(w.most)).padStart(5)} ms at most  ${what} (${w.times}×, ${Math.round(w.ms)} ms)`);
+    const large = frames.filter((f) => f.big).sort((a, b) => b.bytes - a.bytes);
+    console.log(`  frames that wrote a large buffer (over 128 KB): ${large.length}`);
+    for (const f of large.slice(0, 5)) console.log(`    ${(f.bytes / 1024).toFixed(0).padStart(7)} KB at (${f.x}, ${f.z}): ${f.big.slice(0, 6).join(', ')}`);
     console.log('  the longest frames:');
     for (const f of [...frames].sort((a, b) => b.frame + b.after - a.frame - a.after).slice(0, LIST)) console.log(`    ${ms(f.frame + f.after).padStart(7)} ms (${ms(f.frame)} + ${ms(f.after)}) at (${f.x}, ${f.z}) ${(f.at / 1000).toFixed(1)} s · ${f.draws} draws ${Math.round(f.tris / 1000)}k · ${(f.bytes / 1024).toFixed(0)} KB, ${f.pictures} pictures, ${f.buffers} buffers, ${f.binds} binds, ${f.pipelines} pipelines · heap ${(f.heap / 1048576).toFixed(1)} MB${f.next ? ` · ${f.next}` : ''}`);
     if (profile) {
