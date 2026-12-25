@@ -50,34 +50,45 @@ export class Components {
     this.editor = new EntityEditor(project, studioTypes);
   }
   async load(id: string) {
-    this.id = id;
     if (!id) {
-      this.last = '';
+      this.id = this.last = '';
       return;
     }
-    this.doc = await this.editor.read(id);
-    this.resolved = await this.editor.resolve(id);
-    this.issues = await issueLines(this.project, this.editor, this.resolved, id);
-    this.users = [...new Set((await this.project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!))];
-    this.removed.clear();
-    this.lost.clear();
-    const layout = entityLayout(this.resolved);
-    for (const [key, e] of Object.entries(this.doc.entities)) {
-      if (!isInstance(e)) continue;
-      const prefab = parseProjectRef(e.prefab)!.id;
-      const here = !!this.project.manifest.documents[prefab];
-      const node = nodes(layout).find((n) => n.id === key)!;
-      node.instance = here ? 'linked' : 'missing';
-      if (!here) node.name = e.name ?? prefabName(this.project, e) ?? node.name;
-      if (!here) {
-        if (await this.project.lost(prefab)) this.lost.add(prefab);
-        continue;
+    const { project, editor } = this;
+    const doc = await editor.read(id);
+    const resolved = await editor.resolve(id);
+    const issues = await issueLines(project, editor, resolved, id);
+    const users = new Set((await project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!));
+    const layout = entityLayout(resolved);
+    const items = new Map(nodes(layout).map((n) => [n.id, n]));
+    const instances = Object.entries(doc.entities).flatMap(([key, e]) => (isInstance(e) ? [{ key, e, prefab: parseProjectRef(e.prefab)!.id }] : []));
+    const removed = new Map<string, string>(), lost = new Set<string>();
+    for (const prefab of new Set(instances.map((i) => i.prefab))) {
+      const here = !!project.manifest.documents[prefab];
+      if (!here && (await project.lost(prefab))) lost.add(prefab);
+      let names: Map<string, string> | undefined;
+      for (const { key, e } of instances.filter((i) => i.prefab === prefab)) {
+        const node = items.get(key)!;
+        node.instance = here ? 'linked' : 'missing';
+        if (!here) {
+          node.name = e.name ?? prefabName(project, e) ?? node.name;
+          continue;
+        }
+        for (const [path, c] of Object.entries(e.changes)) {
+          if (!c.removed) continue;
+          names ??= new Map((await editor.resolve(prefab).catch(() => undefined))?.entities.map((x) => [x.path, x.name]));
+          removed.set(key + '/' + path, names.get(path) ?? 'A part that is gone');
+        }
       }
-      const out = Object.keys(e.changes).filter((k) => e.changes[k].removed);
-      if (!out.length) continue;
-      const names = new Map((await this.editor.resolve(prefab).catch(() => undefined))?.entities.map((x) => [x.path, x.name]));
-      for (const k of out) this.removed.set(key + '/' + k, names.get(k) ?? 'A part that is gone');
     }
+    // All at once: until here the inspector still shows, and edits, the document before.
+    this.id = id;
+    this.doc = doc;
+    this.resolved = resolved;
+    this.issues = issues;
+    this.users = [...users];
+    this.removed = removed;
+    this.lost = lost;
     return layout;
   }
 

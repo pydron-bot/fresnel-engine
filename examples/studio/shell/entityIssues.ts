@@ -1,4 +1,4 @@
-import { parseProjectRef, type EntityEditor, type EntityIssue, type GameProject, type ResolvedEntities } from 'fresnel-engine/experimental';
+import { parseProjectRef, type EntitiesDocument, type EntityEditor, type EntityIssue, type GameProject, type ResolvedEntities } from 'fresnel-engine/experimental';
 import { studioTypes } from '../project/components';
 
 /** Something that has no effect in a document, and where to look at it. */
@@ -17,8 +17,10 @@ const componentLabel = (at: string) => {
 export async function issueLines(project: GameProject, editor: EntityEditor, resolved: ResolvedEntities, id: string): Promise<IssueLine[]> {
   const lines = new Map<string, IssueLine>();
   const names = new Map(resolved.entities.map((e) => [e.path, e.name]));
+  const documents = new Map<string, EntitiesDocument>();
   for (const issue of resolved.issues) {
-    const e = (await editor.read(issue.document)).entities[issue.entity];
+    if (!documents.has(issue.document)) documents.set(issue.document, await editor.read(issue.document));
+    const e = documents.get(issue.document)!.entities[issue.entity];
     const mine = issue.document === id;
     const known = e?.name ?? (issue.kind === 'missing-prefab' ? undefined : (mine && names.get(issue.entity)) || prefabName(project, e));
     const name = known ? `“${known}”` : 'an instance of it';

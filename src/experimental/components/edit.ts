@@ -3,10 +3,10 @@
  * the project: `project.undo()` takes all of it back.
  */
 import { sameJson } from '../canonicalJson';
-import { documentOf, projectRef } from '../projectManifest';
+import { documentOf, findProjectRefs, parseProjectRef, projectRef } from '../projectManifest';
 import type { GameProject, ProjectDraft, ProjectSave } from '../projectStore';
 import {
-  checkEntityName, emptyEntities, ENTITIES_KIND, entityOf, isInstance, newEntityId, prefabOf, readEntities, ROOT,
+  checkEntityName, emptyEntities, ENTITIES_FORMAT, ENTITIES_KIND, entityOf, isInstance, newEntityId, prefabOf, readEntities, ROOT,
   type ComponentMap, type EntitiesDocument, type Entity, type EntityChange, type InstanceEntity,
 } from './document';
 import { ADDED, ComponentError, fieldAt, fillGroup, isAdded, isRemoved, mapGroupEntities, overlayGroup, readSparse, REMOVED, type Field, type Json } from './fields';
@@ -29,6 +29,14 @@ const hasMap = (f: Field): boolean => f.kind === 'map' || (f.kind === 'group' &&
 /** Every record of components in some entities, their own and what they change in a prefab. */
 const componentsIn = (entities: EntitiesDocument['entities']) => Object.values(entities).flatMap((e) => (isInstance(e) ? Object.values(e.changes).flatMap((c) => [c.components, c.added]) : [e.components]));
 
+/** A document this game can't read, and what it refers to, when at least that can be told. */
+class Unread extends ComponentError {
+  constructor(message: string, readonly refs?: ReadonlySet<string>) {
+    super(message);
+  }
+}
+type Known = EntitiesDocument | Unread;
+
 export interface FieldState {
   value: Json;
   /** Who says so: this document, a prefab it comes from, or nobody. */
@@ -37,25 +45,28 @@ export interface FieldState {
 
 export class EntityEditor {
   /** By checksum: a document's text never changes under one. */
-  private readonly read1 = new Map<string, EntitiesDocument | Error>();
+  private readonly read1 = new Map<string, EntitiesDocument>();
   constructor(
     readonly project: GameProject,
     readonly types: ComponentTypes,
   ) {}
 
   /** Every document of entities as the project has it now. One that can't be read is an error in its place. */
-  private async all(): Promise<Map<string, EntitiesDocument | Error>> {
-    const out = new Map<string, EntitiesDocument | Error>(), live = new Set<string>();
+  private async all(): Promise<Map<string, Known>> {
+    const out = new Map<string, Known>(), live = new Set<string>();
     for (const [id, d] of Object.entries(this.project.manifest.documents)) {
       if (d.kind !== ENTITIES_KIND) continue;
       live.add(d.hash);
-      let doc = this.read1.get(d.hash);
+      let doc: Known | undefined = this.read1.get(d.hash);
       if (!doc) {
+        let refs: Set<string> | undefined;
         try {
-          doc = readEntities(await this.project.read(id), this.types);
-          this.read1.set(d.hash, doc);
+          const data = await this.project.read(id);
+          // A later format may say it in another way.
+          if ((data as { format?: unknown } | null)?.format === ENTITIES_FORMAT) refs = new Set(findProjectRefs(data).map((r) => parseProjectRef(r.ref)!.id));
+          this.read1.set(d.hash, (doc = readEntities(data, this.types)));
         } catch (e) {
-          doc = new ComponentError(`“${d.name}” can’t be read: ${(e as Error).message}`);
+          doc = new Unread(`“${d.name}” can’t be read: ${(e as Error).message}`, refs);
         }
       }
       out.set(id, doc);
@@ -86,14 +97,14 @@ export class EntityEditor {
     });
   }
 }
-const usable = (d: EntitiesDocument | Error | undefined) => (d instanceof Error ? undefined : d);
+const usable = (d: Known | undefined) => (d instanceof Error ? undefined : d);
 
 /** The changes of one step. */
 export class EntityEdit {
   private readonly changed = new Map<string, EntitiesDocument>();
   private views = new Map<string, ReadonlyMap<string, EntityNode>>();
   constructor(
-    private readonly before: ReadonlyMap<string, EntitiesDocument | Error>,
+    private readonly before: ReadonlyMap<string, Known>,
     /** For anything else that belongs to the same step. */
     readonly draft: ProjectDraft,
     readonly types: ComponentTypes,
@@ -140,15 +151,24 @@ export class EntityEdit {
 
   /** @internal Paths in one document have changed: follow them in every document that reaches into it. */
   remap(target: string, change: (path: string) => string) {
-    for (const [id, d] of this.before) if (d instanceof Error && !this.changed.has(id) && documentOf(this.draft.manifest, id)) throw new ComponentError(`${d.message} It may refer to these entities, so they stay as they are.`);
-    const old = new Map([...this.ids()].map((id) => [id, structuredClone(this.look(id))]));
+    const old = new Map<string, EntitiesDocument>();
+    for (const id of this.ids()) {
+      const d = this.changed.get(id) ?? this.before.get(id)!;
+      if (!(d instanceof Error)) old.set(id, structuredClone(d));
+    }
+    // The documents with paths that may lead into this one: its own, and those that have it in them, however deep.
+    const reach = new Set([target]), prefabs = [...old].map(([id, d]) => [id, prefabsIn(d)] as const);
+    for (const at of reach) for (const [id, inside] of prefabs) if (inside.has(at)) reach.add(id);
+    for (const [id, d] of this.before)
+      if (d instanceof Error && !this.changed.has(id) && documentOf(this.draft.manifest, id) && (!d.refs || [...d.refs].some((ref) => reach.has(ref))))
+        throw new ComponentError(`${d.message} It may refer to these entities, so they stay as they are.`);
     const follow = (doc: string, path: string): string => {
       if (doc === target) return change(path);
       const top = topOf(path), e = old.get(doc) && entityOf(old.get(doc)!, top);
       return path === top || !e || !isInstance(e) ? path : `${top}/${follow(prefabOf(e), path.slice(top.length + 1))}`;
     };
-    for (const [id, was] of old) {
-      const now = structuredClone(was), to = (path: string) => follow(id, path);
+    for (const id of reach) {
+      const was = old.get(id)!, now = structuredClone(was), to = (path: string) => follow(id, path);
       for (const e of Object.values(now.entities)) {
         if (e.parent !== null) e.parent = to(e.parent);
         if (!isInstance(e)) {
