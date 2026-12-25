@@ -2,15 +2,27 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Job 7: boats in Curbside, under way
+## Job 7: boats in Curbside, playable
 
-`feat/curbside-boats`, on `origin/feat/blackout` as of 23:00 local time.
+`feat/curbside-boats`, with `feat/blackout` and `feat/curbside-sea` merged in, so the boats float on the sea that is drawn.
 
-**There, with 30 tests:** `seaField.ts`, the agreed interface over today's waves, for the GPU agent to replace. `boats.ts`: rescue boat, speedboat, jet ski, fishing boat and police launch, without pictures. They float upright in calm and storm, turn, stop, never get through a pier at full speed, run aground, bump each other by weight, tug at ropes, burn, sink, and come back from a save. Fixed steps, the same at 30, 60 and 120 frames a second.
+**In the game now**
+- Five boats lie at the piers, or off the shore on maps without any: rescue boat, speedboat, jet ski, fishing boat, police launch. The enter key or button takes one, from a pier, the sand or the water, and leaves it again onto something dry if there is any, else into the sea. A boat left at a pier is tied up.
+- The car's keys, pad and touch controls steer them, in the chase and the overhead view. Wakes go into the sea's foam, masts light the water at night.
+- Two or three boats sail by themselves and give way to each other. When you are wanted at sea, a launch comes and arrests you if it lies alongside while you hardly move.
+- A buoy race with a best time, and three people in the water to bring ashore. Both end by themselves.
+- Boats on the radar and in the save. An older save has none, so the map's boats stay.
 
-**Not begun:** models, taking and steering one in the game, the camera, boarding, traffic and the launch that chases, radar, map and the game's own save, the race and the job. Nothing in the game uses `boats.ts` yet.
+**Tried in the running game, software rendering, `phone`:** taking, steering, turning and leaving a boat on Low Key (WebGPU and WebGL 2) and Palmera; the race's start, the launch's coming, and a reload that kept a boat where it was left, on Low Key. No page errors. 42 to 84 draws at sea. The arrest, a whole race and the rescue only have tests of their rules, or none for the arrest.
 
-Today's picture near the coast is flat, so heights and picture only agree there once the new sea is in.
+**Tests:** 45 of its own. All Curbside tests ran just before the last change to the helmsmen: 847 passed and 4 failed. One was that change's reason and passes now. **The other three fail without my code too, and came with the merged branches:** `curbsideInPageSwitch`, `curbsidePlaces` (keeps every map to its own file) and `curbsideWorldFx1to1` (fireworks). I left them alone.
+
+**Not done yet**
+- Climbing aboard is a jump cut: the stances of `wip/boarding-merged` are not used. Nobody can be thrown off or falls off, and traffic sails without a visible crew.
+- Boats are simple models made in code. Rescue Seven's own model is not used.
+- The camera is the car's, framed for a boat, not Storm Rescue's own.
+- No anglers, sails or coastguard, no boats on the big map, no engine sound.
+- First-person view at a helm, driving speed in software and the busiest phone scene have not been checked. On Test Lake the traffic still bumps now and then.
 
 ## Job 6: incremental reimport (row 10.3)
 
