@@ -1,0 +1,12 @@
+import { chromium } from '/home/runner/work/fresnel-engine/fresnel-engine/node_modules/playwright/index.mjs';
+import { spawn } from 'node:child_process';
+const W='/tmp/scratch/hometouch'; const sv=spawn('node',[W+'/kit2/serve.mjs','4561',W+'/l2.txt',W,'x']);
+await new Promise(f=>setTimeout(f,700));
+const b=await chromium.launch(); const c=await b.newContext({viewport:{width:852,height:393},screen:{width:393,height:852},hasTouch:true,isMobile:true});
+await c.addInitScript(()=>{Object.defineProperty(navigator,'standalone',{value:true});window.S=[];addEventListener('scroll',()=>S.push(scrollY),true);addEventListener('resize',()=>S.push('resize'))});
+const p=await c.newPage(); p.on('pageerror',e=>console.log('ERR',e.message)); await p.goto('http://localhost:4561/fix/');
+const at=()=>p.evaluate(()=>[innerHeight,scrollY,document.documentElement.scrollHeight,document.getElementById('view').getBoundingClientRect().y,document.documentElement.style.minHeight,JSON.stringify(S)]);
+await p.waitForTimeout(150); console.log(await at()); await p.waitForTimeout(700); console.log('after',await at());
+await p.setViewportSize({width:393,height:852}); await p.waitForTimeout(900); console.log('upright',await at());
+await p.setViewportSize({width:852,height:393}); await p.waitForTimeout(12000); console.log('back',await at());
+await b.close(); sv.kill();
