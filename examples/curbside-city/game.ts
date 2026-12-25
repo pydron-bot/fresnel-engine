@@ -1008,8 +1008,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
-  const causeways = new CurbsideCauseways({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift });
-  await rest('the bridges');
+  const causeways = await inSteps(CurbsideCauseways.build({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift }), rest);
   const farLamps = lampHeads([...(city.props?.lampPositions ?? []), ...causewayPlan.posts]);
   const distantLights = nightCity ? null : new DistantLights({
     map: distantMap(cityData),
