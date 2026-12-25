@@ -6,8 +6,10 @@
 import { rail } from './gantry';
 import { W } from '../sim/weapons';
 import * as THREE from 'three/webgpu';
-import { dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
+import { attribute, dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toNodeMaterial } from '../../../../src/webgpu/materials/toNodeMaterial.ts';
+import { createShieldMaterial, type ShieldUniforms } from '../../../../src/vfx/shieldDome.ts';
 import type { PickupKind } from '../sim/map.ts';
 import { art, materialsNamed, type ArtName } from './assets.ts';
 import { newAnim, type AnimState } from './frameanim.ts';
@@ -54,6 +56,7 @@ export interface FrameModel {
   elbowR: THREE.Object3D;
   head: THREE.Object3D;
   shield: THREE.Mesh;
+  shieldU?: ShieldUniforms;
   spineLight: THREE.Mesh;
   /** Arc Blade on the right arm, shown while it's the frame's weapon. */
   blade: THREE.Group;
@@ -84,22 +87,100 @@ const hazardMat = std(0xd9a400, 0.6, 0.2);
  * Repurposed mining machinery: heavy shoulders, piston legs, a sensor-block head
  * and the uplink spine on its back.
  */
-export function buildFrame(team: number, rim = false): FrameModel {
-  return frameFromArt(team, rim) ?? boxFrame(team);
+export function buildFrame(team: number, rim = false, phone = false): FrameModel {
+  return frameFromArt(team, rim, phone) ?? boxFrame(team);
 }
 
-function frameFromArt(team: number, rim: boolean): FrameModel | null {
-  const model = art(team === 0 ? 'frame_union' : 'frame_company', ['plate', 'trim']);
+interface BoneDef {
+  name: (typeof JOINTS)[number];
+  parent: number; // -1 for root ('body')
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+  scale: THREE.Vector3;
+}
+
+interface SkinnedPartDef {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  castShadow: boolean;
+  cloneKind?: 'plate' | 'trim';
+}
+
+interface SkinnedFrameTemplate {
+  bones: BoneDef[];
+  parts: SkinnedPartDef[];
+  spineGeo: THREE.BufferGeometry;
+  spineMat: THREE.Material;
+  spinePos: THREE.Vector3;
+  spineQuat: THREE.Quaternion;
+  spineScale: THREE.Vector3;
+  spineCast: boolean;
+  muzzlePos: THREE.Vector3 | null;
+  muzzleQuat: THREE.Quaternion | null;
+  muzzleParent: number;
+  baseMats: THREE.Material[];
+}
+
+const SKINNED_FRAME_CACHE = new Map<string, SkinnedFrameTemplate>();
+const RIM_COLOR_UNIFORMS = TEAM_COLORS.map((c) => uniform(new THREE.Color(c.light)));
+
+function normalizePartForSkin(
+  src: THREE.BufferGeometry,
+  worldMat: THREE.Matrix4,
+  jointIdx: number,
+  bakeLinearRgb?: [number, number, number],
+  bakeGlowRgb?: [number, number, number],
+): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src.clone();
+  for (const name of Object.keys(g.attributes)) {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+  }
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const pos = g.getAttribute('position');
+  if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
+  g.applyMatrix4(worldMat);
+  const si = new Uint16Array(pos.count * 4);
+  const sw = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    si[i * 4] = jointIdx;
+    sw[i * 4] = 1;
+  }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  if (bakeLinearRgb) {
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      col[i * 3] = bakeLinearRgb[0];
+      col[i * 3 + 1] = bakeLinearRgb[1];
+      col[i * 3 + 2] = bakeLinearRgb[2];
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  }
+  if (bakeGlowRgb) {
+    const glow = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      glow[i * 3] = bakeGlowRgb[0];
+      glow[i * 3 + 1] = bakeGlowRgb[1];
+      glow[i * 3 + 2] = bakeGlowRgb[2];
+    }
+    g.setAttribute('aFrameGlow', new THREE.Float32BufferAttribute(glow, 3));
+  }
+  return g;
+}
+
+function getSkinnedFrameTemplate(team: number, rim: boolean, phone = false): SkinnedFrameTemplate | null {
+  const key = `${team}:${rim ? 1 : 0}:${phone ? 1 : 0}`;
+  const cached = SKINNED_FRAME_CACHE.get(key);
+  if (cached) return cached;
+  const model = art(team === 0 ? 'frame_union' : 'frame_company', false);
   if (!model) return null;
   const get = (n: string) => model.getObjectByName(n);
   const j = {} as Joints;
   for (const n of ['body', 'hipL', 'hipR', 'armL', 'armR', 'head'] as const) {
     const o = get(n);
-    if (!o) return null; // not a frame we understand: use the stand-in
+    if (!o) return null;
     j[n] = o;
   }
-  // Joints added later (an older GLB lacks them): an empty pivot keeps the art
-  // and the animation working, that part just doesn't bend.
   const extra = (n: 'chest' | 'kneeL' | 'kneeR' | 'elbowL' | 'elbowR', parent: THREE.Object3D) => {
     const o = get(n);
     if (o) return o;
@@ -115,61 +196,326 @@ function frameFromArt(team: number, rim: boolean): FrameModel | null {
   j.elbowR = extra('elbowR', j.armR);
   const spineLight = get('spineLight') as THREE.Mesh | undefined;
   if (!spineLight) return null;
-  // Clone only spineLight's material so each frame pulses independently without cloning all 11 frame materials.
-  spineLight.material = (spineLight.material as THREE.Material).clone();
-  // Shadows from the bulky shell only: the trim, lights and stripes add ~20 shadow draws per frame for nothing visible.
+
+  model.updateMatrixWorld(true);
+  const jointObjs: THREE.Object3D[] = JOINTS.map((n) => j[n]);
+  const jointMap = new Map<THREE.Object3D, number>();
+  jointObjs.forEach((o, idx) => jointMap.set(o, idx));
+  const bones: BoneDef[] = JOINTS.map((name, i) => {
+    const o = jointObjs[i];
+    let parent = -1;
+    let cur = o.parent;
+    while (cur) {
+      const pi = jointMap.get(cur);
+      if (pi !== undefined) {
+        parent = pi;
+        break;
+      }
+      cur = cur.parent;
+    }
+    return { name, parent, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone() };
+  });
+
+  // Group all static primitives across all 11 joints by merged material bucket (55/56 draws → ~6/7 draws!).
+  const edgeColor = RIM_COLOR_UNIFORMS[team] ?? RIM_COLOR_UNIFORMS[0];
+  const makeRimMat = (src: THREE.MeshStandardMaterial, name: 'plate' | 'trim'): THREE.Material => {
+    if (!rim) {
+      const m = src.clone();
+      m.name = name;
+      return m;
+    }
+    const mat = toNodeMaterial<THREE.MeshStandardNodeMaterial>(src);
+    mat.name = name;
+    const edge = dot(normalView, positionViewDirection).clamp(0, 1).oneMinus().pow(3);
+    mat.emissiveNode = materialEmissive.add(edgeColor.rgb.mul(edge).mul(0.47));
+    mat.envMapIntensity = 1.13;
+    return mat;
+  };
+
+  let plateSrc: THREE.MeshStandardMaterial | null = null;
+  let trimSrc: THREE.MeshStandardMaterial | null = null;
+  let hazardSrc: THREE.MeshStandardMaterial | null = null;
+  const plateGeos: THREE.BufferGeometry[] = [];
+  const trimGeos: THREE.BufferGeometry[] = [];
+  const hazardGeos: THREE.BufferGeometry[] = [];
+  const bodyGeos: THREE.BufferGeometry[] = [];
+  const glowGeos: THREE.BufferGeometry[] = [];
+  const decalBuckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+
   model.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) m.castShadow = ['plate', 'dark', 'metal'].includes((m.material as THREE.Material).name);
+    if (!m.isMesh || m === spineLight || Array.isArray(m.material)) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    let cur: THREE.Object3D | null = m;
+    let jointIdx = 0;
+    while (cur) {
+      const ji = jointMap.get(cur);
+      if (ji !== undefined) {
+        jointIdx = ji;
+        break;
+      }
+      cur = cur.parent;
+    }
+    const name = mat.name;
+    const noGlow: [number, number, number] | undefined = phone ? [0, 0, 0] : undefined;
+    if (name === 'plate') {
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+      } else {
+        if (!plateSrc) plateSrc = mat;
+        plateGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
+    } else if (name === 'trim') {
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+      } else {
+        if (!trimSrc) trimSrc = mat;
+        trimGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
+    } else if (name === 'hazard') {
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+      } else {
+        if (!hazardSrc) hazardSrc = mat;
+        hazardGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
+    } else if (name === 'metal' || name === 'dark' || name === 'rubber') {
+      bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+    } else if (name === 'light' || name === 'visor' || name === 'worklight') {
+      const ei = (mat.emissiveIntensity || 1) * 1.35;
+      const glowRgb: [number, number, number] = [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei];
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [0, 0, 0], glowRgb));
+      } else {
+        glowGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, glowRgb));
+      }
+    } else if (!phone) {
+      let bk = decalBuckets.get(mat.uuid);
+      if (!bk) decalBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
+      bk.geos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+    }
   });
-  const root = new THREE.Group();
-  root.add(model);
-  const blade = bladeGroup();
-  j.elbowR.add(blade);
-  const shield = shieldBubble();
-  root.add(shield);
-  const source = [...materialsNamed(model, 'plate'), ...materialsNamed(model, 'trim')];
-  const mats:FrameModel['mats'] = [];
-  // A silhouette signal at grazing angles, preserving the hit flash and thermal overlay.
-  // Replacing the actor's private copies also keeps cloak swaps isolated from other frames.
-  const replacements=new Map<THREE.Material,THREE.Material>();
-  const edgeColor=uniform(new THREE.Color(TEAM_COLORS[team]?.light ?? 0x8cb8ff));
-  for(const old of source){
-    if(!rim){mats.push(old);continue}
-    const mat=toNodeMaterial<THREE.MeshStandardNodeMaterial>(old);
-    const edge=dot(normalView,positionViewDirection).clamp(0,1).oneMinus().pow(3);
-    mat.emissiveNode=materialEmissive.add(edgeColor.rgb.mul(edge).mul(0.47));
-    mat.envMapIntensity=1.13;
-    replacements.set(old,mat);
-    mats.push(mat);
+
+  const parts: SkinnedPartDef[] = [];
+  const baseMats: THREE.Material[] = [];
+  const finalizeGeo = (geos: THREE.BufferGeometry[]) => {
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) return null;
+    merged.boundingBox = new THREE.Box3(new THREE.Vector3(-1.4, -0.3, -1.4), new THREE.Vector3(1.4, 2.5, 1.4));
+    merged.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.05, 0), 2.3);
+    return merged;
+  };
+  if (plateSrc && plateGeos.length) {
+    const geo = finalizeGeo(plateGeos);
+    const mat = makeRimMat(plateSrc, 'plate');
+    if (geo) {
+      parts.push({ geometry: geo, material: mat, castShadow: true, cloneKind: 'plate' });
+      baseMats.push(mat);
+    }
   }
-  if(replacements.size)model.traverse(o=>{
-    if(!(o instanceof THREE.Mesh))return;
-    const replace=(m:THREE.Material)=>replacements.get(m)??m;
-    o.material=Array.isArray(o.material)?o.material.map(replace):replace(o.material);
-  });
-  return finishFrame(root, j, { shield, spineLight, blade, muzzle: get('muzzleR'), mats });
+  if (trimSrc && trimGeos.length) {
+    const geo = finalizeGeo(trimGeos);
+    const mat = makeRimMat(trimSrc, 'trim');
+    if (geo) {
+      parts.push({ geometry: geo, material: mat, castShadow: false, cloneKind: 'trim' });
+      baseMats.push(mat);
+    }
+  }
+  if (bodyGeos.length) {
+    const geo = finalizeGeo(bodyGeos);
+    // On phone, plate + trim + hazard + body + visor/lights are merged into ONE SkinnedMesh with baked vertex
+    // colours (`color`) and baked emissive glow (`aFrameGlow`); clone per bot so hit flashes, team accent, and
+    // railgun thermal highlights stay independent via `materialEmissive`.
+    const mat = phone
+      ? new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.48 })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.48 });
+    if (phone) {
+      (mat as THREE.MeshStandardNodeMaterial).emissiveNode = materialEmissive.add(attribute('aFrameGlow', 'vec3'));
+    }
+    mat.name = 'frame_body';
+    if (geo) {
+      parts.push({ geometry: geo, material: mat, castShadow: true, ...(phone ? { cloneKind: 'plate' as const } : {}) });
+      baseMats.push(mat);
+    }
+  }
+  if (hazardSrc && hazardGeos.length) {
+    const geo = finalizeGeo(hazardGeos);
+    if (geo) parts.push({ geometry: geo, material: hazardSrc, castShadow: false });
+  }
+  if (glowGeos.length) {
+    const geo = finalizeGeo(glowGeos);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+    mat.name = 'frame_glow';
+    if (geo) {
+      parts.push({ geometry: geo, material: mat, castShadow: false });
+      baseMats.push(mat);
+    }
+  }
+  for (const bk of decalBuckets.values()) {
+    const geo = finalizeGeo(bk.geos);
+    if (geo) parts.push({ geometry: geo, material: bk.mat, castShadow: false });
+  }
+
+  const muzzleObj = get('muzzleR');
+  let muzzleParent = JOINTS.indexOf('elbowR');
+  if (muzzleObj?.parent) {
+    const pi = jointMap.get(muzzleObj.parent);
+    if (pi !== undefined) muzzleParent = pi;
+  }
+
+  const tpl: SkinnedFrameTemplate = {
+    bones,
+    parts,
+    spineGeo: spineLight.geometry,
+    spineMat: spineLight.material as THREE.Material,
+    spinePos: spineLight.position.clone(),
+    spineQuat: spineLight.quaternion.clone(),
+    spineScale: spineLight.scale.clone(),
+    spineCast: false,
+    muzzlePos: muzzleObj ? muzzleObj.position.clone() : null,
+    muzzleQuat: muzzleObj ? muzzleObj.quaternion.clone() : null,
+    muzzleParent,
+    baseMats,
+  };
+  SKINNED_FRAME_CACHE.set(key, tpl);
+  return tpl;
 }
 
-/** The Arc Blade along the right forearm (built along -y; the arm swings forward to aim). */
+function frameFromArt(team: number, rim: boolean, phone = false): FrameModel | null {
+  const tpl = getSkinnedFrameTemplate(team, rim, phone);
+  if (!tpl) return null;
+
+  const root = new THREE.Group();
+  const modelRoot = new THREE.Group();
+  modelRoot.name = team === 0 ? 'frame_union_skinned' : 'frame_company_skinned';
+  root.add(modelRoot);
+
+  const bones: THREE.Bone[] = tpl.bones.map((bd) => {
+    const b = new THREE.Bone();
+    b.name = bd.name;
+    b.position.copy(bd.pos);
+    b.quaternion.copy(bd.quat);
+    b.scale.copy(bd.scale);
+    return b;
+  });
+  tpl.bones.forEach((bd, i) => {
+    if (bd.parent >= 0) bones[bd.parent].add(bones[i]);
+    else modelRoot.add(bones[i]);
+  });
+
+  const j = {} as Joints;
+  tpl.bones.forEach((bd, i) => {
+    j[bd.name] = bones[i];
+  });
+
+  modelRoot.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  const bindIdentity = new THREE.Matrix4();
+  const mats: FrameModel['mats'] = [];
+
+  for (const pd of tpl.parts) {
+    let mat = pd.material;
+    if (pd.cloneKind) {
+      mat = pd.material.clone();
+      mat.name = pd.cloneKind;
+      mats.push(mat as THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial);
+    }
+    const sm = new THREE.SkinnedMesh(pd.geometry, mat);
+    sm.castShadow = pd.castShadow;
+    sm.receiveShadow = true;
+    sm.userData.sharedGeo = true;
+    sm.bind(skeleton, bindIdentity);
+    modelRoot.add(sm);
+  }
+
+  const spineMat = tpl.spineMat.clone();
+  const spineLight = new THREE.Mesh(tpl.spineGeo, spineMat);
+  spineLight.name = 'spineLight';
+  spineLight.position.copy(tpl.spinePos);
+  spineLight.quaternion.copy(tpl.spineQuat);
+  spineLight.scale.copy(tpl.spineScale);
+  spineLight.castShadow = tpl.spineCast;
+  j.chest.add(spineLight);
+
+  let muzzle: THREE.Object3D | undefined;
+  if (tpl.muzzlePos) {
+    muzzle = new THREE.Object3D();
+    muzzle.name = 'muzzleR';
+    muzzle.position.copy(tpl.muzzlePos);
+    if (tpl.muzzleQuat) muzzle.quaternion.copy(tpl.muzzleQuat);
+    bones[tpl.muzzleParent].add(muzzle);
+  }
+
+  const blade = bladeGroup();
+  j.elbowR.add(blade);
+  const { mesh: shield, uniforms: shieldU } = shieldBubble();
+  root.add(shield);
+
+  return finishFrame(root, j, { shield, shieldU, spineLight, blade, muzzle, mats });
+}
+
+// Cached geometries & materials shared across every frame's Arc Blade & Overshield (eliminates +64/+16 geo leak on rematch).
+let bladeCache: {
+  hiltGeo: THREE.BoxGeometry;
+  guardGeo: THREE.BoxGeometry;
+  coreGeo: THREE.ConeGeometry;
+  sheathGeo: THREE.ConeGeometry;
+  coreMat: THREE.MeshBasicMaterial;
+  sheathMat: THREE.MeshBasicMaterial;
+} | null = null;
+let shieldGeoCache: THREE.SphereGeometry | null = null;
+
+/** The sculpted Arc Blade along the right forearm (built along -y; the arm swings forward to aim). */
 function bladeGroup(): THREE.Group {
+  if (!bladeCache) {
+    const coreGeo = new THREE.ConeGeometry(0.042, 0.78, 4);
+    coreGeo.scale(0.38, 1, 1.35);
+    coreGeo.rotateX(Math.PI);
+    const sheathGeo = new THREE.ConeGeometry(0.072, 0.84, 4);
+    sheathGeo.scale(0.45, 1, 1.45);
+    sheathGeo.rotateX(Math.PI);
+    bladeCache = {
+      hiltGeo: B(0.055, 0.14, 0.085),
+      guardGeo: new THREE.BoxGeometry(0.04, 0.06, 0.16),
+      coreGeo,
+      sheathGeo,
+      coreMat: new THREE.MeshBasicMaterial({ color: 0xe6fbff }),
+      sheathMat: new THREE.MeshBasicMaterial({ color: 0x45dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
+    };
+  }
   const blade = new THREE.Group();
-  part(B(0.05, 0.12, 0.08), darkMetal, -0.05, -0.68 + ELBOW, -0.05, blade);
-  part(B(0.025, 0.7, 0.1), std(0x111111, 0.3, 0.2, 0x7fe8ff), -0.05, -1.08 + ELBOW, -0.07, blade);
+  // Emitter hilt & angled knuckle guard.
+  const hilt = part(bladeCache.hiltGeo, darkMetal, -0.05, -0.66 + ELBOW, -0.05, blade);
+  hilt.userData.sharedGeo = true;
+  const guard = new THREE.Mesh(bladeCache.guardGeo, midMetal);
+  guard.position.set(-0.05, -0.73 + ELBOW, -0.09);
+  guard.rotation.x = 0.25;
+  guard.userData.sharedGeo = true;
+  blade.add(guard);
+  // Tapered plasma core + glowing outer energy edge.
+  const core = new THREE.Mesh(bladeCache.coreGeo, bladeCache.coreMat);
+  core.position.set(-0.05, -1.12 + ELBOW, -0.075);
+  core.userData.sharedGeo = true;
+  blade.add(core);
+  const sheath = new THREE.Mesh(bladeCache.sheathGeo, bladeCache.sheathMat);
+  sheath.position.set(-0.05, -1.13 + ELBOW, -0.075);
+  sheath.userData.sharedGeo = true;
+  blade.add(sheath);
   blade.visible = false;
   return blade;
 }
 
-/** Overshield: an additive bubble round the frame. */
-function shieldBubble(): THREE.Mesh {
-  const shield = new THREE.Mesh(
-    new THREE.SphereGeometry(1.15, 18, 12),
-    new THREE.MeshBasicMaterial({ color: 0xb070ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  shield.position.y = 1.0;
-  shield.scale.set(0.7, 1, 0.7);
-  shield.visible = false;
-  return shield;
+/** Overshield: Fresnel energy-lattice protective dome from Fresnel VFX (`shieldDome.ts`). */
+function shieldBubble(): { mesh: THREE.Mesh; uniforms: ShieldUniforms } {
+  const { material, uniforms } = createShieldMaterial(0x9b68ff);
+  if (!shieldGeoCache) shieldGeoCache = new THREE.SphereGeometry(1.12, 24, 16);
+  const mesh = new THREE.Mesh(shieldGeoCache, material);
+  mesh.userData.sharedGeo = true;
+  mesh.position.y = 1.0;
+  mesh.scale.set(0.72, 1.02, 0.72);
+  mesh.visible = false;
+  return { mesh, uniforms };
 }
 
 function boxFrame(team: number): FrameModel {
@@ -240,11 +586,11 @@ function boxFrame(team: number): FrameModel {
   const [armR, elbowR] = mkArm(0.48, true);
   const blade = bladeGroup();
   elbowR.add(blade);
-  const shield = shieldBubble();
+  const { mesh: shield, uniforms: shieldU } = shieldBubble();
   root.add(shield);
 
   const j: Joints = { body, hipL, hipR, kneeL, kneeR, chest, armL, armR, elbowL, elbowR, head };
-  return finishFrame(root, j, { shield, spineLight, blade, mats: [plate, trim] });
+  return finishFrame(root, j, { shield, shieldU, spineLight, blade, mats: [plate, trim] });
 }
 
 // --------------------------------------------------------------- viewmodels
@@ -276,6 +622,73 @@ const VM_ART: { file: ArtName; tip?: string; glow?: string; pos?: [number, numbe
   { file: 'vm_arc_mortar', glow: 'glow_blue' },
 ];
 
+export interface ViewGauntlets {
+  group: THREE.Group;
+  left: THREE.Group;
+  right: THREE.Group;
+  plateMat: THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshStandardMaterial;
+  glowMat: THREE.MeshStandardMaterial;
+  team: number;
+}
+
+/** Procedural armored exo-gauntlets in viewmodel space (no extra GLB downloads). */
+export function buildViewGauntlets(team = 0): ViewGauntlets {
+  const tc = TEAM_COLORS[team] ?? TEAM_COLORS[0];
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x262a31, roughness: 0.68, metalness: 0.35 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: tc.plate, roughness: 0.42, metalness: 0.6, envMapIntensity: 1.15 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: tc.trim, roughness: 0.5, metalness: 0.55 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: tc.light, emissiveIntensity: 0.65, roughness: 0.35 });
+
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const g = new THREE.Group();
+    const bake = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+      geo.translate(x, y, z);
+      return geo;
+    };
+    const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material) => {
+      const merged = mergeGeometries(geos, false);
+      for (const geo of geos) geo.dispose();
+      if (!merged) return;
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = m.receiveShadow = false;
+      g.add(m);
+    };
+    // Forearm sleeve + hand block merged (1 draw per arm).
+    addMerged([bake(0.115, 0.105, 0.56, 0, -0.02, 0.25), bake(0.102, 0.088, 0.125, 0, -0.005, -0.045)], sleeveMat);
+    // Dorsal armor cuff plate + knuckle armor merged (1 draw per arm).
+    addMerged([bake(0.132, 0.048, 0.34, 0, 0.028, 0.21), bake(0.112, 0.036, 0.072, 0, 0.032, -0.065)], plateMat);
+    // Outer forearm guard.
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.095, 0.28), trimMat);
+    guard.position.set(side * 0.068, 0.002, 0.18);
+    guard.castShadow = guard.receiveShadow = false;
+    g.add(guard);
+    // Subtle faction status strip along the wrist cuff.
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.18), glowMat);
+    strip.position.set(side * 0.081, 0.025, 0.16);
+    strip.castShadow = strip.receiveShadow = false;
+    g.add(strip);
+    return g;
+  };
+
+  const group = new THREE.Group();
+  const left = makeArm(-1);
+  const right = makeArm(1);
+  group.add(left, right);
+  return { group, left, right, plateMat, trimMat, glowMat, team };
+}
+
+/** Update gauntlet faction colors when switching teams/spectated players. */
+export function tintViewGauntlets(vg: ViewGauntlets, team: number): void {
+  if (vg.team === team) return;
+  const tc = TEAM_COLORS[team] ?? TEAM_COLORS[0];
+  vg.team = team;
+  vg.plateMat.color.setHex(tc.plate);
+  vg.trimMat.color.setHex(tc.trim);
+  vg.glowMat.emissive.setHex(tc.light);
+}
+
 /** First-person weapon models (in view space: -z forward, right-hand side). */
 export function buildViewWeapons(): ViewWeapon[] {
   let boxes: ViewWeapon[] | null = null;
@@ -290,8 +703,8 @@ export function buildViewWeapons(): ViewWeapon[] {
     if (a.scale) group.scale.setScalar(a.scale);
     model.traverse((o) => (o.castShadow = o.receiveShadow = false));
     const vw: ViewWeapon = { group, muzzle };
-    if(i===W.Carbine||i===W.Smg) {
-      vw.sight=rail(i);
+    if (i === W.Carbine || i === W.Smg || i === W.Scatter) {
+      vw.sight = rail(i);
       group.add(vw.sight);
     }
     model.traverse(o=>{
@@ -510,6 +923,85 @@ export function buildThrowable(kind: number): { root: THREE.Object3D; light: THR
 
 // ------------------------------------------------------------------ pickups
 
+const PICKUP_MERGE_CACHE = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }[]>();
+
+function mergePickupModel(key: string, model: THREE.Object3D, glowHex?: number): THREE.Group {
+  let parts = PICKUP_MERGE_CACHE.get(key);
+  if (!parts) {
+    model.updateMatrixWorld(true);
+    const opaqueGeos: THREE.BufferGeometry[] = [];
+    const glowGeos: THREE.BufferGeometry[] = [];
+    const texBuckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+    const normalize = (src: THREE.BufferGeometry, wm: THREE.Matrix4, rgb?: [number, number, number]) => {
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      for (const name of Object.keys(g.attributes)) {
+        if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+      }
+      if (!g.getAttribute('normal')) g.computeVertexNormals();
+      const pos = g.getAttribute('position');
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
+      g.applyMatrix4(wm);
+      if (rgb) {
+        const col = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+          col[i * 3] = rgb[0];
+          col[i * 3 + 1] = rgb[1];
+          col[i * 3 + 2] = rgb[2];
+        }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      }
+      return g;
+    };
+    const glowCol = new THREE.Color(glowHex ?? 0xffffff);
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      const hasEmissive = mat.emissiveIntensity > 0.01 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.01;
+      if (mat.name === 'glow' && !mat.map) {
+        const ei = Math.max(1, mat.emissiveIntensity || 1) * 1.1;
+        glowGeos.push(normalize(m.geometry, m.matrixWorld, [glowCol.r * ei, glowCol.g * ei, glowCol.b * ei]));
+      } else if (!mat.map && !mat.transparent && !hasEmissive) {
+        opaqueGeos.push(normalize(m.geometry, m.matrixWorld, [mat.color.r, mat.color.g, mat.color.b]));
+      } else if (!mat.map && !mat.transparent && hasEmissive) {
+        const ei = mat.emissiveIntensity;
+        glowGeos.push(normalize(m.geometry, m.matrixWorld, [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei]));
+      } else {
+        let bk = texBuckets.get(mat.uuid);
+        if (!bk) texBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
+        bk.geos.push(normalize(m.geometry, m.matrixWorld));
+      }
+    });
+    parts = [];
+    if (opaqueGeos.length) {
+      const geo = mergeGeometries(opaqueGeos, false);
+      for (const g of opaqueGeos) g.dispose();
+      if (geo) parts.push({ geo, mat: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.48, metalness: 0.42 }) });
+    }
+    if (glowGeos.length) {
+      const geo = mergeGeometries(glowGeos, false);
+      for (const g of glowGeos) g.dispose();
+      if (geo) parts.push({ geo, mat: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }) });
+    }
+    for (const bk of texBuckets.values()) {
+      const geo = mergeGeometries(bk.geos, false);
+      for (const g of bk.geos) g.dispose();
+      if (geo) parts.push({ geo, mat: bk.mat });
+    }
+    PICKUP_MERGE_CACHE.set(key, parts);
+  }
+  const g = new THREE.Group();
+  for (const p of parts) {
+    const m = new THREE.Mesh(p.geo, p.mat);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.userData.sharedGeo = true;
+    m.userData.sharedMaterial = true;
+    g.add(m);
+  }
+  return g;
+}
+
 /** A pickup model, centred on its origin (spun and bobbed by the renderer). */
 export function buildPickup(kind: PickupKind): THREE.Group {
   // Throwables have no pickup GLB: the grenade itself, scaled up.
@@ -523,12 +1015,7 @@ export function buildPickup(kind: PickupKind): THREE.Group {
     return g;
   }
   const model = art(`pickup_${kind}` as ArtName);
-  if (model) {
-    for (const m of materialsNamed(model, 'glow')) m.emissive.setHex(PICKUP_GLOW[kind]);
-    const g = new THREE.Group();
-    g.add(model);
-    return g;
-  }
+  if (model) return mergePickupModel(kind, model, PICKUP_GLOW[kind]);
   return boxPickup(kind);
 }
 

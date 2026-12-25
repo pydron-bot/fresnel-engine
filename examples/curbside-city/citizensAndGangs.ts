@@ -1538,8 +1538,8 @@ export class GangDirector {
     const spkGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.26, 10);
     spkGeo.rotateX(Math.PI * 0.5);
 
+    this.restoreRespect(savedRespect);
     for (const g of gangs) {
-      this.respect.set(g.id, Math.max(-100, Math.min(100, savedRespect?.[g.id] ?? 0)));
       this.forgiveCarry.set(g.id, 0);
       const shirtHex = parseInt(g.shirt.replace('#', ''), 16) || 0x8dff2e;
       const pantsHex = parseInt(g.pants.replace('#', ''), 16) || 0x16161c;
@@ -1599,6 +1599,11 @@ export class GangDirector {
 
   getStanding(gangId: string): GangStanding {
     return gangStandingOf(this.getRespect(gangId));
+  }
+
+  /** As it was saved ({@link exportRespect}), for this map's gangs. */
+  restoreRespect(saved: Record<string, number> | undefined): void {
+    for (const g of this.gangs) this.respect.set(g.id, Math.max(-100, Math.min(100, saved?.[g.id] ?? 0)));
   }
 
   exportRespect(): Record<string, number> {

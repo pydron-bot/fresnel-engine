@@ -12,6 +12,7 @@
  *   KTX2 loaders").
  */
 import type { GamePipeline } from '../../src/webgpu';
+import type { StandbyPage } from './standbyPage';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 interface Kept {
@@ -56,6 +57,22 @@ async function download(get: typeof fetch, input: RequestInfo | URL, init?: Requ
  */
 export function separateLoads(manager: { setURLModifier(fn: (url: string) => string): unknown }, session: () => number): void {
   manager.setURLModifier((url) => (/^(data|blob):/i.test(url) || url.includes('#') ? url : `${url}#${session()}`));
+}
+
+type Load = (this: unknown, url: string, onLoad?: unknown, onProgress?: unknown, onError?: unknown) => unknown;
+
+/**
+ * three notes who waits for each file, until the file is there: in the `then`s of the session that asked. Let go
+ * meanwhile, those never ran, so the note stayed, and with it the whole place it would have told. So the page sees
+ * every download through, whoever asked; only telling them is the session's (`loader`: three's `FileLoader`).
+ */
+export function finishLoads(loader: { prototype: { load: Load } }, waiting: () => StandbyPage | null): void {
+  const { load } = loader.prototype;
+  loader.prototype.load = function (url, onLoad, onProgress, onError) {
+    const page = waiting();
+    if (!page) return load.call(this, url, onLoad, onProgress, onError);
+    return page.seeThrough((own) => load.call(this, url, own(onLoad), own(onProgress), own(onError)));
+  };
 }
 
 /**

@@ -4,6 +4,9 @@
  * original's own road centrelines (`world/roadGraph.ts`: centripetal Catmull–Rom through each edge's `via`
  * points, sampled every 2 m into Float32 arrays; junction discs; decks as `world/mapFile.ts` reads them).
  *
+ * Maps with hills came later, with bridges and tunnels of another kind (`terrain.spans`) and palms down the middle of
+ * their boulevards: no ramp goes near the ones or between the others.
+ *
  * The rule: six ramps then six kickers on stretches of open, ground-level road straight for 20 m back and 24 m
  * on (within 0.06 rad), with 24 m clear of each junction disc, 35 m from any deck's raised part, 40 m from the
  * spawn and 120 m (ramps) / 70 m (kickers) from each other, either way along the road (seeded,
@@ -34,6 +37,8 @@ export interface RampMapSource {
   };
   props?: readonly { kind: string; x: number; z: number; heading?: number }[];
   piers?: readonly { x: number; z: number; rot: number; length: number; width: number }[];
+  /** Bridges and tunnels of a map with hills (`terrain.ts`): it has no `deck`s. */
+  terrain?: { spans?: readonly { from: readonly [number, number]; to: readonly [number, number]; width: number }[] };
 }
 
 /** Six ramps and six kickers, this far apart at least (m). */
@@ -284,6 +289,15 @@ function shuffle<T>(a: T[], rand: () => number): void {
   }
 }
 
+/** Is (x, z) on one of the map's bridges, in one of its tunnels, or within `pad` m of either? */
+export function nearSpan(map: Pick<RampMapSource, 'terrain'>, x: number, z: number, pad: number): boolean {
+  return (map.terrain?.spans ?? []).some(({ from: [ax, az], to: [bx, bz], width }) => {
+    const dx = bx - ax, dz = bz - az, l = hyp(dx, dz) || 1;
+    const along = ((x - ax) * dx + (z - az) * dz) / l, side = Math.abs((x - ax) * dz - (z - az) * dx) / l;
+    return hyp(Math.max(0, -along, along - l), Math.max(0, side - width / 2)) < pad;
+  });
+}
+
 /** Every ramp and kicker on a Curbside map, as the original places them (see the module docs). */
 export function placeCurbsideRamps(map: RampMapSource): Ramp[] {
   const rand = mulberry32(map.seed ^ 0x1e7a);
@@ -296,6 +310,8 @@ export function placeCurbsideRamps(map: RampMapSource): Ramp[] {
     const E = g.edges[e];
     // Not where no car gets (a closed road behind its barriers, a pedestrian street).
     if (E.kind === 'causeway' || E.deck || E.access !== 'open') continue;
+    // Nor on a planted median.
+    if (map.terrain && E.kind === 'boulevard') continue;
     for (let s = g.radius[E.a] + RAMP_CLEAR; s < E.length - g.radius[E.b] - RAMP_CLEAR; s += 8) {
       g.centre(e, Math.max(0, s - STRAIGHT_BACK), P);
       const back = Math.atan2(P.tx, P.tz);
@@ -305,7 +321,7 @@ export function placeCurbsideRamps(map: RampMapSource): Ramp[] {
       const ang = Math.atan2(P.tx, P.tz);
       if (Math.abs(wrap(back - ang)) > STRAIGHT_SLACK || Math.abs(wrap(on - ang)) > STRAIGHT_SLACK) continue;
       // Not where a jump would fly into a bridge or an overpass.
-      if (g.underDeck(P.x, P.z, RAMP_DECK_CLEAR)) continue;
+      if (g.underDeck(P.x, P.z, RAMP_DECK_CLEAR) || nearSpan(map, P.x, P.z, RAMP_DECK_CLEAR)) continue;
       // Either way along it.
       spots.push({ x: P.x, z: P.z, heading: rand() < 0.5 ? ang : wrap(ang + Math.PI) });
     }

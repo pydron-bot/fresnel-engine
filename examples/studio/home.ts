@@ -2,6 +2,8 @@
 import { listDrafts } from '../../tools/editor/autosave';
 import { listWorlds } from '../../tools/editor/worldStore';
 import { draftKey } from '../../tools/editor/music/files';
+import { isArchive } from './project/files';
+import { projectsHome } from './project/homeList';
 import {
   CURBSIDE_WORLDS,
   curbsideProjects,
@@ -119,6 +121,7 @@ el<HTMLInputElement>('file').onchange = async () => {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  if (await isArchive(file)) return void home.bring(file);
   try {
     if (file.size > 8e6) throw Error('Choose a map under 8 MB.');
     const map = readGameMap(await file.text());
@@ -132,12 +135,14 @@ el<HTMLInputElement>('file').onchange = async () => {
   }
 };
 
+const home = projectsHome(status);
 refreshLocal();
 void refreshDatabases();
 // Back from an editor (possibly out of the page cache), or edited in another tab.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
   refreshLocal();
+  home.refresh();
   void refreshDatabases();
 });
 window.addEventListener('storage', refreshLocal);

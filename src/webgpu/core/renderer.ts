@@ -13,7 +13,9 @@
  *    callers can cap simultaneous point-light shadows on strict 16-unit GPUs.
  */
 import * as THREE from 'three/webgpu';
+import { watchPageHidden } from '../../core/lightingHealth';
 import { installAttributeUploadSkip } from './attributeUploads';
+import { installDfgGuard, watchDfgTable } from './dfgGuard';
 import { installFlatSwizzles } from './flatSwizzles';
 import { installUniformUploadMerge } from './uniformUploads';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
@@ -141,6 +143,8 @@ export async function releaseGpuRenderer(renderer: THREE.WebGPURenderer): Promis
 export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<GpuRendererInfo> {
   if (opts.leakWorkarounds !== false) installGpuLeakWorkarounds();
   installFlatSwizzles();
+  installDfgGuard();
+  watchPageHidden();
   const forceWebGL = !!opts.forceWebGL;
   const powerPreference = opts.powerPreference ?? 'high-performance';
   const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
@@ -175,6 +179,8 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   if (opts.mergeUniformUploads !== false) installUniformUploadMerge(renderer.backend);
   // Vertex and instance buffers: only those that changed (`attributeUploads.ts`).
   if (opts.skipUnchangedAttributes !== false) installAttributeUploadSkip(renderer.backend);
+  // The table every standard material is lit through: read back once sent (`dfgGuard.ts`).
+  watchDfgTable(renderer, () => released.has(renderer));
   // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
   if (!isWebGPU) guardTimerQueries(renderer.backend);
   // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen (not for a

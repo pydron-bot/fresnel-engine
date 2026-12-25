@@ -5,8 +5,8 @@
  *
  * The passes are three's own (`PMREMGenerator`, r186), into the same target and with the same result; only when each
  * is drawn differs: one cube face of the scene, or about as many filtered pixels, per {@link EnvironmentBake.turn}.
- * Until the last one the target holds some of the new light and some of the old, so bake at once
- * ({@link EnvironmentBake.bake}) when the two have little in common.
+ * Until the last one the target holds some of the new light and some of the old, so draw into one that isn't in use
+ * (`core/checkedEnvironment.ts`).
  */
 import * as THREE from 'three/webgpu';
 import { gpuIdle } from '../core/gpuIdle';
@@ -40,7 +40,7 @@ interface Passes {
 }
 
 export class EnvironmentBake {
-  /** The baked light, for `scene.environment`. The same one every time: another would rebuild every lit material. */
+  /** Where the light is baked: into the same one again if no other is given. */
   target: THREE.RenderTarget | null = null;
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly camera = new THREE.PerspectiveCamera(90, 1, NEAR, FAR);
@@ -58,17 +58,25 @@ export class EnvironmentBake {
     return this.left.length;
   }
 
-  /** All of `scene`'s light, now. */
-  bake(scene: THREE.Scene): void {
-    this.left = [];
-    this.target = this.pmrem.fromScene(scene, 0, NEAR, FAR, this.target ? { renderTarget: this.target } : {});
+  /** A target of the size and kind the steps draw into. */
+  allocate(): THREE.RenderTarget {
+    const p = this.pmrem as unknown as Passes;
+    p._setSize(SIZE);
+    return p._allocateTarget(true);
+  }
+
+  /** All of `scene`'s light, now: by the same steps, so that neither way ever compiles what the other hasn't. */
+  bake(scene: THREE.Scene, into = this.target): THREE.RenderTarget {
+    this.start(scene, into);
+    while (this.left.length) this.step();
+    return this.target!;
   }
 
   /** Begin again with `scene` as it is now: {@link step} does the work. */
-  start(scene: THREE.Scene): void {
+  start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;
     p._setSize(SIZE);
-    const target = (this.target ??= p._allocateTarget(true));
+    const target = (this.target = into ?? this.allocate());
     p._init(target);
     this.left = FACES.map((_, i) => () => this.face(p, target, scene, i));
     // A level is filtered from the one before it, into a picture of its own, and then copied back. The copy looks a

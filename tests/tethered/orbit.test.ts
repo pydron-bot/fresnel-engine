@@ -50,8 +50,10 @@ test('mobile skyline keeps lit decks and beacons in two static batches', () => {
     full = new Skyline(dot, 130, false);
   for (const sky of [compact, full]) {
     sky.update(1 / 60, 45);
-    const meshes = sky.group.children.filter((o) => o instanceof T.Mesh);
+    const meshes = sky.group.children.filter((o): o is T.Mesh => o instanceof T.Mesh && !(o as T.InstancedMesh).isInstancedMesh);
+    const batches = sky.group.children.filter((o) => (o as T.InstancedMesh).isInstancedMesh);
     expect(meshes.length).toBe(2);
+    expect(batches.length).toBe(sky === compact ? 0 : 2);
     expect(meshes[0].geometry.attributes.color.count).toBe(meshes[0].geometry.attributes.position.count);
     for (const mesh of meshes) expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(true);
     sky.dispose();

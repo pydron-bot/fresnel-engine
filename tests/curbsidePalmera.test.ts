@@ -1,10 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Frustum, Matrix4, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
+import { Frustum, Group, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
 import { CollisionWorld } from '../src/physics/collision';
-import { RoadGraph, WorldLift } from '../src/kits/urban/index';
+import { RoadGraph, WorldLift, buildSidewalkNetwork } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
 import { pavedAt, pavingOf, planPaving } from '../examples/curbside-city/island/coastGround';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
@@ -15,10 +15,12 @@ import { straight, type ParkSolid } from '../examples/curbside-city/parkLayout';
 import { PLACES } from '../examples/curbside-city/places';
 import { buildLot } from '../examples/curbside-city/resort/deco';
 import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
+import { FarTown, buildResort } from '../examples/curbside-city/resort/index';
 import { Mesher } from '../examples/curbside-city/resort/mesher';
 import { bridges, decks, onWalk, quays, skyway } from '../examples/curbside-city/resort/shore';
 import { createFarWoods, treesTo } from '../examples/curbside-city/island/mountainLand';
 import { FAR_CROWNS } from '../examples/curbside-city/tierSizes';
+import type { PlaceKitContext } from '../examples/curbside-city/places/types';
 import { parseMapFile } from '../examples/curbside-city/workshop/mapFile';
 
 const base = 'examples/public/assets/curbside/';
@@ -90,6 +92,52 @@ describe('Palmera', () => {
     expect(near).toBeLessThan(230_000);
     expect(far).toBeLessThan(60_000);
     expect(letters).toBeGreaterThan(45);
+  });
+
+  it('draws the town far off in one draw: what the camera looks towards, less the blocks that stand near', () => {
+    const m = new Mesher(), items = map.lots.map((l, i) => { const from = m.index.length; buildLot(m, l, false); return { from, block: i % 3 }; });
+    const town = new FarTown(m, items, new MeshBasicMaterial()), g = town.batch.mesh.geometry, eye = new Vector3(-88, 6, 144);
+    const drawn = () => { const at = Array.from(g.index!.array.slice(0, g.drawRange.count)); return new Set(at); };
+    const cornersOf = (i: number) => m.index.slice(items[i].from, items[i + 1]?.from);
+    town.batch.view(null, eye);
+    expect(g.drawRange.count).toBe(m.index.length);
+    town.show(1, false);
+    town.batch.view(null, eye);
+    const without = drawn();
+    items.forEach((o, i) => expect(cornersOf(i).every((v) => without.has(v) === (o.block !== 1)), `lot ${i}`).toBe(true));
+    town.show(1, true);
+    town.batch.view(null, eye);
+    expect([...g.index!.array.slice(0, g.drawRange.count)]).toEqual(m.index);
+    const camera = new PerspectiveCamera(70, 2.17, 0.1, 1200), frustum = new Frustum();
+    camera.position.copy(eye);
+    camera.updateMatrixWorld();
+    town.batch.view(frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), eye);
+    const seen = drawn(), p = new Vector3();
+    expect(seen.size).toBeLessThan(new Set(m.index).size * 0.7);
+    for (const v of new Set(m.index)) if (frustum.containsPoint(p.fromArray(m.position, v * 3))) expect(seen.has(v)).toBe(true);
+  });
+
+  it.each(['phone', 'high'] as const)('stands every lot once, near the player or far off (%s)', (tier) => {
+    // (Its models stay away: there is nowhere to load them from.)
+    vi.stubGlobal('window', { location: { href: 'http://localhost/' } });
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    const parent = new Group(), kit = buildResort({ parent, map, tier, lift, graph, field, authored: true } as unknown as PlaceKitContext)!, eye = new Vector3();
+    const far = parent.getObjectByName('palmera-far') as Mesh, blocks: Mesh[] = [];
+    parent.traverse((o) => { if (o.name.startsWith('palmera-block-')) blocks.push(o as Mesh); });
+    const plain = map.lots.reduce((n, l) => { const m = new Mesher(); buildLot(m, l, false); return n + m.triangles; }, 0);
+    for (const [x, z] of [[-30, -193], [-88, 144], [5000, 5000]]) {
+      kit.update!(0, 0, x, z);
+      for (const v of kit.views!) v.view(null, eye);
+      const near = blocks.filter((b) => b.visible);
+      expect(near.length > 0).toBe(x < 1000);
+      expect(near.length).toBeLessThan(blocks.length);
+      if (near.length) expect(far.geometry.drawRange.count / 3).toBeLessThan(plain);
+      else expect(far.geometry.drawRange.count / 3).toBeGreaterThanOrEqual(plain);
+      // Whatever stands within a phone's reach is there in full.
+      for (const l of map.lots) if (Math.hypot(l.x - x, l.z - z) < 50) { const m = new Mesher(); if (buildLot(m, l, true), m.triangles) expect(near.some((b) => b.geometry.boundingSphere!.containsPoint(eye.set(m.position[0], m.position[1], m.position[2]))), l.id).toBe(true); }
+    }
+    kit.dispose();
+    vi.unstubAllGlobals();
   });
 
   it('dresses its water’s edge, and rails what a car could leave by', () => {
@@ -262,11 +310,11 @@ describe('Palmera', () => {
   });
 
   it('keeps cars out of the café street and the palm walk, and people in them', () => {
-    const { nodes, edges } = map.roads, everyone = RoadGraph.fromNetwork(nodes, edges), cars = RoadGraph.fromNetwork(nodes, edges, true);
-    const between = (g: RoadGraph, x: number, z: number) => g.edges.filter((e) => { const a = g.nodes[e.from], b = g.nodes[e.to]; return Math.abs((a.x + b.x) / 2 - x) < 16 && Math.abs((a.z + b.z) / 2 - z) < 3; }).length;
-    for (const z of [-180, 180]) { expect(between(everyone, -132, z)).toBeGreaterThan(0); expect(between(cars, -132, z)).toBe(0); }
-    // The same corners, so a route or a junction means the same to both.
-    expect(cars.nodes.map((n) => [n.x, n.z])).toEqual(everyone.nodes.map((n) => [n.x, n.z]));
-    expect(cars.nodes.every((n) => n.shape || (cars.outgoing.get(n.id)?.length ?? 0) > 0)).toBe(true);
+    const { nodes, edges } = map.roads, cars = RoadGraph.fromNetwork(nodes, edges);
+    const between = (roads: RoadGraph['edges'], x: number, z: number) => roads.filter((e) => { const a = cars.nodes[e.from], b = cars.nodes[e.to]; return Math.abs((a.x + b.x) / 2 - x) < 16 && Math.abs((a.z + b.z) / 2 - z) < 3; }).length;
+    for (const z of [-180, 180]) { expect(between(cars.shut, -132, z)).toBeGreaterThan(0); expect(between(cars.edges, -132, z)).toBe(0); }
+    // People walk along them all the same.
+    const walks = buildSidewalkNetwork(cars);
+    expect(walks.segments.some((s) => cars.shut.some((e) => e.from === s.a && e.to === s.b))).toBe(true);
   });
 });

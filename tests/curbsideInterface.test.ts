@@ -355,8 +355,8 @@ describe('settings survive a reload and a change of map', () => {
     const changed = new Set([...src('ui/settingsSections.ts').matchAll(/apply\(\{ (\w+)/g)].map((m) => m[1]));
     expect(changed.size).toBeGreaterThan(12);
     const game = src('game.ts');
-    const start = game.indexOf('const settings: CurbsideSettings = {');
-    const read = game.slice(start, game.indexOf('\n  };', start));
+    const start = game.indexOf('const savedSettings = (): CurbsideSettings => ({');
+    const read = game.slice(start, game.indexOf('\n  });', start));
     expect(read).toContain('...savedReading(save.data.settings)');
     const reading = savedReading(undefined);
     for (const key of changed) expect(key in reading || new RegExp(`\\b${key}:`).test(read), key).toBe(true);

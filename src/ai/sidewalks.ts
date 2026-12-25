@@ -286,6 +286,9 @@ function touchesBody(px: number, pz: number, x: number, z: number, heading: numb
   return false;
 }
 
+/** Road styles without pavements. */
+const COUNTRY_ROADS: ReadonlySet<string> = new Set(['highway', 'gravel', 'dirt']);
+
 export function buildSidewalkNetwork(
   graph: RoadGraph,
   opts: {
@@ -302,9 +305,11 @@ export function buildSidewalkNetwork(
   const nodeSegs: number[][] = graph.nodes.map(() => []);
   const segments: SidewalkSegment[] = [];
 
-  for (const e of graph.edges) {
+  for (const e of [...graph.edges, ...graph.shut]) {
     // Causeways carry no sidewalks or crosswalks (original Curbside keeps pedestrians off bridges).
     if (e.style === 'causeway') continue;
+    // Shut to cars, a street is still walked; a country road has no pavement to walk on past its barrier.
+    if (e.id < 0 && COUNTRY_ROADS.has(e.style ?? '')) continue;
     const lo = Math.min(e.from, e.to);
     const hi = Math.max(e.from, e.to);
     const key = `${lo}:${hi}`;
@@ -396,8 +401,8 @@ export function buildSidewalkNetwork(
     const arms = nodeSegs[nid];
     if (arms.length < 2) continue;
     const node = graph.nodes[nid];
-    // Curve shape nodes are never crossings (prevents phantom crossings on curves and bridges).
-    if (node.shape) continue;
+    // Curve shape nodes are never crossings (prevents phantom crossings on curves and bridges), nor is a barrier's spot.
+    if (node.shape || (node.closed && arms.length === 2)) continue;
     for (let ai = 0; ai < arms.length; ai++) {
       const si = arms[ai];
       if (arms.length === 2 && ai !== 0) continue; // 2-arm bend gets 1 crossing

@@ -104,6 +104,7 @@ import {
   type BarkCue,
   type MapGangJson,
 } from './citizensAndGangs';
+import { packHelicopter, type HelicopterLamps } from './heliModel';
 import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
@@ -225,15 +226,16 @@ import {
 } from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
+import { prepareAurora } from './island/aurora';
 import { createCurbsideSky, lowViewFar, skyGradeSteps } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
-import { withCausewayShapeNodes } from './bridges';
+import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { crossingRoads } from './crossing';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
-import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
+import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
 import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
@@ -481,6 +483,7 @@ import { graphFromMap } from './island/islandMap';
 import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
 import { mapFieldSteps } from './island/islandGround';
+import { addBarrierSolids, closedRoadBarrels } from './island/islandModels';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, mapClutterSteps } from './island/islandClutter';
 import { HeadlightCones } from './headlightCones';
@@ -549,6 +552,13 @@ export interface CurbsideSession {
   leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
   carry(to: string, dx: number, dz: number): TravelCarry;
+  /** Write down everything of this place's play: another takes it up from there. ({@link carry} does too.) */
+  store(): void;
+  /**
+   * The save as the last place left it: this one read it when it was made, minutes ago, and would write what it read
+   * over everything done since. When it takes over, before anything else. `settings`: as they are now, else the saved.
+   */
+  takeUpSave(settings?: CurbsideSettings): void;
   /** Play goes on here, from another place's. Before the first frame. */
   carryOn(c: TravelCarry): void;
   /** This place's sounds fade (the radio plays on). */
@@ -766,6 +776,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   let restoring = false;
+  /** Another place is on screen: what this one knows of the save grows old, so it writes nothing. */
+  let waiting = true;
+  host.whenLive(() => (waiting = false));
   let storySaveTimer = 0;
   const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
@@ -860,7 +873,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const cityBuildData: CityMapFile = {
     ...cityData,
     // 6.10.1: the bridges' curves in the engine's road graph (traffic and lanes on the causeways over the water).
-    roads: withCausewayShapeNodes(cityData),
+    roads: withLiveLinks(withCausewayShapeNodes(cityData)),
     props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
   };
   // 6.8.0: flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
@@ -908,6 +921,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   ];
   if (useCoachwork && !custom && place.parks) cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
   if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
+  // Last: which model a tree gets goes by its place in this list.
+  cityBuildData.props = [...cityBuildData.props, ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale }))];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -929,7 +944,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skipFlatMountains: !!place.ground.relief,
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: !place.buildings.blocks,
-    skipCivicBeacons: currentMapId === 'northpass',
+    skipCivicBeacons: place.buildings.beacons === false,
   }), rest);
   await rest('the city');
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
@@ -972,6 +987,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (nightCity) {
     scene.add(nightCity.group);
   }
+  if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
@@ -1034,6 +1050,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const cull = pipeline.instanceCuller;
     for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
     cull.follow(visualParity.kerbs);
+    for (const v of visualParity.own?.views ?? []) cull.follow(v);
     if (city.props) {
       cull.follow(city.props);
       cull.watch(city.props.group, (m) => {
@@ -1192,7 +1209,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
   const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
   const stampsSet = new Set<string>(save.data.stamps ?? []);
-  const settings: CurbsideSettings = {
+  const savedSettings = (): CurbsideSettings => ({
     sound: save.data.settings?.sound !== false,
     reduceMotion: save.data.settings?.reduceMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     batterySaver: save.data.settings?.batterySaver === true,
@@ -1215,7 +1232,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     driving: driveMode(save.data.settings?.driving),
     horizontalStick: save.data.settings?.horizontalStick === true,
     ...savedReading(save.data.settings),
-  };
+  });
+  const settings = savedSettings();
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (importedSettings) {
     settings.leftHanded = importedSettings.leftHanded;
@@ -1379,7 +1397,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.updateMatrix();
       pads.setMatrixAt(i, d.matrix);
     });
-    for (const m of [arches, canopies, pads]) {
+    for (const m of place.buildings.ownSpray ? [pads] : [arches, canopies, pads]) {
       m.count = SPRAY_BAYS.length;
       m.computeBoundingSphere();
       scene.add(m);
@@ -1529,9 +1547,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.6);
   await host.breathe();
   timer.lap('(paint)');
-  // Cars neither drive nor park in a street kept for walking; the crowd has all of them.
-  const footways = cityData.roads.edges.some((e) => (e as { access?: string }).access === 'pedestrian');
-  const traffic = new TrafficSystem(scene, footways ? RoadGraph.fromNetwork(cityData.roads.nodes, cityData.roads.edges, true) : graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
+  const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: place.streets.traffic,
     parkedCount: LOAD_SIZES.full.parked,
     // The islands' few roads can't take a city's worth of cars.
@@ -2778,8 +2794,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   let heliGlbMainRotor: THREE.Object3D | null = null;
   let heliGlbTailRotor: THREE.Object3D | null = null;
-  const heliStrobeBlues: THREE.MeshStandardMaterial[] = [];
-  const heliStrobeReds: THREE.MeshStandardMaterial[] = [];
+  let heliLamps: HelicopterLamps | null = null;
   let heliVisualAltitude = 20;
   let heliVisualPitch = 0;
   let heliVisualBank = 0;
@@ -3342,27 +3357,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
         heliFallback.visible = false;
+        heliLamps = packHelicopter(hModel);
         heliGroup.add(hModel);
         heliGlbMainRotor = hModel.getObjectByName('heli_rotor_main') ?? hModel.getObjectByName('rotor') ?? hModel.getObjectByName('main_rotor') ?? null;
         heliGlbTailRotor = hModel.getObjectByName('heli_rotor_tail') ?? hModel.getObjectByName('tail_rotor') ?? null;
-        hModel.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          const mat = m.material as THREE.MeshStandardMaterial;
-          if (!mat || !mat.isMeshStandardMaterial) return;
-          if (mat.name === 'searchlight') {
-            mat.emissive.setHex(0xe0f2fe);
-            mat.emissiveIntensity = 3.2;
-          } else if (mat.name === 'siren_blue') {
-            mat.emissive.setHex(0x2563eb);
-            mat.emissiveIntensity = 1.0;
-            heliStrobeBlues.push(mat);
-          } else if (mat.name === 'siren_red') {
-            mat.emissive.setHex(0xef4444);
-            mat.emissiveIntensity = 1.0;
-            heliStrobeReds.push(mat);
-          }
-        });
       }
       // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
       applyPlayerAvatar(0);
@@ -3415,7 +3413,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         streetDamage.propsLoaded();
         if (city.props) {
           canopyWind?.attach(city.props.glbGroup);
-          if (currentMapId === 'northpass') {
+          if (place.weatheredLogs) {
             // Soften raw bright cut-log end caps (wood_end) on sawmill decks/piles so they don't blow out white in sunlight.
             city.props.glbGroup.traverse((o) => {
               const kind = o.userData?.propKind;
@@ -3499,14 +3497,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   // Task 37: solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road).
-  for (let i = 0; i < visualParity.barrierSolids.length; i++) {
-    const b = visualParity.barrierSolids[i];
-    const s = Math.abs(Math.sin(b.heading));
-    const c = Math.abs(Math.cos(b.heading));
-    const w = 2 * (b.halfWidth * c + b.halfDepth * s);
-    const d = 2 * (b.halfWidth * s + b.halfDepth * c);
-    collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
-  }
+  addBarrierSolids(collision, visualParity.barrierSolids);
 
   // A country map's forest (trunks, rocks, logs) and its farm / mill / junkyard props stop cars and people.
   for (let i = 0; i < visualParity.forestSolids.length; i++) {
@@ -4068,7 +4059,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     nearest(heardSirens, at.x, at.z, 3);
     nearest(heardAlarms, at.x, at.z, 1);
     nearest(heardFires, at.x, at.z, 2);
-    heard.heli = heliGroup.visible ? heliGroup.position : null;
+    // (Down in the road with its rotor stopped, it is silent.)
+    heard.heli = heliGroup.visible && (policeForce.heli.active || (eventHeli?.rotor ?? 0) > 1) ? heliGroup.position : null;
     soundsAround.update(heard, dt, crowd.pedestrians, sky.hour);
     citySounds.frame(heard);
     for (const sc of livingCity.activeScenes) {
@@ -4653,11 +4645,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
     firstPerson = mode === 'firstPerson';
-    if (!firstPerson) {
-      fpLook.releaseLock();
-      fpLook.reset();
-    }
+    if (!firstPerson) fpLook.reset();
     if (mode === 'overhead') {
+      // (The chase view looks with the mouse too.)
+      fpLook.releaseLock();
       settings.cameraStyle = 'overhead';
       player.group.visible = onFoot;
       weapons.fpRoot.visible = false;
@@ -5332,7 +5323,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   function flushStorySave(): void {
-    if (restoring) return;
+    if (restoring || waiting) return;
     storySave.cash = Math.max(0, Math.floor(cash));
     storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
     storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
@@ -8256,8 +8247,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // Flash red/blue belly strobes
         const strobeRed = (simTime * 1.3) % 1 > 0.82;
         const strobeBlue = (simTime * 1.3 + 0.5) % 1 > 0.82;
-        for (const mb of heliStrobeBlues) mb.emissiveIntensity = strobeBlue ? 8.5 : 0.6;
-        for (const mr of heliStrobeReds) mr.emissiveIntensity = strobeRed ? 8.5 : 0.6;
+        heliLamps?.set(3.2, strobeBlue ? 8.5 : 0.6, strobeRed ? 8.5 : 0.6);
 
         // Smooth altitude, nose-down speed pitch (`MAX_PITCH = 0.28`), and turn bank (`MAX_BANK = 0.35`)
         const camY = camera.position.y;
@@ -9336,6 +9326,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       worldLight.late.value = sky.late;
       worldLight.mist.value = Math.min(1, sky.mist + eventFog * 0.6);
       worldLight.skyTint.value.copy(sky.skyTint);
+      islandSky.lightGround(sky.hemi.color);
       blastFlashes.step(paused || ended ? 0 : dt);
       // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
@@ -10157,6 +10148,26 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get ended() { return ended; },
       get storySave() { return storySave; },
       flushStorySave: () => flushStorySave(),
+      /** What this place holds of what every place shares of the save (`travel-probe.mjs`: the next must hold the same). */
+      get progress() {
+        return {
+          cash, day: citizenRoster.day, stamps: [...stampsSet].sort(), exportList: exportList.map((e) => e.id),
+          upgrades: [...ownedUpgrades].sort(), taxi: save.data.taxiCompleted, chaosMedal: save.data.chaosMedal, bestCred: save.data.bestCred,
+          perks: save.data.perks, settings: { ...settings }, maxHealth: playerHealth.maxHealth,
+        };
+      },
+      /** A bit of everything the save holds, as play earns it. */
+      earnSome: () => {
+        earnCash(1234);
+        const stamp = STAMPS.find((x) => !stampsSet.has(x.id));
+        if (stamp) awardStamp(stamp.id);
+        const d = save.data;
+        save.save({ day: ++citizenRoster.day, taxiCompleted: d.taxiCompleted + 1, chaosMedal: true, exportSeed: d.exportSeed + 1, bestCred: d.bestCred + 77 });
+        exportList = generateExportList(d.exportSeed + 1);
+        ownedUpgrades.add('armour');
+        playerHealth.maxHealth = playerMaxHealth();
+        applyCurbsideSettingsPatch({ musicVol: settings.musicVol > 0.3 ? 0.21 : 0.33, lookSensitivity: (settings.lookSensitivity ?? 1) === 1 ? 1.3 : 1 });
+      },
       triggerWasted: () => playerHealth.hurt(playerHealth.maxHealth + 1000),
       triggerBusted: () => startArrest(),
       grantCred: (amount: number) => {
@@ -10312,9 +10323,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function movePlay({ dx, dz }: { dx: number; dz: number }): void {
     const p = onFoot ? player.position : playerPhys;
     const { x, z } = p;
-    for (const a of moved(traffic.agents.filter((t) => !t.away && !t.parked && !t.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz)) {
-      traffic.shift(a.agent, a.x, a.z, a.agent.yaw, a.agent.speed);
-    }
+    moveTraffic(traffic, x, z, dx, dz);
     for (const sl of policeForce.slots) {
       if (!sl.inDuty) continue;
       sl.phys.x += dx;
@@ -10362,6 +10371,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function setHourAndWeather(hour: number, weather: Arrival['weather']): void {
     clock.set(hour);
     sky.hour = clock.hour;
+    // (Midnight wasn't passed.)
+    lastHour = clock.hour;
     if (!stormMode) curbsideWeather.restore(weather);
   }
   function standAt(arrival: Arrival | null): () => void {
@@ -10388,8 +10399,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       loop.timeScale = scale;
     };
   }
-  function carryTo(to: string, dx: number, dz: number): TravelCarry {
+  function store(): void {
     flushStorySave();
+    events.remember();
+  }
+  function carryTo(to: string, dx: number, dz: number): TravelCarry {
+    store();
     const p = onFoot ? player.position : playerPhys;
     const cars = traffic.agents.filter((a) => !a.away && !a.parked && !a.wrecked)
       .map((a) => ({ archetype: a.archetype, paint: a.paintHex, x: a.x, z: a.z, yaw: a.yaw, speed: a.speed, emergency: a.emergency }));
@@ -10414,20 +10429,37 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       police: moved(policeForce.pursuing(), p.x, p.z, dx, dz),
     };
   }
-  /** The wallet, the unlocks and the settings as the last place left them (each session reads the save as it is made). */
-  function readSaveAgain(): void {
-    const now = loadCurbsideSave(profile, currentMapId);
-    Object.assign(storySave, now);
-    cash = storySave.cash;
-    ownedUpgrades.clear();
-    for (const u of storySave.unlocks) ownedUpgrades.add(u);
+  function takeUpSave(carried?: CurbsideSettings): void {
+    waiting = false;
+    // Both stores from storage again, then everything made of them when this place was.
+    save.load();
+    Object.assign(storySave, loadCurbsideSave(profile, currentMapId));
     const perks = Object.fromEntries(STORY_PERKS.map((p) => [p.id, rankOf(storySave.cred, p.id)])) as Record<ParityPerkId, number>;
-    save.save({ ...progressFor(storySave, save.data), perks });
+    const now = save.save({ ...progressFor(storySave, save.data), perks });
+    cash = now.cash;
+    const holds = <T>(set: Set<T>, list: readonly T[]): void => {
+      set.clear();
+      for (const x of list) set.add(x);
+    };
+    holds(missionEngine.passedIds, now.passedJobs);
+    holds(frenzyEngine.passedIds, now.passedFrenzies);
+    holds(ownedUpgrades, now.ownedUpgrades);
+    holds(exportsDoneSet, now.exportsDone);
+    holds(stampsSet, now.stamps);
+    holds(foundPkgSet, now.foundPackages);
+    exportList = generateExportList(now.exportSeed);
+    citizenRoster.day = Math.max(0, Math.floor(now.day));
+    citizenMemory.restore(storySave.town);
+    gangDirector.restoreRespect(now.gangRespect);
+    haptics.enabled = frontDoorSettingsStore.reread().haptics;
+    applyCurbsideSettingsPatch(carried ?? savedSettings());
+    startPlayerLife();
+    events.recall();
+    progressHud?.setCash(cash, 0);
+    syncScoreHud();
   }
   function carryOn(c: TravelCarry): void {
     const h = c.handoff;
-    readSaveAgain();
-    applyCurbsideSettingsPatch(c.settings);
     if (h.car) {
       if (onFoot) toggleOnFoot();
       applyArchetypeVehicle(h.car.archetype as VehicleArchetype, h.car.paint);
@@ -10637,7 +10669,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
-          step();
+          const ready = step();
+          if (ready) await host.wait(ready);
           await rest('tree pictures');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
@@ -10717,5 +10750,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { curbsideSea?.dispose(); lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); setDeferredHeadlights(false); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { curbsideSea?.dispose(); lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); setDeferredHeadlights(false); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

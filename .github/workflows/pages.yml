@@ -103,6 +103,13 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
+          - name: projects
+            run: npm run test:studio-project
+          - name: workspace
+            run: |
+              npm run test:studio-shell
+              npm run test:studio-shell-files
+              npm run test:studio-ui
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -141,6 +148,7 @@ jobs:
               npm run test:curbside:studio
               npm run test:offline:update
               npm run test:scene
+              npm run test:lighting
           - name: director
             run: npm run test:director
           - name: campaign and sound
@@ -148,14 +156,15 @@ jobs:
               npm run test:curbside:campaign
               npm run test:curbside:sound
           - name: touch
-            run: npm run test:curbside:detail
+            run: |
+              npm run test:curbside:detail
+              npm run test:curbside:touch
           - name: every Curbside screen
             run: npm run test:curbside:screens
-          - name: phone TETHER
-            run: |
-              export TETHER_DIST=dist-demo/tether
-              npm run test:tether:phone -- --backend=webgl
-              npm run test:tether:phone -- --backend=webgpu
+          - name: phone TETHER, WebGL
+            run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgl
+          - name: phone TETHER, WebGPU
+            run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgpu
           - name: phone Curbside
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,rotation,background,loss
           - name: phone Curbside, from the title
@@ -166,8 +175,20 @@ jobs:
             run: REGIONS=testlake,lowkey npm run test:curbside:regions
           - name: regions 2
             run: REGIONS=northridge,sterling,northpass,palmera npm run test:curbside:regions
+          - name: Palmera's phone budget
+            run: npm run test:curbside:palmera -- --events
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
+          - name: roads to the park
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=northridge,northpass,northridge
+          - name: roads from Low Key to the Parade
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=lowkey,palmera,lowkey
+          - name: roads from Port Sterling to the Parade
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling
+          - name: turning back, and the save
+            run: |
+              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
+              npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour
@@ -247,7 +268,6 @@ jobs:
         include:
           - name: webgpu-phone
             args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
-          - name: webgl-phone
           - name: webgl-phone
             args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgpu-high-city

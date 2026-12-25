@@ -18,6 +18,10 @@ The test compiles strict TypeScript consumers with library checks enabled, once 
 
 What may change between releases is in the [compatibility policy](compatibility.md). Rendering is covered by the [independent game check](external-game.md) and the browser checks in the [Bay guide](bay.md).
 
+## Optional dependency
+
+`@dimforge/rapier3d-deterministic-compat` is an optional peer. npm doesn't install it, no file of the package imports it, and no declaration mentions it. Only a game that wants [Rapier behind the physics interface](physics-world.md) installs it and hands it to `createRapierWorld`. The [physics tests](../../tests/physicsWorld.test.ts) keep it that way.
+
 ## Use the installed exports
 
 For a Node ESM project, use a `.mts` file or set `"type": "module"` in the consuming package and use `module: NodeNext`. For Vite, use `module: ESNext` and `moduleResolution: Bundler`.

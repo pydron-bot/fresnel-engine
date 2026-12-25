@@ -45,7 +45,7 @@ try {
     await page.waitForSelector('#night-go');
     await shot(map);
     assert.equal(await page.locator('.night-tabs button:disabled').count(), 2);
-    assert.equal(await page.locator('.night-regions a').count(), 6);
+    assert.equal(await page.locator('.night-regions a').count(), 7);
     assert.equal(await page.evaluate(() => window.curbsideDemo.nightRun.mapId), map);
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
     assert.equal(await page.evaluate(() => window.curbsideDemo.detail.coachwork), true, map + ' Blender cars');

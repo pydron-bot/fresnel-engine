@@ -87,6 +87,10 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   volume-conserving sphere-to-water column displacement (`volumeInSphere` / `moveSphere` formulation) adapted in
   `src/webgpu/water/disturbers.ts`.
 
+- **Rapier** (Dimforge and contributors, Apache License 2.0, <https://rapier.rs>): optional, never part of the package. The
+  physics playground downloads it when its solver is picked, and links to its licence
+  (`examples/public/licenses/rapier.txt`).
+
 ## Data built into the engine
 
 ### Yale Bright Star Catalogue (6.16 night sky)

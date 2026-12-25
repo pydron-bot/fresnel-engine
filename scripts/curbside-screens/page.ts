@@ -5,7 +5,7 @@
  */
 import page from '../../examples/curbside-city/index.html?raw';
 import * as THREE from 'three';
-import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, type NavCommand } from '../../src/index';
+import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, onTap, type NavCommand } from '../../src/index';
 import { ParityModalController, type CurbsideSettings } from '../../examples/curbside-city/parityUi';
 import { ALL_PERKS, SHOP_ITEMS, generateExportList, type PerkId } from '../../examples/curbside-city/economy';
 import { mountCurbsidePad } from '../../examples/curbside-city/controls/curbsidePad';
@@ -62,12 +62,16 @@ pause.setAttribute('aria-label', 'Pause');
 pause.innerHTML = ICONS.pause;
 byId('topbar').append(pause);
 byId('map-btn').insertAdjacentHTML('afterbegin', ICONS.map ?? '');
+/** Which of the game's own buttons were tapped. */
+const taps: string[] = [];
+for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className));
 const radio = document.createElement('div');
 radio.id = 'radio';
 radio.hidden = true;
 radio.innerHTML = '<div class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="radio-text"><small>Now playing · tap to tune</small><b>Nightdrive FM</b><span class="radio-song">Chrome Halo · Sodium Lights</span></div>';
 ui.hudSlot('obj').append(radio);
-const pad = mountCurbsidePad({ root: document.body, out: emptyControlSource(CURBSIDE_BINDINGS.holds, CURBSIDE_BINDINGS.presses), tuning: createTouchTuning('screens'), walkSpeed: 4.2, runSpeed: 7.4, leftHanded: params.get('hand') === 'left', steering: 'point' });
+const out = emptyControlSource(CURBSIDE_BINDINGS.holds, CURBSIDE_BINDINGS.presses);
+const pad = mountCurbsidePad({ root: document.body, out, tuning: createTouchTuning('screens'), walkSpeed: 4.2, runSpeed: 7.4, leftHanded: params.get('hand') === 'left', steering: 'point' });
 blockBrowserGestures([pad.layer]);
 const radar = document.createElement('canvas');
 radar.width = radar.height = 400;
@@ -209,7 +213,7 @@ const SCREENS: Record<string, () => void> = {
   title: () => { front.showTitle(18420); front.title.showCaption('Neon Row · The City'); },
   world: () => { front.showTitle(18420); front.openWorldMap(); },
   town: () => { document.body.dataset.scene = 'pause'; town.show(keys); everyFrame(() => town.render({ playerX: at.x, playerZ: at.z, playerYaw: 0.6, route: [at, { x: at.x + 128, z: at.z }, { x: at.x + 128, z: at.z - 256 }], objective: { x: at.x + 128, z: at.z - 256 } })); },
-  'hud-car': () => play({}),
+  'hud-car': () => play({ onFoot: false }),
   'hud-quiet': () => { play({ health: 1, armour: 0, carHealth: 1, nitro: 1 }); for (let i = 0; i < 40; i++) hud.update(0.5, state); },
   'hud-foot': () => { play({ onFoot: true, armour: 0 }); progress.prompt(keys ? 'E: answer the phone' : 'Answer the phone'); area.show('Neon Row', '', 1e6); },
   'hud-busy': () => {
@@ -271,6 +275,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';

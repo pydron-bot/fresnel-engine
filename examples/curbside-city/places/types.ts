@@ -46,7 +46,10 @@ export interface PlaceTitle {
 
 /** What the sky dome draws beyond sun, stars, cloud and storm (`island/sky.ts`). */
 export interface PlaceSky {
-  /** The light show: a red reef dusk, green and violet curtains at night, or meteors. */
+  /**
+   * The light show: a red reef dusk, an aurora at night (`island/aurora.ts`: curtains over the north, -Z, and east, that also
+   * tint the light on the ground), or meteors.
+   */
   show?: 'reef-dusk' | 'aurora' | 'meteors';
   /** Far from any town's light: many more stars, the Milky Way, and clouds that thin out at night. */
   dark?: boolean;
@@ -99,6 +102,10 @@ export interface PlaceBuildings {
   pitched: 'all' | 'old' | 'none';
   /** Shops' striped awnings. */
   awnings: boolean;
+  /** False: no blinking beacons on the station's and the hospital's roofs. */
+  beacons?: boolean;
+  /** Its respray shop has a front and a sign of its own: only the ring on the ground marks the bay. */
+  ownSpray?: boolean;
   /** Modelled shopfronts. */
   fronts?: 'neon' | 'port';
 }
@@ -189,6 +196,8 @@ export interface PlaceKit {
   /** The models are in. */
   ready?: Promise<unknown>;
   update?(time: number, night: number, x: number, z: number): void;
+  /** What draws only what the camera looks towards (`instanceCuller.follow`). */
+  views?: readonly Pick<import('../../../src/world/indexBatch').IndexBatch, 'view'>[];
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** The ground it paved, where no lawn or wood grows. */
@@ -247,6 +256,8 @@ export interface CurbsidePlace {
   parks?: boolean;
   /** Its props include `forest.glb`'s. */
   forestProps?: boolean;
+  /** Its log piles' cut ends are weathered: the model's fresh wood is glaring in low sun. */
+  weatheredLogs?: boolean;
   /** Low Key's flame trees among the yards' and medians' palms. */
   flameTrees?: boolean;
   kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null | import('../../../src/index').Steps<PlaceKit | null>>;

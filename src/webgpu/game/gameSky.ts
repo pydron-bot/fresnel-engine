@@ -51,6 +51,7 @@ import { ContrailSim, type ContrailOptions } from '../../world/contrails';
 import { buildContrailRenderer, type ContrailRenderer } from '../sky/contrails';
 import { EnvironmentBake } from './environmentBake';
 import { LightningSystem } from '../sky/lightning';
+import { CheckedEnvironment } from '../core/checkedEnvironment';
 import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
 
 /**
@@ -453,6 +454,8 @@ export class GameSky implements PipelineSkySource {
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
   private envBake: EnvironmentBake | null = null;
+  /** Checked on the GPU before the materials get it (`checkedEnvironment.ts`). */
+  private readonly env: CheckedEnvironment;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
   private readonly envCos: number;
   private envLocal: CloudSystem['formation'];
@@ -494,6 +497,7 @@ export class GameSky implements PipelineSkySource {
   constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}, later = false) {
     this.scene = scene;
     this.pipeline = pipeline;
+    this.env = new CheckedEnvironment(pipeline.renderer, (into) => this.bakeEnvironment(into), (fn) => pipeline.inWorld(fn));
     this.hour = opts.hour ?? 17.3;
     this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
     this.cloudCoverage = opts.cloudCoverage ?? 0.5;
@@ -863,11 +867,13 @@ export class GameSky implements PipelineSkySource {
     const refresh = this.time - this.lastCaptureAt > capturePeriod &&
       (moved || Math.abs(localTime - this.envStormTime) > capturePeriod);
     const turned = this.envSunDir.dot(this.sunDir);
-    const other = this.envBake === null || turned < ENV_JUMP_COS;
+    const other = this.env.texture === null || turned < ENV_JUMP_COS;
+    // Nobody sees a waiting world's sky: always by steps there, begun again when its hour is changed meanwhile.
     if (this.envBake?.pending && !other) this.bakeStep();
-    else if (turned < this.envCos || other || local !== this.envLocal || (local && refresh)) {
-      // Nobody sees a waiting world's sky: always by steps there, begun again when its hour is changed meanwhile.
-      this.bakeEnvironment(this.pipeline.isWaiting || !other);
+    else if ((turned < this.envCos || other || this.env.again || local !== this.envLocal || (local && refresh)) &&
+        (this.pipeline.isWaiting || !other ? this.beginBake() : this.env.bake())) {
+      if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
+      this.envSunDir.copy(this.sunDir);
       this.envLocal = local;
       this.envStormTime = localTime;
       this.lastCaptureAt = this.time;
@@ -934,7 +940,7 @@ export class GameSky implements PipelineSkySource {
     }
   }
 
-  /** Force the IBL environment to re-bake on the next update (into the same target, so lit materials never rebuild). */
+  /** Force the IBL environment to re-bake on the next update (the texture stays the same, so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
   }
@@ -1062,7 +1068,7 @@ export class GameSky implements PipelineSkySource {
     this.disposed = true;
     this.pipeline.attachSky(null);
     this.scene.remove(this.hemi, this.sun, this.sun.target);
-    if (this.envBake?.target && this.scene.environment === this.envBake.target.texture) this.scene.environment = null;
+    if (this.env.texture && this.scene.environment === this.env.texture) this.scene.environment = null;
     this.atmosphere.skyMesh.removeFromParent();
     this.atmosphere.dispose();
     this.contrailRenderer.mesh.removeFromParent();
@@ -1073,6 +1079,7 @@ export class GameSky implements PipelineSkySource {
     this.lightning.dispose();
     this.cloudSystem?.reflectionDome.removeFromParent();
     this.cloudSystem?.dispose();
+    this.env.dispose();
     this.envBake?.dispose();
     this.envSky.geometry.dispose();
     this.envGround.geometry.dispose();
@@ -1080,22 +1087,45 @@ export class GameSky implements PipelineSkySource {
     (this.envSky.material as THREE.Material).dispose();
   }
 
-  /** The light of the sky is still being baked, a step each {@link update}. */
+  /** The light of the sky is still being baked, a step each {@link update}, or (nobody watching) looked at. */
   get bakingEnvironment(): boolean {
-    return !!this.envBake?.pending;
+    return !!this.envBake?.pending || (this.pipeline.isWaiting && this.env.looking);
   }
 
   /** The next step of a bake: a face of the sky, or a part of the filtering. */
   private bakeStep(): void {
+    const bake = this.envBake!;
     const disc = this.atmosphere.sunDisc.value;
     if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    this.envBake!.turn();
+    bake.turn();
     this.atmosphere.sunDisc.value = disc;
+    if (!bake.pending) this.env.finish();
   }
 
-  /** Bake the sky as it is now: at once, or begun, to go on a step each {@link update}. */
-  private bakeEnvironment(steps: boolean): void {
+  /** Begin to bake the sky as it is now, to go on a step each {@link update}. False: the last one is still looked at. */
+  private beginBake(): boolean {
     const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const into = this.env.begin(() => bake.allocate());
+    if (!into) return false;
+    this.setEnvironmentSky();
+    bake.start(this.envScene, into);
+    this.bakeStep();
+    return true;
+  }
+
+  /** Bake the sky as it is now, at once. */
+  private bakeEnvironment(into: THREE.RenderTarget | null): THREE.RenderTarget {
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    this.setEnvironmentSky();
+    const disc = this.atmosphere.sunDisc.value;
+    if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0;
+    const baked = bake.bake(this.envScene, into);
+    this.atmosphere.sunDisc.value = disc;
+    return baked;
+  }
+
+  /** What is baked, as it is now. */
+  private setEnvironmentSky(): void {
     const sky = this.envSky;
     sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
     sky.turbidity.value = 2.2 + this.rain * 6;
@@ -1107,23 +1137,13 @@ export class GameSky implements PipelineSkySource {
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);
     (this.envGround.material as THREE.MeshBasicNodeMaterial).color.copy(this.envGroundColor).multiplyScalar(lit * (1 - this.night * 0.85));
-    // Re-bake into the same target: a new environment texture would give `scene.environment` a new texture node, and
+    // `scene.environment` stays the same texture through every re-bake: a new one would give it a new texture node, and
     // node materials key their build on it — every lit material in the scene would rebuild its node graph (a
-    // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`.
+    // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`. So this
+    // bakes into `CheckedEnvironment`'s spare, which is copied into that texture once it was found good.
     const fromSky = this.envSource === 'atmosphere';
     this.envSky.visible = !fromSky;
     if (this.envAtmo) this.envAtmo.visible = fromSky;
     if (this.envClouds) this.envClouds.visible = !!this.cloudSystem?.formation || (fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5);
-    if (steps) {
-      bake.start(this.envScene);
-      this.bakeStep();
-    } else {
-      const disc = this.atmosphere.sunDisc.value;
-      if (fromSky) this.atmosphere.sunDisc.value = 0;
-      bake.bake(this.envScene);
-      this.atmosphere.sunDisc.value = disc;
-    }
-    if (this.scene.environment !== bake.target!.texture) this.scene.environment = bake.target!.texture;
-    this.envSunDir.copy(this.sunDir);
   }
 }

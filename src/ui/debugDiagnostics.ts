@@ -10,6 +10,7 @@
  */
 import { describeHitch, summarizeFrames, type HitchRecord } from '../core/frameStats';
 import type { PerfProbe } from '../webgpu/core/perfProbe';
+import { describeLighting, lightingNotes } from '../core/lightingHealth';
 import { SessionRecorder } from '../core/sessionReport';
 import type { GpuTimer } from '../webgpu/core/timing';
 import { copyText, downloadText, shareFile } from './shareText';
@@ -260,6 +261,8 @@ export class DebugDiagnostics {
     }
 
     this.log('info', 'init', `Debug diagnostics active (${this.gpuInfo.renderer})`);
+    // Later ones arrive through `console.warn`.
+    for (const n of lightingNotes()) this.log('warn', 'lighting', `${n.detail} (at ${n.at} s)`);
   }
 
   get open(): boolean { return this._open; }
@@ -378,6 +381,7 @@ export class DebugDiagnostics {
       `tier: ${this.opts.pipeline.tier} · frame ${f.avgMs.toFixed(1)} ms (${f.fps.toFixed(1)} fps · p50 ${f.p50.toFixed(1)} · p95 ${f.p95.toFixed(1)} · max ${f.maxMs.toFixed(1)} · ${f.slow}/${f.count} >33ms)`,
       `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${programCount(info)} progs`,
       ...this.perfLines(),
+      `lighting: ${describeLighting()}`,
       `errors: ${this._errorCount} · warnings: ${this._warnCount}`,
       `state: ${JSON.stringify(gameState)}`,
     ];
@@ -436,6 +440,7 @@ export class DebugDiagnostics {
       <div><span class="fe-dbg-k">GPU Mem:</span> <span class="fe-dbg-v">${mem.geometries} geos · ${mem.textures} tex · ${programCount(r.info)} progs</span></div>
       <div><span class="fe-dbg-k">Buffer:</span> <span class="fe-dbg-v">${r.domElement?.width ?? 0}×${r.domElement?.height ?? 0} (dpr ${(window.devicePixelRatio || 1).toFixed(2)})</span></div>
       <div style="grid-column:span 2"><span class="fe-dbg-k">GPU:</span> <span class="fe-dbg-v">${this.gpuInfo.renderer}</span></div>
+      <div style="grid-column:span 2"><span class="fe-dbg-k">Lighting:</span> <span class="fe-dbg-v">${describeLighting()}</span></div>
       ${this.perfGridHtml()}
     `;
     const state = this.opts.getState?.();

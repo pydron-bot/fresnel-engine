@@ -39,7 +39,7 @@ const area = (draws: Draw[]) => {
 
 describe('the environment light in steps', () => {
   const whole = recorder();
-  new EnvironmentBake(whole.renderer).bake(new THREE.Scene());
+  new THREE.PMREMGenerator(whole.renderer).fromScene(new THREE.Scene(), 0, 0.1, 5000);
   const some = recorder();
   const bake = new EnvironmentBake(some.renderer);
   const scene = new THREE.Scene();
@@ -50,7 +50,7 @@ describe('the environment light in steps', () => {
     some.r.step++;
   }
 
-  it('draws every pixel the bake at once does, and no more', () => {
+  it("draws every pixel three's own bake does, and no more", () => {
     // (The box three fills the background with is the one mesh that isn't a filter; the faces cover it.)
     const filters = (d: Draw[]) => area(d.filter((x) => !x.scene && x.vertices > 0 && !/^0,0,768x1024/.test(x.at)));
     expect([...filters(some.draws)].sort()).toEqual([...filters(whole.draws)].sort());

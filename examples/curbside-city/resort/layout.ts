@@ -57,7 +57,9 @@ const at = (model: string, x: number, z: number, rot = 0, y?: number): ParkPiece
 export function resortScenes(map: Pick<CityMapFile, 'lots'>): ParkScene[] {
   const scenes: ParkScene[] = [];
   const scene = (id: string, reach: number, pieces: ParkPiece[]) => { if (pieces.length) scenes.push({ id, reach, pieces }); };
-  scene('rides', 1400, [at('FerrisFrame', WHEEL.x, WHEEL.z, WHEEL.rot), at('Carousel', CAROUSEL.x, CAROUSEL.z), at('SwingBase', SWING.x, SWING.z), at('Gatehouse', -224, 60, EAST)]);
+  scene('rides', 1400, [at('FerrisFrame', WHEEL.x, WHEEL.z, WHEEL.rot), at('Carousel', CAROUSEL.x, CAROUSEL.z), at('SwingBase', SWING.x, SWING.z)]);
+  // By itself: with the rides, 230 m out, their frames would be drawn, and drawn for shadows, from half the front.
+  scene('gate', 900, [at('Gatehouse', -224, 60, EAST)]);
   const stalls: ParkPiece[] = [];
   for (let i = 0; i < 7; i++) stalls.push(at(`Stall${'ABC'[i % 3]}`, -272 - i * 22, 60 + (i % 2 ? -6.3 : 6.3), i % 2 ? 0 : Math.PI));
   scene('stalls', 260, stalls);

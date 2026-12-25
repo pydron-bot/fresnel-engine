@@ -94,6 +94,8 @@ export const KNOCKABLE: Readonly<Record<string, number>> = {
   recycling_bin: 0.4,
   bike_rack: 0.5,
   shopping_cart: 0.45,
+  // Before a closed road's barrier.
+  traffic_barrel: 0.4,
 };
 
 /** The snappable poles' kinds. */

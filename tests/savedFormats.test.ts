@@ -24,6 +24,9 @@ import {
   writeStash,
   type WorldManifest,
 } from '../src/experimental/worldTiles';
+import { component, ComponentTypes, decodeEntities, encodeEntities, ENTITIES_FORMAT, EntityResolver, field, migration, MemoryProjectBackend, PROJECT_FORMAT, projectUnpacker, readProjectArchive, readProjectManifest, unpackScene, unpackWorld, writeProjectArchive } from '../src/experimental/index';
+import { ENGINE_VERSION } from '../src/version';
+import { studioStore } from '../examples/studio/project/kinds';
 import { ARCHIVE_VERSION, exportWorld, importWorld, inspectArchive } from '../src/experimental/worldArchive';
 import { publishBundle, readBundle } from '../examples/studio/director/release';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
@@ -38,6 +41,7 @@ import { readPilotLogin } from '../examples/tethered/src/client/quick';
 import { applyStoredTuning, loadPresets, savePresets } from '../examples/tethered/src/dev/presets';
 import { restoreAutosave } from '../examples/tethered/src/editor/autosave';
 import { STORAGE_KEY, loadStoredMaps, storeMap } from '../examples/tethered/src/editor/storage';
+import { loadCampaign, saveCampaign } from '../examples/tethered/src/sim/campaign';
 import { mapToData, parseMap } from '../examples/tethered/src/sim/mapio';
 import { resetTuning } from '../examples/tethered/src/sim/tuning';
 
@@ -60,6 +64,8 @@ class Memory implements StorageLike {
 
 /** The versions support.md claims to read → the file that proves each. */
 const READS: Record<string, Record<number, string[]>> = {
+  'Entities and prefabs': { 1: ['entities-v1.json', 'entities-v1-prefab.json'] },
+  'Game project': { 1: ['game-project-v1.fresnel.zip'] },
   'Studio project': { 1: ['project-v1.json', 'scene-v1.json'], 2: ['project-v2.json'] },
   'Material preset': { 1: ['material-v1.json'] },
   World: { 1: ['world-v1.store.json.gz', 'world-v1-models.store.json.gz'] },
@@ -69,7 +75,7 @@ const READS: Record<string, Record<number, string[]>> = {
   'Curbside progress and shared wallet': { 1: ['curbside-saves-v1-early.json', 'curbside-saves-v1.json'] },
   'Curbside backup file': { 1: ['curbside-profile-v1.json'] },
   'Music score': { 1: ['music-score-v1.json', 'music-mood-v1.json'] },
-  'TETHER maps, record, tuning and pilots': { 1: ['tether-saves-v1.json'] },
+  'TETHER maps, record, war, tuning and pilots': { 1: ['tether-saves-v1.json'] },
 };
 
 describe('support.md', () => {
@@ -91,11 +97,78 @@ describe('support.md', () => {
   });
   it('is up to date with the versions the code writes', () => {
     const newest = (name: string) => Math.max(...Object.keys(READS[name]).map(Number));
+    expect(PROJECT_FORMAT).toBe('fresnel-manifest-v' + newest('Game project'));
+    expect(ENTITIES_FORMAT).toBe('fresnel-entities-v' + newest('Entities and prefabs'));
     expect(newest('World archive')).toBe(ARCHIVE_VERSION);
     expect(newest('Curbside map')).toBe(MAP_VERSION);
     expect(newest('Curbside progress and shared wallet')).toBe(SAVE_VERSION);
     expect(WORLD_FORMAT).toBe('fresnel-world-v' + newest('World'));
     expect(json('project-v2.json').format).toBe(JSON.parse(exportProject(importProject(text('project-v1.json')))).format);
+  });
+});
+
+describe('Game project', () => {
+  const v1 = () => new Blob([readFileSync(file('game-project-v1.fresnel.zip'))]);
+  const store = () => studioStore(new MemoryProjectBackend());
+  it('opens with one document of every kind, and every reference as it was', async () => {
+    const s = store();
+    const p = await s.add(await readProjectArchive(v1(), { kinds: s.kinds }));
+    expect(p.manifest.name).toBe('Harbour Nights');
+    expect(new Set(Object.values(p.manifest.documents).map((d) => d.kind))).toEqual(new Set(s.kinds.documents.keys()));
+    expect(new Set(Object.values(p.manifest.assets).map((a) => a.kind))).toEqual(new Set(s.kinds.assets.keys()));
+    const references = await p.references();
+    expect(references.filter((r) => r.state === 'ok')).toHaveLength(10);
+    expect(references.filter((r) => r.state !== 'ok')).toMatchObject([{ kind: 'music', state: 'missing', name: 'Lost tune' }]);
+    // And back into what the editors save.
+    const of = (kind: string) => p.read<any>(Object.entries(p.manifest.documents).find(([, d]) => d.kind === kind)![0]);
+    const scene = await unpackScene(await of('scene'), projectUnpacker(p));
+    expect(scene.scene).toMatchObject({ nodes: json('project-v2.json').scene.nodes.map((n: { id: string }) => ({ id: n.id })), music: { name: 'Redline' } });
+    const world = await unpackWorld(await of('world'), projectUnpacker(p));
+    expect(world).toMatchObject({ name: 'Archive 2', assets: [{ entry: { bytes: 132 } }] });
+  });
+  it('is written the same way again', async () => {
+    const s = store();
+    const contents = await readProjectArchive(v1(), { kinds: s.kinds });
+    expect(contents.notes).toEqual([]);
+    const again = await readProjectArchive((await writeProjectArchive((await s.add(contents)).contents())).blob, { kinds: s.kinds });
+    const { engine, ...rest } = contents.manifest;
+    expect(again.manifest).toEqual({ ...rest, engine: { ...engine, saved: ENGINE_VERSION } });
+    for (const id of Object.keys(rest.documents)) expect(await again.text(id)).toBe(await contents.text(id));
+  });
+  it('refuses a newer one, and one that needs a newer engine', async () => {
+    const { manifest } = await readProjectArchive(v1());
+    expect(() => readProjectManifest(JSON.stringify({ ...manifest, format: 'fresnel-manifest-v2' }))).toThrow('newer Fresnel (version 2)');
+    expect(() => readProjectManifest(JSON.stringify({ ...manifest, engine: { min: '99.0.0', saved: '99.0.0' } }))).toThrow('needs Fresnel 99.0.0');
+  });
+});
+
+describe('Entities and prefabs', () => {
+  const Paint = component('paint', { fields: { color: field.color('#c03020') } });
+  const fields = { handling: field.group({ grip: field.number(1) }), driver: field.entity(), sound: field.ref('audio') }, lights = { head: { color: '#ffffee', power: 5 } };
+  const types = new ComponentTypes([Paint, component('car', { fields: { ...fields, speed: field.number(40), lights: field.map(field.group({ color: field.color(), power: field.number(1) }), lights) } })]);
+  const load = (known: ComponentTypes) => {
+    const docs = { 'd-carcarcarcarcarc': decodeEntities(text('entities-v1-prefab.json'), known), street: decodeEntities(text('entities-v1.json'), known) };
+    return new EntityResolver((id) => docs[id as keyof typeof docs], known).resolve('street');
+  };
+  it('opens, and is written the same', () => {
+    const { entities, issues } = load(types), driver = 'e-unitunitunitunit/e-seatseatseatseat';
+    expect(issues).toEqual([]);
+    expect(entities).toEqual([
+      { path: 'e-unitunitunitunit', name: 'Unit 7', parent: null, order: 1, components: { car: { speed: 50, handling: { grip: 2 }, driver, sound: null, lights: { bar: { color: '#2040ff', power: 9 } } }, paint: { color: '#1040a0' } } },
+      { path: driver, name: 'Driver', parent: 'e-unitunitunitunit', order: 3, components: { car: { speed: 1, handling: { grip: 1 }, driver: null, sound: null, lights } } },
+      { path: 'e-barebarebarebare', name: 'Light bar', parent: driver, order: 1, components: { car: { speed: 40, handling: { grip: 1 }, driver, sound: null, lights } } },
+    ]);
+    for (const f of ['entities-v1.json', 'entities-v1-prefab.json']) expect(encodeEntities(decodeEntities(text(f), types), types)).toBe(text(f));
+  });
+  it('opens in a game whose components have moved on', () => {
+    const later = new ComponentTypes([Paint, component('car', { version: 2, fields: { ...fields, topSpeed: field.number(10), lights: field.map(field.group({ color: field.color(), watts: field.number(1) })) }, migrate: { 1: [migration.rename('speed', 'topSpeed'), migration.rename('lights.*.power', 'lights.*.watts')] } })]);
+    const { entities, issues } = load(later);
+    expect(issues.map((i) => i.kind)).toEqual([]);
+    expect(entities[0].components.car).toMatchObject({ topSpeed: 50, handling: { grip: 2 }, lights: { bar: { watts: 9 } } });
+  });
+  it('is refused when it is newer', () => {
+    expect(() => decodeEntities(text('entities-v1.json').replace('entities-v1', 'entities-v2'), types)).toThrow('newer Fresnel');
+    expect(() => decodeEntities(text('entities-v1.json').replace('"car": 1', '"car": 9'), types)).toThrow('newer Fresnel');
   });
 });
 
@@ -498,6 +571,29 @@ describe('TETHER saves', () => {
     new Career(s).record(match(), 0);
     expect(JSON.parse(s.getItem(flight)!)).toMatchObject({ sorties: 13, wins: 8, kills: 67, sectors: { terminal: 3, foundry: -3 }, callsign: 'from a newer version' });
     expect([...s.data.keys()]).toEqual([flight]);
+  });
+  it('reads what 0.32 added to the record: points, looks and orders', () => {
+    const raw = saves[flight + ' (0.32)'];
+    const career = new Career(new Memory({ [flight]: raw }));
+    expect(career.book).toEqual(JSON.parse(raw));
+    expect(career.certPoints).toBe(3);
+  });
+  it('goes on with a stored war, and keeps a newer one before writing over it', () => {
+    const key = 'tether.campaign.v1';
+    const s = browser({ [key]: saves[key] });
+    const war = loadCampaign();
+    expect(war).toEqual(JSON.parse(saves[key]));
+    saveCampaign(war);
+    expect(JSON.parse(s.getItem(key)!)).toEqual(war);
+    expect(s.data.size).toBe(1);
+    for (const raw of [JSON.stringify({ version: 2, fronts: [] }), '{"version":1,"own']) {
+      const t = browser({ [key]: raw });
+      expect(loadCampaign().turn).toBe(1);
+      expect(t.getItem(key)).toBe(raw);
+      saveCampaign(loadCampaign());
+      expect(t.getItem(key + '.unreadable')).toBe(raw);
+      expect(loadCampaign().turn).toBe(1);
+    }
   });
   it('keeps a record it can’t read before the first result is written', () => {
     const newer = JSON.stringify({ version: 2, seasons: [{ xp: 5000 }] });

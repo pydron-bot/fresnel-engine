@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -23,7 +23,8 @@
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
  * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
  * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
- * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
+ * the car where it was. `--save`: something of everything the save holds is earned once the next place has read it, and
+ * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
  *
@@ -229,6 +230,7 @@ const state = (page) => page.evaluate(() => {
   const v = d.playerPhys;
   const mem = d.pipeline.renderer.info.memory;
   return {
+    map: window.curbsidePage.map,
     map: window.curbsidePage.map, x: v.x, z: v.z, speed: Math.hypot(v.vx, v.vz), heading: v.heading, car: v.archetype, health: Math.round(d.carHealth),
     onFoot: d.onFoot, ended: d.ended, stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
     police: d.policeForce.slots.filter((s) => s.inDuty).length, traffic: d.traffic.agents.filter((a) => !a.away && Math.hypot(a.x - v.x, a.z - v.z) < 170).length,
@@ -322,6 +324,7 @@ try {
     closeSync(out);
   };
   let onRoute = 0;
+  let inPlay = (await state(page)).inPlay ?? 0;
   for (let lap = 0; lap < laps; lap++) {
     for (const to of route.slice(1)) {
       const from = (await state(page)).map;
@@ -352,6 +355,14 @@ try {
         was = await state(page);
       }
       const started = Date.now();
+      // The next place has read the save by a third of the way: what is earned after that must be there all the same.
+      // (Watched from in the page: a slow machine may cross between two looks from out here.)
+      const earning = args.save && page.waitForFunction(([a, b]) => {
+        const { map, next } = window.curbsidePage;
+        if (map !== a || next?.map !== b || next.progress < 0.33) return null;
+        window.curbsideDemo.earnSome();
+        return window.curbsideDemo.progress;
+      }, [from, to], { polling: 50, timeout: TIMEOUT }).then((h) => h.jsonValue()).catch(() => null);
       let shots = 0;
       let last = was;
       let boot = null;
@@ -368,7 +379,11 @@ try {
           printWork((work = s.next.work));
         }
         if (s && s.map === to && !s.busy) break;
-        if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
+        if (!args.menu && !args.old && s?.map === from && !s.busy) {
+          // (They may have gone over since `s` was read: then this is the other side already.)
+          const here = await state(page);
+          if (here.map === from) last = here;
+        }
         if (!args.menu && !args.old && (last.health <= 0 || last.onFoot || last.ended)) {
           throw new Error(`${leg}: the car was lost on the way (health ${last.health}, ${last.onFoot ? 'on foot' : 'in it'}); what hit it: ${JSON.stringify(await page.evaluate(() => window.__travel.hits.slice(-12)))}`);
         }
@@ -379,6 +394,16 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
+      if (args.save) {
+        const earned = await Promise.race([earning, sleep(1000)]);
+        const there = await page.evaluate(() => ({ is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));
+        if (!earned) problems.push(`${leg}: nothing could be earned on the way`);
+        // (On the way they may still earn a little: never less than there was.)
+        for (const [when, got] of Object.entries(there)) for (const [k, was] of Object.entries(earned ?? {})) {
+          if (['cash', 'bestCred'].includes(k) ? got[k] < was : JSON.stringify(got[k]) !== JSON.stringify(was)) problems.push(`${leg}: ${k} ${when === 'is' ? 'over there' : 'after saving there'} is ${JSON.stringify(got[k])}, was ${JSON.stringify(was)}`);
+        }
+        say(`${leg}: ${earned ? `$${earned.cash} and day ${earned.day}, there $${there.is.cash} and day ${there.is.day}` : 'nothing earned'}`);
+      }
       // On into the town, but not off the end of the road.
       const onward = async (ms) => {
         for (const until = Date.now() + ms; Date.now() < until && (args.menu || args.old || (await page.evaluate(roadLeft)) > 90); ) await sleep(150);
@@ -437,7 +462,12 @@ try {
         printBoot(r.boot);
         printWork(work = ahead?.work);
       }
-      if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
+      // (Counted since the first place was warm, whichever they are in.)
+      if (later.inPlay > inPlay) {
+        const which = later.compiled.slice(inPlay - later.inPlay).join(', ') || 'no longer in the log';
+        problems.push(`${leg}: ${later.inPlay - inPlay} pipelines compiled in play: ${which}`);
+      }
+      inPlay = later.inPlay ?? inPlay;
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);
