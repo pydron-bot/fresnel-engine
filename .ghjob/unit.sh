@@ -1,0 +1,1 @@
+npm run -s typecheck && npx vitest run 2>&1 | tail -15; a=${PIPESTATUS[0]}; npm run build > /tmp/b.log 2>&1 || (tail -20 /tmp/b.log; a=1); npm run test:learning 2>&1 | tail -8; exit $((a+${PIPESTATUS[0]}))
