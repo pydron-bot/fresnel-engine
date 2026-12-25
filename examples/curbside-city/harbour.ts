@@ -230,6 +230,9 @@ export class Harbour {
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** How far ahead a helmsman looks for others in the way, s. */
+const AHEAD = 9;
+
 /** Steers a boat along a way, round whoever is in it. */
 export class Helmsman {
   private at = 0;
@@ -255,7 +258,8 @@ export class Helmsman {
       return;
     }
     const to = this.way[this.at], dx = to.x - h.position.x, dz = to.z - h.position.z;
-    if (Math.hypot(dx, dz) < 14) {
+    // A slow boat begins its turn early.
+    if (Math.hypot(dx, dz) < 10 + Math.hypot(h.velocity.x, h.velocity.z) / boat.spec.hull.turnRate) {
       this.at += this.step;
       if (this.round && (this.at < 0 || this.at >= this.way.length)) {
         this.step = -this.step;
@@ -278,14 +282,16 @@ export class Helmsman {
     let off = wrap(Math.atan2(dx, dz) - h.yaw), slow = 1;
     for (const o of fleet.boats) {
       if (o === boat) continue;
-      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, d = Math.hypot(ox, oz), room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 4;
-      if (d > room + 16 + speed * 1.5) continue;
+      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
+      // When and how near the two will pass if both go on like this.
+      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
+      if (when >= AHEAD || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
       const side = wrap(Math.atan2(ox, oz) - h.yaw);
-      if (Math.abs(side) > 1.1) continue;
-      // To starboard, as the rules of the road have it, unless it lies well to that side already.
-      const give = Math.min(1, room / d);
-      off += (side < -0.35 ? 1 : -1) * give * 0.9;
-      slow = Math.min(slow, 1 - give * 0.5);
+      if (Math.abs(side) > 1.9) continue;
+      // To starboard, as the rule of the road has it, unless it already lies well to that side.
+      const hurry = 1 - when / AHEAD;
+      off = (side < -0.7 ? 1 : -1) * (0.5 + 0.8 * hurry);
+      slow = Math.min(slow, 1 - 0.6 * hurry);
     }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
     boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };
