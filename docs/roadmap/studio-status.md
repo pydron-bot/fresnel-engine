@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 15 · five changes ready for review · feat/studio-second-hour
+
+[Before and after on both screens](studio-second-hour.md) · [Trail gate](studio-proof/second-hour/after/phone-walk-play.png) · [Reply by name](studio-proof/second-hour/after/phone-beacon.png).
+
+Release text — Lantern Trail explains the goal, waits for walking and opens a slatted gate. Pine Sprint shows the controls for your device. Import a model and place it straight away. Beacon Pass lets you pick replies by name and returns to the story after preview. Open ground has separate names for both posts and all eight stripes.
+
+The built site at f5c4cb29 passed all 44 stops in the desktop and touch visits including two HTML downloads, with no sideways scrolling or uncaught errors. Chromium reported insufficient resources when loading the development module graph, so the guide uses --preview against the production build for both revisions. I saw the first phone picker clipped the reply, stacked it and checked the selected text width. The story test now requires the new exit label and changes and undoes a reply by name. The separate mission checks still require Back to mission.
+
+All 17 export tests pass, including a simulated walk through the eleven gate parts. The type check, library, package, site, Studio and learning checks passed. Full unit and Studio runs are pending. These are software rendering results. Longer custom replies may still need the wrapping sentence below the selector. New templates preserve older projects by leaving their scene files alone.
+
 ## Job 15 · in progress · feat/studio-second-hour
 
 Started at dd365b7f. Using the final Job 14 captures for the baseline where the screen is unchanged. I will repeat the 360 × 740 touch and 1280 × 820 desktop routes and check the five fixes.
