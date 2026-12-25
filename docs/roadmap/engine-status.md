@@ -17,7 +17,7 @@ Software rendering, phone tier, a small window, driven through real key and game
 - **A whole buoy race, by gamepad**, Low Key, WebGPU: seven gates in 65.8 s, won, $600.
 - **A whole rescue, by keys**, Low Key, WebGL 2: three people picked up and brought ashore in 74.2 s, $1,200.
 - **An arrest at sea**, Low Key, WebGPU: took the police launch, another came after it, lay alongside, "Busted", a fine of $125, free ashore without the boat.
-- **A crossing and back**: a speedboat left at another jetty in Low Key, by car to the City and back. It lay 0.11 m from where it was left, and could be taken again.
+- **A crossing and back**: a speedboat left at another jetty in Low Key, by car to the City and back. On WebGPU it lay 0.11 m from where it was left, on WebGL 2 0.22 m, and could be taken again both times.
 - **Busiest harbour measured**: Palmera, 123 draws and 250,000 triangles (limits 165 and 310,000).
 
 Three faults came to light and are mended, each with a test:
@@ -26,7 +26,7 @@ Three faults came to light and are mended, each with a test:
 - At sea the stars went out before the launch arrived, because only cars and officers counted as seeing you. The launch sees 120 m.
 - The launch, and the coastguard, circled whoever lay still. They slow down now and lie alongside.
 
-Not tried: a crossing on WebGL 2, a real phone or GPU, and nobody has listened to the engines.
+Not tried: a real phone or GPU, and nobody has listened to the engines.
 
 ### After 16fdd0d2
 
