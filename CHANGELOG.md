@@ -1,5 +1,37 @@
 # Changelog
 
+## 9.0.0-rc.63
+
+### Physics: one interface, two solvers (experimental)
+
+- `createPhysicsWorld` simulates rigid bodies, joints, casts, sensors, water and a walking character, with snapshots that go on to the last bit. `createRapierWorld` runs the same on Rapier 0.21, an optional dependency that no bundle contains unless the game imports it. [Which to take](docs/roadmap/physics-world.md).
+- A snapshot fits only the solver version, `step` and `substeps` it was made with. Any other is refused and changes nothing.
+- A [physics playground](https://deeek.org/fresnel-engine/features/physics/index.html) among the feature pages, and `npm run bench:physics`.
+
+### Navigation and behaviour (experimental)
+
+- `NavMesh` is built from triangles, height fields or colliders in tiles that come and go. `NavAgents` find their way over it and walk round each other, cars and closed gates. `Senses` see, hear and remember, and behaviour trees decide. [Guide and limits](docs/roadmap/navigation.md).
+
+### Touch controls
+
+- `VirtualController`: a stick, pedal or button no longer stays held when the browser never reports that the finger left. The next touch anywhere lets go of it, and a new thumb takes over the stick. A thumb that only rests keeps its stick.
+- Floating sticks are drawn clear of the controller's buttons, and of whatever the new option `avoid` names. The thumb is still read from where it went down.
+- `npm run test:curbside:touch` checks both with real touches in Chromium.
+
+### Traffic
+
+- `RoadGraph.fromNetwork` understands closed roads: `access: 'closed'` or `'pedestrian'` on an edge, or `barrier: true` on a dead end without a `link`. Such roads are in `graph.shut`, not in `graph.edges`: no route, lane, parking spot or new car is on them, and the radar, maps, paving and pavements still show them.
+- `TrafficSystem` cars turn round where a road is shut or ends, on full lock, forwards and back as the vehicle and the road's width ask for. `turningRound(agent)` says who is doing so.
+- Tow trucks, ambulances and fire engines get past cars parked at the kerb of a narrow road.
+
+### Studio
+
+- A tap right after a quick flick over the picture counts. The browser used to swallow it, so Save could do nothing.
+
+### Storm Rescue 1.1.1
+
+- Nobody talks in made-up syllables any more. The radio clicks, beeps and hisses when somebody calls, and lines spoken on deck are only read.
+
 ## 9.0.0-rc.62
 
 ### TETHER 0.32.0: The Frontier

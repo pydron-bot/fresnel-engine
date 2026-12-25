@@ -147,8 +147,8 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
-  const barrierSolids: BarrierSolid[] = city ? [] : planClosedRoadBarriers(graph).solids;
-  const placements = [...planIslandLandmarks(map, city ? null : graph), ...buoyPlacements];
+  const barriers = planClosedRoadBarriers(graph);
+  const placements = [...planIslandLandmarks(map, city ? null : graph), ...barriers.placements.filter((p) => p.kind === 'road_barrier_long'), ...buoyPlacements];
   let buoyMesh: THREE.InstancedMesh | null = null;
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
@@ -227,7 +227,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     ready,
     ground: ground.mesh,
     field: ground.field,
-    barrierSolids,
+    barrierSolids: barriers.solids,
     forestSolids: solids,
     forest,
     relief,
