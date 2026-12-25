@@ -354,12 +354,19 @@ try {
         was = await state(page);
       }
       const started = Date.now();
+      // The next place has read the save by a third of the way: what is earned after that must be there all the same.
+      // (Watched from in the page: a slow machine may cross between two looks from out here.)
+      const earning = args.save && page.waitForFunction(([a, b]) => {
+        const { map, next } = window.curbsidePage;
+        if (map !== a || next?.map !== b || next.progress < 0.33) return null;
+        window.curbsideDemo.earnSome();
+        return window.curbsideDemo.progress;
+      }, [from, to], { polling: 50, timeout: TIMEOUT }).then((h) => h.jsonValue()).catch(() => null);
       let shots = 0;
       let last = was;
       let boot = null;
       let work = null;
       let ahead = null;
-      let earned = null;
       const history = [];
       for (;;) {
         await sleep(args.shots ? 900 : 300);
@@ -369,10 +376,6 @@ try {
         if (!boot && s?.next?.state === 'ready') {
           printBoot((boot = await lastBoot()));
           printWork((work = s.next.work));
-        }
-        if (args.save && !earned && s?.map === from && s.next?.map === to && s.next.progress > 0.5) {
-          // The next place has read the save by now: what is earned after that must be there all the same.
-          earned = await page.evaluate(() => (window.curbsideDemo.earnSome(), window.curbsideDemo.progress));
         }
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
@@ -387,6 +390,7 @@ try {
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
       if (args.save) {
+        const earned = await Promise.race([earning, sleep(1000)]);
         const there = await page.evaluate(() => ({ is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));
         if (!earned) problems.push(`${leg}: nothing could be earned on the way`);
         // (On the way they may still earn a little: never less than there was.)

@@ -117,8 +117,10 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   const blocks = new Map<string, typeof map.lots>(), tubs = (map.props ?? []).filter((p) => p.kind === 'planter'), side = BLOCK(tier), blockOf = (p: { x: number; z: number }) => `${Math.floor(p.x / side)},${Math.floor(p.z / side)}`, all: Built = { signs: [], neon: [] };
   for (const l of map.lots) { const k = blockOf(l); blocks.set(k, [...(blocks.get(k) ?? []), l]); }
   const shown: { near: THREE.Mesh; block: number; x: number; z: number; r: number }[] = [], far = new Mesher(), afar: { from: number; block: number }[] = [];
+  let block = -1;
   for (const [k, lots] of blocks) {
-    const near = new Mesher(), block = shown.length;
+    const near = new Mesher();
+    block++;
     for (const l of lots) {
       const built = buildLot(near, l, true);
       all.signs.push(...built.signs);
@@ -128,8 +130,9 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     }
     afar.push({ from: far.index.length, block });
     for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
-    const a = add(near, `palmera-block-${k}`, true)!, { center, radius } = a.geometry.boundingSphere!;
-    shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) });
+    // (A lot whose building is one of the kit's pieces has nothing here.)
+    const a = add(near, `palmera-block-${k}`, true);
+    if (a) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) }); }
     yield 'palmera: town blocks';
   }
   const town = new FarTown(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material);
