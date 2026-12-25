@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { CityMapFile } from '../src/kits/urban/index';
 import { HeadlightCones } from '../examples/curbside-city/headlightCones';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
-import { buildDecks, buildPavingGeometry, padRises, pavingMaterials, type PavingPad } from '../examples/curbside-city/island/islandPaving';
+import { buildDecks, buildPavingGeometry, padRises, pavingMaterials, Y_STREET_LIGHT, type PavingPad } from '../examples/curbside-city/island/islandPaving';
 import type { Pose } from '../examples/curbside-city/island/roadGraph';
 import { placeFor } from '../examples/curbside-city/places';
 import { PLACE_IDS } from '../examples/curbside-city/places/ids';
@@ -58,6 +58,17 @@ describe('the paving’s layers', () => {
     const { ground } = placeFor(id);
     if (!load(id).terrain) expect(!!ground.roadsOverlap).toBe(over);
   }, 60_000);
+
+  // The paving writes depth: a streak of neon at the 5 cm it was made for lay under the road, and nobody saw it.
+  it.each(PLACE_IDS)('keeps the neon’s streaks over the streets of %s', (id) => {
+    const { g, b } = paving(id, false), y = g.getAttribute('position');
+    // Every layer but the last, the bridges, which rise out of the street.
+    const top = b.layers.slice(0, -1).flat().reduce((a, v) => Math.max(a, y.getY(v)), 0);
+    expect(top).toBeGreaterThan(0.05);
+    expect(Y_STREET_LIGHT - top, `the top of the streets is at ${top}`).toBeGreaterThan(0.01);
+    const game = readFileSync(resolve(ROOT, 'examples/curbside-city/game.ts'), 'utf8');
+    expect(game).toMatch(/neonReflect\.update\([^;]*y: Y_STREET_LIGHT \}\)/);
+  });
 
   it('lays a drive that crosses another a hair over it, and under the road', () => {
     const pad = (x: number, rot = 0) => ({ x, z: 0, w: 6, d: 4, rot, bays: 0 }) as unknown as PavingPad;

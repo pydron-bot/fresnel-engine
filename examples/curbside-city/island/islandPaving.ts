@@ -84,6 +84,8 @@ export const K_CONCRETE = 5;
 
 /** Height over the ground, m (over the port's flat map surfaces, which sit up to 5 cm up). */
 export const Y_PAVE = 0.07;
+/** Light lying on the streets (the neon's streaks): over every layer of the paving, which writes depth and hides what is under it. */
+export const Y_STREET_LIGHT = 0.11;
 
 /** Draw order, bottom up: the city's sidewalk filler round junctions, sidewalks, car parks and driveways, roads, junctions, decks. */
 const L_FILL = 0;
