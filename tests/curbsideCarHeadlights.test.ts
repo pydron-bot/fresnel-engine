@@ -110,6 +110,35 @@ describe('the cars’ headlights', () => {
     alone.dispose();
   });
 
+  it('culls out-of-cone InstancedMeshes during headlight shadow updates and restores visibility', () => {
+    const scene = new THREE.Scene();
+    const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
+    far.castShadow = true;
+    far.frustumCulled = false;
+    far.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -90));
+    const near = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
+    near.castShadow = true;
+    near.frustumCulled = false;
+    near.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, 15));
+    scene.add(far, near);
+
+    const shadow = new HeadlightShadow(scene, 512, 40);
+    expect(shadow.light.shadow.camera.far).toBe(40);
+    shadow.aim(0, 1, 0, 0, 0, 1);
+    shadow.on = true;
+    const seen: [boolean, boolean][] = [];
+    const draw = vi.spyOn(THREE.ShadowNode.prototype, 'updateBefore').mockImplementation(() => {
+      seen.push([near.visible, far.visible]);
+      return undefined;
+    });
+    const own = (shadow as unknown as { node: { updateBefore(f: unknown): void } }).node;
+    own.updateBefore({ scene: 'quad', renderer: { _callDepth: 4 } });
+    draw.mockRestore();
+    expect(seen).toEqual([[true, false]]);
+    expect([near.visible, far.visible]).toEqual([true, true]);
+    shadow.dispose();
+  });
+
   it('go out by day', () => {
     const lights = new CarHeadlights(new THREE.Scene());
     lights.setTier('phone');
