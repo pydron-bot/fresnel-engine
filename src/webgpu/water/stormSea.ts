@@ -9,7 +9,8 @@
  *   along the shore.
  * - **Surface.** One draw: a ring grid that follows the camera, dense near it and out to the horizon, with waves too
  *   short for the local grid faded out. Normals are evaluated per pixel. Opaque, so it needs no sorting and no
- *   second render of the scene. It works on both renderers and every tier.
+ *   second render of the scene. Each camera draws only the slices of the grid it can see. It works on both renderers
+ *   and every tier.
  * - **Night.** The scene's lights don't reach an unlit surface, so the sea takes up to two spotlights
  *   ({@link StormSea.setSpot}: a searchlight, a lighthouse) and a few lamps ({@link StormSea.setLamps}) whose
  *   reflections stretch across the water.
@@ -572,7 +573,7 @@ export class StormSea {
     const around = Math.max(16, Math.round(opts.around ?? 160));
     const rings = Math.max(8, Math.round(opts.rings ?? 84));
     this.foamField = opts.foam ?? null;
-    const geometry = ringGrid(radius, around, rings);
+    const geometry = ringGrid(radius, around, rings, this.softShore);
     const lampCount = Math.max(0, Math.min(12, Math.round(opts.lamps ?? 6)));
     this.lampPos = Array.from({ length: lampCount }, () => new THREE.Vector4(0, -1000, 0, 0));
     this.lampColor = Array.from({ length: lampCount }, () => new THREE.Vector4());
@@ -581,6 +582,21 @@ export class StormSea {
     mesh.name = 'storm-sea';
     mesh.frustumCulled = false;
     mesh.position.y = this.level;
+    // Twice round, so that any run of slices is one range: each camera gets only those it can see.
+    const once = Array.from(geometry.index!.array), slice = once.length / around;
+    geometry.setIndex([...once, ...once]);
+    geometry.setDrawRange(0, once.length);
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      let crest = 0;
+      this.waves.forEach((w, i) => (crest += THREE.MathUtils.lerp(w.calm, w.storm, this.uState.value) + (i < 2 ? Math.max(0, this.uSwell.value) : 0)));
+      const at = mesh.matrixWorld.elements;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      // The grid was centred on the camera as it was a moment ago.
+      const view = waterInView(camera, at[13], crest * this.uWaveScale.value + Math.hypot(eye.x - at[12], eye.z - at[14]));
+      const n = view ? Math.min(around, Math.ceil((view.reach * 2 * around) / TAU) + 2) : around;
+      const from = view && n < around ? Math.floor(((view.at - view.reach) * around) / TAU) - 1 : 0;
+      geometry.setDrawRange((((from % around) + around) % around) * slice, n * slice);
+    };
     this.mesh = mesh;
     this.material = material;
     return mesh;
@@ -893,8 +909,39 @@ export class StormSea {
   }
 }
 
-/** Rings of quads round the origin: even spacing close in, then growing with distance so cells stay near square. */
-export function ringGrid(radius: number, around: number, rings: number): THREE.BufferGeometry {
+const corner = new THREE.Vector3(), eye = new THREE.Vector3();
+/**
+ * Which way from `camera` the water it can see lies, as an angle in the xz plane and how far it reaches to each side of
+ * it; null when that is all round, or not known. The water is `level` high, its crests rise and lean by `crest` at most.
+ */
+function waterInView(camera: THREE.Camera, level: number, crest: number): { at: number; reach: number } | null {
+  if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return null;
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  const above = eye.y - level - crest;
+  if (above <= 0) return null;
+  let first = 0, last = 0, turned = 0, least = 0, most = 0, near = Infinity;
+  for (let i = 0; i <= 4; i++) {
+    const k = i % 4;
+    corner.set(k === 0 || k === 3 ? -1 : 1, k < 2 ? -1 : 1, 0.5).applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld).sub(eye);
+    const angle = Math.atan2(corner.z, corner.x);
+    if (i === 0) first = angle;
+    else turned += Math.atan2(Math.sin(angle - last), Math.cos(angle - last));
+    last = angle;
+    least = Math.min(least, turned);
+    most = Math.max(most, turned);
+    if (corner.y < 0) near = Math.min(near, (above * Math.hypot(corner.x, corner.z)) / -corner.y);
+  }
+  // Going round the picture's edge goes round the camera: it looks straight down, or up.
+  if (Math.abs(turned) > Math.PI) return null;
+  // The nearest point in view may have leaned in from beside it.
+  return near <= crest ? null : { at: first + (least + most) / 2, reach: (most - least) / 2 + Math.asin(crest / near) };
+}
+
+/**
+ * Rings of quads round the origin: even spacing close in, then growing with distance so cells stay near square.
+ * `farFirst` draws the far ones first, for a surface that is blended and writes no depth.
+ */
+export function ringGrid(radius: number, around: number, rings: number, farFirst = false): THREE.BufferGeometry {
   // Solve for the growth that makes the last ring land on `radius` when each step is proportional to the radius.
   const inner = 1.5;
   const growth = (radius / inner) ** (1 / (rings - 1));
@@ -914,16 +961,18 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
       normal[o + 1] = 1;
     }
   }
+  // Slice by slice, so that a run of slices can be drawn alone (`drawSlices`).
   const index: number[] = [];
-  for (let a = 0; a < around; a++) index.push(0, 1 + ((a + 1) % around), 1 + a);
-  for (let r = 0; r < rings - 1; r++) {
-    const i0 = 1 + r * around, i1 = i0 + around;
-    const odd = r % 2 === 1;
-    for (let a = 0; a < around; a++) {
-      const n = (a + 1) % around;
-      if (odd) index.push(i0 + a, i1 + n, i1 + a, i0 + a, i0 + n, i1 + n);
+  for (let a = 0; a < around; a++) {
+    const n = (a + 1) % around;
+    const quad = (r: number) => {
+      const i0 = 1 + r * around, i1 = i0 + around;
+      if (r % 2 === 1) index.push(i0 + a, i1 + n, i1 + a, i0 + a, i0 + n, i1 + n);
       else index.push(i0 + a, i0 + n, i1 + a, i0 + n, i1 + n, i1 + a);
-    }
+    };
+    if (farFirst) for (let r = rings - 2; r >= 0; r--) quad(r);
+    index.push(0, 1 + n, 1 + a);
+    if (!farFirst) for (let r = 0; r < rings - 1; r++) quad(r);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
