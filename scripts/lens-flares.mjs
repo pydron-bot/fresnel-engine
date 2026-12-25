@@ -102,6 +102,8 @@ try {
         return { on: f.active, lights: quads.filter((q) => q.shape === 0).length, quads: f.drawn, most: Math.max(0, ...quads.map((q) => q.r)), coverage: +f.coverage.toFixed(3), draws: s.draws, triangles: s.triangles };
       },
       /** How much of each light in use the strip says is seen. */
+      /** The brightest glow there is to see: how strong it is times how much of its light is seen. */
+      shown: () => { const f = w.flares(); return Math.max(0, ...Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).filter((q) => q.shape === 0).map((q) => q.r * w.strip[q.slot])); },
       seen: async () => {
         const f = w.flares(), a = await pipeline.renderer.readRenderTargetPixelsAsync(f.strip, 0, 0, f.strip.width, 1), half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); };
         w.strip = Array.from({ length: f.strip.width }, (_, s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
@@ -209,13 +211,13 @@ try {
         if (isStorm) f.share = yes ? 1 : 0; else f.strength = yes ? 1 : 0;
         await w.frames(yes ? 3 : 8);
       }, [on, storm]);
-      s ??= await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
+      s ??= await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), shown: window.__lens.shown(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
       if (shots) await page.screenshot({ path: `${shots}/${what}-${name}-${backend}-${tier}-${on ? 'after' : 'before'}.png` });
     }
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
-    if (v.need === true && !(s.on && Math.max(...s.seen) > 0.05)) wrong.push(`${name}: no glare`);
-    if (v.need === false && s.on && Math.max(...s.seen) > 0.05) wrong.push(`${name}: a glare that shouldn't be there`);
+    if (v.need === true && !(s.on && s.shown > 0.05)) wrong.push(`${name}: no glare`);
+    if (v.need === false && s.on && s.shown > 0.05) wrong.push(`${name}: a glare that shouldn't be there`);
     if (v.dark && s.power > 0.1) wrong.push(`${name}: the power is still on`);
     if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
     if (phone && !storm && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
