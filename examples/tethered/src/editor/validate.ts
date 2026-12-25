@@ -174,7 +174,64 @@ export function navChecks(map: GameMap, nav: NavGraph): Issue[] {
 
   // The contested middle bots roam to.
   if (!nav.nodes.some((n) => !n.dead && Math.abs(n.pos.x) < map.roamX)) out.push({ sev: 'warn', code: 'roam', msg: `No reachable nav node with |x| < roamX (${map.roamX})` });
+
+  // Bottleneck / chokepoint heatmap validation across sampled team-0 <-> team-1 shortest paths.
+  for (const ch of computeBottlenecks(map, nav)) {
+    if (ch.share >= 0.7 && ch.links <= 3) {
+      out.push({
+        sev: 'warn',
+        code: 'bottleneck',
+        msg: `Chokepoint at ${at(ch.pos)}: ${Math.round(ch.share * 100)}% of cross-map paths squeeze through ${ch.links} link${ch.links === 1 ? '' : 's'}`,
+        pos: ch.pos,
+      });
+    }
+  }
   return out;
+}
+
+export interface BottleneckSpot {
+  node: number;
+  pos: V3;
+  hits: number;
+  share: number;
+  links: number;
+}
+
+/**
+ * Sample shortest paths between both factions' spawn sets to identify high-traffic
+ * chokepoints and narrow corridors automatically.
+ */
+export function computeBottlenecks(map: GameMap, nav: NavGraph): BottleneckSpot[] {
+  const s0 = map.spawns[0].slice(0, 4).map((s) => nearestNode(nav, s.pos));
+  const s1 = map.spawns[1].slice(0, 4).map((s) => nearestNode(nav, s.pos));
+  if (!s0.length || !s1.length) return [];
+  const counts = new Map<number, number>();
+  let totalPaths = 0;
+  for (const a of s0) {
+    for (const b of s1) {
+      const path = findPath(nav, a, b);
+      if (!path || path.length < 3) continue;
+      totalPaths++;
+      for (let i = 1; i < path.length - 1; i++) {
+        counts.set(path[i], (counts.get(path[i]) ?? 0) + 1);
+      }
+    }
+  }
+  if (!totalPaths) return [];
+  const spots: BottleneckSpot[] = [];
+  for (const [node, hits] of counts) {
+    const share = hits / totalPaths;
+    if (share < 0.5) continue;
+    const nd = nav.nodes[node];
+    spots.push({ node, pos: nd.pos, hits, share, links: nd.links.length });
+  }
+  spots.sort((a, b) => b.share - a.share || a.links - b.links);
+  const picked: BottleneckSpot[] = [];
+  for (const s of spots) {
+    if (!picked.some((p) => distXZ(p.pos, s.pos) < 6 && Math.abs(p.pos.y - s.pos.y) < 2)) picked.push(s);
+    if (picked.length >= 5) break;
+  }
+  return picked;
 }
 
 /**

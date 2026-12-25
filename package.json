@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.61",
+  "version": "9.0.0-rc.62",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -97,6 +97,7 @@
     "test:tether:offline": "node scripts/tether-offline.mjs",
     "test:showcase": "node scripts/showcase-smoke.mjs",
     "tether:room": "node scripts/tether-room.mjs",
+    "tether:server": "node scripts/tether-auth-server.mjs",
     "test:tether:ui": "node scripts/tether-ui.mjs",
     "test:tether:phone": "node scripts/reliability-tether.mjs",
     "test:tether:online": "node scripts/tether-pilots-test.mjs && node scripts/tether-quick-test.mjs",
@@ -124,6 +125,7 @@
     "test": "vitest run",
     "test:smoke": "node scripts/smoke.mjs",
     "test:scene": "node scripts/scene-check.mjs",
+    "test:lighting": "node scripts/lighting-check.mjs",
     "test:visual": "node scripts/visual/run.mjs",
     "test:visual:self": "node scripts/visual/self-check.mjs",
     "session": "node scripts/session-report.mjs",
