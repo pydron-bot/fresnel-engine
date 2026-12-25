@@ -597,6 +597,35 @@ const cases = {
     assert.deepEqual([await copy.value('Grip'), await copy.value('Body colour hex')], ['1.3', '#335577']);
     assert.deepEqual(copy.errors, []);
   },
+  async 'surface placement changes one instance and undoes in one step'({ context, phone }) {
+    const p = await project(context, async ({ editor }) => {
+      const ids = {};
+      await editor.edit('Deck', async (edit) => {
+        const prefab = await edit.create('Crate');
+        prefab.add('Box', { components: { block: {}, transform: {} } });
+        const scene = await edit.create('Wharf', 'Scenes');
+        ids.doc = scene.id;
+        ids.crate = scene.place(prefab.id, { name: 'Cargo' });
+        scene.set(ids.crate, 'transform.position', [0, 3, 0]);
+        scene.add('Deck', { components: { block: { size: [5, 1, 3] }, transform: {} } });
+      });
+      return ids;
+    });
+    const me = await hands(context, p.url);
+    const before = await read(me, p.doc);
+    await me.row('Cargo');
+    if (phone) await me.page.locator('[data-for=inspector]').click();
+    await me.press('Surface');
+    if (phone) await me.btn('Drop').tap();
+    else await me.page.keyboard.press('d');
+    await me.ready();
+    await me.row('Cargo');
+    assert.equal(Number(await me.value('Position Y')), 1);
+    await me.press('Undo');
+    await me.ready();
+    assert.deepEqual(await read(me, p.doc), before);
+    assert.deepEqual(me.errors, []);
+  },
 };
 
 try {

@@ -1,4 +1,5 @@
 import { Box3, Matrix3, Vector3, type Object3D } from 'three';
+import { groundAt } from '../../../src/experimental/landscape';
 import { selectionRoots, worldMatrix } from '../../../src/experimental/hierarchy';
 import { box, type SceneDocument, type SceneNode, type Triple } from '../../../src/experimental/scene';
 import type { WorldProjectDocument } from '../../../src/experimental/projectPack';
@@ -9,7 +10,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
@@ -91,7 +92,24 @@ export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: numb
   });
 }
 
-/** Around objects of a view, also before it has been drawn: `Box3` alone takes their parents to be where they last were. */
+/** The old origin can sit inside another object, including the starter finish gate.
+ * Keep the origin when free. Check nearby ground before falling back to manual adjustment. */
+export function initialModelPosition(doc: SceneDocument, bounds: Box3, occupied: Box3[]): Triple {
+  const size = bounds.getSize(new Vector3());
+  const center = bounds.getCenter(new Vector3());
+  const delta = new Vector3();
+  for (let i = 0; i <= 8; i++) {
+    const offset = (i % 2 ? 1 : -1) * Math.ceil(i / 2);
+    const x = offset * Math.max(1, size.x + .5);
+    delta.set(x - center.x, groundAt(doc.terrain, x, 0) - bounds.min.y, -center.z);
+    const test = bounds.clone().translate(delta).expandByScalar(.1);
+    if (Math.abs(x) + size.x / 2 > 20 && i) break;
+    if (!occupied.some(b => b.max.y > test.min.y + .2 && b.intersectsBox(test))) return delta.toArray();
+  }
+  return [-center.x, groundAt(doc.terrain, 0, 0) - bounds.min.y, -center.z];
+}
+
+/** Update parent transforms before measuring objects in a newly mounted view. */
 export function boundsOf(root: Object3D, objects: Object3D[]) {
   root.updateMatrixWorld();
   const box = new Box3();

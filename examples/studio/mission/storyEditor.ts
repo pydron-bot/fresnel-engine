@@ -15,13 +15,17 @@ export async function stories(project: GameProject, existing?: string) {
   const files = list('studio-mission');
   let selected =
     existing ??
-    (await choose('Stories', 'Join missions in one scene or world. Each story has one checkpoint.', [
-      { label: 'Beacon Pass', note: 'Add a tiled world, a guide and three missions', value: 'sample' },
-      ...(files.length
-        ? [{ label: 'New story', note: 'Start with a mission in this project', value: 'new' }]
-        : []),
-      ...list(storyKind.kind),
-    ]));
+    (await choose(
+      'Stories',
+      'A story links missions in one scene or world. Start with Beacon Pass to try two routes.',
+      [
+        { label: 'Beacon Pass', note: 'Add a tiled world, a guide and three missions', value: 'sample' },
+        ...(files.length
+          ? [{ label: 'New story', note: 'Start with a mission in this project', value: 'new' }]
+          : []),
+        ...list(storyKind.kind),
+      ],
+    ));
   if (!selected) return;
   if (selected === 'sample') selected = await addPass(project);
   else if (selected === 'new') {
@@ -183,7 +187,7 @@ export async function stories(project: GameProject, existing?: string) {
       if (i + 1 < chapters.length) {
         group.append(
           row(
-            pick('After success', c.next ?? '', later, (v) =>
+            pick(c.when ? 'Otherwise, go to' : 'After success', c.next ?? '', later, (v) =>
               set((a) => (a.next = (v || null) as MissionRef | null)),
             ),
             pick(
@@ -210,26 +214,40 @@ export async function stories(project: GameProject, existing?: string) {
         );
         if (c.when) {
           const w = c.when;
-          group.append(
-            row(
-              input(
-                w.test === 'reply' ? 'Reply number' : w.test === 'seconds' ? 'Seconds' : 'Total reward',
-                w.value,
-                (v) => set((a) => (a.when!.value = v)),
-              ),
-              pick('If true, go to', w.then ?? '', later, (v) =>
-                set((a) => (a.when!.then = (v || null) as MissionRef | null)),
-              ),
+          // Saves contain the exit's position, shared by every line with a reply in that slot.
+          const replies = new Map<number, string>();
+          for (const line of choices.get(c.mission)?.script.missions[0].story ?? [])
+            line.choices.forEach((reply, index) => {
+              if (reply.next !== null) return;
+              const other = replies.get(index + 1);
+              replies.set(index + 1, other ? other + ' / ' + reply.text : reply.text);
+            });
+          const exits = Array.from(replies, ([key, label]) => [String(key), label]);
+          if (w.test === 'reply' && !replies.has(w.value))
+            exits.unshift([String(w.value), 'Missing reply · edit mission']);
+          const rule = row(
+            w.test === 'reply'
+              ? pick('Reply', String(w.value), exits, (v) => set((a) => (a.when!.value = Number(v))))
+              : input(w.test === 'seconds' ? 'Seconds' : 'Total reward', w.value, (v) =>
+                  set((a) => (a.when!.value = v)),
+                ),
+            pick('If matched, go to', w.then ?? '', later, (v) =>
+              set((a) => (a.when!.then = (v || null) as MissionRef | null)),
             ),
           );
-          if (w.test === 'reply') {
-            const exits = choices
-              .get(c.mission)
-              ?.script.missions[0].story?.flatMap((line) =>
-                line.choices.flatMap((r, j) => (r.next === null ? [j + 1 + ' · ' + r.text] : [])),
-              );
-            group.append(tag('small', exits?.join('  /  ') || 'Add replies in Edit mission.'));
-          }
+          if (w.test === 'reply') rule.classList.add('replyRoute');
+          group.append(rule);
+          const destination = (ref: MissionRef | null) => (ref ? name(ref) : 'End story');
+          const match =
+            w.test === 'reply'
+              ? (replies.get(w.value) ?? 'Missing reply')
+              : w.test === 'seconds'
+                ? 'At most ' + w.value + ' s'
+                : 'At least ' + w.value + ' total reward';
+          group.append(
+            tag('small', match + ' → ' + destination(w.then) + ' · Otherwise → ' + destination(c.next)),
+          );
+          if (w.test === 'reply' && !replies.size) group.append(tag('small', 'Add replies in Edit mission.'));
         }
       } else group.append(tag('small', 'End of story'));
       group.append(

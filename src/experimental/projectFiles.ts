@@ -18,6 +18,7 @@ import {
   type ProjectDocumentEntry,
   type ProjectManifest,
 } from './projectManifest';
+import { decodeDocument, isScriptFile } from './projectScript';
 import type { ProjectContents } from './projectStore';
 import { sha256Hex } from './worldAssets';
 
@@ -28,9 +29,9 @@ export interface ProjectFiles {
   bytes(path: string, limit: number): Promise<ArrayBuffer>;
 }
 const bad = (message: string) => new ProjectError(message);
-const utf8 = (bytes: ArrayBuffer, path: string) => {
+const utf8 = (bytes: ArrayBuffer, path: string, ignoreBOM = false) => {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM }).decode(bytes);
   } catch {
     throw bad(`“${path}” is damaged: it is not text.`);
   }
@@ -88,7 +89,7 @@ export async function readProjectFiles(files: ProjectFiles, options: { strict: b
     count(bytes.byteLength);
     let data: unknown;
     try {
-      data = JSON.parse(utf8(bytes, d.path));
+      data = decodeDocument(d, utf8(bytes, d.path, isScriptFile(d)));
     } catch (e) {
       throw e instanceof ProjectError ? e : bad(`“${d.path}” is damaged: it is not valid JSON.`);
     }

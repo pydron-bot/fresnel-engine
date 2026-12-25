@@ -76,6 +76,12 @@ try {
       await branch.selectOption('seconds');
       await act(btn('Undo'));
       assert.equal(await branch.inputValue(), 'reply');
+      const reply = page.getByLabel('Reply', { exact: true });
+      assert.equal(await reply.locator('option:checked').textContent(), 'Go straight through');
+      await reply.selectOption({ label: 'Repair the relay' });
+      assert.equal(await reply.inputValue(), '1');
+      await act(btn('Undo'));
+      assert.equal(await reply.inputValue(), '2');
       await shot('graph');
       const wait = page.getByLabel('Wait beyond (m)');
       await wait.fill('3');

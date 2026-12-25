@@ -10,7 +10,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { boundsOf, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
+import { boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 /** A published mission can direct the scene without replacing its live objects or player. */
@@ -35,7 +35,7 @@ export interface Direction {
 export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
-type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
+type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
 const sky = () => {
   const scene = new T.Scene();
   scene.background = new T.Color('#b4d5e7');
@@ -119,12 +119,26 @@ export async function viewport(
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();
   }
-  function focus() {
+  function focus(opening = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
     if (selection.visible) {
-      selection.box.getCenter(center);
-      r = Math.max(6, selection.box.getSize(new T.Vector3()).length() * 1.55);
+      let box = selection.box;
+      // On first open a post alone says little about the gate it belongs to.
+      // Include the whole arrangement for small scenes. Frame still isolates the selection.
+      if (opening && !('tiles' in doc) && doc.nodes.length <= 24) {
+        const all = boundsOf(view.root, [...objects.values()]);
+        if (!all.isEmpty() && all.getSize(new T.Vector3()).length() <= 12) box = all;
+      }
+      box.getCenter(center);
+      const diagonal = box.getSize(new T.Vector3()).length();
+      r = Math.max(6, diagonal * 1.55);
+      const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
+      if (aspect > 0 && aspect < 1) {
+        const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * aspect);
+        const fit = 0.58 * diagonal / Math.sin(halfFov);
+        r = Math.max(r, fit / Math.hypot(0.67, 0.59, 0.92));
+      }
     }
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(new T.Vector3(0.67, 0.59, 0.92), r);
@@ -135,7 +149,7 @@ export async function viewport(
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
-  function show(data: Layout, ids: Set<string>, reset: boolean) {
+  function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     doc = data;
     selected = ids;
     clearPoses();
@@ -156,7 +170,7 @@ export async function viewport(
       if(n.person&&parent)posed.push(cast.rest(n.person,parent));
     }
     highlight();
-    if (reset) focus();
+    if (reset) focus(opening);
   }
   function mark(ids: Set<string>) {
     selected = ids;
@@ -251,6 +265,7 @@ export async function viewport(
   let direction: Direction | undefined;
   let paused = false;
   let elapsed = 0;
+  let waitingForWalk = false;
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
@@ -266,6 +281,7 @@ export async function viewport(
     game?: Layout,
     controller?: Direction,
     runBehaviors=false,
+    waitForWalk = false,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
     if (game) {
@@ -274,6 +290,7 @@ export async function viewport(
     }
     report = update;
     elapsed = 0;
+    waitingForWalk = waitForWalk;
     paused = false;
     cancel();
     controls.enabled = false;
@@ -310,7 +327,9 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
-      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),play.sim.collision,log);
+      if (runBehaviors)
+        behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
+          (message, id, level) => log(message, id, level, 'behavior'));
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (driver) {
@@ -454,8 +473,9 @@ export async function viewport(
         }
         else {
           tick();
-          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
-          elapsed += 1 / 60;
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined);
+          if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
+          if (!waitingForWalk) elapsed += 1 / 60;
         }
         if (direction && play && actors && !drive) {
           const { x, y, z, yaw } = actors.body;
@@ -513,10 +533,29 @@ export async function viewport(
   }
   await renderer.setAnimationLoop(render);
   return {
+    surface: {
+      canvas,
+      camera,
+      items: () => view.surfaceItems().filter(({node}) => !(node as Item).visualOf),
+      terrain: () => view.terrainMeshes(),
+      show: highlight,
+      toggle: cancel,
+    },
     show,
     focus,
     mark,
     models,
+    modelPosition(ref: string) {
+      const box = models.metadata(ref)?.bounds;
+      if (!box || box.empty || 'tiles' in doc) return;
+      const bounds = new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max));
+      view.root.updateMatrixWorld();
+      const occupied = doc.nodes.flatMap(n => {
+        const o = objects.get(n.id);
+        return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
+      });
+      return initialModelPosition(doc, bounds, occupied);
+    },
     backend,
     replaceBehavior:(ref:string,program:Program)=>behaviors?.replace(ref,program)??'Stop and play again to start this behavior.',
     start,

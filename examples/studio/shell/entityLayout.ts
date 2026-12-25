@@ -1,28 +1,54 @@
+import { Euler, Quaternion } from 'three';
+import type { SnapPose } from '../../../src/experimental/surfaceSnap';
+import type { EntitiesEdit } from 'fresnel-engine/experimental';
 import { flatPatch, stride } from '../../../src/experimental/landscape';
 import { box, type SceneDocument, type Triple } from '../../../src/experimental/scene';
 import type { ResolvedEntities } from 'fresnel-engine/experimental';
 import { block, carAt, type Drive, type Item } from './document';
+
+/** Leave inherited fields inherited, including headings expressed as equivalent whole turns. */
+export function setSurfacePose(doc: EntitiesEdit, pose: SnapPose, parent: string | null) {
+  const { id, rotation, position } = pose;
+  if (!doc.has(id, 'transform')) doc.addComponent(id, 'transform');
+  const xyz = position.toArray();
+  if (parent === null) xyz[1] += 0.5;
+  const before = doc.field(id, 'transform.position').value as number[];
+  if (xyz.some((v, i) => Math.abs(v - before[i]) > 1e-8)) doc.set(id, 'transform.position', xyz);
+  const euler = new Euler().setFromQuaternion(rotation, 'YXZ');
+  for (const [field, radians] of [['yaw', euler.y], ['pitch', euler.x], ['roll', euler.z]] as const) {
+    const key = field === 'yaw' ? 'transform.yaw' : 'tilt.' + field;
+    const value = radians * 180 / Math.PI;
+    if (field !== 'yaw' && !doc.has(id, 'tilt')) {
+      if (Math.abs(value) < 1e-8) continue;
+      doc.addComponent(id, 'tilt');
+    }
+    const old = Number(doc.field(id, key).value);
+    if (Math.abs(Math.sin((old - value) * Math.PI / 360)) > 1e-8) doc.set(id, key, value);
+  }
+}
 
 /** A transient scene for both the viewport and Play. Only the component data goes into the project. */
 export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<string, unknown>): SceneDocument {
   const nodes: Item[] = [];
   for (const { path, parent, name, components: c } of resolved.entities) {
     const position = (c.transform?.position as Triple | undefined) ?? [0, 0, 0];
-    const angle = (Number(c.transform?.yaw ?? 0) * Math.PI) / 360;
+    const angle = (key: string) => (Number((key === 'yaw' ? c.transform : c.tilt)?.[key] ?? 0) * Math.PI) / 180;
     const root: Item = {
       ...box(path),
       parent,
       name,
       position: [...position],
       group: true,
-      rotation: [0, Math.sin(angle), 0, Math.cos(angle)],
+      rotation: new Quaternion().setFromEuler(new Euler(angle('pitch'), angle('yaw'), angle('roll'), 'YXZ')).toArray(),
     };
     // A zero-height root rests on the work surface. Children stay in parent space.
     if (parent === null) root.position[1] -= 0.5;
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
-    if (c.behavior?.barrier && c.block)root.barrier=c.block.size as Triple;
+    if (c.behavior?.barrier && c.block) root.barrier = c.block.size as Triple;
+    else if (c.behavior && c.block && parent === null && !angle('pitch') && !angle('roll'))
+      root.platform = c.block.size as Triple;
     if (c.pickup) root.pickup={key:String(c.pickup.key),radius:Number(c.pickup.radius)};
     if (c.walker?.graph) root.person = graphs?.get(String(c.walker.graph)) as Item['person'];
     if (c.prop?.model) {

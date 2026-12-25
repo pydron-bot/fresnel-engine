@@ -5,6 +5,7 @@ import { compatible, type Binding, type Value, type Program } from './document';
 export interface Frame {
   time: number;
   distance: number;
+  standing?: boolean;
   dt: number;
   state: number;
   keys: Set<string>;
@@ -48,6 +49,9 @@ export function tick(binding: Binding, frame: Frame, scene = { left: SCENE_STEPS
         case 'write':
           if (k === 'game.state') out.state = number(pop());
           else locals.set(k, pop());
+          break;
+        case 'standing':
+          stack.push(frame.standing ?? false);
           break;
         case 'state':
           stack.push(out.state);
@@ -139,6 +143,22 @@ export function tick(binding: Binding, frame: Frame, scene = { left: SCENE_STEPS
   }
 }
 
+type Walker = { x: number; y: number; z: number; vy: number };
+
+/** A level block supports a walker crossing its top from above, never from underneath.
+ * The scene already applied this tick's gravity. Reconstruct the previous foot height
+ * and allow a small step onto a deck that sits just clear of the ground. */
+export function onDeck(player: Walker, node: Object3D, [width, height, depth]: [number, number, number]) {
+  const top = node.position.y + height;
+  if (player.vy > 0 || player.y > top + 0.001 || player.y - player.vy / 60 < top - 0.03) return false;
+  const x = player.x - node.position.x,
+    z = player.z - node.position.z;
+  const { y, w } = node.quaternion;
+  const cos = 1 - 2 * y * y,
+    sin = 2 * w * y;
+  return Math.abs(x * cos - z * sin) <= width / 2 && Math.abs(x * sin + z * cos) <= depth / 2;
+}
+
 export function playBehaviors(
   items: Item[],
   object: (id: string) => Object3D | undefined,
@@ -160,7 +180,8 @@ export function playBehaviors(
   const slots = active.map((item) => {
     const node = object(item.id)!;
     syncBarrier(item, node, 0);
-    return { item, node, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
+    const platform = item.behavior?.program.code.some((i) => i.op === 'standing') ? item.platform : undefined;
+    return { item, node, platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
   let time = 0,
     until = 0;
@@ -176,7 +197,7 @@ export function playBehaviors(
     until = time + seconds;
   }
   const pos = new Vector3();
-  function step(player: { x: number; z: number }) {
+  function step(player: { x: number; z: number }, walker?: Walker) {
     time += 1 / 60;
     if (time > until) status.hidden = true;
     const scene = { left: SCENE_STEPS };
@@ -193,12 +214,17 @@ export function playBehaviors(
       const binding = item.behavior;
       if (!binding) continue;
       try {
-        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys }, scene);
+        const standing = !!walker && !!s.platform && onDeck(walker, node, s.platform);
+        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing }, scene);
         s.state = out.state;
         if (out.lift !== undefined) s.lift = out.lift;
         const closed = node.position.y - s.y < 1.8,
           angle = node.rotation.y;
         node.position.y += Math.max(-0.065, Math.min(0.065, s.y + s.lift - node.position.y));
+        if (standing && walker && s.platform) {
+          walker.y = node.position.y + s.platform[1];
+          walker.vy = 0;
+        }
         if (out.turn !== undefined) node.rotation.y = s.heading + (out.turn * Math.PI) / 180;
         if (closed !== node.position.y - s.y < 1.8 || angle !== node.rotation.y)
           syncBarrier(item, node, node.position.y - s.y);
@@ -218,6 +244,7 @@ export function playBehaviors(
       return 'Saved. Fields changed. Stop and play again to use the new fields.';
     for (const s of matches) {
       s.item.behavior!.program = program;
+      s.platform = program.code.some((i) => i.op === 'standing') ? s.item.platform : undefined;
       s.failed = false;
     }
     return 'Updated in Play · ' + matches.length + ' active';

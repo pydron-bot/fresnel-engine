@@ -1,3 +1,5 @@
+import { surfaceTool } from '../../../tools/editor/surfaceTool';
+import { applyPoses } from '../../../tools/editor/surfacePlacement';
 import { cast } from '../motion/runtime';
 import { Components } from './entities';
 import { Designer } from './designer';
@@ -49,7 +51,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
   docs = el<HTMLSelectElement>('docs');
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
-delegateTaps(document.body);
+delegateTaps(document.body, 'button:not([data-hold])');
 const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
@@ -138,6 +140,7 @@ async function boot() {
     (ref) => {
       const n = box(uid());
       n.model = ref;
+      if (layout && !components.active) n.position = view.modelPosition(ref) ?? n.position;
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       add([n]);
     },
@@ -235,6 +238,21 @@ async function boot() {
     warn,
     log,
   );
+  const surface = surfaceTool({
+    ...view.surface,
+    allowed: () => !!layout && !playing && !pending && !designer.active,
+    selection: () => [...selected],
+    choose(ids) {
+      selected = new Set(ids);
+      tree();
+      inspect();
+      view.mark(selected);
+    },
+    commit(poses) {
+      if (components.active) components.placeOnSurface(poses);
+      else edit('Place on surface', (d) => applyPoses(nodes(d), poses));
+    },
+  });
   function move(x: number, z: number) {
     if (components.active && layout) return components.move(new Set(selected), x, z);
     const ids = new Set(selected);
@@ -526,6 +544,7 @@ async function boot() {
     await calm();
     const m = p.manifest;
     manager.textContent = m.name;
+    manager.title = 'Project files · ' + m.name;
     document.title = m.name + ' · Fresnel Studio';
     for (const [id, title] of [
       ['undo', p.undoLabel],
@@ -570,6 +589,8 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
+    if (changed || !next) surface.off();
+    else surface.cancel();
     layout = next;
     el('unread').hidden = !unread;
     if (unread)
@@ -585,6 +606,7 @@ async function boot() {
     multiple.hidden = !!hud || components.active;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
+    el('surface').hidden = !layout || !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
     const restoreWidget =
@@ -621,7 +643,7 @@ async function boot() {
       if (jump) selected = new Set([jump]);
       const present = new Set(all.map((n) => n.id));
       selected = new Set([...selected].filter((id) => present.has(id)));
-      view.show(layout, selected, changed || !!jump);
+      view.show(layout, selected, changed || !!jump, changed && !jump);
       jump = '';
       for (const n of all)
         if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
@@ -710,6 +732,7 @@ async function boot() {
         liveCode.hidden=false;
       }
       drawer();
+      surface.off();
       playing = true;
       play.textContent = '■ Stop';
       document.body.classList.add('playing');
@@ -719,7 +742,9 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined,undefined,undefined,components.active);
+      const course = layout && nodes(layout).some((n) => !n.parent && n.name === 'Finish');
+      const trail = course && layout && !nodes(layout).some((n) => !n.parent && n.drive) && nodes(layout).some((n) => n.rule?.action.do === 'open');
+      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined, undefined, undefined, components.active, !!trail);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -727,6 +752,23 @@ async function boot() {
       const pad = el('pad');
       pad.hidden = false;
       pad.replaceChildren();
+      if (course && (trail || car)) {
+        const hint = make('div', '', 'courseHint');
+        const touch = matchMedia('(pointer: coarse)').matches;
+        if (car) {
+          hint.append(
+            make('strong', 'Drive through the gold gate'),
+            make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
+          );
+        } else {
+          hint.append(
+            make('strong', 'Walk to the gold finish'),
+            make('span', 'The wooden gate opens as you approach.'),
+            make('span', (touch ? 'Hold ↑' : 'Hold W') + ' to walk and start the clock.'),
+          );
+        }
+        pad.append(hint);
+      }
       for (const [name, code] of [
         ['◀', car ? 'KeyA' : 'ArrowLeft'],
         ['▶', car ? 'KeyD' : 'ArrowRight'],
@@ -812,18 +854,20 @@ async function boot() {
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
       { label: 'Test track', value: 'track' },
+      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
-      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Component scene', value: 'entities' },
     ]);
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
     if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
     if (kind === 'park') return components.park();

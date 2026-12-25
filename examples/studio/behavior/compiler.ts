@@ -7,7 +7,7 @@ interface Object {} interface Function {} interface CallableFunction {} interfac
 interface IArguments {} interface Array<T> {} interface String {} interface Number {} interface Boolean {} interface RegExp {}
 declare class Error { constructor(message:string); }
 interface Game {
-  readonly distance:number; readonly time:number; readonly dt:number; state:number;
+  readonly standing:boolean; readonly distance:number; readonly time:number; readonly dt:number; state:number;
   hasKey(name:string):boolean; lift(metres:number):void; turn(degrees:number):void; say(message:string):void;
 }`;
 /** Deeper than this is refused by count, not when some browser's stack ends: every machine takes the same programs. */
@@ -147,7 +147,7 @@ function lower(source: string): Program {
         push(e, 'field', k);
         return;
       }
-      if (owner === 'game' && ['time', 'dt', 'distance', 'state'].includes(k)) {
+      if (owner === 'game' && ['time', 'dt', 'distance', 'state', 'standing'].includes(k)) {
         push(e, k);
         return;
       }
