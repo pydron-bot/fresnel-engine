@@ -1,0 +1,1 @@
+npx vitest run tests/headlightsAndBlackout.test.ts tests/storyLogic1to1.test.ts tests/dependencyRules.test.ts tests/waterWakes.test.ts tests/curbsideTravel.test.ts tests/curbsideSeaHorizon.test.ts tests/lamp*.test.ts tests/*orldLight*.test.ts tests/*post*.test.ts tests/*ipeline*.test.ts tests/*api*.test.ts tests/*ymbol*.test.ts 2>&1 | tail -80

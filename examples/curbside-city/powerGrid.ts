@@ -1,16 +1,13 @@
 /**
- * Pure, testable block-by-block power grid controller for Curbside (`feat/blackout`).
- * Mirrors a `16×16` grid of `46 m` cells (`736 × 736 m`, covering the City) onto `worldLight.powerGrid`
- * so street lamps, windows, neon, signs, shopfronts, traffic signals, searchlights, and distant city glow
- * fail and come back block by block with organic flickering.
- *
- * Hospital and police station blocks run on generators and stay lit (`1.0`) even during a total city blackout.
+ * The City's power, block by block: `24×24` squares of `46 m`, all of it, kept on `worldLight.powerGrid`. Lamps,
+ * windows, neon, signs, shops, signals and searchlights go out and come back with their square, flickering, and the
+ * city's glow on the sky follows (`setCityGlow`). The hospital's and the police station's squares have generators.
  */
 import { clearPowerGrid, setCityGlow, setPowerGrid } from '../../src/kits/urban/index';
 
 export const GRID_CELL = 46;
-export const GRID_COLS = 16;
-export const GRID_ROWS = 16;
+export const GRID_COLS = 24;
+export const GRID_ROWS = 24;
 export const GRID_MIN_X = -(GRID_COLS * GRID_CELL) / 2;
 export const GRID_MIN_Z = -(GRID_ROWS * GRID_CELL) / 2;
 

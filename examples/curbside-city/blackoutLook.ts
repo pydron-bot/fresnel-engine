@@ -12,7 +12,8 @@ export class BlackoutLook {
   private readonly fill: number;
   /** The materials with a sky of their own to mirror, and how strongly each does. */
   private readonly mirrors = new Map<THREE.MeshStandardMaterial, number>();
-  private was = 0;
+  /** 0 to 1, as {@link apply} left it. */
+  dark = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -29,10 +30,10 @@ export class BlackoutLook {
       this.sky.hemi.intensity *= 1 - TAKES.hemi * dark;
       this.sky.sun.intensity *= 1 - TAKES.sun * dark;
     }
-    if (dark === this.was) return dark;
+    if (dark === this.dark) return dark;
     // Found when it begins: what has loaded by then.
-    if (this.was === 0) this.scene.traverse((o) => this.find((o as THREE.Mesh).material));
-    this.was = dark;
+    if (this.dark === 0) this.scene.traverse((o) => this.find((o as THREE.Mesh).material));
+    this.dark = dark;
     this.ambient.intensity = this.fill * (1 - TAKES.fill * dark);
     this.scene.environmentIntensity = 1 - TAKES.sky * dark;
     for (const [m, own] of this.mirrors) m.envMapIntensity = own * (1 - TAKES.sky * dark);
