@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 73 complete (`feat/water-pro` @ `270f670b`)
+
+- Built directly on **`StormSea`** (`src/webgpu/water/stormSea.ts`) — zero fourth sea class, zero paid code/shaders/assets inspected or copied. Opt-in export: `src/experimental/openWaterPro.ts` (`fresnel-engine/experimental`). Guide: `docs/guides/open-water-pro.md`. Showcase: `examples/features/open-water/index.html` (4 benchmark scenes: `sea`, `island`, `boat`, `underwater`, plus `old`/`new` same-camera switch, `noon`/`lowsun`/`storm`/`night`, `split` waterline & `drops`).
+- **Commits on `feat/water-pro` (pushed after every step):** `b2d6c261` (Step 1 goal & baseline sheet), `14cefa99` (2a FFT cascades + `StormSea` hook), `a00c13e6` (2b shore refraction/breakers/swash/wet sand), `6a831bbc` (2c Langmuir streaks/wet rock/spray), `399d7b63` (2d Beer-Lambert/caustics/SSS/refraction), `9a52489a` (2e Snell's window/rays/marine snow/split waterline/lens drops), `39447be5` (2f raised Kelvin V-wake + hull cutout), `f013c65c` (2g GPU wave-riding floaters), `93490662` (`OpenWaterPro` facade + cm-sync test + guide), `2b85caf0` (`open-water` showcase), `506e1b42` (visual polish pass), `270f670b` (proof sheets & report).
+- **Verification:** `vitest` (`8/8` files, `18/18` tests), `tsc --noEmit`, `vite build`, `0` console errors and `0` shader warnings across all 22 visual shots and all 33 benchmark configs (WebGPU + WebGL 2, `phone` / `high` / `ultra`, `1920×1080` + `1280×720`).
+- **CPU/GPU wave agreement (`tests/openWaterPro.test.ts`):** `0.0000 cm` max diff on shared Gerstner swell across `state = 0.00 / 0.45 / 1.00`; short FFT capillary band RMS `9.77 / 11.58 / 13.80 cm`.
+- **Bundle sizes (vs `rc.81` @ `e60b7c67`):** `curbside` `+0.07 kB` (`1,444.10 → 1,444.17 kB`), `index` / `gamePipeline` / `tethered` / `three-webgpu` **`+0.00 kB`**.
+- **Quadro P1000 `1920×1080` WebGPU (`timestamp-query`, 90 samples):** `sea` `phone` `2.97 → 2.98 ms` (`+0.01 ms`), `high` `3.14 → 3.80 ms` (`+0.66 ms`), `ultra` `2.95 → 3.76 ms` (`+0.81 ms`); `island` (+`refractRT`) `high` `3.32 → 4.76 ms` (`+1.44 ms`); `boat` `high` (`256` floaters) `3.24 → 4.44 ms` (`+1.20 ms`), `ultra` (`512` floaters) `3.24 → 4.77 ms` (`+1.53 ms`). All within `<= +2.5 ms` `high` / `<= +5.0 ms` `ultra`. VRAM: `3.62–3.70 MB` (`high`), `10.88–10.95 MB` (`ultra`), `0.00–0.07 MB` (`phone`/WebGL 2). WebGL 2 & `phone` held `16.7 ms` median (`60 fps`, `3–25` draws, `4k–33k` tris).
+- **Proofs & honest verdicts:** `docs/benchmarks/j73_water_report.md` + `docs/benchmarks/j73_proof/{j73_old_vs_new,j73_scenes_moods,j73_split_gl_strip}.webp`. Verdicts: **better** (horizon & low-tier glitter, GPU floaters, dynamic sky/night lamps/WebGL 2/phone), **equal** (open sea FFT, beach/shore, rocks/quay/spray, clear shallows, caustics, boat/wake/dry hull), **not yet** (underwater god-ray top edge near `y=0` & showcase coral geometry; analytic non-refracting lens droplets & meniscus).
+- **Ready for review.**
+
 ## 2026-12-26 — Jobs 71 & 72 rests complete (`rc.81` merged into both branches)
 
 - **`feat/curbside-clouds` @ `5a476419` (merged `origin/main` `9.0.0-rc.81` `e60b7c67`, resolved 3 small `game.ts` hunks keeping both sides):**
