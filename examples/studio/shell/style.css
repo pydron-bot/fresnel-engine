@@ -220,6 +220,7 @@ h2 button {
   font-size: 20px;
 }
 #stage {
+  position: relative;
   background: #101820;
   display: flex;
   flex-direction: column;
@@ -270,7 +271,7 @@ canvas {
   top: 12px;
 }
 #notice {
-  top: 12px;
+  top: 64px;
   bottom: auto;
   color: #ffc4ae;
   max-width: 90%;
@@ -570,6 +571,8 @@ body.playing #play {
   #notice {
     z-index: 4;
     background: #0f1826;
+    border: 1px solid #b98a7a;
+    box-shadow: 0 4px 16px #000a;
   }
   .drawerClose {
     display: flex;

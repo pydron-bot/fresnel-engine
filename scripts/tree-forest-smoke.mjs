@@ -90,12 +90,24 @@ try {
             }));
             const forest = grove(groups, maps);
             scene.add(forest.group);
-            const warm = forest.warm(renderer, scene, camera);
-            await new Promise((done) => setTimeout(done, (i % 10) * 30));
-            forest.dispose();
-            for (const { tree } of groups) tree.dispose();
-            maps.dispose();
-            await warm;
+            const stop = () => {
+              forest.dispose();
+              for (const { tree } of groups) tree.dispose();
+              maps.dispose();
+            };
+            // Every other one while its pictures are taken, the rest while three compiles and uploads.
+            const compile = renderer.compileAsync;
+            if (i % 2)
+              renderer.compileAsync = function (...args) {
+                const compiled = compile.apply(this, args);
+                if (i % 4 === 1) stop();
+                else setTimeout(stop, i % 3);
+                return compiled;
+              };
+            else setTimeout(stop, i * 12);
+            await forest.warm(renderer, scene, camera);
+            renderer.compileAsync = compile;
+            stop();
             renderer.render(scene, camera);
             // The first few make what every grove shares.
             if (i === 3 || i === 23) used.push({ ...renderer.info.memory });

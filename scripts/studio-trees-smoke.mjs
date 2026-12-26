@@ -73,6 +73,28 @@ async function visit(phone) {
     await act('#new');
     const choice = (text) => act(page.locator('dialog button', { hasText: text }));
     const rows = page.locator('#tree [data-node]');
+    // Save at once, while the tree still grows. The tap waits for it.
+    await choice('Tree designer');
+    await act(btn('Save tree'));
+    await page.locator('.treeShop').waitFor({ state: 'detached' });
+    await ready();
+    await act(btn('Place in scene'));
+    const notice = page.locator('#notice', { hasText: 'Open a scene or world first.' });
+    await notice.waitFor();
+    // It can be read, also over the panel that is open on a phone.
+    assert.ok(
+      await notice.evaluate((el) => {
+        el.style.pointerEvents = 'auto';
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const top = document.elementFromPoint(x + width / 2, y + height / 2);
+        el.style.pointerEvents = '';
+        return top === el;
+      }),
+      'Something covers the notice',
+    );
+    await shot('notice');
+    if (phone) await act('[data-for=inspector]');
+    await act('#new');
     await choice('Three trees');
     await rows.nth(2).waitFor({ state: 'attached' });
     await ready();
