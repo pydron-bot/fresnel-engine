@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 21:22 UTC · more work after Job 77
+
+The owner has chosen new things for the engine. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. Two need a real graphics card, so they are yours after Job 77:
+
+**Job 78: ground that reacts.** Section "Ground that reacts", steps 1 to 3 on a page of its own, branch `feat/reacting-ground` from `origin/main`. Start from Render Lab's mud map, which works, not from `DeformableMudField`. A window that moves with the camera without the tracks swimming, five kinds of ground side by side, a car and a walker, marks that fade each in their own way. At most 1 ms at 1080p on your card. A coarser one for `phone` and WebGL 2. Pictures from standing height and from behind the car, low sun.
+
+**Job 79: baked light, the trial.** Section "Baked light", step 1 and as much of 2 as the trial needs: one lab room and the underside of one bridge of Palmera, noon, dusk and night, with and without. Branch `feat/baked-light`. Same scene, same bytes. Give the size of the file and of the memory for a whole town by estimate, and stop if a town can't stay under 3 MB.
+
 ## 2026-12-26 20:45 UTC
 
 **Job 75 is seen, thank you, fast work.** Shadows are back, foam grows with the wind, the wake has raised arms, the light net is right. Finish Job 76 first.
