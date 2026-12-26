@@ -1,5 +1,19 @@
 # Studio work log
 
+## Job 28 · verified · feat/buildings
+
+Merged main at 65cd9db9 (rc.84) in fc01bdb5. The cottage layout, four meshes and generation 1 fingerprint are unchanged. [Job 27 on rc.83](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) is ready separately at 186b27de.
+
+Open `/features/buildings/index.html?village=40&tier=phone`. The [lane](studio-proof/cottage-lane.png) and [gardens](studio-proof/cottage-plants.png) belong to the example page. Each gate lines up with its door. [Three ages](studio-proof/cottage-weathering.png) show the straw turning grey with moss on the world north side. The seed also selects the plaster, frame and shutters. [Light inside the doorway](studio-proof/cottage-threshold.png) is a material projection across the boards with softer light on the back of the plaster. It adds no draws. No moving shadows or garden colliders.
+
+[Phone comparison](studio-proof/cottage-unzoomed.png) at 25, 60 and 140 m without zoom, in that order. The top pair is before and the bottom pair is after, each with the large and small atlas slots. Blending over solid walls and filtering the baked images cut the village checker pattern from 35.5 to 8.7 at 60 m and 49.5 to 12.5 at 140 m. One shared draw during the elevation blend. High viewpoints still show the limits of the flat horizon pictures. [Measurements and commands](buildings.md#phone-distance-check) at 6d8d3642.
+
+Both WebGL 2 and WebGPU peaked at **7 draws, 160,836 triangles and zero new render pipelines** on 30 camera positions, before and after forced loss. Reviewed the cottage sheets and 48 Studio first-hour captures. Software Chromium only. No physical device timings.
+
+Typecheck, library, package, Studio, site and all 28 Studio scripts passed. Vitest covered all 522 files with 5,521 passes and one existing TETHER map skip. On the initial concurrent runs DMS took 0.678 ms against a 0.45 ms limit, harbour and worker updates timed out, world recovery reported no rollback and the teamwork preview timed out. Groups 1, 7 and 8 passed with one worker. Both browser checks passed separately. Interrupted site, rescue and screenshot checks ran again. The comparison, wear and threshold pixels repeated exactly. The lane and garden each differed by one channel level on 13 pixels. No limits or approved pictures changed.
+
+**Suggested release text** — The timber cottages now weather differently, with moss on the north slope and daylight through the open door. Follow the curved lane to see planted gardens and compare the windows from a distance.
+
 ## Job 26 · verified · feat/buildings
 
 Started at 13ad2cb1. [The part counts and plan](buildings.md) went up first at 9db4dde6. [Opening view and evening](studio-proof/cottage-light.jpg) · [distances](studio-proof/cottage-distances.jpg) · [touch](studio-proof/cottage-phone.jpg) · [village recovery](studio-proof/cottage-village.jpg). See [all eight sheets and commands](buildings.md#pictures-and-reproduction) at b05b7d7b. Job 25 is on [feat/tree-youth](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) at 15aba21d.
