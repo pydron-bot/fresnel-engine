@@ -167,6 +167,7 @@ jobs:
             run: |
               npm run test:curbside:campaign
               npm run test:curbside:sound
+              npm run test:sound-space
           - name: touch
             run: |
               npm run test:curbside:detail
