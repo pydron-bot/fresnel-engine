@@ -2,7 +2,7 @@
 
 Motions for people and anything else with bones: a state machine, blends, the way over the ground, hands and feet that hold on, motions of other skeletons, and a way into physics and back. A change never jumps, everything runs without a renderer, and the same calls give the same poses to the last bit.
 
-It is in `fresnel-engine/experimental`, and what is only for the engine's standard person (`AnimPhysics`, `HUMANOID_BODY`, `humanoidSkeleton`, `humanoidRetarget`) in `fresnel-engine/characters`. All of it is experimental: names may still change between releases. The games don't use it: Curbside, TETHER and Bay keep their own characters. [See it](https://deeek.org/fresnel-engine/features/animation/index.html): somebody walks to a car, gets in and out, and is pushed.
+It is in `fresnel-engine/experimental`, and what is only for the engine's standard person (`AnimPhysics`, `HUMANOID_BODY`, `humanoidSkeleton`, `humanoidRetarget`) in `fresnel-engine/characters`. All of it is experimental: names may still change between releases. Curbside's player moves on it (`examples/curbside-city/people`); its other people, TETHER and Bay keep their own characters. [See it](https://deeek.org/fresnel-engine/features/animation/index.html): somebody walks to a car, gets in and out, and is pushed.
 
 ## Use it
 
@@ -80,7 +80,9 @@ A clip that walks on the spot has a `speed`. A captured one that moves gets `tra
 
 `reach('right', target)` brings a hand to a place, on something that moves if `on` says what, with the body bowing as far as it must. The place is that of the wrist. `reachError` says by how much it falls short. `look` turns chest, neck and head.
 
-Feet hold on to the ground and to uneven `groundAt`, and step when the body turns or glides on without them. Set `feet = false` in a seat, in water and in the air.
+`carry(spot)` is for a game that moves the body by its own rules: call it before every `update`, and the root is exactly there. Give the graph the speed that is, and feet that stand still hold their spot. `tipAhead` and `tipLeft` lean the body over its feet, `twist` turns the chest away from the legs, for somebody who aims one way and goes another. Curbside's player is moved like this.
+
+Feet hold on to the ground and to uneven `groundAt`, lift over an edge just before they get to it, and step when the body turns or glides on without them. Set `feet = false` in a seat, in water and in the air. With `shoe` in `body`, how far a shoe goes behind and ahead of its ankle, neither end sinks into the ground where two motions mix.
 
 For a planned walk over stairs with every step on its tread, `createRouteLocomotion` in `fresnel-engine/characters` is still the better tool.
 
@@ -129,6 +131,8 @@ A save fits only a graph and skeleton with the same names. One that doesn't, or 
 | Walking, with feet, eyes and a hand on something | 10.9 µs | 10.8 µs | 11.7 µs | 71 B |
 | Under forces (DMS) | 156 µs | 152 µs | – | 8.6 KB |
 
+On a 2.3 GHz Xeon, where the row with feet, eyes and a hand takes 8.5 µs, somebody moved by the game over uneven ground takes 8.6 µs.
+
 So 100 people with everything take about 1.2 ms. The bytes are single numbers V8 puts on the heap, not objects. DMS makes its own garbage. Not measured on a phone.
 
 ## Limits
@@ -137,7 +141,7 @@ So 100 people with everything take about 1.2 ms. The bytes are single numbers V8
 - One hand doesn't know of the other, and neither knows of the body: an arm may pass through a chest.
 - A hand keeps hold of what you gave it, also when the body has run past. Let go (`reach(side, null)`) before it is behind the back: the elbow may flip there.
 - `place` ends physics. `ride` throws while physics moves the body: call `AnimPhysics.release` first.
-- Feet know the ground's height, not its slope, and don't look ahead for edges.
+- Feet know the ground's height, not its slope. They look ahead for an edge 0.09 s, at most half a metre.
 - Stepping onto something that moves takes its speed at once. Stepping off keeps it for half a second.
 - Several characters don't share an action. Two people shaking hands are two `reach` calls.
 - The page and the numbers were checked in software rendering and on one processor. Two kinds of processor have not been compared bit by bit.

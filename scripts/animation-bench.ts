@@ -40,6 +40,18 @@ const cases: Case[] = [
       c.update(dt);
     };
   } },
+  { name: 'Walking on uneven ground, moved by the game', make: (i, s) => {
+    const a = animator(s), c = new AnimCharacter(a, { body: { ...HUMANOID_BODY, shoe: [0.07, 0.17] }, groundAt: (x, z) => 0.05 * Math.sin(x * 3 + z * 2) }), at = { x: i, z: 0, yaw: 0 };
+    a.set('speed', WALK);
+    c.place(at);
+    c.tipAhead = 0.05;
+    c.twist = 0.4;
+    return (dt) => {
+      at.z += WALK * dt;
+      c.carry(at);
+      c.update(dt);
+    };
+  } },
   { name: 'Under forces (DMS)', make: (i, s) => {
     const c = new AnimCharacter(animator(s), { body: HUMANOID_BODY }), p = new AnimPhysics(c, { standing: 'ground', quiet: Infinity });
     c.place({ x: i, z: 0, yaw: 0 });
