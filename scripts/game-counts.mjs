@@ -8,7 +8,8 @@
  *
  * Builds with their names kept: `npx vite build --config vite.tether.config.ts --minify false --outDir "$PWD/dist-counts-tether"`,
  * and `node scripts/build-storm-rescue.mjs`. The page's clock goes on by a 60th of a second a frame and randomness is
- * seeded, so two builds show the same frames: with `--pictures` those in `--at` are drawn and saved, and nothing is counted.
+ * seeded, so two builds show the same frames: with `--pictures` those in `--at` (frames; TETHER's
+ * own ticks) are drawn and saved, and nothing is counted.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,6 +32,8 @@ const GAMES = {
     of: () => (window.__countOf = () => { const r = window.__tether.renderer; return { pipeline: r.pipeline, scene: r.scene }; }),
     playing: () => window.__tether?.match?.world.tick > 5 && !window.__tether.renderer.busy && window.__tether.renderer.pipeline.stats.draws > 0,
     begin: () => {},
+    // (Its match has begun by the time the page is held, by a tick or two more or less.)
+    tick: () => window.__tether.match.world.tick,
     where: () => { const { world } = window.__tether.match, c = window.__tether.renderer.camera.position; return `tick ${world.tick}, camera ${c.toArray().map((v) => v.toFixed(2))}`; },
   },
   storm: {
@@ -82,9 +85,10 @@ try {
     for (const n of at) {
       if (!done) { await go(200); done = 200; }
       await page.evaluate(() => { window.__paint = false; });
-      await go(n - done - 12);
+      await go(n - done - 24);
       await page.evaluate(() => { window.__paint = true; });
-      await go(12);
+      if (game.tick) while (await page.evaluate(game.tick) < n) await go(1);
+      else await go(24);
       writeFileSync(join(pictures, `${args.game}-${backend}-${n}.png`), await page.screenshot({ type: 'png' }));
       console.log(`${n}: ${await page.evaluate(game.where)}`);
       done = n;
