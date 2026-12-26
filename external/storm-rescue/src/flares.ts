@@ -9,7 +9,7 @@ import type { Lamp, World } from './world';
 
 export const GLARE = {
   /** Skarv light: nothing, nothing, then all of it for the moment it looks at you. */
-  lighthouse: { ...FLARES.spotlight, size: 0.62, glow: 0.5, core: 7, rays: 0.06, streak: 0.12, streakLength: 0.5, ghosts: 3, half: 900, reach: 3000, beam: [1.5, 15], radius: 1, clear: 3.2, above: [50, 75], edge: 0.15 },
+  lighthouse: { ...FLARES.spotlight, size: 0.56, glow: 0.4, core: 7, rays: 0.06, streak: 0.12, streakLength: 0.5, ghosts: 3, half: 900, reach: 3000, beam: [1.5, 15], radius: 1, clear: 3.2, above: [50, 75], edge: 0.15 },
   searchlight: { ...FLARES.spotlight, rays: 0.08, half: 90, reach: 500, beam: [5, 26], radius: 0.16, clear: 0.9 },
   /** Red, high up under its parachute, and everybody's to see. */
   distress: { ...FLARES.lamp, size: 0.3, glow: 0.3, core: 5, rays: 0.045, half: 320, reach: 1600, radius: 0.5, clear: 1, above: [180, 180], edge: 0.1 },
@@ -52,7 +52,7 @@ export class Glare {
     l.dx = (Math.sin(world.beamYaw) * far) / all;
     l.dy = dy / all;
     l.dz = (Math.cos(world.beamYaw) * far) / all;
-    this.offer('light', GLARE.lighthouse, top.x, top.y, top.z, world.lightLevel * (0.2 + 0.8 * dusk), 1, 0.88, 0.66);
+    this.offer('light', GLARE.lighthouse, top.x, top.y, top.z, world.lightLevel * (0.2 + 0.8 * dusk), 1, 0.91, 0.76);
 
     const s = boat.searchlight;
     l.dx = s.dir.x;

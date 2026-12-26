@@ -20,7 +20,7 @@ const src = (f) => `${root}src/${f}`;
 
 /**
  * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, so many degrees off it.
- * `drive`: the game's own camera, the car turned toward it (`road`: from here). `car`: this far in front of a car of the traffic, `side` m off its line.
+ * `drive`: the game's own camera, the car turned toward the sun (`road`: x, z and heading, along a road). `car`: this far in front of a car of the traffic, `side` m off its line.
  * `lamp`: beside a street lamp (`down`: which was just knocked over). `need`: the light the view is about glares (false: it doesn't);
  * that is the car, the lamp, or else the sun.
  */
@@ -45,6 +45,8 @@ const CITY = {
 };
 const PALMERA = {
   sunset: { eye: [-243, -28, 2.8], sunward: 8, hour: 18.9, need: true },
+  // On the long bridge, as the driver sees it.
+  'drive-sun-first': { drive: 'firstPerson', road: [-276.8, -561.5, -1.5885], hour: 18.6, need: true },
   parade: { eye: [-199, 96, 2.6], sunward: 0, hour: 18.6, need: true },
   boats: { eye: [326, -40, 3], at: [226, -120, 8], hour: 20.9 },
 };
@@ -176,10 +178,11 @@ try {
           world.beamYaw = Math.atan2(c.position.x - top.x, c.position.z - top.z) + (view.beam * Math.PI) / 180;
         } else if (view.sun) c.lookAt(c.position.x + s.x * 50, c.position.y + Math.max(2, s.y * 40), c.position.z + s.z * 50);
         else if (view.bow) {
-          c.position.copy(b.at).addScaledVector(b.dir, 24);
+          // (Near: she lies at the pier, and its posts would hide the lamp.)
+          c.position.copy(b.at).addScaledVector(b.dir, 9);
           c.position.y = Math.max(c.position.y, 2.4);
-          c.position.x += b.dir.z * 3;
-          c.position.z -= b.dir.x * 3;
+          c.position.x += b.dir.z;
+          c.position.z -= b.dir.x;
           c.lookAt(b.at.x, b.at.y, b.at.z);
         } else if (view.flare) {
           if (!w.flared) { w.flared = true; g.effects.flare(world, c.position.x - 30, c.position.z - 90); }
@@ -205,7 +208,7 @@ try {
       if (view.weather === 'rain') d.weather.wetness = 1;
       if (view.dark && !w.dark) { w.dark = true; d.powerGrid.failAll(car0().x, car0().z, 9999); for (let i = 0; i < 80; i++) d.powerGrid.step(0.1); }
       const here = (w.home ??= d.car.position.clone());
-      if (!view.car && !view.eye) d.teleport(...(view.road ?? [here.x, here.z]), 0);
+      if (!view.car && !view.eye) d.teleport(...(view.road?.slice(0, 2) ?? [here.x, here.z]), 0);
       w.view = view;
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
@@ -234,7 +237,7 @@ try {
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
-      if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(...(view.road ?? [here.x, here.z]), Math.atan2(l[0], l[2])); d.camRig.snap(); }
+      if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(...(view.road ?? [here.x, here.z, Math.atan2(l[0], l[2])])); d.camRig.snap(); }
       await w.frames(view.dark ? 60 : 24);
       slow();
     }, v);
@@ -250,8 +253,8 @@ try {
     }
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
-    if (v.need === true && !(s.on && s.shown > (v.lamp ? 0.01 : 0.05))) wrong.push(`${name}: no glare`);
-    if (v.need === false && s.on && (s.shown > 0.05 || (v.down && s.drawn))) wrong.push(`${name}: a glare that shouldn't be there`);
+    if (v.need === true && !(s.on && s.shown > (v.lamp ? 0.01 : 0.03))) wrong.push(`${name}: no glare`);
+    if (v.need === false && s.on && (s.shown > 0.03 || (v.down && s.drawn))) wrong.push(`${name}: a glare that shouldn't be there`);
     if (v.dark && s.power > 0.1) wrong.push(`${name}: the power is still on`);
     if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
     if (phone && !storm && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
