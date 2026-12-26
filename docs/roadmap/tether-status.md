@@ -2,6 +2,43 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 60 complete (`origin/wip/richer2` @ `93f5ce70` vs `origin/main` @ `1d4b2c61`) — verdict: **NOT fit to release as-is**
+
+Report only (zero changes made on `wip/richer2`). Measured built & minified on Quadro P1000, `1920×1080`, `high`, WebGPU, `serviceWorkers: 'block'`, player mode (`localStorage['curbside.quality'] = { choice: 'high', ran: {}, starts: 0 }`, no `?tier=`, so `picture.adapts = true`, `trackTimestamp = false`, governor `source = 'frame'`). Note: host was busy (`loadavg 13.87 → 13.27`), and Chromium ran `--disable-gpu-vsync`.
+
+### Short verdict: **NOT fit to release yet** (3 concrete issues; core latency reduction works)
+The governor clearly cuts heavy-street frame spikes (**`>33.3 ms` frames halved on heavy streets: `27.8% → 13.4%`**; p95 `53.2 → 42.1 ms`; p99 `84.3 → 61.1 ms`; `err=0` across all 6 soak runs and 17 Settings switches). However, three defects make the current tuning visibly jarring:
+1. **Severe thrashing / unpleasant sharp↔blurry probing (`src/core/gpuGovernor.ts:126, 310-314, 383-387`):** Across 18 min of `wip/richer2` play, the governor made **`259` level changes** (`88` `L5 (60%) ↔ L2 (100%)` jumps and **`25` `L5 → L0` jumps turning SSR + motion blur back ON while over budget** — up to `60` level changes in a single 2-min window, 1 every `2.0 s`!). Cause: `OTHER_WORK = 1.15` wipes `this.held = this.tryAgain = 0` on normal `15%` street-to-street/background frame-time swings, defeating the `TRY_AGAIN_SEC = 120` backoff. Visually (`probe_jump_auto_fresh_1_2_L5toL2.png` vs `3_L2toL5.png`), the `60% ↔ 100%` swap on signs/car edges ("GLASS HEIGHTS") is unmistakably distracting when repeated every `1.5–4 s`.
+2. **4.5–11 s solid black 3D viewport on live Settings quality switches (`applyTier` / `setQualityAsync`):** Switching levels in Settings → Display → Picture quality logged **`err=0`** and recovered cleanly every time, **but** cleared the 3D canvas to solid `#0b0e12` black (`luma 12.7–14.4`, while HUD & `Applying graphics settings…` remained visible): `high→low` `~7.6 s` black, `low→high` `~11.0 s`, `high→ultra` `~10–11 s`, `ultra→medium` `~4.5 s`, `medium→low` `~9.2 s`.
+3. **Automatic never retries upward after a loaded start (`pictureQuality.ts:39, 67-76`):** `TRUSTED_FOR = 21 days`. After one loaded session recorded `ran.high = { ms: 43.10, scale: 0.607 }`, an unloaded restart stayed on `medium` (and because `medium` ran `25.12 ms / 0.726 scale`, the next start would drop to `low`). Even on a machine where `medium` runs smoothly once the load clears, Automatic will not try `high` again for 21 days at the same window size.
+
+### Recommended governor / Automatic changes for Quadro P1000
+- Raise **`OTHER_WORK`** from `1.15` → **`1.55`–`1.75`**, require a longer comparison window (e.g. `4–5 s` instead of `TRIAL_SEC = 1.2 s`), and keep a minimum floor cooldown on `tryAgain` (never reset below e.g. `60 s` on a street-to-street variance).
+- In `goOnTrying()` (`gpuGovernor.ts:383-387`), **do not escalate `L5 → L0` (re-enabling SSR + motion blur)** when `this._emaMs > hi` — if `L5` didn't beat `L2`, settle at `L2` instead of pulsing `L0 → L2 → L3 → L4 → L5` again (`25` wasted pops in 18 min!).
+- In `pictureQuality.ts`, shorten downward-lockout trust or re-probe one tier up once after sustained smooth play (e.g. `5 min` at `scale >= 0.95` and `ms <= 14`) instead of locking out for `21 days`.
+- In `applyTier` / `setQualityAsync`, keep the last rendered frame (or opaque fade card) during shader swap rather than presenting solid `#0b0e12` black for `4.5–11 s`.
+
+### 1. Interleaved 3× 2-min soak (`1920×1080`, `high`, WebGPU, `err=0` all 6 runs)
+
+| Side | Scenario | p50 ms (t1/t2/t3, **avg**) | p95 ms (t1/t2/t3, **avg**) | p99 ms (t1/t2/t3, **avg**) | `>16.7 ms` | `>18.5 ms` | `>33.3 ms` | Level ev (tot) | `L5↔L2` | `L5→L0` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `rich` (`gov=true`) | `light` | `18.8 / 22.7 / 22.6` (**`21.4`**) | `31.3 / 46.3 / 40.3` (**`39.3`**) | `40.0 / 71.0 / 52.8` (**`54.6`**) | `90.1%` | `74.8%` | **`9.2%`** | `91` (`34/25/32`) | `32` | `8` |
+| `main` (`gov=false`) | `light` | `22.4 / 22.5 / 22.3` (**`22.4`**) | `46.6 / 45.1 / 43.0` (**`44.9`**) | `80.7 / 66.2 / 65.3` (**`70.7`**) | `95.0%` | `84.4%` | `14.8%` | `0` | `0` | `0` |
+| `rich` (`gov=true`) | `heavy` | `21.3 / 24.8 / 24.5` (**`23.5`**) | `36.7 / 45.3 / 44.3` (**`42.1`**) | `52.0 / 72.0 / 59.2` (**`61.1`**) | `97.0%` | `88.7%` | **`13.4%`** | `90` (`30/0/60`) | `24` | `8` |
+| `main` (`gov=false`) | `heavy` | `26.1 / 27.9 / 27.4` (**`27.1`**) | `53.1 / 54.0 / 52.6` (**`53.2`**) | `89.9 / 79.8 / 83.1` (**`84.3`**) | `98.4%` | `95.3%` | `27.8%` | `0` | `0` | `0` |
+| `rich` (`gov=true`) | `trip` | `21.5 / 22.4 / 22.0` (**`22.0`**) | `41.9 / 40.6 / 42.5` (**`41.7`**) | `76.4 / 59.4 / 78.3` (**`71.4`**) | `78.4%` | `74.1%` | **`11.0%`** | `78` (`10/33/35`) | `32` | `9` |
+| `main` (`gov=false`) | `trip` | `22.0 / 23.7 / 21.0` (**`22.2`**) | `44.7 / 45.9 / 39.2` (**`43.3`**) | `90.2 / 69.5 / 58.7` (**`72.8`**) | `74.1%` | `71.3%` | `13.3%` | `0` | `0` | `0` |
+
+### 2. Automatic tests (fresh → restart; loaded → unloaded restart)
+- **`AUTO #1` (fresh 3 min, `loadavg 14.15 → 17.15`):** Started `high`, `19` level changes (including `L5→L0` at `t=11.69s` and 3 `L5↔L2` pops in `12.5 s` from `t=78.69–91.24s`), `p50/p95/p99 = 38.4 / 117.8 / 226.4 ms`, stored `ran.high = { ms: 54.89, scale: 0.608 }`, `err=0`.
+- **`AUTO #2` (restart):** Picked **`medium`** (appropriate for `1920×1080` on P1000), `p50/p95/p99 = 30.4 / 110.3 / 198.9 ms`, stored `ran.medium = { ms: 39.93, scale: 0.669 }` (`27%` faster; next start would pick `low`).
+- **`AUTO #3` (fresh + 4 busy CPU workers, 90 s):** Started `high`, `10` level changes, stored `ran.high = { ms: 43.10, scale: 0.607 }`.
+- **`AUTO #4` (restart, workers stopped):** Picked **`medium`** (did **not** retry `high`; `19` level changes in `41 s`, including `L5→L0` at `t=24.67s`), stored `ran.medium = { ms: 25.12, scale: 0.726 }`.
+
+### 3. Settings live switching (`17/17` pairs via UI, `err=0`, `maxDt 34–937 ms`)
+- Every ordered pair across `low`, `medium`, `high`, `ultra`, and `auto` succeeded with `err=0` (`auto` stays on current tier until next start as documented).
+- **Black canvas defect:** During async `applyTier` / `setQualityAsync`, `high→low`, `low→high`, `high→ultra`, `ultra→medium`, and `medium→low` showed a solid `#0b0e12` black viewport (`luma 13.1–14.4`, HUD + `Applying graphics settings…` still visible) for `4.5–11.0 s` before recovering (`153.2`, `126.6`, `138.6`).
+
 ## 2026-12-26 — Job 59 complete (pushed on `feat/dense-lab` @ `9d48c548`) — verdict: do not adopt `three-virtual-geometry@0.1.3` yet
 
 Branched `feat/dense-lab` from `origin/wip/dense-lab` (`e5f5c9ab`; `origin/main` @ `975eec91` did not yet include the 4-project table). Full findings, shareable RTX 5070 Laptop URLs, and 3 WebP proof sheets live in `docs/benchmarks/DENSE_SCENERY_REPORT.md` on `feat/dense-lab`.
