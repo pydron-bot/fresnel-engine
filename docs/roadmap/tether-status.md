@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 81 complete (`feat/reacting-ground` @ `2c735d19`, `feat/reacting-ground-trial` @ `002345c3` — neither merged)
+
+- **`feat/reacting-ground` @ `2c735d19`** (`vitest` `4/4`, `0` errors):
+  1. **Staggered 4-rib block tread & bootprints close-up (`src/webgpu/terrain/reactingGround.ts`):** replaced uniform `sin(along * 44)` teeth with 3 circumferential drainage grooves + 2 center ribs + 2 staggered shoulder rows with chevron offset, per-cell longitudinal/depth jitter, ~58% edge softening in sand/snow, and lateral slip smearing. Fixed missing Job 78 bootprints (`seedShowcaseMarks()` filled `maxStamps = 192` with tire segments before queuing bootprints; bumped to `256` + flushed tires first → alternating left/right lugged heel/arch/sole snow prints clearly visible).
+  2. **Draw-count audit (`288–1,347`):** confirmed `renderer.info.render.calls` is **cumulative render-pass count across frames** (`215` at frame `51`, `~4.2`/frame); actual single-frame GPU calls = **`renderer.info.render.drawCalls = 37`** (`frameCalls = 3`, `triangles = 20,315`, `47` meshes). Re-measured `stand_high` `1080p`: **`2.643 ms`** median (`+0.62 ms` over `2.023 ms` baseline, PASS `<= +1.00 ms`).
+  - Proof: `docs/benchmarks/j81_reacting_ground.md` + `docs/benchmarks/j81_proof/j81_tread_and_boots.webp`.
+- **`feat/reacting-ground-trial` @ `002345c3`** (throwaway, `?reactGround=1` on Low Key & Northpass, zero handling change, `0` errors across all 10 runs, `1280×720` WebGPU):
+  - `lowkey`: `phone` `51 → 53 fps` (`512²` / 2 MiB), `high` `31 → 32 fps` (HUD `36 → 33`, `1024²` / 8 MiB, hit van), `ultra` ON `29 fps`.
+  - `northpass`: `phone` `49 → 57 fps` (`512²` / 2 MiB), `high` `30 → 23 fps` (HUD `27 → 21`, `1024²` / 8 MiB, `77 km/h`), `ultra` ON `32 fps`. (`low`/`medium` share `phone`'s `512²` profile; not run separately.)
+  - **Honest breakages:** (1) flat overlay (`gy + 0.035`) sits below/flush with Curbside's roads so tracks are largely occluded (`lk_phone_on` shows only faint prints peeking through; real integration must sample inside terrain/road shaders); (2) both default spawns are paved inland streets (`lowkey` missed beach, `northpass` had `slopeDelta12m = 0`); (3) `np_high_on` dropped `30 → 23 fps` during active stamping — benchmark integrated shader on Northpass.
+  - Proof: `docs/benchmarks/j81_curbside_trial.md` + `docs/benchmarks/j81_proof/j81_curbside_trial.webp`.
+- Starting **Job 82** (`feat/baked-light`) next.
+
 ## 2026-12-26 — Job 80 complete (`feat/water-pro` @ `44b7f0b6`, `feat/water-in-games` @ `e5c2c495` — neither merged)
 
 - **`feat/water-pro` @ `44b7f0b6`** (merged `origin/main` `9.0.0-rc.84` in `019b06fb`; `vitest` 6/6 core water suites `17/17`):
