@@ -133,6 +133,7 @@ import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomC
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
+import { holdInCustody } from './people/custody';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -5703,7 +5704,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /**
    * 6.7.2 BUSTED (1:1 original `Heat.arrest` → `Player.arrest`): the police drag the player out of the car (the 6.6.1
    * road-rager door haul: thrown out by the driver's door) and hold them, kneeling cuffed, for 3.5 s; the wanted level
-   * is cleared and nothing hurts them meanwhile. Then the end screen (`life.step` → `triggerEndRun('BUSTED')`).
+   * is cleared and nothing hurts them meanwhile. The end screen comes up over it, and the arrest plays on behind it
+   * (`people/custody.ts`).
    */
   function startArrest(): void {
     if (ended || life.inCustody) return;
@@ -6977,6 +6979,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       car.capturePrevious();
       player.capturePrevious();
       if (ended && nightRun?.active)leaveNight();
+      // Busted, the rest of the game stands still behind the end screen: only the arrest goes on.
+      if (ended && life.inCustody && !paused && !tierApplying && !pipeline.isApplying) holdInCustody(rawDt, { life, player, knockdown, collision, time: simTime });
       if (director?.blocked || ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
       if (observeMode && observeSandbox.simScale === 0) return;
       const dt = observeMode ? rawDt * observeSandbox.simScale : rawDt;
@@ -7000,16 +7004,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       } else if (!ownCar.burning) ownBurnWarned = false;
       if (stepDamage(ownCar, dt)) explodeOwnCar();
       else if (ownCar.wrecked) ownWreckAge += dt;
-      if (ended) {
-        if (life.inCustody) {
-          life.step(dt);
-          player.poseClip = life.kneeling ? 'Arrested' : null;
-        }
-        return;
-      }
       hitCooldown = Math.max(0, hitCooldown - dt);
       const custody = life.inCustody;
-      player.poseClip = life.kneeling ? 'Arrested' : null;
 
       // ---- Original Curbside's controls: presses are drained once per sim step (fire, switch, door, detonate).
       const ctlPressed = controls.consumePunch() && !autoDemo && !custody;

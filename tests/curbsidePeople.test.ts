@@ -3,8 +3,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { allAtOnce } from '../src/index';
+import { CollisionWorld } from '../src/index';
+import { CharacterActor } from '../src/kits/characters/index';
+import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/index';
 import type { CityMapFile } from '../src/kits/urban/index';
+import { ARREST_HAUL_SECONDS, BUSTED_SECONDS, CurbsideLife, curbsideLifeSpawns } from '../examples/curbside-city/lifeRespawn';
+import { PlayerKnockdown } from '../examples/curbside-city/knockdown';
+import { holdInCustody } from '../examples/curbside-city/people/custody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
 
 type Id = 'city' | 'northridge' | 'sterling';
@@ -49,5 +54,33 @@ describe('the ground underfoot', () => {
     expect(on).toBeGreaterThan(20);
     expect(wrong / on).toBeLessThan(0.03);
     look.dispose();
+  });
+});
+
+describe('an arrest', () => {
+  const DT = 1 / 60;
+  it.each([true, false])('goes on behind the end screen until the time is up (out of a car: %s)', (inCar) => {
+    const player = new CharacterActor(new THREE.Scene(), () => 0, new THREE.Vector3(3, 0, 4)), collision = new CollisionWorld(), knockdown = new PlayerKnockdown();
+    player.attachSkinnedModel(buildHumanoidRig(humanoidDims()).root);
+    const life = new CurbsideLife(curbsideLifeSpawns({ spawn: { x: 0, z: 0 }, police: { x: 50, z: 60, heading: 1 } }));
+    life.arrest(inCar, { x: 3, z: 4, heading: 0 });
+    if (inCar) {
+      player.triggerRagdoll(new THREE.Vector3(1, 0.45, 0), 3.2);
+      knockdown.knock(ARREST_HAUL_SECONDS);
+    }
+    const down: number[] = [], kneeling: number[] = [];
+    let t = 0;
+    for (; life.inCustody; t += DT) {
+      expect(t).toBeLessThan(BUSTED_SECONDS + 0.1);
+      holdInCustody(DT, { life, player, knockdown, collision, time: t });
+      if (player.ragdoll) down.push(t);
+      if (player.poseClip === 'Arrested') kneeling.push(t);
+    }
+    expect(t).toBeCloseTo(BUSTED_SECONDS, 1);
+    expect(down.length * DT).toBeCloseTo(inCar ? ARREST_HAUL_SECONDS : 0, 1);
+    expect(kneeling.length * DT).toBeCloseTo(BUSTED_SECONDS - (inCar ? ARREST_HAUL_SECONDS : 0), 1);
+    // Thrown out, not lying in the air where the game stopped.
+    if (inCar) expect(Math.hypot(player.position.x - 3, player.position.z - 4)).toBeGreaterThan(0.3);
+    expect(player.position.y).toBeCloseTo(0, 2);
   });
 });
