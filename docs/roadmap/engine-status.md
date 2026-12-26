@@ -2,6 +2,34 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 15: a town that could wait for ever (2026-12-25)
+
+`feat/kept-downloads`, from `origin/main` (1d4b2c61). **It was real, and it is mended.**
+
+- **Proved first.** `tests/curbsideStandbyPage.test.ts` has your case: the first answer is a 503, the town is let go during the wait, a second one asks. On the old code it waits for ever. The session on screen had the same fault: its timers are taken off when it goes, and a retry's with them.
+- **Mended where the page's downloads are made.** `retryFetch` waits on the timers the page has when it is called, and `main.ts` calls it before the timers are told apart by session. A kept download no longer ends on a session's abort signal either. If it fails for good, everybody waiting gets that failure at once, and the next to ask has it fetched again. Before, each of them went through all the tries once more.
+- **A silent request** is given up after 20 s without an answer or a new byte, and counts as a failed try, so the download goes on from the byte where it stopped. A slow one that keeps coming is left alone. The new option is `stall`; it is on by default, for TETHER too.
+- **Other places like it:** one, and it is ours, on `feat/smooth-crossings`. `BesideWork`'s watch over the town worker was the timer of whichever town asked first. With that town let go and the worker silent, the next one would have waited for ever. The page keeps the worker now, with a test that fails without it. The shared pipelines, the radio, three's own loaders and the KTX2 loaders are all right.
+- **In the real page, both renderers.** `travel-probe.mjs --shaky`: towards Palmera with two requests failed and one unanswered, turn away, then Palmera from the menu.
+
+| | Old code | New, WebGPU | New, WebGL 2 |
+|---|---|---:|---:|
+| Behind the running town (`--menu`) | not there after 200 s, WebGPU | 92 s | 93 s |
+| One after the other (`--old`) | not there after 150 s, WebGPU | 67 s | 74 s |
+
+  The times are from a busy machine and hold a wait of 20 s for the silent request. The old code was only tried in WebGPU.
+
+**Checks**
+
+- `feat/kept-downloads`: 4,667 tests passed, 1 skipped; typecheck, build, `test:package`, the game's own build and its offline check pass. The new tests fail on the old code.
+- `feat/smooth-crossings`, with the worker fix: 4,701 passed, 1 skipped, and the same builds and checks pass.
+
+**Changelog text**
+
+> **Curbside no longer waits for ever on a weak connection.** Turning back on the road while a file was being asked for again could leave the next town loading until the page was started again. A request that nothing comes of is now given up after 20 seconds and asked for again.
+>
+> **Engine.** `retryFetch` has a new option, `stall`: how long a request may send nothing before it is tried again. 20 seconds by default.
+
 ## Job 14: smaller models (2026-12-25)
 
 **Compression saves too little, so I wrote the table down and stopped.** `feat/smaller-models`, from `origin/main` (975eec91): `docs/roadmap/model-sizes.md` and `scripts/models-table.mjs`.
