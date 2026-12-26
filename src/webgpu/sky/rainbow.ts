@@ -6,7 +6,7 @@
  * Pure TSL arithmetic (zero texture reads, zero extra draws) guarded by `If(strength > 0.002)` so clear skies
  * and nights pay nothing.
  */
-import { clamp, dot, float, If, max, sin, smoothstep, vec3 } from 'three/tsl';
+import { clamp, dot, float, If, max, smoothstep, vec3 } from 'three/tsl';
 
 /** TSL graphs mix node types; typed loosely, verified on both WebGPU and WebGL 2. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -97,10 +97,27 @@ export class RainbowChance {
   }
 }
 
+/** Smooth linear-light spectral curve for `t ∈ [0 = violet inner, 1 = red outer]` (real colour order, zero pink wrap). */
+function spectralColor(t: N): N {
+  const band = (center: number, width: number): N => {
+    const d = t.sub(center).div(width);
+    return max(float(0.0), float(1.0).sub(d.mul(d)));
+  };
+  return clamp(
+    vec3(
+      band(0.82, 0.30).add(band(0.08, 0.14).mul(0.18)), // red outer (+ faint violet tail)
+      band(0.50, 0.32),                                  // yellow-green-cyan middle
+      band(0.20, 0.24),                                  // blue-violet inner
+    ),
+    0.0,
+    1.0,
+  );
+}
+
 /**
  * Evaluate optical double-rainbow terms around the anti-solar point:
  * - Primary bow at 42° (`cos(42°) ≈ 0.743`, violet inner to red outer).
- * - Secondary reversed bow at 51° (`cos(51°) ≈ 0.629`).
+ * - Secondary reversed bow at 51° (`cos(51°) ≈ 0.629`, red inner to violet outer).
  * - Alexander's dark band attenuation between the two bows.
  */
 export function rainbowTerms(viewDir: N, sunDir: N, strength: N): { darken: N; add: N } {
@@ -108,31 +125,16 @@ export function rainbowTerms(viewDir: N, sunDir: N, strength: N): { darken: N; a
   const aboveHorizon = smoothstep(-0.02, 0.03, viewDir.y).toVar();
   const bow1 = clamp(float(0.762).sub(antiCos).div(0.028), 0.0, 1.0);
   const bow1Mask = smoothstep(0.0, 0.18, bow1).mul(float(1.0).sub(smoothstep(0.82, 1.0, bow1)));
-  const spec1 = clamp(
-    vec3(
-      sin(bow1.mul(3.14159).add(4.1)).mul(0.5).add(0.5),
-      sin(bow1.mul(3.14159).add(2.2)).mul(0.5).add(0.5),
-      sin(bow1.mul(3.14159).add(0.5)).mul(0.5).add(0.5),
-    ),
-    0.0,
-    1.0,
-  );
+  const spec1 = spectralColor(bow1);
+  // Secondary bow reverses angle direction: 0 = 52.8° outer violet, 1 = 50.0° inner red.
   const bow2 = clamp(antiCos.sub(0.605).div(0.038), 0.0, 1.0);
   const bow2Mask = smoothstep(0.0, 0.22, bow2).mul(float(1.0).sub(smoothstep(0.78, 1.0, bow2)));
-  const spec2 = clamp(
-    vec3(
-      sin(bow2.mul(3.14159).add(4.1)).mul(0.5).add(0.5),
-      sin(bow2.mul(3.14159).add(2.2)).mul(0.5).add(0.5),
-      sin(bow2.mul(3.14159).add(0.5)).mul(0.5).add(0.5),
-    ),
-    0.0,
-    1.0,
-  );
+  const spec2 = spectralColor(bow2);
   const alex = float(1.0).sub(smoothstep(0.71, 0.735, antiCos)).mul(smoothstep(0.635, 0.66, antiCos));
   const w = max(strength, 0).mul(aboveHorizon);
   return {
-    darken: float(1.0).sub(alex.mul(0.14).mul(w)),
-    add: spec1.mul(bow1Mask).mul(0.58).add(spec2.mul(bow2Mask).mul(0.22)).mul(w),
+    darken: float(1.0).sub(alex.mul(0.08).mul(w)),
+    add: spec1.mul(bow1Mask).mul(0.29).add(spec2.mul(bow2Mask).mul(0.11)).mul(w),
   };
 }
 
