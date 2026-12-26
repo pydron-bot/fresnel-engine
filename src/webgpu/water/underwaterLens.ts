@@ -199,46 +199,72 @@ export class UnderwaterLensRig {
     const meniscusDist = abs(p.y.sub(waveLine));
     const meniscus = float(1).sub(smoothstep(0.0, 0.0055, meniscusDist)).mul(stepRange(this.uSplitV, -0.02, 1.02));
 
-    // Gravity-running convex lens droplets at two mismatched scales: bend the live background texture when bound!
-    const dropLayer = (sx: number, sy: number, runSpeed: number, seedAdd: number, thresh: number, minR: number, maxR: number) => {
-      const grid = vec2(p.x.mul(sx).add(seedAdd), p.y.mul(sy));
+    // Varied natural lens droplets: ~75% small/medium STILL beads on rotated non-grid planes + ~25% sparse RUNNING drops.
+    const dropLayer = (
+      sx: number,
+      sy: number,
+      rotRad: number,
+      runSpeed: number,
+      seedAdd: number,
+      thresh: number,
+      minR: number,
+      maxR: number,
+      bendScale: number,
+    ) => {
+      const ca = Math.cos(rotRad), sa = Math.sin(rotRad);
+      const pc = p.sub(0.5);
+      const pr = vec2(pc.x.mul(ca).sub(pc.y.mul(sa)), pc.x.mul(sa).add(pc.y.mul(ca))).add(0.5);
+      const grid = vec2(pr.x.mul(sx).add(seedAdd), pr.y.mul(sy).sub(seedAdd * 0.63));
       const cid = floor(grid);
       const cf = fract(grid).sub(0.5);
+      const h0 = fract(sin(cid.x.mul(73.1 + seedAdd).add(cid.y.mul(191.9))).mul(43758.5453)).toVar();
       const h1 = fract(sin(cid.x.mul(127.1 + seedAdd).add(cid.y.mul(311.7))).mul(43758.5453)).toVar();
       const h2 = fract(sin(cid.x.mul(269.5).add(cid.y.mul(183.3 + seedAdd))).mul(43758.5453)).toVar();
       const h3 = fract(sin(cid.x.mul(419.2 + seedAdd).add(cid.y.mul(97.7))).mul(43758.5453)).toVar();
-      const jx = h1.sub(0.5).mul(0.62);
-      // Slide DOWN screen (`-y` in quad UV) as `uDropAge` advances after surfacing.
-      const fall = this.uDropAge.mul(runSpeed).mul(h3.mul(0.65).add(0.65));
-      const jy = float(0.32).sub(fract(fall.add(h2.mul(1.7))).mul(0.76)).toVar();
-      const wobble = sin(cf.y.mul(14.0).add(h1.mul(6.28))).mul(0.015);
-      const rx = cf.x.sub(jx.add(wobble)).mul(1.22).toVar();
+      const h4 = fract(sin(cid.x.mul(61.7 + seedAdd).add(cid.y.mul(241.3))).mul(43758.5453)).toVar();
+      const jx = h0.sub(0.5).mul(0.74).toVar();
+      // Still beads cling in varied places; only the sparse running layer slides downward (-y) after surfacing.
+      const baseY = h2.sub(0.5).mul(0.64);
+      const jy = runSpeed > 0
+        ? float(0.34).sub(fract(this.uDropAge.mul(runSpeed).mul(h3.mul(0.55).add(0.65)).add(h2.mul(1.7))).mul(0.76)).toVar()
+        : baseY.toVar();
+      const wobble = runSpeed > 0 ? sin(cf.y.mul(15.0).add(h1.mul(6.28))).mul(0.018) : float(0);
+      const rx = cf.x.sub(jx.add(wobble)).toVar();
       const ry = cf.y.sub(jy).toVar();
-      // Natural rounded teardrop profile (wider belly at bottom, tapered top).
-      const d = length(vec2(rx.mul(mix(float(1.22), float(0.84), smoothstep(-0.14, 0.14, ry))), ry)).toVar();
-      const rad = mix(float(minR), float(maxR), h2).toVar();
-      const has = smoothstep(thresh, thresh + 0.10, h1).toVar();
-      const mask = float(1).sub(smoothstep(rad.mul(0.84), rad, d)).mul(has).mul(this.uDrops).toVar();
-      // Dome height `√(1 - (d/r)²)` & outward lens normal for convex magnification/inversion.
+      // Per-drop random oval eccentricity so no two drops share the exact same pear shape.
+      const aspectX = mix(float(0.84), float(1.18), h4);
+      const taper = runSpeed > 0 ? mix(float(1.16), float(0.90), smoothstep(-0.14, 0.14, ry)) : float(1.0);
+      const d = length(vec2(rx.mul(aspectX).mul(taper), ry)).toVar();
+      // Wide size diversity biased small with occasional larger clinging beads.
+      const rad = mix(float(minR), float(maxR), h3.mul(h3)).toVar();
+      const has = smoothstep(thresh, thresh + 0.08, h1).toVar();
+      const mask = float(1).sub(smoothstep(rad.mul(0.82), rad, d)).mul(has).mul(this.uDrops).toVar();
+      // Dome height `√(1 - (d/r)²)` & outward lens normal for convex refraction.
       const dome = sqrt(max(float(0), float(1).sub(d.mul(d).div(max(rad.mul(rad), float(0.0004)))))).mul(mask).toVar();
-      const rim = smoothstep(rad.mul(0.66), rad.mul(0.95), d).mul(mask).toVar();
+      const rim = smoothstep(rad.mul(0.64), rad.mul(0.95), d).mul(mask).toVar();
       const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.28)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.42), float(0.01)))), 0, 1), float(4.2)).mul(mask);
-      // Wet vertical trail strictly ABOVE the sliding bead (`cf.y > jy`), fading cleanly inside the cell top.
-      const tr = smoothstep(rad.mul(0.42), 0.0, abs(rx))
-        .mul(smoothstep(jy, jy.add(0.06), cf.y))
-        .mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.50), cf.y)))
-        .mul(float(1).sub(smoothstep(0.32, 0.49, cf.y)))
-        .mul(has).mul(this.uDrops).toVar();
-      const off = vec2(rx.negate(), ry.negate()).div(max(rad, float(0.02))).mul(dome.mul(0.044)).add(vec2(rx.negate().mul(0.016), float(0)).mul(tr));
-      return { mask, rim, glint, tr, off, dome };
+      // Wet vertical trail strictly behind the sliding running drops.
+      const tr = runSpeed > 0
+        ? smoothstep(rad.mul(0.38), 0.0, abs(rx))
+            .mul(smoothstep(jy, jy.add(0.06), cf.y))
+            .mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.46), cf.y)))
+            .mul(float(1).sub(smoothstep(0.30, 0.48, cf.y)))
+            .mul(has).mul(this.uDrops).toVar()
+        : float(0);
+      const lox = rx.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
+      const loy = ry.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
+      const off = vec2(lox.mul(ca).add(loy.mul(sa)), lox.mul(-sa).add(loy.mul(ca))).add(vec2(rx.negate().mul(0.014), float(0)).mul(tr));
+      return { mask, rim, glint, tr, off };
     };
-    const dA = dropLayer(6.8, 3.6, 0.24, 0.0, 0.56, 0.095, 0.205);
-    const dB = dropLayer(12.4, 6.2, 0.16, 4.7, 0.60, 0.075, 0.155);
-    const dRim = max(dA.rim, dB.rim);
-    const dGlint = max(dA.glint, dB.glint);
-    const dMask = max(dA.mask, dB.mask);
-    const dTrail = max(dA.tr, dB.tr);
-    const refractOff = dA.off.add(dB.off).toVar();
+    const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.92, 0.055, 0.145, 0.032);
+    const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.86, 0.065, 0.175, 0.038);
+    const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.86, 0.085, 0.20, 0.044);
+    const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.64, 0.115, 0.225, 0.054);
+    const dRim = max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim));
+    const dGlint = max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint));
+    const dMask = max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask));
+    const dTrail = dRun.tr;
+    const refractOff = dTiny.off.add(dSmall.off).add(dMed.off).add(dRun.off).toVar();
 
     const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
     const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
