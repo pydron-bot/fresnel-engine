@@ -1,3 +1,5 @@
+import { PerspectiveCamera } from 'three/webgpu';
+import { grove, treeMaps } from '../src/experimental/trees/grove';
 import { expect, it } from 'vitest';
 import { DesignedTree } from '../src/experimental/trees/grow';
 import { inSteps } from '../src/core/steps';
@@ -55,4 +57,25 @@ it('keeps wood independent of thinning and grows along a trellis', () => {
   expect(a.shape.limbs.filter((l) => l.order === 0)).toHaveLength(16);
   a.dispose();
   b.dispose();
+});
+
+it('batches a forest by camera range, tracks triangles and disposes without owning the assets', () => {
+  const tree = DesignedTree.build({ height: 5 }),
+    maps = treeMaps();
+  const plants = [1, 18, 31, 120].map((z) => ({ x: 0, y: 0, z, yaw: 0, scale: 1 }));
+  const camera = new PerspectiveCamera();
+  const group = grove([{ tree, plants }], maps);
+  plants.length = 0;
+  const stats = group.update(camera, 1 / 60, 0.5, 2);
+  expect(stats.counts).toEqual([1, 1, 1, 1]);
+  expect(stats.triangles).toEqual(tree.triangles.reduce((a, b) => a + b, 2));
+  expect(stats.draws).toBe(4);
+  expect(group.update(camera, 0, 0, 3, 3)).toEqual({ draws: 1, triangles: 8, counts: [0, 0, 0, 4] });
+  expect(() => group.update(camera, 0, 1, 4)).toThrow();
+  expect(() => group.update(camera, 0, 1, 1, 0.5)).toThrow();
+  group.dispose();
+  expect(group.group.children).toEqual([]);
+  expect(() => grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 0 }] }], maps)).toThrow();
+  tree.dispose();
+  maps.dispose();
 });
