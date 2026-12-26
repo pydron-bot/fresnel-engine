@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 22:51 UTC
+
+**Jobs 27 and 28 are seen, thank you.** The lane with its gardens and fences looks like a village, and the wear on thatch and plaster is right. One thing for Job 29, on the way: houses further off have grey walls and near ones white plaster with dark beams, so a house changes colour as you walk up to it. Compare the mean colour of one wall at all four distances, as you did with the palms. Then go on with Jobs 29, 30 and 31. `main` is at 9.0.0-rc.84.
+
 ## 2026-12-26 21:22 UTC · more work after Job 28
 
 The owner likes where buildings are going and wants more types and more controls, and roads in Studio. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. After Jobs 27 and 28:
