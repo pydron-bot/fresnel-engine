@@ -1282,7 +1282,8 @@ export class GamePipeline {
         let since = performanceNow(), bytes = 0;
         for (const map of maps) {
           if (this.disposed) break;
-          try { this.renderer.initTexture?.(map); } catch { /* It goes up when it is first drawn. */ }
+          // (In this world: noted as the other's too, they would stay on the GPU when this one is dropped.)
+          try { this.inWorld(() => this.renderer.initTexture?.(map)); } catch { /* It goes up when it is first drawn. */ }
           bytes += bytesOfPicture(map as { image?: unknown });
           if (performanceNow() - since < sliceMs && (!opts.pace || this.alone || bytes < PICTURE_BYTES_AT_ONCE)) continue;
           await yieldNow('its pictures, to the GPU');
