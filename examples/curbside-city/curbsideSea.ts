@@ -242,6 +242,9 @@ export interface CurbsideSeaOptions {
   /** What stands in it under the bridges. */
   feet?: readonly Foot[];
   lamps?: readonly CurbsideSeaLamp[];
+  /** Optional 3D cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) for reflecting live clouds on WebGPU high/ultra. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  skyCloudSample?: ((dir: any) => any) | null;
 }
 
 const NIGHT_DEEP = new THREE.Color(0x02060d);
@@ -351,6 +354,7 @@ export class CurbsideSea {
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);
+    if (opts.skyCloudSample) this.sea.setSkyCloudSample(opts.skyCloudSample, true);
 
     const mesh = this.sea.createMesh({
       radius: spec.radius,
@@ -396,6 +400,11 @@ export class CurbsideSea {
     this.foamRef = field;
     this.field.foam = field;
     this.sea.setFoam(field);
+  }
+
+  /** Toggle live 3D cloud reflection weight on the sea (`0` restores analytic sky reflection). */
+  setSkyCloudWeight(w: number): void {
+    this.sea.setSkyCloudWeight(w);
   }
 
   /** Stamp a bullet, explosion, or debris splash directly into the sea's live `FoamField`. */

@@ -48,7 +48,7 @@ import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from '.
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
 import { concrete } from './highwayDressing';
-import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { deckAt, getPuddleSkyHook, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
 import { roadSurfaceDetailFns } from './roadSurfaceDetail';
 
@@ -1097,10 +1097,11 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
    * most along the gutters (gutter 1), their Fresnel sky / lamp / sun reflection and the rain's Lagarde ripple rings
    * in them, into `pGlow`.
    */
+  const puddleSky = getPuddleSkyHook();
   const pWet = (w: N, c: N, gutter: N): N => {
     const out = vec3(c).toVar();
     If(islandEnv.wetness.greaterThan(0), () => {
-      const o = puddleOverlayNode(w, cameraPosition.sub(positionWorld), out, gutter, PUDDLES, { hash: ubHash, fbm: ubFbm });
+      const o = puddleOverlayNode(w, cameraPosition.sub(positionWorld), out, gutter, PUDDLES, { hash: ubHash, fbm: ubFbm }, puddleSky);
       out.assign(o.color);
       pGlow.addAssign(o.emissive);
     });

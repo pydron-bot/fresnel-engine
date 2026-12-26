@@ -238,6 +238,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
 import { createCurbsideSky, hazeUnder, lowViewFar, skyGradeSteps } from './island/sky';
+import { CurbsideSky3d, wantsRichPaintedClouds } from './sky3d';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
@@ -710,6 +711,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onLost: (m) => onGpuLost(m),
   }));
   timer.lap('renderer');
+  const sky3d = new CurbsideSky3d(pipeline.renderer, pipeline.isWebGPU, pipeline.tier, !!host.pace);
   headlights.setTier(pipeline.tier);
   /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
@@ -1002,7 +1004,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
-  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
+  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId, {
+    cloud3d: sky3d.cloudSample,
+    richClouds: wantsRichPaintedClouds(pipeline.isWebGPU, pipeline.tier, urlParams.get('richClouds')),
+  });
+  host.whenLive(() => sky3d.activate(sky, islandSky));
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
@@ -3593,6 +3599,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         foam: phase6.wakes?.field ?? null,
         feet: causewayPlan.feet,
         lamps: seaLamps,
+        skyCloudSample: sky3d.cloudSample,
       })
     : null;
   /** The view behind the boat the player steers, and whether it was in use the frame before. */
@@ -9846,6 +9853,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
+        sky3d.update({
+          renderer: pipeline.renderer, camera, sky, islandSky, fog, stormSky, mapId: currentMapId,
+          hour: clock.hour, rain: weather.rainIntensity, snow: weather.snowIntensity, mode: curbsideWeather.mode,
+          cityGlow: worldLight.cityGlow.value as number, simTime, dt: paused || ended ? 0 : dt, paused: paused || ended,
+        });
+        curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
           dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
@@ -10205,6 +10218,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, storm, phase6, curbsideSea, causeways, boats, seaField: curbsideSea?.field ?? null,
+      sky3d: () => sky3d.stats(),
+      skyMeshVisible: () => islandSky.mesh.visible,
       ...(localStorm ? { localWeather: {
         sample: localStorm.sample,
         seek: (seconds: number) => {
@@ -10936,7 +10951,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           await host.wait(curbsideAssetsReady);
           const pack = await host.wait(tilePack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
-          if (useCoachwork) finishCars(scene, worldLight);
+          if (useCoachwork) finishCars(scene, sky3d.cloudSample ? { night: worldLight.night, skyTint: worldLight.skyTint, cloudSample: sky3d.cloudSample } : worldLight);
           await rest('finish cars');
           if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
           untrackDownloads();
@@ -10965,6 +10980,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
+        sky.hour = clock.hour;
+        sky.update(camera.position, 0);
+        const skyFog = scene.fog as THREE.Fog;
+        skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
+        await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number));
+        curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
+        if (firstPrewarm && sky3d.isActive) timer.lap('sky3d prepare');
         loadProgress.begin('shaders');
         await host.breathe();
         // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.
@@ -11038,5 +11060,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { sky3d.dispose(sky); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

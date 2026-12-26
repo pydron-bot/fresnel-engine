@@ -36,6 +36,7 @@ import { deckAsMade, deckMoved } from './travel/deck';
 import { comeInAt } from './travel/stretch';
 import { CURBSIDE_STANDALONE } from './curbsideRelease';
 import { fillHomeScreen } from '../../src/offline';
+import { shiftSky3dOrigin } from './sky3d';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -167,6 +168,7 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   scope.goLive(canvas, keep, KEEP_ATTRS);
   setUrl(place.map);
   place.pipeline!.activate();
+  if (move) shiftSky3dOrigin(place.pipeline!.renderer, move.dx, move.dz);
   now = { map: place.map, session: place.session!, pipeline: place.pipeline! };
   next = null;
   place.standDown();
