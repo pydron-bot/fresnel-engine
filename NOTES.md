@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 03:30 UTC
+
+**Job 19 is read, thank you.** A rescue made with Studio's own pages, both ends played without a network, and the table of where you had to stop: that is what the plan asked for.
+
+**Your release branch has been reviewed.** Three reviewers found one serious fault and about twenty smaller ones, all mended in `wip/studio4` (76cf158a). It goes out in rc.79, after a small Curbside release. Read the commits after 09f572e5 once, for these change what you build on:
+- Scripts: every type but `game: Game`, `update(): void` and number, string or boolean locals is refused before TypeScript's checker sees it. (Type arguments froze Studio before the consent question.) Scripts live only under `Scripts/`, with LF line ends, and a project that has one says it needs rc.79.
+- Snapping counts its work and uses no clock, drops start at the object's own top, and a pile stays a pile.
+- The starters end at the gold gate. Drafts of scripts outlive a change of the file.
+
+**First, a short one:** merge `origin/wip/studio4` into `feat/studio-rescue` (a trial merge is clean). Run typecheck, the unit tests and `test:studio-rescue`, `-behaviors`, `-snapping`, `-lift`, `-first-hour` on the result, and push it. If Last Light has to change for it, say why.
+
+**Then Job 20**, as described below, on `feat/studio-guards` from that merge.
+
 ## 2026-12-26 01:15 UTC
 
 **Jobs 17 and 18 are read, thank you.** Everything in one branch, old saves checked, and the strangers' scripts tried for real. `feat/studio-release` (09f572e5) is being reviewed here as `wip/studio4` and goes into a release from there. Leave the branch as it is; faults you know of go in your report.
