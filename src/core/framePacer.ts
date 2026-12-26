@@ -16,7 +16,8 @@
  * A step also ends before the frame is full: a game whose own work takes most of one leaves the least there is
  * (`minMs`). {@link FramePacer.hold} puts all of it aside while nobody needs it, and `hurry` goes on with it.
  *
- * With nothing being played (a picture covers the screen) {@link FramePacer.nonstop} hands out steps back to back.
+ * With nothing being played (a picture covers the screen) {@link FramePacer.nonstop} hands out steps back to back, but
+ * none while a frame is half a second late: it waits behind what the steps so far gave the GPU to compile.
  *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
  * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
@@ -50,6 +51,12 @@ const WAITED_FOR = 0.6;
 const FULL = 0.8;
 /** With nothing being played, a frame is waited for this long, ms. */
 const FRAME_WITHIN = 17;
+/**
+ * ...and past this it is stuck behind what the steps gave the GPU, ms: no more steps until it has come, or it seems it
+ * won't. (Lower, and the GPU runs out of work meanwhile: at 250 a town took a third longer on two processor cores.)
+ */
+const LATE = 500;
+const GIVEN_UP = 1000;
 /** With no frames at all (a hidden page) the work goes on this often, ms. */
 const HIDDEN_EVERY = 250;
 
@@ -79,6 +86,8 @@ export class FramePacer {
   /** {@link nonstop}: a frame is let through this often, ms (0: a game is running), and when the last one was. */
   private every = 0;
   private shown = 0;
+  /** When a frame last came by itself, ms. */
+  private seen = 0;
   private messages: MessageChannel | null = null;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
@@ -151,7 +160,7 @@ export class FramePacer {
    */
   nonstop(every = 100): void {
     this.every = Math.max(this.minMs, every);
-    this.shown = this.now();
+    this.shown = this.seen = this.now();
     this.held = false;
     this.ask();
   }
@@ -232,7 +241,8 @@ export class FramePacer {
     this.asking = true;
     if (!this.every) return void this.requestFrame(this.frame);
     if (this.now() - this.shown < this.every - this.minMs) return this.soon(this.turn);
-    // (A frame that is late isn't waited for: it comes between two steps as well.)
+    // A frame that is a little late isn't waited for: it comes between two steps as well. One that is LATE is stuck
+    // behind what the steps so far gave the GPU: no more of that until it has come (or won't: a hidden page).
     let gone = false;
     const go = (): void => {
       if (gone) return;
@@ -240,8 +250,18 @@ export class FramePacer {
       this.shown = this.now();
       this.afterFrame(this.turn);
     };
-    this.requestFrame(go);
-    setTimeout(go, FRAME_WITHIN);
+    const look = (): void => {
+      const asked = this.now();
+      this.requestFrame(() => {
+        const now = this.now();
+        // (Asked for this long, it is the clock's and not the screen's: `requestFrame` above.)
+        if (now - asked < HIDDEN_EVERY) this.seen = now;
+        else if (!gone && this.every && !this.stopped && now - this.seen < GIVEN_UP) return look();
+        go();
+      });
+    };
+    look();
+    setTimeout(() => { if (this.now() - this.seen < LATE) go(); }, FRAME_WITHIN);
   }
 
   private readonly frame = (t: number): void => {
