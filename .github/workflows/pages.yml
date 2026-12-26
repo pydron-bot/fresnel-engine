@@ -12,12 +12,18 @@
 # The browsers draw in software (scripts/headless-gpu.mjs): they say whether something works, never how fast it is or
 # how it sounds. docs/roadmap/support.md lists what each check covers and what still needs a person with a device.
 name: Build, Test & Deploy to GitHub Pages
+# The title in the list of runs. A push without a note shows its commit, a pull request its own title.
+run-name: ${{ inputs.note }}
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      note:
+        description: Title of this run, such as the version it tests
+        type: string
 
 permissions:
   contents: read

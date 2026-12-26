@@ -4859,6 +4859,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const padBtn = document.getElementById('pad-btn')!;
   const debugBtn = document.getElementById('debug-btn')!;
   await rest('the town map');
+  /** Once its loop starts. */
+  const atStart: (() => void)[] = [];
   const debugDiag = new DebugDiagnostics({
     appName: 'Curbside City',
     version: CURBSIDE_VERSION,
@@ -4904,7 +4906,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       debugBtn.textContent = errs > 0 ? `Debug (${errs})` : 'Debug';
     },
     loading: () => ({ steps: timer.record.steps, notes: { map: timer.record.map, how: timer.record.how, ...timer.record.notes } }),
-    whenLive: (fn) => host.whenLive(fn),
+    // The page's first place counts from here, its loading too. One that takes over from another counts once it plays:
+    // what lies between the two is a loading screen, or the last place's frames.
+    whenLive: (fn) => (host.skipTitle ? void atStart.push(fn) : fn()),
     page: host.record,
   });
   host.ifLetGo?.(() => debugDiag.dispose());
@@ -11118,7 +11122,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           frontDoor.rotate.check();
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
-        host.whenLive(() => loop.start());
+        host.whenLive(() => {
+          for (const fn of atStart.splice(0)) fn();
+          loop.start();
+        });
       }
     });
     return curbsidePrewarmed;

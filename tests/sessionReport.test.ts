@@ -243,13 +243,17 @@ describe('one session for a page that goes from town to town', () => {
     expect(frames).toHaveLength(0);
     expect(page.session!.where).toBeNull();
     expect(page.session!.report().total.frames).toBe(100);
-    // (It is made while its town is still being built: nobody can say where the player is yet.)
-    const sterling = town('sterling', 90);
+    // (The loading screen between the two is no stutter, and nobody can say where the player is yet.)
+    let play = () => {};
+    const sterling = town('sterling', 90, (fn) => (play = fn));
+    run(1, 9000);
+    play();
     expect(sterling.where).not.toHaveBeenCalled();
     run(100, 70);
     const r = sterling.diag.session!.report();
     // (The last look is up to a second old.)
     expect(r.spots!.map((s) => [s.map, s.frames, s.draws])).toEqual([['sterling', 99, 90], ['city', 100, 120]]);
+    expect(r.total).toMatchObject({ frames: 200, over1000: 0 });
     expect(r.load.ready).toBe(900);
     expect(r.cutShort).toBeNull();
     sterling.diag.dispose();
