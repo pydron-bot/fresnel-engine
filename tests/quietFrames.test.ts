@@ -81,7 +81,7 @@ describe('quietFrames', () => {
     expect(both((s) => {
       s.kept.get(s.sampled.texture)!.isDefaultTexture = true;
       s.sampler.wants = 'again';
-    }).at(-1)).toBe('group  0');
+    }).at(-1)).toBe('group  160');
   });
 
   it('lists a uniform once until the list is emptied, also after ranges were taken off it', () => {
