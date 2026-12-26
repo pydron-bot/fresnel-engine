@@ -2,6 +2,23 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 17: things that break (2026-12-26, in progress)
+
+`feat/fracture`, with `origin/main` (9.0.0-rc.80) in it, pushed after each step.
+
+**Steps 1 to 3 are there.** The way you settled on works: each cell is worked out first from its nearest seeds, the old surface is cut by it once, and each new face is made once.
+
+| Pieces | 10 | 30 | 60 | Longest step |
+|---|---:|---:|---:|---:|
+| Crate | 1 ms | 4 ms (aim 60) | 10 ms (was 4.5 s) | 0.8 ms |
+| Glass pane | 1 ms | 3 ms | 7 ms | 0.6 ms |
+| Vase, 384 triangles | 4 ms | 10 ms | 17 ms | 0.8 ms |
+| Figure, 2,500 triangles | 11 ms | 19 ms (aim 400) | 31 ms | 1.1 ms |
+
+Medians of 20 seeds in Node on hive1; the longest step is the worst of those 20. The very first break after start, before the code is compiled, had single steps of 6 ms.
+
+- **Open meshes:** holes are filled (many models have no bottom), what is still open breaks as its hull or box, and the result says which and why. Of the 638 meshes in Curbside's `props.glb`, 616 break as they are.
+
 ## Job 16, the rest, and where Job 17 stands (2026-12-25, 23:50)
 
 `feat/quick-travel` has `origin/main` (9.0.0-rc.79) in it now. Against `main` only two things are left on it:
