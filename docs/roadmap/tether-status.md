@@ -2,6 +2,39 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 56 complete (pushed on `feat/curbside-clouds` @ `a145ef37`, shared `src/` @ `afd762c4`)
+
+Branched `feat/curbside-clouds` from `origin/wip/dense-plan` (`975eec91`, `9.0.0-rc.76`) with `origin/feat/sky-clouds` merged cleanly. Kept shared engine changes in their own commit separate from Curbside.
+- **Proof sheets:** [j56_5places_before_after.webp](../benchmarks/j56_proof/j56_5places_before_after.webp) · [j56_moods_views.webp](../benchmarks/j56_proof/j56_moods_views.webp) · [j56_tiers_and_resilience.webp](../benchmarks/j56_proof/j56_tiers_and_resilience.webp)
+- **Architecture:**
+  - All Curbside 3D cloud logic lives in `examples/curbside-city/sky3d.ts`, with minimal hooks in `game.ts` (~25 lines) and a 1-line `shiftSky3dOrigin` in `main.ts` (`takeOver`).
+  - Shared `src/` additive hooks (zero behavior change when unset): `CachedSkyClouds` (`getPanoramaTextures`, `setCloudSource`, `shiftOrigin`, NaN-safe zenith `atan`), `GameSky` (`skipCloudUpdate`, `cloudTimeOverride`), `StormSea` (`setSkyCloudSample`, `setSkyCloudWeight`), `carFinish` (`CarSky.cloudSample`), `puddles.ts` (optional `skySample`).
+  - Inline compositing inside `island/sky.ts` (strictly WebGPU `high`/`ultra` — `0` extra draw calls, zero double sky, preserves stars/moon/aurora/ridges/skyline/haze depth order). Lazy chunk `cachedSkyClouds` (`15.77 kB` raw / `5.78 kB` gzip) is **never loaded** on `phone`, `low`, `medium`, or WebGL 2.
+  - `phone`, `low`, and `medium` leave `island/sky.ts`, `ubCloudShade`, `pWet`, `StormSea`, and `carFinish` on their exact original shader paths (zero hooks installed).
+  - **Surfaces & shadows:** `StormSea`, `carFinish` clear-coat/glass (clearly visible on roof/bonnet in proof sheet), and wet-street puddles (`puddleOverlayNode`) all sample the exact same triple-buffered `1024×256` `RGBA16F` cloud panorama (`6.00 MiB`). `CloudSystem.shadowRT` (`256²` at 15 Hz; `lightMap` and `skyProbes` disabled) is driven at `cachedSky.getDisplayedState().time` so ground shadows fit displayed blended clouds even when the clock runs fast.
+  - **Overhead:** Skips strip and shadow renewals entirely when `islandSky.mesh.visible === false` (`pausedByOverhead: true`, `pics: 1`).
+  - **Weather & clock:** Smoothly maps clear, broken, overcast, rain, storm (live lightning flashed instantaneously in `island/sky.ts`, never baked into strips), snow (`northridge`/`northpass`, cooled slate-blue-white), sunrise, noon, sunset, night with moon, and aurora (thinned at night so curtains shine through cloud breaks). `mid` stays enabled at reduced coverage so transitions never trigger hard cuts. Added a soft HDR knee + key-light peak cap so bright coastal sun rims stay luminous without clipping bloom.
+  - **Resilience verified (`err=0`):** `high → phone → high` cleanly returns to painted clouds and back to the reused `6.00 MiB` ring (`loadMs: 0`, zero black sky); background return (`visibilitychange`) resumes cleanly (`pics 4 → 6`); `city → lowkey` switch preserves `cloudTime` continuity (`lag = 0.936 s`, `active: true`, `skyVis: true` in chase view).
+  - **WebGL 2 `high` comparison:** Defaulted WebGL 2 `high`/`ultra` to `painted-rich` (`?richClouds=0` restores legacy painted; `phone` is never opted in). Side-by-side in Palmera (`j56_tiers_and_resilience.webp`), `painted-rich` gives cleaner curved horizon bands and wispy cirrus.
+- **Quadro P1000 hardware WebGPU benchmarks (interleaved Before `975eec91` → After `feat/curbside-clouds`, `loadavg 2.89 → 7.23`, `err=0/0` all 14 runs, `draws` delta = `0`):**
+
+| Config | Size | Base GPU p50 | After GPU p50 | **Δ GPU** | Strip Pass | Base p50/p95/p99 | After p50/p95/p99 | Load (s) | Overhead paused |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `city` day `high` | `1280×720` | `12.773 ms` | `13.542 ms` | **`+0.769 ms`** | `0.461 ms` | `19.7 / 23.9 / 27.3` | `18.0 / 21.1 / 23.0` | `13.56 → 13.03` | `false` |
+| `city` night+rain `high` | `1280×720` | `14.183 ms` | `14.907 ms` | **`+0.724 ms`** | `0.497 ms` | `22.4 / 25.7 / 32.5` | `20.5 / 23.7 / 24.9` | `12.83 → 13.41` | `false` |
+| `city` day `high` | `1920×1080` | `26.295 ms` | `26.824 ms` | **`+0.529 ms`** | `0.449 ms` | `18.8 / 24.9 / 30.0` | `20.0 / 29.9 / 32.7` | `12.92 → 13.58` | `false` |
+| `city` night+rain `high` | `1920×1080` | `29.314 ms` | `29.547 ms` | **`+0.233 ms`** | `0.499 ms` | `20.8 / 25.2 / 27.7` | `21.1 / 34.0 / 38.6` | `14.06 → 13.61` | `false` |
+| `city` day `ultra` | `1280×720` | `11.429 ms` | `11.986 ms` | **`+0.557 ms`** | `0.460 ms` | `19.9 / 28.8 / 34.5` | `21.1 / 27.6 / 30.0` | `16.14 → 16.68` | `false` |
+| `city` night+rain `ultra` | `1280×720` | `12.732 ms` | `13.288 ms` | **`+0.556 ms`** | `0.495 ms` | `24.4 / 42.7 / 64.0` | `23.7 / 30.3 / 34.5` | `15.13 → 13.94` | `false` |
+| `city` overhead `high` | `1280×720` | `9.464 ms` | `9.487 ms` | **`+0.023 ms`** | *skipped* | `16.8 / 29.4 / 32.3` | `16.2 / 31.4 / 32.5` | `16.16 → 15.52` | **`true`** |
+
+- **Loading time added (exact):** Lazy chunk import `7.0–13.4 ms` + initial shader compile & 24-strip full build `83.2–122.0 ms` (`~90–133 ms` total behind `#cs-loader`; mean page load delta was `-243 ms`, inside normal `±500 ms` boot jitter). Nothing compiles in play (`0` runtime errors across all 42 captures/drives). Note: `1920×1080` frame p50 (`~20 ms`) is lower than `gpuP50` (`~26–29 ms`) because Chromium pipelines frames concurrently; GPU `timestamp-query` deltas (`+0.233` to `+0.769 ms`) all clear the `+1.0 ms` target.
+- **Honest notes:**
+  - `phone` pixel-diff measurement (`skyMae 2.20` WebGPU, `1.79` WebGL 2 across two separate loads) reflects normal wall-clock cloud drift over the 36 frames after load, not a shader change — the `phone` shader path is unchanged and fetches `0` `cachedSkyClouds` chunks.
+  - Looking high up (`> 28°`) straight into bright afternoon coastal sky (`palmera` Skyway), thin high-elevation edges on the `1024×256` `k = 4.5` panorama show mild texel stair-stepping; lowering `warpK` or raising resolution on `ultra` could sharpen upper-sky edges if desired.
+  - Switching `phone → high` in Settings after booting on `phone` keeps painted clouds safely (surface hooks install at map build time) rather than showing a black sky; booting on `high`/`ultra` enables full 3D clouds and switching `high → phone → high` toggles cleanly.
+- **Verification:** `npm run typecheck` passes; `vitest` `12/12` (`cachedSkyClouds` `6/6`, `curbsideSky3d` `4/4`, `curbsideStormHaze` `2/2`); `vite build --config vite.curbside.config.ts` passes (`12.60 s`).
+
 ## 2026-12-25 — Job 58 complete (pushed on `feat/curbside-lightning` @ `97efef06`)
 
 Branched `feat/curbside-lightning` from `origin/wip/dense-plan` (`975eec91`, `9.0.0-rc.76`).
