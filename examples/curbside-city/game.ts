@@ -1273,7 +1273,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
   // Capture even when a thumb control consumes the event. Touch browsers may only grant playback on release.
-  const activateSound = (event: Event) => { if (event.isTrusted) sound.activate(); };
+  const activateSound = (event: Event) => {
+    if (!event.isTrusted) return;
+    const t = performance.now();
+    sound.activate();
+    // (Should it take long, the frame after it says so.)
+    const ms = performance.now() - t;
+    if (ms >= 1) pipeline.perf.noteBehind(ms, 'sound: opened by a touch');
+  };
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
     window.addEventListener(type, activateSound, { capture: true, passive: true });
   }
@@ -4385,6 +4392,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- What the music follows (`radioAudio.ts`) ----
   radioAudio.lite = pipeline.tier === 'phone' || pipeline.tier === 'low';
+  // The page's first place makes the sound ahead of the first touch; the next ones find it playing.
+  if (!host.skipTitle) for (const _ of sound.prepare()) await host.breathe();
   radioAudio.restoreDial(settings.station);
   radioAudio.localStation(currentMapId);
   /** No roof to keep the radio in. */
@@ -5237,7 +5246,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const at = onFoot ? player.position : car.position;
       return {
         map: currentMapId, x: at.x, z: at.z,
-        by: onFoot ? 'on foot' : 'driving',
+        by: frontDoor?.inTitle ? 'title' : onFoot ? 'on foot' : 'driving',
         'km/h': Math.round(Math.abs(onFoot ? player.speed : car.speed) * 3.6),
         view: `view ${firstPerson ? 'first-person' : settings.cameraStyle === 'overhead' ? 'top-down' : 'chase'}`,
         weather: weather.snowIntensity > 0.05 ? 'snow' : weather.rainIntensity > 0.05 ? 'rain' : 'dry',

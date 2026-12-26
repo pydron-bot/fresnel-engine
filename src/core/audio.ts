@@ -41,6 +41,15 @@ export class AudioBus {
     return this.master;
   }
 
+  /**
+   * Make the context and everything on the bus now, silent, so that turning sound on in the player's first touch only has
+   * to let it play. While a page loads, for one: opening the context can hold the page for a good part of a second.
+   */
+  prepare(): AudioContext | null {
+    this.ensureInit();
+    return this.ctx;
+  }
+
   toggle(): boolean {
     if (this.enabled) {
       this.enabled = false;

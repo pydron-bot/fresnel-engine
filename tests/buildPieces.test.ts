@@ -20,7 +20,7 @@ type Built = { vertexShader: string; fragmentShader: string };
 /** A builder as the renderer sets one up, not built yet. */
 function begin(object: THREE.Object3D, material: THREE.Material, language: 'wgsl' | 'glsl'): THREE.NodeBuilder & Built & { build(): void } {
   const done = buildNodeMaterial(object, scene, camera, language, { material }).builder as unknown as Record<string, any>;
-  const b = new done.constructor(object, done.renderer);
+  const b = new (done.constructor as new (...a: unknown[]) => any)(object, done.renderer);
   return Object.assign(b, { scene, camera, material, lightsNode: done.lightsNode });
 }
 

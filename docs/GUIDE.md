@@ -1963,6 +1963,8 @@ if (ctx && out) {
 
 **`AudioBus`** synthesizes ambient wind, an engine hum (`update(wind, speed, driving)`), impacts, chimes and weapon
 sounds (`playWeaponSfx(kind)`). It uses no audio files.
+`prepare()` makes the context and the bus ahead of the first touch, silent: call it while the game loads, so that the
+touch, which must turn sound on itself, only has to let it play.
 `setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
 `AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
 it when it's shown, if sound is on. It also brings sound back after a phone call or Siri (Safari's `interrupted`

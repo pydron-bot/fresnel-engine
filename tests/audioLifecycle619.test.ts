@@ -56,6 +56,21 @@ function fakeAudio() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('6.19 audio lifecycle', () => {
+  it('AudioBus: made ahead of the first touch it is silent, and the touch only lets it play', () => {
+    const fa = fakeAudio();
+    vi.stubGlobal('window', { AudioContext: fa.AudioContext });
+    const bus = new AudioBus();
+    const ctx = bus.prepare()!;
+    void ctx.suspend(); // (As a browser makes one outside a touch.)
+    expect([bus.isEnabled, bus.context, fa.log.contexts, fa.log.resumes]).toEqual([false, null, 1, 0]);
+    const { started } = fa.log;
+    bus.toggle();
+    expect(bus.context).toBe(ctx);
+    expect([fa.log.contexts, fa.log.resumes, fa.log.started]).toEqual([1, 1, started]);
+    expect(bus.prepare()).toBe(ctx);
+    bus.dispose();
+  });
+
   it('AudioBus: dispose leaves it off, and the next toggle turns it on with a fresh context', () => {
     const fa = fakeAudio();
     vi.stubGlobal('window', { AudioContext: fa.AudioContext });
