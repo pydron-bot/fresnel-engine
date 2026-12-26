@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { BREAKS, StreetPieces } from '../examples/curbside-city/ownPieces';
+import { BREAKS, LIMITS, StreetPieces } from '../examples/curbside-city/ownPieces';
 import { CurbsideStreetDamage, KNOCKABLE } from '../examples/curbside-city/streetDamage';
 import { allAtOnce } from '../src/core/steps';
 import { CollisionWorld } from '../src/physics/collision';
@@ -35,12 +35,12 @@ describe('Curbside furniture in pieces', () => {
       expect(props.isGlbProp(i), p.kind).toBe(true);
       expect(own.hit(props, i, p.kind, { x: p.x - 1, z: p.z - 1, vx: 3, vz: 12 }), p.kind).toBe(true);
       const { pieces, triangles } = own.pieces.stats;
-      expect(pieces).toBeLessThanOrEqual(10 * (i + 1));
-      expect(triangles).toBeLessThanOrEqual(1300 * (i + 1));
-      expect(pieces).toBeGreaterThanOrEqual(5 * Math.min(2, i + 1));
+      expect(pieces).toBeLessThanOrEqual(LIMITS.phone.pieces * (i + 1));
+      expect(triangles).toBeLessThanOrEqual(LIMITS.phone.triangles * (i + 1));
+      expect(pieces).toBeGreaterThanOrEqual(3 * Math.min(2, i + 1));
       own.pieces.update(1 / 60, { x: p.x, y: 0, z: p.z });
     }
-    // The first is further than a phone draws it, and there is room for two.
+    // The first is further than a phone draws it.
     expect(own.pieces.stats.objects).toBe(2);
     expect(own.hit(props, 0, 'hydrant', { x: 0, z: 0, vx: 0, vz: 10 })).toBe(false);
     own.dispose();
@@ -60,5 +60,48 @@ describe('Curbside furniture in pieces', () => {
     onKnock({ id: 7, kind: 'hydrant', x: 3, z: 5, radius: 1 }, car);
     expect(knock).toHaveBeenCalledOnce();
     expect(fly).toHaveBeenLastCalledWith(7, 'hydrant', 3, 5, 0, 12, true);
+  });
+
+  it('a row of them leaves no gaps, and what is far away takes no room', async () => {
+    const props = await street(), own = new StreetPieces(new THREE.Scene(), 'phone', () => 0), lounger = kinds.indexOf('beach_lounger'), p = list[lounger], car = { x: p.x - 1, z: p.z - 1, vx: 0, vz: 15 };
+    allAtOnce(own.prepare(props));
+    expect(own.pieces.stats.objects).toBe(0);
+    const hit = (viewer = p) => own.hit(props, lounger, p.kind, car, viewer), wait = (s: number) => { for (let t = 0; t < s * 60; t++) own.pieces.update(1 / 60, { x: p.x, y: 0, z: p.z }); };
+    // Somebody else, beyond where pieces are drawn: it flies off whole.
+    expect(hit({ ...p, x: p.x + LIMITS.phone.far })).toBe(false);
+    for (let i = 0; i < LIMITS.phone.objects; i++) {
+      expect(hit()).toBe(true);
+      wait(0.1);
+    }
+    // All places taken, and the oldest broke a moment ago: this one goes whole, and no heap vanishes.
+    expect(hit()).toBe(false);
+    expect(own.pieces.stats.objects).toBe(LIMITS.phone.objects);
+    wait(1.5);
+    expect(hit()).toBe(true);
+    expect(own.pieces.stats.objects).toBe(LIMITS.phone.objects);
+  });
+
+  it('pieces fly no higher than the whole does', async () => {
+    const props = await street(), own = new StreetPieces(new THREE.Scene(), 'high', () => 0);
+    allAtOnce(own.prepare(props));
+    for (const [i, p] of list.entries()) {
+      own.hit(props, i, p.kind, { x: p.x, z: p.z - 1, vx: 0, vz: 28 }, p);
+      let high = 0;
+      for (let t = 0; t < 180; t++) {
+        own.pieces.update(1 / 60);
+        const s = (own.pieces as unknown as { slots: ({ bodies: { bodies: { position: THREE.Vector3 }[] } } | null)[] }).slots;
+        for (const x of s) for (const b of x?.bodies.bodies ?? []) high = Math.max(high, b.position.y);
+      }
+      expect(high, p.kind).toBeLessThan(4);
+      own.pieces.clear();
+    }
+  });
+
+  it('tells the pieces where the player is', async () => {
+    const hit = vi.fn(() => true), viewer = { x: 4, z: 2 };
+    const real = new CurbsideStreetDamage({ scene: new THREE.Scene(), city: { breachBuildings: [], breachAwnings: [], props: {} }, collision: new CollisionWorld(), particles: {}, debris: {}, decals: {}, tier: () => 'phone', time: () => 0, cars: () => [], playerCar: () => null, onCrash: () => {}, fracture: { knock() {} }, own: () => ({ hit }), viewer: () => viewer } as never), car = { x: 0, z: 0, vx: 0, vz: 12 };
+    Object.assign(real, { knockFx: { hit() {} } });
+    (real as unknown as { onKnock(k: object, car: object): void }).onKnock({ id: 0, kind: kinds[0], x: 0, z: 5, radius: 1 }, car);
+    expect(hit).toHaveBeenCalledWith(expect.anything(), 0, kinds[0], car, viewer);
   });
 });

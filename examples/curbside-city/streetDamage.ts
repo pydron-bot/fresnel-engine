@@ -224,7 +224,7 @@ export class CurbsideStreetDamage {
 
   private readonly onKnock = (k: KnockableItem, car: VehicleState): void => {
     this.knockedTotal++;
-    const broke = this.d.own?.()?.hit(this.d.city.props!, k.id, k.kind, car) ?? false;
+    const broke = this.d.own?.()?.hit(this.d.city.props!, k.id, k.kind, car, this.d.viewer?.()) ?? false;
     if (!broke) this.d.fracture?.knock(k.x, k.z, car.vx, car.vz, false);
     this.takeCollider(k.id);
     this.knockFx!.hit(k.id, k.kind, k.x, k.z, car.vx, car.vz, !broke);
