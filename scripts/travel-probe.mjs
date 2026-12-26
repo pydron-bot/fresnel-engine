@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -27,7 +27,9 @@
  * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison; both say where the time went and how the picture on the way
  * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
- * bar stood still for more than that part of the wait. `--profile=FILE`: a CPU profile of each leg, `%` in the name
+ * bar stood still for more than that part of the wait. `--menu --picked=0.3`: the place is begun by road first, and
+ * picked on the map when it is that far along (`--picked=0.3@lowkey`: that one is begun, and the route's is picked).
+ * `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
  *
  * `--share=0.05` also fails when a single step of getting a place ready took more than that part of all the work for it:
@@ -365,6 +367,15 @@ try {
       let was;
       if (args.profile) await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.setSamplingInterval', { interval: 1000 })).then(() => cdp.send('Profiler.start'));
       if (args.menu || args.old) {
+        if (args.picked) {
+          const [far, road = to] = args.picked.split('@');
+          await page.evaluate(driveTo, { to: road, from: 200, mend: true });
+          await page.keyboard.down('KeyW');
+          await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [road, Number(far)], { timeout: TIMEOUT, polling: 100 });
+          await page.keyboard.up('KeyW');
+          await page.evaluate(() => (window.__travel.drive = null, window.__travel.frames.length = 0, window.__travel.goAt = performance.now()));
+          say(`${leg}: ${road} ${await page.evaluate(() => window.curbsidePage.next?.progress.toFixed(2))} of the way, and picked on the map`);
+        }
         await page.evaluate(([m, old]) => void (old ? window.curbsidePage.replace(m) : window.curbsidePage.switchMap(m)), [to, !!args.old]);
         await sleep(700);
         await snap(`${from}-${to}-way`);
