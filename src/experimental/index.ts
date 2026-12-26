@@ -72,3 +72,6 @@ export * from './net';
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';
 export { DesignedFoliageField } from './trees/field';
+export { buildCottage, houseSteps, timberCottage, type BuiltHouse } from './buildings/cottage';
+export { buildingBudgets, type BuildingStyle, type Distance, type HouseMesh } from './buildings/surface';
+export { cottageLimits, type CottageRecipe, type HouseLayout } from './buildings/layout';

@@ -1,3 +1,5 @@
+import { buildCottage, houseSteps, timberCottage } from '../src/experimental/buildings/cottage';
+import { buildingBudgets } from '../src/experimental/buildings/surface';
 import { it, expect } from 'vitest';
 import { allAtOnce, inSteps } from '../src/core/steps';
 import { timberPlan, cottageRecipe, roofProfile, sample } from '../src/experimental/buildings/layout';
@@ -58,3 +60,56 @@ it('refuses settings outside buildable limits', () => {
   for (const bad of [{ bays: 6 }, { rise: NaN }, { seed: 2.3 }, { width: 5 }, { floors: 0 }, { floorHeight: 2 }])
     expect(() => cottageRecipe(bad as never)).toThrow();
 });
+
+it('keeps all meshes within budget, without collapsed faces, through 360 lots', () => {
+  const maximum = [0, 0, 0, 0];
+  for (let i = 0; i < 360; i++) {
+    const r = settings(i),
+      house = buildCottage(r);
+    for (const [level, m] of house.levels.entries()) {
+      maximum[level] = Math.max(maximum[level], m.triangles);
+      const count = m.panels.reduce((n, f) => n + f.corners.length - 2, 0);
+      if (count !== m.triangles || count > buildingBudgets[level]) throw Error('budget ' + i);
+      for (const face of m.panels) {
+        const [a, b, c] = face.corners;
+        const u = b.map((v, j) => v - a[j]),
+          v = c.map((t, j) => t - a[j]);
+        if (
+          !(
+            Math.abs(u[0] * v[1] - u[1] * v[0]) +
+              Math.abs(u[1] * v[2] - u[2] * v[1]) +
+              Math.abs(u[2] * v[0] - u[0] * v[2]) >
+            1e-10
+          )
+        )
+          throw Error('collapsed ' + i + JSON.stringify(face));
+      }
+    }
+  }
+  console.log('maximum', maximum);
+}, 30000);
+it('matches whole and incremental output exactly and never closes the entrance', async () => {
+  const house = buildCottage();
+  expect(JSON.stringify(await inSteps(houseSteps(timberCottage), () => {}))).toBe(JSON.stringify(house));
+  console.log(
+    'default',
+    house.levels.map((m) => m.triangles),
+  );
+  for (let i = 0; i < 360; i++) {
+    const h = buildCottage(settings(i)),
+      door = h.plan.openings.find((o) => o.door)!;
+    const x = (door.left + door.right) / 2;
+    for (const m of h.levels.slice(0, 2))
+      for (const { corners, paint } of m.panels) {
+        if (
+          corners.every((p) => p[1] <= 0) ||
+          corners.every((p) => p[1] >= 2) ||
+          corners.every((p) => p[2] <= 0) ||
+          corners.every((p) => p[0] <= x - 0.45) ||
+          corners.every((p) => p[0] >= x + 0.45)
+        )
+          continue;
+        throw Error('blocked ' + i + paint);
+      }
+  }
+}, 30000);
