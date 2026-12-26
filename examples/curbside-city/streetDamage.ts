@@ -5,6 +5,7 @@
  *  - Street furniture a car knocks flying (`KNOCKABLE` below: the original's radii per kind), from the moment
  *    props.glb is in (the original's `look.props.loaded`): the prop's collider is people-only (`PED_ONLY_TAG`) and
  *    taken out while it's away; a copy tumbles off in the props' own batch; a hydrant geysers.
+ *    Benches, café tables and beach loungers break into their own pieces instead (`ownPieces.ts`).
  *  - Lamp posts (and signal poles, on a map with any) snap under a car above their speed (a bike bounces off): the
  *    post's box leaves the collision grid, the car is slowed and takes `poleDamage`, the pole topples, its light goes
  *    out in the shaders (`uOutLamps`).
@@ -15,6 +16,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { CurbsideFracture } from './fracture';
+import type { StreetPieces } from './ownPieces';
 import {
   type Collider,
   type CollisionWorld,
@@ -110,6 +112,10 @@ export interface StreetDamageDeps {
   particles: ParticleSystem;
   debris: DebrisSystem;
   fracture?: CurbsideFracture | null;
+  /** Furniture that breaks into its own pieces, once it is made (`ownPieces.ts`). */
+  own?(): StreetPieces | null;
+  /** Where from the street is seen. */
+  viewer?(): THREE.Vector3;
   decals: DecalSystem;
   /** The live quality tier name. */
   tier(): string;
@@ -218,9 +224,10 @@ export class CurbsideStreetDamage {
 
   private readonly onKnock = (k: KnockableItem, car: VehicleState): void => {
     this.knockedTotal++;
-    this.d.fracture?.knock(k.x, k.z, car.vx, car.vz, false);
+    const broke = this.d.own?.()?.hit(this.d.city.props!, k.id, k.kind, car) ?? false;
+    if (!broke) this.d.fracture?.knock(k.x, k.z, car.vx, car.vz, false);
     this.takeCollider(k.id);
-    this.knockFx!.hit(k.id, k.kind, k.x, k.z, car.vx, car.vz);
+    this.knockFx!.hit(k.id, k.kind, k.x, k.z, car.vx, car.vz, !broke);
     const impact = Math.min(7, Math.max(3, Math.hypot(car.vx, car.vz) * 0.3));
     this.d.onCrash(k.x, k.z, impact, this.ctx?.mine ?? false);
   };
@@ -309,6 +316,7 @@ export class CurbsideStreetDamage {
       }
     }
     this.d.fracture?.frame(simDt, view);
+    this.d.own?.()?.pieces.update(simDt, this.d.viewer?.());
     this.destruction.update(simDt);
     this.destruction.draw(view);
   }
@@ -320,6 +328,7 @@ export class CurbsideStreetDamage {
     this.poles?.reset(this.lift);
     this.breaches.reset();
     this.d.fracture?.clear();
+    this.d.own?.()?.pieces.clear();
     this.destruction.clear();
   }
 }

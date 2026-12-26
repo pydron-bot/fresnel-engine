@@ -203,6 +203,8 @@ const PAGES = [
   { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-hyper-foliage', path: 'features/hyper-foliage/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
+  // Things that break: a shot, everything, all put back, a cut across.
+  { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=medium', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2 },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
