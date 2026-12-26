@@ -9,8 +9,8 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract,
-  If, int, length, Loop, max, min, mix, normalWorldGeometry, normalize, positionWorld, pow, select, sin, smoothstep,
-  sqrt, texture, uniform, uv as uvNode, vec2, vec3, vec4,
+  If, int, ivec2, length, Loop, max, min, mix, normalWorldGeometry, normalize, positionWorld, pow, select, sin, smoothstep,
+  sqrt, texture, textureLoad, uniform, uv as uvNode, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fx, fxNoise } from '../core/shaderfx';
 import type { PbrArrayMaps, PbrLibrary, PbrMaterialMaps } from './pbrTextures';
@@ -557,7 +557,13 @@ export function attachTerrainSurface(
         const vtUv = wp.xz.add(VT_WORLD_HALF).div(VT_WORLD_SPAN).toVar();
         const inGrid = vtUv.x.greaterThanEqual(0.0).and(vtUv.x.lessThan(1.0))
           .and(vtUv.y.greaterThanEqual(0.0)).and(vtUv.y.lessThan(1.0));
-        const indir = texture(vt.indirTex, clamp(vtUv, 0.0, 0.9999)).level(float(0)).toVar();
+        // Integer texel fetch avoids burning a hardware fragment sampler slot on the nearest-filtered
+        // 32×32 indirection table, keeping Render Lab terrain within WebGPU's 16-sampler per-stage limit.
+        const loadIndir = (cell: N): N => textureLoad(
+          vt.indirTex,
+          ivec2(int(clamp(cell.x, 0.0, VT_GRID - 1)), int(clamp(cell.y, 0.0, VT_GRID - 1))),
+        );
+        const indir = loadIndir(floor(vtUv.mul(VT_GRID))).toVar();
         const resident = inGrid.and(indir.a.greaterThan(0.5));
         const loc = fract(wp.xz.add(VT_WORLD_HALF).div(VT_PAGE_WORLD)).toVar();
 
@@ -568,13 +574,10 @@ export function attachTerrainSurface(
           const gp = vtUv.mul(VT_GRID).sub(0.5).toVar();
           const g0 = floor(gp).toVar();
           const gf = fract(gp).toVar();
-          const invG = 1.0 / VT_GRID;
-          const loC = 0.5 * invG;
-          const hiC = 1.0 - 0.5 * invG;
-          const a00 = texture(vt.indirTex, clamp(g0.add(0.5).mul(invG), loC, hiC)).level(float(0)).a;
-          const a10 = texture(vt.indirTex, clamp(g0.add(vec2(1.5, 0.5)).mul(invG), loC, hiC)).level(float(0)).a;
-          const a01 = texture(vt.indirTex, clamp(g0.add(vec2(0.5, 1.5)).mul(invG), loC, hiC)).level(float(0)).a;
-          const a11 = texture(vt.indirTex, clamp(g0.add(vec2(1.5, 1.5)).mul(invG), loC, hiC)).level(float(0)).a;
+          const a00 = loadIndir(g0).a;
+          const a10 = loadIndir(g0.add(vec2(1.0, 0.0))).a;
+          const a01 = loadIndir(g0.add(vec2(0.0, 1.0))).a;
+          const a11 = loadIndir(g0.add(vec2(1.0, 1.0))).a;
           const bilerpA = mix(mix(a00, a10, gf.x), mix(a01, a11, gf.x), gf.y);
           nearW.assign(smoothstep(0.76, 0.99, bilerpA));
         });
