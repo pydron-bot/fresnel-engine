@@ -5,7 +5,7 @@
  *
  *   node scripts/curbside-player.mjs [--dist=dist/examples] [--map=city] [--backend=webgl] [--tier=phone]
  *
- * Then the police: they climb out by their cars' doors, and people near the camera get a body of their own.
+ * Then the police: they climb out by their cars' doors, and an arrest is seen. People near the camera get a body of their own.
  *
  * Fails when the body is not where the game has it once things have settled, when it jumps, when a door stays, when the
  * round shadow is not under the body, when a pipeline is compiled for the player or a door, or when the page reports an
@@ -202,6 +202,28 @@ try {
   console.log(`${map}: ${near} near people at most; police ${JSON.stringify(police)}`);
   assert.ok(police.seated >= 2 && police.out >= 2, 'officers climb out of their cars');
   assert.ok(police.most < 14, `an officer jumps: ${police.most.toFixed(1)} m/s, ${police.where}`);
+
+  // Arrested in the car: hauled out, then seen on their knees until the time is up.
+  const arrest = await page.evaluate(() => {
+    const d = window.curbsideDemo, P = window.P, r = { out: false, falls: false, kneels: 0, hips: 9 };
+    if (d.onFoot) d.toggleOnFoot();
+    P.what = 'arrest';
+    P.last = null;
+    d.playerBody.elsewhere();
+    P.run(0.3);
+    d.startArrest();
+    for (let n = 0; n < 60 * 6 && (d.life.inCustody || !n); n++) {
+      P.run(1 / 60);
+      r.out ||= d.onFoot;
+      r.falls ||= !!d.player.ragdoll;
+      if (!d.life.kneeling || d.playerBody.state !== 'kneel') continue;
+      r.kneels += 1 / 60;
+      r.hips = Math.min(r.hips, P.last.y);
+    }
+    return r;
+  });
+  console.log(`${map}: arrest ${JSON.stringify(arrest)}`);
+  assert.ok(arrest.out && arrest.falls && arrest.kneels > 1 && arrest.hips < 0.7, `an arrest is seen: ${JSON.stringify(arrest)}`);
 
   const r = await page.evaluate(() => { const { most, hurry, where, draws, tris, made, shade, shadeAt } = window.P; return { most, hurry, where, draws, tris, made, shade, shadeAt }; });
   console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}), in a hurry ${r.hurry.toFixed(1)}; shadow at most ${r.shade.toFixed(2)} m off (${r.shadeAt}); doors used: ${used.join(', ') || 'none'}; ${r.made.length} pipelines compiled (${r.made.join('; ')}); at most ${r.draws} draws, ${r.tris} triangles`);
