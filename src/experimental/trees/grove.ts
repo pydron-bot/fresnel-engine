@@ -5,7 +5,8 @@ import { buildWind } from '../../webgpu/foliage/wind';
 import { buildOctImpostor } from '../../webgpu/foliage/impostor';
 import type { DesignedTree } from './grow';
 
-/** One reusable set of Fresnel bark and sprig textures for an editor or a forest. */
+/** Reusable Fresnel bark and sprig textures. Set high for 192 px tiles instead of 96 px.
+ * Dispose the library when the last grove or editor has finished using it. */
 export function treeMaps(high = false) {
   const maps = buildHyperTextureLibrary(high ? 192 : 96, high ? 192 : 96);
   // Sprig cards are seen at grazing angles in the canopy. Avoid anisotropic taps per overlapping card.
@@ -25,6 +26,7 @@ export function treeMaps(high = false) {
   return maps;
 }
 
+/** World position in metres, yaw in radians and a positive uniform scale. */
 export interface Plant {
   x: number;
   y: number;
@@ -35,7 +37,10 @@ export interface Plant {
 const noBoat = new T.Vector4();
 const seasons = [0xb6cf92, 0xdddcc8, 0xe68640, 0xafc0c8];
 
-/** Instanced trees. Tree meshes and texture library remain owned by the caller. */
+/** Batch trees by design and distance. Copies placements. Tree meshes and maps remain owned by the caller.
+ * Add group at the origin. Await warm before play. Omit distant pictures with distant=false to save atlas memory.
+ * Call update before each render with camera, seconds elapsed, wind strength and season (spring 0 to winter 3).
+ * Level -1 follows the camera. Levels 0–3 force near, middle, far mesh or picture. Dispose after use. */
 export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: HyperTextureLibrary, distant = true) {
   for (const { plants } of groups) {
     for (const p of plants) {
