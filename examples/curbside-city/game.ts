@@ -721,11 +721,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * What motion blur draws again for its own motion: the traffic's batches, and whatever is marked `moves`. People on
    * foot are left out: at a speed that blurs they stand still, and their batches don't know where a limb was.
    */
-  const moving: THREE.Object3D[] = [];
+  const blurred: THREE.Object3D[] = [];
   const movers = (): readonly THREE.Object3D[] => {
-    moving.length = 0;
-    for (const o of scene.children) if (o.userData.moves || ((o as THREE.Mesh).material as THREE.Material | undefined)?.name?.startsWith('fe-glb-traffic')) moving.push(o);
-    return moving;
+    blurred.length = 0;
+    for (const o of scene.children) if (o.userData.moves || ((o as THREE.Mesh).material as THREE.Material | undefined)?.name?.startsWith('fe-glb-traffic')) blurred.push(o);
+    return blurred;
   };
   const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
@@ -9658,7 +9658,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       );
       pipeline.setPhoneResolution(fraction);
       const { governor, settings: drawn } = pipeline;
-      host.picture.frame(
+      // (A place got ready behind the one being played steps too: those are no frames of play.)
+      if (!pipeline.isWaiting) host.picture.frame(
         pipeline.perf.lastIntervalMs, pipeline.tier, governor.enabled ? governor.budget.renderScale / Number(drawn.renderScale || 1) : 1,
         !(paused || ended || pacing.frameCap || firstFrame || tierApplying || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
       );
