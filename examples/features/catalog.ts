@@ -297,9 +297,9 @@ wind.triggerGust(x, z);`,
     slug: 'tree-designer',
     title: 'Tree designer · The orchard',
     area: 'Nature', layer: 'core', icon: '🌳', tint: 'linear-gradient(145deg,#30473e,#866638)',
-    summary: 'Walk through 200 seeded trees. Compare silhouettes, wind and autumn colour across four detail levels.',
-    about: ['One skeleton gives three meshes. At a distance the engine draws two triangles with 64 baked views of the actual crown.', 'Open Trees in Studio to change the shapes and plant your own grove.'],
-    cost: [['Instances', '200 trees · 5 designs'], ['Phone', '1,400 triangles per near tree at most'], ['Far', '2 triangles per tree']],
+    summary: 'Visit 30 kinds of tree. Grow a willow from a sapling, then compare the same seed at 100 years.',
+    about: ['One skeleton gives three meshes. At a distance the engine draws two triangles with 16 or 32 baked views of the actual crown.', 'Open Trees in Studio to change the shapes and plant your own grove.'],
+    cost: [['Instances', '180 trees · 30 designs'], ['Phone', '1,400 triangles per near tree here'], ['Far', '2 triangles per tree']],
     snippet: `const ash = DesignedTree.build({preset: 'ash_medium', seed: 17});
 console.log(ash.triangles);
 ash.dispose();`,

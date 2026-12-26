@@ -130,8 +130,33 @@ function paint(kind: string, size: number) {
       }
   }
   const wood: RGB = [104, 86, 48];
-  if (family(kind) === 'frond' || kind === 'weeping_willow') {
-    blade(0.5, 0, 0, 1, 0.022, kind === 'weeping_willow' ? wood : ink, 0.94, true);
+  if (kind === 'weeping_willow') {
+    // Four trailing shoots in one strip. The ribbon is much taller than wide.
+    // Taper their lengths and let light through between the narrow hanging blades.
+    for (let shoot = 0; shoot < 4; shoot++) {
+      const tip = 0.74 + rand() * 0.22,
+        dx = (shoot - 1.5) * 0.213;
+      const start = 0.5 + dx * 0.28;
+      blade(start, 0, dx * 0.72, tip, 0.009, wood, 0.87, true);
+      for (let i = 0; i < 20; i++) {
+        const t = (i + rand() * 0.9) / 20;
+        const x = start + dx * 0.72 * t,
+          y = t * tip;
+        const length = 0.054 + rand() * 0.061,
+          side = i % 2 ? 1 : -1;
+        blade(
+          x,
+          y,
+          side * (0.042 + 0.09 * rand()),
+          Math.min(1 - y, length),
+          0.017 + rand() * 0.022,
+          ink,
+          0.65 + rand() * 0.53 + 0.13 * t,
+        );
+      }
+    }
+  } else if (family(kind) === 'frond') {
+    blade(0.5, 0, 0, 1, 0.022, ink, 0.94, true);
     for (let i = 0; i < 68; i++) {
       const t = i / 68,
         sign = i % 2 ? -1 : 1;
@@ -147,13 +172,12 @@ function paint(kind: string, size: number) {
           0.68 + 0.54 * rand(),
         );
       } else {
-        const hanging = kind === 'weeping_willow';
-        const w = hanging ? 0.31 : 0.46 * (0.32 + 0.68 * Math.sin(t * 3.1));
+        const w = 0.46 * (0.32 + 0.68 * Math.sin(t * 3.1));
         blade(
           0.5,
           0.04 + t * 0.91,
           sign * w * (0.73 + 0.27 * rand()),
-          (hanging ? 0.17 : 0.11) * (1 - t),
+          0.11 * (1 - t),
           kind === 'date_palm' ? 0.013 : 0.021,
           ink,
           0.68 + 0.5 * rand(),

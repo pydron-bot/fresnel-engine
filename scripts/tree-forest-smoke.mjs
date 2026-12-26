@@ -2,7 +2,11 @@ import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-const host = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+const host = await createServer({
+  cacheDir: 'node_modules/.vite-tree-small',
+  server: { host: '127.0.0.1', port: 0, hmr: false },
+  logLevel: 'error',
+});
 await host.listen();
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -28,7 +32,11 @@ try {
         }
       });
       await page.goto(
-        host.resolvedUrls.local[0] + 'features/tree-designer/index.html?tier=' + tier + '&backend=' + backend,
+        host.resolvedUrls.local[0] +
+          'features/tree-designer/index.html?forest=200&tier=' +
+          tier +
+          '&backend=' +
+          backend,
       );
       await page
         .waitForFunction(() => !!window.__orchard, null, { timeout: 125000 })

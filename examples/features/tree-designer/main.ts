@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inSteps } from '../../../src/core/steps';
 import { DesignedTree } from '../../../src/experimental/trees/grow';
-import { grove, treeMaps } from '../../../src/experimental/trees/grove';
+import { grove, treeMaps, type Plant } from '../../../src/experimental/trees/grove';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -38,85 +38,173 @@ ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
 await loading.step('assets');
 const maps = treeMaps(!phone);
-const groups = [];
 const dense = params.get('forest') === '2000';
-const total = dense ? 2000 : 200;
-let slice = performance.now();
-for (const [i, preset] of (
-  ['oak_medium', 'pine_large', 'aspen_medium', 'bush_1', 'ash_medium'] as const
-).entries()) {
-  const tree = await inSteps(DesignedTree.steps({ preset, seed: 913 + i }, phone ? 'phone' : 'high'), () => {
-    if (performance.now() - slice > 8)
-      return new Promise<void>((resolve) =>
-        requestAnimationFrame(() => {
-          slice = performance.now();
-          resolve();
-        }),
-      );
-  });
-  const plants = Array.from({ length: total / 5 }, (_, j) => {
-    const n = j * 5 + i,
-      k = (n * 67) % total,
-      across = dense ? 50 : 14;
-    return {
-      x: ((k % across) - (across - 1) / 2) * (dense ? 4.5 : 7) + Math.sin(n * 7) * 1.6,
-      y: 0,
-      z: (dense ? 68 : 1) - Math.floor(k / across) * (dense ? 4.5 : 7) + Math.cos(n * 3) * 1.5,
-      yaw: n * 2.4,
-      scale: 0.82 + 0.28 * Math.sin(n) ** 2,
-    };
-  });
-  groups.push({ tree, plants });
-}
-await loading.step('scene');
-const forest = grove(groups, maps);
-scene.add(forest.group);
-const shade = new T.InstancedMesh(
-  new T.CircleGeometry(1, 12),
-  new T.MeshBasicMaterial({ color: 0x273b24, transparent: true, opacity: 0.24, depthWrite: false }),
-  total,
-);
-let index = 0;
-for (const { tree, plants } of groups)
-  for (const p of plants) {
-    const r = tree.shape.height * p.scale * 0.29;
-    shade.setMatrixAt(
-      index++,
-      new T.Matrix4()
-        .makeRotationX(-Math.PI / 2)
-        .scale(new T.Vector3(r * 1.2, r, 1))
-        .setPosition(p.x + r * 0.36, 0.025, p.z),
-    );
+const all = !dense && params.get('forest') !== '200';
+const kinds = all
+  ? DesignedTree.kinds
+  : (['oak_medium', 'pine_large', 'aspen_medium', 'bush_1', 'ash_medium'] as const);
+const total = dense ? 2000 : all ? 6 * kinds.length : 200;
+const defaultAge = all ? 75 : 60;
+let age = Math.round(Math.min(100, Math.max(1, Number(params.get('years') ?? defaultAge) || defaultAge)));
+function position(i: number, j: number) {
+  const n = j * kinds.length + i;
+  const yaw = n * 2.4,
+    scale = 0.82 + 0.28 * Math.sin(n) ** 2;
+  if (all) {
+    // An open path inside the first ring lets a visitor see each kind from the ground.
+    const angle = (2 * Math.PI * (i + j * 0.43)) / kinds.length;
+    const r = 41 + j * 8 + Math.sin(n * 7) * 1.5;
+    return { x: r * Math.sin(angle), y: 0, z: -r * Math.cos(angle), yaw, scale: j ? scale : 1 };
   }
-if (dense) {
-  // The contact patches are static. Bake them into the existing ground draw.
+  const k = (n * 67) % total,
+    across = dense ? 50 : 14;
+  return {
+    x: ((k % across) - (across - 1) / 2) * (dense ? 4.5 : 7) + Math.sin(n * 7) * 1.6,
+    y: 0,
+    z: (dense ? 68 : 1) - Math.floor(k / across) * (dense ? 4.5 : 7) + Math.cos(n * 3) * 1.5,
+    yaw,
+    scale,
+  };
+}
+type Stand = { tree: DesignedTree; plants: Plant[] }[];
+async function grow(years: number) {
+  const groups: Stand = [];
+  let slice = performance.now();
+  for (const [i, preset] of kinds.entries()) {
+    const tree = await inSteps(
+      DesignedTree.steps({ preset, years, seed: 913 + i }, phone ? 'phone' : 'high'),
+      () => {
+        if (performance.now() - slice > 8)
+          return new Promise<void>((resolve) =>
+            requestAnimationFrame(() => {
+              slice = performance.now();
+              resolve();
+            }),
+          );
+      },
+    );
+    maps.get(tree.shape);
+    groups.push({ tree, plants: Array.from({ length: total / kinds.length }, (_, j) => position(i, j)) });
+  }
+  return groups;
+}
+let groups = await grow(age);
+await loading.step('scene');
+let forest = grove(groups, maps);
+scene.add(forest.group);
+const shade = dense
+  ? null
+  : new T.InstancedMesh(
+      new T.CircleGeometry(1, 12),
+      new T.MeshBasicMaterial({ color: 0x273b24, transparent: true, opacity: 0.24, depthWrite: false }),
+      total,
+    );
+function shadows() {
+  if (shade) {
+    let index = 0;
+    for (const { tree, plants } of groups)
+      for (const p of plants) {
+        const r = tree.shape.height * p.scale * 0.29;
+        shade.setMatrixAt(
+          index++,
+          new T.Matrix4()
+            .makeRotationX(-Math.PI / 2)
+            .scale(new T.Vector3(r * 1.2, r, 1))
+            .setPosition(p.x + r * 0.36, 0.025, p.z),
+        );
+      }
+    shade.instanceMatrix.needsUpdate = true;
+    shade.boundingSphere = null;
+  } else {
+    // The contact patches are static. Bake them into the existing ground draw.
+    const surface = document.createElement('canvas');
+    surface.width = surface.height = 1024;
+    const ctx = surface.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.translate(512, 512);
+    ctx.scale(1024 / 330, 1024 / 330);
+    for (const { tree, plants } of groups)
+      for (const p of plants) {
+        const r = tree.shape.height * p.scale * 0.36;
+        ctx.save();
+        ctx.translate(p.x + r * 0.42, p.z);
+        ctx.scale(1.3, 1);
+        const radial = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        radial.addColorStop(0, '#30433288');
+        radial.addColorStop(0.6, '#29443150');
+        radial.addColorStop(1, '#34463800');
+        ctx.fillStyle = radial;
+        ctx.fillRect(-r, -r, 2 * r, 2 * r);
+        ctx.restore();
+      }
+    ground.material.map?.dispose();
+    ground.material.map = new T.CanvasTexture(surface);
+    ground.material.map.colorSpace = T.SRGBColorSpace;
+  }
+}
+shadows();
+if (shade) {
+  // Soft ground contact, shared by every instance in the same draw.
   const surface = document.createElement('canvas');
-  surface.width = surface.height = 1024;
+  surface.width = surface.height = 128;
   const ctx = surface.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 1024, 1024);
-  ctx.translate(512, 512);
-  ctx.scale(1024 / 330, 1024 / 330);
-  for (const { tree, plants } of groups)
-    for (const p of plants) {
-      const r = tree.shape.height * p.scale * 0.36;
-      ctx.save();
-      ctx.translate(p.x + r * 0.42, p.z);
-      ctx.scale(1.3, 1);
-      const radial = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      radial.addColorStop(0, '#30433288');
-      radial.addColorStop(0.6, '#29443150');
-      radial.addColorStop(1, '#34463800');
-      ctx.fillStyle = radial;
-      ctx.fillRect(-r, -r, 2 * r, 2 * r);
-      ctx.restore();
+  const edge = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  edge.addColorStop(0, '#ffffffff');
+  edge.addColorStop(0.44, '#ffffffa0');
+  edge.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 128, 128);
+  shade.material.map = new T.CanvasTexture(surface);
+  shade.material.opacity = 0.55;
+  scene.add(shade);
+}
+let changing = false,
+  timer = 0,
+  pending = age;
+function changeAge(years: number) {
+  pending = Math.round(years);
+  clearTimeout(timer);
+  if (!changing && pending !== age) timer = window.setTimeout(replant, 240);
+}
+let baking = false;
+async function replant() {
+  changing = true;
+  try {
+    while (age !== pending) {
+      const years = pending;
+      const next = await grow(years);
+      if (years !== pending) {
+        for (const { tree } of next) tree.dispose();
+        continue;
+      }
+      baking = true;
+      forest.dispose();
+      for (const { tree } of groups) tree.dispose();
+      groups = next;
+      forest = grove(groups, maps);
+      scene.add(forest.group);
+      shadows();
+      if (all) visit(String(lab.get('visit')));
+      await forest.warm(renderer, scene, camera);
+      age = years;
+      baking = false;
     }
-  ground.material.map = new T.CanvasTexture(surface);
-  ground.material.map.colorSpace = T.SRGBColorSpace;
-  shade.geometry.dispose();
-  shade.material.dispose();
-  shade.dispose();
-} else scene.add(shade);
+  } finally {
+    baking = false;
+    changing = false;
+  }
+}
+function visit(kind: string) {
+  const row = groups.find((g) => g.tree.shape.recipe.preset === kind)!;
+  const p = row.plants[0],
+    height = row.tree.shape.height;
+  controls.target.set(p.x, height * 0.46, p.z);
+  const distance = Math.max(0.48, height * (phone ? 2.75 : 1.79));
+  const k = 1 - distance / Math.hypot(p.x, p.z);
+  camera.position.set(p.x * k, Math.min(1.7, height * 0.5), p.z * k);
+  controls.update();
+}
 let season = 1,
   strength = 1,
   level = -1;
@@ -124,7 +212,45 @@ const choices = (labels: string[]) => labels.map((label, i) => ({ label, value: 
 const lab = createLab(
   'tree-designer',
   [
-    { kind: 'section', label: dense ? 'Forest · 2,000 trees' : 'Orchard · 200 trees' },
+    { kind: 'section', label: dense ? 'Forest · 2,000 trees' : all ? 'Orchard · 30 kinds' : 'Orchard · 200 trees' },
+    {
+      kind: 'select',
+      id: 'forest',
+      label: 'Planting',
+      value: 'all',
+      reload: true,
+      options: [
+        { value: 'all', label: 'All kinds' },
+        { value: '200', label: '200 trees' },
+        { value: '2000', label: '2,000 trees' },
+      ],
+    },
+    ...(all
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'visit',
+            label: 'Visit',
+            value: 'cherry_blossom',
+            onChange: visit,
+            options: kinds.map((value) => ({
+              value,
+              label: value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()),
+            })),
+          },
+        ]
+      : []),
+    {
+      kind: 'slider',
+      id: 'years',
+      label: 'Age',
+      value: defaultAge,
+      min: 1,
+      max: 100,
+      step: 1,
+      unit: ' yr',
+      onInput: changeAge,
+    },
     {
       kind: 'select',
       id: 'season',
@@ -148,7 +274,10 @@ const lab = createLab(
       id: 'level',
       label: 'Detail',
       value: '-1',
-      options: [{ label: 'Distance', value: '-1' }, ...choices(['Near', 'Middle', 'Distant', 'Picture'])],
+      options: [
+        { label: 'Distance', value: '-1' },
+        ...(dense ? [] : choices(['Near', 'Middle', 'Distant', 'Picture'])),
+      ],
       onChange: (v) => (level = Number(v)),
     },
     {
@@ -161,9 +290,19 @@ const lab = createLab(
   { tier: phone ? 'phone' : 'high' },
 );
 lab.setBackend(backend);
+// Keep the selected crown above the bottom sheet or beside the desktop drawer.
+function center() {
+  if (!all) return;
+  const { top, bottom, left, right } = lab.insets();
+  camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, (bottom - top) / 2, innerWidth, innerHeight);
+}
+new MutationObserver(center).observe(lab.panel, { attributes: true, attributeFilter: ['class'] });
+lab.panel.addEventListener('transitionend', center);
+center();
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  center();
   renderer.setSize(innerWidth, innerHeight);
 }
 addEventListener('resize', resize);
@@ -171,12 +310,16 @@ await loading.step('shaders');
 await forest.warm(renderer, scene, camera);
 let state = { draws: 0, triangles: 0, counts: [0, 0, 0, 0] };
 function draw(dt: number) {
+  if (baking) return;
   controls.update();
   const stats = forest.update(camera, dt, strength, season, level);
+  renderer.info.reset();
   renderer.render(scene, camera);
   state = { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, counts: stats.counts };
   lab.setStats(
-    state.draws + ' draws · ' + state.triangles.toLocaleString() + ' triangles · ' + state.counts.join(' / '),
+    changing
+      ? 'Growing · year ' + pending
+      : state.draws + ' draws · ' + state.triangles.toLocaleString() + ' triangles · ' + state.counts.join(' / '),
   );
 }
 lab.apply();
@@ -193,7 +336,15 @@ Object.assign(window, {
     renderer,
     camera,
     scene,
-    forest,
+    get forest() {
+      return forest;
+    },
+    get age() {
+      return age;
+    },
+    get kinds() {
+      return groups.map((g) => g.tree.shape.recipe.preset);
+    },
     ground,
     draw,
     stats: () => state,
