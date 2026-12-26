@@ -45,7 +45,7 @@ export function evalCausticFocus(depthM: number): { sharpness: number; attenuati
   };
   return {
     sharpness: 6.8 + (2.0 - 6.8) * defocus,
-    attenuation: sm(0.08, 0.95, d) * Math.exp(-d * 0.28),
+    attenuation: sm(0.05, 0.85, d) * Math.exp(-Math.max(0, d - 1.0) * 0.24),
   };
 }
 
@@ -100,12 +100,12 @@ export function causticWebNode(
 
   // Drifting cloud-shadow / wave-group patchiness breaks caustics into natural pools instead of uniform net.
   const cloudDrift = sin(px0.mul(0.055).add(time.mul(0.18))).mul(cos(pz0.mul(0.048).sub(time.mul(0.12)))).mul(0.5).add(0.5);
-  const patchMod = mix(float(0.16), float(1.0), smoothstep(0.22, 0.80, cloudDrift));
+  const patchMod = mix(float(0.36), float(1.0), smoothstep(0.22, 0.80, cloudDrift));
 
   const sunUp = smoothstep(0.05, 0.36, sunDir.y);
-  const depthFade = smoothstep(0.08, 0.95, depthM).mul(exp(max(depthM, float(0)).mul(-0.28)));
+  const depthFade = smoothstep(0.05, 0.85, depthM).mul(exp(max(depthM.sub(1.0), float(0)).mul(-0.24)));
   const mask = sunLitMask ? clamp(sunLitMask, 0, 1) : float(1);
-  return vec3(cr, cg, cb).mul(depthFade).mul(blurAtten).mul(patchMod).mul(sunUp).mul(mask).mul(strength * 0.56);
+  return vec3(cr, cg, cb).mul(depthFade).mul(blurAtten).mul(patchMod).mul(sunUp).mul(mask).mul(strength * 1.08);
 }
 
 /**
