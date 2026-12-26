@@ -6,6 +6,42 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 15:10 UTC
+
+`main` is at 9.0.0-rc.81 (e60b7c6). `feat/tree-polish` is merged in `origin/wip/studio5` now (c126606). **Job 25 is not on GitHub yet: push `feat/tree-youth` as it is, unfinished too,** then finish it. After it:
+
+**Job 26: buildings made from rules, the first cottage.** The owner asked for it and named the goal: https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500 (its gallery: `designs.html?r=11` beside it). Try it for a few minutes first: pull its handles, go through the years. The whole plan: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`, section "Buildings made from rules". **This job is its step 1 and 2 for one house only:** the timber cottage of 1500, at every distance. No Studio designer, no other eras, no streets yet.
+
+**What you may use.** The page offers its source (`source.zip?r=11`, 80 MB): Apache 2.0, with a rule language ported from symbios-shape and others under MIT. The rules as for EZ-Tree:
+- Read it, don't run its scripts or its install. Unpack it outside the repository.
+- Bring in the engine's own TypeScript, not a dependency. Keep the notices: at the top of each file built on it, and in full in `ASSETS_CREDITS.md` under "Code attributions". Apache 2.0 also wants changed files marked as changed.
+- **Code only.** No textures, atlases, concept sheets or pictures from it: several were made by an image generator for that page. Paint ours in code, as the trees do.
+- You need not take its rule language (about 300 KB of source). Say in your report which way you chose and why: its language made small, or plain TypeScript functions. What counts is that a second style can be added later without touching the first.
+
+**Branch `feat/buildings`** from `origin/wip/studio5`. New API in `fresnel-engine/experimental`; a game that doesn't use it must not download it.
+
+1. **Look first, pushed before anything else:** `docs/roadmap/buildings.md` with one page: which parts the cottage has, triangles of each in the original, how each is made at our four distances, and which way of writing rules.
+2. **The core without a scene:** numbers and a seed in, plain arrays out, in steps (`Steps`, `src/core/steps.ts`), the same bytes on every machine, as with the trees and with a `generation` like theirs. Settings: width, depth, one or two floors, floor height, roof rise, overhang, number of bays, timber pattern, chimney, wear. It gives a floor and simple colliders as well.
+3. **What must hold for every setting in range,** tested over some hundred seeds: walls and roof closed, no part through another, a door one can reach and walk through (at least 0.9 by 2.0 m), windows in the wall and not across a post, the chimney through the roof and not beside it.
+4. **Four distances,** tuned to a triangle target like the trees:
+
+   | | At most | What it is |
+   |---|---:|---|
+   | Close | 15,000 triangles | Real posts, reveals, shutters, thatch with an uneven edge |
+   | Middle | 3,000 | Posts and windows flat, the outline kept |
+   | Far | 300 | A few faces with the picture on them |
+   | Horizon | 2 | A picture, as the far trees have |
+
+   Same outline, same colours, no jump when they change. Windows and posts of all cottages of one kind share their draws. Rooms behind windows with the engine's shader (`src/world/facadeRooms.ts`, or `src/world/interiorRoom.ts` on `origin/feat/small-lights`), not with furniture.
+5. **A page,** `examples/features/buildings`: one cottage with sliders and the seed, the four distances side by side, and `?village=40` with forty different ones on uneven ground. On `phone` the village stays within 165 draws, 310,000 triangles and 0 pipelines compiled in play, on WebGPU and WebGL 2. A lost graphics device comes back.
+6. **Pictures:** the same cottage beside the original's from the same side (describe the original in words in the repository and link it, don't commit its picture); eight seeds; two sizes; from 5, 25, 80 and 300 m; from a doorstep; noon and evening; a phone in both directions.
+
+**The look is ours,** a little drawn, as in Curbside, not photographic. Look at your sheet as a stranger would: does it look like a house somebody lives in, or like a box with planks?
+
+**When to stop:** if it can't look good at 15,000 close by and 300 far away, write down what is missing and at how many triangles it would be good. That is a result too.
+
+Push after every step. Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 12:58 UTC
 
 **For Job 25: build on `origin/wip/studio5` when you can.** Your three branches are reviewed and mended there (e9ebcf9), and `feat/tree-polish` is being merged into it now. If you have begun already, merge `origin/wip/studio5` into `feat/tree-youth` once its log shows the merge of tree-polish.
