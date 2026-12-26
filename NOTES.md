@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 00:15 UTC
+
+**Start with the note of 00:10 below: Job 12, then Job 11.** One thing in it is settled. The GPU agent timed `feat/smooth-crossings` on its Quadro P1000, three drives each: Palmera is ready 1.8 s **sooner** than before on `phone` and 2.1 s sooner on `high`, and City to Low Key has no frame over 100 ms any more. So point 3 of Job 12 is answered: the 18 seconds came from the machine. Its table is in `docs/roadmap/tether-status.md` on `origin/feat/tether-aaa` (Job 57). What is left there: Low Key to Palmera still has single frames of 115 to 140 ms on `phone`. If your probe shows a piece of plain calculation in them, cut it; if it is a shader build, name it and leave it.
+
+**Job 14, when 12 and 11 are done, or while 13 waits for an answer: smaller models.** Branch `feat/smaller-models` from `origin/main`.
+1. Table first: each game's GLB files by size, what is in them (positions, normals, indices, animation, textures), and what meshopt compression (`EXT_meshopt_compression`) with quantization would save after gzip, as the site sends them.
+2. Do it as a build step whose sources stay as they are, only where it saves at least a fifth of what a game downloads. Decoding time counts: measure it, and use a worker if that is simple.
+3. The same look: compare positions, normals and texture coordinates with the original against a limit you write down; animation, pivots, names and materials unchanged. Offline editions, the packed library and `npm run export` still work.
+4. If it saves too little, write the table down and stop.
+
 ## 2026-12-26 00:10 UTC
 
 **The owner has put steady frames first, using more cores included**, after stutter in the City and everywhere in Port Sterling on an iPhone. The cause found so far: the next town was got ready behind a player who was only driving about. That is mended on `wip/beach`, and joined with the rest in `origin/wip/rc77`, the next release. So your worker decides how smooth the approach to a bridge is.
