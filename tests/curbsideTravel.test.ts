@@ -304,6 +304,20 @@ describe('the stretch between', () => {
     }
   });
 
+  it('frames that come unevenly, and show the car a hair on or a step back, do not hide it either', () => {
+    const { t, me, c } = town('city');
+    // (Measured on a slow machine: now 2 mm in a frame, now one step back, now two on, a few times a second.)
+    const step = 22 / 60, odd = [0, 0, 0, 0, 0, 0, 0, -0.995, 0, 0, 0, 0, 0, -2, 0, 0, 0, 1];
+    let begunAt = Infinity;
+    for (let i = 0; 100 + i * step < 500; i++) {
+      Object.assign(me, { x: 100 + (i + odd[i % odd.length]) * step, z: 67.2, heading: Math.PI / 2 });
+      c.update(1 / 60);
+      if (t.begun && begunAt === Infinity) begunAt = me.x;
+    }
+    expect([t.log, t.need, t.aside]).toEqual([['lowkey from the street'], 'street', 0]);
+    expect(roads.get('city')!.find((r) => r.to === 'lowkey')!.xs.at(-1)! - begunAt).toBeGreaterThan(280);
+  });
+
   it('who turns off before the bridge has the place put aside at once, all along the front, and gone on with when they come back', () => {
     const { t, drive } = town('city');
     drive([[100, 64], [512, 64]]);

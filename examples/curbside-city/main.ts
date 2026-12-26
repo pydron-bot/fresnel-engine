@@ -95,6 +95,7 @@ const services: PageServices = {
     go,
   },
   switchMap: (to, how) => void switchMap(to, how),
+  record: { session: null },
 };
 
 /** The next place, being got ready or ready, and the player on their way to it by road. */

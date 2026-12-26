@@ -262,6 +262,7 @@ import {
   bakeInstancedModel,
   CollisionWorld,
   DebugDiagnostics,
+  type SessionRecorder,
   DebrisSystem,
   DecalSystem,
   EngineLoop,
@@ -531,6 +532,13 @@ export interface CurbsideHost {
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
   whenLive(fn: () => void): void;
+  /**
+   * `undo` runs if this place is let go before its boot has returned: what it attached outside its own page and world,
+   * which nothing else would take off by then. (After that, `disposeDetail` does.)
+   */
+  ifLetGo?(undo: () => void): void;
+  /** The play of every place in this page as one session report. */
+  readonly record: { session: SessionRecorder | null };
   /** The page's audio context, kept from session to session (null where there is none). */
   audio(): AudioContext | null;
   /** Is the player hearing it (they have touched the page since it opened)? */
@@ -4895,8 +4903,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       debugBtn.classList.toggle('err', errs > 0);
       debugBtn.textContent = errs > 0 ? `Debug (${errs})` : 'Debug';
     },
+    loading: () => ({ steps: timer.record.steps, notes: { map: timer.record.map, how: timer.record.how, ...timer.record.notes } }),
+    whenLive: (fn) => host.whenLive(fn),
+    page: host.record,
   });
-  if (debugDiag.session) debugDiag.session.loading = () => timer.record;
+  host.ifLetGo?.(() => debugDiag.dispose());
   onTap(debugBtn, () => {
     const open = debugDiag.toggle();
     debugBtn.classList.toggle('on', open);
