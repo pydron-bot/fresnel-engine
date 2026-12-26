@@ -8,6 +8,8 @@
  *  3. A uniform buffer's list of what changed: a set of its own beside the list, emptied and filled each time, and a
  *     new view of the buffer for every whole number. Here the ranges know themselves whether they are in the list, and
  *     a buffer keeps its two views.
+ *  4. The key that says whether an object's shader still fits (`RenderObject.getDynamicCacheKey`), hashed from a list
+ *     made for it, for every object in every pass. Here it is hashed again when something in the list has changed.
  *
  * What is sent and drawn stays the same. Reaches into three r186's internals; what it doesn't find, it leaves alone.
  * Install once per renderer, after `init` (`createGpuRenderer` does).
@@ -49,6 +51,7 @@ interface Bindings {
   };
   get(t: Texture): { needsMipmap?: boolean };
   _update(group: BindGroup, all: BindGroup[]): void;
+  updateForRender(o: RenderObject): void;
 }
 
 /** three's `AttributeType` (not exported). */
@@ -187,9 +190,35 @@ function quietRanges(group: object): void {
   };
 }
 
+interface RenderObject {
+  material: { isShadowPassMaterial?: boolean };
+  camera: { isArrayCamera?: boolean; cameras?: unknown[] };
+  object: { receiveShadow: boolean };
+  scene: object;
+  lightsNode: object;
+  renderer: { contextNode: { id: number; version: number } };
+  _nodes: { getCacheKey(scene: object, lights: object): number };
+  /** What {@link keepObjectKeys} last hashed, and what came out. */
+  keyOf?: { nodes: number; cameras: number; shadow: boolean; context: number; version: number; key: number };
+  getDynamicCacheKey(): number;
+}
+
+function keepObjectKeys(proto: RenderObject): void {
+  const { getDynamicCacheKey } = proto;
+  proto.getDynamicCacheKey = function () {
+    const { contextNode } = this.renderer, was = this.keyOf;
+    const nodes = this.material.isShadowPassMaterial === true ? 0 : this._nodes.getCacheKey(this.scene, this.lightsNode);
+    const cameras = this.camera.isArrayCamera ? this.camera.cameras!.length : -1, shadow = !!this.object.receiveShadow;
+    if (quietFrames.enabled && was && was.nodes === nodes && was.cameras === cameras && was.shadow === shadow && was.context === contextNode.id && was.version === contextNode.version) return was.key;
+    const key = getDynamicCacheKey.call(this);
+    this.keyOf = { nodes, cameras, shadow, context: contextNode.id, version: contextNode.version, key };
+    return key;
+  };
+}
+
 const installed = new WeakSet<object>();
 
-/** Install all three on `renderer`; again on the same one does nothing. */
+/** Install all of them on `renderer`; again on the same one does nothing. */
 export function installQuietFrames(renderer: THREE.WebGPURenderer): void {
   const bindings = (renderer as unknown as { _bindings?: Bindings })._bindings;
   if (!bindings || typeof bindings._update !== 'function' || installed.has(bindings)) return;
@@ -207,6 +236,19 @@ export function installQuietFrames(renderer: THREE.WebGPURenderer): void {
     }
     update.call(this, group, all);
   };
+  const { updateForRender } = bindings;
+  if (typeof updateForRender === 'function') {
+    bindings.updateForRender = function (o) {
+      // (The class isn't exported: it is found on the first object drawn.)
+      const proto = Object.getPrototypeOf(o) as RenderObject;
+      if (Object.hasOwn(proto, 'getDynamicCacheKey') && !installed.has(proto)) {
+        installed.add(proto);
+        keepObjectKeys(proto);
+      }
+      bindings.updateForRender = updateForRender;
+      updateForRender.call(this, o);
+    };
+  }
   const lights = (THREE as unknown as { LightsNode?: { prototype: LightsNode } }).LightsNode?.prototype;
   if (lights && !installed.has(lights)) {
     installed.add(lights);

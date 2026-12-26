@@ -6,6 +6,8 @@ import Bindings from 'three/src/renderers/common/Bindings.js';
 import UniformsGroup from 'three/src/renderers/common/UniformsGroup.js';
 // @ts-expect-error as above
 import { NumberUniform, Vector3Uniform } from 'three/src/renderers/common/Uniform.js';
+// @ts-expect-error as above
+import RenderObject from 'three/src/renderers/common/RenderObject.js';
 import { describe, expect, it } from 'vitest';
 import { installQuietFrames, quietFrames } from '../src/webgpu/core/quietFrames';
 
@@ -98,6 +100,25 @@ describe('quietFrames', () => {
       g.clearUpdateRanges();
       expect(g.updateRanges).toHaveLength(0);
     }
+  });
+
+  it('gives an object drawn the key three gives it, whatever changes', () => {
+    const o: Any = Object.create(RenderObject.prototype);
+    let nodes = 11;
+    Object.assign(o, { material: {}, camera: {}, object: { receiveShadow: false }, renderer: { contextNode: { id: 5, version: 0 } }, _nodes: { getCacheKey: () => nodes } });
+    const theirs = RenderObject.prototype.getDynamicCacheKey;
+    const b: Any = new Bindings({}, {}, {}, {}, {}, {});
+    b.getForRender = () => [];
+    installQuietFrames({ _bindings: b } as unknown as THREE.WebGPURenderer);
+    b.updateForRender(o);
+    expect(RenderObject.prototype.getDynamicCacheKey).not.toBe(theirs);
+    const seen = new Set<number>();
+    for (const change of [() => {}, () => (nodes = 12), () => (o.object.receiveShadow = true), () => (o.renderer.contextNode.version = 1), () => (o.renderer.contextNode = { id: 6, version: 1 }), () => (o.camera = { isArrayCamera: true, cameras: [1, 2] }), () => (o.material = { isShadowPassMaterial: true })]) {
+      change();
+      for (let i = 0; i < 2; i++) expect(o.getDynamicCacheKey()).toBe(theirs.call(o));
+      seen.add(o.getDynamicCacheKey());
+    }
+    expect(seen.size).toBe(7);
   });
 
   it('gives the lights the key three gives them, and a new one when they change', () => {
