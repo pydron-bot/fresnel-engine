@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { Fn, mix, positionLocal, sin, texture, time, uniform, uv, vec3 } from 'three/tsl';
-import { BuildPieces, buildSteps } from '../src/webgpu/core/buildPieces';
+import { BuildPieces, buildSteps, checkPieces } from '../src/webgpu/core/buildPieces';
 import { shareInstanceBuilds } from '../src/webgpu/core/instanceTwins';
 import { installStableShaderCode } from '../src/webgpu/core/stableShaders';
 import { buildNodeMaterial } from './fixtures/nodeShaders';
@@ -112,9 +112,17 @@ function renderer() {
       return (this.get(r).nodeBuilderState = state);
     },
   };
-  const r = { _nodes: nodes, _attributes: { delete: () => true }, backend: { isWebGPUBackend: true } } as never;
+  /** three's own: what an object's shader reads is asked of its build, which is made for that where there is none. */
+  const made = new WeakMap<object, { initialized?: boolean }>(), taken: object[] = [];
+  const bindings: any = {
+    get: (o: object) => made.get(o) ?? made.set(o, {}).get(o),
+    delete: (o: object) => made.delete(o),
+    getForRender(o: object) { nodes.getForRender(o); this.get(o).initialized = true; },
+    deleteForRender(o: object) { nodes.get(o).nodeBuilderState ?? nodes.getForRender(o); taken.push(o); this.delete(o); },
+  };
+  const r = { _nodes: nodes, _bindings: bindings, _attributes: { delete: () => true }, backend: { isWebGPUBackend: true } } as never;
   const object = (o: THREE.Mesh, material = o.material as THREE.Material) => ({ object: o, material, getCacheKey: () => `${o.uuid} ${material.uuid} ${material.version}` });
-  return { r, nodes, object, begun: () => begun, whole: () => whole };
+  return { r, nodes, bindings, taken, object, begun: () => begun, whole: () => whole };
 }
 
 describe('BuildPieces', () => {
@@ -149,6 +157,23 @@ describe('BuildPieces', () => {
     expect(nodes.get(ro).nodeBuilderState.fragmentShader).toContain('0.123');
   });
 
+  it('drops a build that was begun with its object, and builds nothing to take back what was never made', () => {
+    const { r, bindings, taken, object, begun, whole } = renderer();
+    const pieces = new BuildPieces(r);
+    const [half, built, drawn] = [0, 1, 2].map(() => object(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial())));
+    for (let i = 0; i < 4; i++) expect(pieces.build(half, never)).toBe(false);
+    pieces.build(built, () => true);
+    pieces.build(drawn, () => true);
+    bindings.getForRender(drawn);
+    for (const ro of [half, built, drawn]) bindings.deleteForRender(ro);
+    expect([begun(), whole()]).toEqual([3, 0]);
+    // What was made is taken back as three does it, and nothing else.
+    expect(taken).toEqual([drawn]);
+    // Come up again, it is begun anew.
+    pieces.build(half, never);
+    expect(begun()).toBe(4);
+  });
+
   it('leaves a material that can’t be built to three', () => {
     const { r, nodes, object } = renderer();
     const pieces = new BuildPieces(r);
@@ -178,5 +203,41 @@ describe('BuildPieces', () => {
     expect(buffers(ra)).toContain(a.instanceMatrix);
     expect(buffers(rb)).toContain(b.instanceMatrix);
     expect(buffers(rb)).not.toContain(a.instanceMatrix);
+  });
+});
+
+describe('?buildPieces=check', () => {
+  /** What it says of `ours` where three writes `theirs`. */
+  function says(ours: Built, ...theirs: Built[]): string {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const nodes = { _createNodeBuilder: () => ({ build() {}, ...(theirs.length > 1 ? theirs.shift()! : theirs[0]) }) };
+    checkPieces({ _nodes: nodes } as never)({ material: { type: 'Glass' } }, ours, true);
+    const said = log.mock.calls.map(([line]) => line as string);
+    log.mockRestore();
+    expect(said).toHaveLength(1);
+    return said[0].replace('[buildPieces] ', '');
+  }
+  const wgsl = (n: number[], u: number[], more = '') => ({
+    vertexShader: `@binding( ${u[0]} ) @group( 1 ) var nodeUniform${u[0]} : texture_2d<f32>;\nvar<private> nodeVar0 : vec4<f32>;\nfn main() {\n\tnodeVar0 = textureLoad( nodeUniform${u[0]} );\n}`,
+    fragmentShader: [...n].sort().map((i) => `var<private> nodeVar${i} : ${i === n[0] ? 'vec4<f32>' : 'f32'};`).join('\n')
+      + `\nstruct objectStruct {\n${[...u].sort().map((i) => `\tnodeUniform${i} : ${i === u[0] ? 'vec3<f32>' : 'f32'},`).join('\n')}\n};\nfn main() {\n\tnodeVar${n[0]} = object.nodeUniform${u[0]};\n\tnodeVar${n[1]} = object.nodeUniform${u[1]};\n${more}}`,
+  });
+  const glsl = (n: number[]) => ({
+    vertexShader: 'void main() {}',
+    fragmentShader: `${[...n].sort().map((i) => `${i === n[0] ? 'vec4' : 'float'} nodeVar${i};`).join('\n')}\nuniform highp sampler2D nodeUniform${n[1]};\nvec4 f() {\n\tnodeVar${n[0]} = texture( nodeUniform${n[1]} );\n\treturn nodeVar${n[0]};\n}`,
+  });
+
+  it('knows a shader three numbers another way the first time', () => {
+    expect(says(wgsl([0, 1], [3, 4]), wgsl([0, 1], [3, 4]))).toBe('same Glass (cut)');
+    expect(says(wgsl([0, 1], [3, 4]), wgsl([1, 0], [4, 3]))).toBe('same, renumbered Glass (cut)');
+    expect(says(glsl([0, 1]), glsl([1, 0]))).toBe('same, renumbered Glass (cut)');
+  });
+
+  it('still tells code that is another, and names that changed places or kinds', () => {
+    expect(says(wgsl([0, 1], [3, 4], '\tdiscard;\n'), wgsl([0, 1], [3, 4]))).toMatch(/^DIFFERENT Glass/);
+    expect(says(wgsl([0, 1], [3, 4], '\tnodeVar0 = nodeVar0;\n'), wgsl([0, 1], [3, 4], '\tnodeVar1 = nodeVar0;\n'))).toMatch(/^DIFFERENT/);
+    const kind = wgsl([0, 1], [3, 4]);
+    expect(says({ ...kind, fragmentShader: kind.fragmentShader.replace('nodeUniform4 : f32', 'nodeUniform4 : i32') }, kind)).toMatch(/^DIFFERENT/);
+    expect(says(wgsl([0, 1], [3, 4]), wgsl([0, 1], [3, 4], '\tdiscard;\n'), wgsl([0, 1], [3, 4]))).toMatch(/^UNSTEADY/);
   });
 });

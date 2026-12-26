@@ -26,6 +26,8 @@ interface Builder {
   buildUpdateNodes(): void;
 }
 interface RenderObject { material: THREE.Material }
+/** three's `Bindings`: what an object's shader reads. `initialized` once that is made. */
+interface Bindings { get(o: object): { initialized?: boolean }; delete(o: object): unknown; deleteForRender(r: object): void }
 interface Nodes {
   get(o: object): { nodeBuilderState?: object };
   nodeBuilderCache: Map<unknown, object>;
@@ -88,26 +90,60 @@ export function* buildSteps(builder: object): Generator<void, void> {
 const plain = (code: string): string => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1')
   .replace(/^(layout\( std140 \) uniform \w+ \{\n)([^}]*)(?=\};)/gm, (_, head: string, list: string) => head + list.split('\n').sort().join('\n'));
 
+/** A declaration, in WGSL (`@binding( 1 ) @group( 0 ) var nodeUniform3 : sampler;`, `nodeUniform4 : vec2<f32>,`) and in GLSL (`vec4 nodeVar1;`): what of, and its name. */
+const DECLARED = /^\s*(?:(?:@binding\([^)]*\)\s*@group\([^)]*\)\s*)?(?:var(?:<[^>]*>)?\s+)?(node[A-Z]\w*) : ([^=]+)[;,]?|(?!return\b)((?:\w+ )*\w+) (node[A-Z]\w*);)\s*$/;
 /**
- * `?buildPieces=check`: each build once more in one go, as three does it, and whether the code is the same. Where it is
- * not, three builds it a second time: `UNSTEADY` is what comes out another way each time without this too.
+ * Both stages with their variables and uniforms numbered as the code first uses them, and what is declared in a list of
+ * its own, in order: the first build of a material may number and declare them another way than the ones after it.
+ */
+function byFirstUse(stages: readonly string[]): string {
+  // (A uniform is one in both stages, a variable is its stage's own.)
+  const uniforms = new Map<string, string>();
+  const declared: string[] = [];
+  const code = stages.map((stage) => {
+    const own = new Map<string, string>();
+    const number = (text: string, known?: string) => text.replace(/\bnode(Uniform|Var|Const)\d+/g, (name, kind: string) => {
+      const names = kind === 'Uniform' ? uniforms : own;
+      if (!names.has(name)) {
+        if (known) return `${known}${kind}`;
+        names.set(name, `${kind}#${names.size}`);
+      }
+      return names.get(name)!;
+    });
+    const lines = stage.split('\n'), used = lines.filter((line) => !DECLARED.test(line)).map((line) => number(line));
+    const list = lines.flatMap((line) => {
+      const m = DECLARED.exec(line);
+      return m ? `${number(m[1] ?? m[4], 'unused ')} : ${(m[2] ?? m[3]).trim()}` : [];
+    });
+    declared.push(...list.sort());
+    return used.join('\n');
+  });
+  return [...code, ...declared].join('\n');
+}
+
+/**
+ * `?buildPieces=check`: each build once more in one go, as three does it, and whether the code is the same (`renumbered`:
+ * but for the numbers of its variables and uniforms, and the order they are declared in). Where it is not, three builds
+ * it a second time: `UNSTEADY` is what comes out another way each time without this too.
  */
 export function checkPieces(renderer: THREE.WebGPURenderer): (r: object, state: object, cut: boolean) => void {
   type Code = { vertexShader: string; fragmentShader: string };
   const nodes = (renderer as unknown as { _nodes: Nodes })._nodes;
   return (r, state, cut) => {
     const { material } = r as RenderObject;
-    const code = (c: Code): string => `${plain(c.vertexShader)}\n${plain(c.fragmentShader)}`;
-    const whole = (): string => {
+    const code = (c: Code): string[] => [plain(c.vertexShader), plain(c.fragmentShader)];
+    const whole = (): string[] => {
       const b = nodes._createNodeBuilder(r as RenderObject, material) as unknown as Code & { build(): void };
       b.build();
       return code(b);
     };
-    const ours = code(state as Code), three = whole();
+    const written = code(state as Code), again = whole();
     const name = `${material.name || material.type}${cut ? ' (cut)' : ''}`;
-    if (ours === three) return console.log(`[buildPieces] same ${name}`);
+    if (written.join('\n') === again.join('\n')) return console.log(`[buildPieces] same ${name}`);
+    const ours = byFirstUse(written), three = byFirstUse(again);
+    if (ours === three) return console.log(`[buildPieces] same, renumbered ${name}`);
     const a = ours.split('\n'), b = three.split('\n'), at = a.findIndex((line, i) => line !== b[i]);
-    console.log(`[buildPieces] ${whole() === three ? 'DIFFERENT' : 'UNSTEADY'} ${name}, line ${at} of ${a.length}, ${b.length}: ${a[at]?.trim()} | ${b[at]?.trim()}`);
+    console.log(`[buildPieces] ${byFirstUse(whole()) === three ? 'DIFFERENT' : 'UNSTEADY'} ${name}, line ${at} of ${a.length}, ${b.length}: ${a[at]?.trim()} | ${b[at]?.trim()}`);
   };
 }
 
@@ -167,6 +203,15 @@ export class BuildPieces {
       }
       if (state) check?.(r, state, goesOn);
       return original.call(this, r);
+    };
+    // three builds the whole shader of an object that is let go, to take back what was never made for it.
+    const bindings = (renderer as unknown as { _bindings?: Bindings })._bindings;
+    if (typeof bindings?.deleteForRender !== 'function') return;
+    const { deleteForRender } = bindings;
+    bindings.deleteForRender = function (r) {
+      pieces.begun.delete(r);
+      if (this.get(r).initialized === true) deleteForRender.call(this, r);
+      else this.delete(r);
     };
   }
 
