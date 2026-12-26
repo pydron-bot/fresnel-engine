@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 22 · implementation and measured trial · feat/studio-picking
+
+The [second table and method](studio-picking.md) are up. Baseline ab6a8fc5 came first. The inspected 0.10.1 archive is pinned in efd29ed2. Implementation 2695a1c8 and tests a5cdab5f follow. On the 500k GLB the warm click went from 51.9 to 0.1 ms median. Lean Surface went from 60 refusals to 60 placements in 1.8 ms median. First tap is still native (59.1 ms on that asset), then 317 ms of background preparation with a maximum 6 ms gap on a 4 ms foreground timer. Brush time showed no improvement. See the table for all four scenes.
+
+The first shared-import trial added 51 KB to an exported game, caught locally. The committed editor injects a dedicated raycaster. Production Studio booted a single same-origin worker only on the first pick of a 17,684-triangle GLB. Player and CLI input graphs exclude both editor picking and the package. Typecheck, picking and Surface unit tests, snapping browser checks and the site Vite build passed. Full verification is running.
+
 ## Job 22 · baseline before any implementation · feat/studio-picking
 
 [Reproduce the measurements](studio-picking.md). On the starter, picking took 0.1 ms median. Adding a single 100,000-triangle relief imported from a 2.2 MB GLB changed that to 10.4 ms. A first Lean drag took 25.5 ms. At 500,000 triangles, all 60 drags reached the existing search limit. A four-dab stroke took 8.7–11.7 ms on terrain, including mesh updates. This warrants the scoped trial on detailed static geometry. The benchmark, table and build sizes are being pushed before touching the editor or installing anything.
