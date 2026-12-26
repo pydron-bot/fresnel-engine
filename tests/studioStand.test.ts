@@ -88,9 +88,7 @@ it('uses the trunk of the tree as it is now, and leaves a box alone that was set
 });
 it('takes the box away from a palm that is young again, and gives it back when it has a trunk', async () => {
   page();
-  const [tall, young] = await Promise.all(
-    [60, 3].map((years) => file({ preset: 'coconut_palm', years })),
-  );
+  const [tall, young] = await Promise.all([60, 3].map((years) => file({ preset: 'coconut_palm', years })));
   expect(savedTree(young)).toMatchObject({ trunk: null, current: true });
   const palm = plant(savedTree(tall)!.trunk!);
   const inPlay = (bytes: ArrayBuffer) => {
@@ -115,14 +113,15 @@ it('refuses a damaged tree file and still lets its mesh stand', async () => {
 it('grows the same shapes from the same recipes as long as the generation number stays', () => {
   const hash = createHash('sha256');
   for (const preset of DesignedTree.kinds)
-    for (const seed of [1, 77]) {
-      const tree = DesignedTree.build({ preset, seed });
-      const p = tree.lod[0].getAttribute('position');
-      hash.update(preset + p.count + ':' + tree.lod[0].index!.count);
-      // Rounded to centimetres, so that no engine's last digits matter.
-      for (let i = 0; i < p.count; i += 7)
-        hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
-      tree.dispose();
-    }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, '68f118381725eb41']);
+    for (const seed of [1, 77])
+      for (const years of [undefined, 1, 2, 3, 5, 15]) {
+        const tree = DesignedTree.build({ preset, seed, ...(years ? { years } : {}) });
+        const p = tree.lod[0].getAttribute('position');
+        hash.update(preset + p.count + ':' + tree.lod[0].index!.count);
+        // Rounded to centimetres, so that no engine's last digits matter.
+        for (let i = 0; i < p.count; i += 7)
+          hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
+        tree.dispose();
+      }
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '8daec3f5ff477eaa']);
 });

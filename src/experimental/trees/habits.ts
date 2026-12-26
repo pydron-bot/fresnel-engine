@@ -10,7 +10,11 @@ const golden = 2.39996323;
 
 // Construct in fractions of final height. Parallel transport the ring frame around
 // elbows so ribs and the bark seam follow the bend rather than rotating in place.
-export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) => () => number): Steps<TreeShape> {
+export function* growKind(
+  preset: Kind,
+  recipe: TreeRecipe,
+  stream: (n: number) => () => number,
+): Steps<TreeShape> {
   const limbs: Limb[] = [],
     sprigs: Sprig[] = [];
   const stage = development(recipe),
@@ -204,7 +208,10 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       yield 'canes';
     }
   } else {
-    const count = Math.max(1, Math.ceil(stage.limbs * recipe.limbs));
+    // A young column keeps its low shoots. Give the short leader enough
+    // axils to overlap even when it has very little secondary branching.
+    const buds = column ? Math.max(stage.limbs, 0.84) : stage.limbs;
+    const count = Math.max(1, Math.ceil(buds * recipe.limbs));
     const trunk = curve(18, (t) =>
       radial(phase)
         .multiplyScalar((column ? 0.012 : 0.044) * Math.sin(t * 2.8))
@@ -253,7 +260,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           ),
       );
       stem(1, path, (t) => (fat ? 0.035 : column ? 0.005 : 0.014) * (1 - 0.9 * t), 0, 1, id, dead);
-      for (let j = 0; j < Math.ceil((column ? 4 : 7) * stage.limbs); j++) {
+      for (let j = 0; j < Math.ceil((column ? 4 : 7) * buds); j++) {
         const start = path[4 + (j % 6)],
           angle = a + (r() - 0.5) * 3.3;
         const width = column ? 0.036 : flat ? 0.164 : 0.109;
@@ -296,7 +303,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
   for (const limb of limbs)
     for (const s of limb.sections) {
       place(s.point);
-      s.radius *= height * (cactus ? 1 : stage.girth);
+      s.radius *=
+        height * (cactus ? 1 : stage.girth) * (fat ? 0.11 + 0.89 * Math.min(1, recipe.years / 48) ** 1.65 : 1);
     }
   for (const sprig of sprigs) {
     if (sprig.ribbon) for (const p of sprig.ribbon) place(p);

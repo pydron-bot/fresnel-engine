@@ -90,14 +90,23 @@ const inks: Record<string, RGB> = {
   bush: [78, 147, 78],
   trellis: [99, 143, 56],
 };
-function paint(kind: string, size: number, firstFlush: boolean) {
+function paint(kind: string, size: number, firstFlush: number) {
   let state = 731;
   for (const c of kind) state = Math.imul(state, 31) + c.charCodeAt(0);
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   const data = new Uint8Array(size * size * 4);
   const ink = inks[kind] ?? inks.oak;
   // In local blade coordinates the two halves fold towards the midrib.
-  function blade(x: number, y: number, dx: number, dy: number, width: number, col: RGB, gain: number, stem = false) {
+  function blade(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    width: number,
+    col: RGB,
+    gain: number,
+    stem = false,
+  ) {
     const l = Math.hypot(dx, dy),
       c = dx / l,
       s = dy / l;
@@ -131,6 +140,23 @@ function paint(kind: string, size: number, firstFlush: boolean) {
   }
   const wood: RGB = [104, 86, 48];
   if (firstFlush) {
+    // Secondary leaflets grow along the same stalk over the next two years.
+    for (let j = 0; j < (firstFlush - 1) * 3; j++)
+      for (const sign of [-1, 1]) {
+        const y = 0.08 + j * 0.11;
+        const dx = sign * (0.35 + 0.09 * rand());
+        blade(0.5, y, dx, 0.22, 0.009, wood, 1, true);
+        for (let i = 1; i <= 4; i++)
+          blade(
+            0.5 + (dx * i) / 5,
+            y + (0.22 * i) / 5,
+            sign * 0.11,
+            i % 2 ? 0.15 : -0.07,
+            0.05,
+            ink,
+            0.8 + rand() * 0.4,
+          );
+      }
     blade(0.5, 0, 0, 0.82, 0.018, wood, 1.12, true);
     if (kind === 'ash') {
       for (let i = 0; i < 4; i++)
@@ -313,7 +339,7 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
 // Build only what is used. A recipe's three levels share one pair of images.
 export function library(high: boolean) {
   const side = high ? 512 : 256;
-  function* make(kind: string, bark: TreeShape['bark'], ribs: number, firstFlush: boolean) {
+  function* make(kind: string, bark: TreeShape['bark'], ribs: number, firstFlush: number) {
     const wood = yield* hyperTexturePainters.bakeBark(bark, side);
     wood.roughness.dispose();
     yield 'bark';
@@ -335,8 +361,8 @@ export function library(high: boolean) {
     *steps({ recipe, bark }: TreeShape): Steps<Set> {
       const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
       const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
-      const firstFlush = seedling(recipe.preset, recipe.years);
-      const key = kind + ribs + (firstFlush ? 'young' : '');
+      const firstFlush = seedling(recipe.preset, recipe.years) ? recipe.years : 0;
+      const key = kind + ribs + (firstFlush ? 'young' + firstFlush : '');
       if (!cache.has(key)) {
         const made = yield* make(kind, bark, ribs, firstFlush);
         // Two trees of a kind may have been painted side by side.

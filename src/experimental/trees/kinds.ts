@@ -21,4 +21,4 @@ export const family = (s: string) => (special(s) ? kinds[s][2] : 'branch');
 
 /** The first flush has individual leaves or small compound leaves. */
 export const seedling = (preset: string, years: number) =>
-  years === 1 && ['ash', 'aspen', 'bush', 'oak'].includes(preset.split('_')[0]);
+  years <= 3 && ['ash', 'aspen', 'bush', 'oak'].includes(preset.split('_')[0]);
