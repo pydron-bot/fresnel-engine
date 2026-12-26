@@ -2055,7 +2055,8 @@ hum.start();
 placed?.move(12, NaN, -4); // every frame while it moves. NaN: at the ear's height
 ```
 
-- **`keep(time)`** says when a source ends. After the last of them the voice is free. A loop has `release(seconds)`.
+- **`place` returns a `PlacedSound`**, or null when no voice is free. `keep(time)` says when a source ends. After the
+  last of them the voice is free. A loop has `release(seconds)`.
 - **`space.wide(sound)`** is the coast for noise you make yourself: a `WidePlace` with two `inputs`, which want two
   different noises. `new WeatherSound(context, output, 1, space.wide(wind).inputs)` gives the wind a side, and
   `thunder(distance, undefined, placed)` puts a strike where it hit.
