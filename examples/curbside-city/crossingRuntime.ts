@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
-import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, worthPreparing, type Need } from './travel/stretch';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, roadAhead, stepBack, type Ahead, type Need } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
@@ -55,6 +55,10 @@ const HOLD_MIN = 0.6;
 const OPEN_TIME = 0.9;
 /** This near the way out, m, the next place is needed soon: more of each frame goes to it. */
 const SOON_WITHIN = 220;
+/** Where they are going is measured over this long, s: the car moves in steps of its own, so one frame may show it standing, or even a step back. */
+const GOING_OVER = 0.12;
+/** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment (which way it was takes that long to notice). */
+const SURE_AFTER = 1 + GOING_OVER;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -82,8 +86,12 @@ export interface Gate {
 
 /** The next place, as the page gets it ready behind this one (`main.ts`). */
 export interface RoadAhead {
+  /** The place being got ready, or ready; null: none. */
+  begun(): WorldId | null;
   /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
   prepare(to: WorldId, need: Need): void;
+  /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */
+  rest(): void;
   /** They turned round for good. */
   forget(): void;
   /** Can't be: no memory for two places, or it failed. */
@@ -189,6 +197,10 @@ export class Crossing {
   private out = 0;
   private wasX = NaN;
   private wasZ = NaN;
+  /** Their way since then, m/s, and how long ago it was, s. */
+  private vx = 0;
+  private vz = 0;
+  private since = 0;
   /** The way in from which nothing more happens until they are off it again (they have just come that way). */
   private from: WorldId | null = null;
 
@@ -222,31 +234,41 @@ export class Crossing {
     return this.stretch && this.level > 0 ? { level: this.level, colour: this.d.mist.colour } : null;
   }
 
-  /** The next place, worth getting ready for where the player is going (the nearest of them). */
-  private lookAhead(p: CrossingPlayer, dt: number): void {
-    const { road, roads } = this.d;
-    if (!road || !roads.length) return;
-    const vx = dt > 0 && !Number.isNaN(this.wasX) ? (p.x - this.wasX) / dt : 0;
-    const vz = dt > 0 && !Number.isNaN(this.wasZ) ? (p.z - this.wasZ) / dt : 0;
+  /** Which way they are going, and how fast. */
+  private going(p: CrossingPlayer, dt: number): void {
+    this.since += dt;
+    if (this.since < GOING_OVER && !Number.isNaN(this.wasX)) return;
+    const known = this.since > 0 && !Number.isNaN(this.wasX);
+    this.vx = known ? (p.x - this.wasX) / this.since : 0;
+    this.vz = known ? (p.z - this.wasZ) / this.since : 0;
     this.wasX = p.x;
     this.wasZ = p.z;
-    let next: CrossingRoad | null = null;
-    let near = Infinity;
-    let nearest = Infinity;
-    for (const r of roads) {
-      const cut = (this.cuts[r.node] ??= pointIn(r, 0, 0));
-      const d = Math.hypot(cut.x - p.x, cut.z - p.z);
-      nearest = Math.min(nearest, d);
-      if (d >= near || !worthPreparing(p.x, p.z, vx, vz, cut.x, cut.z)) continue;
-      // Just come from there (and still on its road): only if they are going back.
-      if (r.to === this.from) continue;
-      near = d;
-      next = r;
-    }
-    if (next) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
-    else if (nearest > FORGET_BEYOND) road.forget();
+    this.since = 0;
   }
-  private readonly cuts: Record<number, { x: number; z: number }> = {};
+
+  /**
+   * The next place, worth getting ready for where the player is going (the nearest of them). Not while something is on
+   * that keeps them here: the bridge would only turn them round.
+   */
+  private lookAhead(p: CrossingPlayer, dt: number, free?: boolean): void {
+    const { road, roads } = this.d;
+    if (!road || !roads.length) return;
+    this.going(p, dt);
+    // (Paused, nobody is going anywhere.)
+    const vx = dt > 0 ? this.vx : 0, vz = dt > 0 ? this.vz : 0;
+    // (`from`: just come from there, and still on its road.)
+    const begun = road.begun(), ahead = roadAhead(roads, p.x, p.z, vx, vz, begun, this.from, this.ahead);
+    const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
+    this.sure = to === this.toward ? this.sure + dt : 0;
+    this.toward = to;
+    if (to && (to === begun || this.sure >= SURE_AFTER)) road.prepare(to, !ahead.sure ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
+    else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget();
+    else road.rest();
+  }
+  private readonly ahead: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 };
+  /** Where they have been making for since, and for how long, s. */
+  private toward: WorldId | null = null;
+  private sure = 0;
 
   /** Eased, so that turning onto the road or off it doesn't shut or open the view in one frame. */
   private lookOut(dt: number): void {
@@ -326,7 +348,7 @@ export class Crossing {
         return fogAt(s.d);
       }
       if (!free) {
-        this.lookAhead(p, dt);
+        this.lookAhead(p, dt, false);
         if (s.d <= CROSS_AT) this.turnBack(road, s, p);
         return mistAt(s.d);
       }
@@ -336,8 +358,7 @@ export class Crossing {
         return mistAt(s.d);
       }
       // Already on this road out: don't let lookAhead pick another nearby link and drop this one.
-      this.wasX = p.x;
-      this.wasZ = p.z;
+      this.going(p, dt);
       d.road!.prepare(road.to, this.out > NOW_AFTER ? 'now' : 'soon');
       if (s.d <= HAND_OVER_FROM) this.onStretch(road, s, p, dt);
       else this.out = 0;

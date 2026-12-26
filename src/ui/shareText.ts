@@ -18,11 +18,14 @@ export async function copyText(text: string): Promise<boolean> {
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
+    // No keyboard for it.
+    ta.readOnly = true;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.focus();
     ta.select();
+    ta.setSelectionRange(0, text.length);
     const ok = document.execCommand('copy');
     ta.remove();
     return ok;
@@ -58,9 +61,10 @@ export function downloadText(filename: string, text: string, mime = 'text/plain;
 
 /**
  * Hand over `text` as a file: the share sheet on a touch device that takes files (Save to Files, Mail …), where a
- * download is easily lost, else {@link downloadText}.
+ * download is easily lost, else {@link downloadText}. Resolves to what became of it; `closed`: the player put the sheet
+ * away. Call it straight from a `click`: a share sheet opens for nothing else.
  */
-export async function shareFile(filename: string, text: string, mime: string): Promise<void> {
+export async function shareFile(filename: string, text: string, mime: string): Promise<'shared' | 'saved' | 'closed'> {
   const nav = typeof navigator === 'undefined' ? null : navigator;
   if (nav?.maxTouchPoints && typeof nav.canShare === 'function') {
     // Not every share sheet takes JSON; a text file they all do.
@@ -69,11 +73,12 @@ export async function shareFile(filename: string, text: string, mime: string): P
       if (!nav.canShare({ files })) continue;
       try {
         await nav.share({ files });
-        return;
+        return 'shared';
       } catch (e) {
-        if ((e as Error)?.name === 'AbortError') return;
+        if ((e as Error)?.name === 'AbortError') return 'closed';
       }
     }
   }
   downloadText(filename, text, mime);
+  return 'saved';
 }

@@ -200,18 +200,26 @@ If browsers open the hardware to pages, measure again before building more. A wh
 
 ### Dense scenery trial
 
-Proposed on December 25, 2026, for **High and Ultra on WebGPU only**, after reading the code of [nanite-webgpu](https://github.com/Scthe/nanite-webgpu) (MIT). It cuts a model into small clusters of triangles. For each cluster the graphics card picks the level of detail and skips what is hidden. That project is a renderer of its own, so it serves as a reference. The trial starts from three.js instead: since 0.187 it has an experimental `MeshletDrawingPipeline` built on the same idea, with shadows, and the regular way of drawing for everything it does not support.
+Proposed on December 25, 2026, for **High and Ultra on WebGPU only**. Models are cut into small clusters of triangles. For each cluster the graphics card picks the level of detail and skips what is hidden, as Unreal's Nanite does. The engine's code was compared with four projects, all MIT; none of them has been run here yet:
+
+| Project | What it is | Use in the trial |
+|---|---|---|
+| [three-virtual-geometry](https://www.npmjs.com/package/three-virtual-geometry) 0.1.3 | A package for three.js 0.180 and later: `vg.add(model)` converts still models and keeps node materials, shadows and motion vectors. Baked files, limits on triangles, drops back to coarser detail when buffers are full. Two months old, version 0.1. | **First candidate.** It runs on the three.js the engine has now. |
+| `MeshletDrawingPipeline` in [three.js](https://github.com/mrdoob/three.js/pull/35191) 0.187 and later | The same idea inside three.js, experimental. What it does not support is drawn the regular way. | **Second candidate**, after the upgrade. |
+| [threejs-nanites](https://github.com/VictorZakharov/threejs-nanites) | A forest of a million trees on three.js 0.186, with phones and WebGL 2 in mind. Its library draws with materials and passes of its own. | **Ideas and figures** for foliage. Not a drop-in part. |
+| [nanite-webgpu](https://github.com/Scthe/nanite-webgpu) | A renderer of its own, well explained. | Reference. |
 
 It is meant for scanned rocks, cliffs, statues, detailed buildings, dense forest and models imported into Studio. Curbside gains little today: its models are light, and on the phone tier 0–11% of the triangles in view were hidden, against 55–73% in Render Lab's forest ([study](../OCCLUSION_STUDY.md)).
 
-1. **Upgrade three.js** from 0.186 to 0.188 or later, as a release of its own with the full test suite and picture comparison. The engine hooks into three.js internals in `compileAhead.ts`, `firstDraws.ts`, `instanceTwins.ts`, `shaderCache.ts` and `gamePipeline.ts`; check each of them first.
-2. **Lab.** The forest and a new dense scene of rocks, a cliff and statues in Render Lab, drawn three ways: as now, with the engine's own [occlusion culling](../../src/webgpu/core/occlusion.ts), and with the clusters of three.js. The last two are alternatives, because three.js leaves batches with indirect draws to its regular way of drawing. List what falls back to it: skinned, mirrored, transparent and flat-shaded meshes do, and so do materials with their own output or vertex stage.
-3. **Measure** graphics card time, main-thread time, memory, loading time and shaders compiled in play, on a GeForce RTX 5070 Laptop GPU and a Quadro P1000. Run Curbside on High as well, to see that nothing gets slower.
-4. **Prepare models ahead.** Only if step 3 passes: build the clusters in [`npm run model`](model-import.md) instead of on the player's computer, and let Studio choose it for an imported model.
+1. **Lab with the first candidate.** The forest and a new dense scene of rocks, a cliff and statues in Render Lab: as now, with the engine's own [occlusion culling](../../src/webgpu/core/occlusion.ts), and with three-virtual-geometry. Check the engine's own passes first: the depth and normals pre-pass, the view from above and the volumetric light swap in a material of their own, and a cluster mesh gets its shape from its material.
+2. **Upgrade three.js** from 0.186 to 0.188 or later, as a release of its own with the full test suite and picture comparison. The engine hooks into three.js internals in `compileAhead.ts`, `firstDraws.ts`, `instanceTwins.ts`, `shaderCache.ts` and `gamePipeline.ts`; check each of them first. Then the same scenes with the second candidate. It leaves batches with indirect draws, and skinned, mirrored, transparent and flat-shaded meshes, to the regular way of drawing.
+3. **Measure** graphics card time, main-thread time, memory, loading time, download size and shaders compiled in play, on a GeForce RTX 5070 Laptop GPU and a Quadro P1000. Run Curbside on High as well, to see that nothing gets slower.
+4. **Foliage, as a step of its own.** Leaves can't be simplified like rock. Try what threejs-nanites does: each coarser level keeps half of the leaf cards and widens them until they cover what the whole group did, measured through the leaf's outline. Its author found that the last frame's depth hides enough only near the ground, and that pictures of trees carry the far distance: without them its view from 260 m took 42.5 ms instead of 5.2 on an RTX 4070 Ti.
+5. **Prepare models ahead.** Only if step 3 passes: build the clusters in [`npm run model`](model-import.md) instead of on the player's computer, with a coarse copy at the start of the file that is drawn while the rest downloads, and let Studio choose it for an imported model.
 
-**Keep it if** the dense scenes take at least 20% less graphics card time than the better of the two ways we have, on both cards, with no visible popping or cracks and no slowdown in Curbside. **Otherwise** write down the numbers and stop there; the three.js upgrade stays. Phones, all other levels and WebGL 2 draw as they do now and never load it.
+**Keep one of them if** the dense scenes take at least 20% less graphics card time than the better of the two ways we have, on both cards, with no visible popping or cracks and no slowdown in Curbside. **Otherwise** write down the numbers and stop there; the three.js upgrade stays. Phones, all other levels and WebGL 2 draw as they do now and never load it.
 
-Drawing the smallest triangles in a compute shader comes last, if at all. It needs 64-bit atomic operations to do it well. Chrome has added them; whether Safari and Firefox have them is still to be checked.
+Drawing the smallest triangles in a compute shader stays out. The author of threejs-nanites built it and measured that it no longer pays for clusters. The scans of Stanford's Lucy that two of the projects show may not be used in anything sold, so the lab uses models of its own.
 
 ### Proposed quality profiles
 

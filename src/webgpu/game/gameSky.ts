@@ -484,10 +484,16 @@ export class GameSky implements PipelineSkySource {
   /** The shadow camera holds a `fitShadowView` box (restored to the camera-centred square on the next update). */
   private fitted = false;
 
-  /** A sky made in two steps (`core/steps.ts`), beside a running game: what it is made of, then its first light. */
+  /** A sky made in steps (`core/steps.ts`), beside a running game: what it is made of, its colours, then its first light. */
   static *build(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}): Steps<GameSky> {
     const sky = new GameSky(scene, pipeline, opts, true);
     yield 'the sky: dome, clouds, lights';
+    // (With the sun on the keys' path. On the others the first update works it out.)
+    if (sky.mode === 'keyframes') {
+      skySunDirection(sky.hour, sky.sunArr);
+      const sunDir = new THREE.Vector3(...sky.sunArr);
+      yield* sky.atmosphere.prepare({ sunDir, rayleighSpace: 'LMS', rain: sky.effectiveRain, snow: THREE.MathUtils.clamp(sky.snow, 0, 1), aerosol: sky.aerosol });
+    }
     sky.update(pipeline.camera.position, 0);
     yield 'the sky: its first light';
     return sky;

@@ -24,6 +24,11 @@ export function review(r, { fps = 30, minutes = 0 } = {}) {
     `played ${(t.seconds / 60).toFixed(1)} min (${t.frames} frames, paused ${t.paused} s) · median ${t.p50} ms · p95 ${t.p95} ms · p99 ${t.p99} ms`,
     `long frames: ${t.over50} over 50 ms · ${t.over250} over 250 ms · ${t.over1000} over 1 s`,
   ];
+  if (r.view) {
+    const v = r.view;
+    lines.push(`page ${v.width}×${v.height}${v.fromHomeScreen ? ', from the Home Screen' : ''} · margins ${v.margins.join(' ')} · scrolled ${v.scrolled.join(',')} · seen from ${v.seenFrom.join(',')} at ${v.scale.toFixed(2)}×`);
+    if (v.homeScreen) lines.push(v.homeScreen);
+  }
   if (r.lighting) {
     const l = r.lighting;
     lines.push(`lighting: environment ${l.good} good, ${l.refused} refused · table for shiny surfaces ${l.table}${l.tableResent ? `, sent again ${l.tableResent}×` : ''} · ${l.unread} checks without an answer${l.hidden.length ? ` · in the background at ${l.hidden.join(', ')} s` : ''}`);
@@ -57,6 +62,7 @@ export function review(r, { fps = 30, minutes = 0 } = {}) {
   }
   const causes = Object.entries(r.causes).sort((a, b) => b[1].totalMs - a[1].totalMs);
   if (causes.length) lines.push('', 'long frames by cause:', ...causes.map(([c, v]) => `  ${c}: ${v.count}, ${Math.round(v.totalMs)} ms in all, ${Math.round(v.maxMs)} ms at worst`));
+  if (r.spots?.length) lines.push('', 'slow places (squares of 64 m, the most time in slow frames first):', ...r.spots.map((s) => `  ${s.map} ${s.x},${s.z}: ${s.slow} of ${s.frames} frames over 40 ms · worst ${Math.round(s.max)} ms · up to ${s.draws} draws · ${Object.entries(s.causes).map(([c, n]) => `${c} ${n}×`).join(', ') || 'none over 50 ms'}`));
   if (r.slowest.length) lines.push('', 'slowest:', ...r.slowest.slice(0, 8).map((s) => '  ' + s));
   if (r.events.length) lines.push('', 'events:', ...r.events.map((e) => `  ${e.at.toFixed(1)} s ${e.kind}: ${e.detail}`));
   if (r.cutShort) {

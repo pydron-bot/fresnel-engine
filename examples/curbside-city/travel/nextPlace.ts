@@ -14,9 +14,17 @@ import type { StandbyPage } from '../standbyPage';
 import type { Arrival } from './carry';
 import type { Need } from './stretch';
 
-/** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
-const SHARE: Record<Need, number> = { ahead: 0.25, soon: 0.45, now: 0.8 };
-const MAX_MS: Record<Need, number> = { ahead: 6, soon: 8, now: 24 };
+/**
+ * The part of each frame that goes to it: in the street, on the road out, near its end, and while they wait in the fog.
+ * Little where they may turn off again; past that, what it saves in frames it costs in fog.
+ */
+const SHARE: Record<Need, number> = { street: 0.25, ahead: 0.4, soon: 0.55, now: 0.8 };
+/**
+ * ...and the most of it at once, ms. As long as the player drives in clear air no step is longer than 8 ms, however soon
+ * the place is needed: a step longer than that is a frame missed. What it needs more of near the end it gets as share,
+ * so in more frames and not in longer ones. In the fog nothing much moves, and the wait is what they notice.
+ */
+const MAX_MS: Record<Need, number> = { street: 6, ahead: 8, soon: 8, now: 24 };
 
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
@@ -31,7 +39,7 @@ const BOOT_LAPS = 40;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -41,6 +49,8 @@ export class NextPlace {
   /** Settles when it is ready or never will be. */
   readonly done: Promise<void>;
   private readonly atLive: (() => void)[] = [];
+  /** What a boot that is let go half done leaves outside its own page and world. */
+  private readonly undo: (() => void)[] = [];
   private live = false;
   private readonly since = performance.now();
   private readonly timer: BootTimer;
@@ -56,12 +66,14 @@ export class NextPlace {
     playing: GamePipeline,
     services: PageServices,
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
-    share = SHARE.ahead,
+    share = SHARE.street,
   ) {
-    this.pacer = new FramePacer({ share, maxMs: 8, onStep: (ms) => this.stepDone(ms) });
+    this.pacer = new FramePacer({ share, maxMs: MAX_MS.street, onStep: (ms) => this.stepDone(ms) });
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
     page.inTurn = (fn) => this.inTurn(fn);
+    // (The renderer's, not a place's: every place's frames are counted in it.)
+    this.perf = playing.perf;
     const timer = (this.timer = new BootTimer(map, 'ahead'));
     timer.onDone = (what) => this.did(what);
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
@@ -70,7 +82,7 @@ export class NextPlace {
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
-      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), forget: () => this.live && services.road.forget() },
+      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: () => this.live && services.road.forget() },
       skipTitle: true,
       search,
       timer: () => timer,
@@ -84,6 +96,7 @@ export class NextPlace {
       wait: (p) => page.wait(p),
       pace: (done) => this.pace(done),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
+      ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
         const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
@@ -101,10 +114,16 @@ export class NextPlace {
   }
 
   /** A turn of the warm-up or the rehearsal, which says what it did with the last one. */
-  private pace(done?: string): Promise<number> {
+  private async pace(done?: string): Promise<number> {
     if (done) this.did(done);
+    // A shader can't be compiled a piece at a time, and on some phones each takes a quarter of a second of the main
+    // thread: not for someone who may yet turn off.
+    if (this.street) await new Promise<void>((resolve) => (this.onTheRoad = resolve));
     return this.pacer.next();
   }
+  /** They are only in the street that leads there. */
+  private street = false;
+  private onTheRoad: (() => void) | null = null;
 
   /**
    * What a promise of the session's brings back (a model unpacked, a picture decoded) runs at once while the step
@@ -179,8 +198,12 @@ export class NextPlace {
   }
 
   private tell(what: string): void {
-    const ms = this.pacer.spent;
-    this.count(what, ms - this.told);
+    const ms = this.pacer.spent, took = ms - this.told;
+    this.count(what, took);
+    if (took > this.longest.ms) {
+      this.longest.ms = took;
+      this.longest.what = what;
+    }
     this.told = ms;
   }
   private told = 0;
@@ -190,9 +213,15 @@ export class NextPlace {
 
   /** A step is over: what nobody has said a word about is known by what came before it. */
   private stepDone(ms: number): void {
-    this.count(this.doing ?? `after ${this.last}`, ms - this.told);
+    const what = this.doing ?? `after ${this.last}`, rest = ms - this.told;
+    this.count(what, rest);
+    this.perf?.noteBehind(ms, `${this.map}: ${rest > this.longest.ms ? what : this.longest.what}`);
+    this.longest.ms = 0;
     this.told = 0;
   }
+  private readonly perf: GamePipeline['perf'] | undefined;
+  /** The longest piece of the step under way. */
+  private readonly longest = { ms: 0, what: '' };
 
   private count(what: string, ms: number): void {
     if (ms <= 0) return;
@@ -223,6 +252,7 @@ export class NextPlace {
       page.leave();
       if (this.gone) return;
       this.session = session;
+      this.undo.length = 0;
       await session.ready;
       page.leave();
       // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
@@ -319,6 +349,15 @@ export class NextPlace {
   /** How much the player needs it by now. */
   hurry(need: Need): void {
     this.pacer.hurry(SHARE[need], MAX_MS[need]);
+    this.street = need === 'street';
+    if (this.street) return;
+    this.onTheRoad?.();
+    this.onTheRoad = null;
+  }
+
+  /** They have turned off: it stays as far as it is, and takes no more time until {@link hurry}. */
+  rest(): void {
+    this.pacer.hold();
   }
 
   /** On screen from here: what waited for it runs. (The page and the pipeline are the caller's to swap first.) */
@@ -331,14 +370,19 @@ export class NextPlace {
     for (const fn of [...rest, ...this.atLive.splice(0)]) fn?.();
   }
 
-  /** Not needed: stop where it is, and free what it made. */
-  drop(): FreedWorld | null {
+  /**
+   * Not needed: stop where it is, and free what it made. At once, or with `pace` a little at a time, awaited in between:
+   * half a town is a lot to free in one frame of the one they are driving through.
+   */
+  drop(): FreedWorld | null;
+  drop(pace: () => Promise<unknown>): Promise<FreedWorld> | null;
+  drop(pace?: () => Promise<unknown>): FreedWorld | Promise<FreedWorld> | null {
     if (this.live || this.state === 'dropped') return null;
     this.state = 'dropped';
-    return this.release();
+    return this.release(pace);
   }
 
-  private release(): FreedWorld | null {
+  private release(pace?: () => Promise<unknown>): FreedWorld | Promise<FreedWorld> | null {
     this.pacer.stop();
     this.turns.length = 0;
     this.turnHead = 0;
@@ -349,12 +393,13 @@ export class NextPlace {
         session.disposeStorm?.();
         session.disposeDetail?.();
       });
-    }
+    } else if (this.undo.length) this.page.run(() => this.undo.splice(0).forEach((fn) => fn()));
+    this.atLive.length = 0;
     this.page.drop();
     this.session = null;
     if (!this.pipeline) return null;
     endMapAssets(this.pipeline);
-    return this.pipeline.retire();
+    return pace ? this.pipeline.retireSlowly([], pace) : this.pipeline.retire();
   }
 
   /** `o`, whose calls do nothing (but tell: `get…`) until this place is on screen. */
