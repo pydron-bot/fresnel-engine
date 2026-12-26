@@ -263,6 +263,8 @@ get('close').onclick = () => edit(false);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') edit(false);
 });
+let lastDraws = -1,
+  lastTriangles = -1;
 function draw() {
   if (!village) return;
   orbit.update();
@@ -270,8 +272,10 @@ function draw() {
   renderer.info.reset();
   renderer.render(scene, camera);
   frame++;
-  if (frame % 10 === 1) {
-    const info = renderer.info.render;
+  const info = renderer.info.render;
+  if (info.drawCalls !== lastDraws || info.triangles !== lastTriangles) {
+    lastDraws = info.drawCalls;
+    lastTriangles = info.triangles;
     stats.textContent =
       ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2') +
       ' · ' +
@@ -294,6 +298,7 @@ const recovery = restoreView('cottages', document.body, async (old) => {
   old.domElement.replaceWith(next.domElement);
   orbit.connect(next.domElement);
   renderer = next;
+  lastDraws = -1;
   try {
     old.dispose();
   } catch {

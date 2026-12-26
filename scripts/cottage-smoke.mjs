@@ -17,6 +17,15 @@ const portrait = { width: 390, height: 780 },
   landscape = { width: 844, height: 390 };
 async function capture(p, name) {
   await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  assert.ok(
+    await p.evaluate(() => {
+      const { draws, triangles } = window.__fresnel.stats();
+      return document
+        .getElementById('stats')
+        .textContent.includes(draws + ' draws · ' + triangles.toLocaleString() + ' triangles');
+    }),
+    'stale counters ' + name,
+  );
   const png = PNG.sync.read(await p.screenshot());
   const colors = new Set();
   for (let i = 0; i < png.data.length; i += 64) colors.add(png.data.readUInt32BE(i));
