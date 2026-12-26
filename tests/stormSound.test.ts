@@ -50,25 +50,31 @@ const surf = (audio: FakeAudio) =>
   });
 
 describe('Storm Rescue, by ear', () => {
-  it('between two rocks the sea breaks on both sides, and it is as loud in all as it was', () => {
-    // Behind the wreck: one stack to the west, one to the east.
-    const f = frame({ x: 60, z: -500, sea: 1 }), { audio, run } = game(f);
+  it.each([[60, -500], [80, -470], [110, -460]])('among the rocks at %i, %i the sea is as loud in all as the nearest rock alone was', (x, z) => {
+    const { audio, run } = game(frame({ x, z, sea: 1 }));
     run(2);
-    let power = 0, was = 0, left = 0, right = 0, n = 0;
+    let near = 1e3, power = 0, was = 0;
+    for (const s of L.STACKS) near = Math.min(near, Math.hypot(s.x - x, s.z - z) - s.r);
+    run(40, () => {
+      for (const s of surf(audio)) power += s.gain ** 2;
+      // One noise in both channels.
+      was += 2 * (0.33 * Math.max(0, 1 - near / 130) ** 1.6 * (0.55 + 0.45 * Math.sin(audio.currentTime * 0.8))) ** 2;
+    });
+    expect(near).toBeLessThan(100);
+    expect(Math.abs(10 * Math.log10(power / was))).toBeLessThan(1);
+  });
+
+  it('between two rocks it breaks on both sides', () => {
+    // Behind the wreck: one stack to the west, one to the east.
+    const { audio, run } = game(frame({ x: 60, z: -500, sea: 1 }));
+    let power = 0, left = 0, right = 0;
     run(40, () => {
       for (const s of surf(audio)) {
         power += s.gain ** 2;
         if (s.pan < -0.4) left += s.gain ** 2;
         if (s.pan > 0.4) right += s.gain ** 2;
       }
-      let near = 1e3;
-      for (const s of L.STACKS) near = Math.min(near, Math.hypot(s.x - f.x, s.z - f.z) - s.r);
-      // One noise in both channels.
-      was += 2 * (0.33 * Math.max(0, 1 - near / 130) ** 1.6 * (0.55 + 0.45 * Math.sin(audio.currentTime * 0.8))) ** 2;
-      n++;
     });
-    expect(n).toBeGreaterThan(2000);
-    expect(Math.abs(10 * Math.log10(power / was))).toBeLessThan(1);
     expect(left).toBeGreaterThan(0.2 * power);
     expect(right).toBeGreaterThan(0.2 * power);
   });
