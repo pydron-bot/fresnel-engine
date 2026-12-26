@@ -48,6 +48,8 @@ export class Somebody {
   pace = 0;
   /** Whether they were drawn in the last frame. */
   shown = false;
+  /** Whether the camera could see them, in the last frame they were drawn in. */
+  inView = true;
   /** Their feet have the ground (not on their way out of a car). */
   afoot = true;
   /** On the way out of a car, and after that not where the game has them yet: how far off, m, and where that was. */

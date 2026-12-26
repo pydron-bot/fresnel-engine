@@ -3301,11 +3301,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const sirenAt = new THREE.Vector3();
   const drawnAt = { x: 0, z: 0 };
   const personAt = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  /** Half a metre more than `flushAll` keeps of a person on a phone, m: whoever is drawn has been posed. */
+  const DRAWN_AT_MOST = 3.5;
   let inSight: THREE.Frustum;
   /** Somebody is drawn in this frame: whether the camera sees them, and from how far. */
   function seePerson(who: Somebody, dt: number): void {
     personAt.center.set(who.x, who.y + 0.95, who.z);
-    nearPeople.see(who, personAt.center.distanceTo(camera.position), inSight.intersectsSphere(personAt), dt);
+    personAt.radius = DRAWN_AT_MOST;
+    who.inView = !isPhoneTier || inSight.intersectsSphere(personAt);
+    personAt.radius = 1.2;
+    nearPeople.see(who, personAt.center.distanceTo(camera.position), who.inView && inSight.intersectsSphere(personAt), dt);
   }
   /** The player in the hands of the police, as the officers beside them see it. */
   const heldPlayer: { -readonly [K in keyof Held]: Held[K] } = {
@@ -9922,6 +9927,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const fresh = hint && simTime - hint.at < 0.6;
             const push = Math.hypot(p.vx, p.vz);
             if (!p.dormant) {
+              // They fall out of the pose they have now, also outside the picture.
+              if (!who.inView) pm.update(0, who.pace, false, Infinity, true);
               pedRagdolls.knock(p, pm, fresh ? hint.fromX : p.x - p.vx, fresh ? hint.fromZ : p.z - p.vz, push, fresh ? hint.cause : 'car', fresh ? hint.hitY : 1.2);
             }
             pedKnockHints.delete(p);
@@ -9958,7 +9965,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const p = crowd.pedestrians[i], who = walkers[i];
         if (p.dormant) continue;
         standOn(who, dt);
+        // A phone draws nobody outside the picture, so nobody needs a pose there but whoever shoots or falls.
         const inView =
+          (who.inView || p.mode === 'down' || who.model.weapon !== null) &&
           p.x >= pedCullView.minX - 10 &&
           p.x <= pedCullView.maxX + 10 &&
           p.z >= pedCullView.minZ - 10 &&

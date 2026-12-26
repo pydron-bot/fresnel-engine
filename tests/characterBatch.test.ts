@@ -255,6 +255,17 @@ describe('a character posed by its game', () => {
     expect(m.upright).toBe(false);
   });
 
+  it('looks as if it had been posed all the time once it is posed again', () => {
+    const batch = people(), a = batch.create({}), b = batch.create({});
+    for (let i = 0; i < 90; i++) {
+      const speed = i < 40 ? 2 : i < 60 ? 0 : 4;
+      if (i === 45) for (const m of [a, b]) m.hold('pistol', true);
+      a.update(1 / 60, speed, false, Infinity, true);
+      b.update(1 / 60, speed, false, Infinity, i < 10 || i === 50 || i > 80);
+    }
+    for (const bone of ['hips', 'chest', 'armR', 'legL']) expect(at(b, bone)).toEqual(at(a, bone));
+  });
+
   it('does not jump from the stance into a run', () => {
     const m = people().create({}), leg = (): THREE.Quaternion => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(at(m, 'legL')));
     for (let i = 0; i < 30; i++) m.update(1 / 60, 0, false, Infinity, true);
