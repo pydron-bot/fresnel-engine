@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -25,7 +25,9 @@
  * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
  * the car where it was. `--save`: something of everything the save holds is earned once the next place has read it, and
  * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
- * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
+ * switch (what every crossing was before), for comparison; both say where the time went and how the picture on the way
+ * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
+ * bar stood still for more than that part of the wait. `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
  *
  * `--share=0.05` also fails when a single step of getting a place ready took more than that part of all the work for it:
@@ -76,7 +78,8 @@ if (!base) {
 /** Runs in the page before anything else: notes every frame, whoever draws it. */
 function watch() {
   const raf = window.requestAnimationFrame.bind(window);
-  const log = (window.__travel = { frames: [], errors: [], drive: null });
+  const log = (window.__travel = { frames: [], errors: [], drive: null, upAt: {} });
+  performance.setResourceTimingBufferSize?.(10_000);
   let lastDrawn = -1;
   const tick = (t) => {
     raf(tick);
@@ -89,6 +92,8 @@ function watch() {
     const why = solid ? 'mist' : loading ? 'loading' : !demo?.loop?.isRunning ? 'stopped' : drawn === lastDrawn ? 'nothing drawn' : '';
     const live = !why;
     lastDrawn = drawn;
+    // Since when each place has been on screen, by this clock.
+    if (live && page?.map && !page.switching && log.upOn !== page.map) log.upAt[(log.upOn = page.map)] = t;
     if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map, why, page?.next?.progress ?? 0]);
     // The car stays in the picture: the camera and it never move apart from one frame to the next.
     const car = demo?.car?.group?.position;
@@ -255,6 +260,32 @@ const roadLeft = () => {
   }
   return left;
 };
+/**
+ * Runs in the page: where the time went between `from` and `to` (its clock). `downloads`: something was on its way;
+ * `pictures`: a second, while the way there covered the screen, and `stood`: the longest without one, where, and `all` over 400 ms; `bar`: the
+ * longest its bar stood still, and where.
+ */
+const spentOn = ([from, to]) => {
+  const loads = performance.getEntriesByType('resource').map((e) => [Math.max(from, e.startTime), Math.min(to, e.responseEnd)]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+  let downloads = 0, until = from;
+  for (const [a, b] of loads) {
+    downloads += Math.max(0, b - Math.max(a, until));
+    until = Math.max(until, b);
+  }
+  const frames = window.__travel.frames.filter(([t]) => t >= from && t <= to);
+  const stood = { ms: 0, at: 0, all: [] };
+  const bar = { ms: 0, at: 0 };
+  let at = 0, since = from;
+  for (const [i, [t, , busy, , , far]] of frames.entries()) {
+    const gap = i ? t - frames[i - 1][0] : 0;
+    if (gap > stood.ms) Object.assign(stood, { ms: gap, at: far });
+    if (gap > 400) stood.all.push([Math.round(t - from), Math.round(gap), far]);
+    if (!busy) continue;
+    if (t - since > bar.ms) Object.assign(bar, { ms: t - since, at });
+    if (far > at + 0.002) [at, since] = [far, t];
+  }
+  return { ms: to - from, downloads, pictures: (1000 * frames.length) / (to - from), stood, bar };
+};
 const median = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN);
 
 const browser = await launchGpuBrowser(backend === 'webgpu' ? 'vulkan' : 'swiftshader');
@@ -287,7 +318,8 @@ try {
   const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
-  say(`${route[0]} up`);
+  const firstMs = await page.evaluate(() => Object.values(window.__travel.upAt)[0] ?? performance.now());
+  say(`${route[0]} up, ${(firstMs / 1000).toFixed(1)} s after the page began`);
   await sleep(1500);
   const cdp = await page.context().newCDPSession(page);
   const heap = async () => {
@@ -329,7 +361,7 @@ try {
     for (const to of route.slice(1)) {
       const from = (await state(page)).map;
       const leg = `${from} to ${to}`;
-      const before = await page.evaluate(() => (window.__travel.frames.length = 0, window.curbsidePage.crossings.length));
+      const before = await page.evaluate(() => (window.__travel.frames.length = 0, window.__travel.goAt = performance.now(), window.curbsidePage.crossings.length));
       let was;
       if (args.profile) await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.setSamplingInterval', { interval: 1000 })).then(() => cdp.send('Profiler.start'));
       if (args.menu || args.old) {
@@ -460,10 +492,22 @@ try {
         readyInS: Math.round((crossing?.readyInMs ?? NaN) / 1000), frameMs: Math.round(median(gaps.free)), frameWhilePreparingMs: Math.round(median(gaps.busy)), speedBefore: last && +last.speed.toFixed(1), speedAfter: +now.speed.toFixed(1), now, later,
       };
       r.boot = boot ?? (await lastBoot());
+      const [goAt, upAt] = await page.evaluate((m) => [window.__travel.goAt, window.__travel.upAt[m] ?? performance.now()], to);
+      r.times = await page.evaluate(spentOn, [goAt, upAt]);
+      r.firstMs = firstMs;
       r.hits = hits;
       r.work = work ?? ahead?.work;
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms (${(100 * r.longestStepMs / r.workMs).toFixed(1)}% of ${r.workMs}), ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
+      if (args.menu || args.old) {
+        const s = (ms) => `${((ms ?? NaN) / 1000).toFixed(1)} s`;
+        const { ms, downloads, pictures, stood, bar } = r.times, { notes, steps } = r.boot;
+        const step = (name) => steps.filter(([n]) => n.trim() === name).reduce((n, [, took]) => n + took, 0);
+        console.log(`  there after ${s(ms)}, ${(ms / firstMs).toFixed(2)} of the first start: work ${s(notes.work)}, waiting for a turn ${s(notes['waited for turns'])}, for compiles ${s(step('prewarm: compile wait'))}, warm-up ${s(step('prewarm'))}, first draws ${s(step('rehearsal'))}, downloads under way ${s(downloads)}`);
+        console.log(`  the picture on the way: ${pictures.toFixed(0)} a second, at most ${Math.round(stood.ms)} ms without one (at ${Math.round(100 * stood.at)}%); its bar stood at ${Math.round(100 * bar.at)}% for ${s(bar.ms)} (${Math.round((100 * bar.ms) / ms)}% of the wait)`);
+        if (args.first && ms > firstMs * Number(args.first)) problems.push(`${leg}: ${s(ms)}, more than ${args.first} times the first start's ${s(firstMs)}`);
+        if (args.bar && bar.ms > ms * Number(args.bar)) problems.push(`${leg}: the bar stood at ${Math.round(100 * bar.at)}% for ${s(bar.ms)} of ${s(ms)}`);
+      }
       if (hits.length) console.log(`  the car lost ${hits.reduce((n, h) => n + h.lost, 0)} health in ${hits.length} frames: ${JSON.stringify(hits.slice(0, 6))}`);
       if (still > 500) console.log(`  the page in the longest still time, ms into it: on the way ${during.way.slice(0, 300)}; going over ${during.over.slice(0, 300)}`);
       if (!boot) {

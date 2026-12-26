@@ -77,6 +77,47 @@ describe('getting a world ready before play', () => {
     expect(count.get('o24')).toBe(1);
   });
 
+  /** A world of `n` objects waiting behind another, whose pipelines are ready when `ready` says so. */
+  const waiting = (n: number, ready: () => Promise<unknown>) => {
+    const { built, pipeline } = chain(n);
+    const { getForRender } = pipeline.renderer._pipelines;
+    let compiling = 0, most = 0;
+    pipeline.renderer._pipelines.getForRender = (ro: never, promises: Promise<unknown>[]) => {
+      getForRender(ro);
+      most = Math.max(most, ++compiling);
+      promises.push(ready().then(() => compiling--));
+    };
+    Object.assign(pipeline, {
+      scene: new THREE.Scene(), links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      instanceCuller: { twinSteps: () => [] },
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0, forcePrewarmState: () => () => {},
+    });
+    return { built, pipeline, most: () => most };
+  };
+
+  it('has two compiling at a time behind a game, and all at once where nothing is being played', async () => {
+    const most = async (alone: boolean) => {
+      const w = waiting(12, () => new Promise((r) => setTimeout(r, 150)));
+      w.pipeline.alone = alone;
+      await w.pipeline.prewarm({ pace: () => new Promise((r) => setTimeout(r, 1, 2)), frames: 0, awaitGpu: false });
+      expect(w.built).toHaveLength(13);
+      return w.most();
+    };
+    expect(await most(false)).toBeLessThan(6);
+    expect(await most(true)).toBeGreaterThan(8);
+  });
+
+  it('says how far along a paced warm-up is after every slice', async () => {
+    const w = waiting(12, async () => {});
+    const far: number[] = [];
+    await w.pipeline.prewarm({ pace: async () => 3, frames: 0, awaitGpu: false, onProgress: (d: number, t: number, phase: string) => { if (phase === 'build') far.push(d / t); } });
+    expect(far.length).toBeGreaterThan(3);
+    expect(far).toEqual([...far].sort((a, b) => a - b));
+    expect(far.at(-1)).toBe(1);
+    expect(far[0]).toBeLessThan(0.5);
+  });
+
   it('sends up the pictures that are drawn, and no others', () => {
     const picture = (name: string, ready = true) => { const t = new THREE.Texture({ width: 4, height: 4 } as never); t.name = name; if (ready) t.needsUpdate = true; return t; };
     const mesh = (m: THREE.Material) => new THREE.Mesh(new THREE.BoxGeometry(), m);

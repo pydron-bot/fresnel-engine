@@ -199,6 +199,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   if (switching || !now || to === now.map) return;
   switching = true;
   if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
+  let covered = false;
   if (how === 'switch') {
     // Once it covers the town, the town stops: all the time goes to the next one.
     const { session } = now;
@@ -206,13 +207,19 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     services.radio.brace();
     scope.outside(() => {
       passage.open(to);
-      setTimeout(() => switching && session.loop.stop(), COVERED_MS);
+      setTimeout(() => {
+        if (!switching) return;
+        session.loop.stop();
+        covered = true;
+        ahead.place?.alone();
+      }, COVERED_MS);
     });
   }
   if (how === 'switch') await ahead.cleared();
   if (how === 'switch' && (ahead.place || ahead.can(to))) {
     const place = ahead.place ?? ahead.begin(to, false);
-    place.hurry('now');
+    if (covered) place.alone();
+    else place.hurry('now');
     scope.outside(() => passage.follow(() => place.progress));
     await place.done;
     if (place.ready) {
