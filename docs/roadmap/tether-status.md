@@ -2,6 +2,65 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 62 complete (pushed on `feat/lab-terrain` @ `d0c9d7f3`)
+
+Branched `feat/lab-terrain` from `origin/main` (`1d4b2c61`, `9.0.0-rc.77`). Render Lab's `terrain (quadtree LOD)` far terrain is back on WebGPU `High` and `Ultra` with **`errs=0`** and **`bglMax=15/16`** (1 spare sampler slot).
+- **Proof sheet:** [j62_terrain_before_after.webp](../benchmarks/j62_proof/j62_terrain_before_after.webp)
+- **Root cause (two findings):**
+  1. On `origin/main`, `fragment_terrain (quadtree LOD)` actually bound **18** textures and **18** fragment samplers (`vt.indirTex` + `vt.atlasTex` + `terrainArray.{albedo,hra,normal}` + `decalTex` + `clouds.{lightMap,shadow,probe}` + `water.caustics` + `waoTex` + `DFG` + `PMREM` + `1` point-shadow cube + `4` CSM cascades).
+  2. **Three.js r186 gotcha (`three.webgpu.js:82713, 82217`):** `WGSLNodeBuilder` ignores `textureNode.sampler === false` when emitting `NodeSampler` bindings and only omits the sampler when `isUnfilterable(tex)` is true (`minFilter === magFilter === THREE.NearestFilter`). So converting `vt.indirTex` (`NearestFilter`) alone dropped `18 → 17` (still failing Dawn's 16 limit), while `waoTex` and `probeTexNode` (`LinearFilter`) still emitted unused samplers until switched to `NearestFilter` with manual bilinear loads.
+- **Changes (`src/webgpu/terrain/surface.ts`, `src/webgpu/post/topdown.ts`, `src/webgpu/sky/clouds.ts`, `tests/terrainSamplers.test.ts`):**
+  - `surface.ts`: replaced all 5 `texture(vt.indirTex, ...).level(0)` calls with 1-tap `textureLoad(vt.indirTex, ivec2(...))`.
+  - `topdown.ts`: switched `waoRT.texture` (`2048²`) to `NearestFilter` + manual bilinear `textureLoad(waoTex, ivec2(...))` inside `addTo()`.
+  - `clouds.ts`: switched `probeRTs` (`32×32`) to `NearestFilter` + shared manual bilinear `sampleProbeBilinear(node, uv)` using `.load(ivec2(...))` for both `probeTexNode` and `probeHistNode` (zero external callers of `skyProbeTexture` / `skyProbeTarget`).
+  - `tests/terrainSamplers.test.ts` (`3/3`): asserts sampler-less loads, zero `.sample()`/`texture()` calls on those three tables, `NearestFilter` on WAO & sky probes, and estimated Render Lab terrain budget `≤ 16`.
+- **Quadro P1000 verification (`1280×720`, hardware Vulkan Pascal):**
+  - Before (`vt.indirTex` alone fixed, `loadavg 11.35`): `High` WebGPU `errs=135` (`131` sampler errors), `bglMax=17/16`; `Ultra` WebGPU `errs=64` (`60` sampler errors), `bglMax=17/16` — distant terrain missing (fog void).
+  - After (`loadavg 8.93 → 13.26`): `High` WebGPU **`errs=0`, `bglMax=15/16`** (`terrain (quadtree LOD)` `15/16`, `plaza` `14/16`, `travertine stonework` `13/16`, `hero cliff` `12/16`); `Ultra` WebGPU **`errs=0`, `bglMax=15/16`** (`RTT` `15/16`, `terrain (quadtree LOD)` `15/16`, `plaza` `14/16`); `High` WebGL 2 **`errs=0`** (`textureLoad` → `texelFetch` clean). Visual check confirms distant hills, shoreline, shadows, and plaza render cleanly and match across all three.
+- **Verification:** `vitest` `9/9` files / `44/44` tests pass (`terrainSamplers` `3/3` + 8 cloud/terrain sibling suites); `npm run typecheck` passes (0 errors).
+- **Curbside & TETHER fragment sampler audit (WebGPU, `high`/`ultra`, sun shadows on, `loadavg 11.35 → 17.33`, `errs=0` all 8 runs):**
+
+| App / Map / Tier | `bglMax` | Nearest fragment shaders |
+|---|---:|---|
+| Curbside `city` `high` | **`8/16`** | `curbside-island-ground` `8/16` (`cmp=1`), `curbside-zones-park` `7/16`, `curbside-paving-walks` `6/16`, `player_shirt` `6/16` |
+| Curbside `city` `ultra` | **`8/16`** | `curbside-island-ground` `8/16` (`cmp=1`), `curbside-zones-park` `7/16`, `curbside-paving-walks` `6/16`, `player_shirt` `6/16` |
+| Curbside `palmera` `ultra` | **`9/16`** | `curbside-island-ground` `9/16` (`cmp=1`), `player_shirt` `6/16`, `weapons`/`paving-walks`/`paving-roads`/`pickups` `5/16` |
+| Curbside `northridge` `ultra` | **`7/16`** | `curbside-island-ground` `7/16` (`cmp=1`), `player_shirt` `6/16`, `weapons`/`paving-walks`/`paving-roads` `5/16` |
+| TETHER `yard` `high` | **`7/16`** | `concrete` `7/16` (`cmp=1`), unnamed lit `5/16`, `steel`/`teamplate` `4/16` |
+| TETHER `yard` `ultra` | **`7/16`** | `concrete` `7/16` (`cmp=1`), `RTT` `6/16`, unnamed lit `5/16` |
+| TETHER `deepcut` `high` | **`7/16`** | `tread` `7/16` (`cmp=1`), unnamed lit `5/16`, `dark`/`teamplate` `4/16` |
+| TETHER `deepcut` `ultra` | **`7/16`** | `tread` `7/16` (`cmp=1`), `RTT` `6/16`, unnamed lit `5/16` |
+
+  Neither Curbside (**`≤ 9/16`**, 7+ spare) nor TETHER (**`≤ 7/16`**, 9 spare) is close to WebGPU's 16-sampler limit.
+
+## 2026-12-26 — Job 61 complete (pushed on `feat/curbside-clouds` @ `230dd157`)
+
+Merged `origin/wip/rc77` (`1d4b2c61`, `origin/main`) into `feat/curbside-clouds` cleanly (resolved the single conflict in `examples/curbside-city/game.ts`, keeping both `skyCloudSample: sky3d.cloudSample` + `rest` and `note:` + `sky3d.dispose(sky);`).
+- **Proof sheet:** [j61_noon_5places_and_aurora.webp](../benchmarks/j61_proof/j61_noon_5places_and_aurora.webp)
+- **Changes (`examples/curbside-city/sky3d.ts`, `tests/curbsideSky3d.test.ts`):**
+  1. **Noon white/blue-grey clouds:** tightened `sunset` window `/ 2.2 → / 1.2` (~1 h from sunrise/sunset) and added `dayCrisp` lerp at high sun (`sunElev > 0.17`) toward crisp white tops (`1.06, 1.07, 1.10`) and soft blue-grey undersides (`0.36, 0.46, 0.64`).
+  2. **Blue clear sky:** capped `fairDayCov` (`≤ 0.42`, `× 0.68`), `sunsetCov` (`≤ 0.46`, `× 0.74`), `cirrus × 0.40`, and `midCov` (`0.06` clear / `0.08–0.16` aurora / `0.64` wet overcast).
+  3. **Smoother edges above 28°:** raised `PANORAMA_H` `256 → 320`, lowered `PANORAMA_WARP_K` `4.5 → 2.3`, increased `lowSteps` `36 → 44` and `midSteps` `18 → 20`, and added a 5-tap ring filter (`0.44` center + `4 × 0.14` at `±0.85` texel offsets) in `sampleCloud`.
+  4. **Northridge aurora:** `fairCov` lerps to `0.25`, `baseDensity` to `0.68`, and `midCov` to `0.16` so thin dark clouds frame the aurora curtains.
+- **5-place noon sky-low mean RGB & blue% (base `1d4b2c61` → new `230dd157`, `err=0` all captures, `loadavg 16.49`):**
+  - `city`: `(143.9, 154.9, 174.5)` `69.0%` → `(145.3, 154.8, 173.4)` `71.2%`
+  - `sterling`: `(170.3, 180.3, 186.2)` `45.6%` → `(162.5, 180.2, 190.3)` `63.6%` (`+18.0 pp` blue)
+  - `lowkey`: `(171.5, 178.3, 184.1)` `59.3%` → `(180.8, 182.7, 185.1)` `50.2%`
+  - `northridge`: `(164.5, 155.9, 160.9)` `46.2%` → `(171.0, 160.2, 165.0)` `42.6%`
+  - `palmera`: `(163.9, 180.3, 191.3)` `70.9%` → `(170.5, 183.1, 192.2)` `64.2%`
+  - Visually (`j61_noon_5places_and_aurora.webp`), Palmera/Low Key/Sterling/City show clean white tops, soft blue-grey undersides, large blue sky gaps, and smooth edges without speckles or stair-steps; Northridge aurora shows thin dark clouds in front of the green/violet curtains.
+- **Quadro P1000 `pipeline.gpuTimer` interleaved benchmarks (`err=0` all 8, `loadavg 15.91 → 17.98` — machine busy; all `≤ +0.787 ms` < `1.0 ms` goal):**
+
+| Config | Size | Base GPU p50 | New GPU p50 | **Δ GPU** | Samples | Draws | New frame p50/p95/p99 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `city` noon `high` | `1280×720` | `12.708 ms` | `13.392 ms` | **`+0.684 ms`** | `55 / 59` | `345 → 343` | `25.0 / 59.3 / 73.5 ms` |
+| `city` night+rain `high` | `1280×720` | `14.212 ms` | `14.786 ms` | **`+0.574 ms`** | `49 / 58` | `371 → 370` | `29.9 / 61.3 / 103.5 ms` |
+| `city` noon `high` | `1920×1080` | `26.202 ms` | `26.989 ms` | **`+0.787 ms`** | `10 / 7` | `325 → 325` | `20.7 / 27.4 / 33.2 ms` |
+| `palmera` noon `high` | `1280×720` | `11.697 ms` | `12.259 ms` | **`+0.562 ms`** | `55 / 57` | `414 → 411` | `25.8 / 37.8 / 46.1 ms` |
+
+- **Item 5 (`phone → high` then trip to next town):** `CurbsideSky3d` snapshots `eligibleAtBoot = isSky3dEligible(isWebGPU, tier)` (`sky3d.ts:376,394,455`). Staying on the same map safely keeps painted clouds (surface hooks compile at map build time). Driving to the next town (`switchMap`) constructs a fresh `CurbsideSky3d` with the live tier, so **yes, the next town enables 3D clouds** — **caveat:** if `?tier=phone` is in the URL query string, `switchMap` re-reads `?tier=phone` and reverts to `phone` (observed in our scripted run: `sNextMap: { map: "lowkey", tier: "phone", s3d: null }`).
+- **Verification:** `vitest` `12/12` (`cachedSkyClouds` `6/6`, `curbsideStormHaze` `2/2`, `curbsideSky3d` `4/4`); `npm run typecheck` passes; `vite build --config vite.curbside.config.ts` passes (`14.44 s`, lazy chunk `cachedSkyClouds-DhactGBh.js` `15.77 kB` raw / `5.78 kB` gzip).
+
 ## 2026-12-26 — Job 60 complete (`origin/wip/richer2` @ `93f5ce70` vs `origin/main` @ `1d4b2c61`) — verdict: **NOT fit to release as-is**
 
 Report only (zero changes made on `wip/richer2`). Measured built & minified on Quadro P1000, `1920×1080`, `high`, WebGPU, `serviceWorkers: 'block'`, player mode (`localStorage['curbside.quality'] = { choice: 'high', ran: {}, starts: 0 }`, no `?tier=`, so `picture.adapts = true`, `trackTimestamp = false`, governor `source = 'frame'`). Note: host was busy (`loadavg 13.87 → 13.27`), and Chromium ran `--disable-gpu-vsync`.
