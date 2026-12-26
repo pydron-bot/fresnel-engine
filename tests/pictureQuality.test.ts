@@ -54,6 +54,32 @@ describe('Automatic', () => {
     expect(m.play(ms)).toBe('high');
   });
 
+  it('retries one level higher once after 5 smooth minutes at full sharpness, and backs off when retry fails', () => {
+    const m = machine();
+    const playMins = (mins: number, ms: number, scale = 1): QualityTier => {
+      const q = m.open(), tier = q.start();
+      q.playing();
+      for (let t = 0; t < mins * 60_000 + 15_000; t += ms) q.frame(ms, tier, scale, true);
+      m.now += DAY;
+      return tier;
+    };
+    // Initial start on high is slow → drops to medium.
+    expect(playMins(1, 28, 0.7)).toBe('high');
+    // 4 smooth minutes on medium is not yet enough; lowered scale (<0.98) does not earn a retry.
+    expect(playMins(4, 15, 1)).toBe('medium');
+    expect(playMins(3, 15, 0.85)).toBe('medium');
+    // Finishing the 5th smooth minute at full sharpness arms one upward retry on the next start.
+    expect(playMins(1.5, 15, 1)).toBe('medium');
+    // Next start retries high once — and fails (still slow) → doubles required wait to 10 minutes.
+    expect(playMins(1, 28, 0.7)).toBe('high');
+    expect(playMins(6, 15, 1)).toBe('medium');
+    // Still medium after only 6 minutes; wait until 10+ smooth minutes elapse.
+    expect(playMins(5, 15, 1)).toBe('medium');
+    // Now retries high again — and succeeds smoothly, staying on high on the following start.
+    expect(playMins(1, 16, 1)).toBe('high');
+    expect(playMins(1, 16, 1)).toBe('high');
+  });
+
   it('keeps the better picture where a level less is no quicker: a display of 50 a second, a slow processor', () => {
     const m = machine();
     expect([m.play(20), m.play(20), m.play(20), m.play(20)]).toEqual(['high', 'medium', 'high', 'high']);

@@ -56,6 +56,48 @@ describe('a governor that gives up effects first', () => {
     play(g, 120, () => 9);
     expect(g.level).toBe(0);
   });
+
+  it('stays steady under ±25% street-to-street jitter without popping effects back on while over budget', () => {
+    // Models the Job 60 Quadro P1000 1080p trace: 20–28 ms noisy street swings where L5 (60%) clearly beats L2 (100%).
+    const g = make();
+    let frame = 0;
+    const noisyGpu = (scale: number) => {
+      // Deterministic ±25% wave (~7 s period) mimicking traffic / street-to-street swings.
+      const swing = 1 + 0.25 * Math.sin((frame++ * 16.7) / 1100);
+      return (8 + 20 * scale * scale) * swing;
+    };
+    play(g, 25, noisyGpu);
+    let effectPops = 0;
+    let steps = 0;
+    let lastUpAt = -999;
+    let elapsed = 0;
+    let quickRollbacks = 0;
+    let prev = g.level;
+    while (elapsed < 120_000) {
+      const ms = Math.max(1000 / 60, noisyGpu(g.budget.renderScale));
+      elapsed += ms;
+      if (g.sample({ frameMs: ms })) {
+        steps++;
+        if (g.level < prev) lastUpAt = elapsed;
+        else if (elapsed - lastUpAt < 10_000) quickRollbacks++;
+        if (g.level === 0 && g.emaMs > 18 * 1.06) effectPops++;
+        prev = g.level;
+      }
+    }
+    expect(steps).toBeLessThanOrEqual(6);
+    expect(effectPops).toBe(0);
+    expect(quickRollbacks).toBe(0);
+  });
+
+  it('recovers smoothly after a heavy street gives way to a light street on a faster card', () => {
+    const g = make();
+    // Heavy street pushes governor down to floor.
+    play(g, 25, (s) => 10 + 22 * s * s);
+    expect(g.level).toBe(g.maxLevel);
+    // Light street well under budget lets even a settled governor climb back to full quality.
+    play(g, 120, () => 10);
+    expect(g.level).toBe(0);
+  });
 });
 
 describe('a governor on a card that is just too slow, in streets that change', () => {

@@ -633,6 +633,8 @@ export class GamePipeline {
     this.disposed = true;
     this.applyGen++;
     this.applying = false;
+    this.clearHoldAfterNextRender = false;
+    this.removeHoldFrame();
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();
@@ -822,11 +824,14 @@ export class GamePipeline {
    * and GPU-idle so the next frame runs at full speed without a multi-second compile stall).
    */
   async setQualityAsync(tier: QualityTier, keep: Settings = {}): Promise<void> {
+    this.captureHoldFrame();
     this.setQuality(tier, keep);
     if (this.dirty && !this.disposed) {
       await this.startAsyncApply();
     } else if (this.applyPromise) {
       await this.applyPromise;
+    } else {
+      this.clearHoldAfterNextRender = true;
     }
   }
 
@@ -834,11 +839,14 @@ export class GamePipeline {
    * Apply a batch of `set()` / `setQuality()` mutations and prewarm any resulting post-chain rebuild asynchronously.
    */
   async applySettingsAsync(mutate: () => void): Promise<void> {
+    this.captureHoldFrame();
     mutate();
     if (this.dirty && !this.disposed) {
       await this.startAsyncApply();
     } else if (this.applyPromise) {
       await this.applyPromise;
+    } else {
+      this.clearHoldAfterNextRender = true;
     }
   }
 
@@ -1426,11 +1434,66 @@ export class GamePipeline {
           this.applying = false;
           this.applyPromise = null;
           this.setApplyingUi(false);
+          this.clearHoldAfterNextRender = true;
         }
       }
     };
     this.applyPromise = run();
     return this.applyPromise;
+  }
+
+  private holdCanvas: HTMLCanvasElement | null = null;
+  private clearHoldAfterNextRender = false;
+
+  /**
+   * Snapshot the last rendered frame (or a calm slate backdrop if WebGPU already released the swapchain image)
+   * into a temporary overlay canvas so `resize()` during a tier change never exposes a black viewport.
+   */
+  private captureHoldFrame(): void {
+    if (typeof document === 'undefined' || this.disposed || this.waiting || !this.post || this.holdCanvas) return;
+    const src = this.renderer.domElement as HTMLCanvasElement | undefined;
+    if (!src || typeof src.getBoundingClientRect !== 'function') return;
+    const rect = src.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const hold = document.createElement('canvas');
+    hold.dataset.fresnelHold = '1';
+    hold.width = w;
+    hold.height = h;
+    Object.assign(hold.style, {
+      position: 'fixed',
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      pointerEvents: 'none',
+      zIndex: '1',
+    });
+    const ctx = hold.getContext('2d');
+    if (ctx) {
+      let copied = false;
+      try {
+        ctx.drawImage(src, 0, 0, w, h);
+        const px = ctx.getImageData(Math.floor(w / 2), Math.floor(h / 2), 1, 1).data;
+        copied = px[3] >= 10;
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#182434');
+        g.addColorStop(1, '#101824');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    document.body?.appendChild(hold);
+    this.holdCanvas = hold;
+  }
+
+  private removeHoldFrame(): void {
+    this.holdCanvas?.remove();
+    this.holdCanvas = null;
   }
 
   private setApplyingUi(active: boolean): void {
@@ -1756,6 +1819,10 @@ export class GamePipeline {
       if (!this.waiting) this.perf.renderEnd();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
+      if (this.clearHoldAfterNextRender) {
+        this.clearHoldAfterNextRender = false;
+        this.removeHoldFrame();
+      }
     }
   }
 
@@ -1861,6 +1928,8 @@ export class GamePipeline {
     this.disposed = true;
     this.applyGen++;
     this.applying = false;
+    this.clearHoldAfterNextRender = false;
+    this.removeHoldFrame();
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();

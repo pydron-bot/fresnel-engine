@@ -6782,6 +6782,44 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   /** Resolves after the browser has painted a frame (two animation frames). */
   const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  let tierHoldCanvas: HTMLCanvasElement | null = null;
+  function captureTierHold(): void {
+    if (tierHoldCanvas) return;
+    const src = pipeline.renderer.domElement as HTMLCanvasElement;
+    const rect = src.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
+    // Draw one clean frame synchronously right before `drawImage` so WebGPU's swapchain image isn't cleared yet.
+    try { pipeline.render(0); } catch { /* fall back to calm card below */ }
+    const hold = document.createElement('canvas');
+    hold.dataset.curbsideHold = '1';
+    hold.width = w;
+    hold.height = h;
+    Object.assign(hold.style, {
+      position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+      pointerEvents: 'none', zIndex: '2',
+    });
+    const ctx = hold.getContext('2d');
+    if (ctx) {
+      let ok = false;
+      try {
+        ctx.drawImage(src, 0, 0, w, h);
+        ok = ctx.getImageData(Math.floor(w / 2), Math.floor(h / 2), 1, 1).data[3] >= 10;
+      } catch { ok = false; }
+      if (!ok) {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#182434');
+        g.addColorStop(1, '#101824');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    document.body.appendChild(hold);
+    tierHoldCanvas = hold;
+  }
+  function releaseTierHold(): void {
+    tierHoldCanvas?.remove();
+    tierHoldCanvas = null;
+  }
   async function applyTier(t: QualityTier): Promise<void> {
     const changed = t !== pipeline.tier;
     tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
@@ -6792,6 +6830,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The next place was being got ready for the old tier.
     host.road.forget();
     const gen = ++tierApplyGen;
+    captureTierHold();
     tierApplying = true;
     sound.sync();
     showTierNotice(true);
@@ -6831,6 +6870,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         tierApplying = false;
         showTierNotice(false);
         sound.sync();
+        // Wait until the first real frame of the new tier has rendered before uncovering the canvas.
+        void afterPaint().then(() => { if (gen === tierApplyGen && !tierApplying) releaseTierHold(); });
       }
     }
   }
@@ -11105,5 +11146,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { releaseTierHold(); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

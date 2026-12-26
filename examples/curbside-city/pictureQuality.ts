@@ -37,6 +37,11 @@ const LEAST_SCALE = 0.75;
 const FASTER = 0.92;
 /** What was found out is trusted for this long, ms. */
 const TRUSTED_FOR = 21 * 24 * 3600 * 1000;
+/** Smooth full-sharpness play required before Automatic tries one level higher again, ms (doubles after each failed retry, capped). */
+const RETRY_BASE_MS = 5 * 60_000;
+const RETRY_MAX_MS = 60 * 60_000;
+/** Scale counted as "full sharpness" when earning an upward retry. */
+const RETRY_SCALE = 0.98;
 /** Frames left out after loading, a trip or a pause: faded effects run in full in the first ones. */
 const WARM_FRAMES = 8;
 /** Play left out after a start or a change of level, while the governor finds its place, ms; then one result per block. */
@@ -75,11 +80,25 @@ export function automaticLevel(home: QualityTier, ran: Runs, pixels: number, now
   return home;
 }
 
+/** Upward retry state for a previously-slow tier, earned by smooth full-sharpness play one step below. */
+interface RetryState {
+  /** Smooth full-sharpness ms accumulated on the tier below since the last failed try. */
+  smoothMs: number;
+  /** Consecutive failed upward retries (next wait = `min(RETRY_BASE_MS * 2^fails, RETRY_MAX_MS)`). */
+  fails: number;
+  /** True once `smoothMs` reached the threshold so the next start tries this tier once. */
+  armed: boolean;
+}
+type Retries = Partial<Record<QualityTier, RetryState>>;
+const retryWaitMs = (fails: number): number => Math.min(RETRY_BASE_MS * 2 ** Math.max(0, fails), RETRY_MAX_MS);
+
 interface Kept {
   choice: QualityChoice;
   ran: Runs;
   /** Starts in a row that never got to play. */
   starts: number;
+  /** Optional upward-retry state keyed by the higher tier to re-probe. */
+  retry?: Retries;
 }
 
 function keptIn(text: string | null): Kept {
@@ -91,6 +110,10 @@ function keptIn(text: string | null): Kept {
     for (const t of Object.keys(NAMES) as QualityTier[]) {
       const r = raw?.ran?.[t];
       if (r && [r.ms, r.scale, r.pixels, r.at].every((v) => Number.isFinite(v) && v > 0)) out.ran[t] = { ms: r.ms, scale: r.scale, pixels: r.pixels, at: r.at };
+      const rt = raw?.retry?.[t];
+      if (rt && Number.isFinite(rt.smoothMs) && rt.smoothMs >= 0 && Number.isInteger(rt.fails) && rt.fails >= 0) {
+        (out.retry ??= {})[t] = { smoothMs: rt.smoothMs, fails: rt.fails, armed: rt.armed === true };
+      }
     }
   } catch { /* written by something else: as if nothing was there */ }
   return out;
@@ -124,6 +147,8 @@ export class PictureQuality {
   private sum = 0;
   private frames = 0;
   private scales = 0;
+  private smoothBlockMs = 0;
+  private retrying: QualityTier | null = null;
   private last: Ran | null = null;
 
   constructor(private readonly o: PictureQualityOptions) {
@@ -148,7 +173,12 @@ export class PictureQuality {
 
   /** The level the choice comes to, now. */
   get level(): QualityTier {
-    return this.kept.choice === 'auto' ? automaticLevel(this.o.home, this.kept.ran, this.o.pixels(), this.now()) : this.kept.choice;
+    if (this.kept.choice !== 'auto') return this.kept.choice;
+    const base = automaticLevel(this.o.home, this.kept.ran, this.o.pixels(), this.now());
+    const ladder = ladderOf(this.o.home);
+    const idx = ladder.indexOf(base);
+    if (idx > 0 && this.kept.retry?.[ladder[idx - 1]]?.armed) return ladder[idx - 1];
+    return base;
   }
 
   choose(choice: QualityChoice): void {
@@ -169,6 +199,12 @@ export class PictureQuality {
   start(): QualityTier {
     if (this.asked) return this.asked;
     let level = this.level;
+    const base = this.kept.choice === 'auto' ? automaticLevel(this.o.home, this.kept.ran, this.o.pixels(), this.now()) : this.kept.choice;
+    if (this.kept.choice === 'auto' && level !== base && this.kept.retry?.[level]?.armed) {
+      // Consume the one-shot upward retry immediately so a crash or slow session falls back cleanly next start.
+      this.retrying = level;
+      this.kept.retry = { ...this.kept.retry, [level]: { ...this.kept.retry[level]!, armed: false, smoothMs: 0 } };
+    }
     const { home } = this.o, order = Object.keys(NAMES);
     // Too much for the machine, it may have gone down while loading: a choice must not lock anybody out.
     if (this.kept.starts >= 2 && order.indexOf(level) > order.indexOf(home)) {
@@ -196,7 +232,7 @@ export class PictureQuality {
       this.tier = tier;
       this.last = null;
       this.settling = SETTLE_MS;
-      this.sum = this.frames = this.scales = 0;
+      this.sum = this.frames = this.scales = this.smoothBlockMs = 0;
       this.wait = WARM_FRAMES;
     }
     if (!counts) this.wait = WARM_FRAMES;
@@ -207,18 +243,41 @@ export class PictureQuality {
     else {
       this.sum += ms;
       this.scales += scale;
+      if (ms <= SLOW_MS && scale >= RETRY_SCALE) this.smoothBlockMs += ms;
       if (++this.frames && this.sum >= BLOCK_MS) this.note(tier);
     }
   }
 
   private note(tier: QualityTier): void {
     const ms = this.sum / this.frames, scale = Math.min(1, this.scales / this.frames), { last } = this;
+    const smoothEarned = this.smoothBlockMs;
     // What came last says most, and one bad street isn't all.
     this.last = { ms: last ? (last.ms + ms) / 2 : ms, scale: last ? (last.scale + scale) / 2 : scale, pixels: this.o.pixels(), at: this.now() };
-    this.sum = this.frames = this.scales = 0;
+    this.sum = this.frames = this.scales = this.smoothBlockMs = 0;
     if (this.asked) return;
     const kept = this.read();
-    this.kept = { ...kept, starts: this.kept.starts, ran: { ...kept.ran, [tier]: this.last } };
+    const retry: Retries = { ...kept.retry };
+    if (this.retrying === tier) {
+      const prev = retry[tier] ?? { smoothMs: 0, fails: 0, armed: false };
+      if (smooth(this.last)) {
+        delete retry[tier];
+        this.retrying = null;
+      } else {
+        retry[tier] = { smoothMs: 0, fails: prev.fails + 1, armed: false };
+        this.retrying = null;
+      }
+    } else if (smoothEarned > 0 && kept.choice === 'auto') {
+      const ladder = ladderOf(this.o.home);
+      const idx = ladder.indexOf(tier);
+      if (idx > 0) {
+        const higher = ladder[idx - 1];
+        const prev = retry[higher] ?? { smoothMs: 0, fails: 0, armed: false };
+        const nextSmooth = prev.smoothMs + smoothEarned;
+        const armed = prev.armed || nextSmooth >= retryWaitMs(prev.fails);
+        retry[higher] = { smoothMs: nextSmooth, fails: prev.fails, armed };
+      }
+    }
+    this.kept = { ...kept, starts: this.kept.starts, ran: { ...kept.ran, [tier]: this.last }, ...(Object.keys(retry).length ? { retry } : { retry: undefined }) };
     this.write();
   }
 
