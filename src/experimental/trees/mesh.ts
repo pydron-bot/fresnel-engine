@@ -342,6 +342,8 @@ export function* mesh(shape: TreeShape, budget: number, gain = 1): Steps<BufferG
           : point.clone().multiply(new V(1 - 0.43 * fuller, 1, 1 - 0.43 * fuller)),
     );
   if (!firstFlush && !slender && !succulent) yield* join(roots, sizes, drawn);
+  // The leaves of a willow card lie on its twig. A high fold would lift them off.
+  const fold = firstFlush ? 0.1 : strips.length ? 0.12 : 0.34;
   for (let i = 0; i < cards; i++) {
     const s = chosen[i],
       size = sizes[i],
@@ -369,7 +371,7 @@ export function* mesh(shape: TreeShape, budget: number, gain = 1): Steps<BufferG
           .addScaledVector(up, (v - (slender || firstFlush ? 0 : 0.32)) * size)
           .addScaledVector(
             forward,
-            cols === 2 && k === 1 ? size * (firstFlush ? 0.1 : 0.34) * (slender || firstFlush ? j : 1) : 0,
+            cols === 2 && k === 1 ? size * fold * (slender || firstFlush ? j : 1) : 0,
           );
         // The tip and the foot curl back, and the fold wanders from side to side.
         if (rows > 1) p.addScaledVector(forward, -0.9 * (v - 0.45) ** 2 * size);
