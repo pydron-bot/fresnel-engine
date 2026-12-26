@@ -490,7 +490,9 @@ try {
       if (r.inPlay) wrong.push(`${r.inPlay} pipelines compiled in play`);
       if (tier === 'phone' && peak('draws').draws > 165) wrong.push(`${peak('draws').draws} draws`);
       if (tier === 'phone' && peak('tris').tris > 310_000) wrong.push(`${peak('tris').tris} triangles`);
-      const thrown = r.places.filter((p) => p.from).length;
+      // (The place they crossed to is no longer the next one either: it was taken, not thrown away.)
+      const taken = r.crossed?.how === 'on the road' ? r.places.findLastIndex((p) => p.from === args.cross) : -1;
+      const thrown = r.places.filter((p, i) => p.from && i !== taken).length;
       if (thrown) wrong.push(`${thrown} times a place being got ready was thrown away`);
       if (r.crossed && !r.crossed.over) wrong.push('never got there');
       // Past the turn-off: what was begun is put aside (the step under way may end), and frames are short.
