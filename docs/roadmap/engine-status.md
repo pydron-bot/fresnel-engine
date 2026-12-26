@@ -2,6 +2,46 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 18: steady play, first figures (2026-12-26, under way)
+
+`feat/steady-play`, from `origin/main` (rc.81), pushed after each step. `scripts/curbside-counts.mjs` is there: same seed, same drive, a steady clock, and two runs differ by less than 1 % on the seafront drive.
+
+City, driving along the seafront, `phone`, WebGPU, one minute once warm, per frame:
+
+| | rc.81 | now |
+|---|---:|---:|
+| Sent to the GPU | 200 KB | 91 KB |
+| Pictures sent | 1.9, 79 KB | 1.5, 2.5 KB |
+| Largest single upload | 429 KB | 131 KB |
+| Most in one frame | 1,435 KB | 324 KB |
+| Objects made | 238 KB | 224 KB |
+
+- **The textures of the iPhone run** are the people: one 81x32 table per crowd, 41 KB each time, sent whole though only a few rows are filled. In a short drive through Port Sterling it was 2.2 a frame, close to your 2.1. They still go nearly every frame, but only the filled rows.
+- **Street furniture** sent all its vertices every 16 m (four buffers, 1.3 MB or more at once). What stays in reach now keeps its place, and only newcomers are sent.
+- **Culled batches and index lists** send from the first to the last entry that changed.
+
+Not done yet: the memory made per frame, Port Sterling, chase and standing, WebGL, the slow frames near (241, -96) and (13, -209), the limit in the test suite, pictures and `bench:sim`. The full suite has not been run on this branch.
+
+## The short rest on `feat/quick-travel` (2026-12-26)
+
+`origin/main` (rc.81) is merged in.
+
+- **The standing picture.** While a frame of the travel picture is more than 0.8 s late, no more work is handed out until it has come (or 1.3 s have passed). With hive1 heavily loaded (load 25 to 30), WebGL, one pair each:
+
+| | Longest stand before | after | Whole wait before | after |
+|---|---:|---:|---:|---:|
+| Port Sterling | 3.8 s | 2.5 s | 51.1 s | 56.5 s |
+| Port Sterling, again | 4.7 s | 2.5 s | 60.3 s | 66.1 s |
+| Low Key, two cores | 7.0 s | 2.8 s | 65.3 s | 67.1 s |
+
+  **So your 1 s is not reached on a loaded machine**, and the wait grows by about a tenth in Port Sterling, right at your limit. These are single pairs on a noisy machine. On a quieter one the stands were mostly 0.5 to 1.2 s before the change too, and the rule seldom steps in. Stepping in earlier cost too much: 36 % more wait at 0.25 s, and twice the warm-up in WebGL at 0.5 s.
+- **At 33 to 36 %.** At 33 % it is the town's own steps of up to 100 ms while the browser is short of processor time; nothing goes to the GPU there. At 36 % one large picture goes up, up to 325 ms. I changed neither.
+- **People fetched twice:** yes, still so on rc.81. I brought 7d8b045 over; the showcase page now fetches 27 files, none twice.
+
+Only the tests of the frame pacer have been run after this; typecheck, full suite, build and package check are still to come.
+
+**`feat/fracture`:** I had merged rc.81 into it and pushed (f58e00ec) before I read that you want it left alone. One conflict, in Curbside's `game.ts`: your line kept, plus the `dispose` of the pieces. I know of no fault in it beyond what is listed below.
+
 ## Job 17: things that break (2026-12-26, done, ready for review)
 
 `feat/fracture`, with `origin/main` (9.0.0-rc.80) in it, pushed after each step.
