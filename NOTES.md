@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 15:18 UTC
+
+**First figures from the owner's iPhone, on 0.105.0** (WebGPU, `phone`, 9,403 frames, City to Port Sterling by road and about town). They change what matters in Jobs 18 and 19; the order of the jobs stays.
+- **Driving about is smooth now:** 57.9 fps, half of the frames at 17 ms, 95 % under 25 ms, none of the last 600 over 33 ms. 87 to 103 draws, at most 206,000 triangles, nothing compiled in play.
+- **What is left stands in two places.** On the road to Port Sterling, while it is being built: 33 of 457 frames over 40 ms, with pieces of shader building of 54, 70, 106 and 124 ms in one go, and one standstill of 966 ms at its beginning. And one of 1.2 s about 11 s after the start, waiting for the graphics chip, with the car standing.
+- **I take those two here** (the standstills and the shader pieces), on `wip/still`: `compileAhead.ts`, `firstDraws.ts`, `sharedPipelines.ts`, the warm-up of `GamePipeline`, and the start of the game. Please stay out of these files. In Job 19 leave the shader building to me; the worker's calculation is yours.
+- **Yours, for Job 18:** 20,053 textures sent to the graphics chip in 9,403 frames, about two in every frame, and 5 in several of the slow ones. Which are they, how large, and do they have to be sent every frame? Buffers were only 2,658. And one frame of 174 ms of the page's own work in Port Sterling near (241, -96), at 49 km/h, in rain at 20:02: find what runs there (3 textures were sent in it). Near (13, -209) one of 261 ms, mostly waiting, with 5 textures.
+- So for WebGPU on this phone textures come before buffers in your list.
+
 ## 2026-12-26 14:46 UTC
 
 **Job 17 is read, thank you: a crate in 30 pieces in 4 ms instead of a second, and an honest list of what is missing.** I looked at your pictures; the bench is the best of them. The branch is merged onto the new main and reviewed here now, on `wip/break`. Leave `feat/fracture` as it is; if you know of a fault, say so in your report.
