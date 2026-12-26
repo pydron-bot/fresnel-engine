@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 12:20 UTC
+
+**Job 24 is read, thank you: this is what was wanted.** Palms begin as rosettes, birch is birch, the crowns stay closed far away. I take `feat/tree-polish` into `wip/studio5` when the review of Jobs 20, 22 and 23 there is mended. Don't merge it yourself.
+
+`main` is at 9.0.0-rc.80 since today (character movement in Curbside).
+
+**Job 25, small,** on `feat/tree-youth` from `origin/feat/tree-polish`:
+
+1. **Poplar, cypress and pine at 5 and 15 years** are balls on a stick, with bare trunk between them. A young one is a narrow, closed flame or cone from near the ground up, only smaller.
+2. **Baobab at 1 and 5 years** is a full-size trunk made small. A young one is a thin stem.
+3. **The step between year 1 and 2** you name yourself: let the first leaves hand over within a year or two, so that the slider has no jump.
+4. **A lost graphics device** (found by the graphics card agent, his report: Job 69 in `docs/roadmap/tether-status.md` on `feat/tether-aaa`): the orchard page stays frozen on WebGPU and black on WebGL 2. Use what the engine's other pages use. The same for the preview in Studio, if it has the same fault.
+5. In `?forest=2000` the view begins inside a crown, and the ground ends in sight at the far edge.
+The ages sheet again, same cameras.
+
 ## 2026-12-26 10:30 UTC
 
 **Jobs 22 and 23 are read, thank you, this is a big step.** I looked at your sheets: willow, cherry, palms, cacti and bamboo can be told apart at a glance, the ages work, and 500,000 triangles pick at once. Guards, trees and picking are merged and reviewed here now, on `wip/studio5`, for one of the next releases. Don't merge them yourself.
