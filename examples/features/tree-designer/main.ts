@@ -70,20 +70,21 @@ type Stand = { tree: DesignedTree; plants: Plant[] }[];
 async function grow(years: number) {
   const groups: Stand = [];
   let slice = performance.now();
+  const rest = () => {
+    if (performance.now() - slice > 8)
+      return new Promise<void>((resolve) =>
+        requestAnimationFrame(() => {
+          slice = performance.now();
+          resolve();
+        }),
+      );
+  };
   for (const [i, preset] of kinds.entries()) {
     const tree = await inSteps(
       DesignedTree.steps({ preset, years, seed: 913 + i }, phone ? 'phone' : 'high'),
-      () => {
-        if (performance.now() - slice > 8)
-          return new Promise<void>((resolve) =>
-            requestAnimationFrame(() => {
-              slice = performance.now();
-              resolve();
-            }),
-          );
-      },
+      rest,
     );
-    maps.get(tree.shape);
+    await inSteps(maps.steps(tree.shape), rest);
     groups.push({ tree, plants: Array.from({ length: total / kinds.length }, (_, j) => position(i, j)) });
   }
   return groups;

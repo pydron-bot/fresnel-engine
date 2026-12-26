@@ -74,6 +74,40 @@ try {
         if (tier === 'phone') assert.ok(s.triangles <= 310000 && s.draws <= 165);
       }
       assert.equal(results.created, 0);
+      if (tier === 'phone') {
+        // Stop a new grove at 20 different moments of its warm-up. All its graphics memory has to come back.
+        const memory = await page.evaluate(async () => {
+          const file = (name) => performance.getEntriesByType('resource').find((r) => r.name.includes(name)).name;
+          const { grove, treeMaps } = await import(file('trees/grove'));
+          const { DesignedTree } = await import(file('trees/grow'));
+          const { renderer, scene, camera } = window.__orchard;
+          const used = [];
+          for (let i = 0; i < 24; i++) {
+            const maps = treeMaps();
+            const groups = ['weeping_willow', 'oak_medium', 'coconut_palm'].map((preset, x) => ({
+              tree: DesignedTree.build({ preset, seed: i + 1 }),
+              plants: [{ x: x * 5, y: 0, z: 0, yaw: 0, scale: 1 }],
+            }));
+            const forest = grove(groups, maps);
+            scene.add(forest.group);
+            const warm = forest.warm(renderer, scene, camera);
+            await new Promise((done) => setTimeout(done, (i % 10) * 30));
+            forest.dispose();
+            for (const { tree } of groups) tree.dispose();
+            maps.dispose();
+            await warm;
+            renderer.render(scene, camera);
+            // The first few make what every grove shares.
+            if (i === 3 || i === 23) used.push({ ...renderer.info.memory });
+          }
+          return used;
+        });
+        const [before, after] = memory;
+        console.log('stopped while warming', backend, before.total, after.total);
+        assert.ok(after.total - before.total < 65536, 'A stopped grove keeps memory ' + JSON.stringify(memory));
+        assert.equal(after.textures, before.textures);
+        assert.equal(after.geometries, before.geometries);
+      }
       assert.deepEqual(errors, []);
       await page.close();
     }
