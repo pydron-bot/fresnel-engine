@@ -6,6 +6,7 @@ import { nodes } from '../shell/document';
 import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
 import { cast } from '../motion/runtime';
+declare const __STUDIO_TREES__: boolean;
 declare const __STUDIO_MOTION__: boolean;
 declare const __STUDIO_MISSION__: boolean;
 import { installable } from './app';
@@ -53,6 +54,7 @@ async function boot() {
     () => {},
     () => {},
     __STUDIO_MOTION__ ? cast : undefined,
+    __STUDIO_TREES__ ? (await import('../trees/stand')).stand : undefined,
   );
   for (const [id, model] of Object.entries(game.models)) {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
@@ -203,7 +205,7 @@ async function boot() {
     if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
   }
   start.onclick = () => begin();
-  function begin(save?: string) {
+  async function begin(save?: string) {
     try {
       playing = true;
       menu = false;
@@ -224,7 +226,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      view.start(score, update, game.layout, director, !!game.behaviors);
+      await view.start(score, update, game.layout, director, !!game.behaviors);
       director?.music(music);
       controls();
       if (game.hud)

@@ -1,3 +1,4 @@
+import {stand} from '../trees/stand';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
 import { cast } from '../motion/runtime';
@@ -131,7 +132,7 @@ async function boot() {
   };
   window.addEventListener('error', (e) => error(e.message));
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
-  const view = await viewport(canvas, el('telemetry'), log, select, move, cast);
+  const view = await viewport(canvas, el('telemetry'), log, select, move, cast,stand);
   el('backend').textContent = view.backend;
   let stopPainting: (() => void) | undefined;
   const shelf = new Shelf(
@@ -157,6 +158,7 @@ async function boot() {
       const name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       stopPainting = paintTrees(view.surface, ref, name, (stroke) =>
         edit('Paint forest', (d) => setNodes(d, [...nodes(d), ...stroke])),
+        await p.asset(parseProjectRef(ref)!.id),
       );
     },
     () => drawer('inspector'),
@@ -800,7 +802,7 @@ async function boot() {
       let testing = false,
         over = false;
       const lost = make('span');
-      const car = view.start(score, (values, at) => {
+      const car = await view.start(score, (values, at) => {
         overlay?.update(values);
         if (!course || testing || over) return;
         const state = course.step(at);
@@ -812,6 +814,7 @@ async function boot() {
           lost.textContent = 'That was the edge. Back at the start.';
         }
       }, undefined, undefined, components.active, !!trail);
+      if(!playing)return;
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);

@@ -120,6 +120,8 @@ async function visit(phone) {
     await act('#surface');
     await shelf('Wild mint');
     await act(btn('Paint forest'));
+    await act(btn('Solid trunks'));
+    assert.equal(await btn('Solid ✓').getAttribute('aria-pressed'),'true');
     const rect = await page.locator('#canvas').boundingBox();
     const xy = (v) => ({ x: rect.x + rect.width * v, y: rect.y + rect.height * 0.51 });
     if (phone) {
@@ -155,6 +157,7 @@ async function visit(phone) {
     assert.equal(await rows.count(), total);
     await act('#play');
     await page.locator('#pad').waitFor();
+    assert.equal(Number(await page.locator('#canvas').getAttribute('data-forest')),total);
     const forward = await btn('Forward').boundingBox();
     const cdp = await context.newCDPSession(page);
     if (phone)
@@ -198,6 +201,8 @@ async function visit(phone) {
     await page.goto(pathToFileURL(out).href);
     await act('#start');
     await page.locator('canvas').first().waitFor();
+    await page.locator('canvas[data-forest]').waitFor();
+    assert.equal(Number(await page.locator('canvas[data-forest]').getAttribute('data-forest')),total);
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
     );

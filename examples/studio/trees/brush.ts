@@ -1,3 +1,6 @@
+import { trunkCollider } from './trunks';
+import { DesignedTree } from '../../../src/experimental/trees/grow';
+import { readTree } from './asset';
 import { Raycaster, type Camera, type Object3D } from 'three/webgpu';
 import { aimAt } from '../../../tools/editor/sceneTools';
 import { box, type SceneNode } from '../../../src/experimental/scene';
@@ -10,7 +13,13 @@ interface View {
 }
 
 /** Intercept the stroke before orbit and selection. Only the release writes to history. */
-export function paintTrees(view: View, model: string, name: string, plant: (stroke: SceneNode[]) => void) {
+export function paintTrees(
+  view: View,
+  model: string,
+  name: string,
+  plant: (stroke: SceneNode[]) => void,
+  bytes: ArrayBuffer,
+) {
   const { canvas, camera } = view,
     host = canvas.parentElement!;
   const panel = make('div', '', 'surfacePanel'),
@@ -44,7 +53,26 @@ export function paintTrees(view: View, model: string, name: string, plant: (stro
     },
     'Change spacing',
   );
-  panel.append(button('Finish painting', off), distance, count);
+  let solid = false;
+  const recipe = readTree(bytes);
+  const toggle = button('Solid trunks', () => {
+    solid = !solid;
+    toggle.setAttribute('aria-pressed', String(solid));
+    toggle.textContent = solid ? 'Solid ✓' : 'Solid trunks';
+  });
+  toggle.setAttribute('aria-pressed', 'false');
+  panel.append(button('Finish painting', off), distance);
+  let collider: SceneNode['collider'];
+  if (recipe) {
+    const tree = DesignedTree.build(recipe);
+    try {
+      collider = trunkCollider(tree.shape);
+      panel.append(toggle);
+    } finally {
+      tree.dispose();
+    }
+  }
+  panel.append(count);
   reset();
   host.append(preview, panel);
   function sample(e: PointerEvent) {
@@ -58,6 +86,7 @@ export function paintTrees(view: View, model: string, name: string, plant: (stro
     n.rotation = [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
     n.scale = [scale, scale, scale];
     n.model = model;
+    if (solid && collider) n.collider = structuredClone(collider);
     n.name = name;
     stroke.push(n);
     const dot = make('i'),

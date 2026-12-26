@@ -24,7 +24,7 @@ export async function tryGame(source: ProjectContents) {
   const game = JSON.parse(compiled.json);
   if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,game.layout.nodes)))return;
   if (game.mission) game.mission.previewAt = 0;
-  const { default: player } = compiled.hasMission
+  const { default: player } = compiled.hasTrees ? await import('virtual:studio-forest') : compiled.hasMission
     ? await import('virtual:studio-mission')
     : compiled.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const { blob } = await buildSite(

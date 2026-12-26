@@ -29,8 +29,8 @@ export default defineConfig({
     },
   }, {
     name: 'studio-player',
-    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-motion' || id === 'virtual:studio-mission') return '\0' + id; },
-    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-motion') return playerModule(false,true); if (id === '\0virtual:studio-mission') return playerModule(true); },
+    resolveId(id) { if (id === 'virtual:studio-forest' || id === 'virtual:studio-player' || id === 'virtual:studio-motion' || id === 'virtual:studio-mission') return '\0' + id; },
+    load(id) { if (id === '\0virtual:studio-forest') return playerModule(true,true,true); if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-motion') return playerModule(false,true); if (id === '\0virtual:studio-mission') return playerModule(true); },
   }, {
     name: 'fresnel-studio-entry',
     transformIndexHtml: {
