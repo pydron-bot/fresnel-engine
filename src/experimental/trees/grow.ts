@@ -2,6 +2,7 @@
 import { Vector3 as V, Quaternion as Q, Euler, BufferGeometry } from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
 import { kinds, special, type Kind } from './kinds';
+import { development, child } from './years';
 import { growKind } from './habits';
 import { forms } from './forms';
 import { mesh } from './mesh';
@@ -15,7 +16,9 @@ export interface TreeRecipe {
   twist: number;
   leaves: number;
   droop: number;
+  /** Height multiplier retained for the original saved recipes. */
   age: number;
+  years: number;
 }
 export type TreeTier = 'phone' | 'high';
 export interface Section {
@@ -24,6 +27,8 @@ export interface Section {
   radius: number;
 }
 export interface Limb {
+  id: number;
+  dead?: boolean;
   order: number;
   sections: Section[];
   sides: number;
@@ -56,6 +61,7 @@ const limits = {
   leaves: [0, 2],
   droop: [-0.25, 0.45],
   age: [0.15, 1],
+  years: [1, 100],
 } as const;
 for (const range of Object.values(limits)) Object.freeze(range);
 Object.freeze(limits);
@@ -85,13 +91,20 @@ function read(input: Partial<TreeRecipe>): TreeRecipe {
     leaves: 1,
     droop: 0,
     age: 1,
+    years: preset === 'saguaro' ? 96 : preset === 'baobab' ? 85 : 60,
   };
   for (const name of Object.keys(limits) as Array<keyof typeof limits>) {
     const [lo, hi] = limits[name],
       v = input[name] === undefined ? out[name] : input[name]!;
-    if (!Number.isFinite(v) || v < lo || v > hi || (name === 'seed' && !Number.isInteger(v)))
+    if (!Number.isFinite(v) || v < lo || v > hi || ((name === 'seed' || name === 'years') && !Number.isInteger(v)))
       throw Error(
-        'Tree ' + name + ' must be between ' + lo + ' and ' + hi + (name === 'seed' ? ' in whole numbers.' : '.'),
+        'Tree ' +
+          name +
+          ' must be between ' +
+          lo +
+          ' and ' +
+          hi +
+          (name === 'seed' || name === 'years' ? ' in whole numbers.' : '.'),
       );
     out[name] = v;
   }
@@ -122,8 +135,8 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   if (special(preset)) return yield* growKind(preset, recipe, stream);
   const form = forms[preset],
     vine = preset === 'trellis',
-    rand = stream(seed),
-    leafRand = stream(seed ^ 0x29cd);
+    stage = development(recipe),
+    depth = Math.min(form.levels, recipe.years < 2 ? 0 : stage.t < 0.105 ? 1 : stage.t < 0.26 ? 2 : 3);
   const limbs: Limb[] = [],
     sprigs: Sprig[] = [];
   let top = 0;
@@ -132,14 +145,17 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       point: new V(),
       rotation: new Q(),
       order: 0,
+      id: 1,
+      dead: false,
       radius: form.radius[0] as number,
-      length: form.length[0] as number,
+      length: depth === 0 ? Math.max(8, form.length[0]) : (form.length[0] as number),
     },
   ];
   for (let n = 0; n < queue.length; n++) {
-    const { point, rotation: q, order: k, radius, length } = queue[n],
+    const { point, rotation: q, order: k, radius, length, id, dead } = queue[n],
       sections: Section[] = [];
-    const last = k === form.levels,
+    const rand = stream(seed ^ Math.imul(id, 0x45d9f3b)),
+      last = k === depth,
       steps = form.sections[k];
     for (let i = 0; i <= steps; i++) {
       const r = Math.max(0.005, radius * (1 - ((form.evergreen || last ? 1 : form.taper[k]) * i) / steps));
@@ -147,7 +163,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       top = Math.max(top, point.y);
       if (i === steps) break;
       point.addScaledVector(up.clone().applyQuaternion(q), length / steps);
-      const g = form.gnarliness[k] * Math.min(3, Math.max(1, 1 / Math.sqrt(r)));
+      const g = form.gnarliness[k] * (vine ? 1 : 1 + 0.49 * stage.old) * Math.min(3, Math.max(1, 1 / Math.sqrt(r)));
       q.multiply(
         new Q().setFromEuler(new Euler((rand() * 2 - 1) * g, form.twist[k] + recipe.twist, (rand() * 2 - 1) * g)),
       );
@@ -160,33 +176,36 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         );
       if (vine) climb(point, q, r);
     }
-    limbs.push({ order: k, sections, sides: form.segments[k] });
+    limbs.push({ id, dead, order: k, sections, sides: form.segments[k] });
     if (!last && !form.evergreen)
       queue.push({
         point: point.clone(),
+        id: child(id, 0),
+        dead,
         rotation: q.clone(),
         order: k + 1,
         radius: sections[steps].radius,
         length: form.length[k + 1],
       });
-    const random = last ? leafRand : rand;
-    const count = last ? Math.round(form.leaves.count * recipe.leaves) : form.children[k];
-    const first = last ? form.leaves.start : form.start[k + 1],
-      angle = ((last ? form.leaves.angle : form.angle[k + 1]) * Math.PI) / 180;
-    const offset = random(),
-      slots = Array.from({ length: count }, (_, i) => i);
-    for (let i = count - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [slots[i], slots[j]] = [slots[j], slots[i]];
-    }
+    const count = last
+      ? dead
+        ? 0
+        : Math.round(form.leaves.count * recipe.leaves)
+      : Math.max(1, Math.ceil(form.children[k] * stage.limbs));
+    const first = last ? form.leaves.start : form.start[k + 1] * (k ? 1 : 0.38 + 0.62 * stage.t);
+    const angle = ((last ? form.leaves.angle : form.angle[k + 1]) * Math.PI) / 180;
+    const offset = rand();
     for (let i = 0; i < count; i++) {
-      const t = first + ((1 - first) * (i + random())) / count;
+      const branch = child(id, i + 1);
+      const random = stream(seed ^ Math.imul(branch, 0x6c8e9cf5));
+      // A prefix of this low-discrepancy sequence fills the same crown at every age.
+      const t = first + (1 - first) * ((0.37 + i * 0.754877666 + random() * 0.11) % 1);
       const j = Math.min(steps - 1, Math.floor(t * steps)),
         alpha = t * steps - j;
       const a = sections[j],
         b = sections[j + 1],
         p = a.point.clone().lerp(b.point, alpha);
-      const spin = 2 * Math.PI * (offset + (slots[i] + random() - 0.5) / count);
+      const spin = 2 * Math.PI * (offset + i * 0.618033989 + 0.082 * (random() - 0.5));
       const rot = a.rotation
         .clone()
         .slerp(b.rotation, alpha)
@@ -196,11 +215,13 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         sprigs.push({
           point: p,
           rotation: rot,
-          size: form.leaves.size * (1 + (2 * random() - 1) * form.leaves.sizeVariance),
+          size: stage.leafScale * form.leaves.size * (1 + (2 * random() - 1) * form.leaves.sizeVariance),
         });
       else
         queue.push({
           point: p,
+          id: branch,
+          dead: dead || random() < stage.old * 0.086,
           rotation: rot,
           order: k + 1,
           radius: form.radius[k + 1] * (a.radius * (1 - alpha) + b.radius * alpha),
@@ -212,15 +233,20 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   if (vine) {
     const rail = (a: V, b: V) => {
       const rotation = new Q().setFromUnitVectors(up, b.clone().sub(a).normalize());
-      limbs.unshift({ order: 0, sides: 4, sections: [a, b].map((point) => ({ point, rotation, radius: 0.08 })) });
+      limbs.unshift({
+        id: -1 - limbs.filter((l) => l.id < 0).length,
+        order: 0,
+        sides: 4,
+        sections: [a, b].map((point) => ({ point, rotation, radius: 0.08 })),
+      });
     };
     for (let x = -10; x <= 10; x += 4) rail(new V(x, 0, 1.3), new V(x, 32, 1.3));
     for (let y = 0; y <= 32; y += 4) rail(new V(-10, y, 1.3), new V(10, y, 1.3));
     top = Math.max(top, 32);
   }
-  const height = recipe.height * recipe.age,
+  const height = recipe.height * recipe.age * stage.height,
     scale = height / Math.max(top, 0.1);
-  const lateral = scale * recipe.spread * Math.sqrt(recipe.age);
+  const lateral = scale * stage.width * recipe.spread * Math.sqrt(recipe.age);
   function place(p: V) {
     p.x *= lateral;
     p.z *= lateral * (vine ? 0.4 : 1);
@@ -229,7 +255,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   for (const l of limbs)
     for (const s of l.sections) {
       place(s.point);
-      s.radius *= scale * (0.55 + 0.45 * recipe.age);
+      s.radius *= scale * stage.girth * (0.55 + 0.45 * recipe.age);
     }
   for (let i = 0; i < sprigs.length; i++) {
     const s = sprigs[i];

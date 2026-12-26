@@ -134,3 +134,51 @@ it('grows the extra families with distinct structures and bare branching forms',
     a.dispose();
   }
 });
+
+it('keeps each limb and its direction while the next year adds forks', () => {
+  let added = 0;
+  for (const preset of DesignedTree.kinds) {
+    const before = DesignedTree.build({ preset, years: 40 }),
+      after = DesignedTree.build({ preset, years: 41 });
+    const next = new Map(after.shape.limbs.map((l) => [l.id, l]));
+    expect(next.size).toBe(after.shape.limbs.length);
+    added += next.size - before.shape.limbs.length;
+    for (const limb of before.shape.limbs) {
+      const match = next.get(limb.id);
+      expect(match?.order, preset).toBe(limb.order);
+      const start = limb.sections[0].point.clone().divideScalar(before.shape.height);
+      const end = limb.sections.at(-1)!.point.clone().divideScalar(before.shape.height);
+      const later = match!.sections;
+      expect(start.distanceTo(later[0].point.clone().divideScalar(after.shape.height)), preset).toBeLessThan(0.035);
+      expect(end.distanceTo(later.at(-1)!.point.clone().divideScalar(after.shape.height)), preset).toBeLessThan(
+        0.035,
+      );
+    }
+    before.dispose();
+    after.dispose();
+  }
+  expect(added).toBeGreaterThan(0);
+});
+it('grows in stages and ages differently by species', () => {
+  const at = (preset: Parameters<typeof DesignedTree.build>[0]['preset'], years: number) => {
+    const tree = DesignedTree.build({ preset, years });
+    tree.dispose();
+    return tree.shape;
+  };
+  const young = at('oak_medium', 1),
+    mature = at('oak_medium', 60),
+    old = at('oak_medium', 100);
+  expect(young.limbs.length).toBe(1);
+  expect(mature.limbs.some((l) => l.order === 3)).toBe(true);
+  expect(old.limbs.some((l) => l.dead)).toBe(true);
+  expect(old.limbs[0].sections[0].radius).toBeGreaterThan(mature.limbs[0].sections[0].radius);
+  expect(at('birch', 70).limbs.some((l) => l.dead)).toBe(true);
+  expect(at('lombardy_poplar', 70).limbs.some((l) => l.dead)).toBe(true);
+  expect(at('saguaro', 59).limbs.length).toBe(1);
+  expect(at('saguaro', 60).limbs.length).toBe(2);
+  const small = at('coconut_palm', 5),
+    tall = at('coconut_palm', 80);
+  expect(tall.height / small.height).toBeGreaterThan(5);
+  expect(tall.limbs[0].sections[0].radius / small.limbs[0].sections[0].radius).toBeLessThan(1.4);
+  expect(() => DesignedTree.recipe({ years: 1.5 })).toThrow();
+});

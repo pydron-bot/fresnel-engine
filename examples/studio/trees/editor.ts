@@ -7,7 +7,8 @@ import type { GameProject } from 'fresnel-engine/experimental';
 import { readTree, treeGlb } from './asset';
 import './editor.css';
 
-const title = (s: string) => s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+const title = (s: string) =>
+  s === 'years' ? 'Age in years' : s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 type Slider = Exclude<keyof TreeRecipe, 'preset' | 'seed'>;
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 export async function editTree(p?: GameProject, id?: string) {
@@ -163,11 +164,13 @@ export async function editTree(p?: GameProject, id?: string) {
       input.value = String(recipe[k]);
       const out = input.parentElement!.querySelector('output')!;
       out.value =
-        k === 'height'
-          ? recipe[k].toFixed(1) + ' m'
-          : k === 'twist' || k === 'droop'
-            ? Math.round((recipe[k] * 180) / Math.PI) + '°'
-            : Math.round(recipe[k] * 100) + '%';
+        k === 'years'
+          ? recipe.years + ' yr'
+          : k === 'height'
+            ? recipe[k].toFixed(1) + ' m'
+            : k === 'twist' || k === 'droop'
+              ? Math.round((recipe[k] * 180) / Math.PI) + '°'
+              : Math.round(recipe[k] * 100) + '%';
     }
     history();
     void grow().catch((e) => (stat.textContent = String(e)));
@@ -178,7 +181,7 @@ export async function editTree(p?: GameProject, id?: string) {
     remember(old);
     sync();
   }
-  for (const k of ['height', 'spread', 'twist', 'leaves', 'droop', 'age'] as const) {
+  for (const k of ['height', 'spread', 'twist', 'leaves', 'droop', 'years'] as const) {
     const label = document.createElement('label'),
       input = document.createElement('input');
     input.type = 'range';
@@ -186,7 +189,7 @@ export async function editTree(p?: GameProject, id?: string) {
     const [min, max] = DesignedTree.limits[k];
     input.min = String(min);
     input.max = String(max);
-    input.step = k === 'height' ? '.1' : '.01';
+    input.step = k === 'years' ? '1' : k === 'height' ? '.1' : '.01';
     input.oninput = () => {
       start ??= recipe;
       recipe = { ...recipe, [k]: input.valueAsNumber };

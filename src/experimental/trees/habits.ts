@@ -1,6 +1,7 @@
 import { Vector3 as V, Quaternion as Q } from 'three/webgpu';
 import type { Steps } from '../../core/steps';
 import type { TreeRecipe, TreeShape, Limb, Sprig } from './grow';
+import { development, child } from './years';
 import { family, type Kind } from './kinds';
 
 const up = new V(0, 1, 0);
@@ -12,7 +13,8 @@ const golden = 2.39996323;
 export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) => () => number): Steps<TreeShape> {
   const limbs: Limb[] = [],
     sprigs: Sprig[] = [];
-  const height = recipe.height * recipe.age;
+  const stage = development(recipe),
+    height = recipe.height * recipe.age * stage.height;
   const type = family(preset),
     palm = type === 'frond',
     cactus = type === 'cactus',
@@ -26,7 +28,15 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
   function curve(n: number, fn: (t: number) => V) {
     return Array.from({ length: n + 1 }, (_, i) => fn(i / n));
   }
-  function stem(order: number, path: V[], radius: (t: number) => number, ribs = 0, squash = 1) {
+  function stem(
+    order: number,
+    path: V[],
+    radius: (t: number) => number,
+    ribs = 0,
+    squash = 1,
+    id = limbs.length + 1,
+    dead = false,
+  ) {
     const q = new Q(),
       dir = up.clone();
     const sections = path.map((point, i) => {
@@ -40,7 +50,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       const rotation = q.clone().multiply(new Q().setFromAxisAngle(up, t * recipe.twist * 4));
       return { point: point.clone(), rotation, radius: radius(t) };
     });
-    limbs.push({ order, sections, sides: ribs ? 2 * ribs : order ? 6 : 14, ribs, flat: squash });
+    limbs.push({ id, dead, order, sections, sides: ribs ? 2 * ribs : order ? 6 : 14, ribs, flat: squash });
   }
   function cluster(p: V, id: number, width: number, count: number) {
     const r = at(id);
@@ -50,7 +60,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       d.normalize();
       const point = p.clone().addScaledVector(d, width * Math.cbrt(r()));
       const rotation = new Q().setFromUnitVectors(up, d).multiply(new Q().setFromAxisAngle(up, r() * 6.28));
-      sprigs.push({ point, rotation, size: width * (0.6 + 0.6 * r()) });
+      sprigs.push({ point, rotation, size: stage.leafScale * width * (0.6 + 0.6 * r()) });
     }
   }
   function ribbon(path: V[], angle: number, size: number, dry = false) {
@@ -72,7 +82,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
     );
     stem(0, trunk, (t) => (coconut ? 0.012 : 0.019) * (1 + 0.5 * Math.exp(-24 * t) + 0.28 * Math.pow(t, 10)));
     const crown = trunk.at(-1)!;
-    const count = Math.round((coconut ? 19 : fan ? 29 : 37) * recipe.leaves);
+    const count = Math.round((coconut ? 19 : fan ? 29 : 37) * recipe.leaves * (0.33 + 0.67 * stage.t));
     for (let i = 0; i < count; i++) {
       const r = at(i + 1),
         a = phase + i * golden + r() * 0.16,
@@ -107,7 +117,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
         const v = radial(a).multiplyScalar(Math.sin(tilt)).setY(Math.cos(tilt));
         const path = curve(12, (t) => base.clone().addScaledVector(v, l * t));
         stem(depth, path, (t) => l * (0.025 + 0.29 * Math.pow(Math.sin(t * Math.PI), 0.64)), 0, 0.26);
-        if (depth < 3) {
+        if (depth < Math.ceil(3 * stage.t)) {
           for (const sign of [-1, 1]) {
             if (depth > 1 && r() < 0.34) continue;
             pads.push({
@@ -132,18 +142,19 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
         ribs,
       );
       if (!barrel)
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < Math.max(0, Math.ceil((recipe.years - 59) / 11)); i++) {
           const r = at(i + 1),
             a = phase + i * golden,
             dir = radial(a),
             h = 0.28 + i * 0.111 + r() * 0.06;
-          const reach = 0.13 + 0.095 * r();
+          const growth = Math.min(1, (recipe.years - 58 - i * 11) / 10),
+            reach = (0.13 + 0.095 * r()) * growth;
           const path = curve(15, (t) => {
             const elbow = Math.min(1, t * 2) * Math.PI * 0.5;
             return dir
               .clone()
               .multiplyScalar(reach * Math.sin(elbow))
-              .setY(h + 0.12 * (1 - Math.cos(elbow)) + 0.34 * Math.max(0, t - 0.5));
+              .setY(h + growth * (0.12 * (1 - Math.cos(elbow)) + 0.34 * Math.max(0, t - 0.5)));
           });
           stem(1, path, (t) => 0.031 * Math.sqrt(Math.max(0.001, 1 - Math.pow(t, 22))), ribs);
           flower(path[15], 40 + i);
@@ -157,7 +168,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
         );
     }
   } else if (cane) {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < Math.ceil(stage.t * 9); i++) {
       const r = at(i + 1),
         a = phase + i * golden,
         h = i ? 0.69 + 0.31 * r() : 1;
@@ -174,7 +185,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       yield 'canes';
     }
   } else {
-    const count = column ? 54 : fat ? 9 : 14;
+    const count = Math.max(1, Math.ceil(stage.limbs * (column ? 54 : fat ? 9 : 14)));
     const trunk = curve(18, (t) =>
       radial(phase)
         .multiplyScalar((column ? 0.012 : 0.044) * Math.sin(t * 2.8))
@@ -189,8 +200,11 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       const r = at(i + 1),
         a = phase + golden * i + r() * 0.32,
         dir = radial(a);
-      const f = (i + 0.5) / count;
-      const base = trunk[Math.round(18 * ((column ? 0.13 : fat ? 0.78 : 0.47) * (1 - f) + f))];
+      const f = (i * 0.754877666 + 0.43) % 1;
+      const root = 18 * ((column ? 0.13 : fat ? 0.78 : 0.47) * (0.33 + 0.67 * stage.t) * (1 - f) + f);
+      const base = trunk[Math.floor(root)].clone().lerp(trunk[Math.ceil(root)], root % 1);
+      const id = child(1, i),
+        dead = stage.old > at(id)() * 0.9 + 0.17 && i % 5 === 0;
       const spread =
         (column
           ? (preset === 'cypress' ? 0.1 : 0.082) * (1 - f ** 2)
@@ -206,11 +220,14 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       const path = curve(9, (t) =>
         base
           .clone()
-          .addScaledVector(dir, spread * (flat ? t : t * (1.39 - 0.39 * t)))
+          .addScaledVector(
+            dir,
+            spread * (1 + stage.old * 0.18 * Math.sin(5 * t + i)) * (flat ? t : t * (1.39 - 0.39 * t)),
+          )
           .addScaledVector(up, rise * (column ? t * t : flat ? 1 - (1 - t) ** 2 : t)),
       );
-      stem(1, path, (t) => (fat ? 0.035 : column ? 0.005 : 0.014) * (1 - 0.9 * t));
-      for (let j = 0; j < (column ? 4 : 7); j++) {
+      stem(1, path, (t) => (fat ? 0.035 : column ? 0.005 : 0.014) * (1 - 0.9 * t), 0, 1, id, dead);
+      for (let j = 0; j < Math.ceil((column ? 4 : 7) * stage.limbs); j++) {
         const start = path[4 + (j % 6)],
           angle = a + (r() - 0.5) * 3.3;
         const width = column ? 0.036 : flat ? 0.164 : 0.109;
@@ -218,7 +235,9 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           .clone()
           .addScaledVector(radial(angle), width * (0.5 + 0.65 * r()))
           .addScaledVector(up, (flat ? 0.05 : column ? 0.024 : 0.1) * r());
-        if (!column) stem(2, [start, tip], (t) => (fat ? 0.01 : 0.0035) * (1 - 0.88 * t));
+        if (!column && stage.t > 0.1)
+          stem(2, [start, tip], (t) => (fat ? 0.01 : 0.0035) * (1 - 0.88 * t), 0, 1, child(id, j), dead);
+        if (dead) continue;
         if (willow) {
           const length = 0.27 + r() * 0.32,
             tipDir = radial(angle);
@@ -243,14 +262,14 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
     }
   }
   const place = (p: V) => {
-    p.x *= height * recipe.spread;
-    p.z *= height * recipe.spread;
+    p.x *= height * recipe.spread * (palm || cactus ? 1 : stage.width);
+    p.z *= height * recipe.spread * (palm || cactus ? 1 : stage.width);
     p.y = Math.max(0.001, p.y * height);
   };
   for (const limb of limbs)
     for (const s of limb.sections) {
       place(s.point);
-      s.radius *= height;
+      s.radius *= height * (cactus ? 1 : stage.girth);
     }
   for (const sprig of sprigs) {
     if (sprig.ribbon) for (const p of sprig.ribbon) place(p);

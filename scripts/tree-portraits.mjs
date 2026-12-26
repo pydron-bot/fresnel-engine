@@ -47,7 +47,8 @@ try {
       await import('/src/webgpu/foliage/hyperTrees.ts');
     const { buildHyperTextureLibrary } = await import('/src/webgpu/foliage/hyperTextures.ts');
     const { buildWind } = await import('/src/webgpu/foliage/wind.ts');
-    const rows = [...DesignedTree.kinds, ...HYPER_SPECIES.map((k) => 'Hyper ' + k)];
+    const ages = stage === 'years' ? [1, 5, 15, 40, 70, 100] : null;
+    const rows = ages ? DesignedTree.kinds : [...DesignedTree.kinds, ...HYPER_SPECIES.map((k) => 'Hyper ' + k)];
     const w = 126,
       h = 151,
       header = 56,
@@ -76,76 +77,87 @@ try {
       for (const [i, name] of rows.entries()) {
         const hyper = name.startsWith('Hyper '),
           species = name.slice(6);
-        const tree = hyper ? buildHyperSpeciesGeometry(species) : DesignedTree.build({ preset: name }, tier);
-        const box = new T.Box3().setFromBufferAttribute(tree.lod[0].attributes.position);
-        const center = box.getCenter(new T.Vector3()),
-          size = box.getSize(new T.Vector3());
-        const range = Math.max((size.x * h) / w, size.y) * 0.57;
-        camera.position.copy(center).add(new T.Vector3(0, 0, 5 + size.z / 2));
-        camera.lookAt(center);
-        camera.top = range;
-        camera.bottom = -range;
-        camera.left = (-range * w) / h;
-        camera.right = -camera.left;
-        camera.updateProjectionMatrix();
-        camera.updateMatrixWorld();
-        const group = hyper
-          ? buildHyperForest(
-              [{ x: 0, y: 0, z: 0, rotY: 0, scaleXZ: 1, scaleY: 1, species, seed: 0 }],
-              [],
-              renderer,
-              wind,
-              lib,
-            )
-          : grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false);
-        scene.add(group.group);
-        const y = header + i * h;
-        ctx.font = '14px sans-serif';
-        ctx.fillStyle = '#ffffff';
-        if (!tierIndex) ctx.fillText(name.replaceAll('_', ' '), 9, y + h / 2, left - 12);
-        ctx.fillStyle = '#a9cebb';
-        ctx.font = '10px monospace';
-        ctx.fillText((tree.triangles ?? tree.tris).join('/'), 9, y + h / 2 + 18 + tierIndex * 14, left - 12);
-        for (let col = 0; col < 6; col++) {
-          const x = left + (tierIndex * 6 + col) * w,
-            level = col % 3,
-            dusk = col > 2;
-          if (!i) {
-            ctx.fillStyle = '#d6fff2';
-            ctx.font = 'bold 14px sans-serif';
-            if (!level) ctx.fillText(tier.toUpperCase() + '   /   ' + (dusk ? 'Low sun' : 'Noon'), x + 9, 21);
-            ctx.font = '13px sans-serif';
-            ctx.fillText(['Near', 'Middle', 'Far'][level], x + 9, 43);
+        for (const [index, years] of (ages ?? [undefined]).entries()) {
+          const tree = hyper
+            ? buildHyperSpeciesGeometry(species)
+            : DesignedTree.build({ preset: name, years }, tier);
+          const box = new T.Box3().setFromBufferAttribute(tree.lod[0].attributes.position);
+          const center = box.getCenter(new T.Vector3()),
+            size = box.getSize(new T.Vector3());
+          const range = Math.max((size.x * h) / w, size.y) * 0.57;
+          camera.position.copy(center).add(new T.Vector3(0, 0, 5 + size.z / 2));
+          camera.lookAt(center);
+          camera.top = range;
+          camera.bottom = -range;
+          camera.left = (-range * w) / h;
+          camera.right = -camera.left;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          const group = hyper
+            ? buildHyperForest(
+                [{ x: 0, y: 0, z: 0, rotY: 0, scaleXZ: 1, scaleY: 1, species, seed: 0 }],
+                [],
+                renderer,
+                wind,
+                lib,
+              )
+            : grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false);
+          scene.add(group.group);
+          const y = header + i * h;
+          ctx.font = '14px sans-serif';
+          ctx.fillStyle = '#ffffff';
+          if (!tierIndex && !index) ctx.fillText(name.replaceAll('_', ' '), 9, y + h / 2, left - 12);
+          ctx.fillStyle = '#a9cebb';
+          ctx.font = '10px monospace';
+          if (!ages)
+            ctx.fillText((tree.triangles ?? tree.tris).join('/'), 9, y + h / 2 + 18 + tierIndex * 14, left - 12);
+          for (let col = index; col < (ages ? index + 1 : 6); col++) {
+            const x = left + (tierIndex * 6 + col) * w,
+              level = ages ? 0 : col % 3,
+              dusk = !ages && col > 2;
+            if (!i) {
+              ctx.fillStyle = '#d6fff2';
+              ctx.font = 'bold 14px sans-serif';
+              if (ages ? col === 0 : !level)
+                ctx.fillText(tier.toUpperCase() + '   /   ' + (dusk ? 'Low sun' : 'Noon'), x + 9, 21);
+              ctx.font = '13px sans-serif';
+              ctx.fillText(ages ? years + ' yr' : ['Near', 'Middle', 'Far'][level], x + 9, 43);
+            }
+            scene.background = new T.Color(dusk ? 0xf6c793 : 0xc8e2f4);
+            sky.intensity = dusk ? 0.85 : 1.6;
+            sun.color.setHex(dusk ? 0xffb778 : 0xfff5dc);
+            sun.position.set(-0.68, dusk ? 0.2 : 1, dusk ? -0.45 : 0.5).normalize();
+            if (hyper)
+              group.update(camera, {
+                season: 'Summer',
+                sunDir: sun.position,
+                sunColor: sun.color,
+                windAnim: false,
+                lodBias: 1,
+                forceLod: level,
+                smoothLod: false,
+                impostors: false,
+                culling: false,
+                debugMode: 'off',
+                snow: 0,
+                wetness: 0,
+                sssStrength: 1,
+                variability: false,
+              });
+            else group.update(camera, 0, 0, 1, level);
+            renderer.render(scene, camera);
+            ctx.drawImage(renderer.domElement, x, y, w - 1, h - 1);
           }
-          scene.background = new T.Color(dusk ? 0xf6c793 : 0xc8e2f4);
-          sky.intensity = dusk ? 0.85 : 1.6;
-          sun.color.setHex(dusk ? 0xffb778 : 0xfff5dc);
-          sun.position.set(-0.68, dusk ? 0.2 : 1, dusk ? -0.45 : 0.5).normalize();
-          if (hyper)
-            group.update(camera, {
-              season: 'Summer',
-              sunDir: sun.position,
-              sunColor: sun.color,
-              windAnim: false,
-              lodBias: 1,
-              forceLod: level,
-              smoothLod: false,
-              impostors: false,
-              culling: false,
-              debugMode: 'off',
-              snow: 0,
-              wetness: 0,
-              sssStrength: 1,
-              variability: false,
-            });
-          else group.update(camera, 0, 0, 1, level);
-          renderer.render(scene, camera);
-          ctx.drawImage(renderer.domElement, x, y, w - 1, h - 1);
+          if (ages) {
+            ctx.fillStyle = '#122b32';
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(tree.shape.height.toFixed(2) + 'm', left + (tierIndex * 6 + index) * w + 4, y + h - 5);
+          }
+          scene.remove(group.group);
+          group.dispose();
+          if (hyper) tree.lod.forEach((g) => g.dispose());
+          else tree.dispose();
         }
-        scene.remove(group.group);
-        group.dispose();
-        if (hyper) tree.lod.forEach((g) => g.dispose());
-        else tree.dispose();
       }
       maps.dispose();
     }
