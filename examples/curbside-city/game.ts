@@ -7013,12 +7013,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
-      const applying = pipeline.setQualityAsync(t, tierLook(t));
+      // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
+      const applying = halted ? pipeline.setQuality(t, tierLook(t)) : pipeline.setQualityAsync(t, tierLook(t));
       levelChange.reached();
       showTierNotice(false);
       await applying;
-      // (A town being left needs no warm-up: another was picked on the map meanwhile.)
-      if (levelChange.current(turn) && !halted) await prewarmCurbside();
+      if (!levelChange.current(turn)) return;
+      if (!halted) await prewarmCurbside();
+      // What was compiled for it by then was behind the way there, not in play.
+      else if (pipeline.canFork) pipeline.perf.markWarm();
     } finally {
       if (levelChange.end(turn)) {
         showTierNotice(false);
