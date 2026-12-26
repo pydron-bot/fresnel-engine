@@ -68,9 +68,9 @@ export * from '../ui/hudLayout';
 export * from '../ui/hudRuntime';
 export * from './imports';
 export * from './net';
+export * from './openWaterPro';
 export * from './fracture';
 
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';
 export { DesignedFoliageField } from './trees/field';
-export * from './openWaterPro';

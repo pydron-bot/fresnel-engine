@@ -13,7 +13,7 @@
  *  - **`ultra` WebGPU:** adds 3 cascades (`256² @ 53 m`, `128² @ 14.9 m`, `128² @ 4.3 m`) and `512` GPU floaters.
  */
 import * as THREE from 'three/webgpu';
-import { screenUV } from 'three/tsl';
+import { screenUV, uniform } from 'three/tsl';
 import {
   DEFAULT_SEA_WAVES,
   StormSea,
@@ -29,9 +29,9 @@ import {
   FftWaveCascades,
   type FftCascadeConfig,
 } from '../webgpu/water/fftWaves';
-import { applyShorePhysics, applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
+import { applyShorePhysics, applyWetShoreAlbedo, CurlingShoreBreakers, type CurlingWaveArc } from '../webgpu/water/shorePhysics';
 import { applyBreakerFoam, applyWetRockAlbedo, ShoreSprayEmitter, type SprayBarrier } from '../webgpu/water/breakerFoam';
-import { applySubmergedCaustics, shadeWaterOptics } from '../webgpu/water/waterOptics';
+import { applySideBounceCaustics, applySubmergedCaustics, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
 import { UnderwaterLensRig } from '../webgpu/water/underwaterLens';
 import { createHullCutoutController, KelvinWakeField, type KelvinBoatInput } from '../webgpu/water/kelvinWake';
 import { GpuFloaters } from '../webgpu/water/gpuFloaters';
@@ -40,13 +40,16 @@ export {
   applyWetShoreAlbedo,
   applyWetRockAlbedo,
   applySubmergedCaustics,
+  applySideBounceCaustics,
+  WATER_TYPES,
+  CurlingShoreBreakers,
   ShoreSprayEmitter,
   UnderwaterLensRig,
   KelvinWakeField,
   GpuFloaters,
   FftWaveCascades,
 };
-export type { KelvinBoatInput, SprayBarrier, FftCascadeConfig };
+export type { KelvinBoatInput, SprayBarrier, FftCascadeConfig, CurlingWaveArc, WaterTypeName };
 
 export type OpenWaterTier = 'phone' | 'low' | 'medium' | 'high' | 'ultra';
 
@@ -60,6 +63,12 @@ export interface OpenWaterProOptions extends StormSeaOptions {
   cascades?: readonly FftCascadeConfig[];
   /** Coastal boulder/quay barriers that generate rhythmic wave-hit spray bursts. */
   barriers?: SprayBarrier[];
+  /** Optional near-camera 3D curling breaker wave arcs along the shallow beach. */
+  curlingArcs?: CurlingWaveArc[];
+  /** Optional live water-type preset (`lagoon`, `openOcean`, `murkyCoast`, `harbour`). */
+  waterType?: WaterTypeName;
+  /** Optional sky/environment reflection override (clouds sky fallback, SSR march, or 1/3 calm planar mirror). */
+  skyReflectOverride?: StormSeaProExtension['skyReflectOverride'];
   /** Enable height-displacing Kelvin V-wake (default `true`). */
   kelvinWake?: boolean;
   /** Enable tapered hull cockpit cutout so open boats stay dry (default `false`). */
@@ -96,13 +105,17 @@ export class OpenWaterPro {
   readonly fft: FftWaveCascades | null = null;
   readonly wake: KelvinWakeField | null = null;
   readonly spray: ShoreSprayEmitter | null = null;
+  readonly curling: CurlingShoreBreakers | null = null;
   readonly underwater: UnderwaterLensRig | null = null;
   readonly floaters: GpuFloaters | null = null;
   readonly isProActive: boolean;
   readonly isWebGPU: boolean;
   readonly tier: OpenWaterTier;
   readonly memoryBytes: number;
+  waterType: WaterTypeName = 'lagoon';
 
+  private readonly uExtinction = uniform(new THREE.Vector3(0.44, 0.13, 0.10));
+  private readonly uCausticScale = uniform(1.0);
   private readonly hullCutoutCtrl: ReturnType<typeof createHullCutoutController> | null = null;
   private refractTex: THREE.Texture | null;
   private disposed = false;
@@ -149,6 +162,8 @@ export class OpenWaterPro {
     const cutoutCtrl = this.hullCutoutCtrl;
     const foamTex = seaFoamTexture();
     const extinction = opts.extinction ?? [0.44, 0.13, 0.10];
+    this.uExtinction.value.set(extinction[0], extinction[1], extinction[2]);
+    if (opts.waterType) this.setWaterType(opts.waterType);
 
     let proExt: StormSeaProExtension | null = null;
     if (!baseline) {
@@ -204,6 +219,7 @@ export class OpenWaterPro {
               open: ctx.open,
               windDirX,
               windDirZ,
+              windDirNode: ctx.windDir,
               foamOut: ctx.foam,
             });
           }
@@ -215,6 +231,7 @@ export class OpenWaterPro {
           }
         },
         hullCutout: cutoutCtrl ? (worldXZ) => cutoutCtrl.cutoutNode(worldXZ) : undefined,
+        skyReflectOverride: opts.skyReflectOverride,
         waterBody: usePro
           ? (ctx) =>
               shadeWaterOptics({
@@ -235,6 +252,8 @@ export class OpenWaterPro {
                 refractTex: this.refractTex,
                 screenUv: screenUV,
                 extinction,
+                extinctionNode: this.uExtinction,
+                causticGainNode: this.uCausticScale,
                 sunLitMask: opts.sunLitMask,
               })
           : undefined,
@@ -256,7 +275,13 @@ export class OpenWaterPro {
 
     if (!baseline && opts.barriers && opts.barriers.length > 0) {
       this.spray = new ShoreSprayEmitter(opts.barriers, this.tier === 'phone' ? 96 : 220);
+      this.spray.setWaveSampler((x, z, t) => this.sea.heightAt(x, z, t));
       this.group.add(this.spray.mesh);
+    }
+
+    if (usePro && opts.curlingArcs && opts.curlingArcs.length > 0) {
+      this.curling = new CurlingShoreBreakers(opts.curlingArcs);
+      this.group.add(this.curling.mesh);
     }
 
     if (!baseline && opts.underwater !== false) {
@@ -295,6 +320,20 @@ export class OpenWaterPro {
     this.underwater?.attachToCamera(camera);
   }
 
+  /** Switch water-type preset (`lagoon`, `openOcean`, `murkyCoast`, `harbour`) live without recompiling shaders. */
+  setWaterType(name: WaterTypeName): void {
+    const p = WATER_TYPES[name];
+    this.waterType = name;
+    this.uExtinction.value.set(p.extinction[0], p.extinction[1], p.extinction[2]);
+    this.uCausticScale.value = p.causticGain;
+    this.sea.setColors(p.deep, p.scatter, p.bottom);
+  }
+
+  /** Eased live wind speed (m/s), wave height (m trough-to-crest up to 10 m), and swell direction (degrees). */
+  setEnvironment(opts: { windSpeed?: number; waveHeight?: number; swellDirection?: number }, easeSec = 0): void {
+    this.sea.setEnvironment(opts, easeSec);
+  }
+
   /** Update optional bent seabed prepass texture at runtime. */
   setRefractTexture(tex: THREE.Texture | null): void {
     this.refractTex = tex;
@@ -307,6 +346,7 @@ export class OpenWaterPro {
     camera: THREE.PerspectiveCamera,
     sunDir: THREE.Vector3,
     boat?: KelvinBoatInput | null,
+    sunColor?: THREE.Color | null,
   ): void {
     if (this.disposed) return;
     this.sea.update(dt, camera.position);
@@ -322,6 +362,11 @@ export class OpenWaterPro {
     if (this.spray) {
       const sunTint = Math.min(1.0, Math.max(0.28, sunDir.y * 1.4 + 0.3));
       this.spray.update(dt, this.sea.time, this.sea.state, camera, sunTint);
+    }
+    if (this.curling) {
+      const p = WATER_TYPES[this.waterType];
+      const sunCol = sunColor ? sunColor.clone() : new THREE.Color(1, 0.96, 0.88).multiplyScalar(Math.max(0.05, Math.min(1.0, sunDir.y * 2.2)));
+      this.curling.update(this.sea.time, this.sea.state, sunDir, sunCol, new THREE.Color(p.deep), new THREE.Color(p.scatter));
     }
     if (this.floaters) {
       this.floaters.update(this.sea.time, this.sea.state);
@@ -345,6 +390,7 @@ export class OpenWaterPro {
     this.fft?.dispose();
     this.wake?.dispose();
     this.spray?.dispose();
+    this.curling?.dispose();
     this.underwater?.dispose();
     this.floaters?.dispose();
     this.group.removeFromParent();

@@ -622,7 +622,7 @@ export class FftWaveCascades {
         const gr = n.gradNode.sample(uv).level(float(0)).toVar();
         sx.addAssign(gr.x.mul(wd));
         sz.addAssign(gr.y.mul(wd));
-        foam.assign(max(foam, gr.z.mul(damp)));
+        foam.assign(max(foam, gr.z.mul(damp).mul(0.50)));
         pinch.addAssign(clamp(gr.z, 0, 1).mul(0.45).mul(damp));
         const sv = float(n.varC).add(float(n.varS - n.varC).mul(uState));
         // Unresolved high-frequency energy converts smoothly to roughness variance (`α² += (1 - w²) · σ²`).

@@ -115,8 +115,12 @@ export interface StormSeaProExtension {
     world: N; g: N; eyeDist: N; V: N; depth: N; open: N; damp: N; time: N; state: N;
     coastTex: N; coastUv: N; coastInside: N; coastSize: number;
     slope: N; pinch: N; foam: N; roughVar: N; sunDir: N; sunColor: N;
-    shoreNormal: N; breaker: N; wetFade: N;
+    shoreNormal: N; breaker: N; wetFade: N; windDir: N;
   }) => void;
+  /** Optional sky/environment reflection override (clouded sky fallback, SSR march, or calm planar mirror). */
+  skyReflectOverride?: (ctx: {
+    world: N; R: N; V: N; Nn: N; eyeDist: N; horizon: N; zenith: N; sunDir: N; sunColor: N; defaultSky: N;
+  }) => N;
   /** Optional refracted water-body override (scene refraction, Beer-Lambert absorption, chromatic caustics, SSS). */
   waterBody?: (ctx: {
     world: N; Nn: N; V: N; L: N; depth: N; ndl: N; ambient: N; sunColor: N;
@@ -276,6 +280,9 @@ function* rippleSteps(): Steps<THREE.DataTexture> {
 interface Wave {
   k: number;
   omega: number;
+  /** Base direction relative to `windAngle` (`lx = cos(angle), lz = sin(angle)`). */
+  lx: number;
+  lz: number;
   dx: number;
   dz: number;
   length: number;
@@ -297,6 +304,11 @@ export class StormSea {
 
   private _state = 0;
   private _waveScale = 1;
+  private _windAngle = 30;
+  private _targetState = 0;
+  private _targetWaveScale = 1;
+  private _targetWindAngle = 30;
+  private _easeRate = 0; // 0 = immediate, > 0 = exponential ease rate (1/s)
   private readonly surfScale: number;
   private readonly softShore: boolean;
   private readonly facetScale: number;
@@ -325,6 +337,7 @@ export class StormSea {
   private readonly uFoamCentre = uniform(new THREE.Vector2());
   private readonly uFoamOn = uniform(0);
   private readonly uCentre = uniform(new THREE.Vector2());
+  private readonly uWindDir = uniform(new THREE.Vector2(Math.cos(THREE.MathUtils.degToRad(30)), Math.sin(THREE.MathUtils.degToRad(30))));
   private readonly uSunDir = uniform(new THREE.Vector3(0.4, 0.5, 0.3).normalize());
   private readonly uSunColor = uniform(new THREE.Color(1, 0.9, 0.7));
   private readonly uHorizon = uniform(new THREE.Color(0.5, 0.6, 0.7));
@@ -364,10 +377,17 @@ export class StormSea {
     this.clipLand = opts.clipLand === true;
     this.hasDeckMask = typeof opts.deckMaskAt === 'function';
     const wind = opts.windAngle ?? 30;
+    this._windAngle = wind;
+    this._targetWindAngle = wind;
+    this._targetWaveScale = this._waveScale;
+    const wRad = THREE.MathUtils.degToRad(wind);
+    const wCos = Math.cos(wRad), wSin = Math.sin(wRad);
+    this.uWindDir.value.set(wCos, wSin);
     this.waves = (opts.waves ?? DEFAULT_SEA_WAVES).map((w) => {
-      const a = THREE.MathUtils.degToRad(wind + w.angle);
+      const ra = THREE.MathUtils.degToRad(w.angle);
+      const lx = Math.cos(ra), lz = Math.sin(ra);
       const k = TAU / Math.max(0.5, w.length);
-      return { k, omega: Math.sqrt(G * k), dx: Math.cos(a), dz: Math.sin(a), length: w.length, calm: w.calm, storm: w.storm };
+      return { k, omega: Math.sqrt(G * k), lx, lz, dx: lx * wCos - lz * wSin, dz: lx * wSin + lz * wCos, length: w.length, calm: w.calm, storm: w.storm };
     });
     this.coastSize = opts.coastSize ?? 1400;
     this.res = opts.coastResolution ?? 256;
@@ -405,7 +425,54 @@ export class StormSea {
   }
   set state(v: number) {
     this._state = THREE.MathUtils.clamp(Number.isFinite(v) ? v : 0, 0, 1);
+    this._targetState = this._state;
     this.uState.value = this._state;
+  }
+
+  get windAngle(): number { return this._windAngle; }
+  set windAngle(deg: number) {
+    this._windAngle = deg;
+    this._targetWindAngle = deg;
+    this.syncWindDir();
+  }
+
+  get waveScale(): number { return this._waveScale; }
+  set waveScale(s: number) {
+    this._waveScale = Math.max(0, Math.min(5.0, s));
+    this._targetWaveScale = this._waveScale;
+    this.uWaveScale.value = this._waveScale;
+  }
+
+  /**
+   * Independent live controls eased smoothly over `easeSec` seconds (wind speed m/s -> foam/chop, wave height m
+   * trough-to-crest up to 10 m, swell direction degrees). Existing games using `.state` remain unchanged.
+   */
+  setEnvironment(opts: { windSpeed?: number; waveHeight?: number; swellDirection?: number }, easeSec = 0): void {
+    if (opts.windSpeed !== undefined) this._targetState = THREE.MathUtils.clamp(opts.windSpeed / 25.0, 0, 1);
+    // Default storm trough-to-crest ≈ 2.2 m at waveScale = 1.0; waveHeight up to 10 m scales smoothly up to ~4.5×.
+    if (opts.waveHeight !== undefined) this._targetWaveScale = THREE.MathUtils.clamp(opts.waveHeight / 2.2, 0.05, 4.6);
+    if (opts.swellDirection !== undefined) this._targetWindAngle = opts.swellDirection;
+    if (easeSec <= 0.01) {
+      this._easeRate = 0;
+      this._state = this._targetState;
+      this._waveScale = this._targetWaveScale;
+      this._windAngle = this._targetWindAngle;
+      this.uState.value = this._state;
+      this.uWaveScale.value = this._waveScale;
+      this.syncWindDir();
+    } else {
+      this._easeRate = 3.0 / easeSec;
+    }
+  }
+
+  private syncWindDir(): void {
+    const rad = THREE.MathUtils.degToRad(this._windAngle);
+    const wc = Math.cos(rad), ws = Math.sin(rad);
+    this.uWindDir.value.set(wc, ws);
+    for (const w of this.waves) {
+      w.dx = w.lx * wc - w.lz * ws;
+      w.dz = w.lx * ws + w.lz * wc;
+    }
   }
 
   /** Depth in metres and shelter at a point, as the surface reads them. */
@@ -492,7 +559,18 @@ export class StormSea {
 
   /** Advance the clock and centre the grid on the camera. Call once a frame, before rendering. */
   update(dt: number, camera: THREE.Vector3): void {
-    this.time += Math.max(0, dt);
+    const safeDt = Math.max(0, dt);
+    if (this._easeRate > 0 && safeDt > 0) {
+      const k = 1 - Math.exp(-safeDt * this._easeRate);
+      this._state += (this._targetState - this._state) * k;
+      this._waveScale += (this._targetWaveScale - this._waveScale) * k;
+      let diff = ((this._targetWindAngle - this._windAngle + 540) % 360) - 180;
+      this._windAngle += diff * k;
+      this.uState.value = this._state;
+      this.uWaveScale.value = this._waveScale;
+      this.syncWindDir();
+    }
+    this.time += safeDt;
     this.uTime.value = this.time;
     this.uSwell.value = this.swell;
     this.uCentre.value.set(camera.x, camera.z);
@@ -685,11 +763,13 @@ export class StormSea {
     const offset: N = Fn(() => {
       const o: N = vec3(0).toVar();
       this.waves.forEach((w, i) => {
+        const wDx: N = this.uWindDir.x.mul(w.lx).sub(this.uWindDir.y.mul(w.lz));
+        const wDz: N = this.uWindDir.x.mul(w.lz).add(this.uWindDir.y.mul(w.lx));
         const fade: N = smoothstep(w.length / 2.6, w.length / 6, cellSize);
         const a: N = amp[i].mul(vDamp).mul(fade);
-        const th: N = base.x.mul(w.dx).add(base.y.mul(w.dz)).mul(w.k).sub(uTime.mul(w.omega));
+        const th: N = base.x.mul(wDx).add(base.y.mul(wDz)).mul(w.k).sub(uTime.mul(w.omega));
         const q: N = a.mul(this.steepness).mul(cos(th));
-        o.addAssign(vec3(q.mul(w.dx), a.mul(sin(th)), q.mul(w.dz)));
+        o.addAssign(vec3(q.mul(wDx), a.mul(sin(th)), q.mul(wDz)));
       });
       if (this.proExt?.vertexOffset) {
         const po = this.proExt.vertexOffset(base, cellSize, vDepth, vDamp, uTime, uState);
@@ -736,7 +816,7 @@ export class StormSea {
       this.uFoamSpan.value = field.span;
       this.uFoamCentre.value.copy(field.centre.value);
     }
-    const windX = this.waves[0].dx, windZ = this.waves[0].dz;
+    const windX: N = this.uWindDir.x, windZ: N = this.uWindDir.y;
 
     material.colorNode = Fn(() => {
       const g: N = vBase;
@@ -759,9 +839,11 @@ export class StormSea {
       const slope: N = vec2(0).toVar();
       const pinch: N = float(0).toVar();
       this.waves.forEach((w, i) => {
+        const wDx: N = this.uWindDir.x.mul(w.lx).sub(this.uWindDir.y.mul(w.lz));
+        const wDz: N = this.uWindDir.x.mul(w.lz).add(this.uWindDir.y.mul(w.lx));
         const ka: N = amp[i].mul(damp).mul(w.k).mul(smoothstep(w.length * 0.5, w.length * 0.12, pixel));
-        const th: N = g.x.mul(w.dx).add(g.y.mul(w.dz)).mul(w.k).sub(uTime.mul(w.omega)).toVar();
-        slope.addAssign(vec2(w.dx, w.dz).mul(ka.mul(cos(th))));
+        const th: N = g.x.mul(wDx).add(g.y.mul(wDz)).mul(w.k).sub(uTime.mul(w.omega)).toVar();
+        slope.addAssign(vec2(wDx, wDz).mul(ka.mul(cos(th))));
         pinch.addAssign(ka.mul(this.steepness).mul(sin(th)));
       });
 
@@ -778,7 +860,7 @@ export class StormSea {
         const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
         const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
         const r1: N = normalTex.sample(uvA.add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
-        const r2: N = normalTex.sample(uvB.add(vec2(-windZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
+        const r2: N = normalTex.sample(uvB.add(vec2(windZ.negate(), windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
         const ripple: N = r1.add(r2.mul(0.85)).toVar();
         if (detail) {
           const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
@@ -792,23 +874,27 @@ export class StormSea {
           world, g, eyeDist, V, depth, open, damp, time: uTime, state: uState,
           coastTex, coastUv: fc.at, coastInside: fc.inside, coastSize: this.coastSize,
           slope, pinch, foam: proFoamAdd, roughVar, sunDir: this.uSunDir, sunColor: this.uSunColor,
-          shoreNormal, breaker: proBreaker, wetFade: proWetFade,
+          shoreNormal, breaker: proBreaker, wetFade: proWetFade, windDir: this.uWindDir,
         });
       }
       If(uRain.greaterThan(0.01), () => {
         slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
       });
 
-      // ---- Foam: breaking crests, streaks torn off by the wind, surf and wakes, all through the same lace.
+      // ---- Foam: breaking crests, warped non-ladder streaks torn off by wind, surf and wakes, all through the same lace.
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
-      const streakUv: N = vec2(world.x.mul(windX).add(world.z.mul(windZ)).mul(1 / 95), world.z.mul(windX).sub(world.x.mul(windZ)).mul(1 / 12));
+      const sAlong: N = world.x.mul(windX).add(world.z.mul(windZ)).toVar();
+      const sAcross: N = world.z.mul(windX).sub(world.x.mul(windZ)).toVar();
+      const sWarp: N = lace.r.sub(0.5).mul(0.9).add(sin(sAlong.mul(0.037).add(sAcross.mul(0.041))).mul(0.35));
+      const streakUv: N = vec2(sAlong.mul(0.96).add(sAcross.mul(0.28)).mul(1 / 89), sAcross.mul(0.96).sub(sAlong.mul(0.28)).mul(1 / 13.7).add(sWarp));
       const streak: N = foamTex.sample(streakUv.add(vec2(uTime.mul(-0.006), 0))).toVar();
+      const crestPatch: N = smoothstep(0.18, 0.80, foamTex.sample(world.xz.mul(1 / 73).add(vec2(0.19, 0.43))).g).mul(0.75).add(0.25);
       const crestLo: N = this.softShore ? mix(float(0.24), float(0.10), uState) : mix(float(0.24), float(0.095), uState);
       const crestHi: N = this.softShore ? mix(float(0.55), float(0.36), uState) : mix(float(0.54), float(0.35), uState);
       const waveWindGate: N = smoothstep(0.09, 0.30, uState);
-      const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.16))).mul(waveWindGate);
+      const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.24))).mul(waveWindGate).mul(this.proExt?.fragmentSurface ? crestPatch : float(1.0));
       const amount: N = crest.mul(this.softShore ? mix(float(0.76), float(1.18), uState) : mix(float(0.42), float(1.24), uState)).add(proFoamAdd).add(proBreaker).toVar();
-      amount.addAssign(smoothstep(0.50, 0.84, streak.b).mul(smoothstep(0.34, 0.92, uState)).mul(open).mul(0.48));
+      amount.addAssign(smoothstep(0.58, 0.90, streak.b).mul(smoothstep(0.36, 0.92, uState)).mul(open).mul(0.24));
       // Shoreline swash & rock/stack collar: let shorePhysics render 3 crisp separated lines without solid white apron.
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
@@ -849,19 +935,19 @@ export class StormSea {
         churn.assign(wake.g.mul(inField));
       }
       // Organic 3-scale torn foam: thick bubbly core only where waves break, lacy translucent filaments behind.
-      const fineUv: N = world.xz.mul(1 / 3.6).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      const fineUv: N = world.xz.mul(1 / 3.6).add(vec2(windZ.negate(), windX).mul(uTime.mul(0.015)));
       const microUv: N = world.xz.mul(1 / 1.05).add(vec2(windX, windZ).mul(uTime.mul(-0.022)));
       const tearTap: N = foamTex.sample(fineUv).toVar();
       const midTap: N = foamTex.sample(world.xz.mul(1 / 10.5).add(tearTap.rg.sub(0.5).mul(0.24)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
       const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
       const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
       const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.12)).toVar();
-      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(1.48), smoothstep(0.34, 0.94, uState)) : float(1.0)), 0, 1.65).toVar();
+      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(0.82), float(0.88), smoothstep(0.34, 0.94, uState)) : float(1.0)), 0, 1.45).toVar();
       const core: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.54, 1.08, cover).mul(mix(float(0.58), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
+        ? smoothstep(0.58, 1.12, cover).mul(mix(float(0.58), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
         : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
       const torn: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.24, 0.78, wisp).mul(smoothstep(0.10, 0.56, cover)).mul(0.82)
+        ? smoothstep(0.32, 0.82, wisp).mul(smoothstep(0.16, 0.62, cover)).mul(0.56)
         : smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover)).mul(0.84);
       const foam: N = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
       // Too far to see individual wisps: smooth average (keep dark stormy troughs visible!).
@@ -900,10 +986,13 @@ export class StormSea {
       const ambient: N = mix(horizon, zenith, 0.55).toVar();
       const ndl: N = clamp(dot(Nn, L), 0, 1);
 
-      // Sky in the water. Steep waves can point the mirror below the horizon: that light has bounced off more water.
+      // Sky in the water (optionally overridden with cloud sky fallback + SSR march or 1/3 calm planar mirror).
       const R: N = reflect(V.negate(), Nn).toVar();
       const up: N = clamp(R.y.add(faces.mul(0.45)), 0, 1);
-      const sky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
+      const defaultSky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
+      const sky: N = this.proExt?.skyReflectOverride
+        ? this.proExt.skyReflectOverride({ world, R, V, Nn, eyeDist, horizon, zenith, sunDir: L, sunColor: this.uSunColor, defaultSky })
+        : defaultSky;
 
       // Water body: dark from above, green where a crest is thin and the light is behind it, sandy in the shallows.
       const lift: N = clamp(vOffset.y.div(amp[0].add(amp[1]).add(0.35)).mul(0.5).add(0.5), 0, 1);
@@ -946,11 +1035,12 @@ export class StormSea {
         glint = (this.facetScale > 1 ? mirror.div(mirror.mul(0.55).add(1)) : mirror).mul(clamp(L.y.mul(8), 0, 1));
       }
       const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add((this.uSunColor as N).mul(vec3(1.08, 1.01, 0.88)).mul(glint)).toVar();
-      // Lit foam: cool sky-blue in trough shade, warm sunlit ivory on crest faces; thin veil bleeds pale aerated sky-white (no turquoise paint stripe).
-      const foamAmbient: N = ambient.mul(vec3(0.78, 0.87, 0.95)).mul(0.90);
+      // Lit foam: cool sky-blue in trough shade, warm sunlit ivory on crest faces; scales dark at night so surf never glows!
+      const dayLit: N = clamp(this.uSunColor.r.mul(0.35).add(this.uSunColor.g.mul(0.45)).add(this.uSunColor.b.mul(0.20)), 0.05, 1.0).toVar();
+      const foamAmbient: N = ambient.mul(vec3(0.78, 0.87, 0.95)).mul(this.proExt?.fragmentSurface ? dayLit.mul(0.86).add(0.06) : float(0.90));
       const foamSun: N = this.uSunColor.mul(ndl.mul(0.92).add(0.06));
       const foamSolid: N = foamAmbient.add(foamSun).mul(this.uFoamBright).toVar();
-      const foamVeil: N = foamAmbient.mul(0.86).add(this.uSunColor.mul(ndl.mul(0.55).add(0.10))).mul(this.uFoamBright);
+      const foamVeil: N = foamAmbient.mul(0.82).add(this.uSunColor.mul(ndl.mul(0.55).add(0.10))).mul(this.uFoamBright);
       const foamLight: N = this.proExt?.fragmentSurface
         ? mix(foamVeil, foamSolid, smoothstep(0.18, 0.62, foam)).toVar()
         : ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();

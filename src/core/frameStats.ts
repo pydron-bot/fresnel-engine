@@ -177,14 +177,24 @@ export interface HitchRecord {
   intervalMs: number;
   /** Main-thread time inside the instrumented frame (game update + render submission), ms. */
   jsMs: number;
-  /** `intervalMs - jsMs`: time spent waiting (GPU / compositor / driver compile / other tasks), ms. */
+  /** `intervalMs - jsMs - behindMs`: time spent waiting (GPU / compositor / driver compile / other tasks), ms. */
   waitMs: number;
   /**
-   * Of the wait: main-thread time spent on something that isn't on screen yet, such as the next level built between the
+   * The longest stretch outside the frame's own js in which the main thread answered nothing at all (a timer beside the
+   * game found it busy), ms: a long wait with this is something on the page or in the browser, one without it is the
+   * GPU's or the system's. Left out where it is short or not known.
+   */
+  heldMs?: number;
+  /**
+   * Main-thread time spent on something that isn't on screen yet, such as the next level built between the
    * frames of this one (`probe.noteBehind`), ms, and what the longest piece of it was.
    */
   behindMs?: number;
   behind?: string;
+  /** What that work gave the GPU in this interval (`probe.background`). */
+  behindGpu?: { pipelines: number; textures: number; buffers: number; bytes: number };
+  /** Pipelines asked for beside the game that weren't ready when the interval began: how many, and the one that took longest (so far). */
+  compiling?: { count: number; ms: number; label: string };
   /** Render pipelines created (WebGPU `GPURenderPipeline`, WebGL 2 linked program). */
   pipelines: number;
   /** Compute pipelines created. */
@@ -204,6 +214,8 @@ export interface HitchRecord {
   textures: number;
   /** Geometry buffers created. */
   buffers: number;
+  /** Bytes of those textures and buffers (three's estimate). */
+  uploadBytes?: number;
   uploadMs: number;
   /** Canvas resizes. */
   resizes: number;
@@ -228,6 +240,7 @@ export function hitchCause(h: HitchRecord): string {
   if (h.textures + h.buffers > 0 && h.uploadMs > 4) return 'upload';
   if (h.resizes > 0) return 'resize';
   if ((h.behindMs ?? 0) > h.intervalMs * 0.4) return 'built behind';
+  if ((h.heldMs ?? 0) > h.intervalMs * 0.5) return 'page held';
   if (h.marks.length > 0) return `mark:${h.marks[0]}`;
   if (h.jsMs > h.intervalMs * 0.5) return 'js';
   // A long task (≥ 50 ms by definition) that merely touches the frame's edge says nothing about it.
@@ -236,6 +249,7 @@ export function hitchCause(h: HitchRecord): string {
 }
 
 const r1 = (v: number) => (Math.round(v * 10) / 10).toString();
+const megabytes = (bytes: number | undefined) => (bytes && bytes >= 5e4 ? ` ${r1(bytes / 1e6)}MB` : '');
 
 /** One line describing a hitch and its evidence. */
 export function describeHitch(h: HitchRecord): string {
@@ -245,10 +259,14 @@ export function describeHitch(h: HitchRecord): string {
   if (h.nodeBuilds) ev.push(`${h.nodeBuilds} node builds`);
   if (h.programs) ev.push(`${h.programs} shaders`);
   if (h.compileMs >= 0.5) ev.push(`compile js ${r1(h.compileMs)}ms`);
-  if (h.textures || h.buffers) ev.push(`uploads ${h.textures} tex / ${h.buffers} buf ${r1(h.uploadMs)}ms`);
+  if (h.textures || h.buffers) ev.push(`uploads ${h.textures} tex / ${h.buffers} buf${megabytes(h.uploadBytes)} ${r1(h.uploadMs)}ms`);
   if (h.resizes) ev.push('resize');
   if (h.marks.length) ev.push(`marks: ${h.marks.join(', ')}`);
   if ((h.behindMs ?? 0) >= 1) ev.push(`built behind ${r1(h.behindMs!)}ms${h.behind ? ` (${h.behind})` : ''}`);
+  const b = h.behindGpu;
+  if (b) ev.push(`given to the GPU for it: ${b.pipelines} pipelines, ${b.textures} tex / ${b.buffers} buf${megabytes(b.bytes)}`);
+  if (h.compiling) ev.push(`${h.compiling.count} compiling, longest ${r1(h.compiling.ms)}ms (${h.compiling.label})`);
+  if (h.heldMs !== undefined) ev.push(`page held ${r1(h.heldMs)}ms`);
   if (h.longTaskMs >= 1) ev.push(`longtask ${r1(h.longTaskMs)}ms`);
   if (h.labels.length) ev.push(`(${h.labels.join(', ')})`);
   const e = h.earlier;

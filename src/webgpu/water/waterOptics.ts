@@ -12,6 +12,63 @@ import {
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+export type WaterTypeName = 'lagoon' | 'openOcean' | 'murkyCoast' | 'harbour';
+
+export interface WaterTypePreset {
+  readonly label: string;
+  readonly extinction: readonly [number, number, number];
+  readonly deep: number;
+  readonly scatter: number;
+  readonly bottom: number;
+  readonly causticGain: number;
+  readonly underFogColor: number;
+  readonly underFogDensity: number;
+}
+
+/** Live-switchable physical water-type presets (`lagoon`, `openOcean`, `murkyCoast`, `harbour`). */
+export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
+  lagoon: {
+    label: 'Lagoon',
+    extinction: [0.34, 0.085, 0.07],
+    deep: 0x064860,
+    scatter: 0x1fc3b8,
+    bottom: 0xc2b28b,
+    causticGain: 1.25,
+    underFogColor: 0x0b7382,
+    underFogDensity: 0.032,
+  },
+  openOcean: {
+    label: 'Open ocean',
+    extinction: [0.46, 0.14, 0.10],
+    deep: 0x041e38,
+    scatter: 0x146a7d,
+    bottom: 0x706c59,
+    causticGain: 0.85,
+    underFogColor: 0x06364c,
+    underFogDensity: 0.044,
+  },
+  murkyCoast: {
+    label: 'Murky coast',
+    extinction: [0.78, 0.42, 0.56],
+    deep: 0x192a22,
+    scatter: 0x3b634b,
+    bottom: 0x5c5b43,
+    causticGain: 0.35,
+    underFogColor: 0x203b2e,
+    underFogDensity: 0.095,
+  },
+  harbour: {
+    label: 'Harbour',
+    extinction: [0.66, 0.34, 0.38],
+    deep: 0x0c262e,
+    scatter: 0x245659,
+    bottom: 0x585346,
+    causticGain: 0.48,
+    underFogColor: 0x11363c,
+    underFogDensity: 0.072,
+  },
+};
+
 /** Pure CPU Beer-Lambert RGB transmittance `exp(-σ · pathLen)` (clear turquoise coastal defaults). */
 export function beerLambertTransmittance(
   pathLengthM: number,
@@ -130,13 +187,18 @@ export function shadeWaterOptics(ctx: {
   refractTex?: THREE.Texture | null;
   screenUv?: N;
   extinction?: readonly [number, number, number];
+  /** Optional live RGB extinction uniform (`vec3`) so water types swap cleanly without recompiling shaders. */
+  extinctionNode?: N;
+  /** Optional live caustic intensity scalar uniform. */
+  causticGainNode?: N;
   /** Optional `0..1` sunlight visibility mask (0 under quays/rocks/clouds, 1 sunlit). */
   sunLitMask?: (worldXZ: N, depth: N, sunDir: N) => N;
 }): N {
   const { world, Nn, V, L, depth, ndl, ambient, sunColor, deep, scatter, bottom, lift, churn, time } = ctx;
   const [er, eg, eb] = ctx.extinction ?? [0.46, 0.14, 0.11];
+  const extVec = ctx.extinctionNode ? ctx.extinctionNode.negate() : vec3(-er, -eg, -eb);
   const viewPath = max(depth, float(0)).div(max(V.y.mul(0.75).add(0.25), float(0.25))).toVar();
-  const transmittance = exp(vec3(-er, -eg, -eb).mul(viewPath)).toVar();
+  const transmittance = exp(extVec.mul(viewPath)).toVar();
 
   // Thin-crest backlit subsurface scattering: emerald/turquoise sunlight shining through steep wave tops.
   const backDot = pow(clamp(dot(V, L.negate()).mul(0.5).add(0.5), 0, 1), float(3.2));
@@ -150,7 +212,8 @@ export function shadeWaterOptics(ctx: {
   // Caustics lit seabed colour (gated off at dim night & strictly occluded under quay/rock shade).
   const sunStrength = smoothstep(float(0.38), float(0.68), sunColor.g).toVar();
   const litMask = ctx.sunLitMask ? ctx.sunLitMask(world.xz, depth, L) : float(1);
-  const caustics = causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength);
+  const cGain = ctx.causticGainNode ? ctx.causticGainNode : float(1.0);
+  const caustics = causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength).mul(cGain);
   const refrUv = vec2(world.x, world.z).add(vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.42), 0, 0.85)));
   const bedLight = ambient.mul(0.85).add(sunColor.mul(max(L.y, float(0.05)).mul(0.85).add(caustics)));
   let bedCol: N = bottom.mul(bedLight);
@@ -180,4 +243,38 @@ export function applySubmergedCaustics(
   const depth = float(waterLevel).sub(worldPos.y);
   const web = causticWebNode(worldPos.xz, depth, time, sunDir, strength, sunLitMask);
   return baseCol.add(sunColor.mul(web).mul(baseCol.mul(0.65).add(vec3(0.35))));
+}
+
+/**
+ * Water-reflected bounce caustics on structures **beside & overhanging** the water:
+ * underside of stone quays/piers, lower boat hulls, and sea-facing coastal boulders/cliffs.
+ */
+export function applySideBounceCaustics(
+  baseCol: N,
+  worldPos: N,
+  worldNormal: N,
+  waterLevel: number,
+  time: N,
+  sunDir: N,
+  sunColor: N,
+  strength = 0.55,
+  reachM = 1.15,
+  sunLitMask?: N,
+): N {
+  const elev = worldPos.y.sub(waterLevel).toVar();
+  // Tight waterline band: strongest within ~0.1–0.6 m above waves, gone above `reachM`.
+  const hMask = smoothstep(-0.22, 0.08, elev).mul(float(1).sub(smoothstep(reachM * 0.35, reachM, elev))).toVar();
+  // Undersides & vertical sea-facing walls catch subtle upward-bounced caustics; gone in shade!
+  const faceMask = clamp(float(1.0).sub(max(worldNormal.y, float(0))), 0, 1).toVar();
+  const sunFacing = smoothstep(-0.15, 0.35, dot(worldNormal, sunDir).mul(0.6).add(0.4)).toVar();
+  const sunUp = smoothstep(0.12, 0.42, sunDir.y);
+  const litMask = sunLitMask ? clamp(sunLitMask, 0, 1) : float(1);
+  // Fine, lively, faint shimmering ripple web (never broad static marble streaks!).
+  const u = worldPos.x.mul(2.15).add(worldPos.z.mul(1.15)).add(elev.mul(1.4));
+  const v = worldPos.z.mul(2.05).sub(worldPos.x.mul(1.05)).sub(elev.mul(1.2));
+  const w1 = sin(u.mul(1.95).add(time.mul(2.75)).add(cos(v.mul(1.85).sub(time.mul(2.05)))));
+  const w2 = sin(v.mul(2.35).sub(time.mul(2.30)).add(cos(u.mul(1.75).add(time.mul(1.85)))));
+  const net = pow(clamp(float(1.0).sub(abs(w1.add(w2)).mul(0.58)), 0, 1), float(4.2));
+  const shimmer = net.mul(vec3(0.74, 0.96, 1.0)).mul(sunColor).mul(hMask).mul(faceMask).mul(sunFacing).mul(sunUp).mul(litMask).mul(strength * 0.42);
+  return baseCol.add(shimmer.mul(baseCol.mul(0.45).add(vec3(0.55))));
 }

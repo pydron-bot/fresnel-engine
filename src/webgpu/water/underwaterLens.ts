@@ -24,10 +24,12 @@ export function snellWindowTransmission(cosTheta: number): number {
   return sm(SNELL_CRITICAL_COS - 0.08, SNELL_CRITICAL_COS + 0.06, cosTheta);
 }
 
-/** Tracks submergence transitions and decays gravity-running lens droplets over ~3.8 s after surfacing. */
+/** Tracks submergence transitions, initial draining water sheet (0–0.75 s), and lens runoff drops (~3.8 s). */
 export class LensDropsController {
   private wasUnder = false;
   wetness = 0;
+  /** `0..1` draining water film curtain immediately after surfacing, receding before lingering droplets. */
+  sheet = 0;
   age = 0;
 
   step(dt: number, eyeY: number, waterY: number): number {
@@ -36,16 +38,19 @@ export class LensDropsController {
     if (isUnder) {
       this.wasUnder = true;
       this.wetness = 1;
+      this.sheet = 0;
       this.age = 0;
       return 0; // no lens drops while completely submerged
     }
     if (this.wasUnder) {
       this.wasUnder = false;
       this.wetness = 1;
+      this.sheet = 1;
       this.age = 0;
     }
     if (this.wetness > 0) {
       this.age += safeDt;
+      this.sheet = Math.max(0, 1 - this.age / 0.72);
       this.wetness = Math.max(0, 1 - this.age / 3.8);
     }
     return this.wetness;
@@ -54,6 +59,7 @@ export class LensDropsController {
   trigger(): void {
     this.wasUnder = false;
     this.wetness = 1;
+    this.sheet = 1;
     this.age = 0;
   }
 }
@@ -90,6 +96,7 @@ export class UnderwaterLensRig {
   private readonly uWaveTilt = uniform(0.0);
   private readonly uUnderAmount = uniform(0.0);
   private readonly uDrops = uniform(0.0);
+  private readonly uSheet = uniform(0.0);
   private readonly uDropAge = uniform(0.0);
   private readonly uSunTint = uniform(new THREE.Color(0.82, 0.96, 1.0));
   private readonly uWaterTint = uniform(new THREE.Color(0x0b5868));
@@ -273,6 +280,15 @@ export class UnderwaterLensRig {
 
       const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
       const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
+
+      // Draining wavy water sheet running down off the lens immediately after surfacing (0–0.72 s), before drops clear!
+      const sheetEdge = this.uSheet.mul(1.22).sub(0.10)
+        .add(sin(p.x.mul(11.0).add(t.mul(3.4))).mul(0.035))
+        .add(sin(p.x.mul(23.0).sub(t.mul(2.1))).mul(0.016)).toVar();
+      const inSheet = smoothstep(sheetEdge.add(0.03), sheetEdge.sub(0.06), p.y).mul(smoothstep(0.01, 0.14, this.uSheet)).toVar();
+      const sheetLip = float(1).sub(smoothstep(0.0, 0.045, abs(p.y.sub(sheetEdge)))).mul(smoothstep(0.01, 0.14, this.uSheet)).toVar();
+      const sheetCol = this.uWaterTint.mul(0.55).add(vec3(0.68, 0.88, 0.96).mul(sheetLip.mul(0.85).add(0.12)));
+
       if (bgTex) {
         const bgNode = texture(bgTex, vec2(0));
         const dropRefract = vec3(0).toVar();
@@ -284,13 +300,23 @@ export class UnderwaterLensRig {
           const refrRgb = vec3(bgNode.sample(uvR).level(float(0)).r, bgNode.sample(uvG).level(float(0)).g, bgNode.sample(uvB).level(float(0)).b);
           dropRefract.assign(refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75))));
         });
+        const sheetWaveOff = vec2(sin(p.y.mul(24.0).add(t.mul(4.0))).mul(0.014), float(-0.028)).mul(inSheet).toVar();
+        const sheetRefr = vec3(0).toVar();
+        If(this.uSheet.greaterThan(0.01), () => {
+          const sUv = clamp(screenUV.add(sheetWaveOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
+          sheetRefr.assign(bgNode.sample(sUv).level(float(0)).rgb.mul(vec3(0.55, 0.84, 0.92)).add(vec3(0.75, 0.94, 1.0).mul(sheetLip.mul(0.65))));
+        });
         const baseOverlay = underTint.add(meniCol);
         const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
-        return vec4(mix(baseOverlay, dropRefract, dropCover) as N, clamp(max(baseAlpha, dropCover), 0, 0.98) as N);
+        const withDrops = mix(baseOverlay, dropRefract, dropCover);
+        const alphaDrops = clamp(max(baseAlpha, dropCover), 0, 0.98);
+        const sheetCover = clamp(inSheet.mul(0.84).add(sheetLip.mul(0.45)), 0, 0.94);
+        return vec4(mix(withDrops, sheetRefr, sheetCover) as N, max(alphaDrops, sheetCover) as N);
       }
       const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.28).add(dTrail.mul(0.45)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.25)));
       const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.20).add(dRim.mul(0.20)).add(dGlint.mul(0.70)), dTrail.mul(0.20))), 0, 0.82);
-      return vec4(underTint.add(meniCol).add(dropCol) as N, alpha as N);
+      const sheetCover = clamp(inSheet.mul(0.55).add(sheetLip.mul(0.48)), 0, 0.82);
+      return vec4(mix(underTint.add(meniCol).add(dropCol), sheetCol, sheetCover) as N, max(alpha, sheetCover) as N);
     })();
 
     this.overlayMesh = new THREE.Mesh(qGeom, oMat);
@@ -320,6 +346,7 @@ export class UnderwaterLensRig {
     const localY = sampleWaveY(eye.x, eye.z);
     const dropWet = this.drops.step(dt, eye.y, localY);
     this.uDrops.value = dropWet;
+    this.uSheet.value = this.drops.sheet;
     this.uDropAge.value = this.drops.age;
 
     // Project waterline height at camera forward 0.5 m into NDC vertical coordinate `[0..1]`.

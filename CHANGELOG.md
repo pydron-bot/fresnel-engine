@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.84
+
+### The next town in smaller pieces, and Curbside 0.106.1
+
+**Engine**
+
+- The shaders of a world prepared beside the running one are built a piece at a time between frames. In the City to Port Sterling test the longest piece fell from 101 to 52 ms on WebGPU, and from 77 to 65 ms on WebGL 2 (software rendering, not a phone). `?buildPieces=0` turns it off, `?buildPieces=check` compares each with the one three.js builds in one go.
+- Its pictures go to the graphics chip about 1 MB a turn, frames nobody sees share one texture instead of 117, and a world that was left is freed over many frames. Before, up to 30 MB of buffers went in one.
+- The performance report tells a page that was held up from a wait for the graphics chip, and names what was handed over for the next world. `perf.noteBehind(ms, 'what')` counts a game's own work between two frames.
+
+**Not solved yet**
+
+- One iPhone reported two stops of about a second, after the start and at the beginning of a new town. Their cause is not proven. The new report should name it.
+
 ## 9.0.0-rc.83
 
 ### Studio: trees, forests and guards
