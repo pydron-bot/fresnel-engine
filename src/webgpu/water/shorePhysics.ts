@@ -101,39 +101,38 @@ export function applyShorePhysics(ctx: {
   const warp = sin(world.x.mul(0.045).add(world.z.mul(0.032))).mul(0.35)
     .add(sin(world.x.mul(-0.085).add(world.z.mul(0.064)).add(time.mul(0.25))).mul(0.22));
   const speed = mix(float(1.18), float(1.72), state);
-  // Multi-line incoming rollers: 3 distinct curling breaker lines across outer, mid & inner surf zones.
-  const ph1 = fract(depth.mul(0.16).add(time.mul(0.17).mul(speed)).add(warp.mul(0.13))).toVar();
-  const ph2 = fract(depth.mul(0.25).add(time.mul(0.20).mul(speed)).add(warp.mul(0.16)).add(0.34)).toVar();
-  const ph3 = fract(depth.mul(0.37).add(time.mul(0.24).mul(speed)).add(warp.mul(0.20)).add(0.67)).toVar();
-  const outerZone = smoothstep(1.8, 3.0, depth).mul(float(1).sub(smoothstep(mix(float(4.8), float(6.8), state), mix(float(6.6), float(8.8), state), depth))).toVar();
-  const midZone = smoothstep(0.9, 1.8, depth).mul(float(1).sub(smoothstep(mix(float(3.4), float(5.0), state), mix(float(5.0), float(6.8), state), depth))).toVar();
-  const innerZone = smoothstep(0.04, 0.45, depth).mul(float(1).sub(smoothstep(mix(float(1.6), float(2.5), state), mix(float(2.6), float(3.8), state), depth))).toVar();
+  // Multi-line incoming rollers: 3 distinct non-overlapping breaker lines separated by clear turquoise troughs.
+  const ph1 = fract(depth.mul(0.18).add(time.mul(0.17).mul(speed)).add(warp.mul(0.14))).toVar();
+  const ph2 = fract(depth.mul(0.24).add(time.mul(0.19).mul(speed)).add(warp.mul(0.16)).add(0.36)).toVar();
+  const ph3 = fract(depth.mul(0.32).add(time.mul(0.22).mul(speed)).add(warp.mul(0.18)).add(0.71)).toVar();
+  const outerZone = smoothstep(3.6, 4.3, depth).mul(float(1).sub(smoothstep(5.8, 6.7, depth))).toVar();
+  const midZone = smoothstep(1.85, 2.35, depth).mul(float(1).sub(smoothstep(3.4, 4.0, depth))).toVar();
+  const innerZone = smoothstep(0.20, 0.55, depth).mul(float(1).sub(smoothstep(1.45, 1.95, depth))).toVar();
   const waveGrad = cos(ph1.mul(6.28318)).mul(outerZone)
     .add(cos(ph2.mul(6.28318)).mul(midZone).mul(0.95))
     .add(cos(ph3.mul(6.28318)).mul(innerZone).mul(1.1))
-    .mul(mix(float(0.20), float(0.54), state)).mul(bend);
+    .mul(mix(float(0.22), float(0.54), state)).mul(bend);
   ctx.slope.addAssign(vec2(snx, snz).mul(waveGrad));
 
-  // Asymmetric rolling breaker crests: 3 crisp foaming front lips separated by clear emerald troughs.
-  const lip1 = smoothstep(0.60, 0.78, ph1).mul(float(1).sub(smoothstep(0.80, 0.94, ph1))).mul(outerZone).toVar();
-  const lip2 = smoothstep(0.62, 0.80, ph2).mul(float(1).sub(smoothstep(0.82, 0.95, ph2))).mul(midZone).mul(0.92).toVar();
-  const lip3 = smoothstep(0.58, 0.76, ph3).mul(float(1).sub(smoothstep(0.79, 0.95, ph3))).mul(innerZone).mul(1.10).toVar();
-  const trail = smoothstep(0.24, 0.62, ph1).mul(float(1).sub(smoothstep(0.62, 0.80, ph1))).mul(outerZone)
-    .add(smoothstep(0.26, 0.64, ph2).mul(float(1).sub(smoothstep(0.64, 0.82, ph2))).mul(midZone).mul(0.85))
-    .add(smoothstep(0.22, 0.60, ph3).mul(float(1).sub(smoothstep(0.60, 0.78, ph3))).mul(innerZone).mul(0.92))
-    .mul(0.38);
-  const roll = lip1.add(lip2).add(lip3).add(trail).mul(mix(float(0.86), float(1.32), state)).mul(open.mul(0.68).add(0.32)).mul(coastInside);
+  // Crisp narrow foaming breaker lips separated by clear emerald troughs (caustics shine cleanly in between!).
+  const lip1 = smoothstep(0.70, 0.82, ph1).mul(float(1).sub(smoothstep(0.84, 0.93, ph1))).mul(outerZone).toVar();
+  const lip2 = smoothstep(0.70, 0.82, ph2).mul(float(1).sub(smoothstep(0.84, 0.93, ph2))).mul(midZone).mul(0.95).toVar();
+  const lip3 = smoothstep(0.68, 0.81, ph3).mul(float(1).sub(smoothstep(0.83, 0.93, ph3))).mul(innerZone).mul(1.08).toVar();
+  const trail = smoothstep(0.45, 0.70, ph1).mul(outerZone)
+    .add(smoothstep(0.45, 0.70, ph2).mul(midZone).mul(0.85))
+    .add(smoothstep(0.42, 0.68, ph3).mul(innerZone).mul(0.95))
+    .mul(0.14);
+  const roll = lip1.add(lip2).add(lip3).add(trail).mul(mix(float(0.88), float(1.32), state)).mul(open.mul(0.68).add(0.32)).mul(coastInside);
 
-  // Moving swash sheet rushing up the wet sand and draining back into lacy receding veins.
+  // Moving swash sheet rushing up the wet sand and draining back into a thin lacy receding line.
   const pSw = fract(time.div(mix(float(6.2), float(4.8), state)).add(warp.mul(0.08))).toVar();
   const up = pSw.lessThan(0.28).select(sin(pSw.div(0.28).mul(1.5708)), float(1).sub(smoothstep(0.28, 0.96, pSw))).toVar();
   const wetEnv = max(up, float(1).sub(pSw.mul(0.72)));
   const swDist = abs(depth.add(up.mul(mix(float(0.24), float(0.56), state))).sub(0.02)).toVar();
-  const swLine = float(1).sub(smoothstep(0.0, mix(float(0.18), float(0.38), state), swDist));
-  const drainSheet = smoothstep(-0.08, 0.14, depth.add(up.mul(0.38))).mul(float(1).sub(smoothstep(0.18, 0.92, depth))).mul(0.42);
+  const swLine = float(1).sub(smoothstep(0.0, mix(float(0.14), float(0.30), state), swDist));
   ctx.wetFadeOut.assign(wetEnv.mul(coastInside));
-  ctx.pinch.addAssign(lip1.add(lip2).add(lip3).mul(0.46).mul(coastInside));
-  ctx.breakerOut.addAssign(clamp(roll.add(swLine.mul(0.98).add(drainSheet).mul(coastInside)), 0, 1.38));
+  ctx.pinch.addAssign(lip1.add(lip2).add(lip3).mul(0.42).mul(coastInside));
+  ctx.breakerOut.addAssign(clamp(roll.add(swLine.mul(0.88).mul(coastInside)), 0, 1.18));
 }
 
 /**

@@ -499,14 +499,14 @@ export class FftWaveCascades {
         const dzz = v1.z.mul(uChopC);
         const dxz = v1.w.mul(uChopC);
 
-        // Jacobian determinant `< 0.88` marks active crest breaking; gated smoothly off at rest (`0–4 m/s`).
+        // Jacobian determinant `< 0.80` marks active crest breaking; gated smoothly off at rest (`0–4 m/s`).
         const jac = float(1).add(dxx).mul(float(1).add(dzz)).sub(dxz.mul(dxz)).toVar();
         const prevFoam = foamBuf.element(i).toVar();
-        const stateGate = smoothstep(0.10, 0.34, uStateC);
-        const steepFoam = clamp(sx.mul(sx).add(sz.mul(sz)).sub(0.085).mul(2.8), 0, 1);
-        const jacFoam = clamp(float(0.88).sub(jac).mul(3.2), 0, 1);
-        const instFoam = clamp(max(jacFoam, steepFoam.mul(0.86)), 0, 1).mul(stateGate);
-        const nextFoam = clamp(max(prevFoam.mul(0.955), instFoam), 0, 1).toVar();
+        const stateGate = smoothstep(0.14, 0.40, uStateC);
+        const steepFoam = clamp(sx.mul(sx).add(sz.mul(sz)).sub(0.135).mul(2.1), 0, 1);
+        const jacFoam = clamp(float(0.80).sub(jac).mul(2.5), 0, 1);
+        const instFoam = clamp(max(jacFoam, steepFoam.mul(0.76)), 0, 1).mul(stateGate);
+        const nextFoam = clamp(max(prevFoam.mul(0.93), instFoam), 0, 1).toVar();
         foamBuf.element(i).assign(nextFoam);
 
         const uvPx = uvec2(x, y);

@@ -803,13 +803,13 @@ export class StormSea {
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
       const streakUv: N = vec2(world.x.mul(windX).add(world.z.mul(windZ)).mul(1 / 95), world.z.mul(windX).sub(world.x.mul(windZ)).mul(1 / 12));
       const streak: N = foamTex.sample(streakUv.add(vec2(uTime.mul(-0.006), 0))).toVar();
-      const crestLo: N = this.softShore ? mix(float(0.24), float(0.05), uState) : mix(float(0.24), float(0.045), uState);
-      const crestHi: N = this.softShore ? mix(float(0.56), float(0.32), uState) : mix(float(0.54), float(0.28), uState);
-      const waveWindGate: N = smoothstep(0.06, 0.28, uState);
+      const crestLo: N = this.softShore ? mix(float(0.24), float(0.14), uState) : mix(float(0.24), float(0.13), uState);
+      const crestHi: N = this.softShore ? mix(float(0.56), float(0.42), uState) : mix(float(0.54), float(0.40), uState);
+      const waveWindGate: N = smoothstep(0.10, 0.34, uState);
       const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.16))).mul(waveWindGate);
-      const amount: N = crest.mul(this.softShore ? mix(float(0.85), float(1.38), uState) : mix(float(0.45), float(1.55), uState)).add(proFoamAdd).add(proBreaker).toVar();
-      amount.addAssign(smoothstep(0.44, 0.80, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.34, 0.92, uState)).mul(open).mul(this.softShore ? 0.56 : 0.68));
-      // Shoreline swash & rock/stack collar: when pro shore physics is active, halve baseline surf to prevent double-whiteout.
+      const amount: N = crest.mul(this.softShore ? mix(float(0.68), float(0.95), uState) : mix(float(0.38), float(0.96), uState)).add(proFoamAdd).add(proBreaker).toVar();
+      amount.addAssign(smoothstep(0.56, 0.88, streak.b).mul(smoothstep(0.38, 0.96, uState)).mul(open).mul(0.32));
+      // Shoreline swash & rock/stack collar: let shorePhysics render 3 crisp separated lines without solid white apron.
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
       const effDepth: N = depth.add(surge.mul(open.mul(0.7).add(0.3))).toVar();
@@ -817,12 +817,12 @@ export class StormSea {
       const breakerLip: N = smoothstep(0.62, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
       const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
       const collar: N = smoothstep(0.35 + 1.15 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.55));
-      const surfGain: number = this.proExt?.fragmentSurface ? 0.82 : 1.0;
-      const surf: N = collar.mul(0.98).add(breakerLip.mul(this.softShore ? mix(float(0.75), float(1.38), uState) : float(0.92))).mul(mix(float(0.82), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * surfGain);
+      const surfGain: number = this.proExt?.fragmentSurface ? 0.14 : 1.0;
+      const surf: N = collar.mul(0.95).add(breakerLip.mul(this.softShore ? mix(float(0.68), float(1.22), uState) : float(0.88))).mul(mix(float(0.72), float(1.28), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * surfGain);
       // Keep troughs open while letting curled crests & rock collars break bright white.
-      amount.addAssign(this.softShore ? min(surf, float(1.12)) : surf);
-      // Dynamic white churning collar where rocks/pilings stand in the swell.
-      amount.addAssign(pileCollar.mul(mix(float(0.86), float(1.42), uState)).mul(wash.mul(0.52).add(0.52)));
+      amount.addAssign(this.softShore ? min(surf, float(0.65)) : surf);
+      // Dynamic lacy white churning collar where rocks/pilings stand in the swell.
+      amount.addAssign(pileCollar.mul(mix(float(0.78), float(1.32), uState)).mul(wash.mul(0.50).add(0.50)).mul(lace.r.mul(0.75).add(0.35)));
       const swashAlpha: N = float(1).toVar();
       const shoreLipFoam: N = float(0).toVar();
       if (this.softShore) {
@@ -855,17 +855,17 @@ export class StormSea {
       const midTap: N = foamTex.sample(world.xz.mul(1 / 10.5).add(tearTap.rg.sub(0.5).mul(0.24)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
       const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
       const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
-      const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.05)).toVar();
-      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(2.05), smoothstep(0.35, 0.95, uState)) : float(1.0)), 0, 1.85).toVar();
+      const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.22)).toVar();
+      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(0.96), float(1.18), smoothstep(0.35, 0.95, uState)) : float(1.0)), 0, 1.55).toVar();
       const core: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.42, 0.96, cover).mul(mix(float(0.62), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
+        ? smoothstep(0.68, 1.28, cover).mul(mix(float(0.54), float(0.98), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.48), float(1.0), wisp))
         : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
       const torn: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.18, 0.74, wisp).mul(smoothstep(0.06, 0.50, cover)).mul(0.88)
+        ? smoothstep(0.28, 0.84, wisp).mul(smoothstep(0.14, 0.62, cover)).mul(0.78)
         : smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover)).mul(0.84);
       const foam: N = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
-      // Too far to see individual wisps: smooth average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.62), smoothstep(140, 440, eyeDist)));
+      // Too far to see individual wisps: smooth average (keep dark stormy troughs visible!).
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.36), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
       If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
         const ringFade: N = float(1).sub(smoothstep(16, 42, eyeDist)).mul(uRain);
