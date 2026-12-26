@@ -423,7 +423,7 @@ import {
 import {
   DynamicFlashLights,
 } from '../../src/kits/stylized/index';
-import { GameSky, LOADING_SLICE_MS, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
+import { GameSky, LOADING_SLICE_MS, RainbowChance, rainbowSunFactor, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
@@ -1049,6 +1049,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
   const skySun = { dir: sky.sunDir, hidden: 0 };
+  const rainbowMode = urlParams.get('rainbow');
+  const rainbowChance = new RainbowChance();
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
@@ -10126,7 +10128,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
+        const rainbowVal = rainbowMode === '0'
+          ? 0
+          : rainbowMode === '1'
+            ? Math.max(0.18, rainbowSunFactor(sky.sunDir.y, sky.night)) * 0.9
+            : rainbowChance.step(paused || ended ? 0 : dt, { rain: weather.rainIntensity, wetness: weather.wetness, sunDirY: sky.sunDir.y, night: sky.night });
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun, rainbowVal);
         curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
