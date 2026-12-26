@@ -1,0 +1,688 @@
+/*
+ * Fresnel Engine — `FireVolume` (`src/experimental/fireVolume/fireVolume.ts`):
+ * Real-time sparse-voxel WebGPU volumetric fire, smoke, and explosions built on adapted
+ * threejs-fire-pro solver/raymarch code (c284f0b, MIT — see ASSETS_CREDITS.md).
+ *
+ * Exposes the same handle workflow as `FireFx` (`start`, `move`, `setIntensity`, `stop`,
+ * `clear`) plus volumetric explosion `trigger(...)`:
+ *  - Only the nearest `maxVolumetricFires` active fires run in the shared sparse voxel grid
+ *    capped at `maxVoxels`; distant or overflow fires transparently fall back to a linked
+ *    `FireFx` particle pool so a game asks for a fire once.
+ *  - Composes inside a `LateLayer` (`sceneDepth` read directly, premultiplied HDR output
+ *    after TAA/motion blur and before bloom and tone mapping: zero ghosting).
+ *  - Lights go through Fresnel's `FxLightSink` (zero material recompiles).
+ *  - Supports rain (attenuates flame/heat, boosts white steam), wind, fog, and time of day.
+ *  - Handles frame rates below 60 fps in `'realtime'` mode by stepping up to `1/30 s` per
+ *    step (with configurable `maxSubsteps`, default `1` to bound GPU cost) instead of silently
+ *    halving playback speed.
+ *  - Automatically falls back cleanly (`create()` returns `null`) when WebGPU or
+ *    `texture-formats-tier1` is unavailable, and supports non-`shader-f16` GPUs via an
+ *    automatic `f32` pressure-buffer fallback.
+ *  - No `GpuProfiler` / `device.createCommandEncoder` monkey-patching.
+ */
+import { type GPUDevice } from './engine/gpuTypes';
+import * as THREE from 'three/webgpu';
+import type { FxLightSink } from '../../vfx/effects';
+import type { FireFx, FireOptions } from '../../vfx/fire';
+import type { LateLayer } from '../../webgpu/post/lateLayer';
+import { FireSimulation } from './library/FireSimulation';
+import type { Emitter, Explosion, Force } from './library/handles';
+import type { SimulationOptions, Vec3 } from './library/options';
+
+/** Default global volumetric fire budget tuned for desktop `ultra` WebGPU tiers. */
+export const FIRE_VOLUME_DEFAULT_BUDGET = {
+  /** World-space voxel edge in meters. */
+  voxelSize: 0.10,
+  /** Field cells per sparse brick side (8 or 16). */
+  brickSize: 8 as 8 | 16,
+  /** Global maximum allocated fine voxels across ALL active fires and bursts combined. */
+  maxVoxels: 384_000,
+  /** Maximum continuous fires assigned to the volumetric solver at once (rest use `FireFx`). */
+  maxVolumetricFires: 3,
+  /** Maximum camera raymarch steps inside active brick boxes. */
+  raySteps: 64,
+  /** Half-resolution depth-sliced raymarch (screen-rect culled to the active boxes). */
+  halfResolution: true,
+  /** Hysteresis margin in meters so nearly equidistant fires do not thrash between solvers. */
+  swapHysteresisMeters: 2.5,
+} as const;
+
+/** Variable-frame-rate stepping policy for frame rates below 60 fps. */
+export type FireVolumeTimeMode = 'realtime' | 'slow';
+
+/** Options for {@link FireVolume.create}. */
+export interface FireVolumeOptions {
+  /** Initialized WebGPU renderer (`renderer.backend.device` must exist). */
+  renderer: THREE.WebGPURenderer;
+  /** Optional `LateLayer` to mount into (reads `sceneDepth` directly after TAA, before bloom). */
+  lateLayer?: Pick<LateLayer, 'scene' | 'sceneDepth'> | null;
+  /** Optional `FireFx` particle pool for distant/overflow fires past `maxVolumetricFires`. */
+  fallback?: FireFx | null;
+  /** Optional engine light sink (fires call `frameLight`, explosions call `pulse`). Zero recompiles. */
+  lights?: FxLightSink | null;
+  /** World-space voxel size in meters (default `0.10`). */
+  voxelSize?: number;
+  /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
+  brickSize?: 8 | 16 | 32;
+  /** Fixed global voxel budget shared by all active fires and explosions (default `384_000`). */
+  maxVoxels?: number;
+  /** Maximum continuous fires simulated volumetrically at once (default `3`). */
+  maxVolumetricFires?: number;
+  /** Maximum raymarch steps per ray (default `64`). */
+  raySteps?: number;
+  /** Use screen-rect-culled half-resolution depth slices (default `true`). */
+  halfResolution?: boolean;
+  /** How to advance below 60 fps: `'realtime'` scales step dt up to `1/30 s`; `'slow'` drops time past `1/60 s`. */
+  timeMode?: FireVolumeTimeMode;
+  /** Maximum solver steps per `update()` call (default `1` to bound GPU cost; `2` allows catchup below 30 fps). */
+  maxSubsteps?: number;
+  /** Enable fuel combustion for rolling explosion fireballs (default `true`). */
+  fuelEnabled?: boolean;
+  /** Optional pool capacity for simultaneous fire handles (default `16`). */
+  maxFires?: number;
+  /** Hysteresis distance (m) before a closer fire replaces an existing volumetric fire (default `2.5`). */
+  swapHysteresisMeters?: number;
+  /** Called once if the underlying WebGPU device is lost and resources are released. */
+  onDeviceLost?: (reason: string) => void;
+}
+
+/** Per-fire options matching {@link FireOptions}. */
+export interface FireVolumeFireOptions extends FireOptions {
+  /** Flame brightness multiplier (default `1`). */
+  brightness?: number;
+}
+
+/** Options for {@link FireVolume.trigger}. */
+export interface FireVolumeExplosionOptions {
+  /** Initial burst radius in meters (default `0.75`). */
+  radius?: number;
+  /** Overall scale multiplier (default `1`). */
+  scale?: number;
+  /** Outward impulse speed in m/s (default `7.5`). */
+  outwardSpeed?: number;
+  /** Peak heat charge (default `3.8`). */
+  heat?: number;
+  /** Initial smoke charge (default `0.15`). */
+  smoke?: number;
+  /** Initial fuel charge when fuel combustion is enabled (default `0.65`). */
+  fuel?: number;
+  /** Light sink pulse color (default `0xff9944`). */
+  lightColor?: number;
+  /** Light sink pulse radius in meters (default `18`). */
+  lightRadius?: number;
+}
+
+/** Diagnostics reported by {@link FireVolume.stats}. */
+export interface FireVolumeStats {
+  activeFires: number;
+  volumetricFires: number;
+  fallbackFires: number;
+  activeExplosions: number;
+  activeVoxels: number;
+  gridLimited: boolean;
+  estimatedMemoryBytes: number;
+  droppedTime: number;
+  simulationTime: number;
+  useF16: boolean;
+  sliceRectFraction: number;
+  disposed: boolean;
+}
+
+/** Candidate slot used by {@link selectVolumetricFires}. */
+export interface VolumetricFireCandidate {
+  handle: number;
+  x: number;
+  y: number;
+  z: number;
+  intensity: number;
+  wasVolumetric: boolean;
+}
+
+/**
+ * Pure priority selector for the shared voxel budget: picks the nearest `maxVolumetric`
+ * burning fires to `camPos`, applying `hysteresisMeters` so nearly equidistant fires do not
+ * oscillate between volumetric and particle rendering. Returns the set of winning handles.
+ */
+export function selectVolumetricFires(
+  candidates: readonly VolumetricFireCandidate[],
+  camPos: readonly [number, number, number],
+  maxVolumetric: number,
+  hysteresisMeters: number = FIRE_VOLUME_DEFAULT_BUDGET.swapHysteresisMeters,
+): Set<number> {
+  const chosen = new Set<number>();
+  if (maxVolumetric <= 0 || candidates.length === 0) return chosen;
+  const scored = candidates
+    .filter((c) => c.intensity > 0.01)
+    .map((c) => {
+      const dist = Math.hypot(c.x - camPos[0], c.y - camPos[1], c.z - camPos[2]);
+      // Existing volumetric fires receive a distance discount equal to hysteresis.
+      const rank = c.wasVolumetric ? Math.max(0, dist - hysteresisMeters) : dist;
+      return { handle: c.handle, rank };
+    })
+    .sort((a, b) => a.rank - b.rank || a.handle - b.handle);
+  for (let i = 0; i < scored.length && i < maxVolumetric; i++) {
+    chosen.add(scored[i].handle);
+  }
+  return chosen;
+}
+
+/**
+ * Compute rain-attenuated emission parameters matching `FireFx.rain` physically:
+ * rain lowers flame freshness/heat and turns combustion output into bright white-grey steam.
+ */
+export function fireRainResponse(rain01: number): {
+  flameMul: number;
+  heatMul: number;
+  smokeMul: number;
+  steamBlend: number;
+} {
+  const r = Math.max(0, Math.min(1, rain01));
+  return {
+    flameMul: 1 - r * 0.55,
+    heatMul: 1 - r * 0.45,
+    smokeMul: 1 + r * 0.9,
+    steamBlend: r * 0.72,
+  };
+}
+
+interface ManagedFire {
+  on: boolean;
+  dying: number;
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  intensity: number;
+  dark: number;
+  fade: number;
+  brightness: number;
+  drawFlames: boolean;
+  drawSmoke: boolean;
+  phase: number;
+  emitter: Emitter | null;
+  fallbackHandle: number;
+}
+
+interface ManagedBurst {
+  x: number;
+  y: number;
+  z: number;
+  lifeLeft: number;
+  maxLife: number;
+}
+
+const _tmpColor = new THREE.Color();
+const _smokeBase = new THREE.Color('#24272c');
+const _steamCol = new THREE.Color('#cfd5dc');
+
+/**
+ * High-level volumetric fire, smoke, and explosion controller for WebGPU `ultra` tiers.
+ *
+ * Units: meters, seconds, world space (y = 0 ground). Ownership: `dispose()` releases every
+ * GPU buffer, texture, sampler, material, and event listener idempotently.
+ */
+export class FireVolume {
+  /** Whether a WebGPU renderer supports `FireVolume` (`texture-formats-tier1` required; `shader-f16` optional). */
+  static isSupported(renderer: THREE.WebGPURenderer): boolean {
+    const backend = renderer?.backend as { isWebGPUBackend?: boolean; device?: GPUDevice } | undefined;
+    if (!backend?.isWebGPUBackend || !backend.device) return false;
+    return backend.device.features.has('texture-formats-tier1');
+  }
+
+  /**
+   * Lazily initialize a `FireVolume`. Returns `null` (never throws) when WebGPU or
+   * `texture-formats-tier1` is unavailable, so callers stay cleanly on `FireFx`.
+   */
+  static async create(options: FireVolumeOptions): Promise<FireVolume | null> {
+    if (!FireVolume.isSupported(options.renderer)) return null;
+    const vol = new FireVolume(options);
+    try {
+      await vol.init();
+      return vol;
+    } catch {
+      vol.dispose();
+      return null;
+    }
+  }
+
+  readonly sim: FireSimulation;
+  private readonly renderer: THREE.WebGPURenderer;
+  private readonly fallback: FireFx | null;
+  private readonly lights: FxLightSink | null;
+  private readonly maxVolumetricFires: number;
+  private readonly swapHysteresis: number;
+  private readonly fires: ManagedFire[];
+  private readonly bursts: ManagedBurst[] = [];
+  private readonly onDeviceLost?: (reason: string) => void;
+  private readonly device: GPUDevice;
+  private windForce: Force | null = null;
+  private turbForce: Force | null = null;
+  private explosionHandle: Explosion | null = null;
+  private windX = 0;
+  private windZ = 0;
+  private rain = 0;
+  private time = 0;
+  private disposed = false;
+  private initialized = false;
+  private rng = 0x71fe42;
+  private nextBurstId = 1;
+  private readonly smokeOut = new THREE.Color();
+  private readonly baseBrightness = 1.45;
+  private readonly baseSmokeDensity = 5.4;
+
+  private constructor(options: FireVolumeOptions) {
+    this.renderer = options.renderer;
+    this.device = (options.renderer.backend as unknown as { device: GPUDevice }).device;
+    this.fallback = options.fallback ?? null;
+    this.lights = options.lights ?? null;
+    this.maxVolumetricFires = Math.max(1, Math.round(options.maxVolumetricFires ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVolumetricFires));
+    this.swapHysteresis = options.swapHysteresisMeters ?? FIRE_VOLUME_DEFAULT_BUDGET.swapHysteresisMeters;
+    this.onDeviceLost = options.onDeviceLost;
+    const maxFires = Math.max(1, Math.round(options.maxFires ?? 16));
+    this.fires = Array.from({ length: maxFires }, () => ({
+      on: false, dying: -1, x: 0, y: 0, z: 0, size: 1.6, intensity: 1, dark: 0.9,
+      fade: 2.5, brightness: 1, drawFlames: true, drawSmoke: true, phase: 0,
+      emitter: null, fallbackHandle: -1,
+    }));
+
+    const simOpts: SimulationOptions = {
+      voxelSize: options.voxelSize ?? FIRE_VOLUME_DEFAULT_BUDGET.voxelSize,
+      brickSize: options.brickSize ?? FIRE_VOLUME_DEFAULT_BUDGET.brickSize,
+      velocityDivisor: 2,
+      smokeDivisor: 2,
+      scalarMacCormack: true,
+      seed: 1,
+      grid: {
+        maxVoxels: options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels,
+        cutoff: 0.05,
+        ground: true,
+      },
+      flame: {
+        lifespan: 0.95,
+        heatRate: 3.1,
+        smokeRate: 1.9,
+        expansionRate: 0.55,
+        cooling: 0.56,
+        color: '#ffffff',
+        brightness: this.baseBrightness,
+        opacity: 1.0,
+        temperature: 2950,
+        sootGlow: 1.35,
+      },
+      smoke: {
+        dissipation: 0.95,
+        color: '#24272c',
+        density: this.baseSmokeDensity,
+        scattering: 0.38,
+        shadowDensity: 3.6,
+      },
+      motion: {
+        buoyancy: 5.0,
+        smokeWeight: 0.16,
+        damping: 0.1,
+        vorticity: 2.6,
+      },
+      fuel: {
+        enabled: options.fuelEnabled !== false,
+        ignitionHeat: 0.42,
+        burnRate: 5.5,
+      },
+      lighting: {
+        // Scene lights are pushed through Fresnel's `FxLightSink` (zero material recompiles).
+        illuminateScene: false,
+        intensity: 0,
+      },
+      rendering: {
+        lightingDivisor: 4,
+        filter: 'quadratic',
+        raySteps: options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps,
+        halfResolution: options.halfResolution ?? FIRE_VOLUME_DEFAULT_BUDGET.halfResolution,
+      },
+    };
+    this.sim = new FireSimulation(simOpts, {
+      sceneDepthNode: (options.lateLayer?.sceneDepth as THREE.Node | undefined) ?? null,
+      timeMode: options.timeMode ?? 'realtime',
+      maxSubsteps: options.maxSubsteps ?? 1,
+    });
+    if (options.lateLayer) {
+      options.lateLayer.scene.add(this.sim);
+    }
+  }
+
+  private async init(): Promise<void> {
+    await this.sim.initialize(this.renderer);
+    if (this.disposed) return;
+    this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.15 });
+    this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 1.35, scale: 3.2 });
+    this.explosionHandle = this.sim.addExplosion({
+      radius: 0.75,
+      charge: { flame: 0.25, heat: 3.8, smoke: 0.15, fuel: 0.65 },
+      outwardSpeed: 7.5,
+      variation: { period: 0.45, strength: 0.55 },
+    });
+    this.initialized = true;
+    this.device.lost.then((info: any) => {
+      if (this.disposed) return;
+      const reason = info?.message || info?.reason || 'WebGPU device lost';
+      this.dispose();
+      this.onDeviceLost?.(reason);
+    }).catch(() => {});
+  }
+
+  /** Whether any volumetric fire or explosion burst is currently burning. */
+  get active(): boolean {
+    if (this.disposed) return false;
+    if (this.bursts.length > 0) return true;
+    for (const f of this.fires) if (f.on && f.emitter) return true;
+    return this.sim.hasActiveBricks;
+  }
+
+  /** Light a fire at world `(x, y, z)` (`y`: base of flames). Returns handle or `-1` if full. */
+  start(x: number, y: number, z: number, o: FireVolumeFireOptions = {}): number {
+    if (this.disposed) return -1;
+    for (let i = 0; i < this.fires.length; i++) {
+      const f = this.fires[i];
+      if (f.on) continue;
+      f.on = true;
+      f.dying = -1;
+      f.x = x; f.y = y; f.z = z;
+      f.size = Math.max(0.25, o.size ?? 1.6);
+      f.intensity = Math.max(0, Math.min(1.5, o.intensity ?? 1));
+      f.dark = o.darkness ?? 0.9;
+      f.fade = Math.max(0.05, o.fadeSeconds ?? 2.5);
+      f.brightness = o.brightness ?? 1;
+      f.drawFlames = o.flames !== false;
+      f.drawSmoke = o.smoke !== false;
+      f.phase = this.rand() * 100;
+      f.emitter = null;
+      f.fallbackHandle = -1;
+      return i;
+    }
+    return -1;
+  }
+
+  move(h: number, x: number, y: number, z: number): void {
+    const f = this.fires[h];
+    if (!f?.on) return;
+    f.x = x; f.y = y; f.z = z;
+    if (f.emitter) f.emitter.object.position.set(x, y + f.size * 0.22, z);
+    if (f.fallbackHandle >= 0 && this.fallback) this.fallback.move(f.fallbackHandle, x, y, z);
+  }
+
+  setIntensity(h: number, intensity: number): void {
+    const f = this.fires[h];
+    if (!f?.on) return;
+    f.intensity = Math.max(0, Math.min(1.5, intensity));
+    if (f.fallbackHandle >= 0 && this.fallback) this.fallback.setIntensity(f.fallbackHandle, f.intensity);
+  }
+
+  /** Whether handle `h` is currently assigned to the volumetric solver (vs `FireFx` fallback). */
+  hasVolume(h: number): boolean {
+    return !!this.fires[h]?.emitter;
+  }
+
+  /** Let a fire die down smoothly over `fadeSeconds`. */
+  stop(h: number): void {
+    const f = this.fires[h];
+    if (!f?.on || f.dying >= 0) return;
+    f.dying = f.fade;
+    if (f.fallbackHandle >= 0 && this.fallback) this.fallback.stop(f.fallbackHandle);
+  }
+
+  /** Trigger a volumetric explosion burst at world `(x, y, z)`. Returns burst id or `-1` if unavailable. */
+  trigger(x: number, y: number, z: number, opts: FireVolumeExplosionOptions = {}): number {
+    if (this.disposed || !this.initialized || !this.explosionHandle) return -1;
+    const scale = Math.max(0.25, opts.scale ?? 1);
+    const radius = Math.max(0.2, (opts.radius ?? 0.75) * scale);
+    this.explosionHandle.configure({
+      radius,
+      outwardSpeed: opts.outwardSpeed ?? 7.5 * Math.sqrt(scale),
+      charge: {
+        flame: 0.25,
+        heat: (opts.heat ?? 3.8) * (1 - this.rain * 0.3),
+        smoke: (opts.smoke ?? 0.15) * (1 + this.rain * 0.8),
+        fuel: opts.fuel ?? 0.65,
+      },
+      variation: { period: 0.45, strength: 0.55 },
+    });
+    this.explosionHandle.trigger({ worldPosition: [x, y + radius * 0.6, z] });
+    const life = 4.2 * Math.sqrt(scale);
+    this.bursts.push({ x, y, z, lifeLeft: life, maxLife: life });
+    if (this.lights) {
+      this.lights.pulse(x, y + 1.2 * scale, z, opts.lightColor ?? 0xff9944, 6.5 * scale, opts.lightRadius ?? 18 * scale, 0.9);
+    }
+    return this.nextBurstId++;
+  }
+
+  /** Clear every fire, burst, and simulation voxel immediately. */
+  clear(): void {
+    for (const f of this.fires) {
+      if (f.emitter) { f.emitter.remove(); f.emitter = null; }
+      if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
+      f.on = false;
+      f.dying = -1;
+    }
+    this.bursts.length = 0;
+    if (this.initialized && !this.disposed) this.sim.reset();
+  }
+
+  /** Feed scene wind vector in m/s (horizontal plane). */
+  setWind(wx: number, wz: number): void {
+    this.windX = wx;
+    this.windZ = wz;
+    if (!this.windForce || this.disposed) return;
+    const speed = Math.hypot(wx, wz);
+    if (speed < 0.01) {
+      this.windForce.configure({ direction: [1, 0, 0], strength: 0.05 });
+    } else {
+      // Map gentle wind speeds (0..18 m/s) to fluid acceleration (0..4.5 m/s^2).
+      this.windForce.configure({
+        direction: [wx / speed, 0, wz / speed],
+        strength: Math.min(4.5, speed * 0.28),
+      });
+    }
+  }
+
+  /** Rain intensity `0..1`: lowers flames and heat, shifts smoke toward bright steam. */
+  setRain(rain01: number): void {
+    this.rain = Math.max(0, Math.min(1, rain01));
+    if (!this.initialized || this.disposed) return;
+    const resp = fireRainResponse(this.rain);
+    this.smokeOut.copy(_smokeBase).lerp(_steamCol, resp.steamBlend);
+    this.sim.configure({
+      smoke: {
+        color: `#${this.smokeOut.getHexString()}`,
+        density: this.baseSmokeDensity * resp.smokeMul,
+      },
+      flame: {
+        brightness: this.baseBrightness * resp.flameMul,
+      },
+    });
+  }
+
+  /** Sync time-of-day sun and ambient sky lighting (linear RGB). */
+  setLighting(sunDir: Vec3 | THREE.Vector3, sunColor: THREE.Color | Vec3, skyAmbient: THREE.Color | Vec3, night = 0): void {
+    if (!this.initialized || this.disposed) return;
+    const dir: Vec3 = Array.isArray(sunDir) ? sunDir : [sunDir.x, sunDir.y, sunDir.z];
+    const direct: Vec3 = Array.isArray(sunColor)
+      ? sunColor
+      : [sunColor.r, sunColor.g, sunColor.b];
+    const ambient: Vec3 = Array.isArray(skyAmbient)
+      ? skyAmbient
+      : [skyAmbient.r, skyAmbient.g, skyAmbient.b];
+    const n = Math.max(0, Math.min(1, night));
+    const directScale = Math.max(0.08, 1 - n * 0.85);
+    this.sim.setExternalLighting(
+      dir,
+      [direct[0] * directScale, direct[1] * directScale, direct[2] * directScale],
+      [ambient[0] * 0.6 + 0.03, ambient[1] * 0.6 + 0.035, ambient[2] * 0.6 + 0.05],
+    );
+  }
+
+  /** Exponential aerial-perspective fog composited onto the volume (linear RGB). */
+  setFog(color: THREE.Color | number | Vec3, density: number, startDistance = 8): void {
+    if (!this.initialized || this.disposed) return;
+    let rgb: Vec3;
+    if (Array.isArray(color)) rgb = color;
+    else {
+      _tmpColor.set(color as THREE.ColorRepresentation);
+      rgb = [_tmpColor.r, _tmpColor.g, _tmpColor.b];
+    }
+    this.sim.setFog(rgb, Math.max(0, density), startDistance);
+  }
+
+  /** Pre-bind dummy textures for `LateLayer` prewarm passes before the first active fire. */
+  ensurePrewarmBindings(camera: THREE.Camera): void {
+    if (this.initialized && !this.disposed) this.sim.ensurePrewarmBindings(camera);
+  }
+
+  /** Step priority assignment, lights, rain attenuation, and sparse fluid simulation. */
+  update(dt: number, camera: THREE.Camera): void {
+    if (this.disposed || !this.initialized) return;
+    this.time += dt;
+    const camPos: Vec3 = [camera.position.x, camera.position.y, camera.position.z];
+    const resp = fireRainResponse(this.rain);
+
+    // 1. Update dying timers and collect active candidates for the voxel budget.
+    const candidates: VolumetricFireCandidate[] = [];
+    for (let i = 0; i < this.fires.length; i++) {
+      const f = this.fires[i];
+      if (!f.on) continue;
+      let eff = f.intensity;
+      if (f.dying >= 0) {
+        f.dying -= dt;
+        if (f.dying <= 0) {
+          if (f.emitter) { f.emitter.remove(); f.emitter = null; }
+          if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
+          f.on = false;
+          continue;
+        }
+        eff *= f.dying / f.fade;
+      }
+      candidates.push({ handle: i, x: f.x, y: f.y, z: f.z, intensity: eff, wasVolumetric: f.emitter !== null });
+    }
+
+    // 2. Assign nearest `maxVolumetricFires` to GPU volume; overflow goes to `FireFx` fallback.
+    const volSet = selectVolumetricFires(candidates, camPos, this.maxVolumetricFires, this.swapHysteresis);
+    for (const c of candidates) {
+      const f = this.fires[c.handle];
+      const wantVol = volSet.has(c.handle) && f.drawFlames;
+      if (wantVol) {
+        if (f.fallbackHandle >= 0 && this.fallback) {
+          this.fallback.stop(f.fallbackHandle);
+          f.fallbackHandle = -1;
+        }
+        const radius = Math.max(0.28, f.size * 0.42);
+        if (!f.emitter) {
+          f.emitter = this.sim.addFire({
+            shape: { type: 'sphere', radius },
+            emission: { flame: 1, heatRate: 9.5, smokeRate: f.drawSmoke ? 1.0 : 0.15, fuelRate: 0 },
+          });
+          f.emitter.object.position.set(f.x, f.y + f.size * 0.22, f.z);
+        } else {
+          f.emitter.object.position.set(f.x, f.y + f.size * 0.22, f.z);
+        }
+        f.emitter.configure({
+          active: c.intensity > 0.02,
+          shape: { radius },
+          emission: {
+            flame: Math.min(1, c.intensity * resp.flameMul),
+            heatRate: 9.5 * c.intensity * resp.heatMul,
+            smokeRate: (f.drawSmoke ? 1.0 : 0.15) * c.intensity * resp.smokeMul,
+            fuelRate: 0,
+          },
+        });
+        if (this.lights) {
+          const flicker = 0.85 + 0.15 * Math.sin(this.time * 13 + f.phase) + 0.1 * Math.sin(this.time * 27 + f.phase * 1.7);
+          this.lights.frameLight(
+            f.x, f.y + f.size * 0.65, f.z,
+            0xff8833, 2.1 * c.intensity * resp.flameMul * flicker, f.size * 7.5, c.handle + 1,
+          );
+        }
+      } else {
+        if (f.emitter) {
+          f.emitter.remove();
+          f.emitter = null;
+        }
+        if (this.fallback && f.fallbackHandle < 0 && f.dying < 0) {
+          f.fallbackHandle = this.fallback.start(f.x, f.y, f.z, {
+            size: f.size,
+            intensity: f.intensity,
+            darkness: f.dark,
+            fadeSeconds: f.fade,
+            flames: f.drawFlames,
+            smoke: f.drawSmoke,
+          });
+        }
+      }
+    }
+
+    // 3. Age explosion bursts.
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i];
+      b.lifeLeft -= dt;
+      if (b.lifeLeft <= 0) this.bursts.splice(i, 1);
+    }
+
+    // 4. Only step the fluid solver when something burns or active bricks remain.
+    if (dt > 0 && this.active) {
+      // Subtle wind turbulence keeps flames lively even on calm days.
+      const wSpeed = Math.hypot(this.windX, this.windZ);
+      this.turbForce?.configure({ strength: 1.15 + Math.min(2.2, wSpeed * 0.18), scale: 3.2 });
+      this.sim.update(dt);
+    }
+  }
+
+  stats(): FireVolumeStats {
+    let activeFires = 0;
+    let volumetricFires = 0;
+    let fallbackFires = 0;
+    for (const f of this.fires) {
+      if (!f.on) continue;
+      activeFires++;
+      if (f.emitter) volumetricFires++;
+      else if (f.fallbackHandle >= 0) fallbackFires++;
+    }
+    const s = this.initialized && !this.disposed
+      ? this.sim.stats
+      : { activeVoxels: 0, gridLimited: false, estimatedMemoryBytes: 0, droppedTime: 0, simulationTime: 0 };
+    return {
+      activeFires,
+      volumetricFires,
+      fallbackFires,
+      activeExplosions: this.bursts.length,
+      activeVoxels: s.activeVoxels,
+      gridLimited: s.gridLimited,
+      estimatedMemoryBytes: s.estimatedMemoryBytes,
+      droppedTime: s.droppedTime,
+      simulationTime: s.simulationTime,
+      useF16: this.sim.useF16,
+      sliceRectFraction: this.sim.sliceRectFraction,
+      disposed: this.disposed,
+    };
+  }
+
+  /** Idempotently release every GPU buffer, texture, sampler, mesh, and handle. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const f of this.fires) {
+      f.emitter = null;
+      if (f.fallbackHandle >= 0 && this.fallback) {
+        this.fallback.stop(f.fallbackHandle);
+        f.fallbackHandle = -1;
+      }
+      f.on = false;
+    }
+    this.bursts.length = 0;
+    this.windForce = null;
+    this.turbForce = null;
+    this.explosionHandle = null;
+    this.sim.dispose();
+  }
+
+  private rand(): number {
+    this.rng = (this.rng * 1664525 + 1013904223) >>> 0;
+    return this.rng / 4294967296;
+  }
+}

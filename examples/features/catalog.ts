@@ -96,6 +96,39 @@ fx.update(dt, camera);`,
     keywords: ['explosion', 'fire', 'smoke', 'particles', 'heat haze', 'wreck', 'late layer'],
   },
   {
+    slug: 'fire-volume',
+    title: 'Volumetric fire (experimental)',
+    summary: 'Sparse-voxel WebGPU fluid fire, self-shadowing smoke and explosions, composited in the late layer with FireFx fallback.',
+    area: 'VFX',
+    layer: 'core',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#9a3412,#1c1917)',
+    about: [
+      '<code>FireVolume</code> runs a sparse-voxel GPU fluid solver and ray-marched blackbody flame/smoke adapted from threejs-fire-pro (MIT), lazily imported from <code>fresnel-engine/experimental</code>.',
+      'Only the nearest active fires share the global voxel budget; overflow fires, WebGL 2, and lower tiers transparently stay on <code>FireFx</code> particles.',
+      'Includes an automatic <code>f32</code> pressure fallback for GPUs without <code>shader-f16</code> (such as Pascal) and screen-space bounding-rect culling on the half-resolution depth-slice pass.',
+    ],
+    cost: [
+      ['Target tier', 'Ultra WebGPU only (stock trial exceeded ~3 ms at 1080p on Quadro P1000)'],
+      ['Budget', '384,000 fine voxels across up to 3 volumetric fires; overflow uses FireFx'],
+      ['Features', 'LateLayer zero-ghosting, scene depth, fog, time of day, FxLightSink, rain/wind'],
+    ],
+    snippet: `const { FireVolume } = await import('fresnel-engine/experimental');
+const vol = await FireVolume.create({
+  renderer: pipeline.renderer,
+  lateLayer: effects,
+  fallback: effects.fires,
+  lights: fxLights,
+});
+const h = vol?.start(x, y, z, { size: 1.9 }) ?? effects.fires.start(x, y, z);
+vol?.trigger(x, y, z, { scale: 1 });`,
+    docs: [
+      { label: 'Volumetric fire guide', href: GH + 'docs/roadmap/fire-volume.md' },
+      { label: 'Step 1 Quadro P1000 trial', href: GH + 'docs/benchmarks/j66_trial_fire_pro.md' },
+    ],
+    keywords: ['fire', 'volume', 'fluid', 'smoke', 'explosion', 'webgpu', 'experimental', 'fire-pro'],
+  },
+  {
     slug: 'colour-grade',
     title: 'Colour grade & neon',
     summary: 'A custom AgX tone curve with a seven-control grade, threshold bloom and neon that reflects on wet roads. Split-screen against the stock look.',

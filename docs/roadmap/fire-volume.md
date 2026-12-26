@@ -1,0 +1,55 @@
+# Volumetric fire (`FireVolume`, experimental)
+
+`FireVolume` (`fresnel-engine/experimental`, `src/experimental/fireVolume/`) adds real-time sparse-voxel WebGPU volumetric fire, smoke, and rolling fuel-combustion explosions adapted from [threejs-fire-pro](https://github.com/dgreenheck/threejs-fire-pro) (commit `c284f0b`, MIT — full notice in `ASSETS_CREDITS.md` under **Code attributions**).
+
+## When to use `FireVolume` vs `FireFx`
+
+| Tier / Backend | Effect | Reason |
+| --- | --- | --- |
+| `ultra` + WebGPU (`texture-formats-tier1`) | `FireVolume` (lazy-loaded) | Sparse fluid simulation + ray-marched blackbody flame & self-shadowing smoke |
+| `high`, `medium`, `low`, `phone`, WebGL 2, or fallback | `FireFx` + `EffectsSystem` | Low draw/GPU cost (`phone` stays ≤ 165 draws, ≤ 310,000 tris, 0 compiled in play) |
+
+On Quadro P1000 (`1920×1080`, Step 1 trial in `docs/benchmarks/j66_trial_fire_pro.md`), stock Fire Pro took `12.95–41.70 ms` total GPU time, dominated by full-screen half-resolution slice marching (`8.55–15.65 ms`). For that reason **we enable `FireVolume` on `ultra` only**, never `high`, `phone`, or WebGL 2.
+
+## Lazy loading and zero cost for other games
+
+Always import dynamically inside the `ultra` + WebGPU branch so games that do not use it download **0 bytes**:
+
+```ts
+const { FireVolume } = await import('fresnel-engine/experimental');
+const vol = await FireVolume.create({
+  renderer: pipeline.renderer,
+  lateLayer: effects,
+  fallback: effects.fires,
+  lights: myLightSink,
+});
+```
+
+If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` returns `null` without throwing, and your game stays on `FireFx`.
+
+## Pipeline integration
+
+- **Depth, TAAU, motion blur, bloom:** Mounts inside `LateLayer` (`lateLayer: effects`), reading `lateLayer.sceneDepth` directly. Drawn after TAAU/motion blur (**zero ghosting**) and before DoF, bloom, and AgX tone mapping (**HDR cores bloom naturally**).
+- **Fog & time of day:** `setLighting(sunDir, sunColor, skyAmbient, night)` feeds direct/ambient illumination without scanning the main scene; `setFog(color, density, startDistance)` blends premultiplied volumetric radiance and smoke toward exponential aerial-perspective fog.
+- **Lights:** Fires call `lights.frameLight(...)` and explosions call `lights.pulse(...)` through Fresnel's `FxLightSink` (**zero material recompiles**; upstream `SceneLights`/`ClusteredLighting` is replaced).
+- **Rain & wind:** `setWind(wx, wz)` steers the horizontal fluid wind force; `setRain(0..1)` reduces flame freshness/heat and brightens smoke toward white-grey steam.
+- **No `GpuProfiler`:** Upstream `GpuProfiler` (which overwrites `device.createCommandEncoder`) is omitted; use Fresnel's own `GpuTimer`.
+- **Non-`shader-f16` GPUs (e.g. Pascal Quadro P1000):** `FluidSimulation` uses `f16` pressure buffers when `shader-f16` is present and automatically falls back to `f32` pressure buffers when it is absent (`ScalarDonorRange` uses core WGSL `pack2x16float`/`unpack2x16float` everywhere).
+- **Device loss & town switches:** `dispose()` is idempotent and releases every GPU buffer, texture, sampler, wrapped texture, geometry, and material. A `device.lost` listener cleans up automatically and calls `onDeviceLost`.
+
+## Fixed voxel budget & overflow fallback
+
+- `maxVoxels` (default `384_000`) caps fine voxel allocation across **all active fires and explosions together**.
+- `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). Overflow fires transparently burn in `fallback` (`FireFx`), so callers ask for a fire once.
+
+## Frame rates below 60 fps
+
+Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, causing fire to run at half speed at 30 fps. `FireVolume` defaults to `timeMode: 'realtime'`:
+
+- Between `30` and `60 fps`, each frame runs **1** step with `dt` scaled up to `maxStepDt = 1/30 s` (supported by `FluidSimulation.step`), keeping combustion at real-time speed with **zero extra GPU step cost**.
+- Below `30 fps`, `maxSubsteps` (default `1`) caps GPU work per frame and records excess in `stats().droppedTime`; set `maxSubsteps: 2` if exact playback speed below 30 fps matters more than frame-time bounding.
+- Set `timeMode: 'slow'` to restore upstream fixed `1/60 s` single-step behavior.
+
+## Screen-space slice culling
+
+When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of the active brick AABB into half-res pixel coordinates (`+4 px` pad) and dispatches only the covered rect instead of 100% of the screen, clamping slice UV lookups inside that valid rect so stale border texels never bleed in.
