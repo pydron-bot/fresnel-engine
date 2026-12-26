@@ -871,6 +871,8 @@ async function boot() {
       drawer();
       stopPainting?.();
       surface.off();
+      // What it says about editing would cover the game.
+      el('notice').hidden = true;
       playing = true;
       play.textContent = '■ Stop';
       document.body.classList.add('playing');

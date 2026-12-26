@@ -126,6 +126,7 @@ async function visit(phone) {
     await act('#play');
     const live = page.getByRole('region', { name: 'Guard inspector' });
     await live.getByText(/Patrol · Target/).waitFor();
+    assert.ok(!(await page.locator('#notice', { hasText: 'stands there' }).isVisible()), 'A notice about editing covers the game');
     await walk(live.getByText(/Investigate|Chase/));
     await shot('alert');
     await field('Inspect guard').selectOption({ label: 'East watch' });

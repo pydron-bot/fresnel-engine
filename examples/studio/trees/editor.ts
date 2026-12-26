@@ -112,7 +112,6 @@ export async function editTree(
     new T.MeshBasicMaterial({ color: 0x245246, transparent: true, opacity: 0.24, depthWrite: false }),
   );
   ground.rotation.x = patch.rotation.x = -Math.PI / 2;
-  patch.position.y = 0.008;
   scene.add(ground, patch, key, new T.HemisphereLight(0xffffff, 0xeecb9d, 2.6));
   camera.position.set(2, 1, 6);
   orbit.enablePan = false;
@@ -158,8 +157,7 @@ export async function editTree(
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    if (!tree) return;
+    if (!tree) return camera.updateProjectionMatrix();
     const bounds = tree.lod[0].boundingBox!.clone();
     bounds.min.y = 0; // The foot of the trunk is in the ground.
     const size = bounds.getSize(new T.Vector3()),
@@ -173,6 +171,10 @@ export async function editTree(
     orbit.maxDistance = extent * 4;
     (scene.fog as T.FogExp2).density = 0.045 / extent;
     patch.scale.set(width * 0.31, width * 0.24, 1);
+    // Far enough above the ground for the depth of a phone's picture.
+    patch.position.y = extent * 0.001;
+    camera.near = extent * 0.01;
+    camera.updateProjectionMatrix();
     orbit.update();
   }
   const observer = new ResizeObserver(fit);
