@@ -8,13 +8,14 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { allAtOnce, type CollisionWorld, type QualityTier, type Steps } from '../../src/index';
+import { allAtOnce, inSteps, type CollisionWorld, type QualityTier, type Rest, type Steps } from '../../src/index';
 import { addWorldLight, worldLight, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import { graphFromMap } from './island/islandMap';
 import { rock, type Canopy } from './island/mountainLand';
 import { alongSpan } from './island/terrain';
 import { islandEnv, srgb, ubCloudShade, ubNoise, type N } from './island/ubTsl';
+import { joinKit, kitModels, type KitExtra } from './modelKit';
 import { FALLS, HILL_SIDE, SPRINGS, SPRING_POOLS, hillOver, parkScenes, parkSolids, straight, type HillOver, type ParkPiece, type ParkSolid } from './parkLayout';
 import type { PlaceKit } from './places/types';
 
@@ -35,6 +36,8 @@ export interface ParkContext {
   collision?: CollisionWorld;
   lift?: WorldLift | null;
   canopy?: Canopy | null;
+  /** Called between the pieces of what it loads; what it returns is waited for. */
+  rest?: Rest;
 }
 
 const uTime = uniform(0), uDawn = uniform(0);
@@ -101,36 +104,8 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
 /** What stands upright on a slope. The rest lies on it, or goes along it: tracks, bridges, crags, canoes. */
 const UPRIGHT = new Set(['Lodge', 'Cabin0', 'Cabin1', 'Mill', 'Lookout', 'Gateway', 'TunnelTree', 'Kiosk', 'Camper', 'Locker', 'MotelSign']);
 
-/** Models put down where they stand, in one mesh. A bridge comes as its half: the other is the same, turned about. */
-function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>): THREE.BufferGeometry {
-  const pieces = put.flatMap((p) => (models.get(p.model)!.userData.half ? [p, { ...p, rot: p.rot + Math.PI }] : [p]));
-  let corners = 0, turns = 0;
-  for (const p of pieces) { const g = models.get(p.model)!.geometry; corners += g.attributes.position.count; turns += g.index!.count; }
-  const place = new Float32Array(corners * 3), facing = new Int8Array(corners * 4), paint = new Uint8Array(corners * 4), foot = new Float32Array(corners * 2), index = corners > 65535 ? new Uint32Array(turns) : new Uint16Array(turns);
-  let c = 0, i = 0;
-  const v = new THREE.Vector3(), n = new THREE.Vector3();
-  for (const p of pieces) {
-    const mesh = models.get(p.model)!, g = mesh.geometry, { position, normal, color } = g.attributes, cs = Math.cos(p.rot), sn = Math.sin(p.rot);
-    for (let k = 0; k < g.index!.count; k++) index[i++] = c + g.index!.getX(k);
-    for (let k = 0; k < position.count; k++, c++) {
-      v.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld);
-      n.fromBufferAttribute(normal, k);
-      const x = p.x + v.x * cs + v.z * sn, z = p.z - v.x * sn + v.z * cs;
-      place.set([x, v.y + (p.y ?? 0), z], c * 3);
-      foot.set(UPRIGHT.has(p.model) ? [p.x, p.z] : [x, z], c * 2);
-      facing.set([(n.x * cs + n.z * sn) * 127, n.y * 127, (-n.x * sn + n.z * cs) * 127, 0], c * 4);
-      for (let j = 0; j < 4; j++) paint[c * 4 + j] = Math.round(color.getComponent(k, j) * 255);
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(place, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(facing, 4, true));
-  out.setAttribute('color', new THREE.BufferAttribute(paint, 4, true));
-  out.setAttribute('aFoot', new THREE.BufferAttribute(foot, 2));
-  out.setIndex(new THREE.BufferAttribute(index, 1));
-  out.computeBoundingSphere();
-  return out;
-}
+/** What a corner knows of its piece: where that stands, or for what goes along the slope, where the corner does. */
+const FOOT: KitExtra = { name: 'aFoot', size: 2, write(out, at, p, _own, x, z) { const up = UPRIGHT.has(p.model); out[at] = up ? p.x : x; out[at + 1] = up ? p.z : z; } };
 
 // --- Stone the land's own grid is too coarse for ---------------------------------------------------------------------
 
@@ -630,7 +605,7 @@ export function buildPark(ctx: ParkContext): PlaceKit | null {
 }
 
 /** Sliced version of {@link buildPark} for seamless road crossings. */
-export function* buildParkSteps({ parent, map, tier, collision, lift, canopy }: ParkContext): Steps<PlaceKit | null> {
+export function* buildParkSteps({ parent, map, tier, collision, lift, canopy, rest }: ParkContext): Steps<PlaceKit | null> {
   if (!lift) return null;
   const group = new THREE.Group();
   group.name = 'northpass-park';
@@ -681,21 +656,19 @@ export function* buildParkSteps({ parent, map, tier, collision, lift, canopy }: 
   const wood = parkMaterial(vec3(positionWorld.x, varying(positionGeometry.y, 'vStanding'), positionWorld.z));
   wood.userData.standsAt = attribute('aFoot', 'vec2');
   let gone = false;
-  const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/park.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => {
-    const models = new Map<string, THREE.Mesh>();
-    scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.computeVertexNormals(); models.set(o.name, o); for (const m of [o.material].flat() as THREE.Material[]) m.dispose(); } });
-    if (!gone) {
-      for (const s of scenes) {
-        const mesh = new THREE.Mesh(join(s.pieces, models), wood);
-        mesh.name = `northpass-${s.id}`;
-        add(mesh, true);
-        const { center, radius } = mesh.geometry.boundingSphere!;
-        shown.push({ mesh, x: center.x, z: center.z, reach: s.reach * (phone ? 0.72 : 1) + radius });
-      }
+  /** All of it, once the file is there. (Each `yield` may be a frame or more: they may have turned back in the meantime.) */
+  function* build(scene: THREE.Object3D): Steps<void> {
+    const models = yield* kitModels(scene);
+    for (const s of scenes) {
+      const geometry = yield* joinKit(s.pieces, models, FOOT), { center, radius } = geometry.boundingSphere!;
+      if (gone) return;
+      const mesh = new THREE.Mesh(geometry, wood);
+      mesh.name = `northpass-${s.id}`;
+      add(mesh, true);
+      shown.push({ mesh, x: center.x, z: center.z, reach: s.reach * (phone ? 0.72 : 1) + radius });
     }
-    for (const m of models.values()) m.geometry.dispose();
-  }).catch((error) => console.warn('Northpass park kit unavailable', error));
+  }
+  const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/park.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => inSteps(build(scene), rest)).catch((error) => console.warn('Northpass park kit unavailable', error));
   return {
     group,
     ready,

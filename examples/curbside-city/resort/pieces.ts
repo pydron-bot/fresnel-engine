@@ -6,46 +6,21 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from '../curbsideRelease';
+import { inSteps, type Rest, type Steps } from '../../../src/index';
+import { joinKit, kitModels, type KitExtra } from '../modelKit';
 import type { ParkScene } from '../parkLayout';
 import type { CityMapFile } from '../../../src/kits/urban/index';
 import { islandEnv } from '../island/ubTsl';
 import { frontPeople, type FrontPeople } from './people';
 import { CANAL_ROUND, CAROUSEL, SWING, WHEEL, type Mooring } from './layout';
 
-interface Put { model: string; x: number; z: number; rot: number; y?: number }
 interface Looks { plain: THREE.Material; afloat: THREE.Material; lit: THREE.Material }
 export interface Pieces { ready: Promise<void>; update(time: number, night: number, x: number, z: number): void; dispose(): void }
 
 const LENGTH: Readonly<Record<string, number>> = { Yacht: 27, Cruiser: 14, Sloop: 10.5, Launch: 7.4, CruiseShip: 180 };
 
-/** Models put down where they stand, in one mesh; `afloat`: each corner knows its boat. */
-function join(put: readonly Put[], models: ReadonlyMap<string, THREE.Mesh>, afloat = false): THREE.BufferGeometry {
-  let corners = 0, turns = 0;
-  for (const p of put) { const g = models.get(p.model)!.geometry; corners += g.attributes.position.count; turns += g.index!.count; }
-  const place = new Float32Array(corners * 3), facing = new Int8Array(corners * 4), paint = new Uint8Array(corners * 4), berth = afloat ? new Float32Array(corners * 4) : null, index = corners > 65535 ? new Uint32Array(turns) : new Uint16Array(turns);
-  const v = new THREE.Vector3(), n = new THREE.Vector3();
-  let c = 0, i = 0;
-  put.forEach((p, own) => {
-    const mesh = models.get(p.model)!, g = mesh.geometry, { position, normal, color } = g.attributes, cs = Math.cos(p.rot), sn = Math.sin(p.rot);
-    for (let k = 0; k < g.index!.count; k++) index[i++] = c + g.index!.getX(k);
-    for (let k = 0; k < position.count; k++, c++) {
-      v.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld);
-      n.fromBufferAttribute(normal, k);
-      place.set([p.x + v.x * cs + v.z * sn, v.y + (p.y ?? 0), p.z - v.x * sn + v.z * cs], c * 3);
-      facing.set([(n.x * cs + n.z * sn) * 127, n.y * 127, (-n.x * sn + n.z * cs) * 127, 0], c * 4);
-      for (let j = 0; j < 4; j++) paint[c * 4 + j] = Math.round(color.getComponent(k, j) * 255);
-      berth?.set([p.x, p.z, LENGTH[p.model] ?? 9, (own * 0.381) % 1], c * 4);
-    }
-  });
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(place, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(facing, 4, true));
-  out.setAttribute('color', new THREE.BufferAttribute(paint, 4, true));
-  if (berth) out.setAttribute('aBerth', new THREE.BufferAttribute(berth, 4));
-  out.setIndex(new THREE.BufferAttribute(index, 1));
-  out.computeBoundingSphere();
-  return out;
-}
+/** What a corner of a boat knows: where the boat lies, how long it is, and its own beat on the water. */
+const BERTH: KitExtra = { name: 'aBerth', size: 4, write(out, at, p, own) { out[at] = p.x; out[at + 1] = p.z; out[at + 2] = LENGTH[p.model] ?? 9; out[at + 3] = (own * 0.381) % 1; } };
 
 /** Along a closed line at a steady speed: where, and the way it heads. */
 function round(line: readonly (readonly [number, number])[], s: number, out: { x: number; z: number; rot: number }): void {
@@ -61,7 +36,7 @@ function round(line: readonly (readonly [number, number])[], s: number, out: { x
   }
 }
 
-export function placePieces(group: THREE.Group, scenes: readonly ParkScene[], boats: readonly Mooring[], { plain, afloat, lit }: Looks, map: Pick<CityMapFile, 'props'>, phone: boolean): Pieces {
+export function placePieces(group: THREE.Group, scenes: readonly ParkScene[], boats: readonly Mooring[], { plain, afloat, lit }: Looks, map: Pick<CityMapFile, 'props'>, phone: boolean, rest?: Rest): Pieces {
   const made: THREE.Object3D[] = [], shown: { mesh: THREE.Object3D; x: number; z: number; reach: number }[] = [];
   const add = <T extends THREE.Mesh>(mesh: T, name: string, casts = true): T => { mesh.name = `palmera-${name}`; mesh.castShadow = casts; mesh.receiveShadow = true; made.push(mesh); group.add(mesh); return mesh; };
   let wheel: THREE.Mesh | null = null, cars: THREE.InstancedMesh | null = null, horses: THREE.Mesh | null = null, chairs: THREE.Mesh | null = null, liner: THREE.Mesh | null = null, gone = false;
@@ -71,43 +46,47 @@ export function placePieces(group: THREE.Group, scenes: readonly ParkScene[], bo
   let last = 0;
   /** The round trip of the liner: up the coast, away over the edge, back again, s. */
   const PASS = 640;
-  const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/resort.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => {
-    const models = new Map<string, THREE.Mesh>();
-    scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.computeVertexNormals(); models.set(o.name, o); for (const x of [o.material].flat() as THREE.Material[]) x.dispose(); } });
-    if (!gone) {
-      for (const s of scenes) {
-        const mesh = add(new THREE.Mesh(join(s.pieces, models), plain), s.id), { center, radius } = mesh.geometry.boundingSphere!;
-        shown.push({ mesh, x: center.x, z: center.z, reach: s.reach * (phone ? 0.7 : 1) + radius });
-      }
-      // Moorings by the hundred and fifty metres, so a phone draws the ones about it.
-      const berths = new Map<string, Mooring[]>();
-      for (const b of boats) { const k = `${b.x > 200 ? 'm' : 'c'}${Math.floor(b.z / 150)}`; berths.set(k, [...(berths.get(k) ?? []), b]); }
-      for (const [k, put] of berths) {
-        const mesh = add(new THREE.Mesh(join(put, models, true), afloat), `boats-${k}`), { center, radius } = mesh.geometry.boundingSphere!;
-        shown.push({ mesh, x: center.x, z: center.z, reach: (phone ? 190 : 620) + radius });
-      }
-      // The big wheel turns about its axle; the cars hang.
-      const spin = (model: string, x: number, z: number, y: number, rot: number, look: THREE.Material, name: string, casts = true) => {
-        const mesh = add(new THREE.Mesh(join([{ model, x: 0, z: 0, rot: 0 }], models), look), name, casts);
-        mesh.position.set(x, y, z);
-        mesh.rotation.set(0, rot, 0);
-        return mesh;
-      };
-      wheel = spin('FerrisWheel', WHEEL.x, WHEEL.z, WHEEL.hub, WHEEL.rot, lit, 'wheel');
-      cars = add(new THREE.InstancedMesh(join([{ model: 'FerrisCar', x: 0, z: 0, rot: 0 }], models), plain, WHEEL.cars), 'wheel-cars') as THREE.InstancedMesh;
-      // Wherever they are on it, and however high it stands over the sea.
-      cars.boundingSphere = new THREE.Sphere(new THREE.Vector3(WHEEL.x, WHEEL.hub, WHEEL.z), WHEEL.radius + 12);
-      horses = spin('CarouselTurn', CAROUSEL.x, CAROUSEL.z, 0, 0, plain, 'horses');
-      chairs = spin('SwingTurn', SWING.x, SWING.z, 0, 0, plain, 'chairs');
-      const sail = (model: string, name: string) => { const mesh = add(new THREE.Mesh(join([{ model, x: 0, z: 0, rot: 0 }], models, true), afloat), name, false); mesh.rotation.order = 'YXZ'; return mesh; };
-      for (let k = 0; k < 2; k++) launches.push(sail('Launch', `launch-${k}`));
-      liner = sail('CruiseShip', 'liner');
-      for (const [mesh, reach] of [[wheel, 1400], [cars, phone ? 340 : 900], [horses, 240], [chairs, 320]] as const) shown.push({ mesh, x: WHEEL.x, z: WHEEL.z, reach });
+  /** All of it, once the file is there. (Each `yield` may be a frame or more: they may have turned back in the meantime.) */
+  function* build(scene: THREE.Object3D): Steps<void> {
+    const models = yield* kitModels(scene);
+    const one = (model: string, extra?: KitExtra) => joinKit([{ model, x: 0, z: 0, rot: 0 }], models, extra);
+    for (const s of scenes) {
+      const geometry = yield* joinKit(s.pieces, models), { center, radius } = geometry.boundingSphere!;
+      if (gone) return;
+      shown.push({ mesh: add(new THREE.Mesh(geometry, plain), s.id), x: center.x, z: center.z, reach: s.reach * (phone ? 0.7 : 1) + radius });
     }
-    if (!gone) people = frontPeople(group, new Map((['Figure', 'Sunbather', 'Dog', 'Surfboard'] as const).map((k) => [k, join([{ model: k, x: 0, z: 0, rot: 0 }], models)])), map, phone ? { reach: 105, share: 0.5 } : { reach: 240, share: 1 });
-    for (const x of models.values()) x.geometry.dispose();
-  }).catch((error) => console.warn('Palmera kit unavailable', error));
+    // Moorings by the hundred and fifty metres, so a phone draws the ones about it.
+    const berths = new Map<string, Mooring[]>();
+    for (const b of boats) { const k = `${b.x > 200 ? 'm' : 'c'}${Math.floor(b.z / 150)}`; berths.set(k, [...(berths.get(k) ?? []), b]); }
+    for (const [k, put] of berths) {
+      const geometry = yield* joinKit(put, models, BERTH), { center, radius } = geometry.boundingSphere!;
+      if (gone) return;
+      shown.push({ mesh: add(new THREE.Mesh(geometry, afloat), `boats-${k}`), x: center.x, z: center.z, reach: (phone ? 190 : 620) + radius });
+    }
+    const [bigWheel, wheelCar, carousel, swing, launch, cruise] = [yield* one('FerrisWheel'), yield* one('FerrisCar'), yield* one('CarouselTurn'), yield* one('SwingTurn'), yield* one('Launch', BERTH), yield* one('CruiseShip', BERTH)];
+    const extras = new Map<'Figure' | 'Sunbather' | 'Dog' | 'Surfboard', THREE.BufferGeometry>();
+    for (const k of ['Figure', 'Sunbather', 'Dog', 'Surfboard'] as const) extras.set(k, yield* one(k));
+    if (gone) return;
+    // The big wheel turns about its axle; the cars hang.
+    const spin = (geometry: THREE.BufferGeometry, x: number, z: number, y: number, rot: number, look: THREE.Material, name: string) => {
+      const mesh = add(new THREE.Mesh(geometry, look), name);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(0, rot, 0);
+      return mesh;
+    };
+    wheel = spin(bigWheel, WHEEL.x, WHEEL.z, WHEEL.hub, WHEEL.rot, lit, 'wheel');
+    cars = add(new THREE.InstancedMesh(wheelCar, plain, WHEEL.cars), 'wheel-cars');
+    // Wherever they are on it, and however high it stands over the sea.
+    cars.boundingSphere = new THREE.Sphere(new THREE.Vector3(WHEEL.x, WHEEL.hub, WHEEL.z), WHEEL.radius + 12);
+    horses = spin(carousel, CAROUSEL.x, CAROUSEL.z, 0, 0, plain, 'horses');
+    chairs = spin(swing, SWING.x, SWING.z, 0, 0, plain, 'chairs');
+    const sail = (geometry: THREE.BufferGeometry, name: string) => { const mesh = add(new THREE.Mesh(geometry, afloat), name, false); mesh.rotation.order = 'YXZ'; return mesh; };
+    launches.push(sail(launch, 'launch-0'), sail(launch.clone(), 'launch-1'));
+    liner = sail(cruise, 'liner');
+    for (const [mesh, reach] of [[wheel, 1400], [cars, phone ? 340 : 900], [horses, 240], [chairs, 320]] as const) shown.push({ mesh, x: WHEEL.x, z: WHEEL.z, reach });
+    people = frontPeople(group, extras, map, phone ? { reach: 105, share: 0.5 } : { reach: 240, share: 1 });
+  }
+  const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/resort.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => inSteps(build(scene), rest)).catch((error) => console.warn('Palmera kit unavailable', error));
   return {
     ready,
     update(time, night, x, z) {
