@@ -75,7 +75,7 @@ try {
       }
       assert.equal(results.created, 0);
       if (tier === 'phone') {
-        // Stop a new grove at 20 different moments of its warm-up. All its graphics memory has to come back.
+        // Stop a new grove at 24 different moments of its warm-up. All its graphics memory has to come back.
         const memory = await page.evaluate(async () => {
           const file = (name) => performance.getEntriesByType('resource').find((r) => r.name.includes(name)).name;
           const { grove, treeMaps } = await import(file('trees/grove'));
@@ -90,7 +90,11 @@ try {
             }));
             const forest = grove(groups, maps);
             scene.add(forest.group);
+            // Once only: a second call would tidy up what the first one left behind.
+            let stopped = false;
             const stop = () => {
+              if (stopped) return;
+              stopped = true;
               forest.dispose();
               for (const { tree } of groups) tree.dispose();
               maps.dispose();
