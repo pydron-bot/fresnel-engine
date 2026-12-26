@@ -19,7 +19,10 @@ const host = await createServer({
     },
   ],
   server: { host: '127.0.0.1', port: 0, hmr: false },
-  optimizeDeps: { entries: ['src/experimental/trees/grove.ts'], include: ['three/webgpu', 'three/tsl'] },
+  optimizeDeps: {
+    entries: ['src/experimental/trees/grove.ts'],
+    include: ['three/webgpu', 'three/tsl', 'three/examples/jsm/utils/BufferGeometryUtils.js'],
+  },
   logLevel: 'error',
 });
 await host.listen();
@@ -44,7 +47,7 @@ try {
       await import('/src/webgpu/foliage/hyperTrees.ts');
     const { buildHyperTextureLibrary } = await import('/src/webgpu/foliage/hyperTextures.ts');
     const { buildWind } = await import('/src/webgpu/foliage/wind.ts');
-    const rows = [...DesignedTree.presets, ...HYPER_SPECIES.map((k) => 'Hyper ' + k)];
+    const rows = [...DesignedTree.kinds, ...HYPER_SPECIES.map((k) => 'Hyper ' + k)];
     const w = 126,
       h = 151,
       header = 56,

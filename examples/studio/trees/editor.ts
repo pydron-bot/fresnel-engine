@@ -44,7 +44,7 @@ export async function editTree(p?: GameProject, id?: string) {
     sun = get<HTMLInputElement>('sun'),
     wind = get<HTMLInputElement>('wind');
   name.value = id && p ? p.manifest.assets[id].name : title(recipe.preset);
-  for (const key of DesignedTree.presets) preset.add(new Option(title(key), key));
+  for (const key of DesignedTree.kinds) preset.add(new Option(title(key), key));
   save.textContent = p ? 'Save tree' : 'Get GLB';
   const renderer = new T.WebGPURenderer({
     canvas: panel.querySelector('canvas')!,

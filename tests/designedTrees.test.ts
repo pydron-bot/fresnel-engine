@@ -103,3 +103,34 @@ it('keeps tested leaf cover through manual cutout mips on both screens', () => {
     maps.dispose();
   }
 });
+
+it('grows the extra families with distinct structures and bare branching forms', () => {
+  const extra = DesignedTree.kinds.filter((p) => !DesignedTree.presets.includes(p));
+  expect(extra.length).toBe(14);
+  for (const preset of extra) {
+    const a = DesignedTree.build({ preset });
+    for (const [level, g] of a.lod.entries()) {
+      expect(g.index!.count, preset).toBeGreaterThan(0);
+      expect(a.triangles[level], preset).toBeLessThanOrEqual([1400, 480, 156][level]);
+      for (const attribute of Object.values(g.attributes)) expect(attribute.array.every(Number.isFinite)).toBe(true);
+    }
+    if (preset.endsWith('_palm')) {
+      expect(a.shape.limbs).toHaveLength(1);
+      expect(a.shape.sprigs.every((s) => s.ribbon && s.ribbon.length > 10)).toBe(true);
+      expect(a.shape.sprigs.some((s) => s.dry)).toBe(true);
+    } else if (preset === 'saguaro' || preset === 'barrel_cactus') {
+      expect(a.shape.limbs[0].ribs).toBeGreaterThan(7);
+      const points = a.lod[0].attributes.position;
+      expect(Math.hypot(points.getX(1), points.getZ(1))).toBeLessThan(
+        0.9 * Math.hypot(points.getX(0), points.getZ(0)),
+      );
+    } else if (preset === 'prickly_pear') expect(a.shape.limbs.every((l) => l.flat! < 0.5)).toBe(true);
+    else {
+      const bare = DesignedTree.build({ preset, leaves: 0 });
+      expect(bare.shape.sprigs, preset).toHaveLength(0);
+      expect(bare.shape.limbs, preset).toEqual(a.shape.limbs);
+      bare.dispose();
+    }
+    a.dispose();
+  }
+});

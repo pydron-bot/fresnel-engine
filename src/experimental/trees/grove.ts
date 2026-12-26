@@ -6,7 +6,7 @@ import {
   uniform,
   uv,
   vec3,
-  select,
+  mix,
   sin,
   vec2,
   normalMap,
@@ -58,7 +58,7 @@ export function grove(
     const { wood, normal, leaves } = maps.get(shape);
     const mat = new T.MeshStandardNodeMaterial({ side: T.DoubleSide, roughness: 0.9, alphaTest: 0.38 });
     const foliage = attribute<'vec4'>('aFoliage', 'vec4'),
-      leaf = foliage.x.greaterThan(0.5);
+      leaf = foliage.x;
     const base = texture(wood, uv()),
       sprig = texture(leaves, uv());
     const tint = uniform(new T.Color()),
@@ -71,12 +71,12 @@ export function grove(
       .add(foliage.x.mul(sin(wind.uTime.mul(6).add(positionLocal.x.mul(7))).mul(0.035)));
     // The local position already includes the instance transform. Preserve each tree’s planting.
     mat.positionNode = positionLocal.add(vec3(waving.x, 0, waving.y).mul(sway));
-    mat.colorNode = select(leaf, sprig.rgb.mul(tint), base.rgb).mul(attribute<'vec3'>('color', 'vec3'));
-    mat.opacityNode = select(leaf, sprig.a.mul(presence), base.a);
+    mat.colorNode = mix(base.rgb, sprig.rgb.mul(tint), leaf).mul(attribute<'vec3'>('color', 'vec3'));
+    mat.opacityNode = mix(base.a, sprig.a.mul(presence), leaf);
     // Both faces of a cluster follow the crown, even where its folds turn away from the eye.
-    mat.normalNode = select(leaf, normalView, normalMap(texture(normal, uv()).xyz, vec2(0.45)));
+    mat.normalNode = mix(normalMap(texture(normal, uv()).xyz, vec2(0.35)), normalView, leaf);
     const transmission = normalView.dot(positionViewDirection).abs().oneMinus().mul(0.23).add(0.08);
-    mat.emissiveNode = select(leaf, sprig.rgb.mul(tint).mul(transmission).mul(foliage.w), vec3(0));
+    mat.emissiveNode = sprig.rgb.mul(tint).mul(transmission).mul(foliage.w).mul(leaf);
     const tiers = tree.lod.map((geometry) => {
       const mesh = new T.InstancedMesh(geometry, mat, capacity);
       mesh.frustumCulled = false;

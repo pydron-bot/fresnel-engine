@@ -1,12 +1,14 @@
 /*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
 import { Vector3 as V, Quaternion as Q, Euler, BufferGeometry } from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
+import { kinds, special, type Kind } from './kinds';
+import { growKind } from './habits';
 import { forms } from './forms';
 import { mesh } from './mesh';
 
 /** Editable tree recipe. Height is mature height in metres. Angles are radians per section. */
 export interface TreeRecipe {
-  preset: keyof typeof forms;
+  preset: keyof typeof forms | Kind;
   seed: number;
   height: number;
   spread: number;
@@ -25,11 +27,15 @@ export interface Limb {
   order: number;
   sections: Section[];
   sides: number;
+  ribs?: number;
+  flat?: number;
 }
 export interface Sprig {
   point: V;
   rotation: Q;
   size: number;
+  ribbon?: V[];
+  dry?: boolean;
 }
 export interface TreeShape {
   recipe: TreeRecipe;
@@ -54,22 +60,25 @@ const limits = {
 for (const range of Object.values(limits)) Object.freeze(range);
 Object.freeze(limits);
 const presetNames = Object.freeze(Object.keys(forms) as TreeRecipe['preset'][]);
+const choices = Object.freeze([...presetNames, ...(Object.keys(kinds) as Kind[])]);
 function read(input: Partial<TreeRecipe>): TreeRecipe {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Choose a tree recipe.');
   const preset = input.preset === undefined ? 'oak_medium' : input.preset;
-  if (typeof preset !== 'string' || !presetNames.includes(preset)) throw Error('Unknown tree preset.');
-  const height = preset.startsWith('bush')
-    ? 1.8
-    : preset === 'trellis'
-      ? 4
-      : preset.endsWith('small')
-        ? 5
-        : preset.endsWith('large')
-          ? 14
-          : 9;
+  if (typeof preset !== 'string' || !choices.includes(preset)) throw Error('Unknown tree preset.');
+  const height = special(preset)
+    ? kinds[preset][0]
+    : preset.startsWith('bush')
+      ? 1.8
+      : preset === 'trellis'
+        ? 4
+        : preset.endsWith('small')
+          ? 5
+          : preset.endsWith('large')
+            ? 14
+            : 9;
   const out: TreeRecipe = {
     preset,
-    seed: forms[preset].seed,
+    seed: special(preset) ? kinds[preset][1] : forms[preset].seed,
     height,
     spread: 1,
     twist: 0,
@@ -109,8 +118,9 @@ function climb(p: V, q: Q, r: number) {
     q.rotateTowards(new Q().setFromUnitVectors(up, delta.normalize()), (0.014 * (1 - Math.pow(d / 18.2, 1.3))) / r);
 }
 function* grow(recipe: TreeRecipe): Steps<TreeShape> {
-  const { preset, seed } = recipe,
-    form = forms[preset],
+  const { preset, seed } = recipe;
+  if (special(preset)) return yield* growKind(preset, recipe, stream);
+  const form = forms[preset],
     vine = preset === 'trellis',
     rand = stream(seed),
     leafRand = stream(seed ^ 0x29cd);
@@ -246,6 +256,9 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
 /** One deterministic skeleton and three indexed meshes, detailed first. No scene or renderer needed.
  * Owns its geometry. Dispose after removing the last instance. */
 export class DesignedTree {
+  /** All growth forms, including palms, canes and succulents. */
+  static readonly kinds = choices;
+  /** The original branching presets. */
   static readonly presets = presetNames;
   static readonly limits = limits;
   /** Fill defaults and validate all imported controls before allocating the skeleton. */

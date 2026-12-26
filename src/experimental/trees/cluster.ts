@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { dilateAlphaBleed, hyperTexturePainters } from '../../webgpu/foliage/hyperTextures';
 import { allAtOnce } from '../../core/steps';
+import { special, family } from './kinds';
 import type { TreeShape } from './grow';
 
 // Filter colour by covered area. Rescale alpha at each mip so alpha testing
@@ -68,6 +69,20 @@ export function cutout(data: Uint8Array, size: number) {
 
 type RGB = [number, number, number];
 const inks: Record<string, RGB> = {
+  weeping_willow: [145, 166, 70],
+  lombardy_poplar: [106, 141, 67],
+  birch: [154, 186, 68],
+  cypress: [53, 102, 63],
+  umbrella_acacia: [158, 169, 80],
+  cherry_blossom: [249, 162, 185],
+  baobab: [130, 160, 67],
+  coconut_palm: [88, 157, 64],
+  date_palm: [91, 151, 104],
+  fan_palm: [113, 163, 78],
+  saguaro: [255, 223, 165],
+  prickly_pear: [255, 97, 104],
+  barrel_cactus: [255, 175, 45],
+  bamboo: [143, 175, 69],
   pine: [74, 125, 83],
   oak: [116, 156, 62],
   aspen: [152, 183, 78],
@@ -115,33 +130,124 @@ function paint(kind: string, size: number) {
       }
   }
   const wood: RGB = [104, 86, 48];
-  blade(0.5, 0.02, 0.01, 0.8, 0.011, wood, 1, true);
-  const needles = kind === 'pine';
-  for (let i = 0; i < 10; i++) {
-    const sign = i % 2 ? -1 : 1,
-      from = 0.06 + i * 0.066,
-      x = 0.5 + from * 0.012;
-    const dx = sign * (0.14 + 0.18 * Math.sin(0.5 + i * 0.36) + rand() * 0.046),
-      dy = 0.14 + rand() * 0.09;
-    blade(x, from, dx, dy, 0.007, wood, 1, true);
-    for (let k = 0; k < 8; k++) {
-      const t = (k + 0.4) / 8,
-        a = Math.atan2(dy, dx) + (k % 2 ? 1 : -1) * (0.55 + 0.65 * rand()) * (k === 7 ? 0.16 : 1);
-      const length = (needles ? 0.16 : 0.127) * (0.7 + 0.46 * rand());
-      const w = needles ? 0.019 : kind === 'ash' ? 0.034 : 0.049;
-      const px = x + dx * t,
-        py = from + dy * t;
-      const tone = 0.7 + 0.28 * rand() + 0.22 * t + 0.11 * from;
-      if (needles)
-        for (let f = -2; f <= 2; f++) {
-          const tilt = a + f * 0.22;
-          blade(px, py, length * Math.cos(tilt), length * Math.sin(tilt), 0.005, ink, tone + f * 0.055);
-        }
-      else blade(px, py, length * Math.cos(a), length * Math.sin(a), w, ink, tone);
+  if (family(kind) === 'frond' || kind === 'weeping_willow') {
+    blade(0.5, 0, 0, 1, 0.022, kind === 'weeping_willow' ? wood : ink, 0.94, true);
+    for (let i = 0; i < 68; i++) {
+      const t = i / 68,
+        sign = i % 2 ? -1 : 1;
+      if (kind === 'fan_palm') {
+        const a = 2.87 * (t - 0.5);
+        blade(
+          0.5,
+          0.36,
+          Math.sin(a) * 0.465,
+          Math.cos(a) * (0.52 + 0.11 * rand()),
+          0.021,
+          ink,
+          0.68 + 0.54 * rand(),
+        );
+      } else {
+        const hanging = kind === 'weeping_willow';
+        const w = hanging ? 0.31 : 0.46 * (0.32 + 0.68 * Math.sin(t * 3.1));
+        blade(
+          0.5,
+          0.04 + t * 0.91,
+          sign * w * (0.73 + 0.27 * rand()),
+          (hanging ? 0.17 : 0.11) * (1 - t),
+          kind === 'date_palm' ? 0.013 : 0.021,
+          ink,
+          0.68 + 0.5 * rand(),
+        );
+      }
+    }
+  } else if (family(kind) === 'cactus') {
+    for (let j = 0; j < 23; j++) {
+      const a = j * 2.4,
+        l = 0.45 - 0.013 * j;
+      blade(0.5, 0.5, l * Math.cos(a), l * Math.sin(a), 0.094, ink, 0.76 + rand() * 0.48);
+    }
+  } else {
+    blade(0.5, 0.02, 0.01, 0.8, 0.011, wood, 1, true);
+    const needles = kind === 'pine' || kind === 'cypress';
+    for (let i = 0; i < 10; i++) {
+      const sign = i % 2 ? -1 : 1,
+        from = 0.06 + i * 0.066,
+        x = 0.5 + from * 0.012;
+      const dx = sign * (0.14 + 0.18 * Math.sin(0.5 + i * 0.36) + rand() * 0.046),
+        dy = 0.14 + rand() * 0.09;
+      blade(x, from, dx, dy, 0.007, wood, 1, true);
+      for (let k = 0; k < 8; k++) {
+        const t = (k + 0.4) / 8,
+          a = Math.atan2(dy, dx) + (k % 2 ? 1 : -1) * (0.55 + 0.65 * rand()) * (k === 7 ? 0.16 : 1);
+        const length = (needles ? 0.16 : 0.127) * (0.7 + 0.46 * rand());
+        const w = needles ? 0.019 : kind === 'ash' || kind === 'bamboo' ? 0.034 : 0.049;
+        const px = x + dx * t,
+          py = from + dy * t;
+        const tone = 0.7 + 0.28 * rand() + 0.22 * t + 0.11 * from;
+        if (needles)
+          for (let f = -2; f <= 2; f++) {
+            const tilt = a + f * 0.22;
+            blade(px, py, length * Math.cos(tilt), length * Math.sin(tilt), 0.005, ink, tone + f * 0.055);
+          }
+        else if (kind === 'cherry_blossom') {
+          for (let m = 0; m < 5; m++)
+            blade(
+              px,
+              py,
+              0.082 * Math.cos(a + m * 1.257),
+              0.082 * Math.sin(a + m * 1.257),
+              0.039,
+              ink,
+              tone + 0.18 * rand(),
+            );
+        } else blade(px, py, length * Math.cos(a), length * Math.sin(a), w, ink, tone);
+      }
     }
   }
   dilateAlphaBleed(data, size, 4);
   return cutout(data, size);
+}
+
+// Scars run around a palm, bamboo has pale nodes, and cactus areoles
+// use a staggered grid with a small star of spines around each centre.
+function surface(kind: string, texture: T.DataTexture, size: number) {
+  const data = texture.image.data!,
+    base = inks[kind],
+    type = family(kind);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (x + y * size),
+        u = x / size,
+        v = y / size;
+      const noise = (data[i] + data[i + 1]) * 0.002;
+      if (type === 'cactus' || kind === 'bamboo') {
+        const stripe = Math.cos(u * Math.PI * 24);
+        const row = v * 6,
+          dx = ((u * 12 + Math.floor(row) * 0.5) % 1) - 0.5,
+          dy = (row % 1) - 0.5;
+        const distance = Math.hypot(dx, dy),
+          rays = Math.cos(Math.atan2(dy, dx) * 7);
+        const spine = distance < 0.065 || (distance < 0.25 && rays > 0.9);
+        const f = kind === 'bamboo' ? (v < 0.06 ? 1.32 : 0.87 + stripe * 0.05) : 0.89 + stripe * 0.14;
+        const skin =
+          kind === 'saguaro'
+            ? [83, 147, 92]
+            : kind === 'prickly_pear'
+              ? [114, 166, 103]
+              : kind === 'bamboo'
+                ? [132, 167, 66]
+                : [78, 131, 74];
+        for (let c = 0; c < 3; c++)
+          data[i + c] = spine && type === 'cactus' ? [243, 213, 150][c] : skin[c] * (f + noise * 0.3);
+      } else if (type === 'frond') {
+        const ring = (v * 4 + 0.03 * Math.sin(19 * u)) % 1;
+        const gain = ring < 0.08 ? 0.53 : ring < 0.19 ? 1.18 : 0.81 + noise * 0.57;
+        for (let c = 0; c < 3; c++) data[i + c] = [151, 122, 86][c] * gain * (0.86 + base[c] * 0.0016);
+      } else {
+        const scar = kind === 'cherry_blossom' && Math.sin(173 * v + Math.cos(18 * u)) > 0.92 ? 1.5 : 1;
+        for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, data[i + c] * scar * (0.74 + 0.0025 * base[c]));
+      }
+    }
 }
 
 // Build only what is used. A recipe's three levels share one pair of images.
@@ -150,6 +256,7 @@ export function library(high: boolean) {
   function make(kind: string, bark: TreeShape['bark']) {
     const wood = allAtOnce(hyperTexturePainters.bakeBark(bark, side));
     wood.roughness.dispose();
+    if (special(kind)) surface(kind, wood.albedo, side);
     const leaves = paint(kind, side);
     return { wood: wood.albedo, normal: wood.normal, leaves };
   }
@@ -157,7 +264,7 @@ export function library(high: boolean) {
   return {
     side,
     get({ recipe, bark }: TreeShape) {
-      const kind = recipe.preset.split('_')[0];
+      const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
       if (!cache.has(kind)) cache.set(kind, make(kind, bark));
       return cache.get(kind)!;
     },

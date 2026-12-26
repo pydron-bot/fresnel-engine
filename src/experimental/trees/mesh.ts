@@ -1,6 +1,7 @@
 /*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
 import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
 import type { Steps } from '../../core/steps';
+import { family } from './kinds';
 import type { TreeShape } from './grow';
 
 // Keep the parent before any fork. Spend the remaining triangles on evenly spaced sprigs
@@ -23,25 +24,54 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     color.push(ao, ao, ao);
     fol.push(leaf, h, Math.min(1, d * 2 + h * 0.27), ao);
   }
-  const woody = sprigs.length ? Math.floor(budget * 0.36) : budget;
+  const kind = family(shape.recipe.preset),
+    succulent = kind === 'cactus';
+  const woody = sprigs.length ? Math.floor(budget * (succulent ? 0.88 : kind === 'frond' ? 0.19 : 0.36)) : budget;
+  const orderBySize = [...limbs].sort((a, b) => a.order - b.order);
+  const rings = orderBySize.reduce((n, l) => n + l.sections.length - 1, 0);
   for (let i = 0; i < limbs.length; i++) {
-    const { order, sections, sides } = limbs[i];
+    const { order, sections, sides, ribs = 0, flat = 1 } = orderBySize[i];
     const left = woody - indices.length / 3;
     if (left < 6) break;
-    const around = Math.min(sides, order === 0 ? (budget > 1000 ? 8 : 4) : budget > 2000 ? 5 : 3);
+    const around =
+      flat < 1 && woody < limbs.length * 24
+        ? 3
+        : succulent
+          ? Math.max(
+              3,
+              Math.min(
+                sides,
+                (ribs && budget >= 1200) || Math.floor(woody / (rings * 2)) >= sides
+                  ? sides
+                  : Math.floor(Math.sqrt(woody / (limbs.length * 2))),
+              ),
+            )
+          : Math.min(sides, order === 0 ? (budget > 1000 ? 8 : 4) : budget > 2000 ? 5 : 3);
     const steps = Math.min(
       sections.length - 1,
       Math.floor(left / (2 * around)),
-      order === 0 ? Math.max(3, Math.floor(Math.sqrt(budget) / 4)) : Math.max(1, Math.floor(budget / 1400)),
+      succulent
+        ? Math.max(flat < 1 ? 2 : 1, Math.floor(woody / (limbs.length * 2 * around)))
+        : order === 0
+          ? Math.max(3, Math.floor(Math.sqrt(budget) / 4))
+          : Math.max(1, Math.floor(budget / 1400)),
     );
     if (!steps) break;
     for (let j = 0; j <= steps; j++) {
       const s = sections[Math.round((j * (sections.length - 1)) / steps)];
       for (let k = 0; k <= around; k++) {
         const a = (k / around) * 2 * Math.PI,
-          n = new V(Math.cos(a), 0, Math.sin(a)).applyQuaternion(s.rotation);
+          n = new V(Math.cos(a), 0, Math.sin(a) / flat).normalize().applyQuaternion(s.rotation),
+          rib = ribs && around === 2 * ribs && k % 2 ? 0.86 : 1,
+          offset = new V(Math.cos(a), 0, Math.sin(a) * flat).applyQuaternion(s.rotation);
         const index = positions.length / 3;
-        vertex(s.point.clone().addScaledVector(n, s.radius), n, k / around, (j / steps) * (order === 0 ? 5 : 2), 0);
+        vertex(
+          s.point.clone().addScaledVector(offset, s.radius * rib),
+          n,
+          k / around,
+          (j / steps) * (order === 0 ? 5 : 2),
+          0,
+        );
         if (k < around && j > 0) {
           const prev = index - around - 1;
           indices.push(prev, index, prev + 1, index, index + 1, prev + 1);
@@ -50,17 +80,72 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     }
     if (i % 10 === 0) yield 'bark';
   }
-  const cards = Math.min(sprigs.length, Math.floor((budget - indices.length / 3) / 4));
+  const strips = sprigs.filter((s) => s.ribbon),
+    clusters = sprigs.filter((s) => !s.ribbon);
+  const stripBudget = (budget - indices.length / 3) * (clusters.length ? 0.72 : 1);
+  const stripCount = Math.min(strips.length, Math.floor(stripBudget / (kind === 'frond' ? 6 : 4)));
+  for (let i = 0; i < stripCount; i++) {
+    const s = strips[Math.floor((i * strips.length) / stripCount)],
+      path = s.ribbon!;
+    const steps = Math.min(path.length - 1, Math.floor(stripBudget / (2 * stripCount)));
+    const right = new V(1, 0, 0).applyQuaternion(s.rotation);
+    for (let j = 0; j <= steps; j++) {
+      const v = j / steps,
+        p = path[Math.round(v * (path.length - 1))];
+      const tangent = path[Math.min(path.length - 1, Math.round(v * (path.length - 1)) + 1)]
+        .clone()
+        .sub(path[Math.max(0, Math.round(v * (path.length - 1)) - 1)])
+        .normalize();
+      const normal = tangent.cross(right).normalize();
+      if (normal.y < 0) normal.negate();
+      const base = positions.length / 3;
+      for (let k = 0; k <= 1; k++) {
+        vertex(
+          p
+            .clone()
+            .addScaledVector(
+              right,
+              (k - 0.5) *
+                s.size *
+                (kind === 'frond' ? 1 : 1.15 - 0.97 * v ** 3) *
+                Math.min(2.6, Math.sqrt(strips.length / stripCount)),
+            ),
+          normal,
+          k,
+          v,
+          1,
+        );
+        fol[fol.length - 2] = v * 1.7;
+        if (s.dry) {
+          color[color.length - 2] *= 0.5;
+          color[color.length - 1] *= 0.43;
+        }
+      }
+      if (j) indices.push(base - 2, base - 1, base, base, base - 1, base + 1);
+    }
+    if (i % 30 === 0) yield 'shoots';
+  }
+  const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / 4));
   const extent =
     height *
-    Math.min(shape.evergreen ? 0.235 : 0.297, Math.sqrt((shape.evergreen ? 4.6 : 6.4) / Math.max(1, cards))) *
+    Math.min(
+      shape.evergreen ? 0.235 : 0.297,
+      Math.sqrt(
+        (shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar'
+          ? 1.4
+          : shape.evergreen
+            ? 4.6
+            : 6.4) / Math.max(1, cards),
+      ),
+    ) *
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
   for (let i = 0; i < cards; i++) {
-    const s = sprigs[Math.floor(((i + 0.5) * sprigs.length) / cards)];
-    const size =
-      extent *
-      (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
-      (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
+    const s = clusters[Math.floor(((i + 0.5) * clusters.length) / cards)];
+    const size = succulent
+      ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
+      : extent *
+        (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
+        (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
     const forward = right.clone().cross(up),
