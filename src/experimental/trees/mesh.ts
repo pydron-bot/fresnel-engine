@@ -1,4 +1,4 @@
-/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
+/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT, https://github.com/dgreenheck/ez-tree/blob/dcf309bd86bd521083d9c70f01f2de45fdc7c457/LICENSE */
 import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
 import type { Steps } from '../../core/steps';
 import { woodPlan, sectionAt, crown } from './detail';

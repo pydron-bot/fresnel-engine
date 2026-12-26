@@ -10,13 +10,15 @@ type MixedField = Omit<FoliageFieldOptions, 'plants'> & { plants: readonly (Foli
  * every copy of a design. Metres, radians about Y, positive uniform scale. Caller owns
  * the trees and wind. Use warm before play, update after advancing wind, dispose at exit.
  * Stock plants keep the field budget and stats. Designed trees have a separate grove
- * and treeStats. Ground cover, wetness and snow remain stock-only. */
+ * and treeStats. Ground cover, wetness and snow remain stock-only. Designed trees cast no shadows, while the
+ * stock trees beside them do from the medium budget up. */
 export class DesignedFoliageField extends FoliageField {
   readonly designed: ReturnType<typeof grove>;
   private readonly maps: ReturnType<typeof treeMaps>;
   private readonly colour: number;
   private readonly breeze: FoliageFieldOptions['wind'];
   private previousTime = 0;
+  private ended = false;
   treeStats = { draws: 0, triangles: 0, counts: [0, 0, 0, 0] };
 
   constructor(options: MixedField) {
@@ -48,7 +50,10 @@ export class DesignedFoliageField extends FoliageField {
 
   /** With group in scene, bake both sets of pictures. Pass true after restoring a device. */
   async warm(renderer: WebGPURenderer, scene: Scene, camera: Camera, force = false) {
-    for (const step of this.prepareSteps(renderer)) await step();
+    for (const step of this.prepareSteps(renderer)) {
+      if (this.ended) return;
+      await step();
+    }
     await this.designed.warm(renderer, scene, camera, force);
   }
 
@@ -62,6 +67,7 @@ export class DesignedFoliageField extends FoliageField {
   }
 
   override dispose() {
+    this.ended = true;
     this.designed.dispose();
     this.maps.dispose();
     super.dispose();

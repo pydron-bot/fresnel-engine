@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { attribute, uv, vec2, vec3, uniform, texture, normalMap, mix, positionLocal } from 'three/tsl';
-import type { Plant, treeMaps } from './grove';
+import { blend, send, type Plant, type treeMaps } from './grove';
 import type { DesignedTree } from './grow';
 import type { WindField } from '../../webgpu/foliage/wind';
 import { raster } from './raster';
@@ -15,6 +15,9 @@ export function atlasSize(count: number, high: boolean) {
     throw Error('Too many different trees for the picture budget.');
   return { columns, rows, cell, bytes: columns * rows * cell * cell * 8 };
 }
+
+/** How far down the camera of the second ring looks, in radians. */
+const steep = 0.92;
 
 // Two pitched rings of azimuths. Retain CPU pixels for device recovery.
 // The second image stores the local normal and a leaf mask for winter.
@@ -43,11 +46,13 @@ export function pictures(
     normal = image(false);
   const geometry = new T.PlaneGeometry(1, 1),
     material = new T.MeshStandardNodeMaterial({ alphaTest: 0.38, roughness: 0.9, side: T.DoubleSide });
-  const offset = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
-  const fade = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
+  // Every tree may show two views at once while its picture turns.
+  const room = capacity * 2;
+  const offset = new T.InstancedBufferAttribute(new Float32Array(room * 2), 2).setUsage(T.DynamicDrawUsage);
+  const fade = new T.InstancedBufferAttribute(new Float32Array(room), 1).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('aDesignCell', offset);
   geometry.setAttribute('aDesignFade', fade);
-  const mesh = new T.InstancedMesh(geometry, material, capacity);
+  const mesh = new T.InstancedMesh(geometry, material, room);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -79,6 +84,36 @@ export function pictures(
     size = new T.Vector3(),
     rot = new T.Euler();
   let ready = false;
+  // The lowest and highest painted line of each view, in metres from its middle. Until it is painted, the box's.
+  const tall = box.max.y - box.min.y;
+  const low = new Float32Array(rows * columns).map((_, i) => (tall / -2) * (i < columns ? 1 : Math.cos(steep)));
+  const high = low.map((v) => -v);
+  const view = new Int16Array(capacity).fill(-1),
+    last = new Int16Array(capacity),
+    turned = new Float32Array(capacity).fill(1);
+  /** A line of the crown, known from the side (a) and from the steep ring (b), as seen from another pitch. */
+  const line = (a: number, b: number, pitch: number) =>
+    a * Math.cos(pitch) + (pitch > 0 ? ((b - a * Math.cos(steep)) / Math.sin(steep)) * Math.sin(pitch) : 0);
+  function card(p: Plant, yaw: number, pitch: number, at: number, weight: number) {
+    const i = mesh.count++,
+      col = at % columns;
+    offset.setXY(i, col, Math.floor(at / columns));
+    fade.setX(i, weight);
+    // The card faces the camera, which makes the picture as tall as from its own ring. Give it the height that the
+    // crown has from here, with its foot where the trunk stands.
+    const bottom = line(low[col], low[columns + col], pitch),
+      top = line(high[col], high[columns + col], pitch);
+    const stretch = Math.max(0.2, (top - bottom) / Math.max(1e-3, high[at] - low[at]));
+    const rise = p.scale * (bottom - low[at] * stretch);
+    position.set(
+      p.x - Math.sin(pitch) * Math.sin(yaw) * rise,
+      p.y + p.scale * mid + Math.cos(pitch) * rise,
+      p.z - Math.sin(pitch) * Math.cos(yaw) * rise,
+    );
+    size.set(p.scale * extent, p.scale * extent * stretch, p.scale * extent);
+    q.setFromEuler(rot.set(-pitch, yaw, 0, 'YXZ'));
+    mesh.setMatrixAt(i, matrix.compose(position, q, size));
+  }
   return {
     mesh,
     opacity,
@@ -97,10 +132,12 @@ export function pictures(
             extent,
             mid,
             maps.get(tree.shape),
-            row * 0.92,
+            row * steep,
           );
           const rgba = paint.image.data!,
             norm = normal.image.data!;
+          let first = cell,
+            end = 0;
           for (let y = 0; y < cell; y++)
             for (let x = 0; x < cell; x++) {
               const i = y * cell + x,
@@ -116,30 +153,63 @@ export function pictures(
               }
               for (let k = 0; k < 3; k++) rgba[p + k] = rgb[sample * 3 + k];
               rgba[p + 3] = depth[i] > -Infinity ? 255 : 0;
+              if (depth[i] > -Infinity) {
+                first = Math.min(first, y);
+                end = y + 1;
+              }
               for (let k = 0; k < 4; k++) norm[p + k] = surface[sample * 4 + k];
             }
+          if (end > first) {
+            low[row * columns + col] = (first / cell - 0.5) * extent;
+            high[row * columns + col] = (end / cell - 0.5) * extent;
+          }
           yield;
         }
       paint.needsUpdate = normal.needsUpdate = true;
       ready = true;
     },
-    put(p: Plant, camera: T.Camera, weight: number) {
-      const i = mesh.count++,
-        dx = camera.position.x - p.x,
+    /** Place tree i, seen as a mesh or not at all until now, or turn its picture. Returns whether it turns:
+     * if there is room, one view gives way to the next and takes a second card meanwhile. */
+    put(i: number, p: Plant, camera: T.Camera, weight: number, dt: number, room: boolean) {
+      const dx = camera.position.x - p.x,
         dz = camera.position.z - p.z;
       const yaw = Math.atan2(dx, dz);
       const pitch = Math.atan2(camera.position.y - p.y - p.scale * mid, Math.hypot(dx, dz));
-      const col = Math.round(((yaw - p.yaw) * columns) / (2 * Math.PI));
-      offset.setXY(i, ((col % columns) + columns) % columns, pitch > 0.46 ? 1 : 0);
-      fade.setX(i, weight);
-      position.set(p.x, p.y + p.scale * mid, p.z);
-      size.setScalar(p.scale * extent);
-      q.setFromEuler(rot.set(-pitch, yaw, 0, 'YXZ'));
-      mesh.setMatrixAt(i, matrix.compose(position, q, size));
+      const turn = ((yaw - p.yaw) * columns) / (2 * Math.PI);
+      const now = view[i];
+      // A little further than half way, so that nobody stands where it flickers.
+      const off = now < 0 ? Infinity : (now % columns) - turn;
+      const beside = Math.abs(off - columns * Math.round(off / columns)) <= 0.56;
+      const ring = Number(pitch > 0.46 + (now < 0 ? 0 : now < columns ? 0.03 : -0.03));
+      if (now < 0 || (weight === 1 && turned[i] === 1 && (!beside || ring !== Math.floor(now / columns)))) {
+        const col = beside ? now % columns : ((Math.round(turn) % columns) + columns) % columns;
+        view[i] = ring * columns + col;
+        last[i] = now;
+        turned[i] = now < 0 || !room ? 1 : 0;
+      }
+      if (weight < 1) turned[i] = 1;
+      turned[i] = Math.min(1, turned[i] + Math.max(0, dt) / blend);
+      const f = turned[i];
+      if (f < 1 && room) {
+        card(p, yaw, pitch, last[i], f > 0 ? -f : 1);
+        if (f > 0) card(p, yaw, pitch, view[i], f);
+        return true;
+      }
+      turned[i] = 1;
+      card(p, yaw, pitch, view[i], weight);
+      return false;
+    },
+    /** Tree i shows no picture. The next one begins with the view nearest to the camera. */
+    forget(i: number) {
+      view[i] = -1;
+      turned[i] = 1;
     },
     flush() {
       mesh.visible = !!mesh.count;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = offset.needsUpdate = fade.needsUpdate = true;
+      if (!mesh.visible) return;
+      send(mesh.instanceMatrix, mesh.count);
+      send(offset, mesh.count);
+      send(fade, mesh.count);
     },
     dispose() {
       mesh.dispose();

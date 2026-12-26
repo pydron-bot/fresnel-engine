@@ -1,4 +1,4 @@
-/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
+/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT, https://github.com/dgreenheck/ez-tree/blob/dcf309bd86bd521083d9c70f01f2de45fdc7c457/LICENSE */
 import { Vector3 as V, Quaternion as Q, Euler, BufferGeometry } from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
 import { kinds, special, type Kind } from './kinds';
@@ -359,6 +359,9 @@ export class DesignedTree {
   /** The original branching presets. */
   static readonly presets = presetNames;
   static readonly limits = limits;
+  /** Rises whenever the same recipe grows into another shape. A saved recipe with a lower number was made for the
+   * shape before: show the mesh saved beside it until somebody grows it again. */
+  static readonly generation = 1;
   /** Fill defaults and validate all imported controls before allocating the skeleton. */
   static recipe(input: Partial<TreeRecipe> = {}) {
     return read(input);

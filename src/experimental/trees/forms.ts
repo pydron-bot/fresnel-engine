@@ -1,4 +1,28 @@
-/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
+/*!
+ * Derived from EZ-Tree 1.1.0 (dcf309b), https://github.com/dgreenheck/ez-tree
+ *
+ * MIT License
+ *
+ * Copyright (c) 2024 Daniel Greenheck
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 // Indexed by branching order. The files contain no external material or image references.
 export const forms = {
   ash_large: {"seed":29919,"levels":3,"evergreen":false,"force":0.01,"angle":[0,39,39,51],"children":[10,4,3],"length":[45,29.42,15.3,4.6],"radius":[3.03,0.53,0.79,1.11],"sections":[12,8,6,4],"segments":[8,6,4,3],"start":[0,0.32,0.34,0],"taper":[0.7,0.6199999999999999,0.7599999999999999,0],"twist":[0.09,-0.07,0,0],"gnarliness":[-0.05,0.2,0.16,0.049999999999999996],"leaves":{"angle":30,"count":10,"size":4.62,"start":0.01,"sizeVariance":0.72}},

@@ -64,6 +64,7 @@ it('batches a forest by camera range, tracks triangles and disposes without owni
     maps = treeMaps();
   const plants = [1, 18, 31, 120].map((z) => ({ x: 0, y: 0, z, yaw: 0, scale: 1 }));
   const camera = new PerspectiveCamera();
+  camera.rotation.y = Math.PI; // towards the trees
   const group = grove([{ tree, plants }], maps);
   plants.length = 0;
   const stats = group.update(camera, 1 / 60, 0.5, 2);
@@ -230,6 +231,7 @@ it('switches on projected size and reverses a complementary fade without stackin
     maps = treeMaps();
   const camera = new PerspectiveCamera(50),
     group = grove([{ tree, plants: [{ x: 0, y: 0, z: 18, scale: 1, yaw: 0 }] }], maps);
+  camera.rotation.y = Math.PI; // towards the tree
   expect(group.update(camera, 0, 0, 1).counts).toEqual([0, 1, 0, 0]);
   camera.zoom = 2;
   camera.updateProjectionMatrix();

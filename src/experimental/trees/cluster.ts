@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { dilateAlphaBleed, hyperTexturePainters } from '../../webgpu/foliage/hyperTextures';
-import { allAtOnce } from '../../core/steps';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { special, family } from './kinds';
 import type { TreeShape } from './grow';
 
@@ -277,24 +277,41 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
 // Build only what is used. A recipe's three levels share one pair of images.
 export function library(high: boolean) {
   const side = high ? 512 : 256;
-  function make(kind: string, bark: TreeShape['bark'], ribs: number) {
-    const wood = allAtOnce(hyperTexturePainters.bakeBark(bark, side));
+  function* make(kind: string, bark: TreeShape['bark'], ribs: number) {
+    const wood = yield* hyperTexturePainters.bakeBark(bark, side);
     wood.roughness.dispose();
+    yield 'bark';
     if (special(kind)) surface(kind, wood.albedo, side, ribs);
+    yield 'surface';
     const leaves = paint(kind, side);
     return { wood: wood.albedo, normal: wood.normal, leaves };
   }
-  const cache = new Map<string, ReturnType<typeof make>>();
+  type Set = ReturnType<typeof make> extends Steps<infer S> ? S : never;
+  const cache = new Map<string, Set>();
+  let disposed = false;
   return {
     side,
-    get({ recipe, bark }: TreeShape) {
+    /** Given back. Whoever still holds a texture frees it again after using it. */
+    get disposed() {
+      return disposed;
+    },
+    /** Paint a tree's textures a piece at a time, or return the ones that are there. */
+    *steps({ recipe, bark }: TreeShape): Steps<Set> {
       const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
       const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
       const key = kind + ribs;
-      if (!cache.has(key)) cache.set(key, make(kind, bark, ribs));
+      if (!cache.has(key)) {
+        const made = yield* make(kind, bark, ribs);
+        // Two trees of a kind may have been painted side by side.
+        if (!cache.has(key)) cache.set(key, made);
+      }
       return cache.get(key)!;
     },
+    get(shape: TreeShape) {
+      return allAtOnce(this.steps(shape));
+    },
     dispose() {
+      disposed = true;
       for (const set of cache.values()) for (const image of Object.values(set)) image.dispose();
       cache.clear();
     },
