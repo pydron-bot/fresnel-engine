@@ -211,7 +211,7 @@ const collarAt = (x: number, z: number): number => {
   let c = 0;
   for (const b of BOULDERS) {
     const d = Math.hypot(x - b.x, z - b.z) - Math.max(b.rx, b.rz);
-    if (d < 2.2) c = Math.max(c, THREE.MathUtils.clamp(1 - d / 2.2, 0, 1));
+    if (d < 3.4) c = Math.max(c, THREE.MathUtils.clamp(1 - d / 3.4, 0, 1));
   }
   // Harbour quay pilings line near x = -28..0, z = -18..-14
   if (x > -31 && x < -11 && z > -22 && z < -11) c = Math.max(c, 0.72);
@@ -481,6 +481,18 @@ if (SCENE_KIND === 'island') {
       tierCone.castShadow = !phone;
       dryOnlyGroup.add(tierCone);
     }
+  }
+  if (params.get('testBoatShadow') === '1') {
+    const testHull = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.2, 2.2), new THREE.MeshStandardMaterial({ color: 0xd94826, roughness: 0.4 }));
+    testHull.position.set(-24, 3.6, -19.2);
+    testHull.castShadow = !phone;
+    testHull.name = 'test-boat-shadow';
+    dryOnlyGroup.add(testHull);
+    (window as unknown as { setTestBoatX?: (x: number, rebake: boolean) => void }).setTestBoatX = (x: number, rebake: boolean) => {
+      testHull.position.x = x;
+      if (rebake) renderer.shadowMap.needsUpdate = true;
+      renderOnce(0);
+    };
   }
 }
 

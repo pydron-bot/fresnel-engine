@@ -817,12 +817,12 @@ export class StormSea {
       const breakerLip: N = smoothstep(0.62, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
       const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
       const collar: N = smoothstep(0.35 + 1.15 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.55));
-      const surfGain: number = this.proExt?.fragmentSurface ? 0.38 : 1.0;
-      const surf: N = collar.mul(0.95).add(breakerLip.mul(this.softShore ? mix(float(0.62), float(1.25), uState) : float(0.88))).mul(mix(float(0.68), float(1.28), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * surfGain);
-      // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
-      amount.addAssign(this.softShore ? min(surf, float(0.72)) : surf);
-      // Piling/rock collar foam read from coast.b so pilings foam cleanly without raising the sandy seabed under deep piers.
-      amount.addAssign(pileCollar.mul(mix(float(0.52), float(0.98), uState)).mul(wash.mul(0.45).add(0.45)));
+      const surfGain: number = this.proExt?.fragmentSurface ? 0.82 : 1.0;
+      const surf: N = collar.mul(0.98).add(breakerLip.mul(this.softShore ? mix(float(0.75), float(1.38), uState) : float(0.92))).mul(mix(float(0.82), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * surfGain);
+      // Keep troughs open while letting curled crests & rock collars break bright white.
+      amount.addAssign(this.softShore ? min(surf, float(1.12)) : surf);
+      // Dynamic white churning collar where rocks/pilings stand in the swell.
+      amount.addAssign(pileCollar.mul(mix(float(0.86), float(1.42), uState)).mul(wash.mul(0.52).add(0.52)));
       const swashAlpha: N = float(1).toVar();
       const shoreLipFoam: N = float(0).toVar();
       if (this.softShore) {
@@ -834,9 +834,9 @@ export class StormSea {
         const waterDist: N = depth.add(swashUp).add(raggedEdge).toVar();
         const aa: N = clamp(eyeDist.mul(0.003).add(0.05), 0.05, 0.42);
         const edgeIn: N = smoothstep(aa.negate(), aa, waterDist);
-        const drainBreak: N = smoothstep(0.30, 0.84, lace.r.mul(0.62).add(lace.g.mul(0.38)));
-        const lip: N = float(1).sub(smoothstep(0.0, mix(float(0.13), float(0.26), uState), waterDist.sub(0.03).abs())).mul(drainBreak);
-        shoreLipFoam.assign(lip.mul(1.02).mul(edgeIn));
+        const drainBreak: N = smoothstep(0.24, 0.78, lace.r.mul(0.62).add(lace.g.mul(0.38)));
+        const lip: N = float(1).sub(smoothstep(0.0, mix(float(0.18), float(0.34), uState), waterDist.sub(0.03).abs())).mul(drainBreak);
+        shoreLipFoam.assign(lip.mul(1.22).mul(edgeIn));
         // Crystal-clear sand shows through the first ~0.55 m depth; past 0.55 m the surface is 100% opaque over deep troughs and boat hulls.
         swashAlpha.assign(clamp(max(edgeIn.mul(smoothstep(-0.04, 0.54, waterDist)), shoreLipFoam.mul(0.88)), 0, 1));
       }
