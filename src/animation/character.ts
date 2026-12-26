@@ -43,6 +43,8 @@ export type AnimSide = 'left' | 'right';
 export interface AnimBody {
   readonly legs?: Readonly<Record<AnimSide, readonly [string, string, string]>>;
   readonly arms?: Readonly<Record<AnimSide, readonly [string, string, string]>>;
+  /** How far a shoe goes behind and ahead of its ankle, m: neither end sinks into the ground where two motions mix. */
+  readonly shoe?: readonly [number, number];
   /** What bends toward something out of reach. */
   readonly trunk?: string;
   readonly gaze?: { readonly bones: readonly string[]; readonly shares: readonly number[] };
@@ -190,7 +192,13 @@ class Leg {
   known = 0;
   /** The goal of this update, from the root: place, turn. */
   readonly goal = new Float64Array(S);
-  constructor(readonly limb: AnimLimb, readonly rest: number, readonly scale: number) {}
+  constructor(readonly limb: AnimLimb, readonly rest: number, readonly scale: number, private readonly shoe: readonly [number, number] | undefined) {}
+  /** How deep the lower end of the shoe is under the floor, m, with its ankle this high and turned so. */
+  deep(high: number, turn: Float64Array): number {
+    if (!this.shoe) return 0;
+    const x = turn[3], y = turn[4], z = turn[5], w = turn[6], along = 2 * (y * z - w * x), down = this.rest * (1 - 2 * (x * x + z * z));
+    return Math.max(0, down - high - Math.min(along * -this.shoe[0], along * this.shoe[1]));
+  }
   let(): void {
     this.mode = Foot.Free;
     this.known = 0;
@@ -384,7 +392,7 @@ export class AnimCharacter {
     rest.update(sk.rest);
     this.legs = body.legs ? (['left', 'right'] as const).map((s) => {
       const limb = new AnimLimb(sk, ...body.legs![s]);
-      return new Leg(limb, rest.at[limb.end * S + 1], limb.length / 0.815);
+      return new Leg(limb, rest.at[limb.end * S + 1], limb.length / 0.815, body.shoe);
     }) : [];
     this.arms = body.arms ? { left: new Arm(new AnimLimb(sk, ...body.arms.left), 1), right: new Arm(new AnimLimb(sk, ...body.arms.right), -1) } : null;
     this.trunk = body.trunk === undefined ? -1 : sk.bone(body.trunk);
@@ -466,7 +474,7 @@ export class AnimCharacter {
    * The place is measured in what carries it. It also moves the root of a body that something else drives.
    */
   carry(to: AnimSpot): void {
-    if (![to.x, to.z, to.yaw, to.y ?? 0].every(Number.isFinite)) throw new RangeError('A place needs numbers');
+    if (!Number.isFinite(to.x + to.z + to.yaw + (to.y ?? 0))) throw new RangeError('A place needs numbers');
     const b = this.borne;
     b[0] = to.x;
     b[1] = to.y ?? NaN;
@@ -657,8 +665,11 @@ export class AnimCharacter {
     this.changing = seconds;
   }
 
-  /** Stand somewhere else in the world while the body stays where it is: under somebody whom physics has moved. */
-  moveRoot(at: AnimSpot): void {
+  /**
+   * Stand somewhere else in the world while the body stays where it is: under somebody whom physics has moved. With
+   * `seconds` the body comes along to where the motion has it there in that time; without them, at once.
+   */
+  moveRoot(at: AnimSpot, seconds = 0): void {
     this.settle();
     world.set(this.at);
     this.put(at, null);
@@ -694,6 +705,11 @@ export class AnimCharacter {
       quatNormalize(p, o + 3);
     }
     this.model.update(this.pose);
+    if (seconds > 0 && !this.driver) {
+      this.compose(0);
+      this.prior.set(this.draft);
+      this.changing = seconds;
+    }
   }
 
   /** Where the root is in the world. */
@@ -826,10 +842,10 @@ export class AnimCharacter {
 
   private turnTrunk(): void {
     if (this.twist === 0) return;
-    for (const { bone, below } of this.twisting) {
-      quatYaw(b4, 0, this.twist / this.twisting.length);
-      turnBone(this.animator.skeleton, this.draft, this.model, bone, b4);
-      this.model.updateSome(this.draft, below);
+    quatYaw(b4, 0, this.twist / this.twisting.length);
+    for (let i = 0; i < this.twisting.length; i++) {
+      turnBone(this.animator.skeleton, this.draft, this.model, this.twisting[i].bone, b4);
+      this.model.updateSome(this.draft, this.twisting[i].below);
     }
   }
 
@@ -974,13 +990,14 @@ export class AnimCharacter {
     a3[0] = gx - r[0];
     a3[1] = tall + Math.max(-0.3, Math.min(0.3, ground)) + l.up;
     a3[2] = gz - r[2];
+    quatYaw(a4, 0, wrapAngle(gy - yaw));
+    quatMul(l.goal, 3, a4, 0, m, e + 3);
+    a3[1] += l.deep(tall, l.goal);
     b4[0] = -r[3];
     b4[1] = -r[4];
     b4[2] = -r[5];
     b4[3] = r[6];
     quatApply(l.goal, 0, b4, 0, a3, 0);
-    quatYaw(a4, 0, wrapAngle(gy - yaw));
-    quatMul(l.goal, 3, a4, 0, m, e + 3);
   }
 
   // ---- Eyes and hands

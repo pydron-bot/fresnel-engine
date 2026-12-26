@@ -133,7 +133,9 @@ import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomC
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
+import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
+import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -1303,10 +1305,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   /** The height people are drawn standing at: on the street, the pavement or a ramp as they are seen (`people/ground.ts`). */
-  const standHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
+  const streetHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
   /** Somebody's feet on it: a step up or down takes a moment, somebody put elsewhere doesn't. */
   const standOn = (root: THREE.Object3D, x: number, z: number, dt: number): void => {
-    const y = standHeight(x, z), off = y - root.position.y;
+    const y = streetHeight(x, z), off = y - root.position.y;
     root.position.set(x, Math.abs(off) > 0.2 ? y : root.position.y + off * (1 - Math.exp(-14 * dt)), z);
   };
 
@@ -1617,7 +1619,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     p.citizenId = cit.id;
     activeStreetCitizens.add(cit.id);
     const m = characterBodies.create(cit.body, citizenRoster.outfitAt(cit, sky.hour));
-    m.root.position.set(p.x, standHeight(p.x, p.z), p.z);
+    m.root.position.set(p.x, streetHeight(p.x, p.z), p.z);
     m.root.rotation.y = p.yaw;
     scene.add(m.root);
     return m;
@@ -1626,7 +1628,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
    */
-  const pedRagdolls = new PedRagdolls(pipeline.tier, standHeight);
+  const pedRagdolls = new PedRagdolls(pipeline.tier, streetHeight);
   /** What last hit each pedestrian (`onPedHit`), for their ragdoll's reaction when the crowd sim puts them down. */
   const pedKnockHints = new WeakMap<SidewalkPed, { cause: PedKnockCause; fromX: number; fromZ: number; hitY: number; at: number }>();
   /** Pedestrians seen down (the knock is the edge). */
@@ -2614,6 +2616,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const piers = piersOf(cityData, place.buildings.deck);
   /** What the player stands on: the street, or a pier's planks. */
   const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
+  /** The same as it is drawn. */
+  const treadHeight = (x: number, z: number): number => Math.max(footHeight(x, z), visualParity.island.laid.paved(x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
 
@@ -3020,6 +3024,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** Moves the player's body into boats and out of them, and the body itself. */
   let boarding: BoatBoarding | null = null;
   let playerModel: THREE.Object3D | null = null;
+  /** The body as it is seen (`people/playerBody.ts`), and the bones the game's own falls move. */
+  let playerBody: PlayerBody | null = null;
+  let playerBones: THREE.Object3D | null = null;
+  const playerLibraries = new Map<string, ReturnType<typeof playerLibrary>>();
+  const playerNow: PlayerNow = { x: 0, y: 0, z: 0, yaw: 0, on: 'ground', aims: false, hold: null, kneels: false, led: null, lift: 0, seat: null };
+  const playerSeatAt = { on: scene as THREE.Object3D, x: 0, y: 0, z: 0 };
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
   let playerCarRoot: THREE.Object3D | null = null;
@@ -3165,6 +3175,52 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return charAssets.clone('rescue_seven');
   }
 
+  /** The player's body in this frame: on their feet, at a helm or astride, in the air, in the water, down or climbing. */
+  function drawPlayer(dt: number, climber: THREE.Object3D | null, atHelm: boolean, wet: boolean, hidden: boolean): void {
+    if (!playerBody || !playerModel) return;
+    const astride = !onFoot && !!playerCarRoot && !!playerSeat;
+    if (hidden || !(onFoot || astride)) {
+      playerModel.visible = false;
+      playerBody.elsewhere();
+      return;
+    }
+    playerModel.visible = true;
+    const n = playerNow, at = player.renderPosition, seated = astride || (atHelm && !climber);
+    n.x = at.x;
+    n.z = at.z;
+    n.y = wet ? inSea(at.x, at.z) : at.y;
+    n.yaw = player.renderYaw;
+    n.on = wet ? 'water' : player.isGrounded || !onFoot ? 'ground' : 'air';
+    n.hold = onFoot && !life.inCustody ? weapons.current.aimClip : null;
+    n.aims = playerAims;
+    n.kneels = life.kneeling;
+    n.led = player.ragdoll ? playerBones : climber;
+    n.lift = player.ragdoll ? treadHeight(at.x, at.z) - footHeight(at.x, at.z) : 0;
+    n.seat = null;
+    if (seated) {
+      const s = playerSeatAt, seat = astride ? playerSeat! : boats!.seatAt;
+      s.on = astride ? playerCarRoot! : boats!.seat;
+      s.x = seat.x;
+      s.y = seat.y - RIDE_HIP;
+      s.z = seat.z;
+      n.seat = s;
+    }
+    // Nobody riding casts a shadow of their own, and on a phone nobody does.
+    const casts = !seated && pipeline.tier !== 'phone';
+    if (casts !== playerCasts || playerShadowsOf !== playerModel || playerHolds !== weapons.current) {
+      playerCasts = casts;
+      playerShadowsOf = playerModel;
+      playerHolds = weapons.current;
+      playerModel.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = casts; });
+    }
+    playerBody.update(dt, n);
+  }
+  let playerCasts = true;
+  let playerShadowsOf: THREE.Object3D | null = null;
+  let playerHolds: typeof weapons.current | null = null;
+  /** Something points the player this way or that, whichever way they walk. */
+  let playerAims = false;
+
   function applyPlayerAvatar(idx: number): void {
     playerAvatarIdx = idx % 2;
     const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
@@ -3189,22 +3245,33 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
     mergeRigidParts(sk);
-    player.attachSkinnedModel(sk, charAssets.getAnimations(name));
+    // Falls, seats and everything the game does with the player move bones nobody sees; the body follows them.
+    const bones = charAssets.cloneSkinned(name)!, drawn: THREE.Object3D[] = [];
+    bones.traverse((o) => { if ((o as THREE.Mesh).isMesh) drawn.push(o); });
+    for (const o of drawn) o.removeFromParent();
+    playerBones = bones;
+    player.attachSkinnedModel(bones);
+    let library = playerLibraries.get(name);
+    if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
+    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)));
+    playerModel?.removeFromParent();
+    sk.visible = false;
+    scene.add(sk);
     // A skeleton of their own to climb in and out of boats with.
     const climber = boats && charAssets.cloneSkinned(name);
     boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
-      dry: dryAt, ground: footHeight, water: (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, raised: raisedAt,
+      dry: dryAt, ground: treadHeight, water: (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, raised: raisedAt,
     }, RIDE_HIP, (x, z) => {
       curbsideSea?.splash(x, z, 0.6, 1);
       audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
     }) : null;
     playerModel = sk;
     // Mount Curbside held weapon socket onto the player GLB's right hand (the humanoid rig's `gripR` frame).
-    const mount = player.getHandMount();
-    if (mount) {
-      weapons.heldRoot.position.copy(mount.localPos);
-      weapons.heldRoot.quaternion.copy(mount.gripQuat);
-      mount.bone.add(weapons.heldRoot);
+    const grip = sk.getObjectByName(HUMANOID_GRIP_R);
+    if (grip?.parent) {
+      weapons.heldRoot.position.copy(grip.position);
+      weapons.heldRoot.quaternion.copy(grip.quaternion);
+      grip.parent.add(weapons.heldRoot);
     }
   }
 
@@ -5735,7 +5802,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('Busted: dragged out of the car');
     } else showToast('Busted');
     player.speed = 0;
-    player.setAimClip(null);
     triggerEndRun('BUSTED');
   }
 
@@ -5777,7 +5843,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.group.position.y = 0;
     ashore();
     if (!onFoot) toggleOnFoot();
-    player.poseClip = null;
     player.ragdoll = false;
     knockdown.clear();
     const at = collision.resolveCircle(pose.x, pose.z, 0.52);
@@ -5997,7 +6062,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onFoot = false;
     player.group.visible = false;
     player.ragdoll = false;
-    player.setAimClip(null);
     // A bike on its side is stood back up (1:1 original `boardVehicle`).
     playerTipped = false;
     playerLean = 0;
@@ -7302,6 +7366,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
       }
+      playerAims = topDownAimYaw !== undefined;
       // Task 37: swimming & wading in the sea (1:1 original `src/systems/water.ts`).
       playerSwimming = Boolean(onFoot && !atHelm && waterQuery && swimsAt(waterQuery, player.position.x, player.position.z, 0));
       playerWading = Boolean(onFoot && !atHelm && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
@@ -7346,6 +7411,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           player.position.z = footPed.z;
           // How fast the car came at them (its velocity along the push), for the knock-down.
           const closing = v.vx * footNormal.x + v.vz * footNormal.z;
+          if (closing > 0.6) playerBody?.push(footNormal.x, footNormal.z, closing);
           if (closing > 8.5 && hitCooldown <= 0 && dc !== damageCars[0]) {
             hitCooldown = 0.8;
             player.triggerRagdoll(new THREE.Vector3(footNormal.x, 0.42, footNormal.z), Math.min(12, closing));
@@ -7363,12 +7429,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
 
       // ---- Authentic Curbside Weapons, Twin-Stick / Ground-Cursor Aiming, Smart Auto-Lock & Laser Sight!
-      if (onFoot && !player.ragdoll && !custody) {
-        player.setAimClip(weapons.current.aimClip);
-      } else {
-        player.setAimClip(null);
-      }
-
       const activeWeaponForAim = onFoot ? weapons.current : weapons.getDriveByWeapon();
       const showRangedAim = !autoDemo && !player.ragdoll && !!activeWeaponForAim && activeWeaponForAim.mode !== 'melee';
       const aimOrigin = new THREE.Vector3();
@@ -7557,7 +7617,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (res.fired) {
             // Original Curbside haptics: a light tick per shot (the shotgun kicks).
             haptics.pulse(res.weapon?.id === 'shotgun' ? 0.45 : 0.15, res.weapon?.id === 'shotgun' ? 70 : 30);
-            if (onFoot && res.animClip) player.playActionClip(res.animClip);
+            if (onFoot && res.animClip) playerBody?.act(res.animClip);
             if (res.weapon?.id === 'charge') {
               pedAi?.emit('explosion', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
             } else if (res.weapon?.id === 'pistol' || res.weapon?.id === 'smg' || res.weapon?.id === 'shotgun') {
@@ -9226,7 +9286,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatFrustum.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       if (player.ragdoll) boarding?.stop();
       const climber = boarding?.update(paused || ended ? 0 : dt);
-      if (climber) player.poseAs(climber);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
       // (Under a bridge they are on the water, not on the deck over them.)
@@ -9309,6 +9368,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           lastSnap.lookY = 0;
         }
       }
+
+      drawPlayer(paused || (ended && !life.inCustody) ? 0 : Math.min(dt, 0.1), climber ?? null, helmHull !== null, inWater, firstPerson && !titleView && !observeMode);
 
       if (!observeMode && !titleView) {
         if (settings.cameraStyle === 'overhead' && !firstPerson) {
@@ -9661,8 +9722,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       characterBodies.setCastShadows(pipeline.tier !== 'phone');
       // Distance LOD: one draw per body on draw-bound tiers, near and far people each their own mesh on high / ultra.
       characterBodies.setLod(curbsideCharacterLod(pipeline.tier));
-      // Same policy for the on-foot player rig (a skinned mesh per material): no sun-shadow draws on the phone tier.
-      if (pipeline.tier === 'phone') player.group.traverse((o) => { o.castShadow = false; });
       let pedCullView: CullBounds;
       if (isOverheadNow) {
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -10558,6 +10617,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
       get glbModelsLoaded() { return glbModelsLoaded; },
       get onFoot() { return onFoot; },
+      get playerBody() { return playerBody; },
       /** Test hook: where the player and their car are, and the player's state. */
       get pose() {
         return {
