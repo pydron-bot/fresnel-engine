@@ -13,7 +13,11 @@ After the merge: typecheck and the game's own build pass, 63 tests of the files 
 
 **The standing picture** you saw (3.6 s, at 36 % or 70 %) is here too, up to 3.8 s. At 70 % everything has been handed to the compiler at once and the GPU process works through it; I have not looked into the one at 36 %. Fewer compiles at once should even it out, at the price of a longer wait. Not changed: say which you prefer.
 
-**Job 17** is begun, not finished: only the core, and only in a local commit. Nothing to review yet.
+**Job 17** is begun, not finished, and not pushed: `feat/fracture` is a local commit on hive1. Nothing to review yet.
+
+- **There:** a closed mesh cut by a plane, broken into Voronoi pieces in 3D and 2.5D, crowded round the point of impact, broken again, the same for the same seed, uvs inside; written as `Steps`; the MIT notice in `ASSETS_CREDITS.md`. 16 tests: every piece is closed, none is empty, and the volumes add up to the whole, for a crate, a ball and a ring.
+- **Far too slow as it is.** A crate: 29 ms in 10 pieces, 1.0 s in 30, 4.5 s in 60, with single steps of up to 1 s. A figure of 2,496 triangles: 1.7 s in 10 pieces, 22 s in 30. I think the cause is the way it is done, which is three-pinata's: every new face is cut again by every later plane, and its triangles multiply. The next step is to cut only the old surface plane by plane, and to make each inner face once, at the end.
+- **Not begun:** kept pieces, the worker, open meshes in a game, drawing, physics, the page, Curbside, the guide and the exports.
 
 ## Job 16: a town picked on the world map comes too slowly (2026-12-25)
 
