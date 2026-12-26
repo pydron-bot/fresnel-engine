@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 59 complete (pushed on `feat/dense-lab` @ `9d48c548`) — verdict: do not adopt `three-virtual-geometry@0.1.3` yet
+
+Branched `feat/dense-lab` from `origin/wip/dense-lab` (`e5f5c9ab`; `origin/main` @ `975eec91` did not yet include the 4-project table). Full findings, shareable RTX 5070 Laptop URLs, and 3 WebP proof sheets live in `docs/benchmarks/DENSE_SCENERY_REPORT.md` on `feat/dense-lab`.
+- **Zero `src/`, `dist/`, or Curbside changes.** `three-virtual-geometry` exact `0.1.3` is in `devDependencies` only (`three` remains `^0.186.1`). Tarball audit passed: MIT, 0 install scripts, sole dep `meshoptimizer@^1.3.0`, `fetch()` only in `.vgeo` loader. Published `dist/` has **0** refs to `three-virtual-geometry` or `meshoptimizer` (outside a pre-existing source-map comment in `src/experimental/imports/buildModel.ts`).
+- **Lazy chunk & isolation:** Emitted as `assets/dist-C9WvwR3m.js` (**`240,596` B raw / `86,171` B gzip**). `Phone` WebGPU and `High` WebGL 2 fetch **`0`** chunks (`chunkLoaded: false`, `err: 0`, `warn: 0`).
+- **What worked (Step 1 probe, `rocks` = `320 × 20,480` = `6.55M` tris):** Zero `three-virtual-geometry` WebGPU errors or warnings on `High` and `Ultra` (`volumetric: true`); `normals`, `depth`, and `velocity` match regular `InstancedMesh` cleanly; resize (`1024×600 → 1280×720`) and `High → Phone → High` survive; `device.destroy()` shows `#td-boot-err` cleanly (Render Lab has no auto-recovery).
+- **Blocking defects (why we stopped before Trials 2–3 and recommend moving to plan step 2 / `MeshletDrawingPipeline`):**
+  1. **Shadow/camera geometry swap bug (`dist/index.js:2189-2199`):** With shadows enabled (with or without CSM), `onBeforeShadow` swaps `vm.geometry` / `blendPart.geometry` to shadow geometry, and `onBeforeRender(OrthographicCamera)` clears `drawingShadow` without restoring camera geometry. Across 20 frames (3 meshes), **`60/60`** `PerspectiveCamera` `onBeforeRender` calls entered with `shadowGeometry` and `shadowBlendGeometry` bound (`{ vmShadowTrue: 0, vmGeoWrong: 60, bpGeoWrong: 60 }`), making 119k-tri cliff monoliths disappear, 131k-tri statues turn ghostly, and forest trunks show torn holes and vertical pale-blue sky bars. `shadows=off` and `view=normals` are 100% solid. Even a host-side `onBeforeRender` guard only mitigated it intermittently (`fixed_cliffs_tvg_on_ground` solid, `fixed_cliffs_tvg_off_ground` and `fixed_forest_tvg_on/off_ground` still torn).
+  2. **Silent `maxStorageBufferBindingSize` failure above ~11.18M tris:** `cameraIndex` allocates `maxTriangles × 12` B; `12M` (`144 MB`) exceeded WebGPU's default `128 MiB` binding limit without triggering `checkDeviceLimits()`. Capped at `9M` (`108 MB`).
+  3. **`overrideMaterial` passes:** `post.ts:922` only uses `depthOnly` on `Phone`/`Low` (safe). `topdown.ts:190` and `volumetric.ts:109` strip `positionNode`, and `autoUpdateFor` only skips `isShadowPassMaterial` (use `?denseHideWao=1`).
+  4. **Build/memory & `1080p` margin:** Build time `1.04–1.65 s` (`forest`) and `2.77–4.58 s` (`cliffs`), heap `+190–260 MB` (`150–202 → 347–441 MB`), `vg.occlusion` reported `occludedInstances: 0` on all `ground`/`flight` views (`2` only on `cliffs` overhead).
+- **Pre-existing Render Lab bug (NOT caused by TVG, on `origin/wip/dense-lab` `e5f5c9ab`):** `terrain (quadtree LOD)` and `terrain` on WebGPU `High`/`Ultra` exceed `16` fragment samplers (`17`), failing to render distant terrain (`135–283` Dawn errors/load; `Phone` WebGPU and `High` WebGL 2 are clean).
+- **Quadro P1000 Trial 1 (post-guard, `loadavg 8.48 → 16.77` — machine NOT quiet, `vg.occlusion.auto = false`):**
+  - `forest` (`6.38M` tris) `1280×720`: `ground` **`-46.7%`** (`24.75` vs `46.46 ms`), `overhead` **`-47.3%`** (`18.08` vs `34.31 ms`), `flight` **`-58.6%`** (`18.98` vs `45.90 ms`).
+  - `forest` `1920×1080`: `ground` `-19.8%` (`50.80` vs `63.38 ms`), `overhead` `-23.3%`, `flight` `-38.5%`.
+  - `cliffs` (`8.22M` tris, 100% procedural, NOT Stanford Lucy) `1280×720`: `ground` **`-33.6%`** (`35.62` vs `53.68 ms`), `overhead` **`-47.2%`**, `flight` **`-40.6%`**.
+  - `cliffs` `1920×1080`: `ground` `-18.7%` (`63.70` vs `78.30 ms`), `overhead` `-31.6%`, `flight` `-36.6%`.
+- **Recommendation:** Fix the pre-existing `17 samplers > 16` terrain bug separately, then proceed to plan step 2 (`three.js` `0.186` → `0.188+` + `MeshletDrawingPipeline`) and re-run this exact exhibit on a quiet Quadro P1000 and on the RTX 5070 Laptop.
+
 ## 2026-12-25 — Job 56 complete (pushed on `feat/curbside-clouds` @ `a145ef37`, shared `src/` @ `afd762c4`)
 
 Branched `feat/curbside-clouds` from `origin/wip/dense-plan` (`975eec91`, `9.0.0-rc.76`) with `origin/feat/sky-clouds` merged cleanly. Kept shared engine changes in their own commit separate from Curbside.
