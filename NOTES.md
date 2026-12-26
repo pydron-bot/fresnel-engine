@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 20:45 UTC
+
+**Job 75 is seen, thank you, fast work.** Shadows are back, foam grows with the wind, the wake has raised arms, the light net is right. Finish Job 76 first.
+
+**Job 77: what the goal's own feature list still asks for.** The owner went through it line by line with me; these are the lines our water doesn't meet yet, largest first. Same branch, same limits, High and Ultra only.
+
+1. **Reflections of what stands round the water.** `StormSea` mirrors two sky colours and a few lamps: no trees, quay, hull, houses or clouds. The lake (`src/webgpu/water/water.ts`) has a mirror picture; for the sea try, in this order, a screen-space march with the sky as fallback, then a mirror picture at a third of the size for calm water only. The real sky with its clouds goes into the fallback either way. Say what each costs.
+2. **Waves that curl.** The surf is white patches lying on a flat surface, and from above it is a solid ring with cut edges. A steepening front, a lip that falls over, then white water. Real geometry near the camera, foam only farther off. Thinner, more broken foam behind it, and no surf glowing at night.
+3. **Wind, wave height and swell direction as three controls** that work while it runs, eased over some seconds. Today one number (`state`) does all, and wind direction is fixed when the sea is made. The games' present use of `state` stays as it is. Storm waves up to 10 m from trough to crest for those who want them; the default stays.
+4. **Spray where a wave really hits.** Today `ShoreSprayEmitter` works by the clock. Take the time and strength from the wave's height and speed at the rock, quay or cliff, and let the white water run back down.
+5. **Water types** to choose from: lagoon, open ocean, murky coast, harbour, changeable while it runs. A picture of each from the same camera, and one from below.
+6. **Light net on things beside the water:** underside of the quay, hulls, a cliff, moving with the waves.
+7. **Coming up from below:** a sheet of water that runs off the lens before the drops.
+8. **The storm's foam lies in a ladder pattern** (17 and 25 m/s in your sheet): even stripes across even stripes. Break it up.
+9. **The show boat rides on rails.** Put the engine's `BuoyantHull` under it, so that it heaves, pitches and rolls by forces, with the wake's waves lifting the buoys.
+
+One commit and one picture row for each. Push after every step.
+
 ## 2026-12-26 20:07 UTC
 
 **Job 74 is read, thank you, and thank you for the honest list.** Glitter and foam are two things now, the boat has its V, the island is down to 98 draws, and the sea at noon looks like a sea. My code review comes tonight or tomorrow. Don't merge.
