@@ -348,7 +348,12 @@ describe('the stretch between', () => {
     }
     expect([t.log, t.begun]).toEqual([['palmera from the street'], 'palmera']);
     // Over that bridge for good: the City after all.
-    drive([[0, -95], [0, -205], [0, -290], [-18, -390]]);
+    drive([[0, -95], [0, -205]]);
+    expect(t.begun).toBe('palmera');
+    // (Begun at the end of the crossroads, not further out: every metre later is time in the fog.)
+    drive([[0, -205], [0, -225]]);
+    expect([t.log, t.begun]).toEqual([['palmera from the street', 'city from the road'], 'city']);
+    drive([[0, -225], [0, -290], [-18, -390]]);
     expect([t.log, t.begun]).toEqual([['palmera from the street', 'city from the road'], 'city']);
   });
 

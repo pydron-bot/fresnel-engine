@@ -6,7 +6,7 @@
  *   node scripts/curbside-beach.mjs [--routes=beach,inland] [--view=chase|overhead] [--rain] [--night] [--tier=phone]
  *     [--backend=webgpu|webgl] [--dir=DIR] [--page=/curbside-city/index.html] [--speed=22] [--seconds=N]
  *     [--profile] [--slow=16] [--list=12] [--json=FILE] [--budget]
- *   node scripts/curbside-beach.mjs --map=city --cross=sterling [--from=750]
+ *   node scripts/curbside-beach.mjs --map=city --cross=sterling [--from=750 | --after=X,Z;X,Z;...]
  *   node scripts/curbside-beach.mjs --map=sterling --town [--seconds=150] [--dpr=3] [--still]
  *
  * The probe turns the page's frames over itself: each comes at the first 60 Hz tick after everything the last one left
@@ -28,13 +28,20 @@
  * --cross drives out of town instead, by the town's own roads from about `--from` m before the mouth of that road, and says how long the
  * player was in the fog past the cut before the next place took over. There each frame lasts at least a real 1/60 s, so
  * that downloads and workers have the time they'd have; what the GPU is waited for is still software's.
+ * --after drives through these points first, and then to the road out from the junction at the last of them. Down the
+ * main street and up it, another town is begun before they turn off to this one's bridge:
+ *   --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city
  *
  * --town drives about inside one place (`TOURS`), on its own roads and by day or night, as somebody playing would: fast
  * down a street and slowly round its corners, up to a bridge and away from it again, turning round, stopping, off the
  * road into something, out of the car and back, and with the police behind them for a while (`DOINGS`; `--still` leaves
  * those out). The page is an iPhone's: 852x393 at three pixels a point, and a browser that doesn't say how much memory
  * it has. Frames last at least a real 1/60 s, as with --cross. With --budget no
- * other place may be begun and thrown away, and at most one frame in 200 may be over 50 ms.
+ * other place may be begun and thrown away, and at most one frame in 200 may be over 50 ms. In its TABLE line "worked
+ * on" is the share of the frames in which a step of another place ran, "begun" the share in which there was one that
+ * wasn't ready, put aside or not.
+ *
+ * A run that ends early says so in one FAILED line with the whole error, what the page last said, and where it was.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -212,7 +219,7 @@ function takeOver() {
 }
 
 /** In the page: drive `route` and note every frame. */
-async function drive({ pts, cross, tour, doings = [], from: before, foot, speed, seconds }) {
+async function drive({ first, pts, cross, tour, doings = [], from: before, foot, speed, seconds }) {
   const B = window.__beach;
   let cut = Infinity;
   if (cross || tour) {
@@ -241,9 +248,10 @@ async function drive({ pts, cross, tour, doings = [], from: before, foot, speed,
       // Out along the road there: past its end the game itself moves everything back.
       const { xs, zs, ds } = crossing.roads.find((r) => r.to === cross), end = xs.length - 1;
       const mouth = near(xs[end], zs[end]), { far, via } = waysTo(mouth);
-      let k = [...far.keys()].reduce((a, b) => (Math.abs(far.get(b) - before) < Math.abs(far.get(a) - before) ? b : a));
+      let k = first ? near(...first.at(-1)) : [...far.keys()].reduce((a, b) => (Math.abs(far.get(b) - before) < Math.abs(far.get(a) - before) ? b : a));
       cut = far.get(k) + ds[end];
-      pts = [];
+      pts = first ? first.slice(0, -1) : [];
+      if (first) [...pts, [graph.nodes[k].x, graph.nodes[k].z]].forEach((p, i, a) => { if (i) cut += Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]); });
       for (; k !== mouth; k = via.get(k)) pts.push([graph.nodes[k].x, graph.nodes[k].z]);
       pts.push(...Array.from(xs, (x, i) => [x, zs[i]]).reverse());
     } else {
@@ -538,10 +546,19 @@ function inFrame(profile, offset, f) {
 
 const browser = await launchGpuBrowser('vulkan', { extraArgs: ['--enable-precise-memory-info'] });
 const result = { backend, tier, view, rain: !!args.rain, routes: {} };
-let failed = 0;
+let failed = 0, page = null, closing = false;
+/** What the page and the browser said last, for a run that ends early. */
+const said = [];
+const hear = (text) => { said.push(`${(performance.now() / 1000).toFixed(1)} s ${text}`); if (said.length > 25) said.shift(); };
+browser.on('disconnected', () => closing || hear('the browser is gone'));
 try {
   const context = await browser.newContext({ viewport: args.town ? { width: 852, height: 393 } : { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: Number(args.dpr ?? (args.town ? 3 : 0.5)) });
-  const page = await context.newPage();
+  page = await context.newPage();
+  page.on('crash', () => hear('the page crashed'));
+  page.on('close', () => closing || hear('the page was closed'));
+  page.on('framenavigated', (f) => f.parentFrame() || hear(`went to ${f.url().slice(0, 200)}`));
+  page.on('requestfailed', (q) => hear(`not loaded: ${q.url().slice(0, 160)} (${q.failure()?.errorText})`));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && hear(`${m.type()}: ${m.text().slice(0, 300)}`));
   page.on('pageerror', (e) => { failed++; console.log(`pageerror: ${(e.stack ?? e.message).slice(0, 400)}`); });
   if (args.verbose) page.on('console', (m) => console.log(`[console] ${m.text().slice(0, 300)}`));
   await page.addInitScript(takeOver);
@@ -555,7 +572,7 @@ try {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   for (const name of args.cross ? [`to ${args.cross}`] : args.town ? [`in ${args.map ?? 'city'}`] : (args.routes ?? 'beach,inland').split(',')) {
-    const route = args.cross ? { cross: args.cross, from: Number(args.from ?? 750) } : args.town ? { tour: TOURS[args.map ?? 'city'], doings: args.still ? [] : DOINGS, seconds: 150 } : ROUTES[name];
+    const route = args.cross ? { cross: args.cross, from: Number(args.from ?? 750), first: args.after?.split(';').map((p) => p.split(',').map(Number)) } : args.town ? { tour: TOURS[args.map ?? 'city'], doings: args.still ? [] : DOINGS, seconds: 150 } : ROUTES[name];
     // Between routes: nothing left over from the last one.
     await page.evaluate(() => window.curbsidePage.letGo?.());
     const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
@@ -596,11 +613,18 @@ try {
     if (r.crossed) {
       const { began, cut, over, how } = r.crossed, s = (x) => (x === null ? 'never' : `${x.toFixed(1)} s`);
       console.log(`  CROSSING ${args.map ?? 'city'} to ${args.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
+      const at = cut === null ? Infinity : cut * 1000;
+      for (const [part, some] of [['before the cut', (f) => f.at < at], ['past the cut', (f) => f.at >= at]]) {
+        const w = frames.filter(some).map((f) => f.frame + f.after);
+        console.log(`    ${part}: ${w.length} frames, over 33: ${w.filter((x) => x > 33).length}; over 50: ${w.filter((x) => x > 50).length}; over 100: ${w.filter((x) => x > 100).length}; most ${ms(Math.max(0, ...w))}`);
+      }
       for (const l of r.crossed.line) console.log(`    ${l}`);
     }
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
-    console.log(`  another place got ready during ${getting.length} frames (${(getting.length / frames.length * 100).toFixed(0)}%): then median ${ms(q(wg, 0.5))}, 95% ${ms(q(wg, 0.95))}, over 33: ${wg.filter((w) => w > 33).length}; otherwise median ${ms(q(wo, 0.5))}, 95% ${ms(q(wo, 0.95))}, over 33: ${wo.filter((w) => w > 33).length}`);
+    // (Begun is not worked on: put aside, nothing of it runs.)
+    const share = (n) => `${(n / frames.length * 100).toFixed(0)} %`, stepped = frames.filter((f, i) => f.next && f.steps > (frames[i - 1]?.next.split(' ')[0] === f.next.split(' ')[0] ? frames[i - 1].steps : 0)).length;
+    console.log(`  another place begun and not ready during ${getting.length} frames (${share(getting.length)}), worked on in ${stepped} (${share(stepped)}): while begun median ${ms(q(wg, 0.5))}, 95% ${ms(q(wg, 0.95))}, over 33: ${wg.filter((w) => w > 33).length}; otherwise median ${ms(q(wo, 0.5))}, 95% ${ms(q(wo, 0.95))}, over 33: ${wo.filter((w) => w > 33).length}`);
     for (const p of r.town) console.log(`    at (${p.x}, ${p.z}), ${(p.at / 1000).toFixed(1)} s, the town: ${p.now || 'nothing'}`);
     for (const p of r.places) console.log(`    at (${p.x}, ${p.z}), ${(p.at / 1000).toFixed(1)} s: ${p.from ?? 'nothing'} → ${p.to ?? 'nothing'}`);
     console.log(`    now: ${r.state ?? 'nothing'}${r.pacer ? `, steps ${r.pacer.steps}, longest ${Math.round(r.pacer.longestMs)} ms, together ${Math.round(r.pacer.totalMs)} ms` : ''}`);
@@ -610,7 +634,7 @@ try {
       for (const f of frames) if (f.frame + f.after > 33) (by[f.doing || 'driving'] ??= []).push(f);
       console.log(`  over 33 ms while: ${Object.entries(by).map(([k, v]) => `${k} ${v.length}`).join(', ') || 'never'}`);
       const n = r.places.filter((p) => p.to).length, bad = r.places.filter((p) => p.from).length;
-      console.log(`TABLE | ${args.label ?? ''} | ${args.map ?? 'city'} | ${view}${args.rain ? ' rain' : ''}${args.night ? ' night' : ''} ${backend} | ${frames.length} | ${work.filter((w) => w > 33).length} | ${work.filter((w) => w > 50).length} | ${ms(q(work, 0.95))} | ${ms(q(work, 0.99))} | ${(getting.length / frames.length * 100).toFixed(0)} % | ${n} begun, ${bad} let go | ${wo.filter((w) => w > 33).length} over 33 otherwise | median ${ms(q(work, 0.5))} | ${(frames.reduce((s, f) => s + Math.max(0, f.heap), 0) / frames.length / 1024).toFixed(0)} KB | ${peak('draws').draws} draws, ${Math.round(peak('tris').tris / 1000)}k | ${r.mb} MB | play ${r.inPlay}`);
+      console.log(`TABLE | ${args.label ?? ''} | ${args.map ?? 'city'} | ${view}${args.rain ? ' rain' : ''}${args.night ? ' night' : ''} ${backend} | ${frames.length} | ${work.filter((w) => w > 33).length} | ${work.filter((w) => w > 50).length} | ${ms(q(work, 0.95))} | ${ms(q(work, 0.99))} | worked on ${share(stepped)}, begun ${share(getting.length)} | ${n} begun, ${bad} let go | ${wo.filter((w) => w > 33).length} over 33 otherwise | median ${ms(q(work, 0.5))} | ${(frames.reduce((s, f) => s + Math.max(0, f.heap), 0) / frames.length / 1024).toFixed(0)} KB | ${peak('draws').draws} draws, ${Math.round(peak('tris').tris / 1000)}k | ${r.mb} MB | play ${r.inPlay}`);
     }
     const large = frames.filter((f) => f.big).sort((a, b) => b.bytes - a.bytes);
     console.log(`  frames that wrote a large buffer (over 128 KB): ${large.length}`);
@@ -661,8 +685,18 @@ try {
     }
   }
   if (args.json) await writeFile(args.json, JSON.stringify(result));
+} catch (e) {
+  // In one line, all of it: whoever reads only the last lines, or those with FAILED in them, still learns what it was.
+  failed++;
+  const where = await Promise.race([
+    page?.evaluate(() => ({ at: window.curbsideDemo && [window.curbsideDemo.playerPhys?.x, window.curbsideDemo.playerPhys?.z].map(Math.round), next: window.curbsidePage?.next?.state ?? null, seconds: Math.round(performance.now() / 1000), mb: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) })).catch((x) => `the page doesn't answer: ${x.message.split('\n')[0]}`),
+    new Promise((r) => setTimeout(r, 5000, "the page doesn't answer")),
+  ]);
+  const text = [e?.stack ?? String(e), e?.cause && `cause: ${e.cause.stack ?? e.cause}`, `the page: ${JSON.stringify(where)}`, 'last heard:', ...said].filter(Boolean).join('\n');
+  console.log(`  FAILED: ended early: ${text.replace(/\s*\n\s*/g, ' / ')}`);
 } finally {
-  await browser.close();
+  closing = true;
+  await browser.close().catch(() => {});
   server.close();
 }
 process.exit(failed ? 1 : 0);
