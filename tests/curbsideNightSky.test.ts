@@ -60,9 +60,11 @@ describe('the aurora', () => {
     let pauses = 0;
     const pause = async () => void pauses++;
     await prepareAurora(pause);
-    expect(pauses).toBe(4);
+    // A few milliseconds each: the whole of it takes a phone a tenth of a second.
+    const parts = pauses;
+    expect(parts).toBeGreaterThanOrEqual(12);
     await prepareAurora(pause);
-    expect(pauses).toBe(4);
+    expect(pauses).toBe(parts);
     const aurora = createAurora();
     expect(Buffer.compare(Buffer.from(aurora.strip.image.data as Uint8Array), Buffer.from(strip))).toBe(0);
     aurora.dispose();

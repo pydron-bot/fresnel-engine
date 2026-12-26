@@ -13,7 +13,7 @@ import * as TSL from 'three/tsl';
 import { addWorldLight, liftedGroundGeometry, worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { lampGlints } from '../../../src/world/lampStreaks';
 import { cityYardColour, type CityAo } from './cityGround';
-import { createCoastGround } from './coastGround';
+import { coastGroundSteps } from './coastGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
@@ -116,7 +116,7 @@ export function* mapFieldSteps(map: CityMapFile, graph: RoadGraph): Steps<Island
 function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
   const data = new Uint16Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
-    if (i % 65536 === 65535) yield 'the ground';
+    if (i % 16384 === 16383) yield 'the ground';
     data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
     data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
     data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
@@ -232,7 +232,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
   // By the sea in relief: this shader's water and sand on lifted ground, a resort's land between.
-  const shore = lift && map.terrain?.sea ? createCoastGround(map, field, lift) : null;
+  const shore = lift && map.terrain?.sea ? yield* coastGroundSteps(map, field, lift) : null;
   const urban = field.urban && !shore ? urbanTexture(field) : null;
   yield 'the ground';
   const origin = vec2(field.minX, field.minZ);

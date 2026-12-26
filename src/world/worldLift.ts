@@ -7,6 +7,7 @@
  * and near the player the drawn world and the simulated one are the same.
  *
  *   const lift = new WorldLift({ minX, minZ, cell: 4, cols, rows, heights });
+ *   const later = await inSteps(WorldLift.steps(grid), rest);   // the same, a piece at a time while something is played
  *   lift.install(scene, renderer);        // before anything in the scene is compiled
  *   lift.release(camera);                 // each frame, before the game moves its camera
  *   lift.focus(player.x, player.z);       // and before it is drawn, with lift.carry(camera)
@@ -25,6 +26,7 @@
  * box on a slope leans with it (level the land under it), and two roads can't cross one over the other.
  */
 import * as THREE from 'three/webgpu';
+import { allAtOnce, type Steps } from '../core/steps';
 import { attribute, cameraViewMatrix, float, floor, Fn, min, modelWorldMatrix, modelWorldMatrixInverse, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
@@ -50,6 +52,45 @@ const EDGE = 0.3;
 const KEY = 0x1f7;
 const _dir = new THREE.Vector3(), _aim = new THREE.Vector3();
 
+/** Between two rests: rows of the grid, corners and triangles of what is draped. */
+const ROWS_AT_ONCE = 32, CORNERS_AT_ONCE = 8192, TRIANGLES_AT_ONCE = 1536;
+
+interface LandRead { data: Uint16Array; blockCols: number; low: Float32Array; high: Float32Array }
+
+/** The heights as the shaders read them, and the lowest and highest of each block. */
+function* readLand(grid: LiftGrid): Steps<LandRead> {
+  if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+  const { cols, rows, heights, ground = heights } = grid;
+  // Two halves of each height, whole metres and the rest: a half float alone steps 6 cm at 100 m.
+  const data = new Uint16Array(cols * rows * 4);
+  const put = (at: number, h: number) => {
+    const whole = Math.round(h);
+    data[at] = THREE.DataUtils.toHalfFloat(whole);
+    data[at + 1] = THREE.DataUtils.toHalfFloat(h - whole);
+  };
+  const blockCols = Math.ceil((cols - 1) / BLOCK), blockRows = Math.ceil((rows - 1) / BLOCK);
+  const low = new Float32Array(blockCols * blockRows).fill(Infinity), high = new Float32Array(blockCols * blockRows).fill(-Infinity);
+  for (let r = 0; r < rows; r++) {
+    // A sample on a block's edge belongs to both sides.
+    const br1 = Math.min(blockRows - 1, Math.floor(r / BLOCK)), br0 = r % BLOCK === 0 ? Math.max(0, r / BLOCK - 1) : br1;
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c, h = heights[i], g = ground[i];
+      put(i * 4, h);
+      put(i * 4 + 2, g);
+      const bc1 = Math.min(blockCols - 1, Math.floor(c / BLOCK)), bc0 = c % BLOCK === 0 ? Math.max(0, c / BLOCK - 1) : bc1;
+      for (let br = br0; br <= br1; br++) {
+        for (let bc = bc0; bc <= bc1; bc++) {
+          const b = br * blockCols + bc;
+          low[b] = Math.min(low[b], h, g);
+          high[b] = Math.max(high[b], h, g);
+        }
+      }
+    }
+    if (r % ROWS_AT_ONCE === ROWS_AT_ONCE - 1) yield 'the land, as it is drawn';
+  }
+  return { data, blockCols, low, high };
+}
+
 interface NodeManagerLike { getCacheKey(scene: THREE.Scene, lights: unknown): number; liftKeys?: true }
 interface BuilderLike { scene?: THREE.Scene | null; renderer: { getMRT(): { has(name: string): boolean } | null } }
 
@@ -70,45 +111,23 @@ export class WorldLift {
   private scene: THREE.Scene | null = null;
   private carried: { from: THREE.Vector3; facing: THREE.Quaternion; to: THREE.Vector3 } | null = null;
 
-  constructor(grid: LiftGrid) {
-    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+  constructor(grid: LiftGrid, read: LandRead = allAtOnce(readLand(grid))) {
     this.grid = grid;
-    const { cols, rows, heights, ground = heights } = grid;
-    // Two halves of each height, whole metres and the rest: a half float alone steps 6 cm at 100 m.
-    const data = new Uint16Array(cols * rows * 4);
-    const put = (at: number, h: number) => {
-      const whole = Math.round(h);
-      data[at] = THREE.DataUtils.toHalfFloat(whole);
-      data[at + 1] = THREE.DataUtils.toHalfFloat(h - whole);
-    };
-    for (let i = 0; i < heights.length; i++) {
-      put(i * 4, heights[i]);
-      put(i * 4 + 2, ground[i]);
-    }
-    this.texture = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+    const { cols, rows } = grid;
+    this.texture = new THREE.DataTexture(read.data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
     this.texture.name = 'world-lift';
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
     this.texture.generateMipmaps = false;
     this.texture.needsUpdate = true;
-    this.blockCols = Math.ceil((cols - 1) / BLOCK);
-    const blockRows = Math.ceil((rows - 1) / BLOCK);
-    this.low = new Float32Array(this.blockCols * blockRows).fill(Infinity);
-    this.high = new Float32Array(this.blockCols * blockRows).fill(-Infinity);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const h = heights[r * cols + c];
-        // A sample on a block's edge belongs to both sides.
-        for (const br of r % BLOCK === 0 ? [r / BLOCK - 1, r / BLOCK] : [Math.floor(r / BLOCK)]) {
-          for (const bc of c % BLOCK === 0 ? [c / BLOCK - 1, c / BLOCK] : [Math.floor(c / BLOCK)]) {
-            if (br < 0 || bc < 0 || br >= blockRows || bc >= this.blockCols) continue;
-            const b = br * this.blockCols + bc;
-            this.low[b] = Math.min(this.low[b], h, ground[r * cols + c]);
-            this.high[b] = Math.max(this.high[b], h, ground[r * cols + c]);
-          }
-        }
-      }
-    }
+    this.blockCols = read.blockCols;
+    this.low = read.low;
+    this.high = read.high;
+  }
+
+  /** `new WorldLift(grid)` a piece at a time, for a world made ready while another is played. */
+  static *steps(grid: LiftGrid): Steps<WorldLift> {
+    return new WorldLift(grid, yield* readLand(grid));
   }
 
   /** The land's height at (x, z), m, as the shaders read it: between the samples in straight lines. */
@@ -147,8 +166,22 @@ export class WorldLift {
    * corners are raised, so a long one would cut through rises and hang over dips. Order, groups and attributes stay.
    */
   drape(geometry: THREE.BufferGeometry, off = 0.03): THREE.BufferGeometry {
+    return allAtOnce(this.drapeSteps(geometry, off));
+  }
+
+  /** {@link drape} a piece at a time. */
+  *drapeSteps(geometry: THREE.BufferGeometry, off = 0.03): Steps<THREE.BufferGeometry> {
+    const DONE = 'draped over the land';
     const names = Object.keys(geometry.attributes), sources = names.map((n) => geometry.attributes[n]);
-    const data = sources.map((a) => Array.from({ length: a.count * a.itemSize }, (_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)));
+    const data: number[][] = [];
+    for (const a of sources) {
+      const d: number[] = [];
+      for (let i = 0; i < a.count; i++) {
+        for (let j = 0; j < a.itemSize; j++) d.push(a.getComponent(i, j));
+        if (i % CORNERS_AT_ONCE === CORNERS_AT_ONCE - 1) yield DONE;
+      }
+      data.push(d);
+    }
     const p = data[names.indexOf('position')], size = sources.map((a) => a.itemSize), { cell } = this.grid;
     const key = (a: number, b: number) => Math.min(a, b) * 0x4000000 + Math.max(a, b);
     const across = (a: number, b: number) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 2] - p[b * 3 + 2]);
@@ -179,21 +212,27 @@ export class WorldLift {
       const [a, b, c] = [t[i], t[i + 1], t[i + 2]], ab = across(a, b), bc = across(b, c), ca = across(c, a);
       return ab >= bc && ab >= ca ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
     };
+    const rests = (i: number) => i % (3 * TRIANGLES_AT_ONCE) === 3 * (TRIANGLES_AT_ONCE - 1);
     // In rounds: a triangle with an edge to cut is cut across its longest first, which keeps the pieces well shaped.
-    const follow = (from: number[]): number[] => {
+    const follow = function* (from: number[]): Steps<number[]> {
       for (let t = from; ;) {
         const cuts = new Set<number>();
-        for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const u = t[i + k], v = t[i + ((k + 1) % 3)]; if (strays(u, v)) cuts.add(key(u, v)); }
+        for (let i = 0; i < t.length; i += 3) {
+          for (let k = 0; k < 3; k++) { const u = t[i + k], v = t[i + ((k + 1) % 3)]; if (strays(u, v)) cuts.add(key(u, v)); }
+          if (rests(i)) yield DONE;
+        }
         if (!cuts.size) return t;
         for (let was = -1; was !== cuts.size;) {
           was = cuts.size;
           for (let i = 0; i < t.length; i += 3) {
             const [a, b, c] = turned(t, i);
             if (cuts.has(key(b, c)) || cuts.has(key(c, a))) cuts.add(key(a, b));
+            if (rests(i)) yield DONE;
           }
         }
         const next: number[] = [];
         for (let i = 0; i < t.length; i += 3) {
+          if (rests(i)) yield DONE;
           const [a, b, c] = turned(t, i);
           if (!cuts.has(key(a, b))) { next.push(a, b, c); continue; }
           const m = middle(a, b);
@@ -206,15 +245,19 @@ export class WorldLift {
     };
     const from = Array.from(geometry.index!.array), out: number[] = [];
     const g = new THREE.BufferGeometry();
-    if (!geometry.groups.length) for (const i of follow(from)) out.push(i);
+    if (!geometry.groups.length) for (const i of yield* follow(from)) out.push(i);
     // Group by group, in the order they paint over each other.
     for (const { start, count, materialIndex } of geometry.groups) {
-      const part = follow(from.slice(start, start + count));
+      const part = yield* follow(from.slice(start, start + count));
       g.addGroup(out.length, part.length, materialIndex);
       for (const i of part) out.push(i);
     }
-    names.forEach((n, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(data[k]), size[k])));
+    for (const [k, n] of names.entries()) {
+      g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(data[k]), size[k]));
+      yield DONE;
+    }
     g.setIndex(p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1));
+    yield DONE;
     g.computeBoundingSphere();
     return g;
   }

@@ -5,9 +5,10 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { allAtOnce, named, type Steps } from '../../../src/core/steps';
 import { worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { cityLawn, islandGrass } from './grassTsl';
-import { signedDistance, type IslandField } from './islandField';
+import { distanceSteps, type IslandField } from './islandField';
 import { rock } from './mountainLand';
 import { islandEnv, srgb, ubBand, ubHash, ubNoise, type N } from './ubTsl';
 
@@ -25,10 +26,15 @@ const EDGE = 8;
 export interface CoastPaving { /** Per cell of the field, {@link PAVED}. */ kind: Uint8Array; /** + inside the paving, − outside, m. */ edge: Float32Array; /** How open the sky is over a cell between the walls, 0..1. */ open: Float32Array }
 
 /** Where a town's paving lies: its squares, and a forecourt round every building that isn't a house. */
-export function planPaving(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): CoastPaving {
+export const planPaving = (map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): CoastPaving => allAtOnce(pavingPlanSteps(map, f));
+
+const PLAN = 'the ground: where it is paved';
+function* pavingPlanSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): Steps<CoastPaving> {
   const n = f.cols * f.rows, kind = new Uint8Array(n), hard = new Uint8Array(n), wall = new Uint8Array(n);
   if (f.urban) for (let i = 0; i < n; i++) if (f.urban[i]) kind[i] = KIND[map.surfaces[f.urban[i] - 1].kind] ?? PAVED.tiles;
-  for (const l of map.lots) {
+  yield PLAN;
+  for (const [li, l] of map.lots.entries()) {
+    if (li % 24 === 23) yield PLAN;
     const house = l.kind === 'house' || l.kind === 'trailer', s = Math.sin(l.rot), c = Math.cos(l.rot), out = house ? 0 : FORECOURT, r = Math.hypot(l.w, l.d) / 2 + out;
     for (let row = Math.max(0, Math.floor((l.z - r - f.minZ) / f.cell)); row <= Math.min(f.rows - 1, (l.z + r - f.minZ) / f.cell); row++) {
       for (let col = Math.max(0, Math.floor((l.x - r - f.minX) / f.cell)); col <= Math.min(f.cols - 1, (l.x + r - f.minX) / f.cell); col++) {
@@ -39,12 +45,14 @@ export function planPaving(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: Islan
     }
   }
   for (let i = 0; i < n; i++) hard[i] = kind[i] && kind[i] !== PAVED.lawn ? 1 : 0;
-  const edge = signedDistance(hard, f.cols, f.rows, f.cell), toWall = signedDistance(wall, f.cols, f.rows, f.cell), open = new Float32Array(n);
+  const edge = yield* named(PLAN, distanceSteps(hard, f.cols, f.rows, f.cell)), toWall = yield* named(PLAN, distanceSteps(wall, f.cols, f.rows, f.cell)), open = new Float32Array(n);
   for (let i = 0; i < n; i++) open[i] = 1 - 0.55 * Math.exp(Math.min(0, toWall[i]) / 1.6);
+  yield PLAN;
   // The edge runs between cells: those just past it keep their neighbour's paving.
   for (let pass = 0; pass < 2; pass++) {
     const was = kind.slice();
     for (let i = f.cols; i < n - f.cols; i++) if (!hard[i] && edge[i] > -6 && (was[i] === PAVED.none || was[i] === PAVED.lawn)) for (const o of [1, -1, f.cols, -f.cols]) if (was[i + o] && was[i + o] !== PAVED.lawn) { kind[i] = was[i + o] | (was[i] === PAVED.lawn ? 8 : was[i] & 8); break; }
+    yield PLAN;
   }
   return { kind, edge, open };
 }
@@ -52,8 +60,11 @@ export function planPaving(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: Islan
 const plans = new WeakMap<IslandField, CoastPaving>();
 /** {@link planPaving}, worked out once for a map's ground. */
 export function pavingOf(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): CoastPaving {
+  return plans.get(f) ?? allAtOnce(pavingOfSteps(map, f));
+}
+function* pavingOfSteps(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): Steps<CoastPaving> {
   let plan = plans.get(f);
-  if (!plan) plans.set(f, plan = planPaving(map, f));
+  if (!plan) plans.set(f, plan = yield* pavingPlanSteps(map, f));
   return plan;
 }
 /** Whether (x, z) is paved in it. */
@@ -64,13 +75,14 @@ export function pavedAt({ edge }: CoastPaving, f: IslandField, x: number, z: num
 
 export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N): N; /** 1 behind a quay's wall and under a deck, where the shore keeps to its line. */ kept(w: N): N; dispose(): void }
 
-export function createCoastGround(map: CityMapFile, f: IslandField, lift: WorldLift): CoastGround {
-  const plan = pavingOf(map, f), data = new Uint8Array(f.cols * f.rows * 4);
+export function* coastGroundSteps(map: CityMapFile, f: IslandField, lift: WorldLift): Steps<CoastGround> {
+  const plan = yield* pavingOfSteps(map, f), data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
     data[i * 4] = Math.round(Math.max(0, Math.min(1, plan.edge[i] / (2 * EDGE) + 0.5)) * 255);
     data[i * 4 + 1] = Math.round(plan.open[i] * 255);
     data[i * 4 + 2] = plan.kind[i];
     data[i * 4 + 3] = 255;
+    if (i % 65536 === 65535) yield PLAN;
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;

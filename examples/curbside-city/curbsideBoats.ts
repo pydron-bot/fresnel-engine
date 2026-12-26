@@ -35,7 +35,8 @@ const MOST = 8;
 
 export interface CurbsideBoatsOptions {
   scene: THREE.Scene;
-  harbour: HarbourInput;
+  /** The harbour, or what to make it of. */
+  harbour: HarbourInput | Harbour;
   /** From the save; anything that makes no sense is left out. */
   saved?: unknown;
   /** Boats that sail by themselves. */
@@ -94,7 +95,7 @@ export class CurbsideBoats {
   private readonly sprayRgb = { r: 0.90, g: 0.95, b: 0.98 };
 
   constructor(private readonly o: CurbsideBoatsOptions) {
-    this.harbour = new Harbour(o.harbour);
+    this.harbour = o.harbour instanceof Harbour ? o.harbour : new Harbour(o.harbour);
     this.fleet = new BoatFleet(this.harbour.world(this.wind), {
       ...o.events,
       hit: (b, speed, other) => {
@@ -102,7 +103,7 @@ export class CurbsideBoats {
         this.jolt(b, speed);
       },
     });
-    const { sea } = o.harbour;
+    const { sea } = this.harbour.input;
     if (o.crowd) this.crew = new BoatCrew({ scene: o.scene, ...o.crowd, water: (x, z) => sea.heightAt(x, z), depth: (x, z) => sea.depthAt(x, z), sunk: (x, z) => this.raised(x, z), range: o.range });
     this.resume(o.saved);
     this.material.name = 'curbside-boats';
@@ -143,7 +144,7 @@ export class CurbsideBoats {
   }
 
   /** How far over the water whoever is at (x, z) would be drawn, m (`HarbourInput.raised`). */
-  private raised(x: number, z: number): number { return this.o.harbour.raised?.(x, z) ?? 0; }
+  private raised(x: number, z: number): number { return this.harbour.input.raised?.(x, z) ?? 0; }
 
   /**
    * Everybody where the save left them, or at the map's piers without one, and the traffic anew. For the start, and

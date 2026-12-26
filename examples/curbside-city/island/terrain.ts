@@ -113,13 +113,13 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
     graph.nodes.forEach((n, i) => {
       if (count[i]) nodeH[i] += (sum[i] / count[i] + (roughHeight(t, n.x, n.z) - sum[i] / count[i]) * HOLD - nodeH[i]) * 0.8;
     });
-    if ((pass + 1) % 30 === 0) yield 'hills: roads';
+    if ((pass + 1) % 10 === 0) yield 'hills: roads';
   }
   // No steeper than a truck climbs: halfway between the lowest roads that clear every hump at that grade and the
   // highest that dip into every hollow. Both keep to it everywhere, so their middle does.
   const most = (E: RoadGraph['edges'][number], i: number) =>
     E.cum[i + 1] <= graph.nodes[E.a].radius || E.length - E.cum[i] <= graph.nodes[E.b].radius ? 0 : ROAD_GRADE * (E.cum[i + 1] - E.cum[i]);
-  const envelope = (sign: 1 | -1): { roads: Float64Array[]; nodes: Float64Array } => {
+  const envelope = function* (sign: 1 | -1): Steps<{ roads: Float64Array[]; nodes: Float64Array }> {
     const out = h.map((a) => a.map((v) => v * sign)), nodes = nodeH.map((v) => v * sign);
     for (let pass = 0, moved = true; moved && pass < 60; pass++) {
       moved = false;
@@ -133,12 +133,13 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
         nodes[E.a] = Math.max(nodes[E.a], a[0]);
         nodes[E.b] = Math.max(nodes[E.b], a[n - 1]);
       });
+      if (pass % 8 === 7) yield 'hills: road grades';
     }
     return { roads: out.map((a) => a.map((v) => v * sign)), nodes: nodes.map((v) => v * sign) };
   };
-  const high = envelope(1);
+  const high = yield* envelope(1);
   yield 'hills: road grades';
-  const low = envelope(-1);
+  const low = yield* envelope(-1);
   yield 'hills: road grades';
   nodeH.forEach((_, i) => { nodeH[i] = (high.nodes[i] + low.nodes[i]) / 2; });
   h.forEach((a, e) => a.forEach((_, i) => { a[i] = (high.roads[e][i] + low.roads[e][i]) / 2; }));
@@ -160,6 +161,9 @@ export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads' |
   return allAtOnce(terrainSteps(map, graph, field));
 }
 
+/** The land's samples gone over between two rests. */
+const CELLS_AT_ONCE = 32768;
+
 /** Sliced version of {@link bakeTerrain} so large coastal or mountain grids yield between frames. */
 export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads' | 'piers'>, graph: RoadGraph, field?: IslandField): Steps<Terrain | null> {
   const t = map.terrain;
@@ -170,7 +174,7 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
   const base = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) base[r * cols + c] = roughHeight(t, minX + c * cell, minZ + r * cell);
-    if ((r + 1) % 48 === 0) yield 'hills: base';
+    if ((r + 1) % 16 === 0) yield 'hills: base';
   }
   yield 'hills: base';
   /** Cells of the box round (x, z), `reach` m each way. */
@@ -200,22 +204,24 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
         hold[i] += strong;
       }
     }
-    if ((li + 1) % 12 === 0) yield 'hills: yards';
+    if ((li + 1) % 4 === 0) yield 'hills: yards';
   }
   const eased = new Float32Array(cols * rows);
   for (let i = 0; i < base.length; i++) {
     const w = Math.min(1, Math.cbrt(hold[i]));
     eased[i] = w > 0 ? base[i] + (flat[i] / hold[i] - base[i]) * w : base[i];
+    if (i % CELLS_AT_ONCE === CELLS_AT_ONCE - 1) yield 'hills: yards';
   }
   yield 'hills: yards';
 
   // Roads: level across, and a bank down (or up) to the land.
   const roads = yield* roadProfileSteps(t, graph);
   const near = new Float32Array(cols * rows).fill(Infinity), roadSum = new Float32Array(cols * rows), roadW = new Float32Array(cols * rows);
-  for (let e = 0; e < graph.edges.length; e++) {
+  for (let e = 0, bits = 0; e < graph.edges.length; e++) {
     const E = graph.edges[e];
     const half = E.width / 2, reach = half + SHOULDER + BANK, H = roads[e];
     for (let i = 0; i < E.xs.length - 1; i++) {
+      if (++bits % 48 === 0) yield 'hills: cuttings';
       const ax = E.xs[i], az = E.zs[i], bx = E.xs[i + 1], bz = E.zs[i + 1], l2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6;
       const [c0, c1, r0, r1] = box((ax + bx) / 2, (az + bz) / 2, reach + Math.sqrt(l2) / 2);
       for (let r = r0; r <= r1; r++) {
@@ -231,10 +237,12 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
         }
       }
     }
-    if ((e + 1) % 3 === 0) yield 'hills: cuttings';
   }
   const heights = new Float32Array(cols * rows);
-  for (let i = 0; i < heights.length; i++) heights[i] = near[i] < BANK ? roadSum[i] / roadW[i] + (eased[i] - roadSum[i] / roadW[i]) * ease(near[i] / BANK) : eased[i];
+  for (let i = 0; i < heights.length; i++) {
+    heights[i] = near[i] < BANK ? roadSum[i] / roadW[i] + (eased[i] - roadSum[i] / roadW[i]) * ease(near[i] / BANK) : eased[i];
+    if (i % CELLS_AT_ONCE === CELLS_AT_ONCE - 1) yield 'hills: cuttings';
+  }
   yield 'hills: cuttings';
 
   // Spans: what crosses stands on the road's line; the ground keeps the gorge below, or the hill above.
@@ -279,7 +287,7 @@ function* meetSeaSteps(map: Pick<CityMapFile, 'piers'>, t: MapTerrain, field: Is
       const rest = deck ? deck.h : quay && d > -g.cell * 1.3 ? top : 0;
       g.heights[i] = g.near[i] < 4 ? top + (rest - top) * ease(g.near[i] / 4) : rest;
     }
-    if ((r + 1) % 48 === 0) yield 'hills: coast';
+    if ((r + 1) % 16 === 0) yield 'hills: coast';
   }
   yield 'hills: coast';
 }
@@ -303,7 +311,9 @@ export interface CliffWall { minX: number; minZ: number; maxX: number; maxZ: num
  * The cliffs, as boxes for the collision grid: cells of the land steeper than {@link CLIFF}, joined along their rows.
  * Never on a road or its shoulder, nor under a span.
  */
-export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): CliffWall[] {
+export const cliffWalls = (t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): CliffWall[] => allAtOnce(cliffWallSteps(t, graph, spans));
+
+export function* cliffWallSteps(t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): Steps<CliffWall[]> {
   const { cols, rows, cell, minX, minZ, heights } = t;
   const steep = new Uint8Array(cols * rows);
   for (let r = 0; r < rows - 1; r++) {
@@ -311,6 +321,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
       const i = r * cols + c, a = heights[i], b = heights[i + 1], d = heights[i + cols], e = heights[i + cols + 1];
       if (Math.hypot((b + e - a - d) / 2, (d + e - a - b) / 2) / cell > CLIFF) steep[i] = 1;
     }
+    if (r % 64 === 63) yield 'cliff walls';
   }
   const clear = (x: number, z: number, reach: number) => {
     for (let r = Math.max(0, Math.floor((z - reach - minZ) / cell)); r <= Math.min(rows - 1, Math.floor((z + reach - minZ) / cell)); r++)
@@ -318,6 +329,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
   };
   for (const E of graph.edges) for (let i = 0; i < E.xs.length; i++) clear(E.xs[i], E.zs[i], E.width / 2 + 1);
   for (const s of spans) for (let k = 0; k <= 1; k += 0.02) clear(s.from[0] + (s.to[0] - s.from[0]) * k, s.from[1] + (s.to[1] - s.from[1]) * k, s.width / 2);
+  yield 'cliff walls';
   const out: CliffWall[] = [];
   const open = new Map<string, CliffWall>();
   for (let r = 0; r < rows; r++) {
@@ -335,6 +347,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
     }
     open.clear();
     next.forEach((v, k) => open.set(k, v));
+    if (r % 64 === 63) yield 'cliff walls';
   }
   return out;
 }

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
-import { StormSea, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
+import { StormSea, seaTextureSteps, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier, Steps } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
@@ -324,6 +324,7 @@ export class CurbsideSea {
    * coast, a few rows of it at once.
    */
   static *build(opts: CurbsideSeaOptions): Steps<CurbsideSea> {
+    yield* seaTextureSteps();
     const coast = readCoast(opts);
     yield 'the sea: its coast';
     const n = CURBSIDE_SEA_TIERS[opts.tier].coastRes, cell = coast.coastSize / n;

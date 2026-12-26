@@ -3,6 +3,7 @@
  * open water as a grid with ways through it, and helmsmen that follow them. Worked out from the map alone, the same
  * every time.
  */
+import { allAtOnce, type Steps } from '../../src/core/steps';
 import { CollisionWorld } from '../../src/physics/collision';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { BOAT_SPECS, type Boat, type BoatContact, type BoatFleet, type BoatKind, type BoatWorld } from './boats';
@@ -72,7 +73,18 @@ export class Harbour {
   readonly water: Uint16Array;
   private readonly from: Int32Array;
 
-  constructor(readonly input: HarbourInput) {
+  /** The same, a piece at a time (`core/steps.ts`), beside a running game. */
+  static *steps(input: HarbourInput): Steps<Harbour> {
+    const h = new Harbour(input, true);
+    yield 'boats: the piers and bridges';
+    yield* h.findWater();
+    h.moor();
+    yield 'boats: their moorings';
+    return h;
+  }
+
+  /** `bare`: its walls only, the rest follows ({@link steps}). */
+  constructor(readonly input: HarbourInput, bare = false) {
     const { map, graph, sea, bounds: b } = input;
     /** How far from its middle a thing `half` m wide keeps boats off, that runs `long` m along (dx, dz) about (x, z). */
     const keeps = (x: number, z: number, dx: number, dz: number, long: number, half: number): number => {
@@ -109,7 +121,8 @@ export class Harbour {
     this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
     this.water = new Uint16Array(this.cols * this.rows);
     this.from = new Int32Array(this.water.length);
-    this.findWater();
+    if (bare) return;
+    allAtOnce(this.findWater());
     this.moor();
   }
 
@@ -160,7 +173,7 @@ export class Harbour {
     return { x: this.input.bounds.minX + ((cell % this.cols) + 0.5) * CELL, z: this.input.bounds.minZ + (Math.floor(cell / this.cols) + 0.5) * CELL };
   }
 
-  private findWater(): void {
+  private *findWater(): Steps<void> {
     const { sea } = this.input, open = new Uint8Array(this.water.length);
     for (let i = 0; i < open.length; i++) {
       const { x, z } = this.middle(i), c = i % this.cols, r = Math.floor(i / this.cols);
@@ -168,7 +181,9 @@ export class Harbour {
       let ok = !this.walls.resolveCircle(x, z, LANE_CLEAR).hit;
       for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) ok &&= sea.depthAt(x + dx * LANE_CLEAR, z + dz * LANE_CLEAR) > LANE_DEPTH;
       open[i] = ok ? 1 : 0;
+      if (i % 2048 === 2047) yield 'boats: where they can go';
     }
+    yield 'boats: where they can go';
     const sizes: number[] = [0], list: number[] = [];
     for (let i = 0; i < open.length; i++) {
       if (!open[i] || this.water[i]) continue;

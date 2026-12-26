@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
-import { allAtOnce, inSteps, type Rest, type Steps } from '../../../src/core/steps';
+import { allAtOnce, inSteps, named, type Rest, type Steps } from '../../../src/core/steps';
 import { addWorldLight, pixelGlyphRows, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolids, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
 import { highwayDressingSteps, highwayPlanSteps, highwaySolids, liftForestSteps } from './highwayDressing';
@@ -126,7 +126,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const flat = yield* b.steps(painted);
   b.splitGroups(flat, painted);
   // On hills a straight is no longer one long quad: it would cut through the rises and hang over the dips.
-  const geo = opts.lift ? opts.lift.drape(flat) : flat;
+  const geo = opts.lift ? yield* named('the paving: over the hills', opts.lift.drapeSteps(flat)) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
   const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted });

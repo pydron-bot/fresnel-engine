@@ -163,6 +163,10 @@ export function rescueSeven(root: THREE.Object3D): THREE.BufferGeometry {
 }
 
 const made = new Map<BoatKind, BoatModel>();
+/** Every kind's ({@link boatModel}), one a step; made once for all the maps. */
+export function* boatModelSteps(): Generator<string, void> {
+  for (const kind of Object.keys(BUILD) as BoatKind[]) if (!made.has(kind)) { boatModel(kind); yield kind; }
+}
 export function boatModel(kind: BoatKind): BoatModel {
   let m = made.get(kind);
   if (!m) {

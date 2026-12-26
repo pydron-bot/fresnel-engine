@@ -147,7 +147,7 @@ import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
 import { LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
 import { onePart, onePartMaterial } from './onePart';
 import { ObserveSandbox } from './observeSandbox';
-import { CurbsideEvents, shopsOf, type NoiseKind } from './events/index';
+import { CurbsideEvents, eventModelSteps, shopsOf, type NoiseKind } from './events/index';
 import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
@@ -167,8 +167,8 @@ import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStor
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
-import { boatModel } from './boatModels';
-import { pierHeight, piersOf } from './harbour';
+import { boatModel, boatModelSteps } from './boatModels';
+import { Harbour, pierHeight, piersOf } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
@@ -283,6 +283,7 @@ import {
   TimeOfDay,
   CYCLE_SECONDS,
   inSteps,
+  named,
   type Steps,
 } from '../../src/index';
 import {
@@ -307,7 +308,7 @@ import {
   type DogRunnerView,
   type RadarBlip,
   crunchOf,
-  buildLampField,
+  lampFieldSteps,
   lampHeads,
   useLampField,
   worldLight,
@@ -485,7 +486,7 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
-import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
+import { cliffWallSteps, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
 import { mapFieldSteps } from './island/islandGround';
 import { addBarrierSolids, closedRoadBarrels } from './island/islandModels';
@@ -869,6 +870,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (Northridge's quarry, which the placement includes).
   // On the map as it was made: dice rolled along every road place them, and one road more would move them all.
   const curbsideRamps = curbsideRampsFor(mapAsMade as unknown as RampMapSource);
+  await rest('ramps');
   /**
    * v6.3.0 / curved-traffic: the roads a stinger squares itself across (the original's road-graph lookup,
    * `SurfaceRoads`), keeping each edge's `via` curve points so stingers square themselves across curved roads too.
@@ -879,6 +881,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const lines = new Centrelines(src);
     return new SurfaceRoads(src.roads.nodes, lines.edges.map((e) => ({ a: e.a, b: e.b, kind: e.kind, width: e.width, xs: e.xs, zs: e.zs, deck: e.deck })));
   })();
+  await rest('where stingers lie');
   const cityBuildData: CityMapFile = {
     ...cityData,
     // 6.10.1: the bridges' curves in the engine's road graph (traffic and lanes on the causeways over the water).
@@ -899,13 +902,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Installed before anything compiles.
    */
   const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
-  const lift = terrain ? new WorldLift(terrain) : null;
+  const lift = terrain ? await inSteps(WorldLift.steps(terrain), rest) : null;
   if (terrain) await rest('hills');
   // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
-    cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
+    await rest('the bridges, planned');
+    for (const [i, w] of (await inSteps(cliffWallSteps(terrain, leftoverGraph, cityData.terrain?.spans), rest)).entries()) {
+      collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40);
+      if (i % 256 === 255) await rest('cliff walls');
+    }
     await rest('cliff walls');
   }
   /** How far above the flat world the land at (x, z) is drawn, m, and the street's surface as drawn: for marks on the screen. */
@@ -1021,7 +1028,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('distant lights');
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
-  const lampField = buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ);
+  const lampField = await inSteps(lampFieldSteps(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ), rest);
   host.whenLive(() => useLampField(lampField));
   await rest('the lamp table');
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
@@ -1133,9 +1140,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   let driftSeconds = 0;
   const sideJobs = new SideJobsEngine();
+  await rest('missions');
   const livingCity = new LivingCityDirector(scene);
   pipeline.registerPrewarm(livingCity.placeLife.props.boxes, livingCity.placeLife.props.cones);
   livingCity.setupMapBiome(currentMapMeta, curbsideAssetBase);
+  await rest("the town's life");
   const citizenRoster = new CitizenRoster(
     cityData.seed || 1337,
     ((cityData as unknown as { lots?: { x: number; z: number; w?: number; d?: number; h?: number; style?: string; kind?: string }[] }).lots) ?? [],
@@ -1143,6 +1152,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     (wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name,
     !!place.life.beachwear,
   );
+  await rest('its people');
   const citizenMemory = new CitizenMemory(citizenRoster);
   citizenRoster.day = Math.max(0, Math.floor(Number(save.data.day) || 0));
   citizenMemory.restore(storySave.town);
@@ -3285,8 +3295,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
       yield 'models: cars in traffic';
-      carFx.setModels(lib.instancedGeometries);
-      yield 'models: lamps on the cars';
+      for (const one of lib.instancedGeometries) {
+        carFx.setModels(new Map([one]));
+        yield 'models: lamps on the cars';
+      }
       // Resolve the requested vehicle through the normal garage path.
       applyPlayerCarModel(playerCarIdx);
       yield "models: the player's car";
@@ -3501,15 +3513,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Past where trees are drawn as trees: plain crowns, the hills' own colour, and the lake's picture of them.
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
     treesTo.value = foliage.reach;
+    await rest('the woods from afar');
     const far = createFarWoods(foliage.plants, place.foliage!.season, FAR_CROWNS[pipeline.tier]);
     if (far) { scene.add(far.root ?? far.mesh); pipeline.instanceCuller?.follow(far); }
+    await rest('the woods from afar');
   }
   if (foliage) {
     scene.add(foliage.group);
-    foliage.solids.forEach((f, i) => {
+    for (const [i, f] of foliage.solids.entries()) {
       if (f.shape === 'circle') collision.addCircle(`plant-${i}`, f.x, f.z, f.r, 'tree', f.h);
       else collision.addOrientedBox(`plant-${i}`, f.x, f.z, f.hx * 2, f.hz * 2, f.heading, 'prop', f.h);
-    });
+      if (i % 512 === 511) await rest('plants in the scene');
+    }
   }
 
   // Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
@@ -3592,14 +3607,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     batch.rng = theirs;
     return body;
   };
+  if (curbsideSea) await inSteps(named('boats: their shapes', boatModelSteps()), rest);
+  const harbour = curbsideSea ? await inSteps(Harbour.steps({
+    map: cityData, graph: visualParity.island.graph, sea: curbsideSea.field, bounds: islandBounds(cityData, visualParity.island.graph),
+    boats: planIslandLandmarks(cityData).filter((p) => p.kind.startsWith('boat_')), spawn: cityData.places.spawn ?? { x: 0, z: 0 },
+    berths: visualParity.own?.berths, raised: raisedAt,
+  }), rest) : null;
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
-  const boats: CurbsideBoats | null = curbsideSea ? new CurbsideBoats({
+  const boats: CurbsideBoats | null = curbsideSea && harbour ? new CurbsideBoats({
     scene,
-    harbour: {
-      map: cityData, graph: visualParity.island.graph, sea: curbsideSea.field, bounds: islandBounds(cityData, visualParity.island.graph),
-      boats: planIslandLandmarks(cityData).filter((p) => p.kind.startsWith('boat_')), spawn: cityData.places.spawn ?? { x: 0, z: 0 },
-      berths: visualParity.own?.berths, raised: raisedAt,
-    },
+    harbour,
     saved: storySave.boats,
     traffic: pipeline.tier === 'phone' ? 2 : 3,
     range: pipeline.tier === 'phone' ? 160 : 420,
@@ -3672,6 +3689,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
   }) : null;
+  await rest('boats');
   const boatFrustum = new THREE.Frustum(), boatViewM = new THREE.Matrix4();
   const seaSpotOrigin = new THREE.Vector3();
   const seaSpotFwd = new THREE.Vector3();
@@ -4368,8 +4386,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const eventAreaAt = (x: number, z: number): string => areaTitle(city.areaMap.lookup(x, z).name || currentMapMeta.name);
   /** Animals an event has now. */
   const eventBeasts = new Set<(typeof wildlife.animals)[number]>();
+  const eventModels = await inSteps(eventModelSteps(), rest);
   const events = new CurbsideEvents({
     scene,
+    models: eventModels,
     life: place.life,
     seed: ((cityData.seed || 1337) ^ Number(urlParams.get('seed') ?? Date.now())) >>> 0,
     phone: isPhoneTier,
@@ -4466,6 +4486,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   pipeline.registerPrewarm(...events.props.meshes);
   pipeline.hideFromPrePass(...events.props.clear);
+  await rest('events');
   /** Something loud at (x, z): events, birds, dogs and the herds hear it. */
   function makeNoise(kind: NoiseKind, x: number, z: number, byPlayer: boolean): void {
     events.noise(kind, x, z, byPlayer);
