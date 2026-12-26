@@ -62,6 +62,11 @@ const initCam: CamPreset =
 
 const initStateParam = params.get('state');
 let seaState = initStateParam !== null ? THREE.MathUtils.clamp(parseFloat(initStateParam) || 0, 0, 1) : (initTod === 'storm' ? 0.88 : SCENE_KIND === 'boat' ? 0.42 : SCENE_KIND === 'island' ? 0.34 : 0.45);
+const knotsParam = params.get('knots');
+const boatKnots = knotsParam !== null ? Math.max(1, Math.min(45, parseFloat(knotsParam) || 22)) : 22.35;
+const boatStraight = params.get('straight') === '1';
+const rawShow = params.get('show');
+const diagShow: 'all' | 'foam' | 'glitter' = rawShow === 'foam' ? 'foam' : rawShow === 'glitter' ? 'glitter' : 'all';
 let tod: TimeOfDay = initTod;
 let frozen = params.get('freeze') === '1';
 const startSimTime = params.get('t') !== null ? parseFloat(params.get('t')!) || 0 : 8.5;
@@ -78,6 +83,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.25 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = !phone;
+renderer.shadowMap.autoUpdate = false; // static island/boat lighting: refresh only when sun moves (halves draws!)
 const isWebGPU = Boolean((renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
 if (isWebGPU) {
   try {
@@ -214,11 +220,31 @@ if (SCENE_KIND === 'island') {
 await load.step('assets');
 
 // ---- Build OpenWaterPro (or baseline StormSea when `?mode=old`)
+// Analytical quay shadow mask: drops caustics strictly to 0 under the stone quay & deck overhang along sunDir.
+const quaySunLitMask = (worldXZ: any, depth: any, sunDir: any): any => {
+  const sx = worldXZ.x.add(sunDir.x.mul(max(depth, float(0)).add(2.0)).div(max(sunDir.y, float(0.18))));
+  const sz = worldXZ.y.add(sunDir.z.mul(max(depth, float(0)).add(2.0)).div(max(sunDir.y, float(0.18))));
+  const inX = smoothstep(-32.2, -30.2, sx).mul(float(1).sub(smoothstep(-11.8, -9.8, sx)));
+  const inZ = smoothstep(-22.2, -20.2, sz).mul(float(1).sub(smoothstep(-11.8, -9.8, sz)));
+  return float(1).sub(inX.mul(inZ));
+};
+const activeLitMask = SCENE_KIND === 'island' ? quaySunLitMask : undefined;
+
 const refractRT =
   modeNew && isWebGPU && (SCENE_KIND === 'island' || SCENE_KIND === 'underwater')
     ? new THREE.RenderTarget(
         Math.max(320, Math.round(innerWidth * (tier === 'ultra' ? 1.0 : 0.5))),
         Math.max(180, Math.round(innerHeight * (tier === 'ultra' ? 1.0 : 0.5))),
+        { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType },
+      )
+    : null;
+
+// Live scene-color target rendered ONLY while surfacing lens droplets are wet (zero GPU cost when dry!).
+const lensRT =
+  modeNew && isWebGPU && SCENE_KIND === 'underwater'
+    ? new THREE.RenderTarget(
+        Math.max(320, Math.round(innerWidth * 0.65)),
+        Math.max(180, Math.round(innerHeight * 0.65)),
         { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType },
       )
     : null;
@@ -236,19 +262,24 @@ const water = new OpenWaterPro(renderer, {
   barriers,
   kelvinWake: SCENE_KIND === 'boat',
   hullCutout: SCENE_KIND === 'boat',
-  floaterCount: SCENE_KIND === 'boat' ? (modeNew ? (tier === 'ultra' ? 512 : tier === 'high' ? 256 : 32) : 0) : 0,
+  floaterCount: SCENE_KIND === 'boat' ? (modeNew && !(boatStraight && seaState === 0) ? (tier === 'ultra' ? 512 : tier === 'high' ? 256 : 32) : 0) : 0,
   floaterCenter: [0, 0],
   allowFloaterAt: (x, z) => Math.hypot(x, z) > 10 && Math.hypot(x, z) < 115,
   refractTex: refractRT?.texture ?? null,
+  lensBgTex: lensRT?.texture ?? null,
+  sunLitMask: activeLitMask,
   underwater: modeNew,
 });
+water.sea.setDebugLayer(diagShow);
 scene.add(water.group);
 water.attachCamera(camera);
 
 // ---- Scene Props (Island / Quay / Seabed / Boat / Buoys / Underwater Reef)
 await load.step('scene');
 const worldGroup = new THREE.Group();
+const dryOnlyGroup = new THREE.Group(); // hidden during refractRT pass so island stays well under 105 draws!
 scene.add(worldGroup);
+worldGroup.add(dryOnlyGroup);
 
 const rockMats: THREE.MeshStandardNodeMaterial[] = [];
 const makeTerrainMat = (isReef = false): THREE.MeshStandardNodeMaterial => {
@@ -267,7 +298,8 @@ const makeTerrainMat = (isReef = false): THREE.MeshStandardNodeMaterial => {
     rgh = wet.roughness;
   }
   if (modeNew) {
-    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, isReef ? 1.35 : 1.0).mul(1).sub(col).mul(uCausticGain).add(col);
+    const litM = activeLitMask ? activeLitMask(vec2(positionWorld.x, positionWorld.z), max(float(0), positionWorld.y.negate()), uSunDir) : undefined;
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, isReef ? 1.15 : 0.95, litM).sub(col).mul(uCausticGain).add(col);
   }
   m.colorNode = col;
   m.roughnessNode = rgh;
@@ -322,10 +354,11 @@ const makeBoulderMat = (submerged = false): THREE.MeshStandardNodeMaterial => {
     const wet = applyWetRockAlbedo(col, rgh, positionWorld.y, uWaterState, 0);
     col = wet.color;
     rgh = wet.roughness;
-    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.85).sub(col).mul(uCausticGain).add(col);
+    const litM = activeLitMask ? activeLitMask(vec2(positionWorld.x, positionWorld.z), max(float(0), positionWorld.y.negate()), uSunDir) : undefined;
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.78, litM).sub(col).mul(uCausticGain).add(col);
   } else if (modeNew && submerged) {
     col = mix(col, vec3(0.20, 0.32, 0.24), smoothstep(-0.2, 1.0, sin(positionWorld.x.mul(0.9).add(positionWorld.z.mul(0.7)))));
-    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 1.25).sub(col).mul(uCausticGain).add(col);
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 1.05).sub(col).mul(uCausticGain).add(col);
   }
   m.colorNode = col;
   m.roughnessNode = rgh;
@@ -370,13 +403,13 @@ if (SCENE_KIND === 'island') {
   const deckCap = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.28, 7.5), new THREE.MeshStandardMaterial({ color: 0x6f675b, roughness: 0.9 }));
   deckCap.position.set(-21, 2.08, -16);
   deckCap.receiveShadow = true;
-  worldGroup.add(deckCap);
+  dryOnlyGroup.add(deckCap);
   const bollardGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.55, 8);
   const bollardMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.55, metalness: 0.55 });
   for (const bx of [-27.5, -21, -14.5]) {
     const bol = new THREE.Mesh(bollardGeo, bollardMat);
     bol.position.set(bx, 2.45, -18.8);
-    worldGroup.add(bol);
+    dryOnlyGroup.add(bol);
   }
 
   const pileMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.92 });
@@ -395,7 +428,7 @@ if (SCENE_KIND === 'island') {
     post.position.set(lx, 3.6, -18.5);
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(lx, 5.2, -18.5);
-    worldGroup.add(post, bulb);
+    dryOnlyGroup.add(post, bulb);
     quayLampPositions.push(new THREE.Vector3(lx, 5.2, -18.5));
     const pl = new THREE.PointLight(0xffb85f, 0, 22, 1.5);
     pl.position.set(lx, 5.1, -18.5);
@@ -431,12 +464,12 @@ if (SCENE_KIND === 'island') {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.30, 4.2, 7), trunkMat);
     t.position.set(tx, ty + 2.0, tz);
     t.castShadow = !phone;
-    worldGroup.add(t);
+    dryOnlyGroup.add(t);
     for (let k = 0; k < 3; k++) {
       const tierCone = new THREE.Mesh(new THREE.ConeGeometry((2.1 - k * 0.45) + (i % 2) * 0.25, 2.6, 8), leafMat);
       tierCone.position.set(tx, ty + 3.4 + k * 1.45, tz);
       tierCone.castShadow = !phone;
-      worldGroup.add(tierCone);
+      dryOnlyGroup.add(tierCone);
     }
   }
 }
@@ -496,7 +529,7 @@ if (SCENE_KIND === 'underwater') {
 // ---- Stylized rescue/patrol boat with dry open cockpit + 8 buoys (`boat` scene)
 const boatGroup = new THREE.Group();
 const buoys: { mesh: THREE.Group; x: number; z: number }[] = [];
-const boatPose: KelvinBoatInput = { x: 0, z: 0, yaw: 0, speed: 11.5, length: 9.6, beam: 3.5 };
+const boatPose: KelvinBoatInput = { x: 0, z: 0, yaw: 0, speed: boatKnots * 0.514444, length: 9.6, beam: 3.5 };
 const boatSample = { height: 0, normal: new THREE.Vector3(0, 1, 0), foam: 0 };
 const bowSpray = modeNew && SCENE_KIND === 'boat' ? new ShoreSprayEmitter([], 120) : null;
 if (bowSpray) worldGroup.add(bowSpray.mesh);
@@ -629,6 +662,7 @@ function applyTimeOfDay(next: TimeOfDay): void {
   hemi.intensity = next === 'night' ? 0.32 : next === 'storm' ? 0.85 : 1.08;
   uCausticGain.value = next === 'night' ? 0.0 : next === 'storm' ? 0.20 : next === 'lowsun' ? 0.65 : 1.0;
   for (const pl of quayPointLights) pl.intensity = next === 'night' ? 24 : 0;
+  renderer.shadowMap.needsUpdate = true;
 
   water.sea.setLighting({ sunDir: dir, sunColor: sunCol, horizon, zenith });
   water.sea.setColors(deep, scatter, bottom);
@@ -656,7 +690,7 @@ function applyCameraPreset(preset: CamPreset): void {
   } else if (SCENE_KIND === 'boat') {
     const fx = Math.sin(boatPose.yaw), fz = Math.cos(boatPose.yaw);
     const rx = fz, rz = -fx;
-    if (preset === 'top') { camera.position.set(boatPose.x - fx * 18, 42, boatPose.z - fz * 18); controls.target.set(boatPose.x - fx * 12, 0, boatPose.z - fz * 12); }
+    if (preset === 'top') { camera.position.set(boatPose.x - fx * 30, 56, boatPose.z - fz * 30); controls.target.set(boatPose.x - fx * 24, 0, boatPose.z - fz * 24); }
     else if (preset === 'low') { camera.position.set(boatPose.x - fx * 16 + rx * 9, 3.6, boatPose.z - fz * 16 + rz * 9); controls.target.set(boatPose.x, 1.0, boatPose.z); }
     else if (preset === 'hero') { camera.position.set(boatPose.x + fx * 10 + rx * 11, 5.2, boatPose.z + fz * 10 + rz * 11); controls.target.set(boatPose.x - fx * 3, 1.0, boatPose.z - fz * 3); }
     else { camera.position.set(boatPose.x - fx * 26 + rx * 14, 10.5, boatPose.z - fz * 26 + rz * 14); controls.target.set(boatPose.x - fx * 4, 0.6, boatPose.z - fz * 4); }
@@ -676,12 +710,18 @@ let prevBoatX = 0;
 let prevBoatZ = 0;
 function syncBoatAndBuoys(): void {
   if (SCENE_KIND !== 'boat') return;
-  const r = 46;
-  const omega = boatPose.speed / r;
-  const ang = simTime * omega;
-  boatPose.x = Math.cos(ang) * r;
-  boatPose.z = Math.sin(ang) * r;
-  boatPose.yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+  if (boatStraight) {
+    boatPose.x = 0;
+    boatPose.z = 0;
+    boatPose.yaw = 0;
+  } else {
+    const r = 46;
+    const omega = boatPose.speed / r;
+    const ang = simTime * omega;
+    boatPose.x = Math.cos(ang) * r;
+    boatPose.z = Math.sin(ang) * r;
+    boatPose.yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+  }
 
   if (hasPrevBoat) {
     const dx = boatPose.x - prevBoatX;
@@ -811,25 +851,34 @@ const lab = createLab('open-water', [
 lab.setBackend(info.backendName);
 
 await load.step('shaders');
+const compileStart = performance.now();
 try {
+  renderer.shadowMap.needsUpdate = true;
   await renderer.compileAsync(scene, camera);
   if (refractRT) {
     const prev = renderer.getRenderTarget();
     water.group.visible = false;
+    dryOnlyGroup.visible = false;
+    skyMesh.visible = false;
     renderer.setRenderTarget(refractRT);
     await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);
     renderer.setRenderTarget(prev);
     water.group.visible = true;
+    dryOnlyGroup.visible = true;
+    skyMesh.visible = true;
   }
 } catch { /* fallback seamlessly */ }
+const compileMs = +(performance.now() - compileStart).toFixed(1);
 load.done();
 
 // ---- Live frame/GPU instrumentation
 const frameTimes: number[] = [];
 const gpuTimes: number[] = [];
 let maxFrameMs = 0;
-let lastNow = performance.now();
+let lastRefractDraws = 0;
+let lastMainDraws = 0;
+let lastNow = 0;
 let lastStatsUpdate = 0;
 let statsText = '';
 
@@ -844,17 +893,38 @@ function renderOnce(dt: number): void {
   // Underwater Beer-Lambert teal distance fog when submerged (zero pale horizon seam).
   scene.fog = camera.position.y < water.sea.heightAt(camera.position.x, camera.position.z) - 0.12 ? underFog : null;
 
-  // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`).
+  // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`): ONLY submerged/shore props!
   if (refractRT) {
+    const before = renderer.info.render.drawCalls;
     const prev = renderer.getRenderTarget();
     water.group.visible = false;
+    dryOnlyGroup.visible = false;
+    skyMesh.visible = false;
     renderer.setRenderTarget(refractRT);
     renderer.render(scene, camera);
     renderer.setRenderTarget(prev);
     water.group.visible = true;
+    dryOnlyGroup.visible = true;
+    skyMesh.visible = true;
+    lastRefractDraws = renderer.info.render.drawCalls - before;
+  } else {
+    lastRefractDraws = 0;
   }
 
+  // Capture live scene background ONLY while surfacing lens drops are wet (zero GPU cost when dry!).
+  if (lensRT && water.underwater && water.underwater.drops.wetness > 0.01) {
+    const prev = renderer.getRenderTarget();
+    const ov = water.underwater.overlayMesh;
+    ov.visible = false;
+    renderer.setRenderTarget(lensRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prev);
+    ov.visible = true;
+  }
+
+  const mainBefore = renderer.info.render.drawCalls;
   renderer.render(scene, camera);
+  lastMainDraws = renderer.info.render.drawCalls - mainBefore;
 
   if (isWebGPU) {
     const r = renderer as unknown as { resolveTimestampsAsync?: (k: string) => Promise<number> };
@@ -909,6 +979,9 @@ const p95 = (arr: number[]): number => {
       scene: SCENE_KIND,
       size: [renderer.domElement.width, renderer.domElement.height],
       calls: ri.render.drawCalls,
+      mainDraws: lastMainDraws,
+      refractDraws: lastRefractDraws,
+      compileMs,
       triangles: ri.render.triangles,
       textures: ri.memory.textures,
       geometries: ri.memory.geometries,
@@ -927,8 +1000,9 @@ const p95 = (arr: number[]): number => {
 };
 
 function tick(now: number): void {
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
-  const ms = now - lastNow;
+  if (lastNow === 0) { lastNow = now; requestAnimationFrame(tick); return; }
+  const ms = Math.max(0.1, now - lastNow);
+  const dt = Math.min(0.05, ms / 1000);
   lastNow = now;
   frameTimes.push(ms);
   if (frameTimes.length > 120) frameTimes.shift();
@@ -953,6 +1027,10 @@ bindViewportResize(renderer.domElement, (w, h) => {
   refractRT?.setSize(
     Math.max(320, Math.round(w * (tier === 'ultra' ? 1.0 : 0.5))),
     Math.max(180, Math.round(h * (tier === 'ultra' ? 1.0 : 0.5))),
+  );
+  lensRT?.setSize(
+    Math.max(320, Math.round(w * 0.65)),
+    Math.max(180, Math.round(h * 0.65)),
   );
 });
 void rockMats;
