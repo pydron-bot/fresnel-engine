@@ -95,8 +95,8 @@ export class FoamField {
     const n = this.resolution * this.resolution;
     this.foam = new Float32Array(n);
     this.churn = new Float32Array(n);
-    this.data = new Uint8Array(n * 4);
-    this.texture = new THREE.DataTexture(this.data, this.resolution, this.resolution, THREE.RGBAFormat);
+    this.data = new Uint8Array(n * 2);
+    this.texture = new THREE.DataTexture(this.data, this.resolution, this.resolution, THREE.RGFormat);
     this.texture.name = 'sea: wakes';
     this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
@@ -215,7 +215,7 @@ export class FoamField {
     }
     this.quiet = most < 0.004;
     for (let i = 0; i < this.foam.length; i++) {
-      const o = i * 4;
+      const o = i * 2;
       this.data[o] = this.quiet ? 0 : Math.min(255, this.foam[i] * 255);
       this.data[o + 1] = this.quiet ? 0 : Math.min(255, this.churn[i] * 255);
     }
