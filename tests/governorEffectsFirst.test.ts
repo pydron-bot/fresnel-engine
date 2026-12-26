@@ -159,6 +159,83 @@ describe('a governor on a card that is just too slow, in streets that change', (
   });
 });
 
+describe('a governor where the processor or the display sets the pace', () => {
+  /** Frames never take quite the same time. */
+  const about = (work: (scale: number) => number) => {
+    let i = 0;
+    return (scale: number) => work(scale) * (1 + 0.05 * Math.sin(i++ * 2.4));
+  };
+  /** Seconds from now until the picture is whole again. */
+  const wholeAfter = (g: GpuBudgetGovernor, most: number, work: (s: number) => number, refresh: number) => {
+    let t = 0;
+    while (g.budget.renderScale < 1 && t < most) { play(g, 1, work, refresh); t++; }
+    return t;
+  };
+
+  it('never asks a display of 50 a second for more: nothing changes, all evening', () => {
+    for (const work of [() => 5, (s: number) => 3 + 11 * s * s]) {
+      const g = make();
+      expect(play(g, 1800, about(work), 20).steps).toBe(0);
+      expect(g.level).toBe(0);
+    }
+  });
+
+  it('and still makes the picture smaller there for a card that is too slow, and whole again after', () => {
+    const g = make();
+    play(g, 60, about(() => 6), 20);
+    expect(play(g, 40, about((s) => 5 + 29 * s * s), 20).ms).toBeLessThan(21);
+    expect(g.budget.renderScale).toBeLessThan(1);
+    expect(wholeAfter(g, 300, about(() => 6), 20)).toBeLessThan(60);
+  });
+
+  it('knows such a display at half its pace too, and again at the whole', () => {
+    const g = make();
+    g.targetMs = 36; // the battery saver: every second picture
+    expect(play(g, 60, () => 5, 40).steps).toBe(0);
+    g.targetMs = 18;
+    expect(play(g, 300, () => 5, 20).steps).toBe(0);
+  });
+
+  it('does not take a slow card for a slow display', () => {
+    for (const [work, hz] of [[(s: number) => 5 + 15.5 * s * s, 60], [(s: number) => 4 + 15.5 * s * s, 144]] as [(s: number) => number, number][]) {
+      const g = make();
+      play(g, 30, about(work), 1000 / hz);
+      expect(g.level, `${hz} Hz`).toBeGreaterThan(0);
+      expect(play(g, 60, about(work), 1000 / hz).ms, `${hz} Hz`).toBeLessThan(18.5);
+    }
+  });
+
+  it('leaves the picture alone once a smaller one was no use twice', () => {
+    for (const ms of [19.7, 22, 26]) {
+      const g = make(), work = about(() => ms);
+      play(g, 200, work);
+      expect(g.level, `${ms} ms`).toBe(0);
+      expect(play(g, 1500, work).steps, `${ms} ms`).toBe(0);
+    }
+  });
+
+  it('gives the whole picture back soon after a slow stretch, however slow the processor is', () => {
+    for (const hz of [60, 120]) for (const cpu of [17.5, 18.5, 19.7, 24]) for (const before of [30, 300, 900]) {
+      const g = make();
+      play(g, before, about(() => cpu), 1000 / hz);
+      play(g, 40, about((s) => Math.max(cpu, 6 + 36 * s * s)), 1000 / hz);
+      expect(g.budget.renderScale).toBeLessThan(1);
+      expect(wholeAfter(g, 900, about(() => cpu), 1000 / hz), `${hz} Hz, ${cpu} ms, after ${before} s`).toBeLessThan(200);
+    }
+  });
+
+  it.each([[19.7, 13, 14], [24, 10, 23]])('makes the picture smaller in the first street where that helps: %s ms, then %s and %s for the pixels', (light, cpu, gpu) => {
+    for (const before of [30, 700]) {
+      const g = make();
+      play(g, before, about(() => light));
+      let sum = 0;
+      const heavy = about((s) => cpu + gpu * s * s);
+      for (let i = 0; i < 60; i++) sum += play(g, 5, heavy).ms;
+      expect(sum / 60, `after ${before} s`).toBeLessThan(19.2);
+    }
+  });
+});
+
 describe('a governor over a trip to another town', () => {
   const world = () => [new THREE.Scene(), new THREE.PerspectiveCamera()] as const;
   it('is the same one, at the level it was, and does not hear of what the waiting town sets for itself', () => {

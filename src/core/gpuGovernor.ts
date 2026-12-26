@@ -62,7 +62,7 @@ export interface GpuBudgetGovernorOptions {
    * Give up the effects first and the resolution only after them (default false: both at once). Without GPU times it also
    * steps down for frames that come late now and then, which an average hides. If the last step is still too slow, it
    * tries the full resolution again for a second or two, and keeps it if that is no slower: then the processor or the
-   * display sets the pace.
+   * display sets the pace. It never asks a display for more pictures than it shows (50 a second, say).
    */
   effectsFirst?: boolean;
   /** Render scale increment per resolution step (default 0.05). */
@@ -120,16 +120,34 @@ const EFFECTS_FIRST: readonly LadderStep[] = [
 const EFFECT_LEVELS = 2;
 /** A lower level has to take at least this share off the frame, or it isn't worth having. */
 const WORTH_IT = 0.08;
-/** For how long that isn't tried again, s of play; twice as long each time, at most four times. */
+/** For how long that isn't tried again, s of play; twice as long each time the answer stays the same, at most four times. */
 const TRY_AGAIN_SEC = 120;
+/** And once a smaller picture was no use twice running: that is the processor, and it stays the processor. */
+const SURELY_NO_USE_SEC = 1800;
 /**
- * What a trial found is held on to until frames take this much longer for {@link OTHER_WORK_HOLD_SEC}:
- * normal street-to-street/traffic variance on a mid-range card is ~15–35%, so 1.40 ignores routine swings
- * while still catching genuine workload jumps (e.g. CPU→GPU transition like 26→38 ms = 1.46×).
+ * What a trial found is held on to until frames take this much longer for {@link OTHER_WORK_HOLD_SEC}. Where the lower
+ * level was worth it, that is more than streets and traffic differ by on a mid-range card (15 to 35 %). Where it was no
+ * use, less: the picture is whole there, and a smaller one may be what the next street needs.
  */
 const OTHER_WORK = 1.42;
-/** Seconds frames must stay above `held * OTHER_WORK` before clearing a settled trial result. */
+const OTHER_WORK_NO_USE = 1.26;
 const OTHER_WORK_HOLD_SEC = 4.5;
+/** Below full quality, with frames neither slow nor quick for this long, the higher level is tried, s. */
+const BETWEEN_SEC = 30;
+/**
+ * A display slower than the target: most frames take the same time, at most this many times the target, and no run of
+ * {@link PACE_FRAMES} had a tenth of them much quicker. (A frame too slow for a quicker display is shown at one of *its*
+ * moments, so there some are.) The target is then a little more than that time.
+ */
+const PACE_MOST = 1.25;
+const PACE_EVEN = 0.75;
+/** Once known, it takes this to doubt it: or a run most of which was quicker than such a display can be. */
+const PACE_DOUBT = 0.7;
+const PACE_QUICKER = 0.9;
+/** A run that seemed to is forgotten by this much with each one after: frames end at uneven moments. */
+const PACE_FORGET = 1.01;
+const PACE_ROOM = 1.08;
+const PACE_FRAMES = 48;
 /** How long each side of a trial is timed, s, and how long is waited before, for the new size to come in. */
 const TRIAL_SEC = 1.8;
 const TRIAL_REST = 0.3;
@@ -201,9 +219,21 @@ export class GpuBudgetGovernor {
   /** Seconds until that is looked at again. */
   private tryAgain = 0;
   private tryAgainWait = TRY_AGAIN_SEC;
-  /** Sustained time spent above `held * OTHER_WORK` before clearing a settled trial result. */
+  /** Was the lower level worth it, last time? */
+  private lastUseful: boolean | null = null;
+  /** For how long frames have taken so much longer than {@link held} that it says nothing of them. */
   private otherWorkSec = 0;
-  /** True once turning effects back on (`L2 → L0`) measurably slowed frames; cleared only on `forget()` or `OTHER_WORK`. */
+  /** For how long they have been neither slow nor quick below full quality. */
+  private betweenSec = 0;
+  /** Frame times, until there are enough of them to say something of the display. */
+  private readonly times: Float32Array;
+  private timesAt = 0;
+  /** What a tenth of them stayed under, at the least lately (Infinity: too early to say). */
+  private quickest = Infinity;
+  /** How long the display shows a picture, ms, if that is what sets the pace (0: it doesn't), and the target then. */
+  private displayMs = 0;
+  private displayFor = 0;
+  /** True once turning effects back on (`L2 → L0`) measurably slowed frames; cleared only on `forget()` or with `held`. */
   private effectsWereCostly = false;
   private recoverWait: number;
   /** Seconds since the last step up, while it is on trial; else -1. */
@@ -235,6 +265,7 @@ export class GpuBudgetGovernor {
     this.recoverWait = this.recoverWindowSec;
     this.ladder = opts.effectsFirst ? EFFECTS_FIRST : DEFAULT_LADDER;
     this.effectLevels = opts.effectsFirst ? EFFECT_LEVELS : -1;
+    this.times = new Float32Array(opts.effectsFirst ? PACE_FRAMES : 0);
     this.cooldownSec = Math.max(0.1, opts.cooldownSec ?? 0.75);
     this.maxScale = Math.max(0.5, Math.min(1.5, opts.maxScale ?? 1.0));
     this.minScale = Math.max(0.35, Math.min(this.maxScale, opts.minScale ?? 0.6));
@@ -275,8 +306,11 @@ export class GpuBudgetGovernor {
 
   /** Nothing is known of what the levels are worth. */
   private forget(): void {
-    this.late = this.held = this.tryAgain = this.otherWorkSec = 0;
+    this.late = this.held = this.tryAgain = this.otherWorkSec = this.betweenSec = 0;
     this.tryAgainWait = TRY_AGAIN_SEC;
+    this.lastUseful = null;
+    this.displayMs = this.timesAt = 0;
+    this.quickest = Infinity;
     this.effectsWereCostly = false;
     this.seen = seenNothing();
     this.seenBefore = this.trial = null;
@@ -297,6 +331,7 @@ export class GpuBudgetGovernor {
     this._emaMs = this._emaMs === 0 ? measured : this._emaMs * 0.88 + measured * 0.12;
 
     if (!this.enabled) return false;
+    if (this.effectLevels >= 0 && !hasGpu) this.watchDisplay(rawFrame);
 
     if (this.sinceRecover >= 0 && (this.sinceRecover += dtSec) > TOO_SOON_SEC) {
       this.sinceRecover = -1;
@@ -307,10 +342,11 @@ export class GpuBudgetGovernor {
       return false;
     }
 
-    const hi = this.targetMs * this.highWatermark;
-    const lo = this.targetMs * this.lowWatermark;
+    const target = hasGpu ? this.targetMs : this.aim;
+    const hi = target * this.highWatermark;
+    const lo = target * this.lowWatermark;
     if (this.effectLevels >= 0) {
-      this.look(measured, dtSec, !hasGpu && rawFrame > this.targetMs * LATE);
+      this.look(measured, dtSec, !hasGpu && rawFrame > target * LATE);
       if (this.trial) return this.goOnTrying();
       // Smooth play runs the wait down faster (2×, not 4×, so a brief light stretch doesn't trigger an immediate probe).
       if ((this.tryAgain = Math.max(0, this.tryAgain - dtSec * (this._emaMs < lo && this.late < LATE_LEAST ? 2 : 1))) === 0) this.held = 0;
@@ -318,13 +354,14 @@ export class GpuBudgetGovernor {
 
     if (this._emaMs > hi || this.late > LATE_MOST) {
       this.overSec += dtSec;
+      this.betweenSec = Math.max(0, this.betweenSec - dtSec * 2);
       // Sustained headroom requires staying out of over-budget; a heavy wave breaks the streak so alternating
       // light/heavy streets don't accumulate `underSec` and pop up a step only to drop back seconds later.
       this.underSec = 0;
-      if (this.overSec < this.degradeWindowSec) return false;
+      if (this.overSec < this.degradeWindowSec || (this.effectLevels >= 0 && !hasGpu && this.quickest === Infinity)) return false;
       if (this.held && this._level >= this.heldLevel) {
-        // Require sustained slowdown above `OTHER_WORK` (3.0 s) so street-to-street variance can't wipe out the backoff.
-        if (!this.seenBefore || average(this.seenBefore) < this.held * OTHER_WORK) {
+        // (For a while on end, so that one slow street can't wipe out the wait.)
+        if (!this.seenBefore || average(this.seenBefore) < this.held * (this.lastUseful ? OTHER_WORK : OTHER_WORK_NO_USE)) {
           this.otherWorkSec = Math.max(0, this.otherWorkSec - dtSec * 0.5);
           return false;
         }
@@ -334,11 +371,7 @@ export class GpuBudgetGovernor {
         this.held = this.tryAgain = 0;
         this.effectsWereCostly = false;
       }
-      if (this.effectLevels >= 0 && this._level === this.maxLevel && this.seenBefore) {
-        this.overSec = 0;
-        this.trial = { low: this._level, high: this.effectLevels, atLow: this.seenBefore, atHigh: null };
-        return this.tryLevel(this.effectLevels, 'recover');
-      }
+      if (this.effectLevels >= 0 && this._level === this.maxLevel && this.seenBefore) return this.beginTrial(this.seenBefore);
       if (this._level < this.maxLevel) {
         if (this.sinceRecover >= 0) this.recoverWait = Math.min(this.recoverWait * 2, this.recoverWindowSec * 16);
         this.sinceRecover = -1;
@@ -364,9 +397,44 @@ export class GpuBudgetGovernor {
     } else {
       // Inside hysteresis deadband: crossing back above targetMs breaks the headroom streak; otherwise decay gently.
       this.overSec = Math.max(0, this.overSec - dtSec * 0.5);
-      this.underSec = this._emaMs >= this.targetMs ? 0 : Math.max(0, this.underSec - dtSec * 0.5);
+      this.underSec = this._emaMs >= target ? 0 : Math.max(0, this.underSec - dtSec * 0.5);
+      // Here for good, a processor just too slow for the way back up would keep the picture small that a street long
+      // past asked for.
+      if (this.effectLevels >= 0 && this._level > 0 && !this.held && (this.betweenSec += dtSec) >= BETWEEN_SEC && this.seenBefore) return this.beginTrial(this.seenBefore);
     }
     return false;
+  }
+
+  /** What a frame may take: the target, or a little more than a slower display shows a picture for. */
+  private get aim(): number {
+    return Math.max(this.targetMs, this.displayMs * PACE_ROOM);
+  }
+
+  /** `effectsFirst`: does the display set the pace, slower than the target? */
+  private watchDisplay(ms: number): void {
+    const { times, targetMs } = this;
+    if (this.displayFor !== targetMs) {
+      // (Half the pictures, to save the battery: another pace.)
+      this.displayFor = targetMs;
+      this.displayMs = this.timesAt = 0;
+      this.quickest = Infinity;
+    }
+    times[this.timesAt++] = ms;
+    if (this.timesAt < times.length) return;
+    this.timesAt = 0;
+    times.sort();
+    const most = times[times.length >> 1];
+    this.quickest = Math.min(this.quickest * PACE_FORGET, times[Math.floor(times.length / 10)]);
+    if (this.quickest < this.displayMs * PACE_DOUBT || most < this.displayMs * PACE_QUICKER) this.displayMs = 0;
+    if (most <= targetMs * PACE_MOST && this.quickest >= most * PACE_EVEN) this.displayMs = most;
+  }
+
+  /** Is this level worth it? The higher one for a moment, then. */
+  private beginTrial(atLow: Seen): true {
+    const high = this._level > this.effectLevels ? this.effectLevels : 0;
+    this.overSec = this.underSec = 0;
+    this.trial = { low: this._level, high, atLow, atHigh: null };
+    return this.tryLevel(high, 'recover');
   }
 
   /** `effectsFirst`: note a frame. */
@@ -405,7 +473,7 @@ export class GpuBudgetGovernor {
       }
       // The low level is no use. Only try turning effects back on (`L2 → L0`) if `L2` was genuinely no slower
       // than `L5` and effects have not already been shown to hurt while over budget (avoids popping SSR+blur back on).
-      const hi = this.targetMs * this.highWatermark;
+      const hi = this.aim * this.highWatermark;
       const mayTryEffects = t.high > 0 && average(t.atHigh!) <= average(t.atLow) * 1.02 && !(this._emaMs > hi && this.effectsWereCostly);
       if (mayTryEffects) {
         this.trial = { low: t.high, high: 0, atLow: t.atHigh!, atHigh: null };
@@ -414,11 +482,15 @@ export class GpuBudgetGovernor {
     }
     // Decided: the low level is worth it, or settle at `t.high` (never escalate straight to `0` when effects were skipped).
     const level = useful ? t.low : t.high;
+    // (Another answer than last time: something has changed, and may again.)
+    const again = this.lastUseful === useful && this.heldLevel === level;
     this.held = average(useful ? t.atLow : t.atHigh!);
     this.heldLevel = level;
+    this.lastUseful = useful;
     this.otherWorkSec = 0;
     this.trial = null;
-    this.tryAgain = this.tryAgainWait;
+    if (!again) this.tryAgainWait = TRY_AGAIN_SEC;
+    this.tryAgain = again && !useful ? SURELY_NO_USE_SEC : this.tryAgainWait;
     this.tryAgainWait = Math.min(this.tryAgainWait * 2, TRY_AGAIN_SEC * 4);
     this.overSec = this.underSec = 0;
     if (level === this._level) return false;
@@ -443,7 +515,7 @@ export class GpuBudgetGovernor {
     const clamped = Math.max(0, Math.min(this.maxLevel, level));
     if (clamped !== this._level) {
       // Another picture: times from before it say nothing of it.
-      this.late = 0;
+      this.late = this.betweenSec = 0;
       this.seen = seenNothing();
       this.seenBefore = null;
     }
