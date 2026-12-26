@@ -65,11 +65,13 @@ try {
         e.updateWorldMatrix(true, false);
         const [x, y, z] = e.matrixWorld.elements.slice(12, 15);
         if (![x, y, z].every(Number.isFinite)) throw new Error(`the body is nowhere: ${P.what}`);
-        const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: (d.onFoot ? d.player.renderPosition : d.car.position).clone(), moved: 0 };
+        const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: (d.onFoot ? d.player.renderPosition : d.car.position).clone(), car: d.car.group.position.clone(), moved: 0 };
         if (P.last) {
           // Faster than the game moves them or their bike: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
           // The body may be a frame behind.
           now.moved = now.foot === P.last.foot ? now.game.distanceTo(P.last.game) : 0;
+          // In the seat still, and something hits the car.
+          if (now.step === 'out' && P.last.step === 'out') now.moved = Math.max(now.moved, now.car.distanceTo(P.last.car));
           const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - Math.max(now.moved, P.last.moved)) * P.fps, falls = now.falls && P.last.falls;
           // At the pedals they are in at once.
           if (now.hurry) P.hurry = Math.max(P.hurry, v);
@@ -86,7 +88,8 @@ try {
     };
     P.settled = () => {
       const b = d.playerBody, c = b.character, at = d.onFoot ? d.player.renderPosition : null;
-      return { foot: d.onFoot, seen: b.model.visible, off: at ? Math.hypot(c.x - at.x, c.z - at.z) : 0, door: b.cars.door.mesh.visible, step: b.cars.step, state: b.state, late: { ...b.late }, falls: !!d.player.ragdoll, health: d.playerHealth.health };
+      // (A car or somebody that touches them just now has them lean and sway.)
+      return { foot: d.onFoot, seen: b.model.visible, off: at ? Math.hypot(c.x - b.shove.x - at.x, c.z - b.shove.z - at.z) : 0, sways: Math.hypot(b.shove.x, b.shove.z), door: b.cars.door.mesh.visible, step: b.cars.step, state: b.state, late: { ...b.late }, falls: !!d.player.ragdoll, health: d.playerHealth.health };
     };
   });
   const play = (what, seconds) => page.evaluate(([what, seconds]) => { window.P.what = what; window.P.run(seconds); }, [what, seconds]);

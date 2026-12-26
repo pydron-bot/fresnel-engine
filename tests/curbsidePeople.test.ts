@@ -705,6 +705,25 @@ describe('a car door', () => {
     expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z)).toBeLessThan(0.01);
   });
 
+  it('is left behind when something pushes the car away', () => {
+    const c = car('coachwork sedan'), s = new Seen();
+    s.actor.position.set(2.5, 0, 0);
+    s.actor.resetInterpolation();
+    s.body.elsewhere();
+    s.body.getOut(c, 2.5, 0, () => true);
+    let last: THREE.Vector3 | null = null, fast = 0, t = 0;
+    s.go(1.2, () => {
+      t += 1 / 60;
+      if (t > 0.3 && t < 0.6) c.root.position.x -= 0.35;
+      const hips = s.at('hips');
+      if (last) fast = Math.max(fast, hips.distanceTo(last) * 60);
+      last = hips;
+    });
+    expect(fast).toBeLessThan(13);
+    expect(s.body.cars.at).toBeNull();
+    expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z)).toBeLessThan(0.01);
+  });
+
   it('shuts when nobody is to be seen any more half way out', () => {
     const c = car('coachwork sedan'), s = new Seen(), { cars: doors } = s.body;
     s.body.elsewhere();

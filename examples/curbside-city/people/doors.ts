@@ -54,7 +54,7 @@ export interface Car {
   readonly mesh: THREE.Mesh;
 }
 
-const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), ONE = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), WAS = new THREE.Vector3(), ONE = new THREE.Vector3();
 const ease = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 /** How far somebody at a door turns in a frame of what is left, rad. */
 const turned = (left: number, dt: number): number => Math.max(-TURN * dt, Math.min(TURN * dt, left * (1 - Math.exp(-dt * 16))));
@@ -406,7 +406,13 @@ export class InAndOut {
       this.wants = OPEN;
       return false;
     }
+    const was = WAS.copy(this.frame.position);
     this.look();
+    if (this.time >= LANDS && was.distanceTo(this.frame.position) > AT_REST * dt) {
+      // Something pushes the car away: whoever has a foot on the street stays there.
+      this.stop(body);
+      return false;
+    }
     this.time += dt;
     this.wants = OPEN;
     const down = wayOut(p, this.time, s), { x, y, z } = s, yaw = this.facing(s.yaw);
