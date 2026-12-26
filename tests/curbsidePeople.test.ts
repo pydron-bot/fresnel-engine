@@ -16,6 +16,7 @@ import { holdInCustody } from '../examples/curbside-city/people/custody';
 import { CarDoor, doorOf } from '../examples/curbside-city/people/carDoor';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
+import { LeafWatch } from './helpers/carDoorLeaf';
 
 type Id = 'city' | 'northridge' | 'sterling';
 const load = (id: Id): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, id === 'city' ? '../examples/curbside-city/maps/city.json' : `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
@@ -434,26 +435,28 @@ describe('a car door', () => {
     }
     return { s, c, t };
   };
-  /** The furthest a hand is from the handle while the door is being pulled. */
+  /** How far the hand is from the handle while the door is being pulled, by its bones; NaN while it is not. */
   const pulls = (s: Seen): number => {
-    const { cars, character } = s.body, a = cars.door.angle;
-    return cars.step === 'door' && a > 0 && a < 0.35 ? Math.max(character.reachError('left'), character.reachError('right')) : 0;
+    const { cars } = s.body, a = cars.door.angle;
+    return cars.step === 'door' && a > 0 && a < 0.35 ? Math.min(s.at('handL').distanceTo(cars.handle), s.at('handR').distanceTo(cars.handle)) : NaN;
   };
 
   it('is what they get in by: a hand on the handle, into the seat, on time', () => {
     for (const [name, x, z, fps, side] of [
       ['coachwork sedan', 3.2, -1, 60, 1], ['coachwork sedan', -3, 2, 60, -1], ['vehicles van', 1.9, 0.4, 30, 1], ['coachwork firetruck', 2, 0, 60, 1], ['vehicles sports', 0.5, 4.5, 20, 1], ['coachwork compact', 5, 2.5, 120, 1],
     ] as const) {
-      let off = 0, fast = 0, last: THREE.Vector3 | null = null;
+      const off: number[] = [];
+      let fast = 0, last: THREE.Vector3 | null = null;
       const { s, c, t } = goIn(name, x, z, fps, (_t, s) => {
-        off = Math.max(off, pulls(s));
+        off.push(pulls(s));
         const hips = s.at('hips');
         if (last) fast = Math.max(fast, hips.distanceTo(last) * fps);
         last = hips;
       });
       expect(s.body.cars.door.place?.side, name).toBe(side);
       expect(t, name).toBeLessThan(1.65);
-      expect(off, `${name}: the hand from the handle`).toBeLessThan(0.03);
+      expect(off.some(Number.isFinite), `${name}: pulled by nobody`).toBe(true);
+      expect(Math.max(...off.filter(Number.isFinite)), `${name}: the hand from the handle`).toBeLessThan(0.03);
       expect(fast, name).toBeLessThan(12);
       // In the car, and the door shuts behind them.
       const seat = c.root.worldToLocal(s.at('hips')), box = c.mesh.geometry.boundingBox!;
@@ -466,14 +469,39 @@ describe('a car door', () => {
     }
   });
 
+  it('is run up to without a hand that jumps, however they stood', () => {
+    for (const name of ['coachwork compact', 'coachwork sports', 'coachwork van']) for (const [x, z] of [[2.5, 0], [2.4, -1], [-2.2, 1], [3.2, 2]]) for (const how of ['stands', 'runs', 'aims', 'goes aside']) {
+      const c = car(name), s = new Seen(), hand = (b: string): THREE.Vector3 => s.at(b).sub(s.at('hips'));
+      s.actor.position.set(x, 0, z);
+      s.actor.resetInterpolation();
+      s.stick.moveY = how === 'runs' ? 1 : 0;
+      s.stick.moveX = how === 'goes aside' ? 1 : 0;
+      s.now.aims = how === 'aims';
+      s.now.hold = how === 'aims' ? 'aim' : null;
+      s.stick.aimYaw = how === 'aims' ? 2 : undefined;
+      s.go(0.5);
+      let last = [hand('handL'), hand('handR')], most = 0;
+      s.body.getIn(c, () => true);
+      while (s.body.entering) {
+        s.body.update(1 / 60, s.now);
+        s.model.updateMatrixWorld(true);
+        const now = [hand('handL'), hand('handR')];
+        now.forEach((v, i) => { most = Math.max(most, v.distanceTo(last[i])); });
+        last = now;
+      }
+      expect(most, `${name} from ${x}, ${z}: ${how}`).toBeLessThan(0.22);
+    }
+  });
+
   it('moves with a car that rolls or leans', () => {
     for (const move of [(t: number, r: THREE.Group) => { r.position.set(-30 + 3 * t * Math.sin(-0.7), 0, 45 + 3 * t * Math.cos(-0.7)); }, (_t: number, r: THREE.Group) => { r.rotation.z = 0.3; }, (t: number, r: THREE.Group) => { r.rotation.set(0.1, -0.7 + 0.4 * t, 0); }]) {
-      let off = 0;
+      const off: number[] = [];
       goIn('coachwork sedan', 2.4, -1, 60, (t, s, c) => {
-        off = Math.max(off, pulls(s));
+        off.push(pulls(s));
         move(t, c.root);
       });
-      expect(off).toBeLessThan(0.03);
+      expect(off.some(Number.isFinite)).toBe(true);
+      expect(Math.max(...off.filter(Number.isFinite))).toBeLessThan(0.03);
     }
   });
 
@@ -486,6 +514,75 @@ describe('a car door', () => {
     expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, wall(1)).s.body.cars.door.place?.side).toBe(-1);
     expect(goIn('coachwork sedan', -0.6, 3, 60, () => {}, wall(-1)).s.body.cars.door.place?.side).toBe(1);
     expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, () => false).t).toBe(0);
+  });
+
+  it('is not run to through a wall', () => {
+    let seed = 11, ran = 0, not = 0;
+    const rnd = (from: number, to: number): number => from + ((seed = (seed * 16807) % 2147483647) / 2147483647) * (to - from);
+    for (let n = 0; n < 90; n++) {
+      // Three walls round a car, and somebody who stands clear of them.
+      const c = car(['coachwork sedan', 'coachwork van', 'coachwork sports'][n % 3]), s = new Seen(), walls = new CollisionWorld(), box = c.mesh.geometry.boundingBox!;
+      for (let k = 0; k < 3; k++) {
+        const side = rnd(0, 1) < 0.5 ? -1 : 1, along = rnd(0, 1) < 0.5, gap = rnd(0.3, 2);
+        if (along) walls.addBoxCenter(`w${k}`, side * (box.max.x + gap + 0.15), rnd(-3, 3), 0.3, rnd(1, 4));
+        else walls.addBoxCenter(`w${k}`, rnd(-1.5, 1.5), side * (box.max.z + gap + 0.15), rnd(1, 4), 0.3);
+      }
+      const free = (x: number, z: number): boolean => { const at = walls.resolveCircle(x, z, 0.26); return Math.hypot(at.x - x, at.z - z) <= 0.08; };
+      const x = rnd(-3.5, 3.5), z = rnd(-4.5, 4.5);
+      if ((Math.abs(x) < box.max.x + 0.4 && Math.abs(z) < box.max.z + 0.4) || walls.resolveCircle(x, z, 0.5).hit) continue;
+      s.actor.position.set(x, 0, z);
+      s.actor.resetInterpolation();
+      s.go(0.1);
+      s.body.getIn(c, free);
+      if (s.body.entering) ran++;
+      else not++;
+      while (s.body.entering) {
+        s.body.update(1 / 60, s.now);
+        s.model.updateMatrixWorld(true);
+        const at = s.at('hips');
+        expect(walls.resolveCircle(at.x, at.z, 0.05).hit, `${n}: ${at.x.toFixed(2)}, ${at.z.toFixed(2)}`).toBe(false);
+      }
+    }
+    expect(ran).toBeGreaterThan(20);
+    expect(not).toBeGreaterThan(5);
+  });
+
+  it('lets go of a car that is gone, and is there for it again', () => {
+    const c = car('coachwork sedan'), s = new Seen(), { cars: doors } = s.body;
+    s.body.elsewhere();
+    s.body.getOut(c, 2.5, 0, () => true);
+    s.go(0.45);
+    expect(doors.door.angle).toBeGreaterThan(0.5);
+    c.mesh.removeFromParent();
+    doors.letGo(s.body);
+    expect(doors.at).toBeNull();
+    expect(doors.door.angle).toBe(0);
+    expect(doors.door.mesh.visible).toBe(false);
+    expect(doors.door.mesh.parent).toBeNull();
+    // The same car once more.
+    c.root.add(c.mesh);
+    s.body.elsewhere();
+    s.body.getOut(c, 2.5, 0, () => true);
+    s.go(0.3);
+    expect(doors.door.mesh.parent).toBe(c.root);
+    expect(doors.door.mesh.visible).toBe(true);
+    s.go(1);
+    expect(doors.at).toBeNull();
+    expect(doors.door.mesh.visible).toBe(false);
+  });
+
+  it('shuts when nobody is to be seen any more half way out', () => {
+    const c = car('coachwork sedan'), s = new Seen(), { cars: doors } = s.body;
+    s.body.elsewhere();
+    s.body.getOut(c, 2.5, 0, () => true);
+    s.go(0.13);
+    expect(doors.step).toBe('out');
+    expect(doors.door.angle).toBeGreaterThan(0.5);
+    doors.stop(s.body);
+    for (let i = 0; i < 30; i++) doors.swing(1 / 60);
+    expect(doors.step).toBe('none');
+    expect(doors.at).toBeNull();
+    expect(doors.door.mesh.visible).toBe(false);
   });
 
   it('is not one that is too far to run to: round any car they go no faster than a sprint', () => {
@@ -505,7 +602,7 @@ describe('a car door', () => {
           const hips = s.at('hips');
           if (last && s.body.cars.step === 'run') fast = Math.max(fast, hips.distanceTo(last) * 60);
           last = hips;
-        }, (wx, wz) => frame.worldToLocal(new THREE.Vector3(wx, 0, wz)).x < 0);
+        }, (wx, wz) => { const at = frame.worldToLocal(new THREE.Vector3(wx, 0, wz)); return at.x < 0 || at.x > d.out + 0.7 || Math.abs(at.z - d.rear) > 0.35; });
         if (t > 0) used++;
         else not++;
         expect(fast, `${name} from ${z.toFixed(1)}`).toBeLessThan(13.5);
@@ -517,12 +614,17 @@ describe('a car door', () => {
 
   it('holds nobody up: at the pedals they are in, and out again from any moment', () => {
     for (let at = 0; at < 1.2; at += 0.07) {
-      let wants = -1;
+      let wants = -1, fastest = 0, was: THREE.Vector3 | null = null;
       const { t } = goIn('coachwork sedan', 3, -1.5, 60, (t, s) => {
+        const hips = s.at('hips');
+        if (was) fastest = Math.max(fastest, hips.distanceTo(was) * 60);
+        was = hips;
         if (t >= at && wants < 0) wants = t;
         if (wants >= 0) s.body.cars.now();
       });
       if (wants >= 0) expect(t - wants, `from ${at.toFixed(2)} s`).toBeLessThan(0.15);
+      // Nobody flies there: from the door in one step, and from further away nobody sees it.
+      expect(fastest, `from ${at.toFixed(2)} s`).toBeLessThan(18);
 
       // Out again: the body comes along to where the game has them, and does not jump.
       const c = car('coachwork sedan'), s = new Seen();
@@ -546,6 +648,39 @@ describe('a car door', () => {
     }
   });
 
+  it('is never in the way of whoever gets out by it, and the street is under their shoes', () => {
+    // As high as a pavement is drawn; the game's own ground is at 0.
+    const paved = 0.08, parts = ['hips', 'chest', 'neck', 'head', 'lowerArmL', 'handL', 'gripL', 'lowerArmR', 'handR', 'gripR', 'shinL', 'footL', 'shinR', 'footR'];
+    for (const [name, g] of cars) {
+      if (!doorOf(g, 1)) continue;
+      for (const side of [1, -1]) for (const [push, sprint] of [[0, false], [1, true]] as const) {
+        const c = car(name), s = new Seen(() => paved), box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!), at = new THREE.Vector3((box.max.x + 1.5) * side, 0, 0), what = `${name} ${side} ${push}`;
+        s.actor.position.copy(at);
+        s.actor.yaw = 0;
+        // Straight ahead along the car, past its door.
+        s.stick.cameraYaw = Math.PI;
+        s.actor.resetInterpolation();
+        s.body.elsewhere();
+        s.body.getOut(c, at.x, 0, () => true);
+        if (s.body.cars.step !== 'out') continue;
+        s.stick.moveY = push;
+        s.stick.sprint = sprint;
+        const leaf = new LeafWatch();
+        let deep = 0, t = 0;
+        s.go(1.3, () => {
+          t += 1 / 60;
+          for (const b of parts) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${t.toFixed(2)} s`);
+          // Their soles, once they are out of the car.
+          const door = s.body.cars.door.place, out = door && s.body.cars.step === 'out' ? Math.abs(c.root.worldToLocal(s.at('hips')).x) - door.out : 1;
+          if (out > 0) deep = Math.max(deep, s.under);
+          s.under = 0;
+        });
+        expect(leaf.near, `${what}: ${leaf.where}`).toBeGreaterThan(0.06);
+        expect(deep, what).toBeLessThan(0.02);
+      }
+    }
+  });
+
   it('lets them out onto their feet, wherever the stick takes them', () => {
     for (const side of [1, -1]) for (const push of [0, 1, -1]) for (const fps of [60, 20]) {
       const c = car('coachwork sedan'), s = new Seen(() => 0, fps), at = new THREE.Vector3(2.5 * side, 0, 0);
@@ -553,6 +688,9 @@ describe('a car door', () => {
       c.root.rotation.y = 2.1;
       c.root.updateWorldMatrix(true, false);
       at.applyMatrix4(c.root.matrixWorld);
+      // The game lets nobody walk through a car.
+      const box = c.mesh.geometry.boundingBox ?? (c.mesh.geometry.computeBoundingBox(), c.mesh.geometry.boundingBox!);
+      s.solid.addOrientedBox('car', 120, -80, box.max.x, box.max.z, 2.1);
       s.actor.position.copy(at);
       s.actor.resetInterpolation();
       s.body.elsewhere();
@@ -574,7 +712,7 @@ describe('a car door', () => {
       });
       expect(met, `stick ${push} at ${fps}`).toBeGreaterThan(0);
       expect(met).toBeLessThan(0.95);
-      expect(fast).toBeLessThan(14);
+      expect(fast, `side ${side} stick ${push} at ${fps}`).toBeLessThan(14);
       expect(s.body.cars.at).toBeNull();
     }
   });

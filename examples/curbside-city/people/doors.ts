@@ -12,20 +12,34 @@ import { CarDoor, doorOf, type DoorPlace, type Side } from './carDoor';
 /** Nobody runs to a door faster than this, m/s, or longer than this, s. */
 const RUN = 5;
 const LONGEST = 1.05;
+/** Nor turns faster, rad/s. */
+const TURN = 10;
+/** An arm reaches this far from between the shoulders, m, and those are this high. */
+const ARM = 0.8;
+const SHOULDERS = 1.35;
 /** Nor to one further away than this, m: round a long lorry in that time nobody runs. */
 const FARTHEST = 8.5;
 /** At the door: when the hand is on it, it opens, they go in, sit, s. */
 const PULL = 0.07;
 const STEP_IN = 0.17;
 const SITS = 0.5;
-/** Getting in when the car is wanted now, s. */
+/** Getting in when the car is wanted now, s; from further than this, m, nobody sees them do it. */
 const NOW = 0.1;
-/** Out: when they leave the seat and stand in the doorway, s. */
+const NOW_FROM = 1.25;
+/** Out: when they leave the seat, have a foot on the street, stand in the doorway, and are out of the way of the door, s. */
 const RISE = 0.07;
+export const LANDS = 0.2;
 export const STANDS = 0.36;
-/** How far a door opens, rad, and how fast, rad/s. */
-export const OPEN = 1.05;
+export const OUT = 0.49;
+/** How far a door opens, rad, and how fast, rad/s: shut or pulled, and pushed by somebody who wants out. */
+export const OPEN = 1.2;
 export const SWINGS = 5.5;
+export const PUSHES = 9;
+/** Somebody's middle stays this far from where the rear edge of a door swings, m. */
+const CLEAR = 0.52;
+/** A door falls shut when whoever got out by it is this far from there, m, arms and all, or after this, s. */
+const AWAY = 0.65;
+const WAITS = 0.4;
 /** Hips of somebody in a seat, over the seat's spot, m, and what a head needs under a roof. */
 const HIPS = 0.5;
 const HEAD = 0.9;
@@ -42,6 +56,8 @@ export interface Car {
 
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), ONE = new THREE.Vector3();
 const ease = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+/** How far somebody at a door turns in a frame of what is left, rad. */
+const turned = (left: number, dt: number): number => Math.max(-TURN * dt, Math.min(TURN * dt, left * (1 - Math.exp(-dt * 16))));
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** A pose seen in a mirror: left is right. */
@@ -54,6 +70,15 @@ function mirrored(skeleton: AnimSkeleton, pose: AnimPose): AnimPose {
   return out;
 }
 
+/** Every number of `a` on its way to that of `b`; one that only one of them has is 0 in the other. */
+function between<T>(a: T | undefined, b: T | undefined, u: number): T {
+  const like = a ?? b;
+  if (typeof like === 'number') return ((((a as number) ?? 0) * (1 - u) + ((b as number) ?? 0) * u) as T);
+  const each = (k: string): unknown => between((a as Record<string, unknown> | undefined)?.[k], (b as Record<string, unknown> | undefined)?.[k], u);
+  if (Array.isArray(like)) return like.map((_, k) => each(String(k))) as T;
+  return Object.fromEntries([...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].map((k) => [k, each(k)])) as T;
+}
+
 /** From the open doorway into the seat, for the left door and the right: the far leg first, the head under the roof, down. */
 export function boardClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
   const dims = humanoidDims(), poser = new HumanoidPoser(dims), { ankle, offsets } = dims, seat = HIPS - dims.hipY;
@@ -61,24 +86,30 @@ export function boardClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
     poser.apply(key);
     return skeleton.read(skeleton.names.map((n) => poser.bone(n as HumanoidBone)));
   };
-  const keys = [
-    { at: 0, pose: pose({ rot: { upperArmL: [2, 0, 5], upperArmR: [2, 0, -5], lowerArmL: [-12, 0, 0], lowerArmR: [-12, 0, 0] }, ik: { legL: { target: [offsets.thighL.x, ankle, 0], pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: [offsets.thighR.x, ankle, 0], pole: [-0.1, 0, 1], end: [0, 0, 0] } } }) },
-    { at: 0.13, pose: pose({
+  const marks: { at: number; key: PoseKey }[] = [
+    { at: 0, key: { rot: { upperArmL: [2, 0, 5], upperArmR: [2, 0, -5], lowerArmL: [-12, 0, 0], lowerArmR: [-12, 0, 0] }, ik: { legL: { target: [offsets.thighL.x, ankle, 0], pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: [offsets.thighR.x, ankle, 0], pole: [-0.1, 0, 1], end: [0, 0, 0] } } } },
+    { at: 0.13, key: {
       root: [0, -0.24, -0.1],
       rot: { spine: [30, 0, 0], chest: [22, 0, 0], neck: [8, 0, 0], head: [-14, 0, 0], upperArmL: [-26, 0, 12], lowerArmL: [-35, 0, 0], upperArmR: [-40, 0, -10], lowerArmR: [-45, 0, 0] },
-      ik: { legL: { target: [0.11, ankle, 0], pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: [-0.14, 0.34, 0.3], pole: [-0.2, 0, 1], end: [6, 0, 0] } },
-    }) },
-    { at: 0.25, pose: pose({
+      ik: { legL: { target: [0.11, ankle, 0], pole: [0.1, 0, 1], end: [0, 0, 0] }, legR: { target: [-0.14, 0.44, 0.3], pole: [-0.2, 0, 1], end: [6, 0, 0] } },
+    } },
+    { at: 0.25, key: {
       root: [0, seat * 0.86, -0.04],
       rot: { spine: [26, 0, 0], chest: [18, 0, 0], neck: [6, 0, 0], head: [-10, 0, 0], upperArmL: [-25, 0, 24], lowerArmL: [-50, 0, 0], upperArmR: [-45, 0, -8], lowerArmR: [-50, 0, 0] },
-      ik: { legL: { target: [0.36, 0.2, 0.12], pole: [0.5, 0, 1], end: [10, 15, 0] }, legR: { target: [-0.14, 0.27, 0.45], pole: [-0.3, 0.2, 1], end: [-4, 0, 0] } },
-    }) },
-    { at: BOARD, pose: pose({
+      ik: { legL: { target: [0.36, 0.38, 0.12], pole: [0.5, 0, 1], end: [10, 15, 0] }, legR: { target: [-0.14, 0.42, 0.45], pole: [-0.3, 0.2, 1], end: [-4, 0, 0] } },
+    } },
+    { at: BOARD, key: {
       root: [0, seat, 0],
       rot: { spine: [6, 0, 0], chest: [8, 0, 0], head: [-6, 0, 0], upperArmL: [-40, 0, 10], lowerArmL: [-55, 0, 0], upperArmR: [-40, 0, -10], lowerArmR: [-55, 0, 0] },
-      ik: { legL: { target: [0.14, 0.27, 0.48], pole: [0.3, 0.2, 1], end: [-8, 0, 0] }, legR: { target: [-0.14, 0.27, 0.48], pole: [-0.3, 0.2, 1], end: [-8, 0, 0] } },
-    }) },
+      ik: { legL: { target: [0.14, 0.42, 0.48], pole: [0.3, 0.2, 1], end: [-8, 0, 0] }, legR: { target: [-0.14, 0.42, 0.48], pole: [-0.3, 0.2, 1], end: [-8, 0, 0] } },
+    } },
   ];
+  // The places of the feet go evenly from one mark to the next, not the turns of the legs: a shoe that stands stays on the street.
+  const keys = [{ at: 0, pose: pose(marks[0].key) }];
+  for (let i = 1; i < marks.length; i++) for (let n = 1; n <= 4; n++) {
+    const from = marks[i - 1], to = marks[i];
+    keys.push({ at: from.at + ((to.at - from.at) * n) / 4, pose: pose(between(from.key, to.key, n / 4)) });
+  }
   return [clipOfPoses(skeleton, 'BoardLeft', keys), clipOfPoses(skeleton, 'BoardRight', keys.map((k) => ({ at: k.at, pose: mirrored(skeleton, k.pose) })))];
 }
 
@@ -94,14 +125,49 @@ function seatOf(p: DoorPlace, s: Spot): Spot {
   return s;
 }
 
-/** Where somebody is `t` s after they began to get up from the seat, in the car's space. False when they stand in the doorway. */
-export function wayOut(p: DoorPlace, t: number, s: Spot): boolean {
-  const k = ease((t - RISE) / (STANDS - RISE)), { x, y, z } = seatOf(p, s);
-  s.x = x + (p.side * (p.out + 0.5) - x) * ease(k * 1.15);
-  s.y = y * (1 - ease(k * 1.3));
-  s.z = z + (Math.max(p.rear + 0.32, (p.rear + p.front) / 2 - 0.3) - z) * k;
-  s.yaw = p.side * (Math.PI / 2 - 0.35) * ease(k * 1.4);
-  return t < STANDS;
+/** How far out of the car somebody is and how far back from the hinge, m: in the doorway, and out of the door's way. */
+const doorway = (p: DoorPlace): readonly [number, number] => [0.4, (p.front - p.rear) * 0.9];
+function past(p: DoorPlace): readonly [number, number] {
+  const back = p.front - p.rear, far = p.front - p.rear + CLEAR;
+  return [Math.sqrt(far * far - back * back), back];
+}
+/** On a smooth way from `a` with speed `va` to `b` with `vb` in `seconds`, at `u` 0 … 1 of it. */
+export function smooth(a: number, va: number, b: number, vb: number, seconds: number, u: number): number {
+  const v = 1 - u;
+  return v * v * ((1 + 2 * u) * a + u * seconds * va) + u * u * ((3 - 2 * u) * b - v * seconds * vb);
+}
+
+/**
+ * Where somebody is `t` s after they began to get up from the seat, in the car's space: up, out into the doorway, and on
+ * behind the open door until it can shut. `s.y` is the seat's height; returns how much of the way down to the street
+ * they are, 0 … 1.
+ */
+export function wayOut(p: DoorPlace, t: number, s: Spot): number {
+  const { x, z } = seatOf(p, s), sx = x * p.side - p.out, sz = p.front - z, [dx, dz] = doorway(p), [px, pz] = past(p);
+  const k = Math.max(0, Math.min(1, (t - RISE) / (STANDS - RISE))), u = Math.max(0, Math.min(1, (t - STANDS) / (OUT - STANDS)));
+  // Through the doorway at the speed they go on with.
+  const vx = (px - sx) / (OUT - RISE), vz = (pz - sz) / (OUT - RISE), a = u > 0;
+  const out = a ? smooth(dx, vx, px, vx * 0.8, OUT - STANDS, u) : smooth(sx, 0, dx, vx, STANDS - RISE, k);
+  const back = a ? smooth(dz, vz, pz, 0, OUT - STANDS, u) : smooth(sz, 0, dz, vz, STANDS - RISE, k);
+  s.x = p.side * (p.out + out);
+  s.z = p.front - back;
+  s.yaw = p.side * ((Math.PI / 2 - 0.35) * ease(k * 1.4) + 0.6 * ease(u));
+  return ease(k * 1.3);
+}
+
+/** Keep somebody at `s`, in the car's space, away from a door that stands this far open. True when it is in their way. */
+export function offLeaf(p: DoorPlace, angle: number, s: { x: number; z: number }): boolean {
+  const far = (p.front - p.rear + CLEAR - 0.02) * Math.min(1, angle / 0.8), x = s.x * p.side - p.out, z = s.z - p.front, d = Math.hypot(x, z);
+  if (d >= far) return false;
+  s.x = p.side * (p.out + (d > 1e-3 ? (x * far) / d : far));
+  s.z = p.front + (d > 1e-3 ? (z * far) / d : 0);
+  return true;
+}
+
+/** How high in a car's space the ground at this height is under a place in it. */
+export function groundIn(m: THREE.Matrix4, ground: number, x: number, z: number): number {
+  const e = m.elements;
+  return (ground - (e[1] * x + e[9] * z + e[13])) / e[5];
 }
 
 /** What the body does while this moves it. */
@@ -110,8 +176,20 @@ interface Body {
   /** Into the seat or up out of it through the left door or the right; or on its feet. */
   board(side: Side, up: boolean): void;
   feet(speed: number): void;
-  /** How high it stands at a place, smoothly. */
+  /** How high it stands at a place, smoothly, and how high that place is. */
   height(x: number, z: number, dt: number): number;
+  tread(x: number, z: number): number;
+}
+
+/** Whether somebody can stand this far out from a door and behind its rear edge. */
+function roomBy(car: Car, p: DoorPlace, out: number, back: number, free: (x: number, z: number) => boolean): boolean {
+  V.set(p.side * (p.out + out), 0, p.rear - back).applyMatrix4(car.root.matrixWorld);
+  return free(V.x, V.z);
+}
+/** Whether there is room to get out of a car by this door: it stands upright, and nothing is in the way. */
+export function hasRoom(car: Car, p: DoorPlace, free: (x: number, z: number) => boolean): boolean {
+  car.root.updateWorldMatrix(true, false);
+  return car.root.matrixWorld.elements[5] >= 0.8 && roomBy(car, p, 0.4, -0.2, free) && roomBy(car, p, past(p)[0], -0.15, free);
 }
 
 type Step = 'none' | 'run' | 'door' | 'out';
@@ -134,15 +212,18 @@ export class InAndOut {
   private wants = 0;
   private reaching: 'left' | 'right' | null = null;
   private boards = false;
+  /** They got out by the door that still stands open, this long ago, s; below 0: nobody did. */
+  private left = -1;
+  private gone = false;
   private readonly sits = { x: 0, y: 0, z: 0, yaw: 0 };
   private readonly frame = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly leaf = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
-  private readonly handle: AnimTarget & { x: number; y: number; z: number };
+  /** The handle, in the world, and what a hand goes for: that, or as far towards it as an arm is long. */
+  readonly handle = new THREE.Vector3();
+  private readonly grasp = { x: 0, y: 0, z: 0 } satisfies AnimTarget;
   private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0 };
 
-  constructor(readonly door: CarDoor) {
-    this.handle = { x: 0, y: 0, z: 0, on: this.leaf };
-  }
+  constructor(readonly door: CarDoor) {}
 
   /** The car this is about, while it is about one. */
   get at(): THREE.Object3D | null { return this.car?.root ?? null; }
@@ -152,16 +233,13 @@ export class InAndOut {
    * the game goes on without.
    */
   enter(body: Body, car: Car, free: (x: number, z: number) => boolean, vx: number, vz: number): boolean {
-    const place = this.choose(car, free, this.local(car, body.character.x, body.character.y, body.character.z).x);
+    const c = body.character, at = this.local(car, c.x, c.y, c.z), { x, z } = at, place = this.choose(car, free, x, z);
     if (!place) return false;
-    const c = body.character, at = this.local(car, c.x, c.y, c.z);
-    this.route(car, place, at.x, at.z);
-    if (this.long > FARTHEST) return false;
     this.take(car, place);
     this.step = 'run';
-    this.from.x = at.x;
-    this.from.z = at.z;
-    this.lasts = Math.max(0.12, Math.min(LONGEST, this.long / RUN));
+    this.from.x = x;
+    this.from.z = z;
+    this.lasts = Math.max(0.2, Math.min(LONGEST, this.long / RUN));
     // Whoever runs that way already goes on at that speed.
     this.along(0);
     const yaw = this.facing(this.spot.yaw);
@@ -172,7 +250,7 @@ export class InAndOut {
   /** Out, on the side of the car where the game puts them (`x`, `z`), from the seat. */
   leave(body: Body, car: Car, x: number, z: number, free: (x: number, z: number) => boolean): boolean {
     const to = this.local(car, x, 0, z), side: Side = to.x < 0 ? -1 : 1, place = doorOf(car.mesh.geometry, side);
-    if (!place || !this.stands(car, place, free) || Math.abs(to.x) < place.out || Math.hypot(to.x - place.out * side, to.z - place.rear) > 4.5) return false;
+    if (!place || !hasRoom(car, place, free) || Math.abs(to.x) < place.out || Math.hypot(to.x - place.out * side, to.z - place.rear) > 4.5) return false;
     this.take(car, place);
     this.step = 'out';
     const c = body.character;
@@ -181,6 +259,13 @@ export class InAndOut {
     c.place(this.seat(), this.frame);
     body.board(side, true);
     return true;
+  }
+
+  /** The car is gone, or is another one now: so is its door. */
+  letGo(body: Body): void {
+    this.stop(body);
+    this.door.off();
+    this.car = this.place = null;
   }
 
   /** Off, wherever it is: something else has the body. The door falls shut. */
@@ -212,7 +297,8 @@ export class InAndOut {
   swing(dt: number): void {
     const { door } = this;
     if (!this.car || dt <= 0) return;
-    const left = this.wants - door.angle, most = SWINGS * dt;
+    if (this.left >= 0 && ((this.left += dt) > WAITS || this.gone)) this.wants = 0;
+    const left = this.wants - door.angle, most = (this.step === 'out' ? PUSHES : SWINGS) * dt;
     door.open(door.angle + Math.max(-most, Math.min(most, left)));
     if (this.step === 'none' && door.angle < 0.01) {
       door.off();
@@ -220,29 +306,54 @@ export class InAndOut {
     }
   }
 
+  /** Keep somebody who got out, at `at` in the world, clear of the door until it is shut. False when it is. */
+  clears(at: { x: number; z: number }): boolean {
+    if (!this.car || this.left < 0 || this.step !== 'none' || this.door.angle <= 0) return false;
+    const s = this.spot, p = this.place!, l = this.local(this.car, at.x, 0, at.z);
+    s.x = l.x;
+    s.z = l.z;
+    this.gone = Math.hypot(s.x * p.side - p.out, s.z - p.front) > p.front - p.rear + AWAY;
+    if (!offLeaf(p, this.door.angle, s)) return true;
+    this.world(s);
+    at.x = s.x;
+    at.z = s.z;
+    return true;
+  }
+
   /** One frame of getting in. True while there is somebody to see. */
   goIn(dt: number, body: Body): boolean {
     const c = body.character, p = this.place!, { side } = p, s = this.spot;
     this.look();
+    V.set(c.x, c.y + SHOULDERS, c.z);
+    const far = V.distanceTo(this.handle);
+    Object.assign(this.grasp, V.lerp(this.handle, Math.min(1, ARM / far)));
     this.time += dt;
     if (this.hurry >= 0) {
+      this.lets(body);
+      this.wants = 0;
+      const at = this.local(this.car!, c.x, c.y, c.z), seat = this.seat();
+      if (this.hurry === 0 && Math.hypot(at.x - seat.x, at.z - seat.z) > NOW_FROM) {
+        // Too far to fly there.
+        this.stop(null);
+        return false;
+      }
+      // From wherever they are on the way in.
+      if (this.hurry === 0 && this.boards) this.begins(c);
       this.hurry += dt;
       if (this.step === 'run') {
         this.step = 'door';
         this.time = STEP_IN;
       }
-      this.letGo(body);
-      this.wants = 0;
     }
     if (this.step === 'run') {
       const u = Math.min(1, this.time / this.lasts), v = 1 - u, done = this.long * u * u * (3 - 2 * u) + this.sets * this.lasts * u * v * v;
       this.along(done);
       const from = this.lasts - this.time;
-      if (from < 0.24 && !this.reaching) this.hold(body);
+      if (from < 0.24 && !this.reaching) this.hold(body, Math.max(0, from) + PULL);
       const facing = this.facing(from < 0.22 ? -side * (Math.PI / 2 - 0.2) : s.yaw), turn = wrap(facing - c.yaw);
       this.world(s);
       s.y = body.height(s.x, s.z, dt);
-      s.yaw = c.yaw + turn * (1 - Math.exp(-dt * 16));
+      s.yaw = c.yaw + turned(turn, dt);
       c.feet = true;
       c.carry(s);
       body.feet((this.long / this.lasts) * 6 * u * v + this.sets * v * (1 - 3 * u));
@@ -259,20 +370,19 @@ export class InAndOut {
       s.yaw = this.facing(-side * (Math.PI / 2 - 0.2));
       this.world(s);
       s.y = body.height(s.x, s.z, dt);
-      s.yaw = c.yaw + wrap(s.yaw - c.yaw) * (1 - Math.exp(-dt * 16));
+      s.yaw = c.yaw + turned(wrap(s.yaw - c.yaw), dt);
       c.carry(s);
       body.feet(0);
       return true;
     }
-    this.letGo(body);
+    this.lets(body);
     if (!this.boards) {
       this.boards = true;
       c.feet = false;
       c.ride(this.frame, 0.12);
       body.board(side, false);
       // From here it is measured in the car: it may roll, lean or be hit.
-      const at = this.local(this.car!, c.x, c.y, c.z);
-      Object.assign(this.from, { x: at.x, y: at.y, z: at.z, yaw: wrap(c.yaw - this.facing(0)) });
+      this.begins(c);
     }
     const seat = this.seat(), k = this.hurry >= 0 ? ease(this.hurry / NOW) : ease((t - STEP_IN) / (SITS - STEP_IN)), f = this.from;
     s.x = f.x + (seat.x - f.x) * k;
@@ -286,17 +396,35 @@ export class InAndOut {
     return false;
   }
 
-  /** One frame of getting out. False when they stand in the doorway, and the game has them again. */
+  /** One frame of getting out. False when they are out of the door's way, and the game has them again. */
   goOut(dt: number, body: Body): boolean {
     const c = body.character, p = this.place!, s = this.spot;
-    if (this.time >= STANDS) {
+    if (this.time + dt > OUT + 1e-4) {
       this.stop(body);
+      this.left = 0;
+      this.gone = false;
+      this.wants = OPEN;
       return false;
     }
     this.look();
     this.time += dt;
     this.wants = OPEN;
-    wayOut(p, this.time, s);
+    const down = wayOut(p, this.time, s), { x, y, z } = s, yaw = this.facing(s.yaw);
+    this.world(s);
+    const ground = body.tread(s.x, s.z);
+    if (this.time < LANDS) {
+      s.x = x;
+      s.z = z;
+      s.y = y + (groundIn(this.car!.root.matrixWorld, ground, x, z) - y) * down;
+      c.carry(s);
+      return true;
+    }
+    // On their own feet from here.
+    if (c.frame) c.ride(null, 0.1);
+    c.feet = true;
+    s.y = V.set(x, y + (groundIn(this.car!.root.matrixWorld, ground, x, z) - y) * down, z).applyMatrix4(this.car!.root.matrixWorld).y;
+    s.yaw = yaw;
+    if (dt > 0 && this.time >= STANDS) body.feet(Math.hypot(s.x - c.x, s.z - c.z) / dt);
     c.carry(s);
     return true;
   }
@@ -314,28 +442,52 @@ export class InAndOut {
     this.time = 0;
     this.hurry = -1;
     this.boards = false;
+    this.left = -1;
     this.wants = 0;
     this.look();
   }
 
-  /** The nearer door that somebody can stand at. */
-  private choose(car: Car, free: (x: number, z: number) => boolean, x: number): DoorPlace | null {
+  /** The nearer door that somebody can stand at and get to, with the way there from `x`, `z` in the car's space. */
+  private choose(car: Car, free: (x: number, z: number) => boolean, x: number, z: number): DoorPlace | null {
     // The driver's, unless the way round to it is all there is to it.
     for (const side of x < -0.4 ? ([-1, 1] as const) : ([1, -1] as const)) {
       const place = doorOf(car.mesh.geometry, side);
-      if (place && this.stands(car, place, free)) return place;
+      if (!place || !this.stands(car, place, free)) continue;
+      // The short way round the car, or the other.
+      for (const long of [false, true]) {
+        this.route(car, place, x, z, long);
+        if (this.long <= FARTHEST && this.goes(car, free)) return place;
+      }
     }
     return null;
+  }
+
+  /** The last of the way into the seat begins here. */
+  private begins(c: AnimCharacter): void {
+    const at = this.local(this.car!, c.x, c.y, c.z);
+    this.from.yaw = wrap(c.yaw - this.facing(0));
+    this.from.x = at.x;
+    this.from.y = at.y;
+    this.from.z = at.z;
+  }
+
+  /** Whether there is nothing in the way to the door. Whoever stands by a wall may walk away from it. */
+  private goes(car: Car, free: (x: number, z: number) => boolean): boolean {
+    let off = false;
+    for (let d = 0; d < this.long; d += 0.25) {
+      this.along(d);
+      V.set(this.spot.x, 0, this.spot.z).applyMatrix4(car.root.matrixWorld);
+      const can = free(V.x, V.z);
+      if (!can && (off || d > 0.7)) return false;
+      off ||= can;
+    }
+    return true;
   }
 
   private stands(car: Car, p: DoorPlace, free: (x: number, z: number) => boolean): boolean {
     car.root.updateWorldMatrix(true, false);
     if (car.root.matrixWorld.elements[5] < 0.8) return false;
-    for (const x of [p.out + 0.32, p.out + 0.62]) {
-      V.set(p.side * x, 0, p.rear - 0.05).applyMatrix4(car.root.matrixWorld);
-      if (!free(V.x, V.z)) return false;
-    }
-    return true;
+    return roomBy(car, p, 0.32, 0.05, free) && roomBy(car, p, 0.62, 0.05, free);
   }
 
   /** Where the car is now, and its door. */
@@ -345,9 +497,7 @@ export class InAndOut {
     root.matrixWorld.decompose(frame.position, frame.quaternion, ONE);
     leaf.position.set(p.out * p.side, 0, p.front).applyMatrix4(root.matrixWorld);
     leaf.quaternion.setFromAxisAngle(Y, -this.door.angle * p.side).premultiply(frame.quaternion);
-    this.handle.x = p.side * 0.05;
-    this.handle.y = Math.max(0.98, Math.min(p.belt - 0.08, 1.25));
-    this.handle.z = p.rear + 0.12 - p.front;
+    this.handle.set(p.side * 0.05, Math.max(0.98, Math.min(p.belt - 0.08, 1.25)), p.rear + 0.12 - p.front).applyQuaternion(leaf.quaternion).add(leaf.position);
   }
 
   /** A place in the world, in the car's space. */
@@ -380,8 +530,8 @@ export class InAndOut {
     this.spot.z = p.rear - 0.14;
   }
 
-  /** Round the car's corners, not through it. */
-  private route(car: Car, p: DoorPlace, x: number, z: number): void {
+  /** Round the car's corners, not through it; `long`: round its other end. */
+  private route(car: Car, p: DoorPlace, x: number, z: number, long: boolean): void {
     const { way } = this, g = car.mesh.geometry, box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!);
     const wide = p.out + 0.5, front = box.max.z + 0.45, back = box.min.z - 0.45;
     this.stand(p);
@@ -390,7 +540,7 @@ export class InAndOut {
     const add = (ax: number, az: number): void => { way[n++] = ax; way[n++] = az; };
     add(x, z);
     if (x * p.side < p.out) {
-      const ahead = Math.abs(z - front) + Math.abs(tz - front) < Math.abs(z - back) + Math.abs(tz - back), end = ahead ? front : back;
+      const ahead = Math.abs(z - front) + Math.abs(tz - front) < Math.abs(z - back) + Math.abs(tz - back) !== long, end = ahead ? front : back;
       // From across the car: past its nose or its tail; from there: round the one corner.
       if (z < front && z > back && Math.abs(x) > p.out * 0.6 && x * p.side < 0) add(-p.side * wide, end);
       if (z < front && z > back ? x * p.side < 0 : true) add(p.side * wide, ahead ? Math.max(front, Math.min(z, front + 1)) : Math.min(back, Math.max(z, back - 1)));
@@ -417,12 +567,13 @@ export class InAndOut {
     }
   }
 
-  private hold(body: Body): void {
+  private hold(body: Body, seconds: number): void {
     this.reaching = this.place!.side > 0 ? 'left' : 'right';
-    body.character.reach(this.reaching, this.handle, 0.2);
+    body.character.reach(this.reaching, this.grasp, seconds);
   }
 
-  private letGo(body: Body): void {
+  /** The hand off the handle. */
+  private lets(body: Body): void {
     if (!this.reaching) return;
     body.character.reach(this.reaching, null, 0.16);
     this.reaching = null;

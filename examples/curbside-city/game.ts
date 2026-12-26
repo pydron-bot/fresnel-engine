@@ -144,7 +144,7 @@ import { NearPeople } from './people/near';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { bodySkeleton } from './people/skeleton';
 import { Somebody } from './people/somebody';
-import { WaysOut } from './people/wayOut';
+import { OPEN_DOORS, WaysOut } from './people/wayOut';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -2795,7 +2795,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
   const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
-  const carExits = new WaysOut(isPhoneTier ? 4 : 8);
+  const carExits = new WaysOut(OPEN_DOORS[pipeline.tier], streetHeight, roomAt);
   const crew = new Crew(officerVisuals.map((v) => v.model), carExits);
   const everybody: readonly Somebody[] = [...walkers, ...crew.officers];
   const curbsideBustMeter = new CurbsideBustMeter();
@@ -3231,8 +3231,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     else if (playerBody.entering && (hidden || cars.at !== playerCarRoot)) cars.stop(playerBody);
     // Touch the pedals, or be hit, and they are in.
     if (playerBody.entering && (playerPedals || Math.abs(car.speed) > AT_REST || !car.grounded)) cars.now();
-    if (cars.at && !cars.at.parent) cars.door.off();
+    if (cars.at && !cars.at.parent) cars.letGo(playerBody);
     if (hidden || !(onFoot || astride || playerBody.entering)) {
+      // Nobody sees them get out: they are out.
+      cars.stop(playerBody);
       if (playerModel.visible) {
         playerModel.visible = false;
         playerBody.elsewhere();
@@ -3378,7 +3380,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       model.cowering = off.mode === 'cough' || off.stunTimer > 0;
       const weapon = off.isSwat ? 'smg' : 'pistol';
       if (o.part === 'left' || o.part === 'right') model.hold(null);
-      else model.hold(weapon, !o.part && !o.way && (off.mode === 'shoot' || off.mode === 'roadblock'));
+      else model.hold(weapon, !o.part && !carExits.busy(o) && (off.mode === 'shoot' || off.mode === 'roadblock'));
       seePerson(o, dt);
     }
   }
@@ -7154,7 +7156,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       await afterPaint();
       const steps: [string, () => void][] = [
         ['fx', () => swapFxTier(t)],
-        ['people nearby', () => nearPeople.setTier(t)],
+        ['people nearby', () => { nearPeople.setTier(t); carExits.setOpen(OPEN_DOORS[t]); }],
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
         ['foliage', () => foliage?.setTier(t)],
@@ -10326,7 +10328,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       pedShadowCount = 0;
-      if (onFoot && !firstPerson) shadeUnder(player.position.x, player.position.y, player.position.z, 1.08);
+      // Under the body that is seen: it may still be on its way into a car or out of one.
+      if (playerBody && playerModel?.visible && (playerBody.cars.step !== 'none' || onFoot)) {
+        const { x, z } = playerBody.character;
+        shadeUnder(x, playerBody.cars.step !== 'none' ? citySurfaceHeight(x, z) : player.position.y, z, 1.08);
+      } else if (onFoot && !firstPerson) shadeUnder(player.position.x, player.position.y, player.position.z, 1.08);
       const pedRange = pipeline.tier === 'phone' ? 52 : 85;
       for (let i = 0; i < walkers.length; i++) {
         const { x, z } = walkers[i], cp = crowd.pedestrians[i], dx = x - camera.position.x, dz = z - camera.position.z;

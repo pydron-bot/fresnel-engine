@@ -16,6 +16,7 @@ import { NEAR_PEOPLE, NearPeople } from '../examples/curbside-city/people/near';
 import { bodySkeleton } from '../examples/curbside-city/people/skeleton';
 import { Somebody } from '../examples/curbside-city/people/somebody';
 import { WaysOut } from '../examples/curbside-city/people/wayOut';
+import { LeafWatch } from './helpers/carDoorLeaf';
 
 const DT = 1 / 60;
 const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'handL', 'upperArmR', 'lowerArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -223,7 +224,7 @@ describe('somebody who comes near', () => {
 
 describe('the police', () => {
   const street = () => {
-    const near = new NearPeople('phone', () => 0), ways = new WaysOut(4), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), ways);
+    const near = new NearPeople('phone', () => 0), ways = new WaysOut(4, () => 0, () => true), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), ways);
     for (const _ of ways.ready(police, 1)) { /* every door */ }
     const root = new THREE.Group(), mesh = new THREE.Mesh(police, new THREE.MeshBasicNodeMaterial());
     root.add(mesh);
@@ -273,10 +274,16 @@ describe('the police', () => {
       expect(crew.officers[i].way, `door ${side}`).not.toBeNull();
     }
     const doors = [0, 1].map((i) => crew.officers[i].way!.door);
+    // Off after somebody, each past their own door: ahead of the car and a little away from it.
+    const way = [-1, 1].map((side) => new THREE.Vector3(side * 0.64, 0, 0.77).transformDirection(root.matrixWorld)), leaf = new LeafWatch();
     let furthest = 0, fastest = 0, slowest = Infinity, open = 0, last = null as { x: number; z: number }[] | null, there = 0;
     for (let f = 0; f < 150; f++) {
-      for (const i of [0, 1]) sim[i].z += 5 * DT;
+      for (const i of [0, 1]) {
+        sim[i].x += way[i].x * 5 * DT;
+        sim[i].z += way[i].z * 5 * DT;
+      }
       frame(s, sim, null);
+      for (const i of [0, 1]) for (const [k, b] of bones(crew.officers[i].model).entries()) leaf.see(doors[i], root, `${i} ${BONES[k]}`, b.p, `at ${(f * DT).toFixed(2)} s`);
       const now = [0, 1].map((i) => ({ x: crew.officers[i].x, z: crew.officers[i].z }));
       const gaps = now.map((p, i) => Math.hypot(p.x - sim[i].x, p.z - sim[i].z));
       furthest = Math.max(furthest, ...gaps);
@@ -288,6 +295,8 @@ describe('the police', () => {
       last = now;
     }
     expect(open).toBeGreaterThan(0.9);
+    // Never through the door they opened, not with an arm either.
+    expect(leaf.near, leaf.where).toBeGreaterThan(0.08);
     // From the seat: the game has them beside the car already, and running.
     expect(furthest).toBeLessThan(3.2);
     expect(fastest).toBeLessThan(9);

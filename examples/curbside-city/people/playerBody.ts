@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { CarDoor } from './carDoor';
-import { AT_REST, boardClips, InAndOut, type Car } from './doors';
+import { AT_REST, boardClips, InAndOut, smooth, type Car } from './doors';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
@@ -29,6 +29,8 @@ const STILL = 0.3;
 const ELSEWHERE = 2.5;
 /** The same for getting off something: the game puts them this far beside it, further when a wall is in the way. */
 const BESIDE = 4.5;
+/** Nobody comes after where the game has them faster than this, m/s. */
+const CATCHES = 11.5;
 /** To something with a saddle they run from this far, m, at this speed, m/s, and get on from here, m. */
 const COMES = 6;
 const RUNS_UP = 6;
@@ -176,8 +178,12 @@ export class PlayerBody {
   private readonly was = { x: 0, z: 0 };
   private readonly at = { x: 0, z: 0 };
   private readonly drawn = { x: 0, z: 0 };
-  /** Behind where the game has them, after a car door, and how much of that is left. */
-  private readonly late = { x: 0, z: 0, time: 0, seconds: 0 };
+  /** How fast the game had them go, m/s. */
+  private readonly goes = { x: 0, z: 0 };
+  /** They come round an open door, and that takes them a moment more. */
+  private trails = false;
+  /** Behind where the game has them, after a car door, at which speed they come from there, and how much of that is left. */
+  private readonly late = { x: 0, z: 0, vx: 0, vz: 0, time: 0, seconds: 0 };
   /** In and out of cars. */
   readonly cars: InAndOut;
   /** The way it goes, m/s, and how that changes: ahead and to the left. */
@@ -203,7 +209,7 @@ export class PlayerBody {
    * `model` stands in the scene by itself. `tread`: how high somebody stands at a place, `underfoot`: the same for a
    * shoe, with the kerbs. `door`: the one that opens, if the game keeps it.
    */
-  constructor(readonly model: THREE.Object3D, library: AnimLibrary, private readonly tread: (x: number, z: number) => number, underfoot: (x: number, z: number) => number, door = new CarDoor(new THREE.MeshBasicNodeMaterial())) {
+  constructor(readonly model: THREE.Object3D, library: AnimLibrary, readonly tread: (x: number, z: number) => number, underfoot: (x: number, z: number) => number, door = new CarDoor(new THREE.MeshBasicNodeMaterial())) {
     this.animator = new Animator(library, GRAPH);
     this.character = new AnimCharacter(this.animator, { body: BODY, groundAt: underfoot });
     this.bones = library.skeleton.bind(model);
@@ -239,6 +245,8 @@ export class PlayerBody {
     this.cars.stop(this);
     if (!this.cars.leave(this, car, x, z, free)) return;
     this.quiet();
+    this.was.x = x;
+    this.was.z = z;
     c.look(null);
     this.rests();
     this.fresh = false;
@@ -281,13 +289,14 @@ export class PlayerBody {
     const { character: c, late } = this;
     late.x = c.x - x;
     late.z = c.z - z;
+    late.vx = this.vx;
+    late.vz = this.vz;
     late.time = 0;
-    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 5.5);
+    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 6);
     this.was.x = x;
     this.was.z = z;
     this.drawn.x = c.x;
     this.drawn.z = c.z;
-    this.vx = this.vz = 0;
     this.state = 'door';
   }
 
@@ -314,11 +323,17 @@ export class PlayerBody {
     if (this.cars.step !== 'none') {
       if (now.led || now.seat || now.kneels) this.cars.stop(this);
       else if (this.cars.step === 'out') {
-        if (this.cars.goOut(dt, this)) return this.shown(dt);
-        this.behind(now.x, now.z);
+        const out = this.cars.goOut(dt, this);
+        if (out) return this.shown(dt, now);
+        // The speed they come with is on top of the way the game goes.
+        this.vx -= this.goes.x;
+        this.vz -= this.goes.z;
+        this.behind(this.was.x, this.was.z);
+        this.vx += this.goes.x;
+        this.vz += this.goes.z;
       } else {
         if (!this.cars.goIn(dt, this)) this.fresh = true;
-        return this.shown(dt);
+        return this.shown(dt, now);
       }
     }
     if (now.led) this.follow(dt, now, now.led);
@@ -328,13 +343,20 @@ export class PlayerBody {
     this.character.write(this.model, this.bones);
   }
 
-  private shown(dt: number): void {
-    const c = this.character, left = Math.exp(-dt / 0.08);
+  private shown(dt: number, now: PlayerNow): void {
+    const c = this.character, left = Math.exp(-dt / 0.08), { x, z } = c;
     c.tipAhead *= left;
     c.tipLeft *= left;
     c.twist *= left;
     c.update(dt);
     c.write(this.model, this.bones);
+    // How fast they are seen to go, and how fast the game has them go.
+    this.vx = (c.x - x) / dt;
+    this.vz = (c.z - z) / dt;
+    this.goes.x = (now.x - this.was.x) / dt;
+    this.goes.z = (now.z - this.was.z) / dt;
+    this.was.x = now.x;
+    this.was.z = now.z;
   }
 
   dispose(): void {
@@ -446,9 +468,18 @@ export class PlayerBody {
     at.z = now.z;
     if (late.time < late.seconds) {
       late.time += dt;
-      const u = Math.min(1, late.time / late.seconds), k = 1 - u * u * (3 - 2 * u);
-      at.x += late.x * k;
-      at.z += late.z * k;
+      const { seconds } = late, u = Math.min(1, late.time / seconds);
+      at.x += smooth(late.x, late.vx, 0, 0, seconds, u);
+      at.z += smooth(late.z, late.vz, 0, 0, seconds, u);
+    }
+    if (this.cars.clears(at) || this.trails) {
+      // Round an open door in as many frames as that takes.
+      const dx = at.x - this.drawn.x, dz = at.z - this.drawn.z, far = Math.hypot(dx, dz), most = CATCHES * dt;
+      this.trails = far > most;
+      if (this.trails) {
+        at.x = this.drawn.x + (dx / far) * most;
+        at.z = this.drawn.z + (dz / far) * most;
+      }
     }
     const floor = this.tread(at.x, at.z);
     // How high: on what is drawn there; in the air and in the water where the game has them, over what is drawn.
@@ -457,6 +488,7 @@ export class PlayerBody {
     s.z = at.z;
     if (this.fresh || (was !== 'led' && Math.hypot(now.x - this.was.x, now.z - this.was.z) > (was === 'seat' ? BESIDE : ELSEWHERE))) {
       late.seconds = 0;
+      this.trails = false;
       s.x = at.x = now.x;
       s.z = at.z = now.z;
       s.y = y;

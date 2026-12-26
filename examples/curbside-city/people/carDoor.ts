@@ -1,9 +1,12 @@
 /**
  * The front door of any car (`CarDoor`), found in its own model: the models are closed shells, so the door is the part
  * of the side round the foremost side window, cut out in small squares and drawn again on a hinge, with the dark inside
- * of the car behind it. It is one draw with the car's own material, and only while a door is open.
+ * of the car behind it. It is one draw with the car's own material, and only while a door is open. The graphics card
+ * turns the leaf, as it turns the front wheels: about the hinge, by the angle the car's material steers with. So nothing
+ * is sent again while it swings, and the dirt, which goes by where a point is on the car, stays where it is.
  */
 import * as THREE from 'three/webgpu';
+import { CarPartMaterial } from '../../../src/assets/carShading';
 import { CAR_PART_KIND } from '../../../src/assets/vehicleGlb';
 
 /** Squares the side is cut into, m, and how much of it is looked at. */
@@ -13,12 +16,16 @@ const LONG = 240;
 /** A door is this long and tall, cells, at most. */
 const DOOR_LONG = 20;
 const DOOR_TALL = 28;
-const CELLS = DOOR_LONG * DOOR_TALL;
 /** How far the hole lies over the side, m, the leaf over the hole, and how thick it is. */
 const OVER = 0.008;
 const THICK = 0.05;
 const INSIDE = [0.012, 0.012, 0.014] as const;
 const LINING = [0.05, 0.05, 0.055] as const;
+/** What is seen in the dark: the seat, and the step under it. */
+const SEAT = [0.085, 0.088, 0.1] as const;
+const STEP = [0.045, 0.045, 0.05] as const;
+/** A front wheel's arch goes this far over the tyre, m: the door ends there. */
+const ARCH = 0.15;
 
 export type Side = 1 | -1;
 
@@ -120,73 +127,201 @@ function findDoor(geometry: THREE.BufferGeometry, side: Side): DoorPlace | null 
 }
 
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const;
+const TAGS = ['aPartColor', 'aPartKind', 'aWheelPivot', 'aDecalUv'] as const;
+const STRIDE = 9;
+
+/** The front wheel a door may lie over: its middle and how far from there the arch is. */
+function archOf(car: THREE.BufferGeometry, side: Side): { y: number; z: number; r: number } | null {
+  const hub = car.getAttribute('aWheelPivot'), r = (car.userData.wheelRadius as number | undefined) ?? 0;
+  if (!hub || r <= 0) return null;
+  for (let i = 0; i < hub.count; i += 3) if (hub.getZ(i) > 0.5 && hub.getX(i) * side > 0) return { y: r, z: hub.getY(i), r: r + ARCH };
+  return null;
+}
+
+/** Stripes and lettering go on over the door: where on the car's picture triangle `t` has this height and length. */
+function lettering(from: THREE.BufferGeometry, t: number, y: number, z: number, into: number[]): void {
+  const p = from.getAttribute('position'), uv = from.getAttribute('aDecalUv');
+  const ay = p.getY(t), az = p.getZ(t), by = p.getY(t + 1) - ay, bz = p.getZ(t + 1) - az, cy = p.getY(t + 2) - ay, cz = p.getZ(t + 2) - az, area = bz * cy - cz * by;
+  if (Math.abs(area) < 1e-9) return;
+  // A square reaches a little over its triangle; a sliver's own say ends near it.
+  const near = (v: number): number => Math.max(-1, Math.min(2, v));
+  const b = near(((z - az) * cy - cz * (y - ay)) / area), c = near((bz * (y - ay) - (z - az) * by) / area);
+  into[0] = uv.getX(t) + (uv.getX(t + 1) - uv.getX(t)) * b + (uv.getX(t + 2) - uv.getX(t)) * c;
+  into[1] = uv.getY(t) + (uv.getY(t + 1) - uv.getY(t)) * b + (uv.getY(t + 2) - uv.getY(t)) * c;
+}
+
+/**
+ * Cut the squares of a door out of a car's side: the hole, then the leaf's outside and its lining. Into `old` when it
+ * has room for them, else into a geometry of just that size.
+ */
+export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.BufferGeometry | null = null): THREE.BufferGeometry {
+  const { out, tri } = new SideView(from, d.side), kind = from.getAttribute('aPartKind'), arch = archOf(from, d.side);
+  const z0 = Math.round(d.rear / CELL + LONG / 2), z1 = Math.min(z0 + DOOR_LONG, Math.round(d.front / CELL + LONG / 2)), y0 = Math.round(d.bottom / CELL), y1 = Math.min(y0 + DOOR_TALL, Math.round(d.top / CELL)), belt = Math.round(d.belt / CELL);
+  const has = (y: number, z: number): boolean => y >= y0 && y < y1 && z >= z0 && z < z1 && out[y * LONG + z] > d.out * 0.55 && out[y * LONG + z] < d.out + 0.05;
+  // The window ends along a line, and the pillar ahead of it stays on the car: from its foremost glass at the bottom to that at the top.
+  const glass = (y: number): number => { for (let z = z1 - 1; z >= z0; z--) if (has(y, z) && kind.getX(tri[y * LONG + z]) === CAR_PART_KIND.glass) return z + 1; return -1; };
+  let low = belt, high = y1 - 1;
+  while (low < high && glass(low) < 0) low++;
+  while (high > low && glass(high) < 0) high--;
+  const foot = glass(low), slope = high > low ? (glass(high) - foot) / (high - low) : 0;
+  const ends = (y: number): number => (y < belt || foot < 0 ? z1 : Math.min(z1, foot + slope * (y - low - 0.5)));
+  // Which square of the side is seen in a square of the door; -1: none. Behind a mirror and at the pillar it is the glass beside it.
+  const seen = (y: number, z: number): number => {
+    const m = (z + 0.5 - LONG / 2) * CELL, h = (y + 0.5) * CELL;
+    if (arch && h < arch.y + arch.r && (m > arch.z || Math.hypot(m - arch.z, h - arch.y) < arch.r)) return -1;
+    if (z >= Math.max(ends(y), ends(y + 1))) return -1;
+    if (y < low || y > high) return has(y, z) ? y * LONG + z : -1;
+    for (let k = z; k > z - 6; k--) if (has(y, k) && (k === z || kind.getX(tri[y * LONG + k]) === CAR_PART_KIND.glass) && !(z > (z0 + z1) / 2 && kind.getX(tri[y * LONG + k]) === CAR_PART_KIND.paint)) return y * LONG + k;
+    return -1;
+  };
+  const cells = new Int32Array(DOOR_LONG * DOOR_TALL).fill(-1);
+  let leaf = 0, hole = 0;
+  for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) {
+    const c = (cells[(y - y0) * DOOR_LONG + z - z0] = seen(y, z));
+    if (c < 0) continue;
+    leaf++;
+    if (kind.getX(tri[c]) !== CAR_PART_KIND.glass) hole++;
+  }
+  // How far out a corner between four squares is, and where: on the window's line and on the arch, not beyond.
+  const at = (y: number, z: number): number => (y >= y0 && y < y1 && z >= z0 && z < z1 ? cells[(y - y0) * DOOR_LONG + z - z0] : -1);
+  const corner = (y: number, z: number): number => {
+    let sum = 0, n = 0;
+    for (const c of [at(y, z), at(y - 1, z), at(y, z - 1), at(y - 1, z - 1)]) if (c >= 0) {
+      sum += out[c];
+      n++;
+    }
+    return n ? sum / n : d.out;
+  };
+  const place = [0, 0];
+  const put = (y: number, z: number): void => {
+    place[0] = y * CELL;
+    place[1] = (Math.min(z, y > belt ? ends(y) : z1) - LONG / 2) * CELL;
+    if (!arch) return;
+    const h = place[0] - arch.y, l = place[1] - arch.z, far = Math.hypot(h, l);
+    if (far >= arch.r || far < 1e-6 || (h < 0 && l > 0)) return;
+    place[0] = arch.y + (h * arch.r) / far;
+    place[1] = arch.z + (l * arch.r) / far;
+  };
+  const count = (hole + leaf * 2) * 6, read = TAGS.map((k) => from.getAttribute(k));
+  let g = old;
+  if (!g || g.getAttribute('position').count < count) {
+    old?.dispose();
+    g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    const parts = new THREE.InterleavedBuffer(new Float32Array(count * STRIDE), STRIDE);
+    let o = 0;
+    for (let k = 0; k < TAGS.length; k++) {
+      g.setAttribute(TAGS[k], new THREE.InterleavedBufferAttribute(parts, read[k].itemSize, o));
+      o += read[k].itemSize;
+    }
+  }
+  const position = g.getAttribute('position'), normal = g.getAttribute('normal'), tags = (g.getAttribute('aPartColor') as THREE.InterleavedBufferAttribute).data, tag = tags.array as Float32Array;
+  // What is seen of the seat: its cushion, its back and the step in front of it.
+  const sits = (d.front + d.rear) / 2 - 0.25, cushion = Math.min(d.belt - 0.42, d.roof - 0.9);
+  const inside = (y: number, z: number): readonly number[] => {
+    const h = (y + 0.5) * CELL, m = (z + 0.5 - LONG / 2) * CELL - sits;
+    if (h < d.bottom + CELL * 1.5) return STEP;
+    return (h > cushion - 0.24 && h < cushion - 0.06 && m > -0.3 && m < 0.32) || (h >= cushion - 0.06 && m > -0.34 + (h - cushion) * -0.15 && m < -0.16 + (h - cushion) * -0.15) ? SEAT : INSIDE;
+  };
+  const uv = [-1, -1];
+  let v = 0;
+  const layer = (deep: number, faces: 1 | -1, look: ((y: number, z: number) => readonly number[]) | null, turns: boolean): void => {
+    for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) {
+      const cell = at(y, z);
+      if (cell < 0) continue;
+      const t = tri[cell], own = read[1].getX(t);
+      // Through the window the car's own seats are seen as ever.
+      if (!turns && own === CAR_PART_KIND.glass) continue;
+      const corners = [corner(y, z), corner(y, z + 1), corner(y + 1, z + 1), corner(y + 1, z)], colour = look?.(y, z);
+      const dz = (corners[1] + corners[2] - corners[0] - corners[3]) / (2 * CELL), dy = (corners[2] + corners[3] - corners[0] - corners[1]) / (2 * CELL), l = Math.hypot(1, dy, dz);
+      for (let q = 0; q < 6; q++) {
+        // Seen from outside a triangle goes round the other way than from inside.
+        const [cz, cy] = CORNERS[d.side * faces > 0 ? 5 - q : q];
+        put(y + cy, z + cz);
+        position.setXYZ(v, (corners[cy ? 3 - cz : cz] + deep) * d.side, place[0], place[1]);
+        normal.setXYZ(v, (d.side * faces) / l, (-dy * faces) / l, (-dz * faces) / l);
+        const o = v * STRIDE;
+        for (let c = 0; c < 3; c++) tag[o + c] = colour ? colour[c] : read[0].getComponent(t, c);
+        tag[o + 3] = colour ? CAR_PART_KIND.other : own;
+        // The hinge, for whatever turns with the steering.
+        tag[o + 4] = turns ? d.out * d.side : 0;
+        tag[o + 5] = turns ? d.front : 0;
+        tag[o + 6] = turns ? 1 : 0;
+        uv[0] = uv[1] = -1;
+        if (!look && read[3].getX(t) >= 0) lettering(from, t, place[0], place[1], uv);
+        tag[o + 7] = uv[0];
+        tag[o + 8] = uv[1];
+        v++;
+      }
+    }
+  };
+  layer(OVER, 1, inside, false);
+  layer(OVER * 2, 1, null, true);
+  layer(OVER * 2 - THICK, -1, () => LINING, true);
+  g.setDrawRange(0, v);
+  // Whatever way it stands, it is within this.
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(d.out * d.side, (d.top + d.bottom) / 2, d.front), Math.hypot(d.front - d.rear + 0.1, (d.top - d.bottom) / 2));
+  position.needsUpdate = normal.needsUpdate = tags.needsUpdate = true;
+  return g;
+}
 
 /** A car's door, open or shut. It hangs in the car's own space; the game puts it there with {@link CarDoor.on}. */
 export class CarDoor {
   readonly mesh: THREE.Mesh;
-  /** Where the hinge is and how far round it is, for a hand on the handle: `turn` rad from shut. */
+  /** Where it hangs now; null: on no car. */
   place: DoorPlace | null = null;
-  private readonly shut = new Float32Array(CELLS * 3 * 6 * 3);
-  private readonly level = new Float32Array(CELLS * 3 * 6 * 3);
-  private leaf = 0;
-  private count = 0;
   private turned = 0;
   private of: THREE.BufferGeometry | null = null;
+  private side: Side = 1;
 
-  constructor(private readonly none: THREE.Material) {
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), none);
+  /** `cut`: a door that is cut out already, for the one place it has; without one it is cut again for every other car. */
+  constructor(private readonly none: THREE.Material, private readonly cut: THREE.BufferGeometry | null = null) {
+    this.mesh = new THREE.Mesh(cut ?? new THREE.BufferGeometry(), none);
     this.mesh.visible = false;
-    this.mesh.frustumCulled = false;
     this.mesh.name = 'car-door';
   }
 
   /** Cut a door out before somebody wants it. Do it while the game loads: the first ones take a browser far longer. */
   ready(car: THREE.BufferGeometry, place: DoorPlace): void {
-    if (this.of === car && this.mesh.userData.side === place.side) return;
-    this.cut(car, place);
+    if (this.cut || (this.of === car && this.side === place.side)) return;
+    this.mesh.geometry = cutDoor(car, place, this.mesh.geometry.hasAttribute('position') ? this.mesh.geometry : null);
     this.of = car;
-    this.mesh.userData.side = place.side;
+    this.side = place.side;
   }
 
   /** Hang this door of a car, ready to open. */
   on(car: THREE.Mesh, place: DoorPlace): void {
     this.ready(car.geometry, place);
     this.place = place;
-    // The car's own look: its paint, dirt and light.
-    this.mesh.material = car.material;
-    this.mesh.onBeforeRender = car.onBeforeRender;
+    // The car's own look: its paint, dirt and light. What its wheels are turned by turns the door.
+    const material = car.material, looks = car.onBeforeRender;
+    this.mesh.material = material;
+    this.mesh.onBeforeRender = (...of) => {
+      looks.apply(car, of);
+      if (!(material instanceof CarPartMaterial)) return;
+      material.steerNormalNode.value = -this.turned * place.side;
+      material.wheelRollNode.value.set(1, 0, 0);
+    };
     car.parent!.add(this.mesh);
     this.mesh.position.copy(car.position);
     this.mesh.quaternion.copy(car.quaternion);
     this.mesh.receiveShadow = car.receiveShadow;
-    this.turned = -1;
     this.open(0);
   }
 
   /** Rad from shut. At 0 the car is as it always is. */
   open(turn: number): void {
-    this.mesh.visible = turn > 0.004;
-    if (Math.abs(turn - this.turned) < 1e-4 || !this.place) return;
-    this.turned = turn;
-    if (!this.mesh.visible) return;
-    const { side, front, out } = this.place, a = turn * side, s = Math.sin(a), c = Math.cos(a), hx = out * side;
-    const g = this.mesh.geometry, p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
-    const at = p.array as Float32Array, up = n.array as Float32Array, { shut, level } = this;
-    // The rear edge swings out: a turn about the upright hinge at the front.
-    for (let i = this.leaf * 3; i < this.count * 3; i += 3) {
-      const x = shut[i] - hx, z = shut[i + 2] - front;
-      at[i] = hx + x * c - z * s;
-      at[i + 2] = front + x * s + z * c;
-      up[i] = level[i] * c - level[i + 2] * s;
-      up[i + 2] = level[i] * s + level[i + 2] * c;
-    }
-    p.needsUpdate = n.needsUpdate = true;
+    this.turned = Math.max(0, turn);
+    this.mesh.visible = this.place !== null && turn > 0.004;
   }
 
-  get angle(): number { return Math.max(0, this.turned); }
+  /** How far it stands open, rad. */
+  get angle(): number { return this.turned; }
 
   /** Nobody uses it any more. */
   off(): void {
+    this.turned = 0;
     this.mesh.visible = false;
     this.mesh.removeFromParent();
     this.mesh.material = this.none;
@@ -197,80 +332,5 @@ export class CarDoor {
   dispose(): void {
     this.off();
     this.mesh.geometry.dispose();
-  }
-
-  /** Stripes and lettering go on over the door: where on the car's picture triangle `t` has this height and length. */
-  private lettering(from: THREE.BufferGeometry, t: number, y: number, z: number, into: Float32Array, at: number): void {
-    const p = from.getAttribute('position'), uv = from.getAttribute('aDecalUv');
-    const ay = p.getY(t), az = p.getZ(t), by = p.getY(t + 1) - ay, bz = p.getZ(t + 1) - az, cy = p.getY(t + 2) - ay, cz = p.getZ(t + 2) - az, area = bz * cy - cz * by;
-    if (Math.abs(area) < 1e-9) return;
-    // A square reaches a little over its triangle; a sliver's own say ends near it.
-    const near = (v: number): number => Math.max(-1, Math.min(2, v));
-    const b = near(((z - az) * cy - cz * (y - ay)) / area), c = near((bz * (y - ay) - (z - az) * by) / area);
-    into[at] = uv.getX(t) + (uv.getX(t + 1) - uv.getX(t)) * b + (uv.getX(t + 2) - uv.getX(t)) * c;
-    into[at + 1] = uv.getY(t) + (uv.getY(t + 1) - uv.getY(t)) * b + (uv.getY(t + 2) - uv.getY(t)) * c;
-  }
-
-  /** Cut the squares of a door out of the side: the hole, then the leaf's outside and its lining. */
-  private cut(from: THREE.BufferGeometry, d: DoorPlace): void {
-    const view = new SideView(from, d.side), { out, tri } = view, { shut, level } = this;
-    const z0 = Math.round(d.rear / CELL + LONG / 2), z1 = Math.min(z0 + DOOR_LONG, Math.round(d.front / CELL + LONG / 2)), y0 = Math.round(d.bottom / CELL), y1 = Math.min(y0 + DOOR_TALL, Math.round(d.top / CELL));
-    // How far out a corner between four squares is, and the squares that belong to the door.
-    const has = (y: number, z: number): boolean => out[y * LONG + z] > d.out * 0.55 && out[y * LONG + z] < d.out + 0.05;
-    const corner = (y: number, z: number): number => {
-      let sum = 0, n = 0;
-      for (const [j, i] of [[y, z], [y - 1, z], [y, z - 1], [y - 1, z - 1]]) if (j >= y0 && j < y1 && i >= z0 && i < z1 && has(j, i)) {
-        sum += out[j * LONG + i];
-        n++;
-      }
-      return n ? sum / n : d.out;
-    };
-    const names = ['aPartColor', 'aPartKind', 'aWheelPivot', 'aDecalUv'] as const, read = names.map((k) => from.getAttribute(k)), stride = 9;
-    let g = this.mesh.geometry;
-    if (!g.getAttribute('position')) {
-      const parts = new THREE.InterleavedBuffer(new Float32Array(CELLS * 3 * 6 * stride), stride);
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(shut.length), 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(shut.length), 3).setUsage(THREE.DynamicDrawUsage));
-      let o = 0;
-      for (let k = 0; k < names.length; k++) {
-        g.setAttribute(names[k], new THREE.InterleavedBufferAttribute(parts, read[k].itemSize, o));
-        o += read[k].itemSize;
-      }
-    }
-    const tags = (g.getAttribute('aPartColor') as THREE.InterleavedBufferAttribute).data, tag = tags.array as Float32Array;
-    let v = 0;
-    const layer = (deep: number, faces: 1 | -1, look: readonly number[] | null): void => {
-      for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) {
-        if (!has(y, z)) continue;
-        const t = tri[y * LONG + z], corners = [corner(y, z), corner(y, z + 1), corner(y + 1, z + 1), corner(y + 1, z)];
-        const dz = (corners[1] + corners[2] - corners[0] - corners[3]) / (2 * CELL), dy = (corners[2] + corners[3] - corners[0] - corners[1]) / (2 * CELL), l = Math.hypot(1, dy, dz);
-        for (let q = 0; q < 6; q++) {
-          // Seen from outside a triangle goes round the other way than from inside.
-          const [cz, cy] = CORNERS[d.side * faces > 0 ? 5 - q : q], x = corners[cy ? 3 - cz : cz] + deep;
-          shut[v * 3] = x * d.side;
-          shut[v * 3 + 1] = (y + cy) * CELL;
-          shut[v * 3 + 2] = (z + cz - LONG / 2) * CELL;
-          level[v * 3] = (d.side * faces) / l;
-          level[v * 3 + 1] = (-dy * faces) / l;
-          level[v * 3 + 2] = (-dz * faces) / l;
-          const o = v * stride;
-          for (let c = 0; c < 3; c++) tag[o + c] = look ? look[c] : read[0].getComponent(t, c);
-          tag[o + 3] = look ? CAR_PART_KIND.other : read[1].getX(t);
-          tag[o + 4] = tag[o + 5] = tag[o + 6] = 0;
-          tag[o + 7] = tag[o + 8] = -1;
-          if (!look && read[3].getX(t) >= 0) this.lettering(from, t, (y + cy) * CELL, (z + cz - LONG / 2) * CELL, tag, o + 7);
-          v++;
-        }
-      }
-    };
-    layer(OVER, 1, INSIDE);
-    this.leaf = v;
-    layer(OVER * 2, 1, null);
-    layer(OVER * 2 - THICK, -1, LINING);
-    this.count = v;
-    (g.getAttribute('position').array as Float32Array).set(shut);
-    (g.getAttribute('normal').array as Float32Array).set(level);
-    g.setDrawRange(0, v);
-    g.getAttribute('position').needsUpdate = g.getAttribute('normal').needsUpdate = tags.needsUpdate = true;
   }
 }
