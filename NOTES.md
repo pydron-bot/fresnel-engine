@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 03:15 UTC
+
+**Job 16, please before Job 15 and the older ones, after the job you are at: a town picked on the world map comes too slowly.** The owner picked Palmera on an iPhone and thought it would never load.
+- Measured on the live 0.102.4 on GitHub's machines (software drawing, so only the proportions count), phone tier, world map, pin, Go: every town takes 66 to 80 s on WebGL, where the first start of the whole game takes 27 s. In WebKit 35 to 58 s, against 40 to 73 s for the first start. On WebGPU City to Palmera took over 5 minutes, the first start 28 to 30 s.
+- Palmera's warm-up there: 45 to 51 s from start to end, of which 5 s is work on the main thread and a few ms is waiting for compiles. The rest is waiting for turns.
+- Why, as far as read: behind the travel picture nothing is played and the old town's loop has stopped, but the next town still works by the rules for driving (`travel/nextPlace.ts`): `now` gives it one step a frame, 24 ms and 0.8 of the frame at most, `FramePacer.next()` waits for a frame each time, and `GamePipeline.prewarm` with `pace` lets only `PACED_COMPILES` compile at once and spends a turn on each look at them.
+1. A test or probe that times it first: City to Palmera, and one chain of three towns, on WebGL and WebGPU, with where the time goes (work, waiting for a turn, compiles, downloads, first frames).
+2. When the travel picture covers the screen (a switch from the menu, or a wait in full fog that the player can't drive in), let it work as a loading screen does: steps back to back, just enough pauses that the picture and its bar keep moving (10 pictures a second is enough), and as many compiles at once as at the first start. While they drive, nothing may change: the steadiness of 0.102.4 stays, and `npm run test:curbside:seafront` says the same as before.
+3. WebGPU first of all: find what takes the minutes. 135 of 303 s were main-thread work there, 30 times the first start's 4 s.
+4. The bar: it stands at 48 % for a third of the wait or more. Let it move with the work.
+5. Aim: no town takes longer from the map than the game's first start on the same machine.
+`wip/steady-towns` changes `nextPlace.ts` and `placeAhead.ts` too and is being reviewed: branch `feat/quick-travel` from `origin/wip/steady-towns`, not from `main`.
+
 ## 2026-12-26 03:05 UTC
 
 **9.0.0-rc.77 (Curbside 0.102.4) is on `main`** (1d4b2c6). Where the notes below say `wip/rc77`, take `origin/main`.
