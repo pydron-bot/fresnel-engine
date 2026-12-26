@@ -108,6 +108,15 @@ function nameUploads() {
     e.times++;
     e.most = Math.max(e.most, bytes);
   };
+  // Whatever is changed on the page, by the element (the browser works its styles out again for each frame with one).
+  const touched = (sent.touched = new Map());
+  new MutationObserver((list) => {
+    for (const m of list) {
+      const e = m.target.nodeType === 1 ? m.target : m.target.parentElement, near = e?.id ? e : e?.closest('[id]');
+      const k = `${near ? `#${near.id}` : ''}${near !== e && e ? ` ${e.localName}.${[...e.classList].join('.')}` : ''} ${m.type === 'attributes' ? m.attributeName : 'text'}`;
+      touched.set(k, (touched.get(k) ?? 0) + 1);
+    }
+  }).observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
   const same = (proto, key, now) => {
     const d = Object.getOwnPropertyDescriptor(proto, key);
     if (d?.set) Object.defineProperty(proto, key, { ...d, set(v) { if (now(this, d) === String(v)) sent.idle.set(key, (sent.idle.get(key) ?? 0) + 1); d.set.call(this, v); } });
@@ -180,6 +189,7 @@ async function run(origin, sceneName, way) {
         if (f.i !== first - 1) return;
         window.__sent.by.clear();
         window.__sent.idle.clear();
+        window.__sent.touched.clear();
         return window.__countFromHere();
       };
     }, first);
@@ -187,7 +197,7 @@ async function run(origin, sceneName, way) {
     const r = await page.evaluate(drive, { speed: 19, tour: scene.tour, doings: WAYS[way], seconds: warm + seconds - 0.008 });
     const { profile } = await cdp.send('HeapProfiler.stopSampling');
     const after = await metrics();
-    const { by, idle, places } = await page.evaluate(() => ({ by: [...window.__sent.by], idle: [...window.__sent.idle], places: window.curbsidePage.next?.map ?? null }));
+    const { by, idle, places, touched } = await page.evaluate(() => ({ by: [...window.__sent.by], idle: [...window.__sent.idle], touched: [...window.__sent.touched], places: window.curbsidePage.next?.map ?? null }));
     if (places) console.log(`  (${places} was being got ready: not a clean count)`);
     const frames = r.frames.slice(first), n = frames.length, sum = (k) => frames.reduce((s, f) => s + f[k], 0), most = (k) => Math.max(...frames.map((f) => f[k]));
     const memory = readSamples(profile, n);
@@ -211,7 +221,7 @@ async function run(origin, sceneName, way) {
         'writes that changed nothing a frame': idle.reduce((s, [, k]) => s + k, 0) / n,
         'draws, most': most('draws'), 'triangles, most': most('tris'),
       },
-      memory, rows, idle: idle.map(([what, k]) => ({ what, times: k / n })).sort((a, b) => b.times - a.times),
+      memory, rows, touched: touched.map(([what, k]) => ({ what, times: k / n })).sort((a, b) => b.times - a.times), idle: idle.map(([what, k]) => ({ what, times: k / n })).sort((a, b) => b.times - a.times),
     };
   } finally {
     await browser.close();
@@ -241,6 +251,7 @@ try {
     for (const e of r.memory.total.slice(0, LIST * 3)) console.log(`    ${e.bytes.toFixed(0).padStart(8)}  ${e.what}`);
     console.log('  sent, bytes a frame, times a frame, the largest:');
     for (const e of r.rows.slice(0, LIST * 2)) console.log(`    ${e.bytes.toFixed(0).padStart(8)}  ${e.times.toFixed(2).padStart(6)}  ${String(e.most).padStart(8)}  ${e.what}`);
+    console.log(`  changed on the page, times a frame: ${r.touched.slice(0, 14).map((e) => `${e.what} ${e.times.toFixed(2)}`).join(', ')}`);
     if (r.idle.length) console.log(`  written though it was the same, times a frame: ${r.idle.slice(0, 10).map((e) => `${e.what} ${e.times.toFixed(2)}`).join(', ')}`);
   }
   if (args.json) await writeFile(args.json, JSON.stringify(result, null, 1));
