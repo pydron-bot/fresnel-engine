@@ -138,8 +138,8 @@ export function takeOver() {
       bufferData: (t, d) => { const bytes = typeof d === 'number' ? 0 : d?.byteLength ?? 0; n.writes++; n.buffers++; n.bytes += bytes; window.__beach.sent?.(bytes, 'a buffer'); },
       bufferSubData: (t, o, d, from, size) => { const bytes = size ? size * (d.BYTES_PER_ELEMENT ?? 1) : d.byteLength; n.writes++; n.bytes += bytes; window.__beach.sent?.(bytes, 'a buffer'); },
       texSubImage2D: (...a) => {
-        // (With a size it has nine arguments, and the last may be the data; without, six.)
-        const d = a.at(-1), bytes = ArrayBuffer.isView(a[8]) ? a[8].byteLength : (a.length > 6 ? a[4] * a[5] : (d?.width ?? 0) * (d?.height ?? 0)) * 4;
+        // (With a size it has nine arguments, and the last may be the data, of which it reads as much as the size asks for; without, six.)
+        const d = a.at(-1), bytes = ArrayBuffer.isView(a[8]) ? Math.min(a[8].byteLength, a[4] * a[5] * 4 * a[8].BYTES_PER_ELEMENT) : (a.length > 6 ? a[4] * a[5] : (d?.width ?? 0) * (d?.height ?? 0)) * 4;
         n.pictures++; n.pictureBytes += bytes; window.__beach.sent?.(bytes, 'a picture');
       },
       texImage2D: () => n.pictures++, texStorage2D: () => n.textures++, linkProgram: () => n.pipelines++, compileShader: () => n.shaders++,
