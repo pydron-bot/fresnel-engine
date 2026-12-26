@@ -103,6 +103,8 @@ class Seen {
   readonly model = clone(Seen.scene);
   readonly now: PlayerNow = { x: 0, y: 0, z: 0, yaw: 0, on: 'ground', aims: false, hold: null, kneels: false, led: null, lift: 0, seat: null };
   readonly solid = new CollisionWorld();
+  /** Other bones that have them, such as those of a climb. */
+  climbs: THREE.Object3D | null = null;
   readonly stick = { moveX: 0, moveY: 0, cameraYaw: Math.PI, sprint: false, jump: false, aimYaw: undefined as number | undefined };
   readonly last = new Map<string, THREE.Vector3>();
   private readonly turned = new Map<string, THREE.Quaternion>();
@@ -134,7 +136,7 @@ class Seen {
       w.z = a.renderPosition.z;
       w.yaw = a.renderYaw;
       if (w.on !== 'water') w.on = a.isGrounded ? 'ground' : 'air';
-      w.led = a.ragdoll ? this.bones : null;
+      w.led = a.ragdoll ? this.bones : this.climbs;
       w.lift = a.ragdoll ? this.ground(w.x, w.z) : 0;
       this.body.update(1 / this.fps, w);
       this.watch();
@@ -263,6 +265,39 @@ describe('the player as they are seen', () => {
       now.kneels = true; does('kneel', 1, 0.35);
       now.kneels = false; does('free again', 1, 0.35);
     }
+  });
+
+  it('comes along from a climb and into a seat, without a jump', () => {
+    const s = new Seen(), other = clone(Seen.scene), seat = new THREE.Group();
+    const does = (what: string, seconds: number): void => {
+      s.jerk = 0;
+      let last = s.at('hips'), fast = 0;
+      s.go(seconds, () => {
+        const hips = s.at('hips');
+        fast = Math.max(fast, hips.distanceTo(last) * 60);
+        last = hips;
+      });
+      expect(deg(s.jerk), `${what}: ${s.where}`).toBeLessThan(25);
+      expect(fast, what).toBeLessThan(10);
+    };
+    s.stick.moveY = 1;
+    does('run', 1);
+    s.stick.moveY = 0;
+    // Somebody else's bones, not where the game has them: up on a rail.
+    other.position.set(0.3, 0.5, s.actor.renderPosition.z + 0.4);
+    other.rotation.y = 1;
+    s.climbs = other;
+    does('climb', 0.6);
+    s.climbs = null;
+    s.stick.moveY = 1;
+    does('off and away', 0.8);
+    s.stick.moveY = 0;
+    does('stand', 0.4);
+    seat.position.set(s.actor.renderPosition.x + 0.8, 0.1, s.actor.renderPosition.z);
+    s.now.seat = { on: seat, x: 0, y: 0.2, z: 0 };
+    does('into the saddle', 0.8);
+    s.now.seat = null;
+    does('and off it', 0.8);
   });
 });
 

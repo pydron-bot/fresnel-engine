@@ -7396,7 +7396,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + decoupled mouse/stick aim strafing!
       const footYawRef = classicOverhead ? 0 : camRig.yaw;
       // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
-      const mv = autoDemo || custody || frontDoor.inTitle || boarding?.busy ? NO_MOVE : controls.readMove();
+      const walks = autoDemo || custody || frontDoor.inTitle || (boarding?.busy && !boarding.ashore) ? null : controls.readMove();
+      if (walks && boarding?.ashore && Math.hypot(walks.x, walks.y) > 0.2) boarding.stop();
+      const mv = !walks || boarding?.busy ? NO_MOVE : walks;
       const jumpNow = jumpQueued && !custody && !boarding?.busy;
       jumpQueued = false;
       // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
