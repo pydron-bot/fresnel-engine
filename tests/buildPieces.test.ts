@@ -57,6 +57,32 @@ describe('a build cut into pieces', () => {
   }
 });
 
+describe('pictures of two kinds, built in turns', () => {
+  it('a shader declares the samplers its layout has, whichever picture the other material reads', () => {
+    const picture = (filter: THREE.MagnificationTextureFilter) => {
+      const t = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+      t.minFilter = t.magFilter = filter; // (one read to the nearest pixel has no sampler in WGSL)
+      return t;
+    };
+    const object = new THREE.Mesh(new THREE.BoxGeometry());
+    const kinds = [THREE.LinearFilter, THREE.NearestFilter];
+    const seen: number[][][] = [];
+    // Every way two builds can fall into step: the second begins after 0, 1, 2... pieces of the first.
+    for (let ahead = 0; ahead < 8; ahead++) {
+      const builds = kinds.map((f) => begin(object, new THREE.MeshStandardNodeMaterial({ map: picture(f) }), 'wgsl'));
+      const steps = builds.map((b) => buildSteps(b));
+      for (let i = 0; i < ahead; i++) steps[0].next();
+      for (let left = 2; left > 0;) left = steps.filter((s) => !s.next().done).length;
+      const samplers = builds.map((b) => {
+        const groups = (b as unknown as { getBindings(): { bindings: { isSampler?: boolean; isSampledTexture?: boolean }[] }[] }).getBindings();
+        return [groups.flatMap((g) => g.bindings).filter((x) => x.isSampler && !x.isSampledTexture).length, (b.fragmentShader.match(/: sampler;/g) ?? []).length];
+      });
+      seen.push(samplers);
+    }
+    expect(seen).toEqual(seen.map(() => [[1, 1], [0, 0]]));
+  });
+});
+
 class State {
   usedTimes = 0;
   constructor(public vertexShader: string, public fragmentShader: string, public computeShader: string, public nodeAttributes: any[], public bindings: any[],
