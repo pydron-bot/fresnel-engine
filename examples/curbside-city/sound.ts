@@ -7,26 +7,11 @@ export class CurbsideSound {
   private preview: GainNode | null = null;
 
   constructor(
-    private readonly bus: Pick<AudioBus, 'context' | 'isEnabled' | 'toggle' | 'setVolume'> & Partial<Pick<AudioBus, 'prepare'>>,
-    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'> & Partial<Pick<CurbsideAudioController, 'setMix' | 'prepare'>>,
+    private readonly bus: Pick<AudioBus, 'context' | 'isEnabled' | 'toggle' | 'setVolume'>,
+    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'> & Partial<Pick<CurbsideAudioController, 'setMix'>>,
     private readonly settings: Pick<CurbsideSettings, 'sound' | 'musicVol' | 'sfxVol' | 'scoreVol' | 'radioVol' | 'pauseMusic'>,
     private readonly paused: () => boolean,
   ) {}
-
-  /**
-   * While the game loads: the context, the bus and the music's instruments, so that the player's first touch only has to
-   * let them play. Rests between the two.
-   */
-  *prepare(): Generator<void, void> {
-    if (!this.settings.sound) return;
-    try {
-      const ctx = this.bus.prepare?.();
-      yield;
-      if (ctx) this.radio.prepare?.(ctx);
-    } catch {
-      // A browser may deny it before a touch: then it is made in the first one.
-    }
-  }
 
   sync(): void {
     const { sound, musicVol, sfxVol } = this.settings;

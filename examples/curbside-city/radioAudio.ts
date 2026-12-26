@@ -203,11 +203,6 @@ export class CurbsideAudioController {
     this.timer = setInterval(() => this.step(), 60);
   }
 
-  /** Everything made on this context ahead of the first touch, silent. */
-  prepare(context: AudioContext): void {
-    this.ensureStarted(context);
-  }
-
   /** The run's sound: on this context, or none (paused, sound off). What was playing goes on where it stopped. */
   setPlayback(context: AudioContext | null): void {
     if (context) this.ensureStarted(context);
@@ -404,8 +399,7 @@ export class CurbsideAudioController {
     this.blackout = active;
     if (!this.ctx || !this.mixer) return;
     const now = this.ctx.currentTime;
-    // (Nothing to wind down on a page that has not made a sound yet.)
-    if (this.humGain && this.humOsc && this.ctx.state === 'running') {
+    if (this.humGain && this.humOsc) {
       if (active) {
         this.humOsc.frequency.setValueAtTime(60, now);
         this.humOsc.frequency.exponentialRampToValueAtTime(22, now + 2.2);

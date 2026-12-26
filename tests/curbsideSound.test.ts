@@ -32,27 +32,6 @@ describe('Curbside sound', () => {
     expect(radio.setVolumes).toHaveBeenLastCalledWith(0.42, 0.65);
   });
 
-  it('makes the sound while the game loads, in two steps, and starts nothing', () => {
-    const { sound, bus, radio, settings, context } = fixture();
-    const [open, instruments] = [vi.fn(() => context), vi.fn()];
-    Object.assign(bus, { prepare: open });
-    Object.assign(radio, { prepare: instruments });
-    const steps = sound.prepare();
-    steps.next();
-    expect([open.mock.calls.length, instruments.mock.calls.length]).toEqual([1, 0]);
-    expect(steps.next().done).toBe(true);
-    expect(instruments).toHaveBeenCalledWith(context);
-    expect(bus.isEnabled).toBe(false);
-    expect(radio.setPlayback).toHaveBeenLastCalledWith(null);
-    // Refused, or sound off: the first touch does it, or nobody.
-    open.mockImplementation(() => { throw new Error('not before a touch'); });
-    expect(() => [...sound.prepare()]).not.toThrow();
-    settings.sound = false;
-    open.mockClear();
-    expect([...sound.prepare()]).toEqual([]);
-    expect(open).not.toHaveBeenCalled();
-  });
-
   it('respects a saved mute and distinguishes it from zero effects volume', () => {
     const { sound, bus, settings, radio, context } = fixture(false);
     sound.activate();

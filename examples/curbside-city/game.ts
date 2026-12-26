@@ -4393,8 +4393,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- What the music follows (`radioAudio.ts`) ----
   radioAudio.lite = pipeline.tier === 'phone' || pipeline.tier === 'low';
-  // The page's first place makes the sound ahead of the first touch; the next ones find it playing.
-  if (!host.skipTitle) for (const _ of sound.prepare()) await host.breathe();
   radioAudio.restoreDial(settings.station);
   radioAudio.localStation(currentMapId);
   /** No roof to keep the radio in. */
