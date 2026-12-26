@@ -287,6 +287,18 @@ describe('walls', () => {
     expect(s.enclosed).toBe(1);
   });
 
+  it('a faint sound that began behind one clears too when it is gone', () => {
+    let wall = true;
+    const { audio, s, run } = space({ walls: { blocked: () => wall } });
+    const v = s.place({ x: 20, z: 0, near: 20, gain: 0.04, loop: true })!, c = chain(v);
+    run(1);
+    expect(v.level).toBeCloseTo(0.016, 3);
+    wall = false;
+    run(1.5);
+    expect(v.level).toBeCloseTo(0.04, 3);
+    expect(c.cutoff.at(audio.currentTime)).toBeGreaterThan(12000);
+  });
+
   it('what a wall makes too faint to hear takes no voice', () => {
     const { s } = space({ walls: { blocked: () => true } });
     expect(s.place({ x: 20, z: 0, near: 20, gain: 0.02 })).toBeNull();
@@ -415,14 +427,13 @@ describe('what a game may set for itself', () => {
     const { audio, s, run } = space({ binaural: true });
     const kind = (v: { input: AudioNode }) => ([...after(v.input).to][0] as FakeNode).kind;
     for (let i = 0; i < 3; i++) {
-      const flat = s.place({ x: 20, z: 0, binaural: false })!, round = s.place({ x: 20, z: 0 })!;
-      expect([kind(flat), kind(round)]).toEqual(['panner', 'head']);
-      flat.keep(audio.currentTime);
-      round.keep(audio.currentTime);
+      const all = [false, true, false].map((binaural) => s.place({ x: 20, z: 0, binaural })!);
+      expect(all.map(kind)).toEqual(['panner', 'head', 'panner']);
+      for (const v of all) v.keep(audio.currentTime);
       run(0.1);
     }
-    // One from left to right is used again. One round the head is not: a browser's glides over from where it last was.
-    expect(audio.nodes.filter((n) => n.kind === 'panner')).toHaveLength(1);
+    // Those from left to right are used again. One round the head is not: a browser's glides over from where it last was.
+    expect(audio.nodes.filter((n) => n.kind === 'panner')).toHaveLength(2);
     expect(audio.nodes.filter((n) => n.kind === 'head')).toHaveLength(3);
   });
 

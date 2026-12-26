@@ -481,7 +481,7 @@ export class SoundSpace {
       let best: PlacedSound | null = null, most = 0;
       for (let i = 0; i < this.placed.length; i++) {
         const v = this.placed[i], due = v.level * (this.frames - v.asked);
-        if (v.muffle > 0 && v.level >= 0.02 && due > most) {
+        if (v.muffle > 0 && v.level >= FADED && due > most) {
           most = due;
           best = v;
         }
