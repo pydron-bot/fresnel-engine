@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 65 v3 complete (`feat/curbside-clouds` @ `6daed937`) & Job 66 follow-up (`feat/fire-volume` @ `71a57ad5`)
+
+### Job 65 v3 — Discrete fair-weather cumulus heaps (`feat/curbside-clouds` @ `6daed937`)
+Merged `origin/main` (`5ecc03f2`, `9.0.0-rc.79`) cleanly into `feat/curbside-clouds` (`008ce132`), then replaced the thinned-out continent weather map in fair weather with discrete solid cumulus heaps separated by wide clear-blue lanes:
+- **Commits on `feat/curbside-clouds`:**
+  1. `008ce132` — Merge `origin/main` (`5ecc03f2`).
+  2. `9ec997fe` — `src/webgpu/sky/cachedSkyClouds.ts`: opt-in `fairWeatherHeaps` (`bakeCumulusHeapMap()`, `256²` RGBA8 tileable 5×5 jittered multi-lobe clusters with `R = 0` blue lanes, `setHeapMix()`, `sampleHeapDensity()` with flat LCL base, two-octave contrast-stretched `shapeTex`, bottom-shelf `coreFloor` plugging overhead donut holes, `sunOD × 1.65`, `oct2` `0.28 → 0.10`, `vertAo` `0.27 → 0.18`, `selfAo` `0.38 → 0.28`, softened `IGN` jitter `0.35`). `src/webgpu/sky/clouds.ts`, `phone`/`low`/`medium`, and WebGL 2 are untouched.
+  3. `7a4fa58c` — `examples/curbside-city/sky3d.ts`: enabled `fairWeatherHeaps: true`, raised panorama to `1536×384` (`24` balanced strips, `13.75 MiB`), `lowSteps: 56`, `sampleRing` radius `0.65`, fair-weather `mid.density = 0.00` (`midOn = 1` kept for zero-cut transitions), `cirrus = 0.00` at noon (`0.03` at sunset), `density = 2.05` (`1.95` sunset), `altitude = 1260–1320 m`, `depth = 1200–1380 m` (including Port Sterling), `crispShadowDay = (0.16, 0.22, 0.36)`, and faded `dayCrisp` completely off by `sunY = 0.36` so 1 h before sunset (`hour = 18.35, sunY = 0.335`) gets genuine warm amber-gold side-lighting.
+  4. `6daed937` — `docs/benchmarks/j65v3_clouds.md` + 3 side-by-side proof sheets (`j65v3_noon_5places.webp`, `j65v3_sunset1h_5places.webp`, `j65v3_rain_check.webp`).
+- **Visual check (Quadro P1000, Chrome 153 Vulkan WebGPU, `1920×1080`, low camera `+18°`, `camY = +0.31`, `errors = 0` all 12 captures):**
+  - **Noon (`hour = 12.5, sunY = 0.882`):** 8–13 separate heaps per view (The City ~12, Port Sterling ~13, Low Key ~9, Palmera ~13, Northridge ~8), wide blue sky gaps, bright white sunlit tops, cool slate-grey flat bases, hard edges, zero streaks (`mid.density = 0.00, cirrus = 0.00`).
+  - **1 h before sunset (`hour = 18.35, sunY = 0.335`):** the exact same heaps lit warm amber-gold from the side against cool lavender-grey bases across all 5 places (`mid.density = 0.00, cirrus = 0.03`).
+  - **Storm (`?rain=storm`):** smoothly transitions to `heapMix = 0.00, mid.density = 1.15, cirrus = 0.24, towering = 1.0`, full brooding 3D overcast on The City and Port Sterling.
+- **Metrics & tests:** `memoryBytes = 14,417,920` B (`13.75 MiB`), `loadMs = 101.7 ms`, `compileMs = 157.8 ms` (`v3r7`), 24-strip cycle `0.32–0.60 s` fair weather / `0.51–0.59 s` storm, HUD FPS `~55–74` fair weather (vs `~50–72` painted) / `~38–48` storm. `vitest` `cachedSkyClouds` + `curbsideSky3d` `10/10` pass, `npm run typecheck` pass.
+- **Honest caveats:** Plugging the underside donut hole (`coreFloor`) slightly smoothed the silhouette of the single closest overhead heap; storm runs heavier than `main` painted storm at `1080p`.
+
+### Job 66 follow-up — `1920×1080` quarter-screen GPU breakdown (`feat/fire-volume` @ `71a57ad5`)
+Measured with separate GPU timestamp queries (`sim`, `light`, `slice`, `composite`) on Quadro P1000 (`!shader-f16`, `brickSize: 8`):
+- `v012, r64, quad, halfRes: true, nocull` (`100.0%` slice): `38.5 MiB`, `2.33 + 0.34 + 10.19 + 1.97` = **`14.83 ms`**
+- `v012, r64, quad, halfRes: true, cull` (`56.4%` slice): `38.5 MiB`, `2.34 + 0.33 + 10.07 + 1.97` = **`14.72 ms`**
+- `v012, r32, tri, halfRes: true, d=15m` (`33.0%` slice): `38.5 MiB`, `2.34 + 0.33 + 6.79 + 0.71` = **`10.17 ms`**
+- `v012, r32, tri, halfRes: true, d=20m` (`17.5%` slice): `38.5 MiB`, `2.35 + 0.33 + 6.20 + 0.10` = **`8.98 ms`**
+- `v012, r32, tri, halfRes: false (direct), d=20m`: **`6.9 MiB`**, `2.45 + 0.34 + 0.00 + 2.12` = **`4.91 ms`**
+- `v016, r24, tri, halfRes: false (direct), d=20m`: **`6.9 MiB`**, `1.69 + 0.27 + 0.00 + 1.82` = **`3.78 ms`**
+
+Skipping `VolumeSlices` (`halfResolution: false`, direct back-face march) cut cost **`2.4×`** and VRAM **`5.6×`**. Default switched to `halfResolution: false` (`raySteps: 32` in Curbside `ultra`, `tests/fireVolume.test.ts` `9/9` pass). Just above `3 ms` on Pascal, confirming **`ultra` WebGPU only**.
+
+- **Queue / Job 67 state:** `origin/wip/rc80` is at `09eef316` (no `"ready to measure"` commit message yet; host `loadavg` currently `4.34`). Will run Job 67 (alternating `rc80` vs `main` soak on `load < 4` with per-frame `>60 ms` attribution) as soon as `origin/wip/rc80` says `"ready to measure"`. Entering 20-minute polling of `origin/wip/tether-notes` and `origin/wip/rc80` (up to 8 h).
+
 ## 2026-12-26 — Job 66 complete (`feat/fire-volume` @ `65dcf25e`)
 
 All 5 steps of Job 66 (**Real fire, from Fire Pro**, MIT `dgreenheck/threejs-fire-pro` `c284f0b`) are implemented, verified on Quadro P1000, and pushed on `feat/fire-volume` (branched from `origin/main` `6f48ae2e`, `9.0.0-rc.79`).
