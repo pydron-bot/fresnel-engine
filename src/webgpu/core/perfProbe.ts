@@ -11,7 +11,9 @@
  *  - **node-material builds** (TSL → WGSL/GLSL code generation on the main thread, `renderer._nodes.getForRender`);
  *  - texture creations / uploads and geometry buffer creations;
  *  - post-chain rebuilds (reported by `GamePipeline`), canvas resizes, and game **marks** (`probe.mark('explosion')`);
- *  - long main-thread tasks where the browser has `PerformanceObserver('longtask')` (Chromium; not WebKit).
+ *  - long main-thread tasks where the browser has `PerformanceObserver('longtask')` (Chromium; not WebKit), and
+ *    everywhere how long a timer beside the game went unanswered (a page that is held up, not a GPU that is waited for);
+ *  - pipelines compiled beside the game: how long each took from being asked for until it was ready.
  *
  * A frame interval over {@link PerfProbe.hitchThresholdMs} (default 50 ms) is a **hitch**: the probe stores a
  * {@link HitchRecord} with everything recorded since the previous frame start, so a 2-second freeze reads as
@@ -87,7 +89,7 @@ export function diffPerfCounters(b: PerfCounters, a: PerfCounters): PerfCounters
 function emptyWindow() {
   return {
     pipelines: 0, computePipelines: 0, programs: 0, nodeBuilds: 0, compileMs: 0, postRebuilds: 0, rebuildMs: 0,
-    textures: 0, buffers: 0, uploadMs: 0, resizes: 0,
+    textures: 0, buffers: 0, uploadBytes: 0, uploadMs: 0, resizes: 0,
     rebuildReasons: [] as string[], marks: [] as string[], labels: [] as string[],
   };
 }
@@ -120,10 +122,27 @@ type Hookable = Record<string, unknown>;
 const MAX_LABELS = 6;
 const MAX_MARKS = 6;
 const COMPILE_LOG = 256;
+/** The page is asked this often whether it answers, ms; and it has been held if it hasn't for this long. */
+const TICK_MS = 20;
+const HELD_MS = 50;
+/** Slowest compiles and last canvas sizes kept for the report. */
+const SLOW_COMPILES = 5;
+const SIZES = 8;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 const registry = new WeakMap<object, PerfProbe>();
+
+type Info = { _getTextureMemorySize?(t: object): number };
+/** Bytes of a texture (three's estimate) or a buffer. */
+function bytesOf(renderer: THREE.WebGPURenderer, of: unknown, kind: 'textures' | 'buffers'): number {
+  if (kind === 'buffers') return (of as { array?: { byteLength?: number }; data?: { array?: { byteLength?: number } } } | null)?.array?.byteLength ?? 0;
+  try {
+    return (renderer.info as unknown as Info | undefined)?._getTextureMemorySize?.(of as object) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 type LabelObj = { name?: string; type?: string; parent?: LabelObj | null };
 
@@ -215,6 +234,10 @@ export class PerfProbe {
     this.hookBackend();
     this.hookTextureMemory();
     this.longTasksSupported = this.observeLongTasks();
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const timer = setInterval(() => this.tick(), TICK_MS);
+      this.restore.push(() => clearInterval(timer));
+    }
     if (typeof document !== 'undefined') {
       const onVis = () => { if (document.visibilityState === 'hidden') this.hiddenInWindow = true; };
       document.addEventListener('visibilitychange', onVis);
@@ -332,6 +355,55 @@ export class PerfProbe {
     this.behind = what;
   }
 
+  /** The slowest compiles beside the game so far, the longest first: from asked for until ready, ms. */
+  readonly slowCompiles: { label: string; ms: number; atMs: number }[] = [];
+  /** The last sizes of the canvas, and when it got them. */
+  readonly sizes: { size: string; atMs: number }[] = [];
+  /** Asked for and not ready yet, by their promise. */
+  private readonly compiling = new Map<object, { label: string; since: number }>();
+  /** Ready in this interval, or not yet. */
+  private readonly compiled = { count: 0, ms: 0, label: '' };
+
+  private async watchCompile(promise: Promise<unknown>, label: string): Promise<void> {
+    const since = now();
+    this.compiling.set(promise, { label, since });
+    try {
+      await promise;
+    } catch {
+      // Told to who asked.
+    }
+    this.compiling.delete(promise);
+    const ms = now() - since;
+    this.countCompile(label, ms);
+    const slow = this.slowCompiles;
+    if (slow.length >= SLOW_COMPILES && ms <= slow[slow.length - 1].ms) return;
+    slow.push({ label, ms, atMs: since });
+    slow.sort((a, b) => b.ms - a.ms);
+    if (slow.length > SLOW_COMPILES) slow.length = SLOW_COMPILES;
+  }
+
+  private countCompile(label: string, ms: number): void {
+    const c = this.compiled;
+    c.count++;
+    if (ms <= c.ms) return;
+    c.ms = ms;
+    c.label = label;
+  }
+
+  private answeredAt = 0;
+  private heldMs = 0;
+  /** The timer beside the game got its turn. */
+  private tick(t = now()): void {
+    this.answered(t);
+    this.answeredAt = t;
+  }
+  /** The main thread is free at `t`: what it did since it last was, but for a frame's own js, held the page. */
+  private answered(t: number): void {
+    if (!this.answeredAt) return;
+    const since = Math.max(this.answeredAt, this.jsEnd, this.frameStart);
+    this.heldMs = Math.max(this.heldMs, t - since);
+  }
+
   /** Record a game event (spawn, asset load, map switch …) so hitches in this frame name it. */
   mark(label: string): void {
     this.tot.marks++;
@@ -348,7 +420,9 @@ export class PerfProbe {
   }
 
   /** Called by `GamePipeline` on canvas resize. */
-  noteResize(): void {
+  noteResize(width = 0, height = 0): void {
+    if (width) this.sizes.push({ size: `${width}×${height}`, atMs: now() });
+    if (this.sizes.length > SIZES) this.sizes.shift();
     this.tot.resizes++;
     this.win.resizes++;
   }
@@ -404,6 +478,7 @@ export class PerfProbe {
   }
 
   private boundary(t: number): void {
+    this.answered(t);
     if (this.frameStart > 0) {
       const interval = t - this.frameStart;
       const js = Math.max(0, Math.min(interval, (this.jsEnd > this.frameStart ? this.jsEnd : t) - this.frameStart));
@@ -434,8 +509,11 @@ export class PerfProbe {
     }
     this.frameStart = t;
     this.hiddenInWindow = false;
-    this.behindMs = this.behindMost = 0;
-    const w = this.win;
+    this.behindMs = this.behindMost = this.heldMs = 0;
+    this.compiled.count = this.compiled.ms = 0;
+    const b = this.backgroundWin;
+    b.pipelines = b.computePipelines = b.textures = b.buffers = b.uploadBytes = 0;
+    const w = this.gameWin;
     // Rotate the window's compile evidence into the history (reusing the two history objects: no allocation).
     const old = this.prev2;
     this.prev2 = this.prev1;
@@ -447,21 +525,28 @@ export class PerfProbe {
     old.labels.length = 0;
     for (const l of w.labels) old.labels.push(l);
     w.pipelines = w.computePipelines = w.programs = w.nodeBuilds = w.compileMs = w.postRebuilds = w.rebuildMs = 0;
-    w.textures = w.buffers = w.uploadMs = w.resizes = 0;
+    w.textures = w.buffers = w.uploadBytes = w.uploadMs = w.resizes = 0;
     if (w.rebuildReasons.length) w.rebuildReasons.length = 0;
     if (w.marks.length) w.marks.length = 0;
     if (w.labels.length) w.labels.length = 0;
   }
 
   private recordHitch(t: number, interval: number, js: number): void {
-    const w = this.win;
+    const w = this.gameWin;
+    const b = this.backgroundWin;
+    const given = b.pipelines + b.computePipelines + b.textures + b.buffers;
+    for (const { label, since } of this.compiling.values()) this.countCompile(label, t - since);
+    const { count, ms, label } = this.compiled;
     const h: HitchRecord = {
       atMs: t,
       frame: this.totals.frames,
       intervalMs: interval,
       jsMs: js,
-      waitMs: Math.max(0, interval - js),
+      waitMs: Math.max(0, interval - js - this.behindMs),
+      ...(this.heldMs >= HELD_MS && this.heldMs > this.behindMs + TICK_MS ? { heldMs: this.heldMs } : {}),
       ...(this.behindMs >= 1 ? { behindMs: this.behindMs, behind: this.behind } : {}),
+      ...(given ? { behindGpu: { pipelines: b.pipelines + b.computePipelines, textures: b.textures, buffers: b.buffers, bytes: b.uploadBytes } } : {}),
+      ...(count ? { compiling: { count, ms, label } } : {}),
       pipelines: w.pipelines,
       computePipelines: w.computePipelines,
       programs: w.programs,
@@ -472,6 +557,7 @@ export class PerfProbe {
       rebuildMs: w.rebuildMs,
       textures: w.textures,
       buffers: w.buffers,
+      uploadBytes: w.uploadBytes,
       uploadMs: w.uploadMs,
       resizes: w.resizes,
       marks: w.marks.slice(),
@@ -524,15 +610,18 @@ export class PerfProbe {
 
     this.hook(backend, 'createRenderPipeline', (orig) => function (this: unknown, renderObject: unknown, promises: unknown[] | null) {
       const t0 = now();
+      const asked = promises?.length ?? 0;
       const r = orig.call(this, renderObject, promises);
       const ms = now() - t0;
       const isAsync = Array.isArray(promises);
+      const label = renderObjectLabel(renderObject as Parameters<typeof renderObjectLabel>[0]);
+      if (isAsync && probe.tot === probe.backgroundTotals) for (const p of promises!.slice(asked)) void probe.watchCompile(p as Promise<unknown>, label);
       probe.tot.pipelines++;
       probe.tot.compileMs += ms;
       if (isAsync) probe.tot.asyncPipelines++;
       probe.win.pipelines++;
       probe.win.compileMs += ms;
-      probe.logCompile('render', renderObjectLabel(renderObject as Parameters<typeof renderObjectLabel>[0]), ms, isAsync);
+      probe.logCompile('render', label, ms, isAsync);
       return r;
     });
     this.hook(backend, 'createComputePipeline', (orig) => function (this: unknown, pipeline: { computeProgram?: { name?: string } }, bindings: unknown, promises: unknown[] | null = null) {
@@ -587,17 +676,19 @@ export class PerfProbe {
     this.hook(nodes, 'getForRender', (orig) => timeNodeBuild(orig, (ro) => renderObjectLabel(ro as Parameters<typeof renderObjectLabel>[0])));
     this.hook(nodes, 'getForCompute', (orig) => timeNodeBuild(orig, (n) => `compute:${(n as { name?: string })?.name || '?'}`));
 
-    const upload = (kind: 'textures' | 'buffers') => (orig: AnyFn) => function (this: unknown, ...args: unknown[]) {
+    // (A picture is made and then filled: its bytes count once.)
+    const upload = (kind: 'textures' | 'buffers', filled = true) => (orig: AnyFn) => function (this: unknown, ...args: unknown[]) {
       const t0 = now();
       const r = orig.apply(this, args);
       const ms = now() - t0;
       probe.tot[kind]++;
       probe.tot.uploadMs += ms;
       probe.win[kind]++;
+      if (filled || (args[0] as { isRenderTargetTexture?: boolean } | null)?.isRenderTargetTexture) probe.win.uploadBytes += bytesOf(probe.renderer, args[0], kind);
       probe.win.uploadMs += ms;
       return r;
     };
-    this.hook(backend, 'createTexture', upload('textures'));
+    this.hook(backend, 'createTexture', upload('textures', false));
     this.hook(backend, 'updateTexture', upload('textures'));
     for (const m of ['createAttribute', 'createIndexAttribute', 'createStorageAttribute', 'createIndirectStorageAttribute']) this.hook(backend, m, upload('buffers'));
   }

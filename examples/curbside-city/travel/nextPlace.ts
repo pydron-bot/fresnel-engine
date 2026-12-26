@@ -433,8 +433,7 @@ export class NextPlace {
     if (session) {
       this.page.run(() => {
         session.loop.stop();
-        session.disposeStorm?.();
-        session.disposeDetail?.();
+        void session.disposeDetail?.();
       });
     } else if (this.undo.length) this.page.run(() => this.undo.splice(0).forEach((fn) => fn()));
     this.atLive.length = 0;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { PerfProbe } from '../src/webgpu/core/perfProbe';
 import { drawnPictures, GamePipeline } from '../src/webgpu/game/gamePipeline';
+import { WorldSlot } from '../src/webgpu/game/worldSlot';
 
 /** A renderer that draws a post quad whose pass draws `inner` objects; looking an object up takes a millisecond. */
 function chain(inner: number) {
@@ -106,6 +108,62 @@ describe('getting a world ready before play', () => {
     };
     expect(await most(false)).toBeLessThan(6);
     expect(await most(true)).toBeGreaterThan(8);
+  });
+
+  it('sends a waiting world\'s pictures up a megabyte a turn, before its first shader', async () => {
+    const { built, pipeline } = chain(3), scene = new THREE.Scene();
+    for (const [i, size] of [512, 512, 128, 64, 64].entries()) {
+      const map = new THREE.Texture({ width: size, height: size } as never);
+      map.name = `p${i}`;
+      map.needsUpdate = true;
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial({ map })));
+    }
+    pipeline.renderer.initTexture = (t: THREE.Texture) => void built.push(t.name);
+    Object.assign(pipeline, {
+      scene, links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) }, instanceCuller: { *twinSteps() {} },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0, forcePrewarmState: () => () => {},
+    });
+    await pipeline.prewarm({ frames: 0, awaitGpu: false, pace: async () => (built.push('|'), 50) });
+    expect(built.join(' ')).toMatch(/^\| p0 \| p1 \| p2 p3 p4 \| o1 o2 o3 quad/);
+  });
+
+  it('counts those pictures as the waiting world\'s own: dropped, it takes them along, and the game played has uploaded nothing', async () => {
+    const { pipeline } = chain(1), { renderer } = pipeline, scene = new THREE.Scene();
+    const gone: string[] = [];
+    const picture = (name: string) => {
+      const t = new THREE.Texture({ width: 512, height: 512 } as never);
+      t.name = name;
+      t.needsUpdate = true;
+      t.addEventListener('dispose', () => void gone.push(name));
+      return t;
+    };
+    const [road, sand, signs] = ['road', 'sand', 'signs'].map(picture);
+    for (const map of [road, sand, signs]) scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial({ map })));
+    class Objects { _renderObjects = new Set(); get = renderer._objects.get; dispose() {} }
+    class Empty { dispose() {} }
+    Object.assign(renderer.backend, { updateTexture() {} });
+    Object.assign(renderer, {
+      _objects: new Objects(), _renderContexts: new Empty(), _renderLists: new Empty(),
+      _textures: { updateTexture: (t: THREE.Texture) => renderer.backend.updateTexture(t), updateRenderTarget() {} },
+      initTexture(t: THREE.Texture) { this._textures.updateTexture(t); },
+    });
+    const played = WorldSlot.current(renderer), slot = WorldSlot.open(renderer);
+    // The road is drawn over here too.
+    renderer.initTexture(road);
+    const perf = PerfProbe.attach(renderer, { autoWarmFrames: 1e9 });
+    Object.assign(pipeline, {
+      scene, slot, perf, links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false, shared: { live: null }, prewarmObjects: new Set(),
+      instanceCuller: { *twinSteps() {}, detach() {} }, setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0, forcePrewarmState: () => () => {},
+      removeHoldFrame() {}, unbindResize() {}, disposeEffects() {}, post: null,
+    });
+    await pipeline.prewarm({ frames: 0, awaitGpu: false, pace: async () => 50 });
+    expect([perf.totals.textures, perf.backgroundTotals.textures]).toEqual([0, 3]);
+    expect([played.size.textures, slot.size.textures]).toEqual([1, 3]);
+    expect(played.active).toBe(true);
+    pipeline.retire();
+    expect(gone.sort()).toEqual(['sand', 'signs']);
+    perf.detach();
   });
 
   it('says how far along a paced warm-up is after every slice', async () => {

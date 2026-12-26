@@ -40,7 +40,7 @@ export interface DiagnosticsPipeline {
    * game's smoothed average) and the report shows hitches and pipeline compiles since start and after warm-up.
    */
   readonly perf?: Pick<PerfProbe, 'totals' | 'sinceWarm' | 'warm' | 'hitches' | 'intervals'> &
-    Partial<Pick<PerfProbe, 'onFrame' | 'onHitch' | 'lastJsMs' | 'warmAtMs' | 'textureMemory'>>;
+    Partial<Pick<PerfProbe, 'onFrame' | 'onHitch' | 'lastJsMs' | 'sizes' | 'slowCompiles' | 'warmAtMs' | 'textureMemory'>>;
   readonly backendName?: string;
   readonly gpuTimer?: Pick<GpuTimer, 'enabled' | 'supported' | 'total'> | null;
 }
@@ -414,8 +414,9 @@ export class DebugDiagnostics {
     const warm = perf.warm ? 'after warm-up' : 'warm-up not over';
     const lines = [
       `hitches: ${t.hitches.over50} >50ms · ${t.hitches.over250} >250ms · ${t.hitches.over1000} >1s since start (${t.frames} frames) · ${warm}: ${w.hitches.over50} / ${w.hitches.over250} / ${w.hitches.over1000}`,
-      `compiles: ${t.pipelines + t.computePipelines} pipelines (${w.pipelines + w.computePipelines} ${warm}) · ${t.nodeBuilds} node builds (${w.nodeBuilds}) · post rebuilds ${t.postRebuilds} (${w.postRebuilds}) · resizes ${t.resizes} · uploads ${t.textures} tex / ${t.buffers} buf`,
+      `compiles: ${t.pipelines + t.computePipelines} pipelines (${w.pipelines + w.computePipelines} ${warm}) · ${t.nodeBuilds} node builds (${w.nodeBuilds}) · post rebuilds ${t.postRebuilds} (${w.postRebuilds}) · resizes ${t.resizes}${perf.sizes?.length ? ` (${perf.sizes.map((s) => `${s.size} @${(s.atMs / 1000).toFixed(1)}s`).join(', ')})` : ''} · uploads ${t.textures} tex / ${t.buffers} buf`,
     ];
+    if (perf.slowCompiles?.length) lines.push(`slowest pipelines beside the game, asked for until ready: ${perf.slowCompiles.map((c) => `${f1(c.ms)} ms ${c.label} @${(c.atMs / 1000).toFixed(1)}s`).join(', ')}`);
     const play = this.session?.report();
     if (play?.spots?.length) lines.push('slow places in play, the worst first:', ...play.spots.slice(0, 8).map((s) => `  ${describeSpot(s)}`));
     if (play?.slowest.length) {

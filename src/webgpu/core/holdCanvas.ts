@@ -8,12 +8,15 @@ interface Context {
   getConfiguration?(): { format: string; usage?: number; viewFormats?: string[] } | null;
 }
 const RENDER_ATTACHMENT = 16;
+/** What unseen frames draw into, kept from one to the next: a town got ready on the way draws well over a hundred. */
+const spares = new WeakMap<object, { like: string; texture: Texture }>();
 const UNSEEN = ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'blitFramebuffer'] as const;
 
 /**
  * Keep the picture on the canvas while passes run that the player shouldn't see (shaders being recorded, a frame of a
  * world still getting ready). Until the returned function is called, the canvas is left alone: on WebGPU its passes go
- * to a texture nobody sees, on WebGL 2 it is neither cleared nor drawn to. Call it in the same task.
+ * to a texture nobody sees, on WebGL 2 it is neither cleared nor drawn to. Call it in the same task. The texture is
+ * kept for the next time: {@link dropSpareCanvas} once there is none.
  */
 export function holdCanvas(renderer: THREE.WebGPURenderer): () => void {
   const backend = renderer.backend as unknown as { device?: Device; context?: Context; gl?: WebGL2RenderingContext; isWebGLBackend?: boolean };
@@ -30,17 +33,24 @@ export function holdCanvas(renderer: THREE.WebGPURenderer): () => void {
   const canvas = renderer.domElement;
   const config = context?.getConfiguration?.();
   if (!context || !device || !config || !canvas.width || !canvas.height) return () => {};
-  let spare: Texture | null = null;
-  context.getCurrentTexture = () => (spare ??= device.createTexture({
-    label: 'unseen canvas',
-    size: [canvas.width, canvas.height],
-    format: config.format,
-    usage: config.usage ?? RENDER_ATTACHMENT,
-    viewFormats: config.viewFormats ?? [],
-  }));
-  return () => {
-    delete (context as { getCurrentTexture?: unknown }).getCurrentTexture;
-    // After the work that uses it, which has been submitted by now.
-    spare?.destroy();
+  context.getCurrentTexture = () => {
+    const kept = spares.get(device);
+    const usage = config.usage ?? RENDER_ATTACHMENT, viewFormats = config.viewFormats ?? [];
+    const like = [canvas.width, canvas.height, config.format, usage, viewFormats].join();
+    if (kept?.like === like) return kept.texture;
+    // (The work that used it has been submitted: frames are drawn in one task each.)
+    kept?.texture.destroy();
+    const texture = device.createTexture({ label: 'unseen canvas', size: [canvas.width, canvas.height], format: config.format, usage, viewFormats });
+    spares.set(device, { like, texture });
+    return texture;
   };
+  return () => { delete (context as { getCurrentTexture?: unknown }).getCurrentTexture; };
+}
+
+/** No more unseen frames for now: let go of what they were drawn into. */
+export function dropSpareCanvas(renderer: THREE.WebGPURenderer): void {
+  const { device } = (renderer?.backend ?? {}) as unknown as { device?: Device };
+  if (!device) return;
+  spares.get(device)?.texture.destroy();
+  spares.delete(device);
 }
