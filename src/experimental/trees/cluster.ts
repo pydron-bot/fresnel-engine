@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { dilateAlphaBleed, hyperTexturePainters } from '../../webgpu/foliage/hyperTextures';
 import { allAtOnce } from '../../core/steps';
-import { special, family } from './kinds';
+import { special, family, seedling } from './kinds';
 import type { TreeShape } from './grow';
 
 // Filter colour by covered area. Rescale alpha at each mip so alpha testing
@@ -90,7 +90,7 @@ const inks: Record<string, RGB> = {
   bush: [78, 147, 78],
   trellis: [99, 143, 56],
 };
-function paint(kind: string, size: number) {
+function paint(kind: string, size: number, firstFlush: boolean) {
   let state = 731;
   for (const c of kind) state = Math.imul(state, 31) + c.charCodeAt(0);
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -130,7 +130,24 @@ function paint(kind: string, size: number) {
       }
   }
   const wood: RGB = [104, 86, 48];
-  if (kind === 'weeping_willow') {
+  if (firstFlush) {
+    blade(0.5, 0, 0, 0.82, 0.018, wood, 1.12, true);
+    if (kind === 'ash') {
+      for (let i = 0; i < 4; i++)
+        for (const sign of [-1, 1]) {
+          blade(0.5, 0.13 + i * 0.18, sign * (0.42 - i * 0.06), 0.23, 0.069, ink, 1 + 0.09 * i);
+        }
+      blade(0.5, 0.74, 0, 0.25, 0.067, ink, 1.3);
+    } else if (kind === 'bush') {
+      for (const sign of [-1, 1]) blade(0.5, 0.13, sign * 0.39, 0.43, 0.14, ink, 1.12);
+      blade(0.5, 0.31, 0, 0.67, 0.19, ink, 1.3);
+    } else {
+      const round = kind === 'aspen';
+      blade(0.5, round ? 0.29 : 0.12, 0, round ? 0.66 : 0.86, round ? 0.32 : 0.227, ink, 1.22);
+      for (let i = 1; i < 6; i++)
+        for (const sign of [-1, 1]) blade(0.5, 0.29 + i * 0.085, sign * 0.14, 0.12, 0.007, ink, 1.52, true);
+    }
+  } else if (kind === 'weeping_willow') {
     // Four different sprays share the existing cutout. Keep a gutter
     // around each quadrant for bilinear filtering.
     for (let patch = 0; patch < 4; patch++) {
@@ -296,11 +313,11 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
 // Build only what is used. A recipe's three levels share one pair of images.
 export function library(high: boolean) {
   const side = high ? 512 : 256;
-  function make(kind: string, bark: TreeShape['bark'], ribs: number) {
+  function make(kind: string, bark: TreeShape['bark'], ribs: number, firstFlush: boolean) {
     const wood = allAtOnce(hyperTexturePainters.bakeBark(bark, side));
     wood.roughness.dispose();
     if (special(kind)) surface(kind, wood.albedo, side, ribs);
-    const leaves = paint(kind, side);
+    const leaves = paint(kind, side, firstFlush);
     return { wood: wood.albedo, normal: wood.normal, leaves };
   }
   const cache = new Map<string, ReturnType<typeof make>>();
@@ -309,8 +326,9 @@ export function library(high: boolean) {
     get({ recipe, bark }: TreeShape) {
       const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
       const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
-      const key = kind + ribs;
-      if (!cache.has(key)) cache.set(key, make(kind, bark, ribs));
+      const firstFlush = seedling(recipe.preset, recipe.years);
+      const key = kind + ribs + (firstFlush ? 'young' : '');
+      if (!cache.has(key)) cache.set(key, make(kind, bark, ribs, firstFlush));
       return cache.get(key)!;
     },
     dispose() {

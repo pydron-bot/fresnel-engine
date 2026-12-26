@@ -153,3 +153,51 @@ describe.each(['phone', 'high'] as const)('limits additional holes inside %s cro
     },
   );
 });
+
+it('distinguishes opposite ash, alternate aspen, basal bush and terminal oak in the first year', () => {
+  const maps = treeMaps();
+  const seedlings = (['ash_medium', 'aspen_medium', 'bush_1', 'oak_medium'] as const).map((preset) =>
+    DesignedTree.build({ preset, years: 1 }),
+  );
+  const [ash, aspen, bush, oak] = seedlings.map((t) => t.shape);
+  expect(ash.sprigs[0].point).toEqual(ash.sprigs[1].point);
+  expect(aspen.sprigs[0].point.y).toBeLessThan(aspen.sprigs[1].point.y);
+  expect(
+    bush.limbs.filter((l) => l.order === 1 && l.sections[0].point.y < bush.height * 0.3).length,
+  ).toBeGreaterThan(2);
+  expect(oak.sprigs.every((s) => s.point.y > oak.height * 0.55)).toBe(true);
+  const cuts = new Set<number>();
+  for (const t of seedlings) {
+    const leaves = maps.get(t.shape).leaves;
+    const mature = DesignedTree.build({ preset: t.shape.recipe.preset, years: 40 });
+    expect(maps.get(mature.shape).leaves).not.toBe(leaves);
+    const count = leaves.image.data!.filter((v, i) => i % 4 === 3 && v > 97).length;
+    cuts.add(count);
+    t.dispose();
+    mature.dispose();
+  }
+  expect(cuts.size).toBe(4);
+  maps.dispose();
+});
+
+it('varies both willow strand silhouettes and their modelled lengths', () => {
+  const tree = DesignedTree.build({ preset: 'weeping_willow' });
+  const lengths = tree.shape.sprigs.filter((s) => s.ribbon).map((s) => s.point.y - s.ribbon!.at(-1)!.y);
+  expect(Math.max(...lengths)).toBeGreaterThan(Math.min(...lengths) * 2);
+  const maps = treeMaps();
+  const { width, data } = maps.get(tree.shape).leaves.image;
+  const areas = new Array(4).fill(0);
+  for (let y = 0; y < width; y++)
+    for (let x = 0; x < width; x++)
+      if (data![4 * (x + y * width) + 3] > 96) areas[Number(x >= width / 2) + 2 * Number(y >= width / 2)]++;
+  expect(new Set(areas).size).toBe(4);
+  for (const g of tree.lod) {
+    const { uv, aFoliage } = g.attributes;
+    const patches = new Set<number>();
+    for (let i = 0; i < uv.count; i++)
+      if (aFoliage.getX(i)) patches.add(Math.floor(uv.getX(i) * 2) + Math.floor(uv.getY(i) * 2) * 2);
+    expect(patches.size).toBe(4);
+  }
+  maps.dispose();
+  tree.dispose();
+});

@@ -1,7 +1,7 @@
 /*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
 import { Vector3 as V, Quaternion as Q, Euler, BufferGeometry } from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
-import { kinds, special, type Kind } from './kinds';
+import { kinds, seedling, special, type Kind } from './kinds';
 import { development, child } from './years';
 import { growKind } from './habits';
 import { forms } from './forms';
@@ -204,6 +204,10 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     vine = preset === 'trellis',
     stage = development(recipe),
     depth = Math.min(form.levels, recipe.years < 2 ? 0 : stage.t < 0.105 ? 1 : stage.t < 0.26 ? 2 : 3);
+  const firstFlush = seedling(preset, recipe.years);
+  const bush = firstFlush && preset.startsWith('bush');
+  const ash = firstFlush && preset.startsWith('ash');
+  const poplar = firstFlush && preset.startsWith('aspen');
   const limbs: Limb[] = [],
     sprigs: Sprig[] = [];
   let top = 0;
@@ -222,7 +226,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     const { point, rotation: q, order: k, radius, length, id, dead } = queue[n],
       sections: Section[] = [];
     const rand = stream(seed ^ Math.imul(id, 0x45d9f3b)),
-      last = k === depth,
+      last = k === (bush ? 1 : depth),
       steps = form.sections[k];
     for (let i = 0; i <= steps; i++) {
       const r = Math.max(0.005, radius * (1 - ((form.evergreen || last ? 1 : form.taper[k]) * i) / steps));
@@ -256,21 +260,61 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         rotation: q.clone(),
         order: k + 1,
         radius: sections[steps].radius,
-        length: form.length[k + 1],
+        length: bush ? length * 0.26 : form.length[k + 1],
       });
-    const count = last
-      ? dead
-        ? 0
-        : Math.round(form.leaves.count * recipe.leaves)
-      : Math.max(1, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
-    const first = last ? form.leaves.start : k ? form.start[k + 1] : recipe.bare * (0.38 + 0.62 * stage.t);
+    if (firstFlush && last) {
+      // Opposite ash leaves, small alternate aspen leaves, a terminal oak
+      // flush or several low, outward-pointing bush leaders.
+      const count = Math.round((ash ? 8 : poplar ? 11 : bush ? 6 : 9) * recipe.leaves);
+      for (let i = 0; i < count; i++) {
+        const random = stream(seed ^ Math.imul(child(id, i + 1), 0x6c8e9cf5));
+        const rank = ash ? Math.floor(i / 2) / Math.ceil(count / 2) : i / count;
+        const t = ash
+          ? 0.35 + 0.63 * rank
+          : poplar
+            ? 0.18 + 0.81 * rank
+            : bush
+              ? 0.32 + 0.65 * rank
+              : 0.64 + 0.36 * rank;
+        const j = Math.floor(t * steps),
+          f = t * steps - j;
+        const p = sections[j].point.clone().lerp(sections[j + 1].point, f);
+        const spin = ash ? (i % 2) * Math.PI + Math.floor(i / 2) * Math.PI * 0.5 : i * 2.39996 + random() * 0.13;
+        const pitch = (ash ? 1.23 : poplar ? 1.06 : bush ? 0.97 : 1.43) - rank * 0.65 + recipe.droop;
+        const rotation = sections[j].rotation
+          .clone()
+          .slerp(sections[j + 1].rotation, f)
+          .multiply(new Q().setFromAxisAngle(up, spin))
+          .multiply(new Q().setFromAxisAngle(across, pitch));
+        sprigs.push({
+          point: p,
+          rotation,
+          size: length * (ash ? 0.37 : poplar ? 0.21 : bush ? 0.29 : 0.32) * (0.9 + 0.2 * random()),
+        });
+      }
+      continue;
+    }
+    const count = bush
+      ? Math.min(6, recipe.limbs)
+      : last
+        ? dead
+          ? 0
+          : Math.round(form.leaves.count * recipe.leaves)
+        : Math.max(1, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
+    const first = bush
+      ? 0.05
+      : last
+        ? form.leaves.start
+        : k
+          ? form.start[k + 1]
+          : recipe.bare * (0.38 + 0.62 * stage.t);
     const angle = ((last ? form.leaves.angle : k ? form.angle[k + 1] : recipe.angle) * Math.PI) / 180;
     const offset = rand();
     for (let i = 0; i < count; i++) {
       const branch = child(id, i + 1);
       const random = stream(seed ^ Math.imul(branch, 0x6c8e9cf5));
       // A prefix of this low-discrepancy sequence fills the same crown at every age.
-      const t = first + (1 - first) * ((0.37 + i * 0.754877666 + random() * 0.11) % 1);
+      const t = first + (bush ? 0.23 : 1 - first) * ((0.37 + i * 0.754877666 + random() * 0.11) % 1);
       const j = Math.min(steps - 1, Math.floor(t * steps)),
         alpha = t * steps - j;
       const a = sections[j],
@@ -281,7 +325,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         .clone()
         .slerp(b.rotation, alpha)
         .multiply(new Q().setFromAxisAngle(up, spin))
-        .multiply(new Q().setFromAxisAngle(across, angle));
+        .multiply(new Q().setFromAxisAngle(across, bush ? 0.74 : angle));
       if (last)
         sprigs.push({
           point: p,
@@ -296,7 +340,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
           rotation: rot,
           order: k + 1,
           radius: form.radius[k + 1] * (a.radius * (1 - alpha) + b.radius * alpha),
-          length: form.length[k + 1] * (form.evergreen ? 1 - t : 1),
+          length: bush ? length * (0.75 + random() * 0.23) : form.length[k + 1] * (form.evergreen ? 1 - t : 1),
         });
     }
     if (n % 4 === 0) yield 'branch';
@@ -317,7 +361,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   }
   const height = recipe.height * recipe.age * stage.height,
     scale = height / Math.max(top, 0.1);
-  const lateral = scale * stage.width * recipe.spread * Math.sqrt(recipe.age);
+  const lateral = scale * (bush ? 0.58 : stage.width) * recipe.spread * Math.sqrt(recipe.age);
   function place(p: V) {
     p.x *= lateral;
     p.z *= lateral * (vine ? 0.4 : 1);
@@ -332,7 +376,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   for (let i = 0; i < sprigs.length; i++) {
     const s = sprigs[i];
     place(s.point);
-    s.size = clamp(s.size * scale, height * 0.02, height * 0.27);
+    s.size = clamp(s.size * scale, height * 0.02, height * (firstFlush ? 0.51 : 0.27));
     if (i % 128 === 0) yield 'sprig';
   }
   return {

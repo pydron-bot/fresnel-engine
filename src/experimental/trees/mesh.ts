@@ -2,7 +2,7 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
 import type { Steps } from '../../core/steps';
 import { woodPlan, sectionAt, crown } from './detail';
-import { family } from './kinds';
+import { family, seedling } from './kinds';
 import type { TreeShape } from './grow';
 
 // Keep the parent before any fork. Spend the remaining triangles on evenly spaced sprigs
@@ -22,6 +22,7 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   let patch = 0,
     shade = 0;
   const willow = shape.recipe.preset === 'weeping_willow';
+  const firstFlush = seedling(shape.recipe.preset, shape.recipe.years);
   function vertex(p: V, n: V, u: number, v: number, leaf: number) {
     const h = Math.max(0, Math.min(1, p.y / height)),
       d = Math.hypot(p.x, p.z) / height;
@@ -211,19 +212,25 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     const s = chosen[i];
     patch = (i + seed) % 4;
     shade = succulent ? 0 : variance(i);
-    const size = succulent
-      ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
-      : leafSize *
-        (1 + gain) *
-        (flatCards ? (shape.recipe.preset.startsWith('pine') ? 1.29 : 1.13) : 1) *
-        (1 + 0.38 * shade) *
-        extent *
-        (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
-        (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
+    const size = firstFlush
+      ? s.size * leafSize * (1 + shade * 0.35)
+      : succulent
+        ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
+        : leafSize *
+          (1 + gain) *
+          (flatCards ? (shape.recipe.preset.startsWith('pine') ? 1.29 : 1.13) : 1) *
+          (1 + 0.38 * shade) *
+          extent *
+          (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
+          (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
     up.applyAxisAngle(right, shade * 0.61);
-    const root = slender ? attach(s.point) : s.point.clone().multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain));
+    const root = firstFlush
+      ? s.point
+      : slender
+        ? attach(s.point)
+        : s.point.clone().multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain));
     if (slender) {
       up.subVectors(s.point, root)
         .addScaledVector(new V(0, 1, 0), size * 0.42)
@@ -238,8 +245,11 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
         const p = root
           .clone()
           .addScaledVector(right, (u - 0.5) * size)
-          .addScaledVector(up, (j - (slender ? 0 : 0.32)) * size)
-          .addScaledVector(forward, cols === 2 && k === 1 ? size * 0.34 * (slender ? j : 1) : 0);
+          .addScaledVector(up, (j - (slender || firstFlush ? 0 : 0.32)) * size)
+          .addScaledVector(
+            forward,
+            cols === 2 && k === 1 ? size * (firstFlush ? 0.1 : 0.34) * (slender || firstFlush ? j : 1) : 0,
+          );
         p.y = Math.max(0.01, p.y);
         const n = new V(p.x, p.y - height * 0.57, p.z).normalize();
         n.addScaledVector(p.clone().sub(s.point).normalize(), 0.48).addScaledVector(up, 0.18).normalize();
