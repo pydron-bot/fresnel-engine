@@ -146,11 +146,14 @@ function keepLightKeys(proto: LightsNode): void {
 }
 
 interface Range { start: number; count: number; listed?: number }
+/**
+ * `turn`: how often the list was emptied; a range is on it when `listed` says the same. It belongs to the list: three
+ * copies a group for each object with the same shader, and the copies share one list and one cache of ranges.
+ */
+type RangeList = Range[] & { turn?: number };
 interface UniformsGroup {
   _updateRangeCache: Map<number, Range>;
-  updateRanges: Range[];
-  /** How often the list was emptied: a range is on it when `listed` says the same. */
-  listTurn?: number;
+  updateRanges: RangeList;
   buffer: Float32Array;
   addUniformUpdateRange(u: { index: number; offset: number; itemSize: number }): void;
   clearUpdateRanges(): void;
@@ -166,18 +169,19 @@ function quietRanges(group: object): void {
   if (!proto || quietGroups.has(proto) || !Object.hasOwn(proto, '_getBufferForType')) return;
   quietGroups.add(proto);
   proto.addUniformUpdateRange = function ({ index, offset, itemSize }) {
-    const turn = this.listTurn ?? 0;
+    const list = this.updateRanges, turn = list.turn ?? 0;
     let range = this._updateRangeCache.get(index);
     if (!range) this._updateRangeCache.set(index, (range = { start: 0, count: 0, listed: -1 }));
     if (range.listed === turn) return;
     range.start = offset;
     range.count = itemSize;
     range.listed = turn;
-    this.updateRanges.push(range);
+    list.push(range);
   };
   proto.clearUpdateRanges = function () {
-    this.listTurn = (this.listTurn ?? 0) + 1;
-    this.updateRanges.length = 0;
+    const list = this.updateRanges;
+    list.turn = (list.turn ?? 0) + 1;
+    list.length = 0;
   };
   const views = new WeakMap<ArrayBufferLike, { int: Int32Array; uint: Uint32Array }>();
   proto._getBufferForType = function (type) {

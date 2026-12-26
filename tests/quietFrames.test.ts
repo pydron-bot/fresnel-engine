@@ -102,6 +102,28 @@ describe('quietFrames', () => {
     }
   });
 
+  it('sends each object its own numbers, though three gives copies of a group one list between them', () => {
+    // (Written out: `stand(false)` has the same class, changed for good by the first one that was quiet.)
+    stand(true).frame();
+    // Copied before it has a buffer, as three does.
+    const s = stand(true);
+    const [a, b]: Any[] = [s.uniforms.clone(), s.uniforms.clone()], WEAR = '0+1', AT = '4+3';
+    const draw = (g: Any, wear: number, x: number) => {
+      s.wear.value = wear;
+      s.at.value.x = x;
+      g.update();
+      const listed = g.updateRanges.map((r: Any) => `${r.start}+${r.count}`).join();
+      if (g.updateRanges.length > 0) g.clearUpdateRanges();
+      return listed;
+    };
+    draw(a, 100, 100);
+    draw(b, 200, 200);
+    for (let i = 1; i < 6; i++) {
+      expect(draw(a, i, 100)).toBe(WEAR);
+      expect(draw(b, i, 200 + i)).toBe(`${WEAR},${AT}`);
+    }
+  });
+
   it('gives an object drawn the key three gives it, whatever changes', () => {
     const o: Any = Object.create(RenderObject.prototype);
     let nodes = 11;
