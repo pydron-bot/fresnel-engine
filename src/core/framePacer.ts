@@ -277,7 +277,8 @@ export class FramePacer {
     if (this.stopped) return;
     this.asking = false;
     if (this.held) return;
-    this.settle();
+    // (Back to back, a task may not have ended yet for whoever counts by it.)
+    if (this.every) this.settle();
     const resolve = this.waiting.shift();
     const now = this.now();
     this.stats.waitedMs += Math.max(0, now - this.askedAt);

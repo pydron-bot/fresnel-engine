@@ -2185,6 +2185,12 @@ it draws one triangle with each pipeline that camera sees, a few per frame, then
 for the GPU between frames. Many drivers finish compiling only at a pipeline's first draw. The world is ready then;
 `pipeline.rehearseRest({ pace })` does the same for everything out of view until it goes on screen.
 
+Where a picture covers the screen and nothing is being played, the second world needn't wait for frames. Set
+`next.alone = true` on the waiting pipeline (everything compiles at once, first draws come many at a time, the sky is lit
+in one go) and call `pacer.nonstop()`: steps follow each other, and a frame is let through every 100 ms so that the
+picture keeps moving. `pacer.hurry(share)` goes back to working between frames; set `alone` to false with it.
+`onProgress` of `prewarm` and `rehearse` tell a loading bar how far along they are.
+
 **Building beside a running game.** Write long work once, as a generator that yields the name of each piece it has done
 (`Steps<T>`, `core/steps`), and run it either way: `allAtOnce(steps)` behind a loading screen, or
 `await inSteps(steps, rest)`, which calls `rest(name)` after each piece and waits if it gets a promise back.
