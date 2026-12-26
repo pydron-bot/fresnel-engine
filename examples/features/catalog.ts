@@ -557,23 +557,23 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     about: [
       '<b>Shoot</b>: tap a thing, and it breaks from that spot. Tap a piece, and it breaks again. <b>Cut</b>: drag a line across, and it is cut along it. With Shoot, a drag turns the view; two fingers or the right mouse button always do. <b>B</b> breaks everything, <b>R</b> puts it back.',
       'Each piece is a cell round a random point, and most points lie round the hit, so the splinters are small there. For the pane the pattern goes straight through. The pieces fit each other without gaps, and the inside has a look of its own: split wood, raw clay, chalk.',
-      'Nothing is prepared. The work is spread over frames, at most about 1.5 ms in each; the bar above says how much it was. A game can also break its models ahead of time and load the pieces.',
+      'Nothing is prepared. The work is spread over frames, about 1.5 ms in each, more in the first breaks and on a phone; the bar above says how much it was. A game can also break its models ahead of time and load the pieces.',
       'A mesh with holes, such as a crate without a bottom, has them filled. One that is open all over breaks as its hull or its box.',
     ],
     cost: [
       ['Breaking', 'crate into 30 pieces 4 ms, figure of 2,500 triangles 19 ms, spread over frames (Node, hive1)'],
       ['Draws', '1 for all pieces of one look, and 1 for their shadow; none while nothing is broken'],
       ['Physics', '24 pieces: 0.2 ms a frame while they fall, nothing once they rest'],
-      ['Limits', 'phone 12 pieces and 700 triangles each, 3 things at once · high 36 and 4,000, 6 things'],
+      ['Limits', 'phone 12 pieces and 3,000 triangles each, 3 things at once · high 36 and 6,000, 6 things'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
-    snippet: `const pieces = new BrokenPieces(brokenPiecesFor(tier));
-const work = new InFrames();
+    snippet: `const limits = brokenPiecesFor(tier);
+const pieces = new BrokenPieces(limits), work = new InFrames();
 scene.add(pieces.mesh);
 
 // it is hit at \`point\`:
 const impact = crate.worldToLocal(point.clone()).toArray();
-const model = await work.add(breakModel(meshArrays(crate), { pieces: 24, impact }));
+const model = await work.add(breakModel(meshArrays(crate), { ...limits, impact }));
 crate.visible = false;
 pieces.add(model, crate.matrixWorld, { impact: point.toArray() });
 

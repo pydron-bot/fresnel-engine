@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { breakModel, BrokenPieces, brokenPiecesFor, InFrames, meshArrays, pieceMesh, sliceModel, type BrokenModel, type MeshArrays } from 'fresnel-engine/experimental';
-import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
+import { allAtOnce, backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { light } from '../physics/look';
 import { createLab } from '../shell';
@@ -45,6 +45,8 @@ interface Item {
   pieces: BrokenPieces;
 }
 const limits = brokenPiecesFor(tier);
+/** Most pieces to ask for; a hollow thing can give some more. */
+const MOST = Math.min(56, Math.round(limits.pieces * 1.5)), ROOM = Math.min(64, limits.pieces * 2);
 const items = things().map((thing): Item => {
   const whole = new THREE.Mesh(thing.geometry, thing.material());
   whole.position.set(...thing.at);
@@ -52,11 +54,14 @@ const items = things().map((thing): Item => {
   whole.castShadow = thing.id !== 'pane';
   whole.receiveShadow = true;
   whole.updateMatrixWorld();
-  // Every piece may be broken again, so there is room for more than one lot; they stay until all is put back.
-  const pieces = new BrokenPieces({ objects: 8, pieces: Math.min(64, limits.pieces * 1.5), triangles: small ? 3000 : 6000, material: thing.material(), insideColor: thing.inside, stay: 1e6, far: 1e6 });
+  // Round things have many triangles of their own, and all of their pieces have to fit. Every piece may be broken again,
+  // so there is room for more than one lot; they stay until all is put back, and with no room left nothing more breaks.
+  const arrays = meshArrays(thing.geometry), own = (arrays.index ?? arrays.position).length / (arrays.index ? 3 : 9), triangles = Math.round(small ? 1200 + 2.5 * own : 2500 + 3 * own);
+  const objects = Math.min(16, Math.floor(512 / ROOM), Math.floor((small ? 48_000 : 90_000) / triangles));
+  const pieces = new BrokenPieces({ objects, pieces: ROOM, triangles, material: thing.material(), insideColor: thing.inside, stay: 1e6, far: 1e6 });
   pieces.mesh.castShadow = whole.castShadow;
   scene.add(whole, pieces.mesh);
-  return { thing, arrays: meshArrays(thing.geometry), whole, pieces };
+  return { thing, arrays, whole, pieces };
 });
 // The pane stands in a rail.
 const rail = new THREE.Mesh(new THREE.BoxGeometry(PANE_FRAME.wide + 0.1, 0.09, 0.12).translate(0, 0.045, 0), new THREE.MeshStandardNodeMaterial({ color: 0x2b3138, roughness: 0.5, metalness: 0.4 }));
@@ -67,7 +72,7 @@ scene.add(rail);
 
 // ---- Breaking: worked out a little in each frame, and let go when it is done.
 const work = new InFrames(), busy = new Set<object>();
-let count = limits.pieces, time = 1, seed = 1, note = '', longest = 0, spent = 0, took = 0, lot = 0;
+let count = limits.pieces, time = 1, seed = 1, note = '', longest = 0, spent = 0, took = 0, lot = 0, made = 0;
 const v = new THREE.Vector3(), back = new THREE.Matrix4();
 
 interface Target {
@@ -82,26 +87,40 @@ interface Target {
   point: THREE.Vector3;
 }
 
-function release(t: Target, made: Promise<BrokenModel>, impact: THREE.Vector3, push: number, velocity?: [number, number, number]): void {
+/** Is there no place for the pieces of a piece? Taking the oldest away would make most of the thing vanish. */
+function full({ item, size }: Target): boolean {
+  if (size === 1 || item.pieces.room === Infinity) return false;
+  note = 'No room for more pieces: put it back';
+  return true;
+}
+
+function release(t: Target, making: Promise<BrokenModel>, impact: THREE.Vector3, push: number, velocity?: [number, number, number]): void {
   busy.add(t.key);
   if (busy.size === 1) spent = longest = 0;
-  void made.then((model) => {
+  void making.then((model) => {
     busy.delete(t.key);
-    if (!model.pieces.length) return;
+    if (!model.pieces.length || full(t)) {
+      if (!busy.size) lot = 0;
+      return;
+    }
     t.gone();
+    made += model.pieces.length - (t.size === 1 ? 0 : 1);
     t.item.pieces.add(model, t.matrix, { impact: impact.toArray(), push, velocity, density: t.item.thing.density, seed });
     took = spent;
     lot += model.pieces.length;
     if (busy.size) return;
-    note = `${lot} pieces in ${took.toFixed(1)} ms, at most ${longest.toFixed(1)} ms a frame`;
+    note = innerWidth < 600 ? `${lot} in ${took.toFixed(0)} ms` : `broke into ${lot} in ${took.toFixed(1)} ms, at most ${longest.toFixed(1)} ms a frame`;
     lot = 0;
+  }).catch((e) => {
+    busy.delete(t.key);
+    console.error(e);
   });
 }
 
 function shatter(t: Target, along: THREE.Vector3): void {
   const { item: { thing } } = t, impact = v.copy(t.point).applyMatrix4(back.copy(t.matrix).invert()).toArray(), n = t.size === 1 ? count : Math.max(3, Math.round(count * t.size));
   const speed = along.clone().multiplyScalar(1.4);
-  release(t, work.add(breakModel(t.mesh, { pieces: n, seed: ++seed, impact, radius: thing.radius * Math.cbrt(t.size), ...(t.size === 1 ? thing.options : {}) })), t.point, thing.push, speed.toArray());
+  release(t, work.add(breakModel(t.mesh, { pieces: n, triangles: t.item.pieces.limits.triangles, seed: ++seed, impact, radius: thing.radius * Math.cbrt(t.size), ...(t.size === 1 ? thing.options : {}) })), t.point, thing.push, speed.toArray());
 }
 
 const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
@@ -138,7 +157,7 @@ function shoot(x: number, y: number): void {
   if (!t) return;
   flash.position.copy(t.point);
   flashed = 1;
-  if (t.size > TOO_SMALL) shatter(t, aim(x, y).direction);
+  if (t.size > TOO_SMALL && !full(t)) shatter(t, aim(x, y).direction);
   t.item.pieces.push(t.point.toArray(), 0.5, 2.5);
 }
 const flash = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicNodeMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, toneMapped: false }));
@@ -154,6 +173,7 @@ function cut(ax: number, ay: number, bx: number, by: number): void {
     const t = under(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n);
     if (!t || seen.has(t.key) || t.size < TOO_SMALL) continue;
     seen.add(t.key);
+    if (full(t)) continue;
     // The plane through the eye and the line, in the thing's own space.
     back.copy(t.matrix).invert();
     const n1 = normal.clone().transformDirection(back), at = eye.clone().applyMatrix4(back);
@@ -164,7 +184,7 @@ function cut(ax: number, ay: number, bx: number, by: number): void {
 function putBack(): void {
   work.clear();
   busy.clear();
-  lot = 0;
+  lot = made = 0;
   note = '';
   for (const { whole, pieces } of items) {
     whole.visible = true;
@@ -182,7 +202,7 @@ function all(): void {
 let tool = 'shoot';
 const lab = createLab('fracture', [
   { kind: 'select', id: 'tool', label: 'Tap or drag to', value: 'shoot', options: [{ value: 'shoot', label: 'Shoot (tap)' }, { value: 'cut', label: 'Cut (drag a line)' }], onChange: (t) => { tool = t; pick(); } },
-  { kind: 'slider', id: 'pieces', label: 'Pieces', min: 4, max: Math.min(64, Math.round(limits.pieces * 1.5)), step: 1, value: limits.pieces, onInput: (n) => { count = n; } },
+  { kind: 'slider', id: 'pieces', label: 'Pieces', min: 4, max: MOST, step: 1, value: limits.pieces, onInput: (n) => { count = n; } },
   { kind: 'slider', id: 'time', label: 'Time', min: 0.05, max: 1, step: 0.05, value: 1, unit: '×', onInput: (n) => { time = n; } },
   { kind: 'buttons', label: 'Do something', buttons: [{ id: 'all', label: 'Break everything', hotkey: 'KeyB', onClick: all }, { id: 'back', label: 'Put it all back', hotkey: 'KeyR', onClick: putBack }] },
 ], { tier });
@@ -294,22 +314,32 @@ function frame(now: number): void {
   if (now - told < 200) return;
   told = now;
   const s = stats();
-  lab.setStats(`${note ? `${note} · ` : ''}${fps.toFixed(0)} fps · ${s.pieces} pieces, ${s.awake} awake · ${s.draws} draws`);
+  lab.setStats(`${fps.toFixed(0)} fps · ${s.pieces} pieces, ${s.awake} awake · ${s.draws} draws${note && ` · ${note}`}`);
 }
 const stats = () => {
   const s = items.map((i) => i.pieces.stats), sum = (k: 'pieces' | 'awake' | 'objects') => s.reduce((n, x) => n + x[k], 0);
-  return { backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, whole: items.filter((i) => i.whole.visible).length, objects: sum('objects'), pieces: sum('pieces'), awake: sum('awake'), waiting: work.waiting, took, longest, note };
+  return { backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, whole: items.filter((i) => i.whole.visible).length, objects: sum('objects'), pieces: sum('pieces'), made, awake: sum('awake'), waiting: work.waiting, took, longest, note };
 };
 
-// ---- Everything is seen once before the first frame, so nothing compiles later; and one break of each is done unseen,
+/** A spot on the screen where a thing is, or a large piece of it. */
+function spot(id: string): [number, number] | null {
+  const item = items.find((i) => i.thing.id === id)!, at = item.whole.getWorldPosition(v).add(new THREE.Vector3(0, item.whole.visible ? 0.4 : 0.15, 0));
+  camera.updateMatrixWorld();
+  at.project(camera);
+  const x = ((at.x + 1) / 2) * innerWidth, y = ((1 - at.y) / 2) * innerHeight;
+  for (let far = 0; far < 160; far += 6) for (let a = 0; a < 12; a++) {
+    const px = x + Math.cos(a * 0.524) * far, py = y + Math.sin(a * 0.524) * far, t = under(px, py);
+    if (t?.item === item && t.size > TOO_SMALL * 2) return [px, py];
+  }
+  return null;
+}
+
+// ---- Everything is seen once before the first frame, so nothing compiles later; and two breaks of each are done unseen,
 // so that the first one in play finds the code warm.
 await load.step('shaders');
 renderer.info.autoReset = false;
 for (const item of items) {
-  const s = breakModel(item.arrays, { pieces: 6, ...item.thing.options });
-  let r = s.next();
-  while (!r.done) r = s.next();
-  item.pieces.add(r.value, item.whole.matrixWorld);
+  for (const pieces of [6, 10]) item.pieces.add(allAtOnce(breakModel(item.arrays, { pieces, triangles: item.pieces.limits.triangles, ...item.thing.options })), item.whole.matrixWorld);
 }
 update(0);
 flash.visible = true;
@@ -327,4 +357,4 @@ last = performance.now();
 requestAnimationFrame(frame);
 await load.done();
 
-(globalThis as { __fresnel?: unknown }).__fresnel = { stats, lab, shoot, cut, all, putBack, look: (y: number, p: number, z = 1) => { yaw = y; pitch = p; zoom = z; } };
+(globalThis as { __fresnel?: unknown }).__fresnel = { stats, lab, shoot, cut, all, putBack, spot, look: (y: number, p: number, z = 1) => { yaw = y; pitch = p; zoom = z; } };
