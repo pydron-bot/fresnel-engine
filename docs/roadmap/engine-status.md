@@ -2,6 +2,47 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 16: a town picked on the world map comes too slowly (2026-12-25)
+
+`feat/quick-travel`, from `origin/wip/steady-towns` (d3892db8). **From the map every town now takes less time than the first start of the game on the same machine.** That holds in every run on both renderers, here, drawn in software. I have not seen your five minutes, and nothing was tried on an iPhone or in WebKit.
+
+City to Palmera, `phone` tier, seconds, and in brackets the part of the first start in the same run:
+
+| | Before | Now |
+|---|---:|---:|
+| WebGL 2 | 83 (1.33) | 34 (0.75) |
+| WebGPU | 93 (1.65), 62 (1.48) | 21 (0.53) |
+| WebGPU, two processor cores only | 88 (1.73) | 45 (0.91) |
+| WebGPU, main thread slowed four times | 77 (1.33) | 59 (0.99) |
+
+City, Palmera, Low Key, Port Sterling in one go:
+
+| | To Palmera | To Low Key | To Port Sterling |
+|---|---:|---:|---:|
+| WebGL 2, before | 74 (1.44) | 50 (0.98) | 65 (1.28) |
+| WebGL 2, now | 44 (0.87) | 33 (0.64) | 28 (0.55) |
+| WebGPU, now (the old one not run) | 42 (0.90) | 28 (0.59) | 23 (0.48) |
+
+The machine is shared and busy, so go by the brackets. Single runs; earlier builds of this branch with the same pacing gave 0.75 to 0.90.
+
+- **Where it went.** You read it right. Before, in WebGPU: 25 s of work, 54 s of waiting for a turn, under 1 s for compiles. Now 10 s and 3 s. Work fell as well because each short slice of the warm-up walks past everything that is ready before it gets to something new: about 210 slices before, 60 now. I think that is also where your 135 s of main-thread work come from, but I couldn't show it: neither two cores nor a slow main thread brought the minutes here. Please run the same probe on GitHub's machine.
+- **What changed.** Once the picture covers the old town, `NextPlace.alone()` lets the steps follow each other (`FramePacer.nonstop`), with a frame let through every 100 ms and not waited for when late. Every shader compiles at once, pictures go up first, first draws come 16 or more at a time, and the sky is lit in one go (`GamePipeline.alone`). A wait in the solid mist already works like the first start; it goes the old way, one map after the other.
+- **A town begun by road, then picked on the map** takes over what is done (Low Key 24 s, 0.59) and is now rehearsed where the map puts the player, not at the bridge. Picking another town than the one begun works too.
+- **The bar** follows the steps, the shaders and the first draws. It stood at 45 % for 38 to 49 % of the wait; now at most 13 to 17 %. With a town already begun by road it was 28 %, of a shorter wait.
+- **The picture on the way** gets 7 to 26 frames a second on average, but it is less even than before: while everything compiles at once it stood still for 1.2 to 3.8 s (5.5 s on two cores), where the longest before was about 1 s. That is software drawing, where compiler, page and picture share the processor. If it shows on a phone, the number of compiles at once is the thing to lower.
+- **While they drive** the pacing is as it was. `test:curbside:seafront`, two runs each, frames over 33 ms: out along the seafront 53 and 97 before, 55 and 44 now; back 24 and 14 before, 16 and 12 now; inland 37 and 14 before, 37 and 31 now. The spread between two runs of one build is as large as any difference between the builds. All four runs end with exit 1, old build and new: the budget for slow frames isn't met on this busy machine. City to Low Key by road, turned back once: no stop, nothing compiled in play.
+- **The probe.** `travel-probe.mjs --menu` says where the time of each town went. `--first=1` fails when one takes longer than the first start, `--bar=0.25` when the bar stands still for a quarter of the wait. `--picked` and `--throttle` are for the two cases above.
+
+**Checks**
+
+- 4,650 tests passed, 1 skipped; typecheck, build, `test:package`, the game's own build and its offline check pass. New tests for the pacer, the first draws, the warm-up and the next place.
+
+**Changelog text**
+
+> **Curbside: towns picked on the world map come much sooner.** The next town was still made ready in small bites, as if you were driving meanwhile. It now takes all the time there is, and the line under its name moves with the work.
+>
+> **Engine.** `FramePacer.nonstop()` hands out steps back to back while a picture covers the screen, and `alone` on a forked `GamePipeline` lets everything compile at once. `rehearse` takes `onProgress`, and a paced `prewarm` reports its progress after each slice.
+
 ## Job 15: a town that could wait for ever (2026-12-25)
 
 `feat/kept-downloads`, from `origin/main` (1d4b2c61). **It was real, and it is mended.**
