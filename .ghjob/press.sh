@@ -1,0 +1,1 @@
+npm run test:curbside:touch; a=$?; npm run test:curbside:press -- --only hud --sizes owner,home,homeowner; b=$?; npm run test:curbside:press -- --only menus --sizes owner; c=$?; echo "touch $a hud $b menus $c"; [ $((a+b+c)) = 0 ]
