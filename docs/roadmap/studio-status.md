@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 22 · verified · feat/studio-picking
+
+Ready for review at 80a0fee1. [Before and after, fixtures, reproducible commands and sizes](studio-picking.md). After the first query of a detailed rigid mesh, a worker builds a shared index. Three still performs the exact triangle hits. On the 500,000-triangle relief the median repeat click dropped from 51.9 to 0.1 ms. Warm Surface placements took 1.8 ms median with zero refusals out of 60. The baseline refused all 60. The deterministic work limit is unchanged.
+
+- Typecheck, all 493 files in eight Vitest groups (5,004 passed and one existing skip), library build, package, Studio and demo builds, Learn, and all 24 Studio scripts passed locally. The ray checks include 680 indexed and unindexed comparisons across mirrored and turned meshes, plus tests for native fallbacks, geometry invalidation and Surface limits. Snapping passed seven placements, undo, redo and cancel on both layouts in both editors. Reviewed all 48 first-hour shots. There is no visual change to illustrate.
+- The exact 0.10.1 MIT dependency is for development. Confirmed no picker or dependency in the three exported players or the CLI input graphs. Only the packed CLI changed in dist (+340 bytes). The offline mission held at 1,779,402 bytes with a different hash. When integrating the tree work, keep both the raycaster and grove arguments in the shared viewport and check the additional forest player too.
+- The first click remains native (59.1 ms on the largest import). A drag can still hit the cap during the 317 ms background build. Small, skinned, instanced and morphing meshes stay on the native path, as does changing ground. Brush timings did not improve. Measurements are Chromium on the test machine, with no real phone timing.
+
+Suggested release text — Studio speeds up repeat selection and Surface placement on detailed imported meshes. A background worker prepares each eligible geometry once, without adding the indexing library to published games.
+
 ## Job 22 · implementation and measured trial · feat/studio-picking
 
 The [second table and method](studio-picking.md) are up. Baseline ab6a8fc5 came first. The inspected 0.10.1 archive is pinned in efd29ed2. Implementation 2695a1c8 and tests a5cdab5f follow. On the 500k GLB the warm click went from 51.9 to 0.1 ms median. Lean Surface went from 60 refusals to 60 placements in 1.8 ms median. First tap is still native (59.1 ms on that asset), then 317 ms of background preparation with a maximum 6 ms gap on a 4 ms foreground timer. Brush time showed no improvement. See the table for all four scenes.
