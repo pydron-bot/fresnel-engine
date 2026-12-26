@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 80 complete (`feat/water-pro` @ `44b7f0b6`, `feat/water-in-games` @ `e5c2c495` — neither merged)
+
+- **`feat/water-pro` @ `44b7f0b6`** (merged `origin/main` `9.0.0-rc.84` in `019b06fb`; `vitest` 6/6 core water suites `17/17`):
+  1. **Wave curl — honest `1.5 m` side-on beach test (`j80_curl_honest_test.webp`):** Upgraded concave hollow lip profile tested across 5 moments (`ph = 0.22..0.86`). **Honest verdict: FAILS visually as detached rigid shell** — reads like floating translucent glass clipping boulders. Gated `CurlingShoreBreakers` off below `state = 0.48` and left `curlingArcs` empty on the island showcase, keeping continuous sea-mesh surf.
+  2. **Quay & boulder light net (`waterOptics.ts`):** Fine, fast-moving (`time*2.75/-2.30`), faint (`×0.42`), waterline-hugging (`1.15 m` quay / `0.95 m` hull) shimmering web gated by `sunLitMask` and sun-facing normal — marble streaks gone.
+  3. **Hull bow wake & halved storm foam (`kelvinWake.ts`, `breakerFoam.ts`, `fftWaves.ts`, `stormSea.ts`):** Lowered bow ridge/foam (`bowH 0.62 → 0.28`, `bowFoam 0.98 → 0.56`, `bowSpray opacity 0.26 → 0.16`, `armFoam 0.86` preserving unit test contrast) and halved storm foam (`applyBreakerFoam 0.92 → 0.44`, `fftWaves ×0.50`, `stormSea cover 1.48 → 0.88`).
+  4. **Planar 1/3 mirror sand strip (`open-water/main.ts`):** Added `y = 0.06` clip plane + alpha-0 clear + `46–92 m` fade — far sand strip 100% gone.
+- **`feat/water-in-games` @ `e5c2c495`** (throwaway, merged `feat/water-pro` + `rc.84`):
+  - Clamped FFT vertical `y` offset to **`±2.5 cm`** (`< 3 cm` target vs `StormSea` CPU/GPU swell) in both `curbsideSea.ts` and `external/storm-rescue/src/world.ts`.
+  - Disabled duplicate `TerrainSystem` swash (`swash: !usePro` + skipped `setShoreSwash`) in Storm Rescue and duplicate `islandGround.ts` caustics when `?waterPro=1` in Curbside.
+  - Added `0.80×` exposure trim on Storm Rescue storm foam under `agxGradeNode`, upgraded `coastResolution` to **`512`** (`high`/`ultra`), and added `window.__waterProDebug` (`fftCreated/fftDisposed/liveFft`, `game.ts:11634` disposes on travel; verified `coastRes=512, maxVertErrCm=2.5`).
+  - Measured (`1280×720` P1000, `0` errors): Curbside Sterling `high` `38 → 37 fps`, Low Key `high` `60 → 50 fps`. Honest caveat: Curbside spawned inland away from beach & Storm Rescue stayed on harbour title overlay in automated captures.
+- **Proofs:** `docs/benchmarks/j80_water_fixes.md`, `docs/benchmarks/j80_water_in_games.md`, `docs/benchmarks/j80_proof/{j80_curl_honest_test,j80_water_fixes,j80_games_proof}.webp`.
+- Starting **Job 81** (`feat/reacting-ground`) next.
+
 ## 2026-12-26 — Job 79 complete (`feat/baked-light` @ `398a756a`, not merged)
 
 - Built deterministic CPU baker (`src/webgpu/lighting/bakedLight.ts` + CLI `scripts/bake-light.mjs`), shared `examples/features/baked-light/trial-scene.json` (furnished lab room + Palmera `bridge-3` `51 × 21 m` concrete deck & piers), binary `examples/public/assets/baked/j79_trial.fblt`, and comparison viewer `examples/features/baked-light/index.html` (`origin/main` @ `65cd9db9`, `9.0.0-rc.84`).
