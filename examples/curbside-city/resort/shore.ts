@@ -7,6 +7,7 @@
  */
 import type { CityMapFile, MapTerrainSpan } from '../../../src/kits/urban/index';
 import { alongSpan } from '../island/terrain';
+import { BRIDGE_WALL } from '../island/islandBuoys';
 import { coastDistance, sandDistance, type IslandField } from '../island/islandField';
 import type { RoadGraph } from '../island/roadGraph';
 import type { ParkSolid } from '../parkLayout';
@@ -17,6 +18,8 @@ export interface Land { height(x: number, z: number): number; ground(x: number, 
 export interface Shore { map: CityMapFile; graph: RoadGraph; field: IslandField; land: Land; detail: boolean }
 
 const WHITE = hex('#f6efe0'), CORAL = hex('#eda293'), STONE = hex('#d6c9b4'), WALL = hex('#b9ab97'), CONCRETE = hex('#cfd0cb'), BOARD = hex('#a9825c'), POST = hex('#6d5642'), LAMP: Rgb = [1, 0.84, 0.6], STEEL = hex('#e9eef0');
+/** A bridge's floor, against its paving, m: under the road's own slab (`causeways.ts`). */
+const FLOOR = -0.05;
 /** How far in from the wall the walk goes, m: over where the bare ground falls away (`terrain.ts` QUAY_WALK). */
 const WALK = 6.6;
 
@@ -83,11 +86,11 @@ function walker(graph: RoadGraph, e: number) {
   return (s: number, out: number): [number, number] => { graph.centre(e, s, P); return [P.x - P.tz * out, P.z + P.tx * out]; };
 }
 
-/** The humped bridges: white balustrades with lamps, and an arch under each. Drawn once for a span that rises. */
+/** The humped bridges: a floor from wall to wall, white balustrades with lamps, and an arch under each. Drawn once for a span that rises. */
 export function bridges(m: Mesher, { map, land, detail }: Shore, solids: ParkSolid[]): void {
   for (const s of map.terrain?.spans ?? []) {
     if (!s.rise) continue;
-    const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, half = s.width / 2 - 0.6;
+    const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, half = s.width / 2 - BRIDGE_WALL;
     const at = (t: number, out: number): [number, number] => [s.from[0] + dx * t - uz * out, s.from[1] + dz * t + ux * out], n = detail ? 22 : 12;
     const deck = (t: number) => { const [x, z] = at(t, 0); return land.height(x, z); };
     // The arch springs from the walls, 9 m in from the span's ends.
@@ -111,6 +114,14 @@ export function bridges(m: Mesher, { map, land, detail }: Shore, solids: ParkSol
       for (const t of [0.015, 0.3, 0.5, 0.7, 0.985]) { const [x, z] = at(t, side * (half + 0.17)); m.box(x, -0.1, z, 0.75, 1.42, 0.75, WHITE, 'plaster', Math.atan2(ux, uz)); if (t !== 0.5) { m.post(x, 1.32, z, 2.5, 0.05, STEEL, 'metal', 5); globe(m, x, 2.72, z, 0.25); } }
       const [cx, cz] = at(0.5, side * (half + 0.17));
       solids.push({ x: cx, z: cz, w: 0.5, d: L, rot: Math.atan2(ux, uz), h: 1.1 });
+    }
+    // The floor, for the road and its pavements to lie on: painted on lifted land they hide nothing, and the sea is
+    // drawn after them. Just under them, as the land has it, and in rows close enough for the hump.
+    const rows = 24, across = [-half - 0.1, -half * 0.8, half * 0.8, half + 0.1];
+    for (let i = 0; i <= rows; i++) {
+      const row = m.position.length / 3;
+      for (const out of across) { const [x, z] = at(i / rows, out); m.vertex(x, FLOOR, z, 0, 1, 0, STONE, 'stone'); }
+      if (i) for (let k = 0; k < 3; k++) m.quad(row - 4 + k, row - 3 + k, row + 1 + k, row + k);
     }
     // The soffit.
     let before = -1;

@@ -38,6 +38,21 @@ const { clamp, dot, exp, float, floor, If, max, mix, normalize, pow, positionLoc
 
 /** The tiers that stand for the original's handheld renderer (no bloom, the grade in each material): a raw sky. */
 export const RAW_SKY_TIERS: Readonly<Record<QualityTier, boolean>> = { phone: true, low: true, medium: true, high: false, ultra: false };
+
+/** Scale factor for lightning flash on graded desktop tiers (`high` / `ultra`) so clouds and waves keep their shape under bloom + AgX. */
+export const GRADED_LIGHTNING_SCALE = 0.24;
+
+/**
+ * Effective visual lightning flash (0 … 1) for `tier`.
+ * Handheld raw-sky tiers (`phone`, `low`, `medium`) stay unchanged; graded desktop tiers (`high`, `ultra`) are scaled
+ * down by {@link GRADED_LIGHTNING_SCALE} so near strikes never wash the sky, horizon or waves to white. Curbside has no
+ * separate reduced-flashing setting — `reduceMotion` ("Less shake and flashing") keeps flashes off (`0`).
+ */
+export function lightningFlashForTier(rawFlash: number, tier: QualityTier, reduceMotion: boolean): number {
+  if (reduceMotion) return 0;
+  const clamped = Math.max(0, Math.min(1, rawFlash));
+  return RAW_SKY_TIERS[tier] ? clamped : clamped * GRADED_LIGHTNING_SCALE;
+}
 /** The inverse table's size per axis. */
 const LUT_N = 16;
 

@@ -118,12 +118,16 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const snowiness = smooth01(snow * 1.15);
   const wetOvercast = smooth01(Math.max(storminess, snowiness * 0.9));
 
-  // Keep clear skies predominantly blue (matching painted clouds); aurora nights retain thin dark silhouettes.
-  const fairDayCov = Math.min(0.42, basePreset.cloudCoverage * 0.68);
+  // Keep clear skies predominantly blue even at low 20° sightlines (where foreshortening widens cloud decks);
+  // aurora nights retain thin dark silhouettes so the green/violet curtains shine through.
+  const isLowKey = input.mapId === 'lowkey';
+  const fairDayCov = isLowKey
+    ? Math.min(0.27, basePreset.cloudCoverage * 0.50)
+    : Math.min(0.34, basePreset.cloudCoverage * 0.56);
   const fairCov = hasAurora
-    ? lerp(fairDayCov, 0.25, night)
+    ? lerp(fairDayCov, 0.205, night)
     : fairDayCov * (1 - 0.12 * night);
-  const sunsetCov = Math.min(0.46, warmPreset.cloudCoverage * 0.74);
+  const sunsetCov = Math.min(0.42, warmPreset.cloudCoverage * 0.68);
   const baseCov = lerp(fairCov, sunsetCov, sunset * (1 - night * 0.85));
   const overcastCov = lerp(0.84, 0.91, Math.max(storminess, snowiness * 0.5));
   const coverage = lerp(baseCov, overcastCov, wetOvercast);
@@ -143,7 +147,7 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const silver = lerp(baseSilver, snowiness > storminess ? 0.65 : 1.1, wetOvercast);
 
   const cirrus = lerp(
-    lerp(basePreset.cloudCirrus * 0.40, warmPreset.cloudCirrus * 0.62, sunset) * (1 - (hasAurora ? 0.35 : 0.15) * night),
+    lerp(basePreset.cloudCirrus * (isLowKey ? 0.22 : 0.30), warmPreset.cloudCirrus * 0.58, sunset) * (1 - (hasAurora ? 0.35 : 0.15) * night),
     0.24,
     wetOvercast,
   );
@@ -156,7 +160,7 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const towering = smooth01((Math.max(storm, rain) - 0.35) / 0.55) * (1 - snowiness * 0.85);
 
   const midCov = lerp(
-    hasAurora ? lerp(0.08, 0.16, night) : 0.06,
+    hasAurora ? lerp(0.05, 0.16, night) : (isLowKey ? 0.025 : 0.04),
     0.64,
     wetOvercast,
   );

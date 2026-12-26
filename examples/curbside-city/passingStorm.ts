@@ -64,6 +64,7 @@ export class PassingStorm {
   private strikeIn = 6;
   private struckAt = -Infinity;
   private struck = 0;
+  private readonly recentStrikes: number[] = [];
   private readonly claps: { at: number; distance: number }[] = [];
 
   constructor(private readonly rand: () => number = Math.random) {}
@@ -192,10 +193,12 @@ export class PassingStorm {
 
   private thunder(dt: number): void {
     const near = this.heavy * smooth(this.here.cloud, 0.15, 0.6);
-    if (near > 0.3 && (this.strikeIn -= dt) <= 0) {
+    while (this.recentStrikes.length > 0 && this.time - this.recentStrikes[0] >= 1) this.recentStrikes.shift();
+    if (near > 0.3 && (this.strikeIn -= dt) <= 0 && this.recentStrikes.length < 3) {
       this.strikeIn = 8 + this.rand() * 18;
       const distance = 350 + this.rand() * 1700;
       this.struckAt = this.time;
+      this.recentStrikes.push(this.time);
       this.struck = near * (1 - distance / 3000);
       this.claps.push({ at: this.time + distance / SOUND, distance });
       this.claps.sort((a, b) => a.at - b.at);
