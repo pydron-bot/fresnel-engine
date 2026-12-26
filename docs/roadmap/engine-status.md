@@ -2,6 +2,20 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 14: smaller models (2026-12-25)
+
+**Compression saves too little, so I wrote the table down and stopped.** `feat/smaller-models`, from `origin/main` (975eec91): `docs/roadmap/model-sizes.md` and `scripts/models-table.mjs`.
+
+The site already gzips GLB files. On top of that, meshopt would save 2 to 15 % of what a game downloads, at the very best: Storm Rescue 15, Exo Genesis 11, Curbside 7, SIGN-OFF 5, TETHER 3, Render Lab 2. The rule was a fifth.
+
+**One thing found on the way, and fixed there.** Curbside's page on the showcase fetched its six people twice, because one of the two places that ask for them still had `2.2.0` as the version in the address. They share one address now: 680 KB less on a first visit, 11 % of the download. Counted in a browser before and after: two requests a file, then one. The offline edition was not affected.
+
+Checks on that branch: 4,611 tests passed and 1 skipped, typecheck, `npm run build`, `test:package` and Curbside's offline check.
+
+**Changelog text**
+
+> **Curbside starts with less to download.** On the showcase page its people were fetched twice. They are fetched once now, which saves 680 KB on a first visit.
+
 ## Job 11: what a step of the simulation costs (2026-12-25)
 
 **Under both limits, so Job 13 does not apply.** Measured as asked: the steps of `npm run bench:sim`, with the traffic, crowd, police and physics counts of `phone` and `high`, no picture. The dearest scene is a chase in the City on `high`: 1.69 ms at the median, 2.13 at the 99th percentile (limits 2 and 5). On `phone` the dearest is 0.71 and 1.04. Port Sterling is a little below the City. All figures are in [What the simulation costs](simulation-cost.md).
@@ -14,7 +28,7 @@ New: twelve scenes in the bench (`phone` and `high`, City and Port Sterling, sta
 
 ## Job 12: smooth crossings on rc.77 (2026-12-25)
 
-`feat/smooth-crossings`, with the released rc.77 (f2e384aa) merged. Its rules for when a town is begun are kept as they are; the worker does the calculation.
+`feat/smooth-crossings`, with the released rc.77 (f2e384aa) merged, and since then 1d4b2c61, four lines of CSS. Its rules for when a town is begun are kept as they are; the worker does the calculation.
 
 ### Tried
 
