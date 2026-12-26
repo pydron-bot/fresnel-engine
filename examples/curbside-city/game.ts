@@ -135,7 +135,7 @@ import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
 import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
-import { doorOf } from './people/carDoor';
+import { CarDoor, doorOf } from './people/carDoor';
 import { AT_REST, type Car as DoorCar } from './people/doors';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
@@ -3251,6 +3251,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     return true;
   }
+  /** The door of a car they get in or out by: one for all of them. */
+  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial());
   let playerPedals = false;
   let playerCasts = true;
   let playerShadowsOf: THREE.Object3D | null = null;
@@ -3291,7 +3293,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     let library = playerLibraries.get(name);
     if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
     playerBody?.dispose();
-    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)));
+    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
     playerModel?.removeFromParent();
     sk.visible = false;
     scene.add(sk);
@@ -3408,8 +3410,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       carFx.setModels(lib.instancedGeometries);
       yield 'models: lamps on the cars';
       for (const g of lib.instancedGeometries.values()) {
-        doorOf(g, 1);
+        const theirs = doorOf(g, 1);
         doorOf(g, -1);
+        if (theirs) playerDoor.ready(g, theirs);
         yield 'models: doors of the cars';
       }
       // Resolve the requested vehicle through the normal garage path.

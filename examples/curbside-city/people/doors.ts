@@ -94,7 +94,6 @@ type Step = 'none' | 'run' | 'door' | 'out';
 
 export class InAndOut {
   step: Step = 'none';
-  readonly door: CarDoor;
   private car: Car | null = null;
   private place: DoorPlace | null = null;
   private time = 0;
@@ -111,13 +110,13 @@ export class InAndOut {
   private wants = 0;
   private reaching: 'left' | 'right' | null = null;
   private boards = false;
+  private readonly sits = { x: 0, y: 0, z: 0, yaw: 0 };
   private readonly frame = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly leaf = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly handle: AnimTarget & { x: number; y: number; z: number };
   private readonly spot: { x: number; y: number; z: number; yaw: number } = { x: 0, y: 0, z: 0, yaw: 0 };
 
-  constructor(none: THREE.Material) {
-    this.door = new CarDoor(none);
+  constructor(readonly door: CarDoor) {
     this.handle = { x: 0, y: 0, z: 0, on: this.leaf };
   }
 
@@ -344,9 +343,12 @@ export class InAndOut {
   }
 
   private seat(): AnimSpot {
-    const p = this.place!;
+    const p = this.place!, s = this.sits;
     // Low enough for the roof; the ones who sit across get in there and are at the wheel all the same.
-    return { x: p.side * p.out * 0.42, y: Math.min(p.belt - 0.42, p.roof - HEAD) - HIPS, z: (p.front + p.rear) / 2 - 0.25, yaw: 0 };
+    s.x = p.side * p.out * 0.42;
+    s.y = Math.min(p.belt - 0.42, p.roof - HEAD) - HIPS;
+    s.z = (p.front + p.rear) / 2 - 0.25;
+    return s;
   }
 
   /** Before the door, out of its way. */

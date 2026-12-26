@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, AnimSkeleton, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { HUMANOID_BODY } from '../../../src/kits/characters/index';
+import { CarDoor } from './carDoor';
 import { AT_REST, boardClips, InAndOut, type Car } from './doors';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
 
@@ -210,14 +211,14 @@ export class PlayerBody {
 
   /**
    * `model` stands in the scene by itself. `tread`: how high somebody stands at a place, `underfoot`: the same for a
-   * shoe, with the kerbs.
+   * shoe, with the kerbs. `door`: the one that opens, if the game keeps it.
    */
-  constructor(readonly model: THREE.Object3D, library: AnimLibrary, private readonly tread: (x: number, z: number) => number, underfoot: (x: number, z: number) => number) {
+  constructor(readonly model: THREE.Object3D, library: AnimLibrary, private readonly tread: (x: number, z: number) => number, underfoot: (x: number, z: number) => number, door = new CarDoor(new THREE.MeshBasicNodeMaterial())) {
     this.animator = new Animator(library, GRAPH);
     this.character = new AnimCharacter(this.animator, { body: BODY, groundAt: underfoot });
     this.bones = library.skeleton.bind(model);
     this.led = new Led(this.character);
-    this.cars = new InAndOut(new THREE.MeshBasicNodeMaterial());
+    this.cars = new InAndOut(door);
   }
 
   /** Whether they are on their way into a car, and still to be seen. */

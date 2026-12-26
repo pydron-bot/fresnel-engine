@@ -140,12 +140,18 @@ export class CarDoor {
     this.mesh.name = 'car-door';
   }
 
-  /** Get this door of a car ready to open. */
-  on(car: THREE.Mesh, place: DoorPlace): void {
-    this.place = place;
-    if (this.of !== car.geometry || this.mesh.userData.side !== place.side) this.cut(car.geometry, place);
-    this.of = car.geometry;
+  /** Cut a door out before somebody wants it. Do it while the game loads: the first ones take a browser far longer. */
+  ready(car: THREE.BufferGeometry, place: DoorPlace): void {
+    if (this.of === car && this.mesh.userData.side === place.side) return;
+    this.cut(car, place);
+    this.of = car;
     this.mesh.userData.side = place.side;
+  }
+
+  /** Hang this door of a car, ready to open. */
+  on(car: THREE.Mesh, place: DoorPlace): void {
+    this.ready(car.geometry, place);
+    this.place = place;
     // The car's own look: its paint, dirt and light.
     this.mesh.material = car.material;
     this.mesh.onBeforeRender = car.onBeforeRender;
