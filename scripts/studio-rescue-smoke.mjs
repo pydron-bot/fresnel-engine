@@ -28,6 +28,8 @@ try {
     const errors = [];
     context.on('page', (p) => p.on('pageerror', (e) => errors.push(e.message)));
     const page = await context.newPage();
+    page.on('pageerror', e => console.error(e.message));
+    page.on('crash', () => console.error('Renderer crashed', viewport));
     page.setDefaultTimeout(100000);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const act = async (name) => (phone ? button(name).tap() : button(name).click());
@@ -47,7 +49,18 @@ try {
         });
       else await page.keyboard.down('w');
       try {
-        await target.waitFor();
+        // Observe short-lived distances every frame. Polling locators can miss the entire ring.
+        await page.waitForFunction(
+          ({ index, distance }) => {
+            const panel = document.querySelector('#mission');
+            const metres = panel?.querySelector('strong')?.textContent?.match(/· (\d+) m$/);
+            return panel?.dataset.goal === index && metres && Number(metres[1]) <= distance;
+          },
+          target,
+        );
+      } catch (error) {
+        console.error(viewport, await page.locator('body').innerText());
+        throw error;
       } finally {
         if (phone) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         else await page.keyboard.up('w');
@@ -60,10 +73,12 @@ try {
       await act(i ? 'Play again' : 'Play');
       await act(reply);
       if (!i) {
-        await walk(page.getByText(/Light the signal fire · [01] m/));
+        await page.getByText(/Light the signal fire · 11 m/).waitFor();
+        await walk({ index: '0', distance: 1 });
       }
       await page.getByText(/Cross the ridge/).waitFor();
-      await walk(page.locator('#mission[data-goal="2"][data-phase="pressure"]'));
+      await walk({ index: '2', distance: 21 });
+      await page.locator('#mission[data-goal="2"][data-phase="pressure"]').waitFor();
       await act('Pause');
       await act('Save checkpoint');
       const save = await state();
@@ -76,7 +91,7 @@ try {
       await act('Resume checkpoint');
       await page.getByText(/Rescue the keeper/).waitFor();
       assert.equal(await mission.getAttribute('data-goal'), '2');
-      await walk(page.getByText(/Rescue the keeper · [12] m/));
+      await walk({ index: '2', distance: 2 });
       await page.getByText('COMPLETE · +250', { exact: true }).waitFor();
       assert.equal(await state(), undefined);
       console.log(viewport, reply, 'offline, saved at', save.pawn.z, 'resumed and rescued');
