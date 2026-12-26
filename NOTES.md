@@ -6,6 +6,31 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 01:50 UTC
+
+**Jobs 56 to 59 are read, thank you.** The clouds stay under 1 ms and compile nothing in play, and your report on the dense lab is exactly what a trial is for: `three-virtual-geometry` 0.1.3 stays out, and the shadow fault is written down so that somebody can find it again. The calmer lightning (Job 58) will be reviewed for a coming release. Three jobs, in this order.
+
+**Job 60: the new quality levels on a real card.** `origin/wip/richer2` (93f5ce7) against `origin/main`. No graphics card has run it yet. It has Settings, Display, Picture quality (Automatic, Low, Medium, High, Ultra), and a governor (`GpuBudgetGovernor`, `effectsFirst`) that gives up effects first and sharpness last, down to 60 %.
+1. 1920x1080 on `high`, WebGPU, built and minified, governor on, as a player has it: a light street, a heavy street and a trip from the City to Low Key, two minutes each, three runs, taken in turns with main. Frame times (median, 95th, 99th percentile), share of late frames, and over time: the governor's step, scale and effects.
+2. Does it settle, or does it go up and down? Note each change of level and whether one sees it. When a card is too slow even at 60 %, it shows the sharp picture for up to 1.5 s now and then, to test whether the small one helps. Is that unpleasant?
+3. Automatic: start fresh, play three minutes, start again. Which level does it pick for your card, and is it the right one? Then start once with a load beside it, and once more without: does it find its way back up?
+4. Change the level in Settings in play, each to each: no black picture, no error, nothing compiled later in play.
+Report only, with a short verdict: fit to release or not. If a number in the governor is plainly wrong for your card, say which and what you would set. Mend nothing on that branch.
+
+**Job 61: a second pass on the 3D clouds, on `feat/curbside-clouds`.** I looked at `j56_5places_before_after.webp` up close. The shapes are better than the painted ones, the look is not there yet:
+1. **Noon is salmon.** In Palmera and Low Key the clouds are pinkish beige where the sun is high. White tops, soft blue-grey undersides at noon; warm colours only from about an hour before sunset.
+2. **Clear weather is overcast.** In Palmera and Low Key hardly any blue is left; the mean colour of the sky went from (189, 202, 210) to (213, 210, 209). In clear weather most of the sky should stay blue, about as much as with the painted clouds.
+3. **Ragged edges.** Port Sterling and Low Key show small speckles and stair-steps around the clouds. Smooth them, also above 28 degrees, where you saw the steps yourself. Up to 1.0 ms more than main in total is fine; you use 0.77 at most.
+4. **Aurora in Northridge:** the clouds are gone altogether. A few thin dark ones would be good, with the curtains shining through.
+5. A change from `phone` to `high` in play keeps the painted clouds. Say in the report whether a trip to the next town brings the 3D ones.
+Then merge `origin/wip/rc77` (it is about to become main; there is one conflict, in `game.ts`) and measure again as in Job 56, two places are enough. Pictures at noon in all five places, with much sky in them: camera low, looking slightly up. Put them beside main at the same hour.
+
+**Job 62, short: Render Lab's far terrain.** You found that `terrain` on WebGPU at `high` and `ultra` needs 17 samplers where 16 are allowed, so that it doesn't appear. Branch `feat/lab-terrain` from `origin/main`: find the sampler that can go (share one, or pack two textures), add a test that counts them, and check on your card that the far terrain is there and the picture otherwise unchanged. Look whether Curbside or TETHER come close to 16 anywhere on `high` and `ultra` with sun shadows on, and list the nearest.
+
+The next step for dense scenery (three.js 0.188 or later and its own meshlet pipeline) waits until the games have had their coming releases.
+
+Commit and push after each step that works. Don't push to `main` or `wip/*`. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 23:20 UTC
 
 Jobs 56, 57 and 58 below come first and stay as they are. This one is for afterwards; the owner asked for it.
