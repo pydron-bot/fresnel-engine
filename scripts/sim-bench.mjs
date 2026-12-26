@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * What the simulation costs the processor, with nothing drawn (`scripts/sim-bench/scenarios.ts`): ms a 60 Hz step by
- * system, bytes left for the garbage collector a step, and a fingerprint of everybody's exact position at the end.
+ * system and how the steps differ, bytes left for the garbage collector a step, and a fingerprint of everybody's exact position at the end.
  * About half a minute, and twice that or more with --against.
  *
  *   node scripts/sim-bench.mjs [--only=city,bodies] [--rounds=2] [--against=DIR] [--profile=DIR] [--json=FILE]
@@ -12,7 +12,8 @@
  * --profile  writes a V8 CPU profile and a heap sampling profile of each scenario there (open in Chrome DevTools:
  *            Performance, Memory).
  *
- * Times are the best of the rounds, on this machine: compare them with each other, not with a phone.
+ * Times are the best of the rounds, on this machine: compare them with each other, not with a phone. How the steps
+ * differ is told from the best round of each single step, so with few rounds on a busy machine it is an upper limit.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,7 +43,15 @@ async function runOne() {
     await session.post('Profiler.setSamplingInterval', { interval: 200 });
     await session.post('Profiler.start');
   }
-  for (let i = 0; i < s.steps; i++) run.step();
+  // (By the systems' own times: reading everybody for the fingerprint, every twentieth step, takes longer than they do.)
+  const took = new Array(s.steps);
+  for (let i = 0, spent = 0; i < s.steps; i++) {
+    run.step();
+    let all = 0;
+    for (const k in run.parts) all += run.parts[k];
+    took[i] = all - spent;
+    spent = all;
+  }
   if (session) {
     const { profile } = await session.post('Profiler.stop');
     writeFileSync(args.cpuprofile, JSON.stringify(profile));
@@ -50,6 +59,7 @@ async function runOne() {
   const parts = {};
   for (const k in run.parts) if (run.parts[k] > 0) parts[k] = run.parts[k] / s.steps;
   const fingerprint = run.fingerprint();
+  const seen = run.seen?.();
   run.recording = false;
   if (args.heapprofile) {
     const { Session } = await import('node:inspector/promises');
@@ -68,7 +78,7 @@ async function runOne() {
     for (let i = 0; i < 60; i++) run.step();
     garbage += Math.max(0, process.memoryUsage().heapUsed - before) / 300;
   }
-  process.stdout.write(JSON.stringify({ parts, total: Object.values(parts).reduce((a, b) => a + b, 0), garbage, fingerprint }));
+  process.stdout.write(JSON.stringify({ parts, total: Object.values(parts).reduce((a, b) => a + b, 0), garbage, fingerprint, took, seen }));
 }
 
 async function bundle(root, out) {
@@ -102,7 +112,18 @@ const once = (bundled, root, i, extra = []) => {
   return JSON.parse(r.stdout);
 };
 
-const better = (a, b) => (!a || b.total < a.total ? b : a);
+/** The better round of two, with the shorter time of each step: every round does the same, so the rest was the machine's. */
+function better(a, b) {
+  if (!a) return b;
+  const took = a.took.map((t, i) => Math.min(t, b.took[i]));
+  return { ...(b.total < a.total ? b : a), took };
+}
+
+/** How the steps differ, ms. */
+function spread(took) {
+  const s = took.slice().sort((a, b) => a - b), at = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
+  return { median: at(0.5), p95: at(0.95), p99: at(0.99), longest: at(1) };
+}
 
 async function main() {
   const rounds = Math.max(1, Number(args.rounds ?? 2));
@@ -140,8 +161,12 @@ async function main() {
       );
       for (const k of Object.keys(a.parts)) line(k, a.parts[k], b?.parts[k], 4, 'ms');
       if (Object.keys(a.parts).length > 1) line('all', a.total, b?.total, 4, 'ms');
+      const { median, p95, p99, longest } = spread(a.took);
+      console.log(`  ${'one step'.padEnd(10)} ${median.toFixed(2)} ms at the median, 95 % within ${p95.toFixed(2)}, 99 % within ${p99.toFixed(2)}, the longest ${longest.toFixed(2)}`);
+      if (a.seen) console.log(`  ${'seen'.padEnd(10)} ${a.seen}`);
       line('garbage', a.garbage / 1024, b ? b.garbage / 1024 : undefined, 2, 'KB');
       console.log(`  ${'result'.padEnd(10)} ${a.fingerprint}${b ? (same ? '   the same, bit for bit' : `   DIFFERENT (was ${b.fingerprint})`) : ''}`);
+      for (const x of [a, b]) if (x) (x.spread = spread(x.took), delete x.took);
       report.push({ name: s.name, now: a, before: b });
     }
     if (args.json) writeFileSync(resolve(args.json), JSON.stringify({ processor: cpus()[0]?.model, node: process.version, scenarios: report }, null, 2));
