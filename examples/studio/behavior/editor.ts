@@ -173,6 +173,8 @@ export async function editBehavior(
       if (!id || source !== original) {
         let changed = false,
           file = id;
+        // Studio takes over what other tabs saved between two edits, and this one is still going on.
+        await project.refresh();
         const result = await project.commit('Save ' + name, async (d) => {
           if (file) {
             changed = d.manifest.documents[file]?.hash !== record?.hash;

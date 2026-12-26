@@ -160,23 +160,12 @@ try {
       const other = await context.newPage();
       await other.goto(await page.locator('#project').evaluate((a) => a.href));
       await other.waitForFunction(() => window.__project?.current() && !document.body.classList.contains('busy'));
-      const elsewhere = (text, silent) =>
-        other.evaluate(
-          async ([text, silent]) => {
-            const p = window.__project.current();
-            const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === 'behavior');
-            // Silent: this tab hears of it only when it saves.
-            const backend = p.store.backend,
-              announce = backend.announce;
-            if (silent) backend.announce = () => {};
-            try {
-              await p.commit('Other tab', async (d) => d.write(id, { format: 'fresnel-behavior-v1', source: text }));
-            } finally {
-              backend.announce = announce;
-            }
-          },
-          [text, silent],
-        );
+      const elsewhere = (text) =>
+        other.evaluate(async (text) => {
+          const p = window.__project.current();
+          const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === 'behavior');
+          await p.commit('Other tab', async (d) => d.write(id, { format: 'fresnel-behavior-v1', source: text }));
+        }, text);
       const code = async (label = 'Key gate') => {
         // Choosing the same file again is no change to the picker.
         await page.locator('#docs').evaluate((s, label) => {
@@ -188,11 +177,7 @@ try {
       const mine = original + '\n// mine';
       await code();
       await source.fill(mine);
-      const heard = page.evaluate(
-        () => new Promise((done) => (new BroadcastChannel('fresnel-projects').onmessage = () => setTimeout(done, 1000))),
-      );
-      await elsewhere(original + '\n// theirs', false);
-      await heard;
+      await elsewhere(original + '\n// theirs');
       await act(btn('Save behavior'));
       await btn('Use my draft').waitFor();
       assert.equal(await source.inputValue(), mine);
@@ -205,15 +190,27 @@ try {
       assert.match(await source.inputValue(), /theirs$/);
       assert.equal(await btn('Use my draft').isVisible(), false);
       await source.fill(mine);
-      await elsewhere(original + '\n// first', true);
+      // Both at the same moment: this tab has looked and is about to write when the other one does.
+      await page.evaluate(() => {
+        const request = navigator.locks.request;
+        navigator.locks.request = async function (...args) {
+          navigator.locks.request = request;
+          window.waiting = true;
+          await new Promise((go) => (window.go = go));
+          return request.apply(navigator.locks, args);
+        };
+      });
       await act(btn('Save behavior'));
+      await page.waitForFunction(() => window.waiting);
+      await elsewhere(original + '\n// first');
+      await page.evaluate(() => window.go());
       await page.getByText(/Another tab saved .Key gate. first\. Your version is in .Key gate \(other version\)/).waitFor();
       assert.equal(await page.getByText(/Error:/).count(), 0);
       await shot('two');
       await act(btn('Open my version'));
       assert.equal(await source.inputValue(), mine);
       await act(btn('Close'));
-      await elsewhere(original, false);
+      await elsewhere(original);
       await other.close();
       await ready();
       console.log(device, 'two tabs');
