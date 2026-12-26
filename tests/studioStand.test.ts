@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { box, type SceneNode } from '../src/experimental/scene';
@@ -60,6 +61,27 @@ it('keeps the mesh of a tree from an earlier generator, and grows it again on re
   const renewed = await growAgain(bytes);
   expect(savedTree(renewed)).toMatchObject({ current: true, recipe: { seed: 5 } });
   const forest = stand([plant()], catalog(renewed), false, (text) => notes.push(text))!;
+  expect([...forest.ids]).toEqual(['tree']);
+  expect(notes).toHaveLength(1);
+  forest.dispose();
+});
+// Exported by the rc.83 Studio treeGlb in Chromium at 60f8dd22, phone detail.
+it('plays the actual rc.83 oak unchanged until Grow again is requested', async () => {
+  page();
+  const bytes = new Uint8Array(readFileSync('tests/fixtures/oak-rc83.glb')).buffer;
+  const original = bytes.slice(0);
+  const saved = savedTree(bytes)!;
+  expect(saved).toMatchObject({
+    generation: 1, current: false, recipe: { preset: 'oak_medium', years: 5, seed: 77 },
+  });
+  const assets = catalog(bytes);
+  const notes: string[] = [];
+  expect(stand([plant()], assets, false, text => notes.push(text))).toBeUndefined();
+  expect(notes[0]).toContain('Grow again');
+  expect(Buffer.from(assets.assets.get('oak')!.data).equals(Buffer.from(original))).toBe(true);
+  const renewed = await growAgain(bytes);
+  expect(savedTree(renewed)).toMatchObject({ generation: 2, current: true, recipe: saved.recipe });
+  const forest = stand([plant()], catalog(renewed), false, text => notes.push(text))!;
   expect([...forest.ids]).toEqual(['tree']);
   expect(notes).toHaveLength(1);
   forest.dispose();
