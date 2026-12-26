@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { allAtOnce } from '../src/core/steps';
 import { breakSolid, type BreakOptions } from '../src/experimental/fracture/pieces';
-import { openEdges, sizeOf, solidOf, volumeOf, type Solid } from '../src/experimental/fracture/solid';
+import { boxCell, cutCell, inCell, type Cell, type Planes } from '../src/experimental/fracture/cell';
+import { SeededRandom } from '../src/core/random';
+import { behind, openEdges, partsOf, sizeOf, solidOf, volumeOf, type Solid } from '../src/experimental/fracture/solid';
 
 const solid = (g: THREE.BufferGeometry): Solid => solidOf(g.attributes.position.array, g.attributes.normal.array, g.attributes.uv?.array, g.index?.array);
 const crate = () => solid(new THREE.BoxGeometry(1, 1, 1));
@@ -76,6 +78,42 @@ describe('a mesh broken into pieces', () => {
         expect(t.getNormal(n).dot(new THREE.Vector3(...p.normals.slice(i * 9, i * 9 + 3)))).toBeCloseTo(1, 3);
       }
     }
+  });
+
+  it('cut in one go is what it is cut plane by plane', () => {
+    for (const make of [crate, () => solid(new THREE.TorusKnotGeometry(0.5, 0.18, 60, 8))]) {
+      const s = make(), lo = [-1, -1, -1], hi = [1, 1, 1], random = new SeededRandom(5);
+      for (let n = 0; n < 60; n++) {
+        let cell: Cell | null = boxCell(lo, hi), slow = s;
+        const planes: Planes = [];
+        for (let k = 0; cell && k < 6; k++) {
+          const v = new THREE.Vector3(random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)).normalize(), d = random.range(0, 0.5);
+          planes.push(v.x, v.y, v.z, d);
+          cell = cutCell(cell, planes, k);
+          slow = behind(slow, v.x, v.y, v.z, d, 1e-9);
+        }
+        const fast = allAtOnce(inCell(s, cell!, planes))!;
+        expect(openEdges(fast)).toBe(0);
+        expect(volumeOf(fast)).toBeCloseTo(volumeOf(slow), 9);
+        expect(partsOf(fast)).toHaveLength(partsOf(slow).length);
+      }
+    }
+  });
+
+  it('a hollow inside a piece stays hollow', () => {
+    const inner = new THREE.BoxGeometry(0.2, 0.2, 0.2).scale(-1, 1, 1), outer = new THREE.BoxGeometry(1, 1, 1);
+    const flat = (name: string) => [outer, inner].flatMap((g) => [...g.toNonIndexed().attributes[name].array]);
+    const s = solidOf(flat('position'), flat('normal'), flat('uv'));
+    expect(openEdges(s)).toBe(0);
+    expect(volumeOf(s)).toBeCloseTo(0.992, 6);
+    for (const pieces of [1, 2, 12]) expect(sum(broken(s, { pieces, seed: 4 }))).toBeCloseTo(0.992, 6);
+  });
+
+  it('is done in many small steps, none of them the whole work', () => {
+    const steps = breakSolid(solid(new THREE.TorusKnotGeometry(0.5, 0.18, 125, 10)), { pieces: 30 });
+    let n = 0;
+    while (!steps.next().done) n++;
+    expect(n).toBeGreaterThan(60);
   });
 
   it('refuses a number of pieces that makes no sense', () => {

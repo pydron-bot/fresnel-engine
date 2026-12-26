@@ -6,6 +6,7 @@
  * closed by triangulating its outline; what falls apart is told by what hangs together) is three-pinata's:
  * https://github.com/dgreenheck/three-pinata, MIT License, Copyright (c) 2023 Daniel Greenheck (`ASSETS_CREDITS.md`).
  */
+import { along, fill, outlines, type Next } from './outline';
 
 /**
  * Points, each once, and triangles over them. What belongs to a corner and not to a point (normal, uv) is kept by
@@ -182,159 +183,79 @@ function close(s: Solid, onPlane: readonly boolean[], nx: number, ny: number, nz
     }
   }
   // The face goes along each of those the other way round.
-  const next = new Map<number, number[]>();
+  const next: Next = new Map();
   for (const [key, times] of net) {
     const lo = Math.floor(key / n), hi = key % n;
-    for (let i = Math.abs(times); i > 0; i--) {
-      const [a, b] = times > 0 ? [hi, lo] : [lo, hi];
-      next.get(a)?.push(b) ?? next.set(a, [b]);
-    }
+    for (let i = Math.abs(times); i > 0; i--) times > 0 ? along(next, hi, lo) : along(next, lo, hi);
   }
-  if (!next.size) return;
+  if (next.size) addFace(s, next, nx, ny, nz, uvScale);
+}
+
+/** A new inside face with this normal over closed outlines (each edge from a point to its next, counter-clockwise from in front). */
+export function addFace(s: Solid, next: Next, nx: number, ny: number, nz: number, uvScale: number): void {
+  const { points: p, corners } = s, n = p.length / 3;
   // Two directions across the plane, u × v = n: counter-clockwise is seen from in front.
   const flat = Math.abs(nx) < 0.6 ? [1, 0, 0] : [0, 1, 0];
   let ux = flat[1] * nz - flat[2] * ny, uy = flat[2] * nx - flat[0] * nz, uz = flat[0] * ny - flat[1] * nx;
   const l = Math.hypot(ux, uy, uz);
   ux /= l, uy /= l, uz /= l;
   const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
-  const X = (i: number): number => p[i * 3] * ux + p[i * 3 + 1] * uy + p[i * 3 + 2] * uz;
-  const Y = (i: number): number => p[i * 3] * vx + p[i * 3 + 1] * vy + p[i * 3 + 2] * vz;
+  const X = new Float64Array(n), Y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    X[i] = p[i * 3] * ux + p[i * 3 + 1] * uy + p[i * 3 + 2] * uz;
+    Y[i] = p[i * 3] * vx + p[i * 3 + 1] * vy + p[i * 3 + 2] * vz;
+  }
   for (const t of fill(outlines(next, X, Y), X, Y)) {
     corners.push(t);
     s.normals.push(nx, ny, nz);
-    s.uvs.push(X(t) / uvScale, Y(t) / uvScale);
+    s.uvs.push(X[t] / uvScale, Y[t] / uvScale);
   }
   while (s.inside.length < corners.length / 3) s.inside.push(1);
 }
 
-type Across = (i: number) => number;
-
-/** The edges as closed outlines. Where two of them touch in a point, each keeps to its own side (the sharpest left turn). */
-function outlines(next: Map<number, number[]>, X: Across, Y: Across): number[][] {
-  const all: number[][] = [];
-  for (const [start, ways] of next) {
-    while (ways.length) {
-      const loop = [start];
-      let from = start, to = ways.pop()!;
-      while (to !== start) {
-        loop.push(to);
-        const on = next.get(to);
-        // (An open mesh: the outline ends here.)
-        if (!on?.length) break;
-        let best = on.length - 1;
-        if (on.length > 1) {
-          const back = Math.atan2(Y(from) - Y(to), X(from) - X(to));
-          const turn = (b: number): number => (back - Math.atan2(Y(b) - Y(to), X(b) - X(to)) + 4 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
-          for (let i = 0; i < on.length; i++) if (turn(on[i]) < turn(on[best])) best = i;
-        }
-        from = to;
-        to = on.splice(best, 1)[0];
-      }
-      if (to === start && loop.length > 2) all.push(loop);
-    }
-  }
-  return all;
-}
-
-const area = (loop: readonly number[], X: Across, Y: Across): number => loop.reduce((sum, a, i) => { const b = loop[(i + 1) % loop.length]; return sum + X(a) * Y(b) - X(b) * Y(a); }, 0) / 2;
-const turn = (a: number, b: number, c: number, X: Across, Y: Across): number => (X(b) - X(a)) * (Y(c) - Y(a)) - (Y(b) - Y(a)) * (X(c) - X(a));
-
-function within(x: number, y: number, loop: readonly number[], X: Across, Y: Across): boolean {
-  let is = false;
-  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
-    const a = loop[i], b = loop[j];
-    if (Y(a) > y !== Y(b) > y && x < ((X(b) - X(a)) * (y - Y(a))) / (Y(b) - Y(a)) + X(a)) is = !is;
-  }
-  return is;
-}
-
-/** Triangles, three points each, over all outlines: those that run clockwise are holes in the one round them. */
-function fill(loops: readonly number[][], X: Across, Y: Across): number[] {
-  const outer = loops.filter((l) => area(l, X, Y) > 0).map((loop) => ({ loop, size: area(loop, X, Y), holes: [] as number[][] })).sort((a, b) => a.size - b.size);
-  for (const hole of loops) {
-    if (area(hole, X, Y) >= 0) continue;
-    const x = (X(hole[0]) + X(hole[1])) / 2, y = (Y(hole[0]) + Y(hole[1])) / 2;
-    outer.find((o) => within(x, y, o.loop, X, Y))?.holes.push(hole);
-  }
-  const out: number[] = [];
-  for (const { loop, holes } of outer) ears(holes.length ? bridged(loop, holes, X, Y) : loop.slice(), out, X, Y);
-  return out;
-}
-
-/** One outline through all of them: from each hole's rightmost point across to the nearest that can be seen from it, and back. */
-function bridged(loop: readonly number[], holes: number[][], X: Across, Y: Across): number[] {
-  let all = loop.slice();
-  const right = (h: number[]): number => h.reduce((best, p, i) => (X(p) > X(h[best]) ? i : best), 0);
-  const waiting = holes.map((h) => ({ h, at: right(h) })).sort((a, b) => X(b.h[b.at]) - X(a.h[a.at]));
-  for (const [i, { h, at }] of waiting.entries()) {
-    const m = h[at], blocks = [all, ...waiting.slice(i).map((w) => w.h)];
-    const near = all.map((p, k) => ({ p, k, far: (X(p) - X(m)) ** 2 + (Y(p) - Y(m)) ** 2 })).sort((a, b) => a.far - b.far);
-    const opens = ({ p, k }: { p: number; k: number }): boolean => {
-      const a = all[(k + all.length - 1) % all.length], b = all[(k + 1) % all.length];
-      // Into the face from p, and through no edge on the way.
-      const into = turn(a, p, b, X, Y) >= 0 ? turn(a, p, m, X, Y) > 0 && turn(p, b, m, X, Y) > 0 : !(turn(p, a, m, X, Y) >= 0 && turn(b, p, m, X, Y) >= 0);
-      return into && blocks.every((o) => o.every((c, j) => { const e = o[(j + 1) % o.length]; return !crosses(m, p, c, e, X, Y); }));
-    };
-    const { k } = near.find(opens) ?? near[0];
-    all = [...all.slice(0, k + 1), ...h.slice(at), ...h.slice(0, at + 1), ...all.slice(k)];
-  }
-  return all;
-}
-
-function crosses(a: number, b: number, c: number, d: number, X: Across, Y: Across): boolean {
-  if (a === c || a === d || b === c || b === d) return false;
-  return turn(a, b, c, X, Y) * turn(a, b, d, X, Y) <= 0 && turn(c, d, a, X, Y) * turn(c, d, b, X, Y) <= 0;
-}
-
-/** Cuts one corner after the other off the outline. Every point of it is used, also one in a straight line: the neighbours have it too. */
-function ears(loop: number[], out: number[], X: Across, Y: Across): void {
-  while (loop.length > 3) {
-    let best = -1, most = -Infinity;
-    for (let i = 0; i < loop.length; i++) {
-      const a = loop[(i + loop.length - 1) % loop.length], b = loop[i], c = loop[(i + 1) % loop.length], t = turn(a, b, c, X, Y);
-      if (t <= 0) continue;
-      const free = loop.every((q) => q === a || q === b || q === c || turn(a, b, q, X, Y) < 0 || turn(b, c, q, X, Y) < 0 || turn(c, a, q, X, Y) < 0);
-      if (!free) continue;
-      // The roundest first: slivers make poor light and poor cuts.
-      const long = Math.max((X(a) - X(b)) ** 2 + (Y(a) - Y(b)) ** 2, (X(b) - X(c)) ** 2 + (Y(b) - Y(c)) ** 2, (X(c) - X(a)) ** 2 + (Y(c) - Y(a)) ** 2);
-      if (t / long > most) [best, most] = [i, t / long];
-    }
-    // (Only points in one line are left, or an outline that crosses itself: closed all the same.)
-    if (best < 0) best = loop.reduce((m, _, i) => (Math.abs(turnAt(loop, i, X, Y)) < Math.abs(turnAt(loop, m, X, Y)) ? i : m), 0);
-    out.push(loop[(best + loop.length - 1) % loop.length], loop[best], loop[(best + 1) % loop.length]);
-    loop.splice(best, 1);
-  }
-  out.push(...loop);
-}
-const turnAt = (loop: readonly number[], i: number, X: Across, Y: Across): number => turn(loop[(i + loop.length - 1) % loop.length], loop[i], loop[(i + 1) % loop.length], X, Y);
-
-/** Its parts that hang together, each a solid of its own. */
+/** Its parts that hang together, each a solid of its own, with no point that isn't used. A hollow inside one (a surface inside out) stays with it: with the largest. */
 export function partsOf(s: Solid): Solid[] {
-  const root = Int32Array.from({ length: s.points.length / 3 }, (_, i) => i);
+  const { points, corners, normals, uvs, inside } = s, n = points.length / 3, root = new Int32Array(n);
+  for (let i = 0; i < n; i++) root[i] = i;
   const find = (i: number): number => {
     while (root[i] !== i) i = root[i] = root[root[i]];
     return i;
   };
-  for (let i = 0; i < s.corners.length; i += 3) {
-    const a = find(s.corners[i]);
-    root[find(s.corners[i + 1])] = a;
-    root[find(s.corners[i + 2])] = a;
+  for (let i = 0; i < corners.length; i += 3) {
+    const a = find(corners[i]);
+    root[find(corners[i + 1])] = a;
+    root[find(corners[i + 2])] = a;
   }
-  const parts = new Map<number, { solid: Solid; moved: Map<number, number> }>();
-  for (let i = 0; i < s.corners.length; i++) {
-    const p = s.corners[i], r = find(p);
-    let part = parts.get(r);
-    if (!part) parts.set(r, (part = { solid: emptySolid(), moved: new Map() }));
-    const { solid, moved } = part;
-    let q = moved.get(p);
-    if (q === undefined) {
-      moved.set(p, (q = solid.points.length / 3));
-      solid.points.push(s.points[p * 3], s.points[p * 3 + 1], s.points[p * 3 + 2]);
+  const roots = new Set<number>();
+  for (let i = 0; i < corners.length; i += 3) roots.add(find(corners[i]));
+  const parts = new Map([...roots].map((r) => [r, emptySolid()])), moved = new Int32Array(n).fill(-1);
+  const add = (to: Solid, i: number): void => {
+    for (let c = i; c < i + 3; c++) {
+      const p = corners[c];
+      if (moved[p] < 0) {
+        moved[p] = to.points.length / 3;
+        to.points.push(points[p * 3], points[p * 3 + 1], points[p * 3 + 2]);
+      }
+      to.corners.push(moved[p]);
+      to.normals.push(normals[c * 3], normals[c * 3 + 1], normals[c * 3 + 2]);
+      to.uvs.push(uvs[c * 2], uvs[c * 2 + 1]);
     }
-    solid.corners.push(q);
-    solid.normals.push(s.normals[i * 3], s.normals[i * 3 + 1], s.normals[i * 3 + 2]);
-    solid.uvs.push(s.uvs[i * 2], s.uvs[i * 2 + 1]);
-    if (i % 3 === 0) solid.inside.push(s.inside[i / 3]);
+    to.inside.push(inside[i / 3]);
+  };
+  for (let i = 0; i < corners.length; i += 3) add(parts.get(find(corners[i]))!, i);
+  const all = [...parts.values()].map((solid) => ({ solid, size: volumeOf(solid) })), largest = all.reduce((a, b) => (b.size > a.size ? b : a));
+  const whole: Solid[] = [];
+  for (const { solid, size } of all) {
+    if (size >= 0 || largest.size <= 0) {
+      whole.push(solid);
+      continue;
+    }
+    const to = largest.solid, from = to.points.length / 3;
+    for (const p of solid.points) to.points.push(p);
+    for (const c of solid.corners) to.corners.push(c + from);
+    for (const v of solid.normals) to.normals.push(v);
+    for (const v of solid.uvs) to.uvs.push(v);
+    for (const v of solid.inside) to.inside.push(v);
   }
-  return [...parts.values()].map((p) => p.solid);
+  return whole;
 }

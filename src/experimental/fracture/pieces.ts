@@ -3,11 +3,12 @@
  * point than to any other (a Voronoi cell), so pieces fit each other, and where the seeds stand close, by the point of
  * impact, they are small.
  *
- * After three-pinata (`solid.ts` has the notice). Different here: a cell is only cut by the seeds near enough to reach
- * it, which changes nothing but the time.
+ * After three-pinata (`solid.ts` has the notice). Different here: a cell is worked out first, from the seeds near enough
+ * to reach it, and the mesh is then cut by it in one go (`cell.ts`). The pieces are the same, the time isn't.
  */
 import { SeededRandom } from '../../core/random';
 import type { Steps } from '../../core/steps';
+import { boxCell, cutCell, inCell, reach, type Cell, type Planes } from './cell';
 import { behind, partsOf, sizeOf, volumeOf, type Solid } from './solid';
 
 export interface BreakOptions {
@@ -59,26 +60,33 @@ export function* breakSolid(whole: Solid, o: BreakOptions): Steps<Solid[]> {
   const side = hi.map((h, k) => h - lo[k]);
   const flat = o.through === undefined ? -1 : o.through === 'thin' ? side.indexOf(Math.min(...side)) : o.through;
   const seeds = seedPoints(lo, hi, o, flat), near = sizeOf(whole.points) * 1e-6, dust = volumeOf(whole) * DUST;
-  const pieces: Solid[] = [];
+  yield 'seeds';
+  const pieces: Solid[] = [], box = boxCell(lo, hi);
   for (const s of seeds) {
     const others = seeds.map((q) => ({ q, far: Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]) })).filter((n) => n.far > near).sort((a, b) => a.far - b.far);
-    let cell = whole;
+    let cell: Cell | null = box;
+    const planes: Planes = [];
     for (const { q, far } of others) {
       // The nearest seeds first: once half the way to the next one is past all of the cell, none can cut it any more.
-      if (!cell.corners.length || far / 2 > reach(cell, s)) break;
+      if (!cell || far / 2 > reach(cell, s[0], s[1], s[2])) break;
       const n = q.map((v, k) => (v - s[k]) / far);
-      cell = behind(cell, n[0], n[1], n[2], n.reduce((sum, v, k) => sum + (v * (q[k] + s[k])) / 2, 0), near, o.uvScale);
-      yield 'a cut';
+      planes.push(n[0], n[1], n[2], n.reduce((sum, v, k) => sum + (v * (q[k] + s[k])) / 2, 0));
+      cell = cutCell(cell, planes, planes.length / 4 - 1);
     }
-    if (cell.corners.length) for (const part of partsOf(cell)) if (volumeOf(part) > dust) pieces.push(part);
+    if (!cell) continue;
+    let piece = yield* inCell(whole, cell, planes, o.uvScale);
+    if (!piece) {
+      piece = whole;
+      for (const { plane } of cell.faces) {
+        if (plane < 0) continue;
+        const [x, y, z, d] = planes.slice(plane * 4, plane * 4 + 4);
+        piece = behind(piece, x, y, z, d, near, o.uvScale);
+        yield 'a cut';
+      }
+    }
+    if (piece.corners.length > 1000) yield 'cut';
+    if (piece.corners.length) for (const part of partsOf(piece)) if (volumeOf(part) > dust) pieces.push(part);
     yield 'a piece';
   }
   return pieces;
 }
-
-function reach({ points }: Solid, [x, y, z]: readonly number[]): number {
-  let most = 0;
-  for (let i = 0; i < points.length; i += 3) most = Math.max(most, (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2);
-  return Math.sqrt(most);
-}
-
