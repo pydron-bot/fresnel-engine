@@ -354,6 +354,9 @@ try {
           await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [to, far], { timeout: TIMEOUT, polling: 100 });
           const at = await page.evaluate(() => [window.curbsidePage.next.progress, window.curbsidePage.letGo()][0]);
           say(`${leg}: turned back at ${at.toFixed(2)}`);
+          // Whatever still listened to the frames would keep that place in memory, and go on writing down its own session.
+          const ears = await page.evaluate(() => window.curbsideDemo.pipeline.perf.frameListeners.length);
+          if (ears !== 1) problems.push(`${leg}: ${ears} listen to the frames after turning back at ${at.toFixed(2)}, not 1`);
         }
         if (!(await page.evaluate(driveTo, { to, from: Number(args.from ?? 330), mend: !!args.stars }))) {
           problems.push(`${leg}: no road there`);
@@ -420,6 +423,11 @@ try {
       await onward(3500);
       await snap(`${from}-${to}-in`);
       await onward(args.shots ? 3500 : 1500);
+      // One session report for all the places, and none in it that was never on screen.
+      const report = await page.evaluate(() => window.curbsideDemo.debugDiag.session.report());
+      if (!report.events.some((e) => e.kind === 'map' && e.detail === `${from} → ${to}`)) problems.push(`${leg}: not in the session report`);
+      const unseen = report.spots.filter((s) => !s.draws);
+      if (unseen.length) problems.push(`${leg}: the session report has slow places that were never on screen: ${unseen.map((s) => `${s.map} ${s.x},${s.z}`).join('; ')}`);
       const later = await state(page);
       if (!args.menu && !args.old) {
         // There it waits for the next leg, and nobody is after it (a wanted car standing still is an arrest).
