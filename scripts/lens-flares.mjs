@@ -219,14 +219,15 @@ try {
           for (let m = 3; m <= Math.abs(out) + 3; m += 2) if (!clear(p.x + Math.sign(out) * s * m + c * m * k, p.z + Math.sign(out) * c * m - s * m * k, 3.5, a)) return false;
           return true;
         };
-        const cars = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b));
-        for (const a of [...cars.filter(open), ...cars.filter((a) => !open(a))].slice(0, 8)) {
+        const pick = () => agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b));
+        // (None of them in clear sight, behind each other in a queue say: the traffic drives on a while, and once more.)
+        looking: for (let round = 0; round < 5; round++, await w.frames(90)) for (const a of ((cars) => [...cars.filter(open), ...cars.filter((a) => !open(a))].slice(0, 8))(pick())) {
           w.car = a;
           // The player near it, in nobody's way: the lights of cars far from them are not worked out.
           const spot = [[7, 7], [-7, 7], [7, -7], [-7, -7], [12, 0], [-12, 0], [0, 12], [0, -12]].find(([x, z]) => clear(a.x + x, a.z + z, 5)) ?? [7, 7];
           d.teleport(a.x + spot[0], a.z + spot[1], 0);
           await w.frames(view.dark ? 60 : 24);
-          if (!view.need) break;
+          if (!view.need) break looking;
           // (Held first: the traffic drives on, and through where the camera stands.)
           slow();
           await w.frames(4);
