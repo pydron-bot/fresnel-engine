@@ -459,7 +459,8 @@ try {
         if (!earned) problems.push(`${leg}: nothing could be earned on the way`);
         else {
           // A day is twelve minutes long: midnight on the way is one more, no matter which of the two places saw it.
-          const midnight = hour < earned.hour;
+          // (A place picked in the menu begins at an hour of its own, so there an earlier one is no midnight.)
+          const midnight = !args.menu && hour < earned.hour;
           if (midnight) earned.day++;
           if (args.midnight && !midnight) problems.push(`${leg}: midnight didn't come (${earned.hour.toFixed(2)} to ${hour.toFixed(2)})`);
           say(`${leg}: from ${earned.hour.toFixed(2)} to ${hour.toFixed(2)} o'clock${midnight ? ', past midnight' : ''}`);

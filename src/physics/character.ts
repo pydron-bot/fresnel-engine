@@ -360,8 +360,8 @@ export class CharacterActor {
 
   triggerRagdoll(impulseDir: THREE.Vector3, strength = 9.0): void {
     // Verlet velocity is (p - prev) per SUB-step, so impulses/momentum must use the sub-step length.
-    const h = this.lastStepDt / RAGDOLL_SUBSTEPS;
-    if (!this.ragdoll) {
+    const h = this.lastStepDt / RAGDOLL_SUBSTEPS, falls = !this.ragdoll;
+    if (falls) {
       this.ragdoll = true;
       this.evaluateIK(this.joints, 0);
       // Carry the current walking / jumping momentum into the ragdoll instead of starting from rest
@@ -382,6 +382,12 @@ export class CharacterActor {
       this.prevJoints[i].z -= d.z * strength * w * step;
     }
     this.activeRagdoll.recordImpact(J_CHEST, strength);
+    if (falls && !this.mountParent) {
+      // Posed here at once: a skeleton that fell somewhere else last still lies there until the next step.
+      this.syncVisuals(0);
+      this.snapNext = true;
+      this.commitVisualPose();
+    }
   }
 
   /**

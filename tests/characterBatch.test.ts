@@ -7,6 +7,7 @@ import {
   ClipBank,
   ContactShadows,
   HeldWeapons,
+  type Pose,
   poseForWeapon,
 } from '../src/kits/characters/index';
 import { TEST_HELD_WEAPONS } from './fixtures/engineFixtures';
@@ -181,5 +182,101 @@ describe('CharacterBodies files', () => {
     } finally {
       load.mockRestore();
     }
+  });
+});
+
+describe('a character posed by its game', () => {
+  const people = (moreClips: CharacterBatch['moreClips'] = null): CharacterBatch => {
+    const { rig, clips } = buildSyntheticRigAndClips(), batch = new CharacterBatch('', 'slim', 8, 64, true);
+    clips.push(new THREE.AnimationClip('Idle', 1, [new THREE.QuaternionKeyframeTrack('legL.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1])]));
+    batch.rng = () => 0.5;
+    batch.moreClips = moreClips;
+    batch.useModel(rig, clips);
+    return batch;
+  };
+  const at = (m: ReturnType<CharacterBatch['create']>, bone: string): number[] => {
+    const M = new THREE.Matrix4();
+    expect(m.boneMatrix(bone, M)).toBe(true);
+    return M.elements.map((v) => Math.round(v * 1e6) / 1e6);
+  };
+
+  it('gets the clips’ pose to change every update, and has it to itself again afterwards', () => {
+    const batch = people(), a = batch.create({}), b = batch.create({});
+    const poser = {
+      calls: 0,
+      pose(dt: number, clips: Pose, rig: THREE.Object3D): void {
+        this.calls++;
+        expect(dt).toBeCloseTo(0.05, 9);
+        const i = a.clips!.bones.indexOf('armR');
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.2).toArray(clips.q, i * 4);
+        rig.position.y = 0.2;
+      },
+    };
+    const go = (): void => { for (const m of [a, b]) m.update(0.05, 2, false, Infinity, true); };
+    go();
+    expect(at(a, 'armR')).toEqual(at(b, 'armR'));
+    a.poser = poser;
+    expect(a.poser).toBe(poser);
+    for (let i = 0; i < 5; i++) go();
+    expect(poser.calls).toBe(5);
+    expect(at(a, 'armR')).not.toEqual(at(b, 'armR'));
+    expect(at(a, 'chest')[13] - at(b, 'chest')[13]).toBeCloseTo(0.2, 5);
+    a.poser = null;
+    go();
+    for (const bone of ['hips', 'chest', 'armR', 'legL']) expect(at(a, bone)).toEqual(at(b, bone));
+    // Somebody else with this body starts without one.
+    a.poser = poser;
+    a.reset();
+    expect(a.poser).toBeNull();
+  });
+
+  it('plays a motion that is not in its file once, also backwards from its end', () => {
+    const quarter = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2).toArray();
+    const kinds: string[] = [];
+    const batch = people((kind, rig) => {
+      kinds.push(kind);
+      expect(rig.getObjectByName('hips')).toBeDefined();
+      return [new THREE.AnimationClip('Bow', 0.5, [new THREE.QuaternionKeyframeTrack('chest.quaternion', [0, 0.5], [0, 0, 0, 1, ...quarter])])];
+    });
+    expect(kinds).toEqual(['slim']);
+    const m = batch.create({}), bowed = (): number => 2 * Math.asin(Math.min(1, Math.abs(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(at(m, 'chest'))).x)));
+    m.update(0.05, 0, false, Infinity, true);
+    expect(m.perform('Nothing')).toBe(0);
+    expect(m.perform('Bow', { rate: -2, fade: 0 })).toBeCloseTo(0.25, 6);
+    expect(m.upright).toBe(true);
+    m.update(1e-6, 0, false, Infinity, true);
+    expect(bowed()).toBeCloseTo(Math.PI / 2, 2);
+    m.update(0.125, 0, false, Infinity, true);
+    expect(bowed()).toBeCloseTo(Math.PI / 4, 1);
+    for (let i = 0; i < 20; i++) m.update(0.05, 0, false, Infinity, true);
+    expect(bowed()).toBeLessThan(0.02);
+    // Not while they lie there.
+    m.update(0.05, 0, true, 2, true);
+    expect(m.upright).toBe(false);
+  });
+
+  it('looks as if it had been posed all the time once it is posed again', () => {
+    const batch = people(), a = batch.create({}), b = batch.create({});
+    for (let i = 0; i < 90; i++) {
+      const speed = i < 40 ? 2 : i < 60 ? 0 : 4;
+      if (i === 45) for (const m of [a, b]) m.hold('pistol', true);
+      a.update(1 / 60, speed, false, Infinity, true);
+      b.update(1 / 60, speed, false, Infinity, i < 10 || i === 50 || i > 80);
+    }
+    for (const bone of ['hips', 'chest', 'armR', 'legL']) expect(at(b, bone)).toEqual(at(a, bone));
+  });
+
+  it('does not jump from the stance into a run', () => {
+    const m = people().create({}), leg = (): THREE.Quaternion => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(at(m, 'legL')));
+    for (let i = 0; i < 30; i++) m.update(1 / 60, 0, false, Infinity, true);
+    let was = leg(), most = 0;
+    for (let i = 0; i < 60; i++) {
+      m.update(1 / 60, i < 30 ? 5 : 0, false, Infinity, true);
+      const now = leg();
+      most = Math.max(most, now.angleTo(was));
+      was = now;
+    }
+    // The run's own swing is up to 0.1 rad a frame here.
+    expect(most).toBeLessThan(0.2);
   });
 });

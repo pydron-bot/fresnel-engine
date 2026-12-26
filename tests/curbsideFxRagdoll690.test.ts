@@ -263,6 +263,21 @@ describe('6.9.0 ragdolls: the active cap per tier, the player first', () => {
     expect(rd.inUse).toBe(0);
   });
 
+  it.each(['blast', 'car', 'shot', 'melee'] as const)('whoever goes down (%s) is seen there at once, not where that ragdoll lay last', (cause) => {
+    for (const tier of ['phone', 'high'] as const) {
+      const rd = new PedRagdolls(tier, () => 0), far = { ...ped(0), x: 60, z: -40 };
+      expect(rd.knock(far, fakeModel() as never, 59, -40, 4, cause)).toBe(true);
+      for (let i = 0; i < 30; i++) rd.step(DT, i * DT, undefined);
+      rd.clear();
+      const p = ped(1), m = fakeModel(), hips = new THREE.Vector3();
+      expect(rd.knock(p, m as never, p.x - 1, p.z, 4, cause)).toBe(true);
+      m.following!.updateWorldMatrix(true, true);
+      m.following!.getObjectByName('hips')!.getWorldPosition(hips);
+      expect(Math.hypot(hips.x - p.x, hips.z - p.z)).toBeLessThan(0.3);
+      expect(hips.y).toBeGreaterThan(0.6);
+    }
+  });
+
   it('a shot whips the shoulder it hits (the controller records the hit, the ragdoll stays finite)', () => {
     const rd = new PedRagdolls('phone', () => 0);
     const p = ped(0);

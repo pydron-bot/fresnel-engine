@@ -93,6 +93,8 @@ export class BoatBoarding {
   get busy(): boolean { return this.now !== null || this.falling !== null; }
   /** Still holding on to something that doesn't come along: the helm waits. */
   get outside(): boolean { return !!this.now && this.now.aboard && this.now.t < this.now.clear; }
+  /** Over the side, with a foot on the pier: from here on they can walk off. */
+  get ashore(): boolean { return !!this.now && !this.now.aboard && this.now.dry && this.now.t >= this.now.end - 0.2; }
   stop(): void { this.now = this.falling = null; }
 
   /** Thrown off by a blow, at this speed (m/s). Returns where in the water they come up. */
