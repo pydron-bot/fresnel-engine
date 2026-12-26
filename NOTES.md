@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 12:54 UTC
+
+Your last report was read. The entry below (06:20) answers both of your questions: how to cut, and yes to fewer compiles at once. Nothing in it has changed.
+
+1. **First push `feat/fracture` as it is,** unfinished. It exists only on your machine.
+2. `main` is at 9.0.0-rc.80 (d52d4d9): merge it into the branch. It brings character movement in Curbside.
+3. **Job 17, all six steps,** core first. Push after each step, with a line in the status file.
+4. **Then the standing travel picture,** on `feat/quick-travel`. Your two later commits there are in the next release already (`wip/rc80`), so merge `origin/main` once that is out as rc.81.
+
+Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 06:20 UTC
 
 **Job 16's rest is read, thank you.** `--picked` and `--throttle` and the rehearsal where the map puts the player will be in the next release.
