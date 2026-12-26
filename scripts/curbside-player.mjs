@@ -212,6 +212,21 @@ try {
   assert.ok(police.seated >= 1 && police.out >= 1, 'officers climb out of their cars');
   assert.ok(police.most < 14, `an officer jumps: ${police.most.toFixed(1)} m/s, ${police.where}`);
 
+  // The police of the last scene may have caught them on foot by now. That arrest is let go by, and they walk back to
+  // their car: this one begins in the seat.
+  const free = await page.evaluate(() => {
+    const d = window.curbsideDemo, P = window.P;
+    P.what = 'caught before';
+    if (d.life.machine.phase === 'alive') return true;
+    for (let n = 0; n < 60 * 40 && d.life.machine.phase !== 'alive'; n++) P.run(1 / 60);
+    if (d.onFoot) {
+      d.player.position.set(d.car.position.x + 2.5, 0, d.car.position.z);
+      d.player.resetInterpolation();
+    }
+    return d.life.machine.phase === 'alive';
+  });
+  assert.ok(free, 'a player caught by the police is let go again');
+
   // Arrested in the car: hauled out, then seen on their knees until the time is up.
   const arrest = await page.evaluate(() => {
     const d = window.curbsideDemo, P = window.P, r = { out: false, falls: false, kneels: 0, unseen: 0, hips: 9 };
