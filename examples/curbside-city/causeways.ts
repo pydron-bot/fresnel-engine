@@ -463,8 +463,12 @@ function barrierPiece(m: Mesher, long: number): void {
 }
 /** Two steel edges and the dark gap between them, across the road. */
 function joint(m: Mesher, j: { x: number; z: number; tx: number; tz: number }, half: number): void {
+  // Paving `K_ROAD` sits at `Y_PAVE + 0.002 = 0.072 m` (and car shadows at `Y_STREET_SHADOW = 0.104 m`).
+  // At `DECK_Y + 0.02 = 0.070 m`, the steel strips sat only 2 mm under the asphalt and z-fought into a flickering white line.
+  // Placing them at `DECK_Y + 0.034 = 0.084 m` clears `K_ROAD` by 12 mm while staying 20 mm below car/ped shadows.
+  const y = DECK_Y + 0.034;
   for (const [a, b, c] of [[-0.17, -0.06, STEEL], [-0.06, 0.06, DARK], [0.06, 0.17, STEEL]] as const) {
-    const at = (u: number, s: number): [number, number, number] => [j.x + j.tx * u - j.tz * half * s, DECK_Y + 0.02, j.z + j.tz * u + j.tx * half * s];
+    const at = (u: number, s: number): [number, number, number] => [j.x + j.tx * u - j.tz * half * s, y, j.z + j.tz * u + j.tx * half * s];
     flat(m, [at(a, -1), at(a, 1), at(b, 1), at(b, -1)], 1, c, 'metal');
   }
 }
