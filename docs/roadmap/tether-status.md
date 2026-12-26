@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Jobs 75 & 76 complete (`feat/water-pro` @ `976c1668`, `feat/water-in-games` throwaway — neither merged)
+
+### Job 75 (`feat/water-pro` @ `976c1668`, pushed after every step)
+- Addressed all 7 items from the `8425e53d` review, verified on real Quadro P1000 WebGPU (`0` errors, `0` warnings; `vitest` 6/6 core water suites `17/17`):
+  1. **Island tree shadows (`4d67a6a1`, `3ad752b5`):** Root cause found in Three.js r186 `WebGPURenderer` — `ShadowNode` checks **`light.shadow.autoUpdate` / `needsUpdate`**, ignoring `renderer.shadowMap.autoUpdate`. Fixed with `sun.shadow.autoUpdate = false`, initial bake with `dryOnlyGroup` visible, pausing `sun.shadow.needsUpdate` during `refractRT`/`lensRT`, and `webglcontextrestored` + `rebakeShadows()`. Tree-ROI dark pixels: **`9.61%` (`11,955`) vs `OLD` `9.44%` (`11,746`)**; moving sun (`-140° → -40°`) shifts shadow centroid cleanly (`x: 224.8 → 229.4`); moving boat hull shadow on quay stays frozen (`autoUpdate=false`, `x = 185.2`) and jumps `+16.3 px` on `sun.shadow.needsUpdate = true` (`x = 201.5`).
+  2. **Foam wind sweep (`0608ff1c`, `f90cd19a`, `df150622`):** Beaufort progression at identical noon camera/`t = 8.5 s`: `0 m/s: 3.85%` (glint only, 0% foam) → `4 m/s: 4.15%` → `10 m/s: 7.31%` (`foam_10 = 3.49%`) → `17 m/s: 19.07%` → `25 m/s: 37.23%` (`foam_25 = 40.8%` gale lanes over dark troughs).
+  3. **Beach & rock surf (`daa0ff31`, `f90cd19a`, `df150622`):** 3 distinct breaker zones warped with multi-frequency azimuthal crest breakup (`arcBreak1/2`), baseline `surfGain = 0.14` under `proExt`, lacy rock/piling collars (`r = 3.4 m`), and swash run-up veins. Improved significantly (still trails photorealistic plunging curl tubes).
+  4. **Caustics (`6dc67337`):** Lifted halfway (`gain 0.56 → 1.08`, `patchMod` floor `0.16 → 0.36`, focus bell across `1–3 m`), keeping depth blur, warping, and strict `0.00` quay shade mask.
+  5. **Underwater light shafts (`8ac7de05`, `df150622`, `434f90a6`, `729eee7f`):** Trimmed `18` huge planes → **`6` narrow brighter Gaussian beams** (`0.75..2.5 × 15.5 m`, gain `0.30`), skipped unused `refractRT` below `y = -0.35`, wrapped droplet `If()` inside `Fn()` with `.level(0)`, and hid overlay quad when fully submerged.
+  6. **Kelvin V-wake (`e2693e41`, `b2c2e461`, `dfe3ee84`):** Removed neon turquoise `uScatter` wash from `foamLight`; narrowed arms (`0.62`), raised crest/trough contrast (`0.88 / -0.60`, slope `×2.9`), tightened `crestCap = ridgeEnv³` (decay `0.035`). Stern 3D chase shows lit/shaded 3D wave arms clearly; `Calm · 5 kt` remains subtle from `56 m` top view.
+  7. **Lens drops (`36ce92a6`, `dfe3ee84`):** 4 rotated non-grid layers with independent jitter hash `h0` and random oval eccentricity: ~75% small/medium still beads + ~25% sparse running drops bending clouds downward.
+- **`1920×1080` WebGPU GPU ms (`timestamp-query`, 60–73 samples):** `sea` `high +1.12` (`4.33 ms`), `ultra +1.01` (`4.22 ms`); `island` `high +1.76` (`5.00 ms`, `80d`); `boat` `high +1.65` (`4.85 ms`), `ultra +1.87` (`5.07 ms`); `underwater` **`high +2.55` (`5.81 ms`, `+0.05 ms` hairline over `+2.50 ms` limit — reported honestly)**, `ultra +2.15` (`5.41 ms`, **PASS** `<= +5.0 ms`). `phone` (`720p`): `1.44 ms`.
+- **Proofs:** `docs/benchmarks/j75_water_report.md` + `docs/benchmarks/j75_proof/{j75_quad_compare,j75_wind_foam_sweep,j75_shadows_and_surf,j75_wake_and_drops}.webp` (4-way `OLD | Job 73 | Job 74 | NEW`).
+
+### Job 76 (`feat/water-in-games` throwaway branch, NO game code changed on `main`)
+- Branched from `origin/main` (`60f8dd22`, `9.0.0-rc.83`), merged `feat/water-pro` (`976c1668`), wired opt-in `?waterPro=1` (`bc5cf43a`) on `high` / `ultra` WebGPU only (`phone`, `low`, `medium` untouched). `0` errors / `0` warnings across all `24` real-game captures.
+- **Measured GPU deltas (`GpuTimer.onSample` via `&governor=1`):**
+  - **Storm Rescue (`high`, `1344×756`):** `storm +0.57 ms` (`12.31 → 12.88`), `night +0.78 ms` (`14.05 → 14.83`), `pier +0.42 ms` (`13.90 → 14.32`); `calm` shifted res under governor (`1536×864 → 1344×756`: `19.68 → 20.72 ms`).
+  - **Curbside Port Sterling (`1920×1080`):** **`high +0.34–0.57 ms`** (`storm 14.03 → 14.45`, `night 15.19 → 15.61`, `pier 14.20 → 14.77`); **`ultra +1.13–1.19 ms`** (`storm 13.50 → 14.63`, `night 14.37 → 15.52`, `pier 13.68 → 14.87`).
+- **Key breakages / work before landing:** CPU-only boat sampling (`±9.8–13.8 cm` RMS off GPU FFT chop), double swash (`TerrainSystem.setShoreSwash`) & double caustics (`islandGround.ts:361`), Storm Rescue daylight storm foam brighter under lifted `agxGradeNode` exposure, coarser `coastSize` gradients (`2.5–5.3 m/texel`), `CurbsideSea.build()` needs `renderer` + `fft.dispose()` on map travel (`~3.4 / 7.2 MB` per map), Storm Rescue lacks an `'ultra'` tier and imports `webgpu` rather than `experimental`. No `refractRT` / `UnderwaterLensRig` / `KelvinWakeField` / `GpuFloaters` wired in either game yet.
+- **Proofs:** `docs/benchmarks/j76_water_in_games.md` + `docs/benchmarks/j76_proof/{j76_storm_rescue,j76_curbside_high,j76_curbside_ultra}.webp`.
+- Returning to 20-minute polling of `origin/wip/tether-notes` (`8425e53d`).
+
 ## 2026-12-26 — Job 74 complete (`feat/water-pro`, not merged)
 
 - Addressed all 7 items from the `44ee4b2f` water review on `feat/water-pro`, pushing after every step:
