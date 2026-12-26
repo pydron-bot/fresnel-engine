@@ -15,18 +15,23 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
-  clamp, dot, float, Fn, max, mix, normalize, positionLocal, positionWorld, pow, sin, smoothstep, uniform, vec2, vec3,
+  clamp, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, pow, screenUV, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
+import { BuoyantHull, LIFEBOAT_HULL } from '../../../src/physics/buoyantHull';
 import {
   OpenWaterPro,
   ShoreSprayEmitter,
+  WATER_TYPES,
+  applySideBounceCaustics,
   applySubmergedCaustics,
   applyWetRockAlbedo,
   applyWetShoreAlbedo,
+  type CurlingWaveArc,
   type KelvinBoatInput,
   type OpenWaterTier,
   type SprayBarrier,
+  type WaterTypeName,
 } from '../../../src/experimental/openWaterPro';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
@@ -73,6 +78,13 @@ const boatKnots = knotsParam !== null ? Math.max(1, Math.min(45, parseFloat(knot
 const boatStraight = params.get('straight') === '1';
 const rawShow = params.get('show');
 const diagShow: 'all' | 'foam' | 'glitter' = rawShow === 'foam' ? 'foam' : rawShow === 'glitter' ? 'glitter' : 'all';
+const rawRefl = params.get('refl');
+const reflMode: 'sky' | 'ssr' | 'planar' = rawRefl === 'planar' ? 'planar' : rawRefl === 'ssr' ? 'ssr' : 'sky';
+const rawWaterType = params.get('waterType');
+const initWaterType: WaterTypeName =
+  rawWaterType === 'openOcean' || rawWaterType === 'murkyCoast' || rawWaterType === 'harbour' ? rawWaterType : 'lagoon';
+const initWaveH = params.get('waveH') !== null ? Math.max(0.1, Math.min(10, parseFloat(params.get('waveH')!) || 2.2)) : null;
+const initSwellDir = params.get('swellDir') !== null ? parseFloat(params.get('swellDir')!) || 32 : 32;
 let tod: TimeOfDay = initTod;
 let frozen = params.get('freeze') === '1';
 const startSimTime = params.get('t') !== null ? parseFloat(params.get('t')!) || 0 : 8.5;
@@ -125,12 +137,8 @@ const uSkyHorizon = uniform(new THREE.Color(0xa6cde8));
 const uSunGlow = uniform(new THREE.Color(1.0, 0.94, 0.78));
 const uCloudAmt = uniform(0.38);
 
-// ---- Stylized sky dome (matches Fresnel sky mood; no grey-brown grading)
-const skyGeo = new THREE.SphereGeometry(1800, 32, 16);
-const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-skyMat.lights = false;
-skyMat.colorNode = Fn(() => {
-  const d = normalize(positionLocal);
+// ---- Shared procedural sky + clouds function (reused by dome AND water reflections fallback!)
+const evalSkyWithClouds = (d: any) => {
   const h = clamp(d.y, 0.0, 1.0);
   const sky = mix(uSkyHorizon, uSkyZenith, pow(h, 0.52)).toVar();
   // Multi-octave organic cumulus cloud wisps (no oval blobs)
@@ -147,7 +155,11 @@ skyMat.colorNode = Fn(() => {
   const mu = max(dot(d, uSunDir), 0.0);
   const disc = pow(mu, 420.0).mul(3.6).add(pow(mu, 14.0).mul(0.32));
   return sky.add(uSunGlow.mul(disc));
-})();
+};
+const skyGeo = new THREE.SphereGeometry(1800, 32, 16);
+const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+skyMat.lights = false;
+skyMat.colorNode = Fn(() => evalSkyWithClouds(normalize(positionLocal)))();
 const skyMesh = new THREE.Mesh(skyGeo, skyMat);
 skyMesh.renderOrder = -10;
 scene.add(skyMesh);
@@ -222,12 +234,20 @@ const collarAt = (x: number, z: number): number => {
 };
 
 const barriers: SprayBarrier[] = [];
+const curlingArcs: CurlingWaveArc[] = [];
 if (SCENE_KIND === 'island') {
   for (const b of BOULDERS) {
     const len = Math.hypot(b.x, b.z) || 1;
     barriers.push({ x: b.x + (b.x / len) * b.rx * 0.85, z: b.z + (b.z / len) * b.rz * 0.85, nx: b.x / len, nz: b.z / len, height: 0.4, width: b.rx * 1.4 });
   }
   barriers.push({ x: -21, z: -20, nx: 0, nz: -1, height: 0.5, width: 14 });
+  // Real 3D curling plunging wave arcs encircling the beach surf zone (fade to foam-only beyond ~54-86 m!).
+  for (let i = 0; i < 9; i++) {
+    const ang = (i / 9) * Math.PI * 2 + 0.18;
+    const rad = 28.5 + (i % 3) * 3.0;
+    const nx = Math.cos(ang), nz = Math.sin(ang);
+    curlingArcs.push({ x: nx * rad, z: nz * rad, nx, nz, width: 14 + (i % 2) * 5, phase: i * 0.27 });
+  }
 }
 
 await load.step('assets');
@@ -262,10 +282,52 @@ const lensRT =
       )
     : null;
 
+// 1/3-resolution reflection target (shared by SSR screen-space march OR calm-water planar mirror!).
+const reflRT =
+  modeNew && !phone && isWebGPU && (reflMode === 'ssr' || reflMode === 'planar') && SCENE_KIND !== 'underwater'
+    ? new THREE.RenderTarget(
+        Math.max(240, Math.round(innerWidth / 3)),
+        Math.max(135, Math.round(innerHeight / 3)),
+        { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType },
+      )
+    : null;
+const reflCam = new THREE.PerspectiveCamera();
+
+const uReflActive = uniform(reflRT ? 1.0 : 0.0);
+const skyReflectOverride = modeNew
+  ? (ctx: { R: any; eyeDist: any; Nn: any; defaultSky: any }) => {
+      const rDir = normalize(vec3(ctx.R.x, max(ctx.R.y, float(0.015)), ctx.R.z));
+      const cloudSky = evalSkyWithClouds(rDir).toVar();
+      if (!reflRT) return cloudSky;
+      const rNode = texture(reflRT.texture, vec2(0));
+      if (reflMode === 'planar') {
+        // 1/3-res true mirrored planar reflection perturbed softly by wave normal (calm water gate via uReflActive!).
+        const pUv = clamp(vec2(screenUV.x, float(1.0).sub(screenUV.y)).add(vec2(ctx.Nn.x, ctx.Nn.z).mul(0.042)), vec2(0.004, 0.004), vec2(0.996, 0.996));
+        const pCol = rNode.sample(pUv).level(float(0)).rgb;
+        return mix(cloudSky, pCol, uReflActive.mul(float(1).sub(smoothstep(180, 460, ctx.eyeDist))).mul(0.88));
+      }
+      // Lightweight 6-step screen-space raymarch fallback to sky with clouds on misses/screen edges!
+      const sUvBase = vec2(screenUV.x, max(float(0.02), float(1.0).sub(screenUV.y))).toVar();
+      const sStep = vec2(ctx.Nn.x.mul(0.04), ctx.R.y.mul(-0.085).sub(0.035));
+      const sCol = vec3(0).toVar();
+      let wSum = 0;
+      for (let k = 1; k <= 6; k++) {
+        const uvK = clamp(sUvBase.add(sStep.mul(k * 0.55)), vec2(0.004, 0.004), vec2(0.996, 0.996));
+        const w = 1.0 / (k + 0.5);
+        sCol.addAssign(rNode.sample(uvK).level(float(0)).rgb.mul(w));
+        wSum += w;
+      }
+      const avgSsr = sCol.div(wSum);
+      const edgeFade = smoothstep(0.0, 0.08, sUvBase.x).mul(float(1).sub(smoothstep(0.92, 1.0, sUvBase.x)))
+        .mul(smoothstep(0.0, 0.12, sUvBase.y)).mul(float(1).sub(smoothstep(0.90, 1.0, sUvBase.y)));
+      return mix(cloudSky, avgSsr, uReflActive.mul(edgeFade).mul(float(1).sub(smoothstep(120, 380, ctx.eyeDist))).mul(0.82));
+    }
+  : undefined;
+
 const water = new OpenWaterPro(renderer, {
   tier,
   baselineOnly: !modeNew,
-  windAngle: 32,
+  windAngle: initSwellDir,
   level: 0,
   softShore: SCENE_KIND === 'island',
   clipLand: true,
@@ -273,6 +335,9 @@ const water = new OpenWaterPro(renderer, {
   shelterAt,
   collarAt,
   barriers,
+  curlingArcs,
+  waterType: initWaterType,
+  skyReflectOverride,
   kelvinWake: SCENE_KIND === 'boat',
   hullCutout: SCENE_KIND === 'boat',
   floaterCount: SCENE_KIND === 'boat' ? (modeNew && !(boatStraight && seaState === 0) ? (tier === 'ultra' ? 512 : tier === 'high' ? 256 : 32) : 0) : 0,
@@ -283,6 +348,7 @@ const water = new OpenWaterPro(renderer, {
   sunLitMask: activeLitMask,
   underwater: modeNew,
 });
+if (initWaveH !== null) water.setEnvironment({ waveHeight: initWaveH }, 0);
 water.sea.setDebugLayer(diagShow);
 scene.add(water.group);
 water.attachCamera(camera);
@@ -369,6 +435,7 @@ const makeBoulderMat = (submerged = false): THREE.MeshStandardNodeMaterial => {
     rgh = wet.roughness;
     const litM = activeLitMask ? activeLitMask(vec2(positionWorld.x, positionWorld.z), max(float(0), positionWorld.y.negate()), uSunDir) : undefined;
     col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.78, litM).sub(col).mul(uCausticGain).add(col);
+    col = applySideBounceCaustics(col, positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 0.95, 2.8);
   } else if (modeNew && submerged) {
     col = mix(col, vec3(0.20, 0.32, 0.24), smoothstep(-0.2, 1.0, sin(positionWorld.x.mul(0.9).add(positionWorld.z.mul(0.7)))));
     col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 1.05).sub(col).mul(uCausticGain).add(col);
@@ -563,8 +630,11 @@ const bowSpray = modeNew && SCENE_KIND === 'boat' ? new ShoreSprayEmitter([], 12
 if (bowSpray) worldGroup.add(bowSpray.mesh);
 
 if (SCENE_KIND === 'boat') {
-  // Tapered open-cockpit launch built from hull walls + dry inner deck + wheelhouse
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xd94826, roughness: 0.36, metalness: 0.12 });
+  // Tapered open-cockpit launch built from hull walls + dry inner deck + wheelhouse (+ upward bounce caustics!)
+  const hullMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.36, metalness: 0.12 });
+  hullMat.colorNode = modeNew
+    ? applySideBounceCaustics(vec3(0.85, 0.28, 0.15), positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 1.05, 1.8)
+    : vec3(0.85, 0.28, 0.15);
   const deckMat = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.72, metalness: 0.04 });
   const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.38, metalness: 0.08 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x183244, roughness: 0.12, metalness: 0.85 });
@@ -694,7 +764,12 @@ function applyTimeOfDay(next: TimeOfDay): void {
   sun.shadow.needsUpdate = true;
 
   water.sea.setLighting({ sunDir: dir, sunColor: sunCol, horizon, zenith });
-  water.sea.setColors(deep, scatter, bottom);
+  if (SCENE_KIND === 'island') {
+    const wp = WATER_TYPES[water.waterType];
+    water.sea.setColors(wp.deep, wp.scatter, wp.bottom);
+  } else {
+    water.sea.setColors(deep, scatter, bottom);
+  }
   water.sea.setRain(rain);
   if (SCENE_KIND === 'island' && next === 'night') {
     water.sea.setLamps(quayLampPositions.map((p) => ({ position: p, color: new THREE.Color(1.0, 0.72, 0.35), intensity: 4.5 })));
@@ -732,24 +807,46 @@ function applyCameraPreset(preset: CamPreset): void {
   controls.update();
 }
 
-// ---- Update boat pose & buoys strictly from StormSea.sample()
+// ---- Update boat pose via real `BuoyantHull` forces + buoys riding `sea + Kelvin wake`!
+const buoyantHull = new BuoyantHull({ ...LIFEBOAT_HULL, length: 9.6, beam: 3.5, topSpeed: 24, boostSpeed: 28 });
+buoyantHull.place(0, 0, 0, 0);
 let simTime = startSimTime;
 let hasPrevBoat = false;
 let prevBoatX = 0;
 let prevBoatZ = 0;
-function syncBoatAndBuoys(): void {
+function syncBoatAndBuoys(dt = 1 / 60): void {
   if (SCENE_KIND !== 'boat') return;
+  const waveWater = { heightAt: (x: number, z: number) => water.sea.heightAt(x, z, simTime) };
   if (boatStraight) {
     boatPose.x = 0;
     boatPose.z = 0;
     boatPose.yaw = 0;
+    buoyantHull.position.set(0, buoyantHull.position.y, 0);
+    buoyantHull.yaw = 0;
+    if (dt > 0) buoyantHull.update(dt, { throttle: 0, steer: 0 }, waveWater);
+    buoyantHull.position.x = 0;
+    buoyantHull.position.z = 0;
+    buoyantHull.interpolate(1);
+    boatGroup.position.set(0, buoyantHull.position.y + 0.08, 0);
+    boatGroup.quaternion.copy(buoyantHull.renderQuaternion);
+    water.sea.sample(0, 0, boatSample, simTime);
   } else {
-    const r = 46;
-    const omega = boatPose.speed / r;
-    const ang = simTime * omega;
-    boatPose.x = Math.cos(ang) * r;
-    boatPose.z = Math.sin(ang) * r;
-    boatPose.yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+    const wRad = THREE.MathUtils.degToRad(water.sea.windAngle);
+    const windMs = water.sea.state * 25.0;
+    const windVec = { x: Math.cos(wRad) * windMs, z: Math.sin(wRad) * windMs };
+    if (dt > 0) {
+      // Physical throttle & gentle rudder steer around the buoy channel under live wave/wind forces!
+      const throttle = Math.min(1, boatKnots / 26);
+      buoyantHull.update(dt, { throttle, steer: 0.24 }, waveWater, windVec);
+      buoyantHull.interpolate(1);
+    }
+    boatPose.x = buoyantHull.position.x;
+    boatPose.z = buoyantHull.position.z;
+    boatPose.yaw = buoyantHull.yaw;
+    boatPose.speed = Math.max(boatKnots * 0.514444, Math.abs(buoyantHull.speed));
+    boatGroup.position.set(boatPose.x, buoyantHull.position.y + 0.08, boatPose.z);
+    boatGroup.quaternion.copy(buoyantHull.renderQuaternion);
+    water.sea.sample(boatPose.x, boatPose.z, boatSample, simTime);
   }
 
   if (hasPrevBoat) {
@@ -763,15 +860,7 @@ function syncBoatAndBuoys(): void {
   prevBoatX = boatPose.x;
   prevBoatZ = boatPose.z;
   hasPrevBoat = true;
-
-  water.sea.sample(boatPose.x, boatPose.z, boatSample, simTime);
-  boatGroup.position.set(boatPose.x, boatSample.height - 0.14, boatPose.z);
-  const up = boatSample.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.35).normalize();
-  const fwd = new THREE.Vector3(Math.sin(boatPose.yaw), 0, Math.cos(boatPose.yaw));
-  const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
-  const orthoFwd = new THREE.Vector3().crossVectors(right, up).normalize();
-  const m = new THREE.Matrix4().makeBasis(right, up, orthoFwd);
-  boatGroup.quaternion.setFromRotationMatrix(m);
+  const orthoFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(boatGroup.quaternion).normalize();
 
   if (tod === 'night') {
     water.sea.setSpot(0, {
@@ -798,9 +887,13 @@ function syncBoatAndBuoys(): void {
   }
 
   for (const b of buoys) {
+    const wakeH = water.wake?.sampleHeight(b.x, b.z) ?? 0;
+    const wx = water.wake ? (water.wake.sampleHeight(b.x + 0.6, b.z) - water.wake.sampleHeight(b.x - 0.6, b.z)) / 1.2 : 0;
+    const wz = water.wake ? (water.wake.sampleHeight(b.x, b.z + 0.6) - water.wake.sampleHeight(b.x, b.z - 0.6)) / 1.2 : 0;
     water.sea.sample(b.x, b.z, boatSample, simTime);
-    b.mesh.position.set(b.x, boatSample.height - 0.15, b.z);
-    const bu = boatSample.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.25).normalize();
+    b.mesh.position.set(b.x, boatSample.height + wakeH - 0.15, b.z);
+    const wakeN = boatSample.normal.clone().add(new THREE.Vector3(-wx * 1.4, 0, -wz * 1.4)).normalize();
+    const bu = wakeN.lerp(new THREE.Vector3(0, 1, 0), 0.22).normalize();
     b.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bu);
   }
 }
@@ -852,16 +945,49 @@ const lab = createLab('open-water', [
     onChange: (v) => applyTimeOfDay(v as TimeOfDay),
   },
   {
+    kind: 'select',
+    id: 'waterType',
+    label: 'Water type',
+    value: initWaterType,
+    options: [
+      { value: 'lagoon', label: 'Lagoon' },
+      { value: 'openOcean', label: 'Open ocean' },
+      { value: 'murkyCoast', label: 'Murky coast' },
+      { value: 'harbour', label: 'Harbour' },
+    ],
+    onChange: (v) => water.setWaterType(v as WaterTypeName),
+  },
+  {
+    kind: 'slider',
+    id: 'waveHeight',
+    label: 'Wave height (m)',
+    min: 0.4,
+    max: 10.0,
+    step: 0.2,
+    value: initWaveH ?? 2.2,
+    onInput: (v) => water.setEnvironment({ waveHeight: v }, 2.0),
+  },
+  {
+    kind: 'slider',
+    id: 'swellDir',
+    label: 'Swell dir (°)',
+    min: -180,
+    max: 180,
+    step: 5,
+    value: initSwellDir,
+    onInput: (v) => water.setEnvironment({ swellDirection: v }, 2.5),
+  },
+  {
     kind: 'slider',
     id: 'state',
-    label: 'Sea state',
+    label: 'Wind / sea state',
     min: 0,
     max: 1,
     step: 0.01,
     value: seaState,
     onInput: (v) => {
       seaState = v;
-      water.sea.state = v;
+      water.setEnvironment({ windSpeed: v * 25 }, 1.2);
       uWaterState.value = v;
     },
   },
@@ -924,9 +1050,38 @@ function renderOnce(dt: number): void {
   if (!frozen) simTime += dt;
   water.sea.time = simTime;
   uWaterTime.value = simTime;
-  syncBoatAndBuoys();
+  syncBoatAndBuoys(frozen ? 0 : dt);
   water.update(renderer, frozen ? 0 : dt, camera, uSunDir.value, SCENE_KIND === 'boat' ? boatPose : null);
   controls.update();
+
+  // Optional 1/3-res scene reflection pass (`ssr` or calm-gated `planar` mirror!).
+  const eyeAbove = camera.position.y > water.sea.heightAt(camera.position.x, camera.position.z) - 0.05;
+  const wantRefl = Boolean(reflRT) && eyeAbove && (reflMode === 'ssr' || water.sea.state < 0.42 || params.get('refl') === 'planar');
+  uReflActive.value = wantRefl ? 1.0 : 0.0;
+  if (wantRefl && reflRT) {
+    const prev = renderer.getRenderTarget();
+    const pendingShadow = renderer.shadowMap.needsUpdate;
+    const pendingSunShadow = sun.shadow.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
+    sun.shadow.needsUpdate = false;
+    water.group.visible = false;
+    renderer.setRenderTarget(reflRT);
+    if (reflMode === 'planar') {
+      reflCam.copy(camera);
+      reflCam.position.y = -camera.position.y;
+      const t = controls.target;
+      reflCam.lookAt(t.x, -t.y, t.z);
+      reflCam.updateMatrixWorld();
+      reflCam.updateProjectionMatrix();
+      renderer.render(scene, reflCam);
+    } else {
+      renderer.render(scene, camera);
+    }
+    renderer.setRenderTarget(prev);
+    water.group.visible = true;
+    renderer.shadowMap.needsUpdate = pendingShadow;
+    sun.shadow.needsUpdate = pendingSunShadow;
+  }
 
   // Underwater Beer-Lambert teal distance fog when submerged (zero pale horizon seam).
   scene.fog = camera.position.y < water.sea.heightAt(camera.position.x, camera.position.z) - 0.12 ? underFog : null;
@@ -1020,6 +1175,22 @@ const p95 = (arr: number[]): number => {
   },
   setPreset(p: CamPreset) { applyCameraPreset(p); renderOnce(0); },
   setState(s: number) { seaState = s; water.sea.state = s; uWaterState.value = s; renderOnce(0); },
+  setWaterType(name: WaterTypeName) {
+    water.setWaterType(name);
+    const p = WATER_TYPES[name];
+    underFog.color.setHex(p.underFogColor);
+    underFog.density = p.underFogDensity;
+    renderOnce(0);
+  },
+  setEnvironment(opts: { windSpeed?: number; waveHeight?: number; swellDirection?: number }, easeSec = 0) {
+    water.setEnvironment(opts, easeSec);
+    if (opts.windSpeed !== undefined) seaState = THREE.MathUtils.clamp(opts.windSpeed / 25, 0, 1);
+    uWaterState.value = water.sea.state;
+    renderOnce(0);
+  },
+  getBoatState() {
+    return { x: +boatPose.x.toFixed(2), y: +buoyantHull.position.y.toFixed(3), z: +boatPose.z.toFixed(2), pitch: +buoyantHull.pitch.toFixed(3), roll: +buoyantHull.roll.toFixed(3), yaw: +buoyantHull.yaw.toFixed(3), speed: +buoyantHull.speed.toFixed(2) };
+  },
   setTime(t: TimeOfDay) { applyTimeOfDay(t); renderOnce(0); },
   setSunAngle(azDeg: number, elDeg = 42) {
     const az = THREE.MathUtils.degToRad(azDeg), el = THREE.MathUtils.degToRad(elDeg);
@@ -1098,6 +1269,10 @@ bindViewportResize(renderer.domElement, (w, h) => {
   lensRT?.setSize(
     Math.max(320, Math.round(w * 0.65)),
     Math.max(180, Math.round(h * 0.65)),
+  );
+  reflRT?.setSize(
+    Math.max(240, Math.round(w / 3)),
+    Math.max(135, Math.round(h / 3)),
   );
 });
 void rockMats;
