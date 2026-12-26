@@ -157,6 +157,11 @@ export class SaveStore<T extends Record<string, unknown>> {
     return clone(this.cached);
   }
 
+  /** The current data itself, not a copy: for a look every frame. Never change it or keep it ({@link save} replaces it). */
+  peek(): Readonly<T> {
+    return this.cached;
+  }
+
   /** Merge `patch` into the data and persist. Returns a copy of the new data. */
   save(patch: Partial<T>): T {
     this.cached = this.sanitize({ ...this.cached, ...clone(patch) });

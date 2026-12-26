@@ -141,8 +141,11 @@ function readSamples({ head, samples }, frames) {
   const self = new Map(), total = new Map();
   let all = 0;
   const walk = (node, above) => {
-    const { functionName, lineNumber, url } = node.callFrame, name = functionName || '(anonymous)', at = `${name}  ${url.split('/').pop()}:${lineNumber + 1}`;
-    const mine = above.includes(at) ? above : [...above, at], bytes = made.get(node.id);
+    // What the browser's own functions make (`push`, `sort`, an iterator's `next`) is said with who called them, and what
+    // this script's own hooks make is not counted: they have a line, but no script's file.
+    const { functionName, lineNumber, url } = node.callFrame, name = functionName || '(anonymous)', own = !/\.m?js$/.test(url) && lineNumber >= 0;
+    const at = url || own || !above.length ? `${name}  ${url.split('/').pop()}:${lineNumber + 1}` : `${name} < ${above.at(-1)}`;
+    const mine = above.includes(at) ? above : [...above, at], bytes = own ? 0 : made.get(node.id);
     if (bytes) {
       all += bytes;
       self.set(at, (self.get(at) ?? 0) + bytes);
