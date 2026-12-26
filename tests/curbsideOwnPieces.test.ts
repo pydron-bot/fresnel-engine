@@ -81,18 +81,19 @@ describe('Curbside furniture in pieces', () => {
     expect(own.pieces.stats.objects).toBe(LIMITS.phone.objects);
   });
 
-  it('pieces fly no higher than the whole does', async () => {
+  it('pieces fly no higher than the whole does, and soon lie still', async () => {
     const props = await street(), own = new StreetPieces(new THREE.Scene(), 'high', () => 0);
     allAtOnce(own.prepare(props));
     for (const [i, p] of list.entries()) {
       own.hit(props, i, p.kind, { x: p.x, z: p.z - 1, vx: 0, vz: 28 }, p);
       let high = 0;
-      for (let t = 0; t < 180; t++) {
+      for (let t = 0; t < 300; t++) {
         own.pieces.update(1 / 60);
         const s = (own.pieces as unknown as { slots: ({ bodies: { bodies: { position: THREE.Vector3 }[] } } | null)[] }).slots;
         for (const x of s) for (const b of x?.bodies.bodies ?? []) high = Math.max(high, b.position.y);
       }
       expect(high, p.kind).toBeLessThan(4);
+      expect(own.pieces.stats, p.kind).toMatchObject({ objects: 1, awake: 0 });
       own.pieces.clear();
     }
   });

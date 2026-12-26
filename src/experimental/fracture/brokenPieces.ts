@@ -130,6 +130,8 @@ export class BrokenPieces {
   private readonly far: number;
   private readonly ground: number | ((x: number, z: number) => number);
   private readonly gravity: number;
+  /** {@link SLOW}, and as much faster as things fall faster than on Earth. */
+  private readonly slow: number;
   private told = false;
   /** The inside has a colour of its own (`insideColor`). */
   private readonly inner: boolean;
@@ -149,6 +151,7 @@ export class BrokenPieces {
     this.far = far;
     this.ground = ground;
     this.gravity = gravity;
+    this.slow = SLOW * Math.max(1, gravity / 9.81);
     this.inner = !!o.insideColor;
     this.slots = Array(objects).fill(null);
     this.places = Array.from({ length: objects * pieces * 2 }, (_, i) => new Vector4(0, 0, 0, i % 2));
@@ -332,7 +335,7 @@ export class BrokenPieces {
       if (dt > 0 && s.still < STILL && s.bodies.awake) {
         s.bodies.step(dt);
         s.moved = true;
-        s.still = s.bodies.bodies.some((b) => b.velocity.lengthSq() > SLOW ** 2) ? 0 : s.still + dt;
+        s.still = s.bodies.bodies.some((b) => b.velocity.lengthSq() > this.slow ** 2) ? 0 : s.still + dt;
       }
       if (s.moved || left < LEAVE) this.write(i, s, Math.min(1, left / LEAVE));
       s.moved = false;

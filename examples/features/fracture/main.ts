@@ -90,7 +90,7 @@ interface Target {
 /** Is there no place for the pieces of a piece? Taking the oldest away would make most of the thing vanish. */
 function full({ item, size }: Target): boolean {
   if (size === 1 || item.pieces.room === Infinity) return false;
-  note = 'No room for more pieces: put it back';
+  note = innerWidth < 600 ? 'no room left' : 'no room for more pieces: put it back';
   return true;
 }
 
