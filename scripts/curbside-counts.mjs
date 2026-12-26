@@ -21,7 +21,8 @@
  * What still comes when it likes (sounds decoded, a model unpacked, the GPU's answers) makes two runs differ a little:
  * `node scripts/curbside-counts.mjs --twice` runs everything a second time and marks what differs by over a tenth.
  *
- * `--budget` exits 1 when a figure is over its limit in LIMITS.
+ * `--budget` exits 1 when a figure is over its limit in LIMITS (`npm run test:curbside:counts`; build first, not minified:
+ * `npx vite build --config vite.curbside.config.ts --minify false --outDir "$PWD/dist-counts"`).
  */
 import { writeFile } from 'node:fs/promises';
 import { launchGpuBrowser } from './headless-gpu.mjs';
@@ -231,8 +232,12 @@ async function run(origin, sceneName, way) {
   }
 }
 
-/** What Job 18 gained, with room: a figure over its limit is something new that every frame makes or sends. */
-const LIMITS = {};
+const limit = (made, sent, most) => ({ 'objects made, KB a frame': made, 'sent, KB a frame': sent, 'largest sent, KB': most, pipelines: 0, shaders: 0 });
+/** What Job 18 gained, with room (a sixth or so): a figure over its limit is something new that every frame makes or sends. */
+const LIMITS = tier !== 'phone' || backend !== 'webgpu' ? {} : {
+  'beach drive': limit(130, 110, 180), 'beach chase': limit(155, 160, 200), 'beach still': limit(130, 140, 180),
+  'sterling drive': limit(130, 95, 64), 'sterling chase': limit(155, 125, 200), 'sterling still': limit(130, 165, 64),
+};
 
 const show = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(x < 1 ? 3 : 1));
 const { server, origin } = await serve(args.dir ?? 'dist-counts');
@@ -244,9 +249,9 @@ try {
     result.scenes[name] = args.json ? { ...r, again: again?.figures } : undefined;
     console.log(`\n== ${name} · ${tier}/${backend}: ${r.frames} frames`);
     for (const [k, v] of Object.entries(r.figures)) {
-      const w = again?.figures[k], off = again && Math.abs(v - w) > 0.1 * Math.max(v, w), limit = LIMITS[name]?.[k];
-      if (args.budget && v > limit) failed++;
-      console.log(`  ${k.padEnd(38)} ${show(v).padStart(9)}${again ? ` ${show(w).padStart(9)}${off ? '  differs' : ''}` : ''}${v > limit ? `  OVER ${limit}` : ''}`);
+      const w = again?.figures[k], off = again && Math.abs(v - w) > 0.1 * Math.max(v, w), most = LIMITS[name]?.[k];
+      if (args.budget && v > most) failed++;
+      console.log(`  ${k.padEnd(38)} ${show(v).padStart(9)}${again ? ` ${show(w).padStart(9)}${off ? '  differs' : ''}` : ''}${v > most ? `  OVER ${most}` : ''}`);
     }
     console.log('  objects by the function that makes them, bytes a frame:');
     for (const e of r.memory.self.slice(0, LIST)) console.log(`    ${e.bytes.toFixed(0).padStart(8)}  ${e.what}`);
