@@ -391,7 +391,12 @@ export class PlayerBody {
     const e = at.on.matrixWorld.elements, moves = this.coming > 0 ? Math.hypot(e[12] - q.position.x, e[14] - q.position.z) / dt : 0;
     at.on.matrixWorld.decompose(q.position, q.quaternion, V);
     if (this.state !== 'seat' && moves < AT_REST && this.runUp(dt, q.position)) return;
+    const near = this.coming > 0 ? COMES : ELSEWHERE;
     this.coming = 0;
+    // From here they get off, however far it has taken them.
+    this.was.x = q.position.x;
+    this.was.z = q.position.z;
+    this.idle = LOWERS;
     s.x = at.x;
     s.y = at.y;
     s.z = at.z;
@@ -399,13 +404,13 @@ export class PlayerBody {
     if (this.state !== 'seat' || this.fresh || c.frame !== q) {
       c.feet = false;
       this.quiet();
-      const far = c.driven || this.fresh || Math.hypot(c.x - q.position.x, c.y - q.position.y, c.z - q.position.z) > ELSEWHERE;
+      const gap = Math.hypot(c.x - q.position.x, c.y - q.position.y, c.z - q.position.z), far = c.driven || this.fresh || gap > near;
       if (c.driven) c.hand(null, 0.2);
       this.animator.go('ride', { fade: far ? 0 : 0.25 });
       if (far) c.place(s, q);
       else {
         c.ride(q, 0.25);
-        c.glide(s, 0.36);
+        c.glide(s, Math.max(0.36, gap / 8));
       }
       c.look(null);
       this.state = 'seat';

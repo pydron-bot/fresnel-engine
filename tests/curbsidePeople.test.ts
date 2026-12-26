@@ -330,6 +330,13 @@ describe('the player as they are seen', () => {
     s.now.seat = on;
     does('up to it and on', 1.4);
     expect(Math.abs(s.at('hips').x - seat.position.x)).toBeLessThan(0.1);
+    // Away on it, and off there.
+    s.go(1, () => { seat.position.z += 0.2; });
+    s.actor.position.set(seat.position.x + 1.4, 0, seat.position.z);
+    s.actor.resetInterpolation();
+    s.now.seat = null;
+    does('off it elsewhere', 0.8);
+    expect(Math.abs(s.at('hips').x - seat.position.x)).toBeGreaterThan(1.3);
   });
 });
 
