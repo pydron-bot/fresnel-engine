@@ -3,7 +3,7 @@ import { PerspectiveCamera } from 'three/webgpu';
 import { allAtOnce } from '../src/core/steps';
 import { buildCottage } from '../src/experimental/buildings/cottage';
 import { houseWeights, villageSteps } from '../src/experimental/buildings/village';
-import { patch, atlasSide, turns } from '../src/experimental/buildings/paint';
+import { tint, weather, uvCorners, patch, atlasSide, turns } from '../src/experimental/buildings/paint';
 it('reserves distinct atlas slots with gutters even for the last plot', () => {
   for (const count of [1, 4, 40]) {
     const used = new Uint8Array(atlasSide * atlasSide);
@@ -35,4 +35,26 @@ it('batches all four views with the actual mesh counts and releases them', () =>
   expect(view.update(camera)).toEqual({ triangles: h.levels.reduce((sum, m) => sum + m.triangles, 0), draws: 3 });
   view.dispose();
   expect(view.group.children).toHaveLength(0);
+});
+
+it('varies four finishes independently and weathers the world-facing north slope', () => {
+  const h = buildCottage({ wear: 1 });
+  const panels = h.levels[0].panels;
+  for (const key of ['oak', 'reed', 'shutter', 'lime']) {
+    const panel = panels.find((f) => f.paint === key)!;
+    const colors = new Set(
+      Array.from({ length: 24 }, (_, seed) => tint({ ...h.recipe, seed, wear: 0 }, panel, false).join()),
+    );
+    expect(colors.size, key).toBeGreaterThanOrEqual(3);
+  }
+  const slopes = panels.filter((p) => p.paint === 'reed' && p.corners.length === 4);
+  const [south, north] = slopes;
+  expect(weather(h.recipe, north)[0]).toBeLessThan(weather(h.recipe, south)[0]);
+  expect(weather(h.recipe, north, Math.PI)).toEqual(weather(h.recipe, south));
+  expect(weather({ ...h.recipe, wear: 0 }, north)).toEqual([1, 1, 1]);
+  const fresh = tint({ ...h.recipe, wear: 0 }, south, false);
+  const old = tint(h.recipe, south, false);
+  expect(old[0] / old[2]).toBeLessThan(fresh[0] / fresh[2]);
+  const uv = slopes.slice(1).map((f) => uvCorners(f, h.recipe));
+  expect(uv[0][2]).toEqual(uv[2][3]);
 });

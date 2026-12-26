@@ -82,13 +82,80 @@ export function materialPixels() {
           light *= 1 - 0.21 * Math.exp(-Math.min(x, 255 - x, y, 255 - y) / 14);
         }
         for (let k = 0; k < 3; k++) out[idx * 4 + k] = clamp(pigments[key][k] * light);
-        out[idx * 4 + 3] = 255;
+        // The unused alpha of an opaque material holds a continuous weather mask.
+        // Broad damp patches break up at the scale of individual reeds.
+        let stain = 0;
+        if (['reed', 'oak', 'shutter', 'lime', 'ridge'].includes(key)) {
+          const eddy =
+            Math.sin(0.036 * x + 1.4 * Math.sin(y * 0.041)) +
+            0.64 * Math.cos(0.053 * y - 0.021 * x) +
+            0.32 * Math.sin(x * 0.12 + y * 0.13) +
+            0.68 * (grain - 0.5);
+          stain = Math.min(1, Math.max(0, 0.55 * eddy + 0.47 - y / 490));
+        }
+        out[idx * 4 + 3] = Math.round(255 * (1 - stain));
       }
   }
   return out;
 }
 
-export function tint(r: CottageRecipe, p: Panel, night: boolean): Point {
+// The same pigments are used for geometry and for baked elevations.
+const palettes = {
+  reed: [
+    [223, 173, 93],
+    [186, 132, 76],
+    [192, 155, 106],
+    [176, 137, 87],
+    [231, 189, 114],
+    [166, 126, 74],
+  ],
+  lime: [
+    [251, 231, 190],
+    [243, 221, 183],
+    [218, 214, 190],
+    [251, 211, 170],
+    [227, 223, 204],
+  ],
+  oak: [
+    [85, 54, 36],
+    [109, 70, 48],
+    [70, 54, 47],
+    [96, 62, 48],
+  ],
+  shutter: [
+    [55, 108, 113],
+    [148, 66, 49],
+    [89, 117, 77],
+    [62, 85, 117],
+    [138, 103, 65],
+    [87, 120, 111],
+  ],
+} as const;
+const aged = { reed: [119, 115, 104], lime: [192, 178, 148], oak: [86, 77, 66], shutter: [117, 122, 109] };
+type Finish = keyof typeof palettes;
+const slot = { reed: 961, lime: 962, oak: 963, shutter: 964 };
+
+/** Albedo multiplier inside a damp patch. North is world −Z even on a rotated lot. */
+export function weather(r: CottageRecipe, p: Panel, turn = 0): Point {
+  const k = p.paint,
+    w = r.wear;
+  if (k === 'reed') {
+    const z = p.corners.reduce((sum, v) => sum + v[2], 0);
+    const north = Math.max(0, -Math.sign(z) * Math.cos(turn));
+    return [1 - w * (0.24 + 0.23 * north), 1 - w * (0.23 + 0.09 * north), 1 - w * (0.27 + 0.35 * north)];
+  }
+  if (k === 'lime') return [1 - 0.23 * w, 1 - 0.26 * w, 1 - 0.28 * w];
+  if (k === 'oak' || k === 'shutter' || k === 'ridge') return [1 + 0.24 * w, 1 + 0.25 * w, 1 + 0.3 * w];
+  return [1, 1, 1];
+}
+function palette(r: CottageRecipe, finish: Finish): Point {
+  const options = palettes[finish],
+    selected = options[Math.floor(sample(r.seed, slot[finish]) * options.length)];
+  const amount = r.wear * (finish === 'reed' ? 1 : 0.68);
+  return selected.map((v, i) => (v + (aged[finish][i] - v) * amount) / pigments[finish][i]) as Point;
+}
+
+export function tint(r: CottageRecipe, p: Panel, night: boolean, turn = 0): Point {
   const [a, b, c] = p.corners;
   const x = b[0] - a[0],
     y = b[1] - a[1],
@@ -100,7 +167,10 @@ export function tint(r: CottageRecipe, p: Panel, night: boolean): Point {
     ny = z * u - x * w,
     nz = x * v - y * u;
   const n = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-  const face = Math.max(0, (-0.54 * nx + 0.76 * ny + 0.36 * nz) / n);
+  const cs = Math.cos(turn),
+    sn = Math.sin(turn);
+  const up = p.paint === 'reed' && ny < 0 ? -1 : 1;
+  const face = Math.max(0, (up * (-0.54 * (nx * cs + nz * sn) + 0.76 * ny + 0.36 * (nz * cs - nx * sn))) / n);
   const k = p.paint;
   const base = sample(r.seed, 1);
   if (k === 'facade' || k === 'portrait') return [1, 1, 1];
@@ -108,26 +178,23 @@ export function tint(r: CottageRecipe, p: Panel, night: boolean): Point {
   if (k === 'floor') return [0.48, 0.43, 0.4];
   if (k === 'glass') return night ? [4.7, 2.6, 1.26] : [1.27, 1.21, 1.24];
   const chroma: Point =
-    k === 'shutter'
-      ? ([
-          [1, 1, 1],
-          [2.33, 0.61, 0.48],
-          [1.36, 1.05, 0.64],
-          [1.06, 0.82, 1.22],
-        ][r.seed % 4] as Point)
+    k === 'reed' || k === 'oak' || k === 'lime' || k === 'shutter'
+      ? palette(r, k)
       : k === 'petal' && base < 0.5
         ? [1, 2.2, 0.82]
-        : k === 'lime'
-          ? [1, 0.92 + base * 0.12, 0.85 + base * 0.25]
-          : k === 'reed'
-            ? [1, 0.89 + 0.19 * base, 0.88 + 0.3 * base]
-            : [1, 1, 1];
-  const light = (0.69 + face * 0.45) * Math.sqrt(p.tone) * (1 - r.wear * (k === 'reed' ? 0.21 : 0.09));
+        : [1, 1, 1];
+  const light = (0.69 + face * 0.45) * Math.sqrt(p.tone);
   const warm = night && k === 'lime' && Math.abs(a[2] - r.depth / 2) < 0.01;
   const sun = night ? (warm ? [0.82, 0.61, 0.53] : [0.52, 0.56, 0.72]) : [1.04, 1, 0.97];
   return chroma.map((num, i) => num * light * sun[i]) as Point;
 }
-export function uvCorners(panel: Panel) {
+export function uvCorners(panel: Panel, r: CottageRecipe) {
+  // The four pieces round the chimney share one uninterrupted slope.
+  if (panel.paint === 'reed' && panel.corners.length === 4)
+    return panel.corners.map(([x, , z]) => [
+      0.5 + x / (r.width + 2 * r.overhang),
+      1 - Math.abs(z) / (r.depth / 2 + r.overhang),
+    ]);
   const [a, b, c] = panel.corners;
   const along = (u: Point, v: Point) => Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) + Math.abs(u[2] - v[2]);
   // Keep the grain along a rail rather than across it.
@@ -153,12 +220,13 @@ export function extent(h: Cottage) {
 }
 // Parallel projection of the middle mesh. Rasterise into the shared sheet,
 // with a fresh depth buffer for each view. A two-pixel gutter separates neighbours.
-export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: boolean, large: boolean) {
+export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: boolean, large: boolean, turn = 0) {
   const [width, height] = extent(h);
   const faces = h.levels[1].panels.map((f) => ({
     f,
-    col: tint(h.recipe, f, night),
-    uv: uvCorners(f),
+    col: tint(h.recipe, f, night, turn),
+    stain: weather(h.recipe, f, turn),
+    uv: uvCorners(f, h.recipe),
     tile: patch(f.paint),
   }));
   for (let view = -4; view < turns; view++) {
@@ -173,7 +241,7 @@ export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: bo
     const w = wall ? h.plan.sides[i].length : width,
       ht = wall ? h.plan.height : height;
     const minDepth = wall ? (i % 2 ? h.recipe.width : h.recipe.depth) / 2 - 0.12 : -Infinity;
-    for (const { f, col, uv, tile } of faces) {
+    for (const { f, col, uv, tile, stain } of faces) {
       const pt = f.corners.map(([u, v, z], j) => [
         (0.5 + (cs * u - sn * z) / w) * d,
         ((v + (wall ? 0 : 0.22)) * d) / ht,
@@ -212,7 +280,9 @@ export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: bo
             const src = (ty * atlasSide + tx) * 4,
               dst = ((y + 2 + row) * atlasSide + x + 2 + k) * 4;
             for (let channel = 0; channel < 3; channel++)
-              data[dst + channel] = clamp(data[src + channel] * col[channel]);
+              data[dst + channel] = clamp(
+                data[src + channel] * col[channel] * (1 + (stain[channel] - 1) * (1 - data[src + 3] / 255)),
+              );
             data[dst + 3] = 255;
           }
       }

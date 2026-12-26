@@ -24,6 +24,7 @@ import {
   patch,
   tint,
   turns,
+  weather,
   uvCorners,
   type Cottage,
   type Patch,
@@ -90,7 +91,8 @@ function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
     mat.colorNode = two.rgb.div(two.a.max(0.25));
     mat.opacityNode = two.a.mul(select(keep, 1, 0));
   } else {
-    mat.colorNode = painted.rgb.mul(color);
+    const stain = attribute<'vec3'>('weather', 'vec3');
+    mat.colorNode = painted.rgb.mul(color).mul(mix(stain, vec3(1), painted.a));
     mat.opacityNode = select(keep, 1, 0);
   }
   return mat;
@@ -102,6 +104,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
   const positions: number[] = [],
     colors: number[] = [],
     tex: number[] = [],
+    stains: number[] = [],
     panes: number[] = [],
     indices: number[] = [];
   const ranges: Range[] = [];
@@ -111,11 +114,12 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
       cs = Math.cos(turn),
       sn = Math.sin(turn);
     const first = positions.length / 3;
-    const col = tint(house.recipe, f, night);
+    const col = tint(house.recipe, f, night, turn);
+    const patina = weather(house.recipe, f, turn).map((v) => v ** 2.2);
     const [a, b, c] = f.corners;
     const glass = kind === 'glass',
       map = patch(f.paint, i, f.tile, large),
-      corners = uvCorners(f);
+      corners = uvCorners(f, house.recipe);
     const width = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const dx = glass ? (b[0] - a[0]) / width : 0,
       dz = glass ? (b[2] - a[2]) / width : 0;
@@ -131,6 +135,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
         );
         tex.push(s, t);
       } else {
+        if (kind === 'shell') stains.push(...patina);
         colors.push(...col.map((k) => k ** 2.2));
         tex.push(...coord(map, s, t));
       }
@@ -156,6 +161,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
   const uv1 = new T.Float32BufferAttribute(kind === 'picture' ? tex : [], 2);
   const fades = new T.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
   g.setAttribute('position', pos);
+  if (kind === 'shell') g.setAttribute('weather', new T.Float32BufferAttribute(stains, 3));
   g.setAttribute('tint', color);
   g.setAttribute('uv', uv0);
   g.setAttribute('fade', fades);
@@ -256,7 +262,7 @@ export function* villageSteps(sites: CottageSite[], night = false): Steps<Return
   const data = materialPixels();
   yield 'paint';
   for (const [i, site] of sites.entries()) {
-    bakeHouse(data, site.house, i, night, sites.length <= 4);
+    bakeHouse(data, site.house, i, night, sites.length <= 4, site.turn);
     yield 'elevations and horizon pictures';
   }
   return village(sites, data, night);

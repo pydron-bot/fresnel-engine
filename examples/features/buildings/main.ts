@@ -73,6 +73,7 @@ function layout() {
         : {
             ...recipe,
             seed,
+            wear: Math.min(1,recipe.wear*0.45+sample(seed,13)*0.86),
             width: 6 + sample(seed, 2) * 5,
             depth: 5 + sample(seed, 7) * 3.5,
             rise: 1.9 + sample(seed, 8) * 2.1,
