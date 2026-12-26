@@ -207,37 +207,25 @@ describe('BuildPieces', () => {
 });
 
 describe('?buildPieces=check', () => {
-  /** What it says of `ours` where three writes `theirs`. */
-  function says(ours: Built, ...theirs: Built[]): string {
+  /** What it says of `ours` where three writes `theirs`, in turn. */
+  function says(ours: string, ...theirs: string[]): string {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const nodes = { _createNodeBuilder: () => ({ build() {}, ...(theirs.length > 1 ? theirs.shift()! : theirs[0]) }) };
-    checkPieces({ _nodes: nodes } as never)({ material: { type: 'Glass' } }, ours, true);
-    const said = log.mock.calls.map(([line]) => line as string);
+    const built = (fragmentShader: string) => ({ vertexShader: 'fn main() {}', fragmentShader });
+    const nodes = { _createNodeBuilder: () => ({ ...built(theirs.length > 1 ? theirs.shift()! : theirs[0]), build() {} }) };
+    checkPieces({ _nodes: nodes } as never)({ material: { type: 'Glass' } }, built(ours), true);
+    const [[said], ...more] = log.mock.calls;
     log.mockRestore();
-    expect(said).toHaveLength(1);
-    return said[0].replace('[buildPieces] ', '');
+    expect(more).toEqual([]);
+    return (said as string).replace('[buildPieces] ', '');
   }
-  const wgsl = (n: number[], u: number[], more = '') => ({
-    vertexShader: `@binding( ${u[0]} ) @group( 1 ) var nodeUniform${u[0]} : texture_2d<f32>;\nvar<private> nodeVar0 : vec4<f32>;\nfn main() {\n\tnodeVar0 = textureLoad( nodeUniform${u[0]} );\n}`,
-    fragmentShader: [...n].sort().map((i) => `var<private> nodeVar${i} : ${i === n[0] ? 'vec4<f32>' : 'f32'};`).join('\n')
-      + `\nstruct objectStruct {\n${[...u].sort().map((i) => `\tnodeUniform${i} : ${i === u[0] ? 'vec3<f32>' : 'f32'},`).join('\n')}\n};\nfn main() {\n\tnodeVar${n[0]} = object.nodeUniform${u[0]};\n\tnodeVar${n[1]} = object.nodeUniform${u[1]};\n${more}}`,
-  });
-  const glsl = (n: number[]) => ({
-    vertexShader: 'void main() {}',
-    fragmentShader: `${[...n].sort().map((i) => `${i === n[0] ? 'vec4' : 'float'} nodeVar${i};`).join('\n')}\nuniform highp sampler2D nodeUniform${n[1]};\nvec4 f() {\n\tnodeVar${n[0]} = texture( nodeUniform${n[1]} );\n\treturn nodeVar${n[0]};\n}`,
-  });
+  const first = '@binding( 1 ) @group( 1 ) var nodeUniform3 : sampler;\nif ( lit ) {\n\tat = nodeVar0;\n\tnodeVar1 = at * 2.0;\n}\ncolor = nodeVar1;';
+  const later = '@binding( 2 ) @group( 1 ) var nodeUniform5 : sampler;\nnodeVar0 = at * 2.0;\nif ( lit ) {\n\tat = nodeVar1;\n}\ncolor = nodeVar0;';
 
-  it('knows a shader three numbers another way the first time', () => {
-    expect(says(wgsl([0, 1], [3, 4]), wgsl([0, 1], [3, 4]))).toBe('same Glass (cut)');
-    expect(says(wgsl([0, 1], [3, 4]), wgsl([1, 0], [4, 3]))).toBe('same, renumbered Glass (cut)');
-    expect(says(glsl([0, 1]), glsl([1, 0]))).toBe('same, renumbered Glass (cut)');
-  });
-
-  it('still tells code that is another, and names that changed places or kinds', () => {
-    expect(says(wgsl([0, 1], [3, 4], '\tdiscard;\n'), wgsl([0, 1], [3, 4]))).toMatch(/^DIFFERENT Glass/);
-    expect(says(wgsl([0, 1], [3, 4], '\tnodeVar0 = nodeVar0;\n'), wgsl([0, 1], [3, 4], '\tnodeVar1 = nodeVar0;\n'))).toMatch(/^DIFFERENT/);
-    const kind = wgsl([0, 1], [3, 4]);
-    expect(says({ ...kind, fragmentShader: kind.fragmentShader.replace('nodeUniform4 : f32', 'nodeUniform4 : i32') }, kind)).toMatch(/^DIFFERENT/);
-    expect(says(wgsl([0, 1], [3, 4]), wgsl([0, 1], [3, 4], '\tdiscard;\n'), wgsl([0, 1], [3, 4]))).toMatch(/^UNSTEADY/);
+  it('tells code that is another from the same lines elsewhere', () => {
+    expect(says(first, first)).toBe('same Glass (cut)');
+    expect(says(first, later)).toMatch(/^MOVED Glass \(cut\), line 1 of 7, 7/);
+    expect(says(first, first.replace('2.0', '3.0'))).toMatch(/^DIFFERENT/);
+    expect(says(first, first.replace('sampler', 'sampler_comparison'))).toMatch(/^DIFFERENT/);
+    expect(says(first, later, first)).toMatch(/^UNSTEADY/);
   });
 });
