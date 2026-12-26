@@ -127,6 +127,8 @@ export interface StormSeaProExtension {
   hullCutout?: (worldXZ: N) => N;
   /** Set `true` to replace default scrolling normal-sheet ripples with FFT slopes (`phone`/WebGL keep default). */
   replaceRipples?: boolean;
+  /** Set `true` to enable physical 48.6° Snell's window + total internal reflection on underwater backfaces. */
+  snellWindow?: boolean;
   /** Optional per-frame GPU update called from `StormSea.update()`. */
   onUpdate?: (time: number, state: number) => void;
 }
@@ -961,9 +963,21 @@ export class StormSea {
 
       const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
       if (this.clipLand) {
-        // Underwater camera looking up at the surface: tint cleanly into deep scatter with zero black cutouts.
-        const underCol: N = mix(this.uDeep, this.uScatter, 0.35).mul(ambient.mul(1.6).add(0.08));
-        col.assign(select(frontFacing, col, mix(underCol, col, 0.35)));
+        if (this.proExt?.snellWindow) {
+          // Physical Snell's window (critical angle 48.6°, cos ≈ 0.661) + total internal reflection looking up from underwater.
+          const upCos: N = clamp(dot(Nn, V.negate()), 0, 1);
+          const winMask: N = smoothstep(0.58, 0.72, upCos);
+          const skyAbove: N = mix(horizon.mul(1.25), zenith.mul(1.85), clamp(V.y.negate().mul(1.4), 0, 1))
+            .add(this.uSunColor.mul(pow(clamp(dot(V.negate(), L), 0, 1), 24).mul(2.4)));
+          const tirCol: N = mix(this.uDeep.mul(0.85), this.uScatter.mul(0.95), smoothstep(0.25, 0.65, upCos))
+            .mul(ambient.mul(1.35).add(0.14));
+          const underPro: N = mix(tirCol, skyAbove, winMask).add(foamLight.mul(clamp(foam, 0, 1).mul(0.35)));
+          col.assign(select(frontFacing, col, underPro));
+        } else {
+          // Underwater camera looking up at the surface: tint cleanly into deep scatter with zero black cutouts.
+          const underCol: N = mix(this.uDeep, this.uScatter, 0.35).mul(ambient.mul(1.6).add(0.08));
+          col.assign(select(frontFacing, col, mix(underCol, col, 0.35)));
+        }
       }
       // Blend distant water and low spray into the sky horizon while keeping near waves dark and crisp.
       const autoD: N = float(0.0006).add(uState.mul(0.0014)).add(uRain.mul(0.0012));
