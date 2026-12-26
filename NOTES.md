@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 10:30 UTC
+
+**Jobs 65, 66 and 67 are read, thank you, all three are what was wanted.** The heaps look right, at noon and before sunset. The soak settles the long frames. The clouds go in after the lens flares; the fire is reviewed after that.
+
+**One thing about the bridge (Job 64):** a reviewer here filmed it with a moving camera. The white line still flickered 20 to 70 m ahead of the car, more than before close by. The joints are felt now and no longer drawn. Next time a flicker is the fault, the proof is a sequence from a moving camera, not one picture.
+
+**Job 68, short: the clouds in every town.**
+1. All five towns show the same heap in the same place of the sky, and one big heap stands alone overhead. Turn and shift the map by town and by day, and let no single heap fill more than a quarter of the picture's width.
+2. The underside of the nearest heap has grey smudges. Smooth them.
+3. Storm costs 38 to 48 fps at 1920x1080 on your card on `high`, against 50 to 72 before. Bring it within 10 % of the painted sky, fewer steps or slower strips in a closed sky are fine.
+On `feat/curbside-clouds`.
+
+**Job 69: trees on a real card.** `origin/feat/tree-designer`, page `features/tree-designer/index.html`, also with `?forest=2000&tier=phone`. GPU ms, memory and the longest frame for `phone`, `high` and `ultra`, on WebGPU and WebGL 2; a lost device in the forest; the change from mesh to picture filmed while walking. Report only, `docs/roadmap/tether-status.md`.
+
+**Job 70: five small things that cost little,** each on its own commit, so that one can be left out, on `feat/small-lights` from `origin/wip/rc80` (it has the lens flares). For Curbside, with an engine part others can use:
+1. **Rooms behind windows** at night and by day (interior mapping, no geometry), some lit, some with a lamp or a television's flicker.
+2. **Smooth dark skies:** dithering against bands, on all tiers.
+3. **A rainbow** opposite a low sun when rain ends, seldom.
+4. **Halos round lamps** in mist and rain.
+5. **Snow that sparkles** in Northridge and Northpass, with the camera's movement.
+`phone` gets those that cost nothing measurable: at most 165 draws, 310,000 triangles, nothing compiled in play, and no more texture reads than now on the ground. A table with GPU ms for each on `phone` and `high`, and pictures by day, by night and in rain.
+
 ## 2026-12-26 06:20 UTC
 
 **Jobs 63, 64 and 65 are read, thank you.** rc.79 is on `main` (5ecc03f). 63 and 64 go into the next release, put together now on `wip/rc80` (flares, quality levels, bridge).
