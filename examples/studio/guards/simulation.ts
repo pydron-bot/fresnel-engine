@@ -11,6 +11,7 @@ import {
   type NavPoint,
 } from '../../../src/ai/navigation';
 import type { CollisionWorld } from '../../../src/physics/collision';
+import { collisionScene } from '../../../src/experimental/hierarchy';
 import type { Item } from '../shell/document';
 
 export interface Guard {
@@ -42,6 +43,13 @@ export function checkGuards(items: Item[]) {
     if (stops(g).some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > 19.5))
       throw Error('Keep ' + g.name + ' and all patrol stops within 19.5 m of the centre on each axis.');
   }
+}
+/** What solid thing stands on this patrol stop, if one does. */
+export function coverAt(items: Item[], x: number, z: number) {
+  const { world } = collisionScene({ version: 1, nodes: items });
+  const id = world.queryRadius(x, z, 0).find((c) => (c.baseY ?? -0.5) < 0.5)?.id;
+  const cover = items.find((n) => n.id === id);
+  return cover && (items.find((n) => n.id === cover.visualOf) ?? cover);
 }
 const distance = (a: NavPoint, b: NavPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 export function simulation(items: Item[], collision: CollisionWorld) {
@@ -93,6 +101,13 @@ export function simulation(items: Item[], collision: CollisionWorld) {
         agent.speed = speed;
         agent.go(state.destination, 0.16);
       };
+      /** At this stop, or as near to it as the way goes when it lies in or behind something solid. */
+      const reached = (stop: NavPoint) =>
+        distance(agent, stop) < 0.25 ||
+        (agent.goal?.x === stop.x &&
+          agent.goal.z === stop.z &&
+          (agent.status === 'arrived' ||
+            (agent.status === 'waiting' && agent.why === 'no way leads there; this is as near as it gets')));
       const recall = () => eyes.recall(target.id);
       const b = behaviors<null>();
       const tree = new BehaviorTree(
@@ -149,7 +164,7 @@ export function simulation(items: Item[], collision: CollisionWorld) {
             () => state.returning,
             b.act('Return', () => {
               move(start, 'Home');
-              if (distance(agent, start) < 0.25) {
+              if (reached(start)) {
                 state.returning = false;
                 state.angle = angle;
                 state.waypoint = points.length > 1 ? 1 : 0;
@@ -158,7 +173,7 @@ export function simulation(items: Item[], collision: CollisionWorld) {
             }),
           ),
           b.act('Patrol', () => {
-            if (points.length > 1 && distance(agent, points[state.waypoint]) < 0.25)
+            if (points.length > 1 && reached(points[state.waypoint]))
               state.waypoint = (state.waypoint + 1) % points.length;
             move(points[state.waypoint], state.waypoint ? 'Stop ' + state.waypoint : 'Home');
             return 'running';

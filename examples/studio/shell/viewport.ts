@@ -110,6 +110,8 @@ export async function viewport(
     acc = 0,
     overlay: ReturnType<typeof inspectFrame> | undefined;
   const keys = new Set<string>();
+  /** A brush has the first finger and the left button. */
+  let brushing = false;
   let gesture: { pointer: number; id?: string; origin: T.Vector3; client: T.Vector2; moving: boolean } | undefined;
   const listeners = new AbortController();
   const signal = listeners.signal;
@@ -119,7 +121,7 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
-  let drawing: { id: string; add: (x: number, z: number) => void; done: HTMLButtonElement } | undefined;
+  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement } | undefined;
   const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
   const pins = new T.Group();
   const pinShape = new T.SphereGeometry(0.14, 8, 6);
@@ -130,18 +132,25 @@ export async function viewport(
   route.visible = false;
   scene.add(route);
   function endPatrol() {
-    drawing?.done.remove();
+    drawing?.bar.remove();
     drawing = undefined;
     controls.enabled = activeScene === scene;
   }
   function drawPatrol(id: string, add: (x: number, z: number) => void) {
     endPatrol();
-    const done = document.createElement('button');
-    done.textContent = 'Tap ground to add stops · Done';
-    done.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;z-index:5;background:#0b1b2ef5;color:#abffe4;border:1px solid #71dab8;border-radius:12px;padding:0 14px';
+    const bar = document.createElement('div'),
+      done = document.createElement('button'),
+      hint = document.createElement('output');
+    bar.className = 'surfacePanel';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Draw patrol');
+    done.type = 'button';
+    done.textContent = 'Done';
     done.onclick = endPatrol;
-    canvas.parentElement!.append(done);
-    drawing = { id, add, done };
+    hint.textContent = 'Tap the ground to add a stop · drag or pinch to look around';
+    bar.append(done, hint);
+    canvas.parentElement!.append(bar);
+    drawing = { id, add, bar };
     // A tap adds a stop. Drag and pinch still navigate the view.
     const guard = nodes(doc).find(n => n.id === id)!;
     controls.target.set(guard.position[0], -.5, guard.position[2]);
@@ -253,7 +262,7 @@ export async function viewport(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (activeScene !== scene || e.button !== 0) return;
+      if (activeScene !== scene || brushing || e.button !== 0) return;
       if (!e.isPrimary) {
         cancel();
         return;
@@ -340,6 +349,12 @@ export async function viewport(
     last = performance.now();
   }
   let trees:ReturnType<typeof import('../trees/stand').stand>, planting=false;
+  /** Covers the view while a forest grows, which takes some seconds on a phone. */
+  let growing: HTMLElement | undefined;
+  function grown() {
+    growing?.remove();
+    growing = undefined;
+  }
   /** Whether there is a car to drive. Nothing when Play was stopped while its trees grew. */
   async function start(
     score?: import('../../../src/audio/musicTypes').MusicDef,
@@ -365,7 +380,15 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
-    const stand=trees=plant?.(nodes(copy),models);
+    const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
+    if (stand) {
+      growing = document.createElement('div');
+      growing.setAttribute('role', 'status');
+      growing.textContent = 'Growing the trees…';
+      growing.style.cssText =
+        'position:absolute;inset:0;z-index:4;display:grid;place-content:center;background:#102424;color:#91ebc3;font:600 18px system-ui';
+      canvas.parentElement!.append(growing);
+    }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
@@ -439,7 +462,7 @@ export async function viewport(
     if(stand){
       planting=true;
       try{await stand.mount(renderer,activeScene,activeCamera)}
-      finally{if(stand===trees)planting=false}
+      finally{if(stand===trees){planting=false;grown()}}
       if(stand!==trees)return;
       last=performance.now();
     }
@@ -473,6 +496,7 @@ export async function viewport(
     trees?.dispose();
     trees=undefined;
     planting=false;
+    grown();
     delete canvas.dataset.forest;
     direction?.dispose();
     direction = undefined;
@@ -655,6 +679,12 @@ export async function viewport(
       terrain: () => view.terrainMeshes(),
       show: highlight,
       toggle: cancel,
+      brush(on: boolean) {
+        cancel();
+        brushing = on;
+        controls.touches.ONE = on ? null : T.TOUCH.ROTATE;
+        controls.mouseButtons.LEFT = on ? null : T.MOUSE.ROTATE;
+      },
     },
     show,
     focus,

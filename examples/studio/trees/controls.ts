@@ -17,7 +17,7 @@ export const labels = {
   variation: 'Leaf variation',
   fronds: 'Number of fronds',
   arch: 'Frond arch',
-  skirt: 'Dry skirt',
+  skirt: 'Dry fronds below the crown',
   ribs: 'Ribs',
   arms: 'Arms',
   flowers: 'Flowers',
@@ -28,6 +28,20 @@ export const labels = {
   highMiddle: 'Middle triangles',
   highFar: 'Far triangles',
 };
+const groups: [string, RegExp][] = [
+  ['Conifer', /^(pine|cypress)/],
+  ['Palm', /palm/],
+  ['Cactus', /^(saguaro|prickly_pear|barrel_cactus)/],
+  ['Bush', /^bush/],
+  ['Others', /^(trellis|bamboo)/],
+];
+/** The kinds as somebody would look for them, in groups. */
+export function kinds() {
+  const list = new Map<string, TreeRecipe['preset'][]>([['Broadleaf', []], ...groups.map(([g]) => [g, []] as [string, []])]);
+  for (const kind of DesignedTree.kinds)
+    list.get(groups.find(([, named]) => named.test(kind))?.[0] ?? 'Broadleaf')!.push(kind);
+  return list;
+}
 export type Control = keyof typeof labels;
 export const controls = Object.keys(labels) as Control[];
 export const target = (k: Control) => /^(phone|high)/.test(k);

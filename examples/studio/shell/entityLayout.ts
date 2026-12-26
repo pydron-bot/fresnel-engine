@@ -30,6 +30,8 @@ export function setSurfacePose(doc: EntitiesEdit, pose: SnapPose, parent: string
 /** A transient scene for both the viewport and Play. Only the component data goes into the project. */
 export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<string, unknown>): SceneDocument {
   const nodes: Item[] = [];
+  // Everything that walks with a guard. Solid cover there would leave a wall where the guard first stood.
+  const carried = new Set<string | null>();
   for (const { path, parent, name, components: c } of resolved.entities) {
     const position = (c.transform?.position as Triple | undefined) ?? [0, 0, 0];
     const angle = (key: string) => (Number((key === 'yaw' ? c.transform : c.tilt)?.[key] ?? 0) * Math.PI) / 180;
@@ -44,6 +46,7 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     // A zero-height root rests on the work surface. Children stay in parent space.
     if (parent === null) root.position[1] -= 0.5;
     nodes.push(root);
+    if (c.guard || carried.has(parent)) carried.add(path);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
     if (c.guard) {
@@ -97,7 +100,7 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     if (c.block) {
       const size = c.block.size as Triple;
       const part = block('Block', [0, size[1] / 2, 0], [...size], paint);
-      if (c.block.solid && !c.behavior && !c.guard && !c.vehicle)
+      if (c.block.solid && !c.behavior && !carried.has(path) && !c.vehicle)
         part.collider = { size: [1, 1, 1], offset: [0, 0, 0] };
       parts.push(part);
     }

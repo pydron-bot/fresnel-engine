@@ -1,13 +1,55 @@
 import { parseGlb } from '../../../src/experimental/glb';
+import type { SceneNode } from '../../../src/experimental/scene';
 import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/grow';
-import type { treeMaps } from '../../../src/experimental/trees/grove';
+import { treeMaps } from '../../../src/experimental/trees/grove';
+import { trunkCollider } from './trunks';
 
+interface Saved {
+  version: number;
+  /** The generator that grew the mesh in this file. */
+  generation: number;
+  recipe: TreeRecipe;
+  /** The box that stands for its trunk. */
+  trunk: NonNullable<SceneNode['collider']>;
+}
 /** Ordinary glTF for any editor. The authoring parameters travel with the model. */
-export function readTree(bytes: ArrayBuffer): TreeRecipe | undefined {
-  const doc = parseGlb(bytes).doc;
-  const data = (doc.asset as { extras?: { fresnelTree?: { version: number; recipe: TreeRecipe } } })?.extras
-    ?.fresnelTree;
-  if (data?.version === 1) return DesignedTree.recipe(data.recipe);
+export function savedTree(bytes: ArrayBuffer): (Omit<Saved, 'version'> & { current: boolean }) | undefined {
+  const { asset } = parseGlb(bytes).doc as { asset?: { extras?: { fresnelTree?: Saved } } };
+  const data = asset?.extras?.fresnelTree;
+  if (data?.version !== 1) return;
+  const { generation, trunk } = data;
+  const { size, offset } = trunk ?? {};
+  if (
+    !Number.isInteger(generation) ||
+    size?.length !== 3 ||
+    offset?.length !== 3 ||
+    ![...size, ...offset].every(Number.isFinite) ||
+    size.some((v) => v <= 0)
+  )
+    throw Error('This tree file is damaged.');
+  return {
+    recipe: DesignedTree.recipe(data.recipe),
+    generation,
+    trunk: { size: [...size], offset: [...offset] },
+    current: generation === DesignedTree.generation,
+  };
+}
+export const readTree = (bytes: ArrayBuffer) => savedTree(bytes)?.recipe;
+
+/** The same recipe in the shape that this generator gives it, at the detail it was saved with. */
+export async function growAgain(bytes: ArrayBuffer) {
+  const recipe = readTree(bytes);
+  if (!recipe) throw Error('No editable tree recipe in this model.');
+  const { accessors } = parseGlb(bytes).doc as { accessors: { count: number }[] };
+  const high = accessors[4].count / 3 > recipe.phoneNear;
+  const tree = DesignedTree.build(recipe, high ? 'high' : 'phone'),
+    maps = treeMaps(high);
+  try {
+    return await treeGlb(tree, maps);
+  } finally {
+    tree.dispose();
+    maps.dispose();
+  }
 }
 
 export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMaps>) {
@@ -62,7 +104,14 @@ export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMa
     asset: {
       version: '2.0',
       generator: 'Fresnel Trees',
-      extras: { fresnelTree: { version: 1, recipe: shape.recipe } },
+      extras: {
+        fresnelTree: {
+          version: 1,
+          generation: DesignedTree.generation,
+          recipe: shape.recipe,
+          trunk: trunkCollider(shape),
+        } satisfies Saved,
+      },
     },
     scene: 0,
     scenes: [{ nodes: [0] }],

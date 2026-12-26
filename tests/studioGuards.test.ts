@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { EntityEditor, MemoryProjectBackend } from 'fresnel-engine/experimental';
+import { EntityEditor, MemoryProjectBackend, projectRef } from 'fresnel-engine/experimental';
 import { CollisionWorld } from '../src/physics/collision';
 import { SceneRuntime } from '../src/experimental/runtime';
 import { box } from '../src/experimental/scene';
@@ -9,7 +9,7 @@ import { prepareGame } from '../examples/studio/publish/game';
 import { compile } from '../examples/studio/behavior/compiler';
 import { tick } from '../examples/studio/behavior/runtime';
 import { course } from '../examples/studio/shell/course';
-import { checkGuards, simulation, stops, type Guard } from '../examples/studio/guards/simulation';
+import { checkGuards, coverAt, simulation, stops, type Guard } from '../examples/studio/guards/simulation';
 import { nightWatch } from '../examples/studio/guards/sample';
 import { saved, type Item } from '../examples/studio/shell/document';
 
@@ -138,4 +138,40 @@ it('only exposes a read-only sight flag to a behavior', () => {
     ).toBe(seen ? 2 : 0);
   for (const line of ['game.seesPlayer=false;', 'game.say(game.target);', 'game.say(game.patrol);'])
     expect(() => compile(source(line))).toThrow();
+});
+
+it('goes on when a stop lies inside or right beside something solid', () => {
+  for (const [name, x] of [['inside', 5], ['beside', 3.9]] as const) {
+    const world = new CollisionWorld();
+    world.addBox('crate', 4, -1, 6, 1, 'solid', 3, -0.5);
+    const sim = simulation([guard({ patrol: [[x, 0], [0, 5]], sight: 0 })], world),
+      g = sim.guards[0];
+    const targets = new Set<string>();
+    let closest = Infinity;
+    for (let i = 0; i < 1200; i++) {
+      sim.step(point(15, 15));
+      targets.add(g.state.target);
+      closest = Math.min(closest, Math.hypot(Math.max(0, 4 - g.state.agent.x), Math.max(0, Math.abs(g.state.agent.z) - 1)));
+    }
+    expect([...targets].sort(), name).toEqual(['Home', 'Stop 1', 'Stop 2']);
+    expect(closest, name).toBeLessThan(0.8);
+  }
+});
+it('leaves no wall behind when a guard carries a solid block, and finds the cover under a stop', async () => {
+  const p = await workspaceStore(new MemoryProjectBackend()).create('Cover');
+  await new EntityEditor(p, studioTypes).edit('Scene', async (e) => {
+    const s = await e.create('Scene', 'Scenes');
+    const parent = s.add('Guard', { components: { transform: { position: [0, 0, 0] }, guard: { patrol: [[0, 6]] } } });
+    const belt = s.add('Belt', { parent, components: { transform: { position: [0, 0, 0.4] } } });
+    const block = { size: [1.4, 1.9, 0.1], solid: true };
+    s.add('Shield', { parent: belt, components: { transform: { position: [0, 0, 0.2] }, block } });
+    s.add('Crate', { components: { transform: { position: [5, 0, 5] }, block: { size: [2, 1, 2], solid: true } } });
+    e.draft.set({ entry: projectRef('entities', s.id) });
+  });
+  const { nodes } = JSON.parse((await prepareGame(p.contents())).json).layout as { nodes: Item[] };
+  const solid = nodes.filter((n) => n.collider).map((n) => nodes.find((m) => m.id === n.visualOf)!.name);
+  expect(solid).toEqual(['Crate']);
+  expect(coverAt(nodes, 5.5, 4.5)?.name).toBe('Crate');
+  expect(coverAt(nodes, 3, 5)).toBeUndefined();
+  expect(coverAt(nodes, 0, 0.6)).toBeUndefined();
 });

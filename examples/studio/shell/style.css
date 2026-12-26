@@ -566,6 +566,11 @@ body.playing #play {
   .panel.open {
     display: block;
   }
+  /* Also over an open panel, where the tap was that it answers. */
+  #notice {
+    z-index: 4;
+    background: #0f1826;
+  }
   .drawerClose {
     display: flex;
     font-size: 19px;

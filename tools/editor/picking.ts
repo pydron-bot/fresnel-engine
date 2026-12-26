@@ -1,26 +1,39 @@
-import { Mesh, Matrix4, Ray, type BufferGeometry, type Intersection, type Object3D, Raycaster } from 'three';
+import { Box3, Mesh, Matrix4, Ray, type BufferGeometry, type Intersection, type Object3D, Raycaster } from 'three';
 import { MeshBVH, type SerializedBVH } from 'three-mesh-bvh';
 import type { Buffers } from './picking.worker';
 
 const minIndices = 3 * 10_000;
 type Builder = (data: Buffers) => Promise<SerializedBVH | null>;
+/** A worker with nothing to do goes, and its memory with it. The next model gets a new one. */
+const IDLE_MS = 3000;
 
 // Queue one snapshot at a time, including while Vite is loading the worker.
 // A blocked worker leaves selection on the normal Three path.
-function workerBuilder(): Builder {
+export function workerBuilder(
+  open = () => new Worker(new URL('./picking.worker.ts', import.meta.url), { type: 'module' }),
+): Builder {
   let worker: Worker | undefined,
-    unavailable = false;
+    unavailable = false,
+    idle: ReturnType<typeof setTimeout> | undefined;
+  const end = () => {
+    worker?.terminate();
+    worker = undefined;
+  };
   return (data) =>
     new Promise((resolve) => {
       if (unavailable) return resolve(null);
+      clearTimeout(idle);
       const failed = () => {
-        worker?.terminate();
+        end();
         unavailable = true;
         resolve(null);
       };
       try {
-        worker ??= new Worker(new URL('./picking.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => resolve(data);
+        worker ??= open();
+        worker.onmessage = ({ data }) => {
+          idle = setTimeout(end, IDLE_MS);
+          resolve(data);
+        };
         worker.onmessageerror = worker.onerror = failed;
         worker.postMessage(data, data.index ? [data.positions.buffer, data.index.buffer] : [data.positions.buffer]);
       } catch {
@@ -115,9 +128,17 @@ export class PickIndex {
     if (!tree) return;
     const ids: number[] = [];
     let branches = 0;
+    // Three meets a triangle's edge a little outside its box when the ray has been turned and stretched into the
+    // model's space. Let every box reach as far as that rounding does.
+    const all = tree.getBoundingBox(new Box3()),
+      wide = new Box3();
+    const slack =
+      1e-6 *
+      (Math.max(...all.min.toArray().map(Math.abs), ...all.max.toArray().map(Math.abs)) +
+        all.distanceToPoint(local.origin));
     const overflow = tree.shapecast({
       // Stop pruning if visiting boxes becomes more costly than a direct scan.
-      intersectsBounds: (b) => ++branches <= 4096 && local.intersectsBox(b),
+      intersectsBounds: (b) => ++branches <= 4096 && local.intersectsBox(wide.copy(b).expandByScalar(slack)),
       intersectsRange: (offset, n) => {
         if (ids.length + n > 4096) return true;
         for (let j = offset; j < offset + n; j++) {

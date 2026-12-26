@@ -44,6 +44,19 @@ async function visit(phone) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
     if (shots) await page.screenshot({ path: join(shots, device + '-' + label + '.png') });
   };
+  const grown = () => page.locator('.treeShop:not([aria-busy])').waitFor();
+  /** One finger, or several, from one place to another in steps. */
+  const swipe = async (from, to, steps = 8) => {
+    const cdp = await context.newCDPSession(page);
+    const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', from);
+    for (let s = 1; s <= steps; s++) {
+      await send('touchMove', from.map((a, i) => ({ x: a.x + ((to[i].x - a.x) * s) / steps, y: a.y + ((to[i].y - a.y) * s) / steps })));
+      await page.waitForTimeout(20);
+    }
+    await send('touchEnd', []);
+    await cdp.detach();
+  };
   const download = async (b, filename) => {
     const pending = page.waitForEvent('download');
     await act(b);
@@ -70,11 +83,59 @@ async function visit(phone) {
       await act(page.locator('#files').getByRole('button', { name, exact: true }));
     };
     await shelf('Summer oak');
-    await act(btn('Edit tree'));
+    // Two quick taps open one designer.
+    await btn('Edit tree').evaluate((b) => (b.click(), b.click()));
     const panel = page.locator('.treeShop');
     await panel.waitFor();
-    await panel.locator('button[data-save]:enabled').waitFor();
+    await grown();
     const height = field('Height');
+    assert.equal(await height.inputValue(), '9');
+    const undo = page.locator('.treeShop [data-undo]');
+    const question = page.locator('dialog', { hasText: 'Leave without saving?' });
+    await height.scrollIntoViewIfNeeded();
+    const track = await height.boundingBox();
+    const on = (v) => ({ x: track.x + track.width * v, y: track.y + track.height / 2 });
+    if (phone) {
+      // A finger that scrolls the settings and begins on a slider changes nothing.
+      const settings = panel.locator('.settings');
+      const top = await settings.evaluate((el) => el.scrollTop);
+      await swipe([on(0.8)], [{ x: on(0.8).x, y: on(0.8).y - 150 }]);
+      await page.waitForFunction((v) => document.querySelector('.treeShop .settings').scrollTop > v + 60, top);
+      await page.waitForTimeout(400);
+      assert.equal(await height.inputValue(), '9');
+      assert.ok(await undo.isDisabled(), 'Scrolling left something to undo');
+    } else {
+      // Out and back leaves no step, and the next drag keeps its own.
+      await page.mouse.move(on(0.5).x, on(0.5).y);
+      await page.mouse.down();
+      const first = await height.inputValue();
+      await page.mouse.up();
+      const steps = await undo.isDisabled();
+      await page.mouse.move(on(0.5).x, on(0.5).y);
+      await page.mouse.down();
+      await page.mouse.move(on(0.8).x, on(0.8).y, { steps: 4 });
+      await page.mouse.move(on(0.5).x, on(0.5).y, { steps: 4 });
+      await page.mouse.up();
+      assert.equal(await height.inputValue(), first);
+      assert.equal(await undo.isDisabled(), steps);
+      await page.mouse.down();
+      await page.mouse.move(on(0.8).x, on(0.8).y, { steps: 4 });
+      await page.mouse.up();
+      assert.notEqual(await height.inputValue(), first);
+      await act(undo);
+      assert.equal(await height.inputValue(), first);
+      await act(undo);
+      assert.equal(await height.inputValue(), '9');
+      assert.ok(await undo.isDisabled());
+    }
+    await height.fill('8');
+    await page.keyboard.press('Escape');
+    await question.waitFor();
+    await shot('leave');
+    await act(question.getByRole('button', { name: 'Stay', exact: true }));
+    await question.waitFor({ state: 'detached' });
+    assert.equal(await height.inputValue(), '8');
+    await act(undo);
     assert.equal(await height.inputValue(), '9');
     await height.fill('7');
     await act('.treeShop [data-undo]');
@@ -94,13 +155,16 @@ async function visit(phone) {
     await field('Wind').fill('1.5');
     await field('Sun angle').fill('120');
     await panel.locator('.settings').evaluate((el) => (el.scrollTop = 0));
-    await panel.locator('button[data-save]:enabled').waitFor();
+    await grown();
     await shot('editor');
     await act(btn('Save tree'));
     await ready();
     await act(btn('Edit tree'));
     assert.equal(await field('Seed').inputValue(), seed);
+    assert.equal(await panel.count(), 1);
     await act(panel.getByRole('button', { name: 'Close', exact: true }));
+    // Nothing had changed, so nothing is asked.
+    await panel.waitFor({ state: 'detached' });
     await ready();
     if (phone) await act('[data-for=inspector]');
     await act('#new');
@@ -143,6 +207,15 @@ async function visit(phone) {
     const total = await rows.count();
     assert.ok(total >= 6, 'Only ' + total + ' plants');
     await shot('paint');
+    if (phone) {
+      // Two fingers move the view and plant nothing.
+      const picture = async () => (await page.locator('#canvas').screenshot()).toString('base64');
+      const still = await picture();
+      await swipe([xy(0.3), xy(0.6)], [{ ...xy(0.3), y: xy(0).y - 120 }, { ...xy(0.6), y: xy(0).y - 120 }]);
+      await ready();
+      assert.equal(await rows.count(), total);
+      assert.notEqual(await picture(), still);
+    }
     await act(btn('Finish painting'));
     await act('#undo');
     await rows.nth(4).waitFor({ state: 'detached' });
@@ -152,6 +225,30 @@ async function visit(phone) {
     await rows.nth(4).waitFor({ state: 'attached' });
     await ready();
     assert.equal(await rows.count(), total);
+    // From a document without ground the brush asks for a world. Surface puts it away.
+    await act('#new');
+    await choice('Blank scene');
+    await page.locator('dialog').getByLabel('Name').fill('Workbench');
+    await act(btn('Create'));
+    await ready();
+    await shelf('Wild mint');
+    await act(btn('Place in scene'));
+    await rows.nth(0).waitFor({ state: 'attached' });
+    await ready();
+    await shelf('Wild mint');
+    await act(btn('Paint forest'));
+    await page.locator('dialog', { hasText: 'Paint a forest' }).waitFor();
+    await shot('where');
+    await choice('Three trees');
+    await btn('Finish painting').waitFor();
+    assert.equal(await btn('Solid ✓').getAttribute('aria-pressed'), 'true');
+    await ready();
+    assert.equal(await rows.count(), total);
+    await shot('again');
+    await act('#surface');
+    await btn('Finish painting').waitFor({ state: 'detached' });
+    await btn('Drop').waitFor();
+    await act('#surface');
     await page.reload();
     await ready();
     assert.equal(await rows.count(), total);

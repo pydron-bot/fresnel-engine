@@ -4,9 +4,11 @@ import { inSteps } from '../../../src/core/steps';
 import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/grow';
 import { grove, treeMaps } from '../../../src/experimental/trees/grove';
 import type { GameProject } from 'fresnel-engine/experimental';
+import type { Commit } from '../shell/assets';
 import { readTree, treeGlb } from './asset';
 import { writeZip } from '../../../src/experimental/zipWriter';
-import { controls, target, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
+import { choose } from '../project/sheet';
+import { controls, kinds, target, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
 import './editor.css';
 
 const title = (s: string) =>
@@ -20,32 +22,60 @@ function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export async function editTree(p?: GameProject, id?: string) {
+let shared: Promise<T.WebGPURenderer> | undefined;
+/** Three keeps every renderer that ever lit a glossy surface, through a table that they all read. So every visit
+ * to the designer uses the same one. */
+function studio() {
+  return (shared ??= (async () => {
+    const renderer = new T.WebGPURenderer({
+      antialias: true,
+      forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
+    });
+    const lost = renderer.onDeviceLost;
+    renderer.onDeviceLost = (info) => {
+      shared = undefined;
+      lost.call(renderer, info);
+    };
+    await renderer.init();
+    return renderer;
+  })().catch((e) => {
+    shared = undefined;
+    throw e;
+  }));
+}
+/** Grow a new tree or reshape the one with this ID. Resolves to the model that was saved, if one was. */
+export async function editTree(
+  p?: GameProject,
+  id?: string,
+  commit?: Commit,
+) {
   const original = p && id ? readTree(await p.asset(id)) : DesignedTree.recipe();
   if (!original) throw Error('No editable tree recipe in this model.');
   let recipe = original;
+  const before = JSON.stringify(original);
   const panel = document.createElement('dialog');
   panel.className = 'treeShop';
   panel.setAttribute('aria-label', 'Tree designer');
   panel.innerHTML = `<header><strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 7 14h4L4 24h24l-7-10h4Z M16 30V12m-5 5 5 5 5-5"/></svg>Trees</strong>
  <button data-undo>Undo</button><button data-redo>Redo</button><button data-exit>Close</button></header>
- <div class="treePane"><canvas aria-label="Drag to orbit the tree"></canvas><div class="detail"><button>Near</button><button>Middle</button><button>Far</button></div></div>
+ <div class="treePane"><div class="detail"><button>Near</button><button>Middle</button><button>Far</button></div></div>
  <div class="settings">
  <label>Tree name<input data-name maxlength="60" /></label>
  <label>Preset<select aria-label="Preset" data-preset></select></label>
  <div class="twigRow"><label>Seed<input type="number" min="0" max="4294967295" step="1" data-seed></label><button data-dice aria-label="Roll seed">⚄ Roll</button></div>
+ <small>The same seed always grows the same tree. Roll for another one of its kind.</small>
  <div class="twigRow"><button data-vary>⚄ Vary shape</button><button data-five>Make five sisters</button></div>
  <small>Five seeds, same shape settings. ${p ? 'Adds five new models to Files.' : 'Downloads a ZIP with five GLBs.'}</small>
  <h3>Shape</h3>
  <div data-sliders></div>
  <h3>Detail</h3><label>Detail tier<select data-tier aria-label="Detail tier"><option value="phone">Phone</option><option value="high">High</option></select></label>
- <small>Set a triangle limit per tree for each view. The saved model uses the selected tier.</small><div data-budgets></div>
+ <small>Phone keeps trees light enough for games on phones. High has more leaves, for strong computers. Set the most triangles a tree may use in each view. The saved model uses the selected tier.</small><div data-budgets></div>
  <h3>Preview only</h3><label>Season<select aria-label="Season" data-season><option>Spring</option><option selected>Summer</option><option>Autumn</option><option>Winter</option></select></label>
  <label>Sun angle<input type="range" min="0" max="360" value="40" data-sun></label>
  <label>Wind<input type="range" min="0" max="3" step=".1" value="1" data-wind></label>
- <small>Save uses the near mesh and summer colours. Drag the preview to turn. Pinch to zoom.</small>
+ <small>${p ? 'Save' : 'Get GLB'} uses the near mesh and summer colours.${p ? '' : ' GLB is a 3D model file for other programs, and for Studio.'} Drag the preview to turn. Pinch to zoom.</small>
  </div>
- <footer><div data-stat role="status"></div><button data-save disabled></button></footer>`;
+ <footer><div data-stat role="status"></div><button data-save></button></footer>`;
   const get = <E extends HTMLElement = HTMLButtonElement>(key: string) =>
     panel.querySelector<E>('[data-' + key + ']')!;
   const pane = panel.querySelector<HTMLElement>('.treePane')!,
@@ -58,14 +88,17 @@ export async function editTree(p?: GameProject, id?: string) {
     sun = get<HTMLInputElement>('sun'),
     wind = get<HTMLInputElement>('wind');
   name.value = id && p ? p.manifest.assets[id].name : title(recipe.preset);
-  for (const key of DesignedTree.kinds) preset.add(new Option(title(key), key));
+  const named = name.value;
+  for (const [group, list] of kinds()) {
+    const part = document.createElement('optgroup');
+    part.label = group;
+    part.append(...list.map((key) => new Option(title(key), key)));
+    preset.append(part);
+  }
   save.textContent = p ? 'Save tree' : 'Get GLB';
-  const renderer = new T.WebGPURenderer({
-    canvas: panel.querySelector('canvas')!,
-    antialias: true,
-    forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
-  });
-  await renderer.init();
+  const renderer = await studio();
+  renderer.domElement.setAttribute('aria-label', 'Drag to orbit the tree');
+  pane.prepend(renderer.domElement);
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(39, 1, 0.02, 400),
@@ -98,13 +131,15 @@ export async function editTree(p?: GameProject, id?: string) {
   let tree: DesignedTree | undefined, display: ReturnType<typeof grove> | undefined;
   let level = 0,
     revision = 0,
+    shown = 0,
+    growing: Promise<void> | undefined,
     ended = false,
     saving = false;
   function metrics() {
     if (!tree) return;
-    stat.textContent = tree.triangles[level].toLocaleString() + ' triangles';
+    stat.textContent = tree.triangles[level].toLocaleString() + ' triangles in this tree';
     const small = document.createElement('small');
-    small.textContent = quality === 'phone' ? 'Phone · 310,000 per frame' : 'High · per tree';
+    small.textContent = quality === 'phone' ? 'A whole phone picture should stay under 310,000.' : 'For strong computers.';
     stat.append(small);
   }
   const buttons = Array.from(panel.querySelectorAll('button')).filter(
@@ -143,6 +178,7 @@ export async function editTree(p?: GameProject, id?: string) {
   const past: TreeRecipe[] = [],
     future: TreeRecipe[] = [];
   const sliders = new Map<Control, HTMLInputElement>();
+  /** The tree before the slider that is being moved. */
   let start: TreeRecipe | undefined;
   function history() {
     get('undo').disabled = !past.length;
@@ -155,30 +191,45 @@ export async function editTree(p?: GameProject, id?: string) {
     future.length = 0;
     history();
   }
-  async function grow() {
-    const version = ++revision;
-    save.disabled = true;
-    await frame();
-    if (ended || version !== revision) return;
-    let slice = performance.now();
-    const next = await inSteps(DesignedTree.steps(recipe, quality), async () => {
-      if (performance.now() - slice > 6) {
+  /** Grow the newest recipe. While a slider moves every tree that is finished is shown, then the next one begins. */
+  function grow() {
+    revision++;
+    panel.setAttribute('aria-busy', 'true');
+    return (growing ??= growAll());
+  }
+  async function growAll() {
+    try {
+      while (!ended && shown !== revision) {
+        const version = revision,
+          tierNow = quality,
+          set = maps;
         await frame();
-        slice = performance.now();
+        let slice = performance.now();
+        const rest = async () => {
+          if (performance.now() - slice > 6) {
+            await frame();
+            slice = performance.now();
+          }
+        };
+        const next = await inSteps(DesignedTree.steps(recipe, tierNow), rest);
+        if (!ended && maps === set) await inSteps(set.steps(next.shape), rest);
+        if (ended || maps !== set) {
+          next.dispose();
+          continue;
+        }
+        display?.dispose();
+        tree?.dispose();
+        tree = next;
+        display = grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false);
+        scene.add(display.group);
+        fit();
+        metrics();
+        shown = version;
       }
-    });
-    if (ended || version !== revision) {
-      next.dispose();
-      return;
+    } finally {
+      growing = undefined;
+      panel.removeAttribute('aria-busy');
     }
-    display?.dispose();
-    tree?.dispose();
-    tree = next;
-    display = grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false);
-    scene.add(display.group);
-    fit();
-    metrics();
-    save.disabled = false;
   }
   function sync() {
     preset.value = recipe.preset;
@@ -193,11 +244,19 @@ export async function editTree(p?: GameProject, id?: string) {
     void grow().catch((e) => (stat.textContent = String(e)));
   }
   function change(next: TreeRecipe) {
+    settle();
     const old = recipe;
     recipe = next;
     remember(old);
     sync();
   }
+  /** The slider has been let go. A slider that is back where it was leaves no step. */
+  function settle() {
+    if (start) remember(start);
+    start = undefined;
+  }
+  // The browser takes over a finger that scrolls the list. What it did to a slider on the way does not count.
+  let scrolled = false;
   for (const k of controls) {
     const label = document.createElement('label'),
       input = document.createElement('input');
@@ -208,20 +267,34 @@ export async function editTree(p?: GameProject, id?: string) {
     input.min = String(min);
     input.max = String(max);
     input.step = String(step(k));
+    input.onpointerdown = input.onkeydown = () => {
+      scrolled = false;
+      start ??= recipe;
+    };
+    input.onpointercancel = () => {
+      if (!start) return;
+      recipe = start;
+      start = undefined;
+      scrolled = true;
+      setTimeout(() => (scrolled = false), 300);
+      sync();
+    };
     input.oninput = () => {
+      if (scrolled) {
+        input.value = String(recipe[k]);
+        return;
+      }
       start ??= recipe;
       recipe = { ...recipe, [k]: input.valueAsNumber };
       sync();
     };
-    input.onchange = () => {
-      if (start) remember(start);
-      start = undefined;
-    };
+    input.onpointerup = input.onblur = input.onchange = settle;
     label.append(text, document.createElement('output'), input);
     get(target(k) ? 'budgets' : 'sliders').append(label);
     sliders.set(k, input);
   }
   get('undo').onclick = () => {
+    settle();
     if (past.length) {
       future.push(recipe);
       recipe = past.pop()!;
@@ -229,6 +302,7 @@ export async function editTree(p?: GameProject, id?: string) {
     }
   };
   get('redo').onclick = () => {
+    settle();
     if (future.length) {
       past.push(recipe);
       recipe = future.pop()!;
@@ -265,17 +339,45 @@ export async function editTree(p?: GameProject, id?: string) {
   let saved: string | undefined;
   try {
     await new Promise<void>((done) => {
-      panel.onclose = () => done();
+      let leaving = false,
+        asking = false;
+      const close = () => {
+        leaving = true;
+        panel.close();
+      };
+      async function leave() {
+        if (saving || asking) return;
+        settle();
+        if (JSON.stringify(recipe) === before && name.value === named) return close();
+        asking = true;
+        const answer = await choose(
+          'Leave without saving?',
+          '',
+          [
+            { label: save.textContent!, value: 'save' },
+            { label: 'Leave', value: 'leave', danger: true },
+          ],
+          'Stay',
+        );
+        asking = false;
+        if (answer === 'save') await publish(false);
+        if (answer === 'leave') close();
+      }
+      panel.onclose = () => {
+        if (leaving) return done();
+        // Browsers close a dialog on the second Escape in a row without asking.
+        panel.showModal();
+        void leave();
+      };
       panel.oncancel = (e) => {
-        if (saving) e.preventDefault();
+        e.preventDefault();
+        void leave();
       };
-      get('exit').onclick = () => {
-        if (!saving) panel.close();
-      };
+      get('exit').onclick = () => void leave();
       get('five').onclick = () => void publish(true);
       save.onclick = () => void publish(false);
       async function publish(sisters: boolean) {
-        if (!tree || saving || save.disabled) return;
+        if (saving) return;
         const label = name.value.trim();
         if (!label) {
           name.focus();
@@ -287,6 +389,11 @@ export async function editTree(p?: GameProject, id?: string) {
         save.disabled = true;
         get('undo').disabled = get('redo').disabled = true;
         try {
+          // A tap while the tree still grows waits for it.
+          if (growing) stat.textContent = 'Growing…';
+          await growing;
+          if (!tree || shown !== revision) await grow();
+          if (!tree || ended) return;
           if (sisters) {
             const parts: [string, () => Promise<ArrayBuffer>][] = [];
             const first = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -304,14 +411,14 @@ export async function editTree(p?: GameProject, id?: string) {
                 sister.dispose();
               }
             }
-            if (p) {
-              await p.commit('Make five sisters', async (d) => {
+            if (commit) {
+              await commit('Make five sisters', async (d) => {
                 for (const [i, [, load]] of parts.entries()) {
                   const key = await d.addAsset('model', label.slice(0, 55) + ' ' + (i + 1), await load(), 'glb');
                   saved ??= key;
                 }
               });
-              panel.close();
+              close();
             } else {
               download(await writeZip(parts, false), label + '.zip');
               metrics();
@@ -319,14 +426,14 @@ export async function editTree(p?: GameProject, id?: string) {
             return;
           }
           const bytes = await treeGlb(tree, maps);
-          if (p) {
-            await p.commit(id ? 'Reshape tree' : 'Grow tree', async (d) => {
+          if (commit) {
+            await commit(id ? 'Reshape tree' : 'Grow tree', async (d) => {
               if (id) {
                 await d.replaceAsset(id, bytes, 'glb', { name: label, kind: 'model' });
                 saved = id;
               } else saved = await d.addAsset('model', label, bytes, 'glb');
             });
-            panel.close();
+            close();
           } else {
             download(new Blob([bytes], { type: 'model/gltf-binary' }), label + '.glb');
           }
@@ -353,7 +460,8 @@ export async function editTree(p?: GameProject, id?: string) {
       m.geometry.dispose();
       m.material.dispose();
     }
-    renderer.dispose();
+    // Nothing of its size stays while it waits for the next visit.
+    renderer.setSize(1, 1, false);
     panel.remove();
   }
 }

@@ -107,7 +107,7 @@ async function visit(phone) {
     await field('Stop 2 X').waitFor({ state: 'attached' });
     await ready();
     await shot('drawing');
-    await act(btn('Tap ground to add stops · Done'));
+    await act(btn('Done'));
     await inspect();
     await field('Stop 2 X').waitFor();
     await act('#undo');

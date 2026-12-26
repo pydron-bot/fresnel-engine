@@ -20,7 +20,7 @@ import {
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
-import { checkGuards } from '../guards/simulation';
+import { checkGuards, coverAt } from '../guards/simulation';
 import { islandWorld } from './island';
 import { tileAt, tileSize } from '../../../src/experimental/worldTiles';
 import { groundAt } from '../../../src/experimental/landscape';
@@ -48,7 +48,7 @@ import {
 import { line, properties, choice, type Edit } from './fields';
 import { course as courseOf } from './course';
 import { viewport } from './viewport';
-import { Shelf } from './assets';
+import { Shelf, type Commit } from './assets';
 
 const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const url = new URL(location.href),
@@ -154,21 +154,58 @@ async function boot() {
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       add([n], tree);
     },
-    async (ref) => {
-      const { paintTrees } = await import('../trees/brush');
-      if (!layout || !('tiles' in layout) || playing) return warn('Open a world to paint trees.');
-      drawer();
-      surface.off();
-      stopPainting?.();
-      const name = p.manifest.assets[parseProjectRef(ref)!.id].name;
-      stopPainting = paintTrees(view.surface, ref, name, (stroke) =>
-        edit('Paint forest', (d) => setNodes(d, [...nodes(d), ...stroke])),
-        await p.asset(parseProjectRef(ref)!.id),
-      );
-    },
+    (ref) => void paint(ref).catch(error),
+    design,
+    (...change) => commit(...change),
     () => drawer('inspector'),
     (s) => log(s, undefined, 'error'),
   );
+  let designing = false;
+  /** One designer at a time, however often its button is pressed. */
+  function design(id?: string) {
+    if (designing || playing) return;
+    designing = true;
+    run(async () => {
+      try {
+        const saved = await (await import('../trees/editor')).editTree(p, id, commit);
+        shelf.request(saved ?? id);
+      } finally {
+        designing = false;
+      }
+    });
+  }
+  async function paint(ref: string) {
+    if (playing) return;
+    if (!layout || !('tiles' in layout)) {
+      const worlds = Object.entries(p.manifest.documents).filter(([, d]) => d.kind === 'world');
+      const world = await choose('Paint a forest', 'Trees are painted in a world.', [
+        ...worlds.map(([value, { name: label }]) => ({ value, label })),
+        { value: '', label: 'New trail valley', note: 'Adds a world to this project' },
+      ]);
+      if (world === undefined) return;
+      if (world) visit(world);
+      else create('world', 'Trail valley', { version: 1, ...sampleWorld(), name: 'Trail valley' });
+      await queue;
+    }
+    const at = current,
+      { id } = parseProjectRef(ref)!;
+    const [{ paintTrees }, bytes] = await Promise.all([import('../trees/brush'), p.asset(id)]);
+    // Meanwhile somebody may have started Play or opened something else.
+    if (at !== current || !layout || !('tiles' in layout) || playing || document.querySelector('dialog[open]')) return;
+    drawer();
+    surface.off();
+    view.endPatrol();
+    stopPainting?.();
+    stopPainting = paintTrees(
+      view.surface,
+      ref,
+      p.manifest.assets[id].name,
+      bytes,
+      (stroke) => edit('Paint forest', (d) => setNodes(d, [...nodes(d), ...stroke])),
+      () => (layout ? nodes(layout).filter((n) => n.model).length : 0),
+      () => (stopPainting = undefined),
+    );
+  }
   async function pull() {
     const report = await sync.pull(p);
     for (const u of report.updated) log('Saved from ' + u.editor + ' · ' + u.name);
@@ -209,7 +246,7 @@ async function boot() {
     enter();
     if (pending) e.preventDefault();
   });
-  const commit = async (title: string, change: (d: ProjectDraft) => Promise<void>) => {
+  const commit: Commit = async (title, change) => {
     const save = await p.commit(title, change);
     if (save.changed) log(title, designer.active ? designer.current : selected.values().next().value);
     if (save.conflicts.length) warn('Both versions were saved. Review the copies in project files.');
@@ -266,6 +303,14 @@ async function boot() {
   );
   const surface = surfaceTool({
     ...view.surface,
+    toggle(on) {
+      if (on) {
+        stopPainting?.();
+        view.endPatrol();
+      }
+      view.surface.toggle();
+    },
+    openable: () => !!layout && !playing && !designer.active,
     allowed: () => !!layout && !playing && !pending && !designer.active,
     selection: () => [...selected],
     choose(ids) {
@@ -403,8 +448,11 @@ async function boot() {
       if (guard) {
         fields.append(button('Draw patrol', () => {
           surface.off();
+          stopPainting?.();
           drawer();
           view.drawPatrol(guard.id, (x, z) => {
+            const cover = coverAt(nodes(layout!), x, z);
+            if (cover) return warn('“' + (cover.name ?? 'Something solid') + '” stands there. Tap open ground.');
             if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
             const offset = (v: number) => Math.round(v * 10) / 10;
             components.patrolStop(guard.id, offset(x - guard.position[0]), offset(z - guard.position[2]));
@@ -987,9 +1035,7 @@ async function boot() {
       if (name) create('world', name, islandWorld(name));
       return;
     }
-    if (kind === 'trees') return run(async () => {
-      shelf.request(await (await import('../trees/editor')).editTree(p));
-    });
+    if (kind === 'trees') return design();
     if (kind === 'grove') return run(async () => {
       const { threeTrees } = await import('../trees/sample');
       await commit('Grow three trees', async (d) => { current = await threeTrees(d); });

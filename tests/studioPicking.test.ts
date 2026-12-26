@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as T from 'three/webgpu';
 import { MeshBVH } from 'three-mesh-bvh';
-import { PickIndex, pickMeshes } from '../tools/editor/picking';
+import { PickIndex, pickMeshes, workerBuilder } from '../tools/editor/picking';
 import { snapSurface, SurfaceIndex, type SnapShape } from '../tools/editor/surfaceSnap';
 import type { Buffers } from '../tools/editor/picking.worker';
 
@@ -194,4 +194,62 @@ it('matches Surface poses and preserves the deterministic cap on overlapping tri
   const overlap = new SurfaceIndex([{ ...shape, geometry: dense, indexedPick: cache }]);
   const ray = new T.Ray(new T.Vector3(0, 2, 0), new T.Vector3(0, -1, 0));
   expect(() => snapSurface(overlap, { bodies, ray })).toThrow(/Surface search limit reached/);
+});
+
+it('meets every vertex of a turned and stretched model as the plain way does', async () => {
+  const mesh = new T.Mesh(new T.BoxGeometry(2, 2, 2, 50, 50, 50), new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  const cache = new PickIndex(build);
+  cache.get(mesh.geometry);
+  await cache.ready();
+  const at = mesh.geometry.attributes.position;
+  const target = new T.Vector3(),
+    from = new T.Vector3();
+  let hits = 0;
+  for (let i = 0; i < 400; i++) {
+    mesh.scale.set(0.002 + (i % 7) * 0.4, 1 + (i % 11) * 27, 0.5 + (i % 3));
+    mesh.rotation.set(i * 0.37, i * 0.71, i * 0.13);
+    mesh.updateMatrixWorld(true);
+    target.fromBufferAttribute(at, (i * 7919) % at.count).applyMatrix4(mesh.matrixWorld);
+    from.set(Math.sin(i * 1.3), Math.cos(i * 2.1), Math.sin(i * 0.7)).normalize().multiplyScalar(5 + (i % 5) * 200);
+    const ray = new T.Raycaster(from.clone(), target.clone().sub(from).normalize());
+    if (compare(ray, [mesh], cache)) hits++;
+  }
+  expect(hits).toBeGreaterThan(250);
+});
+it('ends an idle worker, opens another for the next model and stays off a failed one', async () => {
+  vi.useFakeTimers();
+  try {
+    type Fake = { onmessage?(e: object): void; onerror?(): void; postMessage(): void; terminate(): void };
+    const opened: Fake[] = [];
+    let ended = 0,
+      broken = false;
+    const make = workerBuilder(() => {
+      const worker: Fake = {
+        postMessage() {
+          queueMicrotask(() => (broken ? this.onerror!() : this.onmessage!({ data: { roots: [] } })));
+        },
+        terminate: () => ended++,
+      };
+      opened.push(worker);
+      return worker as unknown as Worker;
+    });
+    const data = () => ({ positions: new Float32Array(9) });
+    expect(await make(data())).toBeTruthy();
+    vi.advanceTimersByTime(1000);
+    expect(await make(data())).toBeTruthy();
+    vi.advanceTimersByTime(2500);
+    expect([opened.length, ended]).toEqual([1, 0]);
+    vi.advanceTimersByTime(1000);
+    expect(ended).toBe(1);
+    expect(await make(data())).toBeTruthy();
+    expect([opened.length, ended]).toEqual([2, 1]);
+    broken = true;
+    expect(await make(data())).toBeNull();
+    broken = false;
+    expect(await make(data())).toBeNull();
+    vi.advanceTimersByTime(9000);
+    expect([opened.length, ended]).toEqual([2, 2]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

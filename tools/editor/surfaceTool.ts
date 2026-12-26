@@ -16,6 +16,9 @@ interface Editor {
   selection: () => string[];
   choose: (ids: string[]) => void;
   grid?: () => number;
+  /** Whether the panel can be open at all. */
+  openable?: () => boolean;
+  /** Whether something can be placed right now. */
   allowed: () => boolean;
   toggle: (on: boolean) => void;
   show: () => void;
@@ -93,7 +96,7 @@ export function surfaceTool(editor: Editor) {
     message.textContent = hint;
   }
   trigger.onclick = () => {
-    if (!panel.hidden || editor.allowed()) toggle(panel.hidden);
+    if (!panel.hidden || (editor.openable ?? editor.allowed)()) toggle(panel.hidden);
   };
   function begin(e?: PointerEvent, id?: string, deselect?: string) {
     try {

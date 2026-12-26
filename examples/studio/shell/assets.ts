@@ -2,11 +2,15 @@ import { parseGlb } from '../../../src/experimental/glb';
 import { prepareModel, setups } from '../motion/models';
 import { replaceModel } from '../motion/review';
 import { addFile } from '../project/files';
-import { entryOf, isBroken, projectRef, type GameProject, type ProjectReference } from 'fresnel-engine/experimental';
+import { entryOf, isBroken, projectRef, type GameProject, type ProjectDraft, type ProjectReference } from 'fresnel-engine/experimental';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ModelCatalog } from '../../../tools/editor/models';
+import { growAgain, savedTree } from '../trees/asset';
 import { ask, button, choose, make, pickFile, size } from '../project/sheet';
 import { line } from './fields';
+
+/** Save a step and tell what came of it, also when another tab was first. */
+export type Commit = (title: string, change: (d: ProjectDraft) => void | Promise<void>) => Promise<void>;
 
 export class Shelf {
   private loaded = new Map<string, string>();
@@ -21,6 +25,8 @@ export class Shelf {
     private visit: (id: string, at?: string) => void,
     private place: (id: string, tree: boolean) => void,
     private paint: (ref: string) => void,
+    private design: (id: string) => void,
+    private commit: Commit,
     private inspect: () => void,
     private warn: (s: string) => void,
   ) {}
@@ -168,10 +174,20 @@ export class Shelf {
       const asset = parseGlb(this.models.assets.get(ref)!.data).doc.asset as { generator?: string };
       if (asset?.generator === 'Fresnel Trees') {
         f.append(
-          button('Edit tree', () => this.act(async () => {
-            await (await import('../trees/editor')).editTree(this.p, id);
-            this.preview = id;
-          })),
+          button('Edit tree', () => this.design(id)),
+          ...(savedTree(this.models.assets.get(ref)!.data)?.current === false
+            ? [
+                button('Grow again', () =>
+                  this.act(async () => {
+                    const bytes = await growAgain(await this.p.asset(id));
+                    await this.commit('Grow ' + name + ' again', (d) =>
+                      d.replaceAsset(id, bytes, 'glb', { name, kind: 'model' }),
+                    );
+                    this.preview = id;
+                  }),
+                ),
+              ]
+            : []),
           button('Paint forest', () => this.paint(ref)),
         );
       }

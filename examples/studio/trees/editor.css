@@ -102,13 +102,13 @@
   opacity: 0.55;
   cursor: default;
 }
-.treeShop [data-save],
+.treeShop button[data-save],
 .treeShop .detail [aria-pressed='true'] {
   background: var(--mint);
   color: #10362b;
   border-color: transparent;
 }
-.treeShop [data-dice] {
+.treeShop button[data-dice] {
   align-self: end;
   color: var(--nut);
   font-size: 19px;

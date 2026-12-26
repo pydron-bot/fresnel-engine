@@ -41,7 +41,7 @@ try {
     });
     const field = (name) => page.getByLabel(name, { exact: true });
     const hit = async (name) => page.getByRole('button', { name, exact: true })[phone ? 'tap' : 'click']();
-    const ready = () => page.waitForSelector('[data-save]:enabled');
+    const ready = () => page.waitForSelector('.treeShop:not([aria-busy])');
     await page.goto(host.resolvedUrls.local[0] + 'studio/trees.html' + (phone ? '?backend=webgl' : ''));
     await ready();
     for (const [kind, yes, no] of [
