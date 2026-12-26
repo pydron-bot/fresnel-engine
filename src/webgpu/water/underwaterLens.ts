@@ -286,11 +286,11 @@ export class UnderwaterLensRig {
         });
         const baseOverlay = underTint.add(meniCol);
         const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
-        return vec4(mix(baseOverlay, dropRefract, dropCover), clamp(max(baseAlpha, dropCover), 0, 0.98));
+        return vec4(mix(baseOverlay, dropRefract, dropCover) as N, clamp(max(baseAlpha, dropCover), 0, 0.98) as N);
       }
       const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.28).add(dTrail.mul(0.45)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.25)));
       const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.20).add(dRim.mul(0.20)).add(dGlint.mul(0.70)), dTrail.mul(0.20))), 0, 0.82);
-      return vec4(underTint.add(meniCol).add(dropCol), alpha);
+      return vec4(underTint.add(meniCol).add(dropCol) as N, alpha as N);
     })();
 
     this.overlayMesh = new THREE.Mesh(qGeom, oMat);
