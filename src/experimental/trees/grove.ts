@@ -16,7 +16,7 @@ import {
   positionViewDirection,
 } from 'three/tsl';
 import { library } from './cluster';
-import { buildWind } from '../../webgpu/foliage/wind';
+import { buildWind, type WindField } from '../../webgpu/foliage/wind';
 import { atlasSize, pictures } from './pictures';
 import { bayer4 } from '../../webgpu/foliage/impostor';
 import type { DesignedTree } from './grow';
@@ -40,11 +40,13 @@ const seasons = [0xb6cf92, 0xdddcc8, 0xe68640, 0xafc0c8];
 /** Batch trees by design and distance. Copies placements. Tree meshes and maps remain owned by the caller.
  * Add group at the origin. Await warm before play. Omit distant pictures with distant=false to save atlas memory.
  * Call update before each render with camera, seconds elapsed, wind strength and season (spring 0 to winter 3).
- * Level -1 follows the camera. Levels 0–3 force near, middle, far mesh or picture. Dispose after use. */
+ * Level -1 follows the camera. Levels 0–3 force near, middle, far mesh or picture. Dispose after use.
+ * When supplied, a shared wind field belongs to the caller, who advances it before update. */
 export function grove(
   groups: { tree: DesignedTree; plants: Plant[] }[],
   maps: ReturnType<typeof treeMaps>,
   distant = true,
+  sharedWind?: WindField,
 ) {
   for (const { plants } of groups) {
     for (const p of plants) {
@@ -54,7 +56,7 @@ export function grove(
   }
   const atlas = atlasSize(distant ? groups.length : 0, maps.side > 256);
   const group = new T.Group(),
-    wind = buildWind();
+    wind = sharedWind ?? buildWind();
   const batches = groups.map(({ tree, plants: input }) => {
     const plants = input.map((p) => ({ ...p }));
     const { shape } = tree,
@@ -159,7 +161,7 @@ export function grove(
     // First reserve a picture for every placement. Spend the rest on the
     // largest projected crowns, keeping room for neighbouring levels to overlap.
     if (distant) order.sort((a, b) => b.size - a.size);
-    calls = distant && maps.side === 256 ? Math.max(0, 18 - batches.length) : Infinity;
+    calls = distant && maps.side === 256 ? Math.max(13, 18 - batches.length) : Infinity;
     for (const b of batches) b.active.fill(0);
     let remaining = distant ? limit - 2 * order.length : Infinity;
     for (const { batch, i, size } of order) {
@@ -194,7 +196,7 @@ export function grove(
     )
       throw Error('Check detail, season, time and wind.');
     time += dt;
-    wind.update(dt, time, strength, camera, noBoat);
+    if (!sharedWind) wind.update(dt, time, strength, camera, noBoat);
     let draws = 0,
       triangles = 0;
     const counts = [0, 0, 0, 0];
@@ -320,7 +322,7 @@ export function grove(
         b.mat.dispose();
         b.far?.dispose();
       }
-      wind.dispose();
+      if (!sharedWind) wind.dispose();
       group.clear();
       group.removeFromParent();
     },

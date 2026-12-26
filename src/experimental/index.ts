@@ -71,3 +71,4 @@ export * from './net';
 
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';
+export { DesignedFoliageField } from './trees/field';

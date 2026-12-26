@@ -47,6 +47,8 @@ try {
       await import('/src/webgpu/foliage/hyperTrees.ts');
     const { buildHyperTextureLibrary } = await import('/src/webgpu/foliage/hyperTextures.ts');
     const { buildWind } = await import('/src/webgpu/foliage/wind.ts');
+    const { DesignedFoliageField } = await import('/src/experimental/trees/field.ts');
+    const { FOLIAGE_BUDGETS } = await import('/src/webgpu/foliage/foliageField.ts');
     const ages = stage === 'years' ? [1, 5, 15, 40, 70, 100] : null;
     const rows = ages ? DesignedTree.kinds : [...DesignedTree.kinds, ...HYPER_SPECIES.map((k) => 'Hyper ' + k)];
     const w = 126,
@@ -69,7 +71,10 @@ try {
       sky = new T.HemisphereLight(0xe3f6ff, 0xd7bc9e, 1.45),
       sun = new T.DirectionalLight(0xfff4d9, 3.1);
     scene.add(sky, sun);
-    const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 200);
+    const camera =
+      stage === 'close'
+        ? new T.PerspectiveCamera(55, w / h, 0.01, 200)
+        : new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 200);
     const wind = buildWind(),
       lib = buildHyperTextureLibrary();
     for (const [tierIndex, tier] of ['phone', 'high'].entries()) {
@@ -86,6 +91,10 @@ try {
             size = box.getSize(new T.Vector3());
           const range = Math.max((size.x * h) / w, size.y) * 0.57;
           camera.position.copy(center).add(new T.Vector3(0, 0, 5 + size.z / 2));
+          if (stage === 'close') {
+            center.set(0, Math.min(4, size.y * 0.58), 0);
+            camera.position.set(0, 1.65, 5);
+          }
           camera.lookAt(center);
           camera.top = range;
           camera.bottom = -range;
@@ -93,15 +102,25 @@ try {
           camera.right = -camera.left;
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld();
-          const group = hyper
-            ? buildHyperForest(
-                [{ x: 0, y: 0, z: 0, rotY: 0, scaleXZ: 1, scaleY: 1, species, seed: 0 }],
-                [],
-                renderer,
-                wind,
-                lib,
-              )
-            : grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false);
+          const field =
+            stage === 'field' && !hyper
+              ? new DesignedFoliageField({
+                  budget: FOLIAGE_BUDGETS[tier],
+                  wind,
+                  plants: [{ kind: tree, x: 0, y: 0, z: 0, turn: 0, scale: 1 }],
+                })
+              : null;
+          const group =
+            field ??
+            (hyper
+              ? buildHyperForest(
+                  [{ x: 0, y: 0, z: 0, rotY: 0, scaleXZ: 1, scaleY: 1, species, seed: 0 }],
+                  [],
+                  renderer,
+                  wind,
+                  lib,
+                )
+              : grove([{ tree, plants: [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }] }], maps, false));
           scene.add(group.group);
           const y = header + i * h;
           ctx.font = '14px sans-serif';
@@ -144,7 +163,10 @@ try {
                 sssStrength: 1,
                 variability: false,
               });
-            else group.update(camera, 0, 0, 1, level);
+            else if (field) {
+              field.update(camera, h);
+              field.designed.update(camera, 0, 0, 1, level);
+            } else group.update(camera, 0, 0, 1, level);
             renderer.render(scene, camera);
             ctx.drawImage(renderer.domElement, x, y, w - 1, h - 1);
           }

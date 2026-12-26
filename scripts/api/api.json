@@ -980,6 +980,7 @@
     "DebrisPool": "class",
     "DebrisPoolStats": "type",
     "DebrisShard": "type",
+    "DesignedFoliageField": "class",
     "DesignedTree": "class",
     "DirectorActor": "type",
     "DirectorActorKey": "type",
