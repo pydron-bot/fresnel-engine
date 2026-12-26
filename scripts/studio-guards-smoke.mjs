@@ -107,6 +107,13 @@ async function visit(phone) {
     await field('Stop 2 X').waitFor({ state: 'attached' });
     await ready();
     await shot('drawing');
+    // Solid freight stands left of the guard. A stop inside it is refused with a reason.
+    await canvas[phone ? 'tap' : 'click']({
+      position: { x: rect.width * 0.5 - rect.height * 0.149, y: rect.height * 0.49 },
+    });
+    await page.locator('#notice', { hasText: 'stands there' }).waitFor();
+    await ready();
+    assert.equal(await field('Stop 3 X').count(), 0);
     await act(btn('Done'));
     await inspect();
     await field('Stop 2 X').waitFor();

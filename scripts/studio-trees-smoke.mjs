@@ -252,8 +252,16 @@ async function visit(phone) {
     await page.reload();
     await ready();
     assert.equal(await rows.count(), total);
+    // The view says what it waits for.
+    await page.evaluate(() => {
+      const view = document.getElementById('view');
+      const look = () => view.innerText.includes('Growing the trees…') && (view.dataset.grew = 'true');
+      new MutationObserver(look).observe(view, { childList: true });
+    });
     await act('#play');
     await page.locator('#pad').waitFor();
+    assert.equal(await page.locator('#view').getAttribute('data-grew'), 'true');
+    assert.equal(await page.getByText('Growing the trees…').count(), 0);
     assert.equal(Number(await page.locator('#canvas').getAttribute('data-forest')),total);
     const forward = await btn('Forward').boundingBox();
     const cdp = await context.newCDPSession(page);
