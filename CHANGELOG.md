@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.78
+
+### Curbside 0.102.5: Palmera's bridges, and calmer lightning
+
+- A humped bridge (a terrain span with `rise`) is dry and has a floor from wall to wall, not only as far as the road's kerbs. A test asks every road and pavement of every town whether a car there is in the sea.
+- Lightning on `high` and `ultra` is scaled for bloom and the display's tone curve.
+
 ## 9.0.0-rc.77
 
 ### Curbside 0.102.4: steadier driving, and a report that says where it isn't

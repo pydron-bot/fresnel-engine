@@ -239,7 +239,7 @@ import {
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
-import { createCurbsideSky, hazeUnder, lowViewFar, skyGradeSteps } from './island/sky';
+import { createCurbsideSky, hazeUnder, lightningFlashForTier, lowViewFar, skyGradeSteps } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
@@ -9940,7 +9940,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.far *= 1 - 0.15 * rain - 0.3 * snow;
           fog.color.multiplyScalar(1 - 0.22 * Math.max(rain, cloud * 0.8));
           stormSky.cloud = cloud;
-          stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
+          stormSky.flash = lightningFlashForTier(storm.flash, pipeline.tier, !!settings.reduceMotion);
         }
         place.look.air?.(fog, sky);
         hazeUnder(fog.color, stormSky.cloud, sky.night, stormSky.flash);

@@ -9,6 +9,7 @@ import { planFoliage } from '../examples/curbside-city/foliage/plan';
 import { pavedAt, pavingOf, planPaving } from '../examples/curbside-city/island/coastGround';
 import { bakeMapField, islandGroundSteps } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
+import { BRIDGE_WALL } from '../examples/curbside-city/island/islandBuoys';
 import { coastDistance } from '../examples/curbside-city/island/islandField';
 import { ROAD_GRADE, bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { straight, type ParkSolid } from '../examples/curbside-city/parkLayout';
@@ -173,6 +174,36 @@ describe('Palmera', () => {
       const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], l = Math.hypot(dx, dz), x = (s.from[0] + s.to[0]) / 2, z = (s.from[1] + s.to[1]) / 2;
       for (const side of [-1, 1]) { const px = x - (dz / l) * side * (s.width / 2 - 0.45), pz = z + (dx / l) * side * (s.width / 2 - 0.45); expect(solids.some((b) => overlap(b, { x: px, z: pz, w: 0.6, d: 0.6, rot: 0 })), `${s.id} ${side}`).toBe(true); }
     }
+  });
+
+  it('has a floor under its bridges’ pavements, over the water and out of the sea’s way', () => {
+    const m = new Mesher(), p = m.position;
+    bridges(m, { map, graph, field, land: lift, detail: false }, []);
+    /** The highest thing that looks up at (x, z), under the road's paving, against the land as drawn there. */
+    const floorAt = (x: number, z: number): number => {
+      let top = -Infinity;
+      for (let t = 0; t < m.index.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => m.index[t + k] * 3);
+        if (m.normal[a + 1] < 0.9) continue;
+        const D = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+        if (Math.abs(D) < 1e-9) continue;
+        const u = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / D, v = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / D;
+        const y = u * p[a + 1] + v * p[b + 1] + (1 - u - v) * p[c + 1];
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6 && y < 0.03) top = Math.max(top, y);
+      }
+      return top;
+    };
+    let over = 0;
+    for (const s of map.terrain!.spans!.filter((q) => q.rise)) {
+      const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], l = Math.hypot(dx, dz), wall = s.width / 2 - BRIDGE_WALL;
+      for (let d = 0.5; d < l; d += 1.5) for (let out = -wall + 0.05; out < wall; out += 0.9) {
+        const x = s.from[0] + (dx * d - dz * out) / l, z = s.from[1] + (dz * d + dx * out) / l, floor = floorAt(x, z);
+        over++;
+        // Under the paving (3 cm over the land), and not so far that the sea comes between.
+        if (floor < -0.2) expect.fail(`${s.id}: ${floor} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+    expect(over).toBeGreaterThan(4000);
   });
 
   it('holds a car on the Skyway all the way over the water', () => {
