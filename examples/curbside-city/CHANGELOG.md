@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.104.0] - 2026-12-26 — In by the door
+
+**You get in and out by the door.** You run to the car, take the handle, open the door and climb in. You get out past the open door and it shuts behind you. A driver you throw out leaves by the same door, and so do the police. Press a pedal on the way in and you are at the wheel at once.
+
+**Feet stay on the ground.** They no longer sink into the pavement or slide along it. You start, stop, turn and go up kerbs in steps, look where you are going, and lower a gun you don't use. Your shadow stays under you.
+
+**Arrests are shown.** Officers take you out of the car, and you kneel in handcuffs. Until now everybody just stood still.
+
+**People near you** turn to look, stop in steps and step aside when somebody bumps into them. The police climb out of their cars and no longer appear beside them.
+
+**Mended.** Somebody who was knocked down vanished for a moment. You floated while getting up from a fall.
+
 ## [0.103.0] - 2026-12-26 — Hear where things are
 
 **You hear where things are.** Sirens, passing cars, horns, crashes, the helicopter, boats, bars, brooks and the sea come from their own side, get quieter further off, change pitch as they pass, and are muffled behind buildings. Settings, Audio, "3D sound" turns it off.
