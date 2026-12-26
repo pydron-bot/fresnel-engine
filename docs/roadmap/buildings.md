@@ -75,9 +75,37 @@ The origin is the middle of the ground floor. Y is up and the entrance faces pos
 | Far | 96 | 96 | 300 |
 | Horizon | 2 | 2 | 2 |
 
-The three handovers centre on 21, 58 and 138 m. Within 12% of a boundary, complementary screen patterns split coverage between neighbours. A group of 1–40 sites shares three batches for solids, room glass and distant pictures. A single 2048² RGBA sheet costs 16 MiB before mipmaps. It holds hand-coded material patterns, four elevations per house and 16 views around each roof. The two closest azimuths blend. These views assume a low camera. At high angles a horizon picture cannot show more of the roof. At long zoom the 48-pixel village pictures are softer than the 168-pixel pictures used for one to four houses. The sheet is baked on the CPU during setup. Rest points allow loading to yield between houses, but a single bake can still take more than a frame.
+The three handovers centre on 21, 58 and 138 m. The close and middle meshes share a complementary screen pattern within 12% of the first boundary. The next two transitions use smooth fades. A group of 1–40 sites shares batches for solids, room glass and distant pictures, plus a fourth for painted walls during the middle to far transition. A single 2048² RGBA sheet costs 16 MiB before mipmaps. It holds hand-coded material patterns, four elevations per house and 16 views around each roof. The two closest azimuths blend. These views assume a low camera. At high angles a horizon picture cannot show more of the roof. At long zoom the 48-pixel village pictures are softer than the 168-pixel pictures used for one to four houses. The sheet is baked on the CPU during setup. Rest points allow loading to yield between houses, but a single bake can still take more than a frame.
+
+## The village and the doorway
+
+The [village](studio-proof/cottage-lane.png) follows a lane around a common. Forty cottages face the bend from different setbacks. Each [garden](studio-proof/cottage-plants.png) has a low fence, flower beds and an opening aligned with the door. These are decorations in the example. A game supplies its own sites to `villageSteps`. The lane and fences have no game collision.
+
+[Seed 7 at three ages](studio-proof/cottage-weathering.png) shows the front above the rear for wear 0, 0.5 and 1. The seed selects plaster, timber, shutters and thatch separately. Weather dulls the finishes, greys the straw and leaves patches on the slope most exposed to the north (world −Z). Turn the site through π radians and the moss changes sides. The chimney cut shares the roof's texture coordinates.
+
+[Noon at the threshold](studio-proof/cottage-threshold.png) shows a pool of sunlight across the planks and reflected light on the inside back wall. This is a soft projection in the material. It uses the door position and the direction the house faces. It adds four bytes per solid vertex at noon and no draw. It does not simulate moving shadows or indirect lighting. Evening keeps the lamplight.
+
+### Phone distance check
+
+[25, 60 and 140 m, before and after](studio-proof/cottage-unzoomed.png) uses a landscape 844 × 390 viewport, one pixel per CSS pixel and camera zoom 1. Open the image at its native size. The first two rows come from dd7409f0 and the last two show the revision. Each pair shows the same seed on its own, then with the smaller village texture slots. Only the page controls and surrounding terrain were cropped.
+
+At the last two distances, a screen pattern alternated between different windows at adjacent pixels. In addition, details narrower than one pixel fell between samples when baking the smaller images. The revised painter takes four samples per pixel for the elevations and small portraits. The new fade overlays the painted wall on the solid house and blends the horizon view over the far mesh. The sill and dark opening stay together.
+
+| Mean alternating component | 60 m before | 60 m now | 140 m before | 140 m now |
+| --- | ---: | ---: | ---: | ---: |
+| Single | 35.5 | 8.7 | 43.8 | 9.1 |
+| Village slots | 35.5 | 8.7 | 49.5 | 12.5 |
+
+The check compares the sums of the two diagonals of each 2 × 2 square inside a fixed crop on the facade, then averages their absolute differences in green channel values. Fine details also register, so judge the window colours and silhouettes in the picture. The script also checks that some of the floor and rear wall are brighter than their shaded neighbours. To reproduce the comparison, save `actual-size.png` from the same command at dd7409f0 in a separate directory and set `COTTAGE_BEFORE` to its full path on the second run.
+
+```sh
+export ROADMAP_SHOTS="$(mktemp -d)"
+xvfb-run -a node scripts/cottage-review.mjs
+```
 
 ## Pictures and reproduction
+
+The following eight sheets record the first cottage before the village and daylight changes. The tests below capture the same subjects with the current materials.
 
 Compare the [original from its front left](https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500) with [our seed 7 at noon and in the evening](studio-proof/cottage-light.jpg). The reference has a thicker ridge and more garden clutter. Our silhouette uses a bound ridge and an irregular cut edge. The deep blue shutters and flower boxes frame a real opening. The first rectangle that looks like a brown door from above is the plank floor beyond it. See the [doorstep](studio-proof/cottage-doorstep.jpg).
 
@@ -88,10 +116,10 @@ Compare the [original from its front left](https://files.threepipe.org/s/meadow-
 - [Forty terraces](studio-proof/cottage-village.jpg) shows WebGL 2 above WebGPU, before loss on the left and after recovery on the right.
 
 ```sh
-npm test -- tests/cottage.test.ts tests/cottageView.test.ts
+npm test -- tests/cottage.test.ts tests/cottageView.test.ts tests/cottageLane.test.ts
 export ROADMAP_SHOTS="$(mktemp -d)"
 xvfb-run -a node scripts/cottage-smoke.mjs
-node scripts/cottage-sheets.mjs
+ROADMAP_SHEETS="$ROADMAP_SHOTS" node scripts/cottage-sheets.mjs
 ```
 
-The last command lays out the captures in `docs/roadmap/studio-proof`. The browser check uses a phone profile. It sweeps 26 camera positions, destroys the WebGPU device or loses the WebGL 2 context, waits for frames from a new renderer and repeats. Both software backends reached **6 draws, 123,386 triangles and zero new render pipelines** on both passes. The limits are 165 draws and 310,000 triangles. These are submissions after warm-up. Frame rates, thermal load and physical phone recovery remain unmeasured.
+The last command lays out the captures beside the new screenshots. The browser check uses a phone profile. It sweeps 26 camera positions and approaches four garden gates, destroys the WebGPU device or loses the WebGL 2 context, waits for frames from a new renderer and repeats. Both software backends reached **7 draws, 160,836 triangles and zero new render pipelines** on both passes. The limits are 165 draws and 310,000 triangles. These are submissions after warm-up. Frame rates, thermal load and physical phone recovery remain unmeasured.

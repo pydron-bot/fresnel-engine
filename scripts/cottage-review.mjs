@@ -2,7 +2,7 @@
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import { PNG } from 'playwright-core/lib/utilsBundle';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 const out = process.env.ROADMAP_SHOTS;
@@ -83,6 +83,16 @@ try {
     }
   }
   save('actual-size', strip);
+  if (process.env.COTTAGE_BEFORE) {
+    const old = PNG.sync.read(readFileSync(process.env.COTTAGE_BEFORE));
+    const { width, height } = strip;
+    assert.equal(old.width, width);
+    assert.equal(old.height, height);
+    const panel = new PNG({ width, height: height * 2 + 10 });
+    PNG.bitblt(old, panel, 0, 0, width, height, 0, 0);
+    PNG.bitblt(strip, panel, 0, 0, width, height, 0, height + 10);
+    save('unzoomed', panel);
+  }
   // Opposite corners have the same value in a checkerboard. Measure that
   // alternating component inside the facade, excluding the grass and sky.
   for (const row of [0, 202])

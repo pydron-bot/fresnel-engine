@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { jpegjs } from 'playwright-core/lib/utilsBundle';
 
 const source = process.env.ROADMAP_SHOTS;
+const output = process.env.ROADMAP_SHEETS || 'docs/roadmap/studio-proof';
 if (!source) throw Error('Set ROADMAP_SHOTS to the directory printed by the cottage smoke test');
 function sheet(name, rows, scale = 1) {
   const photos = rows.map((row) => row.map((id) => jpegjs.decode(readFileSync(join(source, id + '.jpg')))));
@@ -29,10 +30,7 @@ function sheet(name, rows, scale = 1) {
     }
     y += heights[i] + gap;
   }
-  writeFileSync(
-    'docs/roadmap/studio-proof/cottage-' + name + '.jpg',
-    jpegjs.encode({ width, height, data }, 92).data,
-  );
+  writeFileSync(join(output, 'cottage-' + name + '.jpg'), jpegjs.encode({ width, height, data }, 92).data);
 }
 sheet(
   'seeds',
@@ -55,4 +53,4 @@ sheet('village', [
   ['village-webgpu', 'restored-webgpu'],
 ]);
 for (const name of ['compare', 'doorstep'])
-  writeFileSync('docs/roadmap/studio-proof/cottage-' + name + '.jpg', readFileSync(join(source, name + '.jpg')));
+  writeFileSync(join(output, 'cottage-' + name + '.jpg'), readFileSync(join(source, name + '.jpg')));
