@@ -2,11 +2,11 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Job 17: things that break (2026-12-26, in progress)
+## Job 17: things that break (2026-12-26, done, ready for review)
 
 `feat/fracture`, with `origin/main` (9.0.0-rc.80) in it, pushed after each step.
 
-**Steps 1 to 3 are there.** The way you settled on works: each cell is worked out first from its nearest seeds, the old surface is cut by it once, and each new face is made once.
+**All six steps are there.** The way you settled on works: each cell is worked out first from its nearest seeds, the old surface is cut by it once, and each new face is made once.
 
 | Pieces | 10 | 30 | 60 | Longest step |
 |---|---:|---:|---:|---:|
@@ -18,6 +18,33 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 Medians of 20 seeds in Node on hive1; the longest step is the worst of those 20. The very first break after start, before the code is compiled, had single steps of 6 ms.
 
 - **Open meshes:** holes are filled (many models have no bottom), what is still open breaks as its hull or box, and the result says which and why. Of the 638 meshes in Curbside's `props.glb`, 616 break as they are.
+- **No worker of ours yet.** `BesideWork` isn't on `main`, only on this branch, so breaking runs in steps on the main thread. What goes in and comes out are plain arrays, and the guide says so; joining the two is small once Job 13 lands.
+- **Drawing and falling** (`BrokenPieces`): all pieces of all broken things of one look are one draw, fall by `RigidFragments`, sleep after 3 to 4 s, and go when far away or when the tier's limit is reached. `phone`: 3 things, 12 pieces each, 700 triangles each unless the game says otherwise. Physics there: 0.05 ms a frame in the middle, 0.5 ms at the 99th percentile; `ultra` 4.6 ms at the 99th. Those are hive1's, no phone was at hand.
+- **The page:** `examples/features/fracture`. 130 pieces of four things in 64 ms, no frame with more than 1.9 ms of it once warm, 3.4 ms on the first run after loading. That first run is over your 2 ms.
+
+**Curbside.** A bench, a café table and a beach lounger break into their own pieces, from the end where the car hits. They are broken while the town loads, in three ways each (left, middle, right), so nothing is worked out in play. On `phone`: at most 2 of them in pieces at once, 10 pieces and 1,300 triangles each.
+
+![Before on the left, after on the right](../benchmarks/fracture-shots/curbside-before-after.jpg)
+
+Bench and table: `high`, WebGPU. Lounger: `phone`, WebGL. The knock was given by the script, at 9 m/s, with the car standing by.
+
+On `phone`, in the frame after the knock (limit 165 draws, 310,000 triangles):
+
+| | Draws before | after | Triangles before | after |
+|---|---:|---:|---:|---:|
+| Bench, WebGPU / WebGL | 85 / 83 | 86 / 82 | 156,000 / 152,000 | 167,000 / 159,000 |
+| Café table | 69 / 76 | 74 / 76 | 134,000 / 146,000 | 151,000 / 143,000 |
+| Beach lounger | 96 / 96 | 95 / 94 | 155,000 / 158,000 | 163,000 / 162,000 |
+
+Traffic differs from one to the other; the pieces themselves are 1 draw and 410 to 1,230 triangles. Nothing was compiled in play, on either renderer. These are quiet spots, not the heaviest views in town.
+
+Curbside's own JavaScript: 5,170,739 bytes before, 5,219,907 after (gzip 1,801,812 and 1,830,368). That is 49 KB, or 28.6 KB as sent. Games that don't import it get none of it: only `fresnel-engine/experimental` has it.
+
+**Not there:** pieces have no motion vectors, so fast ones can smear a little under temporal antialiasing; and in Curbside they cast no shadow.
+
+**Checked on hive1:** typecheck, the full suite (5,102 passed, 1 skipped), `npm run build`, `test:package`, Curbside's own build, the page on both renderers, the three recipes in the browser. Not checked: a phone, Safari.
+
+For the changelog: *Things can break into their own pieces: `breakModel`, `sliceModel` and `BrokenPieces` in `fresnel-engine/experimental`. In Curbside, benches, café tables and beach loungers break where the car hits them.*
 
 ## Job 16, the rest, and where Job 17 stands (2026-12-25, 23:50)
 
