@@ -11,7 +11,11 @@
  */
 import * as THREE from 'three/webgpu';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
-import { StormSea, seaTextureSteps, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
+import { StormSea, seaFoamTexture, seaTextureSteps, type SeaLamp, type SeaLighting, type SeaSample, type StormSeaProExtension } from '../../src/webgpu/water/stormSea';
+import { DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades } from '../../src/webgpu/water/fftWaves';
+import { applyShorePhysics } from '../../src/webgpu/water/shorePhysics';
+import { applyBreakerFoam } from '../../src/webgpu/water/breakerFoam';
+import { shadeWaterOptics } from '../../src/webgpu/water/waterOptics';
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier, Steps } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
@@ -242,6 +246,7 @@ export interface CurbsideSeaOptions {
   /** What stands in it under the bridges. */
   feet?: readonly Foot[];
   lamps?: readonly CurbsideSeaLamp[];
+  renderer?: THREE.WebGPURenderer | null;
 }
 
 const NIGHT_DEEP = new THREE.Color(0x02060d);
@@ -287,6 +292,9 @@ function readCoast(opts: CurbsideSeaOptions) {
  */
 export class CurbsideSea {
   readonly sea: StormSea;
+  readonly fft: FftWaveCascades | null = null;
+  readonly waterProActive: boolean;
+  private readonly proRenderer: THREE.WebGPURenderer | null;
   readonly mesh: THREE.Mesh;
   readonly field: SeaField;
   readonly lampCap: number;
@@ -392,6 +400,53 @@ export class CurbsideSea {
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);
+    this.proRenderer = opts.renderer ?? null;
+    const q = new URLSearchParams(location.search);
+    const isGpu = Boolean((this.proRenderer as unknown as { backend?: { isWebGPUBackend?: boolean } })?.backend?.isWebGPUBackend);
+    const usePro = (opts.tier === 'high' || opts.tier === 'ultra') && q.get('waterPro') === '1' && isGpu;
+    this.waterProActive = usePro;
+    if (q.get('benchGpu') === '1' && isGpu && this.proRenderer) {
+      try { (this.proRenderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
+    }
+    let proExt: StormSeaProExtension | undefined;
+    if (usePro && this.proRenderer) {
+      this.fft = new FftWaveCascades({
+        cascades: opts.tier === 'ultra' ? DEFAULT_FFT_ULTRA_CASCADES : DEFAULT_FFT_HIGH_CASCADES,
+        windAngle: 32,
+        seed: 2026,
+        chop: 1.0,
+      });
+      const fftNodes = this.fft.buildShaderNodes();
+      const foamTex = seaFoamTexture();
+      const rad = (32 * Math.PI) / 180;
+      const wx = Math.cos(rad), wz = Math.sin(rad);
+      proExt = {
+        replaceRipples: true,
+        vertexOffset: (worldXZ, cellSize, _depth, damp) => {
+          const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
+          return { x: d.offset.x, y: d.offset.y, z: d.offset.z };
+        },
+        fragmentSurface: (ctx) => {
+          const f = fftNodes.sampleSlopeAndFoam(ctx.world.xz, ctx.eyeDist, ctx.V.y, ctx.damp);
+          ctx.slope.addAssign(f.slope);
+          ctx.foam.addAssign(f.foam);
+          ctx.roughVar.addAssign(f.varAdd);
+          ctx.pinch.addAssign(f.pinch);
+          applyShorePhysics({
+            coastTex: ctx.coastTex, coastUv: ctx.coastUv, coastInside: ctx.coastInside, coastSize: ctx.coastSize,
+            world: ctx.world, depth: ctx.depth, open: ctx.open, time: ctx.time, state: ctx.state,
+            slope: ctx.slope, pinch: ctx.pinch, breakerOut: ctx.breaker, shoreNormalOut: ctx.shoreNormal, wetFadeOut: ctx.wetFade,
+          });
+          applyBreakerFoam({
+            foamTex, worldXZ: ctx.world.xz, time: ctx.time, state: ctx.state, open: ctx.open, windDirX: wx, windDirZ: wz, foamOut: ctx.foam,
+          });
+        },
+        waterBody: (ctx) => shadeWaterOptics({
+          world: ctx.world, Nn: ctx.Nn, V: ctx.V, L: ctx.L, depth: ctx.depth, ndl: ctx.ndl, ambient: ctx.ambient,
+          sunColor: ctx.sunColor, deep: ctx.deep, scatter: ctx.scatter, bottom: ctx.bottom, lift: ctx.lift, churn: ctx.churn, time: ctx.time,
+        }),
+      };
+    }
 
     const mesh = this.sea.createMesh({
       radius: spec.radius,
@@ -400,6 +455,7 @@ export class CurbsideSea {
       detail: spec.detail,
       lamps: spec.lamps,
       foam: opts.foam,
+      pro: proExt,
     });
     mesh.name = 'curbside-storm-sea';
     // Skip depth/normal pre-pass & shadow passes (matches Fresnel's water convention; cuts Curbside sea cost in half).
@@ -532,6 +588,7 @@ export class CurbsideSea {
     }
 
     this.sea.update(u.dt, u.camera);
+    if (this.fft && this.proRenderer) this.fft.update(this.proRenderer, this.sea.time, this.sea.state);
   }
 
   /** Emit wind-blown wave-crest spindrift and pier/seawall burst spray via the shared soft particle pool (0 extra draws). */
@@ -651,5 +708,6 @@ export class CurbsideSea {
 
   dispose(): void {
     this.sea.dispose();
+    this.fft?.dispose();
   }
 }

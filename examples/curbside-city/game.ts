@@ -3942,6 +3942,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         foam: phase6.wakes?.field ?? null,
         feet: causewayPlan.feet,
         lamps: seaLamps,
+        renderer: pipeline.renderer,
       }), rest)
     : null;
   // A lake among hills has no sea of its own, only its level: the whole map is worked out flat and lifted when drawn.

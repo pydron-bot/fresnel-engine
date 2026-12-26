@@ -3,8 +3,12 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { TerrainSystem } from 'fresnel-engine';
 import {
-  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp,
+  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
+import { DEFAULT_FFT_HIGH_CASCADES, FftWaveCascades } from '../../../src/webgpu/water/fftWaves';
+import { applyShorePhysics } from '../../../src/webgpu/water/shorePhysics';
+import { applyBreakerFoam } from '../../../src/webgpu/water/breakerFoam';
+import { shadeWaterOptics } from '../../../src/webgpu/water/waterOptics';
 import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';
@@ -49,6 +53,8 @@ export class World {
   /** The phone's clouds (null where the sky has its own). */
   readonly sheet: CloudSheet | null;
   readonly sea: StormSea;
+  readonly fft: FftWaveCascades | null;
+  readonly waterProActive: boolean;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
   readonly skins: Skins;
@@ -123,10 +129,51 @@ export class World {
 
     const foam = new FoamField({ span: 170, resolution: tier.foam });
     const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
-    scene.add(sea.createMesh({ ...tier.sea, foam, radius: 1500 }));
+    const q = new URLSearchParams(location.search);
+    const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
+    const usePro = tier.name === 'high' && q.get('waterPro') === '1' && isGpu;
+    if (q.get('benchGpu') === '1' && isGpu) {
+      try { (pipeline.renderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
+    }
+    let fft: FftWaveCascades | null = null;
+    let proExt: StormSeaProExtension | undefined;
+    if (usePro) {
+      fft = new FftWaveCascades({ cascades: DEFAULT_FFT_HIGH_CASCADES, windAngle: WIND_ANGLE, seed: 2026, chop: 1.0 });
+      const fftNodes = fft.buildShaderNodes();
+      const foamTex = seaFoamTexture();
+      const rad = (WIND_ANGLE * Math.PI) / 180;
+      const wx = Math.cos(rad), wz = Math.sin(rad);
+      proExt = {
+        replaceRipples: true,
+        vertexOffset: (worldXZ, cellSize, _depth, damp) => {
+          const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
+          return { x: d.offset.x, y: d.offset.y, z: d.offset.z };
+        },
+        fragmentSurface: (ctx) => {
+          const f = fftNodes.sampleSlopeAndFoam(ctx.world.xz, ctx.eyeDist, ctx.V.y, ctx.damp);
+          ctx.slope.addAssign(f.slope);
+          ctx.foam.addAssign(f.foam);
+          ctx.roughVar.addAssign(f.varAdd);
+          ctx.pinch.addAssign(f.pinch);
+          applyShorePhysics({
+            coastTex: ctx.coastTex, coastUv: ctx.coastUv, coastInside: ctx.coastInside, coastSize: ctx.coastSize,
+            world: ctx.world, depth: ctx.depth, open: ctx.open, time: ctx.time, state: ctx.state,
+            slope: ctx.slope, pinch: ctx.pinch, breakerOut: ctx.breaker, shoreNormalOut: ctx.shoreNormal, wetFadeOut: ctx.wetFade,
+          });
+          applyBreakerFoam({
+            foamTex, worldXZ: ctx.world.xz, time: ctx.time, state: ctx.state, open: ctx.open, windDirX: wx, windDirZ: wz, foamOut: ctx.foam,
+          });
+        },
+        waterBody: (ctx) => shadeWaterOptics({
+          world: ctx.world, Nn: ctx.Nn, V: ctx.V, L: ctx.L, depth: ctx.depth, ndl: ctx.ndl, ambient: ctx.ambient,
+          sunColor: ctx.sunColor, deep: ctx.deep, scatter: ctx.scatter, bottom: ctx.bottom, lift: ctx.lift, churn: ctx.churn, time: ctx.time,
+        }),
+      };
+    }
+    scene.add(sea.createMesh({ ...tier.sea, foam, radius: 1500, pro: proExt }));
     await step(0.75);
 
-    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea });
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro });
     await step(1);
     return world;
   }
@@ -136,13 +183,15 @@ export class World {
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
-    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea },
+    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean },
   ) {
     this.sky = parts.sky;
     this.sheet = parts.sheet;
     this.terrain = parts.terrain;
     this.foam = parts.foam;
     this.sea = parts.sea;
+    this.fft = parts.fft;
+    this.waterProActive = parts.waterProActive;
 
     const paint = paintMaterial();
     const glass = glassMaterial();
@@ -422,6 +471,7 @@ export class World {
     }
     this.sea.setRain(n.rain);
     this.sea.update(0, camera.position);
+    if (this.fft) this.fft.update(this.pipeline.renderer, this.sea.time, this.sea.state);
     this.foam.update(dt, camera.position.x, camera.position.z);
 
     this.lens.rotation.y = this.beamYaw;
