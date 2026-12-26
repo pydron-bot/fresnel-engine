@@ -223,6 +223,20 @@ export class KelvinWakeField {
     };
   }
 
+  /** Bilinear CPU sample of the Kelvin V-wake height delta (m) so floating buoys ride the boat's wake waves! */
+  sampleHeight(worldX: number, worldZ: number): number {
+    if (this.uActive.value <= 0) return 0;
+    const u = ((worldX - this.uCenter.value.x) / this.span + 0.5) * this.res - 0.5;
+    const v = ((worldZ - this.uCenter.value.y) / this.span + 0.5) * this.res - 0.5;
+    if (u < 0 || v < 0 || u >= this.res - 1 || v >= this.res - 1) return 0;
+    const i = Math.floor(u), j = Math.floor(v);
+    const fx = u - i, fz = v - j;
+    const n = this.res;
+    const a = this.heights[j * n + i] * (1 - fx) + this.heights[j * n + i + 1] * fx;
+    const b = this.heights[(j + 1) * n + i] * (1 - fx) + this.heights[(j + 1) * n + i + 1] * fx;
+    return a * (1 - fz) + b * fz;
+  }
+
   dispose(): void {
     this.texture.dispose();
   }
