@@ -1,5 +1,15 @@
 # Studio work log
 
+## Jobs 17 and 18 · verified together · feat/studio-release
+
+Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.
+
+Also ran the built site with `node scripts/studio-lift-smoke.mjs --preview`. On both 360 × 740 touch and 1280 × 820 desktop, Studio and CLI produced identical 1,660,901-byte games. I reviewed the 12 fresh screenshots covering settings, line 4, the platform at both heights in Studio and the exported game. See the [guide and existing picture pairs](studio-behaviors.md#what-to-look-for). These are software Chromium checks. Physical phone and GPU performance remain unmeasured.
+
+Suggested addition for the release notes — Studio checks the exact scripts before Play, tells equally named files apart, respects cleared approvals and keeps live tests separate from saved code. The [behavior guide](studio-behaviors.md#what-a-behavior-can-do) describes access, errors and execution limits.
+
+The two merges, file decisions and compatibility results are below. No pending Studio job in the notes at 5b75a8c0.
+
 ## Job 17 · finished · feat/studio-release at abbc3b3a
 
 All 477 test files passed, 4,706 tests passed and one existing test was skipped. All 23 test:studio scripts passed, including the phone and desktop runs. On each screen, the lift ran twice after decline, allow, an intentional error and undo. Browser and CLI output matched at 1,660,880 bytes on each profile. Checks ran locally in software Chromium. No test, baseline, limit or timeout was relaxed. Typecheck, library, package, site, Studio and learning results and the four rc.75 checks are recorded below. No version or changelog edits.
