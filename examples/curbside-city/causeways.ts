@@ -67,7 +67,7 @@ interface Piece { on: boolean; still: boolean; x: number; y: number; z: number; 
 interface Gull { x: number; z: number; rot: number; own: number; /** Seconds in the air; negative on its lamp. */ up: number; fx: number; fz: number }
 
 /** So many lengths of a bridge are made in one step of {@link CurbsideCauseways.build}. */
-const AT_ONCE = 6;
+export const AT_ONCE = 6;
 
 export class CurbsideCauseways {
   readonly group = new THREE.Group();

@@ -78,6 +78,16 @@ await verifyOffline({
       );
       assert((await response).fromServiceWorker(), file);
     }
+    // The worker for a town's ground and coast must start from the cache as well.
+    const worker = page.waitForEvent('worker', (w) => /\/assets\/worker-[^/]+\.js$/.test(w.url()));
+    const script = page.waitForResponse((r) => /\/assets\/worker-[^/]+\.js$/.test(r.url()));
+    await page.reload();
+    await worker;
+    assert((await script).ok() && (await script).fromServiceWorker(), 'the town worker');
+    await page.waitForFunction(() => Boolean(window.curbsideDemo));
+    await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
+    await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2);
+    console.log('Offline town worker', (await script).url().slice(base.length));
     console.log('Editing an offline map');
     await page.evaluate(() => window.curbsideDemo.parityModal.open('settings'));
     const button = (name) => page.locator('#pm-body').getByRole('button', { name, exact: true });

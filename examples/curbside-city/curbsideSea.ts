@@ -15,13 +15,16 @@ import { StormSea, seaTextureSteps, type SeaLamp, type SeaLighting, type SeaSamp
 import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier, Steps } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
-import { coastDistance, sandDistance, type IslandField } from './island/islandField';
+import type { SeaCoast } from '../../src/webgpu/water/seaCoast';
+import type { IslandField } from './island/islandField';
 import type { Foot } from './causewayPlan';
 import type { RoadGraph } from './island/roadGraph';
-import { islandBounds } from './island/islandGround';
+import { curbsideCoastSteps, planWaterCollars, type CoastInput, type WaterCollar } from './town/coast';
+import { allAtOnce } from '../../src/core/steps';
+export { planWaterCollars };
 import { islandEnv, seaHorizon } from './island/ubTsl';
 import { placeFor } from './places/index';
-import { coastalSea, type SeaField } from './seaField';
+import type { SeaField } from './seaField';
 import type { SoftEmit } from './curbsidePhase6';
 
 export interface CurbsideSeaMeshSpec {
@@ -49,134 +52,11 @@ export function usesStormSea(mapId: string, map: Pick<CityMapFile, 'terrain'>): 
   return true;
 }
 
-/** Fixed pier pilings & bridge piles so `StormSea`'s waterline collar clings to them at zero draw cost. */
-interface WaterCollar {
-  x: number;
-  z: number;
-  r: number;
-}
-
-export function planWaterCollars(
-  map: Pick<CityMapFile, 'piers' | 'props'>,
-  field: IslandField,
-  /** The bridges' (`causewayPlan.ts`). */
-  feet: readonly Foot[] = [],
-): WaterCollar[] {
-  const collars: WaterCollar[] = [];
-  for (const p of (map.piers ?? []) as readonly { x: number; z: number; rot: number; length: number; width: number }[]) {
-    const sx = Math.sin(p.rot), cz = Math.cos(p.rot);
-    const rx = cz, rz = -sx;
-    const hw = Math.max(0.8, p.width * 0.5 - 0.3);
-    const steps = Math.max(2, Math.round(p.length / 10));
-    for (let i = 1; i <= steps; i++) {
-      const d = (i / steps) * p.length;
-      const px = p.x + sx * d, pz = p.z + cz * d;
-      for (const side of [-1, 1]) {
-        const cx = px + rx * hw * side, czp = pz + rz * hw * side;
-        if (coastDistance(field, cx, czp) < 0.2) collars.push({ x: cx, z: czp, r: 1.6 });
-      }
-    }
-  }
-  collars.push(...feet);
-  for (const prop of (map.props ?? []) as readonly { kind?: string; x: number; z: number }[]) {
-    if (prop.kind && /rock|boulder|pile|stack/i.test(prop.kind) && coastDistance(field, prop.x, prop.z) < 0.5) {
-      collars.push({ x: prop.x, z: prop.z, r: 1.9 });
-    }
-  }
-  return collars;
-}
-
-/** Spatial grid around water collars returning `0..1` piling foam without lifting the seabed depth under deep piers. */
-function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) => number) | null {
-  if (collars.length === 0) return null;
-  const cell = 16;
-  const buckets = new Map<string, WaterCollar[]>();
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
-  for (const c of collars) {
-    const pad = c.r + 3.2;
-    const x0 = Math.floor((c.x - pad) / cell), x1 = Math.floor((c.x + pad) / cell);
-    const z0 = Math.floor((c.z - pad) / cell), z1 = Math.floor((c.z + pad) / cell);
-    for (let cz = z0; cz <= z1; cz++) {
-      for (let cx = x0; cx <= x1; cx++) {
-        const k = keyOf(cx, cz);
-        let list = buckets.get(k);
-        if (!list) {
-          list = [];
-          buckets.set(k, list);
-        }
-        list.push(c);
-      }
-    }
-  }
-  return (x, z) => {
-    const list = buckets.get(keyOf(Math.floor(x / cell), Math.floor(z / cell)));
-    if (!list) return 0;
-    let best = 0;
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      const dist = Math.hypot(x - c.x, z - c.z) - c.r;
-      if (dist < 3.0) {
-        const t = Math.max(0, Math.min(1, 1 - dist / 3.0));
-        best = Math.max(best, t * t * (3 - 2 * t));
-      }
-    }
-    return best;
-  };
-}
-
-/** Spatial grid of low over-water road segments so waves flatten strictly beneath causeways (`y ≈ 0.04 m`). */
-function causewayDeckMask(graph: RoadGraph, field: IslandField, over: (x: number, z: number) => number): ((x: number, z: number) => number) | null {
-  interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
-  const cell = 32;
-  const buckets = new Map<string, Seg[]>();
-  const pad = 16;
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
-  let added = 0;
-  for (let e = 0; e < graph.edges.length; e++) {
-    const E = graph.edges[e];
-    if (E.deck && E.deck.height >= 1.8) continue;
-    const hw = E.width * 0.5;
-    for (let i = 0; i < E.xs.length - 1; i++) {
-      const ax = E.xs[i], az = E.zs[i], bx = E.xs[i + 1], bz = E.zs[i + 1];
-      const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-      // Waves go under a high bridge.
-      if (over(mx, mz) >= 1.8) continue;
-      if (coastDistance(field, mx, mz) > 6 && coastDistance(field, ax, az) > 6 && coastDistance(field, bx, bz) > 6) continue;
-      const seg: Seg = { ax, az, bx, bz, hw };
-      const x0 = Math.floor((Math.min(ax, bx) - hw - pad) / cell);
-      const x1 = Math.floor((Math.max(ax, bx) + hw + pad) / cell);
-      const z0 = Math.floor((Math.min(az, bz) - hw - pad) / cell);
-      const z1 = Math.floor((Math.max(az, bz) + hw + pad) / cell);
-      for (let cz = z0; cz <= z1; cz++) {
-        for (let cx = x0; cx <= x1; cx++) {
-          const k = keyOf(cx, cz);
-          let list = buckets.get(k);
-          if (!list) buckets.set(k, (list = []));
-          list.push(seg);
-        }
-      }
-      added++;
-    }
-  }
-  if (added === 0) return null;
-  const inner = 4.5, outer = 14.0;
-  return (x, z) => {
-    const list = buckets.get(keyOf(Math.floor(x / cell), Math.floor(z / cell)));
-    if (!list) return 1;
-    let best = Infinity;
-    for (let i = 0; i < list.length; i++) {
-      const s = list[i];
-      const dx = s.bx - s.ax, dz = s.bz - s.az;
-      const len2 = dx * dx + dz * dz;
-      const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / len2)) : 0;
-      const dist = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t)) - s.hw;
-      if (dist < best) best = dist;
-    }
-    if (best <= inner) return 0;
-    if (best >= outer) return 1;
-    const u = (best - inner) / (outer - inner);
-    return u * u * (3 - 2 * u);
-  };
+/** What the coast of a map's sea is worked out from, or null for a map without this sea. */
+export function coastInputOf(mapId: string, map: CityMapFile, tier: QualityTier, field: IslandField, hills: CoastInput['hills'], feet: readonly Foot[]): CoastInput | null {
+  if (!usesStormSea(mapId, map)) return null;
+  const { ground } = placeFor(mapId);
+  return { map, field, hills, feet, resolution: CURBSIDE_SEA_TIERS[tier].coastRes, quay: !!ground.quay || !!map.terrain?.sea, shelter: ground.sea.shelter ?? null };
 }
 
 /** Palette of a Curbside sea by day: deep water, crest scatter (turquoise shallows), and seabed colour. */
@@ -236,6 +116,8 @@ export interface CurbsideSeaOptions {
   map: CityMapFile;
   graph: RoadGraph;
   field: IslandField;
+  /** Its coast, if that was worked out before from {@link coastInputOf} (`town/coast.ts`). */
+  coast?: SeaCoast;
   tier: QualityTier;
   scene: THREE.Scene;
   foam: FoamField | null;
@@ -256,30 +138,9 @@ const SPRAY_STORM = { r: 0.42, g: 0.50, b: 0.62 };
 const LAMP_MAX_DIST2 = 280 * 280;
 const SPRAY_MAX_DIST2 = 135 * 135;
 
-/** So many rows of the coast are read in one step of {@link CurbsideSea.build}. */
-const ROWS = 8;
-
-/** What the sea is told of the land: how deep it is, how sheltered, what stands in it and what lies over it. */
-function readCoast(opts: CurbsideSeaOptions) {
-  const bounds = islandBounds(opts.map, opts.graph);
-  const maxExtent = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX), Math.abs(bounds.minZ), Math.abs(bounds.maxZ));
-  const { ground } = placeFor(opts.mapId);
-  // (Depth and shelter don't depend on the hour.)
-  const field = coastalSea({
-    shoreAt: (x, z) => coastDistance(opts.field, x, z), sandAt: (x, z) => sandDistance(opts.field, x, z),
-    quay: !!ground.quay || !!opts.map.terrain?.sea, time: () => 0, chop: ground.sea.chop,
-  });
-  const collars = planWaterCollars(opts.map, opts.field, opts.feet);
-  const lift = liftOf(opts.scene);
-  return {
-    coastSize: Math.min(2048, Math.max(960, Math.ceil(((maxExtent + 180) * 2) / 64) * 64)),
-    collars, lift,
-    collarAt: collarLookup(collars),
-    deckMaskAt: causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0)),
-    depthAt: (x: number, z: number): number => field.depthAt(x, z),
-    shelterAt: (x: number, z: number): number => ground.sea.shelter ?? field.shelterAt(x, z),
-  };
-}
+/** What the sea is told of the land, worked out here: how deep it is, how sheltered, what stands in it and lies over it. */
+const readCoast = (o: CurbsideSeaOptions): Steps<SeaCoast> =>
+  curbsideCoastSteps(coastInputOf(o.mapId, o.map, o.tier, o.field, liftOf(o.scene)?.grid ?? null, o.feet ?? [])!, o.graph);
 
 /**
  * Live Curbside `StormSea` controller and `SeaField` provider.
@@ -321,39 +182,23 @@ export class CurbsideSea {
 
   /**
    * The same sea made a piece at a time, beside a running game (`core/steps.ts`): most of the work is reading the
-   * coast, a few rows of it at once.
+   * coast, unless that was done elsewhere (`opts.coast`).
    */
   static *build(opts: CurbsideSeaOptions): Steps<CurbsideSea> {
     yield* seaTextureSteps();
-    const coast = readCoast(opts);
-    yield 'the sea: its coast';
-    const n = CURBSIDE_SEA_TIERS[opts.tier].coastRes, cell = coast.coastSize / n;
-    const samples = new Float64Array(n * n * 4);
-    for (let j = 0; j < n; j++) {
-      const z = (j + 0.5) * cell - coast.coastSize / 2;
-      for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - coast.coastSize / 2, o = (j * n + i) * 4;
-        samples[o] = coast.depthAt(x, z);
-        samples[o + 1] = coast.shelterAt(x, z);
-        samples[o + 2] = coast.collarAt?.(x, z) ?? 0;
-        samples[o + 3] = coast.deckMaskAt?.(x, z) ?? 1;
-      }
-      if (j % ROWS === ROWS - 1) yield 'the sea: its coast';
-    }
-    const at = (k: number) => (x: number, z: number) => samples[(Math.round((z / coast.coastSize + 0.5) * n - 0.5) * n + Math.round((x / coast.coastSize + 0.5) * n - 0.5)) * 4 + k];
-    const sea = new CurbsideSea(opts, { ...coast, depthAt: at(0), shelterAt: at(1), collarAt: coast.collarAt && at(2), deckMaskAt: coast.deckMaskAt && at(3) });
+    const coast = opts.coast ?? (yield* readCoast(opts));
+    const sea = new CurbsideSea({ ...opts, coast });
     yield 'the sea near the shore';
     return sea;
   }
 
-  constructor(opts: CurbsideSeaOptions, coast = readCoast(opts)) {
+  constructor(opts: CurbsideSeaOptions) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
-    const { coastSize, collars, collarAt, deckMaskAt, lift } = coast;
-    this.collars = collars;
+    this.collars = planWaterCollars(opts.map, opts.field, opts.feet);
     const ground = placeFor(opts.mapId).ground;
     const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
-    this.lift = lift;
+    this.lift = liftOf(opts.scene);
     this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
     // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
@@ -383,12 +228,7 @@ export class CurbsideSea {
       softShore: true,
       facetScale: seaSpec.facetScale ?? 2.15,
       clipLand: true,
-      coastSize,
-      coastResolution: spec.coastRes,
-      depthAt: coast.depthAt,
-      collarAt: collarAt ?? undefined,
-      deckMaskAt: deckMaskAt ?? undefined,
-      shelterAt: coast.shelterAt,
+      coast: opts.coast ?? allAtOnce(readCoast(opts)),
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);

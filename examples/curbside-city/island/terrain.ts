@@ -8,7 +8,8 @@
  */
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, LiftGrid, MapTerrain, MapTerrainSpan } from '../../../src/kits/urban/index';
-import { forwardSpeed, type VehicleState } from '../../../src/kits/vehicles/index';
+import { forwardSpeed } from '../../../src/physics/arcadeVehicle';
+import type { VehicleState } from '../../../src/kits/vehicles/index';
 import { coastDistance, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 

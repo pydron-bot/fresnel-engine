@@ -50,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'town' | 'road' | 'switchMap' | 'record' | 'picture'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -93,6 +93,7 @@ export class NextPlace {
     let source: GamePipeline | null = playing;
     const host: CurbsideHost = (this.host = {
       ...services,
+      gone: this.over.signal,
       radio: this.whileLive(services.radio),
       road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: (far) => this.live && services.road.forget(far) },
       skipTitle: true,
@@ -425,7 +426,9 @@ export class NextPlace {
     return this.release(pace);
   }
 
+  private readonly over = new AbortController();
   private release(pace?: () => Promise<unknown>): FreedWorld | Promise<FreedWorld> | null {
+    this.over.abort();
     this.pacer.stop();
     this.turns.length = 0;
     this.turnHead = 0;
