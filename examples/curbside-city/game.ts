@@ -11525,8 +11525,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           },
         }));
         rubble.shadows = rubbleShadows;
-        // (The day goes on in play, and its light with it.)
-        sky.prepareRebake();
         console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
         if (firstPrewarm) {
           timer.lap('prewarm');

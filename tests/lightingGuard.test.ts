@@ -134,26 +134,6 @@ describe('the environment in use', () => {
     return { env, copied, renderer };
   };
 
-  it('has the target of its next bake ready before play, and only once', async () => {
-    const { env, renderer } = setUp();
-    let made = 0;
-    const make = () => (made++, new THREE.RenderTarget(1, 1));
-    env.makeSpare(make);
-    env.bake();
-    // (Still looked at: found broken, that one is wiped, not a spare.)
-    env.makeSpare(make);
-    expect(made).toBe(0);
-    await answer('good');
-    const { texture } = env;
-    env.makeSpare(make);
-    env.makeSpare(make);
-    expect([made, vi.mocked(renderer.clear as () => void).mock.calls.length]).toEqual([1, 1]);
-    expect(env.begin(make)).toBeTruthy();
-    expect(made).toBe(1);
-    expect(env.texture).toBe(texture);
-    env.dispose();
-  });
-
   it('is replaced only by one that was found good, and stays the same texture', async () => {
     const { env, copied, renderer } = setUp();
     expect(env.bake()).toBe(true);

@@ -486,7 +486,6 @@ pipeline. It consists of:
   removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
   `envRefreshDegrees`** (default 2°), spread over some 15 frames: a face of the cube or a part of the filtering in each. When
   the clock is set (more than 20° at once) or `invalidateEnvironment()` asks for it, it is baked in one frame.
-  `prepareRebake()` at the end of loading makes the target of the first re-bake there instead of in play.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
   It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
   froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half

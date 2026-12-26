@@ -76,16 +76,6 @@ export class CheckedEnvironment {
     return this.open;
   }
 
-  /**
-   * Have the second target ready before play: it is large, and made and cleared where {@link begin} first asks for it. Does
-   * nothing before the first bake, while that is looked at, or when there is one.
-   */
-  makeSpare(make: () => THREE.RenderTarget): void {
-    if (this.disposed || !this.live || this.spare || this.open || this.waiting >= 0) return;
-    this.take(make());
-    this.wipe(this.spare);
-  }
-
   /** What was {@link begin}ned is whole: look at it. */
   finish(): void {
     const baked = this.open;
