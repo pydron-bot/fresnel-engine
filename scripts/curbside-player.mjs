@@ -142,10 +142,20 @@ try {
   // Into the first person while they climb out: the door shuts all the same, and stays so in the chase view.
   // (Where the game begins: there is room to open a door.)
   await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle('sedan'); d.teleport(d.spawn.x, d.spawn.z); window.P.fps = 60; window.P.last = null; d.playerBody.elsewhere(); });
-  await play('first person: sit', 0.5);
-  await key('KeyE');
-  await play('first person: out', 0.13);
-  assert.equal(await page.evaluate(() => window.curbsideDemo.playerBody.cars.step), 'out');
+  // Out as far as this many seconds take them; again a little further on when somebody's car stands in the way of the door.
+  const half = async (what, seconds) => {
+    for (let n = 0; n < 12; n++) {
+      await play(`${what}: sit`, 0.5);
+      await key('KeyE');
+      await play(`${what}: out`, seconds);
+      if (await page.evaluate(() => window.curbsideDemo.playerBody.cars.step === 'out')) return;
+      await page.evaluate(() => { const d = window.curbsideDemo, { position: { x, z }, yaw } = d.car; if (d.onFoot) d.toggleOnFoot(); d.teleport(x + Math.sin(yaw) * 9, z + Math.cos(yaw) * 9); window.P.last = null; d.playerBody.elsewhere(); });
+      await play(`${what}: no room`, 1);
+      await page.evaluate(() => { window.P.last = null; });
+    }
+    assert.fail(`${what}: never any room at the door`);
+  };
+  await half('first person', 0.13);
   await page.evaluate(() => window.curbsideDemo.setCameraMode('firstPerson'));
   await play('first person', 1);
   const shut = () => page.evaluate(() => { const { step, door, at } = window.curbsideDemo.playerBody.cars; return { step, visible: door.mesh.visible, angle: door.angle, car: at !== null }; });
@@ -154,9 +164,7 @@ try {
   await play('chase view again', 1);
   // Another car in place of the one whose door is open.
   await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); window.P.last = null; d.playerBody.elsewhere(); });
-  await play('other car: sit', 0.5);
-  await key('KeyE');
-  await play('other car: out', 0.4);
+  await half('other car', 0.4);
   await page.evaluate(() => { window.curbsideDemo.applyArchetypeVehicle('compact'); });
   await play('other car', 1.2);
   assert.deepEqual(await shut(), { step: 'none', visible: false, angle: 0, car: false }, 'a car that is gone takes its door along');
@@ -200,12 +208,13 @@ try {
     return r;
   });
   console.log(`${map}: ${near} near people at most; police ${JSON.stringify(police)}`);
-  assert.ok(police.seated >= 2 && police.out >= 2, 'officers climb out of their cars');
+  // (Not by a door with a wall or somebody's car in front of it.)
+  assert.ok(police.seated >= 1 && police.out >= 1, 'officers climb out of their cars');
   assert.ok(police.most < 14, `an officer jumps: ${police.most.toFixed(1)} m/s, ${police.where}`);
 
   // Arrested in the car: hauled out, then seen on their knees until the time is up.
   const arrest = await page.evaluate(() => {
-    const d = window.curbsideDemo, P = window.P, r = { out: false, falls: false, kneels: 0, hips: 9 };
+    const d = window.curbsideDemo, P = window.P, r = { out: false, falls: false, kneels: 0, unseen: 0, hips: 9 };
     if (d.onFoot) d.toggleOnFoot();
     P.what = 'arrest';
     P.last = null;
@@ -216,14 +225,16 @@ try {
       P.run(1 / 60);
       r.out ||= d.onFoot;
       r.falls ||= !!d.player.ragdoll;
-      if (!d.life.kneeling || d.playerBody.state !== 'kneel') continue;
+      if (!d.life.kneeling) continue;
+      if (!P.last) r.unseen++;
+      if (!P.last || d.playerBody.state !== 'kneel') continue;
       r.kneels += 1 / 60;
       r.hips = Math.min(r.hips, P.last.y);
     }
     return r;
   });
   console.log(`${map}: arrest ${JSON.stringify(arrest)}`);
-  assert.ok(arrest.out && arrest.falls && arrest.kneels > 1 && arrest.hips < 0.7, `an arrest is seen: ${JSON.stringify(arrest)}`);
+  assert.ok(arrest.out && arrest.falls && arrest.kneels > 1 && !arrest.unseen && arrest.hips < 0.7, `an arrest is seen: ${JSON.stringify(arrest)}`);
 
   const r = await page.evaluate(() => { const { most, hurry, where, draws, tris, made, shade, shadeAt } = window.P; return { most, hurry, where, draws, tris, made, shade, shadeAt }; });
   console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}), in a hurry ${r.hurry.toFixed(1)}; shadow at most ${r.shade.toFixed(2)} m off (${r.shadeAt}); doors used: ${used.join(', ') || 'none'}; ${r.made.length} pipelines compiled (${r.made.join('; ')}); at most ${r.draws} draws, ${r.tris} triangles`);
