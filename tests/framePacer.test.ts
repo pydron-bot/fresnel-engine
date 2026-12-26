@@ -154,9 +154,9 @@ describe('FramePacer: work between the frames of a running game', () => {
       p.nonstop(100);
       void (async () => { for (;;) { await p.next(); steps++; await new Promise((r) => setTimeout(r, 50)); } })();
       // A little late: the work goes on.
-      await vi.advanceTimersByTimeAsync(450);
+      await vi.advanceTimersByTimeAsync(700);
       expect(steps).toBeGreaterThan(4);
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(300);
       const had = steps;
       await vi.advanceTimersByTimeAsync(200);
       expect(steps).toBe(had);
@@ -182,7 +182,7 @@ describe('FramePacer: work between the frames of a running game', () => {
       await vi.advanceTimersByTimeAsync(2000);
       const had = steps;
       await vi.advanceTimersByTimeAsync(2000);
-      expect(steps - had).toBeGreaterThanOrEqual(6);
+      expect(steps - had).toBeGreaterThanOrEqual(5);
       p.stop();
     } finally {
       vi.useRealTimers();

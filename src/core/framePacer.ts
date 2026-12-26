@@ -17,7 +17,7 @@
  * (`minMs`). {@link FramePacer.hold} puts all of it aside while nobody needs it, and `hurry` goes on with it.
  *
  * With nothing being played (a picture covers the screen) {@link FramePacer.nonstop} hands out steps back to back, but
- * none while a frame is half a second late: it waits behind what the steps so far gave the GPU to compile.
+ * none while a frame is most of a second late: it waits behind what the steps so far gave the GPU to compile.
  *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
  * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
@@ -53,10 +53,10 @@ const FULL = 0.8;
 const FRAME_WITHIN = 17;
 /**
  * ...and past this it is stuck behind what the steps gave the GPU, ms: no more steps until it has come, or it seems it
- * won't. (Lower, and the GPU runs out of work meanwhile: at 250 a town took a third longer on two processor cores.)
+ * won't. (Lower, and the GPU runs out of work meanwhile: at 500 getting a town's shaders ready took twice as long in WebGL.)
  */
-const LATE = 500;
-const GIVEN_UP = 1000;
+const LATE = 800;
+const GIVEN_UP = 1300;
 /** With no frames at all (a hidden page) the work goes on this often, ms. */
 const HIDDEN_EVERY = 250;
 
