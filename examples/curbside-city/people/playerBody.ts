@@ -219,9 +219,14 @@ export class PlayerBody {
   getIn(car: Car, free: (x: number, z: number) => boolean): void {
     this.cars.stop(this);
     if (this.fresh || this.character.driven || this.state === 'water') return;
-    if (!this.cars.enter(this, car, free)) return;
+    const c = this.character, { tipAhead, tipLeft, twist } = c;
+    if (!this.cars.enter(this, car, free, this.vx, this.vz)) return;
     this.quiet();
-    this.character.look(null);
+    // It straightens up on the way.
+    c.tipAhead = tipAhead;
+    c.tipLeft = tipLeft;
+    c.twist = twist;
+    c.look(null);
     this.state = 'door';
   }
 
@@ -256,7 +261,7 @@ export class PlayerBody {
   feet(speed: number): void {
     const a = this.animator;
     if (a.state() !== 'ground') a.go('ground', { fade: 0.12 });
-    a.set('speed', speed);
+    a.set('speed', Math.max(0, speed));
     a.set('pace', Math.max(1, speed / PEOPLE_RUN_SPEED));
   }
 
@@ -271,7 +276,7 @@ export class PlayerBody {
     late.x = c.x - x;
     late.z = c.z - z;
     late.time = 0;
-    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 8);
+    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 5.5);
     this.was.x = x;
     this.was.z = z;
     this.drawn.x = c.x;
@@ -309,8 +314,8 @@ export class PlayerBody {
     if (this.cars.step !== 'none') {
       if (now.led || now.seat || now.kneels) this.cars.stop(this);
       else if (this.cars.step === 'out') {
-        if (!this.cars.goOut(dt, this)) this.behind(now.x, now.z);
-        return this.shown(dt);
+        if (this.cars.goOut(dt, this)) return this.shown(dt);
+        this.behind(now.x, now.z);
       } else {
         if (!this.cars.goIn(dt, this)) this.fresh = true;
         return this.shown(dt);
@@ -324,8 +329,12 @@ export class PlayerBody {
   }
 
   private shown(dt: number): void {
-    this.character.update(dt);
-    this.character.write(this.model, this.bones);
+    const c = this.character, left = Math.exp(-dt / 0.08);
+    c.tipAhead *= left;
+    c.tipLeft *= left;
+    c.twist *= left;
+    c.update(dt);
+    c.write(this.model, this.bones);
   }
 
   dispose(): void {
@@ -418,6 +427,8 @@ export class PlayerBody {
       s.z = at.z = now.z;
       s.y = y;
       s.yaw = now.yaw;
+      this.drawn.x = now.x;
+      this.drawn.z = now.z;
       this.quiet();
       if (c.driven) c.hand(null, 0);
       c.place(s);

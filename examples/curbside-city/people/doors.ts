@@ -103,6 +103,8 @@ export class InAndOut {
   private corners = 0;
   private long = 0;
   private lasts = 0;
+  /** The speed it begins with. */
+  private sets = 0;
   /** Where it began, for a hurry. */
   private readonly from = { x: 0, y: 0, z: 0, yaw: 0 };
   private hurry = -1;
@@ -123,10 +125,10 @@ export class InAndOut {
   get at(): THREE.Object3D | null { return this.car?.root ?? null; }
 
   /**
-   * In, from where the body is. `free`: whether somebody can stand at a place. False when there is no door to use: then
+   * In, from where the body is and goes, m/s. `free`: whether somebody can stand at a place. False when there is no door to use: then
    * the game goes on without.
    */
-  enter(body: Body, car: Car, free: (x: number, z: number) => boolean): boolean {
+  enter(body: Body, car: Car, free: (x: number, z: number) => boolean, vx: number, vz: number): boolean {
     const place = this.choose(car, free, this.local(car, body.character.x, body.character.y, body.character.z).x);
     if (!place) return false;
     const c = body.character, at = this.local(car, c.x, c.y, c.z);
@@ -136,6 +138,10 @@ export class InAndOut {
     this.from.z = at.z;
     this.route(at.x, at.z);
     this.lasts = Math.max(0.12, Math.min(LONGEST, this.long / RUN));
+    // Whoever runs that way already goes on at that speed.
+    this.along(0);
+    const yaw = this.facing(this.spot.yaw);
+    this.sets = Math.max(0, Math.min((1.5 * this.long) / this.lasts, vx * Math.sin(yaw) + vz * Math.cos(yaw)));
     return true;
   }
 
@@ -197,7 +203,7 @@ export class InAndOut {
       this.wants = 0;
     }
     if (this.step === 'run') {
-      const u = Math.min(1, this.time / this.lasts), done = this.long * (1.5 * u - 0.5 * u * u * u);
+      const u = Math.min(1, this.time / this.lasts), v = 1 - u, done = this.long * u * u * (3 - 2 * u) + this.sets * this.lasts * u * v * v;
       this.along(done);
       const from = this.lasts - this.time;
       if (from < 0.24 && !this.reaching) this.hold(body);
@@ -207,7 +213,7 @@ export class InAndOut {
       s.yaw = c.yaw + turn * (1 - Math.exp(-dt * 16));
       c.feet = true;
       c.carry(s);
-      body.feet((this.long / this.lasts) * 1.5 * (1 - u * u));
+      body.feet((this.long / this.lasts) * 6 * u * v + this.sets * v * (1 - 3 * u));
       if (u >= 1) {
         this.step = 'door';
         this.time = 0;
@@ -243,14 +249,18 @@ export class InAndOut {
     s.yaw = f.yaw * (1 - ease(k * 1.2 - 0.2));
     c.carry(s);
     if (k < 1) return true;
-    // In the seat, behind the glass.
-    this.stop(body);
+    // In the seat, behind the glass, and still carried by the car for this last frame.
+    this.stop(null);
     return false;
   }
 
   /** One frame of getting out. False when they stand in the doorway, and the game has them again. */
   goOut(dt: number, body: Body): boolean {
     const c = body.character, p = this.place!, { side } = p, s = this.spot;
+    if (this.time >= STANDS) {
+      this.stop(body);
+      return false;
+    }
     this.look();
     this.time += dt;
     const t = this.time, seat = this.seat(), k = ease((t - RISE) / (STANDS - RISE));
@@ -261,9 +271,7 @@ export class InAndOut {
     s.z = seat.z + (z - seat.z) * k;
     s.yaw = side * (Math.PI / 2 - 0.35) * ease(k * 1.4);
     c.carry(s);
-    if (t < STANDS) return true;
-    this.stop(body);
-    return false;
+    return true;
   }
 
   dispose(): void {
@@ -315,9 +323,11 @@ export class InAndOut {
     this.handle.z = p.rear + 0.12 - p.front;
   }
 
-  private local(car: Car, x: number, y: number, z: number): THREE.Vector3 {
+  /** A place in the world, in the car's space. */
+  private local(car: Car, x: number, y: number, z: number): { readonly x: number; readonly y: number; readonly z: number } {
     car.root.updateWorldMatrix(true, false);
-    return car.root.worldToLocal(V.set(x, y, z));
+    car.root.worldToLocal(V.set(x, y, z));
+    return { x: V.x, y: V.y, z: V.z };
   }
 
   /** A place in the car's space (`x`, `z`) to one in the world. */
@@ -384,7 +394,7 @@ export class InAndOut {
   }
 
   private hold(body: Body): void {
-    this.reaching = this.place!.side > 0 ? 'right' : 'left';
+    this.reaching = this.place!.side > 0 ? 'left' : 'right';
     body.character.reach(this.reaching, this.handle, 0.2);
   }
 

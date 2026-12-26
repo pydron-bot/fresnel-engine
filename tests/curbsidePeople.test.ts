@@ -361,7 +361,10 @@ describe('a car door', () => {
   /** Beside a car, and into it: frame by frame until nobody is to be seen, or `until` says so. */
   const goIn = (name: string, x: number, z: number, fps: number, each: (t: number, s: Seen, c: ReturnType<typeof car>) => void, room = (_x: number, _z: number): boolean => true): { s: Seen; c: ReturnType<typeof car>; t: number } => {
     const c = car(name), s = new Seen(() => 0, fps);
-    s.actor.position.set(x, 0, z);
+    c.root.position.set(-30, 0, 45);
+    c.root.rotation.y = -0.7;
+    c.root.updateWorldMatrix(true, false);
+    s.actor.position.set(x, 0, z).applyMatrix4(c.root.matrixWorld);
     s.actor.resetInterpolation();
     s.go(0.3);
     s.body.getIn(c, room);
@@ -407,7 +410,7 @@ describe('a car door', () => {
   });
 
   it('moves with a car that rolls or leans', () => {
-    for (const move of [(t: number, r: THREE.Group) => { r.position.z = 3 * t; }, (_t: number, r: THREE.Group) => { r.rotation.z = 0.3; }, (t: number, r: THREE.Group) => { r.rotation.set(0.1, 0.4 * t, 0); }]) {
+    for (const move of [(t: number, r: THREE.Group) => { r.position.set(-30 + 3 * t * Math.sin(-0.7), 0, 45 + 3 * t * Math.cos(-0.7)); }, (_t: number, r: THREE.Group) => { r.rotation.z = 0.3; }, (t: number, r: THREE.Group) => { r.rotation.set(0.1, -0.7 + 0.4 * t, 0); }]) {
       let off = 0;
       goIn('coachwork sedan', 2.4, -1, 60, (t, s, c) => {
         off = Math.max(off, pulls(s));
@@ -418,7 +421,11 @@ describe('a car door', () => {
   });
 
   it('is the other one when there is a wall, and none between two', () => {
-    const wall = (side: number) => (x: number, _z: number): boolean => x * side < 1.2;
+    const frame = car('coachwork sedan').root;
+    frame.position.set(-30, 0, 45);
+    frame.rotation.y = -0.7;
+    frame.updateWorldMatrix(true, false);
+    const wall = (side: number) => (x: number, z: number): boolean => frame.worldToLocal(new THREE.Vector3(x, 0, z)).x * side < 1.2;
     expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, wall(1)).s.body.cars.door.place?.side).toBe(-1);
     expect(goIn('coachwork sedan', -0.6, 3, 60, () => {}, wall(-1)).s.body.cars.door.place?.side).toBe(1);
     expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, () => false).t).toBe(0);
@@ -456,13 +463,18 @@ describe('a car door', () => {
   });
 
   it('lets them out onto their feet, wherever the stick takes them', () => {
-    for (const push of [0, 1, -1]) for (const fps of [60, 20]) {
-      const c = car('coachwork sedan'), s = new Seen(() => 0, fps);
-      s.actor.position.set(2.5, 0, 0);
+    for (const side of [1, -1]) for (const push of [0, 1, -1]) for (const fps of [60, 20]) {
+      const c = car('coachwork sedan'), s = new Seen(() => 0, fps), at = new THREE.Vector3(2.5 * side, 0, 0);
+      c.root.position.set(120, 0, -80);
+      c.root.rotation.y = 2.1;
+      c.root.updateWorldMatrix(true, false);
+      at.applyMatrix4(c.root.matrixWorld);
+      s.actor.position.copy(at);
       s.actor.resetInterpolation();
       s.body.elsewhere();
-      s.body.getOut(c, 2.5, 0, () => true);
+      s.body.getOut(c, at.x, at.z, () => true);
       expect(s.body.cars.step).toBe('out');
+      expect(s.body.cars.door.place?.side).toBe(side);
       s.stick.moveY = push;
       let last: THREE.Vector3 | null = null, fast = 0, t = 0, met = 0;
       s.go(1.4, () => {
@@ -471,7 +483,7 @@ describe('a car door', () => {
         if (last) fast = Math.max(fast, hips.distanceTo(last) * fps);
         last = hips;
         // Out of the seat they began in.
-        if (t < 1.5 / fps) expect(Math.abs(hips.x)).toBeLessThan(0.9);
+        if (t < 1.5 / fps) expect(Math.abs(c.root.worldToLocal(hips.clone()).x)).toBeLessThan(0.9);
         if (!met && Math.hypot(s.body.character.x - s.actor.renderPosition.x, s.body.character.z - s.actor.renderPosition.z) < 0.01) met = t;
       });
       expect(met, `stick ${push} at ${fps}`).toBeGreaterThan(0);
