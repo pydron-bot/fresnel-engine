@@ -179,7 +179,9 @@ it('keeps the height and the foot of a distant tree while the camera rises over 
     // A palm now has three portrait views and fits the width to each bearing.
     const palm = preset.endsWith('_palm');
     const scale = cards(forest).instanceMatrix.array;
-    const extent = scale[10];
+    // The initial camera is below the centre, so take the entire rotated
+    // depth column. Its Z component alone foreshortens the bake window.
+    const extent = Math.hypot(scale[8], scale[9], scale[10]);
     const rings = palm ? [0, 0.46, 0.92] : [0, 0.92];
     const seen = new Set<number>();
     const spans = rings.map((pitch) => {
