@@ -78,6 +78,9 @@ const LIFTED = 0.045;
 const STEP_AT = 0.11;
 const TURN_AT = 0.45;
 const LET_GO = 0.42;
+/** The hips come down at most this far for a foot that stands, and for one on its way, m. */
+const CROUCHES = 0.3;
+const TRAILS = 0.1;
 /** A low foot of a motion that is slower than this over the ground is put down, m/s: not one that is still swinging. */
 const SETTLES = 0.7;
 const STEP_SECONDS = 0.24;
@@ -873,7 +876,7 @@ export class AnimCharacter {
       const u = l.limb.upper * S;
       // As deep as the hips must go for a stretched leg to reach.
       const dx = m[u] - l.goal[0], dz = m[u + 2] - l.goal[2], far = l.limb.length * 0.985, up = m[u + 1] - l.goal[1];
-      sink = Math.max(sink, Math.min(0.3 * l.scale, up - Math.sqrt(Math.max(0, far * far - dx * dx - dz * dz))));
+      sink = Math.max(sink, Math.min((l.mode === Foot.Held ? CROUCHES : TRAILS) * l.scale, up - Math.sqrt(Math.max(0, far * far - dx * dx - dz * dz))));
     }
     sink *= w;
     this.sink = dt > 0 ? this.sink + (sink - this.sink) * (1 - Math.exp(-dt / 0.035)) : fresh ? sink : this.sink;
