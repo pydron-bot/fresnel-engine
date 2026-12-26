@@ -1633,6 +1633,8 @@ world.pose(crate, mesh.position, mesh.quaternion);
 The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'))`.
 [Physics world](roadmap/physics-world.md) compares the two and says when to pick which.
 
+To break a crate, a pane or a statue into its own pieces where it is hit, see [Things that break](roadmap/fracture.md).
+
 ---
 
 ## 6. AI

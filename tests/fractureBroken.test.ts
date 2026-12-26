@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { allAtOnce } from '../src/core/steps';
 import { breakModel, packBroken, pieceMesh, sliceModel, unpackBroken, type BreakModelOptions, type BrokenModel } from '../src/experimental/fracture/broken';
+import { meshArrays } from '../src/experimental/fracture/meshArrays';
 import { InFrames } from '../src/experimental/fracture/inFrames';
 import { openEdges, solidOf, volumeOf, type MeshArrays } from '../src/experimental/fracture/solid';
 
@@ -96,6 +97,21 @@ describe('a model broken', () => {
     const few = broken(m, { pieces: 6, apart: false });
     expect(few.pieces.length).toBeLessThanOrEqual(6);
     expect(whole(few)).toBeCloseTo(0.1, 6);
+  });
+
+  it('takes an object of many meshes, where they are and in their colours', () => {
+    const root = new THREE.Group(), red = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xff0000 })), blue = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.MeshStandardMaterial({ color: 0x0000ff }));
+    root.position.set(5, 0, 0);
+    blue.position.x = 3;
+    blue.scale.set(-2, 1, 1);
+    root.add(red, blue);
+    const b = broken(meshArrays(root), { pieces: 1 });
+    expect(b.why).toBe('');
+    expect(b.pieces.map((p) => [Math.round(p.center[0]), +p.volume.toFixed(5)])).toEqual([[0, 1], [3, 2]]);
+    expect([...b.color!.subarray(0, 3), ...b.color!.subarray(-3)]).toEqual([255, 0, 0, 0, 0, 255]);
+    const g = new THREE.BoxGeometry(1, 1, 1), small = g.clone();
+    small.setAttribute('position', new THREE.BufferAttribute(Int16Array.from(g.attributes.position.array, (v) => Math.round(v * 32767)), 3, true));
+    expect(whole(broken(meshArrays(small), { pieces: 3 }))).toBeCloseTo(1, 3);
   });
 
   it('is cut in two', () => {

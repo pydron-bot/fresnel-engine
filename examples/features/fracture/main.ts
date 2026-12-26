@@ -4,7 +4,7 @@
  * URL: `?tool=cut`, `?pieces=`, `?time=0.2`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
-import { breakModel, BrokenPieces, brokenPiecesFor, InFrames, pieceMesh, sliceModel, type BrokenModel, type MeshArrays } from 'fresnel-engine/experimental';
+import { breakModel, BrokenPieces, brokenPiecesFor, InFrames, meshArrays, pieceMesh, sliceModel, type BrokenModel, type MeshArrays } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { light } from '../physics/look';
@@ -44,7 +44,7 @@ interface Item {
   whole: THREE.Mesh;
   pieces: BrokenPieces;
 }
-const limits = brokenPiecesFor(tier), arrays = (g: THREE.BufferGeometry): MeshArrays => ({ position: g.attributes.position.array, normal: g.attributes.normal.array, uv: g.attributes.uv.array, index: g.index?.array });
+const limits = brokenPiecesFor(tier);
 const items = things().map((thing): Item => {
   const whole = new THREE.Mesh(thing.geometry, thing.material());
   whole.position.set(...thing.at);
@@ -56,7 +56,7 @@ const items = things().map((thing): Item => {
   const pieces = new BrokenPieces({ objects: 8, pieces: Math.min(64, limits.pieces * 1.5), triangles: small ? 3000 : 6000, material: thing.material(), insideColor: thing.inside, stay: 1e6, far: 1e6 });
   pieces.mesh.castShadow = whole.castShadow;
   scene.add(whole, pieces.mesh);
-  return { thing, arrays: arrays(thing.geometry), whole, pieces };
+  return { thing, arrays: meshArrays(thing.geometry), whole, pieces };
 });
 // The pane stands in a rail.
 const rail = new THREE.Mesh(new THREE.BoxGeometry(PANE_FRAME.wide + 0.1, 0.09, 0.12).translate(0, 0.045, 0), new THREE.MeshStandardNodeMaterial({ color: 0x2b3138, roughness: 0.5, metalness: 0.4 }));

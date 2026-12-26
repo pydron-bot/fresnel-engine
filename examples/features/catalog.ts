@@ -570,7 +570,7 @@ scene.add(pieces.mesh);
 
 // it is hit at \`point\`:
 const impact = crate.worldToLocal(point.clone()).toArray();
-const model = await work.add(breakModel(meshArrays, { pieces: 24, impact }));
+const model = await work.add(breakModel(meshArrays(crate), { pieces: 24, impact }));
 crate.visible = false;
 pieces.add(model, crate.matrixWorld, { impact: point.toArray() });
 
