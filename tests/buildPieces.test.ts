@@ -21,6 +21,7 @@ type Built = { vertexShader: string; fragmentShader: string };
 function begin(object: THREE.Object3D, material: THREE.Material, language: 'wgsl' | 'glsl'): THREE.NodeBuilder & Built & { build(): void } {
   const done = buildNodeMaterial(object, scene, camera, language, { material }).builder as unknown as Record<string, any>;
   const b = new (done.constructor as new (...a: unknown[]) => any)(object, done.renderer);
+  b.context.material = material;
   return Object.assign(b, { scene, camera, material, lightsNode: done.lightsNode });
 }
 
@@ -30,7 +31,11 @@ function materials(): THREE.NodeMaterial[] {
   const wave = Fn(([p]: [THREE.Node<'vec3'>]) => p.add(vec3(0, sin(time.add(p.x)), 0)));
   moved.positionNode = wave(positionLocal);
   moved.colorNode = mix(vec3(1, 0, 0), texture(new THREE.DataTexture(new Uint8Array(4), 1, 1), uv()).rgb, uniform(0.3));
-  return [lit, moved, new THREE.MeshBasicNodeMaterial({ color: 0xff0000 })];
+  // One picture in two places is read once; `material.map` is one node for every material there is, `lit`'s too.
+  const picture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const twice = new THREE.MeshStandardNodeMaterial({ map: picture });
+  twice.emissiveNode = texture(picture, uv()).rgb;
+  return [twice, lit, moved, new THREE.MeshBasicNodeMaterial({ color: 0xff0000 })];
 }
 
 describe('a build cut into pieces', () => {

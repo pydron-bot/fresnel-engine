@@ -15,6 +15,8 @@ interface Builder {
   object: THREE.Object3D | null;
   context: { position?: { isNode?: boolean } };
   flowNodes: Record<string, FlowNode[]>;
+  /** All it has come past. */
+  nodes: Set<{ updateReference?(b: Builder): unknown; updateValue?(): void }>;
   prebuild(): void;
   setBuildStage(stage: string | null): void;
   setShaderStage(stage: string | null): void;
@@ -37,12 +39,25 @@ interface Nodes {
 const STAGES = ['setup', 'analyze', 'generate'];
 const SHADERS = ['fragment', 'vertex', 'compute'];
 
+/**
+ * `material.map`, `object.userData.x` and the like are one node for every material there is. three points it at the one
+ * being built or drawn, and reads off it what kind of picture that has: whatever came in between left it at its own.
+ */
+function pointBack(b: Builder): void {
+  for (const node of b.nodes) {
+    if (typeof node.updateReference !== 'function' || typeof node.updateValue !== 'function') continue;
+    node.updateReference(b);
+    node.updateValue();
+  }
+}
+
 /** r186's `NodeBuilder.build()`, with a rest wherever its `buildAsync()` has one, and before the code is put together. */
 export function* buildSteps(builder: object): Generator<void, void> {
   const b = builder as Builder;
   stabilizeForBuild(b);
   b.prebuild();
   yield;
+  pointBack(b);
   for (const stage of STAGES) {
     b.setBuildStage(stage);
     const { position } = b.context;
@@ -56,6 +71,7 @@ export function* buildSteps(builder: object): Generator<void, void> {
         else node.build(b);
       }
       yield;
+      pointBack(b);
     }
     b.setShaderStage(SHADERS[SHADERS.length - 1]);
   }
@@ -65,8 +81,12 @@ export function* buildSteps(builder: object): Generator<void, void> {
   b.buildUpdateNodes();
 }
 
-/** three numbers a buffer in GLSL by how many things it has made. */
-const plain = (code: string): string => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
+/**
+ * three numbers a buffer in GLSL by how many things it has made, and lists what is in a block of uniforms by which of
+ * them was ever made first: a light's own are made by the first shader that reads them, so to that one they come last.
+ */
+const plain = (code: string): string => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1')
+  .replace(/^(layout\( std140 \) uniform \w+ \{\n)([^}]*)(?=\};)/gm, (_, head: string, list: string) => head + list.split('\n').sort().join('\n'));
 
 /**
  * `?buildPieces=check`: each build once more in one go, as three does it, and whether the code is the same. Where it is
