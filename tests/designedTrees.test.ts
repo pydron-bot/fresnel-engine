@@ -79,3 +79,27 @@ it('batches a forest by camera range, tracks triangles and disposes without owni
   tree.dispose();
   maps.dispose();
 });
+
+it('keeps tested leaf cover through manual cutout mips on both screens', () => {
+  for (const high of [false, true]) {
+    const maps = treeMaps(high);
+    for (const preset of ['oak_medium', 'ash_medium', 'pine_medium', 'aspen_medium'] as const) {
+      const tree = DesignedTree.build({ preset });
+      const { leaves } = maps.get(tree.shape);
+      expect(leaves.image.width).toBe(high ? 512 : 256);
+      expect(leaves.mipmaps!.length).toBe(high ? 10 : 9);
+      function cover({ data }: { data: ArrayLike<number> }) {
+        let hits = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] >= 97) hits++;
+        return (hits * 4) / data.length;
+      }
+      const mips = leaves.mipmaps as { width: number; data: Uint8Array }[];
+      const base = cover(mips[0]);
+      expect(base).toBeGreaterThan(0.2);
+      for (const m of mips)
+        if (m.width >= 8) expect(Math.abs(cover(m) - base), preset + ' ' + m.width).toBeLessThan(0.055);
+      tree.dispose();
+    }
+    maps.dispose();
+  }
+});

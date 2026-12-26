@@ -1,6 +1,6 @@
 import { parseGlb } from '../../../src/experimental/glb';
 import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/grow';
-import type { HyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import type { treeMaps } from '../../../src/experimental/trees/grove';
 
 /** Ordinary glTF for any editor. The authoring parameters travel with the model. */
 export function readTree(bytes: ArrayBuffer): TreeRecipe | undefined {
@@ -10,11 +10,13 @@ export function readTree(bytes: ArrayBuffer): TreeRecipe | undefined {
   if (data?.version === 1) return DesignedTree.recipe(data.recipe);
 }
 
-export async function treeGlb(tree: DesignedTree, maps: HyperTextureLibrary) {
+export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMaps>) {
   const { shape } = tree,
     g = tree.lod[0],
-    bark = maps.bark[shape.bark].albedo.image,
-    leaf = maps.foliage[shape.bark].albedo.image;
+    {
+      wood: { image: bark },
+      leaves: { image: leaf },
+    } = maps.get(shape);
   // One draw per model, with edge padding. Bake the season-independent summer art once.
   const side = leaf.width,
     canvas = document.createElement('canvas');

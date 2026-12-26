@@ -16,14 +16,14 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   function vertex(p: V, n: V, u: number, v: number, leaf: number) {
     const h = Math.max(0, Math.min(1, p.y / height)),
       d = Math.hypot(p.x, p.z) / height;
-    const ao = Math.min(1, 0.41 + h * 0.42 + d * 0.7 + (leaf ? n.y * 0.09 : 0));
+    const ao = Math.min(1, 0.29 + h * 0.49 + d * 1.16 + (leaf ? n.y * 0.12 : 0));
     positions.push(p.x, p.y, p.z);
     normals.push(n.x, n.y, n.z);
     uv.push(u, v);
     color.push(ao, ao, ao);
     fol.push(leaf, h, Math.min(1, d * 2 + h * 0.27), ao);
   }
-  const woody = sprigs.length ? Math.floor(budget * 0.49) : budget;
+  const woody = sprigs.length ? Math.floor(budget * 0.36) : budget;
   for (let i = 0; i < limbs.length; i++) {
     const { order, sections, sides } = limbs[i];
     const left = woody - indices.length / 3;
@@ -50,20 +50,22 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     }
     if (i % 10 === 0) yield 'bark';
   }
-  const crease = budget > 1700,
-    cards = Math.min(sprigs.length, Math.floor((budget - indices.length / 3) / (crease ? 4 : 2)));
+  const cards = Math.min(sprigs.length, Math.floor((budget - indices.length / 3) / 4));
   const extent =
     height *
-    Math.min(0.38, Math.sqrt(6 / Math.max(1, cards))) *
+    Math.min(shape.evergreen ? 0.235 : 0.297, Math.sqrt((shape.evergreen ? 4.6 : 6.4) / Math.max(1, cards))) *
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
   for (let i = 0; i < cards; i++) {
     const s = sprigs[Math.floor(((i + 0.5) * sprigs.length) / cards)];
-    const size = Math.min(height * 0.48, extent * 0.75 + s.size * (crease ? 1.15 : 0.86));
+    const size =
+      extent *
+      (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
+      (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
     const forward = right.clone().cross(up),
       base = positions.length / 3;
-    const cols = crease ? 2 : 1;
+    const cols = 2;
     for (let k = 0; k <= cols; k++)
       for (let j = 0; j < 2; j++) {
         const u = k / cols;
@@ -71,14 +73,10 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
           .clone()
           .addScaledVector(right, (u - 0.5) * size)
           .addScaledVector(up, (j - 0.32) * size)
-          .addScaledVector(forward, crease && k === 1 ? size * 0.18 : 0);
+          .addScaledVector(forward, k === 1 ? size * 0.34 : 0);
         p.y = Math.max(0.01, p.y);
-        const n = p
-          .clone()
-          .sub(s.point)
-          .addScaledVector(forward, size * 0.24)
-          .normalize();
-        n.add(new V(p.x, p.y - height * 0.5, p.z).normalize().multiplyScalar(0.9)).normalize();
+        const n = new V(p.x, p.y - height * 0.57, p.z).normalize();
+        n.addScaledVector(p.clone().sub(s.point).normalize(), 0.48).addScaledVector(up, 0.18).normalize();
         vertex(p, n, u, j, 1);
       }
     for (let k = 0; k < cols; k++) {

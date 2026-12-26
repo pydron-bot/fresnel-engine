@@ -1,29 +1,26 @@
 import * as T from 'three/webgpu';
-import { attribute, positionLocal, texture, uniform, uv, vec3, select, sin, vec2, normalMap } from 'three/tsl';
-import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../webgpu/foliage/hyperTextures';
+import {
+  attribute,
+  positionLocal,
+  texture,
+  uniform,
+  uv,
+  vec3,
+  select,
+  sin,
+  vec2,
+  normalMap,
+  normalView,
+  positionViewDirection,
+} from 'three/tsl';
+import { library } from './cluster';
 import { buildWind } from '../../webgpu/foliage/wind';
 import { buildOctImpostor } from '../../webgpu/foliage/impostor';
 import type { DesignedTree } from './grow';
 
-/** Reusable Fresnel bark and sprig textures. Set high for 192 px tiles instead of 96 px.
- * Dispose the library when the last grove or editor has finished using it. */
+/** Lazy cluster and bark textures. Use 256 px on phone, 512 px on high. Dispose after the last grove. */
 export function treeMaps(high = false) {
-  const maps = buildHyperTextureLibrary(high ? 192 : 96, high ? 192 : 96);
-  // Sprig cards are seen at grazing angles in the canopy. Avoid anisotropic taps per overlapping card.
-  for (const kind of [...Object.values(maps.foliage), ...Object.values(maps.bark)]) {
-    kind.albedo.anisotropy = kind.normal.anisotropy = 1;
-  }
-  // Hyper foliage normally gets transmitted sunlight in its shader. Lift the dark leaf
-  // midtones here so the same colours also reach standard glTF materials and far views.
-  for (const { albedo } of Object.values(maps.foliage)) {
-    const data = albedo.image.data!;
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = Math.min(255, data[i] * 1.55 + 18);
-      data[i + 1] = Math.min(255, data[i + 1] * 1.55 + 29);
-      data[i + 2] = Math.min(255, data[i + 2] * 1.45 + 12);
-    }
-  }
-  return maps;
+  return library(high);
 }
 
 /** World position in metres, yaw in radians and a positive uniform scale. */
@@ -41,7 +38,11 @@ const seasons = [0xb6cf92, 0xdddcc8, 0xe68640, 0xafc0c8];
  * Add group at the origin. Await warm before play. Omit distant pictures with distant=false to save atlas memory.
  * Call update before each render with camera, seconds elapsed, wind strength and season (spring 0 to winter 3).
  * Level -1 follows the camera. Levels 0–3 force near, middle, far mesh or picture. Dispose after use. */
-export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: HyperTextureLibrary, distant = true) {
+export function grove(
+  groups: { tree: DesignedTree; plants: Plant[] }[],
+  maps: ReturnType<typeof treeMaps>,
+  distant = true,
+) {
   for (const { plants } of groups) {
     for (const p of plants) {
       if (![p.x, p.y, p.z, p.yaw, p.scale].every(Number.isFinite) || p.scale <= 0)
@@ -54,13 +55,12 @@ export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: H
     const plants = input.map((p) => ({ ...p }));
     const { shape } = tree,
       capacity = plants.length;
-    const bark = maps.bark[shape.bark],
-      sprigs = maps.foliage[shape.bark];
+    const { wood, normal, leaves } = maps.get(shape);
     const mat = new T.MeshStandardNodeMaterial({ side: T.DoubleSide, roughness: 0.9, alphaTest: 0.38 });
     const foliage = attribute<'vec4'>('aFoliage', 'vec4'),
       leaf = foliage.x.greaterThan(0.5);
-    const base = texture(bark.albedo, uv()),
-      sprig = texture(sprigs.albedo, uv());
+    const base = texture(wood, uv()),
+      sprig = texture(leaves, uv());
     const tint = uniform(new T.Color()),
       presence = uniform(1);
     const waving = wind.windAt(vec2(positionLocal.x, positionLocal.z));
@@ -73,10 +73,10 @@ export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: H
     mat.positionNode = positionLocal.add(vec3(waving.x, 0, waving.y).mul(sway));
     mat.colorNode = select(leaf, sprig.rgb.mul(tint), base.rgb).mul(attribute<'vec3'>('color', 'vec3'));
     mat.opacityNode = select(leaf, sprig.a.mul(presence), base.a);
-    mat.normalNode = normalMap(
-      select(leaf, texture(sprigs.normal, uv()).xyz, texture(bark.normal, uv()).xyz),
-      vec2(0.45),
-    );
+    // Both faces of a cluster follow the crown, even where its folds turn away from the eye.
+    mat.normalNode = select(leaf, normalView, normalMap(texture(normal, uv()).xyz, vec2(0.45)));
+    const transmission = normalView.dot(positionViewDirection).abs().oneMinus().mul(0.23).add(0.08);
+    mat.emissiveNode = select(leaf, sprig.rgb.mul(tint).mul(transmission).mul(foliage.w), vec3(0));
     const tiers = tree.lod.map((geometry) => {
       const mesh = new T.InstancedMesh(geometry, mat, capacity);
       mesh.frustumCulled = false;
@@ -92,8 +92,8 @@ export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: H
       ? buildOctImpostor({
           name: shape.recipe.preset,
           sourceGeo: tree.lod[1],
-          leafMap: sprigs.albedo,
-          barkMap: bark.albedo,
+          leafMap: leaves,
+          barkMap: wood,
           radius,
           centerY,
           bleedColor: 0x45653b,
