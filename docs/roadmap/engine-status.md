@@ -2,13 +2,63 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 11: what a step of the simulation costs (2026-12-25)
+
+**Under both limits, so Job 13 does not apply.** Measured as asked: the steps of `npm run bench:sim`, with the traffic, crowd, police and physics counts of `phone` and `high`, no picture. The dearest scene is a chase in the City on `high`: 1.69 ms at the median, 2.13 at the 99th percentile (limits 2 and 5). On `phone` the dearest is 0.71 and 1.04. Port Sterling is a little below the City. All figures are in [What the simulation costs](simulation-cost.md).
+
+They are the shortest of eight rounds of the same steps, on a machine with other work on it, so upper limits.
+
+**One thing to weigh.** The game's whole step has more in it: missions, sounds, boats, weather, the player. I timed that too, in the real page. In a chase its median is 2.0 ms on `phone`, and 2.8 (City) and 2.4 (Port Sterling) on `high`. So on `high` the whole step is over 2 ms. A worker for the systems would leave 0.7 to 1.1 ms of it on the page. The 99th percentiles there (7 to 10 ms) can't be judged: a plain sum done after every step was as uneven on this machine. If you want the limit to hold for the whole step, say so and I write the design.
+
+New: twelve scenes in the bench (`phone` and `high`, City and Port Sterling, standing, driving, pursuit), percentiles, and `scripts/curbside-steps.mjs` for the page. The five old scenes give the same fingerprints as on rc.77.
+
+## Job 12: smooth crossings on rc.77 (2026-12-25)
+
+`feat/smooth-crossings`, with the released rc.77 (f2e384aa) merged. Its rules for when a town is begun are kept as they are; the worker does the calculation.
+
+### Tried
+
+- **Tests:** 4,700 passed, 1 skipped, none loosened. (In the full run two files could not start because `/tmp` had reached its quota; both pass by themselves.) Typecheck, `npm run build`, `test:package` and the offline check pass.
+- **Same bytes in all seven places:** worker, at once, in steps, and the sea's own coast, in `tests/curbsideTownWorker.test.ts`; the bridges as well.
+- **One drive with everything, `phone`:** turned back at 3 and 20 % on both roads, then City to Low Key to Palmera by road, `?instanceTwins=check` on, the GPU taken away in Palmera, and play went on in the same spot. The console stayed empty and nothing was compiled in play. The longest single step was 548 and 352 ms, on a machine with a load of 23; both were shader builds or files arriving.
+
+### Before and after
+
+`scripts/curbside-beach.mjs --cross=`, `phone`, Quadro P1000, unminified builds of rc.77 before its release commit (dd5e0361) and of this branch on it. Two runs each; the figures of both are given.
+
+| | | Over 33 ms | Over 50 ms | Longest frame, ms | In the fog, s |
+|---|---|---:|---:|---:|---:|
+| City to Port Sterling | before | 153, 215 | 72, 96 | 150, 626 | 18.6, 24.5 |
+| | after | 154, 178 | 89, 95 | 147, 248 | 19.7, 23.0 |
+| Port Sterling to City | before | 115, 181 | 52, 87 | 138, 200 | 15.4, 26.1 |
+| | after | 202, 214 | 91, 101 | 442, 312 | 28.3, 30.3 |
+| City to Low Key | before | 69, 140 | 15, 51 | 154, 153 | 2.0, 10.5 |
+| | after | 138, 134 | 55, 46 | 228, 171 | 7.3, 6.0 |
+| Low Key to Palmera | before | 258, 222 | 107, 97 | 182, 233 | 48.8, 45.7 |
+| | after | 258, 251 | 113, 109 | 212, 213 | 47.4, 46.8 |
+
+**I can't give a gain or a loss from these.** Two runs of the same build differ by more than the two builds do. Port Sterling to City looks worse, but the machine's load was 9 and 19 for the two runs before, and 19 and 21 for the two after. An earlier set on the older merge had City to Low Key better (12.7 and 11.9 s in the fog, then 6.7 and 7.3), and this one doesn't confirm it. What I can stand behind is the length of single pieces, in Jobs 9 and 10. **Please have the GPU agent repeat these four roads when the machine is free.**
+
+### What the longest frames were
+
+- **Plain calculation, cut:** Palmera's modelled kit was put together in one go once its file had arrived. That was in the longest frames of both runs on the older merge, 117 and 184 ms. It now rests between pieces and does not show up any more. Northpass had its own copy of the same code; both use `modelKit.ts` now. A test compares every model of both files with what three.js itself works out, byte for byte.
+- **Shader builds** (`build`, `generate`, `getDataFromNode`): left, as you said.
+- **A new `AudioContext` on arrival, 45 to 88 ms,** in every crossing, before and after. Not a calculation and not a shader. Left alone; keeping the old town's context would be the way.
+- The rest: garbage collection up to 173 ms, a texture upload, and the machine taking the processor away.
+
+### One run failed
+
+The first run from Port Sterling to City after the merge ended with the page loading itself again, about a minute in. Its console was not recorded. The game does that when the GPU is lost or a frame throws. It did not happen again in seven more crossings of this branch with the console recorded, and none logged an error. I can't say whether the branch or the machine was the cause. Worth watching for when it is timed again.
+
+**Changelog text**
+
+> **Smoother roads between towns.** The next town's ground, hills, paving and sea are worked out beside the game, in a worker. Its bridges, boats, street lamps, quays, murals, people, and Palmera's and Northpass's own buildings are put together a little at a time.
+
 ## Job 10: one branch for smoother roads between towns (2026-12-25)
 
 `feat/smooth-crossings`, from `origin/wip/rc75` (f656db3e), with `feat/town-worker` (fd13fb99) and `feat/curbside-smooth-roads-2` (40328a22) merged.
 
 **Ready to read: aa273353, but `high` is not measured** (see below). On that commit: 4,637 tests passed and 1 skipped, typecheck, `npm run build`, `test:package` and the offline check all pass. No test was loosened.
-
-**Job 11 has no result yet.** A probe that times the simulation's steps in the real page gave no figures within seven minutes, on a machine with a load of 20. It is not pushed.
 
 ### How the two went together
 

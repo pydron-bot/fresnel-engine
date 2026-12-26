@@ -9,7 +9,9 @@
  * chase with five stars along the roads, the car mended so that it goes on. The
  * page draws a frame after every 30 steps, as the simulation looks at what is on screen, but nothing is sent to the GPU.
  * At 60 frames a second a frame holds one step. Prints ms a step: median, 95th and 99th percentile, the longest and the
- * share over 5 ms, and what shows that it was a chase. A busy machine makes the figures larger, never smaller.
+ * share over 5 ms, and what shows that it was a chase. A busy machine makes the figures larger, never smaller: `sum` is
+ * how long one and the same sum took after every step (shortest, median, 95th and 99th percentile, longest), for telling
+ * the two apart.
  * --profile writes a CPU profile of each scene for Chrome DevTools; the figures are a little higher with it.
  */
 import { createServer } from 'node:http';
@@ -34,7 +36,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
 /** In the page: `seconds` of play, every step timed. In a chase the keys are held as a player would who follows the roads. */
 async function play({ seconds, chase }) {
-  const d = window.curbsideDemo, car = d.playerPhys, { graph } = d.traffic, times = [], held = new Set();
+  const d = window.curbsideDemo, car = d.playerPhys, { graph } = d.traffic, times = [], sums = [], held = new Set();
   const hold = (...keys) => {
     for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) {
       if (keys.includes(code) === held.has(code)) continue;
@@ -42,7 +44,8 @@ async function play({ seconds, chase }) {
       window.dispatchEvent(new KeyboardEvent(held.has(code) ? 'keydown' : 'keyup', { code, bubbles: true }));
     }
   };
-  let road = graph.nearestLane(car.x, car.z, 400).edge, slow = 0, back = 0, far = 0, police = 0, k = 0;
+  let sum = 0;
+  let road = graph.nearestLane(car.x, car.z, 400).edge, slow = 0, back = 0, far = 0, police = 0, k = 0, since = 0, from = { x: car.x, z: car.z };
   const drive = () => {
     let end = graph.nodes[road.to];
     if (Math.hypot(end.x - car.x, end.z - car.z) < 12) {
@@ -54,11 +57,15 @@ async function play({ seconds, chase }) {
     const ahead = Math.hypot(end.x - car.x, end.z - car.z), speed = Math.hypot(car.vx, car.vz);
     slow = speed < 1.5 ? slow + 1 : Math.max(0, slow - 0.5);
     if (slow > 60 && back <= 0) back = 60;
-    // Shut in by the police and still there after the second try: on, elsewhere on the same road.
-    if (slow > 150) {
-      const at = graph.lanePosition(road, 0.3, undefined, { x: 0, z: 0 });
-      d.teleport(at.x, at.z, Math.atan2(road.dx, road.dz));
-      slow = back = 0;
+    // Shut in by the police for three seconds: on, elsewhere on the same road.
+    if (++since === 180) {
+      if (Math.hypot(car.x - from.x, car.z - from.z) < 6) {
+        const at = graph.lanePosition(road, 0.3, undefined, { x: 0, z: 0 });
+        d.teleport(at.x, at.z, Math.atan2(road.dx, road.dz));
+        slow = back = 0;
+      }
+      from = { x: car.x, z: car.z };
+      since = 0;
     }
     const left = (turn > 0.06) === back <= 0;
     const side = Math.abs(turn) < 0.06 ? [] : [left ? 'KeyA' : 'KeyD'];
@@ -73,6 +80,10 @@ async function play({ seconds, chase }) {
     const { x, z } = car, t = performance.now();
     d.loop.onFixedUpdate(1 / 60);
     times.push(performance.now() - t);
+    // The same sum after every step: how far apart its times are is the machine's doing, not the game's.
+    const u = performance.now();
+    for (let n = 0; n < 60_000; n++) sum = Math.sin(sum + n);
+    sums.push(performance.now() - u);
     far += Math.min(2, Math.hypot(car.x - x, car.z - z));
     police = Math.max(police, d.policeForce.slots.filter((s) => s.inDuty).length);
     if (i % 30 === 29) {
@@ -81,7 +92,7 @@ async function play({ seconds, chase }) {
     }
   }
   hold();
-  return { times, far: Math.round(far), police, ended: d.ended || d.onFoot };
+  return { times, sums, sum, far: Math.round(far), police, ended: d.ended || d.onFoot };
 }
 
 const at = (sorted, p) => +sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(2);
@@ -107,7 +118,7 @@ try {
       const r = first.ended ? first : await page.evaluate(play, { seconds, chase });
       if (cdp) writeFileSync(join(args.profile, `${map}-${tier}-${chase ? 'chase' : 'standing'}.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
       const s = r.times.slice().sort((a, b) => a - b);
-      const row = { map, tier, scene: chase ? 'chase' : 'standing', steps: s.length, median: at(s, 0.5), p95: at(s, 0.95), p99: at(s, 0.99), longest: at(s, 1), over5: +((100 * s.filter((t) => t > 5).length) / s.length).toFixed(2), metres: r.far, police: r.police, ended: r.ended };
+      const row = { map, tier, scene: chase ? 'chase' : 'standing', steps: s.length, median: at(s, 0.5), p95: at(s, 0.95), p99: at(s, 0.99), longest: at(s, 1), sum: [0, 0.5, 0.95, 0.99, 1].map((p) => at(r.sums.sort((a, b) => a - b), p)), over5: +((100 * s.filter((t) => t > 5).length) / s.length).toFixed(2), metres: r.far, police: r.police, ended: r.ended };
       if (r.ended || (chase && (r.far < 5 * seconds || !r.police))) (bad++, console.error('That was no chase:', JSON.stringify(row)));
       all.push(row);
       console.log(JSON.stringify(row));
