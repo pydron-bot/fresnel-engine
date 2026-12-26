@@ -90,6 +90,8 @@ try {
               ? buildHyperSpeciesGeometry(species)
               : DesignedTree.build({ preset: name, years }, tier);
             const box = new T.Box3().setFromBufferAttribute(tree.lod[0].attributes.position);
+            // Trunks begin below the ground.
+            if (!hyper) box.min.y = Math.max(0, box.min.y);
             const center = box.getCenter(new T.Vector3()),
               size = box.getSize(new T.Vector3());
             const key = [name, years].join('/');
@@ -181,6 +183,11 @@ try {
               } else group.update(camera, 0, 0, 1, level);
               renderer.render(scene, camera);
               ctx.drawImage(renderer.domElement, x, y, w - 1, h - 1);
+              if (!hyper && camera.isOrthographicCamera) {
+                const above = Math.min(1, (center.y + range) / (2 * range)) * (h - 1);
+                ctx.fillStyle = '#' + scene.background.getHexString();
+                ctx.fillRect(x, y + above, w - 1, h - 1 - above);
+              }
             }
             if (ages) {
               ctx.fillStyle = '#122b32';

@@ -1,8 +1,23 @@
 # Studio work log
 
+## Tree polish merged · wip/studio5
+
+Job 24 is merged with the mended tree designer. Textures are still painted in small steps, and saved trees still carry the generator's number. It stays 1, because no release has had it yet.
+
+- **Foot.** Trunks and canes begin below the ground, in the direction they lean. A test looks at every kind except the cacti at four ages on a slope of 20 degrees. The trellis posts stand as before.
+- **Young palms** are leaves only. They get no collider until the trunk is 0.4 m high, and a painted palm made young again loses its box.
+- **Coconut palm.** Its picture was lighter than its mesh for two reasons. The fronds were wound against their normals, so palms seen from above were lit from below. And the picture did not turn the normals of faces seen from behind. Both are mended.
+- **Willow.** Its picture was blotchy because each pixel took one point of the leaves. A pixel is now the average of four. The wood of thin trunks no longer takes two pixels.
+- **Cost.** Taking the pictures of a design takes about 0.8 s on high and 0.2 s on phone here, in steps, while a game loads. On high that is about twice as long as before. The memory is the same.
+- **Designer.** The shade under a tree no longer flickers on a phone.
+- **Play** hides a notice about editing.
+- **Proof pictures** of trees and guards are new. The sheets now hide what is below the ground.
+
+Not proven: real phones. All pictures and counts are from software rendering. From middle height, palm pictures are still 10 to 16% darker than the mesh, and cover up to 19% less. Most likely that is because pictures are taken from two heights only.
+
 ## After the reviews · wip/studio5
 
-Three reviews read the merged branches. What they found is mended, except what waits for the next tree job.
+Three reviews read the merged branches. What they found is mended. Job 24 and the section above did what was left for the trees.
 
 - **Memory.** A grove that is stopped while it warms gives everything back once compiling ends. `test:trees` stops one 24 times on both renderers and compares the renderer's own count.
 - **Many designs.** On phone, meshes may take up to 60 draws. With 20 designs mixed 5 m apart, no picture in view is taller than a quarter of the screen while triangles are left.
@@ -13,8 +28,6 @@ Three reviews read the merged branches. What they found is mended, except what w
 - **Brush.** Two fingers move the view. From a scene without ground the brush offers a world.
 - **Guards** go on when they cannot reach a stop. A tap on solid cover adds no stop.
 - **Picking.** The worker ends three seconds after its last model. Boxes reach as far as the rounding of a turned and stretched model does.
-
-Left for the next tree job: young palms, birch bark, loose leaf cards, date palm fronds, holes in far crowns, saplings, willow strips, and leaning palms with a flat cut at the foot on slopes.
 
 ## Jobs 19 to 23 together · wip/studio5
 
