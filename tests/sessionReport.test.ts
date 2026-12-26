@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { SaveStore, SessionRecorder, type SessionReport, type SessionSource, type StorageLike } from '../src/index';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DebugDiagnostics, SaveStore, SessionRecorder, type SessionReport, type SessionSource, type StorageLike } from '../src/index';
 import { review } from '../scripts/session-report.mjs';
 
 class Memory implements StorageLike {
@@ -140,6 +140,130 @@ describe('SessionRecorder', () => {
     expect(rec.report().total.p95).toBeLessThan(33);
     expect(misses).toEqual([expect.stringContaining("doesn't hold 30 fps")]);
     expect(lines.join('\n')).toMatch(/last 5 min/);
+  });
+});
+
+/** Two towns on one renderer, as Curbside has them: one frame probe, a world and a `DebugDiagnostics` for each. */
+describe('one session for a page that goes from town to town', () => {
+  const kept = new Memory();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    kept.map.clear();
+  });
+
+  function road() {
+    // (The kept record is the browser's.)
+    vi.stubGlobal('window', { localStorage: kept, addEventListener() {}, removeEventListener() {} });
+    let now = 1000;
+    const frames: ((ms: number, now: number, paused: boolean) => void)[] = [], hitches: ((h: never) => void)[] = [];
+    const on = <T>(list: T[]) => (fn: T) => (list.push(fn), () => void list.splice(list.indexOf(fn), 1));
+    const perf = {
+      ...device().source.perf, warm: true, warmAtMs: 900, onFrame: on(frames), onHitch: on(hitches),
+      totals: { hitches: {} }, sinceWarm: () => ({ hitches: {} }), hitches: [], intervals: { count: 0 },
+    };
+    const page: { session: SessionRecorder | null } = { session: null };
+    const at = { x: 10, z: 10 };
+    const town = (map: string, draws: number, whenLive?: (fn: () => void) => void) => {
+      const where = vi.fn(() => ({ map, ...at }));
+      const pipeline = { ...device().source, stats: { draws, triangles: 1000 }, perf };
+      const diag = new DebugDiagnostics({ appName: 'Test', version: '1.0', pipeline: pipeline as never, where, page, whenLive });
+      return { diag, where };
+    };
+    const run = (count: number, ms: number) => {
+      for (let i = 0; i < count; i++) {
+        now += ms;
+        if (ms > 50) for (const fn of [...hitches]) fn({ atMs: now, frame: 1, intervalMs: ms, jsMs: ms, waitMs: 0, pipelines: 0, computePipelines: 0, programs: 0, nodeBuilds: 0, compileMs: 0, postRebuilds: 0, rebuildReasons: [], rebuildMs: 0, textures: 0, buffers: 0, uploadMs: 0, resizes: 0, marks: [], labels: [], longTaskMs: -1, earlier: { pipelines: 0, postRebuilds: 0, rebuildReasons: [], labels: [] } } as never);
+        for (const fn of [...frames]) fn(ms, now, false);
+      }
+    };
+    return { town, run, page, at, frames };
+  }
+  const inKept = () => JSON.parse(kept.getItem('fresnel.session:Test')!) as { closed: boolean; report: SessionReport };
+
+  it('a town built behind another counts none of its frames, and once on screen goes on with its session', () => {
+    const { town, run, at, frames } = road();
+    const city = town('city', 120);
+    let live = () => {};
+    const sterling = town('sterling', 0, (fn) => (live = fn));
+    expect(frames).toHaveLength(1);
+    expect(sterling.diag.session).toBeNull();
+    city.diag.session!.event('next place', 'sterling: getting ready');
+    sterling.diag.log('error', 'test', 'a sign without its picture');
+    run(2000, 16);
+    run(20, 80);
+    expect(sterling.where).not.toHaveBeenCalled();
+    expect(inKept()).toMatchObject({ closed: false, report: { spots: [] } });
+
+    // Over there, and only then does the City go.
+    Object.assign(at, { x: -500, z: 300 });
+    city.where.mockReturnValue({ map: 'city', x: 900, z: 10 });
+    live();
+    city.where.mockClear();
+    city.diag.dispose();
+    run(300, 16);
+    expect(frames).toHaveLength(1);
+    expect(city.where).not.toHaveBeenCalled();
+    const r = sterling.diag.session!.report();
+    expect(r.spots!.map((s) => s.map)).toEqual(expect.arrayContaining(['city']));
+    expect(r.spots!.filter((s) => s.map === 'sterling' || !s.draws)).toEqual([]);
+    expect(r.spots!.reduce((n, s) => n + s.slow, 0)).toBe(20);
+    expect(r.slowest.every((s) => s.includes('city '))).toBe(true);
+    expect(r.segments.every((s, i) => (i + 1 < r.segments.length ? s.draws === 120 : s.draws === 0))).toBe(true);
+    expect(r.total.frames).toBe(2320);
+    expect(r.events.map((e) => `${e.kind} ${e.detail}`)).toEqual(['next place sterling: getting ready', 'map city → sterling', 'error test: a sign without its picture']);
+    expect(r.cutShort).toBeNull();
+    expect(sterling.diag.buildReport()).toMatch(/slow places in play, the worst first:\n {2}city around/);
+    // A tab lost now leaves the whole of it.
+    run(2000, 16);
+    expect(inKept()).toMatchObject({ closed: false, report: { total: { over50: 20 }, cutShort: null } });
+    sterling.diag.dispose();
+    expect(inKept().closed).toBe(true);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('a town let go before it was on screen leaves no listener and no record', () => {
+    const { town, run, frames, page } = road();
+    const city = town('city', 120);
+    run(2000, 16);
+    const before = kept.getItem('fresnel.session:Test');
+    let live = () => {};
+    const sterling = town('sterling', 0, (fn) => (live = fn));
+    sterling.diag.dispose();
+    live();
+    expect([frames.length, sterling.diag.session, page.session]).toEqual([1, null, city.diag.session]);
+    expect(kept.getItem('fresnel.session:Test')).toBe(before);
+    city.diag.dispose();
+  });
+
+  it('one town after the other, where there is no room for two: the first one is let go of, and still in the report', () => {
+    const { town, run, page, frames } = road();
+    const city = town('city', 120);
+    run(100, 60);
+    city.diag.dispose();
+    expect(frames).toHaveLength(0);
+    expect(page.session!.where).toBeNull();
+    expect(page.session!.report().total.frames).toBe(100);
+    const sterling = town('sterling', 90);
+    run(100, 70);
+    const r = sterling.diag.session!.report();
+    // (The last look is up to a second old.)
+    expect(r.spots!.map((s) => [s.map, s.frames, s.draws])).toEqual([['sterling', 99, 90], ['city', 100, 120]]);
+    expect(r.load.ready).toBe(900);
+    expect(r.cutShort).toBeNull();
+    sterling.diag.dispose();
+  });
+
+  it('the town they left takes only its own ear off the console', () => {
+    const { town } = road();
+    const heard = vi.spyOn(console, 'warn').mockImplementation(() => {}), clean = console.warn;
+    const city = town('city', 120), sterling = town('sterling', 90);
+    city.diag.dispose();
+    console.warn('a lamp is missing');
+    expect(sterling.diag.entries.at(-1)).toMatchObject({ level: 'warn', message: 'a lamp is missing' });
+    sterling.diag.dispose();
+    expect(heard).toHaveBeenCalledWith('a lamp is missing');
+    console.warn = clean;
+    heard.mockRestore();
   });
 });
 

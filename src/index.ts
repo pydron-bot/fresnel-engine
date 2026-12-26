@@ -300,6 +300,7 @@ export {
   type SessionSource,
   type SessionPlace,
   type SessionSpot,
+  type PageView,
   type Reading,
 } from './core/sessionReport';
 export type { LightingHealth } from './core/lightingHealth';

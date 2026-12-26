@@ -27,6 +27,8 @@
  * --cross drives out of town instead, by the town's own roads from about `--from` m before the mouth of that road, and says how long the
  * player was in the fog past the cut before the next place took over. There each frame lasts at least a real 1/60 s, so
  * that downloads and workers have the time they'd have; what the GPU is waited for is still software's.
+ * Then it reads the Performance report over there: with --budget it fails if a place in it was never on screen (0 draws),
+ * if the town they left is gone from it, or if it tells of a session before this one that never was.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -286,7 +288,11 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const town = [];
   let did = '';
   const here = page?.map;
-  if (cross) crossed = { began: null, cut: null, over: null, how: '', told: 0, line: [] };
+  if (cross) crossed = { began: null, cut: null, over: null, how: '', told: 0, line: [], left: null, report: null };
+  const listed = () => {
+    const { spots, slowest, events, segments, cutShort } = window.curbsideDemo.debugDiag.session.report();
+    return { spots, slowest, events: events.filter((e) => e.kind === 'next place' || e.kind === 'map').map((e) => `${e.kind}: ${e.detail}`), empty: segments.filter((g) => !g.draws).length, cutShort: cutShort?.segments.length ?? null };
+  };
   while ((cross ? !crossed.over && (!crossed.cut || performance.now() - crossed.cut < 150_000) : s < total) && (!seconds || performance.now() - from < seconds * 1000)) {
     let p;
     const clock = performance.now();
@@ -299,7 +305,10 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
     if (crossed) {
       const t = performance.now();
       if (next && !crossed.began) crossed.began = t;
-      if (s >= cut && !crossed.cut) crossed.cut = t;
+      if (s >= cut && !crossed.cut) {
+        crossed.cut = t;
+        crossed.left = listed();
+      }
       if (next && t - crossed.told >= 3000) {
         crossed.told = t;
         const top = Object.entries(next.work).sort((a, b) => b[1].ms - a[1].ms).slice(0, 4).map(([what, w]) => `${what} ${Math.round(w.ms)}`);
@@ -318,6 +327,10 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
     mark = { ...n };
     heap = h;
     out.push(f);
+  }
+  if (crossed?.how === 'on the road') {
+    for (let k = 0; k < 240; k++) await B.frame(null, true);
+    crossed.report = listed();
   }
   const work = page?.next?.work ?? {};
   const mem = demo.pipeline.renderer.info.memory;
@@ -450,6 +463,8 @@ try {
       const { began, cut, over, how } = r.crossed, s = (x) => (x === null ? 'never' : `${x.toFixed(1)} s`);
       console.log(`  CROSSING ${args.map ?? 'city'} to ${args.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
       for (const l of r.crossed.line) console.log(`    ${l}`);
+      for (const p of r.crossed.report?.spots ?? []) console.log(`    the report: ${p.map} ${p.x},${p.z}: ${p.slow} of ${p.frames} frames slow, up to ${p.draws} draws`);
+      for (const e of r.crossed.report?.events ?? []) console.log(`    the report: ${e}`);
     }
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
@@ -495,6 +510,15 @@ try {
       const thrown = r.places.filter((p, i) => p.from && i !== taken).length;
       if (thrown) wrong.push(`${thrown} times a place being got ready was thrown away`);
       if (r.crossed && !r.crossed.over) wrong.push('never got there');
+      const { left, report } = r.crossed ?? {};
+      if (report) {
+        const unseen = report.spots.filter((p) => !p.draws).length + report.empty;
+        if (unseen) wrong.push(`${unseen} places or stretches in the report were never on screen`);
+        const lost = left.spots.slice(0, 1).filter((p) => !report.spots.some((o) => o.map === p.map && o.x === p.x && o.z === p.z));
+        for (const p of lost) wrong.push(`the report lost ${p.map} ${p.x},${p.z}, the slowest place of the town they left`);
+        if (!report.events.some((e) => e.startsWith('next place')) || !report.events.some((e) => e.startsWith('map'))) wrong.push('the report does not say when they went where');
+        if (report.cutShort !== null) wrong.push('the report tells of a session that was cut short');
+      }
       // Past the turn-off: what was begun is put aside (the step under way may end), and frames are short.
       const quiet = route.quiet === undefined ? [] : frames.filter((f) => f.s >= route.quiet);
       if (quiet.length) {

@@ -39,7 +39,7 @@ const BOOT_LAPS = 40;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -49,6 +49,8 @@ export class NextPlace {
   /** Settles when it is ready or never will be. */
   readonly done: Promise<void>;
   private readonly atLive: (() => void)[] = [];
+  /** What a boot that is let go half done leaves outside its own page and world. */
+  private readonly undo: (() => void)[] = [];
   private live = false;
   private readonly since = performance.now();
   private readonly timer: BootTimer;
@@ -94,6 +96,7 @@ export class NextPlace {
       wait: (p) => page.wait(p),
       pace: (done) => this.pace(done),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
+      ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
         const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
@@ -249,6 +252,7 @@ export class NextPlace {
       page.leave();
       if (this.gone) return;
       this.session = session;
+      this.undo.length = 0;
       await session.ready;
       page.leave();
       // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
@@ -389,7 +393,8 @@ export class NextPlace {
         session.disposeStorm?.();
         session.disposeDetail?.();
       });
-    }
+    } else if (this.undo.length) this.page.run(() => this.undo.splice(0).forEach((fn) => fn()));
+    this.atLive.length = 0;
     this.page.drop();
     this.session = null;
     if (!this.pipeline) return null;

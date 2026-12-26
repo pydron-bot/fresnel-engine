@@ -3,10 +3,11 @@
  * one half minute to the next (a phone slows down as it warms), what each long frame was waiting for, and what
  * happened when. Nothing is sent anywhere: `DebugDiagnostics` saves it as a file, `scripts/session-report.mjs` reads it.
  * With {@link SessionRecorder.where} set it also says where: each long frame's place, and the parts of a map that ran worst.
+ * A page that goes from one map to the next keeps one recorder, which goes with it ({@link SessionRecorder.follow}).
  *
  * What a browser won't tell is given as `{ unavailable: why }`, never as 0.
  */
-import { lightingHealth, onLightingNote, type LightingHealth } from './lightingHealth';
+import { lightingHealth, onLightingNote, type LightingHealth, type LightingNote } from './lightingHealth';
 import { describeHitch, hitchCause, percentile, type HitchCauseTotal, type HitchRecord } from './frameStats';
 
 export const SESSION_FORMAT = 'fresnel-session-v1';
@@ -111,10 +112,28 @@ export interface SessionReport {
   /** The squares of the map with the most time in slow frames, the worst first, from a game that says where it is. */
   spots?: SessionSpot[];
   events: SessionEvent[];
+  /** In a file saved by hand: the page as it was then. */
+  view?: PageView;
   /** What was found on the GPU of the environment and three's table for shiny surfaces. Older sessions have none. */
   lighting?: LightingHealth;
   /** The one before, when it stopped without the page being closed: a crash, or the phone dropping the tab. */
   cutShort: Omit<SessionReport, 'cutShort'> | null;
+}
+
+/** The page against the glass: what decides whether a finger lands where the picture is. */
+export interface PageView {
+  width: number;
+  height: number;
+  /** Kept clear for a notch, a bar or round corners, px: top, right, bottom, left. */
+  margins: [number, number, number, number];
+  scrolled: [number, number];
+  /** Where the part that is seen begins, and how far it is pinched in. */
+  seenFrom: [number, number];
+  scale: number;
+  /** Opened from an iPhone's Home Screen. */
+  fromHomeScreen: boolean;
+  /** What became of the whole screen there (`homeScreenReport`). */
+  homeScreen?: string;
 }
 
 /** What is measured: `GamePipeline`, or anything shaped like it. */
@@ -181,6 +200,12 @@ export class SessionRecorder {
   private readonly cutShort: SessionReport['cutShort'];
   private readonly key: string;
   private readonly cleanups: (() => void)[] = [];
+  /** What is measured now; null between two maps ({@link leave}). */
+  private source: SessionSource | null = null;
+  private readonly noted = new Set<LightingNote>();
+  /** Of the last source, which is not held on to. */
+  private backend = 'unknown';
+  private ready = 0;
 
   /** Records `source` from now on, or null when it can't be measured. */
   static start(app: string, version: string, source: SessionSource, gpu: { renderer: string }, kept: Kept | null = storage()): SessionRecorder | null {
@@ -193,11 +218,62 @@ export class SessionRecorder {
   /** Where the player is now, from a game with places. Asked once a second, and when a frame took long. */
   where: (() => SessionPlace) | null = null;
 
-  private constructor(private readonly app: string, private readonly version: string, private readonly source: SessionSource, private readonly gpu: string, private readonly kept: Kept | null) {
+  private constructor(private readonly app: string, private readonly version: string, source: SessionSource, private readonly gpu: string, private readonly kept: Kept | null) {
     this.key = `fresnel.session:${app}`;
     this.cutShort = this.readCutShort();
     this.tier = source.tier;
-    this.cleanups.push(onLightingNote((n) => this.event('lighting', n.detail, n.at), true));
+    this.attach(source);
+  }
+
+  /**
+   * Go on with another map's `source`, from this moment: what was found so far stays, and nothing of the last map is held
+   * on to. Its frames are its own up to here, so a map that is built behind another is followed once it is on screen.
+   */
+  follow(source: SessionSource, where: SessionRecorder['where'] = null, loading: SessionRecorder['loading'] = null): void {
+    this.detach();
+    const from = this.map;
+    this.where = where;
+    this.loading = loading;
+    this.attach(source);
+    const to = where?.().map;
+    if (from && to && from !== to) this.event('map', `${from} → ${to}`);
+    this.map = to ?? '';
+  }
+  /** The map they were on when {@link follow} or {@link leave} was last called. */
+  private map = '';
+
+  /**
+   * `source` ends. Nothing more is recorded until {@link follow}, and the session is marked as closed. If another is
+   * followed by now, nothing happens.
+   */
+  leave(source: SessionSource): void {
+    if (this.source !== source) return;
+    this.keep(true);
+    this.detach();
+  }
+
+  /** The parts of a second and of a segment that are under way belong to the map that ends. */
+  private detach(): void {
+    const { source } = this;
+    if (!source) return;
+    const place = this.where?.();
+    this.map = place?.map ?? '';
+    if (this.since.frames > 0) this.look(place);
+    if (this.intervals.length > 0) this.endSegment(source);
+    this.backend = source.backendName ?? 'unknown';
+    this.ready ||= source.perf!.warmAtMs ?? 0;
+    for (const fn of this.cleanups.splice(0)) fn();
+    this.source = this.where = this.loading = null;
+  }
+
+  private attach(source: SessionSource): void {
+    this.source = source;
+    // (Those from before are given each time, also what was noted between two maps.)
+    this.cleanups.push(onLightingNote((n) => {
+      if (this.noted.has(n)) return;
+      this.noted.add(n);
+      this.event('lighting', n.detail, n.at);
+    }, true));
     this.cleanups.push(source.perf!.onFrame!((ms, now, paused) => this.frame(ms, now, paused)));
     if (source.perf!.onHitch) this.cleanups.push(source.perf!.onHitch((h) => this.hitch(h)));
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -229,16 +305,17 @@ export class SessionRecorder {
 
   private frame(ms: number, now: number, paused: boolean): void {
     this.firstFrame ||= now;
-    if (this.source.tier !== this.tier) {
-      this.event('quality', `${this.tier} → ${this.source.tier}`);
-      this.tier = this.source.tier;
+    const source = this.source!;
+    if (source.tier !== this.tier) {
+      this.event('quality', `${this.tier} → ${source.tier}`);
+      this.tier = source.tier;
     }
     if (paused) {
       this.pausedMs += ms;
       return;
     }
     // Loading is reported on its own.
-    if (!this.source.perf!.warm || !(ms > 0)) return;
+    if (!source.perf!.warm || !(ms > 0)) return;
     if (this.intervals.length === 0) this.segmentAt = now - ms;
     this.frames++;
     this.playedMs += ms;
@@ -248,7 +325,7 @@ export class SessionRecorder {
     if (ms > 250) this.over[1]++;
     if (ms > 1000) this.over[2]++;
     this.intervals.push(ms);
-    this.cpu.push(this.source.perf!.lastJsMs ?? 0);
+    this.cpu.push(source.perf!.lastJsMs ?? 0);
     const n = this.since;
     n.ms += ms;
     n.frames++;
@@ -259,13 +336,17 @@ export class SessionRecorder {
     }
     if (n.ms >= LOOK_MS) this.look();
     if (this.segmentMs >= SEGMENT_MS) {
-      this.segments.push(this.segment());
-      if (this.segments.length > MAX_SEGMENTS) this.segments.shift();
-      this.intervals = [];
-      this.cpu = [];
-      this.segmentMs = 0;
+      this.endSegment(source);
       this.keep(false);
     }
+  }
+
+  private endSegment(source: SessionSource): void {
+    this.segments.push(this.segment(source));
+    if (this.segments.length > MAX_SEGMENTS) this.segments.shift();
+    this.intervals = [];
+    this.cpu = [];
+    this.segmentMs = 0;
   }
 
   /** Put down the time since the last look to the square the player is in. */
@@ -286,8 +367,9 @@ export class SessionRecorder {
         spot.slow += n.slow;
         spot.slowMs += n.slowMs;
         spot.max = Math.max(spot.max, n.max);
-        spot.draws = Math.max(spot.draws, this.source.stats.draws);
-        spot.triangles = Math.max(spot.triangles, this.source.stats.triangles);
+        const { draws, triangles } = this.source!.stats;
+        spot.draws = Math.max(spot.draws, draws);
+        spot.triangles = Math.max(spot.triangles, triangles);
       }
     }
     n.ms = n.frames = n.slow = n.slowMs = n.max = 0;
@@ -303,7 +385,7 @@ export class SessionRecorder {
   }
 
   private hitch(h: HitchRecord): void {
-    if (!this.source.perf!.warm) return;
+    if (!this.source!.perf!.warm) return;
     // The player still stands where the frame was long; the frame itself is counted a moment later, to the same square.
     const place = this.where?.();
     const spot = place ? this.look(place) : null;
@@ -317,8 +399,7 @@ export class SessionRecorder {
     if (this.slowest.length > SLOWEST) this.slowest.length = SLOWEST;
   }
 
-  private segment(): SessionSegment {
-    const s = this.source;
+  private segment(s: SessionSource): SessionSegment {
     const { memory } = s.renderer.info;
     const heap = (globalThis.performance as { memory?: { usedJSHeapSize: number } } | undefined)?.memory?.usedJSHeapSize;
     const bytes = s.perf!.textureMemory?.(0).bytes;
@@ -355,7 +436,7 @@ export class SessionRecorder {
   report(): SessionReport {
     const nav = typeof navigator === 'undefined' ? null : (navigator as Navigator & { deviceMemory?: number });
     const scr = typeof screen === 'undefined' ? null : screen;
-    const warm = this.source.perf!.warmAtMs ?? 0;
+    const { source } = this;
     const yet = (ms: number): Reading => (ms > 0 ? Math.round(ms) : { unavailable: 'not yet' });
     return {
       format: SESSION_FORMAT,
@@ -365,7 +446,7 @@ export class SessionRecorder {
       page: typeof location === 'undefined' ? '' : location.pathname + location.search,
       device: {
         userAgent: nav?.userAgent ?? '',
-        backend: this.source.backendName ?? 'unknown',
+        backend: source ? source.backendName ?? 'unknown' : this.backend,
         gpu: this.gpu,
         cores: nav?.hardwareConcurrency ?? { unavailable: 'this browser does not say' },
         memoryGB: nav?.deviceMemory ?? { unavailable: 'this browser does not say' },
@@ -373,7 +454,7 @@ export class SessionRecorder {
         pixelRatio: globalThis.devicePixelRatio ?? 1,
         touch: (nav?.maxTouchPoints ?? 0) > 0,
       },
-      load: { firstFrame: yet(this.firstFrame), ready: yet(warm), firstInput: yet(this.firstInput), ...this.loadSteps() },
+      load: { firstFrame: yet(this.firstFrame), ready: yet(this.ready || (source?.perf!.warmAtMs ?? 0)), firstInput: yet(this.firstInput), ...this.loadSteps() },
       total: {
         seconds: round(this.playedMs / 1000),
         paused: round(this.pausedMs / 1000),
@@ -385,10 +466,10 @@ export class SessionRecorder {
         over250: this.over[1],
         over1000: this.over[2],
       },
-      segments: this.intervals.length > 0 ? [...this.segments, this.segment()] : [...this.segments],
+      segments: source && this.intervals.length > 0 ? [...this.segments, this.segment(source)] : [...this.segments],
       causes: { ...this.causes },
       slowest: this.slowest.map(({ hitch, place }) => describeHitch(hitch) + (place && ` · ${place}`)),
-      ...(this.where ? { spots: this.worstSpots() } : {}),
+      ...(this.where || this.spots.size ? { spots: this.worstSpots() } : {}),
       events: [...this.events],
       lighting: { ...lightingHealth, hidden: [...lightingHealth.hidden] },
       cutShort: this.cutShort,
@@ -421,8 +502,7 @@ export class SessionRecorder {
   }
 
   dispose(): void {
-    this.keep(true);
-    for (const fn of this.cleanups.splice(0)) fn();
+    if (this.source) this.leave(this.source);
   }
 }
 
