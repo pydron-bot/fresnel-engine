@@ -414,6 +414,10 @@ export class CurbsideWeapons {
 
   /** Held weapon container mounted onto player hand bone in 3P. */
   readonly heldRoot = new THREE.Group();
+  /** Out of the way of hands that swim or climb, but for the moment it fires. */
+  stow(on: boolean): void {
+    this.heldRoot.visible = !on || this.cooldown > 0;
+  }
   /** Held weapon container mounted onto camera in 1P on-foot mode. */
   readonly fpRoot = new THREE.Group();
 

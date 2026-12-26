@@ -6,7 +6,7 @@
  * the door button (ENTER / TALK …, pulsing when there's something to get into). In a car: the pedal pad
  * (GAS / BRAKE, HAND, the DRIFT band), the car FIRE button inboard of the pedals (or the service
  * vehicle's HOSE / CHIME / WINCH / TIP) and NOS (its tank fills the button), EXIT. BOOM while a sticky
- * charge is out. Left-handed play mirrors it all (and the HUD, through body[data-hand]).
+ * charge is out. At a boat's helm HAND says STOP and DRIFT says TURN. Left-handed play mirrors it all (and the HUD, through body[data-hand]).
  */
 import './touch.css';
 import { VirtualController, type Haptics, type TouchSteering, type TouchTuning } from '../../../src/index';
@@ -40,8 +40,8 @@ export interface CurbsidePad {
   setWeapon(weapon: IconWeapon | null, canSwap: boolean, throwing: boolean): void;
   /** BOOM while a sticky charge is out (on foot and in a car). */
   setDetonate(live: boolean): void;
-  /** Per frame in a car: the drive-by gun (null hides car FIRE), the nitro tank 0..1 and `ready`, a service tool. */
-  updateCar(gun: IconWeapon | null, nitro: number, ready: boolean, tool?: ToolKind | null): void;
+  /** Per frame in a car: the drive-by gun (null hides car FIRE), the nitro tank 0..1 and `ready`, a service tool; `helm`: it is a boat, whose HAND stops it and whose DRIFT turns it hard. */
+  updateCar(gun: IconWeapon | null, nitro: number, ready: boolean, tool?: ToolKind | null, helm?: boolean): void;
   setLeftHanded(on: boolean): void;
   setSteering(s: TouchSteering): void;
   /** Toggle camera-look mode (chase / first-person): hides twin-stick aim ring and enables FIRE drag-aim. */
@@ -117,6 +117,8 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
   const carFireIcon = carFire.firstElementChild as HTMLElement;
   const toolLabel = carFire.lastElementChild as HTMLElement;
   const nitro = vc.button('nitro').el;
+  const handLabel = vc.layer.querySelector('.pedal-hand b')!;
+  const chordLabel = vc.layer.querySelector('.pedal-chord span')!;
 
   let doorText = '';
   let weapon: IconWeapon | null | undefined;
@@ -126,6 +128,7 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
   let shownTool: ToolKind | null | undefined;
   let shownFill = -1;
   let shownReady: boolean | undefined;
+  let atHelm = false;
 
   return {
     controller: vc,
@@ -156,7 +159,12 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
     setDetonate(live) {
       if (live !== boomShown) boom.classList.toggle('live', (boomShown = live));
     },
-    updateCar(gun, level, ready, t = null) {
+    updateCar(gun, level, ready, t = null, helm = false) {
+      if (helm !== atHelm) {
+        atHelm = helm;
+        handLabel.textContent = helm ? 'STOP' : 'HAND';
+        chordLabel.textContent = helm ? 'TURN' : 'DRIFT';
+      }
       if (t !== shownTool) {
         shownTool = tool = t;
         shownGun = undefined;

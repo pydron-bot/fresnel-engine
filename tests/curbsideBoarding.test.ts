@@ -102,3 +102,43 @@ describe('boarding', () => {
     expect(b.busy).toBe(false);
   });
 });
+
+describe('the player in the water', () => {
+  /** How far their back leans from upright, rad. */
+  const lean = (s: HumanoidStance): number => new THREE.Vector3(0, 1, 0).applyQuaternion(s.turn).angleTo(new THREE.Vector3(0, 1, 0));
+  const swimmer = () => {
+    const model = rigs(), b = new BoatBoarding({ rig: rigs(), clips: [RIDE] }, { dry: () => false, ground: () => 0, water: (x) => 0.1 * Math.sin(x) }, HIP), at = { x: 0, z: 0, yaw: 0, speed: 0, swims: true, model };
+    let fastest = 0, was: HumanoidStance | null = null;
+    const go = (seconds: number, speed: number, swims = true): HumanoidStance | null => {
+      let s: HumanoidStance | null = null;
+      for (let t = 0; t < seconds; t += DT) {
+        Object.assign(at, { speed, swims, z: at.z + speed * DT });
+        model.position.set(at.x, swims ? -1.2 : 0, at.z);
+        const rig = b.update(DT, at);
+        s = rig && look(b, rig);
+        if (s && was) fastest = Math.max(fastest, s.hips.distanceTo(was.hips) / DT, s.legL.at.distanceTo(was.legL.at) / DT);
+        was = s;
+      }
+      return s;
+    };
+    return { go, b, get fastest() { return fastest; } };
+  };
+  it('lies on their front while they get on, treads water upright when they don’t, and no limb jumps', () => {
+    const w = swimmer();
+    expect(lean(w.go(2, 0)!)).toBeLessThan(0.5);
+    const s = w.go(3, 3)!;
+    expect(lean(s)).toBeGreaterThan(0.9);
+    // At the surface, not under it and not on it.
+    expect(s.hips.y).toBeLessThan(0);
+    expect(s.hips.y).toBeGreaterThan(-0.5);
+    expect(w.b.busy).toBe(false);
+    expect(lean(w.go(2, 0)!)).toBeLessThan(0.5);
+    expect(w.fastest).toBeLessThan(11);
+  });
+  it('stands up again where it gets shallow, and is the clips’ from then on', () => {
+    const w = swimmer();
+    w.go(3, 3);
+    expect(w.go(0.2, 3, false)).not.toBeNull();
+    expect(w.go(0.6, 3, false)).toBeNull();
+  });
+});
