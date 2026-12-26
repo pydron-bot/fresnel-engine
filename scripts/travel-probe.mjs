@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--throttle=4] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--shaky] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -27,10 +27,12 @@
  * must be there and stay there, and a midnight on the way counts as one day (`--midnight`: there is one on each leg). `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison; both say where the time went and how the picture on the way
  * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
- * bar stood still for more than that part of the wait. `--shaky`, with either of them: first the car drives out
- * towards the next place while the server fails or doesn't answer; it turns back in the middle of that, the server is
- * well again, and the place is picked from the menu. Every model must arrive. `--profile=FILE`: a CPU profile of each leg, `%` in the name
- * standing for its two places.
+ * bar stood still for more than that part of the wait. `--menu --picked=0.3`: the place is begun by road first, and
+ * picked on the map when it is that far along (`--picked=0.3@lowkey`: that one is begun, and the route's is picked).
+ * `--throttle=4`: the page's main thread that many times slower, first start and all. `--shaky`, with `--menu` or
+ * `--old`: first the car drives out towards the next place while the server fails or doesn't answer; it turns back in
+ * the middle of that, the server is well again, and the place is picked from the menu. Every model must arrive.
+ * `--profile=FILE`: a CPU profile of each leg, `%` in the name standing for its two places.
  *
  * `--share=0.05` also fails when a single step of getting a place ready took more than that part of all the work for it:
  * one long call among many short ones, which stands out alike on a fast machine and a slow one. With `--own` the page's
@@ -329,6 +331,7 @@ try {
   await page.addInitScript(watch);
   if (args.own) await page.addInitScript(ownTimeOnly);
   const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
+  if (args.throttle) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
   const firstMs = await page.evaluate(() => Object.values(window.__travel.upAt)[0] ?? performance.now());
@@ -378,6 +381,15 @@ try {
       let was;
       if (args.profile) await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.setSamplingInterval', { interval: 1000 })).then(() => cdp.send('Profiler.start'));
       if (args.menu || args.old) {
+        if (args.picked) {
+          const [far, road = to] = args.picked.split('@');
+          await page.evaluate(driveTo, { to: road, from: 200, mend: true });
+          await page.keyboard.down('KeyW');
+          await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [road, Number(far)], { timeout: TIMEOUT, polling: 100 });
+          await page.keyboard.up('KeyW');
+          await page.evaluate(() => (window.__travel.drive = null, window.__travel.frames.length = 0, window.__travel.goAt = performance.now()));
+          say(`${leg}: ${road} ${await page.evaluate(() => window.curbsidePage.next?.progress.toFixed(2))} of the way, and picked on the map`);
+        }
         if (args.shaky) {
           Object.assign(weak, { on: true, failed: 0, silent: 0 });
           if (!(await page.evaluate(driveTo, { to, from: 200, mend: true }))) problems.push(`${leg}: no road there`);
