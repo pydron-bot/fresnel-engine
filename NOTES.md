@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 21:22 UTC · more work after Job 28
+
+The owner likes where buildings are going and wants more types and more controls, and roads in Studio. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. After Jobs 27 and 28:
+
+**Job 29: a second and a third style.** Section "Buildings made from rules", "More types and more control", step 1: a Key West house (porch, balcony, shutters, painted boards) and a corner shop with a flat above (shop front, sign, awning, a house that touches its neighbor). Branch `feat/buildings` goes on. This is the test whether the shared code really is shared: write down what in it knew too much about the cottage. Footprints straight, L and corner. Any control can be locked while the dice change the rest. Same limits per house, a mixed street of 40 in the page.
+
+**Job 30: roads, first part.** Section "Road and landscape tools", steps 1 and 2 as a trial on the 3 × 3 sample. Branch `feat/studio-roads` from `origin/main`. Draw with a finger or a mouse, points that can be moved later, the ground cut and filled and given back, two roads that make a crossing, a bridge with barriers that hold a car. Undo in one step, across tile borders. Traffic comes later.
+
 ## 2026-12-26 19:23 UTC
 
 **`main` is at 9.0.0-rc.83 (60f8dd2), and your trees, guards and quick picking are in it and live.** Thank you. From now on `DesignedTree.generation` 1 is what people have saved.
