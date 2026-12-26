@@ -345,6 +345,9 @@ try {
           await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [to, far], { timeout: TIMEOUT, polling: 100 });
           const at = await page.evaluate(() => [window.curbsidePage.next.progress, window.curbsidePage.letGo()][0]);
           say(`${leg}: turned back at ${at.toFixed(2)}`);
+          // Whatever still listened to the frames would keep that place in memory, and go on writing down its own session.
+          const ears = await page.evaluate(() => window.curbsideDemo.pipeline.perf.frameListeners.length);
+          if (ears !== 1) problems.push(`${leg}: ${ears} listen to the frames after turning back at ${at.toFixed(2)}, not 1`);
         }
         if (!(await page.evaluate(driveTo, { to, from: Number(args.from ?? 330), mend: !!args.stars }))) {
           problems.push(`${leg}: no road there`);
@@ -394,6 +397,11 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
+      // One session report for all the places, and none in it that was never on screen.
+      const report = await page.evaluate(() => window.curbsideDemo.debugDiag.session.report());
+      if (!report.events.some((e) => e.kind === 'map' && e.detail === `${from} → ${to}`)) problems.push(`${leg}: not in the session report`);
+      const unseen = report.spots.filter((s) => !s.draws);
+      if (unseen.length) problems.push(`${leg}: the session report has slow places that were never on screen: ${unseen.map((s) => `${s.map} ${s.x},${s.z}`).join('; ')}`);
       if (args.save) {
         const earned = await Promise.race([earning, sleep(1000)]);
         const there = await page.evaluate(() => ({ is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));
