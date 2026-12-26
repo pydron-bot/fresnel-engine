@@ -7,11 +7,13 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CollisionWorld } from '../src/index';
 import { CharacterActor } from '../src/kits/characters/index';
+import { buildTaggedArchetypeGeometry } from '../src/assets/vehicleGlb';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/index';
 import type { CityMapFile } from '../src/kits/urban/index';
 import { ARREST_HAUL_SECONDS, BUSTED_SECONDS, CurbsideLife, curbsideLifeSpawns } from '../examples/curbside-city/lifeRespawn';
 import { PlayerKnockdown } from '../examples/curbside-city/knockdown';
 import { holdInCustody } from '../examples/curbside-city/people/custody';
+import { doorOf } from '../examples/curbside-city/people/carDoor';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
 
@@ -175,26 +177,27 @@ class Seen {
 }
 const deg = (r: number): number => (r * 180) / Math.PI;
 
+// The player's own model and motions, as the game loads them.
+beforeAll(async () => {
+  const file = readFileSync(resolve(__dirname, '../examples/public/assets/curbside/player.glb'));
+  const { scene, animations } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
+  Seen.scene = scene;
+  Seen.library = playerLibrary(scene, animations);
+  scene.updateMatrixWorld(true);
+  for (const f of ['footL', 'footR']) {
+    const bone = scene.getObjectByName(f)!, into = bone.matrixWorld.clone().invert(), all = new Map<string, THREE.Vector3>();
+    bone.traverse((o) => {
+      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
+      for (let i = 0; at && i < at.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
+        if (v.y < 0.02) all.set(v.toArray().map((x) => x.toFixed(2)).join(), v.applyMatrix4(into));
+      }
+    });
+    Seen.soles[f] = [...all.values()];
+  }
+});
+
 describe('the player as they are seen', () => {
-  // The player's own model and motions, as the game loads them.
-  beforeAll(async () => {
-    const file = readFileSync(resolve(__dirname, '../examples/public/assets/curbside/player.glb'));
-    const { scene, animations } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
-    Seen.scene = scene;
-    Seen.library = playerLibrary(scene, animations);
-    scene.updateMatrixWorld(true);
-    for (const f of ['footL', 'footR']) {
-      const bone = scene.getObjectByName(f)!, into = bone.matrixWorld.clone().invert(), all = new Map<string, THREE.Vector3>();
-      bone.traverse((o) => {
-        const at = (o as THREE.Mesh).geometry?.getAttribute('position');
-        for (let i = 0; at && i < at.count; i++) {
-          const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
-          if (v.y < 0.02) all.set(v.toArray().map((x) => x.toFixed(2)).join(), v.applyMatrix4(into));
-        }
-      });
-      Seen.soles[f] = [...all.values()];
-    }
-  });
   it('walks and runs where the game has them, without skating', () => {
     // The motions alone slid 0.48, 0.76, 1.8 and 0.33 m/s at these speeds.
     for (const [push, sprint, most] of [[0.35, false, 0.36], [0.55, false, 0.5], [1, false, 0.33], [1, true, 0.33]] as const) {
@@ -259,6 +262,166 @@ describe('the player as they are seen', () => {
       actor.standUp(); does('get up', 1.5, 0.05);
       now.kneels = true; does('kneel', 1, 0.35);
       now.kneels = false; does('free again', 1, 0.35);
+    }
+  });
+});
+
+describe('a car door', () => {
+  const cars = new Map<string, THREE.BufferGeometry>();
+  beforeAll(async () => {
+    for (const name of ['vehicles', 'coachwork']) {
+      const file = readFileSync(resolve(__dirname, `../examples/public/assets/curbside/${name}.glb`));
+      const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
+      for (const root of scene.children) {
+        const g = buildTaggedArchetypeGeometry(root);
+        if (g) cars.set(`${name} ${root.name}`, g);
+      }
+    }
+  });
+  const car = (name: string): { root: THREE.Group; mesh: THREE.Mesh } => {
+    const root = new THREE.Group(), mesh = new THREE.Mesh(cars.get(name)!, new THREE.MeshBasicMaterial());
+    root.add(mesh);
+    return { root, mesh };
+  };
+
+  it('is found in the side of every car, and on nothing that is ridden', () => {
+    for (const [name, g] of cars) {
+      const l = doorOf(g, 1), r = doorOf(g, -1);
+      if (/scooter|bike|atv|snowmobile/.test(name)) {
+        expect(l, name).toBeNull();
+        continue;
+      }
+      g.computeBoundingBox();
+      expect(l, name).not.toBeNull();
+      expect(r, name).not.toBeNull();
+      expect(l!.front - l!.rear, name).toBeGreaterThan(0.75);
+      expect(l!.front, name).toBeLessThan(g.boundingBox!.max.z - 0.2);
+      expect(l!.top - l!.bottom, name).toBeGreaterThan(0.7);
+      expect(l!.roof, name).toBeLessThan(g.boundingBox!.max.y + 0.1);
+      expect(Math.abs(l!.out - r!.out), name).toBeLessThan(0.06);
+    }
+  });
+
+  /** Beside a car, and into it: frame by frame until nobody is to be seen, or `until` says so. */
+  const goIn = (name: string, x: number, z: number, fps: number, each: (t: number, s: Seen, c: ReturnType<typeof car>) => void, room = (_x: number, _z: number): boolean => true): { s: Seen; c: ReturnType<typeof car>; t: number } => {
+    const c = car(name), s = new Seen(() => 0, fps);
+    s.actor.position.set(x, 0, z);
+    s.actor.resetInterpolation();
+    s.go(0.3);
+    s.body.getIn(c, room);
+    let t = 0;
+    while (s.body.entering && t < 3) {
+      each(t, s, c);
+      s.body.update(1 / fps, s.now);
+      t += 1 / fps;
+      s.model.updateMatrixWorld(true);
+    }
+    return { s, c, t };
+  };
+  /** The furthest a hand is from the handle while the door is being pulled. */
+  const pulls = (s: Seen): number => {
+    const { cars, character } = s.body, a = cars.door.angle;
+    return cars.step === 'door' && a > 0 && a < 0.35 ? Math.max(character.reachError('left'), character.reachError('right')) : 0;
+  };
+
+  it('is what they get in by: a hand on the handle, into the seat, on time', () => {
+    for (const [name, x, z, fps, side] of [
+      ['coachwork sedan', 3.2, -1, 60, 1], ['coachwork sedan', -3, 2, 60, -1], ['vehicles van', 1.9, 0.4, 30, 1], ['coachwork firetruck', 2, 0, 60, 1], ['vehicles sports', 0.5, 4.5, 20, 1], ['coachwork compact', 5, 2.5, 120, 1],
+    ] as const) {
+      let off = 0, fast = 0, last: THREE.Vector3 | null = null;
+      const { s, c, t } = goIn(name, x, z, fps, (_t, s) => {
+        off = Math.max(off, pulls(s));
+        const hips = s.at('hips');
+        if (last) fast = Math.max(fast, hips.distanceTo(last) * fps);
+        last = hips;
+      });
+      expect(s.body.cars.door.place?.side, name).toBe(side);
+      expect(t, name).toBeLessThan(1.65);
+      expect(off, `${name}: the hand from the handle`).toBeLessThan(0.03);
+      expect(fast, name).toBeLessThan(12);
+      // In the car, and the door shuts behind them.
+      const seat = c.root.worldToLocal(s.at('hips')), box = c.mesh.geometry.boundingBox!;
+      expect(Math.abs(seat.x), name).toBeLessThan(box.max.x);
+      expect(s.at('head').y, name).toBeLessThan(box.max.y + 0.05);
+      expect(s.body.cars.door.mesh.visible).toBe(true);
+      s.body.cars.swing(0.3);
+      expect(s.body.cars.door.mesh.visible).toBe(false);
+      expect(s.body.cars.at).toBeNull();
+    }
+  });
+
+  it('moves with a car that rolls or leans', () => {
+    for (const move of [(t: number, r: THREE.Group) => { r.position.z = 3 * t; }, (_t: number, r: THREE.Group) => { r.rotation.z = 0.3; }, (t: number, r: THREE.Group) => { r.rotation.set(0.1, 0.4 * t, 0); }]) {
+      let off = 0;
+      goIn('coachwork sedan', 2.4, -1, 60, (t, s, c) => {
+        off = Math.max(off, pulls(s));
+        move(t, c.root);
+      });
+      expect(off).toBeLessThan(0.03);
+    }
+  });
+
+  it('is the other one when there is a wall, and none between two', () => {
+    const wall = (side: number) => (x: number, _z: number): boolean => x * side < 1.2;
+    expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, wall(1)).s.body.cars.door.place?.side).toBe(-1);
+    expect(goIn('coachwork sedan', -0.6, 3, 60, () => {}, wall(-1)).s.body.cars.door.place?.side).toBe(1);
+    expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, () => false).t).toBe(0);
+  });
+
+  it('holds nobody up: at the pedals they are in, and out again from any moment', () => {
+    for (let at = 0; at < 1.2; at += 0.07) {
+      let wants = -1;
+      const { t } = goIn('coachwork sedan', 3, -1.5, 60, (t, s) => {
+        if (t >= at && wants < 0) wants = t;
+        if (wants >= 0) s.body.cars.now();
+      });
+      if (wants >= 0) expect(t - wants, `from ${at.toFixed(2)} s`).toBeLessThan(0.15);
+
+      // Out again: the body comes along to where the game has them, and does not jump.
+      const c = car('coachwork sedan'), s = new Seen();
+      s.actor.position.set(3, 0, -1.5);
+      s.actor.resetInterpolation();
+      s.go(0.3);
+      s.body.getIn(c, () => true);
+      for (let k = 0; k < at * 60; k++) s.body.update(1 / 60, s.now);
+      if (!s.body.entering) continue;
+      s.actor.position.set(2.5, 0, 0);
+      s.actor.resetInterpolation();
+      s.body.turnBack(2.5, 0);
+      let last = s.at('hips'), fast = 0;
+      s.go(0.8, () => {
+        const hips = s.at('hips');
+        fast = Math.max(fast, hips.distanceTo(last) * 60);
+        last = hips;
+      });
+      expect(fast, `out again after ${at.toFixed(2)} s`).toBeLessThan(13);
+      expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z), 'where the game has them').toBeLessThan(0.01);
+    }
+  });
+
+  it('lets them out onto their feet, wherever the stick takes them', () => {
+    for (const push of [0, 1, -1]) for (const fps of [60, 20]) {
+      const c = car('coachwork sedan'), s = new Seen(() => 0, fps);
+      s.actor.position.set(2.5, 0, 0);
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, 2.5, 0, () => true);
+      expect(s.body.cars.step).toBe('out');
+      s.stick.moveY = push;
+      let last: THREE.Vector3 | null = null, fast = 0, t = 0, met = 0;
+      s.go(1.4, () => {
+        t += 1 / fps;
+        const hips = s.at('hips');
+        if (last) fast = Math.max(fast, hips.distanceTo(last) * fps);
+        last = hips;
+        // Out of the seat they began in.
+        if (t < 1.5 / fps) expect(Math.abs(hips.x)).toBeLessThan(0.9);
+        if (!met && Math.hypot(s.body.character.x - s.actor.renderPosition.x, s.body.character.z - s.actor.renderPosition.z) < 0.01) met = t;
+      });
+      expect(met, `stick ${push} at ${fps}`).toBeGreaterThan(0);
+      expect(met).toBeLessThan(0.95);
+      expect(fast).toBeLessThan(14);
+      expect(s.body.cars.at).toBeNull();
     }
   });
 });

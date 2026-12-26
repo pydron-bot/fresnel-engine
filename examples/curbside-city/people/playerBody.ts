@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, AnimSkeleton, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { HUMANOID_BODY } from '../../../src/kits/characters/index';
+import { boardClips, InAndOut, type Car } from './doors';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
 
 /** Fastest turn on the feet, rad/s, and how eagerly the body follows the way. */
@@ -38,10 +39,10 @@ export type Act = keyof typeof ACTS;
 const UPPER = ['chest'] as const;
 const BODY = { ...HUMANOID_BODY, shoe: [0.07, 0.17] } as const;
 
-type Params = { speed: number; pace: number };
+type Params = { speed: number; pace: number; board: number };
 const GAIT = { by: 'speed', at: [[0, 'Idle'], [PEOPLE_WALK_SPEED, 'Walk'], [PEOPLE_RUN_SPEED, 'Run']], follow: 0.05 } as const;
 const GRAPH: AnimGraph<Params> = {
-  params: { speed: 0, pace: 1 },
+  params: { speed: 0, pace: 1, board: 1 },
   layers: [
     {
       name: 'body',
@@ -51,6 +52,8 @@ const GRAPH: AnimGraph<Params> = {
         air: { motion: { play: 'Run', rate: 0.3 } },
         ride: { motion: 'Ride' },
         kneel: { motion: 'Arrested' },
+        boardleft: { motion: { play: 'BoardLeft', rate: 'board' } },
+        boardright: { motion: { play: 'BoardRight', rate: 'board' } },
         rise: { motion: { play: 'GetUpFast', rate: 0.75 }, next: 'ground', fade: 0.2 },
       },
     },
@@ -152,8 +155,8 @@ export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.Anima
     rotation: [all.rest[i * 7 + 3], all.rest[i * 7 + 4], all.rest[i * 7 + 5], all.rest[i * 7 + 6]] as [number, number, number, number],
   }])));
   const once = { loop: false } as const;
-  return new AnimLibrary(skeleton, clips, {
-    Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once,
+  return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton)], {
+    Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once, BoardLeft: once, BoardRight: once,
     ...Object.fromEntries(Object.values(ACTS).map((name) => [name, once])),
   });
 }
@@ -165,9 +168,16 @@ export class PlayerBody {
   private readonly led: Led;
   /** Whether it has been seen since it was last put somewhere. */
   private fresh = true;
-  private state: 'ground' | 'air' | 'water' | 'seat' | 'kneel' | 'led' = 'ground';
+  private state: 'ground' | 'air' | 'water' | 'seat' | 'kneel' | 'led' | 'door' = 'ground';
   private hold: Hold | null = null;
+  /** Where the game had them, and where they were drawn. */
   private readonly was = { x: 0, z: 0 };
+  private readonly at = { x: 0, z: 0 };
+  private readonly drawn = { x: 0, z: 0 };
+  /** Behind where the game has them, after a car door, and how much of that is left. */
+  private readonly late = { x: 0, z: 0, time: 0, seconds: 0 };
+  /** In and out of cars. */
+  readonly cars: InAndOut;
   /** The way it goes, m/s, and how that changes: ahead and to the left. */
   private vx = 0;
   private vz = 0;
@@ -193,6 +203,75 @@ export class PlayerBody {
     this.character = new AnimCharacter(this.animator, { body: BODY, groundAt: underfoot });
     this.bones = library.skeleton.bind(model);
     this.led = new Led(this.character);
+    this.cars = new InAndOut(new THREE.MeshBasicNodeMaterial());
+  }
+
+  /** Whether they are on their way into a car, and still to be seen. */
+  get entering(): boolean { return this.cars.step === 'run' || this.cars.step === 'door'; }
+
+  /** Into a car the game already has them in. `free`: whether somebody can stand at a place. */
+  getIn(car: Car, free: (x: number, z: number) => boolean): void {
+    this.cars.stop(this);
+    if (this.fresh || this.character.driven || this.state === 'water') return;
+    if (!this.cars.enter(this, car, free)) return;
+    this.quiet();
+    this.character.look(null);
+    this.state = 'door';
+  }
+
+  /** Out of a car, to where the game has them now. */
+  getOut(car: Car, x: number, z: number, free: (x: number, z: number) => boolean): void {
+    const c = this.character;
+    if (this.entering && this.cars.at === car.root) {
+      this.turnBack(x, z);
+      return;
+    }
+    this.cars.stop(this);
+    if (!this.cars.leave(this, car, x, z, free)) return;
+    this.quiet();
+    c.look(null);
+    this.fresh = false;
+    this.state = 'door';
+  }
+
+  /** Not in yet, and out again: from where they are. */
+  turnBack(x: number, z: number): void {
+    this.cars.stop(this);
+    this.behind(x, z);
+  }
+
+  /** In a car's seat or up from it. */
+  board(side: 1 | -1, up: boolean): void {
+    this.animator.set('board', up ? -1 : 1);
+    this.animator.go(side > 0 ? 'boardleft' : 'boardright', { fade: up ? 0 : 0.08, at: up ? 1 : 0 });
+  }
+
+  /** On the legs at this speed. */
+  feet(speed: number): void {
+    const a = this.animator;
+    if (a.state() !== 'ground') a.go('ground', { fade: 0.12 });
+    a.set('speed', speed);
+    a.set('pace', Math.max(1, speed / PEOPLE_RUN_SPEED));
+  }
+
+  height(x: number, z: number, dt: number): number {
+    const y = this.character.y, to = this.tread(x, z);
+    return y + (to - y) * (1 - Math.exp(-dt * 16));
+  }
+
+  /** The body is here, the game has it there: it catches up. */
+  private behind(x: number, z: number): void {
+    const { character: c, late } = this;
+    late.x = c.x - x;
+    late.z = c.z - z;
+    late.time = 0;
+    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 8);
+    this.was.x = x;
+    this.was.z = z;
+    this.drawn.x = c.x;
+    this.drawn.z = c.z;
+    this.vx = this.vz = 0;
+    this.state = 'door';
   }
 
   /** The next frame shows it where the game has it then, however far that is. */
@@ -219,12 +298,32 @@ export class PlayerBody {
 
   /** One drawn frame, `dt` seconds after the last. */
   update(dt: number, now: PlayerNow): void {
+    this.cars.swing(dt);
     if (dt <= 0 && !this.fresh) return;
+    if (this.cars.step !== 'none') {
+      if (now.led || now.seat || now.kneels) this.cars.stop(this);
+      else if (this.cars.step === 'out') {
+        if (!this.cars.goOut(dt, this)) this.behind(now.x, now.z);
+        return this.shown(dt);
+      } else {
+        if (!this.cars.goIn(dt, this)) this.fresh = true;
+        return this.shown(dt);
+      }
+    }
     if (now.led) this.follow(dt, now, now.led);
     else if (now.seat) this.sit(dt, now);
     else this.stand(dt, now);
     this.fresh = false;
     this.character.write(this.model, this.bones);
+  }
+
+  private shown(dt: number): void {
+    this.character.update(dt);
+    this.character.write(this.model, this.bones);
+  }
+
+  dispose(): void {
+    this.cars.dispose();
   }
 
   // ---- As something else has it
@@ -293,12 +392,24 @@ export class PlayerBody {
 
   private stand(dt: number, now: PlayerNow): void {
     const c = this.character, a = this.animator, s = this.spot;
-    const on = now.kneels ? 'kneel' : now.on, was = this.state, floor = this.tread(now.x, now.z);
+    const on = now.kneels ? 'kneel' : now.on, was = this.state, at = this.at, late = this.late;
+    at.x = now.x;
+    at.z = now.z;
+    if (late.time < late.seconds) {
+      late.time += dt;
+      const u = Math.min(1, late.time / late.seconds), k = 1 - u * u * (3 - 2 * u);
+      at.x += late.x * k;
+      at.z += late.z * k;
+    }
+    const floor = this.tread(at.x, at.z);
     // How high: on what is drawn there; in the air and in the water where the game has them, over what is drawn.
     const y = now.on === 'ground' ? floor : Math.max(now.y, now.on === 'air' ? floor : -Infinity);
-    s.x = now.x;
-    s.z = now.z;
+    s.x = at.x;
+    s.z = at.z;
     if (this.fresh || (was !== 'led' && Math.hypot(now.x - this.was.x, now.z - this.was.z) > ELSEWHERE)) {
+      late.seconds = 0;
+      s.x = at.x = now.x;
+      s.z = at.z = now.z;
       s.y = y;
       s.yaw = now.yaw;
       this.quiet();
@@ -326,10 +437,12 @@ export class PlayerBody {
       this.state = on;
     }
     if (this.fresh || was === 'led' || was === 'seat') {
-      this.was.x = now.x;
-      this.was.z = now.z;
+      this.drawn.x = at.x;
+      this.drawn.z = at.z;
     }
     if (dt > 0) this.go(dt, now, on);
+    this.drawn.x = at.x;
+    this.drawn.z = at.z;
     this.was.x = now.x;
     this.was.z = now.z;
     c.feet = on === 'ground' && this.rising <= 0.25;
@@ -360,8 +473,8 @@ export class PlayerBody {
     if (this.rising > 0) this.rising = Math.max(0, this.rising - dt / 0.85);
     // As it is seen to go: somebody who runs into a wall stands there.
     const k = 1 - Math.exp(-dt / 0.03), ox = this.vx, oz = this.vz;
-    this.vx += ((now.x - this.was.x) / dt - this.vx) * k;
-    this.vz += ((now.z - this.was.z) / dt - this.vz) * k;
+    this.vx += ((this.at.x - this.drawn.x) / dt - this.vx) * k;
+    this.vz += ((this.at.z - this.drawn.z) / dt - this.vz) * k;
     const speed = Math.hypot(this.vx, this.vz), goes = speed > STILL && on !== 'kneel', way = goes ? Math.atan2(this.vx, this.vz) : now.yaw;
     const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', aims = (now.aims || now.hold !== null || acting) && on !== 'kneel' && this.rising <= 0;
     // The legs: along the way, but never further from the arms than a body turns; then they walk backwards.

@@ -135,6 +135,8 @@ import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
 import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
+import { doorOf } from './people/carDoor';
+import { AT_REST, type Car as DoorCar } from './people/doors';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
@@ -3178,10 +3180,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** The player's body in this frame: on their feet, at a helm or astride, in the air, in the water, down or climbing. */
   function drawPlayer(dt: number, climber: THREE.Object3D | null, atHelm: boolean, wet: boolean, hidden: boolean): void {
     if (!playerBody || !playerModel) return;
-    const astride = !onFoot && !!playerCarRoot && !!playerSeat;
-    if (hidden || !(onFoot || astride)) {
-      playerModel.visible = false;
-      playerBody.elsewhere();
+    const astride = !onFoot && !!playerCarRoot && !!playerSeat, cars = playerBody.cars;
+    if (playerBody.entering && onFoot) playerBody.turnBack(player.renderPosition.x, player.renderPosition.z);
+    else if (playerBody.entering && (hidden || cars.at !== playerCarRoot)) cars.stop(playerBody);
+    // Touch the pedals, or be hit, and they are in.
+    if (playerBody.entering && (playerPedals || Math.abs(car.speed) > AT_REST || !car.grounded)) cars.now();
+    if (cars.at && !cars.at.parent) cars.door.off();
+    if (hidden || !(onFoot || astride || playerBody.entering)) {
+      if (playerModel.visible) {
+        playerModel.visible = false;
+        playerBody.elsewhere();
+      }
+      cars.swing(dt);
       return;
     }
     playerModel.visible = true;
@@ -3215,6 +3225,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     playerBody.update(dt, n);
   }
+  /** The player's car as one whose door somebody uses: with a door, on its wheels and at rest. Null for any other. */
+  function doorCar(): DoorCar | null {
+    const mesh = playerCarRoot?.children[0] as THREE.Mesh | undefined;
+    if (!mesh?.isMesh || !mesh.geometry.hasAttribute('aPartKind') || playerSeat || playerTipped || firstPerson) return null;
+    if (!car.grounded || playerPhys.y > 0.05 || Math.abs(car.speed) > AT_REST || ownCar.wrecked || ownCarSinking()) return null;
+    return { root: playerCarRoot!, mesh };
+  }
+  /** Whether somebody can stand there: no wall, and no other car. */
+  function roomAt(x: number, z: number): boolean {
+    const at = collision.resolveCircle(x, z, 0.26);
+    if (Math.hypot(at.x - x, at.z - z) > 0.08) return false;
+    for (const a of traffic.agents) {
+      if (a.away || Math.abs(a.x - x) + Math.abs(a.z - z) > 9) continue;
+      const d = carFx.dimsOf(a.archetype), sn = Math.sin(a.yaw), cs = Math.cos(a.yaw), dx = x - a.x, dz = z - a.z, ahead = dx * sn + dz * cs;
+      if (Math.abs(dx * cs - dz * sn) < d.halfWidth + 0.24 && ahead < d.front + 0.24 && ahead > -d.rear - 0.24) return false;
+    }
+    return true;
+  }
+  let playerPedals = false;
   let playerCasts = true;
   let playerShadowsOf: THREE.Object3D | null = null;
   let playerHolds: typeof weapons.current | null = null;
@@ -3253,6 +3282,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.attachSkinnedModel(bones);
     let library = playerLibraries.get(name);
     if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
+    playerBody?.dispose();
     playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)));
     playerModel?.removeFromParent();
     sk.visible = false;
@@ -3369,6 +3399,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       yield 'models: cars in traffic';
       carFx.setModels(lib.instancedGeometries);
       yield 'models: lamps on the cars';
+      for (const g of lib.instancedGeometries.values()) {
+        doorOf(g, 1);
+        doorOf(g, -1);
+        yield 'models: doors of the cars';
+      }
       // Resolve the requested vehicle through the normal garage path.
       applyPlayerCarModel(playerCarIdx);
       yield "models: the player's car";
@@ -5962,6 +5997,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.yaw = car.yaw;
       player.resetPose();
       player.resetInterpolation();
+      const left = byPlayer ? doorCar() : null;
+      if (left) playerBody?.getOut(left, player.position.x, player.position.z, roomAt);
       camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
       modeBtn.textContent = 'On foot (E)';
       modeBtn.classList.add('on');
@@ -6076,6 +6113,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Getting in: the radio's "now playing" card drops in (Original Curbside ui/radioToast.ts).
     showRadioCard();
     syncControlsUi();
+    const taken = byPlayer ? doorCar() : null;
+    if (taken) playerBody?.getIn(taken, roomAt);
   }
 
   const TIMES = [
@@ -7180,6 +7219,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerLanded = 0;
       let playerJumped = false;
       const carLeft = onFoot;
+      playerPedals = !onFoot && (Math.abs(driveThrottle) > 0.1 || lastSnap.handbrake);
       // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
       if (playerPhys.archetype !== currentCarArch) setCarArchetype(playerPhys, currentCarArch);
       if (!onFoot) {
@@ -11125,5 +11165,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { headlights.dispose(); playerBody?.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
