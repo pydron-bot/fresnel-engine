@@ -19,6 +19,12 @@ export interface TreeRecipe {
   /** Height multiplier retained for the original saved recipes. */
   age: number;
   years: number;
+  phoneNear: number;
+  phoneMiddle: number;
+  phoneFar: number;
+  highNear: number;
+  highMiddle: number;
+  highFar: number;
   limbs: number;
   angle: number;
   bare: number;
@@ -75,6 +81,12 @@ const limits = {
   droop: [-0.25, 0.45],
   age: [0.15, 1],
   years: [1, 100],
+  phoneNear: [900, 2200],
+  phoneMiddle: [320, 860],
+  phoneFar: [140, 300],
+  highNear: [2500, 12000],
+  highMiddle: [900, 2400],
+  highFar: [240, 850],
   limbs: [1, 100],
   angle: [5, 155],
   bare: [0, 0.9],
@@ -120,6 +132,12 @@ function read(input: Partial<TreeRecipe>): TreeRecipe {
     leaves: 1,
     droop: 0,
     age: 1,
+    phoneNear: 1400,
+    phoneMiddle: 480,
+    phoneFar: 156,
+    highNear: 6400,
+    highMiddle: 1800,
+    highFar: 500,
     limbs: original?.children[0] ?? (column ? 54 : fat ? 9 : 14),
     angle: Math.round(original?.angle[1] ?? (column ? 17 : preset === 'umbrella_acacia' ? 68 : 45)),
     bare: original?.start[1] ?? (column ? 0.13 : fat ? 0.78 : 0.47),
@@ -142,7 +160,9 @@ function read(input: Partial<TreeRecipe>): TreeRecipe {
       !Number.isFinite(v) ||
       v < lo ||
       v > hi ||
-      (['seed', 'years', 'limbs', 'angle', 'fronds', 'ribs', 'arms'].includes(name) && !Number.isInteger(v))
+      ((['seed', 'years', 'limbs', 'angle', 'fronds', 'ribs', 'arms'].includes(name) ||
+        /^(phone|high)/.test(name)) &&
+        !Number.isInteger(v))
     )
       throw Error(
         'Tree ' +
@@ -352,7 +372,10 @@ export class DesignedTree {
     if (tier !== 'phone' && tier !== 'high') throw Error('Unknown tree quality.');
     const shape = yield* grow(read(input));
     const lod: BufferGeometry[] = [];
-    for (const budget of tier === 'phone' ? [1400, 480, 156] : [6400, 1800, 500])
+    const r = shape.recipe;
+    for (const budget of tier === 'phone'
+      ? [r.phoneNear, r.phoneMiddle, r.phoneFar]
+      : [r.highNear, r.highMiddle, r.highFar])
       lod.push(yield* mesh(shape, budget));
     return new DesignedTree(shape, lod);
   }

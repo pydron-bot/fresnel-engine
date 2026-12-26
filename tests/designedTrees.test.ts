@@ -202,3 +202,46 @@ it('routes family controls into actual geometry, colour and branch structure', (
   expect(cactus.shape.sprigs.length).toBe(0);
   for (const t of [base, other, palm, cactus]) t.dispose();
 });
+
+for (const tier of ['phone', 'high'] as const)
+  it.each(DesignedTree.kinds)('spends 90–100 percent of each ' + tier + ' target on %s', (preset) => {
+    for (const overrides of [
+      {},
+      { years: 1, leaves: 0, flowers: 0 },
+      { years: 100, leaves: 0.2, ribs: 24, arms: 7 },
+    ]) {
+      const custom = overrides.years
+        ? { phoneNear: 1213, phoneMiddle: 353, phoneFar: 175, highNear: 9001, highMiddle: 2321, highFar: 503 }
+        : {};
+      const tree = DesignedTree.build({ preset, ...overrides, ...custom }, tier);
+      const r = tree.shape.recipe;
+      const limits =
+        tier === 'phone' ? [r.phoneNear, r.phoneMiddle, r.phoneFar] : [r.highNear, r.highMiddle, r.highFar];
+      for (const [i, t] of tree.triangles.entries()) {
+        expect(t).toBeGreaterThanOrEqual(limits[i] * 0.9);
+        expect(t).toBeLessThanOrEqual(limits[i]);
+        expect(tree.lod[i].attributes.position.array.every(Number.isFinite)).toBe(true);
+      }
+      tree.dispose();
+    }
+  });
+it('switches on projected size and reverses a complementary fade without stacking instances', () => {
+  const tree = DesignedTree.build({ height: 5 }),
+    maps = treeMaps();
+  const camera = new PerspectiveCamera(50),
+    group = grove([{ tree, plants: [{ x: 0, y: 0, z: 18, scale: 1, yaw: 0 }] }], maps);
+  expect(group.update(camera, 0, 0, 1).counts).toEqual([0, 1, 0, 0]);
+  camera.zoom = 2;
+  camera.updateProjectionMatrix();
+  const mid = group.update(camera, 0.08, 0, 1);
+  expect(mid.draws).toBe(2);
+  expect(mid.triangles).toBe(tree.triangles[0] + tree.triangles[1]);
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+  expect(group.update(camera, 0.02, 0, 1).draws).toBe(2);
+  expect(group.update(camera, 0.2, 0, 1).draws).toBe(1);
+  expect(tree.lod[0].hasAttribute('aDesignFade')).toBe(false);
+  group.dispose();
+  tree.dispose();
+  maps.dispose();
+});

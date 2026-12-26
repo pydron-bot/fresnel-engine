@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import {
   attribute,
+  screenCoordinate,
+  select,
   positionLocal,
   texture,
   uniform,
@@ -15,7 +17,7 @@ import {
 } from 'three/tsl';
 import { library } from './cluster';
 import { buildWind } from '../../webgpu/foliage/wind';
-import { buildOctImpostor } from '../../webgpu/foliage/impostor';
+import { bayer4, buildOctImpostor } from '../../webgpu/foliage/impostor';
 import type { DesignedTree } from './grow';
 
 /** Lazy cluster and bark textures. Use 256 px on phone, 512 px on high. Dispose after the last grove. */
@@ -76,7 +78,11 @@ export function grove(
         .mul(wind.uStrength.clamp(0, Math.min(1, shape.height * 0.35))),
     );
     mat.colorNode = mix(base.rgb, sprig.rgb.mul(tint), leaf).mul(attribute<'vec3'>('color', 'vec3'));
-    mat.opacityNode = mix(base.a, sprig.a.mul(presence), leaf);
+    // Use the same 4x4 screen pattern and signed convention as distant pictures.
+    const fade = attribute<'float'>('aDesignFade', 'float');
+    const threshold = bayer4(screenCoordinate.xy);
+    const keep = select(fade.greaterThanEqual(0), fade.greaterThan(threshold), fade.abs().lessThanEqual(threshold));
+    mat.opacityNode = mix(base.a, sprig.a.mul(presence), leaf).mul(select(keep, 1, 0));
     // Both faces of a cluster follow the crown, even where its folds turn away from the eye.
     // Three's NormalMapNode declaration omits the TSL vector extensions.
     const barkNormal = normalMap(texture(normal, uv()).xyz, vec2(0.35)) as unknown as typeof normalView;
@@ -84,7 +90,15 @@ export function grove(
     const transmission = normalView.dot(positionViewDirection).abs().oneMinus().mul(0.23).add(0.08);
     mat.emissiveNode = sprig.rgb.mul(tint).mul(transmission).mul(foliage.w).mul(leaf);
     const tiers = tree.lod.map((geometry) => {
-      const mesh = new T.InstancedMesh(geometry, mat, capacity);
+      // Instance attributes are local to this grove. Share the immutable vertex buffers.
+      const view = new T.BufferGeometry();
+      for (const [name, buffer] of Object.entries(geometry.attributes)) view.setAttribute(name, buffer);
+      view.setIndex(geometry.index);
+      view.setAttribute(
+        'aDesignFade',
+        new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage),
+      );
+      const mesh = new T.InstancedMesh(view, mat, capacity);
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -117,7 +131,24 @@ export function grove(
     const matrices = plants.map((p) =>
       new T.Matrix4().makeRotationY(p.yaw).scale(new T.Vector3().setScalar(p.scale)).setPosition(p.x, p.y, p.z),
     );
-    return { shape, tiers, mat, plants, matrices, far, sprite, tint, presence, tris: tree.triangles };
+    const current = new Int8Array(capacity).fill(-1),
+      prior = current.slice(),
+      progress = new Float32Array(capacity).fill(1);
+    return {
+      shape,
+      current,
+      prior,
+      progress,
+      tiers,
+      mat,
+      plants,
+      matrices,
+      far,
+      sprite,
+      tint,
+      presence,
+      tris: tree.triangles,
+    };
   });
   let time = 0;
   function update(camera: T.Camera, dt: number, strength: number, season: number, level = -1) {
@@ -137,7 +168,20 @@ export function grove(
     let draws = 0,
       triangles = 0;
     const counts = [0, 0, 0, 0];
-    for (const { shape, plants, matrices, tiers, tint, presence, far, sprite, tris } of batches) {
+    for (const {
+      shape,
+      current,
+      prior,
+      progress,
+      plants,
+      matrices,
+      tiers,
+      tint,
+      presence,
+      far,
+      sprite,
+      tris,
+    } of batches) {
       tint.value.setHex(seasons[shape.evergreen ? 1 : season]);
       presence.value = season === 3 && !shape.evergreen ? 0 : 1;
       if (far) {
@@ -146,31 +190,53 @@ export function grove(
         far.geometry.instanceCount = 0;
       }
       for (const t of tiers) t.count = 0;
+      function put(i: number, l: number, weight: number) {
+        const p = plants[i];
+        if (l === 3 && far) {
+          const j = far.geometry.instanceCount++;
+          far.poseAttr.setXYZW(j, p.x, p.y, p.z, p.scale);
+          far.metaAttr.setXYZW(j, p.yaw, weight, (i * 0.618) % 1, p.scale);
+          triangles += 2;
+        } else {
+          const m = tiers[l];
+          m.geometry.getAttribute('aDesignFade').setX(m.count, weight);
+          m.setMatrixAt(m.count++, matrices[i]);
+          triangles += tris[l];
+        }
+      }
       for (let i = 0; i < plants.length; i++) {
         const p = plants[i],
           eye = camera.position;
-        const distance = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) / (p.scale * shape.height);
+        const distance =
+          camera.projectionMatrix.elements[15] === 1
+            ? 1
+            : Math.max(0.01, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z));
+        const projected = (0.5 * camera.projectionMatrix.elements[5] * p.scale * shape.height) / distance;
         const l =
           level < 0
-            ? distance < 2.6
+            ? projected > 0.42
               ? 0
-              : distance < 5
+              : projected > 0.22
                 ? 1
-                : distance < 9 || !far
+                : projected > 0.12 || !far
                   ? 2
                   : 3
             : Math.min(level, far ? 3 : 2);
         counts[l]++;
-        if (l === 3 && far) {
-          const j = far.geometry.instanceCount++;
-          far.poseAttr.setXYZW(j, p.x, p.y, p.z, p.scale);
-          far.metaAttr.setXYZW(j, p.yaw, 1, (i * 0.618) % 1, p.scale);
-          triangles += 2;
-        } else {
-          const m = tiers[l];
-          m.setMatrixAt(m.count++, matrices[i]);
-          triangles += tris[l];
+        if (level >= 0 || current[i] === -1) {
+          current[i] = l;
+          progress[i] = 1;
+        } else if (current[i] !== l) {
+          const last = current[i];
+          if (progress[i] < 1 && prior[i] === l) progress[i] = 1 - progress[i];
+          else progress[i] = 0;
+          prior[i] = last;
+          current[i] = l;
         }
+        progress[i] = Math.min(1, progress[i] + Math.max(0, dt) / 0.16);
+        const f = progress[i];
+        if (f < 1) put(i, prior[i], f > 0 ? -f : 1);
+        if (f > 0) put(i, l, f);
       }
       if (far && sprite) {
         sprite.visible = far.geometry.instanceCount > 0;
@@ -182,6 +248,7 @@ export function grove(
         if (t.visible) {
           draws++;
           t.instanceMatrix.needsUpdate = true;
+          t.geometry.getAttribute('aDesignFade').needsUpdate = true;
         }
       }
     }
@@ -206,7 +273,10 @@ export function grove(
     },
     dispose() {
       for (const b of batches) {
-        for (const m of b.tiers) m.dispose();
+        for (const m of b.tiers) {
+          m.dispose();
+          m.geometry.dispose();
+        }
         b.mat.dispose();
         b.far?.dispose();
       }

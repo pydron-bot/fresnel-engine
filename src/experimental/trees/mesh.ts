@@ -1,6 +1,7 @@
 /*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
 import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
 import type { Steps } from '../../core/steps';
+import { woodPlan, sectionAt, crown } from './detail';
 import { family } from './kinds';
 import type { TreeShape } from './grow';
 
@@ -29,49 +30,36 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   }
   const kind = family(shape.recipe.preset),
     succulent = kind === 'cactus';
-  const woody = sprigs.length ? Math.floor(budget * (succulent ? 0.88 : kind === 'frond' ? 0.19 : 0.36)) : budget;
-  const orderBySize = [...limbs].sort((a, b) => a.order - b.order);
-  const rings = orderBySize.reduce((n, l) => n + l.sections.length - 1, 0);
-  for (let i = 0; i < limbs.length; i++) {
-    const { order, sections, sides, ribs = 0, flat = 1 } = orderBySize[i];
-    const left = woody - indices.length / 3;
-    if (left < 6) break;
-    const around =
-      flat < 1 && woody < limbs.length * 24
-        ? 3
-        : succulent
-          ? Math.max(
-              3,
-              Math.min(
-                sides,
-                (ribs && budget >= 1200) || Math.floor(woody / (rings * 2)) >= sides
-                  ? sides
-                  : Math.floor(Math.sqrt(woody / (limbs.length * 2))),
-              ),
-            )
-          : Math.min(sides, order === 0 ? (budget > 1000 ? 8 : 4) : budget > 2000 ? 5 : 3);
-    const steps = Math.min(
-      sections.length - 1,
-      Math.floor(left / (2 * around)),
-      succulent
-        ? Math.max(flat < 1 ? 2 : 1, Math.floor(woody / (limbs.length * 2 * around)))
-        : order === 0
-          ? Math.max(3, Math.floor(Math.sqrt(budget) / 4))
-          : Math.max(1, Math.floor(budget / 1400)),
-    );
-    if (!steps) break;
+  const strips = sprigs.filter((s) => s.ribbon),
+    clusters = sprigs.filter((s) => !s.ribbon);
+  const quads = Math.floor(budget / 2);
+  const wood = Math.max(
+    Math.floor(quads * (succulent ? 0.88 : kind === 'frond' ? 0.22 : 0.33)),
+    strips.length ? 0 : quads - clusters.length * 2,
+  );
+  const plan = woodPlan(shape, wood);
+  for (const [i, { limb, around, steps }] of plan.entries()) {
+    const { order, ribs = 0, flat = 1 } = limb;
     for (let j = 0; j <= steps; j++) {
-      const s = sections[Math.round((j * (sections.length - 1)) / steps)];
+      const s = sectionAt(limb, j / steps);
       for (let k = 0; k <= around; k++) {
-        const a = (k / around) * 2 * Math.PI,
+        // Add edge samples between rib crests without moving the crests.
+        const ridged = ribs > 0 && around >= 2 * ribs,
+          extra = around - 2 * ribs;
+        const u = ridged ? (k <= around - 2 * extra ? k : 2 * ribs - (around - k) * 0.5) / (2 * ribs) : k / around;
+        const a = u * 2 * Math.PI,
           n = new V(Math.cos(a), 0, Math.sin(a) / flat).normalize().applyQuaternion(s.rotation),
-          rib = ribs && around === 2 * ribs && k % 2 ? 0.86 : 1,
+          rib = ridged ? 0.93 + 0.07 * Math.cos(a * ribs) : 1,
+          flute =
+            steps > limb.sections.length && !succulent
+              ? 1 + 0.024 * Math.sin(j * 0.49 + (k % around) * 4.1 + limb.id)
+              : 1,
           offset = new V(Math.cos(a), 0, Math.sin(a) * flat).applyQuaternion(s.rotation);
         const index = positions.length / 3;
         vertex(
-          s.point.clone().addScaledVector(offset, s.radius * rib),
+          s.point.clone().addScaledVector(offset, s.radius * rib * flute * (flat < 1 && steps === 2 ? 1.27 : 1)),
           n,
-          k / around,
+          u,
           (j / steps) * (order === 0 ? 5 : 2),
           0,
         );
@@ -83,14 +71,18 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     }
     if (i % 10 === 0) yield 'bark';
   }
-  const strips = sprigs.filter((s) => s.ribbon),
-    clusters = sprigs.filter((s) => !s.ribbon);
-  const stripBudget = (budget - indices.length / 3) * (clusters.length ? 0.72 : 1);
-  const stripCount = Math.min(strips.length, Math.floor(stripBudget / (kind === 'frond' ? 6 : 4)));
+  const free = quads - indices.length / 6;
+  const stripBudget = clusters.length ? Math.max(free - 2 * clusters.length, Math.floor(free * 0.72)) : free;
+  const stripCount = Math.min(strips.length, Math.floor(stripBudget / (kind === 'frond' ? 3 : 2)));
+  const ribbons = crown(strips, stripCount);
+  let stripLeft = stripBudget;
   for (let i = 0; i < stripCount; i++) {
-    const s = strips[Math.floor((i * strips.length) / stripCount)],
+    const s = kind === 'frond' ? strips[Math.floor((i * strips.length) / stripCount)] : ribbons[i],
       path = s.ribbon!;
-    const steps = Math.min(path.length - 1, Math.floor(stripBudget / (2 * stripCount)));
+    const share = Math.floor(stripLeft / (stripCount - i));
+    const cols = Math.max(1, Math.min(12, Math.ceil(share / 20)));
+    const steps = Math.floor(share / cols);
+    stripLeft -= steps * cols;
     shade = variance(i);
     const right = new V(1, 0, 0)
       .applyQuaternion(s.rotation)
@@ -98,7 +90,8 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
       .multiplyScalar(leafSize * (1 + shade * 0.33));
     for (let j = 0; j <= steps; j++) {
       const v = j / steps,
-        p = path[Math.round(v * (path.length - 1))];
+        t = v * (path.length - 1),
+        p = path[Math.floor(t)].clone().lerp(path[Math.ceil(t)], t % 1);
       const tangent = path[Math.min(path.length - 1, Math.round(v * (path.length - 1)) + 1)]
         .clone()
         .sub(path[Math.max(0, Math.round(v * (path.length - 1)) - 1)])
@@ -106,19 +99,24 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
       const normal = tangent.cross(right).normalize();
       if (normal.y < 0) normal.negate();
       const base = positions.length / 3;
-      for (let k = 0; k <= 1; k++) {
+      for (let k = 0; k <= cols; k++) {
+        const u = k / cols;
         vertex(
           p
             .clone()
             .addScaledVector(
               right,
-              (k - 0.5) *
+              (u - 0.5) *
                 s.size *
                 (kind === 'frond' ? 1 : 1.15 - 0.97 * v ** 3) *
-                Math.min(2.6, Math.sqrt(strips.length / stripCount)),
-            ),
+                Math.min(
+                  4.1,
+                  Math.sqrt(strips.length / stripCount) * (stripCount < 32 && kind !== 'frond' ? 1.47 : 1),
+                ),
+            )
+            .addScaledVector(normal, 0.13 * s.size * Math.sin(u * Math.PI) * Math.sin(v * Math.PI)),
           normal,
-          k,
+          u,
           v,
           1,
         );
@@ -128,30 +126,52 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
           color[color.length - 1] *= 0.43;
         }
       }
-      if (j) indices.push(base - 2, base - 1, base, base, base - 1, base + 1);
+      if (j)
+        for (let k = 0; k < cols; k++) {
+          const a = base + k,
+            b = a - cols - 1;
+          indices.push(b, b + 1, a, a, b + 1, a + 1);
+        }
     }
     if (i % 30 === 0) yield 'shoots';
   }
   const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / 4));
+  const chosen = crown(clusters, cards);
+  const slender = shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar';
+  const aspen = shape.recipe.preset.startsWith('aspen');
+  const sparse = Math.max(0, 1 - cards / 78);
+  const gain =
+    sparse *
+    (kind === 'cane' || shape.recipe.preset === 'bush_3'
+      ? 0.43
+      : aspen || shape.recipe.preset.startsWith('pine')
+        ? 0.27
+        : slender
+          ? 0.14
+          : 0);
   const extent =
     height *
+    (shape.recipe.preset === 'weeping_willow' ? 0.52 : 1) *
+    (1 + Math.min(0.16, Math.max(0, (cards - 275) / 4800))) *
     Math.min(
-      shape.evergreen ? 0.235 : 0.297,
-      Math.sqrt(
-        (shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar'
-          ? 1.4
-          : shape.evergreen
-            ? 4.6
-            : 6.4) / Math.max(1, cards),
-      ),
+      slender ? 0.155 : aspen ? 0.17 : shape.evergreen ? 0.205 : 0.275,
+      Math.pow(Math.max(1, cards) / 224, 0.12) *
+        Math.sqrt(
+          (shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar'
+            ? 1.4
+            : shape.evergreen
+              ? 4.6
+              : 6.4) / Math.max(1, cards),
+        ),
     ) *
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
   for (let i = 0; i < cards; i++) {
-    const s = clusters[Math.floor(((i + 0.5) * clusters.length) / cards)];
+    const s = chosen[i];
     shade = succulent ? 0 : variance(i);
     const size = succulent
       ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
       : leafSize *
+        (1 + gain) *
         (1 + 0.38 * shade) *
         extent *
         (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
@@ -167,6 +187,7 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
         const u = k / cols;
         const p = s.point
           .clone()
+          .multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain))
           .addScaledVector(right, (u - 0.5) * size)
           .addScaledVector(up, (j - 0.32) * size)
           .addScaledVector(forward, k === 1 ? size * 0.34 : 0);

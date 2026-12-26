@@ -21,17 +21,24 @@ export const labels = {
   ribs: 'Ribs',
   arms: 'Arms',
   flowers: 'Flowers',
+  phoneNear: 'Near triangles',
+  phoneMiddle: 'Middle triangles',
+  phoneFar: 'Far triangles',
+  highNear: 'Near triangles',
+  highMiddle: 'Middle triangles',
+  highFar: 'Far triangles',
 };
 export type Control = keyof typeof labels;
 export const controls = Object.keys(labels) as Control[];
+export const target = (k: Control) => /^(phone|high)/.test(k);
 const whole = new Set<Control>(['years', 'limbs', 'angle', 'fronds', 'ribs', 'arms']);
-export const step = (key: Control) => (whole.has(key) ? 1 : key === 'height' ? 0.1 : 0.01);
+export const step = (key: Control) => (whole.has(key) || target(key) ? 1 : key === 'height' ? 0.1 : 0.01);
 export function value(key: Control, v: number) {
   if (key === 'height') return v.toFixed(1) + ' m';
   if (key === 'years') return v + ' yr';
   if (key === 'angle') return v + '°';
   if (key === 'lean' || key === 'twist' || key === 'droop') return Math.round((v * 180) / Math.PI) + '°';
-  if (whole.has(key)) return String(v);
+  if (whole.has(key) || target(key)) return String(v);
   return Math.round(v * 100) + '%';
 }
 export function label(key: Control, preset: TreeRecipe['preset']) {
@@ -75,7 +82,7 @@ export function label(key: Control, preset: TreeRecipe['preset']) {
 export function vary(tree: TreeRecipe, random = Math.random) {
   const result = { ...tree };
   for (const key of controls) {
-    if (!label(key, tree.preset)) continue;
+    if (target(key) || !label(key, tree.preset)) continue;
     const [lo, hi] = DesignedTree.limits[key],
       delta = (random() - 0.5) * 0.14 * (hi - lo);
     result[key] = Math.max(

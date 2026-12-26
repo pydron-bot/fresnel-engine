@@ -6,7 +6,7 @@ import { grove, treeMaps } from '../../../src/experimental/trees/grove';
 import type { GameProject } from 'fresnel-engine/experimental';
 import { readTree, treeGlb } from './asset';
 import { writeZip } from '../../../src/experimental/zipWriter';
-import { controls, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
+import { controls, target, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
 import './editor.css';
 
 const title = (s: string) =>
@@ -38,6 +38,8 @@ export async function editTree(p?: GameProject, id?: string) {
  <small>Five seeds, same shape settings. ${p ? 'Adds five new models to Files.' : 'Downloads a ZIP with five GLBs.'}</small>
  <h3>Shape</h3>
  <div data-sliders></div>
+ <h3>Detail</h3><label>Detail tier<select data-tier aria-label="Detail tier"><option value="phone">Phone</option><option value="high">High</option></select></label>
+ <small>Set a triangle limit per tree for each view. The saved model uses the selected tier.</small><div data-budgets></div>
  <h3>Preview only</h3><label>Season<select aria-label="Season" data-season><option>Spring</option><option selected>Summer</option><option>Autumn</option><option>Winter</option></select></label>
  <label>Sun angle<input type="range" min="0" max="360" value="40" data-sun></label>
  <label>Wind<input type="range" min="0" max="3" step=".1" value="1" data-wind></label>
@@ -82,7 +84,17 @@ export async function editTree(p?: GameProject, id?: string) {
   camera.position.set(2, 1, 6);
   orbit.enablePan = false;
   orbit.maxPolarAngle = 1.56;
-  const maps = treeMaps();
+  const tier = get<HTMLSelectElement>('tier');
+  let maps = treeMaps(),
+    quality: 'phone' | 'high' = 'phone';
+  tier.onchange = () => {
+    quality = tier.value === 'high' ? 'high' : 'phone';
+    display?.dispose();
+    display = undefined;
+    maps.dispose();
+    maps = treeMaps(quality === 'high');
+    sync();
+  };
   let tree: DesignedTree | undefined, display: ReturnType<typeof grove> | undefined;
   let level = 0,
     revision = 0,
@@ -92,7 +104,7 @@ export async function editTree(p?: GameProject, id?: string) {
     if (!tree) return;
     stat.textContent = tree.triangles[level].toLocaleString() + ' triangles';
     const small = document.createElement('small');
-    small.textContent = 'Phone · 310,000 per frame';
+    small.textContent = quality === 'phone' ? 'Phone · 310,000 per frame' : 'High · per tree';
     stat.append(small);
   }
   const buttons = Array.from(panel.querySelectorAll('button')).filter(
@@ -149,7 +161,7 @@ export async function editTree(p?: GameProject, id?: string) {
     await frame();
     if (ended || version !== revision) return;
     let slice = performance.now();
-    const next = await inSteps(DesignedTree.steps(recipe), async () => {
+    const next = await inSteps(DesignedTree.steps(recipe, quality), async () => {
       if (performance.now() - slice > 6) {
         await frame();
         slice = performance.now();
@@ -175,7 +187,7 @@ export async function editTree(p?: GameProject, id?: string) {
       input.value = String(recipe[k]);
       const out = input.parentElement!.querySelector('output')!;
       out.value = value(k, recipe[k]);
-      input.parentElement!.hidden = !sliderLabel(k, recipe.preset);
+      input.parentElement!.hidden = !sliderLabel(k, recipe.preset) || (target(k) && !k.startsWith(quality));
     }
     history();
     void grow().catch((e) => (stat.textContent = String(e)));
@@ -206,7 +218,7 @@ export async function editTree(p?: GameProject, id?: string) {
       start = undefined;
     };
     label.append(text, document.createElement('output'), input);
-    get('sliders').append(label);
+    get(target(k) ? 'budgets' : 'sliders').append(label);
     sliders.set(k, input);
   }
   get('undo').onclick = () => {
@@ -281,7 +293,10 @@ export async function editTree(p?: GameProject, id?: string) {
             for (let i = 0; i < 5; i++) {
               stat.textContent = 'Growing ' + (i + 1) + ' of 5…';
               await frame();
-              const sister = DesignedTree.build({ ...recipe, seed: (first + Math.imul(0x9e3779b9, i)) >>> 0 });
+              const sister = DesignedTree.build(
+                { ...recipe, seed: (first + Math.imul(0x9e3779b9, i)) >>> 0 },
+                quality,
+              );
               try {
                 const bytes = await treeGlb(sister, maps);
                 parts.push(['tree-' + (i + 1) + '.glb', async () => bytes]);
