@@ -4,7 +4,7 @@
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
  *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
- *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
+ *     [--url=http://host:port/curbside-city/index.html] [--shaky] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
  * the throttle key held from start to finish, the car kept in its lane. From
@@ -27,7 +27,9 @@
  * must be there and stay there. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison; both say where the time went and how the picture on the way
  * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
- * bar stood still for more than that part of the wait. `--profile=FILE`: a CPU profile of each leg, `%` in the name
+ * bar stood still for more than that part of the wait. `--shaky`, with either of them: first the car drives out
+ * towards the next place while the server fails or doesn't answer; it turns back in the middle of that, the server is
+ * well again, and the place is picked from the menu. Every model must arrive. `--profile=FILE`: a CPU profile of each leg, `%` in the name
  * standing for its two places.
  *
  * `--share=0.05` also fails when a single step of getting a place ready took more than that part of all the work for it:
@@ -58,11 +60,19 @@ const TIMEOUT = Number(args.timeout ?? 420) * 1000;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
 
 let server = null;
+/** `--shaky`: what the server does with the models and maps asked for just now, and how often it did. */
+const weak = { on: false, failed: 0, silent: 0 };
 let base = args.url;
 if (!base) {
   const root = resolve(args.dir ?? 'dist-demo');
   server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (weak.on && /\/assets\/.*\.(glb|json)$/.test(path)) {
+      // Every third gets no answer at all.
+      if ((weak.failed + weak.silent) % 3 === 2) return void weak.silent++;
+      weak.failed++;
+      return void res.writeHead(503).end();
+    }
     try {
       const body = await readFile(join(root, path.endsWith('/') ? `${path}index.html` : path));
       res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? (path.endsWith('/') ? 'text/html' : 'application/octet-stream') });
@@ -300,10 +310,13 @@ const say = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`
 if (args.shots) mkdirSync(args.shots, { recursive: true });
 try {
   const [w, h] = (args.size ?? '640x360').split('x').map(Number);
-  const page = await browser.newPage({ viewport: { width: w, height: h } });
+  // (A service worker would answer from its cache.)
+  const page = await browser.newPage({ viewport: { width: w, height: h }, ...(args.shaky && { serviceWorkers: 'block' }) });
   page.on('pageerror', (e) => (errors.push(e.message), console.error('[page error]', e.stack?.slice(0, 700) ?? e.message)));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
+    if (m.type() === 'error' && !(args.shaky && / 503 /.test(m.text()))) errors.push(m.text());
+    // (Whatever a model can't be had for, the game says and goes on without.)
+    if (args.shaky && /load failed|unavailable/.test(m.text())) errors.push(m.text());
     if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.error(`[console ${m.type()}]`, m.text().slice(0, 500));
   });
   tab = page;
@@ -365,6 +378,14 @@ try {
       let was;
       if (args.profile) await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.setSamplingInterval', { interval: 1000 })).then(() => cdp.send('Profiler.start'));
       if (args.menu || args.old) {
+        if (args.shaky) {
+          Object.assign(weak, { on: true, failed: 0, silent: 0 });
+          if (!(await page.evaluate(driveTo, { to, from: 200, mend: true }))) problems.push(`${leg}: no road there`);
+          for (const until = Date.now() + TIMEOUT; weak.failed < 2 || !weak.silent; await sleep(20)) if (Date.now() > until) throw new Error(`${leg}: nothing was asked for on the way (${JSON.stringify(weak)})`);
+          weak.on = false;
+          await page.evaluate(() => (window.curbsidePage.letGo(), (window.__travel.drive = null)));
+          say(`${leg}: turned back with ${weak.failed} requests failed and ${weak.silent} not answered`);
+        }
         await page.evaluate(([m, old]) => void (old ? window.curbsidePage.replace(m) : window.curbsidePage.switchMap(m)), [to, !!args.old]);
         await sleep(700);
         await snap(`${from}-${to}-way`);

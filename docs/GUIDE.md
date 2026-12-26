@@ -2318,7 +2318,8 @@ built without lights.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
 when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
-stopped. Waits of 0.4, 1.5 and 4 s by default. Textures loaded through an image element are not covered.
+stopped. Waits of 0.4, 1.5 and 4 s by default. A try that sends no answer and no new byte for 20 s (`stall`) counts as
+failed too; a slow download that keeps coming is left alone. Textures loaded through an image element are not covered.
 
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;

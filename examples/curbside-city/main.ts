@@ -44,12 +44,13 @@ const PER_MAP_PARAMS = ['mission', 'look', 'hour', 'rain', 'afterhours'];
 /** The service worker's state on `<html>` outlives every session. */
 const KEEP_ATTRS = ['data-offline', 'data-update'];
 
+// A download that fails, breaks off or falls silent is tried again, below everything else that wraps `fetch`. Before the
+// scope below, which has the timers taken for the session's whose code sets them: a download may outlive that session.
+retryFetch();
 const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
 bindTapListeners();
 const held = new HeldInput();
-// A download that fails or breaks off is tried again, below everything else that wraps `fetch`.
-retryFetch();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);

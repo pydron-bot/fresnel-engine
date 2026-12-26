@@ -82,6 +82,8 @@ The last two are the price of keeping what was begun: Palmera is, on the main st
 
 `npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms. `npm run test:curbside:leave` drives Port Sterling's main street and then out to the City, says how long the player was in the fog, and fails when more than the one town begun on the main street is thrown away.
 
+**On a weak connection** a file that fails, or that nothing comes of for 20 s, is asked for again, four times in all. The page does that itself: it keeps the models and maps from town to town, so a download goes on when the town that asked for it is let go, and the next to want the file gets the same one.
+
 ## Add a link
 
 Add it to `LINKS` in `travel/links.ts`:
@@ -115,6 +117,8 @@ npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossin
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
 npm run test:curbside:travel -- --query=view=chase --route=city,lowkey   # the same from behind the car
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
+npm run test:curbside:travel -- --shaky --menu --route=lowkey,palmera  # turn round while the server fails, then pick the place on the map
+npm run test:curbside:travel -- --shaky --old --route=lowkey,palmera   # the same, one map after the other
 npm run test:curbside:travel -- --stars=3 --route=lowkey,northridge # with the police behind you: they must come along
 npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
 npm run test:curbside:travel -- --own --share=0.05 --pieces=20     # is the building evenly divided, and what takes longest?
