@@ -1,0 +1,126 @@
+/** `quietFrames.ts` does what three does, call for call, without what three throws away. */
+import * as THREE from 'three/webgpu';
+// @ts-expect-error three's own classes, not in its types
+import Bindings from 'three/src/renderers/common/Bindings.js';
+// @ts-expect-error as above
+import UniformsGroup from 'three/src/renderers/common/UniformsGroup.js';
+// @ts-expect-error as above
+import { NumberUniform, Vector3Uniform } from 'three/src/renderers/common/Uniform.js';
+import { describe, expect, it } from 'vitest';
+import { installQuietFrames, quietFrames } from '../src/webgpu/core/quietFrames';
+
+type Any = Record<string, any>;
+
+/** A bind group with one of everything, and all that three's `_update` asks of others written down. */
+function stand(quiet: boolean) {
+  const calls: string[] = [];
+  const data = new Map<object, Any>(), of = (o: object): Any => data.get(o) ?? data.set(o, {}).get(o)!;
+  const kept = new Map<object, Any>();
+  const textures = {
+    get: (t: Any) => kept.get(t) ?? kept.set(t, { generation: 1, bindGroups: new Set() }).get(t)!,
+    updateTexture: (t: Any) => calls.push(`texture ${t.id}`),
+    updateSampler: (b: Any) => b.wants,
+    needsMipmaps: () => true,
+  };
+  const backend = {
+    get: of,
+    updateBinding: (b: Any) => calls.push(`uniforms ${b.name} ${b.updateRanges.map((r: Any) => `${r.start}+${r.count}`)}`),
+    updateBindings: (_g: unknown, _all: unknown, key: string, version: number) => calls.push(`group ${key} ${version}`),
+    generateMipmaps: (t: Any) => calls.push(`mipmaps ${t.id}`),
+  };
+  const b: Any = new Bindings(backend, { updateGroup: (x: Any) => !x.still }, textures, { update: (a: Any, type: number) => calls.push(`attribute ${a.id} ${type}`) }, {}, {});
+  if (quiet) installQuietFrames({ _bindings: b } as unknown as THREE.WebGPURenderer);
+  const uniforms = new UniformsGroup('object');
+  const wear = { value: 0.5 }, count = { value: 3 }, at = { value: new THREE.Vector3(1, 2, 3) };
+  uniforms.addUniform(new NumberUniform('wear', 0)).addUniform(new Vector3Uniform('at')).addUniform(new NumberUniform('count', 0));
+  const [u, v, n] = uniforms.uniforms;
+  u.getValue = () => wear.value;
+  v.getValue = () => at.value;
+  n.getValue = () => count.value;
+  u.getType = () => 'float';
+  v.getType = () => 'vec3';
+  n.getType = () => 'uint';
+  void uniforms.byteLength;
+  const picture = (id: number): Any => ({ id, version: id * 10 });
+  const sampled: Any = { isSampledTexture: true, texture: picture(7), updated: false, update() { return this.updated; } };
+  const stored: Any = { isSampledTexture: true, store: true, texture: { ...picture(8), isStorageTexture: true, mipmapsAutoUpdate: true }, update: () => false };
+  const readsStored: Any = { isSampledTexture: true, texture: stored.texture, update: () => false };
+  const sampler: Any = { isSampler: true, wants: 'linear', update: () => true };
+  const storage: Any = { isStorageBuffer: true, attribute: { id: 4 } };
+  const group = { bindings: [uniforms, storage, sampled, sampler, stored, readsStored] };
+  return { calls, wear, count, at, sampled, sampler, storage, kept, uniforms, data, frame: () => b._update(group, [group]) };
+}
+
+describe('quietFrames', () => {
+  it('asks the same of the backend as three, in the same order', () => {
+    const three = stand(false), ours = stand(true);
+    const both = (change: (s: ReturnType<typeof stand>) => void) => {
+      for (const s of [three, ours]) {
+        s.calls.length = 0;
+        change(s);
+        s.frame();
+      }
+      expect(ours.calls).toEqual(three.calls);
+      return three.calls;
+    };
+    expect(both(() => {}).at(-1)).toBe('group 4,7,8,8, 230');
+    expect(both(() => {}).some((c) => c.startsWith('group'))).toBe(false);
+    both((s) => (s.wear.value = 0.75));
+    both((s) => {
+      s.count.value = 9;
+      s.at.value.x = 5;
+    });
+    expect([...new Uint32Array(ours.uniforms.buffer.buffer)]).toEqual([...new Uint32Array(three.uniforms.buffer.buffer)]);
+    both((s) => (s.storage.attribute = { id: 5, isIndirectStorageBufferAttribute: true }));
+    both((s) => {
+      s.sampled.texture = { id: 9, version: 1 };
+      s.sampled.updated = true;
+      s.kept.set(s.sampled.texture, { generation: 2, bindGroups: new Set() });
+    });
+    both((s) => (s.sampler.wants = 'nearest'));
+    expect(both((s) => {
+      s.kept.get(s.sampled.texture)!.isDefaultTexture = true;
+      s.sampler.wants = 'again';
+    }).at(-1)).toBe('group  0');
+  });
+
+  it('lists a uniform once until the list is emptied, also after ranges were taken off it', () => {
+    const s = stand(true);
+    s.frame();
+    const g = s.uniforms;
+    for (const v of [1, 2]) {
+      s.wear.value = v;
+      s.at.value.y = v;
+      g.update();
+      g.update();
+      expect(g.updateRanges).toHaveLength(2);
+      g.updateRanges.length = 1;
+      g.clearUpdateRanges();
+      expect(g.updateRanges).toHaveLength(0);
+    }
+  });
+
+  it('gives the lights the key three gives them, and a new one when they change', () => {
+    installQuietFrames({ _bindings: new Bindings({}, {}, {}, {}, {}, {}) } as unknown as THREE.WebGPURenderer);
+    const lights = new (THREE as Any).LightsNode();
+    const sun = new THREE.DirectionalLight(), lamp = new THREE.PointLight();
+    const key = () => {
+      const ours = lights.getCacheKey(true);
+      quietFrames.enabled = false;
+      const three = lights.getCacheKey(true);
+      quietFrames.enabled = true;
+      expect(ours).toBe(three);
+      expect(lights.getCacheKey(true)).toBe(three);
+      return ours;
+    };
+    lights.setLights([sun]);
+    const one = key();
+    lights.setLights([sun, lamp]);
+    const two = key();
+    expect(two).not.toBe(one);
+    lamp.castShadow = true;
+    expect(key()).not.toBe(two);
+    lights.setLights([sun]);
+    expect(key()).toBe(one);
+  });
+});

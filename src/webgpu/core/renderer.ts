@@ -18,6 +18,7 @@ import { installAttributeUploadSkip } from './attributeUploads';
 import { installDfgGuard, watchDfgTable } from './dfgGuard';
 import { installFlatSwizzles } from './flatSwizzles';
 import { installUniformUploadMerge } from './uniformUploads';
+import { installQuietFrames } from './quietFrames';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
 import { guardTimerQueries } from './timing';
 
@@ -179,6 +180,8 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   if (opts.mergeUniformUploads !== false) installUniformUploadMerge(renderer.backend);
   // Vertex and instance buffers: only those that changed (`attributeUploads.ts`).
   if (opts.skipUnchangedAttributes !== false) installAttributeUploadSkip(renderer.backend);
+  // What three makes anew for every object drawn (`quietFrames.ts`).
+  installQuietFrames(renderer);
   // The table every standard material is lit through: read back once sent (`dfgGuard.ts`).
   watchDfgTable(renderer, () => released.has(renderer));
   // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
