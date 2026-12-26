@@ -26,7 +26,7 @@ import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { FirstDraws } from '../core/firstDraws';
 import { gpuIdle } from '../core/gpuIdle';
-import { holdCanvas } from '../core/holdCanvas';
+import { dropSpareCanvas, holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
 import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
@@ -591,6 +591,7 @@ export class GamePipeline {
   activate(): void {
     if (!this.waiting || this.disposed) return;
     this.waiting = false;
+    dropSpareCanvas(this.renderer);
     this.slot?.adopt();
     this.shared.live = this;
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
@@ -638,6 +639,7 @@ export class GamePipeline {
   private end<T>(roots: readonly THREE.Object3D[], free: (steps: Generator<void, FreedWorld>) => T): T {
     if (this.disposed) return free(NOTHING_FREED());
     this.disposed = true;
+    if (this.waiting) dropSpareCanvas(this.renderer);
     this.applyGen++;
     this.applying = false;
     this.clearHoldAfterNextRender = false;
@@ -1384,6 +1386,7 @@ export class GamePipeline {
       };
     } finally {
       this.inPrewarm = false;
+      if (!this.waiting) dropSpareCanvas(this.renderer);
     }
   }
 
@@ -1448,6 +1451,7 @@ export class GamePipeline {
           }
         }
       } finally {
+        dropSpareCanvas(this.renderer);
         if (gen === this.applyGen) {
           this.applying = false;
           this.applyPromise = null;
