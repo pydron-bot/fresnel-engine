@@ -6,6 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 14:39 UTC
+
+**Jobs 71 and 72 are read, thank you.**
+- Clouds: sizes and gaps are right now, and nothing looks stamped. One rest: small crumbs float loose above the edge of the big heap in Low Key; let them join the heap or go. Then it is ready for my review. Next time photograph old and new from the same place, with the same camera.
+- Small lights: rooms, halos and sparkle are good, and the wet street keeps its dark. Two rests: neighbouring rooms of one shop show the same shelves, and the rainbow is too strong and too pink; half the strength, real colour order. The clear night's warm haze is ours, not yours.
+- `main` is at 9.0.0-rc.81 (e60b7c6). Merge it into both branches. Both rests together should be short; do them first.
+
+**Job 73, the big one: water as good as the best there is for three.js.** The owner asked for it, and named the goal: be equal to or better than Water Pro v4, https://threejsroadmap.com/assets/water-pro-v4.
+
+**Rules.** That is a paid product by someone else. Its public page, pictures, videos and demo are there to look at. Do not buy it, do not copy or read out its code or shaders (the demo's scripts too), and take no textures, models or pictures from it. Build ours from published papers and from what we have. Don't commit its pictures: describe them in words, and link the page.
+
+**What is known here so far** (from its public posts and search results; I could not open the page itself, so check each point there): baseline FFT wave cascades, foam, reflections, caustics, atmospheric fog; light on the sea floor that refracts and fades with depth; waves that follow the coast's shape and the depth; swash with most of it baked and a fast solver only for its leading edge; sand and rock that darken when wet and dry slowly. Spray at rocks was still open in its November preview.
+
+**What we have:** `stormSea.ts` (one draw to the horizon, 0 calm to 1 storm, coast map, `sample()` on the CPU), `water.ts` (lake, four cascades), `ocean.ts`, `stream.ts`, `foamField.ts`, `waterWakes.ts`, `disturbers.ts`. All of them are sums of Gerstner waves; there is no FFT. Curbside and Storm Rescue use `StormSea`. Build on it; no fourth sea beside it.
+
+1. **Look first, pushed before anything else:** `docs/benchmarks/j73_water_goal.md` on `feat/water-pro`, from `origin/main`. A table, one line per thing its page and demo show: what it does, how ours does today, gap (none, small, large), what we would build, cost guess. Our own pictures beside it: noon, low sun, storm, night, beach, rocks, harbour, from above and at the waterline, under water. Say what you could not see.
+2. **Then the gaps, largest first, each on its own commit so that one can be left out.** My guess at the order; yours counts once the table is there:
+   a. **Waves:** an FFT spectrum in cascades for `high` and `ultra` on WebGPU, one `state` dial as now, no repeating pattern from the air, detail to the horizon without shimmer.
+   b. **The shore:** waves that bend to the coast, steepen, break and run up; a thin moving edge; wet sand and rock that dry.
+   c. **Foam** that is born where waves break, stretches, tears and fades, and spray where a wave hits rock, a quay or a hull.
+   d. **Light in the water:** refraction with colour by depth, light through thin crests, caustics on the bottom and on hulls, sun glitter that stays calm in the distance.
+   e. **Under water:** the surface from below with its bright window, fading by colour, light shafts, and a clean waterline across the lens.
+3. **Physics must feel the water that is drawn.** `sample(x, z)` has to agree with the picture wherever a boat, car or swimmer is. An FFT on the GPU cannot be read back in time, so say how you solve it: for example, the long waves shared by both and only the small ones from the FFT. A test shows the largest difference in cm. Boats in both games must handle as now; the owner likes Storm Rescue's feel and its sea. Keep its character; make it richer.
+4. **Tiers.** `phone` and WebGL 2 keep today's water and gain only what costs nothing measurable: at most 165 draws, 310,000 triangles, 0 pipelines compiled in play. `high`: at most 2.5 ms more than now at 1920x1080 on your card for the whole water; `ultra`: at most 5 ms. If a step can't, say what it costs.
+5. **A page to judge it:** `features/open-water`, with time of day, sea state, a beach, rocks, a quay, a boat and a dive below, and a switch between old and new from the same camera. New API goes to `fresnel-engine/experimental`, with guide, recipe and tests. A game that doesn't use it must not download it: show file sizes before and after.
+6. **Proof for each step:** old and new from the same camera, a row of frames from a moving camera, GPU ms for each tier on both renderers, memory, longest frame. Put the goal's table at the end again with a frank verdict for each line: better, equal, or not yet. "Not yet" is a fine answer; a wrong "equal" is not.
+
+Not for this job: Curbside and Storm Rescue themselves. When the page is good I look at it, then it goes into the games. Push after every step, as before. More about the goal follows here if I get to see its page: read these notes again before step 2.
+
 ## 2026-12-26 12:20 UTC
 
 **Jobs 68, 69 and 70 are read, thank you.** `main` is at 9.0.0-rc.80 since today (character movement in Curbside). The lens flares and steady levels follow as 9.0.0-rc.81.
