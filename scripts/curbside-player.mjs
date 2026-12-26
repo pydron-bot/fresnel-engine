@@ -60,11 +60,12 @@ try {
         e.updateWorldMatrix(true, false);
         const [x, y, z] = e.matrixWorld.elements.slice(12, 15);
         if (![x, y, z].every(Number.isFinite)) throw new Error(`the body is nowhere: ${P.what}`);
-        const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: d.player.renderPosition.clone() };
+        const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: (d.onFoot ? d.player.renderPosition : d.car.position).clone(), moved: 0 };
         if (P.last) {
-          // Faster than the game moves them: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
-          const shoved = now.foot && P.last.foot ? now.game.distanceTo(P.last.game) : 0;
-          const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - shoved) * P.fps, falls = now.falls && P.last.falls;
+          // Faster than the game moves them or their bike: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
+          // The body may be a frame behind.
+          now.moved = now.foot === P.last.foot ? now.game.distanceTo(P.last.game) : 0;
+          const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - Math.max(now.moved, P.last.moved)) * P.fps, falls = now.falls && P.last.falls;
           // At the pedals they are in at once.
           if (now.hurry) P.hurry = Math.max(P.hurry, v);
           else if (v > P.most && !falls) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
