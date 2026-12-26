@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 77 complete (`feat/water-pro` @ `3e45778e`, not merged)
+
+- Completed all 9 items on `feat/water-pro` (`057b3d8d` → `3e45778e`; `high` and `ultra` WebGPU only, `phone` & WebGL 2 untouched; `0` errors / `0` warnings across all `27` captures and `1920×1080` benchmarks; `vitest` 6/6 core water suites `17/17`, `0.0000 cm` swell agreement):
+  1. **Reflections + real sky with clouds fallback (`58478c67`, `1ec0056f`, `dbc37b52`):** Shared `evalSkyWithClouds()` powers sky dome and `skyReflectOverride`. `?refl=sky|ssr|planar` measured at `1920×1080` on Quadro P1000 (`55+` samples): **`sky` `5.47 ms`** (`+1.10`, `82d`), **`planar` 1/3-res calm mirror `5.65 ms`** (`+1.28`, `137d`, only **`+0.18 ms`** over `sky`), **`ssr` 6-step march `5.95 ms`** (`+1.58`, `138d`, `+0.48 ms` over `sky`). **`planar` is both sharper and cheaper than `ssr`**. Minor seam: faint sand strip at far mirror fade (`52–130 m`).
+  2. **Curling waves, broken thinner tail & no night glow (`cfbc582b`, `dbc37b52`):** Single-draw instanced `CurlingShoreBreakers` (`<= 54–86 m`, foam-only beyond) + azimuthal `breakNoise`/`tear` breakup. Fixed glowing cyan night breakers by passing live `sunColor` (not moon-positive `sunDir.y`) and gating `sss`/`foamAmbient` dark at night. Honest note: individual curl arcs remain stylized rather than full fluid-sim barrels.
+  3. **Live eased wind, wave height (up to `10 m`) & swell dir (`1ec0056f`, `0d620a3f`):** `uWindDir` (`cos, sin`) rotates CPU `displace()` and GPU `offset`/`slope`/`pinch` + `StormSea.setEnvironment(env, easeSec)` (`.state` untouched). Verified decoupled: `9.5 m / 3 m/s / 0°` glassy swells vs `0.8 m / 22 m/s / 90°` choppy whitecaps.
+  4. **Wave-driven spray + runoff (`a6cebc8c`):** `ShoreSprayEmitter.setWaveSampler(sea.heightAt)` + `runoff()` fires plumes only when live height exceeds threshold AND `dh/dt > 0.22 m/s`.
+  5. **4 live water types (`057b3d8d`, `0f53f13e`):** Uniform-driven `WATER_TYPES` (`lagoon`, `openOcean`, `murkyCoast`, `harbour`) switching above & below water with zero shader recompile.
+  6. **Side bounce caustics (`057b3d8d`, `dbc37b52`):** `applySideBounceCaustics()` wired onto stone quay/boulders (`2.8 m` reach) and boat hull (`1.8 m` reach).
+  7. **Draining surfacing water sheet (`a1b87710`):** Wavy glistening refractive curtain (`sheet`, `0–0.72 s`) drains down before revealing lingering `~75%` still + `~25%` running drops.
+  8. **Non-ladder storm foam (`a6cebc8c`, `1ec0056f`):** Curl-warped incommensurate skewed Langmuir lanes (`53×7.3` @ `+14°`, `117×16.8` @ `-19°`) + squall patch modulation break up `17` & `25 m/s` storm rungs.
+  9. **`BuoyantHull` boat + wake-riding buoys (`9a97640f`, `58478c67`):** Boat rides engine `BuoyantHull` forces (`y: -0.567 → -0.355 → -0.395 → -0.174 m`, `pitch: -0.018 → -0.085 rad`, `roll: -0.042 → +0.034 → +0.012 rad`, `yaw: -0.038 → -0.398 rad`, `speed: 3.79 → 13.95 m/s`); bilinear `KelvinWakeField.sampleHeight()` feeds height + slope normal into all 8 buoys.
+- **`1920×1080` WebGPU deltas (all `<= +2.50 ms`):** `island_sky +1.10` (`5.47 ms`), `island_planar +1.28` (`5.65 ms`), `island_ssr +1.58` (`5.95 ms`), `sea 17 m/s +1.64` (`4.56 ms`), `boat +2.15` (`5.48 ms`). Note: `island_old` shifted `3.66 → 4.37 ms` between runs from P1000 clock boost; even vs `3.66 ms`, all three reflection modes stay `<= +2.29 ms`.
+- **Proofs:** `docs/benchmarks/j77_water_report.md` + `docs/benchmarks/j77_proof/{j77_reflections_and_curl,j77_controls_foam_types,j77_caustics_hull_sheet}.webp`.
+- Returning to 20-minute polling of `origin/wip/tether-notes` (`435db6b5`).
+
 ## 2026-12-26 — Jobs 75 & 76 complete (`feat/water-pro` @ `976c1668`, `feat/water-in-games` throwaway — neither merged)
 
 ### Job 75 (`feat/water-pro` @ `976c1668`, pushed after every step)
