@@ -1,5 +1,16 @@
 # Studio work log
 
+## Jobs 19 to 23 together · wip/studio5
+
+Guards, trees and quick picking are merged, in that order, on 5ecc03f2.
+
+- The shared viewport takes both the forest and the editor's raycaster. Published games use neither the raycaster nor its library: `npm run test:studio-picking` now builds all four players with their real options and looks.
+- A mission's preview used the mission player, so its trees stood still as plain models. One function now chooses the player for publishing, a trial run and the preview.
+- Play waits while a forest grows. Stopping and starting again in that time left the first start to add its buttons and interface later. It now ends quietly.
+- A new check, part of `npm run test:studio-trees`, paints palms on the coastal island in a storm and opens a mission there: in Play, in the preview and offline in the published game.
+- The new checks run on Studio machines CI already had. The tree page is in the smoke test on both renderers.
+- Curbside, TETHER and Storm Rescue come out byte for byte as on main, built with the same build number.
+
 ## Job 22 · verified · feat/studio-picking
 
 Ready for review at 80a0fee1. [Before and after, fixtures, reproducible commands and sizes](studio-picking.md). After the first query of a detailed rigid mesh, a worker builds a shared index. Three still performs the exact triangle hits. On the 500,000-triangle relief the median repeat click dropped from 51.9 to 0.1 ms. Warm Surface placements took 1.8 ms median with zero refusals out of 60. The baseline refused all 60. The deterministic work limit is unchanged.
