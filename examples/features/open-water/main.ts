@@ -911,8 +911,9 @@ function renderOnce(dt: number): void {
     lastRefractDraws = 0;
   }
 
-  // Capture live scene background ONLY while surfacing lens drops are wet (zero GPU cost when dry!).
-  if (lensRT && water.underwater && water.underwater.drops.wetness > 0.01) {
+  // Capture live scene background ONLY while surfacing lens drops are wet AND camera is above water!
+  const eyeAboveWater = camera.position.y > water.sea.heightAt(camera.position.x, camera.position.z) - 0.05;
+  if (lensRT && eyeAboveWater && water.underwater && water.underwater.drops.wetness > 0.01) {
     const prev = renderer.getRenderTarget();
     const ov = water.underwater.overlayMesh;
     ov.visible = false;

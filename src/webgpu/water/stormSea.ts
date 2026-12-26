@@ -855,7 +855,7 @@ export class StormSea {
       const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
       const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
       const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.62)).toVar();
-      const cover: N = clamp(amount, 0, 1.45).toVar();
+      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(1.65), smoothstep(0.45, 0.95, uState)) : float(1.0)), 0, 1.55).toVar();
       const core: N = this.proExt?.fragmentSurface
         ? smoothstep(0.62, 1.25, cover).mul(mix(float(0.45), float(0.95), tearTap.r.mul(0.65).add(microTap.g.mul(0.35)))).mul(wisp.mul(0.55).add(0.45))
         : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));

@@ -223,8 +223,12 @@ export class UnderwaterLensRig {
       const dome = sqrt(max(float(0), float(1).sub(d.mul(d).div(max(rad.mul(rad), float(0.0004)))))).mul(mask).toVar();
       const rim = smoothstep(rad.mul(0.66), rad.mul(0.95), d).mul(mask).toVar();
       const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.28)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.42), float(0.01)))), 0, 1), float(4.2)).mul(mask);
-      // Wet vertical trail strictly ABOVE the sliding bead (`cf.y > jy`).
-      const tr = smoothstep(rad.mul(0.42), 0.0, abs(rx)).mul(smoothstep(jy, jy.add(0.06), cf.y)).mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.56), cf.y))).mul(has).mul(this.uDrops).toVar();
+      // Wet vertical trail strictly ABOVE the sliding bead (`cf.y > jy`), fading cleanly inside the cell top.
+      const tr = smoothstep(rad.mul(0.42), 0.0, abs(rx))
+        .mul(smoothstep(jy, jy.add(0.06), cf.y))
+        .mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.50), cf.y)))
+        .mul(float(1).sub(smoothstep(0.32, 0.49, cf.y)))
+        .mul(has).mul(this.uDrops).toVar();
       const off = vec2(rx.negate(), ry.negate()).div(max(rad, float(0.02))).mul(dome.mul(0.044)).add(vec2(rx.negate().mul(0.016), float(0)).mul(tr));
       return { mask, rim, glint, tr, off, dome };
     };
