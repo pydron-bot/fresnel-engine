@@ -3210,7 +3210,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     n.yaw = player.renderYaw;
     n.on = wet ? 'water' : player.isGrounded || !onFoot ? 'ground' : 'air';
     n.hold = onFoot && !life.inCustody ? weapons.current.aimClip : null;
-    n.aims = playerAims;
+    n.aims = playerAims || controls.fireHeld;
     n.kneels = life.kneeling;
     n.led = player.ragdoll ? playerBones : climber;
     n.lift = player.ragdoll ? treadHeight(at.x, at.z) - footHeight(at.x, at.z) : 0;

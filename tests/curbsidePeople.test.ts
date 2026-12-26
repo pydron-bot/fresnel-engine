@@ -218,6 +218,7 @@ describe('the player as they are seen', () => {
     for (const way of [0, 0.8, 1.6, 2.4, 3.1]) {
       const s = new Seen();
       s.stick.aimYaw = way;
+      s.now.aims = true;
       s.now.hold = 'aim';
       s.stick.moveY = 0.6;
       s.go(4);
@@ -265,6 +266,26 @@ describe('the player as they are seen', () => {
       now.kneels = true; does('kneel', 1, 0.35);
       now.kneels = false; does('free again', 1, 0.35);
     }
+  });
+
+  it('lowers what nobody uses, and has it up again for a shot', () => {
+    const s = new Seen(), up = (): boolean => s.at('handR').y > 1.15;
+    s.now.hold = 'aim';
+    s.go(1);
+    expect(up()).toBe(true);
+    s.go(3);
+    expect(up()).toBe(false);
+    s.body.act('shoot');
+    s.go(0.1);
+    expect(up()).toBe(true);
+    s.go(1);
+    expect(up()).toBe(true);
+    s.go(4);
+    s.now.aims = true;
+    s.go(0.2);
+    expect(up()).toBe(true);
+    s.go(5);
+    expect(up()).toBe(true);
   });
 
   it('comes along from a climb and into a seat, without a jump', () => {

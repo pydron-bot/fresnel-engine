@@ -19,6 +19,8 @@ const BACK = 1.85;
 const AHEAD = 1.55;
 /** Arms that aim swing round at most this fast, rad/s; for a shot they are there at once. */
 const SWING = 22;
+/** Arms that hold something up without using it come down after this, s. */
+const LOWERS = 3;
 /** Slower than this is standing, m/s. */
 const STILL = 0.3;
 /** Further than this in one frame is somewhere else, not a step, m. */
@@ -169,7 +171,9 @@ export class PlayerBody {
   /** Whether it has been seen since it was last put somewhere. */
   private fresh = true;
   private state: 'ground' | 'air' | 'water' | 'seat' | 'kneel' | 'led' | 'door' = 'ground';
+  /** What the arms do, and what the game last gave them to hold. */
   private hold: Hold | null = null;
+  private holds: Hold | null = null;
   /** Where the game had them, and where they were drawn. */
   private readonly was = { x: 0, z: 0 };
   private readonly at = { x: 0, z: 0 };
@@ -186,6 +190,8 @@ export class PlayerBody {
   private back = false;
   /** How far the arms have turned from the legs to where the game points them, 0 … 1. */
   private aimed = 0;
+  /** How long they have held it up for nothing, s. */
+  private idle = 0;
   private points = 0;
   /** What is left of a push: how far it leans, and how fast that changes, in the world. */
   private readonly shove = new Float64Array(4);
@@ -476,7 +482,10 @@ export class PlayerBody {
     this.vx += ((this.at.x - this.drawn.x) / dt - this.vx) * k;
     this.vz += ((this.at.z - this.drawn.z) / dt - this.vz) * k;
     const speed = Math.hypot(this.vx, this.vz), goes = speed > STILL && on !== 'kneel', way = goes ? Math.atan2(this.vx, this.vz) : now.yaw;
-    const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', aims = (now.aims || now.hold !== null || acting) && on !== 'kneel' && this.rising <= 0;
+    const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', used = now.aims || acting || now.hold !== this.holds;
+    this.idle = used ? 0 : this.idle + dt;
+    this.holds = now.hold;
+    const hold = this.idle < LOWERS ? now.hold : null, aims = (now.aims || hold !== null || acting) && on !== 'kneel' && this.rising <= 0;
     // The legs: along the way, but never further from the arms than a body turns; then they walk backwards.
     let want = now.yaw;
     if (goes && aims) {
@@ -518,9 +527,9 @@ export class PlayerBody {
     }
     c.tipAhead = this.lead + p[0] * sn + p[1] * cs;
     c.tipLeft = this.side + p[0] * cs - p[1] * sn;
-    if (now.hold !== this.hold) {
-      this.hold = now.hold;
-      a.go(now.hold ?? 'none', { layer: 'arms', fade: 0.12 });
+    if (hold !== this.hold) {
+      this.hold = hold;
+      a.go(hold ?? 'none', { layer: 'arms', fade: hold ? 0.12 : 0.35 });
     }
     // The eyes go first where the body turns to.
     if (goes || aims) {
