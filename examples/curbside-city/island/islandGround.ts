@@ -238,7 +238,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
   const fieldCell = field.cell;
-  const caustics = tier !== 'phone' && tier !== 'low';
+  const caustics = tier !== 'phone' && tier !== 'low' && new URLSearchParams(location.search).get('waterPro') !== '1';
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';

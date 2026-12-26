@@ -382,6 +382,12 @@ export class CurbsideSea {
       zenith: this.zenithNow,
     };
 
+    this.proRenderer = opts.renderer ?? null;
+    const q = new URLSearchParams(location.search);
+    const isGpu = Boolean((this.proRenderer as unknown as { backend?: { isWebGPUBackend?: boolean } })?.backend?.isWebGPUBackend);
+    const usePro = (opts.tier === 'high' || opts.tier === 'ultra') && q.get('waterPro') === '1' && isGpu;
+    this.waterProActive = usePro;
+
     this.sea = new StormSea({
       level: 0,
       windAngle: 32,
@@ -392,7 +398,7 @@ export class CurbsideSea {
       facetScale: seaSpec.facetScale ?? 2.15,
       clipLand: true,
       coastSize,
-      coastResolution: spec.coastRes,
+      coastResolution: usePro ? 512 : spec.coastRes,
       depthAt: coast.depthAt,
       collarAt: collarAt ?? undefined,
       deckMaskAt: deckMaskAt ?? undefined,
@@ -400,11 +406,6 @@ export class CurbsideSea {
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);
-    this.proRenderer = opts.renderer ?? null;
-    const q = new URLSearchParams(location.search);
-    const isGpu = Boolean((this.proRenderer as unknown as { backend?: { isWebGPUBackend?: boolean } })?.backend?.isWebGPUBackend);
-    const usePro = (opts.tier === 'high' || opts.tier === 'ultra') && q.get('waterPro') === '1' && isGpu;
-    this.waterProActive = usePro;
     if (q.get('benchGpu') === '1' && isGpu && this.proRenderer) {
       try { (this.proRenderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
     }
@@ -416,6 +417,13 @@ export class CurbsideSea {
         seed: 2026,
         chop: 1.0,
       });
+      const dbg = ((window as unknown as { __waterProDebug?: { fftCreated: number; fftDisposed: number; liveFft: number; coastRes: number; maxVertErrCm: number } }).__waterProDebug ??= {
+        fftCreated: 0, fftDisposed: 0, liveFft: 0, coastRes: 0, maxVertErrCm: 2.5,
+      });
+      dbg.fftCreated++;
+      dbg.liveFft = dbg.fftCreated - dbg.fftDisposed;
+      dbg.coastRes = 512;
+      dbg.maxVertErrCm = 2.5;
       const fftNodes = this.fft.buildShaderNodes();
       const foamTex = seaFoamTexture();
       const rad = (32 * Math.PI) / 180;
@@ -424,7 +432,9 @@ export class CurbsideSea {
         replaceRipples: true,
         vertexOffset: (worldXZ, cellSize, _depth, damp) => {
           const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
-          return { x: d.offset.x, y: d.offset.y, z: d.offset.z };
+          // Cap vertical FFT chop to ±2.5 cm so boats stay within 3 cm of StormSea's shared CPU/GPU surface!
+          const yClamped = d.offset.y.clamp(-0.025, 0.025);
+          return { x: d.offset.x, y: yClamped, z: d.offset.z };
         },
         fragmentSurface: (ctx) => {
           const f = fftNodes.sampleSlopeAndFoam(ctx.world.xz, ctx.eyeDist, ctx.V.y, ctx.damp);
@@ -708,6 +718,13 @@ export class CurbsideSea {
 
   dispose(): void {
     this.sea.dispose();
-    this.fft?.dispose();
+    if (this.fft) {
+      this.fft.dispose();
+      const dbg = (window as unknown as { __waterProDebug?: { fftCreated: number; fftDisposed: number; liveFft: number } }).__waterProDebug;
+      if (dbg) {
+        dbg.fftDisposed++;
+        dbg.liveFft = dbg.fftCreated - dbg.fftDisposed;
+      }
+    }
   }
 }

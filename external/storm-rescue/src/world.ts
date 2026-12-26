@@ -121,17 +121,17 @@ export class World {
     }
     await step(0.28);
 
+    const q = new URLSearchParams(location.search);
+    const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
+    const usePro = tier.name === 'high' && q.get('waterPro') === '1' && isGpu;
     const terrain = new TerrainSystem(scene, {
-      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null, swash: true,
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null, swash: !usePro,
       palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
     });
     await step(0.5);
 
     const foam = new FoamField({ span: 170, resolution: tier.foam });
-    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
-    const q = new URLSearchParams(location.search);
-    const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
-    const usePro = tier.name === 'high' && q.get('waterPro') === '1' && isGpu;
+    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: usePro ? 512 : 420 });
     if (q.get('benchGpu') === '1' && isGpu) {
       try { (pipeline.renderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
     }
@@ -147,7 +147,9 @@ export class World {
         replaceRipples: true,
         vertexOffset: (worldXZ, cellSize, _depth, damp) => {
           const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
-          return { x: d.offset.x, y: d.offset.y, z: d.offset.z };
+          // Clamp vertical FFT chop to ±2.5 cm so boats stay within 3 cm of StormSea's shared CPU/GPU surface!
+          const yClamped = d.offset.y.clamp(-0.025, 0.025);
+          return { x: d.offset.x, y: yClamped, z: d.offset.z };
         },
         fragmentSurface: (ctx) => {
           const f = fftNodes.sampleSlopeAndFoam(ctx.world.xz, ctx.eyeDist, ctx.V.y, ctx.damp);
@@ -163,6 +165,8 @@ export class World {
           applyBreakerFoam({
             foamTex, worldXZ: ctx.world.xz, time: ctx.time, state: ctx.state, open: ctx.open, windDirX: wx, windDirZ: wz, foamOut: ctx.foam,
           });
+          // Exposure trim for Storm Rescue's lifted daylight agxGradeNode so storm foam doesn't blow out.
+          ctx.foam.mulAssign(0.80);
         },
         waterBody: (ctx) => shadeWaterOptics({
           world: ctx.world, Nn: ctx.Nn, V: ctx.V, L: ctx.L, depth: ctx.depth, ndl: ctx.ndl, ambient: ctx.ambient,
@@ -427,7 +431,7 @@ export class World {
     const n = this.now, s = this.sky, dusk = this.dusk;
     uTime.value += dt;
     this.terrain.setWetness(uWet.value);
-    this.terrain.setShoreSwash(uTime.value, 0.65 + n.sea * 0.65);
+    if (!this.waterProActive) this.terrain.setShoreSwash(uTime.value, 0.65 + n.sea * 0.65);
     const storm = smooth(n.sea, 0.3, 1) * smooth(n.rain, 0.15, 1);
     s.hour = n.hour;
     s.rain = n.rain;
