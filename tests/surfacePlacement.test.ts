@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BoxGeometry, Group, Mesh, Quaternion, Vector3 } from 'three';
 import { box } from '../src/experimental/scene';
 import { MemoryWorldStore, createWorld, emptyTile, loadTile, openWorld } from '../src/experimental/worldTiles';
-import { snapSurface } from '../src/experimental/surfaceSnap';
+import { snapSurface } from '../tools/editor/surfaceSnap';
 import { placement, applyPoses, placeAcrossTiles } from '../tools/editor/surfacePlacement';
 
 describe('Surface gesture adapters', () => {
