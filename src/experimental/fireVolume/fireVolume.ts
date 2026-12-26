@@ -42,7 +42,7 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
   /** Maximum camera raymarch steps inside active brick boxes. */
   raySteps: 64,
   /** Half-resolution depth-sliced raymarch (screen-rect culled to the active boxes). */
-  halfResolution: true,
+  halfResolution: false,
   /** Hysteresis margin in meters so nearly equidistant fires do not thrash between solvers. */
   swapHysteresisMeters: 2.5,
 } as const;

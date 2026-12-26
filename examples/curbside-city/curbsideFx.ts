@@ -175,8 +175,8 @@ export class CurbsideFx implements CurbsideFxSink {
         brickSize: 8,
         maxVoxels: 384_000,
         maxVolumetricFires: 3,
-        raySteps: 64,
-        halfResolution: true,
+        raySteps: 32,
+        halfResolution: false,
         timeMode: 'realtime',
         maxSubsteps: 1,
       });

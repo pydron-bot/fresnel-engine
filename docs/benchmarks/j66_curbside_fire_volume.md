@@ -51,3 +51,18 @@ Note: `0` extra draw calls because `FireVolume` mounts inside Curbside's existin
 - `npm run build` (`vite.lib.config.ts` + declaration emit + CLI): passed (`dist/experimental/fireVolume/` emitted cleanly).
 - `npm run api` / `node scripts/api/build.mjs --check`: `api.json is up to date`.
 - `npm run build:learn`: passed (`experimental.json` generated with `fireVolume` recipe).
+
+## Follow-up: `1920×1080` Quarter-Screen Budget Check (Quadro P1000)
+
+Measured directly on `feat/fire-volume` (`65dcf25e`) with separate GPU timestamp queries (`sim`, `light`, `slice`, `composite`):
+
+| Config (`1920×1080`, `brickSize: 8`) | `slicePct` | VRAM | Sim ms | Light ms | Slice ms | Comp ms | **Total ms** |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v012, r64, quad, halfRes: true, nocull` | `100.0%` | `38.5 MiB` | `2.33` | `0.34` | `10.19` | `1.97` | **`14.83`** |
+| `v012, r64, quad, halfRes: true, cull` | `56.4%` | `38.5 MiB` | `2.34` | `0.33` | `10.07` | `1.97` | **`14.72`** |
+| `v012, r32, tri, halfRes: true, d=15m` | `33.0%` | `38.5 MiB` | `2.34` | `0.33` | `6.79` | `0.71` | **`10.17`** |
+| `v012, r32, tri, halfRes: true, d=20m` | `17.5%` | `38.5 MiB` | `2.35` | `0.33` | `6.20` | `0.10` | **`8.98`** |
+| `v012, r32, tri, halfRes: false (direct), d=20m` | `0%` | **`6.9 MiB`** | `2.45` | `0.34` | `0.00` | **`2.12`** | **`4.91`** |
+| `v016, r24, tri, halfRes: false (direct), d=20m` | `0%` | **`6.9 MiB`** | `1.69` | `0.27` | `0.00` | **`1.82`** | **`3.78`** |
+
+**Key finding:** `VolumeSlices` (`halfResolution: true`) pays a `6.2–10.2 ms` compute/barrier/8-slice-write cost and `31.6 MiB` VRAM on Pascal even when culled to `17.5–56.4%` (empty rays already exited early). Skipping slices (`halfResolution: false`, direct back-face march) cuts total cost **`2.4×`** (`8.98 → 3.78–4.91 ms`) and VRAM **`5.6×`** (`38.5 → 6.9 MiB`). Default switched to `halfResolution: false` (`raySteps: 32` in Curbside `ultra`). On Quadro P1000 (`!shader-f16`), one quarter-screen `1920×1080` fire reaches **`3.78 ms`** (`0.16 m`, `24` steps) / **`4.91 ms`** (`0.12 m`, `32` steps) — just above `3 ms`, confirming **`ultra` WebGPU only**.
