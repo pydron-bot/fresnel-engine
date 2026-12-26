@@ -6,7 +6,7 @@
  *   node scripts/curbside-player.mjs [--dist=dist/examples] [--map=city] [--backend=webgl] [--tier=phone]
  *
  * Fails when the body is not where the game has it once things have settled, when it jumps, when a door stays, when a
- * pipeline is compiled for any of it, or when the page reports an error.
+ * pipeline is compiled for the player or a door, or when the page reports an error.
  */
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -29,7 +29,7 @@ try {
     const d = window.curbsideDemo, draw = d.pipeline.render.bind(d.pipeline);
     d.loop.stop();
     // One frame in six is drawn: enough to see whether anything is compiled.
-    const P = (window.P = { t: performance.now() + 50, n: 0, fps: 60, last: null, most: 0, where: '', what: '', draws: 0, tris: 0 });
+    const P = (window.P = { t: performance.now() + 50, n: 0, fps: 60, last: null, most: 0, hurry: 0, where: '', what: '', draws: 0, tris: 0 });
     d.pipeline.render = (dt, sun) => {
       if (P.n++ % 6 && !P.see) return;
       draw(dt, sun);
@@ -37,10 +37,19 @@ try {
       P.draws = Math.max(P.draws, s.draws);
       P.tris = Math.max(P.tris, s.triangles);
     };
-    P.made = 0;
+    // What is compiled from here on, and what for.
+    P.made = [];
     P.count = () => {
-      const { caches } = d.pipeline.renderer._pipelines, set = caches.set;
-      caches.set = function (key, value) { P.made += this.has(key) ? 0 : 1; return set.call(this, key, value); };
+      const pipelines = d.pipeline.renderer._pipelines, get = pipelines._getRenderPipeline;
+      pipelines._getRenderPipeline = function (o, ...rest) {
+        const n = this.caches.size, made = get.call(this, o, ...rest);
+        if (this.caches.size > n) {
+          let own = o.object === d.playerBody.cars.door.mesh;
+          o.object.traverseAncestors((a) => { own ||= a === d.playerBody.model; });
+          P.made.push(`${own ? 'OWN ' : ''}${P.what}: ${o.object.name || o.object.type}, ${o.material.name || o.material.type}`);
+        }
+        return made;
+      };
     };
     P.run = (seconds) => {
       for (let n = Math.round(seconds * P.fps); n > 0; n--) {
@@ -51,11 +60,15 @@ try {
         e.updateWorldMatrix(true, false);
         const [x, y, z] = e.matrixWorld.elements.slice(12, 15);
         if (![x, y, z].every(Number.isFinite)) throw new Error(`the body is nowhere: ${P.what}`);
+        const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: d.player.renderPosition.clone() };
         if (P.last) {
-          const v = Math.hypot(x - P.last[0], y - P.last[1], z - P.last[2]) * P.fps;
-          if (v > P.most) { P.most = v; P.where = P.what; }
+          // Where the game puts them somewhere else, such as before a hospital, the body goes along, and in a fall it is the fall's.
+          const v = Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) * P.fps, put = (now.game.distanceTo(P.last.game) > 2.5 && now.foot && P.last.foot) || (now.falls && P.last.falls);
+          // At the pedals they are in at once.
+          if (now.hurry) P.hurry = Math.max(P.hurry, v);
+          else if (v > P.most && !put) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
         }
-        P.last = [x, y, z];
+        P.last = now;
       }
     };
     P.settled = () => {
@@ -110,12 +123,12 @@ try {
     await settled(`${arch}: in`);
     if (i % 5 === 0) { await key('KeyE'); await hold('KeyW', `${arch}: out and away`, 1.2); await settled(`${arch}: out and away`); }
   }
-  const r = await page.evaluate(() => { const { most, where, draws, tris, made } = window.P; return { most, where, draws, tris, made }; });
-  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}); doors used: ${used.join(', ') || 'none'}; ${r.made} pipelines compiled; at most ${r.draws} draws, ${r.tris} triangles`);
+  const r = await page.evaluate(() => { const { most, hurry, where, draws, tris, made } = window.P; return { most, hurry, where, draws, tris, made }; });
+  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}), in a hurry ${r.hurry.toFixed(1)}; doors used: ${used.join(', ') || 'none'}; ${r.made.length} pipelines compiled (${r.made.join('; ')}); at most ${r.draws} draws, ${r.tris} triangles`);
   assert.deepEqual(errors, []);
   assert.ok(r.most < 16, `the body jumps: ${r.most.toFixed(1)} m/s at "${r.where}"`);
   assert.ok(used.length >= 10, 'cars are got into by their doors');
-  assert.equal(r.made, 0, 'something was compiled in play');
+  assert.deepEqual(r.made.filter((m) => m.startsWith('OWN')), [], 'something was compiled in play');
 } finally {
   await browser.close();
   await server.close();

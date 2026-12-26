@@ -25,6 +25,8 @@ const LOWERS = 3;
 const STILL = 0.3;
 /** Further than this in one frame is somewhere else, not a step, m. */
 const ELSEWHERE = 2.5;
+/** The same for getting off something: the game puts them this far beside it. */
+const BESIDE = 3.5;
 /** To something with a saddle they run from this far, m, at this speed, m/s, and get on from here, m. */
 const COMES = 6;
 const RUNS_UP = 6;
@@ -468,7 +470,7 @@ export class PlayerBody {
     const y = now.on === 'ground' ? floor : Math.max(now.y, now.on === 'air' ? floor : -Infinity);
     s.x = at.x;
     s.z = at.z;
-    if (this.fresh || (was !== 'led' && Math.hypot(now.x - this.was.x, now.z - this.was.z) > ELSEWHERE)) {
+    if (this.fresh || (was !== 'led' && Math.hypot(now.x - this.was.x, now.z - this.was.z) > (was === 'seat' ? BESIDE : ELSEWHERE))) {
       late.seconds = 0;
       s.x = at.x = now.x;
       s.z = at.z = now.z;
@@ -491,7 +493,7 @@ export class PlayerBody {
         s.y = y;
         s.yaw = now.yaw;
         a.go('ground', { fade: 0 });
-        c.moveRoot(s, 0.35);
+        c.moveRoot(s, Math.max(0.35, Math.hypot(c.x - s.x, c.z - s.z) / 5));
       }
       if (on === 'kneel' && was !== 'kneel') {
         this.quiet();
