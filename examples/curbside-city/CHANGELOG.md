@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.106.1] - 2026-12-26 — Smoother between towns
+
+**Shorter hitches on the way to the next town.** The game gets the next town ready in smaller pieces while you drive, and clears away the one you left little by little. Turning back on the road gives all of that memory back.
+
+**A clearer performance report.** It now tells whether the game or the graphics chip held up a slow moment, what was being made ready then, and how long the sound took to open at your first touch. You find it under Pause, Settings, About.
+
+## [0.106.0] - 2026-12-26 — To pieces
+
+**Benches, café tables and beach loungers break.** Drive into one and it comes apart where you hit it. The pieces fall, tumble and lie where they land. Drive down a row of loungers and you leave a trail behind you. A stronger computer shows more and smaller pieces than a phone.
+
+**Mended.** After a trip to another town, choosing another picture quality could leave the game standing still.
+
 ## [0.105.0] - 2026-12-26 — Light in the lens
 
 **Light in the lens.** The low sun, oncoming headlights and street lamps in the rain glare and bloom. A house or a car in front hides the glare.

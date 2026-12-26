@@ -2,6 +2,7 @@
  * What a map built behind the running one does with its time (`travel/nextPlace.ts`): what downloads bring back is taken
  * in a little per frame and in order, each piece is told by name, and a place given up leaves the rest undone.
  */
+import { letGoOf } from '../examples/curbside-city/travel/lettingGo';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CurbsideHost } from '../examples/curbside-city/game';
 import type { StandbyPage } from '../examples/curbside-city/standbyPage';
@@ -83,6 +84,19 @@ describe('a map got ready behind the running one', () => {
     const b = arrive(live);
     live.next.goLive();
     expect(b.done).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('on screen, it no longer waits for steps that never come: a new picture level can be warmed up there', async () => {
+    let host!: CurbsideHost;
+    const p = place(async (h) => { host = h; });
+    await frame();
+    expect(host.rest && host.pace).toBeTruthy();
+    p.next.goLive();
+    expect([host.rest, host.pace]).toEqual([undefined, undefined]);
+    let on = false;
+    void host.breathe().then(() => (on = true));
+    for (let i = 0; i < 4; i++) await frame();
+    expect(on).toBe(true);
   });
 
   it('let go in the middle of its boot, what the boot attached outside its own page is undone, once', async () => {
@@ -214,6 +228,16 @@ describe('a map got ready behind the running one', () => {
     expect(new Set(seen).size).toBeGreaterThan(18);
     expect(seen.at(-1)).toBeCloseTo(0.7, 5);
     p.next.drop();
+  });
+
+  it('a town that is left lets go of one part at a time, or of all at once', async () => {
+    const did: string[] = [];
+    const parts = ['page', 'sea', 'trees'].map((name) => () => void did.push(name));
+    await letGoOf(parts, async () => void did.push('rest'));
+    expect(did).toEqual(['page', 'rest', 'sea', 'rest', 'trees', 'rest']);
+    did.length = 0;
+    expect(letGoOf(parts)).toBeUndefined();
+    expect(did).toEqual(['page', 'sea', 'trees']);
   });
 
   it('let go with a pace, it is freed at that pace; without one, at once', async () => {

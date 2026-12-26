@@ -100,6 +100,12 @@ export function stabilizeInstances(o: THREE.Object3D | null): void {
   }
 }
 
+/** What the patched `build()` does first, for a build that is done in pieces (`buildPieces.ts`). */
+export function stabilizeForBuild(builder: object): void {
+  const Builder = (THREE as unknown as { WGSLNodeBuilder?: new () => object }).WGSLNodeBuilder;
+  if (installed && Builder && builder instanceof Builder) stabilizeInstances((builder as { object: THREE.Object3D | null }).object);
+}
+
 function makeStorage(matrices: Record<string, unknown>): void {
   matrices.isStorageInstancedBufferAttribute = true;
   matrices[STABLE] = true;
