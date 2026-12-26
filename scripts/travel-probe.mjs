@@ -2,8 +2,8 @@
 /**
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
- *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--throttle=4] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone|--quality=high] [--shots=DIR]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--settings=low] [--throttle=4] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--shaky] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -18,7 +18,9 @@
  *   frames    the usual frame (median) while driving with nothing else going on, and while the next was got ready, ms
  *
  * and fails when a leg didn't arrive, went by the solid mist, lost the speed, the key held, the car, the wanted level
- * or the hour, or when a pipeline was compiled in play. `--laps=N` goes round the route N times and compares what
+ * or the hour, has another picture quality (level, shadows, flares, effects) than the first place, or when a pipeline
+ * was compiled in play. `--quality=high`: that quality chosen in Settings, which holds itself smooth, and not one from
+ * the address (`--tier`). `--laps=N` goes round the route N times and compares what
  * the page and the GPU hold after each lap (`--heap=DIR`: with a heap snapshot after the first and the last).
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
  * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
@@ -29,6 +31,9 @@
  * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
  * bar stood still for more than that part of the wait. `--menu --picked=0.3`: the place is begun by road first, and
  * picked on the map when it is that far along (`--picked=0.3@lowkey`: that one is begun, and the route's is picked).
+ * `--menu --settings=low`: before the first leg that picture quality is chosen in Settings and the place picked at once,
+ * before the change has got far; the place must come up on it, and the one left must stand still all the way.
+ * (`--settings=low,high`: one after the other, and the last is what counts.)
  * `--throttle=4`: the page's main thread that many times slower, first start and all. `--shaky`, with `--menu` or
  * `--old`: first the car drives out towards the next place while the server fails or doesn't answer; it turns back in
  * the middle of that, the server is well again, and the place is picked from the menu. Every model must arrive.
@@ -247,7 +252,6 @@ const state = (page) => page.evaluate(() => {
   const v = d.playerPhys;
   const mem = d.pipeline.renderer.info.memory;
   return {
-    map: window.curbsidePage.map,
     map: window.curbsidePage.map, x: v.x, z: v.z, speed: Math.hypot(v.vx, v.vz), heading: v.heading, car: v.archetype, health: Math.round(d.carHealth),
     onFoot: d.onFoot, ended: d.ended, stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
     police: d.policeForce.slots.filter((s) => s.inDuty).length, traffic: d.traffic.agents.filter((a) => !a.away && Math.hypot(a.x - v.x, a.z - v.z) < 170).length,
@@ -255,6 +259,12 @@ const state = (page) => page.evaluate(() => {
     compiled: d.pipeline.perf.compileLog.filter((c) => c.kind === 'render' && !c.async).slice(-3).map((c) => c.label),
     gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), kinds: Object.fromEntries(Object.entries(mem).filter(([k, v]) => k !== 'total' && v).map(([k, v]) => [k, k.endsWith('Size') ? +(v / 1048576).toFixed(1) : v])), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
     nodes: document.getElementsByTagName('*').length,
+    // What the picture's level comes to in this place, whoever made it ready.
+    look: JSON.stringify({
+      tier: d.pipeline.tier, shadowMap: [d.sky.sun.shadow.mapSize.x, d.sky.shadowAhead], flares: d.flares.lens.lights, movers: !!d.pipeline.postNodes.movers,
+      ...Object.fromEntries(['shadows', 'renderScale', 'upscaler', 'aa', 'ssr', 'motionBlur', 'bloom'].map((k) => [k, d.pipeline.settings[k]])),
+      target: d.pipeline.governor.targetMs, governed: d.pipeline.governor.enabled,
+    }),
     // The song on the radio, once there is sound.
     radio: d.audio.context?.state === 'running' ? { station: d.radio.getStationLabel(), song: d.radio.playing.radio, arrivals: d.radio.stings.crossing ?? 0 } : null,
   };
@@ -330,7 +340,9 @@ try {
   }, [String(fn), arg]);
   await page.addInitScript(watch);
   if (args.own) await page.addInitScript(ownTimeOnly);
-  const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
+  // (As the player's own choice, which the address would overrule.)
+  if (args.quality) await page.addInitScript((choice) => localStorage.setItem('curbside.quality', JSON.stringify({ choice })), args.quality);
+  const q = new URLSearchParams({ map: route[0], play: '1', ...(args.quality ? {} : { tier: args.tier ?? 'phone' }), ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   if (args.throttle) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
@@ -372,7 +384,10 @@ try {
     closeSync(out);
   };
   let onRoute = 0;
-  let inPlay = (await state(page)).inPlay ?? 0;
+  const begun = await state(page);
+  let { look } = begun, chosen = args.settings?.split(',');
+  let inPlay = begun.inPlay ?? 0;
+  console.log(`  the picture: ${look}`);
   for (let lap = 0; lap < laps; lap++) {
     for (const to of route.slice(1)) {
       const from = (await state(page)).map;
@@ -398,6 +413,16 @@ try {
           await page.evaluate(() => (window.curbsidePage.letGo(), (window.__travel.drive = null)));
           say(`${leg}: turned back with ${weak.failed} requests failed and ${weak.silent} not answered`);
         }
+        if (chosen) await page.evaluate((levels) => {
+          const old = window.curbsideDemo, { root } = old.frontDoorSettingsSheet;
+          for (const level of levels) {
+            [...root.querySelectorAll('[data-setting="quality"] button')].find((b) => b.textContent.trim().toLowerCase() === level).click();
+            [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done').click();
+          }
+          // (Once the way there covers the town, it stops.)
+          window.__ranOn = 0;
+          setTimeout(() => setInterval(() => (window.__ranOn += old.loop.isRunning ? 1 : 0), 50), 1500);
+        }, chosen);
         await page.evaluate(([m, old]) => void (old ? window.curbsidePage.replace(m) : window.curbsidePage.switchMap(m)), [to, !!args.old]);
         await sleep(700);
         await snap(`${from}-${to}-way`);
@@ -465,6 +490,16 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
+      if (chosen) {
+        const level = chosen.at(-1), tier = JSON.parse(now.look).tier, ranOn = await page.evaluate(() => window.__ranOn);
+        say(`${leg}: ${chosen.join(', then ')} chosen just before; came up on ${tier}`);
+        if (tier !== level) problems.push(`${leg}: ${level} was chosen before it, and it came up on ${tier}`);
+        if (ranOn) problems.push(`${leg}: the town left ran on behind the way there (${ranOn} looks of 50 ms)`);
+        // From here on every place has this one's picture.
+        if (tier !== JSON.parse(look).tier) look = now.look;
+        chosen = null;
+      }
+      if (now.look !== look) problems.push(`${leg}: another picture there than ${route[0]} began with (${look} to ${now.look})`);
       if (args.save) {
         const earned = await Promise.race([earning, sleep(1000)]);
         const { hour, ...there } = await page.evaluate(() => ({ hour: window.curbsideDemo.clock.hour, is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));

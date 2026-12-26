@@ -79,6 +79,7 @@ import {
   type VehicleState,
 } from '../../src/kits/vehicles/index';
 import type { VehicleArchetype } from './economy';
+import type { CarLampsLit } from './lampFlares';
 import { VEHICLE_SPECS } from './vehicles';
 
 /** Rear axle (m behind the root, along the car) and half the track width, per model (1:1 `fxDriving.ts` `WHEELS`). */
@@ -243,6 +244,9 @@ export class CurbsideCarFx {
   smokeAll = true;
   /** A crash's sparks: where, how big, and which way they fly. */
   spark: ((x: number, y: number, z: number, scale: number, dx: number, dz: number, burst: boolean) => void) | null = null;
+  /** Told of every car's lamps and light bar near the view: their glare (`lampFlares.ts`). */
+  flares: { car(c: CarLampsLit): void; siren(key: object, d: CarDims, x: number, y: number, z: number, sin: number, cos: number, time: number, night: number): void } | null = null;
+  private readonly lit: CarLampsLit = { key: this, dims: DEFAULT_CAR_DIMS, x: 0, y: 0, z: 0, sin: 0, cos: 1, on: 0, mask: 3 };
   private smokeLeft = 0;
   private sparkWait = 0;
   private readonly cloud = fxEmit();
@@ -675,6 +679,20 @@ export class CurbsideCarFx {
     const mask = c.headlightMask ?? 3;
     const beamFactor = mask === 0 ? 0 : mask < 3 ? 0.5 : 1;
     drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights * beamFactor, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
+    if (this.flares && c.key !== this.ownView && !c.charred) {
+      const l = this.lit;
+      l.key = c.key;
+      l.dims = d;
+      l.x = s.x;
+      l.y = fy + s.y;
+      l.z = s.z;
+      l.sin = sin;
+      l.cos = cos;
+      l.on = night * lights;
+      l.mask = mask;
+      this.flares.car(l);
+      if (c.siren) this.flares.siren(c.key, d, s.x, l.y, s.z, sin, cos, time, night);
+    }
     this.shade.add(s.x, fy + 0.055, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
     // A neon tube is lost in daylight, and dims down with the grid during blackouts so headlights own the street.
     if (rec.underglow >= 0 && !c.charred && night > 0.02) {
