@@ -2267,7 +2267,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const pol = policeUnits[u];
       if (!pol.husk) continue;
       const s = policeForce.slots[u].phys;
-      for (const ta of traffic.agents) {
+      for (let t = 0; t < traffic.agents.length; t++) {
+        const ta = traffic.agents[t];
         if (ta.away) continue;
         if (ta.sceneLocked) {
           hitSceneCar(s, ta);
@@ -8572,7 +8573,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const cars = gatherDamageCars();
         for (const o of policeForce.officers) {
           if (!o.active) continue;
-          for (const dc of cars) if (dc.sim.y <= 0.8) collidePedVehicle(o, dc.sim);
+          for (let c = 0; c < cars.length; c++) if (cars[c].sim.y <= 0.8) collidePedVehicle(o, cars[c].sim);
         }
       }
 
@@ -8715,7 +8716,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (policeForce.slots[v].kind === 'bike' && bikeThrows(hit)) policeForce.tipBike(v, collision);
         }
         // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
-        for (const ta of traffic.agents) {
+        for (let t = 0; t < traffic.agents.length; t++) {
+          const ta = traffic.agents[t];
           if (ta.away) continue;
           if (ta.sceneLocked) {
             copBikeCrash = Math.max(copBikeCrash, hitSceneCar(slot.phys, ta));
