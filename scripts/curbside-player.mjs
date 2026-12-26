@@ -68,11 +68,11 @@ try {
         const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: (d.onFoot ? d.player.renderPosition : d.car.position).clone(), car: d.car.group.position.clone(), moved: 0 };
         if (P.last) {
           // Faster than the game moves them or their bike: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
-          // The body may be a frame behind.
+          // The body may be a frame behind. Whoever lies there and gets on something is on it at once.
           now.moved = now.foot === P.last.foot ? now.game.distanceTo(P.last.game) : 0;
           // In the seat still, and something hits the car.
           if (now.step === 'out' && P.last.step === 'out') now.moved = Math.max(now.moved, now.car.distanceTo(P.last.car));
-          const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - Math.max(now.moved, P.last.moved)) * P.fps, falls = now.falls && P.last.falls;
+          const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - Math.max(now.moved, P.last.moved)) * P.fps, falls = P.last.falls && (now.falls || !now.foot);
           // At the pedals they are in at once.
           if (now.hurry) P.hurry = Math.max(P.hurry, v);
           else if (v > P.most && !falls) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
