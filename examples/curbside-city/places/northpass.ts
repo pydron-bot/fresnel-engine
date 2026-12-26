@@ -187,5 +187,5 @@ export const northpass: CurbsidePlace = {
     const scenes = parkScenes(map, graph);
     return { piers: parkPiers(scenes), solids: parkCanoes(scenes) };
   },
-  kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy }) => m.buildParkSteps({ parent, map, tier, collision, lift, canopy })),
+  kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy, rest }) => m.buildParkSteps({ parent, map, tier, collision, lift, canopy, rest })),
 };

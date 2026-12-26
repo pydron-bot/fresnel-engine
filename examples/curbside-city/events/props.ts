@@ -41,11 +41,11 @@ export class EventProps {
   private readonly at = new THREE.Object3D();
   private readonly tint = new THREE.Color();
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(private readonly scene: THREE.Scene, models?: ReadonlyMap<ModelKind, THREE.BufferGeometry>) {
     this.material = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72, metalness: 0.04 });
     this.material.name = 'event-props';
     for (const kind of Object.keys(MODEL_CAP) as ModelKind[]) {
-      const m = this.add(new THREE.InstancedMesh(buildModel(kind), this.material, MODEL_CAP[kind]), `event-${kind}`);
+      const m = this.add(new THREE.InstancedMesh(models?.get(kind) ?? buildModel(kind), this.material, MODEL_CAP[kind]), `event-${kind}`);
       m.castShadow = CASTS.has(kind);
       m.receiveShadow = true;
       this.byKind.set(kind, m);

@@ -3,7 +3,7 @@
  * and gone on with, freed a little at a time once it is let go, and what the session report hears of it.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { PlaceAhead, type PlaceToBe } from '../examples/curbside-city/travel/placeAhead';
+import { KEPT_FOR, PlaceAhead, type PlaceToBe } from '../examples/curbside-city/travel/placeAhead';
 
 function page() {
   let now = 0;
@@ -105,5 +105,21 @@ describe('the place ahead', () => {
     expect(log.notes.slice(0, 5)).toEqual(['city: getting ready', 'city: put aside', 'city: goes on', 'city: put aside', 'city: goes on']);
     expect(log.notes.length).toBeLessThan(10);
     expect(ahead.place?.pacer.holding).toBe(false);
+  });
+
+  it('far from every road out it is put aside, and let go only once that has lasted', () => {
+    const { ahead, log, wait } = page();
+    ahead.prepare('lowkey', 'street');
+    // Round the lake and back, twice.
+    for (let i = 0; i < 2; i++) {
+      for (let t = 0; t < KEPT_FOR - 2000; t += 1000) (wait(1000), ahead.away());
+      expect([ahead.place?.map, ahead.place?.pacer.holding]).toEqual(['lowkey', true]);
+      if (i) ahead.prepare('lowkey', 'street');
+      else ahead.rest();
+    }
+    expect(log.made).toEqual(['lowkey']);
+    for (let t = 0; t <= KEPT_FOR; t += 1000) (ahead.away(), wait(1000));
+    expect([ahead.place, log.notes.at(-1)]).toEqual([null, 'lowkey: let go']);
+    ahead.away();
   });
 });

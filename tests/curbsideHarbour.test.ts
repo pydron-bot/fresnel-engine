@@ -30,6 +30,15 @@ const load = (id: string, relief = false) => {
   return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field, ground };
 };
 
+it('a harbour is found a piece at a time beside a running game, and is the same one', () => {
+  const { harbour } = load('sterling'), steps = Harbour.steps(harbour.input);
+  let pauses = 0, s = steps.next();
+  for (; !s.done; s = steps.next()) pauses++;
+  expect(pauses).toBeGreaterThan(3);
+  expect(s.value.moorings).toEqual(harbour.moorings);
+  expect(s.value.water).toEqual(harbour.water);
+});
+
 describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbour of %s', (id) => {
   const { harbour, input, clock, sea } = load(id);
 

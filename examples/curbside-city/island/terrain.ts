@@ -121,7 +121,7 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
   // highest that dip into every hollow. Both keep to it everywhere, so their middle does.
   const most = (E: RoadGraph['edges'][number], i: number) =>
     E.cum[i + 1] <= graph.nodes[E.a].radius || E.length - E.cum[i] <= graph.nodes[E.b].radius ? 0 : ROAD_GRADE * (E.cum[i + 1] - E.cum[i]);
-  const envelope = (sign: 1 | -1): { roads: Float64Array[]; nodes: Float64Array } => {
+  const envelope = function* (sign: 1 | -1): Steps<{ roads: Float64Array[]; nodes: Float64Array }> {
     const out = h.map((a) => a.map((v) => v * sign)), nodes = nodeH.map((v) => v * sign);
     for (let pass = 0, moved = true; moved && pass < 60; pass++) {
       moved = false;
@@ -135,12 +135,13 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
         nodes[E.a] = Math.max(nodes[E.a], a[0]);
         nodes[E.b] = Math.max(nodes[E.b], a[n - 1]);
       });
+      if (pass % 8 === 7) yield 'hills: road grades';
     }
     return { roads: out.map((a) => a.map((v) => v * sign)), nodes: nodes.map((v) => v * sign) };
   };
-  const high = envelope(1);
+  const high = yield* envelope(1);
   yield 'hills: road grades';
-  const low = envelope(-1);
+  const low = yield* envelope(-1);
   yield 'hills: road grades';
   nodeH.forEach((_, i) => { nodeH[i] = (high.nodes[i] + low.nodes[i]) / 2; });
   h.forEach((a, e) => a.forEach((_, i) => { a[i] = (high.roads[e][i] + low.roads[e][i]) / 2; }));
@@ -316,7 +317,9 @@ export interface CliffWall { minX: number; minZ: number; maxX: number; maxZ: num
  * The cliffs, as boxes for the collision grid: cells of the land steeper than {@link CLIFF}, joined along their rows.
  * Never on a road or its shoulder, nor under a span.
  */
-export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): CliffWall[] {
+export const cliffWalls = (t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): CliffWall[] => allAtOnce(cliffWallSteps(t, graph, spans));
+
+export function* cliffWallSteps(t: Terrain, graph: RoadGraph, spans: readonly MapTerrainSpan[] = []): Steps<CliffWall[]> {
   const { cols, rows, cell, minX, minZ, heights } = t;
   const steep = new Uint8Array(cols * rows);
   for (let r = 0; r < rows - 1; r++) {
@@ -324,6 +327,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
       const i = r * cols + c, a = heights[i], b = heights[i + 1], d = heights[i + cols], e = heights[i + cols + 1];
       if (Math.hypot((b + e - a - d) / 2, (d + e - a - b) / 2) / cell > CLIFF) steep[i] = 1;
     }
+    if (r % 64 === 63) yield 'cliff walls';
   }
   const clear = (x: number, z: number, reach: number) => {
     for (let r = Math.max(0, Math.floor((z - reach - minZ) / cell)); r <= Math.min(rows - 1, Math.floor((z + reach - minZ) / cell)); r++)
@@ -331,6 +335,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
   };
   for (const E of graph.edges) for (let i = 0; i < E.xs.length; i++) clear(E.xs[i], E.zs[i], E.width / 2 + 1);
   for (const s of spans) for (let k = 0; k <= 1; k += 0.02) clear(s.from[0] + (s.to[0] - s.from[0]) * k, s.from[1] + (s.to[1] - s.from[1]) * k, s.width / 2);
+  yield 'cliff walls';
   const out: CliffWall[] = [];
   const open = new Map<string, CliffWall>();
   for (let r = 0; r < rows; r++) {
@@ -348,6 +353,7 @@ export function cliffWalls(t: Terrain, graph: RoadGraph, spans: readonly MapTerr
     }
     open.clear();
     next.forEach((v, k) => open.set(k, v));
+    if (r % 64 === 63) yield 'cliff walls';
   }
   return out;
 }

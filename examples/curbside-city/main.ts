@@ -90,7 +90,7 @@ const services: PageServices = {
     begun: () => ahead.place?.map ?? null,
     prepare: (to, need) => !switching && ahead.prepare(to, need),
     rest: () => !switching && ahead.rest(),
-    forget: () => !switching && ahead.letGo(),
+    forget: (far) => !switching && (far ? ahead.away() : ahead.letGo()),
     state: (to) => (switching ? 'preparing' : ahead.state(to)),
     go,
   },

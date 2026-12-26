@@ -9,6 +9,11 @@ import type { Need } from './stretch';
 
 /** `put aside` is told again only this long after the last time, ms: a session report keeps 200 events. */
 const TELL_EVERY = 30_000;
+/**
+ * Far from every road out for this long, ms, and it is let go. Not at once: in the country the way round the lake leads
+ * out of reach of the only road out and back, and each time it was thrown away and built again.
+ */
+export const KEPT_FOR = 180_000;
 
 /** What it needs of a `NextPlace`. */
 export interface PlaceToBe {
@@ -45,6 +50,8 @@ export class PlaceAhead<P extends PlaceToBe> {
   private leaving: { done: Promise<unknown>; pacer: { hurry(share: number, maxMs?: number): void } } | null = null;
   private toldAside = -Infinity;
   private aside = false;
+  /** Since when they have been far from every road out, ms. */
+  private awaySince: number | null = null;
 
   constructor(private readonly d: PlaceAheadDeps<P>, private readonly now = () => performance.now()) {}
 
@@ -57,6 +64,7 @@ export class PlaceAhead<P extends PlaceToBe> {
     const place = (this.place = this.d.make(to, byRoad));
     this.toldAside = -Infinity;
     this.aside = false;
+    this.awaySince = null;
     this.d.note(`${to}: getting ready`);
     void place.done.then(() => {
       if (place.state === 'dropped') return;
@@ -77,11 +85,25 @@ export class PlaceAhead<P extends PlaceToBe> {
     if (!place) return;
     if (this.aside && !place.ready) this.d.note(`${to}: goes on`);
     this.aside = false;
+    this.awaySince = null;
     place.hurry(need);
   }
 
   /** They aren't going there just now: what is done stays, and costs nothing until {@link prepare} asks again. */
   rest(): void {
+    this.awaySince = null;
+    this.putAside();
+  }
+
+  /** They are far from every road out: put aside, and let go once that has lasted ({@link KEPT_FOR}). */
+  away(): void {
+    if (!this.place) return;
+    this.awaySince ??= this.now();
+    if (this.now() - this.awaySince >= KEPT_FOR) this.letGo();
+    else this.putAside();
+  }
+
+  private putAside(): void {
     const { place } = this;
     if (!place || place.pacer.holding) return;
     place.rest();

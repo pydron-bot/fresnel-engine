@@ -8,6 +8,8 @@
  * with no real lights and no extra draws. `fieldLampsNear` reads it on the CPU. Pure data, no three.js.
  */
 
+import { allAtOnce, type Steps } from '../core/steps';
+
 /** Height of the lamp head's underside, m (props.glb `streetlamp`: the `lamp` face at 5.87 m). */
 export const LAMP_HEIGHT = 5.87;
 /** How far the arm reaches out over the road, m (the model's head is 1.85 m out from the pole). */
@@ -42,7 +44,10 @@ export function lampHeads(posts: readonly { x: number; z: number; heading?: numb
   return out;
 }
 
-export function buildLampField(heads: ArrayLike<number>, minX: number, minZ: number, maxX: number, maxZ: number): LampField {
+export const buildLampField = (heads: ArrayLike<number>, minX: number, minZ: number, maxX: number, maxZ: number): LampField => allAtOnce(lampFieldSteps(heads, minX, minZ, maxX, maxZ));
+
+/** {@link buildLampField} a few rows at a time. */
+export function* lampFieldSteps(heads: ArrayLike<number>, minX: number, minZ: number, maxX: number, maxZ: number): Steps<LampField> {
   const cell = LAMP_FIELD_CELL;
   const cols = Math.max(1, Math.ceil((maxX - minX) / cell));
   const rows = Math.max(1, Math.ceil((maxZ - minZ) / cell));
@@ -51,6 +56,7 @@ export function buildLampField(heads: ArrayLike<number>, minX: number, minZ: num
   const REACH = Math.sqrt(LAMP_REACH2);
   const row: number[] = [];
   for (let r = 0; r < rows; r++) {
+    if (r % 8 === 7) yield 'the lamp table';
     const z0 = minZ + r * cell;
     // The heads near enough to this row of cells, in their order.
     row.length = 0;

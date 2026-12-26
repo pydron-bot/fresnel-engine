@@ -3,6 +3,7 @@
  * container, a film camera, an ostrich and her legs. Built here rather than loaded, so an event never waits for a file.
  * +z is forwards, y = 0 is the ground, metres.
  */
+import type { Steps } from '../../../src/core/steps';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -345,4 +346,14 @@ export function buildModel(kind: ModelKind): THREE.BufferGeometry {
   const g = BUILDERS[kind]();
   if (!g.hasAttribute('color')) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
   return g.index ? g.toNonIndexed() : g;
+}
+
+/** Every kind's, one a step. */
+export function* eventModelSteps(): Steps<Map<ModelKind, THREE.BufferGeometry>> {
+  const made = new Map<ModelKind, THREE.BufferGeometry>();
+  for (const kind of Object.keys(MODEL_CAP) as ModelKind[]) {
+    made.set(kind, buildModel(kind));
+    yield 'events: what stands about';
+  }
+  return made;
 }

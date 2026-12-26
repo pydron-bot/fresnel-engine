@@ -55,13 +55,14 @@ All timing options are in milliseconds. The constructor accepts two to 32 profil
 | `lowMs` | 18 | Smoothed interval below this value starts a restoration streak |
 | `recoveryMs` | 3000 | Continuous headroom to restore one level |
 | `cooldownMs` | 750 | Active hold time after either change, before any new streak |
+| `relapseMs` | 0 | A restoration taken back within this time doubles the headroom asked for before the next, up to 8 times, and that next one is watched without the cooldown. The wait is then the headroom gathered: each ms without it takes 4 off, and a pause none. 0 keeps the wait the same and unbroken |
 | `windowFrames` | 240 | Number of recent intervals retained for percentiles, from 1 to 4096 |
 
 For a game intentionally capped at 30 Hz, choose thresholds above the expected 33.3 ms interval, for example `{ highMs: 41, lowMs: 35 }`. The defaults assume a 60 Hz target. Values between the two thresholds clear both streaks. Each sample advances the timers by at most 60 ms to limit the influence of a stall.
 
 `sample(frameMs)` uses an exponential average with a weight of 0.1 on each new interval. Input to this average is capped at 2.5 times `highMs`. If a loop already filters its intervals, pass `sample(frameMs, smoothedMs)` instead. Use the raw start-to-start interval for the first argument. A scaled simulation step or delayed GPU measurement would give misleading results.
 
-Nonpositive or nonfinite samples, invalid supplied averages and gaps over 1000 ms increment `skipped` and interrupt the streak. Call `pause()` for known pauses, even brief ones. Pause clears the controller's filter and streaks while holding the level, cooldown and history. Call `reset()` to restore level zero and clear the entire session.
+Nonpositive or nonfinite samples, invalid supplied averages and gaps over 1000 ms increment `skipped` and interrupt the streak. Call `pause()` for known pauses, even brief ones. Pause clears the controller's filter and streaks while holding the level, cooldown and history. With `relapseMs` the headroom gathered so far is held too. Call `reset()` to restore level zero and clear the entire session.
 
 ## Read a report
 
