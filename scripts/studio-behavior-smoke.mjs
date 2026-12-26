@@ -40,7 +40,9 @@ try {
     const act = (el) => (typeof el === 'string' ? page.locator(el) : el)[phone ? 'tap' : 'click']();
     const btn = (name) => page.getByRole('button', { name, exact: true });
     const shot = async (label) => {
-      if (shots) await page.screenshot({ path: join(shots, 'behavior-' + device + '-' + label + '.png') });
+      if (!shots) return;
+      await page.bringToFront();
+      await page.screenshot({ path: join(shots, 'behavior-' + device + '-' + label + '.png') });
     };
     const ready = () =>
       page.waitForFunction(
