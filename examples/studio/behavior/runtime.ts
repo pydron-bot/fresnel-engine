@@ -6,6 +6,7 @@ export interface Frame {
   time: number;
   distance: number;
   standing?: boolean;
+  seesPlayer?: boolean;
   dt: number;
   state: number;
   keys: Set<string>;
@@ -49,6 +50,9 @@ export function tick(binding: Binding, frame: Frame, scene = { left: SCENE_STEPS
         case 'write':
           if (k === 'game.state') out.state = number(pop());
           else locals.set(k, pop());
+          break;
+        case 'seesPlayer':
+          stack.push(frame.seesPlayer ?? false);
           break;
         case 'standing':
           stack.push(frame.standing ?? false);
@@ -199,7 +203,7 @@ export function playBehaviors(
     until = time + seconds;
   }
   const pos = new Vector3();
-  function step(player: { x: number; z: number }, walker?: Walker) {
+  function step(player: { x: number; z: number }, walker?: Walker, sees?: (id: string) => boolean) {
     time += 1 / 60;
     if (time > until) status.hidden = true;
     const scene = { left: SCENE_STEPS };
@@ -217,7 +221,7 @@ export function playBehaviors(
       if (!binding) continue;
       try {
         const standing = !!walker && !!s.platform && onDeck(walker, node, s.platform);
-        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing }, scene);
+        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing, seesPlayer: sees?.(item.id) }, scene);
         s.state = out.state;
         if (out.lift !== undefined) s.lift = out.lift;
         const closed = node.position.y - s.y < 1.8,
