@@ -46,7 +46,6 @@ export interface Lamp {
 
 export class World {
   readonly sky: GameSky;
-  /** A phone's clouds. */
   /** The phone's clouds (null where the sky has its own). */
   readonly sheet: CloudSheet | null;
   readonly sea: StormSea;

@@ -1,7 +1,7 @@
 /**
  * Lens flares in both games, in a browser: the same view with and without them, on one renderer and level. Checks that
- * a light behind something has no glare and one in the open has, that the top-down picture doesn't change by a pixel's
- * worth of light, that nothing compiles once the game runs, and says what they cost. Pictures with ROADMAP_SHOTS set.
+ * the light a view is about glares in the open and not behind something, nor once it is broken, that the top-down picture
+ * has none, that nothing compiles once the game runs, and says what they cost. Pictures with ROADMAP_SHOTS set.
  *
  *   ROADMAP_SHOTS=/some/dir node scripts/lens-flares.mjs <city|palmera|storm> [--webgpu] [--tier=high] [--only=sun,oncoming]
  *
@@ -20,7 +20,9 @@ const src = (f) => `${root}src/${f}`;
 
 /**
  * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, so many degrees off it.
- * `drive`: the game's own camera, the car turned toward it. `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
+ * `drive`: the game's own camera, the car turned toward it (`road`: from here). `car`: this far in front of a car of the traffic, `side` m off its line.
+ * `lamp`: beside a street lamp (`down`: which was just knocked over). `need`: the light the view is about glares (false: it doesn't);
+ * that is the car, the lamp, or else the sun.
  */
 const CITY = {
   // One street: in the open, a house's edge over half of the sun, and behind the house.
@@ -34,6 +36,8 @@ const CITY = {
   'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
   'oncoming-rain': { car: 13, side: 2.6, hour: 22, weather: 'rain', need: true },
   lamps: { car: -9, side: 1.5, hour: 22 },
+  'lamp-stands': { lamp: true, hour: 22, weather: 'rain', need: true },
+  'lamp-down': { lamp: true, down: true, hour: 22, weather: 'rain', need: false },
   chase: { hour: 22 },
   above: { above: true, hour: 22, same: true },
   'above-day': { above: true, hour: 17.5, same: true },
@@ -49,11 +53,11 @@ const STORM = {
   title: { title: true, mood: { hour: 17.6, sea: 0.2, rain: 0 } },
   'light-1': { eye: [60, 260], light: true, beam: 24, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
   'light-2': { eye: [60, 260], light: true, beam: 8, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
-  'light-3': { eye: [60, 260], light: true, beam: 0, mood: { hour: 18.6, sea: 0.4, rain: 0.1 }, need: true },
-  'light-storm': { eye: [60, 260], light: true, beam: 0, mood: { hour: 20, sea: 0.85, rain: 0.8 }, need: true },
-  sunset: { sun: true, mood: { hour: 16.6, sea: 0.16, rain: 0 } },
-  searchlight: { bow: true, mood: { hour: 19, sea: 0.3, rain: 0.1 }, need: true },
-  distress: { flare: true, mood: { hour: 19.6, sea: 0.6, rain: 0.4 }, need: true },
+  'light-3': { eye: [60, 260], light: true, beam: 0, mood: { hour: 18.6, sea: 0.4, rain: 0.1 }, about: 'light', need: true },
+  'light-storm': { eye: [60, 260], light: true, beam: 0, mood: { hour: 20, sea: 0.85, rain: 0.8 }, about: 'light', need: true },
+  sunset: { sun: true, mood: { hour: 16.6, sea: 0.16, rain: 0 }, about: 'sun' },
+  searchlight: { bow: true, mood: { hour: 19, sea: 0.3, rain: 0.1 }, about: 'searchlight', need: true },
+  distress: { flare: true, mood: { hour: 19.6, sea: 0.6, rain: 0.4 }, about: 'flare', need: true },
 };
 
 const server = await createServer({
@@ -101,9 +105,17 @@ try {
         const quads = Array.from({ length: f.drawn }, (_, i) => f.quadAt(i));
         return { on: f.active, lights: quads.filter((q) => q.shape === 0).length, quads: f.drawn, most: Math.max(0, ...quads.map((q) => q.r)), coverage: +f.coverage.toFixed(3), draws: s.draws, triangles: s.triangles };
       },
+      /** What the view is about, as the flares know it: their keys. */
+      about: () => {
+        if (isStorm) return [w.view.about === 'flare' ? d.effects.flares[0]?.lamp : w.view.about];
+        if (w.view.lamp) return [w.lamp];
+        return w.view.car ? [...(d.flares.lamps.get(w.car) ?? []), ...(d.flares.lamps.get(w.car.sim) ?? [])].slice(0, 3) : ['sky'];
+      },
+      /** Whether it is among the lights drawn, in sight or not. */
+      drawn: () => { const f = w.flares(), keys = w.about(); return Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).some((q) => keys.includes(f.bySlot[q.slot])); },
+      /** Its glow, how strong it is times how much of its light is seen. (After `seen`.) */
+      shown: () => { const f = w.flares(), keys = w.about(); return Math.max(0, ...Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).filter((q) => q.shape === 0 && keys.includes(f.bySlot[q.slot])).map((q) => q.r * w.strip[q.slot])); },
       /** How much of each light in use the strip says is seen. */
-      /** The brightest glow there is to see: how strong it is times how much of its light is seen. */
-      shown: () => { const f = w.flares(); return Math.max(0, ...Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).filter((q) => q.shape === 0).map((q) => q.r * w.strip[q.slot])); },
       seen: async () => {
         const f = w.flares(), a = await pipeline.renderer.readRenderTargetPixelsAsync(f.strip, 0, 0, f.strip.width, 1), half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); };
         w.strip = Array.from({ length: f.strip.width }, (_, s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
@@ -120,12 +132,17 @@ try {
     const own = d.camRig.update.bind(d.camRig), at = (x, z) => d.lift?.at(x, z) ?? 0, carry = d.lift?.carry.bind(d.lift);
     const place = (camera) => {
       const v = w.view;
-      if (!v || v.above || !(v.eye || v.car)) return false;
+      if (!v || v.above || !(v.eye || v.car || v.lamp)) return false;
       let eye = v.eye, look = v.at;
       if (v.car) {
         const a = w.car.sim ?? w.car, s = Math.sin(a.yaw ?? a.heading), c = Math.cos(a.yaw ?? a.heading);
         eye = [a.x + s * v.car + c * v.side, a.z + c * v.car - s * v.side, 1.35];
         look = [a.x - s * v.car * 2, a.z - c * v.car * 2, 1.3];
+      } else if (v.lamp) {
+        // (From along the pavement: nothing drives between.)
+        const s = Math.sin(w.pole.heading), c = Math.cos(w.pole.heading);
+        eye = [w.pole.x + c * 10 - s * 0.6, w.pole.z - s * 10 - c * 0.6, 1.7];
+        look = [w.pole.x, w.pole.z, 4.5];
       }
       camera.position.set(eye[0], at(eye[0], eye[1]) + eye[2], eye[1]);
       if (v.sunward !== undefined) {
@@ -144,7 +161,9 @@ try {
     if (only && !only.includes(name)) continue;
     await page.evaluate((isStorm) => { if (isStorm) window.stormRescue.game.glare.share = 1; else window.curbsideDemo.flares.strength = 1; }, storm);
     if (storm) await page.evaluate(async (view) => {
-      const w = window.__lens, g = window.stormRescue.game, { world, rig } = g, c = rig.camera;
+      const w = window.__lens, { game: g, loop } = window.stormRescue, { world, rig } = g, c = rig.camera;
+      w.view = view;
+      loop.timeScale = 1;
       world.jump({ lightning: 0, ...view.mood });
       g.advance(0.05);
       const own = (w.rig ??= rig.update.bind(rig));
@@ -170,7 +189,11 @@ try {
         c.updateMatrixWorld();
       };
       // (Another hour: the land's light needs a while to follow.)
-      await w.frames(40);
+      for (let i = 0; i < 100; i++) world.present(0.1, c);
+      await w.frames(60);
+      // Both pictures at the same moment, as good as.
+      loop.timeScale = 0.001;
+      await w.frames(4);
     }, v);
     else await page.evaluate(async (view) => {
       // Both pictures at the same moment, as good as.
@@ -182,7 +205,7 @@ try {
       if (view.weather === 'rain') d.weather.wetness = 1;
       if (view.dark && !w.dark) { w.dark = true; d.powerGrid.failAll(car0().x, car0().z, 9999); for (let i = 0; i < 80; i++) d.powerGrid.step(0.1); }
       const here = (w.home ??= d.car.position.clone());
-      if (!view.car && !view.eye) d.teleport(here.x, here.z, 0);
+      if (!view.car && !view.eye) d.teleport(...(view.road ?? [here.x, here.z]), 0);
       w.view = view;
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
@@ -192,15 +215,26 @@ try {
           // The player beside it: the lights of cars far from them are not worked out.
           d.teleport(a.x + 7, a.z + 7, 0);
           await w.frames(view.dark ? 60 : 24);
-          const f = w.flares();
           if (!view.need) break;
-          const seen = await w.seen(), mine = Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).reduce((m, q) => (q.shape === 0 && q.r > (m?.r ?? 0.03) ? q : m), null);
-          if (mine && seen.length && w.strip[mine.slot] > 0.8) return slow();
+          const f = w.flares(), keys = w.about();
+          await w.seen();
+          if (f.bySlot.some((key, slot) => keys.includes(key) && w.strip[slot] > 0.8)) return slow();
         }
+      }
+      if (view.lamp) {
+        const posts = d.streetDamage.poles.items.filter((p) => p.kind === 'streetlamp'), far = (p) => Math.hypot(p.x - here.x, p.z - here.z);
+        const p = (w.pole ??= posts.sort((a, b) => far(a) - far(b))[0]);
+        d.teleport(p.x + 9, p.z + 12, 0);
+        await w.frames(24);
+        // Which of the street's lamps it is, by where its head is on the picture.
+        const f = w.flares(), head = d.camera.position.clone().set(p.x + Math.sin(p.heading) * 1.85, (d.lift?.at(p.x, p.z) ?? 0) + 6.2, p.z + Math.cos(p.heading) * 1.85).project(d.camera);
+        w.lamp ??= f.bySlot[Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).find((q) => q.shape === 0 && Math.hypot(q.x - head.x, q.y - head.y) < 0.03)?.slot];
+        if (view.down) { d.streetDamage.poleFx.topple(p, 1, 0); await w.frames(40); }
+        return slow();
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
-      if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(here.x, here.z, Math.atan2(l[0], l[2])); d.camRig.snap(); }
+      if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(...(view.road ?? [here.x, here.z]), Math.atan2(l[0], l[2])); d.camRig.snap(); }
       await w.frames(view.dark ? 60 : 24);
       slow();
     }, v);
@@ -211,13 +245,13 @@ try {
         if (isStorm) f.share = yes ? 1 : 0; else f.strength = yes ? 1 : 0;
         await w.frames(yes ? 3 : 8);
       }, [on, storm]);
-      s ??= await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), shown: window.__lens.shown(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
+      s ??= await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), shown: window.__lens.shown(), drawn: window.__lens.drawn(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
       if (shots) await page.screenshot({ path: `${shots}/${what}-${name}-${backend}-${tier}-${on ? 'after' : 'before'}.png` });
     }
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
-    if (v.need === true && !(s.on && s.shown > 0.05)) wrong.push(`${name}: no glare`);
-    if (v.need === false && s.on && s.shown > 0.05) wrong.push(`${name}: a glare that shouldn't be there`);
+    if (v.need === true && !(s.on && s.shown > (v.lamp ? 0.01 : 0.05))) wrong.push(`${name}: no glare`);
+    if (v.need === false && s.on && (s.shown > 0.05 || (v.down && s.drawn))) wrong.push(`${name}: a glare that shouldn't be there`);
     if (v.dark && s.power > 0.1) wrong.push(`${name}: the power is still on`);
     if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
     if (phone && !storm && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);

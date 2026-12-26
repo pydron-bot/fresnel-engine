@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { DEFAULT_CAR_DIMS } from '../src/kits/vehicles/index';
-import { hasPower, setPowerCut } from '../src/kits/urban/index';
+import { hasPower, LAMP_ARM, lampHeads, setPowerCut } from '../src/kits/urban/index';
+import { PoleFx } from '../src/vfx/poleFx';
 import { CurbsideFx } from '../examples/curbside-city/curbsideFx';
 import { sunGlare, type CarLampsLit } from '../examples/curbside-city/lampFlares';
 
@@ -38,6 +39,27 @@ describe('headlights', () => {
       expect(all).toBeGreaterThan(last * 0.985);
       last = all;
     }
+  });
+
+  it('the two of one car look alike from the next lane, near as well', () => {
+    for (const z of [9, 12, 20]) {
+      const [a, b] = shown((f) => f.car(car(z, { x: 3.5 })));
+      expect(Math.min(a.r, b.r) / Math.max(a.r, b.r)).toBeGreaterThan(0.9);
+    }
+    // Nearer it shines past the camera: neither has any.
+    expect(shown((f) => f.car(car(7, { x: 3.5 })))).toEqual([]);
+  });
+
+  it('where bloom spreads their light, the glare adds little; in rain each of two is weaker', () => {
+    const one = (tier: 'phone' | 'high', rain: number) => {
+      const { flares } = new CurbsideFx(tier);
+      flares.begin(eye, 1, 1, rain, false);
+      flares.car(car(12));
+      flares.lens.update(1 / 60, cam);
+      return flares.lens.quadAt(0).r;
+    };
+    expect(one('high', 0)).toBeLessThan(one('phone', 0) * 0.5);
+    expect(one('high', 1)).toBeLessThan(one('high', 0));
   });
 
   it('a smashed one, one switched off and one that points away have none', () => {
@@ -80,6 +102,24 @@ describe('the rest', () => {
     expect(street(1, 1)).toEqual([]);
   });
 
+  it('a street lamp a car has knocked over has none until it stands again', () => {
+    const posts = [{ x: 1, z: 20, heading: 1.2 }, { x: -3, z: 26, heading: -0.4 }], heads = lampHeads(posts);
+    const effects = { sparks: () => {}, dustRing: () => {} }, props = { knock: () => {}, restore: () => {} };
+    const poles = new PoleFx(props as never, effects as never, undefined, () => {});
+    const street = () => shown((f) => f.street(heads, () => 0, (x, z) => !poles.lampDown(x, z), 1, 1), { rain: 1 });
+    expect(street().length).toBe(2);
+    const item = { id: 7, kind: 'streetlamp', ...posts[0], rect: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } } as never;
+    poles.topple(item, 1, 0);
+    const [left] = street();
+    expect(street().length).toBe(1);
+    expect(Math.sign(left.x)).toBe(1); // (The one at x −3 is on the right of a camera that looks along +z.)
+    // More lie than the shaders can put out: every one of them is dark all the same.
+    for (let i = 0; i < 12; i++) poles.topple({ id: 100 + i, kind: 'streetlamp', x: 100 + i * 9, z: 0, heading: 0, rect: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } } as never, 1, 0);
+    for (let i = 0; i < 12; i++) expect(poles.lampDown(100 + i * 9, LAMP_ARM)).toBe(true);
+    poles.lift(item);
+    expect(street().length).toBe(2);
+  });
+
   it('the sun: gone in cloud, in rain and at night, when the moon has a faint one', () => {
     expect(sunGlare(0.5, 0, 0)).toBe(1);
     expect(sunGlare(0.5, 0, 0.4)).toBeLessThan(0.6);
@@ -94,8 +134,12 @@ describe('the rest', () => {
   it('a light bar glares on the side that is lit, and a searchlight only where it points', () => {
     const bar = (time: number) => shown((f) => f.siren({}, DEFAULT_CAR_DIMS, 0, 0, 14, 0, 1, time, 1))[0];
     expect(Math.sign(bar(0.05).x)).toBe(-Math.sign(bar(0.25).x));
-    expect(shown((f) => f.helicopter({}, 0, 20, 60, 0, 1, 5, 1)).length).toBe(1);
-    expect(shown((f) => f.helicopter({}, 0, 20, 60, 0, 0, 110, 1))).toEqual([]);
+    const heli = { position: new THREE.Vector3(0, 20.6, 60) }, police = { active: true, leaving: false, spotX: 0, spotZ: 5 };
+    expect(shown((f) => f.helicopter(heli, police, 1)).length).toBe(1);
+    expect(shown((f) => f.helicopter(heli, { ...police, spotZ: 110 }, 1))).toEqual([]);
+    // The police fly off, or it is the town's own helicopter (`events`): its searchlight is off.
+    expect(shown((f) => f.helicopter(heli, { ...police, leaving: true }, 1))).toEqual([]);
+    expect(shown((f) => f.helicopter(heli, { ...police, active: false }, 1))).toEqual([]);
     expect(shown((f) => f.boat({}, new THREE.Vector3(2, 3, 40), 1, Math.PI)).length).toBe(2);
     expect(shown((f) => f.boat({}, new THREE.Vector3(2, 3, 40), 0, Math.PI))).toEqual([]);
   });

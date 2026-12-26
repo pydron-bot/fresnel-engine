@@ -2182,6 +2182,12 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     return t;
   }
 
+  /** {@link sampleOutput} for a texture node that is there already: it reads the resolved clouds from now on. */
+  followOutput(node: N): void {
+    node.value = this.histRTs[this.cur].texture;
+    this.outSamplers.push(node);
+  }
+
   /** Sum the two wind components of visible parallax, at the same ray phase as the resolve. */
   sampleInverseKm(uv: N): N {
     const rayUv = uv.mul(this.uHalfRes).sub(0.5).sub(this.uSubOffset)

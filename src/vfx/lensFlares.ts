@@ -10,7 +10,7 @@
  * const flares = new LensFlares({ tier: pipeline.tier });
  * pipeline.setLateLayer(flares);                       // before pipeline.prewarm()
  * // …or beside the explosions, in their layer:
- * const flares = new LensFlares({ tier, sceneDepth: fx.sceneDepth });
+ * const flares = new LensFlares({ tier, sceneDepth: fx.sceneDepth, sceneClouds: fx.sceneClouds });
  * fx.addExtra(flares, flares.mesh);
  *
  * // every frame, before pipeline.render:
@@ -26,7 +26,8 @@
  * as bright. The flares' vertex shader reads the strip. The GPU keeps all of it, so nothing waits for a read-back, and
  * it works alike on both renderers and on every quality level: the chain hands every late layer a depth (the
  * pre-pass's, or on phones the scene pass's own). A light's own lamp or bodywork doesn't hide it: what stands less than
- * `clear` metres in front of it doesn't count.
+ * `clear` metres in front of it doesn't count. The volumetric clouds the pipeline draws hide a `far` light as they
+ * hide the sky behind them; a sky with clouds of its own gives them as `sky`.
  *
  * **Where it draws.** In the late layer: after temporal anti-aliasing and motion blur (nothing smears), in HDR before
  * bloom and tone mapping. Only the pipeline's own camera has that layer, so mirrors, probes and thumbnails never have
@@ -34,11 +35,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, clamp, dot, exp, float, Fn, fract, If, int, ivec2, length, max, mix, normalize, perspectiveDepthToViewZ, positionLocal, screenCoordinate, select, sin, smoothstep, step,
+  abs, atan, attribute, clamp, dot, exp, float, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, perspectiveDepthToViewZ, positionLocal, screenCoordinate, select, sin, smoothstep, step,
   textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
-import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
+import { placeholderCloudsNode, placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -60,7 +61,11 @@ export interface FlareKind {
   /** Metres at which it is half as strong, and at which it is gone (of no use to a light that is `far`). */
   half: number;
   reach: number;
-  /** Degrees between the beam and the camera: the whole strength within the first, none past the second. null: it shines all round. */
+  /**
+   * Degrees between the beam and the camera: the whole strength within the first, none past the second. null: it shines
+   * all round. (Two lamps side by side look alike from close by if the game works out one {@link flareBeam} for both,
+   * from between them, and gives it as their `level`.)
+   */
   beam: readonly [number, number] | null;
   /** Degrees the camera looks down on it: the whole strength below the first, none past the second. */
   above: readonly [number, number];
@@ -130,6 +135,8 @@ export interface LensFlaresOptions {
   resolutionScale?: number;
   /** Inside another late layer (`EffectsSystem.addExtra`): that layer's `sceneDepth`. */
   sceneDepth?: N;
+  /** …and its `sceneClouds`, if the sky has the engine's volumetric clouds. */
+  sceneClouds?: N;
   /**
    * How much of a `far` light the sky lets through toward this direction, 0 … 1 (a TSL node, given one): the clouds.
    * Worked out for a few pixels in all, so the sky's own cloud shader will do.
@@ -183,6 +190,16 @@ export function flareShare(strength: number, firstLeftOut: number): number {
   return firstLeftOut <= 0 ? 1 : smooth(strength, firstLeftOut, firstLeftOut * 1.6);
 }
 
+/**
+ * How far flares that shrank to fit may grow again, 0 … 1, when some of their lights are out of sight. `covered`: what
+ * those in sight cover at their shrunk size, a third and two thirds of the way back, and at their whole size.
+ */
+export function flareRoom(covered: readonly number[], cover: number): number {
+  let room = 0;
+  for (let k = 0; k < 3; k++) room += Math.min(1, Math.max(0, (cover - covered[k]) / Math.max(1e-5, covered[k + 1] - covered[k])));
+  return room / 3;
+}
+
 interface Offered extends Required<FlareLight> {
   s: number;
 }
@@ -195,6 +212,7 @@ export class LensFlares implements LateLayer {
   readonly scene = new THREE.Scene();
   readonly sceneDepth: N;
   readonly sceneColor = null;
+  readonly sceneClouds?: N;
   readonly resolutionScale: number;
   readonly mesh: THREE.Mesh;
   /** The player's setting: 0 none, 1 as made. */
@@ -233,9 +251,14 @@ export class LensFlares implements LateLayer {
   private readonly muted = new WeakMap<THREE.Camera, number>();
   private count = 0;
   private covered = 0;
-  /** Per slot: how much of the picture its quads would cover, and what is left of their size. */
+  /** Per slot: how much of the picture its quads would cover, and what is left of their size beside all the others. */
   private readonly wants: Float32Array;
   private readonly share: Float32Array;
+  /** Per slot: how much they cover at that size, at the whole one and at two in between ({@link flareRoom}). */
+  private readonly areas: THREE.Vector4[];
+  private readonly uCover = uniform(1);
+  /** 1 while they shrink. */
+  private readonly uTight = uniform(0);
   private cleared = false;
   /** The camera's zoom: half picture heights a unit of slope makes. */
   private scale = 1;
@@ -249,11 +272,13 @@ export class LensFlares implements LateLayer {
     this.cover = o.cover ?? tier.cover;
     this.resolutionScale = o.resolutionScale ?? tier.resolutionScale;
     this.sceneDepth = o.sceneDepth ?? placeholderDepthNode();
+    this.sceneClouds = o.sceneClouds ?? (o.sceneDepth ? undefined : placeholderCloudsNode());
     // Room for lights that are fading out while others come in.
     const slots = (this.slots = Math.ceil(this.lights * 1.5));
     this.bySlot = new Array(slots).fill(undefined);
     this.wants = new Float32Array(slots);
     this.share = new Float32Array(slots);
+    this.areas = Array.from({ length: slots }, () => new THREE.Vector4());
     this.aim = Array.from({ length: slots }, () => new THREE.Vector4());
     this.way = Array.from({ length: slots }, () => new THREE.Vector4());
     for (let i = 0; i < slots; i++) this.kept.push({ x: 0, y: 0, z: 0, far: false, kind: FLARES.lamp, s: 0, level: 0, r: 0, g: 0, b: 0, seen: false, fresh: true });
@@ -315,7 +340,13 @@ export class LensFlares implements LateLayer {
         open.addAssign(select(z.lessThan(aim.z), float(0), float(1)));
       }
       let seen: N = open.div(LOOKS.length);
-      if (sky) seen = seen.mul(select(aim.z.greaterThanEqual(this.uFar.mul(SKY * 0.999)), clamp(sky(normalize(way.xyz.add(vec3(0, 1e-5, 0)))), 0, 1), float(1)));
+      const inSky = aim.z.greaterThanEqual(this.uFar.mul(SKY * 0.999));
+      if (sky) seen = seen.mul(select(inSky, clamp(sky(normalize(way.xyz.add(vec3(0, 1e-5, 0)))), 0, 1), float(1)));
+      if (this.sceneClouds) {
+        const clear = float(0).toVar();
+        for (let k = 0; k < LOOKS.length; k += 3) clear.addAssign(this.sceneClouds.sample(clamp(middle.add(vec2(...LOOKS[k]).mul(spread)), 0.0005, 0.9995)).a);
+        seen = seen.mul(select(inSky, clamp(clear.div(LOOKS.length / 3), 0, 1), float(1)));
+      }
       // A light that has just come starts from nothing, whatever its pixel held (its share is written 1 … 2).
       const fresh = step(1, way.w);
       return vec4(vec3(clamp(seen, 0, 1).mul(mix(float(1), way.w.sub(1), fresh))), clamp(way.w, 0, 1));
@@ -339,8 +370,21 @@ export class LensFlares implements LateLayer {
     m.toneMapped = false;
     const place: N = attribute('aPlace', 'vec4'), look: N = attribute('aLook', 'vec4'), more: N = attribute('aMore', 'vec4');
     const seen: N = textureLoad(this.strip.texture, ivec2(int(more.x), int(0))).r;
-    // Out of sight the quad is a point: it covers nothing.
-    m.vertexNode = vec4(place.xy.add(positionLocal.xy.mul(place.zw).mul(step(0.004, seen))), 0.5, 1);
+    const areas: N = uniformArray(this.areas, 'vec4');
+    m.vertexNode = Fn(() => {
+      const size = float(1).toVar();
+      // The lights shrank as if all were in sight. Those out of sight leave their room to the others.
+      If(this.uTight.greaterThan(0.5), () => {
+        const all = vec4(0).toVar();
+        Loop(this.slots, ({ i }: { i: N }) => {
+          all.addAssign(areas.element(i).mul(clamp(textureLoad(this.strip.texture, ivec2(int(i), int(0))).r.mul(8), 0, 1)));
+        });
+        const room = clamp(this.uCover.sub(all.xyz).div(max(all.yzw.sub(all.xyz), vec3(1e-5))), 0, 1).toVar();
+        size.assign(mix(float(1), more.w, room.x.add(room.y).add(room.z).div(3)));
+      });
+      // Out of sight the quad is a point: it covers nothing.
+      return vec4(place.xy.add(positionLocal.xy.mul(place.zw).mul(step(0.004, seen)).mul(size)), 0.5, 1);
+    })();
     const vAt: N = varying(positionLocal.xy, 'vFlareAt');
     const vLook: N = varying(vec4(look.rgb.mul(seen), look.w), 'vFlareLook');
     const vMore: N = varying(more, 'vFlareMore');
@@ -356,11 +400,12 @@ export class LensFlares implements LateLayer {
         const glow = float(0.9).div(r2.mul(90).add(1)).add(exp(r.mul(-4.2)).mul(0.16)).mul(edge);
         const near = float(1).div(r2.mul(2600).add(1)).toVar();
         const core = near.mul(near.sqrt()).add(float(0.02).div(r2.mul(300).add(1)).mul(edge));
-        // Rays as an eye or an old lens has them: many, thin, no two alike, none opposite another.
+        // Rays as an eye or an old lens has them: many, thin, no two alike, none opposite another, and no two lights with the same.
+        const own = vMore.x.mul(2.4).toVar();
         const a = atan(p.y, p.x.add(1e-5)).toVar();
         const comb = (times: number, from: number): N => sin(a.mul(times).add(from)).mul(0.5).add(0.5);
-        const broad = comb(7, 0.9).mul(comb(13, 2.2)).toVar(), fine = comb(23, 0.4).mul(comb(9, 4.1)).toVar();
-        const reach = clamp(float(1).sub(r.div(broad.mul(0.48).add(fine.mul(0.32)).add(0.1))), 0, 1).toVar();
+        const broad = comb(7, 0.9).mul(comb(13, 2.2)).toVar(), fine = comb(23, 0.4).mul(comb(9, 4.1)).toVar(), long = sin(a.mul(3).add(own)).mul(sin(a.mul(2).add(own.mul(1.7)))).mul(0.4).add(0.9).toVar();
+        const reach = clamp(float(1).sub(r.div(broad.mul(0.48).add(fine.mul(0.32)).mul(long).add(0.1))), 0, 1).toVar();
         const ray = broad.mul(broad).mul(broad).add(fine.mul(fine).mul(fine).mul(0.8)).mul(reach).mul(reach).mul(clamp(r.mul(14), 0, 1));
         const white = max(max(light.r, light.g), light.b);
         out.assign(light.mul(glow.add(ray.mul(vMore.z).mul(edge))).add(mix(light, vec3(white), 0.5).mul(core).mul(vMore.y)));
@@ -483,7 +528,7 @@ export class LensFlares implements LateLayer {
     this.offered = 0;
     this.mesh.visible = this.count > 0;
     this.geometry.instanceCount = this.count;
-    if (this.count) for (const a of [this.place, this.look, this.more]) a.needsUpdate = true;
+    if (this.count) this.place.needsUpdate = this.look.needsUpdate = this.more.needsUpdate = true;
   }
 
   /** Into {@link v}: where on the picture (−1 … 1, up), z its view depth. False: behind the camera. */
@@ -559,7 +604,7 @@ export class LensFlares implements LateLayer {
     const i = this.count++;
     this.place.setXYZW(i, x, y, w, h);
     this.look.setXYZW(i, r, g, b, shape);
-    this.more.setXYZW(i, slot, core, rays, 0);
+    this.more.setXYZW(i, slot, core, rays, 1);
     const area = onScreen(x, w) * onScreen(y, h);
     this.covered += area;
     this.wants[slot] += area;
@@ -572,11 +617,15 @@ export class LensFlares implements LateLayer {
 
   /**
    * Too much of the picture covered: each light gets a share by its strength, and those that would cover more than
-   * theirs shrink to it. The strongest keep their size longest, and nothing jumps as a light comes or goes.
+   * theirs shrink to it. The strongest keep their size longest, and nothing jumps as a light comes or goes. Which
+   * lights are in sight only the GPU knows: it gives the room of the hidden ones to the others ({@link flareRoom}).
    */
   private fit(): void {
-    if (this.covered <= this.cover) return;
-    const { share, wants } = this, slotOf = (i: number) => this.more.getX(i);
+    const tight = this.covered > this.cover;
+    this.uTight.value = tight ? 1 : 0;
+    this.uCover.value = this.cover;
+    if (!tight) return;
+    const { share, wants } = this;
     let most = 0;
     for (let slot = 0; slot < this.slots; slot++) if (wants[slot] > 0) most = Math.max(most, wants[slot] / this.due(slot));
     let low = 0;
@@ -590,15 +639,39 @@ export class LensFlares implements LateLayer {
     for (let slot = 0; slot < this.slots; slot++) share[slot] = wants[slot] > 0 ? Math.sqrt(Math.min(1, (low * this.due(slot)) / wants[slot])) : 1;
     // (More than once: of a quad that is half outside the picture less is saved than its size says.)
     for (let round = 0; round < 8; round++) {
-      this.covered = 0;
-      for (let i = 0; i < this.count; i++) {
-        const k = share[slotOf(i)], w = this.place.getZ(i) * k, h = this.place.getW(i) * k;
-        this.place.setZ(i, w).setW(i, h);
-        this.covered += onScreen(this.place.getX(i), w) * onScreen(this.place.getY(i), h);
-      }
-      if (this.covered <= this.cover) return;
-      share.fill(Math.sqrt(this.cover / this.covered) * 0.995);
+      this.covered = this.measure(0);
+      if (this.covered <= this.cover) break;
+      const less = Math.sqrt(this.cover / this.covered) * 0.995;
+      for (let slot = 0; slot < this.slots; slot++) share[slot] *= less;
     }
+    for (let k = 0; k < 4; k++) this.measure(k);
+    for (let i = 0; i < this.count; i++) {
+      const k = share[this.more.getX(i)];
+      this.place.setZ(i, this.place.getZ(i) * k).setW(i, this.place.getW(i) * k);
+      this.more.setW(i, 1 / k);
+    }
+  }
+
+  /** How much all of them cover `k` thirds of the way from what is left of their size to the whole of it; into {@link areas}. */
+  private measure(k: number): number {
+    const { areas, share } = this;
+    let sum = 0;
+    for (const a of areas) a.setComponent(k, 0);
+    for (let i = 0; i < this.count; i++) {
+      const slot = this.more.getX(i), size = share[slot] + ((1 - share[slot]) * k) / 3;
+      const area = onScreen(this.place.getX(i), this.place.getZ(i) * size) * onScreen(this.place.getY(i), this.place.getW(i) * size);
+      areas[slot].setComponent(k, areas[slot].getComponent(k) + area);
+      sum += area;
+    }
+    return sum;
+  }
+
+  /** How big light `slot` is drawn when `seen` of each light is in sight: 1 its whole size (tests: the vertex shader's sum). */
+  sizeOf(slot: number, seen: (slot: number) => number): number {
+    if (this.uTight.value < 0.5) return 1;
+    const all = [0, 0, 0, 0];
+    this.areas.forEach((a, i) => all.forEach((_, k) => (all[k] += a.getComponent(k) * Math.min(1, seen(i) * 8))));
+    return this.share[slot] + (1 - this.share[slot]) * flareRoom(all, this.cover);
   }
 
   /** Called by the late pass before it draws, once the scene's depth is there. */
@@ -623,7 +696,7 @@ export class LensFlares implements LateLayer {
     return this.count;
   }
 
-  /** How much of the picture they cover, 1 all of it once: at worst, with every light in sight. */
+  /** How much of the picture they cover, 1 all of it once, with every light in sight. Never more than `cover`, in sight or not. */
   get coverage(): number {
     return this.covered;
   }

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { float, screenUV, texture } from 'three/tsl';
 import { EffectsSystem } from '../src/vfx/effects';
-import { FLARES, FLARE_TIERS, flareBeam, flareFalloff, flareShare, LensFlares, type FlareLight } from '../src/vfx/lensFlares';
+import { FLARES, FLARE_TIERS, flareBeam, flareFalloff, flareRoom, flareShare, LensFlares, type FlareLight } from '../src/vfx/lensFlares';
 import { compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from './fixtures/nodeShaders';
 
 const FRAME = 1 / 60;
@@ -207,6 +207,42 @@ describe('when they would cover too much', () => {
   });
 });
 
+describe('lights that are out of sight take no room', () => {
+  const area = (f: LensFlares, seen: (slot: number) => number): number => quads(f).reduce((sum, q) => {
+    if (seen(q.slot) <= 0.004) return sum;
+    const k = f.sizeOf(q.slot, seen) / f.sizeOf(q.slot, () => 1);
+    return sum + (Math.max(0, Math.min(1, q.x + q.w * k) - Math.max(-1, q.x - q.w * k)) * Math.max(0, Math.min(1, q.y + q.h * k) - Math.max(-1, q.y - q.h * k))) / 4;
+  }, 0);
+
+  it('one car in sight is as big beside nine hidden ones as alone', () => {
+    const cam = camera(0, 1.4, 0, 2.16), alone = new LensFlares({ tier: 'phone' }), f = new LensFlares({ tier: 'phone' });
+    frame(alone, cam, [headlight('me', 30)]);
+    frame(f, cam, [headlight('me', 30), ...Array.from({ length: 9 }, (_, i) => headlight(i, 9 + i, 0, (i - 4) * 0.7))]);
+    const mine = glows(f).find((q) => Math.abs(q.x) < 1e-6 && q.r === Math.min(...glows(f).map((g) => g.r)))!;
+    expect(mine.h).toBeLessThan(glows(alone)[0].h * 0.95);
+    const only = (slot: number) => (slot === mine.slot ? 1 : 0);
+    expect((mine.h * f.sizeOf(mine.slot, only)) / f.sizeOf(mine.slot, () => 1)).toBeCloseTo(glows(alone)[0].h, 3);
+  });
+
+  it('whichever are in sight, they cover what the level allows and no more, and grow without a jump', () => {
+    const cam = camera(0, 1.4, 0, 2.16), f = new LensFlares({ tier: 'phone' });
+    frame(f, cam, [sun(0.3, 0.2, -1), ...Array.from({ length: 9 }, (_, i) => headlight(i, 7 + i * 2, 0, i - 4))]);
+    const slots = [...new Set(quads(f).map((q) => q.slot))];
+    expect(slots.length).toBe(10);
+    for (let bits = 1; bits < 1024; bits += 7) expect(area(f, (s) => (bits >> slots.indexOf(s)) & 1)).toBeLessThanOrEqual(FLARE_TIERS.phone.cover * 1.02);
+    let last = f.sizeOf(slots[1], () => 1);
+    for (let left = 1; left >= 0; left -= 0.01) {
+      const now = f.sizeOf(slots[1], (s) => (s === slots[1] ? 1 : left));
+      expect(now).toBeGreaterThanOrEqual(last - 1e-6);
+      expect(now - last).toBeLessThan(0.12);
+      last = now;
+    }
+    expect(flareRoom([1, 2, 3, 4], 4)).toBe(1);
+    expect(flareRoom([1, 2, 3, 4], 2.5)).toBeCloseTo(0.5, 6);
+    expect(flareRoom([1, 2, 3, 4], 1)).toBe(0);
+  });
+});
+
 describe('what a player and a game can ask for', () => {
   it('respects the strength, one camera without flares, and reduced motion', () => {
     const cam = camera(), other = camera();
@@ -256,6 +292,19 @@ describe('what a player and a game can ask for', () => {
 });
 
 describe('its shaders', () => {
+  it('read the drawn clouds where the layer has them, for lights in the sky', () => {
+    const depth = texture(new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType), screenUV);
+    const fx = new EffectsSystem({ tier: 'high' }), cam = camera();
+    expect(new LensFlares({}).sceneClouds).toBeTruthy();
+    expect(new LensFlares({ sceneDepth: fx.sceneDepth }).sceneClouds).toBeUndefined();
+    const f = new LensFlares({ sceneDepth: depth, sceneClouds: fx.sceneClouds });
+    const look = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), (f as unknown as { stripMaterial: THREE.Material }).stripMaterial);
+    const scene = new THREE.Scene().add(look);
+    for (const backend of ['wgsl', 'glsl'] as const) expect(compileNodeMaterial(look, scene, cam, backend).fragment.length).toBeGreaterThan(200);
+    expect(wgslTextureBindings(compileNodeMaterial(look, scene, cam, 'wgsl').fragment)).toBe(2);
+    fx.dispose();
+  });
+
   for (const sky of [false, true]) {
     it(`build for both renderers (the sky's clouds ${sky ? 'count' : 'left out'})`, () => {
       // (In Node a float texture stands in for the depth texture, as in vfxEffects.test.ts.)

@@ -51,6 +51,17 @@ describe('Storm Rescue: glare', () => {
     expect(look()).toBe(0);
   });
 
+  it('far from the harbour the lamps\' layer rests', () => {
+    const { world, look, glare } = scene();
+    world.lightLevel = 0;
+    world.lampSpots.push(lamp(0, -60, 1.1));
+    look();
+    expect(glare.lens.active).toBe(true);
+    world.lampSpots[0] = lamp(0, -100, 1.1);
+    look();
+    expect(glare.lens.active).toBe(false);
+  });
+
   it('the searchlight only when it points here; a distress flare far over any lamp', () => {
     const { world, boat, look } = scene();
     world.lightLevel = 0;

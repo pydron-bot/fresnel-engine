@@ -3892,11 +3892,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   };
 
-  /**
-   * v6.4.0 (1:1 original `fx.update` → `DrivingFx.update` + `CarBatch.flush`'s lights): every car's body springs,
-   * skid ribbons, smoke, dust, spray and lights this render frame, then each drawn car takes its body pose; the
-   * player's engine and tyres follow their car. `dt` 0 while paused.
-   */
+  /** A street lamp that shines: it has power, and stands. */
+  const lampLit = (x: number, z: number): boolean => hasPower(x, z) && !streetDamage.poleFx?.lampDown(x, z);
+  const boatGlare = (boat: object, at: THREE.Vector3, ahead: number | null): void => curbsideFx.flares.boat(boat, at, sky.night, ahead);
   /** The glare of this frame's lights on the lens (`lampFlares.ts`): the cars add theirs in `updateCarFx`, the sky its disc. */
   function offerLampFlares(seen: number): void {
     const { flares } = curbsideFx, night = sky.night;
@@ -3904,13 +3902,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     carFx.flares = flares;
     flares.begin(camera.position, curbsideGrade.u0.value.x, seen, Math.max(weather.rainIntensity, eventFog * 0.6), settings.reduceMotion === true);
     if (seen <= 0) return;
-    flares.street(farLamps, citySurfaceHeight, hasPower, night, weather.rainIntensity);
-    boats?.eachLamp(camera.position, 160, (boat, at, ahead) => flares.boat(boat, at, night, ahead));
-    if (heliGroup.visible && !policeForce.heli.leaving) {
-      const { x, y, z } = heliGroup.position, { spotX, spotZ } = policeForce.heli;
-      flares.helicopter(heliGroup, x, y - 0.6, z, spotX, 0.1, spotZ, night);
-    }
+    flares.street(farLamps, citySurfaceHeight, lampLit, night, weather.rainIntensity);
+    boats?.eachLamp(camera.position, 160, boatGlare);
+    if (heliGroup.visible) flares.helicopter(heliGroup, policeForce.heli, night);
   }
+  /**
+   * v6.4.0 (1:1 original `fx.update` → `DrivingFx.update` + `CarBatch.flush`'s lights): every car's body springs,
+   * skid ribbons, smoke, dust, spray and lights this render frame, then each drawn car takes its body pose; the
+   * player's engine and tyres follow their car. `dt` 0 while paused.
+   */
   function updateCarFx(dt: number): void {
     carFx.begin();
     // The player's car (driven, or parked where they left it).

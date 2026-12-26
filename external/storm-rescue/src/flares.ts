@@ -1,6 +1,5 @@
 /** What strong lights do to the eye: the low sun, the lighthouse as it comes round, searchlight, harbour lamps, distress flares. */
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
 import { FLARES, LensFlares, type FlareKind, type FlareLight } from 'fresnel-engine';
 import type { GamePipeline } from 'fresnel-engine/webgpu';
 import type { Boat } from './boat';
@@ -10,11 +9,12 @@ import type { Lamp, World } from './world';
 
 export const GLARE = {
   /** Skarv light: nothing, nothing, then all of it for the moment it looks at you. */
-  lighthouse: { ...FLARES.spotlight, size: 0.62, glow: 0.5, core: 7, rays: 0.09, streak: 0.12, streakLength: 0.5, ghosts: 3, half: 900, reach: 3000, beam: [1.5, 15], radius: 1, clear: 3.2, above: [50, 75], edge: 0.15 },
-  searchlight: { ...FLARES.spotlight, half: 90, reach: 500, beam: [5, 26], radius: 0.16, clear: 0.9 },
+  lighthouse: { ...FLARES.spotlight, size: 0.62, glow: 0.5, core: 7, rays: 0.06, streak: 0.12, streakLength: 0.5, ghosts: 3, half: 900, reach: 3000, beam: [1.5, 15], radius: 1, clear: 3.2, above: [50, 75], edge: 0.15 },
+  searchlight: { ...FLARES.spotlight, rays: 0.08, half: 90, reach: 500, beam: [5, 26], radius: 0.16, clear: 0.9 },
   /** Red, high up under its parachute, and everybody's to see. */
   distress: { ...FLARES.lamp, size: 0.3, glow: 0.3, core: 5, rays: 0.045, half: 320, reach: 1600, radius: 0.5, clear: 1, above: [180, 180], edge: 0.1 },
-  lamp: { ...FLARES.lamp, size: 0.085, half: 26, reach: 150, clear: 0.9 },
+  /** (Out at sea there is none near, and the layer they are drawn in rests.) */
+  lamp: { ...FLARES.lamp, size: 0.085, half: 26, reach: 95, clear: 0.9 },
   sun: FLARES.sun,
 } as const satisfies Record<string, FlareKind>;
 
@@ -22,16 +22,13 @@ export class Glare {
   readonly lens: LensFlares;
   /** `?flares=0`: none. */
   private readonly share = Math.max(0, Number(new URLSearchParams(globalThis.location?.search ?? '').get('flares') ?? 1) || 0);
-  private readonly uEye = uniform(new THREE.Vector3());
   private readonly eye = new THREE.Vector3();
   private readonly light: FlareLight = { key: null, kind: GLARE.lamp, x: 0, y: 0, z: 0, far: false, dx: 0, dy: 0, dz: 1, level: 0, r: 1, g: 1, b: 1 };
 
   constructor(pipeline: GamePipeline, world: World, tier: Tier) {
-    const { sheet, sky } = world, { cloudSystem } = sky;
-    this.lens = new LensFlares({
-      tier: tier.engine,
-      sky: sheet ? (to) => sheet.cover(to).oneMinus() : cloudSystem ? () => cloudSystem.sunVisibilityAt(this.uEye) : null,
-    });
+    const { sheet } = world;
+    // (Medium and High: the pipeline tells it of its own clouds.)
+    this.lens = new LensFlares({ tier: tier.engine, sky: sheet ? (to) => sheet.cover(to).oneMinus() : null });
     pipeline.setLateLayer(this.lens);
   }
 
@@ -39,7 +36,6 @@ export class Glare {
   update(dt: number, camera: THREE.PerspectiveCamera, world: World, boat: Boat, calm: boolean): void {
     const { lens, eye } = this, { dusk, now, sky } = world;
     camera.getWorldPosition(eye);
-    this.uEye.value.copy(eye);
     lens.begin();
     lens.strength = this.share;
     lens.exposure = grade.u0.value.x;
@@ -75,7 +71,18 @@ export class Glare {
   }
 
   private offer(key: unknown, kind: FlareKind, x: number, y: number, z: number, level: number, r: number, g: number, b: number, far = false): void {
-    Object.assign(this.light, { key, kind, x, y, z, level, r, g, b, far });
-    if (level > 0.01) this.lens.offer(this.light);
+    if (level <= 0.01) return;
+    const l = this.light;
+    l.key = key;
+    l.kind = kind;
+    l.x = x;
+    l.y = y;
+    l.z = z;
+    l.level = level;
+    l.r = r;
+    l.g = g;
+    l.b = b;
+    l.far = far;
+    this.lens.offer(l);
   }
 }

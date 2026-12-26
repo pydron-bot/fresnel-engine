@@ -1468,17 +1468,24 @@ flares.update(dt, camera);
   you like (size, glow, rays, streak, reflections, how far it carries, how wide its beam is). What you offer is a
   `FlareLight`; reuse one object for all of them, its values are read at once.
 - **Hidden lights.** The GPU looks at the scene's depth round each light. A house or a car in front hides the glare in
-  about 0.1 s, and a light half hidden glares half as much. `clear` is the room its own glass and body need. Give `sky`
-  a node to let clouds count for the sun.
+  about 0.1 s, and a light half hidden glares half as much. `clear` is the room its own glass and body need. The volumetric
+  clouds of `GameSky` count for the sun by themselves; for clouds of your own give `sky` a node. The CPU doesn't know
+  which lights are hidden, so they still count among the lights drawn at once: don't offer one you know to be behind
+  something.
+- **Two lamps side by side.** A car's two headlights look alike from close by if you work out `flareBeam` once, from
+  between them, and give it as the `level` of both, with a kind whose `beam` is null.
 - **Bloom.** The heart of a glare is brighter than white, so bloom takes it up where it is on. Without bloom the glare
   gives the same impression for a fraction of a full-screen pass.
 - **Settings.** `strength` is the player's, `calm` is for reduced motion, `air` for rain and mist, `exposure` for a
   grade whose exposure moves. `setCameraStrength(camera, 0)` keeps one view clean. Lights seen from high above, from
   behind their beam or from far off have no glare.
 - **With other effects.** A pipeline has one late layer. Beside an `EffectsSystem`, make the flares with
-  `sceneDepth: effects.sceneDepth` and call `effects.addExtra(flares, flares.mesh)`; it then updates them for you.
-- **Cost.** Two draw calls, one of them a strip of a few pixels. `FLARE_TIERS` holds the lights and the share of the
-  picture their quads may cover on each quality level; past that they all shrink a little.
+  `sceneDepth: effects.sceneDepth, sceneClouds: effects.sceneClouds` and call `effects.addExtra(flares, flares.mesh)`; it then updates them for you.
+- **Cost.** Two draw calls, one of them a strip of a few pixels, and the late layer's pass: a target of
+  `resolutionScale` times the picture's size (half on phones) and its blend over the picture. Without other effects in
+  that layer the flares bring that pass with them; it rests while no light is strong enough to glare. `FLARE_TIERS` holds
+  the lights and the share of the picture their quads may cover on each quality level. Past that they shrink, the
+  strongest last; lights out of sight take no room.
 
 ---
 

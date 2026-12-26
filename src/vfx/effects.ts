@@ -22,7 +22,7 @@
 import * as THREE from 'three/webgpu';
 import { texture } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
-import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
+import { placeholderCloudsNode, placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 import { ExplosionFx } from './explosions';
 import { FireFx } from './fire';
 import { FxParticleBatch } from './fxParticles';
@@ -105,6 +105,7 @@ export interface LateLayerExtra {
 export class EffectsSystem implements LateLayer {
   readonly scene = new THREE.Scene();
   readonly sceneDepth: N = placeholderDepthNode();
+  readonly sceneClouds: N = placeholderCloudsNode();
   readonly sceneColor: N | null;
   readonly resolutionScale: number;
   readonly settings: EffectsTierSettings;

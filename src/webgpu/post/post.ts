@@ -30,7 +30,7 @@ import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } 
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
-import { LateLayerPassNode, type LateLayer } from './lateLayer';
+import { clearSkyTexture, LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
 import { CLOUD_BASE, CLOUD_SKY_DEPTH, compositeCloudLayers, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
@@ -1742,6 +1742,10 @@ export function buildPost(
   let lateAt: ((at: N) => N) | null = null;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
+    if (late.sceneClouds) {
+      if (cloudsNode) cloudsNode.followOutput(late.sceneClouds);
+      else late.sceneClouds.value = clearSkyTexture();
+    }
     if (late.sceneColor) {
       const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;

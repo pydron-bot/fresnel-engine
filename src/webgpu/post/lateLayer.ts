@@ -33,6 +33,11 @@ export interface LateLayer {
    * null if none of them does (then the chain does not copy the colour: one full-screen pass less).
    */
   readonly sceneColor: N | null;
+  /**
+   * Texture node whose `a` is how much of the sky shows through the drawn clouds (1: clear), for lights that stand in
+   * the sky. The chain points it at this frame's volumetric clouds, or at a clear sky where it draws none.
+   */
+  readonly sceneClouds?: N;
   /** Resolution of the late pass relative to the frame (1 = full; 0.5 = half each way). */
   readonly resolutionScale: number;
   /** Anything to draw this frame. */
@@ -51,6 +56,22 @@ export function placeholderDepthNode(): N {
   const d = new THREE.DepthTexture(1, 1);
   d.name = 'late layer: placeholder depth';
   return texture(d, screenUV);
+}
+
+let clearSky: THREE.DataTexture | null = null;
+/** What `sceneClouds` reads where no clouds are drawn. */
+export function clearSkyTexture(): THREE.DataTexture {
+  if (!clearSky) {
+    clearSky = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    clearSky.name = 'late layer: a clear sky';
+    clearSky.needsUpdate = true;
+  }
+  return clearSky;
+}
+
+/** The `sceneClouds` node for a late layer. */
+export function placeholderCloudsNode(): N {
+  return texture(clearSkyTexture(), screenUV);
 }
 
 const clearCol = new THREE.Color();
