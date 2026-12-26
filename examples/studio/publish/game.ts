@@ -1,4 +1,5 @@
 import { checkGuards } from '../guards/simulation';
+import {parseGlb} from '../../../src/experimental/glb';
 import { bind } from '../behavior/bind';
 import type { BehaviorFile } from '../behavior/document';
 import { behaviorKind } from '../behavior/document';
@@ -70,6 +71,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const recordings = new Map<ProjectRef, { name: string; data: ArrayBuffer }>();
   const hashes = new Map<string, string>();
   const entities = new Map<string, EntitiesDocument>();
+  let hasTrees=false;
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
   const setupFiles = await setups(source);
@@ -99,6 +101,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
           const glb = await prepareModel(data, file);
           heavy += glb.byteLength - data.byteLength;
           if (heavy > GAME_LIMIT) throw Error('The built models and recordings exceed 200 MB.');
+          if(!hasTrees)hasTrees=!!(parseGlb(glb).doc.asset as {extras?:{fresnelTree?:unknown}})?.extras?.fresnelTree;
           models[ref] = { name: record.name, bytes: encodeAsset(glb) };
           if (file) {
             used.push({ name: m.documents[file.id].path, bytes: new TextEncoder().encode(await source.text(file.id)).length });
@@ -236,6 +239,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   return {
     json,
     hasBehaviors: !!game.behaviors,
+    hasTrees,
     hasMission: !!game.mission,
     hasMotion: nodes(layout).some(n=>!!n.person),
     used,

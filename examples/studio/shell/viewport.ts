@@ -56,6 +56,7 @@ export async function viewport(
   select: (id: string, multi: boolean) => void,
   move: (x: number, z: number) => void,
   cast?: typeof import('../motion/runtime').cast,
+  plant?:typeof import('../trees/stand').stand,
 ) {
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -338,7 +339,8 @@ export async function viewport(
     clear();
     last = performance.now();
   }
-  function start(
+  let trees:ReturnType<typeof import('../trees/stand').stand>, planting=false;
+  async function start(
     score?: import('../../../src/audio/musicTypes').MusicDef,
     update?: Report,
     game?: Layout,
@@ -362,6 +364,7 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
+    const stand=trees=plant?.(nodes(copy),models);
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
@@ -381,7 +384,8 @@ export async function viewport(
       }
       const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
       walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
-        onMount: (t) => world.show(t),
+        // Keep all physics nodes, but submit static trees once through the grove.
+        onMount: (t) => world.show(stand?{...t,nodes:t.nodes.filter(n=>!stand.ids.has(n.id))}:t),
         onUnmount: (t) => world.hide(tileKey(t.x, t.z)),
         onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
       });
@@ -394,6 +398,10 @@ export async function viewport(
       activeScene = play.scene;
       activeCamera = play.camera;
       guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
+      if(stand)for(const id of stand.ids){
+        const object=play.object(id);
+        if(object)object.visible=false;
+      }
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
@@ -427,6 +435,13 @@ export async function viewport(
       if (actors && !('heading' in pawn)) actors.body.place(pawn);
       if (play) play.sim.paused = direction.blocked();
     }
+    if(stand){
+      planting=true;
+      try{await stand.mount(renderer,activeScene,activeCamera)}
+      finally{if(stand===trees)planting=false}
+      if(stand!==trees)return false;
+      last=performance.now();
+    }
     canvas.focus();
     invalidate();
     return !!driver;
@@ -454,6 +469,10 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    trees?.dispose();
+    trees=undefined;
+    planting=false;
+    delete canvas.dataset.forest;
     direction?.dispose();
     direction = undefined;
     report = undefined;
@@ -515,6 +534,7 @@ export async function viewport(
       drive.step(
         test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
       );
+      trees?.drive(drive.state);
       if (walk) {
         if (walk.ground(drive.state.x, drive.state.z) === undefined) Object.assign(drive.state, { x, z, vx: 0, vz: 0 });
         walk.teleport(drive.state.x, drive.state.z);
@@ -530,7 +550,11 @@ export async function viewport(
     actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
+  let windTime=0;
   function render(time: number) {
+    if(planting)return;
+    const windDt=Math.max(0,Math.min(.06,(time-windTime)/1000));
+    windTime=time;
     const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
     // A phone turned round while the game is paused still gets its picture in the new shape.
     if (paused ? !resized : !dirty && activeScene === scene) return;
@@ -617,6 +641,7 @@ export async function viewport(
     direction?.render();
     if (activeScene === scene) editWeather?.update(activeCamera, 0);
     else playWeather?.update(activeCamera, weatherTime);
+    trees?.update(activeCamera,paused?0:windDt);
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);

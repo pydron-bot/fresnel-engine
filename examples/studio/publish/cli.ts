@@ -1,3 +1,4 @@
+import forestPlayer from 'virtual:studio-forest';
 import { rename, unlink, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -169,7 +170,7 @@ async function run() {
   console.log(
     used.length + ' files · ' + used.reduce((n, v) => n + v.bytes, 0) + ' source bytes · ' + skipped + ' unused',
   );
-  const site = await buildSite(project.manifest, json, preset, game.hasMission ? missionPlayer : game.hasMotion ? motionPlayer : player);
+  const site = await buildSite(project.manifest, json, preset, game.hasTrees ? forestPlayer : game.hasMission ? missionPlayer : game.hasMotion ? motionPlayer : player);
   const out = values.out ?? (preset.base === 'single' ? 'game.html' : 'game');
   if (out.endsWith(site.extension)) {
     await writeFile(out, new Uint8Array(await site.blob.arrayBuffer()), { flag: 'wx' });

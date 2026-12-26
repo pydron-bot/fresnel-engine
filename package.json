@@ -95,6 +95,7 @@
     "test:studio-motion": "node scripts/build-studio-cli.mjs && node scripts/studio-motion-smoke.mjs",
     "test:studio-teamwork": "node scripts/build-studio-cli.mjs && node scripts/studio-team-smoke.mjs",
     "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
+    "test:studio-trees": "node scripts/build-studio-cli.mjs && node scripts/studio-trees-smoke.mjs",
     "test:studio-first-hour": "node scripts/studio-first-hour.mjs",
     "test:studio-snapping": "node scripts/studio-snapping-smoke.mjs",
     "test:studio-guards": "node scripts/build-studio-cli.mjs && node scripts/studio-guards-smoke.mjs",

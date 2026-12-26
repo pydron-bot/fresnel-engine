@@ -92,7 +92,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   if(answer==='with-source')game=await prepareGame(source,undefined,true);
   const item = studioExtensions.find((e) => e.output.id === answer);
   const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === (answer==='with-source'?'single':answer))!;
-  const { default: player } = game.hasMission
+  const { default: player } = game.hasTrees ? await import('virtual:studio-forest') : game.hasMission
     ? await import('virtual:studio-mission')
     : game.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const site = await buildSite(m, game.json, preset, player);

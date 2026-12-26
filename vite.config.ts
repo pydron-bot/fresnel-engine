@@ -29,8 +29,8 @@ export default defineConfig({
     },
   }, {
     name: 'studio-player',
-    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-motion' || id === 'virtual:studio-mission') return '\0' + id; },
-    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-motion') return playerModule(false,true); if (id === '\0virtual:studio-mission') return playerModule(true); },
+    resolveId(id) { if (id === 'virtual:studio-forest' || id === 'virtual:studio-player' || id === 'virtual:studio-motion' || id === 'virtual:studio-mission') return '\0' + id; },
+    load(id) { if (id === '\0virtual:studio-forest') return playerModule(true,true,true); if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-motion') return playerModule(false,true); if (id === '\0virtual:studio-mission') return playerModule(true); },
   }, {
     name: 'fresnel-studio-entry',
     transformIndexHtml: {
@@ -99,6 +99,7 @@ export default defineConfig({
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
+        studioTrees: resolve(__dirname, 'examples/studio/trees.html'),
         studioShell: resolve(__dirname, 'examples/studio/shell.html'),
         studioProject: resolve(__dirname, 'examples/studio/project.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
@@ -129,6 +130,7 @@ export default defineConfig({
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
         clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
         features: resolve(__dirname, 'examples/features/index.html'),
+        featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
