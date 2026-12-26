@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { dilateAlphaBleed, hyperTexturePainters } from '../../webgpu/foliage/hyperTextures';
 import { allAtOnce, type Steps } from '../../core/steps';
-import { special, family, seedling } from './kinds';
+import { special, family, seedling, species } from './kinds';
 import type { TreeShape } from './grow';
 
 // Filter colour by covered area. Rescale alpha at each mip so alpha testing
@@ -90,7 +90,8 @@ const inks: Record<string, RGB> = {
   bush: [78, 147, 78],
   trellis: [99, 143, 56],
 };
-function paint(kind: string, size: number, firstFlush: number) {
+/** Red, green, blue and alpha of a kind's leaf picture, at any size. */
+export function paint(kind: string, size: number, firstFlush: number | boolean) {
   let state = 731;
   for (const c of kind) state = Math.imul(state, 31) + c.charCodeAt(0);
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -138,10 +139,20 @@ function paint(kind: string, size: number, firstFlush: number) {
         data[k + 3] = 255;
       }
   }
+  /** A leaf that keeps off the border of the picture, where it would be cut straight. */
+  function leaf(x: number, y: number, angle: number, length: number, width: number, gain: number) {
+    const edge = 0.02 + width * 0.6;
+    const dx = length * Math.cos(angle);
+    let dy = length * Math.sin(angle);
+    if (y + dy < edge) dy = Math.abs(dy);
+    const inside = (from: number, d: number) =>
+      from + Math.max(0, edge - Math.min(from, from + d)) - Math.max(0, Math.max(from, from + d) - 1 + edge);
+    blade(inside(x, dx), inside(y, dy), dx, dy, width, ink, gain);
+  }
   const wood: RGB = [104, 86, 48];
   if (firstFlush) {
     // Secondary leaflets grow along the same stalk over the next two years.
-    for (let j = 0; j < (firstFlush - 1) * 3; j++)
+    for (let j = 0; j < (Number(firstFlush) - 1) * 3; j++)
       for (const sign of [-1, 1]) {
         const y = 0.08 + j * 0.11;
         const dx = sign * (0.35 + 0.09 * rand());
@@ -169,7 +180,7 @@ function paint(kind: string, size: number, firstFlush: number) {
       blade(0.5, 0.31, 0, 0.67, 0.19, ink, 1.3);
     } else {
       const round = kind === 'aspen';
-      blade(0.5, round ? 0.29 : 0.12, 0, round ? 0.66 : 0.86, round ? 0.32 : 0.227, ink, 1.22);
+      blade(0.5, round ? 0.29 : 0.05, 0, round ? 0.66 : 0.93, round ? 0.32 : 0.227, ink, 1.22);
       for (let i = 1; i < 6; i++)
         for (const sign of [-1, 1]) blade(0.5, 0.29 + i * 0.085, sign * 0.14, 0.12, 0.007, ink, 1.52, true);
     }
@@ -180,7 +191,7 @@ function paint(kind: string, size: number, firstFlush: number) {
       const x0 = (patch % 2) * 0.5 + 0.25,
         y0 = Math.floor(patch / 2) * 0.5 + 0.016;
       const shoots = [5, 3, 4, 5][patch],
-        slope = [-0.035, 0.035, 0.012, -0.021][patch];
+        slope = [-0.015, 0.015, 0.012, -0.013][patch];
       for (let i = 0; i < shoots; i++) {
         const f = i / (shoots - 1) - 0.5;
         const x = x0 + f * 0.083,
@@ -202,6 +213,8 @@ function paint(kind: string, size: number, firstFlush: number) {
       }
     }
   } else if (family(kind) === 'frond') {
+    // The leaflets of a feather are narrow at their root. This closes the gaps along the rib.
+    if (kind !== 'fan_palm') blade(0.5, 0.01, 0, 0.97, 0.055, ink, 0.8);
     blade(0.5, 0, 0, 1, 0.022, ink, 0.94, true);
     for (let i = 0; i < 68; i++) {
       const t = i / 68,
@@ -241,9 +254,9 @@ function paint(kind: string, size: number, firstFlush: number) {
     const needles = kind === 'pine' || kind === 'cypress';
     for (let i = 0; i < 10; i++) {
       const sign = i % 2 ? -1 : 1,
-        from = 0.06 + i * 0.066,
+        from = 0.08 + i * 0.062,
         x = 0.5 + from * 0.012;
-      const dx = sign * (0.14 + 0.18 * Math.sin(0.5 + i * 0.36) + rand() * 0.046),
+      const dx = sign * (0.13 + 0.17 * Math.sin(0.5 + i * 0.36) + rand() * 0.046),
         dy = 0.14 + rand() * 0.09;
       blade(x, from, dx, dy, 0.007, wood, 1, true);
       for (let k = 0; k < 8; k++) {
@@ -257,25 +270,16 @@ function paint(kind: string, size: number, firstFlush: number) {
         if (needles)
           for (let f = -2; f <= 2; f++) {
             const tilt = a + f * 0.22;
-            blade(px, py, length * Math.cos(tilt), length * Math.sin(tilt), 0.005, ink, tone + f * 0.055);
+            leaf(px, py, tilt, length, 0.005, tone + f * 0.055);
           }
         else if (kind === 'cherry_blossom') {
           for (let m = 0; m < 5; m++)
-            blade(
-              px,
-              py,
-              0.082 * Math.cos(a + m * 1.257),
-              0.082 * Math.sin(a + m * 1.257),
-              0.039,
-              ink,
-              tone + 0.18 * rand(),
-            );
-        } else blade(px, py, length * Math.cos(a), length * Math.sin(a), w, ink, tone);
+            leaf(px, py, a + m * 1.257, 0.082, 0.039, tone + 0.18 * rand());
+        } else leaf(px, py, a, length, w, tone);
       }
     }
   }
-  dilateAlphaBleed(data, size, 4);
-  return cutout(data, size);
+  return data;
 }
 
 // Scars run around a palm, bamboo has pale nodes, and cactus areoles
@@ -346,7 +350,8 @@ export function library(high: boolean) {
     if (special(kind)) surface(kind, wood.albedo, side, ribs);
     yield 'surface';
     const leaves = paint(kind, side, firstFlush);
-    return { wood: wood.albedo, normal: wood.normal, leaves };
+    dilateAlphaBleed(leaves, side, 4);
+    return { wood: wood.albedo, normal: wood.normal, leaves: cutout(leaves, side) };
   }
   type Set = ReturnType<typeof make> extends Steps<infer S> ? S : never;
   const cache = new Map<string, Set>();
@@ -359,7 +364,7 @@ export function library(high: boolean) {
     },
     /** Paint a tree's textures a piece at a time, or return the ones that are there. */
     *steps({ recipe, bark }: TreeShape): Steps<Set> {
-      const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
+      const kind = species(recipe.preset);
       const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
       const firstFlush = seedling(recipe.preset, recipe.years) ? recipe.years : 0;
       const key = kind + ribs + (firstFlush ? 'young' + firstFlush : '');

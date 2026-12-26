@@ -249,7 +249,7 @@ describe('interface sounds', () => {
 describe('settings', () => {
   const settings: CurbsideSettings = { sound: true, musicVol: 0.5, sfxVol: 0.9, dayCycle: true, crtFilter: false, cameraStyle: 'chase', touchSteering: 'point', leftHanded: false };
   const port = {
-    settings, apply: (p: Partial<CurbsideSettings>) => void Object.assign(settings, p), vibration: () => true, setVibration: () => {}, handling: () => 'balanced', batterySaver: () => false,
+    settings, apply: (p: Partial<CurbsideSettings>) => void Object.assign(settings, p), vibration: () => true, setVibration: () => {}, handling: () => 'balanced', quality: () => 'auto', setQuality: () => {}, qualityLine: () => '', batterySaver: () => false,
     setBatterySaver: () => {}, testSound: () => {}, practice: () => {}, replayOpening: () => {}, copyReport: async () => 'Copied', shareSession: async () => 'Saved', version: '1', openVersions: () => {},
   } as SettingsPort;
   const controls = settingsSections(port).flatMap((s) => s.controls);

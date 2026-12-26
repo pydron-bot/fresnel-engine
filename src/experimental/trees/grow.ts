@@ -6,6 +6,7 @@ import { development, child } from './years';
 import { growKind } from './habits';
 import { forms } from './forms';
 import { mesh } from './mesh';
+import { lighter } from './fit';
 
 /** Editable tree recipe. Height is mature height in metres. Angles are radians per section. */
 export interface TreeRecipe {
@@ -468,13 +469,11 @@ export class DesignedTree {
     if (tier !== 'phone' && tier !== 'high') throw Error('Unknown tree quality.');
     const shape = yield* grow(read(input));
     sink(shape);
-    const lod: BufferGeometry[] = [];
     const r = shape.recipe;
-    for (const budget of tier === 'phone'
-      ? [r.phoneNear, r.phoneMiddle, r.phoneFar]
-      : [r.highNear, r.highMiddle, r.highFar])
-      lod.push(yield* mesh(shape, budget));
-    return new DesignedTree(shape, lod);
+    const [first, ...rest] =
+      tier === 'phone' ? [r.phoneNear, r.phoneMiddle, r.phoneFar] : [r.highNear, r.highMiddle, r.highFar];
+    const near = yield* mesh(shape, first);
+    return new DesignedTree(shape, [near, ...(yield* lighter(shape, near, rest))]);
   }
   /** Synchronous build for offline tools. */
   static build(input: Partial<TreeRecipe>, tier: TreeTier = 'phone') {

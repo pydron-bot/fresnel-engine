@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three/webgpu';
-import type { treeMaps } from './grove';
+
+type Image = { width: number; height: number; data: ArrayLike<number> | null };
 
 // Orthographic depth and alpha test shared by the bake and the eight-view outline measurement.
 export function raster(
@@ -8,7 +9,7 @@ export function raster(
   angle: number,
   extent: number,
   mid: number,
-  maps: ReturnType<ReturnType<typeof treeMaps>['get']>,
+  maps: { wood: { image: Image }; leaves: { image: Image } },
   pitch = 0,
 ) {
   const { position, uv, aFoliage: leaf, color } = g.attributes,

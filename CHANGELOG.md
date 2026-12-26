@@ -1,5 +1,69 @@
 # Changelog
 
+## 9.0.0-rc.83
+
+### Studio: trees, forests and guards
+
+**Studio**
+
+- **Tree designer.** 30 kinds of tree, among them oaks, palms, willows, birches, cherries, bamboo and cacti, from a sapling to 100 years. Set limbs, branch angle, droop, crown and leaves, and how many triangles each level may use. "Make five sisters" saves five of a kind.
+- **Paint forests** on tiled worlds with one finger, with solid trunks if you like. Far trees are pictures that keep the size and light of the near ones. They move in the wind in Play, in mission previews and in published games.
+- **Guards** walk patrols you draw, and see and hear. Play shows why each one chases, searches or goes home. Try New, Night watch.
+- **Last Light,** a small rescue game on a coastal island, to open and change. Objectives are placed on a map.
+- **Quicker picking.** Clicks and Surface placement on detailed models are much quicker after the first. A worker prepares each model, and published games carry none of it (three-mesh-bvh, MIT).
+- Notices stay readable above an open panel on phones, and the designer asks before you leave with unsaved changes.
+
+**Engine** (experimental)
+
+- `DesignedTree`, `grove`, `treeMaps` and `DesignedFoliageField` grow and draw these trees in your own game, building on EZ-Tree (MIT). 2,000 trees take about 20 draws and 58,000 triangles on the phone tier. See the page "Tree designer".
+
+**Good to know**
+
+- A project with trees or guards needs this Studio or a newer one for those documents.
+- Every game published from Studio grows by about 21 KB (gzip) for the guards.
+- Far palms still look somewhat darker than near ones, and five-year-old trees are plain. Both are being worked on.
+
+**Developers**
+
+- Run `npm ci` once: `three-mesh-bvh` is a new development package.
+
+## 9.0.0-rc.82
+
+### Things that break, and Curbside 0.106.0
+
+**Engine**
+
+- **`breakModel`** (experimental) breaks a closed mesh into its own pieces where it is hit, with faces inside, in steps a game can spread over frames. `sliceModel` cuts one along a plane. `BrokenPieces` lets the pieces fall, rest and break again, all in one draw, within limits for each tier. It builds on three-pinata (MIT). See the [guide](docs/roadmap/fracture.md) and the feature page "Things that break". A game that doesn't use it doesn't download it.
+- `RigidFragments` takes a gravity, and pieces come to rest under a stronger one too.
+
+**Games**
+
+- Curbside: benches, café tables and beach loungers break into pieces. Mended: another quality level chosen after travelling could leave the game standing still.
+
+**Plans**
+
+- Buildings made from rules: from one cottage to a street, in `docs/roadmap/production-plan.md`.
+
+## 9.0.0-rc.81
+
+### Lens flares, steady quality levels, Curbside 0.105.0 and Storm Rescue 1.4.0
+
+**Engine**
+
+- **`LensFlares`** gives any light a glow, uneven rays, a streak and faint reflections. Many lights share one draw, and whatever stands in front of a light hides its glare. See the guide.
+- `GpuBudgetGovernor` has `effectsFirst`: it gives up motion blur and far detail before sharpness. It learns the pace of a slower display, leaves the picture alone when the processor is what is slow, and brings the full picture back sooner after a heavy stretch.
+- Motion blur draws only what moves. `GameSky` has `shadowAhead`: the sun's shadows reach further ahead of the camera.
+- A change of quality level in play keeps the last picture on screen until the new level is ready.
+
+**Games**
+
+- Curbside: glare on the sun, headlights and lamps, and a choice of picture quality. On a phone the quality level is the same as before.
+- Storm Rescue: glare on the sun, the lighthouse, the searchlight and distress flares.
+
+**Checks**
+
+- `npm run test:curbside:flares`; `scripts/travel-probe.mjs --settings` picks a town right after another quality.
+
 ## 9.0.0-rc.80
 
 ### Characters that move by the animation system, and Curbside 0.104.0

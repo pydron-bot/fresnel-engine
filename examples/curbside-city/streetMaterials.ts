@@ -26,6 +26,7 @@ import type { QualityTier } from '../../src/index';
 import { CarPartMaterial, finishCar } from '../../src/kits/vehicles/index';
 import { worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
 import { fx } from '../../src/webgpu/core/shaderfx';
+import { streetFilterOf } from './tierSizes';
 import { islandEnv, type N } from './island/ubTsl';
 
 export const surfaces = ['asphalt', 'concrete', 'brick', 'metal'] as const;
@@ -44,6 +45,7 @@ export async function loadStreetTiles(
   version: string,
   loader = new T.TextureLoader(),
   names: readonly Surface[] = surfaces,
+  tier: QualityTier = 'medium',
 ) {
   const tiles: Tiles = {};
   await Promise.all(
@@ -52,7 +54,7 @@ export async function loadStreetTiles(
         const map = await loader.loadAsync(`${base}materials/${key}-${side}.webp?v=${version}`);
         map.wrapS = map.wrapT = T.RepeatWrapping;
         map.colorSpace = T.SRGBColorSpace;
-        map.anisotropy = side === 512 ? 2 : 4;
+        map.anisotropy = streetFilterOf(tier, side);
         map.name = 'street-' + key;
         tiles[key] = map;
       } catch (e) {
@@ -60,7 +62,18 @@ export async function loadStreetTiles(
       }
     }),
   );
-  return { tiles, dispose: () => Object.values(tiles).forEach((t) => t.dispose()) };
+  return {
+    tiles,
+    /** Filtered as this tier has it. The pictures go to the GPU once more for it: for a change of tier, not for play. */
+    setTier(t: QualityTier): void {
+      const times = streetFilterOf(t, side);
+      for (const map of Object.values(tiles)) if (map.anisotropy !== times) {
+        map.anisotropy = times;
+        map.needsUpdate = true;
+      }
+    },
+    dispose: () => Object.values(tiles).forEach((t) => t.dispose()),
+  };
 }
 
 // Normalize the sample to the measured linear luminance of the master, so enabling it preserves exposure.

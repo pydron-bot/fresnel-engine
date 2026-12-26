@@ -137,6 +137,7 @@ export class CurbsideBoats {
       mesh.frustumCulled = false;
       mesh.castShadow = o.shadows;
       mesh.receiveShadow = true;
+      mesh.userData.moves = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       o.scene.add(mesh);
       return mesh;
@@ -158,6 +159,7 @@ export class CurbsideBoats {
     this.marks.setColorAt(0, new THREE.Color(1, 1, 1));
     o.scene.add(this.marks);
     this.seat.name = 'curbside-boat-seat';
+    this.seat.userData.moves = true;
     o.scene.add(this.seat);
   }
 
@@ -549,6 +551,16 @@ export class CurbsideBoats {
       l.intensity = b ? 0.32 : 0;
       if (b) b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), l.position);
     });
+  }
+
+  /** Every boat's lamp within `reach` of the eye, and which way she points if she has a searchlight: for their glare. */
+  eachLamp(eye: { x: number; z: number }, reach: number, tell: (boat: Boat, at: THREE.Vector3, ahead: number | null) => void): void {
+    for (const b of this.fleet.boats) {
+      const p = b.hull.renderPosition;
+      if (!b.alive || Math.hypot(p.x - eye.x, p.z - eye.z) > reach) continue;
+      b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), this.v);
+      tell(b, this.v, b.kind === 'rescue' || b.kind === 'police' ? b.hull.renderYaw : null);
+    }
   }
 
   /** A boat in trouble smokes, and one that burns shows it: thicker, darker, and flames under it. */

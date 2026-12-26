@@ -85,6 +85,17 @@ describe('InstanceCuller', () => {
     cull.end();
   });
 
+  it('tells what a pass over what moves can leave out: the batch its copies stand in for, and copies of a few pixels', () => {
+    const { cull, m, cam } = setup();
+    expect(cull.spare(m)).toBe(false);
+    cull.register(m, { lod: { autoLevels: [{ maxPx: 36, proxy: true }, { maxPx: 14, proxy: true }] } });
+    expect(cull.spare(m)).toBe(false); // Nothing to draw in its place yet.
+    cull.begin(cam);
+    expect([m, ...m.children].map((o) => cull.spare(o))).toEqual([true, false, false, true]);
+    cull.enabled = false;
+    expect([m, ...m.children].map((o) => cull.spare(o))).toEqual([false, false, false, false]);
+  });
+
   it('draws the twin for the culled camera inside the frame, the original for every other render and after it', () => {
     const { f, cull, m, cam } = setup();
     cull.register(m);

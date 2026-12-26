@@ -26,6 +26,7 @@ const list = (name) => arg(name).split(',').filter(Boolean);
 
 /** Name: width, height, device, safe area at the sides, at the bottom, and whether it is open from an iPhone's Home Screen. */
 const SIZES = {
+  narrow: [320, 568, 'touch', 0, 0],
   portrait: [390, 844, 'touch', 0, 34],
   phone: [852, 393, 'touch', 59, 21],
   small: [640, 360, 'touch', 0, 0],
@@ -121,6 +122,8 @@ try {
         await page.evaluate((n) => window.screens.show(n), screen);
         for (const [size, [width, height, , side, foot, home]] of group) {
           if (screen === 'rotate' && size !== 'portrait') continue;
+          // The narrowest there is, for Settings: the game itself is played on its side.
+          if (size === 'narrow' && screen !== 'settings') continue;
           await page.setViewportSize({ width, height });
           await page.evaluate(([side, foot, home]) => {
             document.documentElement.toggleAttribute('data-home-screen', !!home);

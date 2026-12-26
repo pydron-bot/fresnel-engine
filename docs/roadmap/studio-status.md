@@ -10,6 +10,30 @@ Limits include integer growth steps, a short straight clearing and software Chro
 
 **Suggested release text** — Young pines, cypresses and poplars keep their low foliage. Baobabs start slender and saplings grow their next leaves over two years. The dense forest opens on a clearing. The orchard and Studio tree preview keep the view and recover after graphics loss.
 
+## Tree review mended · wip/studio5
+
+Another review looked at the merged trees. These points are mended.
+
+- **Shade in the designer.** It was a second layer just above the ground, and flickered when the view turned. It is now part of the ground's material. `test:studio-trees` turns the view of an oak of 5 years and counts the pixels of the shade.
+- **Steady size.** The middle and far meshes size their leaves to cover the same area as the near mesh. Before, crowns swelled by up to a quarter as they came nearer. A test compares all three meshes and the distant picture of oak, birch, cherry, ash, pine and bush at 5, 40 and 100 years on both tiers. Each step stays within 10%. The price is more sky between the leaves of the far mesh, still under the limit of the crown test.
+- **Light far away.** Distant pictures let as much light through the leaves as the meshes do. `test:trees` compares a poplar and a coconut palm in the browser.
+- **Willow.** Cards and strands that hung on nothing now move to the nearest twig, and the highest boughs close the crown above the trunk. The strands end above the ground.
+- **Young trees.** Leaves of an oak at 5 years no longer end in a straight cut. Willows and birches have leaves at the tip.
+- **Palms.** The trunk narrows under the crown and closes there. The white slits along the ribs of date palm fronds are filled.
+- **Saguaro.** The top is round in every mesh. It has no flower before it is well grown.
+
+Growing a tree takes about twice as long as before, because the lighter meshes are fitted. Here that is 11 ms on phone and 20 ms on high on average, in steps of at most 10 ms.
+
+Open, palms first:
+
+- In phone pictures a leaning palm trunk steps sideways by one pixel, and the tips of fronds break into dots. Other thin trunks step too.
+- A coconut palm's far mesh has fronds thinner than a pixel. Its light depends on whether the game smooths edges. The picture is 6 to 17% lighter than the mesh without smoothing, and 10 to 25% darker with it.
+- From middle height palm pictures are still 11 to 16% darker than the near mesh and cover up to 19% less. Most likely that is because pictures are taken from two heights only.
+- The leaves of a 1-year oak float a little apart from the stem in its distant picture, because the stem is thinner than a pixel. Some leaf cards of old willows and bushes still only just touch the next one.
+- Oak, birch, willow and cherry at 5 years look like two lumps on a stick. The job for young trees should include them.
+- A saguaro without arms is still a plain post. The far mesh of a prickly pear on phone has square pads, and covers a fifth less than its picture.
+- The tip of a small pine stands apart in its far mesh, on a stem that is hardly visible.
+
 ## Tree polish merged · wip/studio5
 
 Job 24 is merged with the mended tree designer. Textures are still painted in small steps, and saved trees still carry the generator's number. It stays 1, because no release has had it yet.
@@ -19,11 +43,10 @@ Job 24 is merged with the mended tree designer. Textures are still painted in sm
 - **Coconut palm.** Its picture was lighter than its mesh for two reasons. The fronds were wound against their normals, so palms seen from above were lit from below. And the picture did not turn the normals of faces seen from behind. Both are mended.
 - **Willow.** Its picture was blotchy because each pixel took one point of the leaves. A pixel is now the average of four. The wood of thin trunks no longer takes two pixels.
 - **Cost.** Taking the pictures of a design takes about 0.8 s on high and 0.2 s on phone here, in steps, while a game loads. On high that is about twice as long as before. The memory is the same.
-- **Designer.** The shade under a tree no longer flickers on a phone.
 - **Play** hides a notice about editing.
 - **Proof pictures** of trees and guards are new. The sheets now hide what is below the ground.
 
-Not proven: real phones. All pictures and counts are from software rendering. From middle height, palm pictures are still 10 to 16% darker than the mesh, and cover up to 19% less. Most likely that is because pictures are taken from two heights only.
+Not proven: real phones. All pictures and counts are from software rendering.
 
 ## After the reviews · wip/studio5
 

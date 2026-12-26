@@ -22,6 +22,7 @@
 import * as THREE from 'three/webgpu';
 import { texture } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
+import { placeholderCloudsNode } from '../webgpu/post/clearSky';
 import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 import { ExplosionFx } from './explosions';
 import { FireFx } from './fire';
@@ -96,6 +97,8 @@ export interface LateLayerExtra {
   readonly drawCalls: number;
   update(dt: number, camera: THREE.Camera): void;
   forPrewarm(): () => void;
+  /** See `LateLayer.beforeDraw`. */
+  beforeDraw?(renderer: THREE.Renderer, prewarm: boolean): void;
   clear(): void;
   dispose(): void;
 }
@@ -103,6 +106,7 @@ export interface LateLayerExtra {
 export class EffectsSystem implements LateLayer {
   readonly scene = new THREE.Scene();
   readonly sceneDepth: N = placeholderDepthNode();
+  readonly sceneClouds: N = placeholderCloudsNode();
   readonly sceneColor: N | null;
   readonly resolutionScale: number;
   readonly settings: EffectsTierSettings;
@@ -172,6 +176,10 @@ export class EffectsSystem implements LateLayer {
     return () => {
       for (const u of undos) u();
     };
+  }
+
+  beforeDraw(renderer: THREE.Renderer, prewarm: boolean): void {
+    for (const e of this.extras) if (prewarm || e.active) e.beforeDraw?.(renderer, prewarm);
   }
 
   /** Wind the smoke drifts with (world m/s). */

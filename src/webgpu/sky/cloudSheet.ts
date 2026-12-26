@@ -75,18 +75,31 @@ export class CloudSheet {
     this.mesh.renderOrder = -900; // Behind everything but the sky itself.
   }
 
+  /** How much cloud there is toward `dir` (a TSL unit vector), 0 … 1: what the sheet hides of the sun. */
+  cover(dir: N): N {
+    const tex = texture(cloudSheetTexture(), vec2(0));
+    return Fn(() => this.look(tex, normalize(dir).toVar()).cover)();
+  }
+
+  /** The cloud toward `dir`: where on its picture, and how thick. */
+  private look(tex: N, dir: N): { at: N; bank: N; lumps: N; body: N; edge: N; cover: N } {
+    // A flat layer seen from below: soften projection and high-frequency detail near the horizon so nothing blocks or stretches.
+    const detailFade: N = smoothstep(0.02, 0.28, dir.y);
+    const at: N = dir.xz.div(max(dir.y, 0).add(0.28)).mul(0.088).add(this.uDrift).toVar();
+    const bank: N = tex.sample(at).r;
+    const lumps: N = tex.sample(at.mul(2.15).add(this.uDrift.mul(1.4))).g;
+    const body: N = mix(bank, bank.mul(0.74).add(lumps.mul(0.26)), detailFade).toVar();
+    const edge: N = mix(float(0.78), float(0.12), this.uCoverage);
+    const deck: N = smoothstep(0.6, 1, this.uCoverage);
+    const cover: N = smoothstep(edge, edge.add(0.24), body).mul(mix(float(0.94), float(1), deck)).mul(smoothstep(-0.03, 0.1, dir.y)).toVar();
+    return { at, bank, lumps, body, edge, cover };
+  }
+
   private shade(): N {
     const tex = texture(cloudSheetTexture(), vec2(0));
     return Fn(() => {
       const dir: N = normalize(positionLocal).toVar();
-      // A flat layer seen from below: soften projection and high-frequency detail near the horizon so nothing blocks or stretches.
-      const detailFade: N = smoothstep(0.02, 0.28, dir.y);
-      const at: N = dir.xz.div(max(dir.y, 0).add(0.28)).mul(0.088).add(this.uDrift).toVar();
-      const bank: N = tex.sample(at).r;
-      const lumps: N = tex.sample(at.mul(2.15).add(this.uDrift.mul(1.4))).g;
-      const body: N = mix(bank, bank.mul(0.74).add(lumps.mul(0.26)), detailFade).toVar();
-      const edge: N = mix(float(0.78), float(0.12), this.uCoverage);
-      const cover: N = smoothstep(edge, edge.add(0.24), body).toVar();
+      const { at, bank, lumps, body, edge, cover } = this.look(tex, dir);
       // One look toward the sun: less cloud that way means this side is lit.
       const toward: N = this.uSunDir.xz.mul(0.035);
       const lit: N = clamp(bank.sub(tex.sample(at.add(toward)).r).mul(2.4).add(0.5), 0, 1);
@@ -101,7 +114,7 @@ export class CloudSheet {
       // Far cloud sinks into the horizon's haze.
       const haze: N = smoothstep(0.3, 0.02, dir.y);
       const color: N = mix(shade.add(sun).add(rim), this.uHorizon.mul(mix(float(1), float(0.8), deck)), haze.mul(0.75)).add(flash);
-      return vec4(color, cover.mul(mix(float(0.94), float(1), deck)).mul(smoothstep(-0.03, 0.1, dir.y)));
+      return vec4(color, cover);
     })();
   }
 

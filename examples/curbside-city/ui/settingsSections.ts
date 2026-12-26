@@ -1,6 +1,7 @@
 /** What the settings sheet offers, on the title and in the pause menu alike. */
 import type { SettingsSectionSpec } from '../../../src/index';
 import type { SteeringMode } from '../../curbside-ui/curbsideSettings';
+import { QUALITY_CHOICES, type QualityChoice } from '../pictureQuality';
 import { DRIVE_MODES, driveMode, type DriveMode } from '../driving';
 import type { CurbsideSettings } from '../parityUi';
 
@@ -11,6 +12,10 @@ export interface SettingsPort {
   vibration(): boolean;
   setVibration(on: boolean): void;
   handling(): DriveMode;
+  quality(): QualityChoice;
+  setQuality(choice: QualityChoice): void;
+  /** What the choice made means, in a line. */
+  qualityLine(): string;
   batterySaver(): boolean;
   setBatterySaver(on: boolean): void;
   testSound(): void;
@@ -156,6 +161,12 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
       title: 'Display',
       column: 1,
       controls: [
+        {
+          kind: 'choice', id: 'quality', label: 'Picture quality', note: () => port.qualityLine(),
+          options: QUALITY_CHOICES.map((value) => ({ value, label: value === 'auto' ? 'Automatic' : value[0].toUpperCase() + value.slice(1) })),
+          get: () => port.quality(),
+          set: (v: string) => port.setQuality(v as QualityChoice),
+        },
         {
           kind: 'choice', id: 'cameraStyle', label: 'Camera',
           options: [

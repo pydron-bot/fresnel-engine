@@ -5,7 +5,7 @@
  * {@link NextPlace.ready}, the page can put it on screen between two frames (`main.ts`); should they turn back,
  * {@link NextPlace.drop} lets it go.
  */
-import { FramePacer } from '../../../src/index';
+import { FramePacer, yieldToPaint } from '../../../src/index';
 import type { FreedWorld, GamePipeline } from '../../../src/webgpu';
 import { endMapAssets } from '../pageAssets';
 import { BootTimer } from '../bootTimings';
@@ -50,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -59,6 +59,7 @@ export class NextPlace {
   state: 'preparing' | 'ready' | 'failed' | 'dropped' = 'preparing';
   /** Settles when it is ready or never will be. */
   readonly done: Promise<void>;
+  private readonly host: CurbsideHost;
   private readonly atLive: (() => void)[] = [];
   /** What a boot that is let go half done leaves outside its own page and world. */
   private readonly undo: (() => void)[] = [];
@@ -90,7 +91,7 @@ export class NextPlace {
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
     // place, whose host kept the one before it, and so on for every place they have been to.
     let source: GamePipeline | null = playing;
-    const host: CurbsideHost = {
+    const host: CurbsideHost = (this.host = {
       ...services,
       radio: this.whileLive(services.radio),
       road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: (far) => this.live && services.road.forget(far) },
@@ -109,14 +110,14 @@ export class NextPlace {
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
-        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
         p.alone = this.isAlone;
         page.world = () => p.enterWorld();
         return Promise.resolve(p);
       },
-    };
+    });
     this.done = this.run(host, boot, timer);
   }
 
@@ -312,10 +313,13 @@ export class NextPlace {
     }
   }
 
-  /** Ready, with the player where and when they would come in now, and the sky's light baked for that hour. */
+  /**
+   * Ready, with the player where and when they would come in now, and the sky's light baked for that hour. (Begun by
+   * road and then picked on the map, they come in as from the map.)
+   */
   private async stand(session: CurbsideSession): Promise<void> {
     const { page, pacer } = this;
-    page.run(() => void (this.back = session.standAt(this.arrival && this.arrival())));
+    page.run(() => void (this.back = session.standAt(this.arrival && !this.isAlone ? this.arrival() : null)));
     this.did('standing where they come in');
     // (Two frames at the least: the camera and what follows it settle.)
     for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {
@@ -401,6 +405,8 @@ export class NextPlace {
   goLive(): void {
     this.live = true;
     this.pacer.stop();
+    // No more steps to wait for: a warm-up from now on (another picture level) goes as the page's first session's.
+    Object.assign(this.host, { rest: undefined, pace: undefined, breathe: yieldToPaint });
     const rest = this.turns.slice(this.turnHead);
     this.turns.length = 0;
     this.turnHead = 0;
