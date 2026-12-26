@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 25 · changes pushed, checking Studio · feat/tree-youth
+
+Started at c1266062. [Age sheet](studio-proof/trees-aftergenyoung.jpg) with the [previous cameras](studio-proof/trees-afteryoung.jpg) at bb54ba34. [The glade](studio-proof/trees-glade.png) and [Studio with an edited seed after losing its device](studio-proof/trees-recovered.png) at 2778e2d8. Both pages recovered after forced WebGL 2 context loss and WebGPU device destruction. Both software backends peaked at 20 draws, 58,291 triangles and no new pipelines on the 16-position dense walk with a second bake. Typecheck passed. Full local checks are running.
+
 ## Tree polish merged · wip/studio5
 
 Job 24 is merged with the mended tree designer. Textures are still painted in small steps, and saved trees still carry the generator's number. It stays 1, because no release has had it yet.

@@ -121,7 +121,7 @@ Both [Learn examples](../../examples/learn/recipes/trees.ts) run without a scene
 | Three levels, two lights, both tiers | [Original silhouettes](studio-proof/trees-before.jpg) | [Revised silhouettes](studio-proof/trees-after.jpg) |
 | Six ages from one to 100 years, both tiers | [Original growth](studio-proof/trees-beforeyoung.jpg) | [Revised growth](studio-proof/trees-afteryoung.jpg) |
 
-At one year, look for opposite compound leaves on ash, alternating round leaves on aspen, a low fork on the bushes and lobed leaves at the top of the oak. These plants switch to their branching recipes in year two. Young palms start at ground level and show a trunk after year five. By ten its thickness has settled. On the date palm, look under the crown for long curved fronds ending at different heights.
+At one year, look for opposite compound leaves on ash, alternating round leaves on aspen, a low fork on the bushes and lobed leaves at the top of the oak. In generation 2 they grow side shoots and secondary leaflets through years two and three. Change the slider one year at a time to compare them. At five and fifteen look for continuous narrow crowns on poplar and cypress, low whorls on pine and a slender baobab stem. Compare [generation 1](studio-proof/trees-afteryoung.jpg) with [generation 2](studio-proof/trees-aftergenyoung.jpg) from identical cameras. Older trees keep their saved mesh until you grow them again. Young palms start at ground level and show a trunk after year five. By ten its thickness has settled. On the date palm, look under the crown for long curved fronds ending at different heights.
 
 At noon compare the white birch and its dark horizontal marks with the lighter trunks of the cypress and poplar. Follow the poplar down through all three levels. Leaf groups attach to wood retained at that level. The willow mixes four hanging sprays of different lengths.
 
@@ -144,12 +144,14 @@ node scripts/tree-portraits.mjs beforeyoung /tmp/trees-frameyoung.json
 # On the revised branch
 node scripts/tree-portraits.mjs after /tmp/trees-frame.json
 node scripts/tree-portraits.mjs afteryoung /tmp/trees-frameyoung.json
+# At generation 2 use the same age frames with a new output name
+node scripts/tree-portraits.mjs aftergenyoung /tmp/trees-frameyoung.json
 ```
 
 ## Reproduce the checks
 
 ```sh
-npm test -- tests/designedTrees.test.ts tests/treeOutline.test.ts tests/treePolish.test.ts tests/treeGrove.test.ts tests/designedField.test.ts tests/studioStand.test.ts tests/studioTrunks.test.ts
+npm test -- tests/treeYouth.test.ts tests/studioStand.test.ts tests/designedTrees.test.ts tests/treeOutline.test.ts tests/treePolish.test.ts tests/treeGrove.test.ts tests/designedField.test.ts tests/studioStand.test.ts tests/studioTrunks.test.ts
 ROADMAP_SHOTS=/tmp/trees npm run test:trees
 ROADMAP_SHOTS=/tmp/trees npm run test:studio-trees
 ```
@@ -166,7 +168,7 @@ The [200-tree planting](../../examples/features/tree-designer/index.html?forest=
 | Picture | 8 | 2,803 | 8 | 2,803 |
 | Automatic | 17 | 21,379 | 17 | 88,625 |
 
-[The dense forest](../../examples/features/tree-designer/index.html?forest=2000&tier=phone) uses 400 copies each of the five designs. It folds shade into the ground draw. Across 16 eye-height positions on the phone tier, WebGL 2 and WebGPU both peaked at 20 draws and 58,303 triangles, including the ground and output pass. The test forces a second bake, then counts new pipelines during play. Both backends reported zero. This is a software Chromium check. Actual device loss, phone frame rates and hardware memory pressure remain unmeasured. The forest budget applies to this planting. Extra designs need their own draws, up to 60 altogether. Other objects in a published game add to the totals.
+[The dense forest](../../examples/features/tree-designer/index.html?forest=2000&tier=phone) uses 400 copies each of the five designs. It folds shade into the ground draw. Across 16 eye-height positions on the phone tier, WebGL 2 and WebGPU both peaked at 20 draws and 58,291 triangles, including the ground and output pass. The test forces a second bake, then counts new pipelines during play. Both backends reported zero. This is a software Chromium check. The orchard and Studio tree preview rebuild on a fresh canvas after graphics loss, keeping the live camera and edits. Recovery waits for a hidden tab to return. A second loss within 150 seconds offers **Try again**. Forced context loss and device destruction passed on both pages in software. Real driver failures, phone frame rates and hardware memory pressure remain unmeasured. The forest budget applies to this planting. Extra designs need their own draws, up to 60 altogether. Other objects in a published game add to the totals.
 
 ![Dense forest on both backends](studio-proof/trees-forest.png)
 
