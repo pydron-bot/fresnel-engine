@@ -256,10 +256,10 @@ export class UnderwaterLensRig {
       const off = vec2(lox.mul(ca).add(loy.mul(sa)), lox.mul(-sa).add(loy.mul(ca))).add(vec2(rx.negate().mul(0.014), float(0)).mul(tr));
       return { mask, rim, glint, tr, off };
     };
-    const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.92, 0.055, 0.145, 0.032);
-    const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.86, 0.065, 0.175, 0.038);
-    const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.86, 0.085, 0.20, 0.044);
-    const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.64, 0.115, 0.225, 0.054);
+    const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.84, 0.055, 0.145, 0.032);
+    const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.78, 0.068, 0.180, 0.040);
+    const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.78, 0.090, 0.210, 0.046);
+    const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.62, 0.120, 0.235, 0.058);
     const dRim = max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim));
     const dGlint = max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint));
     const dMask = max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask));
@@ -275,7 +275,7 @@ export class UnderwaterLensRig {
       const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
       const refrRgb = vec3(bgNode.sample(uvR).r, bgNode.sample(uvG).g, bgNode.sample(uvB).b).toVar();
       // Real refracted bead: magnified inverted scene + subtle dark total-internal-reflection rim + bright top glint.
-      const dropRefract = refrRgb.mul(mix(float(1.0), float(0.78), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.35)));
+      const dropRefract = refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75)));
       const dropCover = clamp(max(dMask, dTrail.mul(0.55)), 0, 1).toVar();
       const baseOverlay = underTint.add(meniCol);
       const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));

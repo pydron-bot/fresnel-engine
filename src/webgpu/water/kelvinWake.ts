@@ -55,19 +55,19 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
 
   // Classic Kelvin wedge half-angle: tan(19.47°) ≈ 0.3536.
   const armCenter = astern * 0.3536 + Math.min(halfBeam * 0.36, astern * 0.22);
-  const armWidth = 0.85 + astern * 0.044;
+  const armWidth = 0.62 + astern * 0.036;
   const armDist = absSide - armCenter;
-  const decay = Math.exp(-astern * 0.016) * spdNorm;
-  // Foam clings strictly to freshly breaking cusp crests near the boat (fades quickly astern to pure 3D wave arms!).
+  const decay = Math.exp(-astern * 0.015) * spdNorm;
+  // Foam clings strictly to freshly breaking cusp crests near the boat (wave slopes stay clear lit/shaded water!).
   const foamDecay = Math.exp(-astern * 0.035) * foamNorm;
   const ridgeEnv = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
   // Steep outer trough right beside the raised crest makes one face catch bright sun & the back drop into dark shade.
-  const outerDist = absSide - (armCenter + armWidth * 1.38);
-  const outerWave = -Math.exp(-(outerDist * outerDist) / (armWidth * armWidth * 1.15)) * 0.48;
+  const outerDist = absSide - (armCenter + armWidth * 1.42);
+  const outerWave = -Math.exp(-(outerDist * outerDist) / (armWidth * armWidth * 1.10)) * 0.60;
   // Continuous cusp arm + crisp en echelon wavelets.
-  const feather = 0.76 + 0.24 * Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6);
-  const armH = (ridgeEnv * feather + outerWave) * 0.72 * decay;
-  const crestCap = Math.pow(ridgeEnv, 2.2);
+  const feather = 0.78 + 0.22 * Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6);
+  const armH = (ridgeEnv * feather + outerWave) * 0.88 * decay;
+  const crestCap = Math.pow(ridgeEnv, 3.0);
   const armFoam = crestCap * (0.72 + 0.28 * Math.max(0, Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6))) * 0.96 * foamDecay;
 
   // Curved transverse stern wave arcs strictly inside the wedge.
