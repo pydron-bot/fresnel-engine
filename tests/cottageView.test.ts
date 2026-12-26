@@ -58,3 +58,25 @@ it('varies four finishes independently and weathers the world-facing north slope
   const uv = slopes.slice(1).map((f) => uvCorners(f, h.recipe));
   expect(uv[0][2]).toEqual(uv[2][3]);
 });
+
+it('keeps a solid mesh beneath distant fades without a second set of window holes', () => {
+  const h = buildCottage();
+  const view = allAtOnce(villageSteps([{ house: h, x: 0, y: 0, z: 0 }]));
+  const camera = new PerspectiveCamera();
+  const [shell, glass, picture, elevation] = view.group.children;
+  for (const [d, triangles, draws] of [
+    [25, 772, 2],
+    [60, 780, 3],
+    [80, 96, 1],
+    [140, 98, 2],
+    [190, 2, 1],
+  ]) {
+    camera.position.set(0, 0, d);
+    expect(view.update(camera)).toEqual({ triangles, draws });
+    expect(elevation.visible).toBe(d === 60);
+    expect(glass.visible).toBe(d <= 60);
+    expect(picture.visible).toBe(d >= 140);
+    expect(shell.visible).toBe(d < 190);
+  }
+  view.dispose();
+});

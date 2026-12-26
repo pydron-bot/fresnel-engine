@@ -64,6 +64,21 @@ try {
     }
   }
   save('actual-size', strip);
+  // Opposite corners have the same value in a checkerboard. Measure that
+  // alternating component inside the facade, excluding the grass and sky.
+  for (const row of [0, 202])
+    for (const [x, y, w, h] of [
+      [400, 103, 72, 16],
+      [700, 102, 30, 6],
+    ]) {
+      const light = (u, v) => strip.data[4 * ((v + row) * strip.width + u) + 1];
+      let energy = 0;
+      for (let i = x; i < x + w; i++)
+        for (let j = y; j < y + h; j++)
+          energy += Math.abs(light(i, j) + light(i + 1, j + 1) - light(i + 1, j) - light(i, j + 1));
+      console.log(row ? 'village' : 'single', x === 400 ? 60 : 140, energy / (w * h));
+      assert.ok(energy / (w * h) < 20, 'visible checker pattern');
+    }
   await p.reload();
   await p.waitForFunction(() => window.__cottages?.ready);
   const wear = new PNG({ width: 3 * 408, height: 2 * 260 });

@@ -7,11 +7,15 @@ import {
   Fn,
   mix,
   positionWorld,
+  positionLocal,
+  modelViewMatrix,
+  cameraProjectionMatrix,
   screenCoordinate,
   select,
   texture,
   uv,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { bayer4 } from '../../webgpu/foliage/impostor';
 import { interiorRoom } from '../../world/interiorRoom';
@@ -40,7 +44,7 @@ export interface CottageSite {
   turn?: number;
   force?: Distance;
 }
-type Batch = 'shell' | 'glass' | 'picture';
+type Batch = 'shell' | 'glass' | 'picture' | 'elevation';
 interface Range {
   house: number;
   level: Distance;
@@ -57,7 +61,22 @@ function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
   const keep = select(fade.greaterThanEqual(0), fade.greaterThan(threshold), fade.abs().lessThanEqual(threshold));
   const color = attribute<'vec3'>('tint', 'vec3');
   const painted = texture(sheet, uv());
-  if (kind === 'glass') {
+  if (kind === 'elevation' || kind === 'picture') {
+    // A moving checkerboard is visible across a doorway even at 60 metres.
+    // Lay the painted elevation over the intact mesh instead. Moving toward
+    // the eye along each sightline keeps the footprint exactly registered.
+    mat.transparent = true;
+    mat.side = T.FrontSide;
+    mat.depthWrite = kind === 'picture';
+    mat.alphaTest = 0.002;
+    const view = modelViewMatrix.mul(vec4(positionLocal, 1));
+    const bias = kind === 'elevation' ? float(0.008) : select(fade.lessThan(1), 0.065, 0);
+    mat.vertexNode = cameraProjectionMatrix.mul(vec4(view.xyz.mul(float(1).sub(bias)), 1));
+  }
+  if (kind === 'elevation') {
+    mat.colorNode = painted.rgb;
+    mat.opacityNode = fade;
+  } else if (kind === 'glass') {
     const ray = positionWorld.sub(cameraPosition).normalize();
     const pane = attribute<'vec4'>('pane', 'vec4');
     mat.colorNode = Fn(() => {
@@ -89,7 +108,7 @@ function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
     const other = texture(sheet, attribute<'vec2'>('nextView', 'vec2'));
     const two = mix(painted, other, color.x);
     mat.colorNode = two.rgb.div(two.a.max(0.25));
-    mat.opacityNode = two.a.mul(select(keep, 1, 0));
+    mat.opacityNode = two.a.mul(fade);
   } else {
     const stain = attribute<'vec3'>('weather', 'vec3');
     mat.colorNode = painted.rgb.mul(color).mul(mix(stain, vec3(1), painted.a));
@@ -148,7 +167,8 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
       const lo = positions.length / 3,
         first = indices.length;
       for (const panel of site.house.levels[level].panels)
-        if ((kind === 'glass') === (panel.paint === 'glass')) add(panel, i);
+        if (kind === 'elevation' ? panel.paint === 'facade' : (kind === 'glass') === (panel.paint === 'glass'))
+          add(panel, i);
       if (indices.length > first)
         ranges.push({ house: i, level, lo, hi: positions.length / 3, first, end: indices.length, last: NaN });
     }
@@ -178,7 +198,12 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
       dirty = false,
       changed = false;
     for (const r of ranges) {
-      const weight = weights[r.house][r.level];
+      const w = weights[r.house];
+      let weight = w[r.level];
+      if (kind === 'elevation') weight = w[2] < 0 ? 1 + w[2] : 0;
+      else if (kind === 'picture' && weight < 0) weight = 1 + weight;
+      else if (r.level === 1 && w[2] < 0) weight = 1;
+      else if (r.level === 2) weight = w[2] > 0 ? 1 : 0;
       if ((weight !== 0) !== (r.last !== 0) || Number.isNaN(r.last)) changed = true;
       if (weight !== r.last) {
         r.last = weight;
@@ -256,7 +281,7 @@ export function houseWeights(distance: number, force?: Distance) {
   w[3] = 1;
   return w;
 }
-/** One sheet and three draws for a cluster of up to forty houses. */
+/** One sheet and up to four draws for a cluster of up to forty houses. */
 export function* villageSteps(sites: CottageSite[], night = false): Steps<ReturnType<typeof village>> {
   if (!sites.length || sites.length > 40) throw Error('A cottage batch holds 1–40 houses');
   const data = materialPixels();
@@ -276,7 +301,9 @@ function village(sites: CottageSite[], data: Uint8Array, night: boolean) {
   sheet.magFilter = T.LinearFilter;
   sheet.needsUpdate = true;
   const group = new T.Group();
-  const batches = (['shell', 'glass', 'picture'] as const).map((kind) => batch(kind, sites, sheet, night));
+  const batches = (['shell', 'glass', 'picture', 'elevation'] as const).map((kind) =>
+    batch(kind, sites, sheet, night),
+  );
   group.add(...batches.map((b) => b.mesh));
   function update(camera: T.Camera) {
     const weights = sites.map(({ x, y, z, force }) =>

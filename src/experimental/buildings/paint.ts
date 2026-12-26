@@ -176,7 +176,7 @@ export function tint(r: CottageRecipe, p: Panel, night: boolean, turn = 0): Poin
   if (k === 'facade' || k === 'portrait') return [1, 1, 1];
   if (k === 'lamp') return [1.4, 1.3, 1.25];
   if (k === 'floor') return [0.48, 0.43, 0.4];
-  if (k === 'glass') return night ? [4.7, 2.6, 1.26] : [1.27, 1.21, 1.24];
+  if (k === 'glass') return night ? [4.45, 2.76, 1.4] : [1.84, 1.64, 1.47];
   const chroma: Point =
     k === 'reed' || k === 'oak' || k === 'lime' || k === 'shutter'
       ? palette(r, k)
@@ -236,7 +236,11 @@ export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: bo
       sn = Math.sin(angle),
       cs = Math.cos(angle);
     const { x, y, size } = patch(wall ? 'facade' : 'portrait', index, i, large);
-    const d = size - 4,
+    // Resolve subpixel beams and muntins before mip generation.
+    const side = size - 4,
+      samples = wall || !large ? 2 : 1;
+    const d = side * samples,
+      pixels = new Uint8Array(d * d * 4),
       depth = new Float32Array(d * d).fill(-Infinity);
     const w = wall ? h.plan.sides[i].length : width,
       ht = wall ? h.plan.height : height;
@@ -278,20 +282,27 @@ export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: bo
             const tx = tile.x + Math.round((t * a[3] + v * b[3] + u * c[3]) * 255),
               ty = tile.y + Math.round((t * a[4] + v * b[4] + u * c[4]) * 255);
             const src = (ty * atlasSide + tx) * 4,
-              dst = ((y + 2 + row) * atlasSide + x + 2 + k) * 4;
+              dst = q * 4;
             for (let channel = 0; channel < 3; channel++)
-              data[dst + channel] = clamp(
+              pixels[dst + channel] = clamp(
                 data[src + channel] * col[channel] * (1 + (stain[channel] - 1) * (1 - data[src + 3] / 255)),
               );
-            data[dst + 3] = 255;
+            pixels[dst + 3] = 255;
           }
       }
     }
-    if (wall)
-      for (let j = 0; j < d; j++)
-        for (let k = 0; k < d; k++) {
-          const offset = ((y + 2 + j) * atlasSide + x + 2 + k) * 4;
-          if (!data[offset + 3]) data.set([44, 32, 29, 255], offset);
+    for (let j = 0; j < side; j++)
+      for (let k = 0; k < side; k++) {
+        const dst = ((y + 2 + j) * atlasSide + x + 2 + k) * 4;
+        for (let ch = 0; ch < 4; ch++) {
+          let sum = 0;
+          for (let b = 0; b < samples; b++)
+            for (let a = 0; a < samples; a++) {
+              const src = ((j * samples + b) * d + k * samples + a) * 4;
+              sum += wall && !pixels[src + 3] ? [84, 66, 51, 255][ch] : pixels[src + ch];
+            }
+          data[dst + ch] = Math.round(sum / (samples * samples));
         }
+      }
   }
 }
