@@ -244,7 +244,23 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
         u = x / size,
         v = y / size;
       const noise = (data[i] + data[i + 1]) * 0.002;
-      if (type === 'cactus' || kind === 'bamboo') {
+      if (kind === 'birch') {
+        // Pale paper, broken horizontal lenticels and a few dark peels.
+        const row = Math.floor(v * 16);
+        const dash = Math.sin(6.283 * (u * (3 + (row % 5)) + row * 0.37));
+        const line = Math.abs(((v * 16) % 1) - 0.49 - 0.09 * Math.sin(12.566 * u + row));
+        const scar = line < 0.06 + 0.1 * dash && dash > 0.05;
+        const paper = scar ? 43 + noise * 17 : Math.min(251, 217 + data[i] * 0.16);
+        data[i] = paper;
+        data[i + 1] = paper - 3;
+        data[i + 2] = paper - 9;
+      } else if (kind === 'lombardy_poplar' || kind === 'cypress') {
+        const warm = kind === 'cypress';
+        const value = 46 + data[i] * 0.91;
+        data[i] = value * (warm ? 1.16 : 1);
+        data[i + 1] = value * (warm ? 0.86 : 0.95);
+        data[i + 2] = value * (warm ? 0.66 : 0.83);
+      } else if (type === 'cactus' || kind === 'bamboo') {
         const stripe = Math.cos(u * Math.PI * ribs * 2);
         const row = v * 6,
           dx = ((u * ribs + Math.floor(row) * 0.5) % 1) - 0.5,

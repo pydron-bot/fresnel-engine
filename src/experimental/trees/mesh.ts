@@ -17,11 +17,13 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     indices: number[] = [];
   const { variation, leafSize, seed } = shape.recipe;
   const variance = (i: number) => variation * ((Math.imul((i ^ seed) + 67, 0x9e3779b9) >>> 0) / 2147483648 - 1);
+  const barkFloor =
+    shape.recipe.preset === 'birch' ? 0.87 : ['lombardy_poplar', 'cypress'].includes(shape.recipe.preset) ? 0.61 : 0;
   let shade = 0;
   function vertex(p: V, n: V, u: number, v: number, leaf: number) {
     const h = Math.max(0, Math.min(1, p.y / height)),
       d = Math.hypot(p.x, p.z) / height;
-    const ao = Math.min(1, 0.29 + h * 0.49 + d * 1.16 + (leaf ? n.y * 0.12 : 0));
+    const ao = Math.max(leaf ? 0 : barkFloor, Math.min(1, 0.29 + h * 0.49 + d * 1.16 + (leaf ? n.y * 0.12 : 0)));
     positions.push(p.x, p.y, p.z);
     normals.push(n.x, n.y, n.z);
     uv.push(u, v);

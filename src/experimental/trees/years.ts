@@ -43,7 +43,8 @@ export function development({ preset, years }: TreeRecipe) {
     t,
     old,
     width: 0.38 + 0.62 * Math.sqrt(t) + 0.09 * old,
-    girth: familyName === 'frond' ? (0.72 + 0.28 * Math.sqrt(t)) / height : 0.55 + 0.45 * Math.sqrt(t) + 0.28 * old,
+    girth:
+      familyName === 'frond' ? (0.75 + 0.25 * unit(years / 10)) / height : 0.55 + 0.45 * Math.sqrt(t) + 0.28 * old,
     // A twig is larger relative to a sapling than to a full tree.
     leafScale: 1 + 0.48 * (1 - t) ** 2,
     limbs: unit(t * 1.17),
