@@ -1,9 +1,10 @@
 /** Cutting a closed mesh by planes (`src/experimental/fracture/solid.ts`): what comes out is closed, and nothing is lost. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { allAtOnce } from '../src/core/steps';
 import { behind, openEdges, partsOf, solidOf, volumeOf, type Solid } from '../src/experimental/fracture/solid';
 
-const solid = (g: THREE.BufferGeometry): Solid => solidOf(g.attributes.position.array, g.attributes.normal.array, g.attributes.uv?.array, g.index?.array);
+const solid = (g: THREE.BufferGeometry): Solid => allAtOnce(solidOf({ position: g.attributes.position.array, normal: g.attributes.normal.array, uv: g.attributes.uv?.array, index: g.index?.array }));
 const shapes = {
   crate: () => solid(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2)),
   ball: () => solid(new THREE.SphereGeometry(0.5, 16, 12)),

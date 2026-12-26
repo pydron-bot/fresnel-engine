@@ -23,6 +23,8 @@ export interface BreakOptions {
    * shortest side.
    */
   through?: 0 | 1 | 2 | 'thin';
+  /** Whether what doesn't hang together within one piece becomes pieces of its own (default true). False for a model of many parts: a bench stays about `pieces` pieces. */
+  apart?: boolean;
   /** How far across the inside one repeat of its texture is (default 1). */
   uvScale?: number;
 }
@@ -85,7 +87,7 @@ export function* breakSolid(whole: Solid, o: BreakOptions): Steps<Solid[]> {
       }
     }
     if (piece.corners.length > 1000) yield 'cut';
-    if (piece.corners.length) for (const part of partsOf(piece)) if (volumeOf(part) > dust) pieces.push(part);
+    if (piece.corners.length) for (const part of partsOf(piece, o.apart)) if (volumeOf(part) > dust) pieces.push(part);
     yield 'a piece';
   }
   return pieces;

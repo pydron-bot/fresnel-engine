@@ -89,12 +89,12 @@ export function cutCell(cell: Cell, planes: Planes, plane: number): Cell | null 
   return out;
 }
 
-/** Numbers with each a triangle's polygon: where in `corners` it starts. A polygon stays whole until it is done. */
+/** What is left of one triangle: it stays whole until it is done. */
 interface Polygon {
   /** Points, and x, y, z, u, v of each corner. */
   at: number[];
   has: number[];
-  inside: number;
+  from: number;
 }
 
 /** Triangles cut in one step, and old triangles only looked at. */
@@ -110,7 +110,7 @@ const BITS = 30;
 export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Steps<Solid | null> {
   const real = cell.faces.filter((f) => f.plane >= 0).map((f) => f.plane);
   if (!real.length) return s;
-  const { points, corners, normals, uvs, inside } = s, count = points.length / 3, out = emptySolid(), p = out.points;
+  const { points, corners, normals, uvs, from } = s, count = points.length / 3, out = emptySolid(), p = out.points;
   // In front of which planes each old point lies.
   const beyond = new Int32Array(count);
   for (let j = 0; j < real.length && j < BITS; j++) {
@@ -144,7 +144,7 @@ export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Step
       work = 0;
       yield 'the old surface';
     }
-    let poly: Polygon = { at: [], has: [], inside: inside[i / 3] };
+    let poly: Polygon = { at: [], has: [], from: from[i / 3] };
     for (let k = i; k < i + 3; k++) {
       poly.at.push(keep(corners[k]));
       poly.has.push(normals[k * 3], normals[k * 3 + 1], normals[k * 3 + 2], uvs[k * 2], uvs[k * 2 + 1]);
@@ -153,7 +153,7 @@ export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Step
     const { at, has } = poly;
     for (let k = 1; k + 1 < at.length; k++) {
       out.corners.push(at[0], at[k], at[k + 1]);
-      out.inside.push(poly.inside);
+      out.from.push(poly.from);
       for (const h of [0, k, k + 1]) {
         const x = has[h * 5], y = has[h * 5 + 1], z = has[h * 5 + 2], l = Math.sqrt(x * x + y * y + z * z) || 1;
         out.normals.push(x / l, y / l, z / l);
@@ -172,7 +172,7 @@ export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Step
     const { at, has } = poly, q = plane * 4, nx = planes[q], ny = planes[q + 1], nz = planes[q + 2], d = planes[q + 3], n = at.length;
     const off = at.map((i) => p[i * 3] * nx + p[i * 3 + 1] * ny + p[i * 3 + 2] * nz - d);
     if (off.every((o) => o <= 0)) return poly;
-    const left: Polygon = { at: [], has: [], inside: poly.inside };
+    const left: Polygon = { at: [], has: [], from: poly.from };
     for (let k = 0; k < n; k++) {
       const e = (k + 1) % n, a = at[k], b = at[e], o = off[k], r = off[e];
       if (o <= 0) {
@@ -315,10 +315,11 @@ export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Step
   return openEdges(out) ? null : out;
 }
 
-/** Is the point in the closed mesh: how often its surface goes round it. */
-function holds({ points: p, corners }: Solid, x: number, y: number, z: number): boolean {
+/** Is the point in the closed mesh, or in these triangles of it: how often its surface goes round it. */
+export function holds({ points: p, corners }: Solid, x: number, y: number, z: number, only?: readonly number[]): boolean {
   let round = 0;
-  for (let i = 0; i < corners.length; i += 3) {
+  for (let t = 0, n = only ? only.length : corners.length / 3; t < n; t++) {
+    const i = (only ? only[t] : t) * 3;
     const a = corners[i] * 3, b = corners[i + 1] * 3, c = corners[i + 2] * 3;
     const ax = p[a] - x, ay = p[a + 1] - y, az = p[a + 2] - z, bx = p[b] - x, by = p[b + 1] - y, bz = p[b + 2] - z, cx = p[c] - x, cy = p[c + 1] - y, cz = p[c + 2] - z;
     const la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz), lc = Math.sqrt(cx * cx + cy * cy + cz * cz);

@@ -1,0 +1,4 @@
+export { breakModel, packBroken, pieceMesh, sliceModel, unpackBroken, type BreakModelOptions, type BrokenHow, type BrokenModel, type BrokenPiece } from './broken';
+export { InFrames } from './inFrames';
+export type { BreakOptions } from './pieces';
+export type { MeshArrays } from './solid';

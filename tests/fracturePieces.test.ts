@@ -7,7 +7,7 @@ import { boxCell, cutCell, inCell, type Cell, type Planes } from '../src/experim
 import { SeededRandom } from '../src/core/random';
 import { behind, openEdges, partsOf, sizeOf, solidOf, volumeOf, type Solid } from '../src/experimental/fracture/solid';
 
-const solid = (g: THREE.BufferGeometry): Solid => solidOf(g.attributes.position.array, g.attributes.normal.array, g.attributes.uv?.array, g.index?.array);
+const solid = (g: THREE.BufferGeometry): Solid => allAtOnce(solidOf({ position: g.attributes.position.array, normal: g.attributes.normal.array, uv: g.attributes.uv?.array, index: g.index?.array }));
 const crate = () => solid(new THREE.BoxGeometry(1, 1, 1));
 const broken = (s: Solid, o: BreakOptions) => allAtOnce(breakSolid(s, o));
 const sum = (pieces: Solid[]) => pieces.reduce((n, p) => n + volumeOf(p), 0);
@@ -66,13 +66,13 @@ describe('a mesh broken into pieces', () => {
 
   it('knows its new faces: they are flat, face outwards and have a place in the texture', () => {
     for (const p of broken(crate(), { pieces: 8 })) {
-      expect(p.inside).toHaveLength(p.corners.length / 3);
-      expect(p.inside.includes(1)).toBe(true);
+      expect(p.from).toHaveLength(p.corners.length / 3);
+      expect(p.from.includes(-1)).toBe(true);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p.corners.flatMap((c) => p.points.slice(c * 3, c * 3 + 3)), 3));
       const t = new THREE.Triangle(), n = new THREE.Vector3();
-      for (let i = 0; i < p.inside.length; i++) {
-        if (!p.inside[i]) continue;
+      for (let i = 0; i < p.from.length; i++) {
+        if (p.from[i] >= 0) continue;
         t.setFromAttributeAndIndices(g.attributes.position, i * 3, i * 3 + 1, i * 3 + 2);
         if (t.getArea() < 1e-6) continue;
         expect(t.getNormal(n).dot(new THREE.Vector3(...p.normals.slice(i * 9, i * 9 + 3)))).toBeCloseTo(1, 3);
@@ -103,7 +103,7 @@ describe('a mesh broken into pieces', () => {
   it('a hollow inside a piece stays hollow', () => {
     const inner = new THREE.BoxGeometry(0.2, 0.2, 0.2).scale(-1, 1, 1), outer = new THREE.BoxGeometry(1, 1, 1);
     const flat = (name: string) => [outer, inner].flatMap((g) => [...g.toNonIndexed().attributes[name].array]);
-    const s = solidOf(flat('position'), flat('normal'), flat('uv'));
+    const s = allAtOnce(solidOf({ position: flat('position'), normal: flat('normal'), uv: flat('uv') }));
     expect(openEdges(s)).toBe(0);
     expect(volumeOf(s)).toBeCloseTo(0.992, 6);
     for (const pieces of [1, 2, 12]) expect(sum(broken(s, { pieces, seed: 4 }))).toBeCloseTo(0.992, 6);
