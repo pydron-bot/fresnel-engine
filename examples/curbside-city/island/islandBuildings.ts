@@ -590,12 +590,15 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
           const rx = dot(ray, vec3(ng.z, 0, ng.x.negate())).toVar();
           const ry = ray.y;
           const rz = max(dot(ray, ng).negate(), 0.08).toVar();
+          const shopBay = floor(u.div(3.2).add(0.5));
           const shopU = fract(u.div(3.2).add(0.5)).sub(0.5).mul(2.8);
           const roomX = select(glass.greaterThan(0.5), shopU, gLocal.x.mul(1.05));
           const roomY = select(glass.greaterThan(0.5), clamp(v.sub(0.35), 0, 2.45), upv.mul(2.2).add(0.25));
-          const h1 = winHash(vec2(idx, kind.add(17)));
-          const h2 = winHash(vec2(idx, kind.add(29)));
-          const h3 = winHash(vec2(idx, kind.add(43)));
+          // Vary room seed per shop bay so neighbouring bays of one shop never duplicate identical shelves.
+          const rmSeed = select(glass.greaterThan(0.5), idx.add(shopBay.mul(13.37)), idx);
+          const h1 = winHash(vec2(rmSeed, kind.add(17)));
+          const h2 = winHash(vec2(rmSeed, kind.add(29)));
+          const h3 = winHash(vec2(rmSeed, kind.add(43)));
           const rm = interiorRoom({
             gx: roomX, gy: roomY, width: float(2.8), height: float(2.7), depth: 3.1,
             rx, ry, rz, h1, h2, h3, above: select(glass.greaterThan(0.5), float(0), float(1)),
