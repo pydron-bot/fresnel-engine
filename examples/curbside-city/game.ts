@@ -20,6 +20,7 @@
  * `?demo=auto`.
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
+import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
@@ -3939,6 +3940,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const lx = farLamps[i], lz = farLamps[i + 1];
     seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
   }
+  const reactGroundOn = new URLSearchParams(location.search).get('reactGround') === '1' && (currentMapId === 'lowkey' || currentMapId === 'northpass');
+  const reactGroundTrial: ReactingGround | null = reactGroundOn
+    ? buildReactingGround(pipeline.renderer, scene, {
+      windowSize: 60,
+      phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
+      kindAt: () => (currentMapId === 'northpass' ? 'snow' : 'sand'),
+    })
+    : null;
+  if (reactGroundTrial) reactGroundTrial.mesh.name = 'j81-react-ground-trial';
+  const rgPrevWheels: ([number, number] | undefined)[] = [];
+  let rgRolled = 0;
+
   const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
     ? await inSteps(CurbsideSea.build({
         mapId: currentMapId,
@@ -10462,6 +10475,46 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
+      // Job 81 Step 3 throwaway trial: opt-in `?reactGround=1` overlay on Low Key beach & Northpass snow (zero handling change!)
+      if (reactGroundTrial) {
+        const focus = onFoot ? player.position : car.position;
+        const gy = citySurfaceHeight(focus.x, focus.z);
+        reactGroundTrial.mesh.position.y = gy + 0.035;
+        if (!paused && !ended && !onFoot) {
+          const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw);
+          const offs: [number, number][] = [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]];
+          offs.forEach(([ox, oz], i) => {
+            const wx = car.position.x + ox * cy + oz * sy;
+            const wz = car.position.z - ox * sy + oz * cy;
+            const prev = rgPrevWheels[i];
+            if (prev) {
+              const d = Math.hypot(wx - prev[0], wz - prev[1]);
+              if (d > 0.06 && d < 6) {
+                rgRolled += d * 0.25;
+                reactGroundTrial!.stamp({ shape: 'tire', ax: prev[0], az: prev[1], bx: wx, bz: wz, width: 0.16, depth: 0.9, rim: 0.95, expose: 0.65, phase: rgRolled });
+              }
+            }
+            rgPrevWheels[i] = [wx, wz];
+          });
+        }
+        reactGroundTrial.update(paused || ended ? 0 : dt, focus.x, focus.z, {
+          wetness: currentMapId === 'lowkey' ? 0.35 : 0.05,
+          snowRate: currentMapId === 'northpass' ? 0.25 : 0,
+          waveFrontZ: 9999,
+          waveActive: false,
+        });
+        reactGroundTrial.mesh.position.y = gy + 0.035;
+        const wProbe = citySurfaceHeight(focus.x + 12, focus.z + 12);
+        (window as unknown as { __reactGroundTrial?: unknown }).__reactGroundTrial = {
+          map: currentMapId,
+          tier: pipeline.tier,
+          resolution: reactGroundTrial.resolution,
+          rtBytes: reactGroundTrial.stats.rtBytes,
+          groundY: +gy.toFixed(2),
+          slopeDelta12m: +Math.abs(wProbe - gy).toFixed(2),
+          stamps: reactGroundTrial.stats.stampsThisFrame,
+        };
+      }
       crossing.update(paused ? 0 : dt);
       if (!paused && !ended) {
         powerGrid?.step(dt);
@@ -11629,6 +11682,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); },
+    () => reactGroundTrial?.dispose(),
     () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
