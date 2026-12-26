@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Jobs 71 & 72 rests complete (`rc.81` merged into both branches)
+
+- **`feat/curbside-clouds` @ `5a476419` (merged `origin/main` `9.0.0-rc.81` `e60b7c67`, resolved 3 small `game.ts` hunks keeping both sides):**
+  - Eliminated loose floating crumbs above the big heap rim in Low Key by damping high-frequency `fbmB` peaks and `detStrength`/`k2` near thin outer edges (`rimSolid = smoothstep(0.14, 0.46, env)`, `billow *= mix(0.72, 1.0, smoothstep(0.06, 0.32, env))`, `rimKeep = smoothstep(0.06, 0.34, core)`, `scrapTear = 0.08`, `k2 = 0.11`).
+  - Same-camera before/after + `2.5×` crown zoom: `docs/benchmarks/j71_proof/j71_rest_crumbs_same_cam.webp`. `vitest` (`11/11`), `typecheck`, `vite build` (`59.35 s`), `0` errors. Ready for review.
+- **`feat/small-lights` @ `9fcaa1ad` (already merged `origin/main` `9.0.0-rc.81` at `67d80cf5`):**
+  - `63ce5b27` — Salted `interiorRoom` seed per shop bay (`shopBay = floor(u / 3.2 + 0.5)`) in `examples/curbside-city/island/islandBuildings.ts` so adjacent bays of one shop show distinct shelves, wall colours, and framed art.
+  - `9fcaa1ad` — Replaced `rainbow.ts`'s sine-wrapped pink curve with a real linear-light spectral ramp (violet inner → blue → cyan → green → yellow → orange-red outer on primary bow, reversed on secondary bow) at half strength (`0.29 / 0.11`, Alexander's band `0.08`).
+  - Same-camera before/after (day shops, night shops, rainbow): `docs/benchmarks/j72_proof/j72_rests_same_cam.webp`. `vitest` (`5/5`), `typecheck`, `vite build` (`61 s`), `0` errors. Ready for review.
+- **Next:** Starting **Job 73 (`feat/water-pro` from `origin/main` @ `e60b7c67`)** — pushing `docs/benchmarks/j73_water_goal.md` first before implementation.
+
 ## 2026-12-26 — `origin/main` (`9.0.0-rc.81` @ `e60b7c67`) merged into `feat/small-lights` (`67d80cf5`)
 
 - `origin/main` reached `9.0.0-rc.81` (`e60b7c67`) during Poll `4/24`.
