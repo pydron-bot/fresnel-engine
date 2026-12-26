@@ -337,6 +337,14 @@ describe('the player as they are seen', () => {
     s.now.seat = null;
     does('off it elsewhere', 0.8);
     expect(Math.abs(s.at('hips').x - seat.position.x)).toBeGreaterThan(2.4);
+    // Off it where a wall pushes them further away.
+    s.now.seat = on;
+    does('on it again', 1.4);
+    s.actor.position.set(seat.position.x + 3.8, 0, seat.position.z + 1);
+    s.actor.resetInterpolation();
+    s.now.seat = null;
+    does('off it by a wall', 1);
+    expect(Math.abs(s.at('hips').x - seat.position.x)).toBeGreaterThan(3.7);
   });
 });
 

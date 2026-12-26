@@ -28,6 +28,8 @@ try {
   await page.evaluate(() => {
     const d = window.curbsideDemo, draw = d.pipeline.render.bind(d.pipeline);
     d.loop.stop();
+    // The game stands still when the player dies, in the middle of any movement.
+    d.playerHealth.invulnerable = true;
     // One frame in six is drawn: enough to see whether anything is compiled.
     const P = (window.P = { t: performance.now() + 50, n: 0, fps: 60, last: null, most: 0, hurry: 0, where: '', what: '', draws: 0, tris: 0 });
     d.pipeline.render = (dt, sun) => {
@@ -81,8 +83,6 @@ try {
   const play = (what, seconds) => page.evaluate(([what, seconds]) => { window.P.what = what; window.P.run(seconds); }, [what, seconds]);
   const key = (k) => page.keyboard.press(k);
   const settled = async (what) => {
-    // Somebody a car ran over in the meantime gets up first.
-    await page.evaluate(() => { for (let i = 0; i < 20 && (window.curbsideDemo.player.ragdoll || window.P.lay); i++) { window.P.lay = !!window.curbsideDemo.player.ragdoll; window.P.run(0.5); } });
     const s = await page.evaluate(() => window.P.settled());
     assert.ok(s.off < 0.02, `${what}: the body is ${s.off.toFixed(2)} m from where the game has the player: ${JSON.stringify(s)}`);
     assert.equal(s.door, false, `${what}: a door stays open`);

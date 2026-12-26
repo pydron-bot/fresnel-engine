@@ -26,8 +26,8 @@ const LOWERS = 3;
 const STILL = 0.3;
 /** Further than this in one frame is somewhere else, not a step, m. */
 const ELSEWHERE = 2.5;
-/** The same for getting off something: the game puts them this far beside it. */
-const BESIDE = 3.5;
+/** The same for getting off something: the game puts them this far beside it, further when a wall is in the way. */
+const BESIDE = 4.5;
 /** To something with a saddle they run from this far, m, at this speed, m/s, and get on from here, m. */
 const COMES = 6;
 const RUNS_UP = 6;
