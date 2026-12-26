@@ -40,34 +40,43 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const absSide = Math.abs(side);
   const halfLen = boat.length * 0.5;
   const halfBeam = boat.beam * 0.5;
+  const spdNorm = Math.min(1.2, spd / 14.0);
+  const foamNorm = Math.max(0, Math.min(1.15, (spd - 1.5) / 11.5));
 
-  // Bow pushed ridge right ahead of the stem.
-  const bowDist = Math.hypot(along - halfLen * 0.85, side * 1.15);
-  const bowAmp = Math.min(1, spd / 9) * 0.56;
-  const bowH = Math.exp(-bowDist * bowDist * 0.28) * bowAmp;
-  const bowFoam = Math.exp(-bowDist * bowDist * 0.36) * Math.min(1, spd / 7) * 1.15;
+  // Bow pushed ridge flaring smoothly from the stem into the twin V-arms.
+  const bowDist = Math.hypot(along - halfLen * 0.88, side * 1.25);
+  const bowH = Math.exp(-bowDist * bowDist * 0.34) * 0.52 * spdNorm;
+  const bowFoam = Math.exp(-bowDist * bowDist * 0.42) * 1.05 * foamNorm;
 
   if (along > halfLen + 4) return { height: bowH, foam: Math.min(1, bowFoam) };
-  const astern = Math.max(0, halfLen * 0.6 - along);
-  if (astern <= 0 || astern > 90) return { height: bowH, foam: Math.min(1, bowFoam) };
+  // Anchor the V vertex cleanly right at the bow shoulder so both arms meet at a sharp apex.
+  const astern = Math.max(0, halfLen * 0.88 - along);
+  if (astern <= 0 || astern > 110) return { height: bowH, foam: Math.min(1, bowFoam) };
 
   // Classic Kelvin wedge half-angle: tan(19.47°) ≈ 0.3536.
-  const armCenter = halfBeam * 0.72 + astern * 0.3536;
-  const armWidth = 1.45 + astern * 0.095;
+  const armCenter = astern * 0.3536 + Math.min(halfBeam * 0.36, astern * 0.22);
+  const armWidth = 0.95 + astern * 0.052;
   const armDist = absSide - armCenter;
-  const decay = Math.exp(-astern * 0.024) * Math.min(1, spd / 8.5);
-  const envelope = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
-  // Diverging crest oscillates perpendicular to the V arm; raises water ~0.35–0.65 m while keeping a crisp cusp foam trail.
-  const wave = Math.cos(armDist * 1.45 - time * 3.8 + astern * 0.62);
-  const armH = envelope * (wave * 0.55 + 0.45) * 0.68 * decay;
-  const armFoam = envelope * (0.55 + 0.45 * Math.max(0, wave)) * 1.15 * decay;
+  const decay = Math.exp(-astern * 0.017) * spdNorm;
+  const foamDecay = Math.exp(-astern * 0.020) * foamNorm;
+  const ridgeEnv = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
+  // Subtle secondary parallel wave trough just outside the primary cusp makes the V read cleanly on glassy water.
+  const outerDist = absSide - (armCenter + armWidth * 1.55);
+  const outerWave = -Math.exp(-(outerDist * outerDist) / (armWidth * armWidth * 1.35)) * 0.36;
+  // Continuous cusp arm + gentle en echelon feather wavelets (never breaks into disconnected dots!).
+  const feather = 0.72 + 0.28 * Math.cos(armDist * 1.85 + astern * 0.55 - time * 3.6);
+  const armH = (ridgeEnv * feather + outerWave) * 0.56 * decay;
+  const armFoam = ridgeEnv * (0.76 + 0.24 * Math.max(0, Math.cos(armDist * 1.85 + astern * 0.55 - time * 3.6))) * 1.05 * foamDecay;
 
-  // Transverse stern waves inside the wedge.
-  const insideWedge = absSide < armCenter ? 1 - Math.pow(absSide / Math.max(armCenter, 0.5), 2) : 0;
-  const trans = Math.sin(astern * 0.72 - time * 3.2) * insideWedge * 0.20 * decay;
-  // Prop-wash central froth lane behind the transom.
-  const washWidth = halfBeam * 0.92 + astern * 0.11;
-  const washFoam = Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-astern * 0.042) * Math.min(1, spd / 5.5) * 1.18;
+  // Curved transverse stern wave arcs strictly inside the wedge.
+  const insideMask = absSide < armCenter - armWidth * 0.45 ? 1 - Math.pow(absSide / Math.max(armCenter, 0.6), 2) : 0;
+  const arcDist = Math.hypot(astern, side * 0.55);
+  const trans = Math.sin(arcDist * 0.85 - time * 3.4) * insideMask * 0.16 * decay;
+  // Narrow central prop-wash froth ribbon behind the transom (leaves dark water clear between prop & V arms!).
+  const pastStern = Math.max(0, -halfLen * 0.85 - along);
+  const sternOn = along < -halfLen * 0.65 ? Math.min(1, (-halfLen * 0.65 - along) / 1.5) : 0;
+  const washWidth = 0.85 + pastStern * 0.055;
+  const washFoam = sternOn * Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-pastStern * 0.036) * 0.92 * foamNorm;
 
   return {
     height: bowH + armH + trans,
@@ -139,7 +148,7 @@ export class KelvinWakeField {
   private readonly heights: Float32Array;
   private readonly foams: Float32Array;
 
-  constructor(span = 96, res = 96) {
+  constructor(span = 120, res = 128) {
     this.span = span;
     this.res = res;
     this.heights = new Float32Array(res * res);
@@ -159,8 +168,8 @@ export class KelvinWakeField {
     }
     this.uActive.value = 1;
     const fx = Math.sin(boat.yaw), fz = Math.cos(boat.yaw);
-    const cx = boat.x - fx * 22;
-    const cz = boat.z - fz * 22;
+    const cx = boat.x - fx * 38;
+    const cz = boat.z - fz * 38;
     this.uCenter.value.set(cx, cz);
 
     const n = this.res;
@@ -183,8 +192,8 @@ export class KelvinWakeField {
       for (let i = 0; i < n; i++) {
         const im = Math.max(0, i - 1), ip = Math.min(n - 1, i + 1);
         const h = this.heights[j * n + i];
-        const sx = (this.heights[j * n + ip] - this.heights[j * n + im]) * inv2c;
-        const sz = (this.heights[jp * n + i] - this.heights[jm * n + i]) * inv2c;
+        const sx = (this.heights[j * n + ip] - this.heights[j * n + im]) * inv2c * 1.5;
+        const sz = (this.heights[jp * n + i] - this.heights[jm * n + i]) * inv2c * 1.5;
         const fm = this.foams[j * n + i];
         const o = (j * n + i) * 4;
         this.half[o] = THREE.DataUtils.toHalfFloat(h);

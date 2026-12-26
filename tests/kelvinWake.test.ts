@@ -28,6 +28,22 @@ describe('kelvinWake', () => {
     expect(idle.foam).toBe(0);
   });
 
+  it('scales cleanly from 5 kt displacement ripples to 15 kt and 30 kt breaking V-wakes', () => {
+    const asternZ = -24;
+    const astern = boat.length * 0.44 - asternZ;
+    const armX = astern * 0.3536 + boat.beam * 0.18;
+    const k5 = evalKelvinWake(armX, asternZ, { ...boat, speed: 5 * 0.5144 }, 1.0);
+    const k15 = evalKelvinWake(armX, asternZ, { ...boat, speed: 15 * 0.5144 }, 1.0);
+    const k30 = evalKelvinWake(armX, asternZ, { ...boat, speed: 30 * 0.5144 }, 1.0);
+    expect(k15.height).toBeGreaterThan(k5.height * 1.8);
+    expect(k30.height).toBeGreaterThan(k15.height * 1.3);
+    expect(k30.foam).toBeGreaterThan(k15.foam);
+    expect(k15.foam).toBeGreaterThan(k5.foam);
+    // Clear dark gap between centerline prop ribbon and outer V-arm
+    const gap = evalKelvinWake(armX * 0.52, asternZ, { ...boat, speed: 15 * 0.5144 }, 1.0);
+    expect(k15.foam).toBeGreaterThan(gap.foam + 0.18);
+  });
+
   it('keeps hull cutout strictly inside the tapered boat footprint', () => {
     expect(insideHullFootprint(0, 0, boat)).toBe(true);
     expect(insideHullFootprint(0, 3.2, boat)).toBe(true);
