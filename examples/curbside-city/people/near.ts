@@ -143,7 +143,6 @@ export class NearBody implements CharacterPoser {
     c.update(dt);
     const out = c.pose;
     for (let i = 0; i < to.length; i++) if (to[i] > 0) for (let k = 0; k < 4; k++) clips.q[i * 4 + k] = out[to[i] * 7 + 3 + k];
-    if (hips >= 0) for (let k = 0; k < 3; k++) clips.p[k] = out[hips * 7 + k];
     // The first bone hangs in the rig as the clips have it: the rig takes what was added to it, a lean, a crouch.
     LEANS.set(out[3], out[4], out[5], out[6]).multiply(rig.quaternion.set(-from[3], -from[4], -from[5], from[6]));
     rig.quaternion.copy(LEANS);

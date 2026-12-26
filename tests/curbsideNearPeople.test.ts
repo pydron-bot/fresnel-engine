@@ -144,6 +144,29 @@ describe('somebody who comes near', () => {
     expect(Math.abs(Math.atan2(ahead.x, ahead.z) - 2.4)).toBeLessThan(0.35);
   });
 
+  it('breaks into a run without sinking into the ground', () => {
+    for (const turn of [0, 1.6, 2.6]) {
+      const a = new Street(), b = new Street();
+      for (const m of [a.model, b.model]) Object.assign(m as object, { gait: 0.3, idleTime: 2, idleStyle: 0 });
+      b.far = 1000;
+      let x = 0, z = 0, yaw = 0, v = 1.4, foot = 1, dips = 0;
+      for (let i = 0; i < 220; i++) {
+        if (i === 80) yaw = turn;
+        if (i > 80) v = Math.min(5.2, v + 20 * DT);
+        x += Math.sin(yaw) * v * DT;
+        z += Math.cos(yaw) * v * DT;
+        a.frame(x, z, yaw);
+        b.frame(x, z, yaw);
+        const near = bones(a.model), clips = bones(b.model);
+        foot = Math.min(foot, near[BONES.indexOf('footL')].p.y, near[BONES.indexOf('footR')].p.y);
+        dips = Math.max(dips, clips[BONES.indexOf('head')].p.y - near[BONES.indexOf('head')].p.y);
+      }
+      // An ankle is 8 cm over its sole; the hips give way for the foot that pushes off, once.
+      expect(foot).toBeGreaterThan(0.065);
+      expect(dips).toBeLessThan(0.14);
+    }
+  });
+
   it('looks where they turn before the body is there', () => {
     const s = new Street();
     for (let i = 0; i < 90; i++) s.frame(0, 0, 0);
