@@ -11,7 +11,7 @@ import type { Animator, AnimatorSave } from './animator';
 import { AnimGaze, AnimLimb, turnBone } from './ik';
 import { addTravel, type AnimTravel } from './motion';
 import {
-  AnimModel, AnimOffset, ANIM_STRIDE, easeInOut, quatApply, quatDiv, quatFromVector, quatHeading, quatMul, quatMulInv, quatNlerp, quatNormalize, quatToVector, quatYaw, wrapAngle, type AnimPose,
+  AnimModel, AnimOffset, ANIM_STRIDE, easeInOut, quatApply, quatDiv, quatFromVector, quatHeading, quatMul, quatMulInv, quatNlerp, quatNormalize, quatToVector, quatYaw, wrapAngle, type AnimPose, type AnimSkeleton,
 } from './pose';
 
 const S = ANIM_STRIDE;
@@ -55,6 +55,22 @@ export interface AnimCharacterOptions {
   body?: AnimBody;
   /** Height of the ground, m (default 0 everywhere). */
   groundAt?: (x: number, z: number) => number;
+}
+
+/** What a character's motion comes from: an {@link Animator}, or whatever else a game poses its people with. */
+export interface AnimSource {
+  readonly skeleton: AnimSkeleton;
+  /** The pose now. */
+  readonly pose: AnimPose;
+  /** Where the last update carried the character, from where it stood. */
+  readonly travel: Readonly<AnimTravel>;
+  update(dt: number): void;
+  /** Seconds until its motion ends, infinite for one that goes on, and the way over the ground until then. */
+  timeLeft(): number;
+  travelLeft(out: AnimTravel): AnimTravel;
+  /** Only a character that is saved needs these. */
+  save?(): AnimatorSave;
+  restore?(from: AnimatorSave): void;
 }
 
 export interface AnimCharacterSave {
@@ -323,7 +339,7 @@ class Arm {
   }
 }
 
-export class AnimCharacter {
+export class AnimCharacter<A extends AnimSource = Animator<any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   /** The pose now, with hands, feet and eyes, measured from the root. Read only. */
   readonly pose: AnimPose;
   /** Where each bone of it is, measured from the root. Read only. */
@@ -381,7 +397,7 @@ export class AnimCharacter {
   private readonly gaze: AnimGaze | null;
   private readonly draft: AnimPose;
 
-  constructor(readonly animator: Animator<any>, options: AnimCharacterOptions = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  constructor(readonly animator: A, options: AnimCharacterOptions = {}) {
     const sk = animator.skeleton, body = options.body ?? {};
     this.groundAt = options.groundAt ?? (() => 0);
     this.pose = animator.pose.slice();
@@ -434,6 +450,30 @@ export class AnimCharacter {
     if (![at.x, at.z, at.yaw, at.y ?? 0].every(Number.isFinite)) throw new RangeError('A place needs numbers');
     if (this.driver) this.hand(null, 0);
     this.put(at, frame);
+  }
+
+  /**
+   * Be somebody else from now on, somewhere else: hands, eyes, feet and tilts start from nothing, and the pose is the
+   * animator's. With `feet` off they are off at once. For a body lent to one person after another.
+   */
+  renew(at: AnimSpot, frame: AnimFrame | null = null): void {
+    this.driver = null;
+    this.changing = -1;
+    this.offset.clear();
+    this.lookAt = null;
+    this.looking.fill(0);
+    if (this.arms) for (const a of [this.arms.left, this.arms.right]) a.drop();
+    this.tipAhead = this.tipLeft = this.twist = 0;
+    this.feetIn = this.feet ? 1 : 0;
+    this.sink = 0;
+    this.place(at, frame);
+    this.pose.set(this.animator.pose);
+    this.before.set(this.pose);
+    this.h = 0;
+    this.model.update(this.pose);
+    if (this.arms) for (const a of [this.arms.left, this.arms.right]) {
+      for (let k = 0, o = a.limb.end * S; k < S; k++) a.was[k] = a.before[k] = this.model.at[o + k];
+    }
   }
 
   private put(at: AnimSpot, frame: AnimFrame | null): void {
@@ -1187,6 +1227,7 @@ export class AnimCharacter {
    * physics moves is saved as it lies and flies; `AnimPhysics.take` after the restore goes on from there.
    */
   save(): AnimCharacterSave {
+    if (!this.animator.save) throw new RangeError('What moves this character cannot be saved');
     const n = new Numbers([], false);
     this.numbers(n);
     return { version: 1, animator: this.animator.save(), numbers: n.list };
@@ -1195,6 +1236,7 @@ export class AnimCharacter {
   /** Go on from a save. Whatever carried it, was reached for or looked at comes with `ties`. */
   restore(from: AnimCharacterSave, ties: { frame?: AnimFrame | null; left?: AnimTarget | null; right?: AnimTarget | null; look?: AnimTarget | null } = {}): void {
     if (from.version !== 1) throw new RangeError('This save is of another version');
+    if (!this.animator.restore) throw new RangeError('What moves this character cannot be saved');
     // Looked at first: a save that doesn't fit changes nothing.
     const now = new Numbers([], false);
     this.numbers(now);

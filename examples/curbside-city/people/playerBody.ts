@@ -5,10 +5,11 @@
  * push, and nothing jumps from one thing to the next: from a fall, a climb, a seat, back onto the feet.
  */
 import * as THREE from 'three/webgpu';
-import { AnimCharacter, AnimLibrary, Animator, AnimSkeleton, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
-import { HUMANOID_BODY } from '../../../src/kits/characters/index';
+import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { CarDoor } from './carDoor';
 import { AT_REST, boardClips, InAndOut, type Car } from './doors';
+import { Shove } from './shove';
+import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
 
 /** Fastest turn on the feet, rad/s, and how eagerly the body follows the way. */
@@ -35,9 +36,6 @@ const MOUNTS = 0.9;
 /** Leaning: rad for a m/s² ahead and to the side, and at most. */
 const LEAN = 0.011;
 const MOST_LEAN = 0.15;
-/** A push: rad/s of leaning for a m/s of it, and at most rad. */
-const SHOVE = 0.62;
-const MOST_SHOVE = 0.42;
 
 /** What the arms can hold, and what they do once, by the names the weapons have for them. */
 const HOLDS = { aim: 'Aim', aimboth: 'AimBoth', aimrocket: 'AimRocket' } as const;
@@ -46,7 +44,6 @@ export type Hold = keyof typeof HOLDS;
 export type Act = keyof typeof ACTS;
 
 const UPPER = ['chest'] as const;
-const BODY = { ...HUMANOID_BODY, shoe: [0.07, 0.17] } as const;
 
 type Params = { speed: number; pace: number; board: number };
 const GAIT = { by: 'speed', at: [[0, 'Idle'], [PEOPLE_WALK_SPEED, 'Walk'], [PEOPLE_RUN_SPEED, 'Run']], follow: 0.05 } as const;
@@ -156,13 +153,7 @@ const limit = (v: number, most: number): number => Math.max(-most, Math.min(most
 
 /** What a player's model can do, made once for each: its clips, ready to play. */
 export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): AnimLibrary {
-  const root = model.name === 'root' ? model : model.getObjectByName('root');
-  if (!root) throw new RangeError('The player has no bones');
-  const all = AnimSkeleton.from(root), skeleton = new AnimSkeleton(all.names.flatMap((name, i) => (name.startsWith('grip') ? [] : [{
-    name, parent: all.parents[i] < 0 ? null : all.names[all.parents[i]],
-    position: [all.rest[i * 7], all.rest[i * 7 + 1], all.rest[i * 7 + 2]] as [number, number, number],
-    rotation: [all.rest[i * 7 + 3], all.rest[i * 7 + 4], all.rest[i * 7 + 5], all.rest[i * 7 + 6]] as [number, number, number, number],
-  }])));
+  const skeleton = bodySkeleton(model);
   const once = { loop: false } as const;
   return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton)], {
     Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once, BoardLeft: once, BoardRight: once,
@@ -200,8 +191,7 @@ export class PlayerBody {
   /** How long they have held it up for nothing, s. */
   private idle = 0;
   private points = 0;
-  /** What is left of a push: how far it leans, and how fast that changes, in the world. */
-  private readonly shove = new Float64Array(4);
+  private readonly shove = new Shove();
   private rising = 0;
   /** How long they have been running to a saddle, s. */
   private coming = 0;
@@ -313,13 +303,7 @@ export class PlayerBody {
 
   /** Pushed this way at this speed, m/s: a car nudges them, a fist lands. They stumble, and stay up. */
   push(x: number, z: number, speed: number): void {
-    const l = Math.hypot(x, z);
-    if (l < 1e-6 || this.state !== 'ground') return;
-    // Whatever goes on pushing doesn't add up: they lean away as fast as it comes, not faster.
-    const p = this.shove, more = Math.min(speed, 8) * SHOVE - (p[2] * x + p[3] * z) / l;
-    if (more <= 0) return;
-    p[2] += (more * x) / l;
-    p[3] += (more * z) / l;
+    if (this.state !== 'ground' || !this.shove.push(x, z, speed)) return;
     if (speed > 2.5 && this.animator.state('act') === 'none') this.act('stagger');
   }
 
@@ -385,7 +369,7 @@ export class PlayerBody {
     const c = this.character;
     c.tipAhead = c.tipLeft = c.twist = 0;
     this.aimed = this.lead = this.side = this.vx = this.vz = 0;
-    this.shove.fill(0);
+    this.shove.stop();
     if (this.hold) this.animator.go('none', { layer: 'arms', fade });
     this.hold = null;
     if (this.animator.state('act') !== 'none') this.animator.go('none', { layer: 'act', fade });
@@ -577,17 +561,9 @@ export class PlayerBody {
     const firm = on === 'ground' && this.rising <= 0 ? LEAN : 0;
     this.lead += (limit((ax * sn + az * cs) * firm, MOST_LEAN) - this.lead) * soft;
     this.side += (limit((ax * cs - az * sn) * firm, MOST_LEAN) - this.side) * soft;
-    const p = this.shove;
-    for (let i = 0; i < 2; i++) {
-      // Falls over with it, and is caught: a spring, in steps short enough for a slow phone.
-      const n = Math.ceil(dt / 0.02), h = dt / n;
-      for (let j = 0; j < n; j++) {
-        p[2 + i] += (-70 * p[i] - 11 * p[2 + i]) * h;
-        p[i] = limit(p[i] + p[2 + i] * h, MOST_SHOVE);
-      }
-    }
-    c.tipAhead = this.lead + p[0] * sn + p[1] * cs;
-    c.tipLeft = this.side + p[0] * cs - p[1] * sn;
+    this.shove.update(dt);
+    c.tipAhead = this.lead + this.shove.ahead(s.yaw);
+    c.tipLeft = this.side + this.shove.left(s.yaw);
     if (hold !== this.hold) {
       this.hold = hold;
       a.go(hold ?? 'none', { layer: 'arms', fade: hold ? 0.12 : 0.35 });

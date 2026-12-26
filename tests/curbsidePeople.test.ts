@@ -13,7 +13,7 @@ import type { CityMapFile } from '../src/kits/urban/index';
 import { ARREST_HAUL_SECONDS, BUSTED_SECONDS, CurbsideLife, curbsideLifeSpawns } from '../examples/curbside-city/lifeRespawn';
 import { PlayerKnockdown } from '../examples/curbside-city/knockdown';
 import { holdInCustody } from '../examples/curbside-city/people/custody';
-import { doorOf } from '../examples/curbside-city/people/carDoor';
+import { CarDoor, doorOf } from '../examples/curbside-city/people/carDoor';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
 
@@ -382,6 +382,37 @@ describe('a car door', () => {
       expect(l!.roof, name).toBeLessThan(g.boundingBox!.max.y + 0.1);
       expect(Math.abs(l!.out - r!.out), name).toBeLessThan(0.06);
     }
+  });
+
+  it('keeps the lettering and stripes the side of the car has there', () => {
+    const g = cars.get('vehicles police')!, place = doorOf(g, 1)!, door = new CarDoor(new THREE.MeshBasicMaterial());
+    door.ready(g, place);
+    const look = (of: THREE.BufferGeometry, y: number, z: number, uv: THREE.Vector2): boolean => {
+      // The outermost paint of that side, looked at from beside it.
+      const p = of.getAttribute('position'), d = of.getAttribute('aDecalUv'), kind = of.getAttribute('aPartKind'), n = Number.isFinite(of.drawRange.count) ? of.drawRange.count : p.count;
+      let out = 0;
+      for (let t = 0; t < n; t += 3) {
+        if (d.getX(t) < 0 || kind.getX(t) !== 0) continue;
+        const [ay, az, by, bz, cy, cz] = [0, 1, 2].flatMap((i) => [p.getY(t + i), p.getZ(t + i)]), area = (bz - az) * (cy - ay) - (cz - az) * (by - ay);
+        if (Math.abs(area) < 1e-9) continue;
+        const b = ((z - az) * (cy - ay) - (cz - az) * (y - ay)) / area, c = ((bz - az) * (y - ay) - (z - az) * (by - ay)) / area;
+        if (b < 0 || c < 0 || b + c > 1) continue;
+        const x = p.getX(t) + (p.getX(t + 1) - p.getX(t)) * b + (p.getX(t + 2) - p.getX(t)) * c;
+        if (x <= out) continue;
+        out = x;
+        uv.set(d.getX(t) + (d.getX(t + 1) - d.getX(t)) * b + (d.getX(t + 2) - d.getX(t)) * c, d.getY(t) + (d.getY(t + 1) - d.getY(t)) * b + (d.getY(t + 2) - d.getY(t)) * c);
+      }
+      return out > 0;
+    };
+    const on = new THREE.Vector2(), was = new THREE.Vector2();
+    let seen = 0;
+    for (let y = place.bottom + 0.1; y < place.belt - 0.1; y += 0.07) for (let z = place.rear + 0.1; z < place.front - 0.1; z += 0.07) {
+      if (!look(g, y, z, was)) continue;
+      seen++;
+      expect(look(door.mesh.geometry, y, z, on)).toBe(true);
+      expect(on.distanceTo(was)).toBeLessThan(0.002);
+    }
+    expect(seen).toBeGreaterThan(40);
   });
 
   /** Beside a car, and into it: frame by frame until nobody is to be seen, or `until` says so. */

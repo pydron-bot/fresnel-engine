@@ -22,10 +22,10 @@ const SITS = 0.5;
 const NOW = 0.1;
 /** Out: when they leave the seat and stand in the doorway, s. */
 const RISE = 0.07;
-const STANDS = 0.36;
+export const STANDS = 0.36;
 /** How far a door opens, rad, and how fast, rad/s. */
-const OPEN = 1.05;
-const SWINGS = 5.5;
+export const OPEN = 1.05;
+export const SWINGS = 5.5;
 /** Hips of somebody in a seat, over the seat's spot, m, and what a head needs under a roof. */
 const HIPS = 0.5;
 const HEAD = 0.9;
@@ -82,6 +82,28 @@ export function boardClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
   return [clipOfPoses(skeleton, 'BoardLeft', keys), clipOfPoses(skeleton, 'BoardRight', keys.map((k) => ({ at: k.at, pose: mirrored(skeleton, k.pose) })))];
 }
 
+interface Spot { x: number; y: number; z: number; yaw: number }
+
+/** The driver's seat, or the one beside it, in the car's space: where the body's root is. */
+function seatOf(p: DoorPlace, s: Spot): Spot {
+  // Low enough for the roof; the ones who sit across get in there and are at the wheel all the same.
+  s.x = p.side * p.out * 0.42;
+  s.y = Math.min(p.belt - 0.42, p.roof - HEAD) - HIPS;
+  s.z = (p.front + p.rear) / 2 - 0.25;
+  s.yaw = 0;
+  return s;
+}
+
+/** Where somebody is `t` s after they began to get up from the seat, in the car's space. False when they stand in the doorway. */
+export function wayOut(p: DoorPlace, t: number, s: Spot): boolean {
+  const k = ease((t - RISE) / (STANDS - RISE)), { x, y, z } = seatOf(p, s);
+  s.x = x + (p.side * (p.out + 0.5) - x) * ease(k * 1.15);
+  s.y = y * (1 - ease(k * 1.3));
+  s.z = z + (Math.max(p.rear + 0.32, (p.rear + p.front) / 2 - 0.3) - z) * k;
+  s.yaw = p.side * (Math.PI / 2 - 0.35) * ease(k * 1.4);
+  return t < STANDS;
+}
+
 /** What the body does while this moves it. */
 interface Body {
   readonly character: AnimCharacter;
@@ -116,7 +138,7 @@ export class InAndOut {
   private readonly frame = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly leaf = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly handle: AnimTarget & { x: number; y: number; z: number };
-  private readonly spot: { x: number; y: number; z: number; yaw: number } = { x: 0, y: 0, z: 0, yaw: 0 };
+  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0 };
 
   constructor(readonly door: CarDoor) {
     this.handle = { x: 0, y: 0, z: 0, on: this.leaf };
@@ -258,20 +280,15 @@ export class InAndOut {
 
   /** One frame of getting out. False when they stand in the doorway, and the game has them again. */
   goOut(dt: number, body: Body): boolean {
-    const c = body.character, p = this.place!, { side } = p, s = this.spot;
+    const c = body.character, p = this.place!, s = this.spot;
     if (this.time >= STANDS) {
       this.stop(body);
       return false;
     }
     this.look();
     this.time += dt;
-    const t = this.time, seat = this.seat(), k = ease((t - RISE) / (STANDS - RISE));
     this.wants = OPEN;
-    const x = side * (p.out + 0.5), z = Math.max(p.rear + 0.32, (p.rear + p.front) / 2 - 0.3);
-    s.x = seat.x + (x - seat.x) * ease(k * 1.15);
-    s.y = seat.y! * (1 - ease(k * 1.3));
-    s.z = seat.z + (z - seat.z) * k;
-    s.yaw = side * (Math.PI / 2 - 0.35) * ease(k * 1.4);
+    wayOut(p, this.time, s);
     c.carry(s);
     return true;
   }
@@ -346,12 +363,7 @@ export class InAndOut {
   }
 
   private seat(): AnimSpot {
-    const p = this.place!, s = this.sits;
-    // Low enough for the roof; the ones who sit across get in there and are at the wheel all the same.
-    s.x = p.side * p.out * 0.42;
-    s.y = Math.min(p.belt - 0.42, p.roof - HEAD) - HIPS;
-    s.z = (p.front + p.rear) / 2 - 0.25;
-    return s;
+    return seatOf(this.place!, this.sits);
   }
 
   /** Before the door, out of its way. */

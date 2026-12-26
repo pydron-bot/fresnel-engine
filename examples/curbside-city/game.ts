@@ -136,8 +136,12 @@ import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRes
 import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
 import { CarDoor, doorOf } from './people/carDoor';
-import { AT_REST, type Car as DoorCar } from './people/doors';
+import { Crew, type Held } from './people/crew';
+import { AT_REST, boardClips, type Car as DoorCar } from './people/doors';
+import { NearPeople } from './people/near';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
+import { bodySkeleton } from './people/skeleton';
+import { Somebody } from './people/somebody';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -149,7 +153,7 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, WHEELS, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
-import { LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
+import { boxRound, groundInView, LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
 import { onePart, onePartMaterial } from './onePart';
 import { ObserveSandbox } from './observeSandbox';
 import { CurbsideEvents, shopsOf, type NoiseKind } from './events/index';
@@ -1316,10 +1320,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   /** The height people are drawn standing at: on the street, the pavement or a ramp as they are seen (`people/ground.ts`). */
   const streetHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
-  /** Somebody's feet on it: a step up or down takes a moment, somebody put elsewhere doesn't. */
-  const standOn = (root: THREE.Object3D, x: number, z: number, dt: number): void => {
-    const y = streetHeight(x, z), off = y - root.position.y;
-    root.position.set(x, Math.abs(off) > 0.2 ? y : root.position.y + off * (1 - Math.exp(-14 * dt)), z);
+  /** Somebody's body where they are drawn, on their feet: a step up or down takes a moment, somebody put elsewhere doesn't. */
+  const standOn = (who: Somebody, dt: number): void => {
+    if (who.afoot) {
+      const y = streetHeight(who.x, who.z), off = y - who.y;
+      who.y = Math.abs(off) > 0.2 ? y : who.y + off * (1 - Math.exp(-14 * dt));
+    }
+    who.model.root.position.set(who.x, who.y, who.z);
+    who.model.root.rotation.set(0, who.yaw, 0);
   };
 
   /**
@@ -1617,6 +1625,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weaponCapacity: 64,
     cacheBust: CURBSIDE_VERSION,
     rng: () => strides.next(),
+    // Officers climb out of their cars by the motion the player has for it.
+    moreClips: (kind, rig) => (kind === 'cop' ? boardClips(bodySkeleton(rig)) : []),
   });
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
@@ -1634,6 +1644,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     scene.add(m.root);
     return m;
   });
+  /** Where each of them is drawn, and the bodies the nearest ones have for themselves (`people/near.ts`). */
+  const walkers = pedModels.map((m, i) => new Somebody(i, m));
+  const nearPeople = new NearPeople(pipeline.tier, (x, z) => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.underfoot(x, z)));
   /**
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
@@ -2507,7 +2520,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crashAt = { x: 0, z: 0 };
   let lastDriveThrottle = 0;
   let lastDriveSteer = 0;
-  let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
+  const policeView: GroundViewRect = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  const pedCullView: CullBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  const carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
   const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(host.search).get('profiler') === '1' });
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
@@ -2760,6 +2775,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
   const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
+  const crew = new Crew(officerVisuals.map((v) => v.model), isPhoneTier ? 4 : 8);
   const curbsideBustMeter = new CurbsideBustMeter();
   const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, start.x, start.z, start.heading);
   /** PIT MANOEUVRE credit (original `systems/pit.ts`): pays once the victim has really slewed `>= 1.2 rad`. */
@@ -3245,15 +3261,110 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const at = collision.resolveCircle(x, z, 0.26);
     if (Math.hypot(at.x - x, at.z - z) > 0.08) return false;
     for (const a of traffic.agents) {
-      if (a.away || Math.abs(a.x - x) + Math.abs(a.z - z) > 9) continue;
-      const d = carFx.dimsOf(a.archetype), sn = Math.sin(a.yaw), cs = Math.cos(a.yaw), dx = x - a.x, dz = z - a.z, ahead = dx * sn + dz * cs;
-      if (Math.abs(dx * cs - dz * sn) < d.halfWidth + 0.24 && ahead < d.front + 0.24 && ahead > -d.rear - 0.24) return false;
+      if (!a.away && carOver(a.archetype, a.x, a.z, a.yaw, x, z)) return false;
+    }
+    return true;
+  }
+  /** A car of this kind, there, has the spot under it, or so near that nobody stands there. */
+  function carOver(archetype: string, cx: number, cz: number, yaw: number, x: number, z: number): boolean {
+    const dx = x - cx, dz = z - cz;
+    if (Math.abs(dx) + Math.abs(dz) > 9) return false;
+    const d = carFx.dimsOf(archetype), sn = Math.sin(yaw), cs = Math.cos(yaw), ahead = dx * sn + dz * cs;
+    return Math.abs(dx * cs - dz * sn) < d.halfWidth + 0.24 && ahead < d.front + 0.24 && ahead > -d.rear - 0.24;
+  }
+  /** Somebody at `fromX`, `fromZ` can go and stand there: not in a wall or a car, nor through one. */
+  function wayTo(x: number, z: number, fromX: number, fromZ: number): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(x - fromX, z - fromZ) / 0.4));
+    // Whoever stands close to a car may walk away from it.
+    for (let i = n; i > (n > 1 ? 1 : 0); i--) {
+      const px = fromX + ((x - fromX) * i) / n, pz = fromZ + ((z - fromZ) * i) / n;
+      if (!roomAt(px, pz) || carOver(currentCarArch, playerPhys.x, playerPhys.z, playerPhys.heading, px, pz)) return false;
+      for (const { active, slotIndex, archetype } of policeUnits) {
+        const { phys } = policeForce.slots[slotIndex];
+        if (active && carOver(archetype, phys.x, phys.z, phys.heading, px, pz)) return false;
+      }
     }
     return true;
   }
   /** The door of a car they get in or out by: one for all of them. */
   const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial());
   let playerPedals = false;
+
+  // ---- The people as they are drawn
+  /** A siren further from the camera than this turns nobody's head, m. */
+  const SIREN_NEAR = 45;
+  /** The police let officers out while the car still rolls to a stop, below this, m/s. */
+  const STILL_ROLLS = 3;
+  const sirenAt = new THREE.Vector3();
+  const drawnAt = { x: 0, z: 0 };
+  const personAt = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  let inSight: THREE.Frustum;
+  /** Somebody is drawn in this frame: whether the camera sees them, and from how far. */
+  function seePerson(who: Somebody, dt: number): void {
+    personAt.center.set(who.x, who.y + 0.95, who.z);
+    nearPeople.see(who, personAt.center.distanceTo(camera.position), inSight.intersectsSphere(personAt), dt);
+  }
+  /** The player in the hands of the police, as the officers beside them see it. */
+  const heldPlayer: { -readonly [K in keyof Held]: Held[K] } = {
+    x: 0, z: 0, yaw: 0, kneels: false,
+    left: { shoulder: new THREE.Vector3(), arm: new THREE.Vector3() }, right: { shoulder: new THREE.Vector3(), arm: new THREE.Vector3() },
+  };
+  function playerHeld(): Held | null {
+    const c = playerBody?.character;
+    if (!life.inCustody || !c || !playerModel?.visible) return null;
+    heldPlayer.x = c.x;
+    heldPlayer.z = c.z;
+    heldPlayer.yaw = c.yaw;
+    heldPlayer.kneels = life.kneeling && !player.ragdoll;
+    for (const side of ['left', 'right'] as const) {
+      const { shoulder, arm } = heldPlayer[side], end = side === 'left' ? 'L' : 'R';
+      c.boneAt(`upperArm${end}`, shoulder);
+      c.boneAt(`lowerArm${end}`, arm);
+      // On top of the one, and round the other from outside.
+      arm.lerp(shoulder, 0.35);
+      shoulder.y += 0.09;
+    }
+    return heldPlayer;
+  }
+  /** The officers' places in this frame: out of their cars, after somebody, round the one they hold. */
+  function drawOfficers(dt: number, alpha: number): void {
+    crew.swing(dt);
+    crew.hold(playerHeld(), wayTo);
+    for (let i = 0; i < crew.officers.length; i++) {
+      const off = policeForce.officers[i], o = crew.officers[i], { model } = o;
+      model.root.visible = off.active;
+      if (!off.active) {
+        if (o.shown) {
+          crew.drop(o);
+          o.hide();
+        }
+        continue;
+      }
+      if (off.mode === 'down' || off.knocked > 0) {
+        crew.drop(o);
+        o.lies(off.x, off.z, off.yaw);
+      } else {
+        const unit = off.unitSlot >= 0 && !o.shown && off.mode !== 'roadblock' ? policeUnits[off.unitSlot] : null, mesh = unit?.glbRoot?.children[0] as THREE.Mesh | undefined;
+        if (unit?.group.visible && mesh?.isMesh && Math.abs(unit.speed) < STILL_ROLLS && !unit.phys.damage.wrecked) crew.getsOut(o, { root: unit.glbRoot!, mesh }, off.x, off.z);
+        crew.draw(o, off.x, off.z, off.yaw, alpha, dt);
+      }
+      model.cowering = off.mode === 'cough' || off.stunTimer > 0;
+      const weapon = off.isSwat ? 'smg' : 'pistol';
+      if (o.part === 'left' || o.part === 'right') model.hold(null);
+      else model.hold(weapon, !o.part && !o.way && (off.mode === 'shoot' || off.mode === 'roadblock'));
+      seePerson(o, dt);
+    }
+  }
+  function poseOfficers(dt: number): void {
+    for (let i = 0; i < crew.officers.length; i++) {
+      const off = policeForce.officers[i], o = crew.officers[i];
+      if (!off.active) continue;
+      const down = off.mode === 'down' || off.knocked > 0;
+      crew.hands(o, life.inCustody ? heldPlayer : null);
+      standOn(o, dt);
+      o.model.update(dt, o.pace, down, down ? officerVisuals[i].ragdollProxy.timer : Infinity, Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 110);
+    }
+  }
   let playerCasts = true;
   let playerShadowsOf: THREE.Object3D | null = null;
   let playerHolds: typeof weapons.current | null = null;
@@ -3424,6 +3535,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
       });
       yield 'models: police cars';
+      for (const [arch, times] of [['police', 2], ['police_suv', 1], ['swat', 1]] as const) {
+        const g = lib.instancedGeometries.get(arch);
+        if (g) yield* crew.ready(g, times);
+      }
       // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital (1 draw call each WITH multi-part trim & decals!)
       let placedFleet = 0;
       const civicDummy = new THREE.Object3D();
@@ -3842,6 +3957,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('flourishes');
   const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
   const pedShadowScratch: PedShadowInput[] = [];
+  const pedShadowPool: { x: number; y: number; z: number; scale: number }[] = [];
+  let pedShadowCount = 0;
+  const shadeUnder = (x: number, y: number, z: number, scale: number): void => {
+    const at = (pedShadowPool[pedShadowCount] ??= { x: 0, y: 0, z: 0, scale: 1 });
+    at.x = x;
+    at.y = y;
+    at.z = z;
+    at.scale = scale;
+    pedShadowScratch[pedShadowCount++] = at;
+  };
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
   const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
   // Planes and blimps passing over by day, as shadows on the island's ground and buildings (`ubCloudShade`),
@@ -5917,9 +6042,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weapons.stingers.clear();
     // v6.6.0: a fresh life: the furniture and lamp posts stand again, the walls are whole.
     streetDamage.reset();
-    for (const ov of officerVisuals) {
-      ov.model.root.visible = false;
-      ov.model.reset();
+    for (const o of crew.officers) {
+      crew.drop(o);
+      o.hide();
+      o.model.root.visible = false;
+      o.model.reset();
     }
     heliGroup.visible = false;
     heliSpotGroup.visible = false;
@@ -6902,6 +7029,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       await afterPaint();
       const steps: [string, () => void][] = [
         ['fx', () => swapFxTier(t)],
+        ['people nearby', () => nearPeople.setTier(t)],
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
         ['foliage', () => foliage?.setTier(t)],
@@ -7099,6 +7227,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
       car.capturePrevious();
       player.capturePrevious();
+      for (let i = 0; i < walkers.length; i++) walkers[i].step(crowd.pedestrians[i].x, crowd.pedestrians[i].z);
+      for (let i = 0; i < crew.officers.length; i++) crew.officers[i].step(policeForce.officers[i].x, policeForce.officers[i].z);
       if (ended && nightRun?.active)leaveNight();
       // Busted, the rest of the game stands still behind the end screen: only the arrest goes on.
       if (ended && life.inCustody && !paused && !tierApplying && !pipeline.isApplying) holdInCustody(rawDt, { life, player, knockdown, collision, time: simTime });
@@ -8145,32 +8275,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const inSmokeNow = smokeView.inCloud(activePos.x, activePos.z);
 
       // Compute camera's ground-plane rectangle so spawns, roadblocks & dismissals stay strictly off-screen!
-      let viewRect: GroundViewRect | null = null;
-      {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        let hits = 0;
-        const groundZero = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const cornerPt = new THREE.Vector3();
-        const cornerNdc = new THREE.Vector2();
-        for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-          cornerNdc.set(nx, ny);
-          aimRaycaster.setFromCamera(cornerNdc, camera);
-          if (aimRaycaster.ray.intersectPlane(groundZero, cornerPt)) {
-            if (Math.hypot(cornerPt.x - activePos.x, cornerPt.z - activePos.z) < 160) {
-              minX = Math.min(minX, cornerPt.x);
-              maxX = Math.max(maxX, cornerPt.x);
-              minZ = Math.min(minZ, cornerPt.z);
-              maxZ = Math.max(maxZ, cornerPt.z);
-              hits++;
-            }
-          }
-        }
-        viewRect = hits >= 3
-          ? { minX, maxX, minZ, maxZ }
-          : { minX: activePos.x - 42, maxX: activePos.x + 42, minZ: activePos.z - 42, maxZ: activePos.z + 42 };
-        // The cars' lights cull to the visible ground (a camera near the horizon: the effects' 110 m range).
-        carFxView = hits >= 3 ? viewRect : { minX: activePos.x - 110, maxX: activePos.x + 110, minZ: activePos.z - 110, maxZ: activePos.z + 110 };
-      }
+      const viewRect: GroundViewRect = policeView, sees = groundInView(camera, activePos.x, activePos.z, 160, policeView);
+      if (!sees) boxRound(activePos.x, activePos.z, 42, 42, policeView);
+      // The cars' lights cull to the visible ground (a camera near the horizon: the effects' 110 m range).
+      if (sees) Object.assign(carFxView, policeView);
+      else boxRound(activePos.x, activePos.z, 110, 110, carFxView);
 
       swerveCars.clear();
       for (let u = 0; u < policeForce.slots.length; u++) {
@@ -8485,12 +8594,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const off = policeForce.officers[i];
         const ov = officerVisuals[i];
         if (!off.active) {
-          ov.model.root.visible = false;
           ov.ragdollProxy.dormant = true;
           ov.wasDown = false;
           continue;
         }
-        ov.model.root.visible = true;
 
         if (ov.boundSwat !== off.isSwat || ov.boundSkin !== off.skinHex) {
           const outfit = off.isSwat ? SWAT_OUTFIT_HEX : COP_OUTFIT_HEX;
@@ -8555,15 +8662,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
           syncOfficerToRagdollProxy(off, ov.ragdollProxy, ragMode !== null);
         }
-        const aiming = off.mode === 'shoot' || off.mode === 'roadblock';
-        ov.model.cowering = off.mode === 'cough' || off.stunTimer > 0;
-        ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
-        const moveSpd = Math.hypot(off.vx, off.vz);
-        const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
-        standOn(ov.model.root, off.x, off.z, dt);
-        ov.model.root.rotation.set(0, off.yaw, 0);
-        ov.model.update(dt, moveSpd, isDown, isDown ? ov.ragdollProxy.timer : Infinity, inView);
-
         if (off.mode !== 'down') {
           const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
           if (od < nearestOfficerDist && od <= 1.6 && off.stunTimer <= 0 && off.knocked <= 0 &&
@@ -9782,35 +9880,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       characterBodies.setCastShadows(pipeline.tier !== 'phone');
       // Distance LOD: one draw per body on draw-bound tiers, near and far people each their own mesh on high / ultra.
       characterBodies.setLod(curbsideCharacterLod(pipeline.tier));
-      let pedCullView: CullBounds;
       if (isOverheadNow) {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        let hits = 0;
-        const gPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const cpt = new THREE.Vector3();
-        const cndc = new THREE.Vector2();
-        for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-          cndc.set(nx, ny);
-          aimRaycaster.setFromCamera(cndc, camera);
-          if (aimRaycaster.ray.intersectPlane(gPlane, cpt) && Math.hypot(cpt.x - active.position.x, cpt.z - active.position.z) < 120) {
-            minX = Math.min(minX, cpt.x);
-            maxX = Math.max(maxX, cpt.x);
-            minZ = Math.min(minZ, cpt.z);
-            maxZ = Math.max(maxZ, cpt.z);
-            hits++;
-          }
-        }
-        pedCullView = hits >= 3
-          ? { minX, maxX, minZ, maxZ }
-          : { minX: active.position.x - 32, maxX: active.position.x + 32, minZ: active.position.z - 28, maxZ: active.position.z + 28 };
+        if (!groundInView(camera, active.position.x, active.position.z, 120, pedCullView)) boxRound(active.position.x, active.position.z, 32, 28, pedCullView);
       } else {
         const cullSpan = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 52 : 76;
-        pedCullView = {
-          minX: active.position.x - cullSpan,
-          maxX: active.position.x + cullSpan,
-          minZ: active.position.z - cullSpan,
-          maxZ: active.position.z + cullSpan,
-        };
+        boxRound(active.position.x, active.position.z, cullSpan, cullSpan, pedCullView);
       }
       // 6.9.0: the ragdolls this frame (the player's claim on the budget first), then each new knockdown's.
       if (player.ragdoll !== playerRagdollClaimed) {
@@ -9819,10 +9893,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         playerRagdollClaimed = player.ragdoll;
       }
       pedRagdolls.step(paused || ended ? 0 : dt, simTime, collision);
-      for (let i = 0; i < crowd.pedestrians.length; i++) {
-        const p = crowd.pedestrians[i];
-        const pm = pedModels[i];
-        if (!pm) continue;
+      const peopleDt = paused ? 0 : dt;
+      inSight = viewFrustum(camera);
+      nearPeople.begin(!isOverheadNow);
+      nearPeople.siren = null;
+      let sirenFar = SIREN_NEAR;
+      for (const pol of policeUnits) {
+        const far = pol.active && pol.sirenOn ? Math.hypot(pol.pos.x - camera.position.x, pol.pos.z - camera.position.z) : Infinity;
+        if (far >= sirenFar) continue;
+        sirenFar = far;
+        nearPeople.siren = sirenAt.set(pol.pos.x, 1.2, pol.pos.z);
+      }
+      for (let i = 0; i < walkers.length; i++) {
+        const p = crowd.pedestrians[i], who = walkers[i], pm = who.model;
         if (p.mode === 'down') {
           if (!pedSeenDown.has(p)) {
             pedSeenDown.add(p);
@@ -9837,23 +9920,40 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else if (pedSeenDown.has(p)) pedSeenDown.delete(p);
         // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
         pm.root.visible = !p.dormant;
-        if (p.dormant) continue;
-        standOn(pm.root, p.x, p.z, dt);
-        pm.root.rotation.set(0, p.yaw, 0);
+        if (p.dormant) {
+          who.hide();
+          continue;
+        }
+        if (p.mode === 'down') who.lies(p.x, p.z, p.yaw);
+        else {
+          who.between(p.x, p.z, alpha, drawnAt);
+          who.at(drawnAt.x, drawnAt.z, p.yaw, peopleDt);
+        }
         pm.cowering = p.cower > 0;
         pm.followStagger(p.stagger);
+        who.near?.staggered(p.stagger > 0, p.vx, p.vz);
         if (p.mode === 'shoot') {
           pm.hold(p.gangId ? 'smg' : 'pistol', true);
         } else if (pm.weapon !== null) {
           pm.hold(null, false);
         }
+        seePerson(who, peopleDt);
+      }
+      drawOfficers(peopleDt, alpha);
+      nearPeople.end(peopleDt);
+      for (let i = 0; i < walkers.length; i++) {
+        const p = crowd.pedestrians[i], who = walkers[i];
+        if (p.dormant) continue;
+        standOn(who, dt);
         const inView =
           p.x >= pedCullView.minX - 10 &&
           p.x <= pedCullView.maxX + 10 &&
           p.z >= pedCullView.minZ - 10 &&
           p.z <= pedCullView.maxZ + 10;
-        pm.update(dt, p.speed, p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
+        // As fast as they are seen to go: behind the end screen nobody walks on the spot.
+        who.model.update(peopleDt, Math.min(p.speed + 0.3, who.pace), p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
       }
+      poseOfficers(peopleDt);
       // Sync visible scooter / ATV riders & distracted-driver windshield phone glows
       let riderSlot = 0;
       let phoneSlot = 0;
@@ -10074,16 +10174,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           );
         }
       }
-      pedShadowScratch.length = 0;
-      if (onFoot && !firstPerson) pedShadowScratch.push({ x: player.position.x, y: player.position.y, z: player.position.z, scale: 1.08 });
+      pedShadowCount = 0;
+      if (onFoot && !firstPerson) shadeUnder(player.position.x, player.position.y, player.position.z, 1.08);
       const pedRange = pipeline.tier === 'phone' ? 52 : 85;
-      for (let i = 0; i < crowd.pedestrians.length; i++) {
-        const cp = crowd.pedestrians[i];
-        const dx = cp.x - camera.position.x, dz = cp.z - camera.position.z;
-        if (dx * dx + dz * dz < pedRange * pedRange) {
-          pedShadowScratch.push({ x: cp.x, y: citySurfaceHeight(cp.x, cp.z), z: cp.z, scale: cp.mode === 'down' ? 1.35 : 0.96 });
-        }
+      for (let i = 0; i < walkers.length; i++) {
+        const { x, z } = walkers[i], cp = crowd.pedestrians[i], dx = x - camera.position.x, dz = z - camera.position.z;
+        if (!cp.dormant && dx * dx + dz * dz < pedRange * pedRange) shadeUnder(x, citySurfaceHeight(x, z), z, cp.mode === 'down' ? 1.35 : 0.96);
       }
+      pedShadowScratch.length = pedShadowCount;
       flourishes.update({
         dt: paused || ended ? 0 : dt,
         time: simTime,
@@ -10409,6 +10507,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       policeForce,
       policeUnits,
       officerVisuals,
+      crew,
+      nearPeople,
+      walkers,
       characterBodies,
       pedModels,
       citizenRoster,

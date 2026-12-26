@@ -199,6 +199,18 @@ export class CarDoor {
     this.mesh.geometry.dispose();
   }
 
+  /** Stripes and lettering go on over the door: where on the car's picture triangle `t` has this height and length. */
+  private lettering(from: THREE.BufferGeometry, t: number, y: number, z: number, into: Float32Array, at: number): void {
+    const p = from.getAttribute('position'), uv = from.getAttribute('aDecalUv');
+    const ay = p.getY(t), az = p.getZ(t), by = p.getY(t + 1) - ay, bz = p.getZ(t + 1) - az, cy = p.getY(t + 2) - ay, cz = p.getZ(t + 2) - az, area = bz * cy - cz * by;
+    if (Math.abs(area) < 1e-9) return;
+    // A square reaches a little over its triangle; a sliver's own say ends near it.
+    const near = (v: number): number => Math.max(-1, Math.min(2, v));
+    const b = near(((z - az) * cy - cz * (y - ay)) / area), c = near((bz * (y - ay) - (z - az) * by) / area);
+    into[at] = uv.getX(t) + (uv.getX(t + 1) - uv.getX(t)) * b + (uv.getX(t + 2) - uv.getX(t)) * c;
+    into[at + 1] = uv.getY(t) + (uv.getY(t + 1) - uv.getY(t)) * b + (uv.getY(t + 2) - uv.getY(t)) * c;
+  }
+
   /** Cut the squares of a door out of the side: the hole, then the leaf's outside and its lining. */
   private cut(from: THREE.BufferGeometry, d: DoorPlace): void {
     const view = new SideView(from, d.side), { out, tri } = view, { shut, level } = this;
@@ -246,6 +258,7 @@ export class CarDoor {
           tag[o + 3] = look ? CAR_PART_KIND.other : read[1].getX(t);
           tag[o + 4] = tag[o + 5] = tag[o + 6] = 0;
           tag[o + 7] = tag[o + 8] = -1;
+          if (!look && read[3].getX(t) >= 0) this.lettering(from, t, (y + cy) * CELL, (z + cz - LONG / 2) * CELL, tag, o + 7);
           v++;
         }
       }
