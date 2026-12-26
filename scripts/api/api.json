@@ -841,12 +841,20 @@
     "yieldToPaint": "function"
    },
    "experimental": {
+    "Ear": "type",
+    "PlaceOptions": "type",
+    "PlacedSound": "class",
     "SFXLAB_NOISE_SEED": "value",
     "SFXLAB_NOISE_SIZE": "value",
     "SfxVolumetricHero": "class",
     "SfxVolumetricHeroOptions": "type",
+    "SoundSpace": "class",
+    "SoundSpaceOptions": "type",
+    "SoundWalls": "type",
+    "WideSound": "class",
     "generateSfxLabNoiseBytes": "function",
-    "getSfxLabNoise3DTexture": "function"
+    "getSfxLabNoise3DTexture": "function",
+    "locate": "function"
    }
   },
   "fresnel-engine/experimental": {
