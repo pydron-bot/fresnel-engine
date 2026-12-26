@@ -8,6 +8,7 @@ import {
 import { button, choose, download, make, sheet, size } from '../project/sheet';
 import { studioExtensions } from '../project/components';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
+import { playerFor } from './players';
 import { buildSite, presets } from './site';
 
 /** From here on the reader is told that a phone may give up. */
@@ -92,10 +93,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   if(answer==='with-source')game=await prepareGame(source,undefined,true);
   const item = studioExtensions.find((e) => e.output.id === answer);
   const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === (answer==='with-source'?'single':answer))!;
-  const { default: player } = game.hasTrees ? await import('virtual:studio-forest') : game.hasMission
-    ? await import('virtual:studio-mission')
-    : game.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
-  const site = await buildSite(m, game.json, preset, player);
+  const site = await buildSite(m, game.json, preset, await playerFor(game));
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,

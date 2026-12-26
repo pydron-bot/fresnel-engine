@@ -95,7 +95,7 @@
     "test:studio-motion": "node scripts/build-studio-cli.mjs && node scripts/studio-motion-smoke.mjs",
     "test:studio-teamwork": "node scripts/build-studio-cli.mjs && node scripts/studio-team-smoke.mjs",
     "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
-    "test:studio-trees": "node scripts/build-studio-cli.mjs && node scripts/studio-trees-smoke.mjs",
+    "test:studio-trees": "node scripts/build-studio-cli.mjs && node scripts/studio-trees-smoke.mjs && node scripts/studio-forest-mission-smoke.mjs",
     "test:studio-picking": "node scripts/picking/check-bundles.mjs",
     "test:trees": "node scripts/tree-controls-smoke.mjs && node scripts/tree-orchard-smoke.mjs && node scripts/tree-forest-smoke.mjs && node scripts/tree-dense-smoke.mjs",
     "test:studio-first-hour": "node scripts/studio-first-hour.mjs",

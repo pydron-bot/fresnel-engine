@@ -114,10 +114,7 @@ Both [Learn examples](../../examples/learn/recipes/trees.ts) run without a scene
 
 ```sh
 npm test -- tests/designedTrees.test.ts tests/treeOutline.test.ts tests/designedField.test.ts tests/studioTrunks.test.ts
-ROADMAP_SHOTS=/tmp/trees node scripts/tree-controls-smoke.mjs
-ROADMAP_SHOTS=/tmp/trees node scripts/tree-orchard-smoke.mjs
-ROADMAP_SHOTS=/tmp/trees node scripts/tree-forest-smoke.mjs
-ROADMAP_SHOTS=/tmp/trees node scripts/tree-dense-smoke.mjs
+ROADMAP_SHOTS=/tmp/trees npm run test:trees
 ROADMAP_SHOTS=/tmp/trees npm run test:studio-trees
 ```
 

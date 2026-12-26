@@ -60,7 +60,7 @@ Meshes below 10,000 triangles, skinned or instanced models, morph positions, cus
 
 Inspected the published [three-mesh-bvh 0.10.1](https://github.com/gkjohnson/three-mesh-bvh) archive before installation. It has no install hook. The optional worker wrappers contain relative fetches for bundled workers. Studio uses its own worker. No requests to a third-party host surfaced in the source review. Installed with scripts disabled and checked that the installed directory matched the inspected archive. The exact development dependency and [MIT notice](../../ASSETS_CREDITS.md) are in the repository.
 
-An initial shared import added roughly 51 KB to the test game. The editor now passes its own raycaster to the shared viewport. The normal player uses the original Three raycaster. The parameter changes the bundled text and its compression. The CLI packs three players together.
+An initial shared import added roughly 51 KB to the test game. The editor now passes its own raycaster to the shared viewport. The normal player uses the original Three raycaster. The parameter changes the bundled text and its compression. The CLI packs the four players together.
 
 | Output | Before, bytes | After, bytes |
 | --- | ---: | ---: |
@@ -71,7 +71,7 @@ An initial shared import added roughly 51 KB to the test game. The editor now pa
 All 1,966 other dist files matched by SHA-256. The exported HTML has the same size and a different hash. The bundle check examines the actual input graph for each player and the command line. It fails if the editor picker or the dependency enters any of them.
 
 ```sh
-node scripts/picking/check-bundles.mjs
+npm run test:studio-picking
 node scripts/studio-picking-bench.mjs
 npm test -- tests/studioPicking.test.ts tests/surfaceSnap.test.ts tests/surfaceReview.test.ts
 npm run test:studio-snapping

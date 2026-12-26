@@ -2,6 +2,7 @@ import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { projectRef } from '../../../src/experimental/projectManifest';
 import { button, choose, make } from '../project/sheet';
 import { playable, prepareGame } from '../publish/game';
+import { playerFor } from '../publish/players';
 import { buildSite, presets } from '../publish/site';
 
 /** Trial runs get an isolated save slot. No page navigation, upload or write to the project. */
@@ -24,14 +25,11 @@ export async function tryGame(source: ProjectContents) {
   const game = JSON.parse(compiled.json);
   if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,game.layout.nodes)))return;
   if (game.mission) game.mission.previewAt = 0;
-  const { default: player } = compiled.hasTrees ? await import('virtual:studio-forest') : compiled.hasMission
-    ? await import('virtual:studio-mission')
-    : compiled.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const { blob } = await buildSite(
     { id: source.manifest.id, name: source.manifest.documents[id].name },
     JSON.stringify(game).replaceAll('<', '\\u003c'),
     presets.find((p) => p.base === 'single')!,
-    player,
+    await playerFor(compiled),
   );
   const modal = make('dialog', '', 'teamPlay'),
     frame = make('iframe');
