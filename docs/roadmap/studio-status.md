@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 21 · trees in progress · feat/tree-designer
+
+The seeded generator and orchard are on this branch. The five tree tests pass, covering seeds, limits, all sixteen presets at both budgets, stepping, the trellis and distance batching. The renderer is available through `fresnel-engine/experimental`. With the same source stamp the standalone Curbside build matched all 112 hashes before and after adding the API (45,942,544 bytes total, including 5,060,627 bytes across eleven scripts).
+
+New → Three trees and New → Tree designer share editable GLBs. On 360 × 740 touch and 1280 × 820 desktop I reshaped the oak, made a bush, placed and painted it, undid and restored a stroke, reopened, played and published. The first Studio and CLI outputs matched per project, 2,539,935 and 2,539,952 bytes with different dice rolls. The pictures caught two problems. The initial instancing shader lost the placement of nearby trees when applying wind, and placing a bush at spawn hid much of the camera. Both are corrected. Running fresh checks including a walk and an offline pixel check. Full suite, pictures, guide and final numbers to follow.
+
+I am writing here on the active job branch under the branch restrictions. Job 22 is queued after this.
+
 ## Jobs 17 and 18 · verified together · feat/studio-release
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.

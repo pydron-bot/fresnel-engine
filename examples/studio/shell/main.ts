@@ -18,6 +18,8 @@ import {
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
+import { tileAt, tileSize } from '../../../src/experimental/worldTiles';
+import { groundAt } from '../../../src/experimental/landscape';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
 import { workspaceStore } from '../project/kinds';
@@ -131,6 +133,7 @@ async function boot() {
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
   const view = await viewport(canvas, el('telemetry'), log, select, move, cast);
   el('backend').textContent = view.backend;
+  let stopPainting: (() => void) | undefined;
   const shelf = new Shelf(
     p,
     view.models,
@@ -138,12 +141,23 @@ async function boot() {
     fields,
     run,
     visit,
-    (ref) => {
+    (ref, tree) => {
       const n = box(uid());
       n.model = ref;
       if (layout && !components.active) n.position = view.modelPosition(ref) ?? n.position;
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
-      add([n]);
+      add([n], tree);
+    },
+    async (ref) => {
+      const { paintTrees } = await import('../trees/brush');
+      if (!layout || !('tiles' in layout) || playing) return warn('Open a world to paint trees.');
+      drawer();
+      surface.off();
+      stopPainting?.();
+      const name = p.manifest.assets[parseProjectRef(ref)!.id].name;
+      stopPainting = paintTrees(view.surface, ref, name, (stroke) =>
+        edit('Paint forest', (d) => setNodes(d, [...nodes(d), ...stroke])),
+      );
     },
     () => drawer('inspector'),
     (s) => log(s, undefined, 'error'),
@@ -261,7 +275,7 @@ async function boot() {
       for (const { n, position } of movedPositions(d, ids, x, z)) n.position = position;
     });
   }
-  function add(list: Item[]) {
+  function add(list: Item[], tree = false) {
     if (components.active) return warn('Open a scene or world to place models.');
     if (!layout) {
       warn('Open a scene or world first.');
@@ -270,6 +284,14 @@ async function boot() {
     if ('tiles' in layout) {
       list[0].position[0] = layout.spawn[0];
       list[0].position[2] = layout.spawn[1];
+      if (tree) {
+        // Keep the spawn clear even on the last tile.
+        const [x, z] = layout.spawn;
+        const [tx, tz] = tileAt(x, z);
+        const terrain = layout.tiles.find((t) => t.x === tx && t.z === tz)?.terrain;
+        const offset = x > tx * tileSize ? -4 : 4;
+        list[0].position = [x + offset, groundAt(terrain, x + offset - tx * tileSize, z - tz * tileSize), z];
+      }
     }
     edit('Add ' + label(list[0]), (d) => {
       setNodes(d, [...nodes(d), ...list]);
@@ -590,7 +612,10 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
-    if (changed || !next) surface.off();
+    if (changed || !next) {
+      stopPainting?.();
+      surface.off();
+    }
     else surface.cancel();
     layout = next;
     el('unread').hidden = !unread;
@@ -759,6 +784,7 @@ async function boot() {
         liveCode.hidden=false;
       }
       drawer();
+      stopPainting?.();
       surface.off();
       playing = true;
       play.textContent = '■ Stop';
@@ -902,6 +928,8 @@ async function boot() {
       { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
+      { label: 'Tree designer', value: 'trees', note: 'Grow an editable model from a seed' },
+      { label: 'Three trees', value: 'grove', note: 'Walk through a grove and paint more trees' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
@@ -911,6 +939,13 @@ async function boot() {
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'trees') return run(async () => {
+      shelf.request(await (await import('../trees/editor')).editTree(p));
+    });
+    if (kind === 'grove') return run(async () => {
+      const { threeTrees } = await import('../trees/sample');
+      await commit('Grow three trees', async (d) => { current = await threeTrees(d); });
+    });
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
     if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
