@@ -72,6 +72,10 @@ export interface OpenWaterProOptions extends StormSeaOptions {
   floaterCenter?: readonly [number, number];
   /** Optional seabed prepass texture for true bent screen-space refraction. */
   refractTex?: THREE.Texture | null;
+  /** Optional live scene color texture captured only while lens drops are active (enables true bent drops). */
+  lensBgTex?: THREE.Texture | null;
+  /** Optional sunlight visibility mask (`0` under quay/rocks/cloud, `1` open sunlit seabed) for caustics. */
+  sunLitMask?: (worldXZ: any, depth: any, sunDir: any) => any;
   /** Beer-Lambert RGB extinction coefficients `[r, g, b]` (default clear coastal turquoise). */
   extinction?: readonly [number, number, number];
   /** Enable underwater Snell's window + god-ray shafts + marine snow + split waterline + lens drops (default `true`). */
@@ -133,7 +137,7 @@ export class OpenWaterPro {
     }
 
     if (!baseline && opts.kelvinWake !== false) {
-      this.wake = new KelvinWakeField(96, 96);
+      this.wake = new KelvinWakeField(120, 128);
     }
 
     if (!baseline && opts.hullCutout) {
@@ -231,6 +235,7 @@ export class OpenWaterPro {
                 refractTex: this.refractTex,
                 screenUv: screenUV,
                 extinction,
+                sunLitMask: opts.sunLitMask,
               })
           : undefined,
       };
@@ -257,8 +262,9 @@ export class OpenWaterPro {
     if (!baseline && opts.underwater !== false) {
       this.underwater = new UnderwaterLensRig({
         speckCount: this.tier === 'phone' ? 80 : this.tier === 'ultra' ? 320 : 220,
-        shaftCount: this.tier === 'phone' ? 6 : 14,
+        shaftCount: this.tier === 'phone' ? 6 : 18,
         waterLevel: opts.level ?? 0,
+        lensBgTex: opts.lensBgTex ?? null,
       });
       this.group.add(this.underwater.group);
     }

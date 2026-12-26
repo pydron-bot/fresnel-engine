@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4,
+  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld, pow, screenUV, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -67,6 +67,8 @@ export interface UnderwaterLensOptions {
   tintColor?: THREE.ColorRepresentation;
   /** Water level mean elevation, m (default `0`). */
   waterLevel?: number;
+  /** Optional live scene color texture captured only while lens drops are active (enables true bent refraction!). */
+  lensBgTex?: THREE.Texture | null;
 }
 
 /**
@@ -88,6 +90,7 @@ export class UnderwaterLensRig {
   private readonly uWaveTilt = uniform(0.0);
   private readonly uUnderAmount = uniform(0.0);
   private readonly uDrops = uniform(0.0);
+  private readonly uDropAge = uniform(0.0);
   private readonly uSunTint = uniform(new THREE.Color(0.82, 0.96, 1.0));
   private readonly uWaterTint = uniform(new THREE.Color(0x0b5868));
   private readonly waterLevel: number;
@@ -196,42 +199,65 @@ export class UnderwaterLensRig {
     const meniscusDist = abs(p.y.sub(waveLine));
     const meniscus = float(1).sub(smoothstep(0.0, 0.0055, meniscusDist)).mul(stepRange(this.uSplitV, -0.02, 1.02));
 
-    // Organic translucent lens droplets at two mismatched scales (strong jitter, glass Fresnel rim, crisp glint).
-    const dropLayer = (sx: number, sy: number, speed: number, seedAdd: number, thresh: number) => {
-      const grid = vec2(p.x.mul(sx).add(seedAdd), p.y.mul(sy).add(t.mul(speed)));
+    // Gravity-running convex lens droplets at two mismatched scales: bend the live background texture when bound!
+    const dropLayer = (sx: number, sy: number, runSpeed: number, seedAdd: number, thresh: number, minR: number, maxR: number) => {
+      const grid = vec2(p.x.mul(sx).add(seedAdd), p.y.mul(sy));
       const cid = floor(grid);
       const cf = fract(grid).sub(0.5);
       const h1 = fract(sin(cid.x.mul(127.1 + seedAdd).add(cid.y.mul(311.7))).mul(43758.5453)).toVar();
       const h2 = fract(sin(cid.x.mul(269.5).add(cid.y.mul(183.3 + seedAdd))).mul(43758.5453)).toVar();
-      const jx = h1.sub(0.5).mul(0.68);
-      const jy = fract(t.mul(speed * 0.45).add(h2.mul(7.3))).sub(0.5).mul(0.64);
-      const rx = cf.x.sub(jx).mul(1.25);
-      const ry = cf.y.sub(jy);
-      // Slight teardrop elongation vertically
-      const d = length(vec2(rx.mul(mix(float(1.18), float(0.86), smoothstep(-0.12, 0.14, ry))), ry)).toVar();
-      const rad = mix(float(0.055), float(0.145), h2).toVar();
-      const has = smoothstep(thresh, thresh + 0.14, h1);
-      const mask = float(1).sub(smoothstep(rad.mul(0.82), rad, d)).mul(has).mul(this.uDrops).toVar();
-      const rim = smoothstep(rad.mul(0.52), rad.mul(0.92), d).mul(mask).toVar();
-      const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.30)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.55), float(0.01)))), 0, 1), float(3.0)).mul(mask);
-      const tr = smoothstep(rad.mul(0.45), 0.0, abs(rx)).mul(smoothstep(jy, jy.add(0.42), cf.y)).mul(smoothstep(0.58, 0.0, cf.y.sub(jy))).mul(has).mul(this.uDrops).mul(0.26);
-      return { mask, rim, glint, tr };
+      const h3 = fract(sin(cid.x.mul(419.2 + seedAdd).add(cid.y.mul(97.7))).mul(43758.5453)).toVar();
+      const jx = h1.sub(0.5).mul(0.62);
+      // Slide DOWN screen (`-y` in quad UV) as `uDropAge` advances after surfacing.
+      const fall = this.uDropAge.mul(runSpeed).mul(h3.mul(0.65).add(0.65));
+      const jy = float(0.32).sub(fract(fall.add(h2.mul(1.7))).mul(0.76)).toVar();
+      const wobble = sin(cf.y.mul(14.0).add(h1.mul(6.28))).mul(0.015);
+      const rx = cf.x.sub(jx.add(wobble)).mul(1.22).toVar();
+      const ry = cf.y.sub(jy).toVar();
+      // Natural rounded teardrop profile (wider belly at bottom, tapered top).
+      const d = length(vec2(rx.mul(mix(float(1.22), float(0.84), smoothstep(-0.14, 0.14, ry))), ry)).toVar();
+      const rad = mix(float(minR), float(maxR), h2).toVar();
+      const has = smoothstep(thresh, thresh + 0.10, h1).toVar();
+      const mask = float(1).sub(smoothstep(rad.mul(0.84), rad, d)).mul(has).mul(this.uDrops).toVar();
+      // Dome height `√(1 - (d/r)²)` & outward lens normal for convex magnification/inversion.
+      const dome = sqrt(max(float(0), float(1).sub(d.mul(d).div(max(rad.mul(rad), float(0.0004)))))).mul(mask).toVar();
+      const rim = smoothstep(rad.mul(0.66), rad.mul(0.95), d).mul(mask).toVar();
+      const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.28)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.42), float(0.01)))), 0, 1), float(4.2)).mul(mask);
+      // Wet vertical trail strictly ABOVE the sliding bead (`cf.y > jy`).
+      const tr = smoothstep(rad.mul(0.42), 0.0, abs(rx)).mul(smoothstep(jy, jy.add(0.06), cf.y)).mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.56), cf.y))).mul(has).mul(this.uDrops).toVar();
+      const off = vec2(rx.negate(), ry.negate()).div(max(rad, float(0.02))).mul(dome.mul(0.044)).add(vec2(rx.negate().mul(0.016), float(0)).mul(tr));
+      return { mask, rim, glint, tr, off, dome };
     };
-    const dA = dropLayer(11.3, 5.7, 0.34, 0.0, 0.62);
-    const dB = dropLayer(19.7, 11.1, 0.22, 4.7, 0.66);
+    const dA = dropLayer(6.8, 3.6, 0.24, 0.0, 0.56, 0.095, 0.205);
+    const dB = dropLayer(12.4, 6.2, 0.16, 4.7, 0.60, 0.075, 0.155);
     const dRim = max(dA.rim, dB.rim);
     const dGlint = max(dA.glint, dB.glint);
     const dMask = max(dA.mask, dB.mask);
     const dTrail = max(dA.tr, dB.tr);
+    const refractOff = dA.off.add(dB.off).toVar();
 
     const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
     const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
-    // Clear dark-refractive glass bead body + subtle rim + pinpoint white glint (zero opaque milky polka dots).
-    const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.32).add(dTrail.mul(0.55)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.15)));
-    const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.22).add(dRim.mul(0.24)).add(dGlint.mul(0.65)), dTrail.mul(0.22))), 0, 0.82);
-
-    oMat.colorNode = vec4(underTint.add(meniCol).add(dropCol), 1);
-    oMat.opacityNode = alpha;
+    if (opts.lensBgTex) {
+      const bgNode = texture(opts.lensBgTex, vec2(0));
+      const uvR = clamp(screenUV.add(refractOff.mul(1.09)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+      const uvG = clamp(screenUV.add(refractOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
+      const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+      const refrRgb = vec3(bgNode.sample(uvR).r, bgNode.sample(uvG).g, bgNode.sample(uvB).b).toVar();
+      // Real refracted bead: magnified inverted scene + subtle dark total-internal-reflection rim + bright top glint.
+      const dropRefract = refrRgb.mul(mix(float(1.0), float(0.78), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.35)));
+      const dropCover = clamp(max(dMask, dTrail.mul(0.55)), 0, 1).toVar();
+      const baseOverlay = underTint.add(meniCol);
+      const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
+      oMat.colorNode = vec4(mix(baseOverlay, dropRefract, dropCover), 1);
+      oMat.opacityNode = clamp(max(baseAlpha, dropCover), 0, 0.98);
+    } else {
+      // Zero-copy fallback (phone / WebGL 2): delicate glossy droplet beads without grey hollow rings.
+      const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.28).add(dTrail.mul(0.45)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.25)));
+      const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.20).add(dRim.mul(0.20)).add(dGlint.mul(0.70)), dTrail.mul(0.20))), 0, 0.82);
+      oMat.colorNode = vec4(underTint.add(meniCol).add(dropCol), 1);
+      oMat.opacityNode = alpha;
+    }
 
     this.overlayMesh = new THREE.Mesh(qGeom, oMat);
     this.overlayMesh.name = 'openWater: waterline overlay';
@@ -260,6 +286,7 @@ export class UnderwaterLensRig {
     const localY = sampleWaveY(eye.x, eye.z);
     const dropWet = this.drops.step(dt, eye.y, localY);
     this.uDrops.value = dropWet;
+    this.uDropAge.value = this.drops.age;
 
     // Project waterline height at camera forward 0.5 m into NDC vertical coordinate `[0..1]`.
     const fwd = new THREE.Vector3();
