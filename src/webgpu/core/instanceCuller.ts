@@ -355,20 +355,33 @@ class CullBatch {
     for (const st of slot.streams) {
       st.seen = st.srcOwner.version;
       const { src, dst, stride } = st;
-      if (stride === 16) {
-        for (let j = 0; j < k; j++) {
-          const a = idx[j] * 16, b = j * 16;
-          for (let c = 0; c < 16; c++) dst[b + c] = src[a + c];
+      // Only from the first to the last instance that is not what stood there before goes to the GPU.
+      let first = Infinity;
+      let last = -1;
+      for (let j = 0; j < k; j++) {
+        const a = idx[j] * stride, b = j * stride;
+        let same = true;
+        for (let c = 0; c < stride; c++) {
+          const v = src[a + c];
+          if (dst[b + c] !== v) same = false;
+          dst[b + c] = v;
         }
-      } else {
-        for (let j = 0; j < k; j++) {
-          const a = idx[j] * stride, b = j * stride;
-          for (let c = 0; c < stride; c++) dst[b + c] = src[a + c];
-        }
+        if (same) continue;
+        if (last < 0) first = j;
+        last = j;
       }
       const o = st.dstOwner;
+      // (The matrices always say so, with one instance at least: last frame's go with them, `prevMat` below.)
+      if (last < 0 && o !== slot.twinMat) continue;
+      let from = last < 0 ? 0 : first * stride;
+      let to = last < 0 ? stride : (last + 1) * stride;
+      // (What an earlier frame changed may not have gone yet: the twin wasn't drawn since.)
+      for (const r of o.updateRanges) {
+        from = Math.min(from, r.start);
+        to = Math.max(to, r.start + r.count);
+      }
       o.clearUpdateRanges();
-      o.addUpdateRange(0, Math.max(1, k) * stride);
+      o.addUpdateRange(from, to - from);
       o.needsUpdate = true;
     }
     const prev = slot.prevMat.array as Float32Array;
