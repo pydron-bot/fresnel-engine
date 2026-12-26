@@ -1,3 +1,4 @@
+import { weather } from './weather';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
@@ -122,7 +123,10 @@ export async function viewport(
   function focus(opening = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
-    if (selection.visible) {
+    if (opening && 'tiles' in doc && doc.sea === true) {
+      r = 38;
+      center.z -= 13;
+    } else if (selection.visible) {
       let box = selection.box;
       // On first open a post alone says little about the gate it belongs to.
       // Include the whole arrangement for small scenes. Frame still isolates the selection.
@@ -149,7 +153,10 @@ export async function viewport(
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
+  let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
+    editWeather?.dispose();
+    editWeather = weather(scene, data);
     doc = data;
     selected = ids;
     clearPoses();
@@ -303,6 +310,8 @@ export async function viewport(
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
       activeScene = sky();
+      weatherTime = 0;
+      playWeather = weather(activeScene, copy);
       activeCamera = new T.PerspectiveCamera(65, 1, 0.04, 400);
       const world = (worldView = new WorldView(models, { animate: true }));
       activeScene.add(world.root);
@@ -392,6 +401,8 @@ export async function viewport(
     actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
+    playWeather?.dispose();
+    playWeather = undefined;
     worldView?.dispose();
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
@@ -420,7 +431,11 @@ export async function viewport(
   }
   function tick() {
     if (walk) {
+      const { x, z } = walk.player;
       walk.step();
+      // Keep a walker on the bank. An existing underwater spawn can still climb out.
+      if (doc.sea === true && !drive && (walk.ground(x, z) ?? -1) >= 0 &&
+          (walk.ground(walk.player.x, walk.player.z) ?? 0) < 0) walk.teleport(x, z);
       worldView!.update(1 / 60);
       if (!drive || !walk.ready) return;
       for (const mixer of mounted!.mixers) mixer.update(1 / 60);
@@ -466,6 +481,7 @@ export async function viewport(
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
       while (acc >= 1 / 60) {
+        if (playWeather) weatherTime += 1 / 60;
         if (direction && play) play.sim.paused = direction.blocked();
         if (direction?.blocked()) {
           clear();
@@ -529,6 +545,8 @@ export async function viewport(
       }
     }
     direction?.render();
+    if (activeScene === scene) editWeather?.update(activeCamera, 0);
+    else playWeather?.update(activeCamera, weatherTime);
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
@@ -573,6 +591,7 @@ export async function viewport(
       stop();
       clearPoses();
       view.dispose();
+      editWeather?.dispose();
       selection.dispose();
       grid.dispose();
       models.dispose();

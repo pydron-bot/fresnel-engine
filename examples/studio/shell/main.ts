@@ -18,6 +18,7 @@ import {
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
+import { islandWorld } from './island';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
 import { workspaceStore } from '../project/kinds';
@@ -370,6 +371,14 @@ async function boot() {
         make('strong', p.manifest.documents[current].name),
         make('p', 'Select an object in the tree or view.'),
       );
+      if ('tiles' in layout) {
+        fields.append(
+          choice('Sea level', [['off', 'Dry land'], ['on', 'Water at 0 m']], layout.sea === true ? 'on' : 'off',
+            value => edit('Set sea level', d => { if (value === 'on') d.sea = true; else delete d.sea; })),
+          choice('Weather', [['off', 'Clear'], ['on', 'Coastal storm']], layout.storm === true ? 'on' : 'off',
+            value => edit('Set weather', d => { if (value === 'on') d.storm = true; else delete d.storm; })),
+        );
+      }
       const interfaces = Object.entries(p.manifest.documents)
         .filter(([, d]) => d.kind === 'hud')
         .map(([id, d]) => [projectRef('hud', id), d.name] as [string, string]);
@@ -857,6 +866,7 @@ async function boot() {
       { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
+      { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
@@ -866,6 +876,11 @@ async function boot() {
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'island') {
+      const name = await ask('New world', 'Name', 'Coastal island', 'Create');
+      if (name) create('world', name, islandWorld(name));
+      return;
+    }
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
     if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
