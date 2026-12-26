@@ -1325,7 +1325,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const standOn = (who: Somebody, dt: number): void => {
     who.stand(streetHeight, dt);
     who.model.root.position.set(who.x, who.y, who.z);
-    who.model.root.rotation.set(0, who.yaw, 0);
+    // Whoever stands and waits is turned already.
+    const { rotation } = who.model.root;
+    if (rotation.y !== who.yaw || rotation.x !== 0 || rotation.z !== 0) rotation.set(0, who.yaw, 0);
   };
 
   /**
