@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 68 complete (`feat/curbside-clouds` @ `283d1db6`)
+
+- **Commits:**
+  1. `8c679e14` — `src/webgpu/sky/cachedSkyClouds.ts`: `setHeapTransform(offsetX, offsetZ, angleRad)` (`metaHeapKey` cut guard), smaller heaps (`cells: 6, fillChance: 0.80, weatherScale: 15.6 km, radius: 0.028–0.042`, tighter lobes, `minDist: 1.82×`), smooth flat undersides (zero `fbmB`/`det1`/`det2` below `h = 0.20–0.22`, widened `coreFloor` on `h < 0.38`, `sunODEff` smoothed to `4.2` across `hFrac < 0.32`), and `setStormPacing(stride, overcastFast)` (closed storm caps steps to `22/8` and `2` sun taps).
+  2. `e8b7df68` — `examples/curbside-city/sky3d.ts` + `tests/curbsideSky3d.test.ts`: deterministic `cloudHeapTransformFor(mapId, day)` (advances on midnight wrap `prevHour > 20 && hour < 4`), `altitude: 1500–1580 m`, `depth: 1050–1180 m`, `setStormPacing(4, true)` + 1-in-4 `shadowRT` update in closed storm.
+  3. `283d1db6` — `docs/benchmarks/j68_clouds.md` + `docs/benchmarks/j68_proof/j68_5towns_and_storm.webp`.
+- **Verification (Quadro P1000, Chrome 153 Vulkan WebGPU, `1920×1080`, `high`, `errs = 0` all 9):**
+  - All 5 towns now show distinct balanced skies; widest single heap `~10–13%` of frame width (well under `25%`); nearest heap undersides silky-smooth slate-grey with zero smudges.
+  - **Storm FPS vs `main` painted:** `city` **`45.7 fps` (`21.9 ms`, `p95: 32.8`) vs `50.5 fps` (`19.8 ms`, `p95: 46.0`) = `-9.5%`**; `sterling` **`46.9 fps` (`21.3 ms`, `p95: 33.4`) vs `51.0 fps` (`19.6 ms`, `p95: 30.3`) = `-8.0%`** — both inside `10%`.
+  - `vitest` `11/11` pass (`curbsideSky3d` `5/5`, `cachedSkyClouds` `6/6`); `npm run typecheck` pass.
+- **Note on Job 64 moving-camera feedback:** Noted — future flicker proofs will use a moving-camera frame sequence instead of a single still.
+- **Next:** Proceeding to **Job 69** (`origin/feat/tree-designer` report) and then **Job 70** (`feat/small-lights` from `origin/wip/rc80` `5721b1f1`).
+
 ## 2026-12-26 — Job 67 complete: alternating quiet-host soak (`origin/wip/rc80` `fd31958d` vs `origin/main` `5ecc03f2`)
 
 Full per-frame table (all 84 frames `> 60 ms`): [j67_soak_rc80_vs_main.md](../benchmarks/j67_soak_rc80_vs_main.md).
