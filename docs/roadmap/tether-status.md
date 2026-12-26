@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 66 Step 1 trial pushed (`feat/fire-volume` @ `2fe27ac0`, proceeding to Steps 2–5)
+
+Branched `feat/fire-volume` from `origin/main` (`6f48ae2e`, `9.0.0-rc.79`). Tested `dgreenheck/threejs-fire-pro` (`c284f0b`, MIT) directly on our `three@0.186.1` outside the engine (zero install scripts, zero assets copied, no `GpuProfiler` encoder patch). Full table: `docs/benchmarks/j66_trial_fire_pro.md` on `feat/fire-volume`.
+- **Proof sheet:** [j66_step1_trial.webp](../benchmarks/j66_proof/j66_step1_trial.webp)
+- **Compatibility:** Builds cleanly in `2.6–3.1 s`, `errors: []` across all 17 runs. **Key Pascal finding:** Quadro P1000 (`Chrome 153`, Vulkan WebGPU) exposes `shader-f16: false`, `texture-formats-tier1: true`, `timestamp-query: true`. Switching `ScalarDonorRange` to `f32` (it already uses core WGSL `pack2x16float`/`unpack2x16float`) and adding an `f32` fallback for `pressure.wgsl`/`fluid-pressure-buffers.wgsl` when `!shader-f16` fixes it cleanly (43 lines total; GPUs with `shader-f16` keep `f16`).
+- **GPU ms on Quadro P1000 (`halfRes: true` except noted, `loadavg 3.16–3.71`):**
+  - `campfire_preset` (`0.02 m`, `128` steps, `1.48M` vox): `1280×720` sim `19.87` + draw `11.88` = **`31.75 ms`** (`100.5 MiB`); `1920×1080` sim `19.76` + draw `21.94` = **`41.70 ms`** (`118.0 MiB`).
+  - `car_fire_010` (`0.10 m`, `64` steps, `295k` vox): `1280×720` sim `5.58` + draw `11.11` = **`16.69 ms`**; `1920×1080` sim `5.55` + draw `22.70` = **`28.25 ms`** (`63.7 MiB`). Full-res `1920×1080`: **`43.84 ms`** (`37.30 ms` composite).
+  - `car_fire_016_b8` (`0.16 m`, `brickSize: 8`, `32` steps, `57k` vox, `14 m` away): `1280×720` sim `2.46` + draw `5.04` = **`7.50 ms`** (`21.0 MiB`); `1920×1080` sim `2.42` + draw `10.53` = **`12.95 ms`** (`38.6 MiB`).
+  - `explosion_preset` (`0.05 m`, `128` steps, `782k` vox): `1280×720` sim `10.27` + draw `8.34` = **`18.61 ms`**; `1920×1080` sim `10.09` + draw `15.95` = **`26.03 ms`** (`86.0 MiB`). `explosion_coarse` (`0.10 m`, `64` steps): `10.29 ms` (`720p`) / `17.52 ms` (`1080p`).
+- **Verdict:** Stock Fire Pro **cannot** stay under `~3 ms` at `1920×1080` on Quadro P1000 even for one coarse car-sized fire (`12.95 ms` min). Main draw bottleneck is `VolumeSlices.march` dispatching over **100% of the half-res screen** (`8.55–15.65 ms`, `31.7 MiB` at `1080p`). **Proposal: `ultra` only** (never `high`, `phone`, or WebGL 2), plus projected screen-rect culling/scissoring in `VolumeSlices` during Steps 2–4 integration.
+
 ## 2026-12-26 — Job 65 complete (pushed on `feat/curbside-clouds` @ `74acf366`)
 
 Merged `origin/main` (**`1d0455b1`, `9.0.0-rc.78`** — note: `9.0.0-rc.79` is still on `origin/wip/rc79` @ `3b6ad15a`, not on `main` yet) into `feat/curbside-clouds` cleanly (resolved the 1-line import conflict in `examples/curbside-city/game.ts`, keeping both `lightningFlashForTier` and `CurbsideSky3d`/`wantsRichPaintedClouds`).
