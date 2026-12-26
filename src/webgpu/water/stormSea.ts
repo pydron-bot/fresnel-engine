@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
+  cameraPosition, clamp, cos, Discard, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../core/steps';
@@ -996,8 +996,10 @@ export class StormSea {
       const haze: N = mix(expAmount, linAmount, this.uFogLinear);
       const targetFog: N = mix(fogCol, linCol, this.uFogLinear);
       const outCol: N = mix(col, targetFog, haze);
-      const finalAlpha: N = this.proExt?.hullCutout ? swashAlpha.mul(this.proExt.hullCutout(world.xz)) : swashAlpha;
-      return vec4(max(outCol, vec3(0)), finalAlpha);
+      if (this.proExt?.hullCutout) {
+        If(this.proExt.hullCutout(world.xz).lessThan(0.5), () => { Discard(); });
+      }
+      return vec4(max(outCol, vec3(0)), swashAlpha);
     })();
     return material;
   }
