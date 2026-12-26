@@ -97,6 +97,8 @@
     "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
     "test:studio-first-hour": "node scripts/studio-first-hour.mjs",
     "test:studio-snapping": "node scripts/studio-snapping-smoke.mjs",
+    "test:studio-guards": "node scripts/build-studio-cli.mjs && node scripts/studio-guards-smoke.mjs",
+    "test:studio-rescue": "node scripts/build-studio-cli.mjs && node scripts/studio-rescue-smoke.mjs",
     "test:studio-stories": "node scripts/build-studio-cli.mjs && node scripts/studio-story-smoke.mjs",
     "test:studio-export": "node scripts/build-studio-cli.mjs && node scripts/studio-export-smoke.mjs",
     "test:roadmap": "node scripts/roadmap-smoke.mjs",

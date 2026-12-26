@@ -1,5 +1,45 @@
 # Studio work log
 
+## Job 20 · complete on reviewed Studio · feat/studio-guards at 0c2b24e9
+
+The reviewed rescue tip 9a850d70 is an ancestor through merge 873c438e. I kept the barrier work limit and the stricter script checks. [Night watch](studio-guards.md) now ends at the gold gate in Studio too. [Finish and replay on a phone](studio-proof/guards/phone-finish.png). A reset after a catch cannot score a crossing. The final browser and CLI files matched at 1,735,147 bytes. Both phone and desktop passed in Play, restarted and finished the export offline. The 10-guard CPU figures and release suggestion below still apply.
+
+Typecheck, build and package passed. The full unit run had 4,849 passes, one existing skip and a shader test timeout (5.47 s). All three tests in `branchBuilds.test.ts` passed unchanged on retry. All 26 Studio scripts passed across runs, including First Hour and Last Light. I checked the phone and desktop screenshots. Some interrupted checks were restarted. The first finish assertion saw both the console and the result, so the new smoke now checks the result in the controls.
+
+The existing Behaviors walkthrough exposed an early phone tap being lost. I held back the sample load and reproduced Inspect closing after a tap. The latest drawer choice now wins. After that fix I reran typecheck, Guards with the delayed load, Behaviors, Components, Lift and Shell. The unchanged Behaviors test passed on both screens. All browser figures are from software rendering.
+
+## Job 20 · Night watch · feat/studio-guards · verification underway
+
+Built on Job 19 at b63ab070. The [design and guide](studio-guards.md) began in d363bbfa before implementation. [Draw a route](studio-proof/guards/desktop-drawing.png) · [Hear footsteps](studio-proof/guards/phone-alert.png) · [Play the export](studio-proof/guards/desktop-published.png).
+
+All eight focused tests passed. `npm run test:studio-guards` drew a patrol, undid a stop, increased hearing, inspected an investigation, chose the other guard and restored the original patrols after reload. Both 360 × 740 touch and 1280 × 820 keyboard passed the two guards in Play and finished offline. Browser and CLI exports matched byte for byte at 1,726,306 bytes. The first phone run reached Inspect while the new scene was still opening. The new smoke now waits for its first patrol field. Wider checks are running locally.
+
+Ten guards together averaged 0.096 ms per simulated tick with a 0.149 ms 95th percentile and 117 ms synchronous setup (median results of three Node runs). Rendering and mobile hardware remain unmeasured. I chose flat walking scenes, static block cover, offsets from home and fresh AI state at the start of Play. Moving cover, tiled navigation and saved AI state remain outside this first version.
+
+**Suggested release text.** Draw guard patrols in Studio, set their sight and hearing, then see why they chase, investigate or head home. Try Night watch, slip between two patrols and export the game for offline play. A guard’s script can read `game.seesPlayer`.
+
+## Job 19 · reviewed Studio merge · feat/studio-rescue at 2ba7485f
+
+Merged the fetched `origin/wip/studio4` tip 76cf158f. [Last Light](../../examples/studio/Last-Light.fresnel.zip) is byte-for-byte unchanged from b63ab070. The project uses Studio's mission tools and contains no script that needs conversion. The updated player exported a 2,584,404-byte standalone game. Both paths saved past the border (Z −23.27 to −24.53), reopened offline and finished for +250 on both screen sizes.
+
+Typecheck, unit tests (4,842 passed and one existing skip), build, package check, Rescue, Behaviors, Snapping, Lift and First Hour all passed. I checked the 48 First Hour screenshots. Software rendering only. The guards change was already pushed when this request arrived, so the next step is a forward merge into that branch to preserve its published history.
+
+## Job 19 · complete · feat/studio-rescue at d81f2bbd
+
+[Last Light and the field log](studio-rescue-test.md) include an editable game and five pairs of before and after pictures on each screen. The new `npm run test:studio-rescue` exported a 2,575,634-byte standalone page from the untouched Studio ZIP. Both replies finished offline on 360 × 740 touch and 1280 × 820 keyboard. All four saves were past Z −20, between −23.46 and −24.27. I also replaced the local installable app and resumed the new wording 19 m from the keeper. Suggested release text and scope below.
+
+Typecheck and build passed. The first unit run had 4,745 passes, one existing skip and one five-second timeout in the Sterling traffic test. Its entire file passed unchanged on retry (34 tests). Package and all 24 Studio scripts passed across runs. The first Worlds crash check saw no rollback, then passed unchanged. A temporary directory quota error interrupted packing, and Chromium reported insufficient resources in several editor checks. I reran those with a workspace temporary directory. Rescue initially timed out during an opening and later missed a brief distance reading. I made that new test wait for the objective and observe distances every frame. No timeout or existing assertion changed. Rendering was software only.
+
+## Job 19 · Last Light · feat/studio-rescue · verification underway
+
+[Field log and 20 pictures](studio-rescue-test.md) · [Editable download](../../examples/studio/Last-Light.fresnel.zip). Started from the release branch at 09f572e5. I used the public UI with Playwright and kept Studio’s own ZIP. The only external input was the rescue GLB from the example. Nothing changed there.
+
+Both initial routes finished for +250, including a browser close across the seam. A single wording fix lost the checkpoint. After the five fixes I rebuilt the game from blank, saved past the seam and updated the app locally. It reopened offline with the new objective 19 m away and finished for +250. All 16 focused tests passed including the old release saves and incompatible goal changes. Full local checks and the automated replay are underway.
+
+This is a short on-foot proof. The launch is moored and the rescue is a timed hold. The five-minute game and independent creator trial in the long-term plan remain open. I kept distribution local and pushed the editable project here as requested.
+
+Suggested release text — Make a coastal island, bring in rain and mist, place objectives on a map and move a character’s path to the rescue point. Try both routes in Last Light. Standalone world and component missions now keep progress through objective wording changes.
+
 ## Jobs 17 and 18 · verified together · feat/studio-release
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.

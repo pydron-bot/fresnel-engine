@@ -17,6 +17,7 @@ import { moveDirectorGoal } from '../director/release';
 import { prepareGame } from '../publish/game';
 import { buildSite, presets } from '../publish/site';
 import { missionKind, checkRoute, sampleMission, packMission, readMission, type MissionData } from './document';
+import { routeMap } from './routeMap';
 import { ridge } from './sample';
 import '../director/sound.css';
 import './editor.css';
@@ -226,9 +227,13 @@ async function editMission(project: GameProject, id: string) {
       dialog.inert = false;
     }
   }
+  let plotted = 0;
   function route(m: DirectorMission) {
     body.append(
       tag('h2', 'Route · ' + project.manifest.documents[sceneId]?.name),
+      ...('tiles' in scene ? [routeMap(scene, m.goals, plotted = Math.min(plotted, m.goals.length - 1),
+        index => { plotted = index; draw(); },
+        (x, z) => edit(a => Object.assign(a.goals[plotted], {x, z})))] : []),
       input('Mission title', m.title, (v) => edit((a) => (a.title = v))),
       row(
         input('Seconds · 0 for no limit', m.seconds, (v) => edit((a) => (a.seconds = v))),
@@ -326,6 +331,7 @@ async function editMission(project: GameProject, id: string) {
           seek,
           m.goals[0],
           clock,
+          m.goals,
         );
         body.append(
           button(

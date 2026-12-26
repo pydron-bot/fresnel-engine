@@ -45,7 +45,7 @@ export class Components {
   constructor(
     private project: GameProject,
     private run: (f: () => Promise<unknown>) => void,
-    private update: (target: Target) => void,
+    private prepareUpdate: () => (target: Target) => void,
     private visit: (id: string, at?: string, entity?: string) => void,
     private warn: (message: string) => void,
     private log: (message: string, id?: string, level?: string) => void,
@@ -112,6 +112,7 @@ export class Components {
   }
 
   private step(title: string, change: Change) {
+    const update = this.prepareUpdate();
     this.run(async () => {
       const target: Target = {};
       const result = await this.editor.edit(title, (edit) => change(edit, target));
@@ -119,7 +120,7 @@ export class Components {
         const message = 'Both versions saved. Open project files to review the copies.';
         this.warn(message);
         this.log(message, undefined, 'warning');
-      } else this.update(target);
+      } else update(target);
       if (result.changed) this.log(title, target.select);
       for (const note of result.notes) this.log(note, undefined, 'warning');
     });
@@ -127,6 +128,20 @@ export class Components {
   /** `id`: the document to change, for a field that may outlast its place on the screen. */
   private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>, id = this.id) {
     this.step(title, (edit, target) => change(edit.open(id), target));
+  }
+  patrolStop(id: string, x: number, z: number) {
+    this.edit('Draw patrol', d => {
+      const points = d.field(id, 'guard.patrol').value as number[][];
+      if (points.length >= 16) throw Error('Use up to 16 stops. Remove one to add another.');
+      d.set(id, 'guard.patrol', [...points, [x, z]]);
+    });
+  }
+  watch() {
+    this.step('Create Night watch', async (edit, target) => {
+      const sample = await (await import('../guards/sample')).nightWatch(edit);
+      target.document = sample.scene;
+      target.select = sample.guard;
+    });
   }
   lift() {
     this.step('Create lift ride', async (edit, target) => {

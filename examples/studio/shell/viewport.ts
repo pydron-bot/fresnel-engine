@@ -1,3 +1,6 @@
+import { stops } from '../guards/simulation';
+import { watch } from '../guards/play';
+import { weather } from './weather';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
@@ -32,7 +35,7 @@ export interface Direction {
 }
 
 /** Whole numbers for a display, and the exact place and time beside them. */
-export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number; respawned?: boolean }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
@@ -115,7 +118,56 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
+  let drawing: { id: string; add: (x: number, z: number) => void; done: HTMLButtonElement } | undefined;
+  const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
+  const pins = new T.Group();
+  const pinShape = new T.SphereGeometry(0.14, 8, 6);
+  const pinPaint = new T.MeshBasicMaterial({ color: 0xffd65c, depthTest: false });
+  scene.add(pins);
+  route.renderOrder = 100;
+  route.frustumCulled = false;
+  route.visible = false;
+  scene.add(route);
+  function endPatrol() {
+    drawing?.done.remove();
+    drawing = undefined;
+    controls.enabled = activeScene === scene;
+  }
+  function drawPatrol(id: string, add: (x: number, z: number) => void) {
+    endPatrol();
+    const done = document.createElement('button');
+    done.textContent = 'Tap ground to add stops · Done';
+    done.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;z-index:5;background:#0b1b2ef5;color:#abffe4;border:1px solid #71dab8;border-radius:12px;padding:0 14px';
+    done.onclick = endPatrol;
+    canvas.parentElement!.append(done);
+    drawing = { id, add, done };
+    // A tap adds a stop. Drag and pinch still navigate the view.
+    const guard = nodes(doc).find(n => n.id === id)!;
+    controls.target.set(guard.position[0], -.5, guard.position[2]);
+    camera.position.copy(controls.target).add(new T.Vector3(0, 24, 9));
+    controls.update();
+    invalidate();
+  }
   function highlight() {
+    const guard = nodes(doc).find(n => n.guard && selected.has(n.id));
+    if (drawing && drawing.id !== guard?.id) endPatrol();
+    pins.visible = route.visible = !!guard;
+    if (guard) {
+      const points = stops(guard);
+      while (pins.children.length < points.length) {
+        const pin = new T.Mesh(pinShape, pinPaint);
+        pin.renderOrder = 101;
+        pins.add(pin);
+      }
+      pins.children.forEach((pin, i) => {
+        pin.visible = i < points.length;
+        if (pin.visible) pin.position.set(points[i].x, -.4, points[i].z);
+      });
+      route.geometry.dispose();
+      route.geometry = new T.BufferGeometry().setFromPoints([...points, points[0]].flatMap(p => [
+        new T.Vector3(p.x, -.4, p.z), new T.Vector3(p.x, .15, p.z), new T.Vector3(p.x, -.4, p.z),
+      ]));
+    }
     selection.box.copy(boundsOf(view.root, [...selected].flatMap((id) => objects.get(id) ?? [])));
     selection.visible = !selection.box.isEmpty();
     if (selection.visible) selection.box.expandByScalar(0.06);
@@ -124,7 +176,10 @@ export async function viewport(
   function focus(opening = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
-    if (selection.visible) {
+    if (opening && 'tiles' in doc && doc.sea === true) {
+      r = 38;
+      center.z -= 13;
+    } else if (selection.visible) {
       let box = selection.box;
       // On first open a post alone says little about the gate it belongs to.
       // Include the whole arrangement for small scenes. Frame still isolates the selection.
@@ -147,11 +202,15 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
+  let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
+    editWeather?.dispose();
+    editWeather = weather(scene, data);
     doc = data;
     selected = ids;
     clearPoses();
@@ -202,7 +261,7 @@ export async function viewport(
       if (!origin) return;
       const hit = view.pick(ray);
       const id = hit ? (nodes(doc).find((n) => n.id === hit)?.visualOf ?? hit) : hit;
-      const moving = !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      const moving = !drawing && !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
       gesture = { pointer: e.pointerId, id, origin, client: new T.Vector2(e.clientX, e.clientY), moving };
       if (moving) {
         controls.enabled = false;
@@ -230,6 +289,7 @@ export async function viewport(
       const g = gesture;
       cancel();
       if (g.client.distanceTo(new T.Vector2(e.clientX, e.clientY)) < 5) {
+        if (drawing) return drawing.add(g.origin.x, g.origin.z);
         if (g.id) select(g.id, e.shiftKey || e.ctrlKey || e.metaKey);
       } else if (g.moving) {
         const delta = ground(e)?.sub(g.origin);
@@ -271,6 +331,7 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    if (value) guards?.refresh();
     actors?.pause(value);
     direction?.pause(value);
     if (play) play.sim.paused = value || !!direction?.blocked();
@@ -305,6 +366,8 @@ export async function viewport(
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
       activeScene = sky();
+      weatherTime = 0;
+      playWeather = weather(activeScene, copy);
       activeCamera = new T.PerspectiveCamera(65, 1, 0.04, 400);
       const world = (worldView = new WorldView(models, { animate: true }));
       activeScene.add(world.root);
@@ -330,6 +393,7 @@ export async function viewport(
       begin = { ...play.sim.player };
       activeScene = play.scene;
       activeCamera = play.camera;
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
@@ -399,10 +463,14 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    guards?.dispose();
+    guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
+    playWeather?.dispose();
+    playWeather = undefined;
     worldView?.dispose();
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
@@ -431,7 +499,11 @@ export async function viewport(
   }
   function tick() {
     if (walk) {
+      const { x, z } = walk.player;
       walk.step();
+      // Keep a walker on the bank. An existing underwater spawn can still climb out.
+      if (doc.sea === true && !drive && (walk.ground(x, z) ?? -1) >= 0 &&
+          (walk.ground(walk.player.x, walk.player.z) ?? 0) < 0) walk.teleport(x, z);
       worldView!.update(1 / 60);
       if (!drive || !walk.ready) return;
       for (const mixer of mounted!.mixers) mixer.update(1 / 60);
@@ -476,7 +548,9 @@ export async function viewport(
     if (activeScene !== scene && !paused) {
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
+      let respawned = false;
       while (acc >= 1 / 60) {
+        if (playWeather) weatherTime += 1 / 60;
         if (direction && play) play.sim.paused = direction.blocked();
         if (direction?.blocked()) {
           clear();
@@ -484,7 +558,8 @@ export async function viewport(
         }
         else {
           tick();
-          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined);
+          if (guards?.step()) respawned = true;
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined, guards?.sees);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
           if (!waitingForWalk) elapsed += 1 / 60;
         }
@@ -506,7 +581,7 @@ export async function viewport(
           z: Math.round(position.z),
           seconds: Math.floor(seconds),
         };
-        report(readings, { x: position.x, z: position.z, seconds });
+        report(readings, { x: position.x, z: position.z, seconds, respawned });
       }
       if (drive && body && driver) {
         const s = drive.state,
@@ -540,10 +615,13 @@ export async function viewport(
       }
     }
     direction?.render();
+    if (activeScene === scene) editWeather?.update(activeCamera, 0);
+    else playWeather?.update(activeCamera, weatherTime);
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
   return {
+    drawPatrol, endPatrol,
     surface: {
       canvas,
       camera,
@@ -585,6 +663,12 @@ export async function viewport(
       stop();
       clearPoses();
       view.dispose();
+      endPatrol();
+      route.geometry.dispose();
+      route.material.dispose();
+      pinShape.dispose();
+      pinPaint.dispose();
+      editWeather?.dispose();
       selection.dispose();
       grid.dispose();
       models.dispose();

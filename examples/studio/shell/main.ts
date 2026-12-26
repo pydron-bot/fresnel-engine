@@ -18,6 +18,8 @@ import {
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
+import { checkGuards } from '../guards/simulation';
+import { islandWorld } from './island';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
 import { workspaceStore } from '../project/kinds';
@@ -56,7 +58,9 @@ delegateTaps(document.body, 'button:not([data-hold])');
 const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
+let drawerRevision = 0;
 function drawer(id = '') {
+  drawerRevision++;
   for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
     tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
@@ -227,13 +231,17 @@ async function boot() {
   const components = new Components(
     p,
     run,
-    (target) => {
-      if (target.document) current = target.document;
-      if (target.select !== undefined) {
-        jump = target.select;
-        selected = new Set(jump ? [jump] : []);
-      }
-      if (target.document || target.select) drawer();
+    () => {
+      // A later tap on Inspect (or another drawer) wins over this edit's request to show the viewport.
+      const revision = drawerRevision;
+      return (target) => {
+        if (target.document) current = target.document;
+        if (target.select !== undefined) {
+          jump = target.select;
+          selected = new Set(jump ? [jump] : []);
+        }
+        if ((target.document || target.select) && revision === drawerRevision) drawer();
+      };
     },
     visit,
     warn,
@@ -364,13 +372,36 @@ async function boot() {
       fields.append(make('p', unread || 'Choose a scene or world.'));
       return;
     }
-    if (components.active) return components.inspect(fields, selected.values().next().value);
+    if (components.active) {
+      const id = selected.values().next().value;
+      const guard = nodes(layout).find(n => n.id === id && n.guard);
+      if (guard) {
+        fields.append(button('Draw patrol', () => {
+          surface.off();
+          drawer();
+          view.drawPatrol(guard.id, (x, z) => {
+            if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
+            const offset = (v: number) => Math.round(v * 10) / 10;
+            components.patrolStop(guard.id, offset(x - guard.position[0]), offset(z - guard.position[2]));
+          });
+        }, 'Draw patrol', 'primary'));
+      }
+      return components.inspect(fields, id);
+    }
     const ids = new Set(selected);
     if (!ids.size) {
       fields.append(
         make('strong', p.manifest.documents[current].name),
         make('p', 'Select an object in the tree or view.'),
       );
+      if ('tiles' in layout) {
+        fields.append(
+          choice('Sea level', [['off', 'Dry land'], ['on', 'Water at 0 m']], layout.sea === true ? 'on' : 'off',
+            value => edit('Set sea level', d => { if (value === 'on') d.sea = true; else delete d.sea; })),
+          choice('Weather', [['off', 'Clear'], ['on', 'Coastal storm']], layout.storm === true ? 'on' : 'off',
+            value => edit('Set weather', d => { if (value === 'on') d.storm = true; else delete d.storm; })),
+        );
+      }
       const interfaces = Object.entries(p.manifest.documents)
         .filter(([, d]) => d.kind === 'hud')
         .map(([id, d]) => [projectRef('hud', id), d.name] as [string, string]);
@@ -590,6 +621,7 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
+    if (changed || !next) view.endPatrol();
     if (changed || !next) surface.off();
     else surface.cancel();
     layout = next;
@@ -745,6 +777,8 @@ async function boot() {
     if (!layout && !designer.active) return;
     try {
       const approvedLayout=layout;
+      view.endPatrol();
+      if (components.active && layout) checkGuards(nodes(layout));
       if(components.active&&components.codeIssue)throw Error(components.codeIssue);
       if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
         // A second tap on Play must not put a second question on top of the first.
@@ -777,6 +811,7 @@ async function boot() {
       const car = view.start(score, (values, at) => {
         overlay?.update(values);
         if (!course || testing || over) return;
+        if (at.respawned) course.restart();
         const state = course.step(at);
         if (state === 'finish') {
           over = true;
@@ -801,6 +836,8 @@ async function boot() {
             make('strong', 'Drive through the gold gate'),
             make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
           );
+        } else if (course.guarded) {
+          hint.append(make('strong', 'Slip past the guards to the gold gate'));
         } else {
           hint.append(
             make('strong', 'Walk to the gold finish'),
@@ -902,16 +939,24 @@ async function boot() {
       { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
+      { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Night watch', value: 'watch', note: 'Slip past two guards to the gold gate' },
       { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'island') {
+      const name = await ask('New world', 'Name', 'Coastal island', 'Create');
+      if (name) create('world', name, islandWorld(name));
+      return;
+    }
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'watch') return components.watch();
     if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
     if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
