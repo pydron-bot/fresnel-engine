@@ -169,7 +169,8 @@ export class CurbsideCauseways {
         made.push({ seg: { id: `causeway-${b.edge}-${i}-${k}`, x: (ax + bx) / 2, z: (az + bz) / 2, rot: Math.atan2(bx - ax, bz - az), long: n, nx: (nx / n) * way, nz: (nz / n) * way }, from, to: m.index.length });
       });
       const mx = (l.a.x + l.b.x) / 2, mz = (l.a.z + l.b.z) / 2, here = (x: number, z: number): boolean => Math.hypot(x - mx, z - mz) < b.width && nearest(b, x, z) === i;
-      for (const j of b.joints) if (here(j.x, j.z)) joint(m, j, b.width / 2);
+      // (The joints across the road are felt and heard, `thumps`, and not drawn: a hand wide and lying across the way one
+      // drives, they are thinner than a pixel from 20 m on, and flickered.)
       for (const p of b.lamps) if (here(p.hx, p.hz)) {
         const tall = 8.6;
         m.post(p.x, -0.5, p.z, 1, 0.24, CONCRETE, 'plaster', detail ? 7 : 5, 0.2);
@@ -459,17 +460,6 @@ function barrierPiece(m: Mesher, long: number): void {
   for (const s of [-1, 1]) {
     const p: [number, number, number][] = [[-0.26, 0.03, (s * long) / 2], [0.26, 0.03, (s * long) / 2], [0.12, 0.7, (s * long) / 2], [-0.09, 0.7, (s * long) / 2]];
     m.poly(s > 0 ? p : p.reverse(), shade(CONCRETE, 0.62), 'stone');
-  }
-}
-/** Two steel edges and the dark gap between them, across the road. */
-function joint(m: Mesher, j: { x: number; z: number; tx: number; tz: number }, half: number): void {
-  // Paving `K_ROAD` sits at `Y_PAVE + 0.002 = 0.072 m` (and car shadows at `Y_STREET_SHADOW = 0.104 m`).
-  // At `DECK_Y + 0.02 = 0.070 m`, the steel strips sat only 2 mm under the asphalt and z-fought into a flickering white line.
-  // Placing them at `DECK_Y + 0.034 = 0.084 m` clears `K_ROAD` by 12 mm while staying 20 mm below car/ped shadows.
-  const y = DECK_Y + 0.034;
-  for (const [a, b, c] of [[-0.17, -0.06, STEEL], [-0.06, 0.06, DARK], [0.06, 0.17, STEEL]] as const) {
-    const at = (u: number, s: number): [number, number, number] => [j.x + j.tx * u - j.tz * half * s, y, j.z + j.tz * u + j.tx * half * s];
-    flat(m, [at(a, -1), at(a, 1), at(b, 1), at(b, -1)], 1, c, 'metal');
   }
 }
 /** A gull on a lamp, looking along z: a body, a head, a bill, folded wings and a tail. */

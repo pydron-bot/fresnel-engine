@@ -145,6 +145,36 @@ describe("Curbside's roads over the water", () => {
     bridges.dispose();
   });
 
+  it('nothing thin lies across the road: from a car it is less than a pixel high, and flickers', () => {
+    for (const id of ['city', 'lowkey', 'sterling', 'palmera']) {
+      const { plan } = town(id), { bridges } = build(plan, 'high'), p = new THREE.Vector3(), q = new THREE.Vector3();
+      const joints = plan.bridges.flatMap((b) => b.joints);
+      expect(joints.length, id).toBeGreaterThan(0);
+      let across = 0;
+      for (const m of bridges.group.children as THREE.Mesh[]) {
+        if ((m as THREE.InstancedMesh).isInstancedMesh) continue;
+        const at = m.geometry.attributes.position, { array } = m.geometry.index!;
+        for (let i = 0; i < array.length; i++) {
+          p.fromBufferAttribute(at, array[i]);
+          q.fromBufferAttribute(at, array[i % 3 === 2 ? i - 2 : i + 1]);
+          // An edge from side to side over the paving (0.07 m; the deck itself lies under it).
+          if (Math.min(p.y, q.y) > 0.06 && Math.max(p.y, q.y) < 0.3 && p.distanceTo(q) > 5) across += joints.some((j) => Math.hypot((p.x + q.x) / 2 - j.x, (p.z + q.z) / 2 - j.z) < 1) ? 1 : 0;
+        }
+      }
+      expect(across, id).toBe(0);
+      bridges.dispose();
+    }
+  });
+
+  it('but the wheels still feel its joints', () => {
+    const { plan } = town('lowkey'), { bridges } = build(plan), j = plan.bridges.find((b) => !b.plain)!.joints[3];
+    const at = (d: number) => ({ x: j.x + j.tx * d, z: j.z + j.tz * d });
+    const far = at(-4), near = at(4);
+    expect(bridges.thumps(near as never, far.x, far.z)).toBe(2);
+    expect(bridges.thumps(far as never, far.x, far.z)).toBe(0);
+    bridges.dispose();
+  });
+
   it('draws only what is in reach, and little of it', () => {
     for (const id of ['city', 'lowkey', 'sterling']) {
       const { plan, roads } = town(id), { bridges } = build(plan);
