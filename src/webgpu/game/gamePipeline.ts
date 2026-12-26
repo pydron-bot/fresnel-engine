@@ -850,8 +850,8 @@ export class GamePipeline {
   setQuality(tier: QualityTier, keep: Settings = {}): void {
     if (tier === this._tier && Object.keys(keep).length === 0) return;
     // Another tier starts from the defaults, as `create` does: a preset that says nothing of motion blur (Medium's)
-    // left on what High had latched.
-    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS);
+    // left on what High had latched. The exposure is the game's (`create({ exposure })`): no preset speaks of it.
+    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS, { exposure: this.settings.exposure });
     this._tier = tier;
     Object.assign(this.userOverrides, keep);
     Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
