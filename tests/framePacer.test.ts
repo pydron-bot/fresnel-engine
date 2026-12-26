@@ -60,7 +60,7 @@ describe('FramePacer: work between the frames of a running game', () => {
     p.pause();
     d.work(400); // a frame of the game, before the step's end is noticed
     d.endTask();
-    expect(p.stats).toMatchObject({ steps: 2, longestMs: 9, totalMs: 15, lastMs: 9 });
+    expect(p.stats).toMatchObject({ steps: 2, longestMs: 9, totalMs: 15, lastMs: 9, waitedMs: 16 });
   });
 
   it('goes faster when hurried, and back', async () => {
@@ -98,6 +98,50 @@ describe('FramePacer: work between the frames of a running game', () => {
     expect(await given(600)).toBeGreaterThan(60);
     // (Longer than a second, again and again: no tab in the background.)
     expect(await given(1800)).toBeGreaterThan(100);
+  });
+
+  it('with nothing being played, goes from step to step, a frame between often enough for a picture, and back', async () => {
+    let t = 0;
+    let frames: ((t: number) => void)[] = [];
+    const soon: (() => void)[] = [];
+    const p = new FramePacer({ share: 0.5, maxMs: 8, now: () => t, requestFrame: (fn) => frames.push(fn), afterFrame: (fn) => fn(), afterTask: () => {}, soon: (fn) => soon.push(fn) });
+    const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+    let given = 0, steps = 0;
+    void (async () => { for (;;) { given = await p.next(); steps++; t += 10; } })();
+    p.nonstop(100);
+    // (The frame asked for before that comes first.)
+    const frame = async () => { for (const fn of frames.splice(0)) fn(t); await settle(); };
+    await frame();
+    expect([steps, given]).toEqual([1, 100]);
+    while (soon.length) { soon.shift()!(); await settle(); }
+    // Each may go on till the next frame is due; then it waits for one.
+    expect([steps, given, frames.length]).toEqual([10, 10, 1]);
+    await frame();
+    expect([steps, given]).toEqual([11, 100]);
+    p.hurry(0.5, 8);
+    while (soon.length) { soon.shift()!(); await settle(); }
+    const had = steps;
+    t = 1000;
+    for (let i = 0; i < 20; i++) { t += 16; await frame(); }
+    expect(steps - had).toBeLessThan(20);
+    expect(given).toBeLessThanOrEqual(8);
+    p.stop();
+  });
+
+  it('with nothing being played, does not wait for a frame that is late', async () => {
+    const frames: unknown[] = [];
+    const p = new FramePacer({ requestFrame: (fn) => frames.push(fn) });
+    p.nonstop(3);
+    expect(await p.next()).toBeGreaterThan(0);
+    expect(frames).toHaveLength(1);
+    // Come after all, it gives nobody a second step.
+    let more = 0;
+    p.hold();
+    void p.next().then(() => more++);
+    (frames[0] as (t: number) => void)(performance.now());
+    await new Promise((r) => setTimeout(r, 5));
+    expect(more).toBe(0);
+    p.stop();
   });
 
   it('gives each of two that wait at the same time a step of its own', async () => {

@@ -10947,6 +10947,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const bootDone = (t: BootTimer): void => void (host.timer ? undefined : t.finish());
   let weaponsPrewarm: THREE.Group | null = null;
   let firstPrewarm = true;
+  /** How much of a warm-up is over once its shaders are built, and only their compiles are waited for. */
+  const BUILT = 0.8;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
   let prewarmInFlight: Promise<void> = Promise.resolve();
   function prewarmCurbside(): Promise<void> {
@@ -11008,6 +11010,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           onProgress: (done, total, phase) => {
             if (phase === 'build') loadProgress.set('shaders', done / total, `${done} / ${total}`);
             else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);
+            timer.warmed = total > 0 ? (phase === 'build' ? 0 : BUILT) + (done / total) * (phase === 'build' ? BUILT : 1 - BUILT) : BUILT;
             if (phase === 'compile' && done >= total) loadProgress.begin('warm');
           },
         }));

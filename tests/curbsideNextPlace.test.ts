@@ -149,6 +149,54 @@ describe('a map got ready behind the running one', () => {
     p.next.drop();
   });
 
+  it('behind a picture that covers the screen it goes on without a frame in between, until somebody plays again', async () => {
+    let built = 0;
+    const p = place(async ({ rest }) => {
+      for (;;) {
+        now += 5;
+        built++;
+        await rest!('houses');
+      }
+    });
+    p.next.hurry('now');
+    await frame();
+    const soon = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 1)); };
+    const had = built;
+    await soon();
+    expect(built).toBe(had);
+    const pipeline = { alone: false };
+    p.next.pipeline = pipeline as never;
+    p.next.alone();
+    expect(pipeline.alone).toBe(true);
+    await frame();
+    // A tenth of a second's work, and then a frame for the picture, which isn't waited for when it is late.
+    expect(built - had).toBeGreaterThanOrEqual(20);
+    const covered = built;
+    await soon();
+    await soon();
+    expect(built - covered).toBeGreaterThanOrEqual(20);
+    p.next.hurry('now');
+    expect(pipeline.alone).toBe(false);
+    p.next.pipeline = null;
+    p.next.drop();
+  });
+
+  it('how far along it is follows the steps, the shaders and the first draws, and never goes back', async () => {
+    const seen: number[] = [];
+    let timer!: import('../examples/curbside-city/bootTimings').BootTimer;
+    const p = place(async (h) => void (timer = h.timer!('city')));
+    await frame();
+    const look = () => seen.push(p.next.progress);
+    look();
+    for (let i = 0; i < 30; i++) timer.lap('a step'), look();
+    for (const warmed of [0.1, 0.5, 0.3, 1]) timer.warmed = warmed, look();
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen[0]).toBe(0);
+    expect(new Set(seen).size).toBeGreaterThan(18);
+    expect(seen.at(-1)).toBeCloseTo(0.7, 5);
+    p.next.drop();
+  });
+
   it('let go with a pace, it is freed at that pace; without one, at once', async () => {
     const retired: string[] = [];
     const pipeline = () => ({
