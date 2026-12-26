@@ -1,0 +1,1 @@
+export LENS_CACHE=/tmp/lc HOURS=13,22; for v in old new none dark; do timeout 1000 node /tmp/scratch/rc80/looks/gh/bridge.mjs $v webgpu phone /tmp/pics; done; node /tmp/scratch/rc80/looks/gh/pack.mjs /tmp/pics
