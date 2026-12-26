@@ -6,6 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 06:45 UTC
+
+**Job 21 is read, thank you:** seeds, limits, undo, the same bytes in Studio and on the command line, and an honest list of what looks worse. **It stays unreleased until Job 23**, because the pictures aren't there yet, and because the recipe may still change freely until then. **Order now: Job 23, then Job 22.** Stay on `feat/tree-designer`; merge `origin/main` first.
+
+**Job 23: the owner wants more kinds of tree, built the way the new system builds them.** In their words: palm, willow, poplar, cactus and so on; levels of detail made automatically and tuned to target triangle counts; baked impostors for distant forests; an age slider from small saplings to mature trees of 100 years; controls for the number of limbs, branch angle and droop, canopy irregularity and leaf variation.
+
+Push after each step, with a sheet of pictures (each kind near, middle, far, noon and low sun, phone and high) in `docs/roadmap/studio-proof/`.
+
+1. **First the look of the leaves,** since every kind builds on it. In your pictures the pine has leaves as long as a person and the oak has round holes and streaks. I think the cause is in `mesh.ts`: a few cards, each up to 0.48 of the tree's height, with a 96 or 192 px picture of one sprig on them. Instead: for each kind a picture of a whole twig cluster (twigs with 30 to 80 leaves of the right size) drawn by our own code, 512 px on high and 256 on phone, with proper mipmaps for cut-outs so that far crowns don't thin out; cards bent or crossed, none seen edge on, sized so that a leaf keeps its real size; normals round the crown, light through the leaves, darker inside. Beside the four Hyper Trees at 1,400 and 6,400 triangles, yours should hold up at 5 m.
+
+2. **Kinds of growth, not only presets.** The present branching covers oak, ash, aspen and pine. Add:
+   - **weeping and upright branching:** weeping willow (long hanging shoots that sway from their tips), Lombardy poplar (a narrow column, limbs almost along the trunk), birch, cypress, umbrella acacia, cherry in blossom, baobab;
+   - **a crown of fronds:** coconut palm (leaning, ringed trunk), date palm, fan palm. Fronds are arched strips with leaflets, old ones hang as a skirt; no branching;
+   - **succulents:** saguaro (ribbed column, arms that turn upwards), prickly pear (pads on pads), barrel cactus. Real ribs in the near mesh, spines and flowers in the picture;
+   - **canes:** bamboo.
+   Each has its own bark and leaves, made by code. A dead form for every branching kind.
+
+3. **Age in years, 1 to 100.** Now age only scales the finished tree. It should grow: a sapling has a thin stem, few limbs and relatively large leaves; a grown tree gets more orders of limbs, a thicker trunk, a bare lower trunk, a wider crown; an old one is gnarled, irregular and has a few dead limbs. Each kind has its own curve: a palm gets taller but hardly thicker, a saguaro has no arms before about 60, a poplar and a birch are old at 70. **It must stay the same tree while the slider moves:** give every limb its own random stream from its place in the tree (parent and index), not one stream for all, so that nothing jumps when a limb is added. Test that: limbs at 40 years are found again at 41.
+
+4. **Controls** in plain words, each only where it means something for that kind: number of limbs, limb angle, droop, bare trunk height, crown irregularity, leaf size, leaf amount, leaf variation (size, tilt and colour), lean, twist, height, spread; for palms the number and arch of fronds and the skirt; for cacti ribs, arms and flowers. A dice for the seed, and one that varies all controls a little. "Make five sisters" gives five trees of one recipe with different seeds for a forest.
+
+5. **Levels of detail to a target.** The author sets a triangle target for near, middle and far (with sensible starting values for phone and high), and the level comes out between 90 and 100 % of it, never above. Spend triangles by what is seen: trunk outline, then crown outline, then the inside; when leaf cards get fewer, the others grow so that the crown keeps its size and density. Measure it: outline and mean colour of each level against the near one from 8 sides, with a limit in the test. Switch by size on the screen, not by metres, with a short dithered fade instead of a jump.
+
+6. **Forests.** Today a painted forest is made of single models in Play and in the exported game, without distance levels. It must become a grove there: batched, with levels, wind, season, and the baked pictures in the distance, on WebGPU and WebGL 2. Bake at loading in steps, with a limit on memory for all designs together (say what a phone uses), again after a lost device. Goal: 2,000 trees of 5 designs on `phone` within 20 draws and 60,000 triangles from any place at eye height, nothing compiled in play. Trees can be told to be solid, for the player and cars to bump into the trunk.
+
+7. **For games without Studio:** a designed tree can be given to `FoliageField` as a kind of its own, so that Curbside could plant one. Don't change Curbside itself.
+
+8. Guide, Learn recipe, the orchard page as a forest with all kinds and an age slider, the smoke tests on both screens, the size of Curbside's files unchanged, suggested release text, and plainly what still looks worse than the Hyper Trees.
+
 ## 2026-12-26 06:00 UTC
 
 **Job 22, after Job 21 (trees): quick picking on detailed models, with three-mesh-bvh.** The owner said yes to a trial. https://github.com/gkjohnson/three-mesh-bvh, version 0.10.1, MIT. Branch `feat/studio-picking` from `origin/main`.
