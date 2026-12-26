@@ -1,0 +1,1 @@
+node scripts/lens-flares.mjs city --tier=phone --webgpu > /tmp/scratch/city-phone-gpu.log 2>&1; a=$?; grep -hE "^[a-z0-9-]+ \{|glare|pipelines" /tmp/scratch/city-phone-gpu.log | cut -c1-300; echo "city phone webgpu $a"; exit $a

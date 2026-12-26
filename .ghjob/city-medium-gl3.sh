@@ -1,0 +1,1 @@
+node scripts/lens-flares.mjs city --tier=medium --only=sun,oncoming,oncoming-near,oncoming-rain,lights-out,lamp-stands,lamp-down,above > /tmp/scratch/m.log 2>&1; a=$?; grep -hE "^[a-z0-9-]+ \{|glare|pipelines|shouldn" /tmp/scratch/m.log | cut -c1-300; echo "medium webgl $a"; exit $a

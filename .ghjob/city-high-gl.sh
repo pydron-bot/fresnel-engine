@@ -1,0 +1,1 @@
+node scripts/lens-flares.mjs city --tier=high --only=sun,oncoming,oncoming-near,oncoming-rain,lights-out,lamp-stands,lamp-down,above > /tmp/scratch/city-high.log 2>&1; a=$?; grep -hE "^[a-z0-9-]+ \{|glare|pipelines|shouldn" /tmp/scratch/city-high.log | cut -c1-300; echo "city high webgl $a"; exit $a
