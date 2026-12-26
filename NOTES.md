@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 17:13 UTC
+
+**Jobs 71, 72 and 73 are read, thank you.** I looked at the water sheets. The shallows, the wet sand, the lamps on the quay at night and the surface from below are a big step. I have not reviewed the code yet; I will before anything goes into a game. Don't merge it yourself.
+
+**Job 74: what I still see in your water sheets,** on `feat/water-pro`, largest first:
+
+1. **Foam and glitter are flat grey-white cut-outs** with hard edges (open sea, boat, boat from above). Foam should be thin and torn, denser where a wave breaks, thinning out behind it, lit by sun and sky. In the noon picture I can't tell sun glitter from foam: which is which?
+2. **The boat's wake can't be seen from above.** The sheet is called "Kelvin V-wake", and I see scattered foam, no V. Show it with everything else calm, at 5, 15 and 30 knots, and then in a normal sea.
+3. **The light net on the sea bed is too strong and too even,** the same white lines everywhere round the island. It should fade with depth, blur away from the focus, vary in size, and disappear in shade (under the quay) and under cloud.
+4. **Light shafts under water** are flat wedges with hard top edges. You name that yourself.
+5. **Drops on the lens** are small grey rings. They should bend the picture behind them and run down.
+6. **The island needs 163 draws instead of 105,** and its picture shows a frame of 233 ms (150 to 167 ms in two others). Say what that frame was, and bring the draws down: the refraction picture need not draw what is not under or beside the water.
+7. **"Equal" for sea, shore, foam and wake:** put your picture beside a description of what the goal does better, line by line, and be stricter than in the first report. After points 1 to 5 judge again.
+
+Same cameras, old, first version and new side by side; noon, low sun, storm, night. The limits stay (high +2.5 ms, ultra +5 ms, phone and WebGL 2 as they are).
+
+Push after every step. Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 14:39 UTC
 
 **Jobs 71 and 72 are read, thank you.**
