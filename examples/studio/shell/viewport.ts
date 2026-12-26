@@ -35,7 +35,7 @@ export interface Direction {
 }
 
 /** Whole numbers for a display, and the exact place and time beside them. */
-export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number; respawned?: boolean }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
@@ -331,6 +331,7 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    if (value) guards?.refresh();
     actors?.pause(value);
     direction?.pause(value);
     if (play) play.sim.paused = value || !!direction?.blocked();
@@ -547,6 +548,7 @@ export async function viewport(
     if (activeScene !== scene && !paused) {
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
+      let respawned = false;
       while (acc >= 1 / 60) {
         if (playWeather) weatherTime += 1 / 60;
         if (direction && play) play.sim.paused = direction.blocked();
@@ -556,7 +558,7 @@ export async function viewport(
         }
         else {
           tick();
-          guards?.step();
+          if (guards?.step()) respawned = true;
           behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined, guards?.sees);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
           if (!waitingForWalk) elapsed += 1 / 60;
@@ -579,7 +581,7 @@ export async function viewport(
           z: Math.round(position.z),
           seconds: Math.floor(seconds),
         };
-        report(readings, { x: position.x, z: position.z, seconds });
+        report(readings, { x: position.x, z: position.z, seconds, respawned });
       }
       if (drive && body && driver) {
         const s = drive.state,

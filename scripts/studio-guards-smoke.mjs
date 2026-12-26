@@ -120,7 +120,11 @@ async function visit(phone) {
     await live.getByText(/Patrol · Target/).waitFor();
     await walk(live.getByText(/Player · 0.0, -1[5-9]/));
     assert.match(await live.innerText(), /Patrol/);
+    await page.locator('#pad').getByText(/^Finish ·/).waitFor();
     await shot('past');
+    await act(btn('Again'));
+    await live.getByText(/Patrol · Target/).waitFor();
+    assert.equal(await live.count(), 1);
     await act('#play');
     await ready();
     await act('#project');

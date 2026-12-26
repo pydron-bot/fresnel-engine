@@ -8,6 +8,7 @@ import { studioTypes } from '../examples/studio/project/components';
 import { prepareGame } from '../examples/studio/publish/game';
 import { compile } from '../examples/studio/behavior/compiler';
 import { tick } from '../examples/studio/behavior/runtime';
+import { course } from '../examples/studio/shell/course';
 import { checkGuards, simulation, stops, type Guard } from '../examples/studio/guards/simulation';
 import { nightWatch } from '../examples/studio/guards/sample';
 import { saved, type Item } from '../examples/studio/shell/document';
@@ -91,14 +92,19 @@ it('exports two patrols, supports undo, and lets a walker slip between their scr
   const doc = JSON.parse(original.json).layout;
   const play = new SceneRuntime(doc);
   const sim = simulation(doc.nodes, play.collision);
+  const run = course(doc)!;
+  expect(run.guarded).toBe(true);
+  let finished = false;
   expect(sim.guards).toHaveLength(2);
   expect(play.collision.queryRadius(0, 0, 20).length).toBeGreaterThan(0);
   play.keys.add('KeyW');
   for (let i = 0; i < 320; i++) {
     play.step();
     expect(sim.step(play.player)).toBeUndefined();
+    if (run.step(play.player) === 'finish') finished = true;
   }
   expect(play.player.z).toBeLessThan(-15);
+  expect(finished).toBe(true);
   await editor.edit('Change route', (e) => e.open(ids.scene).set(ids.guard, 'guard.patrol', [[1, 2]]));
   expect((await prepareGame(p.contents())).json).not.toBe(original.json);
   await p.undo();

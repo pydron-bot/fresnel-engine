@@ -805,6 +805,7 @@ async function boot() {
       const car = view.start(score, (values, at) => {
         overlay?.update(values);
         if (!course || testing || over) return;
+        if (at.respawned) course.restart();
         const state = course.step(at);
         if (state === 'finish') {
           over = true;
@@ -829,6 +830,8 @@ async function boot() {
             make('strong', 'Drive through the gold gate'),
             make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
           );
+        } else if (course.guarded) {
+          hint.append(make('strong', 'Slip past the guards to the gold gate'));
         } else {
           hint.append(
             make('strong', 'Walk to the gold finish'),

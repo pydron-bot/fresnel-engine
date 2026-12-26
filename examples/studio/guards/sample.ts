@@ -8,6 +8,8 @@ export async function nightWatch(edit: EntityEdit) {
   function part(name: string, position: Triple, size: Triple, color: string, solid = false) {
     return scene.add(name, { components: { transform: { position }, paint: { color }, block: { size, solid } } });
   }
+  // Leave the whole crossing clear of the finish gate's 1.5 m approach zone.
+  const finishZ = -16.6;
   const guards = [];
   for (const side of [-1, 1]) {
     const west = side < 0,
@@ -33,7 +35,7 @@ export async function nightWatch(edit: EntityEdit) {
         depth = 3 - 3.5 * i;
       part(label + ' freight ' + i, [x, 0, depth], [3, 2.7, 2.9], i % 2 ? '#396285' : '#a7493b', true);
     }
-    part(label + ' pillar', [side * 1.65, 0, -15], [0.4, 3.5, 0.4], '#ffae36', true);
+    part(label + ' pillar', [side * 1.65, 0, finishZ], [0.4, 3.5, 0.4], '#ffae36', true);
   }
   // A lit loading bay beyond the arch gives the walker a landmark even after crossing.
   part('Warehouse', [0, 0, -19.8], [25, 7, 0.35], '#203752', true);
@@ -51,8 +53,8 @@ export async function nightWatch(edit: EntityEdit) {
       );
   }
   for (let i = 0; i < 5; i++) part('Shutter ' + i, [0, 0.4 + i * 0.7, -19.49], [4.1, 0.07, 0.1], '#284d64');
-  part('Exit arch', [0, 3.5, -15], [3.7, 0.35, 0.4], '#ffd466');
-  part('Finish', [0, 0.02, -15], [3, 0.025, 0.36], '#ffc755');
+  part('Exit arch', [0, 3.5, finishZ], [3.7, 0.35, 0.4], '#ffd466');
+  part('Finish', [0, 0.02, finishZ], [3, 0.025, 0.36], '#ffc755');
   for (let i = 0; i < 9; i++) part('Guide stripe ' + i, [0, 0.012, 3 - 2 * i], [0.12, 0.01, 0.82], '#70d5ca');
   if (!edit.draft.manifest.entry) edit.draft.set({ entry: projectRef('entities', scene.id) });
   return { scene: scene.id, guard: guards[0] };

@@ -15,8 +15,8 @@
 ## Slip past the watch
 
 1. From Studio home choose **New project → Blank project · no files → Create → Edit in Studio**. Open **New → Night watch**. The west and east patrols walk behind two short screens.
-2. Choose **Play**. On a phone hold ↑. On a keyboard hold W. Follow the painted centre line to the gold arch. The Play inspector shows where you are. Pass Z −15. In the published game the same crossing finishes the run.
-3. Stop. Choose **West watch** in the tree, then **Inspect** on a phone. Change **Hear steps** to 10. Play and walk a few steps. The guard hears you behind the screen. Select the east patrol in **Inspect guard** to compare decisions. Stand still behind cover until the west patrol forgets the sound and returns.
+2. Choose **Play**. On a phone hold ↑. On a keyboard hold W. Follow the painted centre line to the gold arch. The Play inspector shows where you are. Pass Z −15. **Finish** freezes the run and leaves the last guard decision visible. **Again** starts a fresh patrol. **Edit** takes you back to the scene. The same crossing finishes the published game.
+3. Choose **Edit**. Choose **West watch** in the tree, then **Inspect** on a phone. Change **Hear steps** to 10. Play and walk a few steps. The guard hears you behind the screen. Select the east patrol in **Inspect guard** to compare decisions. Stand still behind cover until the west patrol forgets the sound and returns.
 4. Stop and undo. Choose **Draw patrol** in the inspector. Drag or pinch to adjust the view. Tap ground to add stops, then **Done**. Gold dots mark the stops. Each segment in the view joins two authored stops. Play computes the actual corners around solid obstacles. Set offsets precisely under **Guard**, or remove stops with the minus buttons. Use **Add stop** for keyboard entry.
 5. Open Project files and **Publish game → Single file**. The player gets a short notice when spotted or caught. The diagnostic inspector stays in Studio. For your own route, add **Guard** to a top-level object. A model can supply its appearance. Otherwise Studio adds a uniformed figure. To make a wall, add **Block** on a separate object and turn on **Solid cover**.
 
@@ -32,4 +32,4 @@ Run `npm test -- tests/studioGuards.test.ts` and `npm run test:studio-guards`. F
 
 On a shared Core i5-8500T running Node 24.22.2, three runs gave a median **117 ms** to build the floor and set up ten guards. For all ten together, the median of the three averages was **0.096 ms per tick** and the median 95th percentile was **0.149 ms**. The individual averages ranged from 0.090 to 0.217 ms. All three runs saw the player on 2,088 of 3,900 ticks including warm-up. Setup is synchronous. Measure it again on the target device before building a densely guarded level.
 
-[Draw a route](studio-proof/guards/desktop-drawing.png) · [Inspect footsteps on a phone](studio-proof/guards/phone-alert.png) · [Play offline](studio-proof/guards/desktop-published.png)
+[Draw a route](studio-proof/guards/desktop-drawing.png) · [Inspect footsteps on a phone](studio-proof/guards/phone-alert.png) · [Finish and replay](studio-proof/guards/phone-finish.png) · [Play offline](studio-proof/guards/desktop-published.png)

@@ -74,6 +74,7 @@ export function watch(
   pick.onchange = refresh;
   return {
     sees: sim.sees,
+    refresh,
     step() {
       clock++;
       const caught = sim.step(player);
@@ -95,6 +96,7 @@ export function watch(
         }
       }
       if (clock === 1 || clock % 8 === 0 || caught) refresh();
+      return caught === 'reset';
     },
     dispose() {
       panel.remove();

@@ -172,10 +172,11 @@ async function boot() {
     failed(e);
   };
   let from: Spot | undefined;
-  const update: Report = (values, { x, z, seconds }) => {
+  const update: Report = (values, { x, z, seconds, respawned }) => {
     if (director && blocked) return;
     overlay?.update(values);
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
+    if (respawned) from = undefined;
     const there = finish && reached(finish, (from ??= { x, z }), { x, z });
     from = { x, z };
     if (there) queueMicrotask(() => end('FINISH · ' + seconds.toFixed(1) + ' S'));
