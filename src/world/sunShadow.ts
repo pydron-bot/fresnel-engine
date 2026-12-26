@@ -138,3 +138,17 @@ export function applyShadowBox(light: THREE.DirectionalLight, box: ShadowBox): v
     cam.updateProjectionMatrix();
   }
 }
+
+const back = new THREE.Matrix4();
+/**
+ * Where a shadow box of a fixed size that goes with the camera is centred: `ahead` m from `eye` along the ground, the
+ * way `forward` (a unit vector) looks, so that it covers more of what is seen and less of what is behind. Looking
+ * straight down there is no way ahead, and the box stays under the camera. `light` turns the light's axes into the
+ * world's. The centre goes by whole texels of `texel` m across the light, so shadows don't crawl however the box moves.
+ */
+export function shadowCentre(out: THREE.Vector3, eye: THREE.Vector3, forward: THREE.Vector3, ahead: number, light: THREE.Matrix4, texel: number): THREE.Vector3 {
+  out.set(eye.x + forward.x * ahead, eye.y, eye.z + forward.z * ahead).applyMatrix4(back.copy(light).invert());
+  out.x = Math.round(out.x / texel) * texel;
+  out.y = Math.round(out.y / texel) * texel;
+  return out.applyMatrix4(light);
+}

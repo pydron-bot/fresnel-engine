@@ -30,6 +30,7 @@ import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } 
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
+import { clearSkyTexture } from './clearSky';
 import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
 import { CLOUD_BASE, CLOUD_SKY_DEPTH, compositeCloudLayers, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
@@ -53,7 +54,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** What the per-frame uniforms are set from. */
 
 import { installPrePassSlim } from './prePassSlim';
-import { sceneVelocityOutput } from './velocity';
+import { MoverVelocity, sceneVelocityOutput } from './velocity';
+import { liftOf } from '../../world/worldLift';
 export { keepSceneVelocity } from './velocity';
 
 export interface PostFrame {
@@ -95,6 +97,8 @@ export interface PostFrame {
   ssrStrength?: number;
   /** Runtime intensity of motion blur (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
   motionBlurStrength?: number;
+  /** TAAU only: how large the scene is drawn before it is brought up to the canvas (default: the `renderScale` setting). */
+  renderScale?: number;
   /** Scale on the god rays (default 1; uniform only, no rebuild). */
   godRaysStrength?: number;
   /** Falloff of the god rays' source round the sun (default 28; lower: cloud gaps further from the sun cast shafts). */
@@ -133,6 +137,15 @@ export interface PostOutputOptions {
    * from the picture; the shine is added as it is. Not on a tier without that pre-pass, nor when it returns null.
    */
   deferredLight?: ((depthTex: any, normalTex: any, uProjInv: any, uCamWorld: any, uCamPos: any) => DeferredLight | null) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /**
+   * What moves by itself in the scene (vehicles, their riders), asked for on every frame with motion blur in it. Given
+   * these, nothing else in the scene writes its motion: motion blur works the camera's out from the depth, and draws
+   * only these once more, for theirs. While the blur's strength is 0 neither happens, and it costs nothing. Without it
+   * the whole scene writes its motion on every frame. (With TAA or TAAU it always does: they need it.)
+   */
+  movers?: (() => readonly THREE.Object3D[]) | null;
+  /** What of the movers is left out all the same (`InstanceCuller.spare`). */
+  spareMover?: (object: THREE.Object3D) => boolean;
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -786,7 +799,9 @@ export function buildPost(
   const restirOn = !!batchE?.extraLights && ((s.festoonLights === 'ReSTIR DI' && final) || restirDebugView);
   const extraLightsOn = !!batchE?.extraLights && ((s.festoonLights !== 'off' || !!s.areaLights) && final || lightCellView || restirDebugView);
   const needNormal = aoOn || ssrOn || giOn || view === 'normals' || roughView || extraLightsOn || vsmPagesOn;
-  const needVelocity = taaOn || taauOn || motionOn || taaRejectionView || velView;
+  /** Motion from the depth and the movers alone ({@link PostOutputOptions.movers}). */
+  const moversOn = motionOn && !!outputOpts.movers && !taaOn && !taauOn && !taaRejectionView && !velView;
+  const needVelocity = taaOn || taauOn || (motionOn && !moversOn) || taaRejectionView || velView;
   const volOn = !!s.volumetric && final;
   const volHistory = volOn && s.volQuality !== 'full res, every frame';
   const cloudsOn = !!clouds && ((s.clouds === 'volumetric' && final) || cloudCostView);
@@ -962,6 +977,8 @@ export function buildPost(
   };
   const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1), uGodSpread = uniform(28);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
+  /** From where something is in this frame's view to where it was on the last frame's screen, had it stood still. */
+  const uToLast = uniform(new THREE.Matrix4());
   const uSsrStrength = uniform(1);
   const uNear = uniform(camera.near), uFar = uniform(camera.far);
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
@@ -1594,6 +1611,7 @@ export function buildPost(
 
   /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
+  const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
   let taauNode: TaauNode | null = null;
@@ -1618,13 +1636,23 @@ export function buildPost(
     const src = own(copyOf(color, 'motion blur: source')) as N;
     mbSrc = src;
     const upstream = color;
+    /** The screen motion at this pixel since the last frame, in NDC (y up). */
+    const motionHere = (): N => {
+      if (!movers) return vel!.sample(screenUV).xy;
+      const at = getViewPosition(screenUV, (scenePass.getTextureNode('depth') as N).sample(screenUV).r, uProjInv).toVar();
+      const was = (uToLast as N).mul(vec4(at, 1)).toVar();
+      const byCamera = vec2(screenUV.x, float(1).sub(screenUV.y)).mul(2).sub(1).sub(was.xy.div(max(was.w, 0.01)));
+      const own = (texture(movers.texture) as N).sample(screenUV).toVar();
+      // A mover is what is seen here only if it is as far away as the picture is: nothing stands in front of it.
+      return select(abs(own.z.add(at.z)).lessThan(at.z.mul(-0.02).add(0.05)), own.xy, byCamera);
+    };
     color = Fn(() => {
       const out = vec4(0).toVar();
       // 6.17.3: a latched motion blur at strength 0 (standing, slow) shrinks its texture pass to a pixel (`mbSrc`) and
       // passes the frame through: ~0.5 ms on High at 1280×720 on a P1000. A uniform's branch: uniform control flow.
       If(uMotion.greaterThan(0), () => {
         // Velocity is in NDC (y up); screen UVs run down, so flip y and halve.
-        const v = vel!.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(uMotion).toVar();
+        const v = motionHere().mul(vec2(0.5, -0.5)).mul(uMotion).toVar();
         const len = length(v);
         v.assign(select(len.greaterThan(0.08), v.mul(float(0.08).div(len)), v));
         const sum = vec3(0).toVar();
@@ -1643,6 +1671,10 @@ export function buildPost(
   let lateAt: ((at: N) => N) | null = null;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
+    if (late.sceneClouds) {
+      if (cloudsNode) cloudsNode.followOutput(late.sceneClouds);
+      else late.sceneClouds.value = clearSkyTexture();
+    }
     if (late.sceneColor) {
       const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;
@@ -1906,12 +1938,14 @@ export function buildPost(
   pipeline.outputColorTransform = false;
 
   const sunNdc = new THREE.Vector3(), fwd = new THREE.Vector3(), fogA = new THREE.Color(), fogB = new THREE.Color();
+  const toLast = new THREE.Matrix4();
+  let sceneScale: number | undefined;
   const ahead = new THREE.Vector3(), viewProj = new THREE.Matrix4(), lastViewProj = new THREE.Matrix4(), taauBufSize = new THREE.Vector2();
   let first = true;
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);
@@ -1995,6 +2029,13 @@ export function buildPost(
       if (ssrRefinedNode?.history) ssrRefinedNode.history.prevViewProj.value.copy(first ? viewProj : lastViewProj);
       if (cloudsNode) cloudsNode.prevViewProj.value.copy(first ? viewProj : lastViewProj);
       if (restirNode) restirNode.prevViewProj.value.copy(first ? viewProj : lastViewProj);
+      if (movers) {
+        // Multiplied here, where numbers are double: far from the middle of a map a shader's own would jitter. What a
+        // map in relief is drawn on may have sunk or risen since, all of it alike.
+        toLast.copy(camera.matrixWorld);
+        toLast.elements[13] += liftOf(scene)?.risen ?? 0;
+        uToLast.value.multiplyMatrices(first ? viewProj : lastViewProj, toLast);
+      }
       lastViewProj.copy(viewProj);
       first = false;
       const uw = f.underwater ?? 0;
@@ -2011,6 +2052,12 @@ export function buildPost(
       uGodSpread.value = f.godRaysSpread ?? 28;
       // Motion blur as long as a 60 fps camera's shutter, whatever the frame rate.
       uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240)) * Math.max(0, f.motionBlurStrength ?? 1);
+      if (movers) {
+        // The movers' last frame has to be the picture's last frame: the first one drawn after a rest only takes note.
+        const want = uMotion.value > 0;
+        if (want && !movers.fresh) uMotion.value = 0;
+        movers.due = want || warmingUp();
+      }
       if (mbSrc) {
         // Off: the pass still runs, into a 1×1 viewport (skipping it outright made three rebuild other passes'
         // materials whenever the blur started or stopped: 45 ms hitches on a P1000).
@@ -2018,6 +2065,7 @@ export function buildPost(
         if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
         else rt.viewport.set(0, 0, 1, 1);
       }
+      sceneScale = f.renderScale;
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
         // Threshold bloom: by day only the truly hot things bloom (sun glare on wet stone would smear everywhere);
@@ -2035,7 +2083,7 @@ export function buildPost(
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];
       if (taauNode) {
-        const sc = Math.max(0.5, Math.min(1.0, Number(s.renderScale ?? 0.9)));
+        const sc = Math.max(0.5, Math.min(1.0, Number(sceneScale ?? s.renderScale ?? 0.9)));
         taauNode.setInternalScale(sc);
         scenePass.setResolutionScale(sc);
         prePass?.setResolutionScale(sc);
@@ -2057,6 +2105,7 @@ export function buildPost(
           godRaysNode?.render(renderer);
           restirNode?.render(renderer);
         }
+        movers?.render(renderer, !!runPrePassDepthZero);
         pipeline.render();
       } finally {
         if (taauNode) {

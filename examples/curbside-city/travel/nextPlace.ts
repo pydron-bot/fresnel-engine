@@ -50,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -109,7 +109,7 @@ export class NextPlace {
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
-        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
         p.alone = this.isAlone;

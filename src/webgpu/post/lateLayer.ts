@@ -33,12 +33,19 @@ export interface LateLayer {
    * null if none of them does (then the chain does not copy the colour: one full-screen pass less).
    */
   readonly sceneColor: N | null;
+  /**
+   * Texture node whose `a` is how much of the sky shows through the drawn clouds (1: clear), for lights that stand in
+   * the sky. The chain points it at this frame's volumetric clouds, or at a clear sky where it draws none.
+   */
+  readonly sceneClouds?: N;
   /** Resolution of the late pass relative to the frame (1 = full; 0.5 = half each way). */
   readonly resolutionScale: number;
   /** Anything to draw this frame. */
   readonly active: boolean;
   /** Make every mesh drawable for a prewarm frame (visible, at least one instance); returns the undo. */
   forPrewarm(): () => void;
+  /** Small draws of its own, once this frame's depth is there and before the layer draws (`prewarm`: draw them all). */
+  beforeDraw?(renderer: THREE.Renderer, prewarm: boolean): void;
 }
 
 /**
@@ -77,6 +84,7 @@ export class LateLayerPassNode extends THREE.PassNode {
       return undefined;
     }
     const r = frame.renderer as THREE.Renderer;
+    this.layer.beforeDraw?.(r, prewarm);
     r.getClearColor(clearCol);
     const alpha = r.getClearAlpha();
     r.setClearColor(0x000000, 0);

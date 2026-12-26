@@ -192,6 +192,9 @@ jobs:
               npm run test:curbside:touch
               npm run test:curbside:press -- --only hud --sizes owner,home
               npm run test:curbside:press -- --only menus --sizes owner
+          # What a house hides, a lamp that lies and the view from above have no glare.
+          - name: lens flares
+            run: npm run test:curbside:flares
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL

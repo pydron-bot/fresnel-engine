@@ -28,7 +28,7 @@ import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
 import { createAurora } from './aurora';
 import { starlight } from './stars';
-import { cloudColumn, islandEnv, seaHorizon, ubHash, ubNoise, type N } from './ubTsl';
+import { LOW_SUN, cloudColumn, islandEnv, seaHorizon, ubHash, ubNoise, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
 
@@ -64,9 +64,14 @@ const AURORA = { raw: 0.95, graded: 0.2 } as const;
 /** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
 const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
-/** A low sun's band along the horizon. */
-const LOW_SUN = [1, 0.42, 0.12] as const;
 const LOW = new THREE.Color(...LOW_SUN);
+/**
+ * The evening on medium and up, by the true sun, as shares of the full band: along the horizon, on the clouds, and in
+ * the dusk of the reef towns. The scene's light is held at 24° or higher, so by it (phone and low) hardly any shows.
+ */
+export const SUNSET_BAND = { sky: 0.35, clouds: 0.35, dusk: 0.3 } as const;
+/** How much of the band there is with the sun at this height (the sine of it), above the horizon or as far below. */
+const lowSun = (height: number, night: number): number => (1 - THREE.MathUtils.smoothstep(Math.abs(height), 0.05, 0.45)) * (1 - 0.85 * night);
 const EDGE: [number, number, number] = [0, 0, 0];
 const OUT: [number, number, number] = [0, 0, 0];
 
@@ -100,9 +105,10 @@ export interface IslandSky {
   readonly seaEdge: { away: THREE.Color; toward: THREE.Color; sun: THREE.Vector2 };
   /**
    * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
-   * night); call once the fog is set for the frame, before rendering.
+   * night); call once the fog is set for the frame, before rendering. `sun`: toward the sun itself, wherever it is, and
+   * how much weather hides it (0 … 1), for the evening's band on medium and up.
    */
-  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky): void;
+  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky, sun?: { dir: THREE.Vector3; hidden: number }): void;
   /** Give the light that falls from the sky (linear) the aurora's colour, as bright as the aurora is now. */
   lightGround(hemi: THREE.Color): void;
   dispose(): void;
@@ -225,6 +231,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const uStorm = uniform(new THREE.Vector4(0, 1, 0, 0));
   const uFlash = uniform(0);
   const uSun = uniform(new THREE.Vector3(0.4, 0.8, 0.4).normalize());
+  /** The low sun's band: how much of it along the horizon, on the clouds and in a reef's dusk; and which way (x, z). */
+  const uLow = uniform(new THREE.Vector3());
+  const uLowTo = uniform(new THREE.Vector2(0, 1));
   const night = worldLight.night;
   const time = worldLight.time;
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -235,13 +244,12 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const d = normalize(positionLocal).toVar();
     const up = max(d.y, 0).toVar();
     const sun = normalize(uSun).toVar();
-    const sunUp = sun.y;
     // Day: deepening blue overhead. Night: navy.
     const zenith = mix(vec3(0.07, 0.24, 0.62), vec3(0.004, 0.008, 0.03), night);
     const c = mix(uHorizon, zenith, pow(up, 0.55)).toVar();
     // Low sun: an orange band along the horizon, brightest toward the sun, purple above it.
-    const low = float(1).sub(smoothstep(0.05, 0.45, sunUp.abs())).mul(float(1).sub(night.mul(0.85))).toVar();
-    const toward = max(dot(normalize(vec3(d.x, 0, d.z)), normalize(vec3(sun.x, 0, sun.z))), 0).toVar();
+    const low = uLow.x;
+    const toward = max(dot(normalize(vec3(d.x, 0, d.z)), vec3(uLowTo.x, 0, uLowTo.y)), 0).toVar();
     const band = exp(up.negate().mul(7)).toVar();
     c.assign(mix(c, vec3(...LOW_SUN), low.mul(band).mul(toward.mul(toward).mul(0.65).add(0.35))));
     c.assign(mix(c, vec3(0.45, 0.2, 0.42), low.mul(float(1).sub(band)).mul(0.35).mul(float(1).sub(up))));
@@ -273,7 +281,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
     if (own?.show === 'reef-dusk') {
-      const dusk = low.mul(smoothstep(0, 0.04, up));
+      const dusk = uLow.z.mul(smoothstep(0, 0.04, up));
       const reef = mix(vec3(1, 0.32, 0.055), vec3(0.69, 0.08, 0.26), smoothstep(0.02, 0.23, up));
       c.assign(mix(c, reef, dusk.mul(exp(up.mul(-3))).mul(toward.mul(0.35).add(0.55))));
     } else if (own?.show === 'meteors') {
@@ -296,8 +304,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
     // It is the city that lights them from below.
     cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
-    cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
-    cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
+    cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), uLow.y.mul(0.8)));
+    cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), uLow.y.mul(toward).mul(band).mul(1.2)));
     // Broad blue undersides, warm rim where the low sun catches thin edges.
     const edge = density.mul(float(1).sub(density)).mul(4).mul(profile.z);
     const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
@@ -384,7 +392,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   return {
     mesh,
     seaEdge,
-    update(camera, fog, lightDir, tier, storm) {
+    update(camera, fog, lightDir, tier, storm, sun) {
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
       uFlash.value = storm?.flash ?? 0;
@@ -398,7 +406,13 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       uSun.value.set(lightDir[0], lightDir[1], lightDir[2]);
       // The dome's own sums at the horizon (its low sun's band and night glow), on the CPU for the sea's far edge.
       const dark = night.value as number, raw = uRaw.value as number;
-      const low = harbour ? 0 : (1 - THREE.MathUtils.smoothstep(Math.abs(lightDir[1]), 0.05, 0.45)) * (1 - 0.85 * dark);
+      // (West: evening. The morning keeps the held light's.)
+      const evening = !!sun && sun.dir.x < 0 && tier !== undefined && tier !== 'phone' && tier !== 'low';
+      const full = harbour ? 0 : evening ? lowSun(sun.dir.y, dark) * (1 - 0.85 * sun.hidden) : lowSun(lightDir[1], dark);
+      const low = evening ? full * SUNSET_BAND.sky : full;
+      uLow.value.set(low, evening ? full * SUNSET_BAND.clouds : full, evening ? full * SUNSET_BAND.dusk : full);
+      if (evening) uLowTo.value.set(sun.dir.x, sun.dir.z).normalize();
+      else uLowTo.value.set(lightDir[0], lightDir[2]).normalize();
       const glow = harbour ? 0 : dark * (worldLight.cityGlow.value as number) * (uClarity.value * 0.5 + 0.5);
       const h = seaHorizon;
       for (const [to, sea, share] of [[uAway.value, h.away.value, 0.35], [uToward.value, h.toward.value, 1]] as const) {
@@ -414,7 +428,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
         } else sea.copy(to);
       }
       h.light.value.copy(uSun.value);
-      h.sun.value.set(lightDir[0], lightDir[2]).normalize();
+      h.sun.value.copy(uLowTo.value);
+      h.low.value = low;
       seaEdge.away.copy(h.away.value);
       seaEdge.toward.copy(h.toward.value);
       seaEdge.sun.copy(h.sun.value);

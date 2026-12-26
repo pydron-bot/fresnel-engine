@@ -2,14 +2,14 @@
  * Feature page: reflections, god rays and lens. One `GamePipeline` post chain in a roofed hall with a polished
  * floor, lit by a low sun through five slots in its end wall: Hi-Z screen-space reflections, screen-space god rays,
  * shadowed volumetric light, physical bokeh depth of field, the lens pass (vignette, chromatic aberration, grain) and
- * energy-conserving bloom.
+ * energy-conserving bloom. Lens flares on the sun and on a searchlight that sweeps the hall, in one draw.
  * Strength sliders drive uniforms (no rebuild); the volumetric, DoF and lens switches rebuild the chain once.
  * URL: `?ssr=0`, `?ssrStr=`, `?rays=0`, `?vol=1`, `?haze=`, `?dof=1`, `?focus=`, `?fstop=`, `?lens=0`, `?bloom=`,
- * `?split=1`, `?sunEl=`, `?tier=`, `?backend=webgl`.
+ * `?flares=0`, `?flareStr=`, `?beam=`, `?split=1`, `?sunEl=`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
 import { abs, color, float, floor, fract, max, mix, positionWorld } from 'three/tsl';
-import { EngineLoop } from '../../../src/index';
+import { EngineLoop, FLARES, LensFlares, type FlareKind } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
@@ -119,6 +119,37 @@ const orbGeo = new THREE.SphereGeometry(0.3, 24, 16);
   add(new THREE.Mesh(orbGeo, glow(c, 9)), x, 1.4, z, false);
 });
 
+// ---- a searchlight on the left wall: it turns from side to side and looks at the camera for a moment each time
+const LAMP_AT = new THREE.Vector3(-4.3, 3.1, -4);
+const lampLens = glow(0xfff2d8, 14);
+const lampHead = new THREE.Group();
+lampHead.position.copy(LAMP_AT);
+const lampBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.5, 20).rotateX(Math.PI / 2), darkStoneMat);
+const lampGlass = new THREE.Mesh(new THREE.CircleGeometry(0.19, 24), lampLens);
+lampGlass.position.z = 0.26;
+lampHead.add(lampBody, lampGlass);
+scene.add(lampHead);
+
+// ---- lens flares: the sun and the searchlight, any others you offer, in one draw
+const flares = new LensFlares({ tier });
+pipeline.setLateLayer(flares);
+/** The kinds the sliders change. */
+const flareKinds: { sun: FlareKind; lamp: FlareKind } = {
+  sun: { ...FLARES.sun },
+  lamp: { ...FLARES.spotlight, radius: 0.19, clear: 0.6 },
+};
+const beam = new THREE.Vector3();
+const offerFlares = (dt: number, time: number) => {
+  const toEye = Math.atan2(camera.position.x - LAMP_AT.x, camera.position.z - LAMP_AT.z);
+  lampHead.rotation.set(0.04, toEye + (state.beam + (state.sweep ? Math.sin(time * 0.6) * 40 : 0)) * THREE.MathUtils.DEG2RAD, 0, 'YXZ');
+  lampHead.getWorldDirection(beam);
+  flares.begin();
+  flares.strength = state.flaresOn ? state.flares : 0;
+  flares.offer({ key: 'sun', kind: flareKinds.sun, far: true, x: sky.sunDir.x, y: sky.sunDir.y, z: sky.sunDir.z, level: 1, r: 1, g: 0.86, b: 0.62 });
+  flares.offer({ key: 'searchlight', kind: flareKinds.lamp, x: LAMP_AT.x + beam.x * 0.27, y: LAMP_AT.y + beam.y * 0.27, z: LAMP_AT.z + beam.z * 0.27, dx: beam.x, dy: beam.y, dz: beam.z, level: 1, r: 1, g: 0.95, b: 0.84 });
+  flares.update(dt, camera);
+};
+
 // ---- the split divider (the chain's own before/after wipe: left = raw scene pass, right = full chain)
 const divider = document.createElement('div');
 divider.className = 'split-divider';
@@ -137,6 +168,7 @@ const state = {
   haze: 0.8,
   dofOn: false, focus: 8,
   bloomOn: true, bloom: 0.6,
+  flaresOn: true, flares: 1, beam: 0, sweep: true,
   split: false, splitX: 0.5,
   pause: false,
 };
@@ -161,9 +193,9 @@ const applyDof = () => {
 
 type Preset = Record<string, number | boolean | string>;
 const PRESETS: Record<string, Preset> = {
-  clean: { ssr: true, ssrStr: 1, rays: true, raysStr: 0.8, vol: false, haze: 0.8, dof: false, lens: false, bloomOn: true, bloom: 0.4 },
-  cinematic: { ssr: true, ssrStr: 1, rays: true, raysStr: 0.8, vol: true, haze: 0.6, dof: true, focus: 6, fstop: 1.8, lens: true, bloomOn: true, bloom: 0.7 },
-  off: { ssr: false, rays: false, vol: false, dof: false, lens: false, bloomOn: false },
+  clean: { ssr: true, ssrStr: 1, rays: true, raysStr: 0.8, vol: false, haze: 0.8, dof: false, lens: false, bloomOn: true, bloom: 0.4, flares: false },
+  cinematic: { ssr: true, ssrStr: 1, rays: true, raysStr: 0.8, vol: true, haze: 0.6, dof: true, focus: 6, fstop: 1.8, lens: true, bloomOn: true, bloom: 0.7, flares: true },
+  off: { ssr: false, rays: false, vol: false, dof: false, lens: false, bloomOn: false, flares: false },
 };
 const applyPreset = (id: string) => {
   for (const [k, v] of Object.entries(PRESETS[id])) lab.set(k, v);
@@ -210,6 +242,16 @@ const lab = createLab('post-optics', [
   { kind: 'toggle', id: 'lens', label: 'Vignette, aberration & grain (L)', value: tier !== 'phone' && tier !== 'low', hotkey: 'KeyL', onChange: (v) => pipeline.set('lens', v) },
   { kind: 'toggle', id: 'bloomOn', label: 'Bloom (B)', value: true, hotkey: 'KeyB', onChange: (v) => { state.bloomOn = v; applyBloom(); } },
   { kind: 'slider', id: 'bloom', label: 'Bloom strength', min: 0, max: 2, step: 0.05, value: 0.6, onInput: (v) => { state.bloom = v; applyBloom(); } },
+  { kind: 'section', label: 'Lens flares' },
+  { kind: 'toggle', id: 'flares', label: 'Flares on the sun and the searchlight (F)', value: true, hotkey: 'KeyF', onChange: (v) => { state.flaresOn = v; } },
+  { kind: 'slider', id: 'flareStr', label: 'Flare strength', min: 0, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { state.flares = v; } },
+  { kind: 'slider', id: 'flareSize', label: 'Glow size', min: 0.3, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { flareKinds.sun.size = FLARES.sun.size * v; flareKinds.lamp.size = FLARES.spotlight.size * v; } },
+  { kind: 'slider', id: 'flareRays', label: 'Rays', min: 0, max: 3, step: 0.1, value: 1, unit: '×', onInput: (v) => { flareKinds.sun.rays = FLARES.sun.rays * v; flareKinds.lamp.rays = FLARES.spotlight.rays * v; } },
+  { kind: 'slider', id: 'flareStreak', label: 'Streak', min: 0, max: 3, step: 0.1, value: 1, unit: '×', onInput: (v) => { flareKinds.lamp.streak = FLARES.spotlight.streak * v; } },
+  { kind: 'slider', id: 'flareGhosts', label: 'Reflections in the lens', min: 0, max: 5, step: 1, value: 3, onInput: (v) => { flareKinds.sun.ghosts = flareKinds.lamp.ghosts = v; } },
+  { kind: 'toggle', id: 'sweep', label: 'The searchlight turns', value: true, onChange: (v) => { state.sweep = v; } },
+  { kind: 'slider', id: 'beam', label: 'It points past the camera by', min: -60, max: 60, step: 1, value: 0, unit: '°', onInput: (v) => { state.beam = v; } },
+  { kind: 'toggle', id: 'calm', label: 'As with reduced motion', value: matchMedia('(prefers-reduced-motion: reduce)').matches, onChange: (v) => { flares.calm = v; } },
   { kind: 'section', label: 'Sun' },
   { kind: 'slider', id: 'sunEl', label: 'Sun elevation', min: 1, max: 30, step: 0.5, value: 4.5, unit: '°', onInput: (v) => { sky.sunOverride!.elevation = v; } },
   { kind: 'slider', id: 'sunAz', label: 'Sun bearing', min: -40, max: 40, step: 1, value: 7, unit: '°', onInput: (v) => { sky.sunOverride!.azimuth = (v + 360) % 360; } },
@@ -224,6 +266,7 @@ lab.setBackend(pipeline.backendName);
 // apply again after it (idempotent) as every page does.
 lab.apply();
 sky.update(camera.position, 0);
+offerFlares(0, 0);
 await load.step('shaders');
 await pipeline.prewarm({ onProgress: load.prewarmProgress, runtimeEffects: ['ssr'] });
 lab.apply();
@@ -247,6 +290,7 @@ const loop = new EngineLoop({
     const applyChanged = applying !== wasApplying;
     wasApplying = applying;
     sky.update(camera.position, dt);
+    offerFlares(dt, simTime);
     frameExtra.fogMul = state.haze;
     frameExtra.splitWipe = state.split;
     frameExtra.splitX = state.splitX;
@@ -256,7 +300,7 @@ const loop = new EngineLoop({
       const s = pipeline.stats;
       const on = [
         state.ssrOn && 'SSR', state.raysOn && 'rays', pipeline.settings.volumetric && 'vol', state.dofOn && 'DoF',
-        pipeline.settings.lens && 'lens', state.bloomOn && 'bloom',
+        pipeline.settings.lens && 'lens', state.bloomOn && 'bloom', state.flaresOn && 'flares',
       ].filter(Boolean).join(' ') || 'post off';
       lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${pipeline.isApplying ? 'rebuilding…' : on}`);
     }
@@ -267,6 +311,6 @@ await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   state,
-  pipeline, sky, lab,
+  pipeline, sky, lab, flares,
   stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames, applying: pipeline.isApplying, ...pipeline.stats }),
 };

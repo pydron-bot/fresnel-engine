@@ -132,6 +132,7 @@
     "test:curbside:screens": "node scripts/curbside-screens.mjs",
     "test:curbside:touch": "node scripts/curbside-touch.mjs",
     "test:curbside:press": "node scripts/curbside-press.mjs",
+    "test:curbside:flares": "node scripts/lens-flares.mjs city --only=sun,sun-hidden,oncoming,lamp-stands,lamp-down,above",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
     "test:curbside:sound": "node scripts/curbside-sound.mjs",

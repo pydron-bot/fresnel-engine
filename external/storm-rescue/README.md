@@ -42,6 +42,7 @@ Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to k
 | `src/layout.ts` | The chart: island, shoals, harbour, where people wait |
 | `src/handling.ts`, `src/boat.ts` | The boat's physics, then its looks |
 | `src/world.ts`, `src/life.ts`, `src/effects.ts` | Sea, weather, island, lights, animals, spray |
+| `src/flares.ts` | The glare of the low sun, the lighthouse and the lamps |
 | `src/gulls.ts` | How the gulls fly, sit and take shelter. No graphics, so tests can watch them |
 | `src/actors.ts`, `src/people.ts` | Who is who, the village, and drawing everybody |
 | `src/boarding.ts`, `src/crew.ts`, `src/deck.ts` | How people climb aboard, sit down and step ashore, and what there is to hold on to. No graphics |
