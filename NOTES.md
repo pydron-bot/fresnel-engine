@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 06:00 UTC
+
+**Job 22, after Job 21 (trees): quick picking on detailed models, with three-mesh-bvh.** The owner said yes to a trial. https://github.com/gkjohnson/three-mesh-bvh, version 0.10.1, MIT. Branch `feat/studio-picking` from `origin/main`.
+
+**What is there.** Studio picks with three's `Raycaster`, which tests every triangle of a mesh: `tools/editor/{main,sceneTools,brush,worldEditor,worldView}.ts` and `examples/studio/shell/viewport.ts`. The Surface tool counts its work and stops at a limit, so on a dense model it may stop early.
+
+1. **Measure first, pushed before the change:** a click, a drag with the Surface tool and a brush stroke, on a scene with models of 10,000, 100,000 and 500,000 triangles, and on a normal starter. Milliseconds for each (median, 95th percentile), and how often the Surface tool reaches its limit. If nothing takes over 4 ms on scenes people really make, say so and stop there: then we don't need it.
+2. **If it helps:** exactly 0.10.1, as a development dependency, used by Studio's pages only. Look into the package before it runs (install scripts, requests to other hosts). It must not reach the engine's `dist`, an exported game or the command line's file: show the sizes before and after. Give its notice in `ASSETS_CREDITS.md` under "Code attributions".
+3. **In use:** no patched prototypes for the whole page. Trees are built when a mesh is first picked, a large one without a pause anybody feels, kept by geometry, thrown away when the geometry changes or its model is replaced. Moving, skinned and instanced things must be hit as exactly as before; where the package can't, three's own way stays.
+4. **The same hits:** a test that compares old and new on several hundred rays, hits and misses, from outside and inside, with turned and mirrored objects. The Surface tool's work limit stays, and still uses no clock.
+5. The table again, `test:studio-snapping` and the other Studio scripts, and pictures only if something looks different.
+
 ## 2026-12-26 05:45 UTC
 
 **Job 20 is read, thank you.** Guards one can see thinking, and the lost tap you found on the way: both good. `feat/studio-guards` (3580a3f) will be reviewed here for the release after rc.79. rc.79, with your Studio work in it, is on `main` (d97ce95) and being deployed.
