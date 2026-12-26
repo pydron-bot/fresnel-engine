@@ -6,7 +6,7 @@
  * reusable WebGPU/TSL surface helper (`createPuddleUniforms`, `puddleOverlayNode`).
  */
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, floor, Fn, fract, If, length, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { clamp, dot, float, floor, Fn, fract, If, length, max, mix, normalize, pow, reflect, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 
 export const TYRE_SPRAY_MIN_WETNESS = 0.15;
 export const TYRE_SPRAY_MIN_SPEED = 6;
@@ -208,7 +208,16 @@ const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, 
  * default is a self-contained sine-hash value noise of the same shape).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any, gutterNode: any, u: PuddleUniforms, noise?: PuddleNoise) {
+export function puddleOverlayNode(
+  worldPosXZ: any,
+  viewDir: any,
+  baseColor: any,
+  gutterNode: any,
+  u: PuddleUniforms,
+  noise?: PuddleNoise,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  skySample?: ((reflectDir: any) => any) | null,
+) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hash2 = noise?.hash ?? ((p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -254,7 +263,16 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
         smoothstep(0.46, 0.68, lit).add(float(1.0).sub(smoothstep(1.5, 5.0, high)).mul(0.28)),
         smoothstep(0.55, 0.7, fbm2(vec2(side.mul(0.4).add(3.0), 5.0))),
       );
-      out.assign(puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle, street));
+      const skyCol = skySample
+        ? (() => {
+            const pN = normalize(vec3(rip.x, 1.0, rip.y));
+            const refl = reflect(pv.negate(), pN);
+            const cl = skySample(vec3(refl.x, max(refl.y, float(0.005)), refl.z)).toVar();
+            const base = vec3(u.uSkyTint);
+            return base.mul(cl.a).add(cl.rgb);
+          })()
+        : vec3(u.uSkyTint);
+      out.assign(puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), skyCol, vec3(u.uLampColor), float(u.uNight), rip.z, puddle, street));
     });
     return out;
   })();

@@ -226,7 +226,7 @@ export class CachedSkyClouds {
   private readonly outCamPos = new THREE.Vector3();
   private readonly outSunDir = new THREE.Vector3(0, 1, 0);
 
-  constructor(private readonly clouds: CloudSystem, opts: CachedSkyOptions = {}) {
+  constructor(private clouds: CloudSystem, opts: CachedSkyOptions = {}) {
     const cfg = { ...DEFAULT_CACHED_SKY_OPTIONS, ...opts };
     this.width = cfg.width;
     this.height = cfg.height;
@@ -271,6 +271,33 @@ export class CachedSkyClouds {
 
   get currentStrip(): number { return this.stripIdx; }
   get blend(): number { return this.uBlend.value; }
+
+  /** Current triple-buffered finished panorama pair and crossfade weight (for inline sky/water/paint/puddle compositing). */
+  getPanoramaTextures(): { prev: THREE.Texture; curr: THREE.Texture; blend: number; warpK: number; width: number; height: number } {
+    return {
+      prev: this.rts[this.prevIdx].texture,
+      curr: this.rts[this.currIdx].texture,
+      blend: this.uBlend.value,
+      warpK: this.warpK,
+      width: this.width,
+      height: this.height,
+    };
+  }
+
+  /** Repoint the uniform source to a new world's `CloudSystem` (shares the same baked noise volumes; zero shader recompile). */
+  setCloudSource(clouds: CloudSystem): void {
+    this.clouds = clouds;
+  }
+
+  /** Shift cached world camera coordinates by `(dx, dz)` during a seamless town crossing (avoids a hard rebuild/cut). */
+  shiftOrigin(dx: number, dz: number): void {
+    for (let i = 0; i < 3; i++) {
+      this.metaCam[i].x += dx;
+      this.metaCam[i].z += dz;
+    }
+    this.snapCamPos.value.x += dx;
+    this.snapCamPos.value.z += dz;
+  }
 
   /** Build the frozen-snapshot panorama strip ray-march shader using `CloudSystem`'s exact noise/density/cirrus code. */
   private buildStripMaterial(): void {
@@ -554,7 +581,7 @@ export class CachedSkyClouds {
       const v = vRaw.mul(vScale).add(vBias);
       // Exact inverse of `az = (u - 0.5) * 2π`, `rd = (sin(az) cos(el), sin(el), -cos(az) cos(el))`.
       // Use explicit LOD 0 so `atan` branch cut at `±π` never causes a derivative seam.
-      const uCoord = atan(d.x, d.z.negate()).mul(invTwoPi).add(0.5);
+      const uCoord = atan(d.x, select(abs(d.x).add(abs(d.z)).lessThan(1e-5), float(-1), d.z.negate())).mul(invTwoPi).add(0.5);
       const uv = vec2(uCoord, v);
       const p0: N = this.texPrevNode.sample(uv).level(float(0));
       const p1: N = this.texCurrNode.sample(uv).level(float(0));

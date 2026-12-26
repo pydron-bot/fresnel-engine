@@ -266,6 +266,19 @@ export class StormSea {
   private readonly uWaveScale = uniform(1);
   private readonly uLevelOffset = uniform(0);
   private readonly uSkyReflect = uniform(1);
+  private readonly uSkyCloudOn = uniform(0);
+  private skyCloudSample: ((dir: N) => N) | null = null;
+
+  /** Attach an optional 3D sky-cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) before `createMesh()`. */
+  setSkyCloudSample(fn: ((dir: N) => N) | null, on = fn !== null): void {
+    this.skyCloudSample = fn;
+    this.uSkyCloudOn.value = fn && on ? 1 : 0;
+  }
+
+  /** Toggle live cloud-panorama reflection weight on the sea (`0` falls back to analytic sky gradient). */
+  setSkyCloudWeight(w: number): void {
+    this.uSkyCloudOn.value = this.skyCloudSample ? THREE.MathUtils.clamp(w, 0, 1) : 0;
+  }
   private readonly uFoamBright = uniform(1);
   private readonly uStormSurge = uniform(0);
   private readonly uLampsOn = uniform(0);
@@ -817,7 +830,15 @@ export class StormSea {
       // Sky in the water. Steep waves can point the mirror below the horizon: that light has bounced off more water.
       const R: N = reflect(V.negate(), Nn).toVar();
       const up: N = clamp(R.y.add(faces.mul(0.45)), 0, 1);
-      const sky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
+      const skyBase: N = mix(horizon, zenith, pow(up, 0.55));
+      const skyClouded: N = this.skyCloudSample
+        ? (() => {
+            const cl: N = this.skyCloudSample(vec3(R.x, max(R.y, float(0.005)), R.z)).toVar();
+            const show: N = smoothstep(-0.02, 0.08, R.y).mul(this.uSkyCloudOn);
+            return mix(skyBase, skyBase.mul(cl.a).add(cl.rgb), show);
+          })()
+        : skyBase;
+      const sky: N = skyClouded.mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
 
       // Water body: dark from above, green where a crest is thin and the light is behind it, sandy in the shallows.
       const lift: N = clamp(vOffset.y.div(amp[0].add(amp[1]).add(0.35)).mul(0.5).add(0.5), 0, 1);
