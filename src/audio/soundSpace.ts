@@ -280,7 +280,9 @@ export class SoundSpace {
 
   /** False while the browser holds the sound (a call, an app switch): what is started then would all sound at once later. */
   private get awake(): boolean {
-    return !('close' in this.context) || this.context.state === 'running';
+    const state: string = this.context.state;
+    // (An offline context is `suspended` while whoever renders it steps the sound.)
+    return (state !== 'suspended' && state !== 'interrupted' && state !== 'closed') || 'startRendering' in this.context;
   }
 
   /** Once a drawn frame, after `ear` is written. */

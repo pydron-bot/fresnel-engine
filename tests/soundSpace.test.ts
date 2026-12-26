@@ -360,7 +360,7 @@ describe('sounds from a whole side', () => {
 /** A kit with three clips, and the sources it started. */
 async function kit(options: SoundSpaceOptions = {}) {
   const audio = new FakeAudio(), out = audio.node('out') as unknown as AudioNode;
-  Object.assign(audio, { decodeAudioData: async () => ({ duration: 2, numberOfChannels: 1 }), close: async () => {} });
+  Object.assign(audio, { decodeAudioData: async () => ({ duration: 2, numberOfChannels: 1 }) });
   const k = new SoundKit({ bang: { max: 99 }, siren: { near: 14, far: 230 } }, () => 0.5, options);
   k.frame(audio.context, out, 0, 0, 0, 1);
   k.add(new Map(['bang', 'siren', 'sea'].map((n) => [n, [{ data: new Uint8Array(4), loop: n === 'bang' ? 0 : 1.6 }]])));
