@@ -155,7 +155,7 @@ ROADMAP_SHOTS=/tmp/trees npm run test:studio-trees
 
 ## What the orchard costs
 
-The [200-tree planting](../../examples/features/tree-designer/index.html?forest=200) has 40 copies each of five designs. These WebGL 2 figures include the ground and 200 twelve-triangle shade patches. Forcing detail draws every instance through that level. Automatic counts vary during a fade. From the initial camera there are 1 near, 26 middle, 68 far and 105 pictures.
+The [200-tree planting](../../examples/features/tree-designer/index.html?forest=200) has 40 copies each of five designs. These WebGL 2 figures include the ground and 200 twelve-triangle shade patches. Forcing detail draws every instance through that level. Automatic counts vary during a fade. The same phone view on WebGPU took 17 draws and 27,099 triangles in automatic mode. From the initial camera there are 1 near, 26 middle, 68 far and 105 pictures.
 
 | Detail | Phone draws | Phone triangles | High draws | High triangles |
 | --- | ---: | ---: | ---: | ---: |
@@ -163,7 +163,7 @@ The [200-tree planting](../../examples/features/tree-designer/index.html?forest=
 | Middle | 8 | 98,403 | 8 | 362,003 |
 | Far mesh | 8 | 33,603 | 8 | 102,003 |
 | Picture | 8 | 2,803 | 8 | 2,803 |
-| Automatic | 17 | 27,099 | 17 | 89,623 |
+| Automatic | 17 | 27,289 | 17 | 89,623 |
 
 [The dense forest](../../examples/features/tree-designer/index.html?forest=2000&tier=phone) uses 400 copies each of the five designs. It folds shade into the ground draw. Across 16 eye-height positions on the phone tier, WebGL 2 and WebGPU both peaked at 20 draws and 59,999 triangles, including the ground and output pass. The test forces a second bake, then counts new pipelines during play. Both backends reported zero. This is a software Chromium check. Actual device loss, phone frame rates and hardware memory pressure remain unmeasured. The forest budget applies to this planting. Extra designs need their own picture draws. Other objects in a published game add to the totals.
 
