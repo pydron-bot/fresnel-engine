@@ -257,7 +257,9 @@ try {
     }
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
-    if (v.need === true && !(s.on && s.shown > (v.lamp ? 0.01 : 0.03))) wrong.push(`${name}: no glare`);
+    // (A street lamp's is faint; so is a headlight's where bloom spreads its light already. Hidden, either is 0.)
+    const least = v.lamp ? 0.01 : v.car && (tier === 'high' || tier === 'ultra') ? 0.015 : 0.03;
+    if (v.need === true && !(s.on && s.shown > least)) wrong.push(`${name}: no glare`);
     if (v.need === false && s.on && (s.shown > 0.03 || (v.down && s.drawn))) wrong.push(`${name}: a glare that shouldn't be there`);
     if (v.dark && s.power > 0.1) wrong.push(`${name}: the power is still on`);
     if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
