@@ -192,6 +192,9 @@ jobs:
               npm run test:curbside:touch
               npm run test:curbside:press -- --only hud --sizes owner,home
               npm run test:curbside:press -- --only menus --sizes owner
+          # What a house hides, a lamp that lies and the view from above have no glare.
+          - name: lens flares
+            run: npm run test:curbside:flares
           - name: Curbside's player and police, on foot and at car doors
             run: npm run test:curbside:player
           - name: every Curbside screen
@@ -227,6 +230,11 @@ jobs:
             run: |
               npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
               npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
+          # What the player chose in Settings has to reach a town got ready ahead.
+          - name: towns from the map, on High
+            run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --timeout=600 --route=city,lowkey,northridge
+          - name: a town picked right after another quality
+            run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --settings=low --timeout=600 --route=city,lowkey,city
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour

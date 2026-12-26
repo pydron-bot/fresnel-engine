@@ -338,6 +338,12 @@ export interface GamePipelineOptions {
    * Asked again whenever the post chain is built: return null where the materials have those lights themselves.
    */
   deferredLightNode?: PostOutputOptions['deferredLight'];
+  /**
+   * What moves by itself in the scene (vehicles, their riders): with it, motion blur draws only these again for their
+   * motion and takes the rest from the camera's, and does no work at all while its strength is 0
+   * (`PostOutputOptions.movers`). Everything else that moves is blurred as if it stood still.
+   */
+  movers?: PostOutputOptions['movers'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
   /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
@@ -366,7 +372,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
@@ -464,6 +470,7 @@ export class GamePipeline {
   /**
    * 6.19 (backlog item 6): zero-compile GPU budget governor scaling resolution, idle-capable effects
    * (SSR, motion blur, bloom), LOD bias and distant shading to hold a target frame time using `GpuTimer`.
+   * It is the renderer's: every {@link fork} has the same one, so what it has learnt outlives a change of world.
    */
   readonly governor: GpuBudgetGovernor;
   /** GPU timestamp query reader (active when `renderer.trackTimestamp` is true). */
@@ -591,6 +598,9 @@ export class GamePipeline {
     // The GPU may have gone while no world was on screen: the last one retired, this one not up yet.
     if (this.shared.early) this.fail(this.shared.early, false);
     this.applyRendererSettings();
+    // Its own scale, at the level the last world played at; its first frames are no measure of it.
+    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    this.governor.pause();
     if (typeof window !== 'undefined') this.unbindResize = bindViewportResize(this.renderer.domElement, (w, h) => this.resize(w, h));
   }
 
@@ -629,6 +639,8 @@ export class GamePipeline {
     this.disposed = true;
     this.applyGen++;
     this.applying = false;
+    this.clearHoldAfterNextRender = false;
+    this.removeHoldFrame();
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();
@@ -723,18 +735,22 @@ export class GamePipeline {
     this.maxPixelRatioByTier = { ...(from?.maxPixelRatioByTier ?? {}), ...opts.maxPixelRatioByTier };
     this.shaderCache = from ? from.shaderCache : new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
     this.detachShaderMonitor = from ? from.detachShaderMonitor : attachShaderBuildMonitor(info.renderer, this.shaderCache);
-    const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
-    const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
-    this.governor = new GpuBudgetGovernor({
-      ...opts.governor,
-      enabled: opts.governor?.enabled ?? urlGov,
-      targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
-      onChange: (budget, level, reason) => {
-        this.resizeDue = true;
-        opts.governor?.onChange?.(budget, level, reason);
-      },
-    });
+    if (from) this.governor = from.governor;
+    else {
+      const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
+      const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
+      this.governor = new GpuBudgetGovernor({
+        ...opts.governor,
+        enabled: opts.governor?.enabled ?? urlGov,
+        targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
+        onChange: (budget, level, reason) => {
+          // The world on screen by then, which may be a fork.
+          (shared.live ?? this).resizeDue = true;
+          opts.governor?.onChange?.(budget, level, reason);
+        },
+      });
+    }
     // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).
     if (!from && typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
@@ -748,12 +764,12 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null };
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, spareMover: (o) => this.instanceCuller.spare(o) };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    if (!from) this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
 
     // The sky dome and water surfaces live on NO_DEPTH, transmissive glass on TRANSMISSIVE: the camera must see them.
     camera.layers.enable(NO_DEPTH);
@@ -814,11 +830,14 @@ export class GamePipeline {
    * and GPU-idle so the next frame runs at full speed without a multi-second compile stall).
    */
   async setQualityAsync(tier: QualityTier, keep: Settings = {}): Promise<void> {
+    this.captureHoldFrame();
     this.setQuality(tier, keep);
     if (this.dirty && !this.disposed) {
       await this.startAsyncApply();
     } else if (this.applyPromise) {
       await this.applyPromise;
+    } else {
+      this.clearHoldAfterNextRender = true;
     }
   }
 
@@ -826,11 +845,14 @@ export class GamePipeline {
    * Apply a batch of `set()` / `setQuality()` mutations and prewarm any resulting post-chain rebuild asynchronously.
    */
   async applySettingsAsync(mutate: () => void): Promise<void> {
+    this.captureHoldFrame();
     mutate();
     if (this.dirty && !this.disposed) {
       await this.startAsyncApply();
     } else if (this.applyPromise) {
       await this.applyPromise;
+    } else {
+      this.clearHoldAfterNextRender = true;
     }
   }
 
@@ -841,12 +863,17 @@ export class GamePipeline {
    */
   setQuality(tier: QualityTier, keep: Settings = {}): void {
     if (tier === this._tier && Object.keys(keep).length === 0) return;
+    // Another tier starts from the defaults, as `create` does: a preset that says nothing of motion blur (Medium's)
+    // left on what High had latched. The exposure is the game's (`create({ exposure })`): no preset speaks of it.
+    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS, { exposure: this.settings.exposure });
     this._tier = tier;
     Object.assign(this.userOverrides, keep);
     Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
-    this.governor.reset();
+    if (!this.waiting) {
+      this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+      this.governor.reset();
+    }
     this.shaderCache.setTier(this._tier);
     this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
@@ -859,7 +886,7 @@ export class GamePipeline {
     this.userOverrides[key] = value;
     if (this.settings[key] === value) return;
     this.settings[key] = value;
-    if (key === 'renderScale') this.governor.setBaseRenderScale(Number(value));
+    if (key === 'renderScale' && !this.waiting) this.governor.setBaseRenderScale(Number(value));
     if (key === 'renderScale' || key === 'upscaler' || key === 'aa') this.resize();
     if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
     if ((CHAIN_KEYS as readonly string[]).includes(key)) this.markDirty(key);
@@ -871,8 +898,10 @@ export class GamePipeline {
     for (const k of ks) delete this.userOverrides[k];
     Object.assign(this.settings, PRESETS[TIER_PRESET[this._tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
-    this.governor.reset();
+    if (!this.waiting) {
+      this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+      this.governor.reset();
+    }
     this.shaderCache.setTier(this._tier);
     this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
@@ -1417,11 +1446,66 @@ export class GamePipeline {
           this.applying = false;
           this.applyPromise = null;
           this.setApplyingUi(false);
+          this.clearHoldAfterNextRender = true;
         }
       }
     };
     this.applyPromise = run();
     return this.applyPromise;
+  }
+
+  private holdCanvas: HTMLCanvasElement | null = null;
+  private clearHoldAfterNextRender = false;
+
+  /**
+   * Snapshot the last rendered frame (or a calm slate backdrop if WebGPU already released the swapchain image)
+   * into a temporary overlay canvas so `resize()` during a tier change never exposes a black viewport.
+   */
+  private captureHoldFrame(): void {
+    if (typeof document === 'undefined' || this.disposed || this.waiting || !this.post || this.holdCanvas) return;
+    const src = this.renderer.domElement as HTMLCanvasElement | undefined;
+    if (!src || typeof src.getBoundingClientRect !== 'function') return;
+    const rect = src.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const hold = document.createElement('canvas');
+    hold.dataset.fresnelHold = '1';
+    hold.width = w;
+    hold.height = h;
+    Object.assign(hold.style, {
+      position: 'fixed',
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      pointerEvents: 'none',
+      zIndex: '1',
+    });
+    const ctx = hold.getContext('2d');
+    if (ctx) {
+      let copied = false;
+      try {
+        ctx.drawImage(src, 0, 0, w, h);
+        const px = ctx.getImageData(Math.floor(w / 2), Math.floor(h / 2), 1, 1).data;
+        copied = px[3] >= 10;
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#182434');
+        g.addColorStop(1, '#101824');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    document.body?.appendChild(hold);
+    this.holdCanvas = hold;
+  }
+
+  private removeHoldFrame(): void {
+    this.holdCanvas?.remove();
+    this.holdCanvas = null;
   }
 
   private setApplyingUi(active: boolean): void {
@@ -1762,6 +1846,10 @@ export class GamePipeline {
       if (!this.waiting) this.perf.renderEnd();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
+      if (this.clearHoldAfterNextRender) {
+        this.clearHoldAfterNextRender = false;
+        this.removeHoldFrame();
+      }
     }
   }
 
@@ -1811,6 +1899,8 @@ export class GamePipeline {
     f.focus = this.dofFocus;
     const govOn = !!this.governor?.enabled && !this.inInternalRender;
     f.ssrStrength = govOn ? this.ssrStrength * this.governor.budget.ssrScale : this.ssrStrength;
+    // (Without TAAU the canvas itself gets smaller, `resize`.)
+    f.renderScale = govOn ? this.governor.budget.renderScale : undefined;
     f.motionBlurStrength = govOn ? this.motionBlurStrength * this.governor.budget.motionBlurScale : this.motionBlurStrength;
     f.godRaysStrength = this.godRaysStrength;
     f.godRaysSpread = this.godRaysSpread;
@@ -1865,6 +1955,8 @@ export class GamePipeline {
     this.disposed = true;
     this.applyGen++;
     this.applying = false;
+    this.clearHoldAfterNextRender = false;
+    this.removeHoldFrame();
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();
