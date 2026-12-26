@@ -97,7 +97,7 @@ const smooth01 = (x: number): number => {
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Deterministic town + day transform so no two towns or consecutive days share the same heap layout. */
-export function cloudHeapTransformFor(mapId: CurbsideMapId, day = 0): { offsetX: number; offsetZ: number; angleRad: number } {
+export function cloudHeapTransformFor(mapId: CurbsideMapId, day = 0): { offsetX: number; offsetZ: number; angleRad: number; dayCover: number } {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < mapId.length; i++) {
     h ^= mapId.charCodeAt(i);
@@ -107,10 +107,14 @@ export function cloudHeapTransformFor(mapId: CurbsideMapId, day = 0): { offsetX:
   const hx = ((h ^ Math.imul(d + 11, 374761393)) >>> 0) / 4294967296;
   const hz = ((Math.imul(h, 668265263) ^ Math.imul(d + 29, 2246822519)) >>> 0) / 4294967296;
   const ha = ((Math.imul(h, 1274126177) ^ Math.imul(d + 47, 3266489917)) >>> 0) / 4294967296;
+  const hc = ((Math.imul(h, 2246822519) ^ Math.imul(d + 71, 668265263)) >>> 0) / 4294967296;
+  // Day-to-day variety: some days nearly clear (few isolated hero heaps), others full of groups and scraps.
+  const dayCover = +(0.26 + hc * 0.74).toFixed(3);
   return {
-    offsetX: Math.round((hx - 0.5) * 15600),
-    offsetZ: Math.round((hz - 0.5) * 15600),
+    offsetX: Math.round((hx - 0.5) * 19600),
+    offsetZ: Math.round((hz - 0.5) * 19600),
     angleRad: +(ha * Math.PI * 2).toFixed(4),
+    dayCover,
   };
 }
 
@@ -176,12 +180,12 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
     wetOvercast,
   );
   const altitude = lerp(
-    lerp(isSterling ? 1500 : 1580, 1500, sunset),
+    lerp(isSterling ? 1620 : 1680, 1580, sunset),
     snowiness > storminess ? 980 : 1080,
     wetOvercast,
   );
-  // Real fair-weather cumulus proportions (~1050–1220 m deep over 0.9–1.35 km heaps so none exceed 25% frame width).
-  const depth = lerp(isSterling ? 1050 : 1180, snowiness > storminess ? 1650 : 3200, wetOvercast);
+  // Real fair-weather cumulus towers (~1460–1600 m deep over broad flat bases; distant heroes ~20–32% width, overhead < 25%).
+  const depth = lerp(isSterling ? 1460 : 1600, snowiness > storminess ? 1650 : 3200, wetOvercast);
   const towering = smooth01((Math.max(storm, rain) - 0.35) / 0.55) * (1 - snowiness * 0.85);
 
   const midCov = lerp(
@@ -418,7 +422,7 @@ export class CurbsideSky3d {
   private shadowTexBound: THREE.Texture | null = null;
   private cloudTime = 0;
   private cloudClockInit = false;
-  private dayIndex = 0;
+  private dayIndex = typeof location !== 'undefined' ? (Number(new URLSearchParams(location.search).get('day')) || 0) : 0;
   private prevHour = -1;
   private stormShadowFrame = 0;
 
@@ -613,6 +617,8 @@ export class CurbsideSky3d {
     this.prevHour = hour;
     const xform = cloudHeapTransformFor(mapId, this.dayIndex);
     cached.setHeapTransform(xform.offsetX, xform.offsetZ, xform.angleRad);
+    const dayParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cloudCover') : null;
+    cached.setHeapDayCover(dayParam !== null ? Number(dayParam) : xform.dayCover);
 
     // 1. Update `shadowRT` at the DISPLAYED blended cloud time (zero lightMap/skyProbes wasted work).
     cs.quality.lightMap = false;

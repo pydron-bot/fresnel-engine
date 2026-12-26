@@ -96,14 +96,14 @@ export interface CachedSkyDisplayedState {
 }
 
 export const DEFAULT_FAIR_WEATHER_HEAP_OPTIONS: Required<FairWeatherHeapOptions> = {
-  weatherScale: 15600,
+  weatherScale: 19600,
   cells: 6,
   fillChance: 0.80,
-  radiusMin: 0.028,
-  radiusMax: 0.042,
-  shapeScale: 2400,
-  detailScale1: 720,
-  detailScale2: 340,
+  radiusMin: 0.009,
+  radiusMax: 0.058,
+  shapeScale: 1950,
+  detailScale1: 560,
+  detailScale2: 240,
   seed: 1337,
 };
 
@@ -149,65 +149,116 @@ function heapTileFbm(u: number, v: number, baseP: number, seed: number): number 
   return sum / norm;
 }
 
-interface HeapLobe { x: number; y: number; r: number; h: number; d: number; cluster: number }
+interface HeapLobe { x: number; y: number; r: number; h: number; rank: number; d: number; cluster: number }
 
 /**
- * Bake a tileable `256²` RGBA8 discrete cumulus-heap weather map.
- * Opening between clouds comes from wide `R = 0` blue lanes between dense (`R = 1`) multi-lobe heaps — never from
- * subtracting a negative bias across a broad cloud sheet.
+ * Bake a tileable `256²` RGBA8 discrete cumulus-heap weather map with true hierarchical organic variety:
+ * - Hero multi-tower complexes (`r = 0.046–0.060`, 4–6 asymmetric turrets), mid clusters (`0.022–0.034`, loosely
+ *   grouped so some nearly touch while leaving wide open blue elsewhere), and small torn scraps (`0.010–0.017`).
+ * - Size ratio ~`1 : 5.5` with zero grid rows; channel `B` stores each lobe's `dayRank` so `setHeapDayCover`
+ *   cleanly varies days from nearly clear (a few hero heaps) to full fair-weather cumulus skies with zero re-bake.
  */
 export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.DataTexture {
   const cfg = { ...DEFAULT_FAIR_WEATHER_HEAP_OPTIONS, ...opts };
   const S = 256;
-  const cells = Math.max(2, Math.round(cfg.cells));
   const seed = cfg.seed;
+  let rng = (seed * 1664525 + 1013904223) >>> 0;
+  const rand = (): number => {
+    rng = (Math.imul(rng ^ (rng >>> 15), 2246822519) + 3266489917) >>> 0;
+    return rng / 4294967296;
+  };
+  const wrapDist = (ax: number, ay: number, bx: number, by: number): number => {
+    let dx = bx - ax; dx -= Math.round(dx);
+    let dy = by - ay; dy -= Math.round(dy);
+    return Math.hypot(dx, dy);
+  };
 
-  // 1. Place jittered cluster centres with gentle separation so neighbouring heaps keep blue lanes between them.
-  const centres: { x: number; y: number; r: number; h: number; d: number; id: number }[] = [];
+  interface Cluster { x: number; y: number; r: number; h: number; rank: number; d: number; tier: 0 | 1 | 2; id: number }
+  const clusters: Cluster[] = [];
   let nextId = 0;
-  for (let cy = 0; cy < cells; cy++) {
-    for (let cx = 0; cx < cells; cx++) {
-      if (heapHash2(cx, cy, seed + 5) > cfg.fillChance) continue;
-      const jx = (heapHash2(cx, cy, seed + 17) - 0.5) * 0.62;
-      const jy = (heapHash2(cx, cy, seed + 29) - 0.5) * 0.62;
-      const x = (cx + 0.5 + jx) / cells;
-      const y = (cy + 0.5 + jy) / cells;
-      const sizeT = heapHash2(cx, cy, seed + 43);
-      const r = cfg.radiusMin + (cfg.radiusMax - cfg.radiusMin) * Math.pow(sizeT, 0.85);
-      const h = 0.56 + 0.42 * (0.45 * sizeT + 0.55 * heapHash2(cx, cy, seed + 61));
-      const d = 0.88 + 0.12 * heapHash2(cx, cy, seed + 79);
-      centres.push({ x, y, r, h, d, id: nextId++ });
-    }
-  }
-  // Enforce generous clear blue channels between distinct clusters (periodic wrap).
-  for (let i = 0; i < centres.length; i++) {
-    for (let j = i + 1; j < centres.length; j++) {
-      const a = centres[i], b = centres[j];
-      let dx = b.x - a.x; dx -= Math.round(dx);
-      let dy = b.y - a.y; dy -= Math.round(dy);
-      const dist = Math.hypot(dx, dy);
-      const minDist = (a.r + b.r) * 1.82;
-      if (dist < minDist) {
-        const shrink = Math.max(0.55, dist / Math.max(minDist, 1e-4));
-        if (a.r <= b.r) a.r *= shrink; else b.r *= shrink;
+
+  // 1. Hero cumulus complexes (6 per 19.6 km tile): grouped unevenly so some nearly touch with wide open blue lanes.
+  const heroCount = 6;
+  for (let i = 0; i < heroCount; i++) {
+    const r = 0.044 + rand() * 0.015;
+    let x = rand(), y = rand();
+    for (let tries = 0; tries < 40; tries++) {
+      let tx: number, ty: number;
+      if ((i === 2 || i === 4) && clusters.length > 0) {
+        // Pair two heroes near an existing hero to form natural cloud streets / groups & leave bigger blue gaps.
+        const anchor = clusters[i === 2 ? 0 : 1];
+        const ang = rand() * Math.PI * 2;
+        const dist = (anchor.r + r) * (0.94 + rand() * 0.36);
+        tx = (anchor.x + Math.cos(ang) * dist + 1) % 1;
+        ty = (anchor.y + Math.sin(ang) * dist + 1) % 1;
+      } else {
+        tx = rand(); ty = rand();
+      }
+      const minGap = (i === 2 || i === 4) ? 0.88 : 1.75;
+      if (clusters.every((c) => wrapDist(tx, ty, c.x, c.y) > (r + c.r) * minGap)) {
+        x = tx; y = ty; break;
       }
     }
+    const h = 0.86 + rand() * 0.14;
+    const rank = i === 0 ? 1.0 : (0.76 + rand() * 0.22);
+    clusters.push({ x, y, r, h, rank: Math.min(1, rank), d: 0.94 + rand() * 0.06, tier: 0, id: nextId++ });
   }
 
-  // 2. Expand each cluster into 1 dominant turret + 2-3 asymmetric flanking lobes for natural irregular footprints.
+  // 2. Mid-size cumulus clusters (11 per tile): clustered tightly beside hero groups or drifting solo in wide blue.
+  const midCount = 11;
+  for (let i = 0; i < midCount; i++) {
+    const r = 0.022 + rand() * 0.011;
+    let x = rand(), y = rand();
+    for (let tries = 0; tries < 32; tries++) {
+      let tx: number, ty: number;
+      if (i % 3 !== 0 && clusters.length > 0) {
+        const anchor = clusters[Math.floor(rand() * heroCount)];
+        const ang = rand() * Math.PI * 2;
+        const dist = (anchor.r + r) * (0.90 + rand() * 0.65);
+        tx = (anchor.x + Math.cos(ang) * dist + 1) % 1;
+        ty = (anchor.y + Math.sin(ang) * dist + 1) % 1;
+      } else {
+        tx = rand(); ty = rand();
+      }
+      if (clusters.every((c) => wrapDist(tx, ty, c.x, c.y) > (r + c.r) * 0.86)) {
+        x = tx; y = ty; break;
+      }
+    }
+    const h = 0.48 + rand() * 0.24;
+    clusters.push({ x, y, r, h, rank: 0.40 + rand() * 0.36, d: 0.86 + rand() * 0.10, tier: 1, id: nextId++ });
+  }
+
+  // 3. Small torn cumulus humilis & fractus scraps (24 per tile): ~1:5.5 smaller than heroes, low ragged wisps.
+  const scrapCount = 24;
+  for (let i = 0; i < scrapCount; i++) {
+    const r = 0.009 + rand() * 0.006;
+    let x = rand(), y = rand();
+    if (rand() < 0.72 && clusters.length > 0) {
+      const anchor = clusters[Math.floor(rand() * (heroCount + midCount))];
+      const ang = rand() * Math.PI * 2;
+      const dist = (anchor.r + r) * (0.85 + rand() * 1.45);
+      x = (anchor.x + Math.cos(ang) * dist + 1) % 1;
+      y = (anchor.y + Math.sin(ang) * dist + 1) % 1;
+    }
+    const h = 0.16 + rand() * 0.12;
+    clusters.push({ x, y, r, h, rank: 0.08 + rand() * 0.32, d: 0.56 + rand() * 0.18, tier: 2, id: nextId++ });
+  }
+
+  // 4. Expand each cluster into asymmetric multi-tower cumulus complexes (broad wide base, bold stepped turrets).
   const lobes: HeapLobe[] = [];
-  for (const c of centres) {
-    lobes.push({ x: c.x, y: c.y, r: c.r, h: c.h, d: c.d, cluster: c.id });
-    const count = 2 + (heapHash2(c.id, 3, seed + 101) > 0.45 ? 1 : 0);
-    const baseAng = heapHash2(c.id, 7, seed + 113) * Math.PI * 2;
+  for (const c of clusters) {
+    lobes.push({ x: c.x, y: c.y, r: c.r, h: c.tier === 0 ? c.h * 0.82 : c.h, rank: c.rank, d: c.d, cluster: c.id });
+    const count = c.tier === 0 ? (4 + Math.floor(rand() * 2)) : c.tier === 1 ? (2 + Math.floor(rand() * 2)) : (rand() < 0.45 ? 1 : 0);
+    const baseAng = rand() * Math.PI * 2;
     for (let k = 0; k < count; k++) {
-      const ang = baseAng + (k * Math.PI * 2) / count + (heapHash2(c.id, k, seed + 131) - 0.5) * 0.95;
-      const off = c.r * (0.36 + 0.22 * heapHash2(c.id, k, seed + 149));
+      const ang = baseAng + (k * Math.PI * 2) / Math.max(1, count) + (rand() - 0.5) * 1.15;
+      const isPeak = c.tier === 0 && k < 2;
+      const off = c.r * (isPeak ? (0.24 + rand() * 0.30) : c.tier === 0 ? (0.48 + rand() * 0.36) : (0.34 + rand() * 0.38));
       const lx = (c.x + Math.cos(ang) * off + 1) % 1;
       const ly = (c.y + Math.sin(ang) * off + 1) % 1;
-      const lr = c.r * (0.44 + 0.18 * heapHash2(c.id, k, seed + 167));
-      const lh = c.h * (0.48 + 0.34 * heapHash2(c.id, k, seed + 191));
-      lobes.push({ x: lx, y: ly, r: lr, h: lh, d: c.d * 0.96, cluster: c.id });
+      const lr = c.r * (isPeak ? (0.50 + rand() * 0.18) : c.tier === 0 ? (0.42 + rand() * 0.24) : (0.42 + rand() * 0.24));
+      const lh = isPeak ? c.h * (k === 0 ? 1.0 : (0.78 + rand() * 0.16)) : c.h * (0.46 + rand() * 0.32);
+      lobes.push({ x: lx, y: ly, r: lr, h: lh, rank: c.rank, d: c.d * (isPeak ? 1.0 : 0.94), cluster: c.id });
     }
   }
 
@@ -217,14 +268,15 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
     const v = (py + 0.5) / S;
     for (let px = 0; px < S; px++) {
       const u = (px + 0.5) / S;
-      const wx = (heapTileFbm(u, v, 6, seed + 223) - 0.5) * 0.026;
-      const wy = (heapTileFbm(u + 0.37, v + 0.61, 6, seed + 257) - 0.5) * 0.026;
+      // Stronger multi-scale domain warp breaks circular disc edges into organic ragged cumulus footprints.
+      const wx = (heapTileFbm(u, v, 5, seed + 223) - 0.5) * 0.042 + (heapTileFbm(u, v, 11, seed + 307) - 0.5) * 0.015;
+      const wy = (heapTileFbm(u + 0.37, v + 0.61, 5, seed + 257) - 0.5) * 0.042 + (heapTileFbm(u + 0.19, v + 0.73, 11, seed + 331) - 0.5) * 0.015;
       const wu = u + wx;
       const wv = v + wy;
 
       let bestCov = 0;
       let bestH = 0;
-      let bestType = 0;
+      let bestRank = 0;
       let bestDens = 0;
       for (let i = 0; i < lobes.length; i++) {
         const l = lobes[i];
@@ -234,21 +286,22 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
         if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
         const dNorm = Math.hypot(dx, dy) / l.r;
         if (dNorm >= 1) continue;
-        // Broad dome falloff across outer 60% so the 3D shader can taper peaks organically while keeping a wide flat base.
-        const t = Math.min(1, Math.max(0, (1 - dNorm) / 0.60));
+        const t = Math.min(1, Math.max(0, (1 - dNorm) / 0.62));
         const cov = t * t * (3 - 2 * t);
-        // Smooth dome height inside each lobe: tallest turret at core, stepped flanking billows.
-        const dome = l.h * (0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - dNorm * dNorm)));
-        if (cov > bestCov) bestCov = cov;
+        // Heaped multi-turret dome profile (tall full-bodied crowns without saucer rims or vertical cookie walls).
+        const dome = l.h * (0.34 + 0.66 * Math.pow(Math.max(0, 1 - dNorm * dNorm), 0.62));
+        if (cov > bestCov) {
+          bestCov = cov;
+          bestDens = l.d;
+        }
         if (dome * Math.max(cov, 0.35) > bestH) {
           bestH = dome;
-          bestType = l.h;
-          bestDens = l.d;
+          bestRank = l.rank;
         }
       }
       data[idx++] = Math.round(Math.min(1, bestCov) * 255);
       data[idx++] = Math.round(Math.min(1, bestH) * 255);
-      data[idx++] = Math.round(Math.min(1, bestType) * 255);
+      data[idx++] = Math.round(Math.min(1, bestRank) * 255);
       data[idx++] = Math.round(Math.min(1, bestDens) * 255);
     }
   }
@@ -385,11 +438,13 @@ export class CachedSkyClouds {
   private readonly uHeapMix = uniform(0);
   private readonly uHeapOffset = uniform(new THREE.Vector2(0, 0));
   private readonly uHeapRot = uniform(new THREE.Vector2(1, 0)); // (cos, sin)
+  private readonly uHeapDayCover = uniform(1); // 0.25 nearly clear .. 1.0 full variety
   private readonly uOvercastFast = uniform(0); // 1 in closed storm sky -> fewer march steps
   private liveHeapMix = 0;
   private liveHeapOffsetX = 0;
   private liveHeapOffsetZ = 0;
   private liveHeapAngle = 0;
+  private liveHeapDayCover = 1;
   private liveUpdateStride = 1;
   private liveOvercastFast = 0;
   private strideCounter = 0;
@@ -509,6 +564,11 @@ export class CachedSkyClouds {
     this.liveHeapAngle = angleRad;
   }
 
+  /** Scale how many discrete heaps appear on a given day (`0.25` nearly clear .. `1.0` many heaps & scraps). */
+  setHeapDayCover(cover: number): void {
+    this.liveHeapDayCover = Math.max(0.15, Math.min(1, cover));
+  }
+
   /**
    * Pace strip renewals (`1` = every frame, `3` = one strip every 3 frames) and optionally enable the closed-sky
    * fast march path (`overcastFast = true` caps low/mid steps and sun taps for brooding storm overcast).
@@ -549,10 +609,12 @@ export class CachedSkyClouds {
         const wPos = vec2(rx, rz).add(this.uHeapOffset);
         const wUv = wPos.div(heapCfg.weatherScale).add(vec2(0.5, 0.5));
         const hw = heapTexNode.sample(wUv).level(float(0)).toVar();
-        const heapCov = hw.r.toVar();
-        const heapH = max(hw.g, float(0.32)).toVar();
-        // Flat crisp condensation base (LCL) + real fair-weather cumulus profile (wider than tall, rounded multi-turret crown).
-        const hFlat = smoothstep(float(0.0), float(0.085), h);
+        const dayCut = float(1.0).sub(this.uHeapDayCover).mul(0.86);
+        const dayGate = smoothstep(dayCut.sub(0.08), dayCut.add(0.14), hw.b);
+        const heapCov = hw.r.mul(dayGate).toVar();
+        const heapH = max(hw.g, float(0.18)).toVar();
+        // Flat LCL condensation base (cuts straight underneath) + clean v3 multi-turret cauliflower envelope (no UFO flare!).
+        const hFlat = smoothstep(float(0.0), float(0.065), h);
         const hTop = float(1.0).sub(smoothstep(heapH.mul(0.28), heapH, h));
         const env = clamp(heapCov.mul(1.48), 0, 1).mul(hFlat).mul(hTop).toVar();
         If(env.greaterThan(0.025), () => {
@@ -562,22 +624,26 @@ export class CachedSkyClouds {
             wPos.y.div(heapCfg.shapeScale),
           );
           const billowUvw = vec3(
-            wPos.x.div(heapCfg.shapeScale * 0.46).add(0.31),
-            h.mul(1.20).add(0.17),
-            wPos.y.div(heapCfg.shapeScale * 0.46).add(0.73),
+            wPos.x.div(heapCfg.shapeScale * 0.44).add(0.31),
+            h.mul(1.28).add(0.17),
+            wPos.y.div(heapCfg.shapeScale * 0.44).add(0.73),
           );
           const sA = (TSL_texture3DLevel as N)(shapeTex, baseUvw, float(0)).toVar();
           const sB = (TSL_texture3DLevel as N)(shapeTex, billowUvw, float(0)).toVar();
-          // Smooth flat undersides (suppress high-frequency blotches below h = 0.28) while keeping crisp upper cauliflower crowns.
-          const upperMask = smoothstep(float(0.16), float(0.42), h).toVar();
-          const fbmA = tslRemap(sA.r.mul(0.72).add(sA.a.mul(0.28)), float(0.42), float(0.88), float(0.0), float(1.0));
-          const fbmB = tslRemap(sB.r.mul(0.50).add(sB.g.mul(0.28)).add(sB.a.mul(0.22)), float(0.38), float(0.86), float(0.0), float(1.0));
-          const coreFloor = clamp(heapCov.sub(0.56).div(0.36), 0, 1).mul(float(1.0).sub(smoothstep(0.16, 0.38, h))).mul(0.52);
-          const billowBase = mix(mix(float(0.86), fbmA, float(0.42)), fbmA.mul(0.68).add(fbmB.mul(0.32)), upperMask);
-          const billow = clamp(billowBase.add(coreFloor), 0, 1).toVar();
+          // Sculpt cauliflower billows from rim to crown (never freeze lower flanks into a smooth flying-saucer disk!).
+          const fbmA = tslRemap(sA.r.mul(0.70).add(sA.a.mul(0.30)), float(0.42), float(0.86), float(0.0), float(1.0));
+          const fbmB = tslRemap(sB.r.mul(0.50).add(sB.g.mul(0.28)).add(sB.a.mul(0.22)), float(0.38), float(0.84), float(0.0), float(1.0));
+          // Inner-only flat-base floor prevents blue donut holes overhead without bloating outer rims or small scraps.
+          const baseCap = smoothstep(float(0.32), float(0.52), heapH).toVar();
+          const coreFloor = clamp(heapCov.sub(0.70).div(0.26), 0, 1)
+            .mul(float(1.0).sub(smoothstep(0.08, 0.22, h)))
+            .mul(baseCap)
+            .mul(0.28);
+          const upperMix = smoothstep(float(0.06), float(0.24), h);
+          const billow = clamp(mix(fbmA, fbmA.mul(0.58).add(fbmB.mul(0.42)), upperMix).add(coreFloor), 0, 1).toVar();
           const edgeLo = float(1.0).sub(env).mul(0.92);
-          const core = tslRemap(billow, edgeLo, edgeLo.add(0.26), float(0.0), float(1.0)).toVar();
-          // Solid dense body (blocks overhead sunlight so flat bases read smooth cool slate-grey!).
+          const core = tslRemap(billow, edgeLo, edgeLo.add(0.22), float(0.0), float(1.0)).toVar();
+          // Solid dense body (blocks overhead sunlight so flat bases read cool slate-grey!).
           const densScale = hw.a.mul(L.density).mul(float(0.044));
           if (withDetail) {
             const w1 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(9500.0, 17500.0, dist)), float(1)).toVar() : float(1);
@@ -593,11 +659,12 @@ export class CachedSkyClouds {
               const det1 = (TSL_texture3DLevel as N)(detailTex, detUvw1, float(0)).toVar();
               const detFbm1 = det1.a.mul(0.52).add(det1.g.mul(0.30)).add(det1.r.mul(0.18));
               const detMod1 = mix(detFbm1, float(1).sub(detFbm1), clamp(h.mul(2.5), 0, 1));
-              // Zero detail carving on the flat underside (< 0.22) eliminates grey smudges while sculpting crowns cleanly.
-              const detStrength = mix(float(0.0), float(0.26), smoothstep(0.22, 0.48, h));
+              // Gentle rim breakup (0.10) transitioning to bold cauliflower carving (0.36) + extra tear on tiny scraps.
+              const scrapTear = float(1.0).sub(baseCap).mul(0.16);
+              const detStrength = mix(float(0.10), float(0.36), smoothstep(0.06, 0.34, h)).add(scrapTear);
               const k1 = detMod1.mul(detStrength).mul(w1).add(detStrength.mul(0.45).mul(float(1).sub(w1)));
-              const eroded = tslRemap(core, k1, k1.add(0.34), float(0.0), float(1.0)).toVar();
-              const w2Upper = w2.mul(smoothstep(0.20, 0.44, h));
+              const eroded = tslRemap(core, k1, k1.add(0.28), float(0.0), float(1.0)).toVar();
+              const w2Upper = w2.mul(smoothstep(0.08, 0.30, h));
               If(eroded.greaterThan(0.006).and(eroded.lessThan(0.70)).and(w2Upper.greaterThan(0.01)), () => {
                 const detUvw2 = vec3(
                   wPos.x.div(s2),
@@ -606,8 +673,8 @@ export class CachedSkyClouds {
                 );
                 const det2 = (TSL_texture3DLevel as N)(detailTex, detUvw2, float(0));
                 const microMod = mix(det2.g, float(1).sub(det2.g), clamp(h.mul(2.0), 0, 1));
-                const k2 = microMod.mul(0.12);
-                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.44), float(0.0), float(1.0)), w2Upper));
+                const k2 = microMod.mul(0.16);
+                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.40), float(0.0), float(1.0)), w2Upper));
               });
               out.assign(eroded.mul(densScale));
             });
@@ -773,8 +840,8 @@ export class CachedSkyClouds {
                   const sunOD = sunCone(pNow, L).mul(mix(float(1.0), float(1.65), this.uHeapMix)).toVar();
                   const hFrac = clamp(pNow.y.sub(L.base).div(profT), 0, 1).toVar();
                   // Smooth underside lighting across flat fair-weather heap bases (eliminates mottled grey smudges).
-                  const baseSmooth = float(1.0).sub(smoothstep(float(0.10), float(0.32), hFrac)).mul(this.uHeapMix);
-                  const sunODEff = mix(sunOD, float(4.2), baseSmooth.mul(0.72));
+                  const baseSmooth = float(1.0).sub(smoothstep(float(0.05), float(0.20), hFrac)).mul(this.uHeapMix);
+                  const sunODEff = mix(sunOD, float(4.2), baseSmooth.mul(0.55));
                   const oct0 = exp(sunODEff.negate().mul(1.22));
                   const oct1 = exp(sunODEff.negate().mul(0.42)).mul(0.56);
                   const oct2 = exp(sunODEff.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.uHeapMix));
@@ -942,6 +1009,7 @@ export class CachedSkyClouds {
     this.uHeapMix.value = this.liveHeapMix;
     this.uHeapOffset.value.set(this.liveHeapOffsetX, this.liveHeapOffsetZ);
     this.uHeapRot.value.set(Math.cos(this.liveHeapAngle), Math.sin(this.liveHeapAngle));
+    this.uHeapDayCover.value = this.liveHeapDayCover;
     this.uOvercastFast.value = this.liveOvercastFast;
     this.metaTime[idx] = src.time.value;
     this.metaWind[idx] = src.wind.value;
@@ -955,14 +1023,14 @@ export class CachedSkyClouds {
     this.metaMidOn[idx] = src.midOn.value;
     this.metaLowOn[idx] = src.lowOn.value;
     this.metaHeapMix[idx] = this.liveHeapMix;
-    this.metaHeapKey[idx] = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}`;
+    this.metaHeapKey[idx] = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}:${this.liveHeapDayCover.toFixed(2)}`;
   }
 
   /** Detect abrupt jumps (teleport, hour jump, cloud preset swap) that should rebuild instantly instead of crossfading. */
   private isCut(cameraPos: THREE.Vector3): boolean {
     const src = this.clouds.uniforms;
     const c = this.currIdx;
-    const curKey = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}`;
+    const curKey = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}:${this.liveHeapDayCover.toFixed(2)}`;
     return cameraPos.distanceToSquared(this.metaCam[c]) > 250 * 250
       || this.metaSun[c].angleTo(src.sunDir.value) > 0.08
       || Math.abs(this.metaCov[c] - src.coverage.value) > 0.15
