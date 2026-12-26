@@ -62,6 +62,10 @@ const fbltBytes = new Uint8Array(await fbltRes.arrayBuffer());
 const bakedData = gpu.decodeFblt(fbltBytes);
 const atlasTex = gpu.createBakedAtlasTexture(bakedData);
 const bakedUniforms = gpu.createBakedLightUniforms();
+const roomGrid = bakedData.probeGrids.find((g) => g.id === 'room')!;
+const bridgeGrid = bakedData.probeGrids.find((g) => g.id === 'bridge')!;
+const roomProbeTex = gpu.createBakedProbeTexture(roomGrid);
+const bridgeProbeTex = gpu.createBakedProbeTexture(bridgeGrid);
 
 await load.step('scene');
 const scene = new THREE.Scene();
@@ -81,8 +85,8 @@ sun.shadow.camera.left = -52;
 sun.shadow.camera.right = 52;
 sun.shadow.camera.top = 36;
 sun.shadow.camera.bottom = -36;
-sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.015;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -93,8 +97,9 @@ scene.add(hemi);
 function makeFacePlane(box: gpu.BakeBox, key: FaceKey, rect: [number, number, number, number]): THREE.BufferGeometry {
   const [x0, y0, z0] = box.min;
   const [x1, y1, z1] = box.max;
-  const [u0, v0, u1, v1] = rect;
-  const eps = 0.012;
+  // Inset UV rect by 0.5 px into the 2 px dilated gutter so corner seams never bleed background zeros.
+  const [u0, v0, u1, v1] = gpu.insetUvRect(rect, bakedData.atlasWidth, bakedData.atlasHeight, 0.5);
+  const eps = 0.002;
   let pos: number[];
   let norm: number[];
   // Exact vertex corner ordering matched to bakeSceneLight() `(su, sv)` texel sampling:
@@ -142,19 +147,35 @@ for (const box of spec.boxes) {
   const cy = (box.min[1] + box.max[1]) * 0.5;
   const cz = (box.min[2] + box.max[2]) * 0.5;
   const hex = new THREE.Color(box.albedo[0], box.albedo[1], box.albedo[2]).getHex();
+  const isRoom = box.id.startsWith('room');
+  const grid = isRoom ? roomGrid : bridgeGrid;
+  const probeTex = isRoom ? roomProbeTex : bridgeProbeTex;
+  // Every non-lightmapped mesh (bridge piers, rug, table sides, window/door lintels) takes light from the 3D probes!
   const baseMat = new THREE.MeshStandardNodeMaterial({ color: hex, roughness: 0.86, metalness: 0.04 });
+  gpu.applyBakedProbeLight(baseMat, probeTex, grid, bakedUniforms, hex, {
+    normalOffset: isRoom ? 0.45 : 0.95,
+    minSkyFloor: isRoom ? 0.10 : 0.16,
+    gain: isRoom ? 0.95 : 0.88,
+  });
   const solidMesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), baseMat);
   solidMesh.position.set(cx, cy, cz);
   solidMesh.castShadow = box.occlude !== false;
   solidMesh.receiveShadow = true;
-  const target = box.id.startsWith('room') ? roomGroup : bridgeGroup;
+  const target = isRoom ? roomGroup : bridgeGroup;
   target.add(solidMesh);
 
   if (box.faces) {
     for (const key of Object.keys(box.faces) as FaceKey[]) {
       const rect = box.faces[key];
       if (!rect) continue;
-      const fm = new THREE.MeshStandardNodeMaterial({ color: hex, roughness: 0.86, metalness: 0.04 });
+      const fm = new THREE.MeshStandardNodeMaterial({
+        color: hex,
+        roughness: 0.86,
+        metalness: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
       gpu.applyBakedLightEmissive(fm, atlasTex, hex, bakedUniforms, 1);
       bakedMaterials.push(fm);
       const faceMesh = new THREE.Mesh(makeFacePlane(box, key, rect), fm);
@@ -187,14 +208,17 @@ for (const lm of spec.lamps) {
   lampMeshes.push({ mesh: m, mat });
 }
 
-// ---- Dynamic test actors lit by the baked 3D probe grid (with solid-probe masking!)
+// ---- Dynamic test actors lit directly on GPU by the baked 3D probe grid (including head & car cabin!)
 const carMat = new THREE.MeshStandardNodeMaterial({ color: 0xf0f2f4, roughness: 0.34, metalness: 0.3 });
+gpu.applyBakedProbeLight(carMat, bridgeProbeTex, bridgeGrid, bakedUniforms, 0xf0f2f4, { normalOffset: 0.45, minSkyFloor: 0.24 });
+const carTopMat = new THREE.MeshStandardNodeMaterial({ color: 0x263848, roughness: 0.15, metalness: 0.8 });
+gpu.applyBakedProbeLight(carTopMat, bridgeProbeTex, bridgeGrid, bakedUniforms, 0x263848, { normalOffset: 0.45, minSkyFloor: 0.24 });
 const carGroup = new THREE.Group();
 const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 4.0), carMat);
 carBody.position.y = 0.72;
 carBody.castShadow = true;
 carGroup.add(carBody);
-const carTop = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 2.0), new THREE.MeshStandardNodeMaterial({ color: 0x263848, roughness: 0.15, metalness: 0.8 }));
+const carTop = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 2.0), carTopMat);
 carTop.position.set(0, 1.38, -0.25);
 carGroup.add(carTop);
 carGroup.position.set(15.5, 0.08, 2.2);
@@ -202,12 +226,15 @@ carGroup.rotation.y = Math.PI * 0.5;
 bridgeGroup.add(carGroup);
 
 const personMat = new THREE.MeshStandardNodeMaterial({ color: 0xe8e4dc, roughness: 0.78 });
+gpu.applyBakedProbeLight(personMat, roomProbeTex, roomGrid, bakedUniforms, 0xe8e4dc, { normalOffset: 0.3, minSkyFloor: 0.12 });
+const headMat = new THREE.MeshStandardNodeMaterial({ color: 0xdca886, roughness: 0.6 });
+gpu.applyBakedProbeLight(headMat, roomProbeTex, roomGrid, bakedUniforms, 0xdca886, { normalOffset: 0.3, minSkyFloor: 0.12 });
 const person = new THREE.Group();
 const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.9, 0.28), personMat);
 pBody.position.y = 0.88;
 pBody.castShadow = true;
 person.add(pBody);
-const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), new THREE.MeshStandardNodeMaterial({ color: 0xdca886, roughness: 0.6 }));
+const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), headMat);
 pHead.position.y = 1.54;
 person.add(pHead);
 person.position.set(-31.2, 0.2, 0.2);
@@ -239,9 +266,6 @@ probeGroup.visible = showProbes;
 scene.add(probeGroup);
 
 // ---- Apply time-of-day, blackout, and baked on/off cleanly (NO recompile!)
-const roomGrid = bakedData.probeGrids.find((g) => g.id === 'room')!;
-const bridgeGrid = bakedData.probeGrids.find((g) => g.id === 'bridge')!;
-
 function applyLighting(): void {
   const skyCol = new THREE.Color();
   const noonCol = new THREE.Color();
@@ -297,24 +321,6 @@ function applyLighting(): void {
     l.mat.emissiveIntensity = lampsLit && !blackout ? (timeMode === 'night' ? 4.0 : timeMode === 'dusk' ? 2.8 : 0.8) : 0.0;
   }
   probeGroup.visible = showProbes;
-
-  // Dynamic objects sample baked 3D probe grid (solid-masked so bridge deck never leaks down!)
-  if (bakedOn) {
-    const bp = gpu.sampleProbeGrid(bridgeGrid, carGroup.position.x, 1.4, carGroup.position.z);
-    const rp = gpu.sampleProbeGrid(roomGrid, person.position.x, 1.4, person.position.z);
-    const addCols = (p: { sky: number; noon: number; dusk: number; lamp: number }) => new THREE.Color(
-      skyCol.r * p.sky * 0.65 + noonCol.r * p.noon * 0.9 + duskCol.r * p.dusk * 1.1 + lampCol.r * p.lamp * 1.3,
-      skyCol.g * p.sky * 0.65 + noonCol.g * p.noon * 0.9 + duskCol.g * p.dusk * 1.1 + lampCol.g * p.lamp * 1.3,
-      skyCol.b * p.sky * 0.65 + noonCol.b * p.noon * 0.9 + duskCol.b * p.dusk * 1.1 + lampCol.b * p.lamp * 1.3,
-    );
-    carMat.emissive.copy(addCols(bp));
-    carMat.emissiveIntensity = 1.0;
-    personMat.emissive.copy(addCols(rp));
-    personMat.emissiveIntensity = 1.0;
-  } else {
-    carMat.emissive.setHex(0);
-    personMat.emissive.setHex(0);
-  }
 }
 
 function applyView(v: ViewMode): void {

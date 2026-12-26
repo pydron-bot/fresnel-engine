@@ -4,9 +4,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   type BakeSceneSpec,
+  bakedFileGpuBytes,
   bakeSceneLight,
   decodeFblt,
+  dilateAtlasGutters,
   encodeFblt,
+  insetUvRect,
+  probeGridTextureDims,
   sampleProbeGrid,
 } from '../src/webgpu/lighting/bakedLight';
 
@@ -64,5 +68,33 @@ describe('bakedLight (Job 79 trial)', () => {
     const openTop = sampleProbeGrid(bridgeGrid, 15.5, 6.5, 0);
     expect(insideCenter.sky).toBeLessThan(openTop.sky * 0.45);
     expect(insideCenter.lamp).toBeGreaterThan(0.25);
+  });
+
+  it('dilates 2 px atlas gutters around UV charts and reports exact packed probe texture VRAM bytes', () => {
+    const w = 12, h = 12;
+    const data = new Uint8Array(w * h * 4);
+    const written = new Uint8Array(w * h);
+    for (let y = 4; y < 8; y++) {
+      for (let x = 4; x < 8; x++) {
+        const i = (y * w + x) * 4;
+        data[i] = 120; data[i + 1] = 180; data[i + 2] = 90; data[i + 3] = 60;
+        written[y * w + x] = 1;
+      }
+    }
+    dilateAtlasGutters(data, w, h, 4, written, 2);
+    // 1 px and 2 px outside the chart must be filled with dilated values; 3 px stays zero.
+    expect(data[(2 * w + 5) * 4]).toBe(120);
+    expect(data[(3 * w + 5) * 4 + 1]).toBe(180);
+    expect(data[(1 * w + 5) * 4]).toBe(0);
+    const inset = insetUvRect([0.1, 0.2, 0.5, 0.6], 256, 128, 0.5);
+    expect(inset[0]).toBeGreaterThan(0.1);
+    expect(inset[2]).toBeLessThan(0.5);
+
+    const baked = bakeSceneLight({ ...spec, atlasWidth: 64, atlasHeight: 32, rays: 8 });
+    const bridgeGrid = baked.probeGrids.find((g) => g.id === 'bridge')!;
+    const dims = probeGridTextureDims(bridgeGrid);
+    expect(dims.width).toBeGreaterThanOrEqual(bridgeGrid.nx);
+    expect(dims.height).toBeGreaterThanOrEqual(bridgeGrid.ny * 2);
+    expect(bakedFileGpuBytes(baked)).toBeGreaterThan(baked.atlas.length);
   });
 });

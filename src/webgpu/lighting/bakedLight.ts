@@ -16,7 +16,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  clamp, float, Fn, max, mix, normalWorldGeometry, positionWorld, texture, uniform, uv, vec3, vec4,
+  clamp, float, floor, Fn, max, min, mix, normalWorldGeometry, positionWorld, step, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -190,6 +190,78 @@ function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v * 255)));
 }
 
+/**
+ * Dilate baked atlas texels outward into unused margin pixels (`radius` passes of 8-neighbor average).
+ * Eliminates dark/zero-texel border bleeding seams along chart edges under bilinear filtering.
+ */
+export function dilateAtlasGutters(
+  data: Uint8Array,
+  width: number,
+  height: number,
+  channels: number,
+  written: Uint8Array,
+  radius = 2,
+): void {
+  const scratch = new Uint8Array(data.length);
+  const nextWritten = new Uint8Array(written.length);
+  for (let pass = 0; pass < radius; pass++) {
+    scratch.set(data);
+    nextWritten.set(written);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        if (written[idx]) continue;
+        let cnt = 0;
+        let c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            const ni = ny * width + nx;
+            if (!written[ni]) continue;
+            const no = ni * channels;
+            c0 += data[no];
+            if (channels > 1) c1 += data[no + 1];
+            if (channels > 2) c2 += data[no + 2];
+            if (channels > 3) c3 += data[no + 3];
+            cnt++;
+          }
+        }
+        if (cnt > 0) {
+          const o = idx * channels;
+          scratch[o] = Math.round(c0 / cnt);
+          if (channels > 1) scratch[o + 1] = Math.round(c1 / cnt);
+          if (channels > 2) scratch[o + 2] = Math.round(c2 / cnt);
+          if (channels > 3) scratch[o + 3] = Math.round(c3 / cnt);
+          nextWritten[idx] = 1;
+        }
+      }
+    }
+    data.set(scratch);
+    written.set(nextWritten);
+  }
+}
+
+/** Inset a UV atlas rect inward by `insetPx` texels so edge corners sample texel centers cleanly. */
+export function insetUvRect(
+  rect: [number, number, number, number],
+  atlasWidth: number,
+  atlasHeight: number,
+  insetPx = 0.5,
+): [number, number, number, number] {
+  const du = insetPx / Math.max(1, atlasWidth);
+  const dv = insetPx / Math.max(1, atlasHeight);
+  const u0 = rect[0] + du;
+  const v0 = rect[1] + dv;
+  const u1 = rect[2] - du;
+  const v1 = rect[3] - dv;
+  if (u1 <= u0 || v1 <= v0) return rect;
+  return [u0, v0, u1, v1];
+}
+
 /** Generate `count` cosine-weighted hemisphere directions around `(+0, +1, +0)` oriented to normal `n`. */
 function buildHemisphereSamples(count: number, seed: number): [number, number, number][] {
   const rng = mulberry32(seed);
@@ -348,13 +420,46 @@ export function bakeSceneLight(spec: BakeSceneSpec): BakedLightFile {
 
   // Fill tint default neutral white so gaps never darken
   tint.fill(220);
+  const atlasWritten = new Uint8Array(W * H);
+  const tintWritten = new Uint8Array(tintW * tintH);
 
   const faceNormals: Record<'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz', [number, number, number]> = {
     px: [1, 0, 0], nx: [-1, 0, 0], py: [0, 1, 0], ny: [0, -1, 0], pz: [0, 0, 1], nz: [0, 0, -1],
   };
 
+  // Exact spatial cull (mathematically identical): a ray of length 80 m (+40 m bounce = 120 m) can never hit a box farther away.
+  const nearbyBoxes = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, reach = 122): BakeBox[] => {
+    const out: BakeBox[] = [];
+    for (let i = 0; i < occluders.length; i++) {
+      const b = occluders[i];
+      if (
+        b.max[0] < x0 - reach || b.min[0] > x1 + reach ||
+        b.max[1] < y0 - reach || b.min[1] > y1 + reach ||
+        b.max[2] < z0 - reach || b.min[2] > z1 + reach
+      ) continue;
+      out.push(b);
+    }
+    return out;
+  };
+  const nearbyLamps = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): BakeLamp[] => {
+    const out: BakeLamp[] = [];
+    for (let i = 0; i < spec.lamps.length; i++) {
+      const lm = spec.lamps[i];
+      const reach = lm.radius + 82;
+      if (
+        lm.pos[0] < x0 - reach || lm.pos[0] > x1 + reach ||
+        lm.pos[1] < y0 - reach || lm.pos[1] > y1 + reach ||
+        lm.pos[2] < z0 - reach || lm.pos[2] > z1 + reach
+      ) continue;
+      out.push(lm);
+    }
+    return out;
+  };
+
   for (const box of spec.boxes) {
     if (!box.faces) continue;
+    const localOcc = nearbyBoxes(box.min[0], box.min[1], box.min[2], box.max[0], box.max[1], box.max[2]);
+    const localLamps = nearbyLamps(box.min[0], box.min[1], box.min[2], box.max[0], box.max[1], box.max[2]);
     for (const key of Object.keys(box.faces) as ('px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz')[]) {
       const rect = box.faces[key];
       if (!rect) continue;
@@ -379,12 +484,13 @@ export function bakeSceneLight(spec: BakeSceneSpec): BakedLightFile {
           else if (key === 'pz') { wx = box.min[0] + (box.max[0] - box.min[0]) * su; wy = box.min[1] + (box.max[1] - box.min[1]) * (1 - sv); wz = box.max[2] + 0.03; }
           else { wx = box.min[0] + (box.max[0] - box.min[0]) * (1 - su); wy = box.min[1] + (box.max[1] - box.min[1]) * (1 - sv); wz = box.min[2] - 0.03; }
 
-          const v = evalPointLight(wx, wy, wz, n[0], n[1], n[2], true, occluders, spec.lamps, sunNoon, sunDusk, hemi);
+          const v = evalPointLight(wx, wy, wz, n[0], n[1], n[2], true, localOcc, localLamps, sunNoon, sunDusk, hemi);
           const o = (py * W + px) * 4;
           atlas[o + 0] = clampByte(v.sky);
           atlas[o + 1] = clampByte(v.noon);
           atlas[o + 2] = clampByte(v.dusk);
           atlas[o + 3] = clampByte(v.lamp);
+          atlasWritten[py * W + px] = 1;
 
           const tx = Math.min(tintW - 1, px >> 1);
           const ty = Math.min(tintH - 1, py >> 1);
@@ -392,14 +498,21 @@ export function bakeSceneLight(spec: BakeSceneSpec): BakedLightFile {
           tint[to + 0] = clampByte(v.bleedR);
           tint[to + 1] = clampByte(v.bleedG);
           tint[to + 2] = clampByte(v.bleedB);
+          tintWritten[ty * tintW + tx] = 1;
         }
       }
     }
   }
 
+  // Extend every UV chart outward with a 2 px gutter so bilinear filtering never pulls black margins.
+  dilateAtlasGutters(atlas, W, H, 4, atlasWritten, 2);
+  dilateAtlasGutters(tint, tintW, tintH, 3, tintWritten, 1);
+
   // Bake 3D probe grids with solid-probe masking (no light leaks through walls or bridge decks!)
   const probeGrids: BakedProbeGridData[] = [];
   for (const g of spec.probeGrids) {
+    const localOcc = nearbyBoxes(g.min[0], g.min[1], g.min[2], g.max[0], g.max[1], g.max[2]);
+    const localLamps = nearbyLamps(g.min[0], g.min[1], g.min[2], g.max[0], g.max[1], g.max[2]);
     const count = g.nx * g.ny * g.nz;
     const data = new Uint8Array(count * 4);
     const solid = new Uint8Array(count);
@@ -411,11 +524,11 @@ export function bakeSceneLight(spec: BakeSceneSpec): BakedLightFile {
           const px = g.nx > 1 ? g.min[0] + (g.max[0] - g.min[0]) * (ix / (g.nx - 1)) : (g.min[0] + g.max[0]) * 0.5;
           const py = g.ny > 1 ? g.min[1] + (g.max[1] - g.min[1]) * (iy / (g.ny - 1)) : (g.min[1] + g.max[1]) * 0.5;
           const pz = g.nz > 1 ? g.min[2] + (g.max[2] - g.min[2]) * (iz / (g.nz - 1)) : (g.min[2] + g.max[2]) * 0.5;
-          if (pointInsideAnyBox(px, py, pz, occluders)) {
+          if (pointInsideAnyBox(px, py, pz, localOcc)) {
             solid[idx] = 1;
             continue;
           }
-          const v = evalPointLight(px, py, pz, 0, 1, 0, false, occluders, spec.lamps, sunNoon, sunDusk, hemi);
+          const v = evalPointLight(px, py, pz, 0, 1, 0, false, localOcc, localLamps, sunNoon, sunDusk, hemi);
           data[idx * 4 + 0] = clampByte(v.sky);
           data[idx * 4 + 1] = clampByte(v.noon);
           data[idx * 4 + 2] = clampByte(v.dusk);
@@ -588,6 +701,181 @@ export function createBakedLightUniforms(): BakedLightUniforms {
   };
 }
 
+/** Compute compact 2D tile-atlas dimensions packing Z slices of a 3D probe grid. */
+export function probeGridTextureDims(grid: BakedProbeGridData): { sliceCols: number; sliceRows: number; width: number; height: number } {
+  const sliceCols = Math.max(1, Math.ceil(Math.sqrt(grid.nz)));
+  const sliceRows = Math.max(1, Math.ceil(grid.nz / sliceCols));
+  return {
+    sliceCols,
+    sliceRows,
+    width: sliceCols * grid.nx,
+    height: sliceRows * grid.ny * 2,
+  };
+}
+
+/** Exact GPU memory in bytes occupied by the 2D-packed probe grid texture (RGBA8). */
+export function bakedProbeTextureBytes(grid: BakedProbeGridData): number {
+  const d = probeGridTextureDims(grid);
+  return d.width * d.height * 4;
+}
+
+/** Exact GPU texture VRAM bytes for a loaded `.fblt` (atlas + all packed probe textures). */
+export function bakedFileGpuBytes(file: BakedLightFile): number {
+  let bytes = file.atlas.length;
+  for (const g of file.probeGrids) bytes += bakedProbeTextureBytes(g);
+  return bytes;
+}
+
+/**
+ * Pack a 3D probe grid into a single WebGPU + WebGL 2 compatible 2D `DataTexture` (`RGBA8`, `NearestFilter`).
+ * - Top half (`y < sliceRows * ny`): `(sky, noonBounce, duskBounce, lampBounce)`
+ * - Bottom half (`y >= sliceRows * ny`): `(valid = solid ? 0 : 255, bleedR, bleedG, bleedB)`
+ */
+export function createBakedProbeTexture(grid: BakedProbeGridData): THREE.DataTexture {
+  const { sliceCols, sliceRows, width, height } = probeGridTextureDims(grid);
+  const halfH = sliceRows * grid.ny;
+  const buf = new Uint8Array(width * height * 4);
+  for (let iz = 0; iz < grid.nz; iz++) {
+    const sx = iz % sliceCols;
+    const sy = Math.floor(iz / sliceCols);
+    for (let iy = 0; iy < grid.ny; iy++) {
+      for (let ix = 0; ix < grid.nx; ix++) {
+        const idx = (iz * grid.ny + iy) * grid.nx + ix;
+        const tx = sx * grid.nx + ix;
+        const ty = sy * grid.ny + iy;
+        const topOff = (ty * width + tx) * 4;
+        const botOff = ((ty + halfH) * width + tx) * 4;
+        buf[topOff + 0] = grid.data[idx * 4 + 0];
+        buf[topOff + 1] = grid.data[idx * 4 + 1];
+        buf[topOff + 2] = grid.data[idx * 4 + 2];
+        buf[topOff + 3] = grid.data[idx * 4 + 3];
+        buf[botOff + 0] = grid.solid[idx] ? 0 : 255;
+        buf[botOff + 1] = grid.tint[idx * 3 + 0];
+        buf[botOff + 2] = grid.tint[idx * 3 + 1];
+        buf[botOff + 3] = grid.tint[idx * 3 + 2];
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(buf, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.flipY = false;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export interface BakedProbeSampleOptions {
+  /** World-space offset along vertex normal so faces of solid occluders sample adjacent air probes. Default `0.55 m`. */
+  normalOffset?: number;
+  /** Minimum sky-visibility floor (keeps unbaked surfaces from dropping below surrounding ambient sky). Default `0.18`. */
+  minSkyFloor?: number;
+  /** Overall multiplier on probe irradiance. Default `1.0`. */
+  gain?: number;
+}
+
+/**
+ * TSL node returning indirect baked irradiance `vec3` from a packed 2D probe grid texture at `worldPos + worldNormal * normalOffset`.
+ * Performs solid-masked 8-corner trilinear interpolation with zero dynamic loops or chained swizzles (WebGPU + WebGL 2 safe).
+ */
+export function createBakedProbeIrradianceNode(
+  probeTex: THREE.Texture,
+  grid: BakedProbeGridData,
+  lu: BakedLightUniforms,
+  worldPosNode: N,
+  worldNormalNode: N,
+  opts: BakedProbeSampleOptions = {},
+): N {
+  const { sliceCols, sliceRows, width, height } = probeGridTextureDims(grid);
+  const nx = grid.nx, ny = grid.ny, nz = grid.nz;
+  const invW = 1 / width;
+  const invH = 1 / height;
+  const halfH = sliceRows * ny;
+  const normalOffset = opts.normalOffset ?? 0.55;
+  const minSkyFloor = opts.minSkyFloor ?? 0.18;
+  const gain = opts.gain ?? 1.0;
+
+  const spanX = Math.max(0.001, grid.max[0] - grid.min[0]);
+  const spanY = Math.max(0.001, grid.max[1] - grid.min[1]);
+  const spanZ = Math.max(0.001, grid.max[2] - grid.min[2]);
+
+  return Fn(() => {
+    const sp = worldPosNode.add(worldNormalNode.mul(normalOffset));
+    const fx = clamp(sp.x.sub(grid.min[0]).div(spanX).mul(Math.max(1, nx - 1)), 0, Math.max(0, nx - 1.001));
+    const fy = clamp(sp.y.sub(grid.min[1]).div(spanY).mul(Math.max(1, ny - 1)), 0, Math.max(0, ny - 1.001));
+    const fz = clamp(sp.z.sub(grid.min[2]).div(spanZ).mul(Math.max(1, nz - 1)), 0, Math.max(0, nz - 1.001));
+
+    const ix0 = floor(fx);
+    const iy0 = floor(fy);
+    const iz0 = floor(fz);
+    const tx = fx.sub(ix0);
+    const ty = fy.sub(iy0);
+    const tz = fz.sub(iz0);
+
+    let acc: N = vec4(0, 0, 0, 0);
+    let wSum: N = float(0);
+
+    for (let dz = 0; dz <= 1; dz++) {
+      const iz = min(iz0.add(dz), float(nz - 1));
+      const wz = dz === 0 ? float(1).sub(tz) : tz;
+      const sx = iz.mod(float(sliceCols));
+      const sy = floor(iz.div(float(sliceCols)));
+      for (let dy = 0; dy <= 1; dy++) {
+        const iy = min(iy0.add(dy), float(ny - 1));
+        const wy = dy === 0 ? float(1).sub(ty) : ty;
+        const vTop = sy.mul(ny).add(iy).add(0.5).mul(invH);
+        const vBot = sy.mul(ny).add(iy).add(halfH + 0.5).mul(invH);
+        for (let dx = 0; dx <= 1; dx++) {
+          const ix = min(ix0.add(dx), float(nx - 1));
+          const wx = dx === 0 ? float(1).sub(tx) : tx;
+          const u = sx.mul(nx).add(ix).add(0.5).mul(invW);
+          const vals = texture(probeTex, vec2(u, vTop));
+          const mask = texture(probeTex, vec2(u, vBot));
+          const valid = step(0.5, mask.r);
+          const w = wx.mul(wy).mul(wz).mul(valid);
+          acc = acc.add(vals.mul(w));
+          wSum = wSum.add(w);
+        }
+      }
+    }
+
+    const hasValid = step(1e-4, wSum);
+    const safeW = max(wSum, float(1e-4));
+    const norm = acc.div(safeW);
+    const skyRaw = mix(float(Math.max(0.28, minSkyFloor)), norm.r, hasValid);
+    const skyV = max(skyRaw, float(minSkyFloor));
+    const noonV = norm.g.mul(hasValid);
+    const duskV = norm.b.mul(hasValid);
+    const lampV = norm.a.mul(hasValid);
+
+    const sky = lu.uSkyColor.mul(skyV).mul(0.84);
+    const sunNoon = lu.uNoonBounceColor.mul(noonV).mul(1.12);
+    const sunDusk = lu.uDuskBounceColor.mul(duskV).mul(1.22);
+    const lamp = lu.uLampColor.mul(lampV).mul(1.38);
+    return clamp(sky.add(sunNoon).add(sunDusk).add(lamp).mul(gain).mul(lu.uBakedMix), 0, 2.5);
+  })();
+}
+
+/**
+ * Light any non-lightmapped mesh (bridge piers, rug, table sides, heads, vehicles, props) from the baked 3D probe grid.
+ * Prevents unbaked surfaces from ever turning black or darker than their surrounding air light.
+ */
+export function applyBakedProbeLight(
+  mat: THREE.MeshStandardNodeMaterial,
+  probeTex: THREE.Texture,
+  grid: BakedProbeGridData,
+  lu: BakedLightUniforms,
+  albedoHex: number,
+  opts: BakedProbeSampleOptions = {},
+): void {
+  const alb = new THREE.Color(albedoHex);
+  const albNode = vec3(alb.r, alb.g, alb.b);
+  const irr = createBakedProbeIrradianceNode(probeTex, grid, lu, positionWorld, normalWorldGeometry, opts);
+  mat.emissiveNode = clamp(irr.mul(albNode), 0, 2.5) as N;
+}
+
 /**
  * Attach **1 single texture read** baked light indirect bounce onto a `MeshStandardNodeMaterial`.
  * Zero extra draw calls; setting `uBakedMix.value = 0` matches the unbaked look cleanly.
@@ -604,10 +892,10 @@ export function applyBakedLightEmissive(
   const albNode = vec3(alb.r, alb.g, alb.b);
   mat.emissiveNode = Fn(() => {
     const lm = texture(atlasTex, uv(uvIndex));
-    const sky = lu.uSkyColor.mul(lm.r).mul(0.82);
+    const sky = lu.uSkyColor.mul(max(lm.r, float(0.06))).mul(0.84);
     const sunNoon = lu.uNoonBounceColor.mul(lm.g).mul(1.15);
     const sunDusk = lu.uDuskBounceColor.mul(lm.b).mul(1.25);
-    const lamp = lu.uLampColor.mul(lm.a).mul(1.35);
+    const lamp = lu.uLampColor.mul(lm.a).mul(1.38);
     const total = sky.add(sunNoon).add(sunDusk).add(lamp).mul(albNode).mul(lu.uBakedMix);
     return clamp(total, 0, 2.5);
   })() as N;

@@ -42,7 +42,7 @@ const modSrc = fs.readFileSync(tmpBundle, 'utf8')
   .replace(/from\s+"three\/webgpu";?/g, 'from "data:text/javascript,export default {};";')
   .replace(/from\s+\*?\s*"three\/webgpu";?/g, 'from "data:text/javascript,export default {};";')
   .replace(/import\s+\*\s+as\s+THREE\s+from\s+["']three\/webgpu["'];?/g, 'const THREE = { Color: class { constructor(){} }, DataTexture: class {}, RGBAFormat: 0, UnsignedByteType: 0, ClampToEdgeWrapping: 0, LinearFilter: 0 };')
-  .replace(/import\s+\{[^}]+\}\s+from\s+["']three\/tsl["'];?/g, 'const clamp=0,float=0,Fn=()=>()=>0,max=0,mix=0,normalWorldGeometry=0,positionWorld=0,texture=0,uniform=()=>0,uv=0,vec3=0,vec4=0;');
+  .replace(/import\s+\{[^}]+\}\s+from\s+["']three\/tsl["'];?/g, 'const clamp=0,float=0,floor=0,Fn=()=>()=>0,max=0,min=0,mix=0,normalWorldGeometry=0,positionWorld=0,step=0,texture=0,uniform=()=>0,uv=0,vec2=0,vec3=0,vec4=0;');
 const cpuModPath = '/dev/shm/pw-tmp/bakedLight.cpu.mjs';
 fs.writeFileSync(cpuModPath, modSrc);
 const { bakeSceneLight, encodeFblt } = await import('file://' + cpuModPath);
