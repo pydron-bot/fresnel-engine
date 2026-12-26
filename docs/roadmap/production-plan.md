@@ -162,7 +162,7 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Lighting and materials | Dynamic shadows, light baking, probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
 | Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
 | Water and weather | Shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
-| Buildings and vehicles | Modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
+| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | Skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
@@ -234,6 +234,27 @@ It is meant for scanned rocks, cliffs, statues, detailed buildings, dense forest
 **Keep one of them if** the dense scenes take at least 20% less graphics card time than the better of the two ways we have, on both cards, with no visible popping or cracks and no slowdown in Curbside. **Otherwise** write down the numbers and stop there; the three.js upgrade stays. Phones, all other levels and WebGL 2 draw as they do now and never load it.
 
 Drawing the smallest triangles in a compute shader stays out. The author of threejs-nanites built it and measured that it no longer pays for clusters. The scans of Stanford's Lucy that two of the projects show may not be used in anything sold, so the lab uses models of its own.
+
+### Buildings made from rules
+
+Proposed on December 26, 2026. The goal is what [Meadow through time](https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500) shows, light enough for a game: pick an era, pull a wall wider or a roof higher, and a whole house with its garden and rooms follows. That editor has 16 homes from the years 1500, 1900, 2000 and 2100, six footprints, seven other roof shapes, and controls for floors, wealth, upkeep, weathering, region and seed.
+
+Today the engine fills city blocks with `MapCityBuilder`, and Curbside's houses are painted on boxes. Neither makes a building that holds up from a few steps away, or one a creator can shape.
+
+**What to take from it.** The page offers its source under Apache 2.0, with parts under MIT. A small language of rules splits a plot into walls, floors, bays, windows and roof, and code builds each part. We may build on it if the notices stay. Its pictures and textures stay out: many were generated for that page, and ours come from the engine. It draws with WebGL and a library of its own, so the drawing is ours too.
+
+**What stands in the way.** By its own notes one large cottage has more than 780,000 triangles, and the largest 1.3 million. Curbside's limit on a phone is 310,000 for everything in the picture.
+
+1. **The rules.** Numbers and a seed in, plain arrays out, with no scene: footprint, floors, bays, openings, roof. The same seed gives the same bytes in Studio, in a game and on the command line. Every setting in range gives a closed building with a door that can be reached and no part through another. Collision and a walkable floor come with it.
+2. **Light by design.** One recipe makes every distance: full detail close by, flat walls with drawn windows further off, a few boxes far away, and a picture of the row on the horizon, each tuned to a triangle target as the coming tree designer does. Repeated parts (windows, shutters, tiles, posts) are shared between houses. Windows show rooms without geometry until someone opens the door.
+3. **Eras and age.** At first four styles from four periods, then Curbside's own: Key West houses, Port Sterling's warehouses, Palmera's hotels, mountain cabins. A year of building and a year of viewing: ivy, patched roofs, solar panels added later. Wealth, upkeep and weathering as single controls.
+4. **Studio.** A building designer beside the tree designer: handles on the building itself for width, depth, floors and roof, a row of eras, colours and materials, a dice for the seed, undo in one step, by mouse and by touch. A finished design is an asset that can be placed many times, each with its own seed.
+5. **Streets.** Draw a line and houses stand along it on plots of their own, facing the street, no two neighbours alike, with fences, gardens and drives, following the ground.
+6. **Furnished rooms** for houses a player may enter, loaded when they come near. Walls that break use the pieces the engine is learning to make now (`breakModel`).
+
+**Done when** a street of 40 different houses from three eras is made in Studio in five minutes and stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play, on WebGPU and WebGL 2, and a walk from the end of the street to a doorstep shows no jump between levels. First comes step 1 with one timber cottage at all distances. If that can't look good within 15,000 triangles close by and 300 far away, stop and write down why.
+
+Curbside's towns keep their houses until a new one, seen side by side, is clearly better.
 
 ### Proposed quality profiles
 
