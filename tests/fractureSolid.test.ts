@@ -64,4 +64,32 @@ describe('a mesh cut by a plane', () => {
   it('says that a mesh is open', () => {
     expect(openEdges(solid(new THREE.PlaneGeometry(1, 1)))).toBeGreaterThan(0);
   });
+
+  it('a face with a hole in it is as large as the cut, no larger', () => {
+    // A ring of 20 corners round and 10 across, cut through the middle: the area between two polygons.
+    const flat = behind(shapes.ring(), 0, 0, 1, 0, 1e-6), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let face = 0;
+    for (let t = 0; t < flat.from.length; t++) {
+      if (flat.from[t] >= 0) continue;
+      [a, b, c].forEach((v, k) => v.fromArray(flat.points, flat.corners[t * 3 + k] * 3));
+      face += b.sub(a).cross(c.sub(a)).length() / 2;
+    }
+    expect(face).toBeCloseTo(10 * Math.sin(Math.PI / 10) * (0.7 ** 2 - 0.3 ** 2), 5);
+  });
+
+  it('points that differ by rounding are one', () => {
+    for (const noise of [1e-7, 1e-6]) for (const g of [new THREE.SphereGeometry(0.5, 24, 16), new THREE.TorusGeometry(0.5, 0.2, 12, 24), new THREE.BoxGeometry(1, 1, 1, 6, 6, 6)]) {
+      const position = Float32Array.from(g.toNonIndexed().attributes.position.array, (x, i) => x + noise * Math.sin(i * 12.9898));
+      expect(openEdges(allAtOnce(solidOf({ position }))), `${noise}`).toBe(0);
+    }
+  });
+
+  it('two hollow boxes side by side keep each its own hollow', () => {
+    const position = [[0, 1, 0.8], [1.05, 0.95, 0.5]].flatMap(([x, outer, inner]) => [new THREE.BoxGeometry(outer, outer, outer).translate(x, 0, 0), new THREE.BoxGeometry(inner, inner, inner).scale(-1, 1, 1).translate(x, 0, 0)]).flatMap((g) => [...g.toNonIndexed().attributes.position.array]);
+    const parts = partsOf(allAtOnce(solidOf({ position }))).map((p) => volumeOf(p)).sort((x, y) => x - y);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toBeCloseTo(1 - 0.8 ** 3, 5);
+    expect(parts[1]).toBeCloseTo(0.95 ** 3 - 0.5 ** 3, 5);
+    expect(partsOf({ ...shapes.crate(), corners: [], from: [] })).toEqual([]);
+  });
 });

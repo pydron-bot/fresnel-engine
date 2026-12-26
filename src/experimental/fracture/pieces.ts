@@ -15,7 +15,7 @@ export interface BreakOptions {
   /** Seed points: about as many pieces come out (a hollow shape can give more), 1 to 500. */
   pieces: number;
   seed?: number;
-  /** Where it was hit: most pieces lie round it, within about `radius` (default: a third of the smallest side). */
+  /** Where it was hit: most pieces lie round it, within about `radius` (default: a third of the smallest side). Outside the mesh: at the nearest spot of its box. */
   impact?: readonly [number, number, number];
   radius?: number;
   /**
@@ -31,24 +31,37 @@ export interface BreakOptions {
 
 /** Of the seeds, this part round the point of impact; the rest anywhere. */
 const ROUND_IMPACT = 0.7;
+/** How often a seed beside the thing or in the place of another is thrown again, before it goes anywhere. */
+const THROWS = 40;
+/** Two seeds are in one place where they are nearer than this part of its size. */
+const ONE_PLACE = 1e-4;
 /** Pieces with less than this part of the whole's volume are dust, and left out. */
 const DUST = 1e-7;
 
 function seedPoints(lo: readonly number[], hi: readonly number[], o: BreakOptions, flat: number): number[][] {
   const from = new SeededRandom(o.seed ?? 1), random = () => from.next(), side = hi.map((h, k) => h - lo[k]);
-  const radius = o.radius ?? Math.min(...side.filter((_, k) => k !== flat)) / 3;
-  return Array.from({ length: o.pieces }, (_, i) => {
+  const radius = o.radius ?? Math.min(...side.filter((_, k) => k !== flat)) / 3, near = Math.max(...side) * ONE_PLACE, seeds: number[][] = [];
+  const impact = o.impact?.every(Number.isFinite) ? o.impact.map((v, k) => Math.max(lo[k], Math.min(hi[k], v))) : null;
+  const fits = (p: number[]): boolean => p.every((v, k) => v >= lo[k] && v <= hi[k]) && !seeds.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < near);
+  for (let i = 0; i < o.pieces; i++) {
     const p = [0, 1, 2].map((k) => lo[k] + side[k] * random());
-    if (o.impact && i < o.pieces * ROUND_IMPACT) {
+    if (flat >= 0) p[flat] = (lo[flat] + hi[flat]) / 2;
+    let seed = p;
+    // (Two seeds in one place would make the same piece twice.)
+    for (let n = impact && i < o.pieces * ROUND_IMPACT ? THROWS : 0; n > 0; n--) {
       // Evenly by distance: the nearer, the denser.
       const far = radius * random(), y = flat < 0 ? 2 * random() - 1 : 0, r = Math.sqrt(1 - y * y), a = 2 * Math.PI * random();
       const way = [Math.cos(a) * r, Math.sin(a) * r, y];
       const [u, v, w] = flat < 0 ? [0, 1, 2] : [(flat + 1) % 3, (flat + 2) % 3, flat];
-      for (const [j, k] of [u, v, w].entries()) p[k] = Math.max(lo[k], Math.min(hi[k], o.impact[k] + way[j] * far));
+      const at = p.slice();
+      for (const [j, k] of [u, v, w].entries()) if (k !== flat) at[k] = impact![k] + way[j] * far;
+      if (!fits(at)) continue;
+      seed = at;
+      break;
     }
-    if (flat >= 0) p[flat] = (lo[flat] + hi[flat]) / 2;
-    return p;
-  });
+    seeds.push(seed);
+  }
+  return seeds;
 }
 
 /** `whole` (closed: see `openEdges`) in pieces, one or more a step. Also breaks a piece of it again. */

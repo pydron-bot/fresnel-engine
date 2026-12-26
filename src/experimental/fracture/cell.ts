@@ -8,7 +8,7 @@
  */
 import type { Steps } from '../../core/steps';
 import { along, type Next } from './outline';
-import { addFace, emptySolid, openEdges, type Solid } from './solid';
+import { addFace, emptySolid, holds, openEdges, type Solid } from './solid';
 
 /** A convex cell: its corners, and its faces with their planes (counter-clockwise from outside). */
 export interface Cell {
@@ -309,22 +309,8 @@ export function* inCell(s: Solid, cell: Cell, planes: Planes, uvScale = 1): Step
       outer = next.size;
       yield 'a new face';
     }
-    addFace(out, next, planes[plane * 4], planes[plane * 4 + 1], planes[plane * 4 + 2], uvScale);
+    yield* addFace(out, next, planes[plane * 4], planes[plane * 4 + 1], planes[plane * 4 + 2], uvScale);
   }
   if (out.corners.length > CUTS * 6) yield 'a new face';
   return openEdges(out) ? null : out;
-}
-
-/** Is the point in the closed mesh, or in these triangles of it: how often its surface goes round it. */
-export function holds({ points: p, corners }: Solid, x: number, y: number, z: number, only?: readonly number[]): boolean {
-  let round = 0;
-  for (let t = 0, n = only ? only.length : corners.length / 3; t < n; t++) {
-    const i = (only ? only[t] : t) * 3;
-    const a = corners[i] * 3, b = corners[i + 1] * 3, c = corners[i + 2] * 3;
-    const ax = p[a] - x, ay = p[a + 1] - y, az = p[a + 2] - z, bx = p[b] - x, by = p[b + 1] - y, bz = p[b + 2] - z, cx = p[c] - x, cy = p[c + 1] - y, cz = p[c + 2] - z;
-    const la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz), lc = Math.sqrt(cx * cx + cy * cy + cz * cz);
-    const det = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
-    round += Math.atan2(det, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
-  }
-  return round > Math.PI;
 }

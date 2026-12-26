@@ -4,6 +4,8 @@
  * triangulation: the outline's own edges must all stay, or the piece is not closed.
  */
 
+import type { Steps } from '../../core/steps';
+
 /** The edges of outlines: from each point to the next one or ones. */
 export type Next = Map<number, number[]>;
 
@@ -55,7 +57,7 @@ function within(x: number, y: number, loop: readonly number[], X: Across, Y: Acr
 }
 
 /** Triangles, three points each, over all outlines: those that run clockwise are holes in the one round them. */
-export function fill(loops: readonly number[][], X: Across, Y: Across): number[] {
+export function* fill(loops: readonly number[][], X: Across, Y: Across): Steps<number[]> {
   const outer = loops.filter((l) => area(l, X, Y) >= 0).map((loop) => ({ loop, size: area(loop, X, Y), holes: [] as number[][] })).sort((a, b) => a.size - b.size);
   for (const hole of loops) {
     if (area(hole, X, Y) >= 0) continue;
@@ -63,12 +65,12 @@ export function fill(loops: readonly number[][], X: Across, Y: Across): number[]
     outer.find((o) => within(x, y, o.loop, X, Y))?.holes.push(hole);
   }
   const out: number[] = [];
-  for (const { loop, holes } of outer) ears(holes.length ? bridged(loop, holes, X, Y) : loop.slice(), out, X, Y);
+  for (const { loop, holes } of outer) yield* ears(holes.length ? yield* bridged(loop, holes, X, Y) : loop.slice(), out, X, Y);
   return out;
 }
 
 /** One outline through all of them: from each hole's rightmost point across to the nearest that can be seen from it, and back. */
-function bridged(loop: readonly number[], holes: number[][], X: Across, Y: Across): number[] {
+function* bridged(loop: readonly number[], holes: number[][], X: Across, Y: Across): Steps<number[]> {
   let all = loop.slice();
   const right = (h: number[]): number => h.reduce((best, p, i) => (X[p] > X[h[best]] ? i : best), 0);
   const waiting = holes.map((h) => ({ h, at: right(h) })).sort((a, b) => X[b.h[b.at]] - X[a.h[a.at]]);
@@ -83,6 +85,7 @@ function bridged(loop: readonly number[], holes: number[][], X: Across, Y: Acros
     };
     const { k } = near.find(opens) ?? near[0];
     all = [...all.slice(0, k + 1), ...h.slice(at), ...h.slice(0, at + 1), ...all.slice(k)];
+    if (all.length * holes.length > LOOKS) yield 'a hole joined';
   }
   return all;
 }
@@ -92,24 +95,39 @@ function crosses(a: number, b: number, c: number, d: number, X: Across, Y: Acros
   return turn(a, b, c, X, Y) * turn(a, b, d, X, Y) <= 0 && turn(c, d, a, X, Y) * turn(c, d, b, X, Y) <= 0;
 }
 
+/** Points looked at in one step. */
+const LOOKS = 20000;
+
 /**
  * Cuts one corner after the other off the outline, the roundest first: slivers make poor light and poor cuts. Every point
  * of it is used, also one in a straight line: the neighbours have it too.
  */
-function ears(loop: number[], out: number[], X: Across, Y: Across): void {
-  const n = loop.length, prev = new Int32Array(n), next = new Int32Array(n), round = new Float64Array(n);
+function* ears(loop: number[], out: number[], X: Across, Y: Across): Steps<void> {
+  const n = loop.length, near = 1e-9 * loop.reduce((most, p) => Math.max(most, Math.abs(X[p] - X[loop[0]]), Math.abs(Y[p] - Y[loop[0]])), 0), prev = new Int32Array(n), next = new Int32Array(n), round = new Float64Array(n);
   for (let i = 0; i < n; i++) prev[i] = (i + n - 1) % n, next[i] = (i + 1) % n;
+  /** In the same place: two points there are where the mesh has a corner in the plane itself, and neither is in the way of the other. */
+  const same = (p: number, q: number): boolean => Math.abs(X[p] - X[q]) <= near && Math.abs(Y[p] - Y[q]) <= near;
+  let looks = 0;
+  function* pause(): Steps<void> {
+    looks = 0;
+    yield 'a face';
+  }
   /** How round the corner is that would come off at i; -1 where none can. */
   const look = (i: number): number => {
     const a = loop[prev[i]], b = loop[i], c = loop[next[i]], t = turn(a, b, c, X, Y);
+    looks++;
     if (t <= 0) return -1;
+    looks += n;
     for (let j = next[next[i]]; j !== prev[i]; j = next[j]) {
       const q = loop[j];
-      if (q !== a && q !== b && q !== c && turn(a, b, q, X, Y) >= 0 && turn(b, c, q, X, Y) >= 0 && turn(c, a, q, X, Y) >= 0) return -1;
+      if (q !== a && q !== b && q !== c && turn(a, b, q, X, Y) >= 0 && turn(b, c, q, X, Y) >= 0 && turn(c, a, q, X, Y) >= 0 && !same(q, a) && !same(q, b) && !same(q, c)) return -1;
     }
     return t / Math.max((X[a] - X[b]) ** 2 + (Y[a] - Y[b]) ** 2, (X[b] - X[c]) ** 2 + (Y[b] - Y[c]) ** 2, (X[c] - X[a]) ** 2 + (Y[c] - Y[a]) ** 2);
   };
-  for (let i = 0; i < n; i++) round[i] = look(i);
+  for (let i = 0; i < n; i++) {
+    round[i] = look(i);
+    if (looks > LOOKS) yield* pause();
+  }
   let at = 0;
   const roundest = (): number => {
     let best = -1, most = -1;
@@ -118,6 +136,7 @@ function ears(loop: number[], out: number[], X: Across, Y: Across): void {
   };
   let left = n;
   for (; left > 3; left--) {
+    if ((looks += left) > LOOKS) yield* pause();
     let best = roundest();
     if (best < 0) {
       // What stood in the way of one may be gone since it was looked at.

@@ -6,9 +6,9 @@
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { Vector3 } from 'three';
 import type { Steps } from '../../core/steps';
-import { boxCell, cutCell, holds, inCell } from './cell';
+import { boxCell, cutCell, inCell } from './cell';
 import { breakSolid, type BreakOptions } from './pieces';
-import { behind, openSides, sizeOf, solidOf, volumeOf, mend, partsOf, shells, type MeshArrays, type Solid } from './solid';
+import { behind, holds, openSides, sizeOf, solidOf, volumeOf, mend, partsOf, shells, type MeshArrays, type Solid } from './solid';
 
 export interface BrokenPiece {
   /** Its first triangle in the arrays, and how many. */
@@ -43,15 +43,34 @@ export interface BrokenModel {
 }
 
 export interface BreakModelOptions extends BreakOptions {
+  /**
+   * Most triangles of all pieces together: broken into fewer pieces until they fit (at least two). Give it what
+   * {@link BrokenPieces} has room for, or it leaves the smallest pieces out. A mesh that has more than that itself can't
+   * be made to fit, and `why` says so.
+   */
+  triangles?: number;
   /** What to break where the mesh isn't closed (default its hull). */
   open?: 'hull' | 'box';
 }
 
+/** Some room is left when guessing how many pieces fit: they are not all alike. */
+const GUESS = 0.95;
+
 /** Breaks a mesh into pieces. Never throws for what the mesh is like: a mesh with nothing in it gives no pieces. */
 export function* breakModel(mesh: MeshArrays, options: BreakModelOptions): Steps<BrokenModel> {
   const { solid, how, why } = yield* closed(mesh, options.open ?? 'hull');
-  return yield* gather(mesh, solid ? yield* breakSolid(solid, options) : [], how, why);
+  let solids = solid ? yield* breakSolid(solid, options) : [];
+  const most = options.triangles ?? Infinity, own = solid ? solid.from.length : 0;
+  let got = count(solids);
+  for (let pieces = options.pieces; got > most && pieces > 2; ) {
+    // The mesh's own triangles stay; what comes on top goes by the pieces.
+    pieces = Math.max(2, Math.min(pieces - 1, Math.floor((pieces * GUESS * (most - own)) / Math.max(1, got - own))));
+    solids = yield* breakSolid(solid!, { ...options, pieces });
+    got = count(solids);
+  }
+  return yield* gather(mesh, solids, how, got > most ? `${why && `${why}; `}more than ${most} triangles, however few pieces: ${got}` : why);
 }
+const count = (solids: readonly Solid[]): number => solids.reduce((n, s) => n + s.from.length, 0);
 
 /** Cuts a mesh in two along a plane n·p = d in its own space: what lies behind it, then what lies in front. Each can be several pieces. */
 export function* sliceModel(mesh: MeshArrays, normal: readonly [number, number, number], d: number, options: { open?: 'hull' | 'box'; uvScale?: number } = {}): Steps<BrokenModel> {
@@ -90,7 +109,7 @@ function* closed(mesh: MeshArrays, open: 'hull' | 'box'): Steps<{ solid: Solid |
   const size = sizeOf(position), was = gaps, triangles = solid.corners.length;
   if (gaps && gaps < solid.corners.length / 2) {
     yield 'its sides';
-    mend(solid);
+    yield* mend(solid);
     yield 'its holes';
     gaps = yield* openSides(solid);
   }
@@ -196,7 +215,7 @@ function boxOf(points: ArrayLike<number>): Solid {
 }
 
 function* gather(mesh: MeshArrays, solids: Solid[], how: BrokenHow, why: string): Steps<BrokenModel> {
-  const triangles = solids.reduce((n, s) => n + s.from.length, 0);
+  const triangles = count(solids);
   const model: BrokenModel = { how, why, pieces: [], position: new Float32Array(triangles * 9), normal: new Int8Array(triangles * 9), uv: new Float32Array(triangles * 6), inside: new Uint8Array(triangles), color: mesh.color ? new Uint8Array(triangles * 3) : null };
   let first = 0, some = 0;
   for (const s of solids) {
@@ -241,7 +260,33 @@ function paint(mesh: MeshArrays, s: Solid, { inside, color }: BrokenModel, first
   for (let i = 0; i < n; i++) if (!own || s.from[i] < 0) for (let k = 0; k < 3; k++) color[(first + i) * 3 + k] = Math.round(sum[k] / some);
 }
 
-/** A box round a piece, along the piece: its axes are those of how its inside is spread. */
+/** So many of its largest flat faces are tried for the sides of its box. */
+const SIDES = 4;
+
+/** The directions its largest flat faces look in, one of each two opposite ones. */
+function sidesOf({ points: p, corners }: Solid): number[][] {
+  const faces = new Map<number, number[]>();
+  for (let i = 0; i < corners.length; i += 3) {
+    const a = corners[i] * 3, b = corners[i + 1] * 3, c = corners[i + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z);
+    if (!(l > 0)) continue;
+    const key = (Math.round((x / l) * 60 + 60) * 128 + Math.round((y / l) * 60 + 60)) * 128 + Math.round((z / l) * 60 + 60), on = faces.get(key);
+    if (on) (on[0] += x), (on[1] += y), (on[2] += z);
+    else faces.set(key, [x, y, z]);
+  }
+  const all = [...faces.values()].map(([x, y, z]) => { const l = Math.sqrt(x * x + y * y + z * z); return [x / l, y / l, z / l, l]; }).sort((a, b) => b[3] - a[3]), sides: number[][] = [];
+  for (const s of all) {
+    if (sides.length === SIDES) break;
+    if (sides.every((o) => Math.abs(o[0] * s[0] + o[1] * s[1] + o[2] * s[2]) < 0.99)) sides.push(s);
+  }
+  return sides;
+}
+
+/**
+ * A box round a piece, along the piece: the smallest of those that lie on one of its large flat faces, so that it comes to
+ * rest on one. Where another is a good deal smaller: along how its inside is spread.
+ */
 function boxAlong(s: Solid): Pick<BrokenPiece, 'center' | 'turn' | 'size'> {
   const { points: p, corners } = s;
   // Sums over the tetrahedra from its first point to each triangle: volume, middle, spread.
@@ -261,15 +306,32 @@ function boxAlong(s: Solid): Pick<BrokenPiece, 'center' | 'turn' | 'size'> {
     spread[5] += v * (ax * az + bx * bz + cx * cz + x * z);
   }
   mx /= 4 * six, my /= 4 * six, mz /= 4 * six;
-  const around = spread.map((v) => v / (20 * six)), axes = axesOf([around[0] - mx * mx, around[1] - my * my, around[2] - mz * mz, around[3] - mx * my, around[4] - my * mz, around[5] - mx * mz]);
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i += 3) {
+  const around = spread.map((v) => v / (20 * six)), main = axesOf([around[0] - mx * mx, around[1] - my * my, around[2] - mz * mz, around[3] - mx * my, around[4] - my * mz, around[5] - mx * mz]);
+  let best = Infinity, axes = main, lo = [0, 0, 0], hi = [0, 0, 0];
+  const fit = (to: number[][], less: number): void => {
+    const from = [Infinity, Infinity, Infinity], till = [-Infinity, -Infinity, -Infinity];
     for (let k = 0; k < 3; k++) {
-      const o = p[i] * axes[k][0] + p[i + 1] * axes[k][1] + p[i + 2] * axes[k][2];
-      if (o < lo[k]) lo[k] = o;
-      if (o > hi[k]) hi[k] = o;
+      const [x, y, z] = to[k];
+      for (let i = 0; i < p.length; i += 3) {
+        const o = p[i] * x + p[i + 1] * y + p[i + 2] * z;
+        if (o < from[k]) from[k] = o;
+        if (o > till[k]) till[k] = o;
+      }
+    }
+    const size = (till[0] - from[0]) * (till[1] - from[1]) * (till[2] - from[2]);
+    if (size < best * less) (best = size), (axes = to), (lo = from), (hi = till);
+  };
+  const sides = sidesOf(s);
+  for (const n of sides) {
+    // The face, and the direction across it of another one, or of the piece.
+    for (const m of [...sides, ...main]) {
+      const along = m[0] * n[0] + m[1] * n[1] + m[2] * n[2], u = [m[0] - along * n[0], m[1] - along * n[1], m[2] - along * n[2]], l = Math.hypot(u[0], u[1], u[2]);
+      if (l < 0.2) continue;
+      const [x, y, z] = u.map((v) => v / l);
+      fit([n, [x, y, z], [n[1] * z - n[2] * y, n[2] * x - n[0] * z, n[0] * y - n[1] * x]], 0.999);
     }
   }
+  fit(main, 0.95);
   const center = [0, 1, 2].map((j) => axes.reduce((sum, a, k) => sum + (a[j] * (lo[k] + hi[k])) / 2, 0));
   return { center: center as [number, number, number], turn: turnOf(axes), size: hi.map((h, k) => h - lo[k]) as [number, number, number] };
 }

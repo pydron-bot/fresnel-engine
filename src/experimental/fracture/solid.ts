@@ -27,8 +27,9 @@ export interface Solid {
 
 export const emptySolid = (): Solid => ({ points: [], corners: [], normals: [], uvs: [], from: [] });
 
-/** Points nearer than this part of the mesh's size are one point; and nearer than this to a plane, on it. */
+/** Points are joined in cells of this part of the mesh's size, and across the side of a cell where they are nearer than {@link BESIDE} of it. */
 const SAME = 1e-5;
+const BESIDE = 0.3;
 
 export function sizeOf(points: ArrayLike<number>): number {
   let most = 0;
@@ -59,15 +60,25 @@ export interface MeshArrays {
 /** Triangles looked at in one step. */
 const LOOK = 700;
 
-/** A mesh's arrays as a {@link Solid}: points in the same place are joined, triangles without an area left out. */
+/** A mesh's arrays as a {@link Solid}: points in the same place are joined, and triangles with two corners in one place left out. */
 export function* solidOf(mesh: MeshArrays): Steps<Solid> {
   const { position, normal, uv, index } = mesh, s = emptySolid(), at = new Map<number, number>(), lo = [Infinity, Infinity, Infinity];
   for (let i = 0; i < position.length; i++) if (position[i] < lo[i % 3]) lo[i % 3] = position[i];
-  const same = sizeOf(position) * SAME || 1, wide = 2 ** 17;
+  const same = sizeOf(position) * SAME || 1, wide = 2 ** 17, total = position.length / 3, cell = [0, 0, 0], to = [0, 0, 0];
   const point = (i: number): number => {
     const x = position[i * 3], y = position[i * 3 + 1], z = position[i * 3 + 2];
-    const key = (Math.round((x - lo[0]) / same) * wide + Math.round((y - lo[1]) / same)) * wide + Math.round((z - lo[2]) / same);
+    for (let k = 0; k < 3; k++) {
+      const v = (position[i * 3 + k] - lo[k]) / same, off = v - (cell[k] = Math.round(v));
+      // By the side of its cell: the same point may have come to lie in the next one.
+      to[k] = off > 0.5 - BESIDE ? 1 : off < BESIDE - 0.5 ? -1 : 0;
+    }
+    const key = (cell[0] * wide + cell[1]) * wide + cell[2];
     let p = at.get(key);
+    for (let n = 1; p === undefined && n < 8; n++) {
+      if ((n & 1 && !to[0]) || (n & 2 && !to[1]) || (n & 4 && !to[2])) continue;
+      const q = at.get(key + ((n & 1 ? to[0] * wide : 0) + (n & 2 ? to[1] : 0)) * wide + (n & 4 ? to[2] : 0));
+      if (q !== undefined && Math.max(Math.abs(s.points[q * 3] - x), Math.abs(s.points[q * 3 + 1] - y), Math.abs(s.points[q * 3 + 2] - z)) < BESIDE * same) at.set(key, (p = q)); // (Its cell is that point's from now on, so that every copy goes there.)
+    }
     if (p === undefined) {
       at.set(key, (p = s.points.length / 3));
       s.points.push(x, y, z);
@@ -78,6 +89,7 @@ export function* solidOf(mesh: MeshArrays): Steps<Solid> {
   for (let i = 0; i + 2 < count; i += 3) {
     if (i % (LOOK * 3) === LOOK * 3 - 3) yield 'the mesh';
     const f = index ? index[i] : i, g = index ? index[i + 1] : i + 1, h = index ? index[i + 2] : i + 2;
+    if (!(f < total && g < total && h < total)) continue;
     const a = point(f), b = point(g), c = point(h);
     if (a === b || b === c || c === a) continue;
     s.corners.push(a, b, c);
@@ -220,11 +232,11 @@ function close(s: Solid, onPlane: readonly boolean[], nx: number, ny: number, nz
     const lo = Math.floor(key / n), hi = key % n;
     for (let i = Math.abs(times); i > 0; i--) times > 0 ? along(next, hi, lo) : along(next, lo, hi);
   }
-  if (next.size) addFace(s, next, nx, ny, nz, uvScale);
+  if (next.size) allAtOnce(addFace(s, next, nx, ny, nz, uvScale));
 }
 
 /** A new inside face with this normal over closed outlines (each edge from a point to its next, counter-clockwise from in front). */
-export function addFace(s: Solid, next: Next, nx: number, ny: number, nz: number, uvScale: number): void {
+export function* addFace(s: Solid, next: Next, nx: number, ny: number, nz: number, uvScale: number): Steps<void> {
   const { points: p, corners } = s, n = p.length / 3;
   // Two directions across the plane, u × v = n: counter-clockwise is seen from in front.
   const flat = Math.abs(nx) < 0.6 ? [1, 0, 0] : [0, 1, 0];
@@ -237,7 +249,7 @@ export function addFace(s: Solid, next: Next, nx: number, ny: number, nz: number
     X[i] = p[i * 3] * ux + p[i * 3 + 1] * uy + p[i * 3 + 2] * uz;
     Y[i] = p[i * 3] * vx + p[i * 3 + 1] * vy + p[i * 3 + 2] * vz;
   }
-  for (const t of fill(outlines(next, X, Y), X, Y)) {
+  for (const t of yield* fill(outlines(next, X, Y), X, Y)) {
     corners.push(t);
     s.normals.push(nx, ny, nz);
     s.uvs.push(X[t] / uvScale, Y[t] / uvScale);
@@ -247,9 +259,10 @@ export function addFace(s: Solid, next: Next, nx: number, ny: number, nz: number
 
 /**
  * Fills the holes of a mesh that isn't closed: a crate without a bottom gets one. Each hole flat, in the plane it lies in
- * best. How many there were; it may still be open afterwards (`openSides`).
+ * best. A side split at a point that its neighbour doesn't have leaves a hole that is a line: triangles without an area
+ * close that. How many there were; it may still be open afterwards (`openSides`).
  */
-export function mend(s: Solid): number {
+export function* mend(s: Solid): Steps<number> {
   const { points: p, corners } = s, n = p.length / 3, net = new Map<number, number>();
   for (let i = 0; i < corners.length; i += 3) {
     for (let k = 0; k < 3; k++) {
@@ -280,17 +293,20 @@ export function mend(s: Solid): number {
         loop.unshift(b);
         for (const q of loop) if (q !== b) at.delete(q);
         if (loop.length > 2) {
-          let x = 0, y = 0, z = 0;
+          let x = 0, y = 0, z = 0, round = 0;
           for (let i = 0; i < loop.length; i++) {
             const u = loop[i] * 3, v = loop[(i + 1) % loop.length] * 3;
+            round += Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]);
             x += (p[u + 1] - p[v + 1]) * (p[u + 2] + p[v + 2]);
             y += (p[u + 2] - p[v + 2]) * (p[u] + p[v]);
             z += (p[u] - p[v]) * (p[u + 1] + p[v + 1]);
           }
           const l = Math.hypot(x, y, z);
           const one: Next = new Map(loop.map((q, i) => [q, [loop[(i + 1) % loop.length]]]));
-          if (l > 0) addFace(s, one, x / l, y / l, z / l, 1);
+          if (l > round * round * 1e-7) yield* addFace(s, one, x / l, y / l, z / l, 1);
+          else seam(s, loop);
           holes++;
+          yield 'a hole';
         }
         a = b;
         if (!way.length) break;
@@ -300,7 +316,27 @@ export function mend(s: Solid): number {
   return holes;
 }
 
-/** Its parts that hang together, each a solid of its own, with no point that isn't used. A hollow inside one (a surface inside out) stays with it: with the largest. Not `apart`: all of it as one. */
+/** Closes a hole that is a line. The faces have no area, so any normal across them does. */
+function seam(s: Solid, loop: readonly number[]): void {
+  const { points: p } = s, a = loop[0] * 3;
+  let far = 0, x = 0, y = 0, z = 0;
+  for (const q of loop) {
+    const dx = p[q * 3] - p[a], dy = p[q * 3 + 1] - p[a + 1], dz = p[q * 3 + 2] - p[a + 2], l = Math.hypot(dx, dy, dz);
+    if (l > far) (far = l), (x = dx / l), (y = dy / l), (z = dz / l);
+  }
+  const l = Math.hypot(x, y), across = l > 0.1 ? [y / l, -x / l, 0] : [1, 0, 0];
+  for (let i = 1; i + 1 < loop.length; i++) {
+    s.corners.push(loop[0], loop[i], loop[i + 1]);
+    s.normals.push(...across, ...across, ...across);
+    s.uvs.push(0, 0, 0, 0, 0, 0);
+    s.from.push(-1);
+  }
+}
+
+/**
+ * Its parts that hang together, each a solid of its own, with no point that isn't used. A hollow inside one (a surface
+ * inside out) stays with it. Not `apart`: all of it as one. None of nothing.
+ */
 export function partsOf(s: Solid, apart = true): Solid[] {
   const { points, corners, normals, uvs, from } = s, n = points.length / 3, find = apart ? joined(s) : () => 0, roots = new Set<number>();
   for (let i = 0; i < corners.length; i += 3) roots.add(find(corners[i]));
@@ -319,21 +355,19 @@ export function partsOf(s: Solid, apart = true): Solid[] {
     to.from.push(from[i / 3]);
   };
   for (let i = 0; i < corners.length; i += 3) add(parts.get(find(corners[i]))!, i);
-  const all = [...parts.values()].map((solid) => ({ solid, size: volumeOf(solid) })), largest = all.reduce((a, b) => (b.size > a.size ? b : a));
-  const whole: Solid[] = [];
-  for (const { solid, size } of all) {
-    if (size >= 0 || largest.size <= 0) {
-      whole.push(solid);
-      continue;
-    }
-    const to = largest.solid, first = to.points.length / 3;
+  const all = [...parts.values()].map((solid) => ({ solid, size: volumeOf(solid) })), least = 1e-9 * Math.max(...all.map((p) => p.size)), full = all.filter((p) => p.size > 0).sort((a, b) => a.size - b.size), hollow = all.filter((p) => p.size < -least);
+  if (!full.length || !hollow.length) return all.map((p) => p.solid);
+  // Told before any of them is joined: each hollow goes to the smallest part it lies in.
+  const homes = hollow.map(({ solid: { points: p }, size }) => (full.find((o) => o.size > -size && holds(o.solid, p[0], p[1], p[2])) ?? full[full.length - 1]).solid);
+  for (const [i, { solid }] of hollow.entries()) {
+    const to = homes[i], first = to.points.length / 3;
     for (const p of solid.points) to.points.push(p);
     for (const c of solid.corners) to.corners.push(c + first);
     for (const v of solid.normals) to.normals.push(v);
     for (const v of solid.uvs) to.uvs.push(v);
     for (const v of solid.from) to.from.push(v);
   }
-  return whole;
+  return all.filter((p) => !hollow.includes(p)).map((p) => p.solid);
 }
 
 /** For each point, one that stands for all it hangs together with. */
@@ -361,4 +395,18 @@ export function shells(s: Solid): { triangles: number[]; volume: number }[] {
     else parts.set(r, [i / 3]);
   }
   return [...parts.values()].map((triangles) => ({ triangles, volume: volumeOf({ points: s.points, corners: triangles.flatMap((t) => s.corners.slice(t * 3, t * 3 + 3)) }) }));
+}
+
+/** Is the point in the closed mesh, or in these triangles of it: how often its surface goes round it. */
+export function holds({ points: p, corners }: Solid, x: number, y: number, z: number, only?: readonly number[]): boolean {
+  let round = 0;
+  for (let t = 0, n = only ? only.length : corners.length / 3; t < n; t++) {
+    const i = (only ? only[t] : t) * 3;
+    const a = corners[i] * 3, b = corners[i + 1] * 3, c = corners[i + 2] * 3;
+    const ax = p[a] - x, ay = p[a + 1] - y, az = p[a + 2] - z, bx = p[b] - x, by = p[b + 1] - y, bz = p[b + 2] - z, cx = p[c] - x, cy = p[c + 1] - y, cz = p[c + 2] - z;
+    const la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz), lc = Math.sqrt(cx * cx + cy * cy + cz * cz);
+    const det = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    round += Math.atan2(det, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
+  }
+  return round > Math.PI;
 }

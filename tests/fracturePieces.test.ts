@@ -119,4 +119,25 @@ describe('a mesh broken into pieces', () => {
   it('refuses a number of pieces that makes no sense', () => {
     for (const pieces of [0, 1.5, 501, NaN]) expect(() => broken(crate(), { pieces })).toThrow(RangeError);
   });
+
+  it('hit at a corner, at a side or from outside, no piece is there twice', () => {
+    const s = crate();
+    for (const impact of [[0.5, 0.5, 0.5], [0.5, 0, 0], [-0.5, -0.5, 0.2], [3, 0.2, 0], [1, 5, -9], [NaN, 0, 0]] as [number, number, number][]) for (const radius of [0, 0.05, 0.4, 2]) for (const seed of [1, 2]) {
+      const pieces = broken(s, { pieces: 24, impact, radius, seed }), at = `${impact} radius ${radius} seed ${seed}`;
+      expect(sum(pieces), at).toBeCloseTo(1, 4);
+      expect(pieces.length, at).toBeGreaterThan(15);
+      for (const p of pieces) expect(openEdges(p), at).toBe(0);
+    }
+  });
+
+  it('a plate with many holes is cut in many steps', () => {
+    const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(8, 0), new THREE.Vector2(8, 8), new THREE.Vector2(0, 8)]);
+    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) shape.holes.push(new THREE.Path().absarc(x + 0.5, y + 0.5, 0.25, 0, Math.PI * 2, true));
+    const s = solid(new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false, curveSegments: 6 })), half = [0, 0, 1, 0.2], steps = inCell(s, cutCell(boxCell([-1, -1, -1], [9, 9, 9]), half, 0)!, half);
+    let n = 0, r = steps.next();
+    for (; !r.done; r = steps.next()) n++;
+    expect(n).toBeGreaterThan(5);
+    expect(openEdges(r.value!)).toBe(0);
+    expect(volumeOf(r.value!)).toBeCloseTo(volumeOf(s) / 2, 4);
+  });
 });

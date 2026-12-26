@@ -128,6 +128,59 @@ describe('a model broken', () => {
     expect(() => allAtOnce(sliceModel(crate, [0, 0, 0], 1))).toThrow(RangeError);
   });
 
+  it('is cut anywhere, also a hair beside its side', () => {
+    const crate = mesh(new THREE.BoxGeometry(1, 1, 1));
+    for (const d of [0.4999999, 0.5, 0.5000001, 0.50001, 0.52, 3]) for (const side of [1, -1]) {
+      const cut = allAtOnce(sliceModel(crate, [1, 0, 0], d * side));
+      expect(whole(cut), `${d * side}`).toBeCloseTo(1, 5);
+      expect(cut.pieces.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('closes an edge that has a point on one side only', () => {
+    // An L, one long edge of it split in one of its two faces.
+    const l = new THREE.Shape([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const p = [...new THREE.ExtrudeGeometry(l, { depth: 1, bevelEnabled: false }).toNonIndexed().attributes.position.array], corner = (i: number) => p.slice(i, i + 3);
+    const t = Array.from({ length: p.length / 9 }, (_, i) => i * 9).find((i) => [0, 3, 6].every((k) => p[i + k + 2] === 0) && [0, 3, 6].filter((k) => p[i + k + 1] === 0).length === 2)!;
+    const k = [0, 3, 6].find((c) => p[t + c + 1] === 0 && p[t + ((c + 3) % 9) + 1] === 0)!, a = corner(t + k), b = corner(t + ((k + 3) % 9)), c = corner(t + ((k + 6) % 9)), m = a.map((v, i) => (v + b[i]) / 2);
+    p.splice(t, 9, ...a, ...m, ...c, ...m, ...b, ...c);
+    expect(openEdges(allAtOnce(solidOf({ position: p })))).toBeGreaterThan(0);
+    const l12 = broken({ position: p }, { pieces: 12 });
+    expect(l12.how).toBe('mesh');
+    expect(whole(l12)).toBeCloseTo(3, 5);
+    for (let i = 0; i < l12.pieces.length; i++) expect(openEdges(allAtOnce(solidOf(pieceMesh(l12, i))))).toBe(0);
+  });
+
+  it('gives each triangle the colour of its own material', () => {
+    const paints = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0x00ffff, 0xff00ff], crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paints.map((color) => new THREE.MeshStandardMaterial({ color })));
+    const b = broken(meshArrays(crate), { pieces: 1 }), seen = new Map<string, number>();
+    expect(whole(b)).toBeCloseTo(1, 6);
+    for (let t = 0; t < b.inside.length; t++) {
+      const n = Array.from(b.normal.subarray(t * 9, t * 9 + 3), (x) => Math.round(x)), side = Math.abs(n[0]) ? (n[0] > 0 ? 0 : 1) : Math.abs(n[1]) ? (n[1] > 0 ? 2 : 3) : n[2] > 0 ? 4 : 5;
+      expect(new THREE.Color().setRGB(...(Array.from(b.color!.subarray(t * 3, t * 3 + 3), (x) => x / 255) as [number, number, number])).getHex()).toBe(paints[side]);
+      seen.set(`${side}`, 1);
+    }
+    expect(seen.size).toBe(6);
+  });
+
+  it('breaks into as few pieces as fit into so many triangles', () => {
+    const vase = mesh(new THREE.TorusGeometry(0.5, 0.2, 16, 40)), all = broken(vase, { pieces: 24 }), few = broken(vase, { pieces: 24, triangles: 2600 });
+    expect(all.inside.length).toBeGreaterThan(2600);
+    expect(few.inside.length).toBeLessThanOrEqual(2600);
+    expect(few.pieces.length).toBeGreaterThan(1);
+    expect(few.why).toBe('');
+    expect(whole(few)).toBeCloseTo(whole(all), 5);
+    expect(broken(vase, { pieces: 24, triangles: 100 }).why).toContain('triangles');
+  });
+
+  it('the box of a crate without a corner lies on one of its faces', () => {
+    const cut = allAtOnce(sliceModel(mesh(new THREE.BoxGeometry(1, 1, 1)), [1, 1, 1], 0.45)), turn = new THREE.Quaternion().fromArray(cut.pieces.reduce((a, b) => (a.volume > b.volume ? a : b)).turn);
+    for (const axis of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+      const v = new THREE.Vector3(...axis).applyQuaternion(turn);
+      expect(Math.max(...v.toArray().map(Math.abs))).toBeGreaterThan(0.999);
+    }
+  });
+
   it('is kept, and comes back the same', () => {
     const g = new THREE.BoxGeometry(1, 1, 1);
     for (const color of [null, new Float32Array(72).fill(0.5)]) {

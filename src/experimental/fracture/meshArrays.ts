@@ -3,7 +3,7 @@ import type { MeshArrays } from './solid';
 
 /**
  * What {@link breakModel} takes, from a geometry, or from an object with all the meshes in it as one: in the object's own
- * space, with their materials' colours. Compressed and interleaved attributes are written out. Skins and morphs are not
+ * space, with their materials' colours (each triangle that of its own, where a mesh has several). Compressed and interleaved attributes are written out. Skins and morphs are not
  * applied.
  */
 export function meshArrays(from: BufferGeometry | Object3D): MeshArrays {
@@ -14,8 +14,11 @@ export function meshArrays(from: BufferGeometry | Object3D): MeshArrays {
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
-    const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as (Material & { color?: Color }) | undefined;
-    parts.push({ arrays: written(mesh.geometry), matrix: new Matrix4().multiplyMatrices(back, mesh.matrixWorld), color: material?.color ?? new Color(1, 1, 1) });
+    const arrays = written(mesh.geometry), matrix = new Matrix4().multiplyMatrices(back, mesh.matrixWorld), { groups } = mesh.geometry, several = Array.isArray(mesh.material);
+    const add = (a: MeshArrays, material: (Material & { color?: Color }) | undefined): void => void parts.push({ arrays: a, matrix, color: material?.color ?? new Color(1, 1, 1) });
+    if (!several || !groups.length) add(arrays, (several ? (mesh.material as unknown as Material[])[0] : mesh.material) as Material);
+    // (Two materials may share a point, so each takes its own along.)
+    else for (const { start, count, materialIndex } of groups) add(corners(arrays, start, count), (mesh.material as unknown as Material[])[materialIndex ?? 0]);
   });
   const count = parts.reduce((n, p) => n + p.arrays.position.length, 0) / 3, index: number[] = [];
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), color = new Float32Array(count * 3), v = new Vector3(), turn = new Matrix3();
@@ -35,6 +38,16 @@ export function meshArrays(from: BufferGeometry | Object3D): MeshArrays {
     first += n;
   }
   return { position, normal: parts.every((p) => p.arrays.normal) ? normal : null, uv, color, index };
+}
+
+/** Some of the triangles, with points of their own. */
+function corners(a: MeshArrays, start: number, count: number): MeshArrays {
+  const all = a.index ? a.index.length : a.position.length / 3, n = Math.max(0, Math.min(count, all - start));
+  const take = (from: ArrayLike<number> | null | undefined, wide: number): Float32Array | null => from ? Float32Array.from({ length: n * wide }, (_, i) => {
+    const c = start + Math.floor(i / wide);
+    return from[(a.index ? a.index[c] : c) * wide + (i % wide)];
+  }) : null;
+  return { position: take(a.position, 3)!, normal: take(a.normal, 3), uv: take(a.uv, 2), color: take(a.color, 3), index: null };
 }
 
 function written(g: BufferGeometry): MeshArrays {
