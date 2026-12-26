@@ -9,8 +9,9 @@
  *   high-water mark so beaches glisten wet as waves pull back and dry smoothly between sets.
  */
 import {
-  abs, clamp, cos, float, fract, length, max, mix, sin, smoothstep, vec2,
+  abs, cameraPosition, clamp, cos, dot, float, Fn, fract, length, max, mix, normalWorld, positionWorld, sin, smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import * as THREE from 'three/webgpu';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -118,15 +119,18 @@ export function applyShorePhysics(ctx: {
     .mul(mix(float(0.22), float(0.54), state)).mul(bend);
   ctx.slope.addAssign(vec2(snx, snz).mul(waveGrad));
 
-  // Crisp narrow foaming breaker lips with lacy receding tails separated by clear emerald troughs.
-  const lip1 = smoothstep(0.68, 0.82, ph1).mul(float(1).sub(smoothstep(0.84, 0.94, ph1))).mul(outerZone).toVar();
-  const lip2 = smoothstep(0.68, 0.82, ph2).mul(float(1).sub(smoothstep(0.84, 0.94, ph2))).mul(midZone).mul(0.95).toVar();
-  const lip3 = smoothstep(0.66, 0.80, ph3).mul(float(1).sub(smoothstep(0.82, 0.94, ph3))).mul(innerZone).mul(1.08).toVar();
-  const trail = smoothstep(0.42, 0.68, ph1).mul(outerZone)
-    .add(smoothstep(0.42, 0.68, ph2).mul(midZone).mul(0.85))
-    .add(smoothstep(0.40, 0.66, ph3).mul(innerZone).mul(0.95))
-    .mul(0.18);
-  const roll = lip1.add(lip2).add(lip3).add(trail).mul(mix(float(0.88), float(1.32), state)).mul(open.mul(0.68).add(0.32)).mul(coastInside);
+  // Crisp narrow foaming breaker lips with thinner, broken receding tails (no solid ring with cut edges!).
+  const breakNoise = sin(world.x.mul(0.39).add(world.z.mul(0.29)).add(time.mul(0.21)))
+    .mul(0.5).add(sin(world.x.mul(-0.61).add(world.z.mul(0.53)).sub(time.mul(0.17))).mul(0.5)).toVar();
+  const tear = smoothstep(-0.35, 0.55, breakNoise).mul(0.72).add(0.28).toVar();
+  const lip1 = smoothstep(0.72, 0.84, ph1).mul(float(1).sub(smoothstep(0.85, 0.94, ph1))).mul(outerZone).mul(tear).toVar();
+  const lip2 = smoothstep(0.72, 0.84, ph2).mul(float(1).sub(smoothstep(0.85, 0.94, ph2))).mul(midZone).mul(0.92).mul(tear).toVar();
+  const lip3 = smoothstep(0.70, 0.82, ph3).mul(float(1).sub(smoothstep(0.83, 0.94, ph3))).mul(innerZone).mul(1.05).mul(tear).toVar();
+  const trail = smoothstep(0.46, 0.72, ph1).mul(outerZone)
+    .add(smoothstep(0.46, 0.72, ph2).mul(midZone).mul(0.72))
+    .add(smoothstep(0.44, 0.70, ph3).mul(innerZone).mul(0.78))
+    .mul(0.10).mul(tear);
+  const roll = lip1.add(lip2).add(lip3).add(trail).mul(mix(float(0.78), float(1.18), state)).mul(open.mul(0.68).add(0.32)).mul(coastInside);
 
   // Moving swash sheet rushing up the wet sand and draining back into a thin lacy receding line.
   const pSw = fract(time.div(mix(float(6.2), float(4.8), state)).add(warp.mul(0.08))).toVar();
@@ -166,4 +170,144 @@ export function applyWetShoreAlbedo(
     roughness: mix(baseRough, float(0.34), wet),
     wetness: wet,
   };
+}
+
+export interface CurlingWaveArc {
+  /** World center `(x, z)` where the wave breaks in the surf zone. */
+  x: number;
+  z: number;
+  /** Outward seaward unit normal `(nx, nz)` — the lip curls shoreward (`-nx, -nz`). */
+  nx: number;
+  nz: number;
+  /** Crest arc width (m) along shore. */
+  width: number;
+  /** Optional phase offset `[0, 1)`. */
+  phase?: number;
+}
+
+/**
+ * Single-draw instanced **3D curling plunging wave geometry** (`CurlingShoreBreakers`):
+ * renders real concave curling wave faces with overhanging lips near the camera (`<= 58 m`), smoothly fading out
+ * to foam-only surf beyond `~88 m`. Automatically dims to dark slate at night (no glowing surf!).
+ */
+export class CurlingShoreBreakers {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly arcs: CurlingWaveArc[];
+  private readonly uTime = uniform(0);
+  private readonly uState = uniform(0.45);
+  private readonly uSunDir = uniform(new THREE.Vector3(0.4, 0.6, 0.4).normalize());
+  private readonly uSunColor = uniform(new THREE.Color(1, 0.96, 0.88));
+  private readonly uDeep = uniform(new THREE.Color(0x0b4c5c));
+  private readonly uScatter = uniform(new THREE.Color(0x1ca3a0));
+  private readonly dummy = new THREE.Object3D();
+
+  constructor(arcs: CurlingWaveArc[]) {
+    this.arcs = arcs;
+    const segU = 18;
+    const segV = 10;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    // Local cross-section: X along crest [-0.5..0.5], Z seaward (+0.5 back) -> shoreward (-0.5 overhanging lip!).
+    for (let j = 0; j <= segV; j++) {
+      const v = j / segV; // 0 = back slope, 0.52 = concave face, 1.0 = plunging lip tip curling forward & down!
+      const zProfile =
+        v < 0.48
+          ? 1.4 - v * 2.4
+          : 0.25 - Math.sin(((v - 0.48) / 0.52) * Math.PI * 0.92) * 1.12;
+      const yProfile =
+        v < 0.52
+          ? Math.sin((v / 0.52) * Math.PI * 0.5) * 1.0
+          : Math.cos(((v - 0.52) / 0.48) * Math.PI * 0.58) * 1.0 - (v - 0.52) * 0.36;
+      const ny = v < 0.52 ? 0.8 : -0.35;
+      const nz = v < 0.52 ? 0.5 : -0.88;
+      for (let i = 0; i <= segU; i++) {
+        const u = i / segU;
+        const x = (u - 0.5);
+        // Taper height cleanly at both lateral ends so wave arcs dissolve organically into the sea.
+        const endTaper = Math.sin(u * Math.PI);
+        positions.push(x, yProfile * endTaper, zProfile * (0.65 + 0.35 * endTaper));
+        normals.push(0, ny, nz);
+        uvs.push(u, v);
+      }
+    }
+    const stride = segU + 1;
+    for (let j = 0; j < segV; j++) {
+      for (let i = 0; i < segU; i++) {
+        const a = j * stride + i;
+        indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    const mat = new THREE.MeshBasicNodeMaterial();
+    mat.name = 'openWater: curling breakers';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.side = THREE.DoubleSide;
+    mat.colorNode = Fn(() => {
+      const uvP = vec2(positionWorld.x, positionWorld.z);
+      const dCam = length(cameraPosition.sub(positionWorld));
+      // Real curling geometry near the camera (`<= 54 m`), fading to foam-only farther off (`>= 86 m`).
+      const distFade = float(1).sub(smoothstep(54.0, 86.0, dCam));
+      const vLip = clamp(positionWorld.y.div(max(mix(float(0.45), float(1.15), this.uState), float(0.15))), 0, 1);
+      const ndl = clamp(dot(normalWorld, this.uSunDir), 0, 1);
+      const sunEnergy = clamp(this.uSunColor.r.mul(0.35).add(this.uSunColor.g.mul(0.45)).add(this.uSunColor.b.mul(0.20)), 0.05, 1.0);
+      // Translucent backlit emerald/turquoise crest face + frothy white plunging lip (strictly dark at night!).
+      const breakTex = sin(uvP.x.mul(2.1).add(this.uTime.mul(1.8))).mul(0.5).add(0.5)
+        .mul(sin(uvP.y.mul(2.7).sub(this.uTime.mul(1.4))).mul(0.5).add(0.5));
+      const lipFoam = smoothstep(0.56, 0.90, vLip.add(breakTex.mul(0.22))).toVar();
+      const sss = this.uScatter.mul(sunEnergy.mul(ndl.mul(0.65).add(0.55))).mul(vLip.mul(0.6).add(0.4));
+      const faceCol = mix(this.uDeep.mul(sunEnergy.mul(0.65).add(0.06)), sss, smoothstep(0.15, 0.72, vLip));
+      const foamCol = vec3(0.92, 0.95, 0.98).mul(this.uSunColor.mul(ndl.mul(0.85).add(0.15))).mul(sunEnergy.mul(0.92).add(0.04));
+      const col = mix(faceCol, foamCol, lipFoam);
+      const alpha = smoothstep(0.03, 0.25, vLip).mul(mix(float(0.62), float(0.92), lipFoam)).mul(distFade);
+      return vec4(col as N, alpha as N);
+    })();
+
+    this.mesh = new THREE.InstancedMesh(geom, mat, Math.max(1, arcs.length));
+    this.mesh.name = 'openWater: curling shore breakers';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    this.mesh.visible = arcs.length > 0;
+  }
+
+  update(time: number, state: number, sunDir: THREE.Vector3, sunColor: THREE.Color, deep?: THREE.Color, scatter?: THREE.Color): void {
+    this.uTime.value = time;
+    this.uState.value = state;
+    this.uSunDir.value.copy(sunDir).normalize();
+    this.uSunColor.value.copy(sunColor);
+    if (deep) this.uDeep.value.copy(deep);
+    if (scatter) this.uScatter.value.copy(scatter);
+
+    for (let i = 0; i < this.arcs.length; i++) {
+      const a = this.arcs[i];
+      const speed = 0.16 + state * 0.08;
+      const ph = ((time * speed + (a.phase ?? i * 0.37)) % 1 + 1) % 1;
+      // Slide shoreward (`-nx, -nz`), swell up sharply while curling (`0.25..0.80`), collapse into foam (`0.80..1.0`).
+      const travel = (0.5 - ph) * 6.5;
+      const swellH = ph < 0.72 ? Math.sin((ph / 0.72) * Math.PI * 0.5) : Math.max(0, 1 - (ph - 0.72) / 0.28);
+      const height = (0.36 + state * 0.85) * swellH;
+      const yaw = Math.atan2(a.nx, a.nz);
+      this.dummy.position.set(a.x + a.nx * travel, -0.10, a.z + a.nz * travel);
+      this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(a.width, Math.max(0.01, height), 0.95 + state * 0.75);
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
 }
