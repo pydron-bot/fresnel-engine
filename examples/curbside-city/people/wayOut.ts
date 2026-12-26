@@ -61,9 +61,6 @@ export class WaysOut {
     }
   }
 
-  /** The doors now open or about to, for a look from outside. */
-  get used(): readonly Way[] { return this.ways.filter((w) => w.car); }
-
   /** Which side of a car this is on. */
   private side(car: Car, x: number, z: number): Side {
     car.root.updateWorldMatrix(true, false);
@@ -195,9 +192,5 @@ export class WaysOut {
     if (who.way) this.lose(who.way);
     who.behind = false;
     who.gap = 0;
-  }
-
-  dispose(): void {
-    for (const w of this.ways) w.door.dispose();
   }
 }
