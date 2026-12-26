@@ -21,11 +21,13 @@
  */
 import * as THREE from 'three/webgpu';
 import { BlastPlume } from './blastPlume';
+import type { FireVolume, FireVolumeStats } from '../../src/experimental/fireVolume';
 import {
   EffectsSystem,
   FxKind,
   fxEmit,
   type FxEmit,
+  type FxLightSink,
   type QualityTier,
   type SfxFlipbookKind,
 } from '../../src/index';
@@ -112,6 +114,7 @@ interface CarFireRec {
   seen: boolean;
   flame: number;
   fire: number;
+  vol: number;
   smokeAcc: number;
   emberAcc: number;
 }
@@ -133,6 +136,7 @@ export class CurbsideFx implements CurbsideFxSink {
   private readonly col = new THREE.Color();
   /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
   private readonly eye = new THREE.Vector3(0, 1e4, 0);
+  private volume: FireVolume | null = null;
   private rng = 0x5eed1e;
 
   constructor(tier: QualityTier) {
@@ -155,6 +159,41 @@ export class CurbsideFx implements CurbsideFxSink {
     return this.system.flipbooks!.loadAtlases(baseUrl, undefined, { ktx2 });
   }
 
+  /** Lazily load experimental volumetric fire on `ultra` WebGPU only (zero download on other tiers/backends). */
+  async loadFireVolume(renderer: THREE.WebGPURenderer, lights: FxLightSink | null, camera?: THREE.Camera): Promise<boolean> {
+    if (this.tier !== 'ultra' || this.volume) return !!this.volume;
+    const backend = renderer.backend as { isWebGPUBackend?: boolean } | undefined;
+    if (!backend?.isWebGPUBackend) return false;
+    try {
+      const mod = await import('../../src/experimental/fireVolume');
+      const vol = await mod.FireVolume.create({
+        renderer,
+        lateLayer: this.system,
+        fallback: this.system.fires,
+        lights,
+        voxelSize: 0.12,
+        brickSize: 8,
+        maxVoxels: 384_000,
+        maxVolumetricFires: 3,
+        raySteps: 64,
+        halfResolution: true,
+        timeMode: 'realtime',
+        maxSubsteps: 1,
+      });
+      if (!vol) return false;
+      this.volume = vol;
+      if (camera) vol.ensurePrewarmBindings(camera);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Diagnostics for the volumetric fire solver (null when inactive or on non-ultra tiers). */
+  volumeStats(): FireVolumeStats | null {
+    return this.volume ? this.volume.stats() : null;
+  }
+
   private flip(kind: SfxFlipbookKind, x: number, y: number, z: number, size: number, alpha = 1, rotation = 0, phase?: number): number {
     const play = CURBSIDE_FLIPBOOK_PLAY[kind];
     return this.system.flipbooks!.spawn(kind, x, y, z, { size, alpha, rotation, hdrBoost: CURBSIDE_FLIPBOOK_LOOK[kind], phase, ...play });
@@ -162,7 +201,8 @@ export class CurbsideFx implements CurbsideFxSink {
 
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
     const gain = this.plume.burst('car', x, y, z, 1, chain);
-    this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
+    if (this.volume) this.volume.trigger(x, y + 0.15, z, { scale: 1.0 });
+    else this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.col.setHex(paintHex);
     this.system.explosions.spawn(x, y, z, {
       scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 12,
@@ -174,14 +214,15 @@ export class CurbsideFx implements CurbsideFxSink {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
     const gain = this.plume.burst(kind, x, y, z, s, 1);
-    this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
+    if (this.volume) this.volume.trigger(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s });
+    else this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: kind === 'rocket' || air ? 6 : 4 });
   }
 
   carFire(key: object, x: number, y: number, z: number, r: FxCarRates, wreck: boolean, burning: boolean, dt: number): void {
     let rec = this.cars.get(key);
     if (!rec) {
-      rec = { seen: false, flame: -1, fire: -1, smokeAcc: 0, emberAcc: 0 };
+      rec = { seen: false, flame: -1, fire: -1, vol: -1, smokeAcc: 0, emberAcc: 0 };
       this.cars.set(key, rec);
     }
     rec.seen = true;
@@ -190,16 +231,24 @@ export class CurbsideFx implements CurbsideFxSink {
     if (flames > 0.01) {
       const size = wreck ? 3.6 : 2.3;
       const fy = y + (wreck ? 0.35 : 0.55);
-      if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
-        if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, flames, 0, this.rand());
+      if (this.volume) {
+        if (rec.vol < 0) rec.vol = this.volume.start(x, y + 0.45, z, { size: wreck ? 2.4 : 1.5, intensity: flames, smoke: false });
+        else {
+          this.volume.move(rec.vol, x, y + 0.45, z);
+          this.volume.setIntensity(rec.vol, flames);
+        }
       } else {
-        fb.move(rec.flame, x, fy, z);
-        fb.setAlpha(rec.flame, flames);
-      }
-      if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: flames });
-      else {
-        this.system.fires.move(rec.fire, x, y + 0.6, z);
-        this.system.fires.setIntensity(rec.fire, flames);
+        if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
+          if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, flames, 0, this.rand());
+        } else {
+          fb.move(rec.flame, x, fy, z);
+          fb.setAlpha(rec.flame, flames);
+        }
+        if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: flames });
+        else {
+          this.system.fires.move(rec.fire, x, y + 0.6, z);
+          this.system.fires.setIntensity(rec.fire, flames);
+        }
       }
     } else {
       this.stopFlames(rec);
@@ -328,10 +377,18 @@ export class CurbsideFx implements CurbsideFxSink {
     this.system.setLighting(sunDir, sunColor, skyColor, night);
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);
+    if (this.volume) {
+      this.volume.setLighting(sunDir, sunColor, skyColor, night);
+      this.volume.setWind(windX, windZ);
+      this.volume.setRain(rain);
+      this.volume.setFog(skyColor, 0.002 + rain * 0.008, 12);
+      this.volume.update(dt, camera);
+    }
     this.system.update(dt, camera);
   }
 
   clear(): void {
+    this.volume?.clear();
     this.system.clear();
     this.plume.clear();
     this.cars.clear();
@@ -339,19 +396,22 @@ export class CurbsideFx implements CurbsideFxSink {
   }
 
   dispose(): void {
+    this.volume?.dispose();
+    this.volume = null;
     this.system.dispose();
   }
 
   private carsBurning(): number {
     let n = 0;
-    for (const rec of this.cars.values()) if (rec.flame >= 0) n++;
+    for (const rec of this.cars.values()) if (rec.flame >= 0 || rec.vol >= 0) n++;
     return n;
   }
 
   private stopFlames(rec: CarFireRec): void {
     if (rec.flame >= 0) this.system.flipbooks!.stop(rec.flame);
     if (rec.fire >= 0) this.system.fires.stop(rec.fire);
-    rec.flame = rec.fire = -1;
+    if (rec.vol >= 0) this.volume?.stop(rec.vol);
+    rec.flame = rec.fire = rec.vol = -1;
   }
 
   private ember(x: number, y: number, z: number, spread: number): void {

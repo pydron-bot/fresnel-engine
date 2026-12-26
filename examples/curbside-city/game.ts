@@ -2377,6 +2377,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   };
   smallShadows();
   const flashes = new DynamicFlashLights();
+  const volFireLightSink = {
+    pulse: (x: number, y: number, z: number, color: number, intensity: number, radius: number, seconds: number) =>
+      flashes.flash(x, y, z, color, intensity, radius, seconds, 'fire'),
+    frameLight: (x: number, y: number, z: number, color: number, intensity: number, radius: number, _key: number) =>
+      flashes.addFrameLight(x, y, z, color, intensity, radius, 'fire'),
+  };
+  const allowVolFire = urlParams.get('volfire') !== '0';
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
    * `EffectsSystem` + the SFX Lab flipbooks), drawn after TAA and motion blur, before bloom and the grade. One per tier
@@ -2398,6 +2405,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
     }
     await fx.loadAtlases(fxAtlasBase, ktx2);
+    if (allowVolFire && fx.tier === 'ultra') {
+      await fx.loadFireVolume(pipeline.renderer, volFireLightSink, camera);
+    }
     // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
     endMapAssets(pipeline);
     fxAtlasesFor = fx;
@@ -11216,5 +11226,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { curbsideFx.dispose(); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
