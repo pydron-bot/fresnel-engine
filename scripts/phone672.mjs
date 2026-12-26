@@ -131,7 +131,7 @@ const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     d.fastForward(0.2);
     const pulled = d.onFoot && d.life.inCustody;
     d.fastForward(1.5);
-    const kneeling = d.player.poseClip;
+    const kneeling = d.life.kneeling;
     d.fastForward(2.0);
     const ended = d.ended;
     d.respawnRun('BUSTED');
@@ -142,7 +142,7 @@ const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     d.loop.start();
     return r;
   });
-  check('busted in a car: pulled out, kneels cuffed, end screen after the hold', bust.pulled && bust.kneeling === 'Arrested' && bust.ended, JSON.stringify(bust));
+  check('busted in a car: pulled out, kneels cuffed, end screen after the hold', bust.pulled && bust.kneeling && bust.ended, JSON.stringify(bust));
   check('busted: respawns on foot at the police steps, not in the car', bust.onFoot && bust.dist < 3 && bust.carToPlayer > 5, `${bust.dist.toFixed(2)} m from the steps, car ${bust.carToPlayer.toFixed(0)} m away`);
   if (shots) await page.screenshot({ path: `${shots}/busted-respawn.png` });
 

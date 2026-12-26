@@ -667,12 +667,14 @@ describe('a car door', () => {
 
   it('lets go of a car that is gone, and is there for it again', () => {
     const c = car('coachwork sedan'), s = new Seen(), { cars: doors } = s.body;
+    s.actor.position.set(2.5, 0, 0);
+    s.actor.resetInterpolation();
     s.body.elsewhere();
     s.body.getOut(c, 2.5, 0, () => true);
     s.go(0.45);
     expect(doors.door.angle).toBeGreaterThan(0.5);
     c.mesh.removeFromParent();
-    doors.letGo(s.body);
+    s.body.carGone();
     expect(doors.at).toBeNull();
     expect(doors.door.angle).toBe(0);
     expect(doors.door.mesh.visible).toBe(false);
@@ -687,6 +689,20 @@ describe('a car door', () => {
     s.go(1);
     expect(doors.at).toBeNull();
     expect(doors.door.mesh.visible).toBe(false);
+    // Gone while they are still on their way out: they come along, and do not jump.
+    s.body.elsewhere();
+    s.body.getOut(c, 2.5, 0, () => true);
+    s.go(0.35);
+    expect(doors.step).toBe('out');
+    s.body.carGone();
+    let last = s.at('hips'), fast = 0;
+    s.go(1, () => {
+      const hips = s.at('hips');
+      fast = Math.max(fast, hips.distanceTo(last) * 60);
+      last = hips;
+    });
+    expect(fast).toBeLessThan(13);
+    expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z)).toBeLessThan(0.01);
   });
 
   it('shuts when nobody is to be seen any more half way out', () => {

@@ -260,6 +260,13 @@ export class PlayerBody {
     this.state = 'door';
   }
 
+  /** The car they get in or out of is gone, or another one stands there: on their feet, and after where the game has them. */
+  carGone(): void {
+    const seen = this.cars.step !== 'none';
+    this.cars.letGo(this);
+    if (seen) this.behind(this.was.x, this.was.z);
+  }
+
   /** What they hold stays down until they use it, also when it is the first they see of it. */
   private rests(): void {
     this.idle = LOWERS;

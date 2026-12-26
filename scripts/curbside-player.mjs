@@ -5,8 +5,11 @@
  *
  *   node scripts/curbside-player.mjs [--dist=dist/examples] [--map=city] [--backend=webgl] [--tier=phone]
  *
- * Fails when the body is not where the game has it once things have settled, when it jumps, when a door stays, when a
- * pipeline is compiled for the player or a door, or when the page reports an error.
+ * Then the police: they climb out by their cars' doors, and people near the camera get a body of their own.
+ *
+ * Fails when the body is not where the game has it once things have settled, when it jumps, when a door stays, when the
+ * round shadow is not under the body, when a pipeline is compiled for the player or a door, or when the page reports an
+ * error.
  */
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -31,7 +34,7 @@ try {
     // The game stands still when the player dies, in the middle of any movement.
     d.playerHealth.invulnerable = true;
     // One frame in six is drawn: enough to see whether anything is compiled.
-    const P = (window.P = { t: performance.now() + 50, n: 0, fps: 60, last: null, most: 0, hurry: 0, where: '', what: '', draws: 0, tris: 0 });
+    const P = (window.P = { t: performance.now() + 50, n: 0, fps: 60, last: null, most: 0, hurry: 0, shade: 0, shadeAt: '', where: '', what: '', draws: 0, tris: 0 });
     d.pipeline.render = (dt, sun) => {
       if (P.n++ % 6 && !P.see) return;
       draw(dt, sun);
@@ -73,6 +76,12 @@ try {
           else if (v > P.most && !falls) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
         }
         P.last = now;
+        // On a phone the round shadow is all there is, also while they get in and out: under the one who is seen.
+        P.disc ??= d.scene.getObjectByName('flourish:ped-shadows');
+        if (P.disc && (now.foot || now.step !== 'none') && !now.falls && d.pipeline.tier === 'phone' && !d.waterState().swimming) {
+          const c = b.character, e = P.disc.instanceMatrix.array, off = P.disc.count ? Math.hypot(e[12] - c.x, e[14] - c.z) : Infinity;
+          if (off > P.shade) { P.shade = off; P.shadeAt = `${P.what}, ${now.step}`; }
+        }
       }
     };
     P.settled = () => {
@@ -127,10 +136,74 @@ try {
     await settled(`${arch}: in`);
     if (i % 5 === 0) { await key('KeyE'); await hold('KeyW', `${arch}: out and away`, 1.2); await settled(`${arch}: out and away`); }
   }
-  const r = await page.evaluate(() => { const { most, hurry, where, draws, tris, made } = window.P; return { most, hurry, where, draws, tris, made }; });
-  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}), in a hurry ${r.hurry.toFixed(1)}; doors used: ${used.join(', ') || 'none'}; ${r.made.length} pipelines compiled (${r.made.join('; ')}); at most ${r.draws} draws, ${r.tris} triangles`);
+  // Into the first person while they climb out: the door shuts all the same, and stays so in the chase view.
+  await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle('sedan'); window.P.fps = 60; d.playerBody.elsewhere(); });
+  await play('first person: sit', 0.5);
+  await key('KeyE');
+  await play('first person: out', 0.13);
+  assert.equal(await page.evaluate(() => window.curbsideDemo.playerBody.cars.step), 'out');
+  await page.evaluate(() => window.curbsideDemo.setCameraMode('firstPerson'));
+  await play('first person', 1);
+  const shut = () => page.evaluate(() => { const { step, door, at } = window.curbsideDemo.playerBody.cars; return { step, visible: door.mesh.visible, angle: door.angle, car: at !== null }; });
+  assert.deepEqual(await shut(), { step: 'none', visible: false, angle: 0, car: false }, 'the door shuts in the first person');
+  await page.evaluate(() => { window.curbsideDemo.setCameraMode('chase'); window.P.last = null; });
+  await play('chase view again', 1);
+  // Another car in place of the one whose door is open.
+  await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); window.P.last = null; d.playerBody.elsewhere(); });
+  await play('other car: sit', 0.5);
+  await key('KeyE');
+  await play('other car: out', 0.4);
+  await page.evaluate(() => { window.curbsideDemo.applyArchetypeVehicle('compact'); });
+  await play('other car', 1.2);
+  assert.deepEqual(await shut(), { step: 'none', visible: false, angle: 0, car: false }, 'a car that is gone takes its door along');
+
+  // Among people: the nearest have a body of their own, never more than the tier allows.
+  const near = await page.evaluate(() => {
+    const d = window.curbsideDemo, P = window.P, at = d.player.position, q = d.crowd.pedestrians.filter((p) => !p.dormant && p.mode === 'walk' && !p.sceneLocked).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+    P.what = 'among people';
+    d.player.position.set(q.x + 1.5, 0, q.z + 1.5);
+    d.player.resetInterpolation();
+    P.last = null;
+    d.playerBody.elsewhere();
+    let most = 0;
+    for (let n = 0; n < 180; n++) {
+      P.run(1 / 60);
+      most = Math.max(most, d.nearPeople.count);
+    }
+    return most;
+  });
+  assert.ok(near > 0 && near <= { phone: 4, low: 6, medium: 8, high: 12, ultra: 16 }[tier], `${near} people near the camera have a body of their own`);
+
+  // The police, by their doors.
+  const police = await page.evaluate(() => {
+    const d = window.curbsideDemo, P = window.P, was = new Map(), r = { seated: 0, out: 0, open: 0, most: 0, where: '' };
+    P.what = 'police';
+    P.last = null;
+    d.simulateCrossingWanted(2);
+    for (let n = 0; n < 60 * 30 && r.out < 2; n++) {
+      P.run(1 / 60);
+      r.open = Math.max(r.open, d.carExits.opened);
+      for (const o of d.crew.officers) {
+        const w = was.get(o), v = w && o.shown && w.shown ? Math.hypot(o.x - w.x, o.z - w.z) * 60 : 0;
+        if (o.way && !w?.way) r.seated++;
+        if (!o.way && w?.way && o.shown) r.out++;
+        if ((o.way || o.behind) && v > r.most) { r.most = v; r.where = `${o.id} at ${n}`; }
+        was.set(o, { x: o.x, z: o.z, way: o.way !== null, shown: o.shown });
+      }
+    }
+    for (let n = 0; n < 90; n++) P.run(1 / 60);
+    r.left = d.carExits.opened;
+    return r;
+  });
+  console.log(`${map}: ${near} near people at most; police ${JSON.stringify(police)}`);
+  assert.ok(police.seated >= 2 && police.out >= 2, 'officers climb out of their cars');
+  assert.ok(police.most < 14, `an officer jumps: ${police.most.toFixed(1)} m/s, ${police.where}`);
+
+  const r = await page.evaluate(() => { const { most, hurry, where, draws, tris, made, shade, shadeAt } = window.P; return { most, hurry, where, draws, tris, made, shade, shadeAt }; });
+  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}), in a hurry ${r.hurry.toFixed(1)}; shadow at most ${r.shade.toFixed(2)} m off (${r.shadeAt}); doors used: ${used.join(', ') || 'none'}; ${r.made.length} pipelines compiled (${r.made.join('; ')}); at most ${r.draws} draws, ${r.tris} triangles`);
   assert.deepEqual(errors, []);
   assert.ok(r.most < 16, `the body jumps: ${r.most.toFixed(1)} m/s at "${r.where}"`);
+  assert.ok(r.shade < 0.35, `the shadow is not under the player: ${r.shade.toFixed(2)} m, ${r.shadeAt}`);
   assert.ok(used.length >= 10, 'cars are got into by their doors');
   assert.deepEqual(r.made.filter((m) => m.startsWith('OWN')), [], 'something was compiled in play');
 } finally {

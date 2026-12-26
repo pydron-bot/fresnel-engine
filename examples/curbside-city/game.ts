@@ -3231,7 +3231,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     else if (playerBody.entering && (hidden || cars.at !== playerCarRoot)) cars.stop(playerBody);
     // Touch the pedals, or be hit, and they are in.
     if (playerBody.entering && (playerPedals || Math.abs(car.speed) > AT_REST || !car.grounded)) cars.now();
-    if (cars.at && !cars.at.parent) cars.letGo(playerBody);
+    if (cars.at && !cars.at.parent) playerBody.carGone();
     if (hidden || !(onFoot || astride || playerBody.entering)) {
       // Nobody sees them get out: they are out.
       cars.stop(playerBody);

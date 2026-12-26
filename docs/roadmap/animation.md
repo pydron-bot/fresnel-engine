@@ -119,7 +119,7 @@ This is the idea. `people/near.ts` in Curbside also moves the hips, leans, and m
 
 How Curbside uses it: the nearest people in view, from 12 m, until 14 m away. At most 4 on a phone, 6, 8, 12 and 16 on the tiers above, besides the player. They hold their feet, look where they turn before the body follows, and catch themselves when pushed. Everybody else keeps the clips. When somebody changes over, a knee is up to 1° and everything else less than 2 mm off, in the test of it. Bodies are made while the game loads and lent to one person after another.
 
-Curbside's police climb out of the front doors of their cars (`people/wayOut.ts`), and two of them hold whom they arrest (`people/crew.ts`). All of this is only the picture. The game has an officer running from the first moment, and the picture catches up within 1.6 s of the car.
+Curbside's police climb out of the front doors of their cars (`people/wayOut.ts`), go round the open door and not through it, and two of them hold whom they arrest (`people/crew.ts`). All of this is only the picture. The game has an officer running from the first moment, and the picture catches up within 1.6 s of the car.
 
 ## Hands, feet and eyes
 
