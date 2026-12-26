@@ -1,0 +1,45 @@
+remote: 
+remote: Create a pull request for 'wip/still-job-start1' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/still-job-start1        
+remote: 
+ghjob: wip/still-job-start1 6b90243 https://github.com/pydron-bot/fresnel-engine/actions/runs/51967475130
+result: completed success
+---- sound: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start1-sound.log
+    TASKS: interval 1.6
+#157 play/play t=75578 h=15.485 next+441 js 34 draws 104 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 5,0,0,0,1 writes 502/142KB pics 5/203KB newbuf 0/0KB
+    PICTURES SENT: ? 81x32x1 203KB
+    TASKS: interval 1.6
+#158 play/play t=76019 h=15.488 next+? js 81 draws 101 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame]  writes 490/1407KB pics 5/203KB newbuf 0/0KB
+    PICTURES SENT: ? 81x32x1 203KB
+    TASKS: interval 3.3
+passes, title: canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+passes, end: canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+audio: 81 calls, over 1 ms or first 12: new AudioContext 46551 60.8 | createBuffer 1x88200 46613 0.1 | createBuffer 1x44100 46624 0.1 | createBuffer 1x88200 46628 0 | createConvolver 46962 0.1 | createBuffer 2x70560 46962 0.1 | createBuffer 1x88200 47018 0 | createBuffer 1x88200 47018 0 | createBuff
+profile: 2509 ms busy; self: onFixedUpdate:231798 94 | updateMatrixWorld:7857 83 | writeBuffer:0 66 | step:81616 64 | AudioContext:0 59 | (garbage collector):0 58 | drive:140601 42 | update:122211 39 | lookRound:140737 36 | update:65291 36 | _update:48436 35 | resolveCircle:92064 32 | onRender:23371
+with what they call: step:81616 2074 | onRender:233711 1302 | render:120614 775 | render:63401 688 | render:51061 685 | render:80232 685 | render:116977 685 | step:239407 198 | step:103310 188 | stepAgent:140517 180 | stepCitySounds:229005 101 | activate:164997 80 | activateSound:226152 80 | stepPed
+---- tap: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start1-tap.log
+    PICTURES SENT: ? 81x32x1 203KB
+#111 play/play t=42380 h=15.397 next+253 js 20 draws 101 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 5,0,0,0,1 writes 473/83KB pics 5/203KB newbuf 0/0KB
+    PICTURES SENT: ? 81x32x1 203KB
+#112 play/play t=42632 h=15.400 next+277 js 45 draws 100 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 5,0,0,0,1 writes 473/84KB pics 5/203KB newbuf 0/0KB
+    PICTURES SENT: ? 81x32x1 203KB
+#113 play/play t=42909 h=15.403 next+? js 38 draws 103 passes 7 submits 7(0ms) probe[tex,buf,pipe,resize,frame]  writes 478/84KB pics 5/203KB newbuf 0/0KB
+    PICTURES SENT: ? 81x32x1 203KB
+passes, title: canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+passes, end: PMREM.cubeUv 768x1024 > canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+audio: 71 calls, over 1 ms or first 12: new AudioContext 31776 44.6 | createBuffer 1x88200 31821 0.1 | createBuffer 1x44100 31829 0 | createBuffer 1x88200 31831 0 | createBuffer 1x88200 32005 0.1 | createBuffer 1x88200 32005 0 | createBuffer 1x88200 32005 0 | createBuffer 1x88200 32005 0 | createCon
+profile: 1696 ms busy; self: onFixedUpdate:231798 64 | updateMatrixWorld:7857 53 | AudioContext:0 46 | writeBuffer:0 37 | lookRound:140737 34 | update:65291 30 | _update:48436 27 | step:81616 27 | clone$1:83426 26 | bakeSkyView:122015 26 | resolveCircle:92064 26 | multiplyMatrices:6139 25 | _project
+with what they call: step:81616 1426 | onRender:233711 927 | render:120614 558 | render:63401 516 | render:116977 514 | render:51061 514 | render:80232 514 | step:239407 140 | stepAgent:140517 118 | step:236429 106 | stepPed:160327 65 | activate:164997 58 | activateSound:226152 58 | toggle:83196 51 
+---- none: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start1-none.log
+#125 title/title t=51382 h=15.389 next+315 js 20 draws 94 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 3,0,0,0,1 writes 454/170KB pics 3/122KB newbuf 0/0KB
+#126 title/title t=51697 h=15.393 next+300 js 21 draws 95 passes 7 submits 7(0ms) probe[tex,buf,pipe,resize,frame] 2,0,0,0,1 writes 447/132KB pics 2/81KB newbuf 0/0KB
+#127 title/title t=51997 h=15.396 next+303 js 37 draws 93 passes 6 submits 6(3ms) probe[tex,buf,pipe,resize,frame] 2,0,0,0,1 writes 451/171KB pics 2/81KB newbuf 0/0KB
+#128 title/title t=52300 h=15.399 next+303 js 31 draws 92 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 1,0,0,0,1 writes 446/170KB pics 1/41KB newbuf 0/0KB
+#129 title/title t=52603 h=15.403 next+307 js 33 draws 94 passes 7 submits 7(1ms) probe[tex,buf,pipe,resize,frame] 1,0,0,0,1 writes 448/164KB pics 1/41KB newbuf 0/0KB
+#130 title/title t=52910 h=15.406 next+306 js 33 draws 91 passes 6 submits 6(0ms) probe[tex,buf,pipe,resize,frame] 0,0,0,0,1 writes 435/183KB pics 0/0KB newbuf 0/0KB
+#131 title/title t=53215 h=15.409 next+? js 22 draws 90 passes 6 submits 6(1ms) probe[tex,buf,pipe,resize,frame]  writes 442/173KB pics 0/0KB newbuf 0/0KB
+passes, title: canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+passes, end: canvas > output 329x152 > ShadowMap 1024x1024 > ? 329x152 > FXAA: source 329x152 > output 164x76
+audio: 0 calls, over 1 ms or first 12: 
+profile: 1416 ms busy; self: updateMatrixWorld:7857 65 | onFixedUpdate:231798 60 | writeBuffer:0 48 | step:81616 45 | (garbage collector):0 44 | lookRound:140737 34 | update:122211 33 | resolveOverlaps:160720 31 | _update:48436 28 | onRender:233711 25 | resolveCircle:92064 25 | wantSpeed:140650 25 |
+with what they call: step:81616 1346 | onRender:233711 788 | render:120614 531 | render:63401 477 | render:51061 472 | render:80232 472 | render:116977 472 | stepAgent:140517 137 | stepPed:160327 49 | step:212644 48 | step:210769 47 | updateForRender:61113 39 | updateForRender:47461 28 | step:208092

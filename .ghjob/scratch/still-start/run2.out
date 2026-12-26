@@ -1,0 +1,58 @@
+remote: 
+remote: Create a pull request for 'wip/still-job-start2' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/still-job-start2        
+remote: 
+ghjob: wip/still-job-start2 88d709c https://github.com/pydron-bot/fresnel-engine/actions/runs/51968044027
+result: completed success
+---- block: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start2-block.log
+THE REPORT: {"seconds":9.9,"paused":0,"frames":53,"p50":160,"p95":331.25,"p99":1259.25,"over50":48,"over250":6,"over1000":1}
+    1259ms @33.1s [long task] js 56.3 / wait 1202.7 — uploads 5 tex / 0 buf 0.8ms; longtask 1255ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    565.7ms @31.6s [wait (gpu/os)] js 44.3 / wait 521.4 — uploads 5 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:15
+    331ms @36.8s [wait (gpu/os)] js 54.2 / wait 276.8 — uploads 5 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:20
+    319.9ms @29.1s [wait (gpu/os)] js 48.5 / wait 271.4 — uploads 6 tex / 0 buf 0.5ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    309ms @37.7s [wait (gpu/os)] js 27.8 / wait 281.2 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:21
+    300.7ms @37.2s [wait (gpu/os)] js 21.4 / wait 279.3 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:20
+    spot {"map":"city","x":-32,"z":-32,"seconds":9.7,"frames":52,"slow":48,"slowMs":9562,"max":1259,"draws":102,"triangles":181414,"causes":{"js":3,"wait (gpu/os)":45}}
+frames 51, median interval 159; with a step of the sky's light 0, median 0: 
+audio: 77 calls, over 1 ms or first 12: new AudioContext 31947 1184 | createBuffer 1x88200 33131 0.1 | createBuffer 1x44100 33136 0 | createBuffer 1x88200 33138 0 | createBuffer 1x88200 33159 0 | createBuffer 1x88200 33159 0 | createBuffer 1x88200 33159 0 | createBuffer 1x88200 33159 0.1 | createCon
+profile: 2664 ms busy; self: now:0 1077 | AudioContext:0 72 | updateMatrixWorld:7857 59 | onFixedUpdate:231798 45 | writeBuffer:0 40 | resolveCircle:92064 36 | onRender:233711 35 | window.AudioContext:47 35 | update:122211 35 | update:65291 27 | lookRound:140737 25 | step:81616 25 | _update:48436 24
+with what they call: step:81616 1270 | activate:164997 1194 | activateSound:226152 1194 | toggle:83196 1189 | ensureInit:83230 1188 | onRender:233711 849 | render:120614 541 | render:63401 483 | render:51061 483 | render:80232 483 | render:116977 483 | step:239407 141 | stepAgent:140517 101 | step:2
+---- plain: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start2-plain.log
+THE REPORT: {"seconds":10.8,"paused":0,"frames":51,"p50":210.25,"p95":390.25,"p99":633.75,"over50":49,"over250":6,"over1000":0}
+    633.7ms @40.6s [wait (gpu/os)] js 34.1 / wait 599.6 — uploads 5 tex / 0 buf 1.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:15
+    491.9ms @42s [wait (gpu/os)] js 54.4 / wait 437.5 — uploads 5 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    390.1ms @42.5s [wait (gpu/os)] js 26.8 / wait 363.3 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    278ms @37s [wait (gpu/os)] js 123.2 / wait 154.8 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    268.3ms @38.5s [wait (gpu/os)] js 41.5 / wait 226.8 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:13
+    253.7ms @41.5s [wait (gpu/os)] js 56.5 / wait 197.2 — uploads 5 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    spot {"map":"city","x":-32,"z":-32,"seconds":10.6,"frames":50,"slow":49,"slowMs":10588,"max":633.7,"draws":102,"triangles":181484,"causes":{"js":3,"wait (gpu/os)":45,"upload":1}}
+frames 49, median interval 210; with a step of the sky's light 0, median 0: 
+audio: 77 calls, over 1 ms or first 12: new AudioContext 40872 92.8 | createBuffer 1x88200 40968 0 | createBuffer 1x44100 40985 0 | createBuffer 1x88200 40988 0 | createBuffer 1x88200 41105 0 | createBuffer 1x88200 41105 0 | createBuffer 1x88200 41105 0 | createBuffer 1x88200 41105 0 | createConvolv
+profile: 1953 ms busy; self: AudioContext:0 95 | onFixedUpdate:231798 65 | updateMatrixWorld:7857 59 | step:81616 47 | (garbage collector):0 42 | writeBuffer:0 39 | lookRound:140737 35 | createGain:0 33 | onRender:233711 31 | _update:48436 28 | displace:125460 25 | update:122211 24 | update:65291 22
+with what they call: step:81616 1479 | onRender:233711 909 | render:120614 561 | render:80232 506 | render:116977 506 | render:63401 505 | render:51061 505 | step:239407 234 | step:236429 171 | stepAgent:140517 128 | activateSound:226152 118 | activate:164997 118 | ensureInit:83230 109 | toggle:8319
+---- rebake: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start2-rebake.log
+THE REPORT: {"seconds":53.3,"paused":0,"frames":169,"p50":300.5,"p95":564.75,"p99":669.5,"over50":164,"over250":137,"over1000":0}
+    897.5ms @74.1s [wait (gpu/os)] js 17.8 / wait 879.7 — uploads 3 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:37
+    669.4ms @76s [wait (gpu/os)] js 19.2 / wait 650.2 · city -4,-14 · driving · km/h 0 · view chase · dry · 15:38
+    663.8ms @75.1s [wait (gpu/os)] js 13.6 / wait 650.2 · city -4,-14 · driving · km/h 0 · view chase · dry · 15:38
+    603.7ms @68.9s [wait (gpu/os)] js 36.5 / wait 567.2 — uploads 3 tex / 0 buf 0ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:35
+    590.3ms @36s [wait (gpu/os)] js 63 / wait 527.3 — uploads 6 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:15
+    586.9ms @72.8s [wait (gpu/os)] js 25.4 / wait 561.5 — uploads 3 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:37
+    spot {"map":"city","x":-32,"z":-32,"seconds":53.1,"frames":168,"slow":164,"slowMs":52945,"max":897.5,"draws":99,"triangles":175238,"causes":{"js":3,"wait (gpu/os)":161}}
+frames 167, median interval 300; with a step of the sky's light 31, median 301: #108 h15.385 +292 js43 [PMREM.cubeUv 768x1024,? 329x152] | #111 h15.395 +305 js19 [PMREM.cubeUv 768x1024,? 329x152] | #114 h15.405 +307 js32 [PMREM.cubeUv 768x1024,? 329x152] | #117 h15.415 +293 js22 [PMREM.cubeUv 768x10
+audio: 0 calls, over 1 ms or first 12: 
+profile: 3909 ms busy; self: updateMatrixWorld:7857 177 | onFixedUpdate:231798 146 | writeBuffer:0 134 | step:81616 115 | _update:48436 106 | (garbage collector):0 81 | onRender:233711 79 | update:65291 79 | bakeSkyView:122015 74 | resolveCircle:92064 64 | displace:125460 62 | lookRound:140737 62 | 
+with what they call: step:81616 3754 | onRender:233711 2384 | render:120614 1612 | render:63401 1481 | render:116977 1453 | render:80232 1452 | render:51061 1449 | stepAgent:140517 280 | stepPed:160327 169 | step:212644 136 | step:210769 127 | updateForRender:61113 89 | updateForRender:47461 72 | be
+---- premade: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start2-premade.log
+THE REPORT: {"seconds":8.6,"paused":0,"frames":52,"p50":164.25,"p95":311.25,"p99":510.75,"over50":50,"over250":4,"over1000":0}
+    510.6ms @34.9s [wait (gpu/os)] js 46.8 / wait 463.8 — uploads 5 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:15
+    367.8ms @36s [wait (gpu/os)] js 32.8 / wait 335 — uploads 5 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    311ms @39.8s [wait (gpu/os)] js 30 / wait 281 — uploads 5 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:21
+    302.2ms @32.6s [wait (gpu/os)] js 45.7 / wait 256.5 — uploads 6 tex / 0 buf 0.4ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    205.7ms @32s [js] js 122.9 / wait 82.8 — uploads 5 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    198.8ms @33s [wait (gpu/os)] js 37.9 / wait 160.9 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:13
+    spot {"map":"city","x":-32,"z":-32,"seconds":8.4,"frames":51,"slow":49,"slowMs":8321,"max":510.6,"draws":102,"triangles":181422,"causes":{"js":5,"wait (gpu/os)":45}}
+frames 50, median interval 164; with a step of the sky's light 0, median 0: 
+audio: 77 calls, over 1 ms or first 12: new AudioContext 45 49.2 | createBuffer 1x88200 35238 0.2 | createBuffer 1x44100 35246 0 | createBuffer 1x88200 35251 0 | createBuffer 1x88200 35273 0 | createBuffer 1x88200 35273 0 | createBuffer 1x88200 35273 0 | createBuffer 1x88200 35273 0.1 | createConvol
+profile: 1337 ms busy; self: onFixedUpdate:231798 51 | updateMatrixWorld:7857 43 | (garbage collector):0 39 | step:81616 38 | bakeSkyView:122015 31 | writeBuffer:0 27 | resolveCircle:92064 26 | onRender:233711 24 | _update:48436 21 | multiplyMatrices:6139 18 | displace:125460 17 | _projectObject:645
+with what they call: step:81616 1134 | onRender:233711 696 | render:120614 430 | render:80232 387 | render:116977 387 | render:63401 386 | render:51061 386 | stepAgent:140517 103 | step:239407 99 | step:236429 65 | stepPed:160327 48 | step:212644 39 | step:210769 36 | updateForRender:61113 32 | step
