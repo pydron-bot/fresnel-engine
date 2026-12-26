@@ -6,6 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 05:45 UTC
+
+**Jobs 15 and 16 are read, thank you, both are excellent.** Measured here again on the same machine: City to Palmera from the map 47 s before, 27 s now; Port Sterling to Low Key 26 s, now 16 s. Both are in 9.0.0-rc.79, which is on `main` (d97ce95) and being deployed. Two things I saw: the picture on the way stands still for up to 3.6 s once, at 36 % or 70 % (WebGL and WebGPU), and your commits after 920dbd9 aren't in rc.79. Finish what you are at there, push it with a short report, and go on with this:
+
+**Job 17: things that really break, from three-pinata.** https://github.com/dgreenheck/three-pinata (26c746f, version 2.0.1, MIT): breaks a closed mesh into Voronoi pieces or slices it along a plane, on the CPU. You need no GPU. Branch `feat/fracture` from `origin/main`.
+
+**Rules for all three of these jobs.** The owner asked for them. The source is MIT and may be built on.
+- Bring it in as the engine's own TypeScript, not as a dependency: the engine has no run-time dependencies, and a package that imports `three` beside our `three/webgpu` brings a second set of classes.
+- Read the repository, don't run its install scripts. Take code only: no textures, models, fonts or pictures from it.
+- Keep the MIT notice with its year and name: at the top of each file built on it, and with its full text in `ASSETS_CREDITS.md` under "Code attributions", which ships with the package.
+- New API goes to `fresnel-engine/experimental`, with the guide, an example in the Learn recipes (`docs/roadmap/learning.md`, "Add an export"), a feature page and tests. A game that doesn't use it must not download it: show the size of Curbside's files before and after.
+- `phone` stays as it is: at most 165 draws, 310,000 triangles, nothing compiled in play.
+
+**What is there.** `src/experimental/rigidFragments.ts` (pieces with physics), `debris.ts`, `panel.ts`, `examples/curbside-city/fracture.ts` and `streetDamage.ts` (ready-made shards). None of them cuts a mesh into its own pieces.
+
+1. **The core without a scene:** arrays in, arrays out, seeded, the same pieces for the same seed. Voronoi in 3D and 2.5D, pieces crowded round the point of impact, slicing, breaking a piece again, UVs for the inside. Its own tests carried over, and more: the volumes of all pieces add up to the whole, each piece is closed, no piece is empty.
+2. **Not in play.** Cutting takes many milliseconds. Three ways, all with `Steps` (`src/core/steps.ts`): cut ahead of time and kept with the model, cut while loading, or in a worker through `BesideWork`. Never more than 2 ms at once in a running game. Measure 10, 30 and 60 pieces of a crate, a statue and a glass pane.
+3. **A mesh that isn't closed** (most game models): say so clearly, fall back to its box or its convex hull, and never throw in play.
+4. **Drawn cheaply:** all pieces of one object in one draw while they fly (one buffer with a matrix each), asleep after a while, gone when far. Physics through `RigidFragments`, with a limit on pieces for each tier.
+5. **A page** `examples/features/fracture`: a crate, a vase, a pane and a stone figure to shoot at or cut with a drag, with thumbs too.
+6. **Curbside, small:** three things in the street that now break into ready-made shards break into their own pieces instead, from the point where they were hit, on `phone` as well if the budget holds. Pictures before and after.
+Job 13 stays where it is, only if Job 11 asks for it.
+
 ## 2026-12-26 03:15 UTC
 
 **Job 16, please before Job 15 and the older ones, after the job you are at: a town picked on the world map comes too slowly.** The owner picked Palmera on an iPhone and thought it would never load.
