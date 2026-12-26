@@ -17,7 +17,33 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
 **Rules.** That is a paid product by someone else. Its public page, pictures, videos and demo are there to look at. Do not buy it, do not copy or read out its code or shaders (the demo's scripts too), and take no textures, models or pictures from it. Build ours from published papers and from what we have. Don't commit its pictures: describe them in words, and link the page.
 
-**What is known here so far** (from its public posts and search results; I could not open the page itself, so check each point there): baseline FFT wave cascades, foam, reflections, caustics, atmospheric fog; light on the sea floor that refracts and fades with depth; waves that follow the coast's shape and the depth; swash with most of it baked and a fast solver only for its leading edge; sand and rock that darken when wet and dry slowly. Spray at rocks was still open in its November preview.
+**The goal, seen (added 14:41 UTC).** I have read the page now and looked at its pictures and stills from its video. This replaces the paragraph "What is known here so far".
+
+What it claims, and what the pictures show:
+| | Shown | Ours beside it (Storm Rescue, looked at today) |
+| --- | --- | --- |
+| Open sea | Wind, wave height and swell direction. Many sizes of wave at once, down to fine ripples; sharp small crests; glints that break up. Storm: dark, with torn white streaks along the wind. | Large waves good, but the surface between them is soft and blurred, like brushed cloth. Largest gap in every picture. |
+| Beach | Lines of breakers with thick white water, a thin sheet running up and back, foam left in torn patches, dark wet sand that dries. | Surf and wet edge are there, soft and thin. |
+| Rocks, pier | Waves break on them, foam and spray, wet rock. | Little. |
+| Clear shallows | Weed and stones seen through the green water, bent by the waves. | Colour by depth, no bent view of the bottom. |
+| Boat | Six-way floating, V wake that raises the water, foam from the propeller, spray at the bow, no water inside the hull. | Wake and foam are good. Wake is foam only, it does not raise the water. |
+| Floating things | Hundreds, moved on the GPU: barrels, crates, rings. | A few, on the CPU. |
+| Under water | Bright window above, shafts of light, drifting specks, light patterns on the floor and on rocks. | Only a tint and Curbside's lake floor. |
+| Waterline | Half above, half below in one picture, clean edge; water runs off the lens and leaves drops. | None. |
+
+Where it is weak, so where "better" is open: in its open sea pictures the horizon is a hard cut, even with a visible step; on Low the glints become white blobs; its sky is one still picture; it is WebGPU only and names no phone; r187 or later (we are on r186).
+
+**Its own speed figures** (v4.0.0, Chrome, whole picture, 1920x1080, mean fps, Low/Medium/High/Ultra):
+| | Open ocean | Shore | Boat | Under water |
+| --- | --- | --- | --- | --- |
+| Intel Iris Xe | 100/58/43/35 | 78/46/34/26 | 78/43/30/25 | 117/92/60/49 |
+| Intel Arc 130V | 105/65/47/32 | 92/54/36/26 | 81/50/32/21 | 111/77/55/51 |
+| Apple M1 Pro | 120/120/110/87 | 120/120/87/67 | 120/108/73/57 | 120/120/120/120 |
+
+It has no figures for a card like yours, so do not compare your numbers with these as if they were the same machine. Make the same four plain scenes in `features/open-water` (sea from above; small island with boulders; boat with eight buoys; below the surface), so that the owner can later run both on one machine.
+
+**Two things to add to step 2:** (f) the wake raises the water, and none stands inside a hull; (g) hundreds of small floating things on the GPU, for `high` and `ultra`. And (e) includes drops on the lens after surfacing.
+**The look stays ours.** The goal is photographic; our games are drawn. Take its richness (small waves, breaking, light), not its grey-brown colours. The first picture to win is the plain open sea at noon and at low sun: fine detail between the large waves, without shimmer.
 
 **What we have:** `stormSea.ts` (one draw to the horizon, 0 calm to 1 storm, coast map, `sample()` on the CPU), `water.ts` (lake, four cascades), `ocean.ts`, `stream.ts`, `foamField.ts`, `waterWakes.ts`, `disturbers.ts`. All of them are sums of Gerstner waves; there is no FFT. Curbside and Storm Rescue use `StormSea`. Build on it; no fourth sea beside it.
 
@@ -33,7 +59,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 5. **A page to judge it:** `features/open-water`, with time of day, sea state, a beach, rocks, a quay, a boat and a dive below, and a switch between old and new from the same camera. New API goes to `fresnel-engine/experimental`, with guide, recipe and tests. A game that doesn't use it must not download it: show file sizes before and after.
 6. **Proof for each step:** old and new from the same camera, a row of frames from a moving camera, GPU ms for each tier on both renderers, memory, longest frame. Put the goal's table at the end again with a frank verdict for each line: better, equal, or not yet. "Not yet" is a fine answer; a wrong "equal" is not.
 
-Not for this job: Curbside and Storm Rescue themselves. When the page is good I look at it, then it goes into the games. Push after every step, as before. More about the goal follows here if I get to see its page: read these notes again before step 2.
+Not for this job: Curbside and Storm Rescue themselves. When the page is good I look at it, then it goes into the games. Push after every step, as before.
 
 ## 2026-12-26 12:20 UTC
 
