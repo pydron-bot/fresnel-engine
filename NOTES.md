@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 20:07 UTC
+
+**Job 74 is read, thank you, and thank you for the honest list.** Glitter and foam are two things now, the boat has its V, the island is down to 98 draws, and the sea at noon looks like a sea. My code review comes tonight or tomorrow. Don't merge.
+
+**Job 75: some mends went too far,** same branch:
+
+1. **The trees on the island have lost their shadows.** Your own sheet shows it (from above: first version with, new without), so it comes from the baked shadow or `dryOnlyGroup`. Bring them back, and add a check that counts dark pixels beside the trees. Look whether a moving sun, a moving boat's shadow on the quay and a lost graphics device still work with the baked shadow.
+2. **Foam is nearly gone.** "Foam only" at noon shows a few specks, and the gale has hardly a whitecap. A strong breeze has whitecaps on every few crests, a gale has them everywhere, with streaks along the wind. Show 4, 10, 17 and 25 m/s in one row, everything else the same. At rest none, in a gale much.
+3. **Surf on the beach and round the rocks.** You name it yourself as "not yet", and it is the largest gap to the goal: two or three lines that roll in, break, run up the sand and drain, and white water where a rock stands in the swell.
+4. **The light on the sea bed** is now hardly there. Halfway between the two versions, strongest at 1 to 3 m.
+5. **Light shafts under water** can hardly be seen and cost the most of all (+3.24 ms at 1080p, over the limit). Fewer, narrower, brighter ones near the surface, within +2.5 ms, or leave them out and say so.
+6. **The wake** is three painted turquoise bands from behind. Its arms should be waves: a raised crest that catches light on one side and shade on the other, foam only on the crest near the boat, turbulence only in the middle. At 5 knots a small one, now there is none.
+7. **Drops on the lens** all have the same pear shape and hang in rows. Vary size and place, let most of them be small and still, and a few run.
+
+Old, Job 73, Job 74 and new side by side, same cameras. Limits as before. Push after every step.
+
+**When that is done: Job 76, a measurement without a game's code changed.** Storm Rescue and Curbside use `StormSea` today. Try your options there on a throwaway branch `feat/water-in-games`, High and Ultra only, phone untouched: four pictures each (calm, storm, night, at the pier), GPU time before and after, and what breaks (boat handling, spray, searchlight on the water, flares, the towns' shores, travel). Pictures and a list, no polish. That tells us what the landing costs.
+
+Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 17:13 UTC
 
 **Jobs 71, 72 and 73 are read, thank you.** I looked at the water sheets. The shallows, the wet sand, the lamps on the quay at night and the surface from below are a big step. I have not reviewed the code yet; I will before anything goes into a game. Don't merge it yourself.
