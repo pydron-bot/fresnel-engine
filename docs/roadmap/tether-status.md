@@ -2,6 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 72 complete (`feat/small-lights` @ `a81bcfd9`)
+
+- **Commits pushed to `feat/small-lights` (un-squashed; the 5 Job 70 feature commits remain cleanly separated):**
+  - `5830e43d` — `fix(vfx): tighten lampHalos radius and gain so rainy streets stay dark (Job 72)`: lowered `outerSize` (`7.2 + 5.2·air → 4.2 + 2.6·air`), `outerGain` (`0.34 → 0.13`), `innerSize` (`2.4 + 1.2·air → 1.9 + 0.9·air`), `innerGain` (`0.52 → 0.30`). Approved `LensFlares` strength untouched.
+  - `a81bcfd9` — `docs(benchmarks): add Job 72 close-ups, moving strips, and rc80 night haze check`: `docs/benchmarks/j72_small_lights.md`, `docs/benchmarks/j72_proof/j72_before_after.webp`, `docs/benchmarks/j72_proof/j72_night_haze_comparison.webp`.
+- **Night street haze audit (`origin/wip/rc80` @ `5721b1f1` vs `feat/small-lights`, The City, central street viewport luma):**
+  - Clear night (`22:00, rain=0`): `rc80` **`159.9`** vs `?halos=1` **`159.8` / `160.3`** (Phase A / B) vs `?rooms=0&halos=0` **`159.7`**. Warm night brightness comes from `rc80` itself; `lampHalos` emits **zero** on a clear night (`morningMist(22) === 0, rain === 0`).
+  - Rain night (`22:00, rain=1`): `rc80` **`158.3`**, `?halos=0` **`158.4`**, Job 70 halos **`167.4`** (`+9.1` mean / `+10.7` p50 yellow wash over palms & road), **Job 72 tuned halos `159.7`** (`+1.4` mean, dark street preserved with tight halos).
+  - Pre-dawn mist (`05:39, rain=0`): `?halos=0` **`137.6`** → tuned `?halos=1` **`138.9`** (`+1.3`, localized mist glow only).
+- **Close-up before/after proofs (all `0` console errors, Quadro P1000 WebGPU `high`):**
+  - **Rooms (Low Key ~5 m):** flat glass (`?rooms=0`) vs recessed 3D interior rooms + shelves + wood floor (`?rooms=1`), day and night, plus `2.6 m` sideways shift showing true perspective parallax. Honest note: adjacent bays of the same shop share `idx` shelf seed, and lit shopfront ceiling glow is slightly bright along the top mullion.
+  - **Rainbow (Low Key `hour=18.5`, rotated opposite low sun `dir=[0.93, 0.25, 0.27]`):** `?rainbow=0` vs `?rainbow=1` showing the full 42° primary bow, 51° reversed secondary bow, and Alexander's dark band.
+  - **Sky dithering (City `hour=23.2`):** `5×` contrast-stretched dark indigo gradient crops (`off`, `on`, plus 4 consecutive moving frames).
+  - **Snow sparkle (Northridge snow, sunlit):** zoomed snow crops (`off`, `on`, plus 5 consecutive moving frames showing diamond pinpoints shifting cleanly with camera motion).
+- **Upstream check:** `origin/main` is still `9.0.0-rc.80` (`d52d4d99`) — not merged into `feat/small-lights` yet (waiting for `rc.81`).
+- **Verification:** `vitest run tests/lampHalos.test.ts` (`2/2`), `npm run typecheck`, `vite build` (`46.40 s`).
+
+## 2026-12-26 — Job 71 complete (`feat/curbside-clouds` @ `f6ceae90`)
+
+- **Commit pushed to `feat/curbside-clouds`:** `f6ceae90` — `clouds: hierarchical 1:5.5 uneven cauliflower heaps & day cover (Job 71)`.
+  - Files: `src/webgpu/sky/cachedSkyClouds.ts`, `examples/curbside-city/sky3d.ts`, `docs/benchmarks/j71_clouds.md`, `docs/benchmarks/j71_proof/j71_noon_vs_v3.webp`, `docs/benchmarks/j71_proof/j71_sunset_and_days.webp`.
+- **What changed:**
+  - Replaced the `cells: 6` jittered grid with hierarchical free-space clustering on a `19.6 km` periodic tile (`6` hero complexes `r=0.044–0.059`, `11` mid clusters `r=0.022–0.033`, `24` low torn scraps `r=0.009–0.015` — ~`1 : 5.5` ratio).
+  - Grouped heroes `2` & `4` beside earlier heroes (`0.94–1.30 ×`) with wide open blue lanes (`1.75 ×` for unpaired heroes), 2/3 of mid clusters and 72% of scraps loosely grouped near complexes.
+  - Dropped the draft's saucer-skirt terms (`baseWide`, `billowBase = 0.90`, `detStrength = 0`) after visual review exposed smooth UFO rims; restored v3-style sculptural cauliflower carving right to the rim over a razor-flat LCL base (`hFlat = smoothstep(0, 0.065, h)`, `shapeScale = 1950`, `detailScale1 = 560`, `detailScale2 = 240`, `detStrength = 0.10 → 0.36 + scrapTear`, inner-only `coreFloor`).
+  - Added deterministic `dayCover ∈ [0.26, 1.00]` in channel `B` (`?day=N`, `?cloudCover=X`, zero re-bake): City `day=9` (`dayCover=0.328`) nearly clear vs City `day=3` (`dayCover=0.926`) busy cumulus sky.
+  - Proof sheets place Job 65 v3 (`6daed937`) directly beside Job 71 across all 5 towns at noon (`12.5 h`) and 1 h before sunset (`18.35 h`), plus `day=9`, `day=3`, and storm.
+- **Verification & honest notes:** `vitest` (`11/11`), `npm run typecheck`, `vite build` (`47.42 s`), `0` console errors across 13 captures; fair weather `49–60 fps`, storm `35.3 fps (28.3 ms, heapMix=0)`. Existing Curbside bug noted (not edited here): `?observe=1` on `palmera` enters with `camera.rotation.z = π` (rotated `180°` in proof sheets and labeled). Port Sterling `day=3` view points down a wide blue corridor with one hero entering the right edge and distant scraps.
+- **Next:** Polling `origin/wip/tether-notes` every 20 minutes (up to 8 h) for new notes; checking `origin/main` for `rc.81` to merge into `feat/small-lights`.
+
 ## 2026-12-26 — Job 70 complete (`feat/small-lights`, 5 independent commits from `origin/wip/rc80` @ `5721b1f1`)
 
 - **Commits (each self-contained and independently droppable):**
