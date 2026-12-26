@@ -22,7 +22,8 @@
 import * as THREE from 'three/webgpu';
 import { texture } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
-import { placeholderCloudsNode, placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
+import { placeholderCloudsNode } from '../webgpu/post/clearSky';
+import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 import { ExplosionFx } from './explosions';
 import { FireFx } from './fire';
 import { FxParticleBatch } from './fxParticles';

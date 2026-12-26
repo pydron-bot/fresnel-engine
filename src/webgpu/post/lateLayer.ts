@@ -58,22 +58,6 @@ export function placeholderDepthNode(): N {
   return texture(d, screenUV);
 }
 
-let clearSky: THREE.DataTexture | null = null;
-/** What `sceneClouds` reads where no clouds are drawn. */
-export function clearSkyTexture(): THREE.DataTexture {
-  if (!clearSky) {
-    clearSky = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-    clearSky.name = 'late layer: a clear sky';
-    clearSky.needsUpdate = true;
-  }
-  return clearSky;
-}
-
-/** The `sceneClouds` node for a late layer. */
-export function placeholderCloudsNode(): N {
-  return texture(clearSkyTexture(), screenUV);
-}
-
 const clearCol = new THREE.Color();
 
 /**

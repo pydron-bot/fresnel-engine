@@ -39,7 +39,8 @@ import {
   textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
-import { placeholderCloudsNode, placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
+import { placeholderCloudsNode } from '../webgpu/post/clearSky';
+import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
