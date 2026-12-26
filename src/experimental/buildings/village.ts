@@ -1,0 +1,292 @@
+import * as T from 'three/webgpu';
+import {
+  attribute,
+  cameraPosition,
+  dot,
+  float,
+  mix,
+  positionWorld,
+  screenCoordinate,
+  select,
+  texture,
+  uv,
+  vec3,
+} from 'three/tsl';
+import { bayer4 } from '../../webgpu/foliage/impostor';
+import { interiorRoom } from '../../world/interiorRoom';
+import { sample } from './layout';
+import {
+  atlasSide,
+  bakeHouse,
+  extent,
+  materialPixels,
+  patch,
+  tint,
+  turns,
+  uvCorners,
+  type Cottage,
+  type Patch,
+} from './paint';
+import type { Distance, Panel } from './surface';
+import type { Steps } from '../../core/steps';
+
+export interface CottageSite {
+  house: Cottage;
+  x: number;
+  y: number;
+  z: number;
+  turn?: number;
+  force?: Distance;
+}
+type Batch = 'shell' | 'glass' | 'picture';
+interface Range {
+  house: number;
+  level: Distance;
+  first: number;
+  end: number;
+  lo: number;
+  hi: number;
+  last: number;
+}
+function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
+  const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.4 });
+  const fade = attribute<'float'>('fade', 'float'),
+    threshold = bayer4(screenCoordinate.xy);
+  const keep = select(fade.greaterThanEqual(0), fade.greaterThan(threshold), fade.abs().lessThanEqual(threshold));
+  const color = attribute<'vec3'>('tint', 'vec3');
+  const painted = texture(sheet, uv());
+  if (kind === 'glass') {
+    const ray = positionWorld.sub(cameraPosition).normalize();
+    const pane = attribute<'vec4'>('pane', 'vec4');
+    const room = interiorRoom({
+      gx: uv().x.sub(0.5).mul(pane.z),
+      gy: uv().y.mul(pane.w).add(0.87),
+      width: pane.z.add(1.7),
+      height: float(2.7),
+      depth: 3.3,
+      rx: dot(ray, vec3(pane.x, 0, pane.y)),
+      ry: ray.y,
+      rz: dot(ray, vec3(pane.y, 0, pane.x.negate())),
+      h1: color.x,
+      h2: color.y,
+      h3: color.z,
+      night: float(night ? 1 : 0),
+      time: float(0),
+      lit: float(night ? 1 : 0.09),
+      dayGain: 0.26,
+      lampGain: 1.35,
+      half: pane.z.mul(0.5),
+      lo: float(0.87),
+      hi: pane.w.add(0.87),
+    });
+    mat.colorNode = room.radiance.add(vec3(0.032, 0.047, 0.065).mul(uv().y));
+    mat.opacityNode = select(keep, 1, 0);
+  } else if (kind === 'picture') {
+    const other = texture(sheet, attribute<'vec2'>('nextView', 'vec2'));
+    const two = mix(painted, other, color.x);
+    mat.colorNode = two.rgb.div(two.a.max(0.25));
+    mat.opacityNode = two.a.mul(select(keep, 1, 0));
+  } else {
+    mat.colorNode = painted.rgb.mul(color);
+    mat.opacityNode = select(keep, 1, 0);
+  }
+  return mat;
+}
+function coord(p: Patch, u: number, v: number) {
+  return [(p.x + 2.5 + (p.size - 5) * u) / atlasSide, (p.y + 2.5 + (p.size - 5) * v) / atlasSide];
+}
+function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: boolean) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    tex: number[] = [],
+    panes: number[] = [],
+    indices: number[] = [];
+  const ranges: Range[] = [];
+  const large = sites.length <= 3;
+  function add(f: Panel, i: number) {
+    const { house, x, y, z, turn = 0 } = sites[i],
+      cs = Math.cos(turn),
+      sn = Math.sin(turn);
+    const first = positions.length / 3;
+    const col = tint(house.recipe, f, night);
+    const [a, b, c] = f.corners;
+    const glass = kind === 'glass',
+      map = patch(f.paint, i, f.tile, large),
+      corners = uvCorners(f);
+    const width = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const dx = glass ? (b[0] - a[0]) / width : 0,
+      dz = glass ? (b[2] - a[2]) / width : 0;
+    for (const [j, [u, v, w]] of f.corners.entries()) {
+      positions.push(x + cs * u + sn * w, y + v, z + cs * w - sn * u);
+      const [s, t] = corners[j];
+      if (glass) {
+        panes.push(cs * dx + sn * dz, cs * dz - sn * dx, width, c[1] - a[1]);
+        colors.push(
+          sample(house.recipe.seed, f.tile),
+          sample(house.recipe.seed, f.tile + 100),
+          0.2 + 0.8 * sample(house.recipe.seed, f.tile + 200),
+        );
+        tex.push(s, t);
+      } else {
+        colors.push(...col.map((k) => k ** 2.2));
+        tex.push(...coord(map, s, t));
+      }
+      if (j >= 2) indices.push(first, first + j - 1, first + j);
+    }
+  }
+  for (const [i, site] of sites.entries()) {
+    for (const level of [0, 1, 2, 3] as const) {
+      if ((kind === 'picture') !== (level === 3)) continue;
+      const lo = positions.length / 3,
+        first = indices.length;
+      for (const panel of site.house.levels[level].panels)
+        if ((kind === 'glass') === (panel.paint === 'glass')) add(panel, i);
+      if (indices.length > first)
+        ranges.push({ house: i, level, lo, hi: positions.length / 3, first, end: indices.length, last: NaN });
+    }
+  }
+  const g = new T.BufferGeometry(),
+    mat = finish(kind, sheet, night);
+  const pos = new T.Float32BufferAttribute(positions, 3),
+    uv0 = new T.Float32BufferAttribute(tex, 2),
+    color = new T.Float32BufferAttribute(colors, 3);
+  const uv1 = new T.Float32BufferAttribute(kind === 'picture' ? tex : [], 2);
+  const fades = new T.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
+  g.setAttribute('position', pos);
+  g.setAttribute('tint', color);
+  g.setAttribute('uv', uv0);
+  g.setAttribute('fade', fades);
+  if (kind === 'glass') g.setAttribute('pane', new T.Float32BufferAttribute(panes, 4));
+  if (kind === 'picture') g.setAttribute('nextView', uv1);
+  const full = new Uint32Array(indices);
+  const selected = new T.BufferAttribute(full.slice(), 1);
+  g.setIndex(selected);
+  const mesh = new T.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  const sizes = sites.map((s) => extent(s.house));
+  function update(camera: T.Camera, weights: number[][]) {
+    let active = 0,
+      dirty = false,
+      changed = false;
+    for (const r of ranges) {
+      const weight = weights[r.house][r.level];
+      if ((weight !== 0) !== (r.last !== 0) || Number.isNaN(r.last)) changed = true;
+      if (weight !== r.last) {
+        r.last = weight;
+        if (weight !== 0) {
+          fades.array.fill(weight, r.lo, r.hi);
+          dirty = true;
+        }
+      }
+      if (!weight) continue;
+      if (kind === 'picture') {
+        const { x, y, z, turn = 0 } = sites[r.house],
+          angle = Math.atan2(camera.position.x - x, camera.position.z - z);
+        const a = ((angle - turn) * turns) / (2 * Math.PI),
+          k = ((Math.floor(a) % turns) + turns) % turns;
+        const [width, height] = sizes[r.house];
+        const one = patch('portrait', r.house, k, large),
+          two = patch('portrait', r.house, (k + 1) % turns, large);
+        for (let j = 0; j < 4; j++) {
+          const u = j === 1 || j === 2 ? 1 : 0,
+            v = j > 1 ? 1 : 0;
+          const offset = (u - 0.5) * width;
+          pos.setXYZ(r.lo + j, x + offset * Math.cos(angle), y - 0.22 + v * height, z - offset * Math.sin(angle));
+          color.setX(r.lo + j, a - Math.floor(a));
+          const [s, t] = coord(one, u, v),
+            [s2, t2] = coord(two, u, v);
+          uv0.setXY(r.lo + j, s, t);
+          uv1.setXY(r.lo + j, s2, t2);
+        }
+      }
+    }
+    if (changed) {
+      for (const r of ranges)
+        if (r.last !== 0) {
+          selected.array.set(full.subarray(r.first, r.end), active);
+          active += r.end - r.first;
+        }
+      selected.needsUpdate = true;
+      g.setDrawRange(0, active);
+      mesh.visible = active > 0;
+    }
+    if (dirty) fades.needsUpdate = true;
+    if (kind === 'picture' && mesh.visible)
+      pos.needsUpdate = uv0.needsUpdate = uv1.needsUpdate = color.needsUpdate = true;
+    return g.drawRange.count / 3;
+  }
+  return {
+    mesh,
+    update,
+    dispose() {
+      mesh.removeFromParent();
+      g.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+export function houseWeights(distance: number, force?: Distance) {
+  const w = [0, 0, 0, 0];
+  if (force !== undefined) {
+    w[force] = 1;
+    return w;
+  }
+  for (const [i, edge] of [21, 58, 138].entries()) {
+    if (distance < edge * 0.88) {
+      w[i] = 1;
+      return w;
+    }
+    if (distance < edge * 1.12) {
+      const f = (distance / edge - 0.88) / 0.24;
+      w[i] = 1 - f;
+      w[i + 1] = -w[i];
+      return w;
+    }
+  }
+  w[3] = 1;
+  return w;
+}
+/** One sheet and three draws for a cluster of up to forty houses. */
+export function* villageSteps(sites: CottageSite[], night = false): Steps<ReturnType<typeof village>> {
+  if (!sites.length || sites.length > 40) throw Error('A cottage batch holds 1–40 houses');
+  const data = materialPixels();
+  yield 'paint';
+  for (const [i, site] of sites.entries()) {
+    bakeHouse(data, site.house, i, night, sites.length <= 3);
+    yield 'elevations and horizon pictures';
+  }
+  return village(sites, data, night);
+}
+function village(sites: CottageSite[], data: Uint8Array, night: boolean) {
+  const sheet = new T.DataTexture(data, atlasSide, atlasSide);
+  sheet.colorSpace = T.SRGBColorSpace;
+  sheet.minFilter = T.LinearFilter;
+  sheet.magFilter = T.LinearFilter;
+  sheet.needsUpdate = true;
+  const group = new T.Group();
+  const batches = (['shell', 'glass', 'picture'] as const).map((kind) => batch(kind, sites, sheet, night));
+  group.add(...batches.map((b) => b.mesh));
+  function update(camera: T.Camera) {
+    const weights = sites.map(({ x, y, z, force }) =>
+      houseWeights(Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z), force),
+    );
+    const triangles = batches.reduce((n, b) => n + b.update(camera, weights), 0);
+    return { triangles, draws: batches.filter((b) => b.mesh.visible).length };
+  }
+  return {
+    group,
+    update,
+    async warm(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.Camera) {
+      // Compile every batch, including the horizon when the tour starts at the gate.
+      for (const b of batches) b.mesh.visible = true;
+      await renderer.compileAsync(scene, camera);
+      update(camera);
+    },
+    dispose() {
+      group.removeFromParent();
+      for (const b of batches) b.dispose();
+      sheet.dispose();
+    },
+  };
+}

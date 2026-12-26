@@ -75,3 +75,4 @@ export { DesignedFoliageField } from './trees/field';
 export { buildCottage, houseSteps, timberCottage, type BuiltHouse } from './buildings/cottage';
 export { buildingBudgets, type BuildingStyle, type Distance, type HouseMesh } from './buildings/surface';
 export { cottageLimits, type CottageRecipe, type HouseLayout } from './buildings/layout';
+export { villageSteps, houseWeights, type CottageSite } from './buildings/village';
