@@ -221,6 +221,23 @@ describe('WorldLift', () => {
     expect(level.drape(road).index!.count).toBe(12);
   });
 
+  it('is made and laid under a road a piece at a time, and comes out the same', () => {
+    const N = 121, rolling = new Float32Array(N * N);
+    for (let i = 0; i < rolling.length; i++) rolling[i] = Math.sin((i % N) * 0.4) * 4 + Math.cos(Math.floor(i / N) * 0.7) * 2;
+    const grid = { minX: -240, minZ: -240, cell: 4, cols: N, rows: N, heights: rolling };
+    const whole = <T,>(steps: Generator<unknown, T>): { value: T; pauses: number } => {
+      for (let pauses = 0; ; pauses++) { const s = steps.next(); if (s.done) return { value: s.value, pauses }; }
+    };
+    const one = new WorldLift(grid), made = whole(WorldLift.steps(grid));
+    expect(made.pauses).toBeGreaterThan(0);
+    for (const [x, z] of [[0, 0], [13.7, -91.2], [-239, 238]]) expect([made.value.height(x, z), made.value.ground(x, z)]).toEqual([one.height(x, z), one.ground(x, z)]);
+    const road = new THREE.PlaneGeometry(460, 460, 24, 24).rotateX(-Math.PI / 2);
+    const g = one.drape(road), cut = whole(made.value.drapeSteps(road));
+    expect(cut.pauses).toBeGreaterThan(3);
+    expect(cut.value.index!.array).toEqual(g.index!.array);
+    for (const k of Object.keys(g.attributes)) expect(cut.value.attributes[k].array, k).toEqual(g.attributes[k].array);
+  });
+
   it('refuses a grid that is short of heights', () => {
     expect(() => new WorldLift({ minX: 0, minZ: 0, cell: 1, cols: 3, rows: 3, heights: new Float32Array(8) })).toThrow();
   });

@@ -75,6 +75,7 @@
     "test:curbside:campaign": "node scripts/curbside-campaign.mjs",
     "test:curbside:wheels": "node scripts/curbside-wheels.mjs",
     "test:curbside:travel": "node scripts/travel-probe.mjs",
+    "test:curbside:town": "node scripts/curbside-beach.mjs --map=sterling --town --profile --budget",
     "test:curbside:seafront": "node scripts/curbside-beach.mjs --routes=beach,back,inland --profile --budget",
     "test:curbside:studio": "node scripts/curbside-studio.mjs",
     "test:curbside:landmarks": "node scripts/curbside-landmarks.mjs",

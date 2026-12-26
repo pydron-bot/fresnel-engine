@@ -33,7 +33,8 @@
  * down a street and slowly round its corners, up to a bridge and away from it again, turning round, stopping, off the
  * road into something, out of the car and back, and with the police behind them for a while (`DOINGS`; `--still` leaves
  * those out). The page is an iPhone's: 852x393 at three pixels a point, and a browser that doesn't say how much memory
- * it has. Frames last at least a real 1/60 s, as with --cross. With --budget no other place may be begun and thrown away.
+ * it has. Frames last at least a real 1/60 s, as with --cross. With --budget no
+ * other place may be begun and thrown away, and at most one frame in 200 may be over 50 ms.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -50,6 +51,8 @@ const view = args.view ?? 'chase';
 const speed = Number(args.speed ?? (args.town ? 19 : 22));
 const SLOW = Number(args.slow ?? 16);
 const LIST = Number(args.list ?? 12);
+/** With --town --budget: at most this share of the frames may be over 50 ms (0.102.2 had 2.5 % in Port Sterling). */
+const LONG_SHARE = 0.005;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 /** Corners of each way round, on the City's own roads (its streets run every 64 m, the outermost at ±512). */

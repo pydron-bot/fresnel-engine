@@ -181,7 +181,7 @@ export class Harbour {
       let ok = !this.walls.resolveCircle(x, z, LANE_CLEAR).hit;
       for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) ok &&= sea.depthAt(x + dx * LANE_CLEAR, z + dz * LANE_CLEAR) > LANE_DEPTH;
       open[i] = ok ? 1 : 0;
-      if (i % 2048 === 2047) yield 'boats: where they can go';
+      if (i % 512 === 511) yield 'boats: where they can go';
     }
     yield 'boats: where they can go';
     const sizes: number[] = [0], list: number[] = [];
