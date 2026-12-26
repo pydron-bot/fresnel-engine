@@ -96,11 +96,11 @@ export interface CachedSkyDisplayedState {
 }
 
 export const DEFAULT_FAIR_WEATHER_HEAP_OPTIONS: Required<FairWeatherHeapOptions> = {
-  weatherScale: 15200,
-  cells: 5,
-  fillChance: 0.88,
-  radiusMin: 0.044,
-  radiusMax: 0.072,
+  weatherScale: 15600,
+  cells: 6,
+  fillChance: 0.80,
+  radiusMin: 0.028,
+  radiusMax: 0.042,
   shapeScale: 2400,
   detailScale1: 720,
   detailScale2: 340,
@@ -186,7 +186,7 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
       let dx = b.x - a.x; dx -= Math.round(dx);
       let dy = b.y - a.y; dy -= Math.round(dy);
       const dist = Math.hypot(dx, dy);
-      const minDist = (a.r + b.r) * 1.72;
+      const minDist = (a.r + b.r) * 1.82;
       if (dist < minDist) {
         const shrink = Math.max(0.55, dist / Math.max(minDist, 1e-4));
         if (a.r <= b.r) a.r *= shrink; else b.r *= shrink;
@@ -202,11 +202,11 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
     const baseAng = heapHash2(c.id, 7, seed + 113) * Math.PI * 2;
     for (let k = 0; k < count; k++) {
       const ang = baseAng + (k * Math.PI * 2) / count + (heapHash2(c.id, k, seed + 131) - 0.5) * 0.95;
-      const off = c.r * (0.48 + 0.34 * heapHash2(c.id, k, seed + 149));
+      const off = c.r * (0.36 + 0.22 * heapHash2(c.id, k, seed + 149));
       const lx = (c.x + Math.cos(ang) * off + 1) % 1;
       const ly = (c.y + Math.sin(ang) * off + 1) % 1;
-      const lr = c.r * (0.48 + 0.28 * heapHash2(c.id, k, seed + 167));
-      const lh = c.h * (0.46 + 0.36 * heapHash2(c.id, k, seed + 191));
+      const lr = c.r * (0.44 + 0.18 * heapHash2(c.id, k, seed + 167));
+      const lh = c.h * (0.48 + 0.34 * heapHash2(c.id, k, seed + 191));
       lobes.push({ x: lx, y: ly, r: lr, h: lh, d: c.d * 0.96, cluster: c.id });
     }
   }
@@ -383,7 +383,16 @@ export class CachedSkyClouds {
   private readonly heapCfg: Required<FairWeatherHeapOptions> | null;
   private readonly heapTex: THREE.DataTexture | null;
   private readonly uHeapMix = uniform(0);
+  private readonly uHeapOffset = uniform(new THREE.Vector2(0, 0));
+  private readonly uHeapRot = uniform(new THREE.Vector2(1, 0)); // (cos, sin)
+  private readonly uOvercastFast = uniform(0); // 1 in closed storm sky -> fewer march steps
   private liveHeapMix = 0;
+  private liveHeapOffsetX = 0;
+  private liveHeapOffsetZ = 0;
+  private liveHeapAngle = 0;
+  private liveUpdateStride = 1;
+  private liveOvercastFast = 0;
+  private strideCounter = 0;
   private readonly stripMat = new THREE.NodeMaterial();
   private readonly displayMat = new THREE.MeshBasicNodeMaterial();
   private readonly texPrevNode: N;
@@ -407,6 +416,7 @@ export class CachedSkyClouds {
   private readonly metaMidOn = [0, 0, 0];
   private readonly metaLowOn = [1, 1, 1];
   private readonly metaHeapMix = [0, 0, 0];
+  private readonly metaHeapKey = ['', '', ''];
   private readonly outCamPos = new THREE.Vector3();
   private readonly outSunDir = new THREE.Vector3(0, 1, 0);
 
@@ -492,6 +502,22 @@ export class CachedSkyClouds {
     this.liveHeapMix = Math.max(0, Math.min(1, mix));
   }
 
+  /** Rotate and shift the discrete cumulus heap map (e.g. per town and per day so every town gets a distinct sky). */
+  setHeapTransform(offsetX: number, offsetZ: number, angleRad: number): void {
+    this.liveHeapOffsetX = offsetX;
+    this.liveHeapOffsetZ = offsetZ;
+    this.liveHeapAngle = angleRad;
+  }
+
+  /**
+   * Pace strip renewals (`1` = every frame, `3` = one strip every 3 frames) and optionally enable the closed-sky
+   * fast march path (`overcastFast = true` caps low/mid steps and sun taps for brooding storm overcast).
+   */
+  setStormPacing(stride: number, overcastFast: boolean): void {
+    this.liveUpdateStride = Math.max(1, Math.round(stride));
+    this.liveOvercastFast = overcastFast ? 1 : 0;
+  }
+
   /** Build the frozen-snapshot panorama strip ray-march shader using `CloudSystem`'s exact noise/density/cirrus code. */
   private buildStripMaterial(): void {
     const u = this.snapU;
@@ -517,7 +543,10 @@ export class CachedSkyClouds {
         const drift = u.time.mul(u.wind.mul(16.0).add(5.0));
         const windDir = vec2(0.82, 0.57);
         const skew = windDir.mul(min(h, float(1.0)).mul(260.0));
-        const wPos = p.xz.add(skew).sub(windDir.mul(drift));
+        const wPosRaw = p.xz.add(skew).sub(windDir.mul(drift));
+        const rx = wPosRaw.x.mul(this.uHeapRot.x).sub(wPosRaw.y.mul(this.uHeapRot.y));
+        const rz = wPosRaw.x.mul(this.uHeapRot.y).add(wPosRaw.y.mul(this.uHeapRot.x));
+        const wPos = vec2(rx, rz).add(this.uHeapOffset);
         const wUv = wPos.div(heapCfg.weatherScale).add(vec2(0.5, 0.5));
         const hw = heapTexNode.sample(wUv).level(float(0)).toVar();
         const heapCov = hw.r.toVar();
@@ -528,26 +557,27 @@ export class CachedSkyClouds {
         const env = clamp(heapCov.mul(1.48), 0, 1).mul(hFlat).mul(hTop).toVar();
         If(env.greaterThan(0.025), () => {
           const baseUvw = vec3(
-            p.x.add(skew.x).sub(windDir.x.mul(drift)).div(heapCfg.shapeScale),
+            wPos.x.div(heapCfg.shapeScale),
             h.mul(0.95),
-            p.z.add(skew.y).sub(windDir.y.mul(drift)).div(heapCfg.shapeScale),
+            wPos.y.div(heapCfg.shapeScale),
           );
           const billowUvw = vec3(
-            p.x.add(skew.x).sub(windDir.x.mul(drift)).div(heapCfg.shapeScale * 0.46).add(0.31),
+            wPos.x.div(heapCfg.shapeScale * 0.46).add(0.31),
             h.mul(1.20).add(0.17),
-            p.z.add(skew.y).sub(windDir.y.mul(drift)).div(heapCfg.shapeScale * 0.46).add(0.73),
+            wPos.y.div(heapCfg.shapeScale * 0.46).add(0.73),
           );
           const sA = (TSL_texture3DLevel as N)(shapeTex, baseUvw, float(0)).toVar();
           const sB = (TSL_texture3DLevel as N)(shapeTex, billowUvw, float(0)).toVar();
-          // Cohesive puffy cumulus domes (contrast-stretched Perlin-Worley/Alligator, crisp sculpted cauliflower crowns).
-          // Fill only the inner flat bottom shelf (h < 0.30, heapCov > 0.62) so undersides stay solid with zero rice-ball smoothing.
+          // Smooth flat undersides (suppress high-frequency blotches below h = 0.28) while keeping crisp upper cauliflower crowns.
+          const upperMask = smoothstep(float(0.16), float(0.42), h).toVar();
           const fbmA = tslRemap(sA.r.mul(0.72).add(sA.a.mul(0.28)), float(0.42), float(0.88), float(0.0), float(1.0));
           const fbmB = tslRemap(sB.r.mul(0.50).add(sB.g.mul(0.28)).add(sB.a.mul(0.22)), float(0.38), float(0.86), float(0.0), float(1.0));
-          const coreFloor = clamp(heapCov.sub(0.62).div(0.32), 0, 1).mul(float(1.0).sub(smoothstep(0.14, 0.36, h))).mul(0.38);
-          const billow = clamp(fbmA.mul(0.68).add(fbmB.mul(0.32)).add(coreFloor), 0, 1).toVar();
+          const coreFloor = clamp(heapCov.sub(0.56).div(0.36), 0, 1).mul(float(1.0).sub(smoothstep(0.16, 0.38, h))).mul(0.52);
+          const billowBase = mix(mix(float(0.86), fbmA, float(0.42)), fbmA.mul(0.68).add(fbmB.mul(0.32)), upperMask);
+          const billow = clamp(billowBase.add(coreFloor), 0, 1).toVar();
           const edgeLo = float(1.0).sub(env).mul(0.92);
           const core = tslRemap(billow, edgeLo, edgeLo.add(0.26), float(0.0), float(1.0)).toVar();
-          // Solid dense body (blocks overhead sunlight so flat bases read cool slate-grey!).
+          // Solid dense body (blocks overhead sunlight so flat bases read smooth cool slate-grey!).
           const densScale = hw.a.mul(L.density).mul(float(0.044));
           if (withDetail) {
             const w1 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(9500.0, 17500.0, dist)), float(1)).toVar() : float(1);
@@ -556,27 +586,28 @@ export class CachedSkyClouds {
               const s1 = heapCfg.detailScale1;
               const s2 = heapCfg.detailScale2;
               const detUvw1 = vec3(
-                p.x.sub(windDir.x.mul(drift.mul(1.14))).div(s1),
+                wPos.x.div(s1),
                 p.y.sub(L.base).div(s1).add(u.time.mul(0.005)),
-                p.z.sub(windDir.y.mul(drift.mul(1.14))).div(s1),
+                wPos.y.div(s1),
               );
               const det1 = (TSL_texture3DLevel as N)(detailTex, detUvw1, float(0)).toVar();
               const detFbm1 = det1.a.mul(0.52).add(det1.g.mul(0.30)).add(det1.r.mul(0.18));
               const detMod1 = mix(detFbm1, float(1).sub(detFbm1), clamp(h.mul(2.5), 0, 1));
-              // Carve cauliflower detail mostly along upper flanks/crowns so flat bases stay crisp and unbroken.
-              const detStrength = mix(float(0.14), float(0.28), smoothstep(0.16, 0.45, h));
+              // Zero detail carving on the flat underside (< 0.22) eliminates grey smudges while sculpting crowns cleanly.
+              const detStrength = mix(float(0.0), float(0.26), smoothstep(0.22, 0.48, h));
               const k1 = detMod1.mul(detStrength).mul(w1).add(detStrength.mul(0.45).mul(float(1).sub(w1)));
               const eroded = tslRemap(core, k1, k1.add(0.34), float(0.0), float(1.0)).toVar();
-              If(eroded.greaterThan(0.006).and(eroded.lessThan(0.70)).and(w2.greaterThan(0.01)), () => {
+              const w2Upper = w2.mul(smoothstep(0.20, 0.44, h));
+              If(eroded.greaterThan(0.006).and(eroded.lessThan(0.70)).and(w2Upper.greaterThan(0.01)), () => {
                 const detUvw2 = vec3(
-                  p.x.sub(windDir.x.mul(drift.mul(1.28))).div(s2),
+                  wPos.x.div(s2),
                   p.y.sub(L.base).div(s2),
-                  p.z.sub(windDir.y.mul(drift.mul(1.28))).div(s2),
+                  wPos.y.div(s2),
                 );
                 const det2 = (TSL_texture3DLevel as N)(detailTex, detUvw2, float(0));
                 const microMod = mix(det2.g, float(1).sub(det2.g), clamp(h.mul(2.0), 0, 1));
                 const k2 = microMod.mul(0.12);
-                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.44), float(0.0), float(1.0)), w2));
+                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.44), float(0.0), float(1.0)), w2Upper));
               });
               out.assign(eroded.mul(densScale));
             });
@@ -618,10 +649,13 @@ export class CachedSkyClouds {
       : Fn(() => {
           const sunOD = float(0).toVar();
           const lStep = float(52.0).toVar();
+          const activeTaps = select(this.uOvercastFast.greaterThan(0.5), float(Math.min(2, taps)), float(taps));
           Loop(taps, ({ i: li }: { i: N }) => {
-            const lp = pNow.add(u.sunDir.mul(lStep.mul(float(li).add(0.55))));
-            sunOD.addAssign(sampleDensity(lp, false).mul(lStep));
-            lStep.mulAssign(1.65);
+            If(float(li).lessThan(activeTaps), () => {
+              const lp = pNow.add(u.sunDir.mul(lStep.mul(float(li).add(0.55))));
+              sunOD.addAssign(sampleDensity(lp, false).mul(lStep));
+              lStep.mulAssign(1.65);
+            });
           });
           // Long-range macro self-shadow tap (replaces lightMap with zero cross-strip tearing even at 60× clock).
           sunOD.addAssign(sampleDensity(pNow.add(u.sunDir.mul(1450.0)), false).mul(160.0));
@@ -704,14 +738,19 @@ export class CachedSkyClouds {
             const scat = acc.scat, trans = acc.trans;
             const weightedDist = float(0).toVar();
             const weightSum = float(0).toVar();
-            const baseStep = clamp(marchLen.div(STEPS), float(24.0), float(420.0)).toVar();
+            const effSteps = select(
+              this.uOvercastFast.greaterThan(0.5),
+              float(L.index === 1 ? Math.min(8, STEPS) : Math.min(22, STEPS)),
+              float(STEPS),
+            );
+            const baseStep = clamp(marchLen.div(effSteps), float(24.0), float(620.0)).toVar();
             const t = tStart.add(baseStep.mul(jitter)).toVar();
             const profT = max(L.T, float(300.0)).toVar();
             const inCloud = float(0).toVar();
             const emptyRun = float(0).toVar();
 
-            Loop(STEPS, () => {
-              If(t.greaterThan(tEnd).or(trans.lessThan(0.018)), () => { Break(); });
+            Loop(STEPS, ({ i: si }: { i: N }) => {
+              If(float(si).greaterThanEqual(effSteps).or(t.greaterThan(tEnd)).or(trans.lessThan(0.018)), () => { Break(); });
               const p = ro.add(rd.mul(t)).toVar();
               const lodMul = mix(float(1), float(2.1), smoothstep(7000.0, 22000.0, t)).toVar();
               const dens = float(0).toVar();
@@ -733,10 +772,13 @@ export class CachedSkyClouds {
                   const pNow = ro.add(rd.mul(t));
                   const sunOD = sunCone(pNow, L).mul(mix(float(1.0), float(1.65), this.uHeapMix)).toVar();
                   const hFrac = clamp(pNow.y.sub(L.base).div(profT), 0, 1).toVar();
-                  const oct0 = exp(sunOD.negate().mul(1.22));
-                  const oct1 = exp(sunOD.negate().mul(0.42)).mul(0.56);
-                  const oct2 = exp(sunOD.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.uHeapMix));
-                  const powder = float(1.0).sub(exp(sunOD.negate().mul(2.2))).mul(0.58).add(0.42);
+                  // Smooth underside lighting across flat fair-weather heap bases (eliminates mottled grey smudges).
+                  const baseSmooth = float(1.0).sub(smoothstep(float(0.10), float(0.32), hFrac)).mul(this.uHeapMix);
+                  const sunODEff = mix(sunOD, float(4.2), baseSmooth.mul(0.72));
+                  const oct0 = exp(sunODEff.negate().mul(1.22));
+                  const oct1 = exp(sunODEff.negate().mul(0.42)).mul(0.56);
+                  const oct2 = exp(sunODEff.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.uHeapMix));
+                  const powder = float(1.0).sub(exp(sunODEff.negate().mul(2.2))).mul(0.58).add(0.42);
                   const powderMix = mix(float(1), powder, float(0.55).mul(float(1).sub(hFrac.mul(0.5))));
                   const msSum = float(0).toVar();
                   If(u.phaseMode.lessThan(0.5), () => {
@@ -774,8 +816,8 @@ export class CachedSkyClouds {
                     .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
 
-                  const vertAo = mix(mix(float(0.27), float(0.18), this.uHeapMix), float(1.0), smoothstep(0.0, 0.72, hFrac));
-                  const selfAo = mix(mix(float(0.38), float(0.28), this.uHeapMix), float(1.0), exp(sunOD.negate().mul(0.26)));
+                  const vertAo = mix(mix(float(0.27), float(0.20), this.uHeapMix), float(1.0), smoothstep(0.0, 0.72, hFrac));
+                  const selfAo = mix(mix(float(0.38), float(0.30), this.uHeapMix), float(1.0), exp(sunODEff.negate().mul(0.26)));
                   const dayFill = smoothstep(-0.06, 0.12, u.sunDir.y);
                   const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42).mul(dayFill)), smoothstep(0.08, 0.85, hFrac));
                   const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
@@ -898,6 +940,9 @@ export class CachedSkyClouds {
     this.snapU.sdfOn.value = 0;
     this.snapCamPos.value.copy(cameraPos);
     this.uHeapMix.value = this.liveHeapMix;
+    this.uHeapOffset.value.set(this.liveHeapOffsetX, this.liveHeapOffsetZ);
+    this.uHeapRot.value.set(Math.cos(this.liveHeapAngle), Math.sin(this.liveHeapAngle));
+    this.uOvercastFast.value = this.liveOvercastFast;
     this.metaTime[idx] = src.time.value;
     this.metaWind[idx] = src.wind.value;
     this.metaCam[idx].copy(cameraPos);
@@ -910,12 +955,14 @@ export class CachedSkyClouds {
     this.metaMidOn[idx] = src.midOn.value;
     this.metaLowOn[idx] = src.lowOn.value;
     this.metaHeapMix[idx] = this.liveHeapMix;
+    this.metaHeapKey[idx] = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}`;
   }
 
   /** Detect abrupt jumps (teleport, hour jump, cloud preset swap) that should rebuild instantly instead of crossfading. */
   private isCut(cameraPos: THREE.Vector3): boolean {
     const src = this.clouds.uniforms;
     const c = this.currIdx;
+    const curKey = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}`;
     return cameraPos.distanceToSquared(this.metaCam[c]) > 250 * 250
       || this.metaSun[c].angleTo(src.sunDir.value) > 0.08
       || Math.abs(this.metaCov[c] - src.coverage.value) > 0.15
@@ -924,6 +971,7 @@ export class CachedSkyClouds {
       || Math.abs(this.metaNight[c] - src.night.value) > 0.2
       || Math.abs(this.metaTower[c] - src.towering.value) > 0.25
       || Math.abs(this.metaHeapMix[c] - this.liveHeapMix) > 0.30
+      || (this.liveHeapMix > 0.5 && this.metaHeapKey[c] !== curKey)
       || this.metaMidOn[c] !== src.midOn.value
       || this.metaLowOn[c] !== src.lowOn.value;
   }
@@ -970,6 +1018,7 @@ export class CachedSkyClouds {
     this.metaMidOn[this.prevIdx] = this.metaMidOn[this.currIdx];
     this.metaLowOn[this.prevIdx] = this.metaLowOn[this.currIdx];
     this.metaHeapMix[this.prevIdx] = this.metaHeapMix[this.currIdx];
+    this.metaHeapKey[this.prevIdx] = this.metaHeapKey[this.currIdx];
     this.texPrevNode.value = this.rts[this.currIdx].texture;
     this.texCurrNode.value = this.rts[this.currIdx].texture;
     this.uBlend.value = 1;
@@ -991,6 +1040,16 @@ export class CachedSkyClouds {
       return;
     }
     this.lastWasCut = false;
+    // Slow strip pacing in closed overcast/storm skies keeps frame rate close to painted sky.
+    if (this.liveUpdateStride > 1) {
+      this.strideCounter = (this.strideCounter + 1) % this.liveUpdateStride;
+      if (this.strideCounter !== 0) {
+        this.uBlend.value = Math.min(1, (this.stripIdx + this.strideCounter / this.liveUpdateStride) / this.stripCount);
+        return;
+      }
+    } else {
+      this.strideCounter = 0;
+    }
     if (this.stripIdx === 0) {
       this.captureSnapshot(this.buildIdx, cameraPos);
       this.cycleStartMs = performance.now();
