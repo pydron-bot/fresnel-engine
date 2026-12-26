@@ -140,7 +140,8 @@ try {
     if (i % 5 === 0) { await key('KeyE'); await hold('KeyW', `${arch}: out and away`, 1.2); await settled(`${arch}: out and away`); }
   }
   // Into the first person while they climb out: the door shuts all the same, and stays so in the chase view.
-  await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle('sedan'); window.P.fps = 60; d.playerBody.elsewhere(); });
+  // (Where the game begins: there is room to open a door.)
+  await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle('sedan'); d.teleport(d.spawn.x, d.spawn.z); window.P.fps = 60; window.P.last = null; d.playerBody.elsewhere(); });
   await play('first person: sit', 0.5);
   await key('KeyE');
   await play('first person: out', 0.13);
