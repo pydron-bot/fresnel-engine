@@ -17,7 +17,8 @@ import {
 } from 'three/tsl';
 import { library } from './cluster';
 import { buildWind } from '../../webgpu/foliage/wind';
-import { bayer4, buildOctImpostor } from '../../webgpu/foliage/impostor';
+import { atlasSize, pictures } from './pictures';
+import { bayer4 } from '../../webgpu/foliage/impostor';
 import type { DesignedTree } from './grow';
 
 /** Lazy cluster and bark textures. Use 256 px on phone, 512 px on high. Dispose after the last grove. */
@@ -51,6 +52,7 @@ export function grove(
         throw Error('Each tree needs a finite placement and positive scale.');
     }
   }
+  const atlas = atlasSize(distant ? groups.length : 0, maps.side > 256);
   const group = new T.Group(),
     wind = buildWind();
   const batches = groups.map(({ tree, plants: input }) => {
@@ -105,29 +107,12 @@ export function grove(
       group.add(mesh);
       return mesh;
     });
-    const box = tree.lod[0].boundingBox!,
-      centerY = (box.min.y + box.max.y) * 0.5;
-    const radius = Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z), box.max.y - centerY);
-    const far = distant
-      ? buildOctImpostor({
-          name: shape.recipe.preset,
-          sourceGeo: tree.lod[1],
-          leafMap: leaves,
-          barkMap: wood,
-          radius,
-          centerY,
-          bleedColor: 0x45653b,
-          wind,
-          maxInstances: capacity,
-          deciduous: !shape.evergreen,
-        })
-      : undefined;
-    let sprite: T.Mesh | undefined;
+    const far = distant ? pictures(tree, capacity, maps, wind, atlas) : undefined;
     if (far) {
-      sprite = new T.Mesh(far.geometry, far.material);
-      sprite.frustumCulled = false;
-      group.add(sprite);
+      far.mesh.material.opacityNode = far.opacity.mul(select(keep, 1, 0));
+      group.add(far.mesh);
     }
+    const targets = new Int8Array(capacity);
     const matrices = plants.map((p) =>
       new T.Matrix4().makeRotationY(p.yaw).scale(new T.Vector3().setScalar(p.scale)).setPosition(p.x, p.y, p.z),
     );
@@ -144,13 +129,58 @@ export function grove(
       plants,
       matrices,
       far,
-      sprite,
+      targets,
+      active: new Uint8Array(4),
       tint,
       presence,
       tris: tree.triangles,
     };
   });
-  let time = 0;
+  const order = batches.flatMap((batch) => batch.plants.map((p, i) => ({ batch, p, i, size: 0 })));
+  const limit = maps.side === 256 ? 59996 : 600000;
+  let time = 0,
+    disposed = false;
+  // Leave two calls for a ground surface and the renderer's output pass.
+  let calls = Infinity;
+  function choose(camera: T.Camera, level: number) {
+    if (level >= 0) {
+      for (const b of batches) b.targets.fill(Math.min(level, b.far ? 3 : 2));
+      return Infinity;
+    }
+    const eye = camera.position;
+    for (const item of order) {
+      const { p, batch } = item;
+      const distance =
+        camera.projectionMatrix.elements[15] === 1
+          ? 1
+          : Math.max(0.01, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z));
+      item.size = (0.5 * camera.projectionMatrix.elements[5] * p.scale * batch.shape.height) / distance;
+    }
+    // First reserve a picture for every placement. Spend the rest on the
+    // largest projected crowns, keeping room for neighbouring levels to overlap.
+    if (distant) order.sort((a, b) => b.size - a.size);
+    calls = distant && maps.side === 256 ? Math.max(0, 18 - batches.length) : Infinity;
+    for (const b of batches) b.active.fill(0);
+    let remaining = distant ? limit - 2 * order.length : Infinity;
+    for (const { batch, i, size } of order) {
+      const old = batch.current[i];
+      const large = (k: number, value: number) => size > value * (old === k ? 0.96 : 1);
+      let l = large(0, 0.42) ? 0 : large(1, 0.22) ? 1 : large(2, 0.12) || !batch.far ? 2 : 3;
+      while (
+        l < 3 &&
+        ((!batch.active[l] && !calls) ||
+          batch.tris[l] - 2 > remaining - limit * (l === 0 ? 0.55 : l === 1 ? 0.29 : 0.11))
+      )
+        l++;
+      if (l < 3 && !batch.active[l]) {
+        batch.active[l] = 1;
+        calls--;
+      }
+      if (l < 3) remaining -= batch.tris[l] - 2;
+      batch.targets[i] = l;
+    }
+    return remaining;
+  }
   function update(camera: T.Camera, dt: number, strength: number, season: number, level = -1) {
     if (
       !Number.isInteger(level) ||
@@ -168,6 +198,7 @@ export function grove(
     let draws = 0,
       triangles = 0;
     const counts = [0, 0, 0, 0];
+    let spare = choose(camera, level);
     for (const {
       shape,
       current,
@@ -179,23 +210,22 @@ export function grove(
       tint,
       presence,
       far,
-      sprite,
+      targets,
+      active,
       tris,
     } of batches) {
       tint.value.setHex(seasons[shape.evergreen ? 1 : season]);
       presence.value = season === 3 && !shape.evergreen ? 0 : 1;
       if (far) {
-        far.uSeasonTint.value.copy(tint.value);
-        far.uLeafPresence.value = presence.value;
-        far.geometry.instanceCount = 0;
+        far.tint.value.copy(tint.value);
+        far.presence.value = presence.value;
+        far.mesh.count = 0;
       }
       for (const t of tiers) t.count = 0;
       function put(i: number, l: number, weight: number) {
         const p = plants[i];
         if (l === 3 && far) {
-          const j = far.geometry.instanceCount++;
-          far.poseAttr.setXYZW(j, p.x, p.y, p.z, p.scale);
-          far.metaAttr.setXYZW(j, p.yaw, weight, (i * 0.618) % 1, p.scale);
+          far.put(p, camera, weight);
           triangles += 2;
         } else {
           const m = tiers[l];
@@ -205,23 +235,7 @@ export function grove(
         }
       }
       for (let i = 0; i < plants.length; i++) {
-        const p = plants[i],
-          eye = camera.position;
-        const distance =
-          camera.projectionMatrix.elements[15] === 1
-            ? 1
-            : Math.max(0.01, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z));
-        const projected = (0.5 * camera.projectionMatrix.elements[5] * p.scale * shape.height) / distance;
-        const l =
-          level < 0
-            ? projected > 0.42
-              ? 0
-              : projected > 0.22
-                ? 1
-                : projected > 0.12 || !far
-                  ? 2
-                  : 3
-            : Math.min(level, far ? 3 : 2);
+        const l = targets[i];
         counts[l]++;
         if (level >= 0 || current[i] === -1) {
           current[i] = l;
@@ -234,14 +248,23 @@ export function grove(
           current[i] = l;
         }
         progress[i] = Math.min(1, progress[i] + Math.max(0, dt) / 0.16);
+        if (progress[i] < 1) {
+          const extra = prior[i] === 3 ? 2 : tris[prior[i]];
+          if (extra <= spare && (prior[i] === 3 || active[prior[i]] || calls > 0)) {
+            spare -= extra;
+            if (prior[i] !== 3 && !active[prior[i]]) {
+              active[prior[i]] = 1;
+              calls--;
+            }
+          } else progress[i] = 1;
+        }
         const f = progress[i];
         if (f < 1) put(i, prior[i], f > 0 ? -f : 1);
         if (f > 0) put(i, l, f);
       }
-      if (far && sprite) {
-        sprite.visible = far.geometry.instanceCount > 0;
-        far.poseAttr.needsUpdate = far.metaAttr.needsUpdate = true;
-        if (sprite.visible) draws++;
+      if (far) {
+        far.flush();
+        if (far.mesh.visible) draws++;
       }
       for (const t of tiers) {
         t.visible = t.count > 0;
@@ -257,21 +280,38 @@ export function grove(
   return {
     group,
     update,
-    async warm(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.Camera) {
+    atlasBytes: distant ? atlas.bytes * batches.length : 0,
+    async warm(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.Camera, force = false) {
+      let start = performance.now();
       for (const b of batches) {
-        b.far?.bake(renderer);
-        if (b.sprite) b.sprite.visible = true;
+        if (b.far)
+          for (const _ of b.far.bake(force)) {
+            if (performance.now() - start >= 6) {
+              await new Promise<void>((done) => setTimeout(done, 0));
+              if (disposed) return;
+              start = performance.now();
+            }
+          }
+        if (b.far) b.far.mesh.visible = true;
         for (const t of b.tiers) t.visible = true;
       }
+      if (disposed) return;
       await renderer.compileAsync(scene, camera);
-      // Empty batches can be skipped by a renderer. Prime each actual draw before starting the game.
+      if (disposed) return;
+      // Exercise every pipeline once, without drawing the entire forest at near detail.
       for (let level = 0; level < (distant ? 4 : 3); level++) {
         update(camera, 0, 0, 1, level);
+        for (const b of batches) {
+          for (const t of b.tiers) t.count = Math.min(1, t.count);
+          if (b.far) b.far.mesh.count = Math.min(1, b.far.mesh.count);
+        }
         renderer.render(scene, camera);
       }
+      for (const b of batches) b.current.fill(-1);
       update(camera, 0, 0, 1);
     },
     dispose() {
+      disposed = true;
       for (const b of batches) {
         for (const m of b.tiers) {
           m.dispose();

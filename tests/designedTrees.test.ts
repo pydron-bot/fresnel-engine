@@ -245,3 +245,32 @@ it('switches on projected size and reverses a complementary fade without stackin
   tree.dispose();
   maps.dispose();
 });
+
+it('bounds five dense designs at eye height throughout movement, including simultaneous fades', () => {
+  const maps = treeMaps();
+  const groups = (['weeping_willow', 'oak_medium', 'saguaro', 'fan_palm', 'bamboo'] as const).map((preset, j) => ({
+    tree: DesignedTree.build({ preset }),
+    plants: Array.from({ length: 400 }, (_, i) => ({
+      x: (i % 20) * 3 + j,
+      y: 0,
+      z: Math.floor(i / 20) * 3 - j,
+      yaw: i * 2.4,
+      scale: 1,
+    })),
+  }));
+  const forest = grove(groups, maps);
+  expect(forest.atlasBytes).toBe(2621440);
+  const camera = new PerspectiveCamera(50);
+  for (let i = 0; i < 80; i++) {
+    camera.position.set(30 + 33 * Math.sin(i * 1.4), 1.65, 30 + 42 * Math.sin(i));
+    camera.zoom = i % 2 === 0 ? 2 : 0.7;
+    camera.updateProjectionMatrix();
+    const { counts, draws, triangles } = forest.update(camera, 0.017, 1, i % 4);
+    expect(counts.reduce((a, b) => a + b)).toBe(2000);
+    expect(draws).toBeLessThanOrEqual(18);
+    expect(triangles).toBeLessThanOrEqual(59996);
+  }
+  forest.dispose();
+  maps.dispose();
+  for (const g of groups) g.tree.dispose();
+});

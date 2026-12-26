@@ -39,6 +39,8 @@ scene.add(ground);
 await loading.step('assets');
 const maps = treeMaps(!phone);
 const groups = [];
+const dense = params.get('forest') === '2000';
+const total = dense ? 2000 : 200;
 let slice = performance.now();
 for (const [i, preset] of (
   ['oak_medium', 'pine_large', 'aspen_medium', 'bush_1', 'ash_medium'] as const
@@ -52,13 +54,14 @@ for (const [i, preset] of (
         }),
       );
   });
-  const plants = Array.from({ length: 40 }, (_, j) => {
+  const plants = Array.from({ length: total / 5 }, (_, j) => {
     const n = j * 5 + i,
-      k = (n * 67) % 200;
+      k = (n * 67) % total,
+      across = dense ? 50 : 14;
     return {
-      x: ((k % 14) - 6.5) * 7 + Math.sin(n * 7) * 1.6,
+      x: ((k % across) - (across - 1) / 2) * (dense ? 4.5 : 7) + Math.sin(n * 7) * 1.6,
       y: 0,
-      z: 1 - Math.floor(k / 14) * 7 + Math.cos(n * 3) * 1.5,
+      z: (dense ? 68 : 1) - Math.floor(k / across) * (dense ? 4.5 : 7) + Math.cos(n * 3) * 1.5,
       yaw: n * 2.4,
       scale: 0.82 + 0.28 * Math.sin(n) ** 2,
     };
@@ -71,7 +74,7 @@ scene.add(forest.group);
 const shade = new T.InstancedMesh(
   new T.CircleGeometry(1, 12),
   new T.MeshBasicMaterial({ color: 0x273b24, transparent: true, opacity: 0.24, depthWrite: false }),
-  200,
+  total,
 );
 let index = 0;
 for (const { tree, plants } of groups)
@@ -85,7 +88,35 @@ for (const { tree, plants } of groups)
         .setPosition(p.x + r * 0.36, 0.025, p.z),
     );
   }
-scene.add(shade);
+if (dense) {
+  // The contact patches are static. Bake them into the existing ground draw.
+  const surface = document.createElement('canvas');
+  surface.width = surface.height = 1024;
+  const ctx = surface.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 1024, 1024);
+  ctx.translate(512, 512);
+  ctx.scale(1024 / 330, 1024 / 330);
+  for (const { tree, plants } of groups)
+    for (const p of plants) {
+      const r = tree.shape.height * p.scale * 0.36;
+      ctx.save();
+      ctx.translate(p.x + r * 0.42, p.z);
+      ctx.scale(1.3, 1);
+      const radial = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      radial.addColorStop(0, '#30433288');
+      radial.addColorStop(0.6, '#29443150');
+      radial.addColorStop(1, '#34463800');
+      ctx.fillStyle = radial;
+      ctx.fillRect(-r, -r, 2 * r, 2 * r);
+      ctx.restore();
+    }
+  ground.material.map = new T.CanvasTexture(surface);
+  ground.material.map.colorSpace = T.SRGBColorSpace;
+  shade.geometry.dispose();
+  shade.material.dispose();
+  shade.dispose();
+} else scene.add(shade);
 let season = 1,
   strength = 1,
   level = -1;
@@ -93,7 +124,7 @@ const choices = (labels: string[]) => labels.map((label, i) => ({ label, value: 
 const lab = createLab(
   'tree-designer',
   [
-    { kind: 'section', label: 'Orchard · 200 trees' },
+    { kind: 'section', label: dense ? 'Forest · 2,000 trees' : 'Orchard · 200 trees' },
     {
       kind: 'select',
       id: 'season',
@@ -157,5 +188,15 @@ renderer.setAnimationLoop((t) => {
   last = t;
 });
 Object.assign(window, {
-  __orchard: { backend, renderer, stats: () => state, detail: (v: number) => lab.set('level', String(v)) },
+  __orchard: {
+    backend,
+    renderer,
+    camera,
+    scene,
+    forest,
+    ground,
+    draw,
+    stats: () => state,
+    detail: (v: number) => lab.set('level', String(v)),
+  },
 });
