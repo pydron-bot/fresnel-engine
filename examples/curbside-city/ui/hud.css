@@ -912,6 +912,10 @@ body:is([data-device='touch'], [data-pad='on']) #talk-btn {
    where nothing else lies above them. */
 #topbar button { --near: 4px; }
 
+/* With keys or a mouse the buttons stand in a column and are pressed where they are drawn, on a touch screen too: what
+   the map button takes above itself would cover the view button. */
+body:not([data-device='touch']) .tap-hud::after { content: none; }
+
 @media (max-aspect-ratio: 1/1) {
   #topbar :is(#map-btn, .hud-pause, #talk-btn) { --tap-left: var(--near); }
   #topbar :is(#view-btn, #map-btn), body[data-foot='1'] .hud-pause { --tap-right: var(--near); }
