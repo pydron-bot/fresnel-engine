@@ -1,0 +1,592 @@
+/**
+ * Sounds in a place. `SoundSpace` puts each sound at the side, distance and height it comes from, dulls it behind
+ * walls, bends its pitch as it passes, adds a small echo between walls, and keeps the number that play at once under
+ * a limit: when it is reached, the least audible one goes. `SoundKit` plays recordings through one; a game's own
+ * oscillators and noise connect to `PlacedSound.input`.
+ *
+ * It is made to cost little on a phone. A voice is a low-pass, a gain and a `StereoPanner`, kept for the next sound
+ * when one ends. Their params are worked out once a block (`k-rate`) and written about 20 times a second, and only
+ * when they changed enough to hear. Nothing is made per frame.
+ */
+import type { Heard } from './soundPack';
+
+/** What stands in the way of sound. */
+export interface SoundWalls {
+  /** Is something solid between a and b? Numbers only, so that asking leaves no garbage. */
+  blocked(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
+}
+
+/** All but `echo` and `binaural` are read as they are needed, so a game may change them while it runs. */
+export interface SoundSpaceOptions {
+  /** Placed sounds at once. Default 24. */
+  voices?: number;
+  /** How many of those loops may hold, so that a gunshot always finds room. Default 16. */
+  loops?: number;
+  /** What muffles. Default nothing. */
+  walls?: SoundWalls | null;
+  /** Lines tested against `walls` a frame, for the sounds playing. A new sound has one of its own, up to four a frame. Default 2. */
+  rays?: number;
+  /** Place sounds round the head for headphones (HRTF). It costs several times as much: not for phones. Default false. */
+  binaural?: boolean;
+  /** What `room()` turns up: two short delays, or a hall this many seconds long, which costs more. Default 'delays'. */
+  echo?: 'none' | 'delays' | { hall: number };
+}
+
+/** The listener. A game writes into it each frame. */
+export interface Ear {
+  x: number;
+  y: number;
+  z: number;
+  /** What is "ahead": what is to the right of it on the screen is heard on the right. */
+  dirX: number;
+  dirZ: number;
+  /** m/s, for the pitch shift. */
+  vx: number;
+  vz: number;
+  /** Seconds the facing takes to follow a turn, so that sound does not swing or shake with the camera. 0: at once. */
+  ease: number;
+  /** How much duller sounds behind are, 0 … 1. */
+  behind: number;
+}
+
+export interface PlaceOptions {
+  /** Where. Left out: at the ear, in the middle, never muffled (its own footsteps, the rain, a bed). */
+  x?: number;
+  z?: number;
+  /** Height. Left out: the ear's own. */
+  y?: number;
+  /** How fast it moves, m/s. Given, its pitch shifts as it passes. */
+  vx?: number;
+  vz?: number;
+  gain?: number;
+  /** Heard in full within this, m, and not at all past `far`. Defaults 8 and 90. */
+  near?: number;
+  far?: number;
+  /** How much walls dull it, 0 … 1. Default 1. */
+  muffle?: number;
+  /** Its weight when voices run out. Default 1. */
+  rank?: number;
+  /** It goes on until it is released: it starts from silence, and counts against `loops`. */
+  loop?: boolean;
+}
+
+/** Below this nothing is heard, and no voice is spent. */
+export const FAINT = 0.012;
+/** Sounds at the ear, which are only a gain each. */
+const AT_EAR = 24;
+/** Seconds between two looks at a voice. */
+const LOOK_EVERY = 0.05;
+/** The fade of a voice another takes, s. */
+const STOLEN = 0.03;
+/** A loop takes another's voice only when it is this much louder, so that two near-equals don't swap back and forth. */
+const LOUDER = 1.5;
+/** Behind a wall: low-pass, Hz, what is left of the level, and how fast it comes and goes, s. */
+const WALL_HZ = 900;
+const WALL_LOSS = 0.6;
+const WALL_EASE = 0.15;
+/** A line of sight ends this short of both ends, m: a bar's own wall doesn't muffle its music. Sources nearer than `CLOSE` are not asked about. */
+const SHORT = 1.2;
+const CLOSE = 3;
+/** The two points beside the source that are looked at in turn, m, which soften corners. */
+const BESIDE = 2;
+const FRESH_RAYS = 4;
+/** Speed of sound, m/s. */
+const SOUND = 343;
+/** Walls this near make a street echo, m, looked for in this many directions. */
+const STREET = 22;
+const STREET_WAYS = 12;
+
+const bits = (n: number): number => {
+  let c = 0;
+  for (; n; n &= n - 1) c++;
+  return c;
+};
+/** An automation worked out once a block costs a fraction of one worked out for every sample. (Older Safari has no choice.) */
+export function coarse(param: AudioParam): void {
+  if ('automationRate' in param) param.automationRate = 'k-rate';
+}
+/** A param of a node that played another sound before. */
+function setAfresh(param: AudioParam, value: number): void {
+  param.cancelScheduledValues(0);
+  param.value = value;
+}
+
+/** What `ear` hears of something at (x, y, z), walls aside. `y` NaN: at the ear's height. */
+export function locate(ear: Ear, x: number, y: number, z: number, near: number, far: number, out: Heard): Heard {
+  const rx = x - ear.x, ry = y === y ? y - ear.y : 0, rz = z - ear.z;
+  const d = Math.sqrt(rx * rx + ry * ry + rz * rz);
+  const t = Math.min(1, Math.max(0, (d - near) / Math.max(0.01, far - near)));
+  // Inverse distance, drawn down to nothing at `far`.
+  out.gain = d <= near ? 1 : (near / d) * (1 - t * t);
+  out.cutoff = 18000 * Math.pow(0.1, t);
+  out.pan = 0;
+  if (d < 0.5) return out;
+  const look = Math.sqrt(ear.dirX * ear.dirX + ear.dirZ * ear.dirZ) || 1;
+  // + to the right of the view. Overhead it is drawn to the middle, which is all that two channels can say of height.
+  out.pan = ((-rx * ear.dirZ + rz * ear.dirX) / (look * d)) * 0.8 * Math.min(1, d / near);
+  if (ear.behind > 0) out.cutoff *= 1 - 0.45 * ear.behind * Math.max(0, -(rx * ear.dirX + rz * ear.dirZ) / (look * d));
+  return out;
+}
+
+/** How much a source's speed and the ear's own raise (or lower) its pitch. */
+export function passingPitch(ear: Ear, x: number, z: number, vx: number, vz: number): number {
+  const rx = x - ear.x, rz = z - ear.z, d = Math.sqrt(rx * rx + rz * rz);
+  if (d < 0.5) return 1;
+  const f = (SOUND + (ear.vx * rx + ear.vz * rz) / d) / Math.max(1, SOUND + (vx * rx + vz * rz) / d);
+  return Math.min(1.25, Math.max(0.8, f));
+}
+
+/** The nodes of one voice. At the ear it is a gain alone. */
+interface Chain {
+  input: AudioNode;
+  filter: BiquadFilterNode | null;
+  gain: GainNode;
+  pan: StereoPannerNode | null;
+  head: PannerNode | null;
+}
+
+/** One sound playing in a `SoundSpace`. Connect sources to `input`. */
+export class PlacedSound {
+  readonly input: AudioNode;
+  /** False once it has ended, or another sound took its voice. */
+  live = true;
+  /** How loud it was when last looked at, walls and all. */
+  level = 0;
+  /** Its level at the source. */
+  gain: number;
+  /** @internal */ x = 0;
+  /** @internal */ y = NaN;
+  /** @internal */ z = 0;
+  /** @internal */ vx = 0;
+  /** @internal */ vz = 0;
+  /** @internal */ moving = false;
+  /** @internal */ near = 8;
+  /** @internal */ far = 90;
+  /** @internal */ muffle = 1;
+  /** @internal */ rank = 1;
+  /** @internal */ until = Infinity;
+  /** Which of the three points at it are behind a wall, a bit each. @internal */ hidden = 0;
+  /** @internal */ turn = 0;
+  /** @internal */ asked = 0;
+  /** @internal */ wall = 0;
+  /** @internal */ last = 0;
+  /** @internal */ next = 0;
+  /** @internal */ base = 1;
+  /** @internal */ tune: AudioParam | null = null;
+  // What was last written to the params.
+  /** @internal */ sentGain = 0;
+  /** @internal */ sentCutoff = 0;
+  /** @internal */ sentPan = 0;
+  /** @internal */ sentUp = 0;
+  /** @internal */ sentPitch = 0;
+
+  /** @internal */
+  constructor(private readonly space: SoundSpace, /** @internal */ readonly chain: Chain, readonly placed: boolean, readonly loop: boolean, gain: number) {
+    this.input = chain.input;
+    this.gain = gain;
+  }
+
+  /** It is here now. `y` NaN: at the ear's height. Without speeds its pitch stays as it is. */
+  move(x: number, y: number, z: number, vx?: number, vz?: number): void {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.moving = vx !== undefined && vz !== undefined;
+    if (vx !== undefined && vz !== undefined) {
+      this.vx = vx;
+      this.vz = vz;
+    }
+  }
+
+  /** Have `param` (a playback rate, an oscillator's frequency) follow `base` and the shift in pitch as it passes. */
+  pitch(param: AudioParam, base: number): void {
+    this.base = base;
+    if (this.tune === param) return;
+    this.tune = param;
+    this.sentPitch = base * this.space.shift(this);
+    param.value = this.sentPitch;
+  }
+
+  /** Its sources have ended by `until` (the context's time): the voice is free for another then. */
+  keep(until: number): void {
+    this.until = until;
+  }
+
+  /** Fade it out over `fade` seconds and let the voice go. Its sources are the caller's to stop. */
+  release(fade = 0.1): void {
+    if (this.live) this.space.release(this, fade);
+  }
+}
+
+export class SoundSpace {
+  /** Sounds with no place of their own meet here: connect what is always at the ear. */
+  readonly here: GainNode;
+  /** The ear as it is heard with: `ear` with its facing eased. */
+  readonly facing: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
+  private readonly bus: GainNode;
+  private readonly placed: PlacedSound[] = [];
+  private readonly atEar: PlacedSound[] = [];
+  private readonly idle: Chain[] = [];
+  private readonly idleAtEar: Chain[] = [];
+  private readonly leaving: { chain: Chain; at: number }[] = [];
+  private readonly heard: Heard = { gain: 1, pan: 0, cutoff: 18000 };
+  private readonly options: SoundSpaceOptions;
+  private readonly topCutoff: number;
+  private loops = 0;
+  private frames = 0;
+  private fresh = 0;
+  private flat = false;
+  private started = false;
+  /** Directions with a wall near by, a bit each. */
+  private street = 0;
+  private streetWay = 0;
+  private wanted = 0;
+  private amount = 0;
+  private sentRoom = 0;
+  private echo: { send: GainNode; nodes: AudioNode[] } | null = null;
+  private sending = false;
+
+  constructor(readonly context: BaseAudioContext, private readonly out: AudioNode, options: SoundSpaceOptions = {}, readonly ear: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 }) {
+    this.options = options;
+    // A phone's headset can bring the context down to 16 kHz.
+    this.topCutoff = context.sampleRate ? context.sampleRate * 0.45 : 18000;
+    this.bus = context.createGain();
+    this.bus.connect(out);
+    this.here = context.createGain();
+    // As loud as a panner in the middle makes a sound in one channel.
+    this.here.gain.value = Math.SQRT1_2;
+    this.here.connect(out);
+  }
+
+  /** Only louder, quieter, left and right: no walls, echo, pitch shift or dulling behind. Changes what plays at once. */
+  get plain(): boolean {
+    return this.flat;
+  }
+  set plain(on: boolean) {
+    if (on === this.flat) return;
+    this.flat = on;
+    for (const v of this.placed) v.next = 0;
+  }
+
+  /** Placed sounds playing now. */
+  get count(): number {
+    return this.placed.length;
+  }
+
+  /** How shut in the ear is by walls near by, 0 in the open … 1. For `room()`. */
+  get enclosed(): number {
+    return bits(this.street) / STREET_WAYS;
+  }
+
+  /** False while the browser holds the sound (a call, an app switch): what is started then would all sound at once later. */
+  private get awake(): boolean {
+    return !('close' in this.context) || this.context.state === 'running';
+  }
+
+  /** Once a drawn frame, after `ear` is written. */
+  frame(dt: number): void {
+    const now = this.context.currentTime, { ear, facing, options } = this;
+    this.frames++;
+    this.fresh = 0;
+    facing.x = ear.x;
+    facing.y = ear.y;
+    facing.z = ear.z;
+    facing.vx = ear.vx;
+    facing.vz = ear.vz;
+    facing.behind = this.flat ? 0 : ear.behind;
+    this.turn(dt);
+    for (let i = this.leaving.length - 1; i >= 0; i--) {
+      if (now < this.leaving[i].at) continue;
+      this.unhook(this.leaving[i].chain);
+      this.leaving.splice(i, 1);
+    }
+    this.step(this.placed, now);
+    this.step(this.atEar, now);
+    if (options.walls && !this.flat) this.look(options.walls);
+    else this.street = 0;
+    this.stepRoom(dt, now);
+  }
+
+  /** The facing follows the ear's by the shorter way round. */
+  private turn(dt: number): void {
+    const { ear, facing } = this, { ease } = ear;
+    const length = Math.sqrt(ear.dirX * ear.dirX + ear.dirZ * ear.dirZ);
+    if (length < 1e-6) return;
+    const x = ear.dirX / length, z = ear.dirZ / length;
+    if (!this.started || ease <= 0 || dt > 0.5) {
+      this.started = true;
+      facing.dirX = x;
+      facing.dirZ = z;
+      return;
+    }
+    const cross = facing.dirX * z - facing.dirZ * x, dot = facing.dirX * x + facing.dirZ * z;
+    const by = Math.atan2(cross, dot) * (1 - Math.exp(-dt / ease)), c = Math.cos(by), s = Math.sin(by);
+    const { dirX, dirZ } = facing;
+    facing.dirX = dirX * c - dirZ * s;
+    facing.dirZ = dirX * s + dirZ * c;
+  }
+
+  private step(list: PlacedSound[], now: number): void {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const v = list[i];
+      if (now >= v.until) this.end(v);
+      else if (now >= v.next && (v.loop || v.until - now > 0.3)) this.update(v, now, false);
+    }
+  }
+
+  /** @internal */
+  shift(v: PlacedSound): number {
+    return v.moving && !this.flat ? passingPitch(this.facing, v.x, v.z, v.vx, v.vz) : 1;
+  }
+
+  /** Work out how `v` is heard, and write what changed enough to notice. */
+  private update(v: PlacedSound, now: number, first: boolean): void {
+    const past = now - v.last, { chain } = v;
+    v.last = now;
+    v.next = now + LOOK_EVERY;
+    let level = v.gain;
+    if (v.placed) {
+      const heard = locate(this.facing, v.x, v.y, v.z, v.near, v.far, this.heard);
+      const behind = this.flat ? 0 : (bits(v.hidden) / 3) * v.muffle;
+      v.wall = first || past > 0.5 ? behind : v.wall + (behind - v.wall) * (1 - Math.exp(-past / WALL_EASE));
+      level *= heard.gain * (1 - WALL_LOSS * v.wall);
+      let { cutoff } = heard;
+      if (v.wall > 0.001 && cutoff > WALL_HZ) cutoff *= Math.pow(WALL_HZ / cutoff, v.wall);
+      cutoff = Math.min(cutoff, this.topCutoff);
+      if (first) setAfresh(chain.filter!.frequency, (v.sentCutoff = cutoff));
+      else if (Math.abs(cutoff - v.sentCutoff) > 0.02 * v.sentCutoff) chain.filter!.frequency.setTargetAtTime((v.sentCutoff = cutoff), now, 0.08);
+      if (chain.pan) {
+        if (first) setAfresh(chain.pan.pan, (v.sentPan = heard.pan));
+        else if (Math.abs(heard.pan - v.sentPan) > 0.01) chain.pan.pan.setTargetAtTime((v.sentPan = heard.pan), now, 0.06);
+      } else if (chain.head) this.aim(v, chain.head, first);
+    }
+    v.level = level;
+    if (first) setAfresh(chain.gain.gain, (v.sentGain = v.loop ? 0 : level));
+    if (Math.abs(level - v.sentGain) > Math.max(0.001, 0.023 * v.sentGain)) chain.gain.gain.setTargetAtTime((v.sentGain = level), now, 0.06);
+    if (v.tune) {
+      const f = v.base * this.shift(v);
+      if (Math.abs(f - v.sentPitch) > 0.001 * Math.abs(v.sentPitch)) v.tune.setTargetAtTime((v.sentPitch = f), now, 0.05);
+    }
+  }
+
+  /** Round the head: where it is as seen from the ear, one metre off (its loudness is worked out here, not by the browser). */
+  private aim(v: PlacedSound, head: PannerNode, first: boolean): void {
+    const { facing: e } = this, rx = v.x - e.x, ry = v.y === v.y ? v.y - e.y : 0, rz = v.z - e.z;
+    const d = Math.max(0.01, Math.sqrt(rx * rx + ry * ry + rz * rz));
+    const right = (-rx * e.dirZ + rz * e.dirX) / d, up = ry / d, ahead = (rx * e.dirX + rz * e.dirZ) / d;
+    if (!first && Math.abs(right - v.sentPan) + Math.abs(up - v.sentUp) < 0.01) return;
+    v.sentPan = right;
+    v.sentUp = up;
+    head.positionX.value = right;
+    head.positionY.value = up;
+    head.positionZ.value = -ahead;
+  }
+
+  /** This frame's lines: to the sounds that are loudest and were asked about longest ago, and now and then along the street. */
+  private look(walls: SoundWalls): void {
+    let rays = this.options.rays ?? 2;
+    if (this.wanted > 0 && this.frames % 3 === 0 && rays > 0) {
+      rays--;
+      const { facing: e } = this, a = (this.streetWay / STREET_WAYS) * Math.PI * 2, bit = 1 << this.streetWay;
+      const hit = walls.blocked(e.x, e.y, e.z, e.x + Math.sin(a) * STREET, e.y, e.z + Math.cos(a) * STREET);
+      this.street = hit ? this.street | bit : this.street & ~bit;
+      this.streetWay = (this.streetWay + 1) % STREET_WAYS;
+    }
+    for (; rays > 0; rays--) {
+      let best: PlacedSound | null = null, most = 0;
+      for (let i = 0; i < this.placed.length; i++) {
+        const v = this.placed[i], due = v.level * (this.frames - v.asked);
+        if (v.muffle > 0 && v.level >= 0.02 && due > most) {
+          most = due;
+          best = v;
+        }
+      }
+      if (!best) return;
+      best.asked = this.frames;
+      const bit = 1 << best.turn;
+      best.hidden = this.cast(walls, best.x, best.y, best.z, best.turn) ? best.hidden | bit : best.hidden & ~bit;
+      best.turn = (best.turn + 1) % 3;
+    }
+  }
+
+  /** Is the source, or the point beside it that `turn` is for, behind something? */
+  private cast(walls: SoundWalls, x: number, y: number, z: number, turn: number): boolean {
+    const { facing: e } = this, oy = y === y ? y : e.y;
+    let dx = x - e.x, dz = z - e.z;
+    const flat = Math.sqrt(dx * dx + dz * dz), dy = oy - e.y;
+    if (flat * flat + dy * dy < CLOSE * CLOSE) return false;
+    if (turn > 0 && flat > 0.01) {
+      const by = ((turn === 1 ? 1 : -1) * BESIDE) / flat, ox = dx;
+      dx -= dz * by;
+      dz += ox * by;
+    }
+    const k = SHORT / Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return walls.blocked(e.x + dx * k, e.y + dy * k, e.z + dz * k, e.x + dx * (1 - k), e.y + dy * (1 - k), e.z + dz * (1 - k));
+  }
+
+  /** Start a sound. Null when it is not worth a voice: too faint, or all of them are louder. */
+  place(o: PlaceOptions): PlacedSound | null {
+    if (!this.awake) return null;
+    const { x, z, loop = false, rank = 1, near = 8, far = 90, muffle = 1, gain = 1 } = o, y = o.y ?? NaN;
+    const placed = x !== undefined && z !== undefined, list = placed ? this.placed : this.atEar;
+    let level = gain, hidden = 0;
+    if (placed) level *= locate(this.facing, x, y, z, near, far, this.heard).gain;
+    if (level < FAINT) return null;
+    const full = placed && loop && this.loops >= (this.options.loops ?? 16);
+    const crowded = full || list.length >= (placed ? this.options.voices ?? 24 : AT_EAR);
+    let worst: PlacedSound | null = null;
+    if (crowded) {
+      for (let i = 0; i < list.length; i++) if ((!full || list[i].loop) && (!worst || list[i].level * list[i].rank < worst.level * worst.rank)) worst = list[i];
+      if (!worst || level * rank <= worst.level * worst.rank * (loop ? LOUDER : 1)) return null;
+    }
+    const { walls } = this.options;
+    if (placed && walls && !this.flat && muffle > 0 && this.fresh < FRESH_RAYS) {
+      this.fresh++;
+      if (this.cast(walls, x, y, z, 0)) hidden = 7;
+      if (worst && level * (hidden ? 1 - WALL_LOSS * muffle : 1) * rank <= worst.level * worst.rank * (loop ? LOUDER : 1)) return null;
+    }
+    if (worst) this.release(worst, STOLEN);
+    const v = new PlacedSound(this, this.chain(placed), placed, loop, gain);
+    if (placed) {
+      v.move(x, y, z, o.vx, o.vz);
+      v.near = near;
+      v.far = far;
+      v.muffle = muffle;
+      v.hidden = hidden;
+      v.asked = this.frames;
+      if (loop) this.loops++;
+    }
+    v.rank = rank;
+    list.push(v);
+    this.update(v, this.context.currentTime, true);
+    // Not all at once.
+    v.next += (this.frames % 3) * (LOOK_EVERY / 3);
+    return v;
+  }
+
+  /** How much the place echoes, 0 … 1; it follows over half a second. 0 costs nothing. */
+  room(amount: number): void {
+    this.wanted = Math.min(1, Math.max(0, amount));
+  }
+
+  private stepRoom(dt: number, now: number): void {
+    const to = this.flat || this.options.echo === 'none' ? 0 : this.wanted;
+    this.amount = dt > 0.5 ? to : this.amount + (to - this.amount) * (1 - Math.exp(-dt / 0.5));
+    if (this.amount < 0.005) {
+      if (this.sending) {
+        this.sending = false;
+        this.bus.disconnect(this.echo!.send);
+      }
+      return;
+    }
+    this.echo ??= this.buildEcho();
+    if (!this.sending) {
+      this.sending = true;
+      this.bus.connect(this.echo.send);
+      setAfresh(this.echo.send.gain, (this.sentRoom = 0));
+    }
+    if (Math.abs(this.amount - this.sentRoom) > 0.01) this.echo.send.gain.setTargetAtTime((this.sentRoom = this.amount), now, 0.1);
+  }
+
+  private buildEcho(): { send: GainNode; nodes: AudioNode[] } {
+    const c = this.context, send = c.createGain(), dull = c.createBiquadFilter();
+    coarse(send.gain);
+    // One channel in: what comes back has no side of its own.
+    send.channelCount = 1;
+    send.channelCountMode = 'explicit';
+    dull.type = 'lowpass';
+    dull.frequency.value = Math.min(2400, this.topCutoff);
+    send.connect(dull);
+    const { echo = 'delays' } = this.options;
+    if (typeof echo === 'object') {
+      const hall = c.createConvolver(), n = Math.max(1, Math.floor(c.sampleRate * echo.hall)), tail = c.createBuffer(2, n, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = tail.getChannelData(ch);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+      }
+      hall.buffer = tail;
+      dull.connect(hall).connect(this.out);
+      return { send, nodes: [send, dull, hall] };
+    }
+    // From one side to the other and back, each time weaker.
+    const left = c.createDelay(0.1), right = c.createDelay(0.1), toRight = c.createGain(), toLeft = c.createGain(), both = c.createChannelMerger(2);
+    left.delayTime.value = 0.043;
+    right.delayTime.value = 0.061;
+    toRight.gain.value = toLeft.gain.value = 0.28;
+    dull.connect(left).connect(toRight).connect(right);
+    dull.connect(right).connect(toLeft).connect(left);
+    left.connect(both, 0, 0);
+    right.connect(both, 0, 1);
+    both.connect(this.out);
+    return { send, nodes: [send, dull, left, right, toRight, toLeft, both] };
+  }
+
+  private chain(placed: boolean): Chain {
+    const chain = (placed ? this.idle : this.idleAtEar).pop() ?? this.build(placed);
+    if (!placed) chain.gain.connect(this.here);
+    else (chain.pan ?? chain.head ?? chain.gain).connect(this.bus);
+    return chain;
+  }
+
+  private build(placed: boolean): Chain {
+    const c = this.context, gain = c.createGain();
+    coarse(gain.gain);
+    if (!placed) return { input: gain, filter: null, gain, pan: null, head: null };
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    coarse(filter.frequency);
+    filter.connect(gain);
+    let pan: StereoPannerNode | null = null, head: PannerNode | null = null;
+    if (this.options.binaural) {
+      head = c.createPanner();
+      head.panningModel = 'HRTF';
+      head.distanceModel = 'linear';
+      head.rolloffFactor = 0;
+      gain.connect(head);
+    } else if (typeof c.createStereoPanner === 'function') {
+      pan = c.createStereoPanner();
+      coarse(pan.pan);
+      gain.connect(pan);
+    }
+    return { input: filter, filter, gain, pan, head };
+  }
+
+  /** @internal */
+  release(v: PlacedSound, fade: number): void {
+    const now = this.context.currentTime;
+    this.remove(v);
+    if (fade > 0) v.chain.gain.gain.setTargetAtTime(0, now, fade / 5);
+    // Its sources may still be playing into it, so it is not kept for another.
+    this.leaving.push({ chain: v.chain, at: now + fade });
+  }
+
+  /** It ended by itself: the voice waits for another. */
+  private end(v: PlacedSound): void {
+    this.remove(v);
+    this.unhook(v.chain);
+    (v.placed ? this.idle : this.idleAtEar).push(v.chain);
+  }
+
+  private remove(v: PlacedSound): void {
+    const list = v.placed ? this.placed : this.atEar, i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1);
+    if (v.placed && v.loop) this.loops--;
+    v.live = false;
+    v.tune = null;
+  }
+
+  private unhook(chain: Chain): void {
+    (chain.pan ?? chain.head ?? chain.gain).disconnect();
+  }
+
+  dispose(): void {
+    for (const list of [this.placed, this.atEar]) while (list.length > 0) this.end(list[0]);
+    for (const l of this.leaving) this.unhook(l.chain);
+    this.leaving.length = this.idle.length = this.idleAtEar.length = 0;
+    for (const n of this.echo?.nodes ?? []) n.disconnect();
+    this.echo = null;
+    this.sending = false;
+    this.bus.disconnect();
+    this.here.disconnect();
+  }
+}

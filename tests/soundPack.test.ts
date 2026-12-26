@@ -9,7 +9,7 @@ const file = (name: string): ArrayBuffer => Uint8Array.from(readFileSync(`exampl
 /** Enough of Web Audio to play on: what was started, and where each gain was sent. */
 function fakeContext() {
   const started: { loop: boolean; rate: number; stopped: boolean }[] = [];
-  const param = (v = 0) => ({ value: v, setTargetAtTime(x: number) { this.value = x; } });
+  const param = (v = 0) => ({ value: v, setTargetAtTime(x: number) { this.value = x; }, cancelScheduledValues() {} });
   const node = () => ({ connect: (n: unknown) => n, disconnect() {} });
   const ctx = {
     currentTime: 0,
