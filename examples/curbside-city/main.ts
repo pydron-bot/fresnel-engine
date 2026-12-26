@@ -184,8 +184,19 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
 /** The old map is let go this long after the arrival: the first frames over there have enough to do, ms. */
 const RETIRE_AFTER_MS = 1000;
 
+/** Maps left that are still going (for probes). */
+let going = 0;
+
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
+  going++;
+  try {
+    await letGo(old);
+  } finally {
+    going--;
+  }
+}
+async function letGo(old: Running): Promise<void> {
   // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
   const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
   await new Promise<void>((r) => scope.outside(() => setTimeout(r, RETIRE_AFTER_MS)));
@@ -386,6 +397,10 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   letGo: () => ahead.letGo(),
   get switching() {
     return switching;
+  },
+  /** How many maps left behind are not all gone yet. */
+  get going() {
+    return going;
   },
   get map() {
     return now?.map ?? null;
