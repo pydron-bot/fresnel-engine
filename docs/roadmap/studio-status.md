@@ -1,5 +1,25 @@
 # Studio work log
 
+## Job 22 · verified · feat/studio-picking
+
+Ready for review at 80a0fee1. [Before and after, fixtures, reproducible commands and sizes](studio-picking.md). After the first query of a detailed rigid mesh, a worker builds a shared index. Three still performs the exact triangle hits. On the 500,000-triangle relief the median repeat click dropped from 51.9 to 0.1 ms. Warm Surface placements took 1.8 ms median with zero refusals out of 60. The baseline refused all 60. The deterministic work limit is unchanged.
+
+- Typecheck, all 493 files in eight Vitest groups (5,004 passed and one existing skip), library build, package, Studio and demo builds, Learn, and all 24 Studio scripts passed locally. The ray checks include 680 indexed and unindexed comparisons across mirrored and turned meshes, plus tests for native fallbacks, geometry invalidation and Surface limits. Snapping passed seven placements, undo, redo and cancel on both layouts in both editors. Reviewed all 48 first-hour shots. There is no visual change to illustrate.
+- The exact 0.10.1 MIT dependency is for development. Confirmed no picker or dependency in the three exported players or the CLI input graphs. Only the packed CLI changed in dist (+340 bytes). The offline mission held at 1,779,402 bytes with a different hash. When integrating the tree work, keep both the raycaster and grove arguments in the shared viewport and check the additional forest player too.
+- The first click remains native (59.1 ms on the largest import). A drag can still hit the cap during the 317 ms background build. Small, skinned, instanced and morphing meshes stay on the native path, as does changing ground. Brush timings did not improve. Measurements are Chromium on the test machine, with no real phone timing.
+
+Suggested release text — Studio speeds up repeat selection and Surface placement on detailed imported meshes. A background worker prepares each eligible geometry once, without adding the indexing library to published games.
+
+## Job 22 · implementation and measured trial · feat/studio-picking
+
+The [second table and method](studio-picking.md) are up. Baseline ab6a8fc5 came first. The inspected 0.10.1 archive is pinned in efd29ed2. Implementation 2695a1c8 and tests a5cdab5f follow. On the 500k GLB the warm click went from 51.9 to 0.1 ms median. Lean Surface went from 60 refusals to 60 placements in 1.8 ms median. First tap is still native (59.1 ms on that asset), then 317 ms of background preparation with a maximum 6 ms gap on a 4 ms foreground timer. Brush time showed no improvement. See the table for all four scenes.
+
+The first shared-import trial added 51 KB to an exported game, caught locally. The committed editor injects a dedicated raycaster. Production Studio booted a single same-origin worker only on the first pick of a 17,684-triangle GLB. Player and CLI input graphs exclude both editor picking and the package. Typecheck, picking and Surface unit tests, snapping browser checks and the site Vite build passed. Full verification is running.
+
+## Job 22 · baseline before any implementation · feat/studio-picking
+
+[Reproduce the measurements](studio-picking.md). On the starter, picking took 0.1 ms median. Adding a single 100,000-triangle relief imported from a 2.2 MB GLB changed that to 10.4 ms. A first Lean drag took 25.5 ms. At 500,000 triangles, all 60 drags reached the existing search limit. A four-dab stroke took 8.7–11.7 ms on terrain, including mesh updates. This warrants the scoped trial on detailed static geometry. The benchmark, table and build sizes are being pushed before touching the editor or installing anything.
+
 ## Job 23 · verified · feat/tree-designer
 
 Ready for review at c6999370 on top of the requested main merge. [Guide, controls, code and costs](studio-trees.md). Compare the [30 kinds and four Hyper references](studio-proof/trees-field.jpg), [five-metre views](studio-proof/trees-close.jpg), [age series](studio-proof/trees-years.jpg), [dense forest](studio-proof/trees-forest.png) and [published game](studio-proof/trees-stand-desktop-published.png). The orchard opens on cherry blossom. Choose Visit → Weeping willow and change Age. On touch the view now reframes the sapling above the drawer.

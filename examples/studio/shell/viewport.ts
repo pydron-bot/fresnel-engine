@@ -56,7 +56,8 @@ export async function viewport(
   select: (id: string, multi: boolean) => void,
   move: (x: number, z: number) => void,
   cast?: typeof import('../motion/runtime').cast,
-  plant?:typeof import('../trees/stand').stand,
+  plant?: typeof import('../trees/stand').stand,
+  ray = new T.Raycaster(),
 ) {
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -88,7 +89,6 @@ export async function viewport(
   const selection = new T.Box3Helper(new T.Box3(), 0x61ffda);
   scene.add(selection);
   const objects = new Map<string, T.Object3D>();
-  const ray = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
   let doc: Layout,
     selected = new Set<string>(),

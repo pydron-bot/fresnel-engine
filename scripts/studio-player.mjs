@@ -48,15 +48,22 @@ export const settings = {
   tsconfig: resolve('tsconfig.examples.json'),
   charset: 'ascii',
 };
-export async function player(mission = false, motion = false, trees = false) {
-  const { outputFiles } = await build({
-    ...settings,
-    entryPoints: ['examples/studio/publish/player.ts'],
-    write: false,
-    format: 'iife',
-    define: { __STUDIO_TREES__: String(trees), 'import.meta': '{}', __STUDIO_MISSION__: String(mission), __STUDIO_MOTION__: String(motion || mission) },
-    target: 'es2022',
-  });
+/** How each player is built. The check for editor code in the players builds with the same options. */
+export const playerBuild = (mission = false, motion = false, trees = false) => ({
+  ...settings,
+  entryPoints: ['examples/studio/publish/player.ts'],
+  write: false,
+  format: 'iife',
+  define: {
+    'import.meta': '{}',
+    __STUDIO_MISSION__: String(mission),
+    __STUDIO_MOTION__: String(motion || mission),
+    __STUDIO_TREES__: String(trees),
+  },
+  target: 'es2022',
+});
+export async function player(...parts) {
+  const { outputFiles } = await build(playerBuild(...parts));
   return { script: outputFiles[0].text, icons: Object.fromEntries([180, 192, 512].map((n) => [n + '.png', icon(n)])) };
 }
-export const playerModule = async (mission = false, motion = false, trees = false) => 'export default ' + JSON.stringify(await player(mission, motion, trees));
+export const playerModule = async (...parts) => 'export default ' + JSON.stringify(await player(...parts));

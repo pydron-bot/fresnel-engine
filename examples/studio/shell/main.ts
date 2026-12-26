@@ -1,4 +1,5 @@
-import {stand} from '../trees/stand';
+import { stand } from '../trees/stand';
+import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
 import { cast } from '../motion/runtime';
@@ -136,7 +137,7 @@ async function boot() {
   };
   window.addEventListener('error', (e) => error(e.message));
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
-  const view = await viewport(canvas, el('telemetry'), log, select, move, cast,stand);
+  const view = await viewport(canvas, el('telemetry'), log, select, move, cast, stand, new EditorRaycaster());
   el('backend').textContent = view.backend;
   let stopPainting: (() => void) | undefined;
   const shelf = new Shelf(

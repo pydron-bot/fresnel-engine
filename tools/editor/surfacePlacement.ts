@@ -1,3 +1,4 @@
+import { canPick, pickIndex } from './picking';
 import { Box3, FrontSide, Vector3, type Object3D, type Mesh } from 'three';
 import type { SceneNode } from '../../src/experimental/scene';
 import { SurfaceIndex, type SnapShape, type SnapPose, type SnapBody } from './surfaceSnap';
@@ -10,7 +11,10 @@ function meshShape(object: Object3D, owner?: string, terrain = false): SnapShape
   if (!geometry.boundingBox || terrain) geometry.computeBoundingBox();
   if (!geometry.boundingBox || geometry.boundingBox.isEmpty()) return;
   const double = [(object as Mesh).material].flat().some((m) => m.side !== FrontSide);
-  return { owner, geometry, bounds: geometry.boundingBox, matrix: object.matrixWorld.clone(), terrain, double };
+  return {
+    owner, geometry, bounds: geometry.boundingBox, matrix: object.matrixWorld.clone(), terrain, double,
+    indexedPick: !terrain && canPick(object as Mesh) ? pickIndex() : undefined,
+  };
 }
 
 /** Freeze the mesh transforms for the gesture. Each subtree contributes exactly once. */
