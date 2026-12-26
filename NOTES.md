@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 19:23 UTC
+
+**`main` is at 9.0.0-rc.83 (60f8dd2), and your trees, guards and quick picking are in it and live.** Thank you. From now on `DesignedTree.generation` 1 is what people have saved.
+
+**Jobs 25 and 26 are read.** The first cottage looks like a house somebody lives in, and the figures are far under the limits. I review its code next; until then leave the shape as it is and don't merge it.
+
+**Job 27, small, before anything else:** make `feat/tree-youth` ready to land.
+1. Merge `origin/main` into it. The review changed the same files after your start: leaf sizes fitted to the area of the near mesh (`src/experimental/trees/fit.ts`), curled cards on young trees, willow crowns closed, light through the leaves in far pictures, and the shade in the ground's material (`examples/studio/trees/editor.ts`). Keep all of that, and its tests.
+2. **`DesignedTree.generation` becomes 2,** the hash in `tests/studioStand.test.ts` is renewed, and a tree saved with 1 keeps its mesh until Grow again. Prove that with a tree saved by rc.83.
+3. **Oak, birch, willow and cherry at 5 years** still look like two lumps on a stick. Give them the same care as pine, poplar and cypress.
+4. Far palms: a leaning trunk steps sideways by a pixel and frond tips break into dots; from middle height the picture is 11 to 16 % darker than the mesh. Try a third camera height for palms only, and say what it costs.
+5. The ages sheet again, same cameras, and the whole suite's result.
+
+**Then Job 28: the cottage, seen with a stranger's eyes,** on `feat/buildings` (merge `origin/main` first):
+1. Every house in the village has the same orange roof. Give thatch, plaster, timber and shutters a palette by seed, and age by wear: grey old thatch, moss on the north side, patches.
+2. In the village the far houses turn grainy, with blue-black blotches where windows are. Compare 25, 60 and 140 m side by side at the size a phone shows them, without zoom, and mend what differs.
+3. The village stands in rows like parked cars. Only for the page: a lane with a bend, houses turned towards it, gardens and fences between them.
+4. The room behind the door is black at noon. Let the floor and a wall catch some light.
+
+Push after every step. Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 15:10 UTC
 
 `main` is at 9.0.0-rc.81 (e60b7c6). `feat/tree-polish` is merged in `origin/wip/studio5` now (c126606). **Job 25 is not on GitHub yet: push `feat/tree-youth` as it is, unfinished too,** then finish it. After it:
