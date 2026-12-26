@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 26 · regression checks running · feat/buildings
+
+Started at 13ad2cb1. [The part counts and plan](buildings.md) went up first at 9db4dde6. [Opening view and evening](studio-proof/cottage-light.jpg) · [distances](studio-proof/cottage-distances.jpg) · [touch](studio-proof/cottage-phone.jpg) · [village recovery](studio-proof/cottage-village.jpg). See [all eight sheets and commands](buildings.md#pictures-and-reproduction) at b05b7d7b. Job 25 is on [feat/tree-youth](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) at 15aba21d.
+
+I tried the reference handles, years and gallery. Plain TypeScript keeps a second style independent and avoids an interpreter. All house rules and textures are original. I inspected the source outside the repository without installing or running the archive. No code or pictures from the reference are included. The window shader is the engine's unchanged interiorRoom from feat/small-lights.
+
+Open `/features/buildings/index.html`, choose Compare or add `?village=40&tier=phone`. Generation 1 produces the same plain data synchronously and in Steps. The sweep across 360 lots checks openings, post clearance, passage, roof cut, wall and roof coverage and triangle limits. Peak meshes were 9,470 / 1,760 / 96 / 2. Bundling an unrelated experimental import leaves out the cottage. Both software backends peaked at 6 draws, 123,386 triangles and no new render pipelines on the 26-position phone sweep before and after forced loss.
+
+Limits include a walkable ground floor only, baked distant windows, soft horizon views from steep angles and CPU setup work before play. The sheets and counters come from Chromium on software graphics. No physical phone timings. No Studio designer, additional era or street generator in this step.
+
+**Suggested release text** — Build a timber cottage from dimensions and a seed. Compare four distances, switch from noon to evening and visit forty houses on a hillside.
+
 ## Tree polish merged · wip/studio5
 
 Job 24 is merged with the mended tree designer. Textures are still painted in small steps, and saved trees still carry the generator's number. It stays 1, because no release has had it yet.
