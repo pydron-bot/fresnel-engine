@@ -521,12 +521,15 @@ describe('a car door', () => {
       const middle = (place.front + place.rear) / 2;
       let hub = Infinity;
       for (let i = 0; i < wheels.count; i++) if (wheels.getZ(i) > 0.5) hub = wheels.getY(i);
+      let wheel = Infinity, pillar = 0;
       for (let i = 0; i < p.count; i++) {
         const y = p.getY(i), z = p.getZ(i);
-        expect(Math.hypot(y - g.userData.wheelRadius, z - hub), `${name}: over the wheel`).toBeGreaterThan(g.userData.wheelRadius + 0.1);
+        wheel = Math.min(wheel, Math.hypot(y - g.userData.wheelRadius, z - hub));
         // The slanting pillar ahead of the glass is the car's. (A camper has a wall there, with a small window in it.)
-        if (!name.endsWith(' rv') && hinge.getZ(i) && y > place.belt + 0.13 && y < place.top - 0.19 && z > middle + 0.13) expect(kind.getX(i), `${name}: paint at the window`).not.toBe(0);
+        if (!name.endsWith(' rv') && hinge.getZ(i) && y > place.belt + 0.13 && y < place.top - 0.19 && z > middle + 0.13) pillar += kind.getX(i) === 0 ? 1 : 0;
       }
+      expect(wheel, `${name}: over the wheel`).toBeGreaterThan(g.userData.wheelRadius + 0.1);
+      expect(pillar, `${name}: paint at the window`).toBe(0);
       // One mesh for whichever door comes next grows to the biggest and stays there.
       door.ready(g, place);
       expect(door.mesh.geometry.drawRange.count).toBe(p.count);
@@ -801,37 +804,39 @@ describe('a car door', () => {
     }
   });
 
-  it('is never in the way of whoever gets out by it, and the street is under their shoes', () => {
+  it.each([[1, 0], [1, 1], [-1, 0], [-1, 1]] as const)('is never in the way of whoever gets out by it, and the street is under their shoes (side %i, stick %i)', (side, push) => {
     // As high as a pavement is drawn; the game's own ground is at 0.
     const paved = 0.08, parts = ['hips', 'chest', 'neck', 'head', 'lowerArmL', 'handL', 'gripL', 'lowerArmR', 'handR', 'gripR', 'shinL', 'footL', 'shinR', 'footR'];
+    let used = 0;
     for (const [name, g] of cars) {
-      if (!doorOf(g, 1)) continue;
-      for (const side of [1, -1]) for (const [push, sprint] of [[0, false], [1, true]] as const) {
-        const c = car(name), s = new Seen(() => paved), box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!), at = new THREE.Vector3((box.max.x + 1.5) * side, 0, 0), what = `${name} ${side} ${push}`;
-        s.actor.position.copy(at);
-        s.actor.yaw = 0;
-        // Straight ahead along the car, past its door.
-        s.stick.cameraYaw = Math.PI;
-        s.actor.resetInterpolation();
-        s.body.elsewhere();
-        s.body.getOut(c, at.x, 0, () => true);
-        if (s.body.cars.step !== 'out') continue;
-        s.stick.moveY = push;
-        s.stick.sprint = sprint;
-        const leaf = new LeafWatch();
-        let deep = 0, t = 0;
-        s.go(1.3, () => {
-          t += 1 / 60;
-          for (const b of parts) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${t.toFixed(2)} s`);
-          // Their soles, once they are out of the car.
-          const door = s.body.cars.door.place, out = door && s.body.cars.step === 'out' ? Math.abs(c.root.worldToLocal(s.at('hips')).x) - door.out : 1;
-          if (out > 0) deep = Math.max(deep, s.under);
-          s.under = 0;
-        });
-        expect(leaf.near, `${what}: ${leaf.where}`).toBeGreaterThan(0.06);
-        expect(deep, what).toBeLessThan(0.02);
-      }
+      // (Each kind once, as the game has it.)
+      if (!doorOf(g, 1) || (name.startsWith('vehicles') && cars.has(name.replace('vehicles', 'coachwork')))) continue;
+      const c = car(name), s = new Seen(() => paved), box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!), at = new THREE.Vector3((box.max.x + 1.5) * side, 0, 0), what = `${name} ${side} ${push}`;
+      s.actor.position.copy(at);
+      s.actor.yaw = 0;
+      // Straight ahead along the car, past its door.
+      s.stick.cameraYaw = Math.PI;
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, at.x, 0, () => true);
+      if (s.body.cars.step !== 'out') continue;
+      used++;
+      s.stick.moveY = push;
+      s.stick.sprint = push > 0;
+      const leaf = new LeafWatch();
+      let deep = 0, t = 0;
+      s.go(1.3, () => {
+        t += 1 / 60;
+        for (const b of parts) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${t.toFixed(2)} s`);
+        // Their soles, once they are out of the car.
+        const door = s.body.cars.door.place, out = door && s.body.cars.step === 'out' ? Math.abs(c.root.worldToLocal(s.at('hips')).x) - door.out : 1;
+        if (out > 0) deep = Math.max(deep, s.under);
+        s.under = 0;
+      });
+      expect(leaf.near, `${what}: ${leaf.where}`).toBeGreaterThan(0.06);
+      expect(deep, what).toBeLessThan(0.02);
     }
+    expect(used).toBeGreaterThan(15);
   });
 
   it('is gone round to a place just ahead of it, not through', () => {
