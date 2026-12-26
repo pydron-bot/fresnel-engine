@@ -8,7 +8,7 @@
  *   spray plumes where steep waves hit registered rock/quay barriers or boat bows.
  */
 import * as THREE from 'three/webgpu';
-import { clamp, float, mix, pow, smoothstep, texture, vec2 } from 'three/tsl';
+import { clamp, float, mix, pow, sin, smoothstep, texture, vec2 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -19,7 +19,7 @@ export function langmuirStreakWeight(state: number, openWater: number): number {
   return Math.max(0, Math.min(1, ((s - 0.25) / 0.75) * o * 0.92));
 }
 
-/** Add wind-torn Langmuir storm streaks and rock/quay collision froth into `foamOut` (reuses `seaFoamTexture`). */
+/** Add domain-warped, non-periodic wind-torn Langmuir storm streaks into `foamOut` (reuses `seaFoamTexture`). */
 export function applyBreakerFoam(ctx: {
   foamTex: THREE.Texture;
   worldXZ: N;
@@ -28,22 +28,32 @@ export function applyBreakerFoam(ctx: {
   open: N;
   windDirX: number;
   windDirZ: number;
+  /** Optional live `vec2(cos, sin)` wind uniform so swell direction turns smoothly at runtime. */
+  windDirNode?: N;
   foamOut: N;
 }): void {
   const { worldXZ, time, state, open, windDirX, windDirZ, foamOut } = ctx;
   const fNode = texture(ctx.foamTex, vec2(0));
-  // Wind-aligned coordinate frame so torn storm streaks run naturally downwind.
-  const along = worldXZ.x.mul(windDirX).add(worldXZ.y.mul(windDirZ)).toVar();
-  const across = worldXZ.y.mul(windDirX).sub(worldXZ.x.mul(windDirZ)).toVar();
-  const warp = fNode.sample(vec2(along.div(42.0), across.div(11.5)).add(vec2(time.mul(-0.015), 0))).r.sub(0.5).mul(0.28);
-  const sUv = vec2(along.div(68.0).add(time.mul(-0.024)), across.div(6.2).add(warp));
-  const sTap = fNode.sample(sUv).toVar();
-  const lace = fNode.sample(vec2(along.div(8.4).add(time.mul(-0.02)), across.div(5.6))).toVar();
-  const streakMask = smoothstep(0.49, 0.83, sTap.r.mul(0.62).add(sTap.b.mul(0.38)));
-  const tornVein = pow(clamp(lace.r.mul(0.58).add(lace.g.mul(0.42)), 0, 1), 1.16);
-  const storm = smoothstep(0.30, 0.90, state).mul(open);
-  // Crisp wind-aligned gale lanes separated by dark stormy wave troughs.
-  foamOut.addAssign(streakMask.mul(tornVein.mul(0.62).add(0.38)).mul(storm).mul(0.86));
+  const wx = ctx.windDirNode ? ctx.windDirNode.x : float(windDirX);
+  const wz = ctx.windDirNode ? ctx.windDirNode.y : float(windDirZ);
+  // Wind-aligned coordinate frame with low-frequency curl warp & squall patchiness (breaks ladder stripes!).
+  const along = worldXZ.x.mul(wx).add(worldXZ.y.mul(wz)).toVar();
+  const across = worldXZ.y.mul(wx).sub(worldXZ.x.mul(wz)).toVar();
+  const warp = fNode.sample(vec2(along.div(47.0), across.div(21.0)).add(vec2(time.mul(-0.012), 0))).r.sub(0.5).mul(0.85)
+    .add(sin(along.mul(0.031).add(across.mul(0.047)).sub(time.mul(0.18))).mul(0.32)).toVar();
+  // Two incommensurate skewed angles prevent regular cross-hatched ladder rungs in gales (17-25 m/s).
+  const a1 = along.mul(0.97).add(across.mul(0.24)).toVar();
+  const c1 = across.mul(0.97).sub(along.mul(0.24)).toVar();
+  const sTap1 = fNode.sample(vec2(a1.div(53.0).add(time.mul(-0.022)), c1.div(7.3).add(warp))).toVar();
+  const a2 = along.mul(0.94).sub(across.mul(0.33));
+  const c2 = across.mul(0.94).add(along.mul(0.33));
+  const sTap2 = fNode.sample(vec2(a2.div(117.0).add(time.mul(-0.015)), c2.div(16.8).sub(warp.mul(0.65)))).toVar();
+  const squall = smoothstep(0.22, 0.78, fNode.sample(vec2(along.div(128.0).add(0.31), across.div(96.0).sub(0.19))).g).mul(0.65).add(0.35);
+  const lace = fNode.sample(vec2(along.div(8.9).add(warp.mul(0.22)).add(time.mul(-0.02)), across.div(6.1))).toVar();
+  const streakMask = smoothstep(0.46, 0.84, sTap1.r.mul(0.54).add(sTap2.b.mul(0.46))).mul(squall);
+  const tornVein = pow(clamp(lace.r.mul(0.56).add(lace.g.mul(0.44)), 0, 1), 1.18);
+  const storm = smoothstep(0.28, 0.90, state).mul(open);
+  foamOut.addAssign(streakMask.mul(tornVein.mul(0.62).add(0.38)).mul(storm).mul(0.92));
 }
 
 export interface SprayBarrier {
@@ -82,10 +92,15 @@ export class ShoreSprayEmitter {
   private cursor = 0;
   private accum = 0;
   private rng = 4219;
+  private sampleWave: ((x: number, z: number, t: number) => number) | null = null;
+  private readonly prevH: number[];
+  private readonly cooldown: number[];
 
   constructor(barriers: SprayBarrier[], maxParticles = 220) {
     this.barriers = barriers;
     this.maxParticles = maxParticles;
+    this.prevH = barriers.map(() => 0);
+    this.cooldown = barriers.map(() => 0);
     this.drops = Array.from({ length: maxParticles }, () => ({
       active: false, age: 0, life: 1, x: 0, y: -100, z: 0, vx: 0, vy: 0, vz: 0, size: 0.4, grow: 1.5,
     }));
@@ -133,6 +148,30 @@ export class ShoreSprayEmitter {
     return this.rng / 4294967296;
   }
 
+  /** Wire live wave-height sampler (`sea.heightAt`) so spray fires strictly when a wave actually hits a rock/quay. */
+  setWaveSampler(fn: ((x: number, z: number, t: number) => number) | null): void {
+    this.sampleWave = fn;
+  }
+
+  /** Emit slow downward-sliding whitewater runoff beads clinging to a wet boulder/quay face after a wave hit. */
+  runoff(x: number, y: number, z: number, nx: number, nz: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const d = this.drops[this.cursor];
+      this.cursor = (this.cursor + 1) % this.maxParticles;
+      d.active = true;
+      d.age = 0;
+      d.life = 1.1 + this.rand() * 0.9;
+      d.x = x + nx * 0.14 + (this.rand() - 0.5) * 1.1;
+      d.y = y + this.rand() * 0.7;
+      d.z = z + nz * 0.14 + (this.rand() - 0.5) * 1.1;
+      d.vx = nx * (0.25 + this.rand() * 0.35);
+      d.vy = -0.35 - this.rand() * 0.55;
+      d.vz = nz * (0.25 + this.rand() * 0.35);
+      d.size = 0.55 + this.rand() * 0.45;
+      d.grow = 0.6;
+    }
+  }
+
   /** Manually burst spray at a world position (e.g. boat bow slamming a swell). */
   burst(x: number, y: number, z: number, nx: number, nz: number, count: number, power = 1.0): void {
     for (let i = 0; i < count; i++) {
@@ -156,16 +195,36 @@ export class ShoreSprayEmitter {
   update(dt: number, time: number, state: number, camera: THREE.Camera, sunTint = 1.0): void {
     const safeDt = Math.min(0.05, Math.max(0, dt));
     const s = Math.max(0, Math.min(1, state));
-    // Trigger rhythmic bursts as wave crests strike each boulder/quay barrier.
-    this.accum += safeDt * (1 + s * 2.4);
-    if (this.barriers.length > 0 && this.accum >= 0.08) {
-      this.accum = 0;
+    // Wave-driven impacts when `sampleWave` is wired (height & upward speed dh/dt at each rock/quay/cliff!).
+    if (this.barriers.length > 0 && this.sampleWave && safeDt > 0.001) {
+      const hitThresh = 0.04 + (1 - s) * 0.10;
       for (let i = 0; i < this.barriers.length; i++) {
         const b = this.barriers[i];
-        const ph = (time * (0.38 + s * 0.25) + (b.phase ?? i * 0.37)) % 1;
-        if (ph < 0.16 && this.rand() < (0.32 + 0.55 * s)) {
+        if (this.cooldown[i] > 0) this.cooldown[i] -= safeDt;
+        const hNow = this.sampleWave(b.x, b.z, time);
+        const dhdt = (hNow - this.prevH[i]) / safeDt;
+        this.prevH[i] = hNow;
+        if (hNow > hitThresh && dhdt > 0.22 && this.cooldown[i] <= 0) {
+          const power = Math.min(1.65, 0.48 + dhdt * 0.52 + hNow * 0.45);
           const along = (this.rand() - 0.5) * b.width;
-          this.burst(b.x - b.nz * along, b.height, b.z + b.nx * along, b.nx, b.nz, s > 0.5 ? 2 : 1, 0.55 + s * 0.78);
+          const bx = b.x - b.nz * along, bz = b.z + b.nx * along;
+          this.burst(bx, Math.max(b.height, hNow + 0.12), bz, b.nx, b.nz, Math.max(2, Math.round(power * 3)), power);
+          this.runoff(bx, Math.max(b.height, hNow + 0.35), bz, b.nx, b.nz, 2);
+          this.cooldown[i] = 0.32 + this.rand() * 0.22;
+        }
+      }
+    } else if (this.barriers.length > 0) {
+      // Fallback clock emitter when no wave sampler is provided.
+      this.accum += safeDt * (1 + s * 2.4);
+      if (this.accum >= 0.08) {
+        this.accum = 0;
+        for (let i = 0; i < this.barriers.length; i++) {
+          const b = this.barriers[i];
+          const ph = (time * (0.38 + s * 0.25) + (b.phase ?? i * 0.37)) % 1;
+          if (ph < 0.16 && this.rand() < (0.32 + 0.55 * s)) {
+            const along = (this.rand() - 0.5) * b.width;
+            this.burst(b.x - b.nz * along, b.height, b.z + b.nx * along, b.nx, b.nz, s > 0.5 ? 2 : 1, 0.55 + s * 0.78);
+          }
         }
       }
     }
