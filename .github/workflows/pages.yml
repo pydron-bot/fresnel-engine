@@ -200,6 +200,8 @@ jobs:
               npm run test:curbside:touch
               npm run test:curbside:press -- --only hud --sizes owner,home
               npm run test:curbside:press -- --only menus --sizes owner
+          - name: Curbside's player and police, on foot and at car doors
+            run: npm run test:curbside:player
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL
