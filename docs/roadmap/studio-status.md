@@ -1,5 +1,16 @@
 # Studio work log
 
+## Job 21 · verified · feat/tree-designer
+
+Ready for review at f56ad58c. [Guide, phone and desktop pictures, API example and cost table](studio-trees.md). Start in **New → Three trees**, **Assets → Summer oak → Edit tree**. The separate **Trees** page downloads a GLB. The orchard is at `features/tree-designer/index.html`.
+
+- Typecheck, all 493 test files (5,003 passed, one existing skip), library build, package test, Learn and all 25 Studio scripts passed locally. Production Vite build and the tree smoke against preview passed. Inspected the Learn page, standalone download (141,856 bytes with its recipe), both layouts and the first-hour screenshots.
+- On touch 360 × 740 and desktop 1280 × 820, edited a seed, undid and redid a height change, used the light, wind, season and detail controls, saved and reopened the recipe, added a bush, used Surface and painted a stroke, undid and restored it, reloaded six plants and walked the grove. Browser and CLI outputs matched byte for byte per project, 2,539,962 bytes on touch and 2,539,942 on desktop. Opened offline and checked the rendered foliage. The built-site pass reproduced both sizes.
+- Software WebGPU and WebGL 2 agreed. On phone, 200 trees of five designs cost 8 draws at any locked level, 282,403 / 98,403 / 33,603 / 2,803 triangles. High used 8 draws and 1,185,283 / 362,323 / 102,403 / 2,803 triangles. Automatic used 17 draws with 28,381 phone or 94,701 high. Zero new render pipelines in the measured level changes on either backend. The first screenshot timed out and two runs were interrupted. A fresh headless pass completed all four cases with the placement fix and unchanged limits. Curbside sizes and file hashes matched as recorded below.
+- The editable project asset is a regular GLB with a static near mesh and summer atlas. Live seasons, wind and automatic batching are in the engine grove and orchard. Individual GLBs in the world use normal model draws. Painting targets terrain in the Studio project, with 48 placements per stroke. The original four species still have better fine branch connections, leaf lighting and close silhouettes. The new cards show at grazing angles and detail switches can pop. No physical phone timing.
+
+Suggested release text — Grow a tree from sixteen presets, change its shape and seed, and paint a grove in Studio. Try Three trees, export a GLB or walk your own world offline. The experimental grove renderer draws wind and seasons on WebGPU and WebGL 2.
+
 ## Job 21 · trees in progress · feat/tree-designer
 
 The seeded generator and orchard are on this branch. The five tree tests pass, covering seeds, limits, all sixteen presets at both budgets, stepping, the trellis and distance batching. The renderer is available through `fresnel-engine/experimental`. With the same source stamp the standalone Curbside build matched all 112 hashes before and after adding the API (45,942,544 bytes total, including 5,060,627 bytes across eleven scripts).
