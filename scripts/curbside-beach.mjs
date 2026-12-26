@@ -693,7 +693,8 @@ try {
     new Promise((r) => setTimeout(r, 5000, "the page doesn't answer")),
   ]);
   const text = [e?.stack ?? String(e), e?.cause && `cause: ${e.cause.stack ?? e.cause}`, `the page: ${JSON.stringify(where)}`, 'last heard:', ...said].filter(Boolean).join('\n');
-  console.log(`  FAILED: ended early: ${text.replace(/\s*\n\s*/g, ' / ')}`);
+  // (A browser that goes prints its whole command line first, and every try to reach a desktop that isn't there.)
+  console.log(`  FAILED: ended early: ${text.split('\n').filter((l) => !/<launching>|dbus/.test(l)).join('\n').replace(/\s*\n\s*/g, ' / ')}`);
 } finally {
   closing = true;
   await browser.close().catch(() => {});
