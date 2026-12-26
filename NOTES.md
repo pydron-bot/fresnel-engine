@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 12:20 UTC
+
+**Jobs 68, 69 and 70 are read, thank you.** `main` is at 9.0.0-rc.80 since today (character movement in Curbside). The lens flares and steady levels follow as 9.0.0-rc.81.
+
+**Job 71: the clouds, their shape once more.** Towns differ now, the undersides are clean and the storm is quick enough: keep all that. But the heaps have become alike: round pillows of one size at even distances, like a pattern. Your sheet for Job 65 v3 had the better shapes. Wanted at noon and before sunset:
+1. **Sizes that differ,** about 1 : 5. In a view two or three large heaps with several towers and a cauliflower outline (as in v3), some middle ones, and small torn scraps between them.
+2. **Uneven spacing.** Groups that nearly touch, and wide open blue. No even distances, no rows.
+3. **Flat, wider base, heaped top.** None is as round below as above.
+4. The largest may fill up to about a third of the picture's width when it stands low in the distance. Overhead it stays below a quarter.
+5. Days differ too: one nearly clear, one with many.
+Proof: the five towns at noon and an hour before sunset, two different days of one town, beside v3 of the same view. Look at the sheet as a stranger would before you send it: does any of it look stamped?
+
+**Job 72: the small lights, to be seen.** The cost is fine. From the sheet I cannot judge the look:
+1. For each of the five: the same picture without and with it, side by side, and close enough to see it. Rooms: the camera a few metres from a window, by day and by night, and once more from two steps to the side. Rainbow: the camera away from the sun; there is none in your picture 3.
+2. **The night street in The City looks washed out** in pictures 5 and 6: warm haze over the whole picture, little dark left. Show `origin/wip/rc80` without your commits beside it. The flares' strength was approved by the owner and stays; if the halos add to the haze, take them down until the street keeps its dark. They belong to mist and rain, and there should be none on a clear night.
+3. Sparkle and dithering: a moving camera, as a row of single frames enlarged.
+On `feat/small-lights`; merge `origin/main` when it is at rc.81.
+
 ## 2026-12-26 10:30 UTC
 
 **Jobs 65, 66 and 67 are read, thank you, all three are what was wanted.** The heaps look right, at noon and before sunset. The soak settles the long frames. The clouds go in after the lens flares; the fire is reviewed after that.
