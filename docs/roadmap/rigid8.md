@@ -31,6 +31,8 @@ Pass full box dimensions in metres, mass in kilograms and optional initial `velo
 
 The second constructor argument is a floor height or a function `(x, z) => height`. A callback samples below each box centre, treating the surface as horizontal across that box. Bay uses the quay, the deck and a low plane at sea level. Water buoyancy, side walls and player collisions are outside this model.
 
+The third argument is gravity in m/s² (9.81 if left out, at most 25). Use it where cars and props fall faster than on Earth, so that the debris falls with them.
+
 ## Cost and limits
 
 - Capacity is 1–64 bodies. Each side must be 0.04–10 m and mass must be 0.01–1,000 kg. The solver caps speed at 50 m/s and spin at 100 rad/s.

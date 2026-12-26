@@ -111,14 +111,20 @@ export class RigidFragments {
   private readonly relative = new Vector3();
   private readonly temp = new Vector3();
   private depth = 0;
+  /** What counts as at rest is as much faster as a tick of gravity is than on Earth: a resting box is pulled that far into the ground each tick. */
+  private readonly calm: number;
 
   constructor(
     readonly capacity = 30,
     private readonly floor: number | ((x: number, z: number) => number) = 0,
+    /** m/s², up to 25: a game whose cars and props fall faster than on Earth can have its debris do so too. */
+    private readonly gravity = 9.81,
   ) {
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 64)
       throw RangeError('Invalid fragment capacity');
     if (typeof floor !== 'function' && !Number.isFinite(floor)) throw RangeError('Invalid floor');
+    if (!(gravity >= 0 && gravity <= 25)) throw RangeError('Invalid gravity');
+    this.calm = Math.max(1, gravity / 9.81);
   }
   get bodies(): readonly RigidFragment[] {
     return this.boxes;
@@ -172,7 +178,7 @@ export class RigidFragments {
       if (b.asleep) continue;
       b.supported = false;
       b.restingOn = null;
-      b.velocity.y -= 9.81 * H;
+      b.velocity.y -= this.gravity * H;
       this.limit(b);
       b.position.addScaledVector(b.velocity, H);
       const speed = b.spin.length();
@@ -203,7 +209,7 @@ export class RigidFragments {
         b.spin.multiplyScalar(0.94);
         b.velocity.multiplyScalar(0.985);
       }
-      if (b.supported && b.velocity.lengthSq() < 0.05 ** 2 && b.spin.lengthSq() < 0.32 ** 2) {
+      if (b.supported && b.velocity.lengthSq() < (0.05 * this.calm) ** 2 && b.spin.lengthSq() < (0.32 * this.calm) ** 2) {
         if (++b.resting === REST_TICKS) {
           b.spin.set(0, 0, 0);
           b.velocity.set(0, 0, 0);
@@ -290,7 +296,7 @@ export class RigidFragments {
   private resolve(a: Box, b: Box | undefined, n: Vector3) {
     const vn = this.relativeSpeed(a, b).dot(n);
     if (vn >= 0) return;
-    if (vn < -0.22) {
+    if (vn < -0.22 * this.calm) {
       a.resting = 0;
       if (b) b.resting = 0;
     }

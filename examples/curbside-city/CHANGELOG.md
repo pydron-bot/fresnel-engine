@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.106.0] - 2026-12-26 — To pieces
+
+**Benches, café tables and beach loungers break.** Drive into one and it comes apart where you hit it. The pieces fall, tumble and lie where they land. Drive down a row of loungers and you leave a trail behind you. A stronger computer shows more and smaller pieces than a phone.
+
+**Mended.** After a trip to another town, choosing another picture quality could leave the game standing still.
+
 ## [0.105.0] - 2026-12-26 — Light in the lens
 
 **Light in the lens.** The low sun, oncoming headlights and street lamps in the rain glare and bloom. A house or a car in front hides the glare.

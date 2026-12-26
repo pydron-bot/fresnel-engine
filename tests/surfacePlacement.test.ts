@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BoxGeometry, Group, Mesh, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { box } from '../src/experimental/scene';
 import { MemoryWorldStore, createWorld, emptyTile, loadTile, openWorld } from '../src/experimental/worldTiles';
 import { snapSurface } from '../tools/editor/surfaceSnap';
@@ -71,5 +71,24 @@ describe('Surface gesture adapters', () => {
     doc.redo();
     expect(doc.node('b')!.rotation).toEqual(rotation.toArray());
     expect(ids()).toHaveLength(3);
+  });
+
+  it('drops a wide tree with its origin on a slope, and its foot in the ground', () => {
+    const slope = new Mesh(new PlaneGeometry(40, 40).rotateX(-Math.PI / 2).rotateZ(Math.PI / 9));
+    slope.updateMatrixWorld();
+    // A crown six metres wide, and half a metre of trunk below the origin.
+    const geometry = new BoxGeometry(6, 5.5, 6).translate(0, 2.25, 0);
+    const tree = new Mesh(geometry);
+    tree.position.set(3, 7, 0);
+    const node = { ...box('tree'), position: [3, 7, 0] as [number, number, number] };
+    const drop = () => {
+      const { index, bodies } = placement([{ node, object: tree }], [slope], ['tree']);
+      return snapSurface(index, { bodies }).poses[0].position.y;
+    };
+    const ground = 3 * Math.tan(Math.PI / 9);
+    // An ordinary model of that shape stands on its lowest corner.
+    expect(drop()).toBeGreaterThan(ground + 1);
+    geometry.userData.planted = true;
+    expect(drop()).toBeCloseTo(ground, 5);
   });
 });

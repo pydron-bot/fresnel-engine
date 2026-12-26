@@ -188,7 +188,9 @@ export class StudioSync {
     });
     // Worlds stores tiles and spawn. Its editor never owns the project's Play interface.
     if (linkedDoc && w.kind === 'world') {
-      const { hud } = (await draft.read(linkedDoc)) as { hud?: string };
+      const { hud, sea, storm } = (await draft.read(linkedDoc)) as { hud?: string; sea?: boolean; storm?: boolean };
+      if (sea === true) Object.assign(data as object, { sea });
+      if (storm === true) Object.assign(data as object, { storm });
       if (hud) Object.assign(data as object, { hud });
     }
     return { data, hash: await hashText(canonicalJson(data)), embeds: to.embeds, identity: editor.identity(data) };

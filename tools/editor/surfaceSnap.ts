@@ -1,3 +1,4 @@
+import type { PickIndex } from './picking';
 import { Box3, BufferGeometry, Matrix4, Quaternion, Ray, Vector3 } from 'three';
 
 export interface SnapShape {
@@ -5,8 +6,11 @@ export interface SnapShape {
   matrix: Matrix4;
   bounds: Box3;
   geometry?: BufferGeometry;
+  indexedPick?: PickIndex;
   /** A height field. All that lies below it is under the ground. */
   terrain?: boolean;
+  /** Grows out of the ground at its origin. A wide crown does not lift it off a slope. */
+  planted?: boolean;
   /** Its faces show from behind, too. */
   double?: boolean;
   owner?: string;
@@ -57,7 +61,10 @@ const dominant = (n: Vector3) => axes.reduce((a, b) => (Math.abs(n[a]) >= Math.a
 function corners(shape: SnapShape) {
   const { min, max } = shape.bounds;
   return Array.from({ length: 8 }, (_, i) =>
-    new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(shape.matrix),
+    (shape.planted && !(i & 2)
+      ? new Vector3()
+      : new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+    ).applyMatrix4(shape.matrix),
   );
 }
 type Leaf = { box: Box3; shape: SnapShape };
@@ -149,8 +156,12 @@ function faces(
   const vertex = (i: number, v: Vector3) => v.fromBufferAttribute(pos, idx ? idx.getX(i) : i);
   const { start: first, count } = s.geometry.drawRange,
     end = Math.min(first + count, idx?.count ?? pos.count);
-  for (let i = first; i + 2 < end; i += 3) {
-    if ((i - first) % 384 === 0) tick();
+  // Preserve the 128 triangle work unit, charging for candidates actually tested.
+  const subset = s.indexedPick?.offsets(s.geometry, local);
+  const countFaces = subset?.length ?? Math.floor((end - first) / 3);
+  for (let j = 0; j < countFaces; j++) {
+    if (j % 128 === 0) tick();
+    const i = subset ? subset[j] : first + j * 3;
     if (!local.intersectTriangle(vertex(i, a), vertex(i + 1, b), vertex(i + 2, c), false, p)) continue;
     report(p.distanceTo(local.origin), new Vector3().crossVectors(b.sub(a), c.sub(a)));
   }

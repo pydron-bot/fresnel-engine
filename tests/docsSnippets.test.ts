@@ -47,6 +47,7 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
       'navigation',
       'components',
       'replication',
+      'fracture',
     ]) {
       const path = resolve(ROOT, 'docs/roadmap', guide + '.md');
       const blocks = [...readFileSync(path, 'utf8').matchAll(/^```ts\r?\n([\s\S]+?)^```/gm)];

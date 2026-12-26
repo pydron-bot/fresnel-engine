@@ -175,6 +175,7 @@ import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
+import type { StreetPieces } from './ownPieces';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
@@ -300,6 +301,7 @@ import {
   TimeOfDay,
   CYCLE_SECONDS,
   inSteps,
+  type Rest,
   named,
   type Steps,
   WideSound,
@@ -2505,8 +2507,42 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
    */
   await rest('effects, storefronts');
+  let ownPieces: StreetPieces | null = null;
+  /**
+   * Furniture that breaks into its own pieces, with the limits of `t`, made a little at a time with `pause` in between.
+   * Null if it can't be: furniture flies off whole then.
+   */
+  async function makeOwnPieces(t: QualityTier, pause: Rest): Promise<StreetPieces | null> {
+    const { props } = city;
+    if (!props) return null;
+    let own: StreetPieces | null = null;
+    try {
+      // (A file of its own: the first download can do without it.)
+      const { StreetPieces } = await host.wait(import('./ownPieces'));
+      own = new StreetPieces(scene, t, citySurfaceHeight, props.furnitureMaterial ?? undefined);
+      pipeline.registerPrewarm(own.pieces.mesh);
+      await inSteps(own.prepare(props), pause);
+      return own;
+    } catch (e) {
+      console.warn('[Curbside] furniture will not break into pieces:', e);
+      dropOwnPieces(own);
+      return null;
+    }
+  }
+  /** Goes straight on for a frame's time, then waits for what `wait` returns. */
+  function nowAndThen(wait: () => Promise<void>): Rest {
+    let since = performance.now();
+    return () => performance.now() - since < 16 ? undefined : wait().then(() => { since = performance.now(); });
+  }
+  function dropOwnPieces(own: StreetPieces | null): void {
+    if (!own) return;
+    pipeline.unregisterPrewarm(own.pieces.mesh);
+    own.dispose();
+  }
   const streetDamage = new CurbsideStreetDamage({
     fracture,
+    own: () => ownPieces,
+    viewer: () => (onFoot ? player.position : car.position),
     scene,
     city,
     collision,
@@ -3708,7 +3744,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })),
     timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier)), rest) : undefined)
-      ?.then(() => {
+      ?.then(async () => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
@@ -3733,6 +3769,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               col.needsUpdate = true;
             });
           }
+          if (useCoachwork) ownPieces = await makeOwnPieces(pipeline.tier, host.rest ? rest : nowAndThen(() => host.breathe()));
         }
       })
       .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
@@ -7253,7 +7290,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     showTierNotice(true);
     try {
       await afterPaint();
-      const steps: [string, () => void][] = [
+      const steps: [string, () => void | Promise<void>][] = [
         ['fx', () => swapFxTier(t)],
         ['people nearby', () => { nearPeople.setTier(t); carExits.setOpen(OPEN_DOORS[t]); }],
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
@@ -7265,11 +7302,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           sky.shadowAhead = ahead;
         }],
         ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
+        ['broken pieces', async () => {
+          if (!ownPieces || halted) return;
+          // (Not `host.rest`: it is over once the town is on screen.)
+          const own = await makeOwnPieces(t, nowAndThen(afterPaint));
+          // (Another level was picked meanwhile, and makes its own; or the town was left.)
+          if (!own || !levelChange.current(turn) || halted) return dropOwnPieces(own);
+          dropOwnPieces(ownPieces);
+          ownPieces = own;
+        }],
       ];
       for (const [name, run] of steps) {
         if (!levelChange.current(turn)) return; // a newer choice took over
         const t0 = performance.now();
-        run();
+        await run();
         tierStepMs[name] = performance.now() - t0;
         await afterPaint();
       }
@@ -11586,6 +11632,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
-    () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
+    () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
   ], rest) };
 }

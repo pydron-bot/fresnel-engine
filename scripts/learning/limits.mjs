@@ -11,6 +11,14 @@ const limits = [
     /^experimental\/(project|world)/,
     'Saving uses the selected storage backend. Keep an exported copy before an upgrade. A browser can clear local storage.',
   ],
+  [
+    /^experimental\/trees\//,
+    'Phone meshes use up to 1,400 triangles per near tree. Warm the grove before play. Distant pictures need two 1024-square targets per design.',
+  ],
+  [
+    /^experimental\/fracture\//,
+    'Only a closed mesh breaks as it is. Holes are filled, and an open mesh breaks as its hull or box. Large meshes belong into a build step or behind a loading screen.',
+  ],
   [/^experimental\//, 'Check the version when exchanging data. An older runtime can reject newer documents.'],
   [
     /^audio\/|^core\/audio|^vfx\/sfx/,

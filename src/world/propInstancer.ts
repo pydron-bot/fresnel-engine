@@ -869,6 +869,25 @@ export class PropInstancer implements KnockProps {
     return this.propBatch[id] != null;
   }
 
+  /** The model of a kind drawn by its GLB, with its colours, or null: what breaks into pieces is made from it. */
+  modelOf(kind: string): THREE.BufferGeometry | null {
+    return this.batchByKind.get(kind)?.mesh.geometry ?? null;
+  }
+
+  /** What street furniture is made of, once its models are in. */
+  get furnitureMaterial(): THREE.MeshStandardNodeMaterial | null {
+    return this.furnitureMat;
+  }
+
+  /** Where the placed prop `id` stands, in `out`; false for one without a GLB model. */
+  placed(id: number, out: THREE.Matrix4): boolean {
+    const b = this.propBatch[id];
+    if (!b) return false;
+    const i = this.propLocal[id] * 5, s = b.data[i + 4];
+    out.makeRotationY(b.data[i + 3]).scale(new THREE.Vector3(s, s, s)).setPosition(b.data[i], b.data[i + 1], b.data[i + 2]);
+    return true;
+  }
+
   /** Hide the placed prop `id` where it stood (knocked flying, toppled) and its lamp bulb. */
   knock(id: number): void {
     this.setHidden(id, true);

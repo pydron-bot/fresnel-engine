@@ -1,6 +1,7 @@
-import { Plane, Ray, Raycaster, Vector3, type Camera, type Object3D } from 'three';
+import { Plane, Ray, Vector3, type Camera, type Object3D } from 'three';
 import { SlowSurface, snapSurface, type SnapPose } from './surfaceSnap';
 import { placement, type SurfaceItem } from './surfacePlacement';
+import { EditorRaycaster } from './picking';
 import { aimAt } from './sceneTools';
 import './surfaceTool.css';
 
@@ -15,6 +16,9 @@ interface Editor {
   selection: () => string[];
   choose: (ids: string[]) => void;
   grid?: () => number;
+  /** Whether the panel can be open at all. */
+  openable?: () => boolean;
+  /** Whether something can be placed right now. */
   allowed: () => boolean;
   toggle: (on: boolean) => void;
   show: () => void;
@@ -70,7 +74,7 @@ export function surfaceTool(editor: Editor) {
   const gridToggle = editor.grid ? undefined : flag('Grid');
   const grid = editor.grid ?? (() => (gridToggle?.get() ? 0.25 : 0));
   panel.append(message);
-  const raycaster = new Raycaster();
+  const raycaster = new EditorRaycaster();
   type Drag = ReturnType<typeof placement> & {
     pointer?: number;
     startX: number;
@@ -92,7 +96,7 @@ export function surfaceTool(editor: Editor) {
     message.textContent = hint;
   }
   trigger.onclick = () => {
-    if (!panel.hidden || editor.allowed()) toggle(panel.hidden);
+    if (!panel.hidden || (editor.openable ?? editor.allowed)()) toggle(panel.hidden);
   };
   function begin(e?: PointerEvent, id?: string, deselect?: string) {
     try {
