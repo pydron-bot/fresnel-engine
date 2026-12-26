@@ -43,3 +43,23 @@ it('adds leaflets and side shoots before the last seedling leaves fall', () => {
   }
   maps.dispose();
 });
+
+it('fills multiple heights on a young broadleaf without losing the bare stem', () => {
+  for (const preset of [
+    'oak_small',
+    'oak_medium',
+    'oak_large',
+    'birch',
+    'weeping_willow',
+    'cherry_blossom',
+  ] as const)
+    for (const seed of [1, 77, 459]) {
+      const tree = shape(preset, 5, seed);
+      const boughs = tree.limbs.filter((l) => l.order === 1);
+      expect(boughs.length, preset).toBeGreaterThanOrEqual(4);
+      const bases = boughs.map((l) => l.sections[0].point.y / tree.height);
+      expect(Math.min(...bases), preset).toBeGreaterThan(0.05);
+      expect(Math.max(...bases) - Math.min(...bases), preset).toBeGreaterThan(0.24);
+      expect(tree.sprigs.length, preset).toBeGreaterThan(40);
+    }
+});

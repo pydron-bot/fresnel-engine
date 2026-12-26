@@ -72,16 +72,18 @@ it('plays the actual rc.83 oak unchanged until Grow again is requested', async (
   const original = bytes.slice(0);
   const saved = savedTree(bytes)!;
   expect(saved).toMatchObject({
-    generation: 1, current: false, recipe: { preset: 'oak_medium', years: 5, seed: 77 },
+    generation: 1,
+    current: false,
+    recipe: { preset: 'oak_medium', years: 5, seed: 77 },
   });
   const assets = catalog(bytes);
   const notes: string[] = [];
-  expect(stand([plant()], assets, false, text => notes.push(text))).toBeUndefined();
+  expect(stand([plant()], assets, false, (text) => notes.push(text))).toBeUndefined();
   expect(notes[0]).toContain('Grow again');
   expect(Buffer.from(assets.assets.get('oak')!.data).equals(Buffer.from(original))).toBe(true);
   const renewed = await growAgain(bytes);
   expect(savedTree(renewed)).toMatchObject({ generation: 2, current: true, recipe: saved.recipe });
-  const forest = stand([plant()], catalog(renewed), false, text => notes.push(text))!;
+  const forest = stand([plant()], catalog(renewed), false, (text) => notes.push(text))!;
   expect([...forest.ids]).toEqual(['tree']);
   expect(notes).toHaveLength(1);
   forest.dispose();
@@ -145,5 +147,5 @@ it('grows the same shapes from the same recipes as long as the generation number
           hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
         tree.dispose();
       }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '742c6ea625d4575d']);
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '0a60e16e5c9c2604']);
 });

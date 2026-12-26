@@ -210,6 +210,9 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     depth = Math.min(form.levels, recipe.years < 2 ? 0 : stage.t < 0.105 ? 1 : stage.t < 0.26 ? 2 : 3);
   const firstFlush = seedling(preset, recipe.years);
   const bush = firstFlush && preset.startsWith('bush');
+  // Retain a fan of primary oak shoots between the first leaves and the
+  // second order forks. A short leader with only one fork reads as two tufts.
+  const oakShoots = !firstFlush && preset.startsWith('oak') ? Math.min(6, recipe.limbs) : 0;
   const ash = firstFlush && preset.startsWith('ash');
   const poplar = firstFlush && preset.startsWith('aspen');
   const limbs: Limb[] = [],
@@ -314,7 +317,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         ? dead
           ? 0
           : Math.round(form.leaves.count * recipe.leaves)
-        : Math.max(1, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
+        : Math.max(1, k ? 0 : oakShoots, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
     const first = bush
       ? 0.05
       : last
