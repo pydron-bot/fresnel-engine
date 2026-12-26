@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
 import { StormSea, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
 import type { FoamField } from '../../src/webgpu/water/foamField';
-import type { QualityTier } from '../../src/index';
+import type { QualityTier, Steps } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { coastDistance, sandDistance, type IslandField } from './island/islandField';
 import type { Foot } from './causewayPlan';
@@ -259,6 +259,31 @@ const SPRAY_STORM = { r: 0.42, g: 0.50, b: 0.62 };
 const LAMP_MAX_DIST2 = 280 * 280;
 const SPRAY_MAX_DIST2 = 135 * 135;
 
+/** So many rows of the coast are read in one step of {@link CurbsideSea.build}. */
+const ROWS = 8;
+
+/** What the sea is told of the land: how deep it is, how sheltered, what stands in it and what lies over it. */
+function readCoast(opts: CurbsideSeaOptions) {
+  const bounds = islandBounds(opts.map, opts.graph);
+  const maxExtent = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX), Math.abs(bounds.minZ), Math.abs(bounds.maxZ));
+  const { ground } = placeFor(opts.mapId);
+  // (Depth and shelter don't depend on the hour.)
+  const field = coastalSea({
+    shoreAt: (x, z) => coastDistance(opts.field, x, z), sandAt: (x, z) => sandDistance(opts.field, x, z),
+    quay: !!ground.quay || !!opts.map.terrain?.sea, time: () => 0, chop: ground.sea.chop,
+  });
+  const collars = planWaterCollars(opts.map, opts.field, opts.feet);
+  const lift = liftOf(opts.scene);
+  return {
+    coastSize: Math.min(2048, Math.max(960, Math.ceil(((maxExtent + 180) * 2) / 64) * 64)),
+    collars, lift,
+    collarAt: collarLookup(collars),
+    deckMaskAt: causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0)),
+    depthAt: (x: number, z: number): number => field.depthAt(x, z),
+    shelterAt: (x: number, z: number): number => ground.sea.shelter ?? field.shelterAt(x, z),
+  };
+}
+
 /**
  * Live Curbside `StormSea` controller and `SeaField` provider.
  * Re-created cleanly on map change; tier switches swap the `FoamField` without recompiling the sea shader.
@@ -297,21 +322,36 @@ export class CurbsideSea {
   readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
   readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
 
-  constructor(opts: CurbsideSeaOptions) {
-    const spec = CURBSIDE_SEA_TIERS[opts.tier];
-    const bounds = islandBounds(opts.map, opts.graph);
-    const maxExtent = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX), Math.abs(bounds.minZ), Math.abs(bounds.maxZ));
-    const coastSize = Math.min(2048, Math.max(960, Math.ceil(((maxExtent + 180) * 2) / 64) * 64));
-    const shoreAt = (x: number, z: number) => coastDistance(opts.field, x, z);
-    const sandAt = (x: number, z: number) => sandDistance(opts.field, x, z);
-    const quay = !!placeFor(opts.mapId).ground.quay || !!opts.map.terrain?.sea;
-    const baseField = coastalSea({ shoreAt, sandAt, quay, time: () => this.sea.time, chop: placeFor(opts.mapId).ground.sea.chop });
-    const collars = planWaterCollars(opts.map, opts.field, opts.feet);
-    this.collars = collars;
-    const collarAt = collarLookup(collars);
-    const lift = liftOf(opts.scene);
-    const deckMaskAt = causewayDeckMask(opts.graph, opts.field, (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0));
+  /**
+   * The same sea made a piece at a time, beside a running game (`core/steps.ts`): most of the work is reading the
+   * coast, a few rows of it at once.
+   */
+  static *build(opts: CurbsideSeaOptions): Steps<CurbsideSea> {
+    const coast = readCoast(opts);
+    yield 'the sea: its coast';
+    const n = CURBSIDE_SEA_TIERS[opts.tier].coastRes, cell = coast.coastSize / n;
+    const samples = new Float64Array(n * n * 4);
+    for (let j = 0; j < n; j++) {
+      const z = (j + 0.5) * cell - coast.coastSize / 2;
+      for (let i = 0; i < n; i++) {
+        const x = (i + 0.5) * cell - coast.coastSize / 2, o = (j * n + i) * 4;
+        samples[o] = coast.depthAt(x, z);
+        samples[o + 1] = coast.shelterAt(x, z);
+        samples[o + 2] = coast.collarAt?.(x, z) ?? 0;
+        samples[o + 3] = coast.deckMaskAt?.(x, z) ?? 1;
+      }
+      if (j % ROWS === ROWS - 1) yield 'the sea: its coast';
+    }
+    const at = (k: number) => (x: number, z: number) => samples[(Math.round((z / coast.coastSize + 0.5) * n - 0.5) * n + Math.round((x / coast.coastSize + 0.5) * n - 0.5)) * 4 + k];
+    const sea = new CurbsideSea(opts, { ...coast, depthAt: at(0), shelterAt: at(1), collarAt: coast.collarAt && at(2), deckMaskAt: coast.deckMaskAt && at(3) });
+    yield 'the sea near the shore';
+    return sea;
+  }
 
+  constructor(opts: CurbsideSeaOptions, coast = readCoast(opts)) {
+    const spec = CURBSIDE_SEA_TIERS[opts.tier];
+    const { coastSize, collars, collarAt, deckMaskAt, lift } = coast;
+    this.collars = collars;
     const ground = placeFor(opts.mapId).ground;
     const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
@@ -347,10 +387,10 @@ export class CurbsideSea {
       clipLand: true,
       coastSize,
       coastResolution: spec.coastRes,
-      depthAt: (x, z) => baseField.depthAt(x, z),
+      depthAt: coast.depthAt,
       collarAt: collarAt ?? undefined,
       deckMaskAt: deckMaskAt ?? undefined,
-      shelterAt: (x, z) => seaSpec.shelter ?? baseField.shelterAt(x, z),
+      shelterAt: coast.shelterAt,
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);

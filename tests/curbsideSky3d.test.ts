@@ -81,6 +81,17 @@ describe('Curbside Sky3D gating and weather mapping', () => {
     const nrDay = mapCurbsideCloudState(base({ mapId: 'northridge', hour: 13, night: 0 }));
     const nrNight = mapCurbsideCloudState(base({ mapId: 'northridge', hour: 23, night: 1 }));
     expect(nrNight.coverage).toBeLessThan(nrDay.coverage * 0.72);
+    expect(nrNight.coverage).toBeGreaterThanOrEqual(0.20);
+    expect(nrNight.mid.coverage).toBeGreaterThanOrEqual(0.12);
+
+    // Clear noon skies stay predominantly blue (never overcast), with denser upper sampling above 28 deg.
+    const palmeraNoon = mapCurbsideCloudState(base({ mapId: 'palmera', hour: 12, night: 0 }));
+    const lowkeyNoon = mapCurbsideCloudState(base({ mapId: 'lowkey', hour: 12, night: 0 }));
+    expect(palmeraNoon.coverage).toBeLessThanOrEqual(0.42);
+    expect(lowkeyNoon.coverage).toBeLessThanOrEqual(0.42);
+    expect(palmeraNoon.mid.coverage).toBeLessThanOrEqual(0.10);
+    expect(SKY3D_CONFIG.warpK).toBeLessThanOrEqual(2.5);
+    expect(SKY3D_CONFIG.height).toBeGreaterThanOrEqual(320);
     expect(SKY3D_CONFIG.strips).toBe(24);
     expect(SKY3D_CONFIG.balanceStrips).toBe(true);
   });

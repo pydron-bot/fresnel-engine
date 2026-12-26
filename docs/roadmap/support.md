@@ -14,15 +14,15 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at six sizes, no game behind it), `npm run test:curbside:touch` (at five sizes a stick is under its thumb and at rest, buttons and pedals answer to their rims and beside them; random touches with lost releases leave nothing held), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at seven sizes, no game behind it), `npm run test:curbside:touch` (at seven sizes a stick is under its thumb and at rest, buttons and pedals answer to their rims and beside them; random touches with lost releases leave nothing held), `npm run test:curbside:press` (presses that roll, last, land beside, are taken away or come in a slow frame, on the driving display at nine sizes and in eight menus), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
 1. Open the game with `?fresneldev=1` ([Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&fresneldev=1)). Add `&gputime` in Curbside for GPU time, on a browser that offers it. Play for 15 minutes, screen on.
-2. Press **🐞 Debug** (or F3), then **📈 Save session**. A phone offers its share sheet, a computer downloads the file.
+2. Press **🐞 Debug** (or F3), then **📈 Save session**. A phone offers its share sheet, a computer downloads the file. Curbside needs no `fresneldev`: pause, **Settings**, **About**, then **Performance report → Copy** for the short version as text, or **Session file → Share or save**. That works from the Home Screen too, and says at which places the game ran slowly.
 3. `npm run session -- fresnel-session-….json --fps=30 --minutes=15` prints the report and says whether it held.
 
-The file holds the browser, GPU, screen size, page address, quality tier, timings and errors. It stays on the device until you send it. If the tab was dropped, open the game again and save: the report includes the session that was cut short, up to its last half minute.
+The file holds the browser, GPU, screen size, page address, quality tier, timings and errors, in Curbside also where on the map slow frames came, how often each button was pressed or missed, and how the page sat on the glass (size, margins, scroll, opened from the Home Screen or not). One session covers every town you drive through. The copied text also has the game's state (position, health, weapon and such) and its recent messages, up to 80. Both stay on the device until you send them. If the tab was dropped, open the game again and save: the report includes the session that was cut short, up to its last half minute.
 
 ## Renderers and pages
 

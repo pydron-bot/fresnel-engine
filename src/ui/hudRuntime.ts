@@ -131,7 +131,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         font +
         ';background:#0b1a2cec;border:1px solid #56728780;';
       const caption = document.createElement('span');
-      caption.style.cssText = 'overflow-wrap:anywhere;max-width:100%;pointer-events:none';
+      caption.style.cssText = 'overflow-wrap:anywhere;max-width:100%;min-height:0;overflow:hidden;pointer-events:none';
       caption.dir = 'auto';
       el.append(caption);
       if (action && w.action === 'toggle') {
@@ -149,7 +149,9 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         Object.assign(el.style, {
           pointerEvents: 'auto',
           cursor: 'pointer',
-          touchAction: 'manipulation',
+          touchAction: page === 'hud' ? 'none' : 'manipulation',
+          // What it answers beside itself lies outside its box; the caption is clipped instead.
+          overflow: 'visible',
           borderColor: w.color,
           background: '#122538',
         });
@@ -163,7 +165,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         };
         if (!options.design) {
           controls.push(el);
-          cleanup.push(onTap(el, () => activate(w)));
+          cleanup.push(onTap(el, () => activate(w), { hud: page === 'hud' }));
         }
       } else if (w.type === 'meter') {
         el.setAttribute('role', 'progressbar');

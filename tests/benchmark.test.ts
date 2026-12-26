@@ -18,7 +18,7 @@ import {
   type HitchRecord,
 } from '../src/index';
 import { benchRequestFromUrl, formatGameBenchReport, type GameBenchReport } from '../src/webgpu/game/benchmark';
-import { diffPerfCounters, emptyPerfCounters } from '../src/webgpu/core/perfProbe';
+import { diffPerfCounters, emptyPerfCounters, PerfProbe } from '../src/webgpu/core/perfProbe';
 
 const hitch = (o: Partial<HitchRecord>): HitchRecord => ({
   atMs: 1000, frame: 1, intervalMs: 60, jsMs: 10, waitMs: 50, pipelines: 0, computePipelines: 0, programs: 0, nodeBuilds: 0,
@@ -98,9 +98,31 @@ describe('hitch attribution', () => {
     expect(hitchCause(hitch({ marks: ['explosion'] }))).toBe('mark:explosion');
     expect(hitchCause(hitch({ jsMs: 50, intervalMs: 60 }))).toBe('js');
     expect(hitchCause(hitch({}))).toBe('wait (gpu/os)');
+    // The next level built between two frames of this one is no wait for the GPU.
+    const built = hitch({ intervalMs: 279, jsMs: 8, waitMs: 271, behindMs: 260, behind: 'lowkey: world: sky' });
+    expect(hitchCause(built)).toBe('built behind');
+    expect(describeHitch(built)).toContain('built behind 260ms (lowkey: world: sky)');
     expect(hitchCause(hitch({ intervalMs: 400, longTaskMs: 300 }))).toBe('long task');
     expect(hitchCause(hitch({ intervalMs: 400, longTaskMs: 0.1 }))).toBe('wait (gpu/os)');
     expect(describeHitch(hitch({ postRebuilds: 1, rebuildReasons: ['motionBlur:enable'], rebuildMs: 40 }))).toContain('motionBlur:enable');
+  });
+
+  it('a frame made long by work behind the scenes carries it, the longest piece by name, and the next frame does not', () => {
+    const probe = PerfProbe.attach({ backend: {}, _nodes: {} } as unknown as Parameters<typeof PerfProbe.attach>[0], { autoWarmFrames: 1e9 });
+    const hitches: HitchRecord[] = [];
+    probe.onHitch((h) => hitches.push(h));
+    const at = (t: number) => (probe.beginFrame(t), probe.endFrame(t + 5));
+    at(1000);
+    probe.noteBehind(20, 'lowkey: roads');
+    probe.noteBehind(150, 'lowkey: houses');
+    probe.noteBehind(30, 'lowkey: trees');
+    at(1210);
+    at(1420);
+    expect(hitches).toHaveLength(2);
+    expect(hitches[0]).toMatchObject({ behindMs: 200, behind: 'lowkey: houses' });
+    expect(hitchCause(hitches[0])).toBe('built behind');
+    expect(hitches[1].behindMs).toBeUndefined();
+    probe.detach();
   });
 
   it('aggregates by bucket and cause and keeps the worst first', () => {

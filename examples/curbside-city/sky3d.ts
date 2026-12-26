@@ -33,8 +33,8 @@ const HALF_PI = Math.PI * 0.5;
 const TWO_PI = Math.PI * 2;
 const SHADOW_SPAN = 900.0;
 const PANORAMA_W = 1024;
-const PANORAMA_H = 256;
-const PANORAMA_WARP_K = 4.5;
+const PANORAMA_H = 320;
+const PANORAMA_WARP_K = 2.3;
 const PANORAMA_STRIPS = 24;
 
 export const SKY3D_CONFIG = {
@@ -43,8 +43,8 @@ export const SKY3D_CONFIG = {
   warpK: PANORAMA_WARP_K,
   strips: PANORAMA_STRIPS,
   balanceStrips: true,
-  lowSteps: 36,
-  midSteps: 18,
+  lowSteps: 44,
+  midSteps: 20,
   lightTaps: 4,
 } as const;
 
@@ -110,16 +110,21 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const rain = clamp01(input.rain);
   const snow = clamp01(input.snow);
   const storm = clamp01(input.stormCloud);
-  const sunset = Math.max(0, 1 - Math.min(Math.abs(hour - 6.5), Math.abs(hour - 18.5)) / 2.2);
+  // Sunset/sunrise warmth and cloud build-up strictly within ~1 hour of sunrise (6:30) or sunset (18:30).
+  const sunset = Math.max(0, 1 - Math.min(Math.abs(hour - 6.5), Math.abs(hour - 18.5)) / 1.2);
 
   // Continuous weather weights: overcast combines rain, snow and passing storm fronts smoothly.
   const storminess = smooth01(Math.max(storm, rain * 0.92 + (input.mode === 'storm' ? 0.12 * rain : 0)));
   const snowiness = smooth01(snow * 1.15);
   const wetOvercast = smooth01(Math.max(storminess, snowiness * 0.9));
 
-  const fairCov = Math.min(0.60, basePreset.cloudCoverage) * (1 - (hasAurora ? 0.34 : 0.12) * night);
-  const sunsetCov = Math.min(0.62, warmPreset.cloudCoverage);
-  const baseCov = lerp(fairCov, sunsetCov, sunset * (1 - night * 0.8));
+  // Keep clear skies predominantly blue (matching painted clouds); aurora nights retain thin dark silhouettes.
+  const fairDayCov = Math.min(0.42, basePreset.cloudCoverage * 0.68);
+  const fairCov = hasAurora
+    ? lerp(fairDayCov, 0.25, night)
+    : fairDayCov * (1 - 0.12 * night);
+  const sunsetCov = Math.min(0.46, warmPreset.cloudCoverage * 0.74);
+  const baseCov = lerp(fairCov, sunsetCov, sunset * (1 - night * 0.85));
   const overcastCov = lerp(0.84, 0.91, Math.max(storminess, snowiness * 0.5));
   const coverage = lerp(baseCov, overcastCov, wetOvercast);
 
@@ -127,15 +132,19 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const weatherType = snowiness > storminess ? lerp(0.24, 0.16, snowiness) : lerp(0.72, 0.96, storminess);
   const type = lerp(baseType, weatherType, wetOvercast);
 
-  const baseDensity = lerp(basePreset.cloudDensity, warmPreset.cloudDensity, sunset);
+  const baseDensity = lerp(
+    hasAurora ? lerp(basePreset.cloudDensity, 0.68, night) : basePreset.cloudDensity,
+    warmPreset.cloudDensity,
+    sunset,
+  );
   const density = lerp(baseDensity, snowiness > storminess ? 0.92 : stormPreset.cloudDensity, wetOvercast);
 
   const baseSilver = lerp(basePreset.cloudSilver, warmPreset.cloudSilver, sunset);
   const silver = lerp(baseSilver, snowiness > storminess ? 0.65 : 1.1, wetOvercast);
 
   const cirrus = lerp(
-    lerp(basePreset.cloudCirrus, warmPreset.cloudCirrus, sunset) * (1 - (hasAurora ? 0.45 : 0.15) * night),
-    0.25,
+    lerp(basePreset.cloudCirrus * 0.40, warmPreset.cloudCirrus * 0.62, sunset) * (1 - (hasAurora ? 0.35 : 0.15) * night),
+    0.24,
     wetOvercast,
   );
   const altitude = lerp(
@@ -147,8 +156,8 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const towering = smooth01((Math.max(storm, rain) - 0.35) / 0.55) * (1 - snowiness * 0.85);
 
   const midCov = lerp(
-    hasAurora ? lerp(0.28, 0.04, night) : 0.30,
-    0.72,
+    hasAurora ? lerp(0.08, 0.16, night) : 0.06,
+    0.64,
     wetOvercast,
   );
   return {
@@ -241,6 +250,20 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
   const vScale = float((PANORAMA_H - 1) / PANORAMA_H);
   const vBias = float(0.5 / PANORAMA_H);
 
+  const du = float(0.85 / PANORAMA_W);
+  const dv = float(0.85 / PANORAMA_H);
+  const sampleRing = (texNode: N, uv: N): N => {
+    const u = uv.x, v = uv.y;
+    const vLo = clamp(v.sub(dv), vBias, float(1).sub(vBias));
+    const vHi = clamp(v.add(dv), vBias, float(1).sub(vBias));
+    const c0: N = texNode.sample(uv).level(float(0));
+    const c1: N = texNode.sample(vec2(u.sub(du), vLo)).level(float(0));
+    const c2: N = texNode.sample(vec2(u.add(du), vLo)).level(float(0));
+    const c3: N = texNode.sample(vec2(u.sub(du), vHi)).level(float(0));
+    const c4: N = texNode.sample(vec2(u.add(du), vHi)).level(float(0));
+    return c0.mul(0.44).add(c1.add(c2).add(c3).add(c4).mul(0.14));
+  };
+
   const sampleCloud = (dir: N): N => {
     const d = normalize(dir).toVar();
     const el = asin(clamp(d.y, 0, 1)).toVar();
@@ -249,8 +272,8 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
     const v = vRaw.mul(vScale).add(vBias);
     const uCoord = atan(d.x, select(abs(d.x).add(abs(d.z)).lessThan(1e-5), float(-1), d.z.negate())).mul(invTwoPi).add(0.5);
     const uv = vec2(uCoord, v);
-    const p0: N = texPrevNode.sample(uv).level(float(0));
-    const p1: N = texCurrNode.sample(uv).level(float(0));
+    const p0: N = sampleRing(texPrevNode, uv);
+    const p1: N = sampleRing(texCurrNode, uv);
     const blended: N = mix(p0, p1, uBlend).toVar();
     // Soft HDR knee keeps backlit silver-lining rims luminous without clipping into blocky bloom squares.
     const pk: N = max(blended.r, max(blended.g, blended.b));
@@ -335,6 +358,11 @@ const skyShadowTmp = new THREE.Color();
 const skyHorizTmp = new THREE.Color();
 const sunTmp = new THREE.Color();
 const cirrusTmp = new THREE.Color();
+const crispTopDay = new THREE.Color(1.06, 1.07, 1.10);
+const crispShadowDay = new THREE.Color(0.36, 0.46, 0.64);
+const crispHorizDay = new THREE.Color(0.76, 0.85, 0.97);
+const crispSunDay = new THREE.Color(1.10, 1.09, 1.06);
+const crispCirrusDay = new THREE.Color(0.95, 0.97, 1.00);
 const stormGreyDay = new THREE.Color(0.20, 0.25, 0.34);
 const stormGreyNight = new THREE.Color(0.015, 0.020, 0.036);
 const stormSunDay = new THREE.Color(0.46, 0.54, 0.66);
@@ -592,6 +620,18 @@ export class CurbsideSky3d {
     const sunPeak = Math.max(sunTmp.r, sunTmp.g, sunTmp.b);
     if (sunPeak > 1.35) sunTmp.multiplyScalar(1.35 / sunPeak);
     cirrusTmp.copy(sunTmp).lerp(skyHorizTmp, 0.25);
+
+    // At high sun (more than ~1 hour from sunrise/sunset), keep cloud tops clean white and undersides
+    // soft blue-grey even on peach/coral-tinted reef-dusk maps (Palmera, Low Key); warm tints return near dusk/dawn.
+    const sunElev = Math.max(0, sky.sunDir.y);
+    const dayCrisp = smooth01((sunElev - 0.17) / 0.18) * (1 - night) * (1 - stormAmt * 0.85) * (1 - snowAmt * 0.85);
+    if (dayCrisp > 0.01) {
+      skyTopTmp.lerp(crispTopDay, dayCrisp * 0.92);
+      skyShadowTmp.lerp(crispShadowDay, dayCrisp * 0.88);
+      skyHorizTmp.lerp(crispHorizDay, dayCrisp * 0.78);
+      sunTmp.lerp(crispSunDay, dayCrisp * 0.92);
+      cirrusTmp.lerp(crispCirrusDay, dayCrisp * 0.90);
+    }
 
     if (snowAmt > 0.01) {
       const kSnow = snowAmt * (1 - night * 0.85);

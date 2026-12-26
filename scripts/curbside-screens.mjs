@@ -24,11 +24,12 @@ const arg = (name, fallback = '') => {
 };
 const list = (name) => arg(name).split(',').filter(Boolean);
 
-/** Name: width, height, device, safe area at the sides, at the bottom. */
+/** Name: width, height, device, safe area at the sides, at the bottom, and whether it is open from an iPhone's Home Screen. */
 const SIZES = {
   portrait: [390, 844, 'touch', 0, 34],
   phone: [852, 393, 'touch', 59, 21],
   small: [640, 360, 'touch', 0, 0],
+  home: [852, 393, 'touch', 59, 21, true],
   tablet: [1024, 768, 'touch', 0, 20],
   desk: [1920, 1080, 'keyboard', 0, 0],
   ultra: [3840, 1600, 'keyboard', 0, 0],
@@ -68,6 +69,9 @@ function faults(touch) {
     if (a.s.right > innerWidth + 1 || a.s.left < -1) out.push(`off the side ${name(a.el)}`);
   });
   if (document.body.dataset.scene === 'play') {
+    // iOS gives no touches along the very top of the glass there.
+    if (touch && document.documentElement.hasAttribute('data-home-screen') && innerWidth > innerHeight)
+      for (const { el, r } of boxes) if (r.top < 19.5) out.push(`starts at y = ${Math.round(r.top)}, where touches are lost: ${name(el)}`);
     const parts = [...document.querySelectorAll('#hud-stage .hs > *, .touch-layer .tbtn, .touch-layer .pedal')].filter((el) => shown(el) && rect(el).width > 1);
     parts.forEach((a, i) => {
       for (const b of parts.slice(i + 1)) if (!a.contains(b) && !b.contains(a) && hit(rect(a), rect(b))) out.push(`overlap ${name(a)} and ${name(b)}`);
@@ -115,12 +119,13 @@ try {
         await page.goto(url);
         await page.waitForSelector('html[data-ready]', { state: 'attached' });
         await page.evaluate((n) => window.screens.show(n), screen);
-        for (const [size, [width, height, , side, foot]] of group) {
+        for (const [size, [width, height, , side, foot, home]] of group) {
           if (screen === 'rotate' && size !== 'portrait') continue;
           await page.setViewportSize({ width, height });
-          await page.evaluate(([side, foot]) => {
+          await page.evaluate(([side, foot, home]) => {
+            document.documentElement.toggleAttribute('data-home-screen', !!home);
             for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
-          }, [side, foot]);
+          }, [side, foot, home]);
           await page.evaluate(async () => {
             await document.fonts.ready;
             // (The countdown's numbers and the street's name fade away as they end.)
