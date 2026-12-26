@@ -1,5 +1,5 @@
 import { Euler, Quaternion } from 'three';
-import type { SnapPose } from '../../../src/experimental/surfaceSnap';
+import type { SnapPose } from '../../../tools/editor/surfaceSnap';
 import type { EntitiesEdit } from 'fresnel-engine/experimental';
 import { flatPatch, stride } from '../../../src/experimental/landscape';
 import { box, type SceneDocument, type Triple } from '../../../src/experimental/scene';

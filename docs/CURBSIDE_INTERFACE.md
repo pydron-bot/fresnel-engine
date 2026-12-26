@@ -25,6 +25,7 @@ Text is Barlow, and Barlow Condensed for names, numbers and titles. Words are se
 - **Write only on change.** Use `textSetter`, `styleSetter`, `hiddenSetter` and `classSetter`. Bars move by `transform`.
 - **Animate only `transform` and `opacity`.** `tests/curbsideInterface.test.ts` reads the style sheets and fails otherwise.
 - **44 px for a thumb**, clear of its neighbours, inside the safe area.
+- **Below the top edge on an iPhone.** Opened from the Home Screen and held sideways, iOS gives a game no touches along the very top of the glass, and no safe area to say so. `html[data-home-screen]` moves `--edge-t` to 20 px there, so start from `--edge-t`.
 - **Every screen is a `Panel`** with a `MenuNav`, so arrows, pad, mouse and touch all work and focus shows for keys and pad. A panel that scrolls needs `data-scroll` and `touch-action: pan-y`.
 - **Sound comes with the menu.** `MenuNav.feedback` plays a step or a press through `ui/uiAudio.ts`; a screen asks only for the stronger ones (`confirm`, `back`, `deny`).
 
@@ -37,7 +38,7 @@ Weather and progress come from each place's own save. The title's camera (`ui/ti
 ## See every screen
 
 ```sh
-npm run test:curbside:screens                                  # check every screen at six sizes
+npm run test:curbside:screens                                  # check every screen at seven sizes
 node scripts/curbside-screens.mjs --shots out --only title,world # and save pictures
 node scripts/curbside-screens.mjs --query text=larger --sizes phone
 ```
@@ -45,6 +46,8 @@ node scripts/curbside-screens.mjs --query text=larger --sizes phone
 ```sh
 npm run test:curbside:touch                                    # the sticks and buttons under real fingers
 node scripts/curbside-touch.mjs --shots out                    # and save pictures
+npm run test:curbside:press                                    # presses that roll, last, miss a little or are taken away
+node scripts/curbside-press.mjs --shots out --only hud         # and pictures of what each button on the display takes
 ```
 
 `test:curbside:screens` mounts the real markup and classes with made-up numbers, no game and no GPU, and fails on a control under 44 px on touch, two controls or driving elements that overlap, or anything off the screen.

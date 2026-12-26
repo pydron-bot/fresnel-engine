@@ -12,6 +12,7 @@ import {
   type GameProject,
   type ProjectDraft,
 } from 'fresnel-engine/experimental';
+import { plainLines } from '../../../src/experimental/projectScript';
 import { maxBundleBytes, readBundle } from '../director/release';
 import { gameOf } from './kinds';
 
@@ -51,6 +52,7 @@ async function fill(draft: ProjectDraft, file: File, name: string): Promise<stri
     } catch {
       throw Error('Save the TypeScript file as UTF-8.');
     }
+    source = plainLines(source);
     // Import drafts too. Compile and report diagnostics on inspection or Play, never execute on import.
     return add('behavior', name, { format: 'fresnel-behavior-v1', source });
   }

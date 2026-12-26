@@ -1,6 +1,7 @@
 /** Projects from strangers: code that tries to leave its interpreter, files with more in them than they may have, broken saves. */
 import { expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { Object3D } from 'three';
 import {
   EntityEditor,
   firstImport,
@@ -13,8 +14,9 @@ import {
   type GameProject,
 } from 'fresnel-engine/experimental';
 import { compile } from '../examples/studio/behavior/compiler';
-import { SCENE_STEPS, STEPS, tick } from '../examples/studio/behavior/runtime';
-import { gateSource, type Program } from '../examples/studio/behavior/document';
+import { bind } from '../examples/studio/behavior/bind';
+import { BARRIER_SQUARES, playBehaviors, SCENE_STEPS, STEPS, tick } from '../examples/studio/behavior/runtime';
+import { gateSource, type BehaviorFile, type Program } from '../examples/studio/behavior/document';
 import { keyGate } from '../examples/studio/behavior/sample';
 import { workspaceStore } from '../examples/studio/project/kinds';
 import { studioTypes } from '../examples/studio/project/components';
@@ -30,7 +32,10 @@ import { Journey } from '../examples/studio/mission/journey';
 import type { MissionGame } from '../examples/studio/mission/session';
 import { compare, merge, snapshot } from '../examples/studio/team/review';
 import { mergeLines, edits } from '../examples/studio/team/code';
+import { nodes, type Item } from '../examples/studio/shell/document';
+import { entityLayout } from '../examples/studio/shell/entityLayout';
 import { box } from '../src/experimental/scene';
+import { CollisionWorld } from '../src/physics/collision';
 
 const body = (code: string) =>
   'export const fields = { n: 1, word: "a", on: true };\nexport function update(game: Game): void {\n' + code + '\n}';
@@ -96,6 +101,99 @@ it.each([
   'export const fields = { a: 1 };\nexport function update(game: Game): void {}\ninterface Game { more: number }',
 ])('refuses anything but plain fields and one plain function (%#)', (source) => {
   expect(() => compile(source)).toThrow(/^Line \d+ · /);
+});
+it('refuses types that take the checker minutes, before it sees them', () => {
+  const doubled = (steps: number) => {
+    let type = '0';
+    for (let i = steps; i > 0; i--) type = `\`\${A${i - 1}}\${A${i - 1}}\` extends infer A${i} extends string ? ${type} : 0`;
+    return `"abcdefgh" extends infer A0 extends string ? ${type} : 0`;
+  };
+  const type = doubled(40);
+  const t = performance.now();
+  for (const code of [
+    `if (game.hasKey<${type}>("x")) {}`,
+    `game.lift<${type}>(1);`,
+    `game.say<${type}>("x");`,
+    `throw new Error<${type}>("x");`,
+    `let x: ${type} = 1;`,
+    `game.lift(1 as ${type});`,
+    `game.lift(1 satisfies ${type});`,
+    `game.lift(<${type}>1);`,
+    `let f = <T extends ${type}>(x: T) => x;`,
+    `let x: Array<${type}> = 1;`,
+    `type X = ${type};`,
+  ])
+    expect(() => compile(body(code))).toThrow(/^Line \d+ · /);
+  for (const source of [
+    `export const fields: ${type} = {};\nexport function update(game: Game): void {}`,
+    `export const fields = {};\nexport function update(game: Game<${type}>): void {}`,
+    `export const fields = {};\nexport function update<T extends ${type}>(game: Game): void {}`,
+    `export const fields = {};\nexport function update(game: Game): ${type} {}`,
+    `export const fields = {};\nexport function update(@game.lift<${type}>(1) game: Game): void {}`,
+  ])
+    expect(() => compile(source)).toThrow(/^Line \d+ · /);
+  expect(performance.now() - t).toBeLessThan(5000);
+  expect(() => compile(body(`\ngame.lift<${type}>(1);`))).toThrow(/^Line 4 · Leave types out/);
+  expect(compile(body('let a: number = 1; let b: string = "b"; let c: boolean = true; if (c) game.say(b + a);')).code.length).toBeGreaterThan(5);
+});
+it('remembers a script that does not compile', async () => {
+  const compiler = await import('../examples/studio/behavior/compiler');
+  const spy = vi.spyOn(compiler, 'compile');
+  const p = await project();
+  const { script, scene } = await gate(p);
+  await p.commit('Break', (d) => d.write(script, { format: 'fresnel-behavior-v1', source: gateSource + '\nremember;' }));
+  const resolved = await new EntityEditor(p, studioTypes).resolve(scene);
+  const read = async (_: string, id: string) => p.read<BehaviorFile>(id);
+  const messages: string[] = [];
+  for (let i = 0; i < 3; i++) await bind(nodes(entityLayout(resolved)), resolved, p.manifest, read).catch((e) => messages.push(e.message));
+  expect(messages).toHaveLength(3);
+  expect(new Set(messages).size).toBe(1);
+  expect(spy.mock.calls.length).toBeLessThanOrEqual(1);
+  spy.mockRestore();
+});
+it('spreads the work of turning wide barriers over later steps, and forgets none', () => {
+  vi.stubGlobal('document', {
+    createElement: () => ({ style: {}, setAttribute() {}, remove() {} }),
+    getElementById: () => null,
+    body: { append() {} },
+  });
+  try {
+    const program = compile(body('game.turn(game.time * 90);'));
+    const turning = (count: number, width: number) => {
+      const collision = new CollisionWorld();
+      const items = Array.from({ length: count }, (_, i) => ({ ...box('b' + i), barrier: [width, 2, 1], behavior: bound(program) }) as unknown as Item);
+      const objects = new Map(items.map((n) => [n.id, new Object3D()]));
+      const play = playBehaviors(items, (id) => objects.get(id), collision, vi.fn())!;
+      let squares = 0;
+      const most: number[] = [];
+      const add = collision.addOrientedBox.bind(collision);
+      const updated = new Set<string>();
+      collision.addOrientedBox = (...a: Parameters<typeof add>) => {
+        squares += (width / 16 + 1) ** 2;
+        updated.add(a[0]);
+        return add(...a);
+      };
+      const run = (steps: number) => {
+        for (let i = 0; i < steps; i++) {
+          squares = 0;
+          play.step({ x: 1e6, z: 0 });
+          most.push(squares);
+        }
+      };
+      return { run, most, updated, objects, collision };
+    };
+    const wide = turning(128, 1000);
+    wide.run(128 * 5);
+    expect(Math.max(...wide.most)).toBeLessThanOrEqual(BARRIER_SQUARES + (1000 / 16 + 1) ** 2);
+    expect(wide.most.reduce((a, b) => a + b) / wide.most.length).toBeLessThan(BARRIER_SQUARES * 1.1);
+    expect(wide.updated.size).toBe(128);
+    // An ordinary scene never waits: each stands where its block is, every step.
+    const gates = turning(128, 4);
+    gates.run(30);
+    for (const [id, o] of gates.objects) expect((gates.collision.get(id) as { sin: number }).sin).toBeCloseTo(Math.sin(o.rotation.y));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 it('keeps names of the language as plain names', () => {
   expect(tick(bound(compile(body('let __proto__ = 1; let constructor = 2; game.lift(__proto__ + constructor);'))), frame()).lift).toBe(3);

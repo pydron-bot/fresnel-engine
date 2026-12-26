@@ -1,6 +1,6 @@
-import { Box3, Vector3, type Object3D, type Mesh } from 'three';
+import { Box3, FrontSide, Vector3, type Object3D, type Mesh } from 'three';
 import type { SceneNode } from '../../src/experimental/scene';
-import { SurfaceIndex, type SnapShape, type SnapPose, type SnapBody } from '../../src/experimental/surfaceSnap';
+import { SurfaceIndex, type SnapShape, type SnapPose, type SnapBody } from './surfaceSnap';
 import type { WorldDocument } from '../../src/experimental/worldTiles';
 
 export type SurfaceItem = { node: SceneNode; object: Object3D };
@@ -9,7 +9,8 @@ function meshShape(object: Object3D, owner?: string, terrain = false): SnapShape
   const geometry = (object as Mesh).geometry;
   if (!geometry.boundingBox || terrain) geometry.computeBoundingBox();
   if (!geometry.boundingBox || geometry.boundingBox.isEmpty()) return;
-  return { owner, geometry, bounds: geometry.boundingBox, matrix: object.matrixWorld.clone(), terrain };
+  const double = [(object as Mesh).material].flat().some((m) => m.side !== FrontSide);
+  return { owner, geometry, bounds: geometry.boundingBox, matrix: object.matrixWorld.clone(), terrain, double };
 }
 
 /** Freeze the mesh transforms for the gesture. Each subtree contributes exactly once. */

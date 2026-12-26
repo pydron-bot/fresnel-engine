@@ -218,6 +218,7 @@ export function pathProblem(path: unknown): string | null {
     if (!part) return 'part of its name is empty';
     // eslint-disable-next-line no-control-regex
     if (/[\x00-\x1f\x7f<>:"|?*]/.test(part)) return 'its name has a character that not every computer allows';
+    if (/^node_modules$/i.test(part)) return 'other tools run what is in “node_modules”';
     if (part.startsWith('.')) return 'its name starts with a dot, which makes it hidden';
     if (/[. ]$/.test(part) || part.startsWith(' ')) return 'part of its name starts or ends with a space or a dot';
     if (RESERVED.test(part)) return `"${part}" is a name Windows keeps for itself`;

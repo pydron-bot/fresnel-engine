@@ -1,8 +1,11 @@
 import { Plane, Ray, Raycaster, Vector3, type Camera, type Object3D } from 'three';
-import { snapSurface, type SnapPose } from '../../src/experimental/surfaceSnap';
+import { SlowSurface, snapSurface, type SnapPose } from './surfaceSnap';
 import { placement, type SurfaceItem } from './surfacePlacement';
 import { aimAt } from './sceneTools';
 import './surfaceTool.css';
+
+/** How long one picture of a drag may take to work out. Letting go has all the time it needs. */
+const PREVIEW_MS = 250;
 
 interface Editor {
   camera: Camera;
@@ -127,7 +130,7 @@ export function surfaceTool(editor: Editor) {
     reset(d);
     message.textContent = 'Cancelled';
   }
-  function preview(ray?: Ray) {
+  function preview(ray?: Ray, moving = false) {
     if (!drag) return;
     const d = drag;
     d.moved = true;
@@ -156,6 +159,8 @@ export function surfaceTool(editor: Editor) {
         poses = snapSurface(index, {
           bodies,
           ray,
+          shift: d.offset,
+          budgetMs: moving ? PREVIEW_MS : undefined,
           grid: grid(),
           edges: edges.get() ? 0.14 : 0,
           lean: lean.get(),
@@ -181,6 +186,10 @@ export function surfaceTool(editor: Editor) {
       d.poses = poses;
       editor.show();
     } catch (error) {
+      if (error instanceof SlowSurface) {
+        message.textContent = 'Large selection · Release to place';
+        return;
+      }
       d.poses = undefined;
       reset(d);
       message.textContent = (error as Error).message;
@@ -244,7 +253,7 @@ export function surfaceTool(editor: Editor) {
       if (drag?.pointer !== e.pointerId) return;
       e.stopImmediatePropagation();
       if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
-      preview(ray(e));
+      preview(ray(e), true);
     },
     true,
   );
@@ -316,9 +325,7 @@ export function surfaceTool(editor: Editor) {
       const step = grid() || 0.25;
       d.offset.x += step * (Number(key === 'ArrowRight') - Number(key === 'ArrowLeft'));
       d.offset.z += step * (Number(key === 'ArrowDown') - Number(key === 'ArrowUp'));
-      const from = new Vector3().setFromMatrixPosition(d.bodies[0].world).add(d.offset);
-      from.y += 10;
-      preview(new Ray(from, new Vector3(0, -1, 0)));
+      preview();
     },
     true,
   );

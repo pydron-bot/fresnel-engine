@@ -10,6 +10,12 @@ Ten guards together averaged 0.096 ms per simulated tick with a 0.149 ms 95th pe
 
 **Suggested release text.** Draw guard patrols in Studio, set their sight and hearing, then see why they chase, investigate or head home. Try Night watch, slip between two patrols and export the game for offline play. A guard’s script can read `game.seesPlayer`.
 
+## Job 19 · reviewed Studio merge · feat/studio-rescue at 2ba7485f
+
+Merged the fetched `origin/wip/studio4` tip 76cf158f. [Last Light](../../examples/studio/Last-Light.fresnel.zip) is byte-for-byte unchanged from b63ab070. The project uses Studio's mission tools and contains no script that needs conversion. The updated player exported a 2,584,404-byte standalone game. Both paths saved past the border (Z −23.27 to −24.53), reopened offline and finished for +250 on both screen sizes.
+
+Typecheck, unit tests (4,842 passed and one existing skip), build, package check, Rescue, Behaviors, Snapping, Lift and First Hour all passed. I checked the 48 First Hour screenshots. Software rendering only. The guards change was already pushed when this request arrived, so the next step is a forward merge into that branch to preserve its published history.
+
 ## Job 19 · complete · feat/studio-rescue at d81f2bbd
 
 [Last Light and the field log](studio-rescue-test.md) include an editable game and five pairs of before and after pictures on each screen. The new `npm run test:studio-rescue` exported a 2,575,634-byte standalone page from the untouched Studio ZIP. Both replies finished offline on 360 × 740 touch and 1280 × 820 keyboard. All four saves were past Z −20, between −23.46 and −24.27. I also replaced the local installable app and resumed the new wording 19 m from the keeper. Suggested release text and scope below.

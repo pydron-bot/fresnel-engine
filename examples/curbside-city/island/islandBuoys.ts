@@ -8,12 +8,20 @@
 import { coastDistance, type IslandField } from './islandField';
 import type { LandmarkPlacement } from './islandModels';
 import type { RoadGraph } from './roadGraph';
+import type { MapTerrainSpan } from '../../../src/kits/urban/index';
 
 /** Buoys down the causeways: this far apart, and out from the road's edge, m. */
 const BUOY_EVERY = 48;
 const BUOY_OUT = 8;
 /** `islandWater.ts` SHORE_GRACE: the water starts this far out from the coast, m. */
 const SHORE_GRACE = 0.8;
+
+/** The walls of a humped bridge stand this far in from its span's edge, to their inner face, m (`resort/shore.ts`). */
+export const BRIDGE_WALL = 0.6;
+
+/** The humped bridges as piers are given: they are dry from wall to wall, the pavements beside the road as well. */
+export const spanDecks = (spans: readonly MapTerrainSpan[] = []): Pier[] => spans.filter((s) => s.rise).map(({ from: [x, z], to: [u, v], width }) => (
+  { x, z, rot: Math.atan2(u - x, v - z), length: Math.hypot(u - x, v - z), width: width - 2 * BRIDGE_WALL }));
 
 interface Pier { x: number; z: number; rot: number; length: number; width: number }
 

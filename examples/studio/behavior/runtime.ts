@@ -147,6 +147,14 @@ export function tick(binding: Binding, frame: Frame, scene = { left: SCENE_STEPS
   }
 }
 
+/**
+ * Turning a wide barrier takes it out of the collision grid and puts it back, square by square, outside the step budget.
+ * All barriers of a scene together may touch this many squares per step on average. The rest wait for later steps.
+ */
+export const BARRIER_SQUARES = 1024;
+/** The width of a square of the collision grid, in metres. */
+const SQUARE = 16;
+
 type Walker = { x: number; y: number; z: number; vy: number };
 
 /** A level block supports a walker crossing its top from above, never from underneath.
@@ -172,14 +180,17 @@ export function playBehaviors(
   const active = items.filter((n) => n.behavior || n.pickup);
   if (!active.length) return;
   const keys = new Set<string>();
+  /** Returns about how many squares of the collision grid it had to touch. */
   function syncBarrier(item: Item, node: Object3D, raised: number) {
-    if (!item.barrier) return;
+    if (!item.barrier) return 0;
     collision.remove(item.id);
-    if (raised >= 1.8) return;
     const [width, height, depth] = item.barrier;
+    const across = Math.hypot(width, depth) / SQUARE + 1;
+    if (raised >= 1.8) return across * across;
     const at = node.getWorldPosition(new Vector3()),
       dir = node.getWorldDirection(new Vector3());
     collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, at.y);
+    return across * across;
   }
   const slots = active.map((item) => {
     const node = object(item.id)!;
@@ -189,6 +200,17 @@ export function playBehaviors(
     const binding = item.behavior && { ...item.behavior };
     return { item, binding, node, platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
+  /** Barriers that moved, longest waiting first. Each is put where its block is by the time its turn comes. */
+  const moved = new Set<(typeof slots)[number]>();
+  let squares = 0;
+  function moveBarriers() {
+    squares = Math.min(BARRIER_SQUARES, squares + BARRIER_SQUARES);
+    for (const s of moved) {
+      if (squares <= 0) return;
+      moved.delete(s);
+      squares -= syncBarrier(s.item, s.node, s.node.position.y - s.y);
+    }
+  }
   let time = 0,
     until = 0;
   const status = document.createElement('output');
@@ -236,7 +258,7 @@ export function playBehaviors(
         }
         if (out.turn !== undefined) node.rotation.y = s.heading + (out.turn * Math.PI) / 180;
         if (closed !== node.position.y - s.y < 1.8 || angle !== node.rotation.y)
-          syncBarrier(item, node, node.position.y - s.y);
+          if (item.barrier) moved.add(s);
       } catch (e) {
         s.failed = true;
         const message = binding.name + ' · ' + item.name + ' · ' + (e as Error).message;
@@ -244,6 +266,7 @@ export function playBehaviors(
         show(message, 6);
       }
     }
+    moveBarriers();
   }
   function replace(ref: string, program: Program) {
     const matches = slots.filter((s) => s.binding?.ref === ref);
