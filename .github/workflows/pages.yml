@@ -109,10 +109,11 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
-          - name: learning
+          - name: learning and trees
             run: |
               npm run build
               npm run test:learning
+              npm run test:trees
           - name: projects
             run: npm run test:studio-project
           - name: workspace
@@ -122,12 +123,19 @@ jobs:
               npm run test:studio-ui
           - name: components
             run: npm run test:studio-components
-          - name: published games
-            run: npm run test:studio-export
-          - name: missions
-            run: npm run test:studio-missions
-          - name: teamwork
-            run: npm run test:studio-teamwork
+          - name: published games and forests
+            run: |
+              npm run test:studio-picking
+              npm run test:studio-export
+              npm run test:studio-trees
+          - name: missions and a rescue
+            run: |
+              npm run test:studio-missions
+              npm run test:studio-rescue
+          - name: teamwork and guards
+            run: |
+              npm run test:studio-teamwork
+              npm run test:studio-guards
           - name: motion
             run: npm run test:studio-motion
           - name: behaviors and stories

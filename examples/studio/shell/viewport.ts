@@ -340,6 +340,7 @@ export async function viewport(
     last = performance.now();
   }
   let trees:ReturnType<typeof import('../trees/stand').stand>, planting=false;
+  /** Whether there is a car to drive. Nothing when Play was stopped while its trees grew. */
   async function start(
     score?: import('../../../src/audio/musicTypes').MusicDef,
     update?: Report,
@@ -439,7 +440,7 @@ export async function viewport(
       planting=true;
       try{await stand.mount(renderer,activeScene,activeCamera)}
       finally{if(stand===trees)planting=false}
-      if(stand!==trees)return false;
+      if(stand!==trees)return;
       last=performance.now();
     }
     canvas.focus();

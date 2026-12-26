@@ -850,7 +850,7 @@ async function boot() {
           lost.textContent = 'That was the edge. Back at the start.';
         }
       }, undefined, undefined, components.active, !!trail);
-      if(!playing)return;
+      if (car === undefined) return;
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);

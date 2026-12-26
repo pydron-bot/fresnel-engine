@@ -228,7 +228,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      await view.start(score, update, game.layout, director, !!game.behaviors);
+      if ((await view.start(score, update, game.layout, director, !!game.behaviors)) === undefined) return;
       director?.music(music);
       controls();
       if (game.hud)
@@ -261,7 +261,7 @@ async function boot() {
     if (!playing) return;
     if (menu) overlay!.navigate('back');
     else if (director) director.toggle();
-    else if (hasMenu) overlay!.show('menu', true);
+    else if (hasMenu) overlay?.show('menu', true);
   }
   const hasMenu = !!game.hud?.widgets.some((w) => w.page === 'menu');
   gamepad({ car, steering: () => playing && !menu && !blocked, key: view.key, pause });
