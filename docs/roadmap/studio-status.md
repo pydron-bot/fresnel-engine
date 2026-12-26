@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 20 · complete on reviewed Studio · feat/studio-guards at 0c2b24e9
+
+The reviewed rescue tip 9a850d70 is an ancestor through merge 873c438e. I kept the barrier work limit and the stricter script checks. [Night watch](studio-guards.md) now ends at the gold gate in Studio too. [Finish and replay on a phone](studio-proof/guards/phone-finish.png). A reset after a catch cannot score a crossing. The final browser and CLI files matched at 1,735,147 bytes. Both phone and desktop passed in Play, restarted and finished the export offline. The 10-guard CPU figures and release suggestion below still apply.
+
+Typecheck, build and package passed. The full unit run had 4,849 passes, one existing skip and a shader test timeout (5.47 s). All three tests in `branchBuilds.test.ts` passed unchanged on retry. All 26 Studio scripts passed across runs, including First Hour and Last Light. I checked the phone and desktop screenshots. Some interrupted checks were restarted. The first finish assertion saw both the console and the result, so the new smoke now checks the result in the controls.
+
+The existing Behaviors walkthrough exposed an early phone tap being lost. I held back the sample load and reproduced Inspect closing after a tap. The latest drawer choice now wins. After that fix I reran typecheck, Guards with the delayed load, Behaviors, Components, Lift and Shell. The unchanged Behaviors test passed on both screens. All browser figures are from software rendering.
+
 ## Job 20 · Night watch · feat/studio-guards · verification underway
 
 Built on Job 19 at b63ab070. The [design and guide](studio-guards.md) began in d363bbfa before implementation. [Draw a route](studio-proof/guards/desktop-drawing.png) · [Hear footsteps](studio-proof/guards/phone-alert.png) · [Play the export](studio-proof/guards/desktop-published.png).
