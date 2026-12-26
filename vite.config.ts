@@ -143,6 +143,7 @@ export default defineConfig({
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
+        featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
       },

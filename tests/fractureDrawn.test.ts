@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { allAtOnce } from '../src/core/steps';
-import { breakModel } from '../src/experimental/fracture/broken';
+import { breakModel, pieceMesh } from '../src/experimental/fracture/broken';
 import { BrokenPieces, brokenPiecesFor } from '../src/experimental/fracture/brokenPieces';
 import { compileNodeMaterial, wgslVertexInputs } from './fixtures/nodeShaders';
 
@@ -68,6 +68,28 @@ describe('broken pieces', () => {
     expect(p.add({ ...b, pieces: [] }, stand())).toBe(0);
     expect(() => new BrokenPieces({ objects: 20, pieces: 60 })).toThrow(RangeError);
     for (const tier of ['phone', 'low', 'medium', 'high', 'ultra'] as const) new BrokenPieces(brokenPiecesFor(tier)).dispose();
+  });
+
+  it('are hit, taken away and broken again', () => {
+    const p = new BrokenPieces({ ground: 0 });
+    p.add(crate(6), stand(0, 0.5, 0, 2));
+    for (let t = 0; t < 120; t++) p.update(1 / 60);
+    const down = { x: 0, y: -1, z: 0 };
+    expect(p.hit({ x: 50, y: 9, z: 0 }, down)).toBeNull();
+    const hits = [-2, -1, 0, 1, 2].flatMap((x) => [-2, -1, 0, 1, 2].map((z) => p.hit({ x, y: 9, z }, down))).filter((h) => !!h);
+    expect(hits.length).toBeGreaterThan(2);
+    const h = hits[0]!, was = drawn(p).length;
+    expect(h.point.y).toBeGreaterThan(0);
+    const again = allAtOnce(breakModel(pieceMesh(h.model, h.piece), { pieces: 4 }));
+    p.remove(h);
+    expect(p.stats.pieces).toBe(5);
+    expect(p.add(again, h.matrix, { push: 0 })).toBeGreaterThan(1);
+    expect(drawn(p).length).toBeGreaterThan(was);
+    // Where the piece was, and as large.
+    const { first, count } = h.model.pieces[h.piece], now = drawn(p).slice(-again.inside.length * 3);
+    const piece = Array.from(h.model.position.subarray(first * 9, (first + count) * 9));
+    const world = new THREE.Box3().setFromPoints(now).getSize(new THREE.Vector3()), moved = Array.from({ length: piece.length / 3 }, (_, i) => new THREE.Vector3().fromArray(piece, i * 3).applyMatrix4(h.matrix));
+    expect(world.distanceTo(new THREE.Box3().setFromPoints(moved).getSize(new THREE.Vector3()))).toBeLessThan(0.02);
   });
 
   it('stand still while paused, and fall the same for the same seed', () => {

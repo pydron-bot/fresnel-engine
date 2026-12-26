@@ -2,4 +2,4 @@ export { breakModel, packBroken, pieceMesh, sliceModel, unpackBroken, type Break
 export { InFrames } from './inFrames';
 export type { BreakOptions } from './pieces';
 export type { MeshArrays } from './solid';
-export { BrokenPieces, brokenPiecesFor, type BreakInto, type BrokenPiecesOptions } from './brokenPieces';
+export { BrokenPieces, brokenPiecesFor, type BreakInto, type BrokenPiecesOptions, type PieceHit } from './brokenPieces';

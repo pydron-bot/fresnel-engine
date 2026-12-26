@@ -101,7 +101,15 @@ describe('a model broken', () => {
   it('is cut in two', () => {
     const b = allAtOnce(sliceModel(mesh(new THREE.BoxGeometry(1, 1, 1)), [0, 2, 0], 0.5));
     expect(b.pieces.map((p) => +p.volume.toFixed(5))).toEqual([0.75, 0.25]);
-    expect(() => allAtOnce(sliceModel(mesh(new THREE.BoxGeometry()), [0, 0, 0], 1))).toThrow(RangeError);
+    // Along a side, past it, and through its corners.
+    const crate = mesh(new THREE.BoxGeometry(1, 1, 1));
+    for (const [n, d, sides] of [[[1, 0, 0], 0.5, 1], [[1, 0, 0], 3, 1], [[1, 0, 0], -3, 1], [[1, 1, 0], 0, 2], [[1, 1, 1], 0, 2]] as const) {
+      const cut = allAtOnce(sliceModel(crate, n, d));
+      expect(cut.pieces).toHaveLength(sides);
+      expect(whole(cut)).toBeCloseTo(1, 6);
+      for (let i = 0; i < sides; i++) expect(openEdges(allAtOnce(solidOf(pieceMesh(cut, i))))).toBe(0);
+    }
+    expect(() => allAtOnce(sliceModel(crate, [0, 0, 0], 1))).toThrow(RangeError);
   });
 
   it('is kept, and comes back the same', () => {

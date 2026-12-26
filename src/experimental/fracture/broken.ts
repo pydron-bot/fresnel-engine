@@ -6,7 +6,7 @@
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { Vector3 } from 'three';
 import type { Steps } from '../../core/steps';
-import { holds } from './cell';
+import { boxCell, cutCell, holds, inCell } from './cell';
 import { breakSolid, type BreakOptions } from './pieces';
 import { behind, openSides, sizeOf, solidOf, volumeOf, mend, partsOf, shells, type MeshArrays, type Solid } from './solid';
 
@@ -60,8 +60,14 @@ export function* sliceModel(mesh: MeshArrays, normal: readonly [number, number, 
   const pieces: Solid[] = [];
   if (solid) {
     const [x, y, z] = normal.map((v) => v / l), near = sizeOf(solid.points) * 1e-6, dust = volumeOf(solid) * 1e-7;
+    const lo = [0, 1, 2].map((k) => solid.points.reduce((m, v, i) => (i % 3 === k && v < m ? v : m), Infinity)), hi = lo.map((_, k) => solid.points.reduce((m, v, i) => (i % 3 === k && v > m ? v : m), -Infinity));
     for (const s of [1, -1]) {
-      for (const part of partsOf(behind(solid, x * s, y * s, z * s, (d / l) * s, near, options.uvScale))) if (volumeOf(part) > dust) pieces.push(part);
+      const planes = [x * s, y * s, z * s, (d / l) * s], cell = cutCell(boxCell(lo, hi), planes, 0);
+      yield 'a side';
+      if (!cell) continue;
+      const side = (yield* inCell(solid, cell, planes, options.uvScale)) ?? behind(solid, x * s, y * s, z * s, (d / l) * s, near, options.uvScale);
+      yield 'a side';
+      for (const part of partsOf(side)) if (volumeOf(part) > dust) pieces.push(part);
       yield 'a side';
     }
   }

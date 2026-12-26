@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Matrix4, Mesh, MeshStandardNodeMaterial, Quaternion, Vector3, Vector4, type ColorRepresentation, type Node,
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Matrix4, Mesh, MeshStandardNodeMaterial, Quaternion, Ray, Vector3, Vector4, type ColorRepresentation, type Node,
 } from 'three/webgpu';
 import { attribute, cross, float, materialColor, mix, normalGeometry, normalize, positionGeometry, transformNormalToView, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { SeededRandom } from '../../core/random';
@@ -21,6 +21,8 @@ export interface BrokenPiecesOptions {
    * surface's. It gets a position and a normal of its own, so it can't be shared with other meshes.
    */
   material?: MeshStandardNodeMaterial;
+  /** The colour of the inside, where it isn't the old surface's: a node, so that it can have a pattern. Uvs there are metres. */
+  insideColor?: Node<'vec3'>;
   /** The height of the ground, metres (default 0). */
   ground?: number | ((x: number, z: number) => number);
   /** Seconds they stay (default 12), and how far from the viewer, metres (default 60). */
@@ -44,6 +46,20 @@ export interface BreakInto {
   seed?: number;
 }
 
+/** A piece that a ray meets, as it lies now. */
+export interface PieceHit {
+  model: BrokenModel;
+  /** Which of the model's pieces: `pieceMesh(model, piece)` to break it again. */
+  piece: number;
+  /** Where it is: its matrixWorld, for its next {@link BrokenPieces.add}. */
+  matrix: Matrix4;
+  point: Vector3;
+  distance: number;
+  /** For {@link BrokenPieces.remove}. */
+  slot: number;
+  index: number;
+}
+
 /** Sensible limits for a tier: pass them to {@link BrokenPieces}, and `pieces` to `breakModel`. */
 export function brokenPiecesFor(tier: QualityTier): Required<Pick<BrokenPiecesOptions, 'objects' | 'pieces' | 'triangles' | 'stay' | 'far'>> {
   const [objects, pieces, triangles, stay, far] = { phone: [3, 12, 700, 6, 35], low: [3, 16, 1000, 8, 45], medium: [4, 24, 2000, 12, 60], high: [6, 36, 4000, 16, 80], ultra: [8, 48, 8000, 20, 100] }[tier];
@@ -51,6 +67,11 @@ export function brokenPiecesFor(tier: QualityTier): Required<Pick<BrokenPiecesOp
 }
 
 interface Slot {
+  model: BrokenModel;
+  /** Which of the model's pieces they are, whether they are still there, and how large the whole was. */
+  taken: number[];
+  there: boolean[];
+  scale: Vector3;
   bodies: RigidFragments;
   /** Of each piece: takes its points from the model's axes to its box's. */
   back: Quaternion[];
@@ -66,6 +87,7 @@ interface Slot {
   moved: boolean;
 }
 
+const WHITE = new Color(1, 1, 1);
 /** Seconds in which pieces shrink away at the end. */
 const LEAVE = 0.6;
 /** Slower than this, m/s, for so many seconds: a heap that only trembles is done. */
@@ -99,6 +121,8 @@ export class BrokenPieces {
   private readonly stay: number;
   private readonly far: number;
   private readonly ground: number | ((x: number, z: number) => number);
+  /** The inside has a colour of its own (`insideColor`). */
+  private readonly inner: boolean;
   private readonly random = new SeededRandom(1);
   private readonly q = new Quaternion();
   private readonly at = new Vector3();
@@ -114,6 +138,7 @@ export class BrokenPieces {
     this.stay = stay;
     this.far = far;
     this.ground = ground;
+    this.inner = !!o.insideColor;
     this.slots = Array(objects).fill(null);
     this.places = Array.from({ length: objects * pieces * 2 }, (_, i) => new Vector4(0, 0, 0, i % 2));
     const n = objects * triangles * 3, g = new BufferGeometry();
@@ -122,7 +147,7 @@ export class BrokenPieces {
       g.setAttribute(name, a.setUsage(DynamicDrawUsage));
     }
     g.setDrawRange(0, 0);
-    this.mesh = new Mesh(g, this.dress(o.material ?? new MeshStandardNodeMaterial({ roughness: 0.85 })));
+    this.mesh = new Mesh(g, this.dress(o.material ?? new MeshStandardNodeMaterial({ roughness: 0.85 }), o.insideColor));
     this.mesh.name = 'broken-pieces';
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
@@ -133,7 +158,7 @@ export class BrokenPieces {
   /** Things lying about, how many of their pieces still move, and the triangles drawn. */
   get stats(): { objects: number; pieces: number; awake: number; triangles: number } {
     const on = this.slots.filter((s) => !!s) as Slot[], sum = (f: (s: Slot) => number): number => on.reduce((n, s) => n + f(s), 0);
-    return { objects: on.length, pieces: sum((s) => s.count), awake: sum((s) => (s.still < STILL ? s.bodies.awake : 0)), triangles: this.mesh.visible ? this.mesh.geometry.drawRange.count / 3 : 0 };
+    return { objects: on.length, pieces: sum((s) => s.there.filter(Boolean).length), awake: sum((s) => (s.still < STILL ? s.bodies.awake : 0)), triangles: this.mesh.visible ? this.mesh.geometry.drawRange.count / 3 : 0 };
   }
 
   /** Puts the pieces of `model` where the whole stood (`matrix`: its matrixWorld) and lets them go. How many there are. */
@@ -147,15 +172,15 @@ export class BrokenPieces {
     const middle = taken.reduce((v, p) => v.add(at.fromArray(p.center)), new Vector3()).divideScalar(taken.length).applyMatrix4(matrix);
     const from = o.impact ? new Vector3(...o.impact) : middle, reach = Math.max(0.2, ...taken.map((p) => at.fromArray(p.center).applyMatrix4(matrix).distanceTo(from)));
     random.setState(o.seed ?? 1);
-    const s: Slot = { bodies: new RigidFragments(limits.pieces, this.ground), back: [], mass: [], first: [], still: 0, count: taken.length, triangles: limits.triangles - left, age: 0, moved: true };
+    const s: Slot = { model, taken: taken.map((p) => model.pieces.indexOf(p)), there: taken.map(() => true), scale: size.clone(), bodies: new RigidFragments(limits.pieces, this.ground), back: [], mass: [], first: [], still: 0, count: taken.length, triangles: limits.triangles - left, age: 0, moved: true };
     this.slots[slot] = s;
     const { position, normal, uv, paint, piece } = this.mesh.geometry.attributes as Record<string, BufferAttribute>, first = slot * limits.triangles * 3;
-    const tint = new Color(o.color ?? 0xffffff), inner = o.inside === undefined || o.inside === null ? null : new Color(o.inside), scale = Math.cbrt(Math.abs(size.x * size.y * size.z));
+    const tint = new Color(o.color ?? 0xffffff), own = this.inner, inner = o.inside === undefined || o.inside === null ? null : new Color(o.inside), scale = Math.cbrt(Math.abs(size.x * size.y * size.z));
     let v = first, triangles = 0;
     for (const [i, p] of taken.entries()) {
       s.first.push(v);
       for (let t = p.first; t < p.first + p.count; t++) {
-        const inside = model.inside[t] && inner, c = model.color;
+        const inside = !!model.inside[t] && (!!inner || own), c = model.color;
         for (let k = t * 3; k < t * 3 + 3; k++, v++) {
           position.setXYZ(v, model.position[k * 3] * size.x, model.position[k * 3 + 1] * size.y, model.position[k * 3 + 2] * size.z);
           at.set(model.normal[k * 3] / size.x, model.normal[k * 3 + 1] / size.y, model.normal[k * 3 + 2] / size.z).normalize();
@@ -163,7 +188,7 @@ export class BrokenPieces {
           uv.setXY(v, model.uv[k * 2], model.uv[k * 2 + 1]);
           // (Colours are linear; the bytes keep their square root, which is finer where it is dark.)
           const of = (part: number, j: number): number => Math.sqrt(Math.min(1, inside ? part : part * (c ? c[t * 3 + j] / 255 : 1)));
-          const paints = inside ? inner : tint;
+          const paints = inside ? (inner ?? WHITE) : tint;
           paint.setXYZW(v, of(paints.r, 0), of(paints.g, 1), of(paints.b, 2), inside ? 1 : 0);
           piece.setX(v, slot * limits.pieces + i);
         }
@@ -211,7 +236,7 @@ export class BrokenPieces {
     for (const s of this.slots) {
       s?.bodies.bodies.forEach((b, i) => {
         const far = away.copy(b.position).sub(from).length();
-        if (far >= radius) return;
+        if (far >= radius || !s.there[i]) return;
         // Up as well: what lies on the ground can't go down. (Given as momentum: speed times mass.)
         away.y += radius * 0.3;
         away.setLength(speed * (1 - far / radius) * s.mass[i]);
@@ -220,6 +245,46 @@ export class BrokenPieces {
         s.still = 0;
       });
     }
+  }
+
+  /** The nearest piece on a line (`direction` of length 1), to hit or break it again. */
+  hit(origin: { x: number; y: number; z: number }, direction: { x: number; y: number; z: number }, far = Infinity): PieceHit | null {
+    const { position } = this.mesh.geometry.attributes, { pieces } = this.limits, ray = new Ray(), a = new Vector3(), b = new Vector3(), c = new Vector3(), at = new Vector3();
+    let best: PieceHit | null = null;
+    for (const [slot, s] of this.slots.entries()) {
+      for (let i = 0; s && i < s.count; i++) {
+        const place = this.places[(slot * pieces + i) * 2], turn = this.places[(slot * pieces + i) * 2 + 1];
+        if (!place.w) continue;
+        // The line in the piece's own space.
+        const back = this.q.set(turn.x, turn.y, turn.z, turn.w).conjugate();
+        ray.origin.copy(origin as Vector3).sub(at.set(place.x, place.y, place.z)).applyQuaternion(back);
+        ray.direction.copy(direction as Vector3).applyQuaternion(back);
+        for (let v = s.first[i]; v < s.first[i + 1]; v += 3) {
+          if (!ray.intersectTriangle(a.fromBufferAttribute(position, v), b.fromBufferAttribute(position, v + 1), c.fromBufferAttribute(position, v + 2), true, at)) continue;
+          const distance = at.distanceTo(ray.origin);
+          if (distance >= far) continue;
+          far = distance;
+          best = {
+            model: s.model, piece: s.taken[i], distance, slot, index: i,
+            matrix: new Matrix4().compose(new Vector3(place.x, place.y, place.z), new Quaternion(turn.x, turn.y, turn.z, turn.w), s.scale),
+            point: new Vector3().copy(origin as Vector3).addScaledVector(direction as Vector3, distance),
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Takes one piece away: it is broken again, or picked up. */
+  remove({ model, slot, index }: PieceHit): void {
+    const s = this.slots[slot];
+    if (s?.model !== model) return;
+    s.there[index] = false;
+    s.moved = true;
+    if (!s.there.includes(true)) {
+      this.drop(slot);
+      this.show();
+    } else this.write(slot, s, 1);
   }
 
   /** Each frame, `dt` seconds of the game (0 while paused). `viewer`: where from it is seen. */
@@ -276,7 +341,7 @@ export class BrokenPieces {
     for (let i = 0; i < s.count; i++) {
       const { position: p, rotation } = s.bodies.bodies[i];
       this.q.copy(rotation).multiply(s.back[i]);
-      this.places[first + i * 2].set(p.x, p.y + this.above(points, s.first[i], s.first[i + 1], p, size), p.z, size);
+      this.places[first + i * 2].set(p.x, p.y + this.above(points, s.first[i], s.first[i + 1], p, size), p.z, s.there[i] ? size : 0);
       this.places[first + i * 2 + 1].set(this.q.x, this.q.y, this.q.z, this.q.w);
     }
   }
@@ -298,7 +363,7 @@ export class BrokenPieces {
     this.mesh.geometry.setDrawRange(0, last < 0 ? 0 : (last * this.limits.triangles + this.slots[last]!.triangles) * 3);
   }
 
-  private dress(m: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
+  private dress(m: MeshStandardNodeMaterial, inner?: Node<'vec3'>): MeshStandardNodeMaterial {
     const places = uniformArray<'vec4'>(this.places, 'vec4'), row = attribute<'float'>('piece', 'float').mul(2).add(0.5).toInt();
     const place = places.element(row), turn = places.element(row.add(1)), paint = attribute<'vec4'>('paint', 'vec4');
     const turned = (v: Node<'vec3'>): Node<'vec3'> => {
@@ -308,7 +373,7 @@ export class BrokenPieces {
     m.positionNode = turned(positionGeometry.mul(place.w)).add(place.xyz);
     m.normalNode = normalize(transformNormalToView(varying(turned(normalGeometry))));
     const base = vec3((m.colorNode ?? materialColor) as Node<'vec3'>), colour = paint.xyz.mul(paint.xyz);
-    m.colorNode = vec4(mix(base.mul(colour), colour, paint.w), float(1));
+    m.colorNode = vec4(mix(base, inner ?? vec3(1), paint.w).mul(colour), float(1));
     return m;
   }
 }
