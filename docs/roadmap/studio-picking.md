@@ -54,7 +54,7 @@ Classic, Worlds and the Studio shell opt into an editor raycaster. No prototype 
 
 The tree narrows the candidates. Three performs the actual mesh hits using the original transforms and face order, including near/far, side, normals and texture coordinates. The Surface solver tests the same ordered candidates with its own face and support rules. Its hard limit remains 4,096 units per selected root, charging each group of up to 128 triangles tested. Dense overlap falls back to the ordinary scan. The original time allowance on a transient preview is separate from this count. Neither the index nor the placement work limit consults a clock.
 
-Meshes below 10,000 triangles, skinned or instanced models, morph positions, custom raycasts, material arrays and incompatible attribute layouts use the ordinary path. Ordinary moving and mirrored rigid objects reuse a local tree. Missing worker support leaves the editor usable.
+Meshes below 10,000 triangles, skinned or instanced models, morph positions, custom raycasts, material arrays and incompatible attribute layouts use the ordinary path. Ordinary moving and mirrored rigid objects reuse a local tree. Missing worker support leaves the editor usable. The worker ends three seconds after its last model and a new one starts for the next. A worker that failed is not tried again on that page. Every box of the index is widened by a millionth of the model's size and distance, because Three can meet an edge a little outside its box once the ray is turned and stretched into the model's space.
 
 ## Dependency and release checks
 

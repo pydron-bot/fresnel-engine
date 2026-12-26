@@ -1,5 +1,21 @@
 # Studio work log
 
+## After the reviews · wip/studio5
+
+Three reviews read the merged branches. What they found is mended, except what waits for the next tree job.
+
+- **Memory.** A grove that is stopped while it warms gives everything back once compiling ends. `test:trees` stops one 24 times on both renderers and compares the renderer's own count.
+- **Many designs.** On phone, meshes may take up to 60 draws. With 20 designs mixed 5 m apart, no picture in view is taller than a quarter of the screen while triangles are left.
+- **Pictures.** They keep the height of the tree from above, and turn with a 160 ms fade.
+- **Work per frame.** Nothing is sorted or sent while the camera is still. Trees out of view are not drawn.
+- **Saved trees** carry the number of the generator that grew them, and keep their mesh when it changes. **Whoever changes a shape raises `DesignedTree.generation`.** `tests/studioStand.test.ts` fails until that is done.
+- **Designer.** Scrolling over a slider changes nothing. Closing asks when something is not saved. Taps during growth wait instead of getting lost.
+- **Brush.** Two fingers move the view. From a scene without ground the brush offers a world.
+- **Guards** go on when they cannot reach a stop. A tap on solid cover adds no stop.
+- **Picking.** The worker ends three seconds after its last model. Boxes reach as far as the rounding of a turned and stretched model does.
+
+Left for the next tree job: young palms, birch bark, loose leaf cards, date palm fronds, holes in far crowns, saplings, willow strips, and leaning palms with a flat cut at the foot on slopes.
+
 ## Jobs 19 to 23 together · wip/studio5
 
 Guards, trees and quick picking are merged, in that order, on 5ecc03f2.
