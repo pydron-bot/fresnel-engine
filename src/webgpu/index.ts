@@ -31,6 +31,7 @@ export * from './core/perfProbe';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';
+export * from './post/dither';
 export * from './post/lateLayer';
 export * from './post/history';
 export * from './post/bloom';

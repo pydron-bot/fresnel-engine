@@ -509,7 +509,7 @@ import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'skyDither' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -738,6 +738,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomStrength: curbsideBloomForNight(0).strength,
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
+    skyDither: urlParams.get('skydither') !== '0',
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
     movers,
