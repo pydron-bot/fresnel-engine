@@ -51,20 +51,21 @@ export function watch(
     until = 0;
   function refresh() {
     const g = sim.guards[Math.max(0, pick.selectedIndex)];
-    const { decision, target, reason, route: path, why: checks } = g.inspect();
+    const details = editing ? g.inspect() : undefined;
     const alert = sim.guards.some((g) => g.state.seen);
     info.textContent =
       clock < until
         ? alarm
         : editing
-          ? decision + ' · Target ' + target
+          ? details!.decision + ' · Target ' + details!.target
           : alert
             ? 'Spotted · break sight'
             : sim.guards.some((g) => g.state.returning)
               ? 'Searching'
               : 'Unseen';
     info.style.color = clock < until || alert ? '#ffb88e' : '#77eac8';
-    if (!editing) return;
+    if (!details) return;
+    const { reason, route: path, why: checks } = details;
     const pos = (p: { x: number; z: number }) => p.x.toFixed(1) + ', ' + p.z.toFixed(1);
     position.textContent = 'Player · ' + pos(player);
     route.textContent = 'Route · ' + [pos(g.state.agent), ...path.map(pos)].join(' → ') + ' · ' + reason;

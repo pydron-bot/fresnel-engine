@@ -215,7 +215,7 @@ export function componentFields(
         ),
       );
       const limit = f.min !== undefined && f.max !== undefined ? ' · ' + f.min + ' to ' + f.max : '';
-      row.append(make('small', 'Default ' + display(f.default) + limit + (f.unit ? ' ' + f.unit : '')));
+      row.append(make('small', 'Default ' + (f.kind === 'list' && f.item?.kind === 'vector' ? 'stand watch' : display(f.default)) + limit + (f.unit ? ' ' + f.unit : '')));
       if (f.hint) row.append(make('small', f.hint));
       if (changed && Object.hasOwn(changed, key)) {
         row.append(make('small', 'Changed here', 'delta'), transfer(at, title));

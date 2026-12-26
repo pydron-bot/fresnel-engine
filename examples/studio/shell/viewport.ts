@@ -118,6 +118,10 @@ export async function viewport(
   resize.observe(canvas);
   let drawing: { id: string; add: (x: number, z: number) => void; done: HTMLButtonElement } | undefined;
   const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
+  const pins = new T.Group();
+  const pinShape = new T.SphereGeometry(0.14, 8, 6);
+  const pinPaint = new T.MeshBasicMaterial({ color: 0xffd65c, depthTest: false });
+  scene.add(pins);
   route.renderOrder = 100;
   route.frustumCulled = false;
   route.visible = false;
@@ -131,22 +135,32 @@ export async function viewport(
     endPatrol();
     const done = document.createElement('button');
     done.textContent = 'Tap ground to add stops · Done';
-    done.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;z-index:5';
+    done.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;z-index:5;background:#0b1b2ef5;color:#abffe4;border:1px solid #71dab8;border-radius:12px;padding:0 14px';
     done.onclick = endPatrol;
     canvas.parentElement!.append(done);
     drawing = { id, add, done };
-    controls.enabled = false;
-    controls.target.set(0, -.5, 0);
-    camera.position.set(0, 24, 9);
+    // A tap adds a stop. Drag and pinch still navigate the view.
+    const guard = nodes(doc).find(n => n.id === id)!;
+    controls.target.set(guard.position[0], -.5, guard.position[2]);
+    camera.position.copy(controls.target).add(new T.Vector3(0, 24, 9));
     controls.update();
     invalidate();
   }
   function highlight() {
     const guard = nodes(doc).find(n => n.guard && selected.has(n.id));
     if (drawing && drawing.id !== guard?.id) endPatrol();
-    route.visible = !!guard;
+    pins.visible = route.visible = !!guard;
     if (guard) {
       const points = stops(guard);
+      while (pins.children.length < points.length) {
+        const pin = new T.Mesh(pinShape, pinPaint);
+        pin.renderOrder = 101;
+        pins.add(pin);
+      }
+      pins.children.forEach((pin, i) => {
+        pin.visible = i < points.length;
+        if (pin.visible) pin.position.set(points[i].x, -.4, points[i].z);
+      });
       route.geometry.dispose();
       route.geometry = new T.BufferGeometry().setFromPoints([...points, points[0]].flatMap(p => [
         new T.Vector3(p.x, -.4, p.z), new T.Vector3(p.x, .15, p.z), new T.Vector3(p.x, -.4, p.z),
@@ -231,7 +245,7 @@ export async function viewport(
       highlight();
     }
     gesture = undefined;
-    controls.enabled = !drawing && activeScene === scene;
+    controls.enabled = activeScene === scene;
   }
   canvas.addEventListener(
     'pointerdown',
@@ -638,6 +652,8 @@ export async function viewport(
       endPatrol();
       route.geometry.dispose();
       route.material.dispose();
+      pinShape.dispose();
+      pinPaint.dispose();
       editWeather?.dispose();
       selection.dispose();
       grid.dispose();

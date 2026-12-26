@@ -35,6 +35,22 @@ export async function nightWatch(edit: EntityEdit) {
     }
     part(label + ' pillar', [side * 1.65, 0, -15], [0.4, 3.5, 0.4], '#ffae36', true);
   }
+  // A lit loading bay beyond the arch gives the walker a landmark even after crossing.
+  part('Warehouse', [0, 0, -19.8], [25, 7, 0.35], '#203752', true);
+  part('Bay door', [0, 0, -19.58], [5, 4.2, 0.1], '#36667a');
+  part('Canopy', [0, 4.2, -19], [5.6, 0.15, 1.6], '#193251');
+  part('Bay light', [0, 4, -19], [3.6, 0.12, 0.45], '#fff1ad');
+  for (const side of [-1, 1]) {
+    part('Landing light ' + side, [side * 2.2, 0.35, -19.46], [0.11, 3.2, 0.1], '#50e3bb');
+    for (let i = 0; i < 3; i++)
+      part(
+        'Window ' + side + ' ' + i,
+        [side * (4.5 + i * 2.7), 3.7, -19.55],
+        [1.9, 1.5, 0.12],
+        i === 1 ? '#3a5875' : '#ffd997',
+      );
+  }
+  for (let i = 0; i < 5; i++) part('Shutter ' + i, [0, 0.4 + i * 0.7, -19.49], [4.1, 0.07, 0.1], '#284d64');
   part('Exit arch', [0, 3.5, -15], [3.7, 0.35, 0.4], '#ffd466');
   part('Finish', [0, 0.02, -15], [3, 0.025, 0.36], '#ffc755');
   for (let i = 0; i < 9; i++) part('Guide stripe ' + i, [0, 0.012, 3 - 2 * i], [0.12, 0.01, 0.82], '#70d5ca');
