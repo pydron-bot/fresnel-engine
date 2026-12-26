@@ -1144,7 +1144,7 @@ export class GamePipeline {
     this.renderer.setSize(vw, vh, false);
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();
-    this.perf.noteResize();
+    this.perf.noteResize(Math.floor(vw * pr), Math.floor(vh * pr));
     if (this.post && (taau || s.aa === 'TAA')) this.resizeRebuildAt = performanceNow() + 250;
   }
 

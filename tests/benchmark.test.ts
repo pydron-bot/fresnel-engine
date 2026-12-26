@@ -125,6 +125,65 @@ describe('hitch attribution', () => {
     probe.detach();
   });
 
+  it('tells a page that is held up from a wait for the GPU, and names what was compiled beside the game', async () => {
+    const backend = {
+      createRenderPipeline: (_: unknown, promises: Promise<unknown>[] | null) => void promises?.push(new Promise((done) => { ready = () => done(undefined); })),
+      createTexture() {}, updateTexture() {}, createAttribute() {},
+    };
+    let ready = () => {};
+    const info = { _getTextureMemorySize: () => 4e6 };
+    const probe = PerfProbe.attach({ backend, info, _nodes: {} } as unknown as Parameters<typeof PerfProbe.attach>[0], { autoWarmFrames: 1e9 });
+    const hitches: HitchRecord[] = [];
+    probe.onHitch((h) => hitches.push(h));
+    const { tick } = probe as unknown as { tick(t: number): void };
+    const frame = (t: number) => (probe.beginFrame(t), probe.endFrame(t + 5));
+    const start = performance.now();
+    const at = (t: number) => start + t;
+    tick.call(probe, at(1));
+    frame(at(10));
+    // The timer beside the game goes on: nothing on the page is in the way.
+    for (let t = 20; t < 1000; t += 20) tick.call(probe, at(t));
+    probe.background(() => {
+      backend.createRenderPipeline({ material: { name: 'Comets' }, object: { name: 'sky' } }, []);
+      backend.createTexture(...([{ isRenderTargetTexture: true }] as unknown as []));
+      backend.createTexture(...([{}] as unknown as []));
+      backend.updateTexture(...([{}] as unknown as []));
+      backend.createAttribute(...([{ array: new Float32Array(250_000) }] as unknown as []));
+    });
+    frame(at(1000));
+    // Now it doesn't get a turn for a second.
+    tick.call(probe, at(1010));
+    tick.call(probe, at(2100));
+    frame(at(2110));
+    expect(hitchCause(hitches[0])).toBe('wait (gpu/os)');
+    expect(hitches[0]).toMatchObject({ behindGpu: { pipelines: 1, textures: 3, buffers: 1, bytes: 9e6 }, compiling: { count: 1, label: 'Comets@sky' }, uploadBytes: 0 });
+    expect(hitches[0].heldMs).toBeUndefined();
+    expect(describeHitch(hitches[0])).toMatch(/given to the GPU for it: 1 pipelines, 3 tex \/ 1 buf 9MB; 1 compiling, longest 9\d\d(\.\d)?ms \(Comets@sky\)/);
+    expect(hitchCause(hitches[1])).toBe('page held');
+    expect(hitches[1].heldMs).toBeCloseTo(1090, 0);
+    expect(hitches[1].behindGpu).toBeUndefined();
+    ready();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(probe.slowCompiles.map((c) => c.label)).toEqual(['Comets@sky']);
+    // Ready: the next long frame says nothing of it (the one it got ready in still does).
+    frame(at(2300));
+    frame(at(2500));
+    expect(hitches.at(-1)!.compiling).toBeUndefined();
+    probe.detach();
+  });
+
+  it('a piece of work beside the game is no wait', () => {
+    const probe = PerfProbe.attach({ backend: {}, _nodes: {} } as unknown as Parameters<typeof PerfProbe.attach>[0], { autoWarmFrames: 1e9 });
+    const hitches: HitchRecord[] = [];
+    probe.onHitch((h) => hitches.push(h));
+    probe.beginFrame(1000);
+    probe.endFrame(1008);
+    probe.noteBehind(124, 'sterling: shaders: storm-sea');
+    probe.beginFrame(1134);
+    expect(hitches[0]).toMatchObject({ jsMs: 8, behindMs: 124, waitMs: 2 });
+    probe.detach();
+  });
+
   it('aggregates by bucket and cause and keeps the worst first', () => {
     const agg = aggregateHitches([
       hitch({ intervalMs: 70, pipelines: 2 }),
