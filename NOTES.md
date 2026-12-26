@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 21:22 UTC · more work after Job 20
+
+The owner has chosen six new things for the engine. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. Two are for you, one after the other, once Job 20 is done:
+
+**Job 21: faces.** Section "Livelier people", step 1 only. Branch `feat/lively-faces` from `origin/main`. Blinking, eyes that move before the head, a mouth that opens with the loudness of speech, five moods. Small shapes on the head in `src/assets/humanoid/head.ts`, driven by numbers, with `AnimCharacter`'s look-at. A page with one face large and a crowd of 40. The rest of the crowd costs what it costs now: no new draw per person, nothing compiled in play, same fingerprints. Look at your pictures yourself: a face that is a little wrong looks worse than a still one. Say so if it does.
+
+**Job 22: ropes.** Section "Soft things", step 1 only. Branch `feat/ropes`. Mooring line, power line, lights on a string, a tow rope that pulls. Many in one draw, asleep at rest, the same result from the same seed. Its own page and tests.
+
 ## 2026-12-26 21:18 UTC
 
 **Jobs 18 and 19 are read, thank you.** Half the bytes and half the objects, with nothing over 256 KB in one go: just what was wanted, and the crowd tables were the iPhone's textures. Stopping Job 19 at 6 to 15 % was right. Leave `feat/town-beside` as it is, it isn't landed. `feat/steady-play` and `feat/quick-travel` are reviewed here next.
