@@ -1,8 +1,16 @@
 # Studio work log
 
-## Job 24 · pictures ready, regression checks running · feat/tree-polish
+## Job 24 · verified · feat/tree-polish
 
-Code at 3b706802. Compare the crowns [before](studio-proof/trees-before.jpg) and [after](studio-proof/trees-after.jpg) and the six ages [before](studio-proof/trees-beforeyoung.jpg) and [after](studio-proof/trees-afteryoung.jpg). The second render reads the first render's cameras. All 191 focused tests passed. Far phone gaps in large oak, small pine and cherry fell from 23.6%, 40.3% and 33.2% to 9.0%, 14.8% and 9.4% respectively. [How to measure and reproduce](studio-trees.md#compare-the-crowns-and-young-plants). All 497 test files ran once across eight groups, 5,192 passed and one existing skip. Typecheck, library, standalone Studio, demo build, package validation and Learn passed. Designer controls, orchard, 200 trees and 2,000 trees passed locally. The dense phone scene still peaks at 20 draws and 59,999 triangles including ground and output, with no new pipelines in 16 views after rebaking on either software backend. Studio browser checks are still running.
+Ready for review on top of c9e9a813. Code through 3b706802. Compare the crowns [before](studio-proof/trees-before.jpg) and [after](studio-proof/trees-after.jpg) and the six ages [before](studio-proof/trees-beforeyoung.jpg) and [after](studio-proof/trees-afteryoung.jpg). Each after sheet reads the original camera frames. [How to reproduce and measure](studio-trees.md#compare-the-crowns-and-young-plants).
+
+- Through year five palms grow as ground rosettes. The trunk reaches mature thickness by ten. The lower date fronds arch to different heights. Birch has white bark with dark marks. Poplar and cypress trunks are lighter at noon. Poplar leaf groups attach to retained wood at every level. Willows mix four different sprays. Ash, aspen, bushes and oak start with distinct first-year leaves and branching.
+- The new eight-view test bounds extra holes inside the near crown at both lower levels for all 27 leafy kinds and both tiers. The three cacti have flowers and solid pads or stems. Empty area in the far phone mesh fell from 23.6% to 9.0% on large oak, 40.3% to 14.8% on small pine, 33.2% to 9.4% on cherry and 32.0% to 4.9% on poplar. Existing outline, colour and triangle limits stand.
+- All 191 focused tests passed. The full local suite covered all 497 files once in eight groups, 5,192 passed and one existing skip. Reran the interrupted first group. Typecheck, library, package validation, Studio and demo builds, Learn and all 25 Studio scripts passed. Reviewed all 48 first-hour screenshots and the tree captures. With six trees, Studio and CLI exports matched within each project (3,297,166 bytes on phone and 3,297,167 on desktop).
+- Controls, orchard, 200 trees and 2,000 trees passed. Forcing all 200 trees near took 8 draws and 282,003 triangles on phone. Across 16 views of 2,000 trees after a second bake, both WebGL 2 and WebGPU peaked at 20 draws and 59,999 triangles including ground and output, with 2.5 MiB of picture textures and zero new pipelines in play.
+- Limits. Software Chromium only. Phone frame time, hardware memory and graphics loss remain unverified. The first-year leaf pattern changes in a step at two. Far oaks can look fuller than near ones, small pines still have some gaps and the four willow sprays can repeat. The gap check samples unlit default recipes.
+
+**Suggested release text** — Palms start as rosettes, seedlings have distinct leaves, and birch bark shows dark markings. Willow branches and date fronds vary in length. Distant trees keep more of their crown within the existing phone budgets.
 
 ## Job 23 · verified · feat/tree-designer
 
