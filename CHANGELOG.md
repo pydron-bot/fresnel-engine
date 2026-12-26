@@ -1,5 +1,25 @@
 # Changelog
 
+## 9.0.0-rc.81
+
+### Lens flares, steady quality levels, Curbside 0.105.0 and Storm Rescue 1.4.0
+
+**Engine**
+
+- **`LensFlares`** gives any light a glow, uneven rays, a streak and faint reflections. Many lights share one draw, and whatever stands in front of a light hides its glare. See the guide.
+- `GpuBudgetGovernor` has `effectsFirst`: it gives up motion blur and far detail before sharpness. It learns the pace of a slower display, leaves the picture alone when the processor is what is slow, and brings the full picture back sooner after a heavy stretch.
+- Motion blur draws only what moves. `GameSky` has `shadowAhead`: the sun's shadows reach further ahead of the camera.
+- A change of quality level in play keeps the last picture on screen until the new level is ready.
+
+**Games**
+
+- Curbside: glare on the sun, headlights and lamps, and a choice of picture quality. On a phone the quality level is the same as before.
+- Storm Rescue: glare on the sun, the lighthouse, the searchlight and distress flares.
+
+**Checks**
+
+- `npm run test:curbside:flares`; `scripts/travel-probe.mjs --settings` picks a town right after another quality.
+
 ## 9.0.0-rc.80
 
 ### Characters that move by the animation system, and Curbside 0.104.0
