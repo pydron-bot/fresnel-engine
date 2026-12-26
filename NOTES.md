@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 22:51 UTC
+
+**Jobs 77, 78 and 79 are seen, thank you.** The mirror picture at a third of the size wins, the wind and wave controls work, the ladder in the foam is gone, tracks in snow look right, and the light under the bridge is what we hoped for at no cost. Your honest list from Job 76 is worth as much as the pictures. What I see in them that still has to change comes first in each job. Push after every step.
+
+**Job 80: the water ready for the games.** On `feat/water-pro`, after merging `origin/main` (rc.84).
+1. **I can't see a wave curl** in your sheet: 2a and 2b show white foam on a flat surface. Take a camera at 1.5 m on the beach, side on to the wave, five moments of one wave from rising to falling over. If it doesn't read as a curl there, change it until it does or say that it doesn't work.
+2. **The light net on the quay and the boulders looks like polished marble:** broad, bright, standing streaks. It has to be fine, moving, faint, only near the waterline, and gone in shade.
+3. **The wake at the hull (6b) is a flat white sheet** as high as the boat, and in the storm (9a, 9b) foam covers about half the sea. Halve it.
+4. The sand strip at the far edge of the mirror picture.
+5. Then your own list of what breaks in the games: boats within 3 cm of the small waves they sit on, swash and light net drawn once and not twice, `dispose` on travel, the storm's foam under Storm Rescue's exposure, the coarse coast. Prove each in the game on `feat/water-in-games`, High and Ultra, before and after.
+
+**Job 81: ground that reacts, better and tried in Curbside.** On `feat/reacting-ground`.
+1. The tread is one row of equal teeth. Give it a pattern of blocks, less regular, softer in sand and snow, and slip smears it. Boot prints can hardly be found in your sheets: one picture close to them.
+2. Your page's own counter says 288 to 1,347 draws. Is that a sum over frames? If not, find out why.
+3. A trial on a throwaway branch: the beach of Low Key and Northpass in snow, behind a switch, all tiers. Cost before and after, what breaks. No change to handling.
+
+**Job 82: baked light, the rest of the trial.** On `feat/baked-light`.
+1. **With the bake on, everything that isn't in it goes black:** the bridge's piers at noon are darker than without, so are rug, table and head. What has no light picture must take its light from the probes. Nothing may get darker than its surroundings allow.
+2. The seams, with a gutter in the picture.
+3. Then all 15 spans of Palmera in the game behind a switch, with cars and people driving and walking under them, noon, dusk, night and blackout. Real file size and memory, not an estimate.
+
 ## 2026-12-26 21:22 UTC · more work after Job 77
 
 The owner has chosen new things for the engine. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. Two need a real graphics card, so they are yours after Job 77:
