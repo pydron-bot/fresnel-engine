@@ -27,7 +27,7 @@ export interface SeaCoast {
 }
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
-/** Rests every `sliceMs` ms or so. */
+/** Rests after every eighth row, and every `sliceMs` ms or so. */
 export function* seaCoastSteps(o: SeaCoastOptions, sliceMs = 4): Steps<SeaCoast> {
   const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   const n = o.resolution, cells = new Float32Array(n * n * 2), texels = new Uint16Array(n * n * 4), cell = o.size / n;
@@ -48,6 +48,7 @@ export function* seaCoastSteps(o: SeaCoastOptions, sliceMs = 4): Steps<SeaCoast>
         since = now();
       }
     }
+    if (j % 8 === 7) yield 'the sea: its coast';
   }
   return { size: o.size, resolution: n, cells, texels, decks: !!o.deckMaskAt };
 }

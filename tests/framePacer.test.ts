@@ -9,6 +9,8 @@ function display(refreshMs = 16) {
   const pacer = (o: { share?: number; maxMs?: number } = {}) => new FramePacer({ ...o, now: () => t, requestFrame: (fn) => queue.push(fn), afterFrame: (fn) => fn(), afterTask: (fn) => tasks.push(fn) });
   return {
     pacer,
+    now: () => t,
+    request: (fn: (t: number) => void) => queue.push(fn),
     work: (ms: number) => void (t += ms),
     endTask: () => tasks.splice(0).forEach((fn) => fn()),
     async frame() {
@@ -171,5 +173,39 @@ describe('FramePacer: work between the frames of a running game', () => {
     const back = p.next();
     await d.frame();
     expect(await back).toBe(8);
+  });
+
+  it('leaves the frame to a game that fills it, and takes what a light one leaves', async () => {
+    const given = async (game: number, share: number) => {
+      const d = display();
+      let last = 0;
+      const p = new FramePacer({ share, maxMs: 24, now: d.now, requestFrame: d.request, afterFrame: (fn) => (d.work(game), fn()), afterTask: () => {} });
+      void (async () => { for (;;) { last = await p.next(); d.work(last); } })();
+      for (let i = 0; i < 60; i++) await d.frame();
+      return last;
+    };
+    // 16 ms a frame, 80% of it to be filled at most.
+    expect(await given(1, 0.5)).toBeCloseTo(8, 5);
+    expect(await given(8, 0.5)).toBeCloseTo(4.8, 5);
+    // Never nothing: it has to get there some day. And who waits for it gets it.
+    expect(await given(14, 0.5)).toBe(3);
+    expect(await given(8, 0.8)).toBeGreaterThan(8);
+  });
+
+  it('put aside, it takes no time at all until it is needed again, and loses nothing', async () => {
+    const d = display();
+    const p = d.pacer({ share: 0.5 });
+    let steps = 0;
+    void (async () => { for (;;) { await p.next(); steps++; d.work(4); } })();
+    for (let i = 0; i < 10; i++) await d.frame();
+    const had = steps;
+    p.hold();
+    for (let i = 0; i < 200; i++) await d.frame();
+    expect(steps).toBe(had);
+    expect(p.holding).toBe(true);
+    p.hurry(0.5);
+    for (let i = 0; i < 10; i++) await d.frame();
+    expect(steps).toBeGreaterThan(had + 5);
+    expect(p.holding).toBe(false);
   });
 });

@@ -140,9 +140,18 @@ export type SettingsControlSpec = {
       label: string;
       buttonText: string;
       confirmText?: string;
-      onAction(): void;
+      /**
+       * It asks the phone for something only a `click` may have (the clipboard, the share sheet): called from that, and
+       * nothing else.
+       */
+      needsClick?: boolean;
+      /** What it returns, now or later, shows on the button for a moment ("Copied"). */
+      onAction(): void | string | Promise<void | string>;
     }
 );
+
+/** How long a button shows what its action came to, ms. */
+const SAID_MS = 2500;
 
 export interface SettingsSectionSpec {
   id: string;
@@ -333,6 +342,8 @@ export class SettingsSheet implements Panel {
       btn.tabIndex = -1;
       btn.className = 'ui-action-btn';
       btn.textContent = ctrl.buttonText;
+      /** Counts what the button has said, so that an old word never takes a new one off. */
+      let said = 0;
       const fire = () => {
         if (ctrl.confirmText) {
           if (!this.arm.press(ctrl.id, performance.now())) {
@@ -343,14 +354,20 @@ export class SettingsSheet implements Panel {
           btn.textContent = ctrl.buttonText;
           btn.classList.remove('is-armed');
         }
-        ctrl.onAction();
+        const now = ++said;
+        void Promise.resolve(ctrl.onAction()).then((text) => {
+          if (!text || now !== said) return;
+          btn.textContent = text;
+          setTimeout(() => { if (now === said) btn.textContent = ctrl.buttonText; }, SAID_MS);
+        });
       };
       this.refreshers.push(() => {
+        said++;
         btn.textContent = ctrl.buttonText;
         btn.classList.remove('is-armed');
       });
       row.append(btn);
-      this.nav.add({ el: btn, activate: fire });
+      this.nav.add({ el: btn, activate: fire, clickOnly: ctrl.needsClick });
     }
 
     return row;

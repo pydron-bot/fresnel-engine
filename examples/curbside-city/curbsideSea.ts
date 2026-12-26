@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import { NO_DEPTH } from '../../src/webgpu/core/world';
 import { StormSea, type SeaLamp, type SeaLighting, type SeaSample } from '../../src/webgpu/water/stormSea';
 import type { FoamField } from '../../src/webgpu/water/foamField';
-import type { QualityTier } from '../../src/index';
+import type { QualityTier, Steps } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import type { SeaCoast } from '../../src/webgpu/water/seaCoast';
 import type { IslandField } from './island/islandField';
@@ -138,6 +138,10 @@ const SPRAY_STORM = { r: 0.42, g: 0.50, b: 0.62 };
 const LAMP_MAX_DIST2 = 280 * 280;
 const SPRAY_MAX_DIST2 = 135 * 135;
 
+/** What the sea is told of the land, worked out here: how deep it is, how sheltered, what stands in it and lies over it. */
+const readCoast = (o: CurbsideSeaOptions): Steps<SeaCoast> =>
+  curbsideCoastSteps(coastInputOf(o.mapId, o.map, o.tier, o.field, liftOf(o.scene)?.grid ?? null, o.feet ?? [])!, o.graph);
+
 /**
  * Live Curbside `StormSea` controller and `SeaField` provider.
  * Re-created cleanly on map change; tier switches swap the `FoamField` without recompiling the sea shader.
@@ -176,15 +180,24 @@ export class CurbsideSea {
   readonly windX = Math.cos(THREE.MathUtils.degToRad(32));
   readonly windZ = Math.sin(THREE.MathUtils.degToRad(32));
 
+  /**
+   * The same sea made a piece at a time, beside a running game (`core/steps.ts`): most of the work is reading the
+   * coast, unless that was done elsewhere (`opts.coast`).
+   */
+  static *build(opts: CurbsideSeaOptions): Steps<CurbsideSea> {
+    const coast = opts.coast ?? (yield* readCoast(opts));
+    const sea = new CurbsideSea({ ...opts, coast });
+    yield 'the sea near the shore';
+    return sea;
+  }
+
   constructor(opts: CurbsideSeaOptions) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
     this.collars = planWaterCollars(opts.map, opts.field, opts.feet);
-    const lift = liftOf(opts.scene);
-
     const ground = placeFor(opts.mapId).ground;
     const seaSpec = ground.sea;
     this.palette = seaPaletteFor(opts.mapId);
-    this.lift = lift;
+    this.lift = liftOf(opts.scene);
     this.deepDay.setHex(this.palette.deep).lerp(OCEAN_DEEP, seaSpec.deepLerp ?? 0.58);
     this.scatterDay.setHex(this.palette.scatter);
     // Warm sunlit golden sand bed so clear shallows reveal sand fading smoothly through turquoise into deep blue.
@@ -214,7 +227,7 @@ export class CurbsideSea {
       softShore: true,
       facetScale: seaSpec.facetScale ?? 2.15,
       clipLand: true,
-      coast: opts.coast ?? allAtOnce(curbsideCoastSteps(coastInputOf(opts.mapId, opts.map, opts.tier, opts.field, lift?.grid ?? null, opts.feet ?? [])!, opts.graph)),
+      coast: opts.coast ?? allAtOnce(readCoast(opts)),
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);

@@ -298,6 +298,8 @@ export {
   type SessionSegment,
   type SessionEvent,
   type SessionSource,
+  type SessionPlace,
+  type SessionSpot,
   type Reading,
 } from './core/sessionReport';
 export type { LightingHealth } from './core/lightingHealth';
@@ -440,7 +442,17 @@ export {
   FLING_GAP_MS,
   CLICK_TRAIL_MS,
   CLICK_TRAIL_PX,
+  TAP_STILL,
+  TAP_BUTTON,
+  TAP_IN_LIST,
+  TAP_HUD,
+  TAP_HUD_REACH,
+  TAP_PRESSED_CLASS,
+  tapCounts,
   type TapRect,
+  type TapRule,
+  type TapLoss,
+  type TapCount,
   type OnTapOptions,
 } from './ui/tap';
 export {

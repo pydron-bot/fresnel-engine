@@ -9,10 +9,9 @@
  * other, so everybody on the bridge is held by it.
  */
 import * as THREE from 'three/webgpu';
-import { allAtOnce, type Steps } from '../../src/core/steps';
 import type { CollisionWorld } from '../../src/physics/collision';
 import type { WorldLift } from '../../src/world/worldLift';
-import type { QualityTier } from '../../src/index';
+import { allAtOnce, type QualityTier, type Steps } from '../../src/index';
 import type { SoftEmit } from './curbsidePhase6';
 import { BENT, BREAKS_AT, DECK_Y, RAIL, RAIL_HIGH, RAIL_OUT, TOWER, type Bridge, type CausewayPlan, type Edge } from './causewayPlan';
 import { accent, hex, Mesher, shade, type Rgb } from './resort/mesher';
@@ -20,7 +19,7 @@ import { meshOf, resortMaterial } from './resort/material';
 
 const CONCRETE = hex('#b9b8b2'), COPING = hex('#d3d1c9'), SOFFIT = shade(CONCRETE, 0.55), STEEL = hex('#76808a'), DARK = hex('#33383d'), LAMP: Rgb = [1, 0.8, 0.52], PYLON = hex('#dcdcd6'), STAY = hex('#c3ccd4'), TIMBER = hex('#7d5c3c');
 /** Lengths of deck in one mesh. */
-export const STRETCH = 28;
+const STRETCH = 28;
 /** A short low bridge is drawn from here on, m. */
 const LOW_FAR = 110;
 /** Pieces of broken barrier at most, and those of one length: two halves in the air, two ends left standing. */
@@ -67,6 +66,9 @@ interface Rail { id: string; x: number; z: number; rot: number; long: number; nx
 interface Piece { on: boolean; still: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; turn: number; wet: boolean }
 interface Gull { x: number; z: number; rot: number; own: number; /** Seconds in the air; negative on its lamp. */ up: number; fx: number; fz: number }
 
+/** So many lengths of a bridge are made in one step of {@link CurbsideCauseways.build}. */
+export const AT_ONCE = 6;
+
 export class CurbsideCauseways {
   readonly group = new THREE.Group();
   readonly plan: CausewayPlan;
@@ -88,29 +90,25 @@ export class CurbsideCauseways {
   private sprayIn = 0;
   private look = 0;
 
-  constructor(private readonly o: CausewaysOptions, prebuilt?: true) {
-    const { plan, tier, scene } = o, phone = tier === 'phone' || tier === 'low';
-    this.plan = plan;
-    this.group.name = 'curbside-causeways';
-    this.material = resortMaterial(phone);
-    this.material.name = 'curbside-causeway';
-    if (!prebuilt) {
-      for (const b of plan.bridges) allAtOnce(this.buildSteps(b, !phone, Infinity));
-      this.finish(phone, scene);
-    }
-  }
-
-  /** Build causeways in small steps so long bridges never stall a frame during a crossing. */
-  static *buildSteps(o: CausewaysOptions, sliceMs = 4): Steps<CurbsideCauseways> {
-    const phone = o.tier === 'phone' || o.tier === 'low';
+  /** The same bridges made a stretch at a time, beside a running game (`core/steps.ts`). */
+  static *build(o: CausewaysOptions): Steps<CurbsideCauseways> {
     const c = new CurbsideCauseways(o, true);
-    for (const b of o.plan.bridges) yield* c.buildSteps(b, !phone, sliceMs);
-    c.finish(phone, o.scene);
+    yield* c.make();
     return c;
   }
 
-  private finish(phone: boolean, scene: THREE.Scene): void {
-    const { plan } = this.o;
+  /** @param later For {@link build}, which makes them itself. */
+  constructor(private readonly o: CausewaysOptions, later = false) {
+    this.plan = o.plan;
+    this.group.name = 'curbside-causeways';
+    this.material = resortMaterial(o.tier === 'phone' || o.tier === 'low');
+    this.material.name = 'curbside-causeway';
+    if (!later) allAtOnce(this.make());
+  }
+
+  private *make(): Steps<void> {
+    const { plan, tier, scene } = this.o, phone = tier === 'phone' || tier === 'low';
+    for (const b of plan.bridges) yield* this.bridge(b, !phone);
     if (this.rails.length) {
       const m = new Mesher();
       barrierPiece(m, RAIL / 2);
@@ -119,6 +117,7 @@ export class CurbsideCauseways {
     if (!phone) for (const b of plan.bridges) for (const [k, l] of b.lamps.entries()) if (l.gull) this.gulls.push({ x: l.hx, z: l.hz, rot: k * 1.7, own: k * 2.399 + b.edge, up: -1, fx: 0, fz: 0 });
     if (this.gulls.length) this.gullMesh = this.pool(gull(), 'gulls', this.gulls.length);
     scene.add(this.group);
+    yield 'the bridges';
   }
 
   private pool(m: Mesher, name: string, most: number): THREE.InstancedMesh {
@@ -133,11 +132,9 @@ export class CurbsideCauseways {
     return mesh;
   }
 
-  private *buildSteps(b: Bridge, detail: boolean, sliceMs: number): Steps<void> {
-    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-    let since = now();
+  private *bridge(b: Bridge, detail: boolean): Steps<void> {
     const { lift } = this.o, over = (x: number, z: number) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0);
-    // Bucket bridge features once by nearest length instead of rescanning every length per feature.
+    // What stands along it, by the length it is nearest to: looked up once, not for every length again.
     const bucket = <T,>(items: readonly T[], pos: (item: T) => readonly [number, number], checkNear: boolean): T[][] => {
       const out: T[][] = Array.from({ length: b.lengths.length }, () => []);
       for (const item of items) {
@@ -170,12 +167,9 @@ export class CurbsideCauseways {
       m = new Mesher();
       made = [];
     };
-    for (let i = 0; i < b.lengths.length; i++) {
-      const l = b.lengths[i];
-      if (i % STRETCH === 0) {
-        close();
-        if (i > 0 && now() - since >= sliceMs) { yield 'distant lights: causeways'; since = now(); }
-      }
+    for (const [i, l] of b.lengths.entries()) {
+      if (i % STRETCH === 0) close();
+      if (i % AT_ONCE === AT_ONCE - 1) yield 'the bridges';
       // The road's own top, for the paving to lie on (painted on lifted land it writes no depth, and the sea would show),
       // and what one sees from a boat.
       const lip = (e: Edge, y: number, out = 0): [number, number, number] => [e.x + e.nx * out, y, e.z + e.nz * out];
@@ -218,7 +212,7 @@ export class CurbsideCauseways {
     for (let i = 0; i < this.rails.length; i++) {
       const r = this.rails[i];
       if (r.id.startsWith(`causeway-${b.edge}-`)) this.wall(r);
-      if ((i & 31) === 31 && now() - since >= sliceMs) { yield 'distant lights: causeways'; since = now(); }
+      if ((i & 31) === 31) yield 'the bridges';
     }
   }
 

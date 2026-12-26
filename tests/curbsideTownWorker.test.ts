@@ -7,13 +7,14 @@ import * as THREE from 'three';
 import { Scene, type Mesh } from 'three/webgpu';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { planCauseways } from '../examples/curbside-city/causewayPlan';
-import { CurbsideCauseways, STRETCH } from '../examples/curbside-city/causeways';
+import { AT_ONCE, CurbsideCauseways } from '../examples/curbside-city/causeways';
 import { coastInputOf, usesStormSea } from '../examples/curbside-city/curbsideSea';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/mapField';
 import { planPaving } from '../examples/curbside-city/island/paving';
 import { bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { PLACE_IDS, placeFor } from '../examples/curbside-city/places/index';
+import { curbsideCoastSteps } from '../examples/curbside-city/town/coast';
 import { landInput, seaInput, TOWN_JOBS, type Land, type SeaInput } from '../examples/curbside-city/town/plain';
 import { withLinks } from '../examples/curbside-city/travel/links';
 import { allAtOnce, type Steps } from '../src/core/steps';
@@ -99,6 +100,8 @@ describe.each(PLACE_IDS)('%s', (id) => {
       if (!sea) return void expect(usesStormSea(id, linked)).toBe(false);
       const beside = await work.ask('sea', sea), here = allAtOnce(TOWN_JOBS.sea(sea));
       expect(digest(beside)).toStrictEqual(digest(here));
+      // And from the game's own graph and lift, which is what the sea does by itself.
+      expect(digest(allAtOnce(curbsideCoastSteps(o!, graphFromMap(linked))))).toStrictEqual(digest(here));
       const slow = restless(TOWN_JOBS.sea(sea));
       expect(slow.rests).toBeGreaterThan(200);
       expect(digest(slow.result)).toStrictEqual(digest(here));
@@ -120,13 +123,13 @@ describe.each(PLACE_IDS)('%s', (id) => {
       const options = () => ({ scene: new Scene(), plan, tier, collision: new CollisionWorld(), lift });
       const once = options(), slow = options(), dropped = options();
       new CurbsideCauseways(once);
-      const { rests } = restless(CurbsideCauseways.buildSteps(slow));
+      const { rests } = restless(CurbsideCauseways.build(slow));
       expect(meshes(slow.scene)).toStrictEqual(meshes(once.scene));
       expect(slow.collision).toEqual(once.collision);
-      // A short bridge is one piece.
-      expect(rests > 0).toBe(plan.bridges.some((b) => b.lengths.length > STRETCH));
-      if (!rests) continue;
-      const half = CurbsideCauseways.buildSteps(dropped, 0);
+      const most = Math.max(0, ...plan.bridges.map((b) => b.lengths.length));
+      expect(rests).toBeGreaterThanOrEqual(1 + Math.floor(most / AT_ONCE));
+      if (most < AT_ONCE) continue;
+      const half = CurbsideCauseways.build(dropped);
       half.next();
       half.return(undefined as never);
       expect(dropped.scene.children).toEqual([]);

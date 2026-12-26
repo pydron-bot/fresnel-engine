@@ -1,8 +1,8 @@
 # Changelog
 
-## 9.0.0-rc.75
+## 9.0.0-rc.76
 
-### Curbside 0.102.2: calm lights, sinking cars, smoother roads between towns
+### Curbside 0.102.3: calm lights, sinking cars, smoother roads between towns
 
 - Distant lamps hide behind roofs, dim when they are drawn larger than they are, and show the brightest where they overlap instead of the sum.
 - A storm's haze takes the colour of its clouds and of the lightning.
@@ -21,6 +21,15 @@
 - `ReplicationServer` and `ReplicationClient` in `fresnel-engine/experimental` keep a game's components in step over any connection. You name the fields, how finely and how often they are sent, and give both sides the function that moves a player. Your own character answers at once, everybody else moves evenly, shots are judged by what the shooter saw, and nothing about hidden things is sent to a player.
 - The server checks and limits every message and reads it completely before anything happens. A player who drops out can come back to their place. You bring the connection itself. It has not been tried over a real network yet.
 - [Guide](docs/roadmap/replication.md). `npm run bench:replication` shows what it costs on your machine.
+
+## 9.0.0-rc.75
+
+### Touches after a turn, in games opened from an iPhone's Home Screen
+
+- After every turn, return and resize, `fillHomeScreen` has iOS work out again where the page is, by scrolling a page that stands still one pixel and back. iOS can draw the turned page in place and count its touches from an old scroll position (WebKit bugs 235684 and 254861 describe it). We have not seen the fault on a simulated iPhone, so this rests on WebKit's source. It never does so under a finger or with the keyboard up, and it leaves pages that scroll alone.
+- The page is taller than the screen only upright.
+- `homeScreenReport()` in `fresnel-engine/offline` says in one line what was put right, for a debug report.
+- Curbside is 0.102.2. Storm Rescue gets the same fix.
 
 ## 9.0.0-rc.74
 

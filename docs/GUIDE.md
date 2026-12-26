@@ -213,13 +213,14 @@ Another build tool can write the worker itself with `offlineWorkerSource({ id, r
 ```ts
 import { drawLaunchImages, fillHomeScreen, InstallOffer, installSteps } from 'fresnel-engine/offline';
 
-fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and under a see-through status bar
+fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and touches that land beside their button after a turn
 void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
 
 const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
 offer.onChange(() => showInstall(offer.way, offer.suggest));
 ```
 
+- `homeScreenReport()` says in one line how often either was put right, for a bug report. It is empty in a browser tab.
 - `offer.way` is null when there is nothing to offer: hide the button. For `prompt`, the button calls
   `offer.install()`, which opens the browser's dialog. For every other way show `installSteps(offer.way)`: Share and
   Add to Home Screen on an iPhone or iPad, Add to Dock in Safari on a Mac, the menu in Firefox on Android, and “open
@@ -1170,6 +1171,16 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
 - **Buttons under a second thumb.** A browser sends `click` only for a lone finger. Bind HUD buttons with `onTap`, or
   call `delegateTaps(root)` once for a page that already uses `click`. Both time a tap by the browser's own stamps
   (`eventTime`), so a slow frame doesn't turn it into a long press.
+- **What counts as a press.** A `<button>` bound with either fires when the finger lifts on or near it, however the thumb
+  rolled and however long it stayed, as a phone's own buttons do. In a list that scrolls, a push up or down is a scroll.
+  Anything else (a map's canvas) takes only a short, still tap. For a button on the driving display pass
+  `onTap(el, fn, { hud: true, press: () => haptics.touch(true) })`: it answers 12 px beside itself (`--tap-reach`, or
+  `--tap-top` … `--tap-left`, in CSS), the nearer of two wins, the phone's own gestures are kept off it, a short press
+  the phone takes away still counts, and a finger that lands beside it and rolls on to it presses it. A thumb that goes
+  down beside it and pushes away, or is still there after 600 ms, gets the stick. An element with `overflow: hidden`
+  clips what it answers beside itself. `press` runs as the finger goes down. Every pressed control has the class
+  `tap-pressed`, at once and for at least 120 ms: style that rather than `:active`, which iOS may not show.
+  `tapCounts()` has each control's presses, and those that did nothing by why.
 
 ```ts
 type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
@@ -2027,7 +2038,7 @@ bench.start(
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
-| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). Give it `where: () => ({ map, x, z, … })` and the report and the saved session also say where: the place of each long frame, and the 64 m squares of the map with the most time in slow frames (over 40 ms). On touch it lists the presses on the display's `onTap` buttons and on the menu controls that lost most, why some did nothing, and where near misses fell. `copyReport()` and `saveSession()` say what became of them, so a game can offer both in its own settings: call them straight from a `click` (`needsClick` on a `SettingsSheet` action), the only event a phone opens the clipboard and the share sheet for. Nothing is sent anywhere. |
 | `GameBenchmark` | **Benchmark mode** for games: scripted scenarios, warm-up / prewarm, hitches with attribution, pipelines compiled after warm-up, post rebuilds; overlay, report, `?bench` (§11.3). |
 | `BenchmarkRunner` | Legacy frame-time runner: warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
 

@@ -30,6 +30,18 @@ const build = (plan: CausewayPlan, tier: 'phone' | 'high' = 'phone') => {
 };
 
 describe("Curbside's roads over the water", () => {
+  it('made a stretch at a time, they are the same to the last bit', () => {
+    const { plan } = town('sterling');
+    const { bridges } = build(plan);
+    const collision = new CollisionWorld();
+    const steps = CurbsideCauseways.build({ scene: new THREE.Scene(), plan, tier: 'phone', collision, lift: null });
+    let n = 0, r = steps.next();
+    for (; !r.done; r = steps.next()) n++;
+    expect(n).toBeGreaterThan(5);
+    const data = (c: CurbsideCauseways) => (c.group.children as THREE.Mesh[]).map((m) => [m.name, Buffer.from(m.geometry.attributes.position.array.buffer).toString('base64'), Buffer.from(m.geometry.index!.array.buffer).toString('base64')]);
+    expect(data(r.value)).toEqual(data(bridges));
+  });
+
   it('every coast has a rail on both sides, lamps, feet, towers and a lay-by to walk on', () => {
     for (const id of ['city', 'lowkey', 'sterling']) {
       const { graph, field, plan } = town(id);
