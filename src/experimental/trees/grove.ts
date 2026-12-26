@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { attribute, positionGeometry, texture, uniform, uv, vec3, select, sin, vec2, normalMap } from 'three/tsl';
+import { attribute, positionLocal, texture, uniform, uv, vec3, select, sin, vec2, normalMap } from 'three/tsl';
 import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../webgpu/foliage/hyperTextures';
 import { buildWind } from '../../webgpu/foliage/wind';
 import { buildOctImpostor } from '../../webgpu/foliage/impostor';
@@ -11,6 +11,16 @@ export function treeMaps(high = false) {
   // Sprig cards are seen at grazing angles in the canopy. Avoid anisotropic taps per overlapping card.
   for (const kind of [...Object.values(maps.foliage), ...Object.values(maps.bark)]) {
     kind.albedo.anisotropy = kind.normal.anisotropy = 1;
+  }
+  // Hyper foliage normally gets transmitted sunlight in its shader. Lift the dark leaf
+  // midtones here so the same colours also reach standard glTF materials and far views.
+  for (const { albedo } of Object.values(maps.foliage)) {
+    const data = albedo.image.data!;
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = Math.min(255, data[i] * 1.55 + 18);
+      data[i + 1] = Math.min(255, data[i + 1] * 1.55 + 29);
+      data[i + 2] = Math.min(255, data[i + 2] * 1.45 + 12);
+    }
   }
   return maps;
 }
@@ -48,13 +58,14 @@ export function grove(groups: { tree: DesignedTree; plants: Plant[] }[], maps: H
       sprig = texture(sprigs.albedo, uv());
     const tint = uniform(new T.Color()),
       presence = uniform(1);
-    const waving = wind.windAt(vec2(positionGeometry.x, positionGeometry.z));
+    const waving = wind.windAt(vec2(positionLocal.x, positionLocal.z));
     const sway = foliage.y
       .pow(2)
       .mul(Math.min(0.35, shape.height * 0.04))
       .add(foliage.z.mul(0.065))
-      .add(foliage.x.mul(sin(wind.uTime.mul(6).add(positionGeometry.x.mul(7))).mul(0.035)));
-    mat.positionNode = positionGeometry.add(vec3(waving.x, 0, waving.y).mul(sway));
+      .add(foliage.x.mul(sin(wind.uTime.mul(6).add(positionLocal.x.mul(7))).mul(0.035)));
+    // The local position already includes the instance transform. Preserve each tree’s planting.
+    mat.positionNode = positionLocal.add(vec3(waving.x, 0, waving.y).mul(sway));
     mat.colorNode = select(leaf, sprig.rgb.mul(tint), base.rgb).mul(attribute<'vec3'>('color', 'vec3'));
     mat.opacityNode = select(leaf, sprig.a.mul(presence), base.a);
     mat.normalNode = normalMap(
