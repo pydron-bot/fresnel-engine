@@ -720,6 +720,7 @@
       "PRINT_CUT_FEATURE_ID": "fresnel-engine/stylized",
       "PadButtonBinding": "fresnel-engine",
       "PadTone": "fresnel-engine",
+      "PageView": "fresnel-engine",
       "Panel": "fresnel-engine",
       "ParkingSpotDef": "fresnel-engine/urban",
       "ParticleBurstOptions": "fresnel-engine",
