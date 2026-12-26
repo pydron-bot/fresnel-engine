@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, cos, float, Fn, instanceIndex, int, max, sin, sqrt, storage, texture, textureStore, uint, uniform,
+  abs, clamp, cos, float, Fn, instanceIndex, int, max, sin, smoothstep, sqrt, storage, texture, textureStore, uint, uniform,
   uvec2, vec2, vec4,
 } from 'three/tsl';
 
