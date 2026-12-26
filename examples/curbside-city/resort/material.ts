@@ -7,8 +7,23 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/index';
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
+import {
+  type BakedLightUniforms,
+  type BakedProbeGridData,
+  createBakedProbeIrradianceNode,
+} from '../../../src/webgpu/lighting/bakedLight';
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
 import { ACCENTS, FINISH, WINDOWS, type Finish, type Mesher } from './mesher';
+
+/** Optional baked-light binding for Palmera's 15 spans (`?bakedLight=1` only — zero change when unset). */
+export interface PalmeraBakedLightBinding {
+  uniforms: BakedLightUniforms;
+  grids: { grid: BakedProbeGridData; tex: THREE.DataTexture }[];
+}
+let palmeraBakedLight: PalmeraBakedLightBinding | null = null;
+export function setPalmeraBakedLight(binding: PalmeraBakedLightBinding | null): void {
+  palmeraBakedLight = binding;
+}
 
 /** `walls`: it has windows (`aFace`). `afloat`: it rides the water (`aBerth`: its middle, how long it is, its own time). `chase`: its lights run round (m from its middle). */
 export interface ResortLook { walls?: boolean; afloat?: boolean; chase?: boolean }
@@ -178,6 +193,21 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     c.mulAssign(float(1).sub(wet.mul(0.34)));
     smooth.assign(max(smooth, wet.mul(0.72)));
     glow.addAssign(sky.mul(wet).mul(smoothstep(0.6, 0.95, nrm.y)).mul(0.35));
+    // Job 82 Step 3: opt-in baked 3D probes covering all 15 Palmera spans (zero extra draws, zero change when OFF).
+    if (palmeraBakedLight) {
+      for (const { grid, tex } of palmeraBakedLight.grids) {
+        const fx = smoothstep(grid.min[0] - 8, grid.min[0] + 6, p.x).mul(smoothstep(grid.max[0] + 8, grid.max[0] - 6, p.x));
+        const fy = smoothstep(grid.min[1] - 4, grid.min[1] + 2, p.y).mul(smoothstep(grid.max[1] + 4, grid.max[1] - 2, p.y));
+        const fz = smoothstep(grid.min[2] - 8, grid.min[2] + 6, p.z).mul(smoothstep(grid.max[2] + 8, grid.max[2] - 6, p.z));
+        const wt = fx.mul(fy).mul(fz);
+        const irr = createBakedProbeIrradianceNode(tex, grid, palmeraBakedLight.uniforms, p, nrm, {
+          normalOffset: 0.95,
+          minSkyFloor: 0.0,
+          gain: 0.92,
+        });
+        glow.addAssign(irr.mul(c).mul(wt));
+      }
+    }
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
   m.roughnessNode = clamp(float(1).sub(smooth), 0.06, 1);

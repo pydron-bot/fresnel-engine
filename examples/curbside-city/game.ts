@@ -20,6 +20,17 @@
  * `?demo=auto`.
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
+import {
+  type BakedLightFile,
+  type BakedLightUniforms,
+  type BakedProbeGridData,
+  bakedFileGpuBytes,
+  createBakedLightUniforms,
+  createBakedProbeTexture,
+  decodeFblt,
+  sampleProbeGrid,
+} from '../../src/webgpu/lighting/bakedLight';
+import { setPalmeraBakedLight } from './resort/material';
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
@@ -1044,6 +1055,30 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.35);
   await host.breathe();
   timer.lap('(paint)');
+  let palmeraBakedFile: BakedLightFile | null = null;
+  let palmeraBakedUniforms: BakedLightUniforms | null = null;
+  let palmeraBakedTexs: THREE.DataTexture[] = [];
+  let palmeraBakedGrids: BakedProbeGridData[] = [];
+  let palmeraBakedRawBytes = 0;
+  let palmeraBakedGpuBytes = 0;
+  let palmeraBakedEnabled = true;
+  let palmeraForcedBlackout = false;
+  let palmeraCamLock: { x: number; y: number; z: number; tx: number; ty: number; tz: number } | null = null;
+  if (currentMapId === 'palmera' && urlParams.get('bakedLight') === '1') {
+    const res = await fetch('../assets/baked/palmera_spans.fblt');
+    if (!res.ok) throw new Error(`palmera_spans.fblt fetch failed: ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    palmeraBakedRawBytes = bytes.length;
+    palmeraBakedFile = decodeFblt(bytes);
+    palmeraBakedUniforms = createBakedLightUniforms();
+    palmeraBakedGrids = palmeraBakedFile.probeGrids;
+    palmeraBakedTexs = palmeraBakedGrids.map((g) => createBakedProbeTexture(g));
+    palmeraBakedGpuBytes = bakedFileGpuBytes(palmeraBakedFile);
+    setPalmeraBakedLight({
+      uniforms: palmeraBakedUniforms,
+      grids: palmeraBakedGrids.map((grid, i) => ({ grid, tex: palmeraBakedTexs[i] })),
+    });
+  }
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
   const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest), rest);
   /**
@@ -10354,7 +10389,48 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // a blast's flash), the bloom's day → night ramp and the keys' linear fog: uniforms only (curbsideLook.ts).
       exposureFlash *= Math.exp(-dt / 0.065);
       const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
-      const blackoutDark = blackout.apply(sky.night);
+      const blackoutDark = palmeraForcedBlackout ? 1 : blackout.apply(sky.night);
+      if (palmeraBakedUniforms) {
+        const hour = clock.hour;
+        const duskW = Math.max(0, 1 - Math.abs(hour - 18.4) / 2.4);
+        const noonW = Math.max(0, (1 - sky.night) * Math.sin(Math.max(0, Math.min(Math.PI, ((hour - 5.5) / 13) * Math.PI))));
+        const lampScale = palmeraForcedBlackout ? 0 : Math.max(0, 1 - blackoutDark) * (sky.night > 0.25 ? 1.75 : duskW > 0.15 ? 1.1 : 0.18);
+        palmeraBakedUniforms.uSkyColor.value.setRGB(
+          sky.skyTint.r * (sky.night > 0.3 ? 0.5 : 0.72),
+          sky.skyTint.g * (sky.night > 0.3 ? 0.55 : 0.78),
+          sky.skyTint.b * (sky.night > 0.3 ? 0.85 : 0.92),
+        );
+        palmeraBakedUniforms.uNoonBounceColor.value.setHex(0xffe8c6).multiplyScalar(noonW * 0.95);
+        palmeraBakedUniforms.uDuskBounceColor.value.setHex(0xff9b5a).multiplyScalar(duskW * 1.25);
+        palmeraBakedUniforms.uLampColor.value.setHex(0xffca7a).multiplyScalar(lampScale);
+        palmeraBakedUniforms.uBakedMix.value = palmeraBakedEnabled ? 1.0 : 0.0;
+        // Sample baked 3D probes for the player car & nearby pedestrians under any of the 15 spans.
+        const applyProbeToObject = (obj: THREE.Object3D | undefined, wx: number, wy: number, wz: number) => {
+          if (!obj) return;
+          const g = palmeraBakedGrids.find((gr) =>
+            wx >= gr.min[0] && wx <= gr.max[0] && wy >= gr.min[1] && wy <= gr.max[1] && wz >= gr.min[2] && wz <= gr.max[2]);
+          let er = 0, eg = 0, eb = 0;
+          if (g && palmeraBakedEnabled) {
+            const p = sampleProbeGrid(g, wx, wy, wz);
+            er = palmeraBakedUniforms!.uSkyColor.value.r * p.sky * 0.75 + palmeraBakedUniforms!.uNoonBounceColor.value.r * p.noon * 0.95 + palmeraBakedUniforms!.uDuskBounceColor.value.r * p.dusk * 1.1 + palmeraBakedUniforms!.uLampColor.value.r * p.lamp * 1.35;
+            eg = palmeraBakedUniforms!.uSkyColor.value.g * p.sky * 0.75 + palmeraBakedUniforms!.uNoonBounceColor.value.g * p.noon * 0.95 + palmeraBakedUniforms!.uDuskBounceColor.value.g * p.dusk * 1.1 + palmeraBakedUniforms!.uLampColor.value.g * p.lamp * 1.35;
+            eb = palmeraBakedUniforms!.uSkyColor.value.b * p.sky * 0.75 + palmeraBakedUniforms!.uNoonBounceColor.value.b * p.noon * 0.95 + palmeraBakedUniforms!.uDuskBounceColor.value.b * p.dusk * 1.1 + palmeraBakedUniforms!.uLampColor.value.b * p.lamp * 1.35;
+          }
+          obj.traverse((child) => {
+            const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+            if (mat && mat.emissive && mat.userData?.__j82BaseEm !== undefined) {
+              mat.emissive.setRGB(er, eg, eb);
+            } else if (mat && mat.emissive && (mat.color?.r ?? 0) + (mat.color?.g ?? 0) + (mat.color?.b ?? 0) > 0.1) {
+              mat.userData.__j82BaseEm = true;
+            }
+          });
+        };
+        applyProbeToObject(car.group, car.position.x, car.position.y + 1.0, car.position.z);
+        for (let pi = 0; pi < Math.min(8, crowd.pedestrians.length); pi++) {
+          const pd = crowd.pedestrians[pi];
+          applyProbeToObject(pedModels[pi]?.root, pd.x, (citySurfaceHeight(pd.x, pd.z) || 0) + 1.2, pd.z);
+        }
+      }
       curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }, skyKeys) * phoneNightScale * (1 - 0.68 * blackoutDark)
         // A storm's cloud takes the daylight (the lamps have the night to themselves), and lightning gives some back.
         * (1 - 0.3 * stormSky.cloud * (1 - sky.night)) * (1 + 0.3 * stormSky.flash));
@@ -10530,6 +10606,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
+      if (palmeraCamLock) {
+        camera.up.set(0, 1, 0);
+        camera.position.set(palmeraCamLock.x, palmeraCamLock.y, palmeraCamLock.z);
+        camera.lookAt(palmeraCamLock.tx, palmeraCamLock.ty, palmeraCamLock.tz);
+        camera.updateMatrixWorld();
+      }
       pipeline.render(dt, sky.sunDir);
       stopLift?.();
       restoreShot?.();
@@ -11625,10 +11707,45 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // so 0 draws) would write over this one's report.
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
+  if (palmeraBakedFile) {
+    (window as unknown as Record<string, unknown>).__j82Palmera = {
+      setHour(h: number) { clock.hour = h; sky.hour = h; },
+      setBlackout(on: boolean) { palmeraForcedBlackout = on; },
+      setBaked(on: boolean) { palmeraBakedEnabled = on; },
+      setCam(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+        palmeraCamLock = { x, y, z, tx, ty, tz };
+        observeMode = true;
+      },
+      groundY(x: number, z: number) { return citySurfaceHeight(x, z); },
+      placeActors(cx: number, cy: number, cz: number, yaw: number, px: number, pz: number) {
+        car.position.set(cx, cy, cz);
+        car.yaw = yaw;
+        if (crowd.pedestrians[0]) {
+          crowd.pedestrians[0].x = px;
+          crowd.pedestrians[0].z = pz;
+        }
+      },
+      info() {
+        return {
+          spansCount: cityData.terrain?.spans?.length ?? 0,
+          fbltRawBytes: palmeraBakedRawBytes,
+          gpuVramBytes: palmeraBakedGpuBytes,
+          grids: palmeraBakedGrids.map((g) => ({
+            id: g.id, nx: g.nx, ny: g.ny, nz: g.nz,
+            solidMasked: g.solid.reduce((s, v) => s + v, 0),
+          })),
+          bakedOn: palmeraBakedEnabled,
+          blackoutOn: palmeraForcedBlackout,
+          hour: +clock.hour.toFixed(2),
+          carPos: [+car.position.x.toFixed(1), +car.position.y.toFixed(1), +car.position.z.toFixed(1)],
+        };
+      },
+    };
+  }
   throughBoot();
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
-    () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); },
+    () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); setPalmeraBakedLight(null); palmeraBakedTexs.forEach((t) => t.dispose()); },
     () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
