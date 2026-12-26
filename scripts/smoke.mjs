@@ -217,6 +217,8 @@ const PAGES = [
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
+  // The orchard: 30 kinds grown and their distance pictures taken while it loads.
+  { name: 'feature-tree-designer', path: 'features/tree-designer/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));

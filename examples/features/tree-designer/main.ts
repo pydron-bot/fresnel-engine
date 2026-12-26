@@ -325,12 +325,15 @@ function draw(dt: number) {
 lab.apply();
 draw(0);
 await loading.done();
-let last = performance.now();
+let last = performance.now(),
+  frames = 0;
 renderer.setAnimationLoop((t) => {
+  frames++;
   draw(Math.min(0.06, (t - last) / 1000));
   last = t;
 });
 Object.assign(window, {
+  __fresnel: { stats: () => ({ frames, ...state }) },
   __orchard: {
     backend,
     renderer,
