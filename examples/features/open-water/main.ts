@@ -61,7 +61,13 @@ const initCam: CamPreset =
     : 'default';
 
 const initStateParam = params.get('state');
-let seaState = initStateParam !== null ? THREE.MathUtils.clamp(parseFloat(initStateParam) || 0, 0, 1) : (initTod === 'storm' ? 0.88 : SCENE_KIND === 'boat' ? 0.42 : SCENE_KIND === 'island' ? 0.34 : 0.45);
+const windMsParam = params.get('windMs');
+const windMsToState = (ms: number): number => THREE.MathUtils.clamp(ms <= 0 ? 0 : ms / 25.0, 0, 1);
+let seaState = windMsParam !== null
+  ? windMsToState(parseFloat(windMsParam) || 0)
+  : initStateParam !== null
+    ? THREE.MathUtils.clamp(parseFloat(initStateParam) || 0, 0, 1)
+    : (initTod === 'storm' ? 0.88 : SCENE_KIND === 'boat' ? 0.42 : SCENE_KIND === 'island' ? 0.34 : 0.45);
 const knotsParam = params.get('knots');
 const boatKnots = knotsParam !== null ? Math.max(1, Math.min(45, parseFloat(knotsParam) || 22)) : 22.35;
 const boatStraight = params.get('straight') === '1';
@@ -82,8 +88,12 @@ const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.25 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
+// ---- Shared uniforms driving seabed/sand/rock wet darkening & caustics
 renderer.shadowMap.enabled = !phone;
 renderer.shadowMap.autoUpdate = false; // static island/boat lighting: refresh only when sun moves (halves draws!)
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  renderer.shadowMap.needsUpdate = true;
+});
 const isWebGPU = Boolean((renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
 if (isWebGPU) {
   try {
@@ -853,13 +863,20 @@ lab.setBackend(info.backendName);
 await load.step('shaders');
 const compileStart = performance.now();
 try {
+  // Bake static shadow map FIRST while dryOnlyGroup (trees, pines, quay deck, lamps) IS visible!
   renderer.shadowMap.needsUpdate = true;
+  water.group.visible = false;
+  dryOnlyGroup.visible = true;
+  skyMesh.visible = true;
   await renderer.compileAsync(scene, camera);
+  renderer.render(scene, camera); // consumes the single shadow bake WITH trees visible!
+  water.group.visible = true;
   if (refractRT) {
     const prev = renderer.getRenderTarget();
     water.group.visible = false;
     dryOnlyGroup.visible = false;
     skyMesh.visible = false;
+    renderer.shadowMap.needsUpdate = false; // NEVER consume shadow bake while trees are hidden!
     renderer.setRenderTarget(refractRT);
     await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);
@@ -894,9 +911,12 @@ function renderOnce(dt: number): void {
   scene.fog = camera.position.y < water.sea.heightAt(camera.position.x, camera.position.z) - 0.12 ? underFog : null;
 
   // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`): ONLY submerged/shore props!
+  // Save & pause `shadowMap.needsUpdate` so a sun-move shadow bake NEVER runs while dryOnlyGroup (trees) is hidden!
   if (refractRT) {
     const before = renderer.info.render.drawCalls;
     const prev = renderer.getRenderTarget();
+    const pendingShadow = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
     water.group.visible = false;
     dryOnlyGroup.visible = false;
     skyMesh.visible = false;
@@ -906,6 +926,7 @@ function renderOnce(dt: number): void {
     water.group.visible = true;
     dryOnlyGroup.visible = true;
     skyMesh.visible = true;
+    renderer.shadowMap.needsUpdate = pendingShadow;
     lastRefractDraws = renderer.info.render.drawCalls - before;
   } else {
     lastRefractDraws = 0;
@@ -916,11 +937,14 @@ function renderOnce(dt: number): void {
   if (lensRT && eyeAboveWater && water.underwater && water.underwater.drops.wetness > 0.01) {
     const prev = renderer.getRenderTarget();
     const ov = water.underwater.overlayMesh;
+    const pendingShadow = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
     ov.visible = false;
     renderer.setRenderTarget(lensRT);
     renderer.render(scene, camera);
     renderer.setRenderTarget(prev);
     ov.visible = true;
+    renderer.shadowMap.needsUpdate = pendingShadow;
   }
 
   const mainBefore = renderer.info.render.drawCalls;
@@ -969,6 +993,15 @@ const p95 = (arr: number[]): number => {
   setPreset(p: CamPreset) { applyCameraPreset(p); renderOnce(0); },
   setState(s: number) { seaState = s; water.sea.state = s; uWaterState.value = s; renderOnce(0); },
   setTime(t: TimeOfDay) { applyTimeOfDay(t); renderOnce(0); },
+  setSunAngle(azDeg: number, elDeg = 42) {
+    const az = THREE.MathUtils.degToRad(azDeg), el = THREE.MathUtils.degToRad(elDeg);
+    uSunDir.value.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
+    sun.position.copy(uSunDir.value).multiplyScalar(120);
+    water.sea.setLighting({ sunDir: uSunDir.value, sunColor: uSunColor.value, horizon: uSkyHorizon.value, zenith: uSkyZenith.value });
+    renderer.shadowMap.needsUpdate = true;
+    renderOnce(0);
+  },
+  rebakeShadows() { renderer.shadowMap.needsUpdate = true; renderOnce(0); },
   setFrozen(f: boolean) { frozen = f; },
   triggerDrops() { water.underwater?.drops.trigger(); renderOnce(0); },
   stats() {
