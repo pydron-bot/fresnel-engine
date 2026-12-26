@@ -74,6 +74,12 @@ export class PoleFx {
     return this.down.length;
   }
 
+  /** Is the lamp whose head hung at (x, z) lying? (All of them, not only those put out in the shaders.) */
+  lampDown(x: number, z: number): boolean {
+    if (this.lamps > 0) for (const f of this.down) if (f.lamp && Math.abs(f.hx - x) < 0.1 && Math.abs(f.hz - z) < 0.1) return true;
+    return false;
+  }
+
   /** `item` was knocked down, falling toward (dx, dz) (a unit vector). */
   topple(item: PoleItem, dx: number, dz: number): void {
     this.props.knock(item.id);

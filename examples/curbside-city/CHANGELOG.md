@@ -1,5 +1,15 @@
 # Curbside
 
+## [0.105.0] - 2026-12-26 — Light in the lens
+
+**Light in the lens.** The low sun, oncoming headlights and street lamps in the rain glare and bloom. A house or a car in front hides the glare.
+
+**Picture quality.** On a computer, choose Automatic, Low, Medium, High or Ultra in Settings, Display. Automatic finds out what your computer runs smoothly and stays with it. It gives up motion blur and far detail first and sharpness last. On High and Ultra, shadows reach further ahead. On a phone, Automatic is the lightest and smoothest choice.
+
+**Changing the quality** keeps the last picture on the screen until the new one is ready. Until now the screen went black.
+
+**Mended.** White lines flickered across the road on the long bridges. A town you picked on the map right after changing the quality could come up on the old one.
+
 ## [0.104.0] - 2026-12-26 — In by the door
 
 **You get in and out by the door.** You run to the car, take the handle, open the door and climb in. You get out past the open door and it shuts behind you. A driver you throw out leaves by the same door, and so do the police. Press a pedal on the way in and you are at the wheel at once.

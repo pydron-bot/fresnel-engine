@@ -1017,7 +1017,7 @@ export function onTheHomeScreen(showInstall: (way: InstallWay | null, suggest: b
 }
 
 // ---------------------------------------------------------------- 4.1 An open sea and a boat · 4.4 GlowSprites · 8 setLayer
-import { GLOW, GlowSprites } from 'fresnel-engine';
+import { FLARES, GLOW, GlowSprites, LensFlares } from 'fresnel-engine';
 import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, StormSea, type BiomeLayout, type BiomeOptions, type GameSky as Sky } from 'fresnel-engine/webgpu';
 import { BuoyantHull, LIFEBOAT_HULL, type HullSlam } from 'fresnel-engine/vehicles';
 
@@ -1054,6 +1054,18 @@ export function lightPools(scene: THREE.Scene, camera: THREE.Camera, x: number, 
   glows.begin();
   glows.addFlat(x, 0.05, z, 0, 4, 4, 1, 0.6, 0.25, GLOW.disc); // a pool of light on the ground
   glows.end();
+}
+
+export function sunAndHeadlights(pipeline: GamePipeline, sun: THREE.Vector3, car: object) {
+  const flares = new LensFlares({ tier: pipeline.tier });
+  pipeline.setLateLayer(flares); // before prewarm()
+  // Each frame, before pipeline.render():
+  return (dt: number, camera: THREE.Camera, clearSky: number, x: number, z: number, dirX: number, dirZ: number): void => {
+    flares.begin();
+    flares.offer({ key: 'sun', kind: FLARES.sun, far: true, x: sun.x, y: sun.y, z: sun.z, level: clearSky, r: 1, g: 0.9, b: 0.75 });
+    flares.offer({ key: car, kind: FLARES.headlight, x, y: 0.7, z, dx: dirX, dy: 0, dz: dirZ, level: 1, r: 1, g: 0.92, b: 0.8 });
+    flares.update(dt, camera);
+  };
 }
 
 export function chaseDrums(music: MusicDirector, chased: boolean): void {

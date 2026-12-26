@@ -142,6 +142,7 @@ export {
   type SfxVolumetricHeroOptions,
 } from './vfx/sfxVolumetric';
 export { LateLayerPassNode, placeholderDepthNode, type LateLayer } from './webgpu/post/lateLayer';
+export { LensFlares, FLARES, FLARE_TIERS, flareBeam, type FlareKind, type FlareLight, type LensFlaresOptions } from './vfx/lensFlares';
 export { GlowSprites, GLOW, BEAM_LAMP, GLOW_GRAZE, glowShapeAlpha, type GlowShape, type GlowFacing } from './vfx/glowSprites';
 
 // AI, Road Networks & Autonomous Traffic/Crowd

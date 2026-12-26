@@ -610,6 +610,16 @@ export class InstanceCuller {
     return r.role === 'orig' ? culled : !culled;
   }
 
+  /**
+   * Can a pass over what moves do without `object`? A batch whose culled copies are drawn in its place, or its copy of
+   * the third level and further: a few pixels each.
+   */
+  spare(object: THREE.Object3D): boolean {
+    const r = this.roles.get(object), b = r?.batch();
+    if (!b || !this.enabled) return false;
+    return r!.role === 'orig' || b.allTwins.indexOf(object as THREE.InstancedMesh) >= 2;
+  }
+
   /** {@link dispose}, and never asked again: its world is gone. */
   detach(): void {
     this.dispose();
