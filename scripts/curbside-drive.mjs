@@ -156,7 +156,8 @@ export function takeOver() {
       try { return f.apply(this, a); } finally { const ms = now() - t; if (ms > 1) waited += ms; }
     };
   }
-  const drop = (proto, names) => { for (const k of names) if (proto?.[k]) { const f = proto[k]; proto[k] = function (...a) { if (!held) f.apply(this, a); }; } };
+  // (`__paint`: these frames are to be looked at.)
+  const drop = (proto, names) => { for (const k of names) if (proto?.[k]) { const f = proto[k]; proto[k] = function (...a) { if (!held || window.__paint) f.apply(this, a); }; } };
   drop(window.WebGL2RenderingContext?.prototype, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']);
   drop(window.GPURenderPassEncoder?.prototype, ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']);
   window.__beach = {
