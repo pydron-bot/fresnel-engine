@@ -2,6 +2,63 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 65 complete (pushed on `feat/curbside-clouds` @ `74acf366`)
+
+Merged `origin/main` (**`1d0455b1`, `9.0.0-rc.78`** — note: `9.0.0-rc.79` is still on `origin/wip/rc79` @ `3b6ad15a`, not on `main` yet) into `feat/curbside-clouds` cleanly (resolved the 1-line import conflict in `examples/curbside-city/game.ts`, keeping both `lightningFlashForTier` and `CurbsideSky3d`/`wantsRichPaintedClouds`).
+- **Proof sheets (`1920×1080`, low camera looking up `+20°`, `dirY = 0.343–0.344`, `err=0` all 30 captures):**
+  - [j65_noon_5places.webp](../benchmarks/j65_proof/j65_noon_5places.webp)
+  - [j65_sunset1h_5places.webp](../benchmarks/j65_proof/j65_sunset1h_5places.webp)
+  - [j65_rain_5places.webp](../benchmarks/j65_proof/j65_rain_5places.webp)
+- **Clear-sky change (`examples/curbside-city/sky3d.ts`):** Opened clear skies for low `20°` sightlines (where perspective foreshortening widens cloud decks): `fairDayCov` lowered to `min(0.27, 0.50×)` on `lowkey` and `min(0.34, 0.56×)` elsewhere (aurora night `0.205`), `sunsetCov` `min(0.42, 0.68×)`, clear `cirrus` `0.22×` on `lowkey` / `0.30×` elsewhere, clear `midCov` `0.025` on `lowkey` / `0.04` elsewhere.
+- **5-place `1920×1080` sky-band mean RGB & blue% (`main` `1d0455b1` → `feat/curbside-clouds` `74acf366`, `err=0` all 30):**
+
+| Place | Noon base → new (blue%) | 1 h before sunset base → new (blue%) | Rain base → new (blue%) |
+|---|---|---|---|
+| `city` | `[147.8,166.7,197.8]` `80.8%` → `[144.4,165.6,199.1]` **`95.1%`** | `[163.1,164.5,189.5]` `60.6%` → `[161.9,163.0,189.8]` **`70.8%`** | `[121.7,136.1,165.1]` `94.9%` → `[132.3,143.5,169.5]` `77.6%` |
+| `sterling` | `[219.0,216.7,227.4]` `28.5%` → `[165.7,199.9,233.8]` **`100.0%`** | `[219.4,211.9,223.2]` `31.5%` → `[200.2,199.5,221.2]` **`96.4%`** | `[167.2,170.1,186.0]` `100.0%` → `[160.4,161.3,175.3]` `98.6%` |
+| `lowkey` | `[178.7,189.9,205.3]` `57.8%` → `[166.5,185.8,208.0]` **`87.3%`** | `[201.2,190.5,200.6]` `35.6%` → `[196.0,185.7,200.7]` **`50.8%`** | `[150.7,154.0,166.5]` `87.3%` → `[143.8,144.2,155.5]` `84.6%` |
+| `palmera` | `[182.5,201.8,226.2]` `77.6%` → `[181.3,201.8,228.0]` **`94.5%`** | `[201.7,199.0,216.8]` `60.8%` → `[205.8,201.6,219.5]` **`74.3%`** | `[159.0,172.9,197.1]` `98.1%` → `[160.4,169.9,190.6]` `94.2%` |
+| `northridge` | `[179.4,189.7,211.4]` `75.8%` → `[182.5,191.4,213.3]` **`86.8%`** | `[205.9,188.6,203.1]` `53.2%` → `[209.1,190.5,204.2]` `50.6%` | `[153.2,151.7,167.2]` `89.8%` → `[173.0,165.2,174.8]` `54.0%` |
+
+- **10-minute continuous soak (`city → lowkey` at `181.8 s` → `city` at `391.8 s`, `1280×720`, `high`, WebGPU, quiet host `loadavg 3.47 → 2.61`):** **`601.6 s`**, **`273` sky samples**, **`0` sky jumps (`>18` luma)**, **`0` errors** (`luma 152.3 / blue 96.3%` → `119.6 / blue 83.3%` smoothly as the clock advanced).
+- **Verification:** `vitest` `6/6` files / `44/44` tests pass (`curbsideSky3d`, `cachedSkyClouds`, `curbsideStormHaze`, `curbsideLightning`, `curbsideDryRoads`, `curbsidePalmera`); `npm run typecheck` passes (0 errors).
+
+## 2026-12-26 — Job 64 complete (pushed on `feat/bridge-line` @ `86d9bc65`)
+
+Branched `feat/bridge-line` from `origin/main` (`1d0455b1`, `9.0.0-rc.78`).
+- **Root cause:** On Palmera's `skyway-2` (and every causeway bridge every `BENT = 24 m`), `joint()` in `examples/curbside-city/causeways.ts:467` placed the `STEEL`/`DARK`/`STEEL` expansion-joint strips at `DECK_Y + 0.02 = 0.070 m`, only **`2 mm` below** `islandPaving.ts` `K_ROAD` (`Y_PAVE + 0.002 = 0.072 m`). Grazing depth precision caused the steel strip to z-fight through the asphalt as a flickering speckled white line across the road on both WebGPU and WebGL 2.
+- **Fix:** Raised `joint()` in `examples/curbside-city/causeways.ts` to **`DECK_Y + 0.034 = 0.084 m`** (`12 mm` above `K_ROAD`, `20 mm` below `Y_STREET_SHADOW = 0.104 m`).
+- **Proof sheet (WebGPU + WebGL 2 `high`, `err=0` all captures):** [j64_bridge_joint_before_after.webp](../benchmarks/j64_proof/j64_bridge_joint_before_after.webp) — speckled flickering white line replaced by a solid kerb-to-kerb steel-dark-steel expansion joint in both renderers.
+- **Verification:** `tests/curbsideCauseways.test.ts` `8/8` pass; standalone Curbside build clean.
+
+## 2026-12-26 — Job 63 complete (pushed on `feat/steady-quality` @ `313316b0`)
+
+Branched `feat/steady-quality` from `origin/wip/flare` (`0af2fa2a`, `9.0.0-rc.76`).
+- **Proof sheet:** [j63_settings_hold.webp](../benchmarks/j63_proof/j63_settings_hold.webp)
+- **Changes & rationale:**
+  1. **Governor steadiness (`src/core/gpuGovernor.ts`):**
+     - `OTHER_WORK`: `1.15 → 1.42` with `OTHER_WORK_HOLD_SEC = 4.5 s` confirmation — ignores routine `15–35%` street-to-street/traffic variance while still catching `≥ 42%` workload shifts (e.g. CPU→GPU `26 → 38 ms = 1.46×`).
+     - `TRIAL_SEC`: `1.2 → 1.8 s`, `TRIAL_REST`: `0.25 → 0.30 s`, `TOO_SOON_SEC`: `20 → 30 s`, `tryAgain` fast-decay `4× → 2×` — cuts trial noise while keeping CPU-bound / 50 Hz recovery fast (`< 20 s`).
+     - `effectsFirst` default `recoverWindowSec`: `3.5 → 8.0 s` (light streets still recover `L5 → L0` in `~40 s`), and reset `underSec = 0` when `emaMs > hi || late > LATE_MOST` or when crossing `emaMs >= targetMs` in the deadband — stops light troughs on busy streets from creeping `underSec` up and stepping up only to slam back down.
+     - `goOnTrying()`: latch `effectsWereCostly = true` when `L0` loses to `L2`, require `average(t.atHigh) <= average(t.atLow) * 1.02 && !(emaMs > hi && effectsWereCostly)` before trying `L2 → L0`, and settle at `t.high` (`L2`) instead of jumping to `0` when skipped.
+  2. **Automatic upward retry (`examples/curbside-city/pictureQuality.ts`):** Tracks smooth full-sharpness (`ms <= SLOW_MS && scale >= 0.98`) play on the tier below a slow tier. After **5 smooth minutes**, arms a one-shot retry one tier higher on the next start; if it fails, required smooth play doubles (`5 → 10 → 20 → 40 → 60 min` cap); if it succeeds, retry state clears. Backward-compatible with existing `localStorage` entries.
+  3. **No black viewport on live Settings switches (`src/webgpu/game/gamePipeline.ts`, `examples/curbside-city/game.ts`):** Snapshots the pre-switch rendered frame into a fixed overlay canvas (`z-index: 1` / `2`, strictly beneath HUD `16`, Settings `50`, and notice pill `9999`), with a calm dark-slate gradient fallback if `drawImage` yields transparent alpha on WebGPU, and releases it only after the first new-tier frame renders (plus cleanup on `dispose()` / `disposeDetail()`). Zero new public API methods (`node scripts/api/build.mjs --check` clean).
+- **Same-day interleaved P1000 soak (`1920×1080`, `high`, WebGPU, `err=0` all 6 runs, `loadavg 6.86 → 10.53`):**
+
+| Side | Scenario | p50 / p95 / p99 (ms) | `>33.3 ms` | Changes (total / ≥20 s / post-settle) | Quick rollbacks (tot / ≥20 s) | `L5→L0` | `L5↔L2` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `base` (`0af2fa2a`) | `heavy #1` | `21.6 / 31.4 / 50.4` | `3.9%` | `63 / 52 / —` | `35 / 32` | `6` | `8/8` |
+| **`new`** (`313316b0`) | `heavy #1` | `21.3 / 35.8 / 149.4` | `6.3%` | **`8 / 0 / 0`** (solid from `15.2 s`) | **`1 / 0`** | **`0`** | `2/1` |
+| `base` (`0af2fa2a`) | `heavy #2` | `20.8 / 29.9 / 64.6` | `3.3%` | `70 / 58 / —` | `45 / 41` | `7` | `7/7` |
+| **`new`** (`313316b0`) | `heavy #2` | **`18.2 / 27.4 / 107.0`** | **`2.2%`** | **`10 / 6 / 0`** (solid from `39.2 s`) | **`2 / 2`** | `1` (at `18.2 ms`) | `1/1` |
+| `base` (`0af2fa2a`) | `light` | `15.1 / 23.3 / 44.1` | `1.7%` | `19 / 16 / —` | `3 / 3` | `0` | `1/1` |
+| **`new`** (`313316b0`) | `light` | `15.2 / 26.3 / 115.4` | `2.4%` | **`10 / 6 / 0`** (solid from `44.9 s`) | **`2 / 2`** | `1` (at `14.8 ms`) | `1/1` |
+
+  Honest notes: total changes fell **`86–87%`** on heavy (`63/70 → 8/10`) and steady-state changes after the single initial probe fell to **`0` across all three runs**. Both `heavy #2` (`ema 18.2 → 17.6 ms`) and `light` (`ema 14.8 → 16.2 ms`) only ran the single `L5→L2→L5→L0→L2→L0` probe once when `emaMs` was at/under budget, then locked solid at `L0` for the remaining `75–81 s`; mean heavy `>33.3 ms` was `4.25%` (`6.3% / 2.2%`, well under Job 60's `13.4%`). External load rose during the run (`6.86 → 10.53`), driving the higher single-frame `p99` outliers on `new`.
+- **Live Settings switches (`5` WebGPU + `5` WebGL 2, `high↔low`, `high→ultra`, `ultra→medium`, `medium→low`):** **`10/10 err=0`**, **zero black viewports**. Mid-switch frames hold the crisp pre-switch picture (`luma 157.4–160.3`) behind `"Applying graphics settings…"` until Curbside's own `#cs-loader` (`Preparing the graphics…`, `luma 11.7` metric in the mid-loader band — verified visually in `j63_settings_hold.webp`) or the new frame appears.
+- **`phone` unchanged:** Verified on both WebGPU and WebGL 2 (`tier: "phone", govEnabled: false, scale: 0.78, err=0`).
+- **Verification:** New regression tests confirmed to **fail** on unmodified `origin/wip/flare` (`0af2fa2a`) and pass **`35/35`** on `feat/steady-quality` (`gpuGovernor` `6/6`, `governorEffectsFirst` `14/14`, `pictureQuality` `15/15`); `npm run typecheck` passes (0 errors); `node scripts/api/build.mjs --check` passes (`api.json is up to date`; note: no `test:api` script exists in `package.json` on `rc.76`).
+
 ## 2026-12-26 — Job 62 complete (pushed on `feat/lab-terrain` @ `d0c9d7f3`)
 
 Branched `feat/lab-terrain` from `origin/main` (`1d4b2c61`, `9.0.0-rc.77`). Render Lab's `terrain (quadtree LOD)` far terrain is back on WebGPU `High` and `Ultra` with **`errs=0`** and **`bglMax=15/16`** (1 spare sampler slot).
