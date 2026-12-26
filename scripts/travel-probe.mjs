@@ -397,11 +397,6 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
-      // One session report for all the places, and none in it that was never on screen.
-      const report = await page.evaluate(() => window.curbsideDemo.debugDiag.session.report());
-      if (!report.events.some((e) => e.kind === 'map' && e.detail === `${from} → ${to}`)) problems.push(`${leg}: not in the session report`);
-      const unseen = report.spots.filter((s) => !s.draws);
-      if (unseen.length) problems.push(`${leg}: the session report has slow places that were never on screen: ${unseen.map((s) => `${s.map} ${s.x},${s.z}`).join('; ')}`);
       if (args.save) {
         const earned = await Promise.race([earning, sleep(1000)]);
         const there = await page.evaluate(() => ({ is: window.curbsideDemo.progress, stored: (window.curbsideDemo.flushStorySave(), window.curbsideDemo.progress) }));
@@ -419,6 +414,11 @@ try {
       await onward(3500);
       await snap(`${from}-${to}-in`);
       await onward(args.shots ? 3500 : 1500);
+      // One session report for all the places, and none in it that was never on screen.
+      const report = await page.evaluate(() => window.curbsideDemo.debugDiag.session.report());
+      if (!report.events.some((e) => e.kind === 'map' && e.detail === `${from} → ${to}`)) problems.push(`${leg}: not in the session report`);
+      const unseen = report.spots.filter((s) => !s.draws);
+      if (unseen.length) problems.push(`${leg}: the session report has slow places that were never on screen: ${unseen.map((s) => `${s.map} ${s.x},${s.z}`).join('; ')}`);
       const later = await state(page);
       if (!args.menu && !args.old) {
         // There it waits for the next leg, and nobody is after it (a wanted car standing still is an arrest).

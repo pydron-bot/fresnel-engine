@@ -210,7 +210,7 @@ describe('one session for a page that goes from town to town', () => {
     expect(r.slowest.every((s) => s.includes('city '))).toBe(true);
     expect(r.segments.every((s, i) => (i + 1 < r.segments.length ? s.draws === 120 : s.draws === 0))).toBe(true);
     expect(r.total.frames).toBe(2320);
-    expect(r.events.map((e) => `${e.kind} ${e.detail}`)).toEqual(['next place sterling: getting ready', 'map city → sterling', 'error test: a sign without its picture']);
+    expect(r.events.map((e) => `${e.kind} ${e.detail}`)).toEqual(['next place sterling: getting ready', 'error test: a sign without its picture', 'map city → sterling']);
     expect(r.cutShort).toBeNull();
     expect(sterling.diag.buildReport()).toMatch(/slow places in play, the worst first:\n {2}city around/);
     // A tab lost now leaves the whole of it.
@@ -243,7 +243,9 @@ describe('one session for a page that goes from town to town', () => {
     expect(frames).toHaveLength(0);
     expect(page.session!.where).toBeNull();
     expect(page.session!.report().total.frames).toBe(100);
+    // (It is made while its town is still being built: nobody can say where the player is yet.)
     const sterling = town('sterling', 90);
+    expect(sterling.where).not.toHaveBeenCalled();
     run(100, 70);
     const r = sterling.diag.session!.report();
     // (The last look is up to a second old.)

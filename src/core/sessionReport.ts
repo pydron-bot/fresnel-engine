@@ -231,16 +231,12 @@ export class SessionRecorder {
    */
   follow(source: SessionSource, where: SessionRecorder['where'] = null, loading: SessionRecorder['loading'] = null): void {
     this.detach();
-    const from = this.map;
     this.where = where;
     this.loading = loading;
     this.attach(source);
-    const to = where?.().map;
-    if (from && to && from !== to) this.event('map', `${from} → ${to}`);
-    this.map = to ?? '';
   }
-  /** The map they were on when {@link follow} or {@link leave} was last called. */
-  private map = '';
+  /** The map they left, until the first frame of the next one: only then can that one be asked where they are. */
+  private from = '';
 
   /**
    * `source` ends. Nothing more is recorded until {@link follow}, and the session is marked as closed. If another is
@@ -257,7 +253,7 @@ export class SessionRecorder {
     const { source } = this;
     if (!source) return;
     const place = this.where?.();
-    this.map = place?.map ?? '';
+    this.from = place?.map ?? '';
     if (this.since.frames > 0) this.look(place);
     if (this.intervals.length > 0) this.endSegment(source);
     this.backend = source.backendName ?? 'unknown';
@@ -309,6 +305,11 @@ export class SessionRecorder {
     if (source.tier !== this.tier) {
       this.event('quality', `${this.tier} → ${source.tier}`);
       this.tier = source.tier;
+    }
+    if (this.from) {
+      const to = this.where?.().map;
+      if (to && to !== this.from) this.event('map', `${this.from} → ${to}`);
+      this.from = '';
     }
     if (paused) {
       this.pausedMs += ms;
