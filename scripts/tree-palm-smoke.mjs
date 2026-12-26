@@ -33,7 +33,9 @@ try {
       console.log(tier, preset, JSON.stringify({ light, ...metrics }));
       if (out)
         writeFileSync(resolve(out, tier + '-' + preset + '.png'), Buffer.from(strip.split(',')[1], 'base64'));
-      assert.ok(light > 0 && metrics.area > 0);
+      assert.ok(Math.abs(light - 1) < 0.08, preset + ' mid-height brightness');
+      assert.ok(Math.abs(metrics.area - 1) < 0.12, preset + ' mid-height silhouette');
+      assert.equal(metrics.atlasBytes, tier === 'phone' ? 524288 : 4194304);
     }
   assert.deepEqual(errors, []);
 } finally {

@@ -92,8 +92,7 @@ it('does nothing for a still camera, sends only what it uses and keeps meshes fo
   // A turn finds meshes at once, with no fade.
   camera.rotation.y = Math.PI;
   expect(forest.update(camera, 1 / 60, 1, 1).counts[3]).toBeLessThan(200);
-  for (const mesh of forest.group.children as T.InstancedMesh[])
-    for (const f of fades(mesh)) expect(f).toBe(1);
+  for (const mesh of forest.group.children as T.InstancedMesh[]) for (const f of fades(mesh)) expect(f).toBe(1);
   forest.dispose();
   tree.dispose();
   maps.dispose();
@@ -159,7 +158,14 @@ it('turns a distant picture with a fade from every side and never shows a gap', 
   tree.dispose();
 });
 it('keeps the height and the foot of a distant tree while the camera rises over it', async () => {
-  for (const preset of ['oak_medium', 'pine_medium', 'coconut_palm', 'weeping_willow'] as const) {
+  for (const preset of [
+    'oak_medium',
+    'pine_medium',
+    'coconut_palm',
+    'date_palm',
+    'fan_palm',
+    'weeping_willow',
+  ] as const) {
     const { tree, maps, forest } = await painted(preset);
     const camera = new T.PerspectiveCamera(20, 1, 0.05, 900);
     const { min, max } = tree.lod[0].boundingBox!,
@@ -170,10 +176,26 @@ it('keeps the height and the foot of a distant tree while the camera rises over 
     // The painted part of both pictures seen from this side, as parts of the card.
     camera.position.z = 150;
     forest.update(camera, 1, 0, 1, 3);
-    const extent = cards(forest).instanceMatrix.array[0];
-    const spans = [0, 0.92].map((pitch) => {
-      const { cover } = picture(64, tree.lod[0], 0, extent, middle, maps.get(tree.shape), pitch);
-      const lines = Array.from(cover.keys()).filter((i) => cover[i] >= cut).map((i) => Math.floor(i / 64));
+    // A palm now has three portrait views and fits the width to each bearing.
+    const palm = preset.endsWith('_palm');
+    const scale = cards(forest).instanceMatrix.array;
+    const extent = scale[10];
+    const rings = palm ? [0, 0.46, 0.92] : [0, 0.92];
+    const seen = new Set<number>();
+    const spans = rings.map((pitch) => {
+      const { cover } = picture(
+        64,
+        tree.lod[0],
+        0,
+        extent,
+        middle,
+        maps.get(tree.shape),
+        pitch,
+        palm ? (scale[0] * 64) / 42 : undefined,
+      );
+      const lines = Array.from(cover.keys())
+        .filter((i) => cover[i] >= cut)
+        .map((i) => Math.floor(i / 64));
       return [Math.min(...lines) / 64 - 0.5, (Math.max(...lines) + 1) / 64 - 0.5];
     });
     let last: number | undefined;
@@ -183,13 +205,16 @@ it('keeps the height and the foot of a distant tree while the camera rises over 
       forest.update(camera, 1, 0, 1, 3);
       const mesh = cards(forest);
       mesh.getMatrixAt(0, matrix);
-      const span = spans[mesh.geometry.getAttribute('aDesignCell').getY(0)];
+      const ring = mesh.geometry.getAttribute('aDesignCell').getY(0);
+      seen.add(ring);
+      const span = spans[ring];
       foot.set(0, span[0], 0).applyMatrix4(matrix).project(camera);
       top.set(0, span[1], 0).applyMatrix4(matrix).project(camera);
       const height = top.y - foot.y;
       if (last) expect(Math.abs(height / last - 1), preset + ' at ' + pitch.toFixed(2)).toBeLessThan(0.03);
       last = height;
     }
+    expect(seen.size).toBe(rings.length);
     forest.dispose();
     maps.dispose();
     tree.dispose();
