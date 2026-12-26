@@ -210,6 +210,15 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const {script:mission,mix}=route?route.chapters[0]:await read(file!);
       const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
       game.mission = { slot: m.id + '/' + start.id, revision, mission, mix,...(route&&{story:route}) };
+      // A standalone v2 mission may change the wording on a marker without moving it.
+      // Keep every other dependency in the revision, including the world, scripts and dialogue.
+      if (file?.version === 2) {
+        const copy = structuredClone(file);
+        for (const goal of copy.script.missions[0].goals) goal.label = '';
+        hashes.set(m.entry!, await hashText(canonicalJson(copy)));
+        game.mission.legacyRevision = revision;
+        game.mission.revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
+      }
     } catch (e) {
       throw new PublishError((e as Error).message, start.id);
     }

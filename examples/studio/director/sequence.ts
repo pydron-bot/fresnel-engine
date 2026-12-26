@@ -25,6 +25,7 @@ export function sequencePanel(
   seek: (sec: number) => void,
   origin: { x: number; z: number },
   currentSeconds?: number,
+  objectives: readonly { label: string; x: number; z: number }[] = [],
 ) {
   const panel = tag('section', '', 'seq-panel');
   root.append(panel);
@@ -261,6 +262,19 @@ export function sequencePanel(
         ),
       );
     } else if (actor) {
+      if (objectives.length) panel.append(
+        pick('End track at objective', '', [['', 'Move the whole path…'],
+          ...objectives.map((a, i) => [String(i), (i + 1) + ' · ' + a.label])], v => {
+          if (!v) return;
+          const goal = objectives[Number(v)], last = actor.keys.at(-1)!;
+          edit(s => {
+            for (const pose of s.actors[track - 1].keys) {
+              pose.x = round(pose.x + goal.x - last.x);
+              pose.z = round(pose.z + goal.z - last.z);
+            }
+          });
+        }),
+      );
       const next = actor.keys[selected + 1];
       const pose = (fn: (k: DirectorActorKey) => void) => mutateKey((k) => fn(k as DirectorActorKey));
       panel.append(

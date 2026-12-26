@@ -9,8 +9,10 @@ export interface MissionGame {
   story?: import('./story').StoryGame;
   /** Names the mission's checkpoint among those of every other game at this address. */
   slot: string;
-  /** Changes with the mission and everything it is made of. */
+  /** Gameplay revision. Standalone v2 missions ignore objective wording. */
   revision: string;
+  /** Exact previous-format revision, for unchanged games shipped before this support. */
+  legacyRevision?: string;
   mission: DirectorMission;
   mix: Mix;
   previewAt?: number;
@@ -116,7 +118,8 @@ export class Session {
       const c = JSON.parse(text);
       if (
         c?.version !== 1 ||
-        c.revision !== this.data.revision ||
+        (c.revision !== this.data.revision &&
+          (!this.data.legacyRevision || c.revision !== this.data.legacyRevision)) ||
         c.time !== this.duration ||
         !Array.isArray(c.replies)
       )

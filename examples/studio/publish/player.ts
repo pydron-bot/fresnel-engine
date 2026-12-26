@@ -65,6 +65,7 @@ async function boot() {
   if (mission && Number.isFinite(limit)) {
     mission.mission.seconds = limit;
     mission.revision += ':' + limit;
+    if (mission.legacyRevision) mission.legacyRevision += ':' + limit;
     if(mission.story&&presetLimit){
       mission.revision+='/'+presetLimit;
       for(const c of mission.story.chapters)c.script.seconds=Math.min(c.script.seconds||Infinity,presetLimit);
