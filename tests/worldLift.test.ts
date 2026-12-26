@@ -231,7 +231,7 @@ describe('WorldLift', () => {
     const one = new WorldLift(grid), made = whole(WorldLift.steps(grid));
     expect(made.pauses).toBeGreaterThan(0);
     for (const [x, z] of [[0, 0], [13.7, -91.2], [-239, 238]]) expect([made.value.height(x, z), made.value.ground(x, z)]).toEqual([one.height(x, z), one.ground(x, z)]);
-    const road = new THREE.PlaneGeometry(460, 460, 24, 24).rotateX(-Math.PI / 2);
+    const road = new THREE.PlaneGeometry(150, 40, 60, 16).rotateX(-Math.PI / 2);
     const g = one.drape(road), cut = whole(made.value.drapeSteps(road));
     expect(cut.pauses).toBeGreaterThan(3);
     expect(cut.value.index!.array).toEqual(g.index!.array);
