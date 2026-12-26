@@ -946,12 +946,13 @@ export class StormSea {
         glint = (this.facetScale > 1 ? mirror.div(mirror.mul(0.55).add(1)) : mirror).mul(clamp(L.y.mul(8), 0, 1));
       }
       const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add((this.uSunColor as N).mul(vec3(1.08, 1.01, 0.88)).mul(glint)).toVar();
-      // Lit foam: cool sky-blue in trough shade, warm sunlit ivory on crest faces; thin veil bleeds aerated sea cyan.
-      const foamAmbient: N = ambient.mul(vec3(0.76, 0.88, 0.96)).mul(0.88);
+      // Lit foam: cool sky-blue in trough shade, warm sunlit ivory on crest faces; thin veil bleeds pale aerated sky-white (no turquoise paint stripe).
+      const foamAmbient: N = ambient.mul(vec3(0.78, 0.87, 0.95)).mul(0.90);
       const foamSun: N = this.uSunColor.mul(ndl.mul(0.92).add(0.06));
       const foamSolid: N = foamAmbient.add(foamSun).mul(this.uFoamBright).toVar();
+      const foamVeil: N = foamAmbient.mul(0.86).add(this.uSunColor.mul(ndl.mul(0.55).add(0.10))).mul(this.uFoamBright);
       const foamLight: N = this.proExt?.fragmentSurface
-        ? mix(this.uScatter.mul(ambient.mul(0.9).add(this.uSunColor.mul(0.45))).mul(0.95), foamSolid, smoothstep(0.14, 0.72, foam)).toVar()
+        ? mix(foamVeil, foamSolid, smoothstep(0.18, 0.62, foam)).toVar()
         : ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
 
       for (const s of this.spots) {
