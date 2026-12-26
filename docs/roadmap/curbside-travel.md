@@ -43,6 +43,8 @@ From the menu a short drive at dusk covers the change.
 
 **If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 4 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
+**On a weak connection** a file that fails, or that nothing comes of for 20 s, is asked for again, four times in all. The page does that itself: it keeps the models and maps from town to town, so a download goes on when the town that asked for it is let go, and the next to want the file gets the same one.
+
 ## Add a link
 
 Add it to `LINKS` in `travel/links.ts`:
@@ -76,6 +78,8 @@ npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossin
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
 npm run test:curbside:travel -- --query=view=chase --route=city,lowkey   # the same from behind the car
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
+npm run test:curbside:travel -- --shaky --menu --route=lowkey,palmera  # turn round while the server fails, then pick the place on the map
+npm run test:curbside:travel -- --shaky --old --route=lowkey,palmera   # the same, one map after the other
 npm run test:curbside:travel -- --stars=3 --route=lowkey,northridge # with the police behind you: they must come along
 npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
 npm run test:curbside:travel -- --own --share=0.05 --pieces=20     # is the building evenly divided, and what takes longest?
