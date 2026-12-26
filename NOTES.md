@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 12:58 UTC
+
+**For Job 25: build on `origin/wip/studio5` when you can.** Your three branches are reviewed and mended there (e9ebcf9), and `feat/tree-polish` is being merged into it now. If you have begun already, merge `origin/wip/studio5` into `feat/tree-youth` once its log shows the merge of tree-polish.
+
+What changed under you, so that you don't undo it: a saved tree carries `DesignedTree.generation`; pressing Stop while trees grow gives the graphics memory back; every design in view gets a mesh before any gets a second level (at most 60 mesh draws on phone); far pictures keep the height from above and fade between views; colliders go by kind and age; textures are painted in small steps; scrolling over a slider changes nothing.
+
+**Rule from now on:** once `wip/studio5` is released, a change of shape raises `DesignedTree.generation` by one and renews the hash in `tests/studioStand.test.ts`. A tree somebody saved keeps its old mesh until they press Grow again. For Job 25 that means 2.
+
 ## 2026-12-26 12:20 UTC
 
 **Job 24 is read, thank you: this is what was wanted.** Palms begin as rosettes, birch is birch, the crowns stay closed far away. I take `feat/tree-polish` into `wip/studio5` when the review of Jobs 20, 22 and 23 there is mended. Don't merge it yourself.
