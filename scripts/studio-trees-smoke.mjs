@@ -112,7 +112,34 @@ async function visit(phone) {
     await grown();
     const height = field('Height');
     assert.equal(await height.inputValue(), '9');
+    // The shade under a young tree stays as it is while the view turns a little at a time.
+    const age = field('Age in years');
+    await age.fill('5');
+    await age.blur();
+    await grown();
+    const picture = panel.locator('.treePane canvas');
+    const view = await picture.boundingBox();
+    const shades = [];
+    for (let i = 0; i < 8; i++) {
+      const { data, width, height: tall } = PNG.sync.read(await picture.screenshot());
+      let n = 0;
+      for (let p = 4 * width * Math.floor(tall / 2); p < data.length; p += 4)
+        if ([160, 182, 144].every((v, k) => Math.abs(data[p + k] - v) < 14)) n++;
+      shades.push(n);
+      const from = { x: view.x + 40, y: view.y + 60 };
+      if (phone) await swipe([from], [{ x: from.x + 6, y: from.y }], 3);
+      else {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + 6, from.y, { steps: 3 });
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(150);
+    }
+    assert.ok(Math.min(...shades) > 0.8 * Math.max(...shades) && shades[0] > 100, 'The shade flickers: ' + shades);
     const undo = page.locator('.treeShop [data-undo]');
+    await act(undo);
+    await grown();
     const question = page.locator('dialog', { hasText: 'Leave without saving?' });
     await height.scrollIntoViewIfNeeded();
     const track = await height.boundingBox();

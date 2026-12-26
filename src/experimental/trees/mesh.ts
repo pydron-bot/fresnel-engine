@@ -5,9 +5,82 @@ import { woodPlan, sectionAt, crown } from './detail';
 import { family, seedling } from './kinds';
 import type { TreeShape } from './grow';
 
+/** Move the leaves that touch neither wood nor others that are held, just far enough to touch. */
+function* join(roots: V[], sizes: number[], wood: [V, V][]): Steps<void> {
+  const reach = 0.24;
+  // How far each one is from touching what is held already, and the point that it would touch.
+  const gap = new Float64Array(roots.length).fill(Infinity),
+    [hx, hy, hz] = [gap.slice(), gap.slice(), gap.slice()];
+  const held: number[] = [];
+  let loose: number[] = [];
+  // Start, direction and one over the squared length of every chord.
+  const chords = new Float64Array(wood.length * 7);
+  for (const [i, [a, b]] of wood.entries()) {
+    const d = b.clone().sub(a);
+    chords.set([a.x, a.y, a.z, d.x, d.y, d.z, 1 / Math.max(1e-15, d.lengthSq())], i * 7);
+  }
+  for (const [i, { x, y, z }] of roots.entries()) {
+    const near = reach * sizes[i];
+    let best = Infinity;
+    for (let c = 0; c < chords.length && best > near * near; c += 7) {
+      const px = x - chords[c],
+        py = y - chords[c + 1],
+        pz = z - chords[c + 2],
+        dx = chords[c + 3],
+        dy = chords[c + 4],
+        dz = chords[c + 5];
+      const t = Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) * chords[c + 6]));
+      const d = (px - t * dx) ** 2 + (py - t * dy) ** 2 + (pz - t * dz) ** 2;
+      if (d >= best) continue;
+      best = d;
+      hx[i] = chords[c] + t * dx;
+      hy[i] = chords[c + 1] + t * dy;
+      hz[i] = chords[c + 2] + t * dz;
+    }
+    gap[i] = Math.sqrt(best) - near;
+    (gap[i] > 0 ? loose : held).push(i);
+    if (i % 40 === 0) yield 'joints';
+  }
+  while (loose.length) {
+    if (!held.length) {
+      // Nothing more touches. Bring the nearest one over.
+      const i = loose.reduce((a, b) => (gap[b] < gap[a] ? b : a)),
+        p = roots[i];
+      if (gap[i] < Infinity) {
+        const far = gap[i] / (gap[i] + reach * sizes[i]);
+        p.set(p.x + (hx[i] - p.x) * far, p.y + (hy[i] - p.y) * far, p.z + (hz[i] - p.z) * far);
+      }
+      gap[i] = 0;
+      loose = loose.filter((k) => k !== i);
+      held.push(i);
+    }
+    const k = held.pop()!,
+      { x, y, z } = roots[k];
+    let left = 0;
+    for (const i of loose) {
+      const p = roots[i],
+        // Two cards of different size touch by the mean of both.
+        d = Math.sqrt((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2) - reach * sizes[k];
+      if (d - reach * sizes[i] < gap[i]) {
+        gap[i] = d - reach * sizes[i];
+        const to = Math.max(0, d) / Math.max(1e-15, d + reach * sizes[k]);
+        hx[i] = x + (p.x - x) * (1 - to);
+        hy[i] = y + (p.y - y) * (1 - to);
+        hz[i] = z + (p.z - z) * (1 - to);
+      }
+      if (gap[i] > 0) loose[left++] = i;
+      else held.push(i);
+    }
+    loose.length = left;
+    if (held.length % 40 === 0) yield 'joints';
+  }
+}
+
 // Keep the parent before any fork. Spend the remaining triangles on evenly spaced sprigs
 // from the whole breadth-first skeleton, never just the first side of the crown.
-export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
+// Gain makes the leaves larger or smaller than the budget asks for. Hanging strands become hardly wider, as they
+// would look like ribbons.
+export function* mesh(shape: TreeShape, budget: number, gain = 1): Steps<BufferGeometry> {
   const { limbs, sprigs, height } = shape;
   const positions: number[] = [],
     normals: number[] = [],
@@ -15,7 +88,8 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     color: number[] = [],
     fol: number[] = [],
     indices: number[] = [];
-  const { variation, leafSize, seed } = shape.recipe;
+  const { variation, seed } = shape.recipe,
+    leafSize = shape.recipe.leafSize * gain;
   const variance = (i: number) => variation * ((Math.imul((i ^ seed) + 67, 0x9e3779b9) >>> 0) / 2147483648 - 1);
   const barkFloor =
     shape.recipe.preset === 'birch' ? 0.87 : ['lombardy_poplar', 'cypress'].includes(shape.recipe.preset) ? 0.61 : 0;
@@ -39,10 +113,17 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     succulent = kind === 'cactus';
   const strips = sprigs.filter((s) => s.ribbon),
     clusters = sprigs.filter((s) => !s.ribbon);
+  const slender = shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar';
   const quads = Math.floor(budget / 2);
+  // A young tree has few leaf cards. With rows to spare each one is curled, as the fold down the middle of a flat
+  // card shows as a straight line that looks cut.
+  const rows =
+    strips.length || succulent || slender || firstFlush
+      ? 1
+      : Math.min(3, Math.max(1, Math.floor((quads * 0.6) / Math.max(1, clusters.length) / 2)));
   const wood = Math.max(
     Math.floor(quads * (succulent ? 0.88 : kind === 'frond' ? 0.22 : 0.33)),
-    strips.length ? 0 : quads - clusters.length * 2,
+    strips.length ? 0 : quads - clusters.length * 2 * rows,
   );
   const plan = woodPlan(shape, wood);
   for (const [i, { limb, around, steps }] of plan.entries()) {
@@ -63,8 +144,10 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
               : 1,
           offset = new V(Math.cos(a), 0, Math.sin(a) * flat).applyQuaternion(s.rotation);
         const index = positions.length / 3;
+        // With few sides a round stem would look thinner than it is.
+        const round = succulent && !ridged ? Math.PI / around / Math.sin(Math.PI / around) : 1;
         vertex(
-          s.point.clone().addScaledVector(offset, s.radius * rib * flute * (flat < 1 && steps === 2 ? 1.27 : 1)),
+          s.point.clone().addScaledVector(offset, s.radius * round * rib * flute * (flat < 1 && steps === 2 ? 1.27 : 1)),
           n,
           u,
           (j / steps) * (order === 0 ? 5 : 2),
@@ -80,12 +163,36 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   }
   const free = quads - indices.length / 6;
   const stripBudget = clusters.length ? Math.max(free - 2 * clusters.length, Math.floor(free * 0.72)) : free;
-  const stripCount = Math.min(strips.length, Math.floor(stripBudget / (kind === 'frond' ? 3 : 2)));
+  // Far away a hanging strand is a single quad, as many narrow ones look better than a few broad ones.
+  const stripCount = Math.min(
+    strips.length,
+    Math.floor(stripBudget / (kind === 'frond' ? 3 : budget <= 300 ? 1 : 2)),
+  );
   const ribbons = crown(strips, stripCount);
+  /** How wide a strand is, as a multiple of its size. */
+  const broad = Math.min(
+    4.1,
+    Math.sqrt(strips.length / stripCount) * (stripCount < 70 && kind !== 'frond' ? 1.47 : 1),
+  );
+  // What this level draws of the wood, and later of the hanging strands. Leaves far from all of it would float.
+  const drawn: [V, V][] = [];
+  for (const { limb, steps } of plan)
+    for (let i = 0; i < steps; i++)
+      drawn.push([sectionAt(limb, i / steps).point, sectionAt(limb, (i + 1) / steps).point]);
+  const tops = ribbons.slice(0, stripCount).map((s) => s.ribbon![0].clone());
+  if (kind !== 'frond')
+    yield* join(
+      tops,
+      ribbons.slice(0, stripCount).map((s) => s.size * broad),
+      drawn,
+    );
   let stripLeft = stripBudget;
   for (let i = 0; i < stripCount; i++) {
     const s = kind === 'frond' ? strips[Math.floor((i * strips.length) / stripCount)] : ribbons[i],
       path = s.ribbon!;
+    // Where it hangs once it has been moved to something that holds it.
+    const shift = kind === 'frond' ? new V() : tops[i].clone().sub(path[0]);
+    drawn.push([path[0].clone().add(shift), path[3].clone().add(shift)]);
     const share = Math.floor(stripLeft / (stripCount - i));
     const cols = Math.max(1, Math.min(12, Math.ceil(share / 20)));
     const steps = Math.floor(share / cols);
@@ -99,7 +206,10 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     for (let j = 0; j <= steps; j++) {
       const v = j / steps,
         t = v * (path.length - 1),
-        p = path[Math.floor(t)].clone().lerp(path[Math.ceil(t)], t % 1);
+        p = path[Math.floor(t)]
+          .clone()
+          .lerp(path[Math.ceil(t)], t % 1)
+          .add(shift);
       const tangent = path[Math.min(path.length - 1, Math.round(v * (path.length - 1)) + 1)]
         .clone()
         .sub(path[Math.max(0, Math.round(v * (path.length - 1)) - 1)])
@@ -117,11 +227,9 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
               right,
               (u - 0.5) *
                 s.size *
+                (kind === 'frond' ? 1 : Math.min(1.25, gain) / gain) *
                 (kind === 'frond' ? 1 : 1.15 - (stripCount < 70 ? 0.69 : 0.97) * v ** 3) *
-                Math.min(
-                  willow && stripCount < 32 ? 5.7 : 4.1,
-                  Math.sqrt(strips.length / stripCount) * (stripCount < 70 && kind !== 'frond' ? 1.47 : 1),
-                ),
+                broad,
             )
             .addScaledVector(normal, 0.13 * s.size * Math.sin(u * Math.PI) * Math.sin(v * Math.PI)),
           normal,
@@ -151,9 +259,8 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   const flatCards =
     budget <= 300 && !succulent && !strips.length && clusters.length >= quads && shape.recipe.preset !== 'trellis';
   const cols = flatCards ? 1 : 2;
-  const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / (2 * cols)));
+  const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / (2 * cols * rows)));
   const chosen = crown(clusters, cards);
-  const slender = shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar';
   // Project the root of each columnar shoot onto a retained wood segment.
   // Its centre edge meets the same straight chord used by this mesh's rings.
   const supports: [V, V][] = [];
@@ -186,7 +293,7 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   }
   const aspen = shape.recipe.preset.startsWith('aspen');
   const sparse = Math.max(0, 1 - cards / 78);
-  const gain =
+  const fuller =
     sparse *
     (kind === 'cane' || shape.recipe.preset === 'bush_3'
       ? 0.43
@@ -211,29 +318,39 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
         ),
     ) *
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
-  for (let i = 0; i < cards; i++) {
-    const s = chosen[i];
-    patch = (i + seed) % 4;
-    shade = succulent ? 0 : variance(i);
-    const size = firstFlush
+  const sizes = chosen.slice(0, cards).map((s, i) => {
+    const shade = succulent ? 0 : variance(i);
+    return firstFlush
       ? s.size * leafSize * (1 + shade * 0.35)
       : succulent
         ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
         : leafSize *
-          (1 + gain) *
+          (1 + fuller) *
           (flatCards ? (shape.recipe.preset.startsWith('pine') ? 1.29 : 1.13) : 1) *
           (1 + 0.38 * shade) *
           extent *
           (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
           (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
+  });
+  const roots = chosen
+    .slice(0, cards)
+    .map(({ point }) =>
+      firstFlush
+        ? point
+        : slender
+          ? attach(point).clone()
+          : point.clone().multiply(new V(1 - 0.43 * fuller, 1, 1 - 0.43 * fuller)),
+    );
+  if (!firstFlush && !slender && !succulent) yield* join(roots, sizes, drawn);
+  for (let i = 0; i < cards; i++) {
+    const s = chosen[i],
+      size = sizes[i],
+      root = roots[i];
+    patch = (i + seed) % 4;
+    shade = succulent ? 0 : variance(i);
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
     up.applyAxisAngle(right, shade * 0.61);
-    const root = firstFlush
-      ? s.point
-      : slender
-        ? attach(s.point)
-        : s.point.clone().multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain));
     if (slender) {
       up.subVectors(s.point, root)
         .addScaledVector(new V(0, 1, 0), size * 0.42)
@@ -243,25 +360,31 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     const forward = right.clone().cross(up),
       base = positions.length / 3;
     for (let k = 0; k <= cols; k++)
-      for (let j = 0; j < 2; j++) {
-        const u = k / cols;
+      for (let j = 0; j <= rows; j++) {
+        const u = k / cols,
+          v = j / rows;
         const p = root
           .clone()
           .addScaledVector(right, (u - 0.5) * size)
-          .addScaledVector(up, (j - (slender || firstFlush ? 0 : 0.32)) * size)
+          .addScaledVector(up, (v - (slender || firstFlush ? 0 : 0.32)) * size)
           .addScaledVector(
             forward,
             cols === 2 && k === 1 ? size * (firstFlush ? 0.1 : 0.34) * (slender || firstFlush ? j : 1) : 0,
           );
+        // The tip and the foot curl back, and the fold wanders from side to side.
+        if (rows > 1) p.addScaledVector(forward, -0.9 * (v - 0.45) ** 2 * size);
+        if (rows > 1 && k === 1) p.addScaledVector(right, (j % 2 ? 0.09 : -0.09) * size);
         p.y = Math.max(0.01, p.y);
         const n = new V(p.x, p.y - height * 0.57, p.z).normalize();
-        n.addScaledVector(p.clone().sub(s.point).normalize(), 0.48).addScaledVector(up, 0.18).normalize();
-        vertex(p, n, u, j, 1);
+        n.addScaledVector(p.clone().sub(slender ? s.point : root).normalize(), 0.48).addScaledVector(up, 0.18).normalize();
+        vertex(p, n, u, v, 1);
       }
-    for (let k = 0; k < cols; k++) {
-      const a = base + 2 * k;
-      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
+    for (let k = 0; k < cols; k++)
+      for (let j = 0; j < rows; j++) {
+        const a = base + (rows + 1) * k + j,
+          b = a + rows + 1;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
     if (i % 40 === 0) yield 'leaf cards';
   }
   const g = new BufferGeometry();

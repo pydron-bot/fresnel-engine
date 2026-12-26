@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
-import { attribute, uv, vec2, vec3, uniform, texture, normalMap, mix, positionLocal } from 'three/tsl';
-import { blend, send, type Plant, type treeMaps } from './grove';
+import { attribute, uv, vec2, vec3, uniform, texture, normalMap, mix, positionLocal, type normalView } from 'three/tsl';
+import { blend, glow, send, type Plant, type treeMaps } from './grove';
 import type { DesignedTree } from './grow';
 import type { WindField } from '../../webgpu/foliage/wind';
 import { cut, picture } from './raster';
@@ -75,8 +75,10 @@ export function pictures(
       .mul(wind.uStrength.clamp(0, 1)),
   );
   material.colorNode = mix(col.rgb, col.rgb.mul(tint), n.a);
-  material.normalNode = normalMap(n.xyz);
-  material.emissiveNode = col.rgb.mul(0.14).mul(n.a).mul(tint);
+  // Three's declaration of the normal map omits the vector functions.
+  const facing = normalMap(n.xyz) as unknown as typeof normalView;
+  material.normalNode = facing;
+  material.emissiveNode = col.rgb.mul(glow(facing)).mul(n.a).mul(tint);
   const opacity = col.a.mul(mix(1, presence, n.a));
   const matrix = new T.Matrix4(),
     q = new T.Quaternion(),

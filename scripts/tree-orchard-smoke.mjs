@@ -1,6 +1,7 @@
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -30,7 +31,10 @@ try {
       }
     });
     const snap = async (name) => {
-      if (shots) await page.screenshot({ path: shots + '/' + tier + '-' + name + '.png' });
+      if (shots)
+        await page.screenshot({
+          path: shots + '/' + tier + '-' + name + '.png',
+        });
     };
     await page.goto(
       host.resolvedUrls.local[0] +
@@ -39,14 +43,21 @@ try {
         '&backend=' +
         (phone ? 'webgl' : 'webgpu'),
     );
-    await page.waitForFunction(() => !!window.__orchard, null, { timeout: 125000 });
+    await page.waitForFunction(() => !!window.__orchard, null, {
+      timeout: 125000,
+    });
     const initial = await page.evaluate(async () => {
       const o = window.__orchard;
       // Hold the camera and motion still while reading back the large software-rendered frame.
       await o.renderer.setAnimationLoop(null);
       o.renderer.info.reset();
       o.draw(0.2);
-      return { kinds: new Set(o.kinds).size, backend: o.backend, age: o.age, ...o.stats() };
+      return {
+        kinds: new Set(o.kinds).size,
+        backend: o.backend,
+        age: o.age,
+        ...o.stats(),
+      };
     });
     console.log(tier, initial);
     assert.equal(initial.kinds, 30);
@@ -74,7 +85,9 @@ try {
       ['End', 100],
     ]) {
       await age.press(key);
-      await page.waitForFunction((y) => window.__orchard.age === y, years, { timeout: 125000 });
+      await page.waitForFunction((y) => window.__orchard.age === y, years, {
+        timeout: 125000,
+      });
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
       const result = await page.evaluate(() => {
         window.__orchard.renderer.info.reset();
@@ -88,6 +101,20 @@ try {
       );
       if (phone) assert.ok(result.draws <= 165 && result.triangles <= 310000);
       await snap('year-' + years);
+    }
+    // The picture that stands in for a distant tree keeps the light of its mesh. The far mesh of a palm has fronds
+    // thinner than a pixel, so that its own light wavers.
+    for (const [preset, limit] of [
+      ['lombardy_poplar', 0.06],
+      ['coconut_palm', 0.15],
+    ]) {
+      const ratios = await page.evaluate(
+        async ([file, ...of]) => (await import(file)).pictureLight(...of),
+        ['/@fs' + resolve('scripts/tree-light.ts'), preset, tier],
+      );
+      const mean = ratios.reduce((a, b) => a + b) / ratios.length;
+      console.log(tier, preset, 'light of the picture against the far mesh', mean.toFixed(3));
+      assert.ok(Math.abs(mean - 1) < limit, preset + ': ' + ratios);
     }
     assert.deepEqual(errors, []);
     await page.close();

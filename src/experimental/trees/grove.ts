@@ -27,6 +27,11 @@ export function treeMaps(high = false) {
   return library(high);
 }
 
+/** The share of light that shines through a leaf, most where it is seen from its edge. Near and far trees use the
+ * same, or they would change their light where one gives way to the other. */
+export const glow = (normal: typeof normalView) =>
+  normal.dot(positionViewDirection).abs().oneMinus().mul(0.23).add(0.08);
+
 /** World position in metres, yaw in radians and a positive uniform scale. */
 export interface Plant {
   x: number;
@@ -109,8 +114,7 @@ export function grove(
     // Three's NormalMapNode declaration omits the TSL vector extensions.
     const barkNormal = normalMap(texture(normal, uv()).xyz, vec2(0.35)) as unknown as typeof normalView;
     mat.normalNode = mix(barkNormal, normalView, leaf);
-    const transmission = normalView.dot(positionViewDirection).abs().oneMinus().mul(0.23).add(0.08);
-    mat.emissiveNode = sprig.rgb.mul(tint).mul(transmission).mul(foliage.w).mul(leaf);
+    mat.emissiveNode = sprig.rgb.mul(tint).mul(glow(normalView)).mul(foliage.w).mul(leaf);
     const tiers = tree.lod.map((geometry) => {
       // Instance attributes are local to this grove. Share the immutable vertex buffers.
       const view = new T.BufferGeometry();

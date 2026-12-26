@@ -19,6 +19,9 @@ export type Kind = keyof typeof kinds;
 export const special = (s: string): s is Kind => Object.hasOwn(kinds, s);
 export const family = (s: string) => (special(s) ? kinds[s][2] : 'branch');
 
+/** What a preset is called where its size does not matter. */
+export const species = (preset: string) => (special(preset) ? preset : preset.split('_')[0]);
+
 /** The first flush has individual leaves or small compound leaves. */
 export const seedling = (preset: string, years: number) =>
-  years === 1 && ['ash', 'aspen', 'bush', 'oak'].includes(preset.split('_')[0]);
+  years === 1 && ['ash', 'aspen', 'bush', 'oak'].includes(species(preset));

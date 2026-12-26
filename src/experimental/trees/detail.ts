@@ -32,8 +32,9 @@ export function woodPlan(shape: TreeShape, quads: number) {
     const min = p.around * p.steps;
     const share = Math.floor(((quads - used) * p.weight) / weight + 1e-6) + min;
     weight -= p.weight;
+    // Ribs come after the round top, which needs five rings.
     const sides =
-      l.ribs && share >= 2 * l.ribs * p.steps
+      l.ribs && share >= 2 * l.ribs * 5
         ? 2 * l.ribs
         : Math.max(
             3,

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { color, fwidth, mix, positionLocal, smoothstep, uniform } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inSteps } from '../../../src/core/steps';
 import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/grow';
@@ -106,13 +107,14 @@ export async function editTree(
   scene.background = new T.Color(0xc9e0e4);
   scene.fog = new T.FogExp2(0xc9e0e4, 0.026);
   const key = new T.DirectionalLight(0xffebc8, 3.5);
-  const ground = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertMaterial({ color: 0x99b294 }));
-  const patch = new T.Mesh(
-    new T.CircleGeometry(1, 60),
-    new T.MeshBasicMaterial({ color: 0x245246, transparent: true, opacity: 0.24, depthWrite: false }),
-  );
-  ground.rotation.x = patch.rotation.x = -Math.PI / 2;
-  scene.add(ground, patch, key, new T.HemisphereLight(0xffffff, 0xeecb9d, 2.6));
+  // The shade under the tree is part of the ground. A second layer a little above it would flicker as the view turns.
+  const shade = uniform(new T.Vector2(1, 1)),
+    ground = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertNodeMaterial()),
+    away = positionLocal.xy.div(shade).length(),
+    shaded = smoothstep(fwidth(away), 0, away.sub(1)).mul(0.24);
+  ground.material.colorNode = mix(color(0x99b294), color(0x245246), shaded);
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground, key, new T.HemisphereLight(0xffffff, 0xeecb9d, 2.6));
   camera.position.set(2, 1, 6);
   orbit.enablePan = false;
   orbit.maxPolarAngle = 1.56;
@@ -170,9 +172,7 @@ export async function editTree(
     orbit.minDistance = extent * 0.42;
     orbit.maxDistance = extent * 4;
     (scene.fog as T.FogExp2).density = 0.045 / extent;
-    patch.scale.set(width * 0.31, width * 0.24, 1);
-    // Far enough above the ground for the depth of a phone's picture.
-    patch.position.y = extent * 0.001;
+    shade.value.set(width * 0.31, width * 0.24);
     camera.near = extent * 0.01;
     camera.updateProjectionMatrix();
     orbit.update();
@@ -459,10 +459,8 @@ export async function editTree(
     display?.dispose();
     tree?.dispose();
     maps.dispose();
-    for (const m of [ground, patch]) {
-      m.geometry.dispose();
-      m.material.dispose();
-    }
+    ground.geometry.dispose();
+    ground.material.dispose();
     // Nothing of its size stays while it waits for the next visit.
     renderer.setSize(1, 1, false);
     panel.remove();

@@ -7,6 +7,8 @@ import { family, type Kind } from './kinds';
 const up = new V(0, 1, 0);
 const radial = (a: number) => new V(Math.cos(a), 0, Math.sin(a));
 const golden = 2.39996323;
+/** Puts the rings of a stem closer together towards its end, so that a round or narrow top keeps its form with few. */
+const late = (t: number) => 1 - (1 - t) ** 1.6;
 
 // Construct in fractions of final height. Parallel transport the ring frame around
 // elbows so ribs and the bark seam follow the bend rather than rotating in place.
@@ -79,19 +81,22 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
     // fronds before a young palm begins gaining trunk height.
     const rise = Math.min(1, Math.max(0, (recipe.years - 5) / 15));
     const exposed = rise * (2 - rise);
-    const trunk = curve(26, (t) =>
-      radial(phase)
+    const trunk = curve(26, (i) => {
+      const t = late(i);
+      return radial(phase)
         .multiplyScalar(exposed * (coconut ? 0.18 : 0.032) * Math.sin(t * 1.91))
-        .setY((0.012 + 0.808 * exposed) * t),
-    );
-    stem(
-      0,
-      trunk,
-      (t) =>
+        .setY((0.012 + 0.808 * exposed) * t);
+    });
+    // Slimmer under the crown, where it closes to a bud between the fronds.
+    stem(0, trunk, (i) => {
+      const t = late(i);
+      return (
         (coconut ? 0.012 : 0.019) *
-        (1 + 0.5 * Math.exp(-24 * t) + 0.28 * Math.pow(t, 10)) *
-        (1 - (1 - exposed) * 0.86 * t),
-    );
+        (1 + 0.5 * Math.exp(-24 * t) - 0.2 * t) *
+        (1 - 0.75 * t ** 24) *
+        (1 - (1 - exposed) * 0.86 * t)
+      );
+    });
     const crown = trunk.at(-1)!;
     const count = Math.round(recipe.fronds * recipe.leaves * (0.33 + 0.67 * stage.t));
     for (let i = 0; i < count; i++) {
@@ -127,7 +132,10 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
   } else if (cactus) {
     const barrel = preset === 'barrel_cactus',
       pear = preset === 'prickly_pear';
-    const flower = (p: V, id: number) => cluster(p, id, 0.015, 3);
+    // A cactus flowers once it is well grown.
+    const flower = (p: V, id: number) => {
+      if (stage.t > 0.28) cluster(p, id, 0.015, 3);
+    };
     if (pear) {
       const pads = [{ base: new V(), a: phase, tilt: 0, l: 0.31, depth: 0 }];
       for (let i = 0; i < pads.length; i++) {
@@ -153,11 +161,12 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       const ribs = recipe.ribs;
       stem(
         0,
-        curve(barrel ? 32 : 24, (t) => new V(0, t, 0)),
-        (t) =>
-          barrel
-            ? 0.017 + 0.4 * Math.pow(Math.sin(Math.PI * t), 0.42)
-            : 0.04 * (1 - 0.1 * t) * Math.sqrt(Math.max(0.001, 1 - Math.pow(t, 42))),
+        curve(barrel ? 32 : 24, (t) => new V(0, barrel ? t : late(t), 0)),
+        (i) => {
+          if (barrel) return 0.017 + 0.4 * Math.pow(Math.sin(Math.PI * i), 0.42);
+          const t = late(i);
+          return 0.04 * (1 + 0.16 * Math.exp(-9 * t) - 0.12 * t) * Math.sqrt(Math.max(0.001, 1 - t ** 42));
+        },
         ribs,
       );
       if (!barrel)
@@ -168,14 +177,15 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
             h = 0.28 + (i * 0.45) / recipe.arms + r() * 0.06;
           const growth = Math.min(1, (recipe.years - 58 - (i * 41) / recipe.arms) / 10),
             reach = (0.13 + 0.095 * r()) * growth;
-          const path = curve(15, (t) => {
+          const path = curve(15, (i) => {
+            const t = late(i);
             const elbow = Math.min(1, t * 2) * Math.PI * 0.5;
             return dir
               .clone()
               .multiplyScalar(reach * Math.sin(elbow))
               .setY(h + growth * (0.12 * (1 - Math.cos(elbow)) + 0.34 * Math.max(0, t - 0.5)));
           });
-          stem(1, path, (t) => 0.031 * Math.sqrt(Math.max(0.001, 1 - Math.pow(t, 22))), ribs);
+          stem(1, path, (t) => 0.031 * Math.sqrt(Math.max(0.001, 1 - late(t) ** 22)), ribs);
           flower(path[15], 40 + i);
         }
       for (let j = 0; j < (barrel ? 9 : 1); j++)
@@ -215,6 +225,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       trunk,
       (t) => (fat ? 0.124 : column ? 0.015 : 0.033) * (0.94 + 0.27 * Math.exp(-t * 23) - (fat ? 0.37 : 0.89) * t),
     );
+    // The leader of a young tree stands above its few boughs, and has leaves of its own.
+    if (!column && stage.limbs < 1) cluster(trunk[18].clone(), 800, 0.06, 14);
     for (let i = 0; i < count; i++) {
       const r = at(i + 1),
         a = phase + golden * i + r() * 0.32,
@@ -224,6 +236,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       const base = trunk[Math.floor(root)].clone().lerp(trunk[Math.ceil(root)], root % 1);
       const id = child(1, i),
         dead = stage.old > at(id)() * 0.9 + 0.17 && i % 5 === 0;
+      // The highest boughs of a willow stand up and close the crown above its trunk.
+      const upright = willow ? f ** 3 : 0;
       const spread =
         (column
           ? (preset === 'cypress' ? 0.1 : 0.082) * (1 - f ** 2)
@@ -234,8 +248,9 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
               : willow
                 ? 0.335
                 : 0.31) *
-        (0.91 + recipe.irregularity * 0.76 * (r() - 0.5));
-      const rise = column ? 0.26 * (1 - f) : flat ? 0.22 + (1 - f) * 0.18 : 0.19 + r() * 0.2;
+        (0.91 + recipe.irregularity * 0.76 * (r() - 0.5)) *
+        (1 - 0.62 * upright);
+      const rise = upright * 0.12 + (column ? 0.26 * (1 - f) : flat ? 0.22 + (1 - f) * 0.18 : 0.19 + r() * 0.2);
       const tilt = ((recipe.angle - (column ? 17 : flat ? 68 : 45)) * Math.PI) / 180;
       const path = curve(9, (t) =>
         base
@@ -254,7 +269,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       );
       stem(1, path, (t) => (fat ? 0.035 : column ? 0.005 : 0.014) * (1 - 0.9 * t), 0, 1, id, dead);
       for (let j = 0; j < Math.ceil((column ? 4 : 7) * stage.limbs); j++) {
-        const start = path[4 + (j % 6)],
+        // A young bough has few twigs. They begin at its end, which would be a bare spike otherwise.
+        const start = path[column ? 4 + j : 9 - (j % 6)],
           angle = a + (r() - 0.5) * 3.3;
         const width = column ? 0.036 : flat ? 0.164 : 0.109;
         const tip = start
@@ -262,13 +278,22 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           .addScaledVector(radial(angle), width * (0.5 + 0.65 * r()))
           .addScaledVector(up, (flat ? 0.05 : column ? 0.024 : 0.1) * r());
         if (!column && stage.t > 0.1)
-          stem(2, [start, tip], (t) => (fat ? 0.01 : 0.0035) * (1 - 0.88 * t), 0, 1, child(id, j), dead);
+          stem(
+            2,
+            [start, tip],
+            (t) => (fat ? 0.01 : willow ? 0.005 : 0.0035) * (1 - (willow ? 0.6 : 0.88) * t),
+            0,
+            1,
+            child(id, j),
+            dead,
+          );
         if (dead) continue;
         if (willow) {
           const length = 0.27 + r() * 0.32,
             tipDir = radial(angle);
           for (let k = 0; k < 3; k++) {
-            const fall = length * (0.51 + r() * 0.68);
+            // The strands of a low bough end above the ground.
+            const fall = Math.min(length * (0.51 + r() * 0.68), tip.y * (0.9 - 0.07 * k));
             if (recipe.leaves > 0)
               ribbon(
                 curve(10, (t) =>
@@ -281,7 +306,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
                 0.086,
               );
           }
-          cluster(tip, 900 + i * 10 + j, 0.053, 5);
+          cluster(tip, 900 + i * 10 + j, 0.03, 5);
         } else cluster(tip, 900 + i * 10 + j, column ? 0.033 : flat ? 0.06 : fat ? 0.048 : 0.079, column ? 8 : 17);
       }
       yield 'crown';
