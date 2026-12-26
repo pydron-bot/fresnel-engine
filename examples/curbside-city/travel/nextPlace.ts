@@ -50,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -109,7 +109,7 @@ export class NextPlace {
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
-        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
         p.alone = this.isAlone;
@@ -312,10 +312,13 @@ export class NextPlace {
     }
   }
 
-  /** Ready, with the player where and when they would come in now, and the sky's light baked for that hour. */
+  /**
+   * Ready, with the player where and when they would come in now, and the sky's light baked for that hour. (Begun by
+   * road and then picked on the map, they come in as from the map.)
+   */
   private async stand(session: CurbsideSession): Promise<void> {
     const { page, pacer } = this;
-    page.run(() => void (this.back = session.standAt(this.arrival && this.arrival())));
+    page.run(() => void (this.back = session.standAt(this.arrival && !this.isAlone ? this.arrival() : null)));
     this.did('standing where they come in');
     // (Two frames at the least: the camera and what follows it settle.)
     for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {

@@ -11,7 +11,7 @@ import type { Animator, AnimatorSave } from './animator';
 import { AnimGaze, AnimLimb, turnBone } from './ik';
 import { addTravel, type AnimTravel } from './motion';
 import {
-  AnimModel, AnimOffset, ANIM_STRIDE, easeInOut, quatApply, quatDiv, quatFromVector, quatHeading, quatMul, quatMulInv, quatNlerp, quatNormalize, quatToVector, quatYaw, wrapAngle, type AnimPose,
+  AnimModel, AnimOffset, ANIM_STRIDE, easeInOut, quatApply, quatDiv, quatFromVector, quatHeading, quatMul, quatMulInv, quatNlerp, quatNormalize, quatToVector, quatYaw, wrapAngle, type AnimPose, type AnimSkeleton,
 } from './pose';
 
 const S = ANIM_STRIDE;
@@ -43,6 +43,8 @@ export type AnimSide = 'left' | 'right';
 export interface AnimBody {
   readonly legs?: Readonly<Record<AnimSide, readonly [string, string, string]>>;
   readonly arms?: Readonly<Record<AnimSide, readonly [string, string, string]>>;
+  /** How far a shoe goes behind and ahead of its ankle, m: neither end sinks into the ground where two motions mix. */
+  readonly shoe?: readonly [number, number];
   /** What bends toward something out of reach. */
   readonly trunk?: string;
   readonly gaze?: { readonly bones: readonly string[]; readonly shares: readonly number[] };
@@ -53,6 +55,22 @@ export interface AnimCharacterOptions {
   body?: AnimBody;
   /** Height of the ground, m (default 0 everywhere). */
   groundAt?: (x: number, z: number) => number;
+}
+
+/** What a character's motion comes from: an {@link Animator}, or whatever else a game poses its people with. */
+export interface AnimSource {
+  readonly skeleton: AnimSkeleton;
+  /** The pose now. */
+  readonly pose: AnimPose;
+  /** Where the last update carried the character, from where it stood. */
+  readonly travel: Readonly<AnimTravel>;
+  update(dt: number): void;
+  /** Seconds until its motion ends, infinite for one that goes on, and the way over the ground until then. */
+  timeLeft(): number;
+  travelLeft(out: AnimTravel): AnimTravel;
+  /** Only a character that is saved needs these. */
+  save?(): AnimatorSave;
+  restore?(from: AnimatorSave): void;
 }
 
 export interface AnimCharacterSave {
@@ -76,12 +94,18 @@ const LIFTED = 0.045;
 const STEP_AT = 0.11;
 const TURN_AT = 0.45;
 const LET_GO = 0.42;
+/** The hips come down at most this far for a foot that stands, and for one on its way, m. */
+const CROUCHES = 0.3;
+const TRAILS = 0.1;
 /** A low foot of a motion that is slower than this over the ground is put down, m/s: not one that is still swinging. */
 const SETTLES = 0.7;
 const STEP_SECONDS = 0.24;
 const STEP_HEIGHT = 0.06;
 /** Seconds in which somebody who steps off something moving comes to rest. */
 const COAST = 0.5;
+/** A swinging foot is as high as the ground will be where it gets to in this time, s, and at most this far on, m. */
+const FORESEES = 0.09;
+const FORESIGHT = 0.5;
 
 /** The middle of where a left hand reaches, and which way its elbow points there: unit ways across each other. */
 const REACH = [0.2, -0.45, Math.sqrt(1 - 0.2 ** 2 - 0.45 ** 2)] as const;
@@ -187,7 +211,13 @@ class Leg {
   known = 0;
   /** The goal of this update, from the root: place, turn. */
   readonly goal = new Float64Array(S);
-  constructor(readonly limb: AnimLimb, readonly rest: number, readonly scale: number) {}
+  constructor(readonly limb: AnimLimb, readonly rest: number, readonly scale: number, private readonly shoe: readonly [number, number] | undefined) {}
+  /** How deep the lower end of the shoe is under the floor, m, with its ankle this high and turned so. */
+  deep(high: number, turn: Float64Array): number {
+    if (!this.shoe) return 0;
+    const x = turn[3], y = turn[4], z = turn[5], w = turn[6], along = 2 * (y * z - w * x), down = this.rest * (1 - 2 * (x * x + z * z));
+    return Math.max(0, down - high - Math.min(along * -this.shoe[0], along * this.shoe[1]));
+  }
   let(): void {
     this.mode = Foot.Free;
     this.known = 0;
@@ -309,7 +339,7 @@ class Arm {
   }
 }
 
-export class AnimCharacter {
+export class AnimCharacter<A extends AnimSource = Animator<any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   /** The pose now, with hands, feet and eyes, measured from the root. Read only. */
   readonly pose: AnimPose;
   /** Where each bone of it is, measured from the root. Read only. */
@@ -317,6 +347,14 @@ export class AnimCharacter {
   /** Whether the feet hold on to the ground (default true). Off in a seat, in water, in the air. */
   feet = true;
   groundAt: (x: number, z: number) => number;
+  /**
+   * How far the body tips over its feet, ahead and to its left, and how far all above the hips is turned to its left
+   * against the legs, rad. For a game that knows more than the motion does: a run into a bend, somebody who walks one
+   * way and aims another. They show at once and stay until changed; like the graph's numbers, they are the game's.
+   */
+  tipAhead = 0;
+  tipLeft = 0;
+  twist = 0;
 
   /** Place and turn in the frame that carries it, or in the world. */
   private readonly root = new Float64Array([0, 0, 0, 0, 0, 0, 1]);
@@ -336,6 +374,9 @@ export class AnimCharacter {
   private readonly coast = new Float64Array([0, 0, COAST]);
   /** A glide: goal x, y, z, heading; time, seconds; speed it began with x, z, turn; what of that is in the place now x, z, turn. */
   private readonly slide = new Float64Array(12);
+  /** Where the next update takes it (`carry`): x, y, z, heading; y is NaN for the ground there. */
+  private readonly borne = new Float64Array(4);
+  private carried = false;
   private readonly before: AnimPose;
   private h = 0;
   private readonly offset: AnimOffset;
@@ -351,10 +392,12 @@ export class AnimCharacter {
   private readonly arms: Record<AnimSide, Arm> | null;
   private readonly trunk: number;
   private readonly trunkBelow: number[];
+  /** The bones that share the twist, each with what hangs on it. */
+  private readonly twisting: { readonly bone: number; readonly below: number[] }[];
   private readonly gaze: AnimGaze | null;
   private readonly draft: AnimPose;
 
-  constructor(readonly animator: Animator<any>, options: AnimCharacterOptions = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  constructor(readonly animator: A, options: AnimCharacterOptions = {}) {
     const sk = animator.skeleton, body = options.body ?? {};
     this.groundAt = options.groundAt ?? (() => 0);
     this.pose = animator.pose.slice();
@@ -368,12 +411,13 @@ export class AnimCharacter {
     rest.update(sk.rest);
     this.legs = body.legs ? (['left', 'right'] as const).map((s) => {
       const limb = new AnimLimb(sk, ...body.legs![s]);
-      return new Leg(limb, rest.at[limb.end * S + 1], limb.length / 0.815);
+      return new Leg(limb, rest.at[limb.end * S + 1], limb.length / 0.815, body.shoe);
     }) : [];
     this.arms = body.arms ? { left: new Arm(new AnimLimb(sk, ...body.arms.left), 1), right: new Arm(new AnimLimb(sk, ...body.arms.right), -1) } : null;
     this.trunk = body.trunk === undefined ? -1 : sk.bone(body.trunk);
     this.trunkBelow = this.trunk < 0 ? [] : sk.under(this.trunk).slice(1);
     this.gaze = body.gaze ? new AnimGaze(sk, body.gaze.bones, body.gaze.shares) : null;
+    this.twisting = [body.trunk, body.gaze?.bones[0]].flatMap((name) => (name === undefined ? [] : [{ bone: sk.bone(name), below: sk.under(sk.bone(name)).slice(1) }]));
     if (this.arms) for (const a of [this.arms.left, this.arms.right]) {
       for (let k = 0, o = a.limb.end * S; k < S; k++) a.was[k] = a.before[k] = this.model.at[o + k];
     }
@@ -408,6 +452,30 @@ export class AnimCharacter {
     this.put(at, frame);
   }
 
+  /**
+   * Be somebody else from now on, somewhere else: hands, eyes, feet and tilts start from nothing, and the pose is the
+   * animator's. With `feet` off they are off at once. For a body lent to one person after another.
+   */
+  renew(at: AnimSpot, frame: AnimFrame | null = null): void {
+    this.driver = null;
+    this.changing = -1;
+    this.offset.clear();
+    this.lookAt = null;
+    this.looking.fill(0);
+    if (this.arms) for (const a of [this.arms.left, this.arms.right]) a.drop();
+    this.tipAhead = this.tipLeft = this.twist = 0;
+    this.feetIn = this.feet ? 1 : 0;
+    this.sink = 0;
+    this.place(at, frame);
+    this.pose.set(this.animator.pose);
+    this.before.set(this.pose);
+    this.h = 0;
+    this.model.update(this.pose);
+    if (this.arms) for (const a of [this.arms.left, this.arms.right]) {
+      for (let k = 0, o = a.limb.end * S; k < S; k++) a.was[k] = a.before[k] = this.model.at[o + k];
+    }
+  }
+
   private put(at: AnimSpot, frame: AnimFrame | null): void {
     this.carrier = frame;
     this.root[0] = at.x;
@@ -419,6 +487,7 @@ export class AnimCharacter {
     this.height.fill(0);
     this.coast[2] = COAST;
     this.slide.fill(0);
+    this.carried = false;
     this.tilt.stop();
     for (const l of this.legs) l.let();
     this.settle();
@@ -439,6 +508,22 @@ export class AnimCharacter {
     s[5] = Math.max(seconds, 1e-6);
     s.set(this.speed, 6);
     s[9] = s[10] = s[11] = 0;
+  }
+
+  /**
+   * In the next update, be exactly here, whatever the motion covers: for a game that moves the body by its own rules.
+   * Call it before every `update`; one without it goes by the motion again. Tell the graph how fast that is, and the
+   * steps are as long as the way; feet that stand hold their spot. Without a height it follows the ground smoothly.
+   * The place is measured in what carries it. It also moves the root of a body that something else drives.
+   */
+  carry(to: AnimSpot): void {
+    if (!Number.isFinite(to.x + to.z + to.yaw + (to.y ?? 0))) throw new RangeError('A place needs numbers');
+    const b = this.borne;
+    b[0] = to.x;
+    b[1] = to.y ?? NaN;
+    b[2] = to.z;
+    b[3] = to.yaw;
+    this.carried = true;
   }
 
   /** Be carried by something from now on, or by nothing. Nobody moves by it. */
@@ -554,6 +639,7 @@ export class AnimCharacter {
   update(dt: number): void {
     if (!(dt >= 0 && dt < Infinity)) throw new RangeError('Time goes on by 0 seconds or more');
     const driver = this.driver;
+    if (driver && this.carried) this.move(dt);
     if (driver && !driver.drive(dt, this.draft) && this.driver === driver) this.hand(null);
     if (!this.driver) this.compose(dt);
     if (this.changing >= 0) {
@@ -581,6 +667,7 @@ export class AnimCharacter {
     this.draft.set(this.animator.pose);
     this.model.update(this.draft);
     this.stand(dt);
+    this.turnTrunk();
     this.gazeAt(dt);
     this.useHands(dt);
   }
@@ -621,8 +708,11 @@ export class AnimCharacter {
     this.changing = seconds;
   }
 
-  /** Stand somewhere else in the world while the body stays where it is: under somebody whom physics has moved. */
-  moveRoot(at: AnimSpot): void {
+  /**
+   * Stand somewhere else in the world while the body stays where it is: under somebody whom physics has moved. With
+   * `seconds` the body comes along to where the motion has it there in that time; without them, at once.
+   */
+  moveRoot(at: AnimSpot, seconds = 0): void {
     this.settle();
     world.set(this.at);
     this.put(at, null);
@@ -658,6 +748,11 @@ export class AnimCharacter {
       quatNormalize(p, o + 3);
     }
     this.model.update(this.pose);
+    if (seconds > 0 && !this.driver) {
+      this.compose(0);
+      this.prior.set(this.draft);
+      this.changing = seconds;
+    }
   }
 
   /** Where the root is in the world. */
@@ -701,7 +796,20 @@ export class AnimCharacter {
       spot.yaw = yaw;
       addTravel(spot, go.x, go.z, go.yaw);
       let y = r[1];
-      if (this.gliding) {
+      if (this.carried) {
+        const b = this.borne;
+        spot.x = b[0];
+        spot.z = b[2];
+        spot.yaw = yaw + wrapAngle(b[3] - yaw);
+        s.fill(0);
+        this.coast[2] = COAST;
+        if (Number.isNaN(b[1])) y = this.follow(b[0], b[2], y, dt);
+        else {
+          this.height[1] = (b[1] - y) / dt;
+          y = b[1];
+        }
+        this.carried = false;
+      } else if (this.gliding) {
         const t0 = s[4] / s[5], t1 = Math.min(1, (s[4] + dt) / s[5]);
         s[4] = t1 >= 1 ? s[5] : s[4] + dt;
         // What the motion still covers by itself until the glide is over needs no help.
@@ -726,12 +834,7 @@ export class AnimCharacter {
         s[11] = s[8] * c;
         this.height[1] = 0;
       } else if (!this.carrier) {
-        a3[0] = this.groundAt(spot.x, spot.z);
-        a3[2] = dt;
-        this.height[0] = y;
-        spring(this.height, 0, a3, 0, 0.09);
-        y = this.height[0];
-        if (Math.abs(a3[0] - y) < 1e-6) y = a3[0];
+        y = this.follow(spot.x, spot.z, y, dt);
         if (this.coast[2] < COAST) {
           // What it had from its carrier runs out.
           const left = (1 - this.coast[2] / COAST) ** 2;
@@ -757,28 +860,63 @@ export class AnimCharacter {
     }
   }
 
+  /** The root's height a moment later, on its way to the ground at a place. */
+  private follow(x: number, z: number, y: number, dt: number): number {
+    a3[0] = this.carrier ? 0 : this.groundAt(x, z);
+    a3[2] = dt;
+    this.height[0] = y;
+    spring(this.height, 0, a3, 0, 0.09);
+    return Math.abs(a3[0] - this.height[0]) < 1e-6 ? a3[0] : this.height[0];
+  }
+
   // ---- Feet
 
+  /** The whole body over the spot it stands on. */
+  private tip(): void {
+    if (this.tipAhead === 0 && this.tipLeft === 0) return;
+    a3[0] = this.tipAhead;
+    a3[1] = 0;
+    a3[2] = -this.tipLeft;
+    quatFromVector(b4, 0, a3, 0);
+    quatApply(this.draft, 0, b4, 0, this.draft, 0);
+    quatMul(this.draft, 3, b4, 0, this.draft, 3);
+    this.model.update(this.draft);
+  }
+
+  private turnTrunk(): void {
+    if (this.twist === 0) return;
+    quatYaw(b4, 0, this.twist / this.twisting.length);
+    for (let i = 0; i < this.twisting.length; i++) {
+      turnBone(this.animator.skeleton, this.draft, this.model, this.twisting[i].bone, b4);
+      this.model.updateSome(this.draft, this.twisting[i].below);
+    }
+  }
+
   private stand(dt: number): void {
-    if (!this.legs.length) return;
+    if (!this.legs.length) return this.tip();
     const want = this.feet ? 1 : 0, rate = dt / 0.25;
     this.feetIn = want > this.feetIn ? Math.min(want, this.feetIn + rate) : Math.max(want, this.feetIn - rate);
     if (this.feetIn <= 0) {
       this.sink = 0;
       for (const l of this.legs) l.let();
-      return;
+      return this.tip();
     }
     const m = this.model.at, fresh = !this.legs[0].known;
     for (let i = 0; i < this.legs.length; i++) this.standOn(this.legs[i], this.legs[1 - i], dt);
     const w = easeInOut(this.feetIn);
     let sink = 0;
     for (const l of this.legs) {
-      const e = l.limb.end * S, u = l.limb.upper * S;
+      const e = l.limb.end * S;
       for (let k = 0; k < 3; k++) l.goal[k] = m[e + k] + (l.goal[k] - m[e + k]) * w;
       quatNlerp(l.goal, 3, m, e + 3, l.goal, 3, w);
+    }
+    // The feet stay where they are while the body tips over them.
+    this.tip();
+    for (const l of this.legs) {
+      const u = l.limb.upper * S;
       // As deep as the hips must go for a stretched leg to reach.
       const dx = m[u] - l.goal[0], dz = m[u + 2] - l.goal[2], far = l.limb.length * 0.985, up = m[u + 1] - l.goal[1];
-      sink = Math.max(sink, Math.min(0.3 * l.scale, up - Math.sqrt(Math.max(0, far * far - dx * dx - dz * dz))));
+      sink = Math.max(sink, Math.min((l.mode === Foot.Held ? CROUCHES : TRAILS) * l.scale, up - Math.sqrt(Math.max(0, far * far - dx * dx - dz * dz))));
     }
     sink *= w;
     this.sink = dt > 0 ? this.sink + (sink - this.sink) * (1 - Math.exp(-dt / 0.035)) : fresh ? sink : this.sink;
@@ -877,7 +1015,12 @@ export class AnimCharacter {
     l.fall.add(c3, 0);
     l.up = c3[0];
     // Back to the root's axes, at the height of the ground there.
-    const under = this.carrier ? r[1] : this.groundAt(gx, gz);
+    let under = this.carrier ? r[1] : this.groundAt(gx, gz);
+    if (!this.carrier && l.mode !== Foot.Held) {
+      // Over an edge ahead before it gets there, not through it.
+      const v = Math.sqrt(vx * vx + vz * vz), k = Math.min(FORESEES, FORESIGHT / Math.max(v, 1e-9));
+      if (v > SETTLES) under = Math.max(under, this.groundAt(gx + vx * k, gz + vz * k));
+    }
     if (fresh) {
       l.floor[0] = under;
       l.floor[1] = 0;
@@ -890,13 +1033,14 @@ export class AnimCharacter {
     a3[0] = gx - r[0];
     a3[1] = tall + Math.max(-0.3, Math.min(0.3, ground)) + l.up;
     a3[2] = gz - r[2];
+    quatYaw(a4, 0, wrapAngle(gy - yaw));
+    quatMul(l.goal, 3, a4, 0, m, e + 3);
+    a3[1] += l.deep(tall, l.goal);
     b4[0] = -r[3];
     b4[1] = -r[4];
     b4[2] = -r[5];
     b4[3] = r[6];
     quatApply(l.goal, 0, b4, 0, a3, 0);
-    quatYaw(a4, 0, wrapAngle(gy - yaw));
-    quatMul(l.goal, 3, a4, 0, m, e + 3);
   }
 
   // ---- Eyes and hands
@@ -1083,6 +1227,7 @@ export class AnimCharacter {
    * physics moves is saved as it lies and flies; `AnimPhysics.take` after the restore goes on from there.
    */
   save(): AnimCharacterSave {
+    if (!this.animator.save) throw new RangeError('What moves this character cannot be saved');
     const n = new Numbers([], false);
     this.numbers(n);
     return { version: 1, animator: this.animator.save(), numbers: n.list };
@@ -1091,6 +1236,7 @@ export class AnimCharacter {
   /** Go on from a save. Whatever carried it, was reached for or looked at comes with `ties`. */
   restore(from: AnimCharacterSave, ties: { frame?: AnimFrame | null; left?: AnimTarget | null; right?: AnimTarget | null; look?: AnimTarget | null } = {}): void {
     if (from.version !== 1) throw new RangeError('This save is of another version');
+    if (!this.animator.restore) throw new RangeError('What moves this character cannot be saved');
     // Looked at first: a save that doesn't fit changes nothing.
     const now = new Numbers([], false);
     this.numbers(now);

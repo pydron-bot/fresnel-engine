@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { EngineLoop, GameCameraRig, Haptics, createTouchTuning, delegateTaps, suspendWhenHidden } from '../../src/index';
-import { GamePipeline } from '../../src/webgpu';
+import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu';
+import { PictureQuality } from './pictureQuality';
 import {
   VehicleActor,
   forwardSpeed,
@@ -57,7 +58,9 @@ export async function practice() {
   };
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.15, 500);
+  const picture = PictureQuality.ofPage(tierFromUrlOrDevice(''));
   const pipeline = await GamePipeline.create(scene, camera, {
+    tier: picture.asked ?? picture.level,
     bloomStrength: 0,
     settings: { fog: false, froxelFog: false, clouds: 'off' },
     maxPixelRatioByTier: { phone: 1.2 },

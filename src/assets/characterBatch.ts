@@ -357,7 +357,7 @@ function advanceSlot(s: LayerSlot, dt: number): void {
   s.time += dt * s.speed;
   const d = s.clip.duration;
   if (s.loop) s.time = ((s.time % d) + d) % d;
-  else s.time = Math.min(s.time, d);
+  else s.time = Math.max(0, Math.min(s.time, d));
 }
 
 export class Layer {
@@ -385,7 +385,7 @@ export class Layer {
   }
 
   get finished(): boolean {
-    return this.cur.clip === null || (!this.cur.loop && this.cur.time >= this.cur.clip.duration);
+    return this.cur.clip === null || (!this.cur.loop && (this.cur.speed < 0 ? this.cur.time <= 0 : this.cur.time >= this.cur.clip.duration));
   }
 
   get progress(): number {
@@ -786,6 +786,8 @@ export class CharacterBatch {
   rng: () => number = Math.random;
   /** Held weapons known to this batch's models (resolves `CharacterModel.hold()` aim poses). */
   heldWeaponDefs: readonly HeldWeaponDef[] = [];
+  /** See {@link CharacterBodiesOptions.moreClips}. */
+  moreClips: ((kind: BodyKind, rig: THREE.Object3D) => readonly THREE.AnimationClip[]) | null = null;
 
   get isDisposed(): boolean {
     return this.disposed;
@@ -1094,7 +1096,7 @@ export class CharacterBatch {
       rig: scene,
       boneNames: bones.map((b) => b.name),
       bindInverse: bones.map((b) => b.matrixWorld.clone().invert()),
-      bank: new ClipBank(scene, clips),
+      bank: new ClipBank(scene, this.moreClips ? [...clips, ...this.moreClips(this.kind, scene)] : clips),
       walkSpeed,
       runSpeed,
       palette,
@@ -1165,20 +1167,21 @@ const AIM_CLIP = { one: 'Aim', two: 'AimBoth', rocket: 'AimRocket' } as const;
 const SHOOT_CLIP = { one: 'Shoot', two: 'ShootBoth', rocket: 'ShootRocket' } as const;
 const PUNCH_CLIP = ['Punch', 'Punch2', 'Uppercut'] as const;
 
-type FullState = 'none' | 'fall' | 'down' | 'getup' | 'arrested' | 'cower' | 'cheer' | 'enter' | 'ride' | 'stagger';
-const FULL_SPECS: Record<Exclude<FullState, 'none'>, { clip: string; loop: boolean; fade: number }> = {
+type FullState = 'none' | 'fall' | 'down' | 'getup' | 'arrested' | 'cower' | 'cheer' | 'perform' | 'ride' | 'stagger';
+const FULL_SPECS: Record<Exclude<FullState, 'none' | 'perform'>, { clip: string; loop: boolean; fade: number }> = {
   fall: { clip: 'Fall', loop: false, fade: 0.06 },
   down: { clip: 'Down', loop: true, fade: 0.15 },
   getup: { clip: 'GetUp', loop: false, fade: 0.1 },
   arrested: { clip: 'Arrested', loop: true, fade: 0.2 },
   cower: { clip: 'Cower', loop: true, fade: 0.2 },
   cheer: { clip: 'Cheer', loop: true, fade: 0.2 },
-  enter: { clip: 'EnterCar', loop: false, fade: 0.06 },
   ride: { clip: 'Ride', loop: true, fade: 0.15 },
   stagger: { clip: 'Stagger', loop: false, fade: 0.04 },
 };
-const OUT_OF_PLAY = new Set<FullState>(['fall', 'down', 'getup', 'arrested', 'cower', 'enter', 'ride']);
+const OUT_OF_PLAY = new Set<FullState>(['fall', 'down', 'getup', 'arrested', 'cower', 'perform', 'ride']);
 
+/** Seconds from the stance into the walk, and back. */
+const MOVES_OFF = 0.16;
 const RUN_FROM = 3;
 const RUN_TO = 4.5;
 const FULL_FADE_OUT = 0.14;
@@ -1206,6 +1209,14 @@ const fakeScale = new THREE.Vector3();
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/**
+ * Goes over a body's pose after the clips and before it is put on the bones: feet that hold the ground, eyes, hands
+ * (see `AnimCharacter`). `clips` is the pose to change; `rig` is the body's first bone, for a lean of all of it.
+ */
+export interface CharacterPoser {
+  pose(dt: number, clips: Pose, rig: THREE.Object3D): void;
 }
 
 export class CharacterModel {
@@ -1240,6 +1251,8 @@ export class CharacterModel {
   private actKind: 'none' | 'shoot' | 'punch' | 'throw' | 'hail' = 'none';
   private gait: number;
   private idleTime: number;
+  /** Share of the walk over the stance; below 0: not posed yet. */
+  private moving = -1;
   private readonly idleStyle: number;
   private walkSpeed = 1.6;
   private runSpeed = 5.5;
@@ -1259,13 +1272,17 @@ export class CharacterModel {
   private simStagger = 0;
   private hailTime = 0;
   private cheerTime = 0;
-  private enterTime = 0;
+  /** What {@link perform} plays, and how much of it is left, s. */
+  private show: { clip: ClipData; from: number; rate: number; fade: number } | null = null;
+  private showTime = 0;
+  private reshow = false;
   private hideWeapon = 0;
   private wasDown = false;
   private readonly palette = SLOTS.map(() => new THREE.Color());
   private readonly outfit: Outfit = {};
   /** A rig of the same template posed by someone else (a ragdoll), followed instead of the clips; see {@link followRig}. */
   private follow: THREE.Object3D | null = null;
+  private over: CharacterPoser | null = null;
   private followBones: THREE.Object3D[] = [];
   private followBlend = 0;
   private followBlendLen = 0.35;
@@ -1358,6 +1375,25 @@ export class CharacterModel {
     return true;
   }
 
+  /** Whoever goes over its pose, or null: then it is as the clips have it. Not asked while the body follows a rig. */
+  get poser(): CharacterPoser | null {
+    return this.over;
+  }
+  set poser(v: CharacterPoser | null) {
+    if (this.over && !v && this.rig && !this.follow) this.rigRest.decompose(this.rig.position, this.rig.quaternion, this.rig.scale);
+    this.over = v;
+  }
+
+  /** On its feet and up to nobody but its clips: not down, not getting up, not following a rig or easing out of one. */
+  get upright(): boolean {
+    return this.pose !== null && !this.follow && this.followBlend <= 0 && this.downPhase === 'none' && !this.wasDown;
+  }
+
+  /** The clips it plays, for a {@link CharacterPoser} that has to know the bones; null before the body has loaded. */
+  get clips(): ClipBank | null {
+    return this.bank;
+  }
+
   /** Following a rig (`followRig`) now. */
   get following(): boolean {
     return this.follow !== null;
@@ -1378,6 +1414,7 @@ export class CharacterModel {
   }
 
   attach(input: CharacterTemplateInput): void {
+    this.over = null;
     const t = (this.template = completeTemplate(input));
     this.rig = t.rig.clone(true);
     this.bones = t.boneNames.map((name) => this.rig!.getObjectByName(name) ?? this.rig!);
@@ -1416,7 +1453,7 @@ export class CharacterModel {
     this.staggerTime = Math.max(0, this.staggerTime - dt);
     this.hailTime = Math.max(0, this.hailTime - dt);
     this.cheerTime = Math.max(0, this.cheerTime - dt);
-    this.enterTime = Math.max(0, this.enterTime - dt);
+    this.showTime = Math.max(0, this.showTime - dt);
     this.hideWeapon = Math.max(0, this.hideWeapon - dt);
     this.punchTime = Math.max(0, this.punchTime - dt);
     this.shootTime = Math.max(0, this.shootTime - dt);
@@ -1449,12 +1486,17 @@ export class CharacterModel {
     this.stepDown(lyingDown, downLeft);
     const want = this.wantFull(groundSpeed);
     const full = this.full;
-    if (want !== this.fullState || (want === 'stagger' && this.restagger)) {
-      this.restagger = false;
+    if (want !== this.fullState || (want === 'stagger' && this.restagger) || (want === 'perform' && this.reshow)) {
+      this.restagger = this.reshow = false;
       this.fullState = want;
       if (want === 'none') {
         full.target = 0;
         full.rate = 1 / FULL_FADE_OUT;
+      } else if (want === 'perform') {
+        const { clip, from, rate, fade } = this.show!;
+        full.play(clip, false, from, rate, fade);
+        full.target = 1;
+        full.rate = fade > 0 ? 1 / fade : 1e6;
       } else {
         const spec = FULL_SPECS[want];
         const [clip, speed] = want === 'getup' ? this.getUp(lyingDown, downLeft) : [this.clipFor(want)!, 1];
@@ -1469,7 +1511,10 @@ export class CharacterModel {
     const run = bank.get('Run');
     // Unarmed people each stand their own way (`idleStyle`); with something in hand they keep both hands free.
     const idle = (this.weapon ? null : bank.get(IDLE_CLIPS[this.idleStyle])) ?? bank.get('Idle');
-    const moving = clamp01((groundSpeed - 0.15) / 0.5);
+    // Folded arms take a moment to come down: off at a run from one frame to the next, but not in the walk's pose yet.
+    const goes = clamp01((groundSpeed - 0.15) / 0.5), starts = dt / MOVES_OFF;
+    this.moving = this.moving < 0 ? goes : this.moving + Math.min(starts, Math.max(-starts, goes - this.moving));
+    const moving = this.moving;
     const runW = run ? clamp01((groundSpeed - RUN_FROM) / (RUN_TO - RUN_FROM)) : 0;
     const walkStride = this.walkSpeed * (walk?.duration ?? 1);
     const runStride = this.runSpeed * (run?.duration ?? 0.625);
@@ -1512,6 +1557,7 @@ export class CharacterModel {
       return;
     }
     this.act.apply(pose, bank.upper, block);
+    this.over?.pose(dt, pose, this.rig);
     pose.apply(this.animBones);
 
     for (const r of this.fakeRest) r.bone.quaternion.copy(r.q);
@@ -1624,11 +1670,16 @@ export class CharacterModel {
     this.cheerTime = Math.max(this.cheerTime, seconds);
   }
 
-  enterCar(): number {
-    const clip = this.bank?.get('EnterCar');
-    if (!clip) return 0;
-    this.enterTime = clip.duration;
-    return clip.duration;
+  /**
+   * Play a motion of the whole body once, over everything but a fall. A `rate` below 0 plays it backwards from its end;
+   * `fade` 0 is in it at once. The seconds it takes; 0 when this body has no such clip.
+   */
+  perform(name: string, opts: { rate?: number; fade?: number } = {}): number {
+    const clip = this.bank?.get(name), rate = opts.rate ?? 1;
+    if (!clip || !rate) return 0;
+    this.show = { clip, from: rate < 0 ? clip.duration : 0, rate, fade: Math.max(0, opts.fade ?? 0.08) };
+    this.reshow = true;
+    return (this.showTime = clip.duration / Math.abs(rate));
   }
 
   flash(seconds = FLASH_SECONDS): void {
@@ -1663,12 +1714,16 @@ export class CharacterModel {
     this.wasDown = false;
     this.restagger = false;
     this.simStagger = 0;
+    this.moving = -1;
     this.arrested = this.cowering = this.riding = false;
     this.weapon = null;
     this.armed = false;
     this.fakeAim = 0;
     this.punchTime = this.shootTime = this.throwTime = this.staggerTime = 0;
-    this.hailTime = this.cheerTime = this.enterTime = this.hideWeapon = 0;
+    this.hailTime = this.cheerTime = this.showTime = this.hideWeapon = 0;
+    this.show = null;
+    this.reshow = false;
+    this.poser = null;
     this.body.rotation.x = 0;
     this.body.position.y = 0;
   }
@@ -1713,7 +1768,7 @@ export class CharacterModel {
     return this.bank?.has(name) ?? false;
   }
 
-  private clipFor(state: Exclude<FullState, 'none'>): ClipData | null {
+  private clipFor(state: Exclude<FullState, 'none' | 'perform'>): ClipData | null {
     return this.bank?.get(FULL_SPECS[state].clip) ?? null;
   }
 
@@ -1746,7 +1801,7 @@ export class CharacterModel {
     if (this.arrested && this.has('Arrested')) return 'arrested';
     if (this.downPhase !== 'none') return this.clipFor(this.downPhase) ? this.downPhase : 'none';
     if (this.riding && this.has('Ride')) return 'ride';
-    if (this.enterTime > 0) return this.has('EnterCar') ? 'enter' : 'none';
+    if (this.showTime > 0) return 'perform';
     if (this.cowering && this.has('Cower')) return 'cower';
     if (this.cheerTime > 0 && speed < 0.8 && this.has('Cheer')) return 'cheer';
     if (this.staggerTime > 0 && this.has('Stagger')) return 'stagger';
@@ -1995,6 +2050,8 @@ export interface CharacterBodiesOptions {
   rng?: () => number;
   /** Distance LOD for every body (needs an eye in `flushAll`); default none (everyone near). */
   lod?: CharacterLodOptions | null;
+  /** Motions a body has besides those in its file, for {@link CharacterModel.perform}. */
+  moreClips?: (kind: BodyKind, rig: THREE.Object3D) => readonly THREE.AnimationClip[];
 }
 
 export class CharacterBodies {
@@ -2020,6 +2077,7 @@ export class CharacterBodies {
       if (opts.rng) b.rng = opts.rng;
       b.heldWeaponDefs = heldDefs;
       b.lod = opts.lod ?? null;
+      b.moreClips = opts.moreClips ?? null;
       scene.add(b.mesh, b.farMesh);
       batches[kind] = b;
     }

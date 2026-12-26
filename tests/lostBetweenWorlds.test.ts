@@ -10,6 +10,7 @@ function waiting(early: string | null) {
   const shared = { live: null as unknown, early };
   const p = Object.assign(Object.create(GamePipeline.prototype) as object, {
     waiting: true, disposed: false, failedWhy: null, slot: null, shared, onLost, onFatal: vi.fn(), applyRendererSettings: vi.fn(),
+    settings: {}, governor: { setBaseRenderScale: vi.fn(), pause: vi.fn() },
   }) as unknown as GamePipeline;
   return { p, onLost, shared };
 }

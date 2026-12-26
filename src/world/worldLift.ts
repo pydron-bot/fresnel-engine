@@ -65,6 +65,8 @@ export class WorldLift {
   private below = false;
   /** They stand on something well over the ground: a bridge, a pier. */
   private onDeck = false;
+  /** How much higher everything was drawn on the last frame, m: the land under the focus has risen by it. */
+  get risen(): number { return this.base - this.uBefore.value; }
   private readonly uBase = uniform(0);
   private readonly uBefore = uniform(0);
   private readonly uFocus = uniform(new THREE.Vector2());

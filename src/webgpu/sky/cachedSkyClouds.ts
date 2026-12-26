@@ -639,10 +639,13 @@ export class CachedSkyClouds {
             .mul(float(1.0).sub(smoothstep(0.08, 0.22, h)))
             .mul(baseCap)
             .mul(0.28);
-          const upperMix = smoothstep(float(0.06), float(0.24), h);
-          const billow = clamp(mix(fbmA, fbmA.mul(0.58).add(fbmB.mul(0.42)), upperMix).add(coreFloor), 0, 1).toVar();
+          // Attenuate high-frequency billows near thin outer rims so no isolated crumbs float loose above a heap.
+          const rimSolid = smoothstep(float(0.14), float(0.46), env).toVar();
+          const upperMix = smoothstep(float(0.06), float(0.24), h).mul(rimSolid);
+          const rawBillow = mix(fbmA, fbmA.mul(0.72).add(fbmB.mul(0.28)), upperMix).add(coreFloor);
+          const billow = clamp(rawBillow.mul(mix(float(0.72), float(1.0), smoothstep(float(0.06), float(0.32), env))), 0, 1).toVar();
           const edgeLo = float(1.0).sub(env).mul(0.92);
-          const core = tslRemap(billow, edgeLo, edgeLo.add(0.22), float(0.0), float(1.0)).toVar();
+          const core = tslRemap(billow, edgeLo, edgeLo.add(0.24), float(0.0), float(1.0)).toVar();
           // Solid dense body (blocks overhead sunlight so flat bases read cool slate-grey!).
           const densScale = hw.a.mul(L.density).mul(float(0.044));
           if (withDetail) {
@@ -659,12 +662,13 @@ export class CachedSkyClouds {
               const det1 = (TSL_texture3DLevel as N)(detailTex, detUvw1, float(0)).toVar();
               const detFbm1 = det1.a.mul(0.52).add(det1.g.mul(0.30)).add(det1.r.mul(0.18));
               const detMod1 = mix(detFbm1, float(1).sub(detFbm1), clamp(h.mul(2.5), 0, 1));
-              // Gentle rim breakup (0.10) transitioning to bold cauliflower carving (0.36) + extra tear on tiny scraps.
-              const scrapTear = float(1.0).sub(baseCap).mul(0.16);
-              const detStrength = mix(float(0.10), float(0.36), smoothstep(0.06, 0.34, h)).add(scrapTear);
+              // Taper detail erosion gently at the thin crown rim (`core < 0.30`) so crumbs never pinch off loose above a heap.
+              const rimKeep = smoothstep(float(0.06), float(0.34), core);
+              const scrapTear = float(1.0).sub(baseCap).mul(0.08);
+              const detStrength = mix(float(0.09), float(0.28), smoothstep(0.06, 0.34, h)).add(scrapTear).mul(rimKeep);
               const k1 = detMod1.mul(detStrength).mul(w1).add(detStrength.mul(0.45).mul(float(1).sub(w1)));
-              const eroded = tslRemap(core, k1, k1.add(0.28), float(0.0), float(1.0)).toVar();
-              const w2Upper = w2.mul(smoothstep(0.08, 0.30, h));
+              const eroded = tslRemap(core, k1, k1.add(0.34), float(0.0), float(1.0)).toVar();
+              const w2Upper = w2.mul(smoothstep(0.08, 0.30, h)).mul(rimKeep);
               If(eroded.greaterThan(0.006).and(eroded.lessThan(0.70)).and(w2Upper.greaterThan(0.01)), () => {
                 const detUvw2 = vec3(
                   wPos.x.div(s2),
@@ -673,8 +677,8 @@ export class CachedSkyClouds {
                 );
                 const det2 = (TSL_texture3DLevel as N)(detailTex, detUvw2, float(0));
                 const microMod = mix(det2.g, float(1).sub(det2.g), clamp(h.mul(2.0), 0, 1));
-                const k2 = microMod.mul(0.16);
-                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.40), float(0.0), float(1.0)), w2Upper));
+                const k2 = microMod.mul(0.11);
+                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.42), float(0.0), float(1.0)), w2Upper));
               });
               out.assign(eroded.mul(densScale));
             });

@@ -1,5 +1,27 @@
 # Curbside
 
+## [0.105.0] - 2026-12-26 — Light in the lens
+
+**Light in the lens.** The low sun, oncoming headlights and street lamps in the rain glare and bloom. A house or a car in front hides the glare.
+
+**Picture quality.** On a computer, choose Automatic, Low, Medium, High or Ultra in Settings, Display. Automatic finds out what your computer runs smoothly and stays with it. It gives up motion blur and far detail first and sharpness last. On High and Ultra, shadows reach further ahead. On a phone, Automatic is the lightest and smoothest choice.
+
+**Changing the quality** keeps the last picture on the screen until the new one is ready. Until now the screen went black.
+
+**Mended.** White lines flickered across the road on the long bridges. A town you picked on the map right after changing the quality could come up on the old one.
+
+## [0.104.0] - 2026-12-26 — In by the door
+
+**You get in and out by the door.** You run to the car, take the handle, open the door and climb in. You get out past the open door and it shuts behind you. A driver you throw out leaves by the same door, and so do the police. Press a pedal on the way in and you are at the wheel at once.
+
+**Feet stay on the ground.** They no longer sink into the pavement or slide along it. You start, stop, turn and go up kerbs in steps, look where you are going, and lower a gun you don't use. Your shadow stays under you.
+
+**Arrests are shown.** Officers take you out of the car, and you kneel in handcuffs. Until now everybody just stood still.
+
+**People near you** turn to look, stop in steps and step aside when somebody bumps into them. The police climb out of their cars and no longer appear beside them.
+
+**Mended.** Somebody who was knocked down vanished for a moment. You floated while getting up from a fall.
+
 ## [0.103.0] - 2026-12-26 — Hear where things are
 
 **You hear where things are.** Sirens, passing cars, horns, crashes, the helicopter, boats, bars, brooks and the sea come from their own side, get quieter further off, change pitch as they pass, and are muffled behind buildings. Settings, Audio, "3D sound" turns it off.

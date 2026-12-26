@@ -135,6 +135,16 @@ import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomC
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
+import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
+import { holdInCustody } from './people/custody';
+import { CarDoor, doorOf } from './people/carDoor';
+import { Crew, type Held } from './people/crew';
+import { AT_REST, boardClips, type Car as DoorCar } from './people/doors';
+import { NearPeople } from './people/near';
+import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
+import { bodySkeleton } from './people/skeleton';
+import { Somebody } from './people/somebody';
+import { OPEN_DOORS, WaysOut } from './people/wayOut';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -146,7 +156,7 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, WHEELS, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
-import { LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
+import { boxRound, groundInView, LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
 import { onePart, onePartMaterial } from './onePart';
 import { ObserveSandbox } from './observeSandbox';
 import { CurbsideEvents, eventModelSteps, shopsOf, type NoiseKind } from './events/index';
@@ -256,7 +266,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -505,10 +515,12 @@ import { CarHeadlights, lampsWorking, type HeadlightCar } from './carHeadlights'
 import { PowerGridController } from './powerGrid';
 import { LightsOutController, LIGHTS_OUT_ID, LIGHTS_OUT_REWARD, LIGHTS_OUT_TITLE } from './lightsOut';
 import { CrewVan } from './crewVan';
+import { LevelChange } from './levelChange';
+import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -551,6 +563,8 @@ export interface CurbsideHost {
   readonly radio: CurbsideAudioController;
   /** The next place, got ready behind this one while the player drives to it. */
   readonly road: RoadAhead;
+  /** The picture's quality: the player's choice, and how each level ran on this machine. */
+  readonly picture: PictureQuality;
   /** This boot's step timings (a map switch's already holds the old map's teardown); else the session starts one. */
   readonly timer?: (map: string) => BootTimer;
 }
@@ -559,6 +573,10 @@ export interface CurbsideHost {
 export interface CurbsideSession {
   readonly loop: EngineLoop;
   readonly scene: THREE.Scene;
+  /** This place is being left: its time stops for good, whatever of it is still under way (a change of picture quality). */
+  halt(): void;
+  /** Resolves once its pipeline, from which the next place's is made, has the picture quality chosen last (null: it has). */
+  levelSet(): Promise<void> | null;
   /** Resolves once the first prewarm is done (the map is playable). */
   readonly ready: Promise<void>;
   disposeDetail?: () => void;
@@ -715,6 +733,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
   // 6.18.0: the host's (`main.ts`): made for the first map, reset for each next one with its compiled pipelines kept.
   const headlights = new CarHeadlights(scene);
+  /**
+   * What motion blur draws again for its own motion: the traffic's batches, and whatever is marked `moves`. People on
+   * foot are left out: at a speed that blurs they stand still, and their batches don't know where a limb was.
+   */
+  const blurred: THREE.Object3D[] = [];
+  const movers = (): readonly THREE.Object3D[] => {
+    blurred.length = 0;
+    for (const o of scene.children) if (o.userData.moves || ((o as THREE.Mesh).material as THREE.Material | undefined)?.name?.startsWith('fe-glb-traffic')) blurred.push(o);
+    return blurred;
+  };
   const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
     ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
@@ -723,6 +751,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
+    movers,
     onFatal: (m) => {
       document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
     },
@@ -736,7 +765,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
    */
   function tierLook(t: QualityTier): Record<string, string | boolean | number> {
-    return { ...curbsideLookSettings(t), ...(t === 'phone' ? { shadows: 'soft (PCF)' } : {}) };
+    // Every key for every tier: an override stays through a change, and nothing of one level's may.
+    return { ...curbsideLookSettings(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' };
   }
   for (const [k, v] of Object.entries(tierLook(pipeline.tier))) pipeline.set(k, v);
   {
@@ -867,8 +897,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('(paint)');
   const sky = await inSteps(GameSky.build(scene, pipeline, {
     hour: currentMapMeta.defaultHour,
-    shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
+    shadowMapSize: sunShadowOf(pipeline.tier).size,
     shadowHalfSpan: 72,
+    shadowAhead: sunShadowOf(pipeline.tier).ahead,
     // Curbside's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
     timeOfDay: 'keyframes',
     skyKeys,
@@ -1028,6 +1059,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
+  const skySun = { dir: sky.sunDir, hidden: 0 };
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId, {
     cloud3d: sky3d.cloudSample,
     richClouds: wantsRichPaintedClouds(pipeline.isWebGPU, pipeline.tier, urlParams.get('richClouds')),
@@ -1226,6 +1258,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   const settings = savedSettings();
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
+  /** What a frame may take: the display's 60 a second, or half that to save the battery, and a little. */
+  const setPace = () => {
+    if (host.picture.adapts) pipeline.governor.targetMs = (SMOOTH_MS * 60) / (pacing.frameCap || 60);
+  };
+  setPace();
   if (importedSettings) {
     settings.leftHanded = importedSettings.leftHanded;
     settings.touchSteering = importedSettings.steering === 'classic' ? 'classic' : 'point';
@@ -1236,8 +1273,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.save({ settings });
   }
   if (settings.crtFilter) document.body.classList.add('crt-on');
-  let tierApplying = false;
-  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
+  const levelChange = new LevelChange(() => pipeline.tier);
+  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy);
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
@@ -1331,6 +1368,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function citySurfaceHeight(x: number, z: number): number {
     return curbsideRamps.length > 0 ? rampSurfaceHeight(x, z, curbsideRamps) : 0;
   }
+
+  /** The height people are drawn standing at: on the street, the pavement or a ramp as they are seen (`people/ground.ts`). */
+  const streetHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
+  /** Somebody's body where they are drawn, on their feet: a step up or down takes a moment, somebody put elsewhere doesn't. */
+  const standOn = (who: Somebody, dt: number): void => {
+    who.stand(streetHeight, dt);
+    who.model.root.position.set(who.x, who.y, who.z);
+    // Whoever stands and waits is turned already.
+    const { rotation } = who.model.root;
+    if (rotation.y !== who.yaw || rotation.x !== 0 || rotation.z !== 0) rotation.set(0, who.yaw, 0);
+  };
 
   /**
    * v6.6.2: instanced landmarks (spray bays, payphones) drawn only within `radius` of the camera: each frame the
@@ -1627,6 +1675,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weaponCapacity: 64,
     cacheBust: CURBSIDE_VERSION,
     rng: () => strides.next(),
+    // Officers and thrown out drivers climb out of a car by the motion the player has for it.
+    moreClips: (_kind, rig) => boardClips(bodySkeleton(rig)),
   });
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
@@ -1639,16 +1689,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     p.citizenId = cit.id;
     activeStreetCitizens.add(cit.id);
     const m = characterBodies.create(cit.body, citizenRoster.outfitAt(cit, sky.hour));
-    m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+    m.root.position.set(p.x, streetHeight(p.x, p.z), p.z);
     m.root.rotation.y = p.yaw;
     scene.add(m.root);
     return m;
   });
+  /** Where each of them is drawn, and the bodies the nearest ones have for themselves (`people/near.ts`). */
+  const walkers = pedModels.map((m, i) => new Somebody(i, m));
+  const nearPeople = new NearPeople(pipeline.tier, (x, z) => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.underfoot(x, z)));
   /**
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
    */
-  const pedRagdolls = new PedRagdolls(pipeline.tier, citySurfaceHeight);
+  const pedRagdolls = new PedRagdolls(pipeline.tier, streetHeight);
   /** What last hit each pedestrian (`onPedHit`), for their ragdoll's reaction when the crowd sim puts them down. */
   const pedKnockHints = new WeakMap<SidewalkPed, { cause: PedKnockCause; fromX: number; fromZ: number; hitY: number; at: number }>();
   /** Pedestrians seen down (the knock is the edge). */
@@ -1748,6 +1801,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bestPed.suspect = false;
     bestPed.temper = temper ?? (ag.trait === 'hothead' ? 'fighter' : ag.trait === 'speeder' ? 'armed' : 'calm');
     refreshPedModelAppearance(bestPed);
+    carExits.drop(walkers[bestPed.id]);
     if (knockDown) {
       crowd.hurtPed(bestPed, 35, ag.x, ag.z, 2.6, []);
     } else {
@@ -2390,6 +2444,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * behind the loading screen (`prewarmCurbside`).
    */
   let curbsideFx = new CurbsideFx(pipeline.tier);
+  /** `?flares=`: the lens flares' strength, 0 for none. */
+  const flareStrength = Math.max(0, Number(urlParams.get('flares') ?? 1) || 0);
+  curbsideFx.flares.strength = flareStrength;
   pipeline.setLateLayer(curbsideFx.system);
   const fxAtlasBase = curbsideAssetUrl('vfx/sfxlab/');
   /** The current effects layer's atlases, loaded (once per layer) before a prewarm draws them. */
@@ -2413,6 +2470,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (curbsideFx.tier === t) return;
     curbsideFx.dispose();
     curbsideFx = new CurbsideFx(t);
+    curbsideFx.flares.strength = flareStrength;
     carDamageDeps.fx = curbsideFx;
     pipeline.setLateLayer(curbsideFx.system);
   }
@@ -2517,7 +2575,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crashAt = { x: 0, z: 0 };
   let lastDriveThrottle = 0;
   let lastDriveSteer = 0;
-  let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
+  const policeView: GroundViewRect = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  const pedCullView: CullBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  const carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
   const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(host.search).get('profiler') === '1' });
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
@@ -2638,8 +2698,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const piers = [...piersOf(cityData, place.buildings.deck), ...(waterside?.piers ?? [])];
   /** What the player stands on: the street, or a pier's planks. */
   const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
+  /** The same as it is drawn. */
+  const treadHeight = (x: number, z: number): number => Math.max(footHeight(x, z), visualParity.island.laid.paved(x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
+  car.group.userData.moves = player.group.userData.moves = true;
 
   // ---- Authentic 1:1 Curbside Police Force (10 Dynamic Vehicle Slots + 14 Rigged `cop.glb` Officers + 5★ Helicopter!)
   const policeForce = new CurbsidePoliceForce(10, 14);
@@ -2714,6 +2777,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     fallbackRoot.add(body, doors, cab, bl, br);
     g.add(fallbackRoot);
     g.visible = false;
+    g.userData.moves = true;
     scene.add(g);
 
     return {
@@ -2770,6 +2834,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
   const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
+  const carExits = new WaysOut(OPEN_DOORS[pipeline.tier], streetHeight, roomAt);
+  const crew = new Crew(officerVisuals.map((v) => v.model), carExits);
+  const everybody: readonly Somebody[] = [...walkers, ...crew.officers];
   const curbsideBustMeter = new CurbsideBustMeter();
   const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, start.x, start.z, start.heading);
   /** PIT MANOEUVRE credit (original `systems/pit.ts`): pays once the victim has really slewed `>= 1.2 rad`. */
@@ -2798,6 +2865,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   heliFallback.add(heliBody, heliTail, heliRotor, heliTailRotorFallback);
   heliGroup.add(heliFallback);
   heliGroup.visible = false;
+  heliGroup.userData.moves = true;
   scene.add(heliGroup);
 
   let heliGlbMainRotor: THREE.Object3D | null = null;
@@ -3044,6 +3112,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** Moves the player's body into boats and out of them, and the body itself. */
   let boarding: BoatBoarding | null = null;
   let playerModel: THREE.Object3D | null = null;
+  /** The body as it is seen (`people/playerBody.ts`), and the bones the game's own falls move. */
+  let playerBody: PlayerBody | null = null;
+  let playerBones: THREE.Object3D | null = null;
+  const playerLibraries = new Map<string, ReturnType<typeof playerLibrary>>();
+  const playerNow: PlayerNow = { x: 0, y: 0, z: 0, yaw: 0, on: 'ground', aims: false, hold: null, kneels: false, led: null, lift: 0, seat: null };
+  const playerSeatAt = { on: scene as THREE.Object3D, x: 0, y: 0, z: 0 };
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
   let playerCarRoot: THREE.Object3D | null = null;
@@ -3189,6 +3263,183 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return charAssets.clone('rescue_seven');
   }
 
+  /** The player's body in this frame: on their feet, at a helm or astride, in the air, in the water, down or climbing. */
+  function drawPlayer(dt: number, climber: THREE.Object3D | null, atHelm: boolean, wet: boolean, hidden: boolean): void {
+    if (!playerBody || !playerModel) return;
+    const astride = !onFoot && !!playerCarRoot && !!playerSeat, cars = playerBody.cars;
+    if (playerBody.entering && onFoot) playerBody.turnBack(player.renderPosition.x, player.renderPosition.z);
+    else if (playerBody.entering && (hidden || cars.at !== playerCarRoot)) cars.stop(playerBody);
+    // Touch the pedals, or be hit, and they are in.
+    if (playerBody.entering && (playerPedals || Math.abs(car.speed) > AT_REST || !car.grounded)) cars.now();
+    if (cars.at && !cars.at.parent) playerBody.carGone();
+    if (hidden || !(onFoot || astride || playerBody.entering)) {
+      // Nobody sees them get out: they are out.
+      cars.stop(playerBody);
+      if (playerModel.visible) {
+        playerModel.visible = false;
+        playerBody.elsewhere();
+      }
+      cars.swing(dt);
+      return;
+    }
+    playerModel.visible = true;
+    const n = playerNow, at = player.renderPosition, seated = astride || (atHelm && !climber);
+    n.x = at.x;
+    n.z = at.z;
+    n.y = wet ? inSea(at.x, at.z) : at.y;
+    n.yaw = player.renderYaw;
+    n.on = wet ? 'water' : player.isGrounded || !onFoot ? 'ground' : 'air';
+    n.hold = onFoot && !life.inCustody ? weapons.current.aimClip : null;
+    n.aims = playerAims || controls.fireHeld;
+    n.kneels = life.kneeling;
+    n.led = player.ragdoll ? playerBones : climber;
+    n.lift = player.ragdoll ? treadHeight(at.x, at.z) - footHeight(at.x, at.z) : 0;
+    n.seat = null;
+    if (seated) {
+      const s = playerSeatAt, seat = astride ? playerSeat! : boats!.seatAt;
+      s.on = astride ? playerCarRoot! : boats!.seat;
+      s.x = seat.x;
+      s.y = seat.y - RIDE_HIP;
+      s.z = seat.z;
+      n.seat = s;
+    }
+    // Nobody riding casts a shadow of their own, and on a phone nobody does.
+    const casts = !seated && pipeline.tier !== 'phone';
+    if (casts !== playerCasts || playerShadowsOf !== playerModel || playerHolds !== weapons.current) {
+      playerCasts = casts;
+      playerShadowsOf = playerModel;
+      playerHolds = weapons.current;
+      playerModel.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = casts; });
+    }
+    playerBody.update(dt, n);
+  }
+  /** The player's car as one whose door somebody uses: with a door, on its wheels and at rest. Null for any other. */
+  function doorCar(): DoorCar | null {
+    const mesh = playerCarRoot?.children[0] as THREE.Mesh | undefined;
+    if (!mesh?.isMesh || !mesh.geometry.hasAttribute('aPartKind') || playerSeat || playerTipped || firstPerson) return null;
+    if (!car.grounded || playerPhys.y > 0.05 || Math.abs(car.speed) > AT_REST || ownCar.wrecked || ownCarSinking()) return null;
+    return { root: playerCarRoot!, mesh };
+  }
+  /** Whether somebody can stand there: no wall, and no other car. */
+  function roomAt(x: number, z: number): boolean {
+    const at = collision.resolveCircle(x, z, 0.26);
+    if (Math.hypot(at.x - x, at.z - z) > 0.08) return false;
+    for (const a of traffic.agents) {
+      if (!a.away && carOver(a.archetype, a.x, a.z, a.yaw, x, z)) return false;
+    }
+    return true;
+  }
+  /** A car of this kind, there, has the spot under it, or so near that nobody stands there. */
+  function carOver(archetype: string, cx: number, cz: number, yaw: number, x: number, z: number): boolean {
+    const dx = x - cx, dz = z - cz;
+    if (Math.abs(dx) + Math.abs(dz) > 9) return false;
+    const d = carFx.dimsOf(archetype), sn = Math.sin(yaw), cs = Math.cos(yaw), ahead = dx * sn + dz * cs;
+    return Math.abs(dx * cs - dz * sn) < d.halfWidth + 0.24 && ahead < d.front + 0.24 && ahead > -d.rear - 0.24;
+  }
+  /** Somebody at `fromX`, `fromZ` can go and stand there: not in a wall or a car, nor through one. */
+  function wayTo(x: number, z: number, fromX: number, fromZ: number): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(x - fromX, z - fromZ) / 0.4));
+    // Whoever stands close to a car may walk away from it.
+    for (let i = n; i > (n > 1 ? 1 : 0); i--) {
+      const px = fromX + ((x - fromX) * i) / n, pz = fromZ + ((z - fromZ) * i) / n;
+      if (!roomAt(px, pz) || carOver(currentCarArch, playerPhys.x, playerPhys.z, playerPhys.heading, px, pz)) return false;
+      for (const { active, slotIndex, archetype } of policeUnits) {
+        const { phys } = policeForce.slots[slotIndex];
+        if (active && carOver(archetype, phys.x, phys.z, phys.heading, px, pz)) return false;
+      }
+    }
+    return true;
+  }
+  /** The door of a car they get in or out by: one for all of them. */
+  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial());
+  let playerPedals = false;
+
+  // ---- The people as they are drawn
+  /** A siren further from the camera than this turns nobody's head, m. */
+  const SIREN_NEAR = 45;
+  /** The police let officers out while the car still rolls to a stop, below this, m/s. */
+  const STILL_ROLLS = 3;
+  const sirenAt = new THREE.Vector3();
+  const drawnAt = { x: 0, z: 0 };
+  const personAt = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  /** Half a metre more than `flushAll` keeps of a person on a phone, m: whoever is drawn has been posed. */
+  const DRAWN_AT_MOST = 3.5;
+  let inSight: THREE.Frustum;
+  /** Somebody is drawn in this frame: whether the camera sees them, and from how far. */
+  function seePerson(who: Somebody, dt: number): void {
+    personAt.center.set(who.x, who.y + 0.95, who.z);
+    personAt.radius = DRAWN_AT_MOST;
+    who.inView = !isPhoneTier || inSight.intersectsSphere(personAt);
+    personAt.radius = 1.2;
+    nearPeople.see(who, personAt.center.distanceTo(camera.position), who.inView && inSight.intersectsSphere(personAt), dt);
+  }
+  /** The player in the hands of the police, as the officers beside them see it. */
+  const heldPlayer: { -readonly [K in keyof Held]: Held[K] } = {
+    x: 0, z: 0, yaw: 0, kneels: false,
+    left: { shoulder: new THREE.Vector3(), arm: new THREE.Vector3() }, right: { shoulder: new THREE.Vector3(), arm: new THREE.Vector3() },
+  };
+  function playerHeld(): Held | null {
+    const c = playerBody?.character;
+    if (!life.inCustody || !c || !playerModel?.visible) return null;
+    heldPlayer.x = c.x;
+    heldPlayer.z = c.z;
+    heldPlayer.yaw = c.yaw;
+    heldPlayer.kneels = life.kneeling && !player.ragdoll;
+    for (const side of ['left', 'right'] as const) {
+      const { shoulder, arm } = heldPlayer[side], end = side === 'left' ? 'L' : 'R';
+      c.boneAt(`upperArm${end}`, shoulder);
+      c.boneAt(`lowerArm${end}`, arm);
+      // On top of the one, and round the other from outside.
+      arm.lerp(shoulder, 0.35);
+      shoulder.y += 0.09;
+    }
+    return heldPlayer;
+  }
+  /** The officers' places in this frame: out of their cars, after somebody, round the one they hold. */
+  function drawOfficers(dt: number, alpha: number): void {
+    carExits.swing(dt);
+    crew.hold(playerHeld(), wayTo);
+    for (let i = 0; i < crew.officers.length; i++) {
+      const off = policeForce.officers[i], o = crew.officers[i], { model } = o;
+      model.root.visible = off.active;
+      if (!off.active) {
+        if (o.shown) {
+          crew.drop(o);
+          o.hide();
+        }
+        continue;
+      }
+      if (off.mode === 'down' || off.knocked > 0) {
+        crew.drop(o);
+        o.lies(off.x, off.z, off.yaw);
+      } else {
+        const unit = off.unitSlot >= 0 && !o.shown && off.mode !== 'roadblock' ? policeUnits[off.unitSlot] : null, mesh = unit?.glbRoot?.children[0] as THREE.Mesh | undefined;
+        if (unit?.group.visible && mesh?.isMesh && Math.abs(unit.speed) < STILL_ROLLS && !unit.phys.damage.wrecked) carExits.getsOut(o, { root: unit.glbRoot!, mesh }, off.x, off.z);
+        crew.draw(o, off.x, off.z, off.yaw, alpha, dt);
+      }
+      model.cowering = off.mode === 'cough' || off.stunTimer > 0;
+      const weapon = off.isSwat ? 'smg' : 'pistol';
+      if (o.part === 'left' || o.part === 'right') model.hold(null);
+      else model.hold(weapon, !o.part && !carExits.busy(o) && (off.mode === 'shoot' || off.mode === 'roadblock'));
+      seePerson(o, dt);
+    }
+  }
+  function poseOfficers(dt: number): void {
+    for (let i = 0; i < crew.officers.length; i++) {
+      const off = policeForce.officers[i], o = crew.officers[i];
+      if (!off.active) continue;
+      const down = off.mode === 'down' || off.knocked > 0;
+      crew.hands(o, life.inCustody ? heldPlayer : null);
+      standOn(o, dt);
+      o.model.update(dt, o.pace, down, down ? officerVisuals[i].ragdollProxy.timer : Infinity, Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 110);
+    }
+  }
+  let playerCasts = true;
+  let playerShadowsOf: THREE.Object3D | null = null;
+  let playerHolds: typeof weapons.current | null = null;
+  /** Something points the player this way or that, whichever way they walk. */
+  let playerAims = false;
+
   function applyPlayerAvatar(idx: number): void {
     playerAvatarIdx = idx % 2;
     const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
@@ -3213,22 +3464,34 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
     mergeRigidParts(sk);
-    player.attachSkinnedModel(sk, charAssets.getAnimations(name));
+    // Falls, seats and everything the game does with the player move bones nobody sees; the body follows them.
+    const bones = charAssets.cloneSkinned(name)!, drawn: THREE.Object3D[] = [];
+    bones.traverse((o) => { if ((o as THREE.Mesh).isMesh) drawn.push(o); });
+    for (const o of drawn) o.removeFromParent();
+    playerBones = bones;
+    player.attachSkinnedModel(bones);
+    let library = playerLibraries.get(name);
+    if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
+    playerBody?.dispose();
+    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
+    playerModel?.removeFromParent();
+    sk.visible = false;
+    scene.add(sk);
     // A skeleton of their own to climb in and out of boats with, and to swim.
     const climber = (boats || waterQuery) && charAssets.cloneSkinned(name);
     boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
-      dry: dryAt, ground: footHeight, water: (x, z) => seaField?.heightAt(x, z) ?? 0, raised: raisedAt,
+      dry: dryAt, ground: treadHeight, water: (x, z) => seaField?.heightAt(x, z) ?? 0, raised: raisedAt,
     }, RIDE_HIP, (x, z) => {
       splashAt(x, z, 0.6, 1);
       audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
     }) : null;
     playerModel = sk;
     // Mount Curbside held weapon socket onto the player GLB's right hand (the humanoid rig's `gripR` frame).
-    const mount = player.getHandMount();
-    if (mount) {
-      weapons.heldRoot.position.copy(mount.localPos);
-      weapons.heldRoot.quaternion.copy(mount.gripQuat);
-      mount.bone.add(weapons.heldRoot);
+    const grip = sk.getObjectByName(HUMANOID_GRIP_R);
+    if (grip?.parent) {
+      weapons.heldRoot.position.copy(grip.position);
+      weapons.heldRoot.quaternion.copy(grip.quaternion);
+      grip.parent.add(weapons.heldRoot);
     }
   }
 
@@ -3287,13 +3550,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
   const materialSize = isPhoneTier || pipeline.tier === 'low' ? 512 : 1024;
   const parkPack = place.parks && urlParams.get('materials') !== '0' && cityBuildData.surfaces.some(s => s.kind === 'park')
-    ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces))
+    ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces, pipeline.tier))
     : Promise.resolve(null);
   // Use normal map lighting outside the staged previews as well. Mobile
   // keeps the lighter original shader for dry runs unless explicitly enabled.
   const roadFinish = portDetail || detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
   const tilePack = roadFinish && urlParams.get('materials') !== '0'
-    ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
+    ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, undefined, pipeline.tier))
     : Promise.resolve(null);
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   /**
@@ -3327,6 +3590,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (const one of lib.instancedGeometries) {
         carFx.setModels(new Map([one]));
         yield 'models: lamps on the cars';
+        const [, g] = one;
+        const theirs = doorOf(g, 1);
+        doorOf(g, -1);
+        if (theirs) playerDoor.ready(g, theirs);
+        yield 'models: doors of the cars';
       }
       // Resolve the requested vehicle through the normal garage path.
       applyPlayerCarModel(playerCarIdx);
@@ -3337,6 +3605,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
       });
       yield 'models: police cars';
+      for (const [arch, times] of [['police', 2], ['police_suv', 1], ['swat', 1]] as const) {
+        const g = lib.instancedGeometries.get(arch);
+        if (g) yield* carExits.ready(g, times);
+      }
       // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital (1 draw call each WITH multi-part trim & decals!)
       let placedFleet = 0;
       const civicDummy = new THREE.Object3D();
@@ -3774,6 +4046,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('flourishes');
   const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
   const pedShadowScratch: PedShadowInput[] = [];
+  const pedShadowPool: { x: number; y: number; z: number; scale: number }[] = [];
+  let pedShadowCount = 0;
+  const shadeUnder = (x: number, y: number, z: number, scale: number): void => {
+    const at = (pedShadowPool[pedShadowCount] ??= { x: 0, y: 0, z: 0, scale: 1 });
+    at.x = x;
+    at.y = y;
+    at.z = z;
+    at.scale = scale;
+    pedShadowScratch[pedShadowCount++] = at;
+  };
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
   const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
   // Planes and blimps passing over by day, as shadows on the island's ground and buildings (`ubCloudShade`),
@@ -3953,6 +4235,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   };
 
+  /** A street lamp that shines: it has power, and stands. */
+  const lampLit = (x: number, z: number): boolean => hasPower(x, z) && !streetDamage.poleFx?.lampDown(x, z);
+  const boatGlare = (boat: object, at: THREE.Vector3, ahead: number | null): void => curbsideFx.flares.boat(boat, at, sky.night, ahead);
+  /** The glare of this frame's lights on the lens (`lampFlares.ts`): the cars add theirs in `updateCarFx`, the sky its disc. */
+  function offerLampFlares(seen: number): void {
+    const { flares } = curbsideFx, night = sky.night;
+    flares.land = landAt ?? null;
+    carFx.flares = flares;
+    flares.begin(camera.position, curbsideGrade.u0.value.x, seen, Math.max(weather.rainIntensity, eventFog * 0.6), settings.reduceMotion === true);
+    if (seen <= 0) return;
+    flares.street(farLamps, citySurfaceHeight, lampLit, night, weather.rainIntensity);
+    boats?.eachLamp(camera.position, 160, boatGlare);
+    if (heliGroup.visible) flares.helicopter(heliGroup, policeForce.heli, night);
+  }
   /**
    * v6.4.0 (1:1 original `fx.update` → `DrivingFx.update` + `CarBatch.flush`'s lights): every car's body springs,
    * skid ribbons, smoke, dust, spray and lights this render frame, then each drawn car takes its body pose; the
@@ -5829,7 +6125,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /**
    * 6.7.2 BUSTED (1:1 original `Heat.arrest` → `Player.arrest`): the police drag the player out of the car (the 6.6.1
    * road-rager door haul: thrown out by the driver's door) and hold them, kneeling cuffed, for 3.5 s; the wanted level
-   * is cleared and nothing hurts them meanwhile. Then the end screen (`life.step` → `triggerEndRun('BUSTED')`).
+   * is cleared and nothing hurts them meanwhile. The end screen comes up over it, and the arrest plays on behind it
+   * (`people/custody.ts`).
    */
   function startArrest(): void {
     if (ended || life.inCustody) return;
@@ -5859,7 +6156,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('Busted: dragged out of the car');
     } else showToast('Busted');
     player.speed = 0;
-    player.setAimClip(null);
     triggerEndRun('BUSTED');
   }
 
@@ -5901,7 +6197,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.group.position.y = 0;
     ashore();
     if (!onFoot) toggleOnFoot();
-    player.poseClip = null;
     player.ragdoll = false;
     knockdown.clear();
     const at = collision.resolveCircle(pose.x, pose.z, 0.52);
@@ -5923,9 +6218,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weapons.stingers.clear();
     // v6.6.0: a fresh life: the furniture and lamp posts stand again, the walls are whole.
     streetDamage.reset();
-    for (const ov of officerVisuals) {
-      ov.model.root.visible = false;
-      ov.model.reset();
+    for (const o of crew.officers) {
+      crew.drop(o);
+      o.hide();
+      o.model.root.visible = false;
+      o.model.reset();
     }
     heliGroup.visible = false;
     heliSpotGroup.visible = false;
@@ -6021,6 +6318,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.yaw = car.yaw;
       player.resetPose();
       player.resetInterpolation();
+      const left = byPlayer ? doorCar() : null;
+      if (left) playerBody?.getOut(left, player.position.x, player.position.z, roomAt);
       camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
       modeBtn.textContent = 'On foot (E)';
       modeBtn.classList.add('on');
@@ -6033,7 +6332,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
     // On Foot -> Check if near a traffic car or police cruiser to CARJACK / STEAL (Curbside E/Enter)!
     const distOwnCar = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
-    let stolenLabel: string | null = null;
+    let stolenLabel: string | null = null, driver: SidewalkPed | null = null;
 
     // 1. Check nearby AI moving OR parked GLB vehicles within 5.8m (excluding charred 0-HP wrecks!)
     let bestTrafficIdx = -1;
@@ -6065,7 +6364,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).
         activities.event('carjack');
         carAudio.carjacked();
-        ejectTrafficDriver(ag, true, false);
+        driver = ejectTrafficDriver(ag, true, false);
         addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
       } else {
         audio.playWeaponSfx('carHorn');
@@ -6121,7 +6420,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onFoot = false;
     player.group.visible = false;
     player.ragdoll = false;
-    player.setAimClip(null);
     // A bike on its side is stood back up (1:1 original `boardVehicle`).
     playerTipped = false;
     playerLean = 0;
@@ -6136,6 +6434,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Getting in: the radio's "now playing" card drops in (Original Curbside ui/radioToast.ts).
     showRadioCard();
     syncControlsUi();
+    const taken = byPlayer ? doorCar() : null;
+    if (taken) playerBody?.getIn(taken, roomAt);
+    // Whoever sat there comes out by their door, the player's too if it is the same one.
+    if (taken && driver && player.position.distanceTo(car.position) < 12) {
+      const theirs = playerBody?.cars.sideOf(taken.root) ?? null, { x, z } = driver;
+      if (carExits.getsOut(walkers[driver.id], taken, x, z, true, theirs) && walkers[driver.id].way!.shared) playerBody!.cars.early();
+    }
   }
 
   const TIMES = [
@@ -6563,6 +6868,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (patch.batterySaver !== undefined) {
       pacing = new PhonePacing(urlParams, patch.batterySaver);
       loop.setFrameCap(pacing.frameCap);
+      setPace();
     }
     save.save({ settings });
     sound.sync();
@@ -6611,6 +6917,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     vibration: () => frontDoorSettingsStore.current.haptics,
     setVibration: (on) => { haptics.enabled = on; frontDoorSettingsStore.update({ haptics: on }); },
     handling: () => driver.mode,
+    quality: () => host.picture.choice,
+    setQuality: (choice) => host.picture.choose(choice),
+    qualityLine: () => host.picture.line(pipeline.tier),
     batterySaver: () => pacing.frameCap === 30,
     setBatterySaver: (on) => {
       urlParams.delete('pace');
@@ -6652,7 +6961,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const frontDoorSettingsSheet = new SettingsSheet(document.body, {
     title: 'Settings',
     sections: frontDoorSettingsSections,
-    onClose: () => frontDoor.closePanel(frontDoorSettingsSheet),
+    onClose: () => {
+      frontDoor.closePanel(frontDoorSettingsSheet);
+      // Once, on what they left it at: a press at a time goes past levels nobody wants loaded.
+      const level = host.picture.settle();
+      if (level && level !== levelChange.level) void applyTier(level);
+    },
   });
 
   const frontDoorInput: FrontDoorInputSource = {
@@ -6866,8 +7180,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * pipeline's background apply. Done in one go on the click it froze the page for 3.2–3.7 s with no notice (Quadro
    * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
    */
-  let tierApplyGen = 0;
-
   const tierStepMs: Record<string, number> = {};
   let tierNoticeEl: HTMLDivElement | null = null;
   function showTierNotice(on: boolean): void {
@@ -6888,49 +7200,99 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   /** Resolves after the browser has painted a frame (two animation frames). */
   const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  let tierHoldCanvas: HTMLCanvasElement | null = null;
+  function captureTierHold(): void {
+    if (tierHoldCanvas) return;
+    const src = pipeline.renderer.domElement as HTMLCanvasElement;
+    const rect = src.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
+    // Draw one clean frame synchronously right before `drawImage` so WebGPU's swapchain image isn't cleared yet.
+    try { pipeline.render(0); } catch { /* fall back to calm card below */ }
+    const hold = document.createElement('canvas');
+    hold.dataset.curbsideHold = '1';
+    hold.width = w;
+    hold.height = h;
+    Object.assign(hold.style, {
+      position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+      pointerEvents: 'none', zIndex: '2',
+    });
+    const ctx = hold.getContext('2d');
+    if (ctx) {
+      let ok = false;
+      try {
+        ctx.drawImage(src, 0, 0, w, h);
+        ok = ctx.getImageData(Math.floor(w / 2), Math.floor(h / 2), 1, 1).data[3] >= 10;
+      } catch { ok = false; }
+      if (!ok) {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#182434');
+        g.addColorStop(1, '#101824');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    document.body.appendChild(hold);
+    tierHoldCanvas = hold;
+  }
+  function releaseTierHold(): void {
+    tierHoldCanvas?.remove();
+    tierHoldCanvas = null;
+  }
   async function applyTier(t: QualityTier): Promise<void> {
-    const changed = t !== pipeline.tier;
     tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-    const shadowSize = t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024;
-    if (!changed) {
-      pipeline.setQuality(t, tierLook(t));
+    if (t === levelChange.level) {
+      if (!levelChange.busy) pipeline.setQuality(t, tierLook(t));
       return;
     }
     // The next place was being got ready for the old tier.
     host.road.forget();
-    const gen = ++tierApplyGen;
-    tierApplying = true;
+    const turn = levelChange.begin(t);
+    captureTierHold();
     sound.sync();
     showTierNotice(true);
     try {
       await afterPaint();
       const steps: [string, () => void][] = [
         ['fx', () => swapFxTier(t)],
+        ['people nearby', () => { nearPeople.setTier(t); carExits.setOpen(OPEN_DOORS[t]); }],
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
         ['foliage', () => foliage?.setTier(t)],
-        ['shadows', () => sky.setShadowMapSize(shadowSize)],
+        ['shadows', () => {
+          const { size, ahead } = sunShadowOf(t);
+          sky.setShadowMapSize(size);
+          sky.shadowAhead = ahead;
+        }],
+        ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
       ];
       for (const [name, run] of steps) {
-        if (gen !== tierApplyGen) return; // a newer pill press took over
+        if (!levelChange.current(turn)) return; // a newer choice took over
         const t0 = performance.now();
         run();
         tierStepMs[name] = performance.now() - t0;
         await afterPaint();
       }
-      if (gen !== tierApplyGen) return;
+      if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
+      // A phone's picture has a pacing of its own (`phonePacing.ts`).
+      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
-      const applying = pipeline.setQualityAsync(t, tierLook(t));
+      // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
+      const applying = halted ? pipeline.setQuality(t, tierLook(t)) : pipeline.setQualityAsync(t, tierLook(t));
+      levelChange.reached();
       showTierNotice(false);
       await applying;
-      if (gen === tierApplyGen) await prewarmCurbside();
+      if (!levelChange.current(turn)) return;
+      if (!halted) await prewarmCurbside();
+      // What was compiled for it by then was behind the way there, not in play.
+      else if (pipeline.canFork) pipeline.perf.markWarm();
     } finally {
-      if (gen === tierApplyGen) {
-        tierApplying = false;
+      if (levelChange.end(turn)) {
         showTierNotice(false);
         sound.sync();
+        // Wait until the first real frame of the new tier has rendered before uncovering the canvas.
+        void afterPaint().then(() => { if (levelChange.current(turn)) releaseTierHold(); });
       }
     }
   }
@@ -7103,8 +7465,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
       car.capturePrevious();
       player.capturePrevious();
+      for (let i = 0; i < walkers.length; i++) walkers[i].step(crowd.pedestrians[i].x, crowd.pedestrians[i].z);
+      for (let i = 0; i < crew.officers.length; i++) crew.officers[i].step(policeForce.officers[i].x, policeForce.officers[i].z);
       if (ended && nightRun?.active)leaveNight();
-      if (director?.blocked || ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
+      // Busted, the rest of the game stands still behind the end screen: only the arrest goes on.
+      if (ended && life.inCustody && !paused && !levelChange.busy && !pipeline.isApplying) holdInCustody(rawDt, { life, player, knockdown, collision, time: simTime });
+      if (director?.blocked || ended || paused || broadcast?.open || levelChange.busy || pipeline.isApplying) return;
       if (observeMode && observeSandbox.simScale === 0) return;
       const dt = observeMode ? rawDt * observeSandbox.simScale : rawDt;
       simTime += dt;
@@ -7127,16 +7493,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       } else if (!ownCar.burning) ownBurnWarned = false;
       if (stepDamage(ownCar, dt)) explodeOwnCar();
       else if (ownCar.wrecked) ownWreckAge += dt;
-      if (ended) {
-        if (life.inCustody) {
-          life.step(dt);
-          player.poseClip = life.kneeling ? 'Arrested' : null;
-        }
-        return;
-      }
       hitCooldown = Math.max(0, hitCooldown - dt);
       const custody = life.inCustody;
-      player.poseClip = life.kneeling ? 'Arrested' : null;
 
       // ---- Original Curbside's controls: presses are drained once per sim step (fire, switch, door, detonate).
       const ctlPressed = controls.consumePunch() && !autoDemo && !custody;
@@ -7247,6 +7605,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerLanded = 0;
       let playerJumped = false;
       const carLeft = onFoot;
+      playerPedals = !onFoot && (Math.abs(driveThrottle) > 0.1 || lastSnap.handbrake);
       // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
       if (playerPhys.archetype !== currentCarArch) setCarArchetype(playerPhys, currentCarArch);
       if (!onFoot) {
@@ -7423,7 +7782,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + decoupled mouse/stick aim strafing!
       const footYawRef = classicOverhead ? 0 : camRig.yaw;
       // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
-      const mv = autoDemo || custody || frontDoor.inTitle || boarding?.busy ? NO_MOVE : controls.readMove();
+      const walks = autoDemo || custody || frontDoor.inTitle || (boarding?.busy && !boarding.ashore) ? null : controls.readMove();
+      if (walks && boarding?.ashore && Math.hypot(walks.x, walks.y) > 0.2) boarding.stop();
+      const mv = !walks || boarding?.busy ? NO_MOVE : walks;
       const jumpNow = jumpQueued && !custody && !boarding?.busy;
       jumpQueued = false;
       // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
@@ -7448,6 +7809,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
       }
+      playerAims = topDownAimYaw !== undefined;
       // Task 37: swimming & wading in the sea (1:1 original `src/systems/water.ts`).
       playerSwimming = Boolean(onFoot && !atHelm && waterQuery && swimsAt(waterQuery, player.position.x, player.position.z, 0));
       playerWading = Boolean(onFoot && !atHelm && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
@@ -7492,6 +7854,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           player.position.z = footPed.z;
           // How fast the car came at them (its velocity along the push), for the knock-down.
           const closing = v.vx * footNormal.x + v.vz * footNormal.z;
+          if (closing > 0.6) playerBody?.push(footNormal.x, footNormal.z, closing);
           if (closing > 8.5 && hitCooldown <= 0 && dc !== damageCars[0]) {
             hitCooldown = 0.8;
             player.triggerRagdoll(new THREE.Vector3(footNormal.x, 0.42, footNormal.z), Math.min(12, closing));
@@ -7509,12 +7872,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
 
       // ---- Authentic Curbside Weapons, Twin-Stick / Ground-Cursor Aiming, Smart Auto-Lock & Laser Sight!
-      if (onFoot && !player.ragdoll && !custody) {
-        player.setAimClip(weapons.current.aimClip);
-      } else {
-        player.setAimClip(null);
-      }
-
       const activeWeaponForAim = onFoot ? weapons.current : weapons.getDriveByWeapon();
       const showRangedAim = !autoDemo && !player.ragdoll && !!activeWeaponForAim && activeWeaponForAim.mode !== 'melee';
       const aimOrigin = new THREE.Vector3();
@@ -7703,7 +8060,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (res.fired) {
             // Original Curbside haptics: a light tick per shot (the shotgun kicks).
             haptics.pulse(res.weapon?.id === 'shotgun' ? 0.45 : 0.15, res.weapon?.id === 'shotgun' ? 70 : 30);
-            if (onFoot && res.animClip) player.playActionClip(res.animClip);
+            if (onFoot && res.animClip) playerBody?.act(res.animClip);
             if (res.weapon?.id === 'charge') {
               pedAi?.emit('explosion', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
             } else if (res.weapon?.id === 'pistol' || res.weapon?.id === 'smg' || res.weapon?.id === 'shotgun') {
@@ -8171,32 +8528,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const inSmokeNow = smokeView.inCloud(activePos.x, activePos.z);
 
       // Compute camera's ground-plane rectangle so spawns, roadblocks & dismissals stay strictly off-screen!
-      let viewRect: GroundViewRect | null = null;
-      {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        let hits = 0;
-        const groundZero = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const cornerPt = new THREE.Vector3();
-        const cornerNdc = new THREE.Vector2();
-        for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-          cornerNdc.set(nx, ny);
-          aimRaycaster.setFromCamera(cornerNdc, camera);
-          if (aimRaycaster.ray.intersectPlane(groundZero, cornerPt)) {
-            if (Math.hypot(cornerPt.x - activePos.x, cornerPt.z - activePos.z) < 160) {
-              minX = Math.min(minX, cornerPt.x);
-              maxX = Math.max(maxX, cornerPt.x);
-              minZ = Math.min(minZ, cornerPt.z);
-              maxZ = Math.max(maxZ, cornerPt.z);
-              hits++;
-            }
-          }
-        }
-        viewRect = hits >= 3
-          ? { minX, maxX, minZ, maxZ }
-          : { minX: activePos.x - 42, maxX: activePos.x + 42, minZ: activePos.z - 42, maxZ: activePos.z + 42 };
-        // The cars' lights cull to the visible ground (a camera near the horizon: the effects' 110 m range).
-        carFxView = hits >= 3 ? viewRect : { minX: activePos.x - 110, maxX: activePos.x + 110, minZ: activePos.z - 110, maxZ: activePos.z + 110 };
-      }
+      const viewRect: GroundViewRect = policeView, sees = groundInView(camera, activePos.x, activePos.z, 160, policeView);
+      if (!sees) boxRound(activePos.x, activePos.z, 42, 42, policeView);
+      // The cars' lights cull to the visible ground (a camera near the horizon: the effects' 110 m range).
+      if (sees) Object.assign(carFxView, policeView);
+      else boxRound(activePos.x, activePos.z, 110, 110, carFxView);
 
       swerveCars.clear();
       for (let u = 0; u < policeForce.slots.length; u++) {
@@ -8511,12 +8847,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const off = policeForce.officers[i];
         const ov = officerVisuals[i];
         if (!off.active) {
-          ov.model.root.visible = false;
           ov.ragdollProxy.dormant = true;
           ov.wasDown = false;
           continue;
         }
-        ov.model.root.visible = true;
 
         if (ov.boundSwat !== off.isSwat || ov.boundSkin !== off.skinHex) {
           const outfit = off.isSwat ? SWAT_OUTFIT_HEX : COP_OUTFIT_HEX;
@@ -8581,15 +8915,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
           syncOfficerToRagdollProxy(off, ov.ragdollProxy, ragMode !== null);
         }
-        const aiming = off.mode === 'shoot' || off.mode === 'roadblock';
-        ov.model.cowering = off.mode === 'cough' || off.stunTimer > 0;
-        ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
-        const moveSpd = Math.hypot(off.vx, off.vz);
-        const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
-        ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
-        ov.model.root.rotation.set(0, off.yaw, 0);
-        ov.model.update(dt, moveSpd, isDown, isDown ? ov.ragdollProxy.timer : Infinity, inView);
-
         if (off.mode !== 'down') {
           const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
           if (od < nearestOfficerDist && od <= 1.6 && off.stunTimer <= 0 && off.knocked <= 0 &&
@@ -9322,7 +9647,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onRender(dt, alpha, emaMs) {
       // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
       // (matches original Curbside pausing sim + audio + rendering while in Settings).
-      if (tierApplying || pipeline.isApplying) return;
+      if (levelChange.busy || pipeline.isApplying) return;
       // Before anything of this frame is put where it is drawn: moved half-way through, the car would be missing from it.
       if (moveAhead) movePlay(moveAhead);
       const cut = moveAhead !== null || firstFrame;
@@ -9371,10 +9696,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatFrustum.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       if (player.ragdoll) boarding?.stop();
-      const { renderPosition: feet } = player, climber = boarding?.update(paused || ended ? 0 : dt, onFoot && !boats?.aboard && !player.ragdoll && playerModel
-        ? { x: feet.x, z: feet.z, yaw: player.renderYaw, speed: Math.abs(player.speed), swims: playerSwimming && playerHealth.alive, model: playerModel } : null);
-      if (climber) player.poseAs(climber);
-      weapons.stow(climber !== null);
+      const { renderPosition: feet } = player, climber = boarding?.update(paused || ended ? 0 : dt, onFoot && !boats?.aboard && !player.ragdoll && playerBones
+        ? { x: feet.x, z: feet.z, yaw: player.renderYaw, speed: Math.abs(player.speed), swims: playerSwimming && playerHealth.alive, model: playerBones } : null);
+      weapons.stow(!!climber);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, hearBoat);
       // (Under a bridge they are on the water, not on the deck over them.)
@@ -9457,6 +9781,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           lastSnap.lookY = 0;
         }
       }
+
+      drawPlayer(paused || (ended && !life.inCustody) ? 0 : Math.min(dt, 0.1), climber ?? null, helmHull !== null, inWater, firstPerson && !titleView && !observeMode);
 
       if (!observeMode && !titleView) {
         if (settings.cameraStyle === 'overhead' && !firstPerson) {
@@ -9565,6 +9891,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pipeline.perf.lastIntervalMs,
       );
       pipeline.setPhoneResolution(fraction);
+      const { governor, settings: drawn } = pipeline;
+      // (A place got ready behind the one being played steps too: those are no frames of play.)
+      if (!pipeline.isWaiting) host.picture.frame(
+        pipeline.perf.lastIntervalMs, pipeline.tier, governor.enabled ? governor.budget.renderScale / Number(drawn.renderScale || 1) : 1,
+        !(paused || ended || pacing.frameCap || firstFrame || levelChange.busy || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
+      );
       const previousBudget = phoneWeather?.current;
       const budget = phoneWeather?.update(
         pipeline.tier === 'phone' && !isOverheadNow,
@@ -9792,6 +10124,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
       // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
       stepPhase6(paused || ended ? 0 : dt);
+      offerLampFlares(isOverheadNow ? 0 : firstPerson || hoodView ? 1.15 : 1);
       updateCarFx(paused || ended ? 0 : dt);
       particles.update(dt, 1.2, 0.5);
       if (parkSpray && sprayParticles) {
@@ -9809,37 +10142,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       characterBodies.setCastShadows(pipeline.tier !== 'phone');
       // Distance LOD: one draw per body on draw-bound tiers, near and far people each their own mesh on high / ultra.
       characterBodies.setLod(curbsideCharacterLod(pipeline.tier));
-      // Same policy for the on-foot player rig (a skinned mesh per material): no sun-shadow draws on the phone tier.
-      if (pipeline.tier === 'phone') player.group.traverse((o) => { o.castShadow = false; });
-      let pedCullView: CullBounds;
       if (isOverheadNow) {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        let hits = 0;
-        const gPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const cpt = new THREE.Vector3();
-        const cndc = new THREE.Vector2();
-        for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-          cndc.set(nx, ny);
-          aimRaycaster.setFromCamera(cndc, camera);
-          if (aimRaycaster.ray.intersectPlane(gPlane, cpt) && Math.hypot(cpt.x - active.position.x, cpt.z - active.position.z) < 120) {
-            minX = Math.min(minX, cpt.x);
-            maxX = Math.max(maxX, cpt.x);
-            minZ = Math.min(minZ, cpt.z);
-            maxZ = Math.max(maxZ, cpt.z);
-            hits++;
-          }
-        }
-        pedCullView = hits >= 3
-          ? { minX, maxX, minZ, maxZ }
-          : { minX: active.position.x - 32, maxX: active.position.x + 32, minZ: active.position.z - 28, maxZ: active.position.z + 28 };
+        if (!groundInView(camera, active.position.x, active.position.z, 120, pedCullView)) boxRound(active.position.x, active.position.z, 32, 28, pedCullView);
       } else {
         const cullSpan = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 52 : 76;
-        pedCullView = {
-          minX: active.position.x - cullSpan,
-          maxX: active.position.x + cullSpan,
-          minZ: active.position.z - cullSpan,
-          maxZ: active.position.z + cullSpan,
-        };
+        boxRound(active.position.x, active.position.z, cullSpan, cullSpan, pedCullView);
       }
       // 6.9.0: the ragdolls this frame (the player's claim on the budget first), then each new knockdown's.
       if (player.ragdoll !== playerRagdollClaimed) {
@@ -9848,10 +10155,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         playerRagdollClaimed = player.ragdoll;
       }
       pedRagdolls.step(paused || ended ? 0 : dt, simTime, collision);
-      for (let i = 0; i < crowd.pedestrians.length; i++) {
-        const p = crowd.pedestrians[i];
-        const pm = pedModels[i];
-        if (!pm) continue;
+      const peopleDt = paused ? 0 : dt;
+      inSight = viewFrustum(camera);
+      nearPeople.stock(everybody);
+      nearPeople.begin(!isOverheadNow);
+      nearPeople.siren = null;
+      let sirenFar = SIREN_NEAR;
+      for (const pol of policeUnits) {
+        const far = pol.active && pol.sirenOn ? Math.hypot(pol.pos.x - camera.position.x, pol.pos.z - camera.position.z) : Infinity;
+        if (far >= sirenFar) continue;
+        sirenFar = far;
+        nearPeople.siren = sirenAt.set(pol.pos.x, 1.2, pol.pos.z);
+      }
+      for (let i = 0; i < walkers.length; i++) {
+        const p = crowd.pedestrians[i], who = walkers[i], pm = who.model;
         if (p.mode === 'down') {
           if (!pedSeenDown.has(p)) {
             pedSeenDown.add(p);
@@ -9859,6 +10176,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const fresh = hint && simTime - hint.at < 0.6;
             const push = Math.hypot(p.vx, p.vz);
             if (!p.dormant) {
+              // They fall out of the pose they have now, also outside the picture.
+              if (!who.inView) pm.update(0, who.pace, false, Infinity, true);
               pedRagdolls.knock(p, pm, fresh ? hint.fromX : p.x - p.vx, fresh ? hint.fromZ : p.z - p.vz, push, fresh ? hint.cause : 'car', fresh ? hint.hitY : 1.2);
             }
             pedKnockHints.delete(p);
@@ -9866,23 +10185,46 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else if (pedSeenDown.has(p)) pedSeenDown.delete(p);
         // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
         pm.root.visible = !p.dormant;
-        if (p.dormant) continue;
-        pm.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
-        pm.root.rotation.set(0, p.yaw, 0);
+        if (p.dormant) {
+          carExits.drop(who);
+          who.hide();
+          continue;
+        }
+        if (p.mode === 'down') {
+          carExits.drop(who);
+          who.lies(p.x, p.z, p.yaw);
+        } else {
+          who.between(p.x, p.z, alpha, drawnAt);
+          if (who.way || who.behind) carExits.draw(who, drawnAt.x, drawnAt.z, p.yaw, peopleDt);
+          else who.at(drawnAt.x, drawnAt.z, p.yaw, peopleDt);
+        }
         pm.cowering = p.cower > 0;
         pm.followStagger(p.stagger);
+        who.near?.staggered(p.stagger > 0, p.vx, p.vz);
         if (p.mode === 'shoot') {
           pm.hold(p.gangId ? 'smg' : 'pistol', true);
         } else if (pm.weapon !== null) {
           pm.hold(null, false);
         }
+        seePerson(who, peopleDt);
+      }
+      drawOfficers(peopleDt, alpha);
+      nearPeople.end(peopleDt);
+      for (let i = 0; i < walkers.length; i++) {
+        const p = crowd.pedestrians[i], who = walkers[i];
+        if (p.dormant) continue;
+        standOn(who, dt);
+        // A phone draws nobody outside the picture, so nobody needs a pose there but whoever shoots or falls.
         const inView =
+          (who.inView || p.mode === 'down' || who.model.weapon !== null) &&
           p.x >= pedCullView.minX - 10 &&
           p.x <= pedCullView.maxX + 10 &&
           p.z >= pedCullView.minZ - 10 &&
           p.z <= pedCullView.maxZ + 10;
-        pm.update(dt, p.speed, p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
+        // As fast as they are seen to go: behind the end screen nobody walks on the spot.
+        who.model.update(peopleDt, Math.min(p.speed + 0.3, who.pace), p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
       }
+      poseOfficers(peopleDt);
       // Sync visible scooter / ATV riders & distracted-driver windshield phone glows
       let riderSlot = 0;
       let phoneSlot = 0;
@@ -10020,13 +10362,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.color.lerp(stretchColour.setRGB(air.colour[0] / 255, air.colour[1] / 255, air.colour[2] / 255, THREE.SRGBColorSpace), air.level);
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
+        skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
         sky3d.update({
           renderer: pipeline.renderer, camera, sky, islandSky, fog, stormSky, mapId: currentMapId,
           hour: clock.hour, rain: weather.rainIntensity, snow: weather.snowIntensity, mode: curbsideWeather.mode,
           cityGlow: worldLight.cityGlow.value as number, simTime, dt: paused || ended ? 0 : dt, paused: paused || ended,
         });
         curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
+        curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
           dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
@@ -10109,16 +10453,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           );
         }
       }
-      pedShadowScratch.length = 0;
-      if (onFoot && !firstPerson) pedShadowScratch.push({ x: player.position.x, y: player.position.y, z: player.position.z, scale: 1.08 });
+      pedShadowCount = 0;
+      // Under the body that is seen: it may still be on its way into a car or out of one.
+      if (playerBody && playerModel?.visible && (playerBody.cars.step !== 'none' || onFoot)) {
+        const { x, z } = playerBody.character;
+        shadeUnder(x, playerBody.cars.step !== 'none' ? citySurfaceHeight(x, z) : player.position.y, z, 1.08);
+      } else if (onFoot && !firstPerson) shadeUnder(player.position.x, player.position.y, player.position.z, 1.08);
       const pedRange = pipeline.tier === 'phone' ? 52 : 85;
-      for (let i = 0; i < crowd.pedestrians.length; i++) {
-        const cp = crowd.pedestrians[i];
-        const dx = cp.x - camera.position.x, dz = cp.z - camera.position.z;
-        if (dx * dx + dz * dz < pedRange * pedRange) {
-          pedShadowScratch.push({ x: cp.x, y: citySurfaceHeight(cp.x, cp.z), z: cp.z, scale: cp.mode === 'down' ? 1.35 : 0.96 });
-        }
+      for (let i = 0; i < walkers.length; i++) {
+        const { x, z } = walkers[i], cp = crowd.pedestrians[i], dx = x - camera.position.x, dz = z - camera.position.z;
+        if (!cp.dormant && dx * dx + dz * dz < pedRange * pedRange) shadeUnder(x, citySurfaceHeight(x, z), z, cp.mode === 'down' ? 1.35 : 0.96);
       }
+      pedShadowScratch.length = pedShadowCount;
       flourishes.update({
         dt: paused || ended ? 0 : dt,
         time: simTime,
@@ -10378,6 +10724,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   Object.assign(window, {
     curbsideDemo: {
       get foliage() { return foliage; },
+      get flares() { return curbsideFx.flares; },
       lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
@@ -10450,6 +10797,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       policeForce,
       policeUnits,
       officerVisuals,
+      crew,
+      carExits,
+      nearPeople,
+      walkers,
+      /** Officers are posed when they are drawn, with everybody else. */
+      peopleInFrame: true,
       characterBodies,
       pedModels,
       citizenRoster,
@@ -10718,6 +11071,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
       get glbModelsLoaded() { return glbModelsLoaded; },
       get onFoot() { return onFoot; },
+      get playerBody() { return playerBody; },
       /** Test hook: where the player and their car are, and the player's state. */
       get pose() {
         return {
@@ -11108,6 +11462,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const bootDone = (t: BootTimer): void => void (host.timer ? undefined : t.finish());
   let weaponsPrewarm: THREE.Group | null = null;
   let firstPrewarm = true;
+  /** This place is being left ({@link CurbsideSession.halt}). */
+  let halted = false;
   /** How much of a warm-up is over once its shaders are built, and only their compiles are waited for. */
   const BUILT = 0.8;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
@@ -11217,7 +11573,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
         host.whenLive(() => {
           for (const fn of atStart.splice(0)) fn();
-          loop.start();
+          if (!halted) loop.start();
         });
       }
     });
@@ -11238,5 +11594,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { sky3d.dispose(sky); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { releaseTierHold(); sky3d.dispose(sky); headlights.dispose(); playerBody?.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
