@@ -4,7 +4,7 @@
  */
 import { DROP_OFF, IDA_START, LIGHT_LANDING, PATROL_RADIUS, TEETH_LANDING, TRAWLER, TRAWLER_SIDE, type Spot } from './layout';
 import type { PersonId } from './people';
-import { LINES, lineSeconds, type Ending, type Line, type LineSet } from './script';
+import { LINES, lineSeconds, type Ending, type Line, type LineSet, type Speaker } from './script';
 
 export type Stage = 'title' | 'ida' | 'teeth' | 'home' | 'choice' | 'light' | 'adrift' | 'wreck' | 'edda' | 'return' | 'end';
 
@@ -138,6 +138,12 @@ export class Story {
   }
   get talking(): boolean {
     return this.lineLeft > 0 || this.queue.length > 0;
+  }
+  /** Where whoever speaks is waiting to be fetched; null when they are aboard, ashore or at the harbour's radio. */
+  waiting(who: Speaker): Spot | null {
+    for (const h of this.holds) if ((h.people as readonly string[]).includes(who)) return h;
+    // Edda stays with her light once it burns.
+    return who === 'edda' && this.route === 'light' ? LIGHT_LANDING : null;
   }
   /** The place to steer for, nearest first when there are several. */
   target(boat: Spot): Hold | null {

@@ -611,7 +611,19 @@ export class GullSim {
   /** 0 … 1: how much of them there is to hear at (x, z). The ones on the wing do the talking. */
   heard(x: number, z: number): number {
     let sum = 0;
-    for (const b of this.birds) sum += Math.max(0, 1 - Math.hypot(b.x - x, b.z - z) / 150) * (b.mode === 'sit' ? (b.hiding ? 0.02 : 0.1) : 0.24);
+    for (const b of this.birds) sum += loud(b, x, z);
     return Math.min(1, sum);
   }
+
+  /** Which of them cries, `pick` being 0 … 1: the nearer, the likelier. */
+  crier(x: number, z: number, pick: number): Gull {
+    let left = 0;
+    for (const b of this.birds) left += loud(b, x, z);
+    left *= pick;
+    for (const b of this.birds) if ((left -= loud(b, x, z)) < 0) return b;
+    return this.birds[0];
+  }
 }
+
+/** What one of them adds to `heard`. */
+const loud = (b: Gull, x: number, z: number): number => Math.max(0, 1 - Math.hypot(b.x - x, b.z - z) / 150) * (b.mode === 'sit' ? (b.hiding ? 0.02 : 0.1) : 0.24);

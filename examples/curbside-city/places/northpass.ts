@@ -2,6 +2,7 @@ import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
 import { CURBSIDE_COUNTRY_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
 import { PARK_EVENTS } from '../events/park';
+import { parkCanoes, parkPiers, parkScenes } from '../parkLayout';
 import type { CurbsidePlace } from './types';
 
 /** Clear mountain air: a mile of it, blue in the shade and amber where the sun gets in. */
@@ -30,7 +31,7 @@ export const northpass: CurbsidePlace = {
     name: 'NORTHPASS',
     tagline: 'Mirror Lake, the falls & the lookout road · WINIFRED’s 3 jobs',
     defaultHour: 17.1,
-    // The lake and rivers are the ground's (`mountainLand.ts`): no open sea, no boats out on it.
+    // The lake and rivers are the ground's (`mountainLand.ts`): no open sea. Boats sail the lake (`lakeOf`).
     hasWater: false,
     waterLevel: -0.35,
     hasSnow: false,
@@ -182,5 +183,9 @@ export const northpass: CurbsidePlace = {
   },
   forestProps: true,
   weatheredLogs: true,
+  waterside(map, graph) {
+    const scenes = parkScenes(map, graph);
+    return { piers: parkPiers(scenes), solids: parkCanoes(scenes) };
+  },
   kit: () => import('../park').then((m) => ({ parent, map, tier, collision, lift, canopy, rest }) => m.buildParkSteps({ parent, map, tier, collision, lift, canopy, rest })),
 };

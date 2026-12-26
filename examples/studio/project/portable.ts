@@ -96,6 +96,6 @@ export async function openFolder(store: ProjectStore): Promise<Arrival | undefin
     return saveFolder(project);
   }
   const project = await store.add(contents, 'Opened from a folder');
-  await store.backend.write({ put: [[key(id), { handle, held: contents.manifest } satisfies FolderLink]] });
+  await store.backend.write({ put: [[key(id), { handle, held: contents.held ?? contents.manifest } satisfies FolderLink]] });
   return { project, notes: contents.notes ?? [] };
 }

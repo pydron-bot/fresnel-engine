@@ -85,6 +85,24 @@ describe('a map got ready behind the running one', () => {
     expect(b.done).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('let go in the middle of its boot, what the boot attached outside its own page is undone, once', async () => {
+    const undone: string[] = [];
+    const p = place(async (h) => {
+      h.ifLetGo!(() => undone.push(`the report, ${p.page.dropped ? 'too late' : 'in its page'}`));
+      h.whenLive(() => undone.push('on screen'));
+      for (;;) {
+        now += 5;
+        await h.rest!('houses');
+      }
+    });
+    for (let i = 0; i < 6; i++) await frame();
+    expect(undone).toEqual([]);
+    p.next.drop();
+    p.next.drop();
+    p.next.goLive();
+    expect(undone).toEqual(['the report, in its page']);
+  });
+
   it('each piece is known by its name, also what nobody named', async () => {
     const p = place(async ({ rest }) => {
       now += 5;
@@ -144,7 +162,8 @@ describe('a map got ready behind the running one', () => {
     bites.push(0);
     expect(await most('street')).toBe(6);
     expect(await most('ahead')).toBe(8);
-    expect(await most('soon')).toBe(12);
+    // (Still driving, and in clear air: sooner is more often, not longer at once.)
+    expect(await most('soon')).toBe(8);
     expect(await most('now')).toBe(24);
     p.next.drop();
   });

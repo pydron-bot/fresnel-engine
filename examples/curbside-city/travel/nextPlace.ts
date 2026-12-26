@@ -19,8 +19,12 @@ import type { Need } from './stretch';
  * Little where they may turn off again; past that, what it saves in frames it costs in fog.
  */
 const SHARE: Record<Need, number> = { street: 0.25, ahead: 0.4, soon: 0.55, now: 0.8 };
-/** ...and the most of it at once, ms: the player is still driving. */
-const MAX_MS: Record<Need, number> = { street: 6, ahead: 8, soon: 12, now: 24 };
+/**
+ * ...and the most of it at once, ms. As long as the player drives in clear air no step is longer than 8 ms, however soon
+ * the place is needed: a step longer than that is a frame missed. What it needs more of near the end it gets as share,
+ * so in more frames and not in longer ones. In the fog nothing much moves, and the wait is what they notice.
+ */
+const MAX_MS: Record<Need, number> = { street: 6, ahead: 8, soon: 8, now: 24 };
 
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
@@ -46,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;
@@ -56,6 +60,8 @@ export class NextPlace {
   /** Settles when it is ready or never will be. */
   readonly done: Promise<void>;
   private readonly atLive: (() => void)[] = [];
+  /** What a boot that is let go half done leaves outside its own page and world. */
+  private readonly undo: (() => void)[] = [];
   private live = false;
   private readonly since = performance.now();
   private readonly timer: BootTimer;
@@ -101,6 +107,7 @@ export class NextPlace {
       wait: (p) => page.wait(p),
       pace: (done) => this.pace(done),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
+      ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
         const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
@@ -257,6 +264,7 @@ export class NextPlace {
       page.leave();
       if (this.gone) return;
       this.session = session;
+      this.undo.length = 0;
       await session.ready;
       page.leave();
       // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
@@ -425,7 +433,8 @@ export class NextPlace {
         session.disposeStorm?.();
         session.disposeDetail?.();
       });
-    }
+    } else if (this.undo.length) this.page.run(() => this.undo.splice(0).forEach((fn) => fn()));
+    this.atLive.length = 0;
     this.page.drop();
     this.session = null;
     if (!this.pipeline) return null;

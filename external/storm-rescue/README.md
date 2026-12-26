@@ -45,7 +45,7 @@ Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to k
 | `src/gulls.ts` | How the gulls fly, sit and take shelter. No graphics, so tests can watch them |
 | `src/actors.ts`, `src/people.ts` | Who is who, the village, and drawing everybody |
 | `src/boarding.ts`, `src/crew.ts`, `src/deck.ts` | How people climb aboard, sit down and step ashore, and what there is to hold on to. No graphics |
-| `src/music.ts`, `src/sound.ts` | The score and everything else you hear. No audio files |
+| `src/music.ts`, `src/sound.ts` | The score and everything else you hear, each from its own side. No audio files |
 | `src/save.ts` | Settings and checkpoints |
 | `src/pilot.ts` | Sails the game for tests |
 

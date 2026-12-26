@@ -16,6 +16,9 @@ export interface SettingsPort {
   testSound(): void;
   practice(): void;
   replayOpening(): void;
+  /** The performance report to the clipboard, and the whole session as a file; each says what became of it. */
+  copyReport(): Promise<string>;
+  shareSession(): Promise<string>;
   version: string;
   openVersions(): void;
 }
@@ -46,6 +49,11 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
         {
           kind: 'action', id: 'testSound', label: 'Sound check', buttonText: 'Test sound',
           onAction: () => port.testSound(),
+        },
+        {
+          kind: 'toggle', id: 'sound3d', label: '3D sound',
+          get: () => port.settings.sound3d !== false,
+          set: (v) => port.apply({ sound3d: v }),
         },
         {
           kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
@@ -229,6 +237,16 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
         {
           kind: 'action', id: 'replayOpening', label: 'Opening', buttonText: 'Play it again',
           onAction: () => port.replayOpening(),
+        },
+        {
+          kind: 'action', id: 'report', label: 'Performance report', note: 'Where it ran slowly and why. Nothing is sent: paste it where you like.', buttonText: 'Copy',
+          needsClick: true,
+          onAction: () => port.copyReport(),
+        },
+        {
+          kind: 'action', id: 'session', label: 'Session file', note: 'This session in full.', buttonText: 'Share or save',
+          needsClick: true,
+          onAction: () => port.shareSession(),
         },
         {
           kind: 'action', id: 'versions', label: 'Version history', buttonText: `v${port.version}`,

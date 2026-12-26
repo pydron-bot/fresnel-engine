@@ -39,38 +39,50 @@ From the menu a short drive at dusk covers the change.
 
 **In small pieces.** Everything a map is made of (its city, ground, woods, plants, traffic, lights) is a generator that yields the name of each piece it has done ([`core/steps.ts`](../../src/core/steps.ts)). On a normal load it runs in one go. Behind a running map there is a rest wherever the frame's time is used up. Models and pictures that arrive wait their turn too. The boot's record keeps the longest pieces by name (`curbsideBootTimings` in the console, `longest pieces`). A new builder follows the same rule: no piece longer than a few milliseconds, and nothing another build could see half done. [A test](../../tests/curbsideBuildSteps.test.ts) builds two maps turn about and compares each with the same map built in one go, byte for byte.
 
-**Watching it.** `npm run test:curbside:seafront` (after `npm run build:demo`) drives along the City's seafront and an inland stretch, and says for every long frame where its time went and what was being built behind it; it fails when a place is thrown away on the way, or still built once nobody is on the way to it. `node scripts/curbside-beach.mjs --map=city --cross=sterling` drives out of town and says how long the fog past the cut lasted. In a session report such a frame has the cause `built behind`, and the `next place` events say when a town was begun, put aside, ready or let go, and where.
+**Watching it.** `npm run test:curbside:seafront` (after `npm run build:demo`) drives along the City's seafront and an inland stretch, and says for every long frame where its time went and what was being built behind it; it fails when a place is thrown away on the way, or still built once nobody is on the way to it. `node scripts/curbside-beach.mjs --map=city --cross=sterling` drives out of town and says how long the fog past the cut lasted. In a session report such a frame has the cause `built behind`, and the `next place` events say when a town was begun, put aside, ready or let go, and where. The report is one for all the towns of a drive: a town counts from the moment it is on screen, and the town left behind stays in it. `--cross` with `--budget` checks that too.
 
 **Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset: the cars in sight, which the next map takes in as they are, and the patches painted on the bridge. The old map is then freed a little each frame.
 
 **If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 4 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
-**Steady in the towns.** The stutter "everywhere in Port Sterling" was the next town being built behind the one being played, thrown away and begun again: in 170 s of driving about without leaving, 0.102.2 began one 18 times and threw it away 17 times. 0.101.2 did the same. Three things changed:
+**Steady in the towns.** The stutter "everywhere in Port Sterling" was the next town being built behind the one being played, thrown away and begun again: in 170 s of driving about without leaving, 0.102.2 began one 12 to 18 times and threw it away all but once. 0.101.2 did the same. Nearly all of the cure is the first of these, which came before the others ("Before" in the table is without it, "First" with it alone):
 
-- The next town is begun on the way to a bridge, not wherever a road out is near. Once begun, it isn't given up for another from the street, only on the other's own road, and it is kept for three minutes when they are far from every road out (`KEPT_FOR` in `travel/placeAhead.ts`).
+- The next town is begun on the way to a bridge, not wherever a road out is near.
+- Once begun, it isn't given up for another from the street, only on the other's own road, and it is kept for three minutes when they are far from every road out (`KEPT_FOR` in `travel/placeAhead.ts`).
 - Its work is cut into small pieces, and what every town has alike (the street textures, the foam, the boats, the wind) is worked out once for all of them. The longest piece that isn't a shader took 289 ms on GitHub's machine, now 49 ms.
-- A phone that can't hold the full picture tries it again ever more rarely (`relapseMs` in `MobileDetailBudget`), not every ten seconds.
+- A phone that can't hold the full picture tries it again more rarely (`relapseMs` in `MobileDetailBudget`), not every ten seconds: after a few failed tries about every 45 s. Once it can, the full picture is back within about a minute, long frames now and then or not.
 
-Driving about inside each place for 130 to 170 s as a player does (stopping, turning, crashing, on foot, chased by the police), `phone` tier, the page's own time per frame. The three versions of a row ran on the same machine:
+Driving about inside each place for 130 to 170 s as a player does (stopping, turning, crashing, on foot, chased by the police), `phone` tier, the page's own time per frame. The three versions of a row ran on the same machine, once each, so a few frames more or less between "First" and "Now" mean nothing:
 
-| WebGPU, by day, behind the car | Frames over 33 / 50 ms: 0.101.2 | 0.102.2 | Now | 99th percentile, 0.102.2 → now |
-|---|---|---|---|---|
-| Port Sterling | 232 / 64 | 268 / 84 | 41 / 6 | 51.9 → 28.8 ms |
-| Port Sterling, from above | 225 / 61 | 220 / 72 | 25 / 4 | 49.3 → 26.7 ms |
-| Port Sterling, night and rain | 533 / 158 | 446 / 150 | 76 / 9 | 74.3 → 36.4 ms |
-| Port Sterling, WebGL 2 | 461 / 152 | 440 / 164 | 35 / 6 | 78.2 → 28.2 ms |
-| Low Key | 255 / 59 | 246 / 47 | 15 / 1 | 48.0 → 25.7 ms |
-| Palmera | 117 / 27 | 141 / 31 | 19 / 2 | 42.3 → 26.4 ms |
-| Northpass | 228 / 78 | 217 / 76 | 73 / 7 | 57.7 → 35.3 ms |
-| Northridge | 182 / 66 | 163 / 62 | 19 / 2 | 58.1 → 28.9 ms |
-| The City's middle | 20 / 2 | 22 / 6 | 15 / 3 | 27.3 → 26.8 ms |
-| Test Lake (no road out) | 6 / 0 | 7 / 0 | 3 / 1 | 22.2 → 22.0 ms |
+| WebGPU, by day, behind the car | Frames over 33 / 50 ms: before (0.102.2) | First | Now | 99th percentile | A step of another town ran in |
+|---|---|---|---|---|---|
+| Port Sterling | 168 / 48 | 15 / 2 | 16 / 0 | 45.0 → 20.8 → 24.1 ms | 78 → 9 → 10 % of the frames |
+| Port Sterling, from above | 475 / 177 | 88 / 18 | 58 / 8 | 90.1 → 39.2 → 33.9 ms | 77 → 12 → 13 % |
+| Port Sterling, night and rain | 555 / 218 | 78 / 13 | 91 / 11 | 88.3 → 36.5 → 37.2 ms | 82 → 11 → 13 % |
+| Port Sterling, WebGL 2 | 612 / 232 | 83 / 12 | 73 / 11 | 82.2 → 34.9 → 33.5 ms | 82 → 11 → 11 % |
+| Low Key | 174 / 48 | 22 / 4 | 23 / 2 | 45.1 → 23.9 → 24.1 ms | 61 → 7 → 7 % |
+| Palmera | 78 / 17 | 8 / 1 | 7 / 1 | 35.0 → 21.2 → 21.7 ms | 62 → 0 → 0 % |
+| Northpass | 68 / 9 | 29 / 2 | 9 / 4 | 32.7 → 25.1 → 21.2 ms | 78 → 7 → 7 % |
+| Northridge | 57 / 14 | 13 / 4 | 12 / 0 | 30.4 → 18.4 → 19.2 ms | 27 → 6 → 6 % |
+| The City's middle | 60 / 11 | 1 / 1 | 6 / 0 | 31.6 → 18.5 → 20.4 ms | 15 → 0 → 0 % |
+| Test Lake (no road out) | 4 / 0 | 4 / 0 | 4 / 1 | 18.8 → 18.9 → 17.9 ms | 0 % |
 
-Nothing was compiled in play in any run. These are the page's own milliseconds on a machine that draws in software; they say nothing about a phone's GPU.
+A town that is begun and put aside costs nothing: in Port Sterling one was begun and not ready in 82 % of the frames, and worked on in 10 %. "First" still threw one away in Northpass; now none is in any of these. Nothing was compiled in play in any run. These are the page's own milliseconds on a machine that draws in software; they say nothing about a phone's GPU.
 
-Beginning later costs time in the fog past the cut where the next town used to have a long start. Straight out of town at 22 m/s on the same machine, 0.102.2 → now: the City to Port Sterling 0.7 → 7.2 s, Port Sterling to the City 16.9 → 5.3 s, Port Sterling to Palmera 21.2 → 11.6 s.
+Beginning later costs time in the fog past the cut where the next town used to have a long start. At 22 m/s, each line on one machine:
 
-`npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms.
+| In the fog | Before (0.102.2) | First | Now |
+|---|---|---|---|
+| Straight out, the City to Port Sterling | 0.7 s | 3.6 and 3.0 s | 3.2 and 2.1 s |
+| Straight out, Port Sterling to the City | 14.8 s | 2.0 and 2.9 s | 2.0 and 2.1 s |
+| Along Port Sterling's main street and back, then to the City | 15.5 s | 1.9 and 2.2 s | 4.2 and 4.9 s |
+| The same on a slower machine | 28.5 and 30.7 s | 17.6 and 19.2 s | 20.9 and 20.8 s |
+
+The last two are the price of keeping what was begun: Palmera is, on the main street, and the City only once they are on the bridge's own road, 4.5 s and 100 m later than with "First". Up and down that street and to the bridge's mouth twice before leaving, "First" threw away four towns on the way and had 25 and 32 frames over 50 ms before the cut; now none is thrown away, and it is 10 and 11 (in the fog then: 15.0 and 16.3 s against 20.8 s). Letting the other town take over after 3 s in its street instead was tried: again four thrown away, 16 and 20 frames over 50 ms, and no less time in the fog (19.0 and 22.4 s).
+
+`npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms. `npm run test:curbside:leave` drives Port Sterling's main street and then out to the City, says how long the player was in the fog, and fails when more than the one town begun on the main street is thrown away.
+
+**On a weak connection** a file that fails, or that nothing comes of for 20 s, is asked for again, four times in all. The page does that itself: it keeps the models and maps from town to town, so a download goes on when the town that asked for it is let go, and the next to want the file gets the same one.
 
 ## Add a link
 
@@ -105,6 +117,8 @@ npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossin
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
 npm run test:curbside:travel -- --query=view=chase --route=city,lowkey   # the same from behind the car
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
+npm run test:curbside:travel -- --shaky --menu --route=lowkey,palmera  # turn round while the server fails, then pick the place on the map
+npm run test:curbside:travel -- --shaky --old --route=lowkey,palmera   # the same, one map after the other
 npm run test:curbside:travel -- --stars=3 --route=lowkey,northridge # with the police behind you: they must come along
 npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
 npm run test:curbside:travel -- --own --share=0.05 --pieces=20     # is the building evenly divided, and what takes longest?

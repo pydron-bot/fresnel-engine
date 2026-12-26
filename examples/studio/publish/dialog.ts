@@ -57,6 +57,8 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     if (choice === 'open') {
       if (error.document && m.documents[error.document]?.kind === 'studio-mission')
         await (await import('../mission/editor')).missions(project, error.document);
+      else if(error.document&&m.documents[error.document]?.kind==='studio-story')
+        await (await import('../mission/storyEditor')).stories(project,error.document);
       else edit(error.document);
     }
     if (choice === 'pick' && (await pick())) return publish(project, repair);
@@ -64,26 +66,21 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   }
   const bytes = game.used.reduce((total, f) => total + f.bytes, 0);
   const notes = {
-    web: 'Unzip onto a static host',
-    pwa: 'Install and play offline after the first visit over HTTPS',
-    single: 'One HTML file that opens offline',
+    web: 'Download a ZIP. Unzip it and upload the folder to your website.',
+    pwa: 'Host on an HTTPS website. Players can install it and play offline.',
+    single: 'Open the HTML file in a browser to play offline. No hosting needed.',
   };
   const answer = await choose(
     'Publish game',
-    'Starts with “' +
-      first[1].name +
-      '” · ' +
-      size(bytes) +
-      ' of project content · ' +
-      game.skipped +
-      (game.skipped === 1 ? ' unused file' : ' unused files') +
-      ' left out. Nothing is uploaded.',
+    `Starts with “${first[1].name}” · ${size(bytes)}. Nothing is uploaded.` +
+      (game.skipped ? ` Leaves out ${game.skipped} unused file${game.skipped === 1 ? '' : 's'}.` : ''),
     [
       ...[...presets, ...studioExtensions.map((e) => e.output)].map((p) => ({
         label: p.label,
         note: notes[p.base],
         value: p.id,
       })),
+      ...(game.hasBehaviors?[{label:'HTML with TypeScript source',value:'with-source',note:'Includes your readable code. Other exports leave it out.'}]:[]),
       ...(starts.length > 1 ? [{ label: 'Change start', value: 'change' }] : []),
     ],
   );
@@ -92,19 +89,17 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     if (await pick()) return publish(project, repair);
     return;
   }
+  if(answer==='with-source')game=await prepareGame(source,undefined,true);
   const item = studioExtensions.find((e) => e.output.id === answer);
-  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === answer)!;
+  const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === (answer==='with-source'?'single':answer))!;
   const { default: player } = game.hasMission
     ? await import('virtual:studio-mission')
-    : await import('virtual:studio-player');
+    : game.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const site = await buildSite(m, game.json, preset, player);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,
-    size(game.used.reduce((total, f) => total + f.bytes, 0)) +
-      ' of content · ' +
-      size(site.blob.size) +
-      ' with player',
+    `Download size ${size(site.blob.size)}, including the player and ${size(game.used.reduce((total, f) => total + f.bytes, 0))} of game files.`,
     (box, done) => {
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));

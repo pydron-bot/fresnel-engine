@@ -192,6 +192,33 @@ describe('FramePacer: work between the frames of a running game', () => {
     expect(went).toBe(at);
   });
 
+  it('lets hurry() adjust maxMs per phase without dropping below minMs', async () => {
+    const d = display(33);
+    const p = d.pacer({ share: 0.35, maxMs: 8 });
+    for (let i = 0; i < 20; i++) {
+      const s = p.next();
+      await d.frame();
+      await s;
+    }
+    const first = p.next();
+    await d.frame();
+    expect(await first).toBe(8);
+    p.hurry(0.8, 24);
+    const hurried = p.next();
+    await d.frame();
+    expect(await hurried).toBe(24);
+    p.hurry(0.8, 0.01);
+    const clamped = p.next();
+    await d.frame();
+    expect(await clamped).toBeGreaterThanOrEqual(0.5);
+    p.hurry(0.8, 24);
+    p.relax();
+    p.hurry(0.8);
+    const back = p.next();
+    await d.frame();
+    expect(await back).toBe(8);
+  });
+
   it('leaves the frame to a game that fills it, and takes what a light one leaves', async () => {
     const given = async (game: number, share: number) => {
       const d = display();
@@ -224,32 +251,5 @@ describe('FramePacer: work between the frames of a running game', () => {
     for (let i = 0; i < 10; i++) await d.frame();
     expect(steps).toBeGreaterThan(had + 5);
     expect(p.holding).toBe(false);
-  });
-
-  it('lets hurry() adjust maxMs per phase without dropping below minMs', async () => {
-    const d = display(33);
-    const p = d.pacer({ share: 0.35, maxMs: 8 });
-    for (let i = 0; i < 20; i++) {
-      const s = p.next();
-      await d.frame();
-      await s;
-    }
-    const first = p.next();
-    await d.frame();
-    expect(await first).toBe(8);
-    p.hurry(0.8, 24);
-    const hurried = p.next();
-    await d.frame();
-    expect(await hurried).toBe(24);
-    p.hurry(0.8, 0.01);
-    const clamped = p.next();
-    await d.frame();
-    expect(await clamped).toBeGreaterThanOrEqual(0.5);
-    p.hurry(0.8, 24);
-    p.relax();
-    p.hurry(0.8);
-    const back = p.next();
-    await d.frame();
-    expect(await back).toBe(8);
   });
 });

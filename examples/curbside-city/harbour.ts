@@ -22,12 +22,12 @@ export interface HarbourInput {
   graph: Pick<RoadGraph, 'edges'>;
   sea: SeaField;
   bounds: HarbourBounds;
+  /** What else lies in the water, like boats that never sail (`CurbsidePlace.waterside`): nobody goes through it. */
+  solids?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** Boats the map itself puts somewhere. */
   boats: readonly { x: number; z: number; heading: number }[];
   /** Near whom at least a few must lie. */
   spawn: { x: number; z: number };
-  /** Boats that are part of the place and never sail (`PlaceKit.berths`): nobody goes through them. */
-  berths?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /**
    * How far over the bare ground, here the water, whatever is at (x, z) is drawn, m: on a map in relief a quay, a pier
    * and a high bridge carry what is on them, and what comes near. 0 out on the water.
@@ -42,6 +42,8 @@ export const MOORINGS = 8;
 const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 'police'];
 /** The grid of open water, m, and how deep and clear it has to be. */
 const CELL = 24;
+/** Half as wide as the boats that sail by themselves, and a little, m. */
+const HALF_BEAM = 2;
 const LANE_DEPTH = 2.2;
 const LANE_CLEAR = 9;
 /** A map's piers as its place has them. */
@@ -106,7 +108,7 @@ export class Harbour {
       const mid = (p.length - 1) / 2, s = Math.sin(p.rot), c = Math.cos(p.rot), x = p.x + s * mid, z = p.z + c * mid, half = keeps(x, z, s, c, p.length - 1, p.width / 2);
       this.walls.addOrientedBox(`pier-${i}`, x, z, half * 2, p.length + 1 + (half * 2 - p.width), p.rot, 'solid', 3, 0);
     });
-    (input.berths ?? []).forEach((o, i) => this.walls.addOrientedBox(`berth-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
+    input.solids?.forEach((o, i) => this.walls.addOrientedBox(`thing-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
     // Roads on the water lie low: nobody sails under them.
     graph.edges.forEach((e, k) => {
       for (let i = 1; i < e.xs.length; i++) {
@@ -224,9 +226,39 @@ export class Harbour {
     return best;
   }
 
+  /** Whether a boat gets from one place to another in a straight line. */
+  straight(x: number, z: number, tx: number, tz: number): boolean {
+    const n = Math.ceil(Math.hypot(tx - x, tz - z) / 2);
+    // The ends are where boats are already, alongside something or aground perhaps.
+    for (let i = 1; i < n; i++) {
+      const px = x + ((tx - x) * i) / n, pz = z + ((tz - z) * i) / n, near = Math.min(i, n - i) * 2;
+      if ((near > 14 && this.input.sea.depthAt(px, pz) < 0.9) || this.walls.resolveCircle(px, pz, Math.min(HALF_BEAM, near)).hit) return false;
+    }
+    return true;
+  }
+  /** As `openNear`, but not on the far side of a pier while there is one on this side. */
+  private openFrom(x: number, z: number): number {
+    const near = this.openNear(x, z), cell = this.cellAt(x, z);
+    if (near < 0) return near;
+    const m = this.middle(near);
+    if (this.straight(x, z, m.x, m.z) || cell < 0) return near;
+    let best = near, d = Infinity;
+    const c = cell % this.cols, r = Math.floor(cell / this.cols);
+    for (let i = Math.max(0, r - 4); i <= Math.min(this.rows - 1, r + 4); i++) for (let k = Math.max(0, c - 4); k <= Math.min(this.cols - 1, c + 4); k++) {
+      const at = i * this.cols + k;
+      if (this.water[at] !== this.water[near]) continue;
+      const q = this.middle(at), e = (q.x - x) ** 2 + (q.z - z) ** 2;
+      if (e < d && this.straight(x, z, q.x, q.z)) {
+        d = e;
+        best = at;
+      }
+    }
+    return best;
+  }
+
   /** The way by water from one place to another, corner by corner; empty when there is none. */
   route(x: number, z: number, tx: number, tz: number): { x: number; z: number }[] {
-    const a = this.openNear(x, z), b = this.openNear(tx, tz);
+    const a = this.openFrom(x, z), b = this.openFrom(tx, tz);
     if (a < 0 || b < 0 || this.water[a] !== this.water[b]) return [];
     this.from.fill(-1);
     this.from[b] = b;
@@ -262,6 +294,8 @@ export class Harbour {
     for (let i = 0; i < this.water.length; i++) if (this.water[i] === 1) cells.push(i);
     const out: { x: number; z: number }[][] = [];
     if (cells.length < 6) return out;
+    // On a small lake they would only be in each other's way.
+    count = Math.min(count, Math.max(1, Math.floor(cells.length / 28)));
     for (let k = 0; k < count; k++) {
       const a = this.middle(cells[Math.floor(((k + 0.5) / count) * cells.length * 0.45)]), b = this.middle(cells[Math.floor((0.55 + ((k + 0.5) / count) * 0.45) * cells.length)]);
       const way = this.route(a.x, a.z, b.x, b.z);
@@ -334,18 +368,27 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** How far ahead a helmsman looks for others in the way, s. */
 const AHEAD = 9;
+/** An angler sails this long from one place to fish to the next, s. */
+const CAST_OFF = 80;
 
 const ahead: BoatContact = { nx: 0, nz: 0, depth: 0 };
 
 /** Steers a boat along a way, round whoever is in it. */
 export class Helmsman {
-  private at = 0;
   private step = 1;
   private stuck = 0;
   private astern = 0;
+  private rest = 0;
+  private sailed = 0;
+  /** One it makes for and doesn't keep clear of. */
+  after: Boat | null = null;
+  /** Stops at the end of its way instead of coasting on. */
+  halts = false;
+  /** No faster than this now, m/s: it goes astern to lose way. */
+  most = Infinity;
 
-  /** `round`: back again at the end; else it stops there. */
-  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true) {}
+  /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. `at`: the corner it starts from. */
+  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0, private at = 0) {}
 
   get done(): boolean { return !this.round && this.at >= this.way.length; }
 
@@ -359,7 +402,7 @@ export class Helmsman {
     const { boat } = this, h = boat.hull;
     boat.manned = true;
     if (!boat.alive || this.done || !this.way.length) {
-      boat.input = { throttle: 0, steer: 0 };
+      boat.input = { throttle: 0, steer: 0, stop: this.halts };
       return;
     }
     const to = this.way[this.at], dx = to.x - h.position.x, dz = to.z - h.position.z;
@@ -372,12 +415,25 @@ export class Helmsman {
         this.at = Math.max(0, Math.min(this.way.length - 1, this.at));
       }
     }
+    if (this.rest > 0) {
+      this.rest -= dt;
+      this.stuck = 0;
+      // The way off her first, or she drifts on to the shore.
+      boat.input = { throttle: 0, steer: 0, stop: true };
+      return;
+    }
     // Against something, it backs off for a while.
     const speed = Math.hypot(h.velocity.x, h.velocity.z);
     this.stuck = speed < 0.7 ? this.stuck + dt : 0;
     if (this.stuck > 4) {
       this.stuck = 0;
       this.astern = 3;
+      // And goes back the way it came, or it would be there again.
+      const back = this.at - this.step;
+      if (this.round && this.way[back]) {
+        this.step = -this.step;
+        this.at = back;
+      }
     }
     if (this.astern > 0) {
       this.astern -= dt;
@@ -387,15 +443,17 @@ export class Helmsman {
     const course = wrap(Math.atan2(dx, dz) - h.yaw);
     let off = course, slow = 1, giving = false;
     for (const o of fleet.boats) {
-      if (o === boat) continue;
-      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
+      if (o === boat || o === this.after) continue;
+      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z;
+      // One that lies still it can pass close by, and sees to it later.
+      const lies = Math.hypot(o.hull.velocity.x, o.hull.velocity.z) < 0.6, room = lies ? (o.spec.hull.length + boat.spec.hull.beam) / 2 + 2 : (o.spec.hull.length + boat.spec.hull.length) / 2 + 5, soon = lies ? (this.round ? Math.max(3.5, 20 / Math.max(1, speed)) : 3.5) : AHEAD;
       // When and how near the two will pass if both go on like this.
-      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
-      if (when >= AHEAD || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
+      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : Infinity;
+      if (when >= soon || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
       const side = wrap(Math.atan2(ox, oz) - h.yaw);
       if (Math.abs(side) > 1.9) continue;
       // To starboard, as the rule of the road has it, unless it already lies well to that side.
-      const hurry = 1 - when / AHEAD;
+      const hurry = 1 - when / soon;
       giving = true;
       off = (side < -0.7 ? 1 : -1) * (0.5 + 0.8 * hurry);
       slow = Math.min(slow, 1 - 0.6 * hurry);
@@ -411,7 +469,13 @@ export class Helmsman {
         slow = 0.15;
       }
     }
+    // Not in a bend, nor in somebody's way.
+    if (this.linger && (this.sailed += dt) > CAST_OFF && !giving && Math.abs(off) < 0.3) {
+      this.sailed = 0;
+      this.rest = this.linger;
+    }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
-    boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };
+    const throttle = this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1);
+    boat.input = { throttle: h.speed > this.most + 0.8 ? -0.9 : h.speed > this.most ? 0 : throttle, steer };
   }
 }

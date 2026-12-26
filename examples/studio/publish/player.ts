@@ -5,6 +5,8 @@ import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
 import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
+import { cast } from '../motion/runtime';
+declare const __STUDIO_MOTION__: boolean;
 declare const __STUDIO_MISSION__: boolean;
 import { installable } from './app';
 import { gamepad } from './gamepad';
@@ -43,11 +45,14 @@ async function boot() {
   const view = await viewport(
     canvas,
     document.createElement('output'),
-    (msg, _, level) => {
-      if (level === 'error') broken(msg);
+    (msg, _, level, source) => {
+      // A behavior failure already stops that instance and displays its source line.
+      // Stopping the viewport during this tick also tears down the other instances.
+      if (level === 'error' && source !== 'behavior') broken(msg);
     },
     () => {},
     () => {},
+    __STUDIO_MOTION__ ? cast : undefined,
   );
   for (const [id, model] of Object.entries(game.models)) {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
@@ -60,6 +65,10 @@ async function boot() {
   if (mission && Number.isFinite(limit)) {
     mission.mission.seconds = limit;
     mission.revision += ':' + limit;
+    if(mission.story&&presetLimit){
+      mission.revision+='/'+presetLimit;
+      for(const c of mission.story.chapters)c.script.seconds=Math.min(c.script.seconds||Infinity,presetLimit);
+    }
   }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
@@ -189,6 +198,10 @@ async function boot() {
     start.after(resume);
   }
   offerResume();
+  if(game.behaviors) {
+    const names = [...new Set(items.flatMap(n=>n.behavior?[n.behavior.name]:[]))];
+    if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
+  }
   start.onclick = () => begin();
   function begin(save?: string) {
     try {
@@ -200,6 +213,7 @@ async function boot() {
       if (__STUDIO_MISSION__ && mission) {
         const sound = (mission.mission.sound ??= { cues: [] });
         sound.drive ??= score;
+        if(mission.story) for(const c of mission.story.chapters)(c.script.sound??={cues:[]}).drive??=score;
         director = createMission(mission, save, {
           controls(value) {
             blocked = value;
@@ -210,7 +224,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      view.start(score, update, game.layout, director);
+      view.start(score, update, game.layout, director, !!game.behaviors);
       director?.music(music);
       controls();
       if (game.hud)

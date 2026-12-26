@@ -1,4 +1,5 @@
 import * as f from 'fresnel-engine';
+import { seaFoamTexture, seaTextureSteps } from 'fresnel-engine/webgpu';
 import * as style from 'fresnel-engine/stylized';
 import { createShieldMaterial } from 'fresnel-engine/combat';
 import {
@@ -97,6 +98,14 @@ export function terrainSamples() {
     set.dispose();
     return width;
   });
+}
+
+/** Work out what every sea shares before the first one is built. A running game can yield between the steps. */
+export function seaAhead() {
+  let steps = 0;
+  for (const _ of seaTextureSteps()) steps++;
+  const { width, height } = seaFoamTexture().image;
+  return { inSteps: steps > 1, width, height };
 }
 
 /** Share one particle pool for fire and an explosion. Advance emitters before the particle batch. */

@@ -35,6 +35,20 @@ describe('games at sea', () => {
     expect(r.end('left')).toEqual({});
   });
 
+  it('is over when somebody only sailed past its buoy, so that they can begin the rescue; a slow racer stays in it', () => {
+    const r = new BuoyRace(gates, () => undefined);
+    go(r, 0, 0);
+    let end: SeaGameNews = {}, t = 0;
+    for (; t < 60 && !end.end; t += 0.5) end = go(r, 60 + t, -40);
+    expect(end.end).toMatchObject({ how: 'left', reward: 0 });
+    expect(t).toBeLessThan(30);
+    go(r, 60, 60);
+    go(r, 0, 0);
+    // A sailing boat's pace, round by the outside.
+    for (let z = 0; z < 88; z += 0.5) expect(go(r, 0, z, 1, 0.25).end).toBeUndefined();
+    expect(go(r, 0, 95).gate).toBe(1);
+  });
+
   it('people are only picked up gently, and all of them have to come ashore', () => {
     let before = false;
     const j = new ManOverboard({ x: 0, z: 0 }, [{ x: 0, z: 80 }, { x: 80, z: 80 }], { x: -40, z: 0 }, () => before);

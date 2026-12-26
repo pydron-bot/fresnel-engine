@@ -5,7 +5,7 @@
  * (docs/VFX_EXPLOSIONS_INTEGRATION.md, docs/archive/curbside/WIRING_TASK19_PHASE6_MORE.md, the clustered-lighting benchmark in
  * CHANGELOG.md); nothing here is a guess.
  */
-export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature' | 'Physics & Characters';
+export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature' | 'Physics & Characters' | 'Sound';
 
 export interface FeatureInfo {
   slug: string;
@@ -542,6 +542,39 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       { label: 'Rapier’s licence (Apache 2.0)', href: '../../licenses/rapier.txt' },
     ],
     keywords: ['physics', 'rigid body', 'solver', 'rapier', 'joints', 'hinge', 'spring', 'motor', 'character controller', 'buoyancy', 'sensor', 'raycast', 'shape cast', 'snapshot', 'debug', 'stack'],
+  },
+  {
+    slug: 'sound-space',
+    title: '3D sound',
+    summary: 'Sounds come from where they are: a side, a distance, a height, muffled behind walls, falling in pitch as they pass.',
+    area: 'Sound',
+    layer: 'core',
+    icon: '🔊',
+    tint: 'linear-gradient(135deg,#1d4f6b,#7a4a1c)',
+    about: [
+      'Tap once so that the browser lets sound play. Walk with <b>WASD</b> or the stick, drag to look round. The numbers <b>1–7</b> take you to each place. Two ears hear more: use headphones, or hold a phone sideways.',
+      'A line runs from you to each sound. It fades where a wall stands between. Walk out of the bar and round the corner: the music loses its highs, not its beat, and they come back at the door.',
+      'The siren drives by every twenty seconds. Its pitch falls as it passes. The sea has no single spot: all of the coast sounds, and turning round moves it to the other side. The alley echoes.',
+      'Turn <b>Voices at once</b> down and the least audible sound goes first. Turn <b>3D sound</b> off to compare: then there is only left, right, louder and quieter.',
+    ],
+    cost: [
+      ['One voice', 'a low-pass, a gain and a panner, kept for the next sound'],
+      ['Walls', 'at most two lines tested a frame, and four more for new sounds'],
+      ['CPU, per frame', 'see the bar above; about 0.02 ms for 16 moving voices on a server'],
+      ['Headphones (HRTF)', 'several times as dear a voice; off unless you ask'],
+      ['Backends', 'Web Audio, no graphics involved'],
+    ],
+    snippet: `const kit = new SoundKit(specs, Math.random, {
+  voices: 24,
+  walls: { blocked: (ax, ay, az, bx, by, bz) => world.blocks(ax, ay, az, bx, by, bz) },
+});
+// every frame:
+Object.assign(kit.ear, { x, y, z, dirX, dirZ, vx, vz });
+kit.step(audioContext, output, dt);
+kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
+kit.space?.room(0.2 * kit.space.enclosed);`,
+    docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
+    keywords: ['sound', 'audio', '3d', 'spatial', 'panning', 'doppler', 'occlusion', 'walls', 'echo', 'reverb', 'hrtf', 'headphones', 'voices', 'siren'],
   },
   {
     slug: 'animation',

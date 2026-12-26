@@ -40,6 +40,8 @@ export interface CurbsideSettings {
   station?: string;
   /** Music behind the pause sheet. */
   pauseMusic?: boolean;
+  /** Sirens change pitch as they pass, houses muffle, the sea comes from its side; off, only louder, quieter, left and right. */
+  sound3d?: boolean;
   dayCycle: boolean;
   crtFilter: boolean;
   cameraStyle: 'chase' | 'overhead';

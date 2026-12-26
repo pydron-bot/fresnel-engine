@@ -5,7 +5,6 @@ import { Harbour, type HarbourInput, Helmsman, MOORINGS, pierHeight, piersOf } f
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { terrainSteps } from '../examples/curbside-city/island/terrain';
-import { HULLS, moorings } from '../examples/curbside-city/resort/layout';
 import { allAtOnce } from '../src/index';
 import { WorldLift } from '../src/world/worldLift';
 import { DECK_TOP } from '../examples/curbside-city/island/islandBuildings';
@@ -26,7 +25,7 @@ const load = (id: string, relief = false) => {
   if (relief) {
     const lift = new WorldLift(allAtOnce(terrainSteps(map, graph, field))!);
     ground = (x, z) => lift.ground(x, z);
-    Object.assign(input, { raised: (x: number, z: number) => (coastDistance(field, x, z) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0), berths: moorings(map).map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })) } satisfies Partial<HarbourInput>);
+    Object.assign(input, { raised: (x: number, z: number) => (coastDistance(field, x, z) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0), solids: placeFor('palmera').waterside!(map, graph).solids } satisfies Partial<HarbourInput>);
   }
   return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field, ground };
 };
@@ -144,7 +143,7 @@ describe('the harbour of Palmera, whose piers and bridges stand high over the se
     for (const m of harbour.moorings) {
       expect(raised(m.x, m.z)).toBeLessThan(0.8);
       expect(harbour.clearAhead(m.kind, m.x, m.z, m.yaw)).toBe(true);
-      for (const o of input.berths!) expect(Math.hypot(o.x - m.x, o.z - m.z)).toBeGreaterThan((o.w + BOAT_SPECS[m.kind].hull.beam) / 2);
+      for (const o of input.solids!) expect(Math.hypot(o.x - m.x, o.z - m.z)).toBeGreaterThan((o.w + BOAT_SPECS[m.kind].hull.beam) / 2);
     }
     expect(harbour.moorings.filter((m) => Math.hypot(m.x - x, m.z - z) < 350).length).toBeGreaterThanOrEqual(2);
   });
@@ -195,6 +194,13 @@ describe('whoever stands on a pier stands on its planks', () => {
     expect(placeFor(id).buildings.kit).toBeFalsy();
     expect(piers.length).toBeGreaterThan(4);
     for (const p of piers) expect(pierHeight(piers, ...middle(p))).toBe(DECK_TOP);
+  });
+  it('on Northpass’s jetties, by their model’s own planks', () => {
+    const map = JSON.parse(readFileSync('examples/public/assets/curbside/maps/northpass.json', 'utf8')) as CityMapFile, piers = placeFor('northpass').waterside!(map, graphFromMap(map)).piers;
+    // `box(0, .34, …, 3.2, .1, …)` in curbside_park.py: its middle and how thick it is.
+    const [, y, thick] = /for i in range\(38\):\s+box\(0, ([\d.]+), [^,]+, [\d.]+, ([\d.]+)/.exec(readFileSync('scripts/blender/curbside_park.py', 'utf8'))!;
+    expect(piers.length).toBe(4);
+    for (const p of piers) expect(pierHeight(piers, ...middle(p))).toBeCloseTo(+y + +thick / 2, 6);
   });
   it('in Palmera, where the resort’s kit draws them', () => {
     const { map, graph, field } = load('palmera'), m = new Mesher(), piers = piersOf(map, placeFor('palmera').buildings.deck);

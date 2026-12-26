@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SoundKit, engineMix, hear, parseSoundPack } from '../src/index';
+import { SoundKit, WideSound, engineMix, hear, parseSoundPack } from '../src/index';
 import { ALOUD, CITY_BARK_BANK } from '../examples/curbside-city/citizensAndGangs';
 import { CitySounds, lineKey, type CityHeard, type CurbsideAudioBus } from '../examples/curbside-city/citySounds';
 
@@ -9,7 +9,7 @@ const file = (name: string): ArrayBuffer => Uint8Array.from(readFileSync(`exampl
 /** Enough of Web Audio to play on: what was started, and where each gain was sent. */
 function fakeContext() {
   const started: { loop: boolean; rate: number; stopped: boolean }[] = [];
-  const param = (v = 0) => ({ value: v, setTargetAtTime(x: number) { this.value = x; } });
+  const param = (v = 0) => ({ value: v, setTargetAtTime(x: number) { this.value = x; }, cancelScheduledValues() {} });
   const node = () => ({ connect: (n: unknown) => n, disconnect() {} });
   const ctx = {
     currentTime: 0,
@@ -135,10 +135,10 @@ describe('dispatch', () => {
   it('reads out the call and the place, for every place there is', async () => {
     const voices = parseSoundPack(file('voices.pack'));
     const said: string[] = [];
-    const kit = { has: (n: string) => voices.has(n), prepare: async () => {}, play: (n: string) => said.push(n), loop: () => true, frame() {} };
+    const kit = { has: (n: string) => voices.has(n), prepare: async () => {}, play: (n: string) => said.push(n), loop: () => true, ear: {}, step() {} };
     const sounds = new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus);
     const heard: CityHeard = {
-      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, brook: 0, falls: 0, hearth: null, engine: null, walking: 0,
+      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: new WideSound(), brook: new WideSound(), falls: new WideSound(), road: new WideSound(), hearth: null, engine: null, walking: 0,
       sirens: [], cars: [], alarms: [], fires: [], heli: null,
     };
     const hear = async (line: string): Promise<string[]> => {

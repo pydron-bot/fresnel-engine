@@ -589,6 +589,8 @@ sky.lightning.onStrike = (s) => weatherSound.thunder(s.distance);       // heard
 weatherSound.rain = sky.rain; weatherSound.wind = sky.wind; weatherSound.update(dt);
 ```
 
+Thunder and wind can come from their own side: see [3D sound](#3d-sound).
+
 Cloud Lab's 🎬 Observe cycles through all of it (`?observe=1`).
 
 ### 2.5 Node materials vs classic materials
@@ -1171,6 +1173,16 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
 - **Buttons under a second thumb.** A browser sends `click` only for a lone finger. Bind HUD buttons with `onTap`, or
   call `delegateTaps(root)` once for a page that already uses `click`. Both time a tap by the browser's own stamps
   (`eventTime`), so a slow frame doesn't turn it into a long press.
+- **What counts as a press.** A `<button>` bound with either fires when the finger lifts on or near it, however the thumb
+  rolled and however long it stayed, as a phone's own buttons do. In a list that scrolls, a push up or down is a scroll.
+  Anything else (a map's canvas) takes only a short, still tap. For a button on the driving display pass
+  `onTap(el, fn, { hud: true, press: () => haptics.touch(true) })`: it answers 12 px beside itself (`--tap-reach`, or
+  `--tap-top` … `--tap-left`, in CSS), the nearer of two wins, the phone's own gestures are kept off it, a short press
+  the phone takes away still counts, and a finger that lands beside it and rolls on to it presses it. A thumb that goes
+  down beside it and pushes away, or is still there after 600 ms, gets the stick. An element with `overflow: hidden`
+  clips what it answers beside itself. `press` runs as the finger goes down. Every pressed control has the class
+  `tap-pressed`, at once and for at least 120 ms: style that rather than `:active`, which iOS may not show.
+  `tapCounts()` has each control's presses, and those that did nothing by why.
 
 ```ts
 type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
@@ -1477,6 +1489,8 @@ const hit3 = collision.raycast3D(px, 1.6, pz, dirX, -0.1, dirZ, 60, ['wall', 've
 ```
 
 Every query takes an optional `tags` filter and an optional `out` object, so it need not allocate.
+`blocks(ax, ay, az, bx, by, bz, tags?, minHeight?)` only says whether anything stands on the line between two points, and
+makes no objects: for sight and sound tested every frame. `minHeight` leaves out low things such as rails.
 
 **Vertical extent.** A collider registered with `baseY` spans `[baseY, baseY + height]`, so `raycast3D` and
 `resolveHitscan` pass over a 1.2 m wall like the one above. A collider registered without `baseY` keeps the legacy
@@ -1915,8 +1929,8 @@ sounds (`playWeaponSfx(kind)`). It uses no audio files.
 `setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
 `AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
 it when it's shown, if sound is on. It also brings sound back after a phone call or Siri (Safari's `interrupted`
-state), and tries again on the next touch when the browser refuses. Use it for any context you make yourself. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
-lists what's next (a mixer with categories and ducking, spatial audio, voice limits, sample playback).
+state), and tries again on the next touch when the browser refuses. Use it for any context you make yourself. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviewed the whole audio stack and
+listed what was next; the mixer, sample playback, voice limits and [3D sound](#3d-sound) have come since.
 
 **`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:
 
@@ -1988,6 +2002,75 @@ mixer.duck('music', 0.5, 2); // room for a two second line
 
 `measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered buffer (LUFS, true peak, balance, key).
 
+### 3D sound
+
+*Experimental.* **`SoundKit`** plays recordings from a pack, and **`SoundSpace`** under it puts each one where it comes
+from. You hear the side, the distance and the height. A wall between dulls a sound, and it opens up again without a
+click. A siren that drives past falls in pitch.
+
+```ts
+const kit = new SoundKit({ siren: { near: 14, far: 230 }, horn: { near: 9, far: 120 }, sea: {} }, Math.random, {
+  voices: 24, // sounds at once; the least audible goes first
+  walls: { blocked: (ax, ay, az, bx, by, bz) => city.blocks(ax, ay, az, bx, by, bz, ['building'], 2.5) },
+});
+const coast = new WideSound([12, 32, 60], [0.16, 0.1, 0.05]); // looks for the sea this far out, m
+const siren = { x: 0, z: 0, vx: 0, vz: 0 };
+function eachFrame(dt: number) {
+  Object.assign(kit.ear, camera);
+  kit.step(context, output, dt); // null, null, 0 while paused or muted: everything fades out
+  siren.x = car.x;
+  siren.z = car.z;
+  siren.vx = car.vx; // its pitch falls as it passes
+  siren.vz = car.vz;
+  kit.loop(car.id, 'siren', siren); // for as long as you call it
+  coast.look(kit.ear, isSea, kit.options.walls ?? null);
+  kit.wide('sea', 'sea', coast);
+  kit.space?.room(0.2 * kit.space.enclosed); // a small echo between walls
+}
+```
+
+- **The listener** is `kit.ear`. Its direction is what is "ahead" on the screen, so what you see on the right is heard
+  on the right. For a chase camera use the player's place and the camera's direction. `ease` (seconds) keeps the sound
+  from swinging with a camera that shakes; `behind` makes sounds at your back a little duller.
+- **Walls** are any test you like. `CollisionWorld.blocks` makes no objects. Two lines are tested a frame, however many
+  sounds play, plus up to four for new ones.
+- **Voices.** When all are taken, a louder sound takes the voice of the least audible one. A loop that lost its voice
+  keeps its place in the recording and comes back when there is room. Sounds without a place (your own steps, the rain,
+  a beep) are not placed, muffled or counted.
+- **Whole sides.** `WideSound` is for a coast, a river or a road: `look` samples a field round you, or `begin`, `add`
+  and `end` take a list. It costs two voices.
+- **Echo** is two short delays by default. `echo: { hall: 1.5 }` makes a real hall, which costs more.
+- **`kit.plain = true`** leaves only left, right, louder and quieter: the setting for people who don't want the rest.
+- **`binaural: true`** places sounds round the head for headphones (HRTF). It costs several times as much a voice: never
+  on phones. Low notes lose their side in it, so place an engine with `binaural: false`.
+
+Sounds a game makes itself go into a place of their own. `space` is `kit.space`, or a `SoundSpace` you made:
+
+```ts
+const hum = context.createOscillator();
+const placed = space.place({ x: 10, z: -4, loop: true, near: 5, far: 60 });
+// null: too far to hear, or louder sounds have all the voices
+if (placed) hum.connect(placed.input);
+hum.start();
+placed?.move(12, NaN, -4); // every frame while it moves. NaN: at the ear's height
+```
+
+- **`place` returns a `PlacedSound`**, or null when no voice is free. `keep(time)` says when a source ends. After the
+  last of them the voice is free. A loop has `release(seconds)`.
+- **`space.wide(sound)`** is the coast for noise you make yourself: a `WidePlace` with two `inputs`, which want two
+  different noises. `new WeatherSound(context, output, 1, space.wide(wind).inputs)` gives the wind a side, and
+  `thunder(distance, undefined, placed)` puts a strike where it hit.
+- **`law`** replaces how sides and distances are heard. It is a `SoundLaw`, like the engine's own `locate`. TETHER's
+  shots carry across the whole arena; Storm Rescue takes only the side and works out the loudness itself.
+- **Small rooms.** `walls.ends` and `walls.beside` say how close to a wall people stand. Smaller numbers suit corridors.
+- **A hall that tells distance.** `echo: { hall: 1.15, each: true }` gives every sound its own share of the hall: what
+  the `law` writes into `echo`.
+
+Walk through it on the [3D sound page](https://deeek.org/fresnel-engine/features/sound-space/index.html). `npm run
+test:sound-space` renders it in Chromium and measures sides, pitch, walls, clicks and the voice limit.
+
+### Voices and noise
+
 **`FormantVoice`** generates vocal sounds without samples: a glottal buzz shaped by three formant filters. Each
 `say(slot, profileOrId, kind, intensity)` call interrupts only the previous sound in the same slot. Named voices,
 such as Sign Off's in `examples/signoff/voices.ts`, are passed as the fourth constructor argument, as a record of
@@ -2028,7 +2111,7 @@ bench.start(
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
-| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). Give it `where: () => ({ map, x, z, … })` and the report and the saved session also say where: the place of each long frame, and the 64 m squares of the map with the most time in slow frames (over 40 ms). On touch it lists the presses on the display's `onTap` buttons and on the menu controls that lost most, why some did nothing, and where near misses fell. `copyReport()` and `saveSession()` say what became of them, so a game can offer both in its own settings: call them straight from a `click` (`needsClick` on a `SettingsSheet` action), the only event a phone opens the clipboard and the share sheet for. Nothing is sent anywhere. |
 | `GameBenchmark` | **Benchmark mode** for games: scripted scenarios, warm-up / prewarm, hitches with attribution, pipelines compiled after warm-up, post rebuilds; overlay, report, `?bench` (§11.3). |
 | `BenchmarkRunner` | Legacy frame-time runner: warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
 
@@ -2235,7 +2318,8 @@ built without lights.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
 when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
-stopped. Waits of 0.4, 1.5 and 4 s by default. Textures loaded through an image element are not covered.
+stopped. Waits of 0.4, 1.5 and 4 s by default. A try that sends no answer and no new byte for 20 s (`stall`) counts as
+failed too; a slow download that keeps coming is left alone. Textures loaded through an image element are not covered.
 
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;

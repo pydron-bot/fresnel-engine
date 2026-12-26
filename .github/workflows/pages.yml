@@ -12,12 +12,18 @@
 # The browsers draw in software (scripts/headless-gpu.mjs): they say whether something works, never how fast it is or
 # how it sounds. docs/roadmap/support.md lists what each check covers and what still needs a person with a device.
 name: Build, Test & Deploy to GitHub Pages
+# The title in the list of runs. A push without a note shows its commit, a pull request its own title.
+run-name: ${{ inputs.note }}
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      note:
+        description: Title of this run, such as the version it tests
+        type: string
 
 permissions:
   contents: read
@@ -122,6 +128,18 @@ jobs:
             run: npm run test:studio-missions
           - name: teamwork
             run: npm run test:studio-teamwork
+          - name: motion
+            run: npm run test:studio-motion
+          - name: behaviors and stories
+            run: |
+              npm run test:studio-behaviors
+              npm run test:studio-stories
+          - name: snapping and lift
+            run: |
+              npm run test:studio-snapping
+              npm run test:studio-lift
+          - name: first visit
+            run: npm run test:studio-first-hour
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -167,10 +185,13 @@ jobs:
             run: |
               npm run test:curbside:campaign
               npm run test:curbside:sound
+              npm run test:sound-space
           - name: touch
             run: |
               npm run test:curbside:detail
               npm run test:curbside:touch
+              npm run test:curbside:press -- --only hud --sizes owner,home
+              npm run test:curbside:press -- --only menus --sizes owner
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL
@@ -178,7 +199,7 @@ jobs:
           - name: phone TETHER, WebGPU
             run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgpu
           - name: phone Curbside
-            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,rotation,background,loss
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,report,rotation,background,loss
           - name: phone Curbside, from the title
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
           - name: landmarks

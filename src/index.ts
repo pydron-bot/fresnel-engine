@@ -298,6 +298,9 @@ export {
   type SessionSegment,
   type SessionEvent,
   type SessionSource,
+  type SessionPlace,
+  type SessionSpot,
+  type PageView,
   type Reading,
 } from './core/sessionReport';
 export type { LightingHealth } from './core/lightingHealth';
@@ -337,6 +340,8 @@ export { getNoiseBuffer } from './audio/noise';
 export { suspendWhenHidden, holdParamAt } from './audio/lifecycle';
 export { WeatherSound } from './audio/weatherSound';
 export { SoundKit, parseSoundPack, playEngine, engineMix, hear, type SoundClip, type SoundSpec, type PlayOptions, type EngineLayer, type Heard } from './audio/soundPack';
+export { SoundSpace, PlacedSound, WidePlace, locate, type SoundSpaceOptions, type SoundWalls, type SoundLaw, type Ear, type PlaceOptions } from './audio/soundSpace';
+export { WideSound } from './audio/wideSound';
 export * from './world/contrails';
 export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
 export { KIT_DRUMS, COMP_TONES, KIT_RATE, renderKitDrum, renderComp, renderStringBass, type KitDrum, type CompTone, type StringBass } from './audio/bandKit';
@@ -440,7 +445,17 @@ export {
   FLING_GAP_MS,
   CLICK_TRAIL_MS,
   CLICK_TRAIL_PX,
+  TAP_STILL,
+  TAP_BUTTON,
+  TAP_IN_LIST,
+  TAP_HUD,
+  TAP_HUD_REACH,
+  TAP_PRESSED_CLASS,
+  tapCounts,
   type TapRect,
+  type TapRule,
+  type TapLoss,
+  type TapCount,
   type OnTapOptions,
 } from './ui/tap';
 export {

@@ -38,7 +38,7 @@ import type { LateLayer } from '../post/lateLayer';
 import { StormCapture } from './stormCapture';
 import { bakeOnce } from '../core/bakeOnce';
 import {
-  abs, acos, asin, Break, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
+  abs, acos, asin, Break, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, min, mix,
   normalize, outputStruct, positionLocal, positionWorld, pow, property, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
   vec2, vec3, vec4,
 } from 'three/tsl';
@@ -1360,7 +1360,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
   // under the camera (`skyAmbientAt`): the engine's ambient light is already the sky seen from the camera.
   const makeProbeRt = (name: string) => {
     const rt = new THREE.RenderTarget(SKY_PROBE_RES, SKY_PROBE_RES, {
-      type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      // NearestFilter prevents Three.js r186 WGSLNodeBuilder from emitting a hardware sampler slot for this lookup table;
+      // manual bilinear `.load()` below preserves identical smooth filtering on both reads and history reprojection.
+      type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
     });
     rt.texture.generateMipmaps = false;
     rt.texture.wrapS = rt.texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -1415,6 +1417,21 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       });
     });
   };
+  // Sampler-less bilinear lookup on the 32×32 sky irradiance probe grid keeps terrain/plaza materials inside
+  // WebGPU's 16-sampler per-stage fragment limit (saves 1 hardware sampler across every lit cloud-shadow receiver).
+  const sampleProbeBilinear = (node: N, uvIn: N): N => {
+    const load = (cell: N): N => node.load(
+      ivec2(int(clamp(cell.x, 0.0, SKY_PROBE_RES - 1)), int(clamp(cell.y, 0.0, SKY_PROBE_RES - 1))),
+    ).rgb;
+    const p: N = clamp(uvIn, 0.5 / SKY_PROBE_RES, 1.0 - 0.5 / SKY_PROBE_RES).mul(SKY_PROBE_RES).sub(0.5).toVar();
+    const i0: N = floor(p).toVar();
+    const f: N = fract(p).toVar();
+    const c00 = load(i0);
+    const c10 = load(i0.add(vec2(1.0, 0.0)));
+    const c01 = load(i0.add(vec2(0.0, 1.0)));
+    const c11 = load(i0.add(vec2(1.0, 1.0)));
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+  };
   const capture = new StormCapture();
   const probeMat = new THREE.NodeMaterial();
   probeMat.name = 'clouds: sky probes build';
@@ -1448,7 +1465,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const cur = acc.div(SKY_PROBE_RAYS).toVar();
     const hUv = suv.add(probeHistShift).toVar();
     const hIn = hUv.x.greaterThan(0).and(hUv.y.greaterThan(0)).and(hUv.x.lessThan(1)).and(hUv.y.lessThan(1)).and(probeHistW.greaterThan(0.5));
-    const hist = probeHistNode.sample(clamp(hUv, 0, 1)).level(float(0)).rgb;
+    const hist = sampleProbeBilinear(probeHistNode, clamp(hUv, 0, 1));
     return vec4(select(hIn, mix(hist, cur, SKY_PROBE_BLEND), cur), 1);
   })();
 
@@ -1456,9 +1473,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const out = vec3(1).toVar();
     If(probeOn.greaterThan(0.5), () => {
       const uv = p.xz.sub(probeCenter).div(SKY_PROBE_SPAN).add(0.5).toVar();
-      const half = 0.5 / SKY_PROBE_RES;
-      const e = probeTexNode.sample(clamp(uv, half, 1 - half)).level(float(0)).rgb;
-      const ec = probeTexNode.sample(probeCamUv).level(float(0)).rgb;
+      const e = sampleProbeBilinear(probeTexNode, uv);
+      const ec = sampleProbeBilinear(probeTexNode, probeCamUv);
       const ratio = clamp(e.div(max(ec, vec3(1e-3))), vec3(0.3), vec3(2.2));
       // Fade to 1 over the outer 12 % of the map (and outside it).
       const edge = smoothstep(0.0, 0.12, min(min(uv.x, float(1).sub(uv.x)), min(uv.y, float(1).sub(uv.y))));

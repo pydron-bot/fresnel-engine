@@ -22,13 +22,14 @@ export async function tryGame(source: ProjectContents) {
     manifest: { ...source.manifest, entry: projectRef(source.manifest.documents[id].kind, id) },
   });
   const game = JSON.parse(compiled.json);
+  if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,game.layout.nodes)))return;
   if (game.mission) game.mission.previewAt = 0;
   const { default: player } = compiled.hasMission
     ? await import('virtual:studio-mission')
-    : await import('virtual:studio-player');
+    : compiled.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const { blob } = await buildSite(
     { id: source.manifest.id, name: source.manifest.documents[id].name },
-    JSON.stringify(game),
+    JSON.stringify(game).replaceAll('<', '\\u003c'),
     presets.find((p) => p.base === 'single')!,
     player,
   );

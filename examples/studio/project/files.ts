@@ -12,23 +12,30 @@ import {
   type GameProject,
   type ProjectDraft,
 } from 'fresnel-engine/experimental';
+import { plainLines } from '../../../src/experimental/projectScript';
 import { maxBundleBytes, readBundle } from '../director/release';
 import { gameOf } from './kinds';
 
-export const FILE_TYPES = '.json,.fworld,.fdirector,.glb,.wav,application/json,model/gltf-binary,audio/wav';
+export const FILE_TYPES = '.ts,.json,.fworld,.fdirector,.glb,.wav,application/json,model/gltf-binary,audio/wav';
 const LARGEST = 256 << 20;
 const isObject = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Whether it is a ZIP, whatever it is called. A phone may drop the end of the name. */
 export const isArchive = async (file: Blob) => (await file.slice(0, 4).text()) === 'PK\x03\x04';
 
 /** Add one file. Throws, with nothing added, when it is none a project can hold. */
-export async function addFile(project: GameProject, file: File): Promise<string> {
+export async function addFile(project: GameProject, file: File): Promise<{ name: string; model?: string }> {
   if (await isArchive(file)) throw Error('That is a whole project. Import it from Studio home.');
   if (!file.size || file.size > LARGEST) throw Error('That file is empty or too large.');
   const name = (file.name.replace(/\.[^.]+$/, '').trim() || 'Untitled').slice(0, 100);
-  let added = name;
-  await project.commit(`Added “${name}”`, async (draft) => void (added = await fill(draft, file, name)));
-  return added;
+  const result: { name: string; model?: string } = { name };
+  await project.commit(`Added “${name}”`, async (draft) => {
+    const asset = /\.glb$/i.test(file.name) ? 'model' : /\.wav$/i.test(file.name) ? 'audio' : undefined;
+    if (asset) {
+      const id = await draft.addAsset(asset, name, await file.arrayBuffer(), asset === 'model' ? 'glb' : 'wav');
+      if (asset === 'model') result.model = id;
+    } else result.name = await fill(draft, file, name);
+  });
+  return result;
 }
 async function fill(draft: ProjectDraft, file: File, name: string): Promise<string> {
   const to = projectPacker(draft);
@@ -37,10 +44,17 @@ async function fill(draft: ProjectDraft, file: File, name: string): Promise<stri
     if (gameOf[kind]) draft.needs(gameOf[kind]);
     return title;
   };
-  const asset = /\.glb$/i.test(file.name) ? 'model' : /\.wav$/i.test(file.name) ? 'audio' : undefined;
-  if (asset) {
-    await draft.addAsset(asset, name, await file.arrayBuffer(), asset === 'model' ? 'glb' : 'wav');
-    return name;
+  if (/\.ts$/i.test(file.name)) {
+    if (file.size > 64000) throw Error('Use a script with up to 16,000 characters.');
+    let source: string;
+    try {
+      source = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    } catch {
+      throw Error('Save the TypeScript file as UTF-8.');
+    }
+    source = plainLines(source);
+    // Import drafts too. Compile and report diagnostics on inspection or Play, never execute on import.
+    return add('behavior', name, { format: 'fresnel-behavior-v1', source });
   }
   if (/\.fworld$/i.test(file.name)) {
     const store = new MemoryWorldStore();

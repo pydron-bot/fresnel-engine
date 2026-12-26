@@ -122,6 +122,9 @@ export const BUILDING_LOS_TAGS: readonly string[] = [
   'lighthouse',
   'solid',
 ];
+/** What dulls the sounds behind it: the same but trailers, whose walls are thin. From `SOUND_WALL_HEIGHT` m up, so no rail or barrier. */
+export const SOUND_WALL_TAGS: readonly string[] = BUILDING_LOS_TAGS.filter((t) => t !== 'trailer');
+export const SOUND_WALL_HEIGHT = 2.5;
 
 export function searchRadiusForStars(stars: number): number {
   return SEARCH_RADII[Math.min(5, Math.max(0, Math.floor(stars)))] ?? 0;
