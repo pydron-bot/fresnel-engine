@@ -222,10 +222,8 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     });
   }
   if (how === 'switch') {
-    // A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from. What
-    // was begun by road before that is of the old one.
+    // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
     await now.session.levelSet();
-    if (ahead.place?.pipeline && ahead.place.pipeline.tier !== now.pipeline.tier) ahead.letGo(true);
     await ahead.cleared();
   }
   if (how === 'switch' && (ahead.place || ahead.can(to))) {

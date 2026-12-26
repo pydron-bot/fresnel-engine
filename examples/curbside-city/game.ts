@@ -564,8 +564,8 @@ export interface CurbsideSession {
   readonly scene: THREE.Scene;
   /** This place is being left: its time stops for good, whatever of it is still under way (a change of picture quality). */
   halt(): void;
-  /** Resolves once its pipeline, from which the next place's is made, has the picture quality chosen last. */
-  levelSet(): Promise<void>;
+  /** Resolves once its pipeline, from which the next place's is made, has the picture quality chosen last (null: it has). */
+  levelSet(): Promise<void> | null;
   /** Resolves once the first prewarm is done (the map is playable). */
   readonly ready: Promise<void>;
   disposeDetail?: () => void;
@@ -7014,8 +7014,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       const applying = pipeline.setQualityAsync(t, tierLook(t));
-      // (What the road ahead has begun since is of the old level too.)
-      host.road.forget();
       levelChange.reached();
       showTierNotice(false);
       await applying;

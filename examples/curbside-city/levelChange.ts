@@ -46,8 +46,8 @@ export class LevelChange {
     for (const go of this.waiting.splice(0)) go();
   }
 
-  /** Resolves once the pipeline has the level a change is going to; at once if it has. */
-  atPipeline(): Promise<void> {
-    return this.level === this.onScreen() ? Promise.resolve() : new Promise((r) => this.waiting.push(r));
+  /** Resolves once the pipeline has the level a change is going to; null if it has it already. */
+  atPipeline(): Promise<void> | null {
+    return this.level === this.onScreen() ? null : new Promise((r) => this.waiting.push(r));
   }
 }

@@ -228,20 +228,21 @@ describe('a change of level in play', () => {
   it('is waited for by a town picked on the map, until the pipeline has the level and no longer', async () => {
     let onScreen: QualityTier = 'high', there = false;
     const change = new LevelChange(() => onScreen);
-    await change.atPipeline();
+    expect(change.atPipeline()).toBeNull();
     change.begin('medium');
     const turn = change.begin('low');
-    void change.atPipeline().then(() => (there = true));
+    void change.atPipeline()!.then(() => (there = true));
     await Promise.resolve();
     expect(there).toBe(false);
     onScreen = 'low';
     change.reached();
     await Promise.resolve();
     expect([there, change.busy]).toEqual([true, true]);
-    await change.atPipeline();
+    expect(change.atPipeline()).toBeNull();
     change.end(turn);
     // Nor for ever, should the change fail.
     const failed = change.begin('ultra'), wait = change.atPipeline();
+    expect(wait).not.toBeNull();
     change.end(failed);
     await wait;
   });
