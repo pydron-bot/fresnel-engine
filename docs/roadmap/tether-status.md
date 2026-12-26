@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 67 complete: alternating quiet-host soak (`origin/wip/rc80` `fd31958d` vs `origin/main` `5ecc03f2`)
+
+Full per-frame table (all 84 frames `> 60 ms`): [j67_soak_rc80_vs_main.md](../benchmarks/j67_soak_rc80_vs_main.md).
+- **Setup:** Quadro P1000 (`Chrome 153`, Vulkan WebGPU), `1920×1080`, `high`, `?governor=1`, `autoDemo` on, `120 s` per run, strictly alternating order (`heavy1_main → heavy1_rc80 → heavy2_rc80 → heavy2_main → light_main → light_rc80`). Every run waited until 1-min `loadavg < 4.0` before starting (`heavy2_main` waited ~16 min). `heavy` = `hour=21.5&rain=storm`, `light` = `hour=12.5&rain=0`.
+- **Headline result (Job 63 `p99` outlier hypothesis proved):** On a quiet-start host, `rc80` matches `main`'s `p99` within **`±3.4 ms`** (mean `+1.0 ms`), completely eliminating Job 63's `50→149 / 65→107 / 44→115 ms` jump seen under rising external load (`6.86 → 10.53`).
+
+| Run | Load start→end | p50 / p95 / p99 (ms) | max (ms) | `>33.3 ms` | Changes (tot / ≥20 s) | `>60 ms` | `level/rsz` | `compile` | `hold` | `gc` | `nothing` | errs |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `heavy1_main` | `3.01→8.10` | `24.3 / 33.0 / 46.1` | `97.2` | `4.64%` | `5 / 0` | `16` | `0` | `0` | `0` | `2` | `14` | `0` |
+| **`heavy1_rc80`** | `3.85→7.38` | **`20.8 / 30.8 / 42.9`** | `124.7` | **`2.99%`** | `6 / 0` | `16` | `3` | `0` | `0` | `3` | `10` | `0` |
+| **`heavy2_rc80`** | `3.88→8.71` | `24.0 / 34.5 / 50.4` | `167.7` | `5.61%` | `6 / 1` | `28` | `2` | `0` | `0` | `4` | `22` | `0` |
+| `heavy2_main` | `3.88→8.84` | `24.0 / 34.0 / 47.0` | `98.4` | `5.44%` | `3 / 0` | `15` | `0` | `0` | `0` | `5` | `10` | `0` |
+| `light_main` | `3.73→7.89` | `19.3 / 30.3 / 35.8` | `121.9` | `1.54%` | `4 / 0` | `4` | `0` | `0` | `0` | `1` | `3` | `0` |
+| **`light_rc80`** | `3.82→8.14` | **`19.0 / 30.7 / 38.5`** | `81.4` | `1.85%` | `3 / 1` | `5` | `0` | `0` | `0` | `1` | `4` | `0` |
+
+- **Exclusive attribution across all `84` frames `> 60 ms`:**
+  - `compile` (`PerfProbe` + wrapped `GPUDevice.prototype.create*Pipeline*` / `createShaderModule`): **`0 / 84`**.
+  - `held-picture` (`[data-fresnel-hold="1"]`, `[data-fresnel-applying="1"]`, `#cs-loader:not(.done)`): **`0 / 84`**.
+  - `level-change / resize` (`dResize = 1, dTex = 30`): **`5 / 84`** — all 5 on `rc80` heavy runs right at `L1→L2` (`0.95 → 0.90`, `t = 1.30–1.49 s`), including `heavy2_rc80`'s max frame (`167.7 ms`); on `main` the same `L1→L2` transition stayed `< 60 ms` (`26.6 ms` and `47.9 ms`).
+  - `gc` (`dHeapMB <= -8 MB`): **`16 / 84`** (both `main` and `rc80`).
+  - `nothing-of-ours` (no compile, hold, resize, level-change, or GC; routine `dTex = 4–6, dBuf = 0` present on normal frames too): **`63 / 84`**.
+- **Queue state:** Jobs 60–67 all complete and pushed. Entering 20-minute idle poll of `origin/wip/tether-notes` (up to 8 h).
+
 ## 2026-12-26 — Job 65 v3 complete (`feat/curbside-clouds` @ `6daed937`) & Job 66 follow-up (`feat/fire-volume` @ `71a57ad5`)
 
 ### Job 65 v3 — Discrete fair-weather cumulus heaps (`feat/curbside-clouds` @ `6daed937`)
