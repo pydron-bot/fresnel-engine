@@ -1,0 +1,840 @@
+/**
+ * Feature showcase: Open Water Pro (`examples/features/open-water/main.ts`).
+ *
+ * Four plain benchmark scenes matching the Job 73 evaluation matrix:
+ *   - `sea`        — Open sea from above (FFT waves, broken GGX glints, storm streaks, horizon blend)
+ *   - `island`     — Small island with beach, coastal boulders, harbour quay, clear refracted shallows & spray
+ *   - `boat`       — Moving launch with open dry cockpit, 8 synced buoys, raised Kelvin V-wake & 256/512 GPU floaters
+ *   - `underwater` — Reef floor with chromatic caustics, Snell's window, light shafts, marine snow & split/drops
+ *
+ * URL params:
+ *   `?scene=sea|island|boat|underwater`, `?mode=new|old`, `?time=noon|lowsun|storm|night`,
+ *   `?state=0..1`, `?cam=default|hero|low|split|drops|top`, `?t=seconds`, `?freeze=0|1`,
+ *   `?tier=phone|low|medium|high|ultra`, `?backend=webgpu|webgl`.
+ */
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  clamp, dot, float, Fn, max, mix, normalize, positionLocal, positionWorld, pow, sin, smoothstep, uniform, vec2, vec3,
+} from 'three/tsl';
+import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
+import {
+  OpenWaterPro,
+  applySubmergedCaustics,
+  applyWetRockAlbedo,
+  applyWetShoreAlbedo,
+  type KelvinBoatInput,
+  type OpenWaterTier,
+  type SprayBarrier,
+} from '../../../src/experimental/openWaterPro';
+import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+type SceneKind = 'sea' | 'island' | 'boat' | 'underwater';
+type TimeOfDay = 'noon' | 'lowsun' | 'storm' | 'night';
+type CamPreset = 'default' | 'hero' | 'low' | 'split' | 'drops' | 'top';
+
+const params = new URLSearchParams(location.search);
+const tier = tierFromUrlOrDevice() as OpenWaterTier;
+const phone = tier === 'phone' || tier === 'low';
+const modeNew = params.get('mode') !== 'old';
+
+const rawScene = params.get('scene');
+const SCENE_KIND: SceneKind =
+  rawScene === 'island' ? 'island'
+    : rawScene === 'boat' ? 'boat'
+      : rawScene === 'underwater' ? 'underwater'
+        : 'sea';
+
+const rawTime = params.get('time');
+const initTod: TimeOfDay =
+  rawTime === 'lowsun' ? 'lowsun'
+    : rawTime === 'storm' ? 'storm'
+      : rawTime === 'night' ? 'night'
+        : 'noon';
+
+const rawCam = params.get('cam');
+const initCam: CamPreset =
+  rawCam === 'hero' || rawCam === 'low' || rawCam === 'split' || rawCam === 'drops' || rawCam === 'top'
+    ? rawCam
+    : 'default';
+
+const initStateParam = params.get('state');
+let seaState = initStateParam !== null ? THREE.MathUtils.clamp(parseFloat(initStateParam) || 0, 0, 1) : (initTod === 'storm' ? 0.88 : SCENE_KIND === 'boat' ? 0.42 : SCENE_KIND === 'island' ? 0.34 : 0.45);
+let tod: TimeOfDay = initTod;
+let frozen = params.get('freeze') === '1';
+const startSimTime = params.get('t') !== null ? parseFloat(params.get('t')!) || 0 : 8.5;
+
+const load = startLoading('open-water', [STAGE.renderer, STAGE.assets, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
+
+const info = await gpu.createGpuRenderer({
+  forceWebGL: backendFromUrl() === 'webgl',
+  onFatal: load.fail,
+});
+const renderer = info.renderer;
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.25 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = !phone;
+const isWebGPU = Boolean((renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
+if (isWebGPU) {
+  try {
+    (renderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true;
+  } catch { /* unsupported browser */ }
+}
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.15, 2200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxDistance = 260;
+controls.minDistance = 1.2;
+
+// ---- Shared uniforms driving seabed/sand/rock wet darkening & caustics
+const uWaterTime = uniform(startSimTime);
+const uWaterState = uniform(seaState);
+const uSunDir = uniform(new THREE.Vector3(-0.48, 0.68, -0.55).normalize());
+const uSunColor = uniform(new THREE.Color(1.0, 0.96, 0.88));
+const uSkyZenith = uniform(new THREE.Color(0x1e60a8));
+const uSkyHorizon = uniform(new THREE.Color(0xa6cde8));
+const uSunGlow = uniform(new THREE.Color(1.0, 0.94, 0.78));
+const uCloudAmt = uniform(0.38);
+
+// ---- Stylized sky dome (matches Fresnel sky mood; no grey-brown grading)
+const skyGeo = new THREE.SphereGeometry(1800, 32, 16);
+const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+skyMat.lights = false;
+skyMat.colorNode = Fn(() => {
+  const d = normalize(positionLocal);
+  const h = clamp(d.y, 0.0, 1.0);
+  const sky = mix(uSkyHorizon, uSkyZenith, pow(h, 0.52)).toVar();
+  // Soft sunlit cumulus deck
+  const uvC = d.xz.div(max(d.y, float(0.14))).mul(0.85);
+  const n1 = sin(uvC.x.mul(1.8).add(sin(uvC.y.mul(1.3)).mul(1.1)))
+    .add(sin(uvC.y.mul(2.0).sub(uvC.x.mul(0.8))))
+    .mul(0.25).add(0.5);
+  const n2 = sin(uvC.x.mul(4.5).add(uvC.y.mul(3.4))).mul(0.18);
+  const cd = smoothstep(float(0.95).sub(uCloudAmt.mul(0.7)), float(0.95), n1.add(n2)).mul(smoothstep(0.03, 0.25, d.y));
+  const cloudLit = mix(uSkyHorizon.mul(0.65), mix(uSunGlow, vec3(0.98, 0.98, 1.0), 0.55), smoothstep(0.2, 0.8, n1));
+  sky.assign(mix(sky, cloudLit, cd.mul(0.75)));
+  const mu = max(dot(d, uSunDir), 0.0);
+  const disc = pow(mu, 420.0).mul(3.6).add(pow(mu, 14.0).mul(0.32));
+  return sky.add(uSunGlow.mul(disc));
+})();
+const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+skyMesh.renderOrder = -10;
+scene.add(skyMesh);
+
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.9);
+sun.castShadow = !phone;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -65;
+sun.shadow.camera.right = 65;
+sun.shadow.camera.top = 65;
+sun.shadow.camera.bottom = -65;
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 260;
+const hemi = new THREE.HemisphereLight(0x9fcfff, 0x3b4e5a, 1.05);
+scene.add(sun, hemi);
+
+// ---- Scene-specific bathymetry (`depthAt`: metres underwater > 0, land < 0)
+const BOULDERS: { x: number; z: number; rx: number; ry: number; rz: number; rot: number }[] = [
+  { x: 18, z: 12, rx: 3.4, ry: 2.3, rz: 2.8, rot: 0.4 },
+  { x: 23, z: 6, rx: 2.2, ry: 1.6, rz: 2.1, rot: 1.2 },
+  { x: 14, z: 20, rx: 2.6, ry: 1.8, rz: 2.2, rot: 2.1 },
+  { x: -16, z: 18, rx: 3.1, ry: 2.1, rz: 2.4, rot: 0.7 },
+  { x: -22, z: 11, rx: 2.5, ry: 1.7, rz: 2.3, rot: 1.9 },
+  { x: -6, z: 24, rx: 2.8, ry: 1.5, rz: 2.1, rot: 2.8 },
+  { x: 28, z: -2, rx: 2.1, ry: 1.4, rz: 1.9, rot: 0.2 },
+  { x: -26, z: -8, rx: 2.9, ry: 1.9, rz: 2.5, rot: 1.4 },
+  { x: 6, z: 26, rx: 1.9, ry: 1.2, rz: 1.7, rot: 0.9 },
+  { x: -12, z: -22, rx: 3.2, ry: 2.4, rz: 2.9, rot: 2.5 },
+];
+
+function islandElev(x: number, z: number): number {
+  const r = Math.hypot(x * 0.92, z * 1.08);
+  const wobble = Math.sin(x * 0.14 + 0.5) * 2.2 + Math.cos(z * 0.16 - 0.3) * 1.8;
+  const dist = r + wobble;
+  // Smooth sloping volcanic beach going down into shallow reef shelf (`-5.5 m` deep around `r = 45 m`).
+  if (dist < 14) return 4.6 * (1 - dist / 14) ** 1.35 + 1.1;
+  if (dist < 26) return 1.1 - ((dist - 14) / 12) * 1.85;
+  if (dist < 52) return -0.75 - ((dist - 26) / 26) * 5.2;
+  return -6.0 - Math.min(18, (dist - 52) * 0.32);
+}
+
+function reefElev(x: number, z: number): number {
+  const ridge = Math.sin(x * 0.11) * Math.cos(z * 0.1) * 1.6 + Math.sin(x * 0.25 + z * 0.19) * 0.65;
+  const bowl = Math.min(1, Math.hypot(x, z) / 55);
+  return -5.8 + ridge * 0.85 - bowl * 3.0;
+}
+
+const depthAt = (x: number, z: number): number => {
+  if (SCENE_KIND === 'island') return -islandElev(x, z);
+  if (SCENE_KIND === 'underwater') return -reefElev(x, z);
+  return 22;
+};
+
+const shelterAt = (x: number, z: number): number => {
+  if (SCENE_KIND !== 'island') return 1;
+  // Leeward gentle cove behind the quay (-X/-Z corner slightly calmer).
+  return x < -8 && z < -4 ? 0.58 : 1.0;
+};
+
+const collarAt = (x: number, z: number): number => {
+  if (SCENE_KIND !== 'island') return 0;
+  let c = 0;
+  for (const b of BOULDERS) {
+    const d = Math.hypot(x - b.x, z - b.z) - Math.max(b.rx, b.rz);
+    if (d < 2.2) c = Math.max(c, THREE.MathUtils.clamp(1 - d / 2.2, 0, 1));
+  }
+  // Harbour quay pilings line near x = -28..0, z = -18..-14
+  if (x > -31 && x < -11 && z > -22 && z < -11) c = Math.max(c, 0.72);
+  return c;
+};
+
+const barriers: SprayBarrier[] = [];
+if (SCENE_KIND === 'island') {
+  for (const b of BOULDERS) {
+    const len = Math.hypot(b.x, b.z) || 1;
+    barriers.push({ x: b.x + (b.x / len) * b.rx * 0.85, z: b.z + (b.z / len) * b.rz * 0.85, nx: b.x / len, nz: b.z / len, height: 0.4, width: b.rx * 1.4 });
+  }
+  barriers.push({ x: -21, z: -20, nx: 0, nz: -1, height: 0.5, width: 14 });
+}
+
+await load.step('assets');
+
+// ---- Build OpenWaterPro (or baseline StormSea when `?mode=old`)
+const refractRT =
+  modeNew && isWebGPU && (SCENE_KIND === 'island' || SCENE_KIND === 'underwater')
+    ? new THREE.RenderTarget(
+        Math.max(320, Math.round(innerWidth * (tier === 'ultra' ? 1.0 : 0.5))),
+        Math.max(180, Math.round(innerHeight * (tier === 'ultra' ? 1.0 : 0.5))),
+        { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType },
+      )
+    : null;
+
+const water = new OpenWaterPro(renderer, {
+  tier,
+  baselineOnly: !modeNew,
+  windAngle: 32,
+  level: 0,
+  softShore: SCENE_KIND === 'island',
+  clipLand: true,
+  depthAt,
+  shelterAt,
+  collarAt,
+  barriers,
+  kelvinWake: SCENE_KIND === 'boat',
+  hullCutout: SCENE_KIND === 'boat',
+  floaterCount: SCENE_KIND === 'boat' ? (modeNew ? (tier === 'ultra' ? 512 : tier === 'high' ? 256 : 32) : 0) : 0,
+  floaterCenter: [0, 0],
+  allowFloaterAt: (x, z) => Math.hypot(x, z) > 10 && Math.hypot(x, z) < 115,
+  refractTex: refractRT?.texture ?? null,
+  underwater: modeNew,
+});
+scene.add(water.group);
+water.attachCamera(camera);
+
+// ---- Scene Props (Island / Quay / Seabed / Boat / Buoys / Underwater Reef)
+await load.step('scene');
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+const rockMats: THREE.MeshStandardNodeMaterial[] = [];
+const makeTerrainMat = (isReef = false): THREE.MeshStandardNodeMaterial => {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.02 });
+  const baseSand = isReef ? vec3(0.56, 0.58, 0.48) : vec3(0.76, 0.67, 0.49);
+  const grass = vec3(0.24, 0.42, 0.21);
+  const rock = vec3(0.38, 0.37, 0.35);
+  const elev = positionWorld.y;
+  const sandToGrass = smoothstep(1.6, 3.2, elev);
+  const rockBand = smoothstep(3.4, 5.2, elev);
+  let col = mix(mix(baseSand, grass, sandToGrass), rock, rockBand);
+  let rgh = float(0.88);
+  if (modeNew && !isReef) {
+    const wet = applyWetShoreAlbedo(col, rgh, elev, vec2(positionWorld.x, positionWorld.z), uWaterTime, uWaterState, 0);
+    col = wet.color;
+    rgh = wet.roughness;
+  }
+  if (modeNew) {
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, isReef ? 1.35 : 1.0);
+  }
+  m.colorNode = col;
+  m.roughnessNode = rgh;
+  rockMats.push(m);
+  return m;
+};
+
+const makeBoulderMat = (): THREE.MeshStandardNodeMaterial => {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.04 });
+  let col = vec3(0.41, 0.40, 0.38);
+  let rgh = float(0.84);
+  if (modeNew) {
+    const wet = applyWetRockAlbedo(col, rgh, positionWorld.y, uWaterState, 0);
+    col = wet.color;
+    rgh = wet.roughness;
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.9);
+  }
+  m.colorNode = col;
+  m.roughnessNode = rgh;
+  rockMats.push(m);
+  return m;
+};
+
+const quayLampPositions: THREE.Vector3[] = [];
+if (SCENE_KIND === 'island') {
+  const gGeo = new THREE.PlaneGeometry(180, 180, 112, 112);
+  gGeo.rotateX(-Math.PI / 2);
+  const pos = gGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, islandElev(pos.getX(i), pos.getZ(i)));
+  gGeo.computeVertexNormals();
+  const terrain = new THREE.Mesh(gGeo, makeTerrainMat(false));
+  terrain.receiveShadow = true;
+  terrain.castShadow = !phone;
+  worldGroup.add(terrain);
+
+  // Coastal granite boulders
+  const bMat = makeBoulderMat();
+  const bGeo = new THREE.IcosahedronGeometry(1, 2);
+  for (const b of BOULDERS) {
+    const mesh = new THREE.Mesh(bGeo, bMat);
+    mesh.position.set(b.x, Math.max(-0.5, islandElev(b.x, b.z)) + b.ry * 0.25, b.z);
+    mesh.scale.set(b.rx, b.ry, b.rz);
+    mesh.rotation.set(b.rot * 0.2, b.rot, 0);
+    mesh.castShadow = !phone;
+    mesh.receiveShadow = true;
+    worldGroup.add(mesh);
+  }
+
+  // Stone harbour quay + wooden pilings + warm lanterns
+  const quay = new THREE.Mesh(new THREE.BoxGeometry(18, 2.8, 7), bMat);
+  quay.position.set(-21, 0.6, -16);
+  quay.castShadow = !phone;
+  quay.receiveShadow = true;
+  worldGroup.add(quay);
+
+  const pileMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.92 });
+  const pileGeo = new THREE.CylinderGeometry(0.28, 0.31, 4.4, 8);
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(pileGeo, pileMat);
+    p.position.set(-28 + i * 2.8, 0.2, -19.8);
+    p.castShadow = !phone;
+    worldGroup.add(p);
+  }
+  const lampPostGeo = new THREE.CylinderGeometry(0.08, 0.1, 3.2, 6);
+  const bulbGeo = new THREE.SphereGeometry(0.22, 8, 8);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd58f });
+  for (const lx of [-26, -16]) {
+    const post = new THREE.Mesh(lampPostGeo, new THREE.MeshStandardMaterial({ color: 0x222831, metalness: 0.7, roughness: 0.4 }));
+    post.position.set(lx, 3.6, -18.5);
+    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+    bulb.position.set(lx, 5.2, -18.5);
+    worldGroup.add(post, bulb);
+    quayLampPositions.push(new THREE.Vector3(lx, 5.2, -18.5));
+  }
+
+  // Seabed pebbles & swaying kelp blades visible through clear turquoise water
+  const kelpGeo = new THREE.PlaneGeometry(0.45, 2.2, 1, 4);
+  kelpGeo.translate(0, 1.1, 0);
+  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x2b6e3f, roughness: 0.8, side: THREE.DoubleSide });
+  const kelp = new THREE.InstancedMesh(kelpGeo, kelpMat, 90);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) {
+    const ang = (i / 90) * Math.PI * 2 + (i % 5) * 0.2;
+    const r = 24 + (i % 13) * 1.4;
+    const kx = Math.cos(ang) * r, kz = Math.sin(ang) * r;
+    dummy.position.set(kx, islandElev(kx, kz), kz);
+    dummy.rotation.set(0, ang, (i % 3 - 1) * 0.15);
+    dummy.scale.setScalar(0.65 + (i % 4) * 0.25);
+    dummy.updateMatrix();
+    kelp.setMatrixAt(i, dummy.matrix);
+  }
+  kelp.instanceMatrix.needsUpdate = true;
+  worldGroup.add(kelp);
+
+  // Stylised coastal pines on top of the island
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5a34, roughness: 0.86 });
+  for (let i = 0; i < 7; i++) {
+    const tx = Math.cos(i * 1.1) * (4 + (i % 3) * 2.5);
+    const tz = Math.sin(i * 1.3) * (4 + (i % 2) * 3.0);
+    const ty = islandElev(tx, tz);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 3.8, 7), trunkMat);
+    t.position.set(tx, ty + 1.8, tz);
+    t.castShadow = !phone;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9 + (i % 2) * 0.4, 5.2, 8), leafMat);
+    crown.position.set(tx, ty + 5.2, tz);
+    crown.castShadow = !phone;
+    worldGroup.add(t, crown);
+  }
+}
+
+if (SCENE_KIND === 'underwater') {
+  const rGeo = new THREE.PlaneGeometry(160, 160, 96, 96);
+  rGeo.rotateX(-Math.PI / 2);
+  const pos = rGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, reefElev(pos.getX(i), pos.getZ(i)));
+  rGeo.computeVertexNormals();
+  const floor = new THREE.Mesh(rGeo, makeTerrainMat(true));
+  floor.receiveShadow = true;
+  worldGroup.add(floor);
+
+  const bMat = makeBoulderMat();
+  const bGeo = new THREE.IcosahedronGeometry(1, 2);
+  for (let i = 0; i < 18; i++) {
+    const ang = (i / 18) * Math.PI * 2;
+    const dist = 6 + (i % 4) * 5.2;
+    const bx = Math.cos(ang) * dist, bz = Math.sin(ang) * dist;
+    const rock = new THREE.Mesh(bGeo, bMat);
+    rock.position.set(bx, reefElev(bx, bz) + 0.6, bz);
+    rock.scale.set(1.4 + (i % 3) * 0.7, 1.0 + (i % 4) * 0.45, 1.3 + (i % 2) * 0.8);
+    worldGroup.add(rock);
+  }
+
+  // Tall swaying kelp forest & coral accents
+  const kelpGeo = new THREE.PlaneGeometry(0.55, 3.6, 1, 5);
+  kelpGeo.translate(0, 1.8, 0);
+  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x26794f, roughness: 0.75, side: THREE.DoubleSide });
+  const kelp = new THREE.InstancedMesh(kelpGeo, kelpMat, 120);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 120; i++) {
+    const ang = i * 2.39996;
+    const r = 3.5 + Math.sqrt(i) * 2.8;
+    const kx = Math.cos(ang) * r, kz = Math.sin(ang) * r;
+    dummy.position.set(kx, reefElev(kx, kz), kz);
+    dummy.rotation.set(0, ang, (i % 5 - 2) * 0.08);
+    dummy.scale.setScalar(0.7 + (i % 4) * 0.25);
+    dummy.updateMatrix();
+    kelp.setMatrixAt(i, dummy.matrix);
+  }
+  kelp.instanceMatrix.needsUpdate = true;
+  worldGroup.add(kelp);
+
+  const coralMat = new THREE.MeshStandardMaterial({ color: 0xe76f51, roughness: 0.82 });
+  for (let i = 0; i < 10; i++) {
+    const cx = Math.cos(i * 0.7) * (5 + (i % 3) * 3.5);
+    const cz = Math.sin(i * 0.7) * (5 + (i % 3) * 3.5) - 6;
+    const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65 + (i % 3) * 0.25, 0), coralMat);
+    c.position.set(cx, reefElev(cx, cz) + 0.5, cz);
+    worldGroup.add(c);
+  }
+}
+
+// ---- Stylized rescue/patrol boat with dry open cockpit + 8 buoys (`boat` scene)
+const boatGroup = new THREE.Group();
+const buoys: { mesh: THREE.Group; x: number; z: number }[] = [];
+const boatPose: KelvinBoatInput = { x: 0, z: 0, yaw: 0, speed: 11.5, length: 9.6, beam: 3.5 };
+const boatSample = { height: 0, normal: new THREE.Vector3(0, 1, 0), foam: 0 };
+
+if (SCENE_KIND === 'boat') {
+  // Tapered open-cockpit launch built from hull walls + dry inner deck + wheelhouse
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xd94826, roughness: 0.36, metalness: 0.12 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.72, metalness: 0.04 });
+  const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.38, metalness: 0.08 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x183244, roughness: 0.12, metalness: 0.85 });
+
+  // Outer lower hull shell (pointed bow along +Z)
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, 4.8);
+  hullShape.quadraticCurveTo(1.85, 2.2, 1.72, -4.6);
+  hullShape.lineTo(-1.72, -4.6);
+  hullShape.quadraticCurveTo(-1.85, 2.2, 0, 4.8);
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 1.45, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.15, bevelSegments: 2 });
+  hullGeo.rotateX(Math.PI * 0.5);
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+  hull.position.y = 0.72;
+  hull.castShadow = !phone;
+  hull.receiveShadow = true;
+  boatGroup.add(hull);
+
+  // Recessed dry cockpit floor strictly inside the hull cutout
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.18, 5.2), deckMat);
+  deck.position.set(0, 0.35, -1.6);
+  deck.receiveShadow = true;
+  boatGroup.add(deck);
+
+  // Gunwale side rails around the open cockpit
+  const railGeo = new THREE.BoxGeometry(0.24, 0.55, 5.4);
+  const railL = new THREE.Mesh(railGeo, cabinMat);
+  railL.position.set(-1.48, 0.95, -1.5);
+  const railR = new THREE.Mesh(railGeo, cabinMat);
+  railR.position.set(1.48, 0.95, -1.5);
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.58, 0.25), cabinMat);
+  transom.position.set(0, 0.95, -4.2);
+  boatGroup.add(railL, railR, transom);
+
+  // Forward wheelhouse cabin + windshield + radar mast
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.45, 2.7), cabinMat);
+  cabin.position.set(0, 1.42, 0.85);
+  cabin.castShadow = !phone;
+  const wind = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.65, 0.22), glassMat);
+  wind.position.set(0, 1.78, 2.18);
+  wind.rotation.x = -0.25;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x333c45, metalness: 0.6 }));
+  mast.position.set(0, 3.1, 0.45);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  beacon.position.set(0, 4.25, 0.45);
+  boatGroup.add(cabin, wind, mast, beacon);
+  worldGroup.add(boatGroup);
+
+  // 8 navigation buoys arranged around the boat's channel loop
+  const buoyBodyGeo = new THREE.CylinderGeometry(0.45, 0.68, 1.5, 10);
+  const buoyMastGeo = new THREE.CylinderGeometry(0.05, 0.07, 1.6, 6);
+  const buoyColors = [0xd62828, 0xf77f00, 0x2a9d8f, 0xd62828, 0xf4a261, 0x2a9d8f, 0xd62828, 0xf77f00];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const r = i % 2 === 0 ? 31 : 58;
+    const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(buoyBodyGeo, new THREE.MeshStandardMaterial({ color: buoyColors[i], roughness: 0.42 }));
+    body.position.y = 0.25;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.56, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.5 }));
+    stripe.position.y = 0.65;
+    const bm = new THREE.Mesh(buoyMastGeo, new THREE.MeshStandardMaterial({ color: 0x333c45, metalness: 0.5 }));
+    bm.position.y = 1.6;
+    g.add(body, stripe, bm);
+    g.position.set(bx, 0, bz);
+    worldGroup.add(g);
+    buoys.push({ mesh: g, x: bx, z: bz });
+  }
+}
+
+// ---- Time-of-day lighting presets (vibrant stylized palette)
+function applyTimeOfDay(next: TimeOfDay): void {
+  tod = next;
+  let dir = new THREE.Vector3(-0.48, 0.68, -0.55);
+  let sunCol = new THREE.Color(1.0, 0.96, 0.88);
+  let horizon = new THREE.Color(0x9fc9e8);
+  let zenith = new THREE.Color(0x16539b);
+  let deep = 0x053349;
+  let scatter = 0x16968c;
+  let bottom = 0xc9b482;
+  let cloud = 0.35;
+  let rain = 0;
+
+  if (next === 'lowsun') {
+    dir.set(-0.82, 0.19, -0.54);
+    sunCol.set(1.0, 0.64, 0.32);
+    horizon.set(0xe99d6e);
+    zenith.set(0x213d6c);
+    deep = 0x072638;
+    scatter = 0x197b74;
+    cloud = 0.42;
+  } else if (next === 'storm') {
+    dir.set(-0.35, 0.48, -0.8);
+    sunCol.set(0.68, 0.78, 0.88);
+    horizon.set(0x5d7082);
+    zenith.set(0x1f3040);
+    deep = 0x09222d;
+    scatter = 0x1d5f61;
+    cloud = 0.88;
+    rain = 0.72;
+  } else if (next === 'night') {
+    dir.set(0.42, 0.56, -0.72);
+    sunCol.set(0.28, 0.38, 0.60);
+    horizon.set(0x0c1930);
+    zenith.set(0x040914);
+    deep = 0x030e19;
+    scatter = 0x0c3442;
+    cloud = 0.25;
+  }
+
+  dir.normalize();
+  uSunDir.value.copy(dir);
+  uSunColor.value.copy(sunCol);
+  uSkyHorizon.value.copy(horizon);
+  uSkyZenith.value.copy(zenith);
+  uSunGlow.value.copy(sunCol);
+  uCloudAmt.value = cloud;
+
+  sun.position.copy(dir).multiplyScalar(120);
+  sun.color.copy(sunCol);
+  sun.intensity = next === 'night' ? 0.55 : next === 'storm' ? 1.45 : next === 'lowsun' ? 2.6 : 2.95;
+  hemi.color.copy(horizon).lerp(zenith, 0.35);
+  hemi.intensity = next === 'night' ? 0.32 : next === 'storm' ? 0.85 : 1.08;
+
+  water.sea.setLighting({ sunDir: dir, sunColor: sunCol, horizon, zenith });
+  water.sea.setColors(deep, scatter, bottom);
+  water.sea.setRain(rain);
+  if (SCENE_KIND === 'island' && next === 'night') {
+    water.sea.setLamps(quayLampPositions.map((p) => ({ position: p, color: new THREE.Color(1.0, 0.72, 0.35), intensity: 4.5 })));
+  } else if (SCENE_KIND === 'boat' && next === 'night') {
+    water.sea.setLamps([]);
+  } else {
+    water.sea.setLamps([]);
+    water.sea.setSpot(0, null);
+  }
+}
+
+function applyCameraPreset(preset: CamPreset): void {
+  if (SCENE_KIND === 'sea') {
+    if (preset === 'low') { camera.position.set(0, 3.2, 22); controls.target.set(-18, 0.5, -24); }
+    else if (preset === 'top') { camera.position.set(0, 56, 38); controls.target.set(0, 0, -10); }
+    else { camera.position.set(0, 14, 34); controls.target.set(-14, 0, -28); }
+  } else if (SCENE_KIND === 'island') {
+    if (preset === 'hero' || preset === 'low') { camera.position.set(36, 4.2, 26); controls.target.set(4, 1.0, 6); }
+    else if (preset === 'top') { camera.position.set(-12, 68, 42); controls.target.set(0, 0, 0); }
+    else if (preset === 'split') { camera.position.set(31, 0.25, 18); controls.target.set(16, 0.1, 10); }
+    else { camera.position.set(-40, 11.5, -36); controls.target.set(2, 0.5, 4); }
+  } else if (SCENE_KIND === 'boat') {
+    if (preset === 'top') { camera.position.set(boatPose.x, 42, boatPose.z + 24); controls.target.set(boatPose.x, 0, boatPose.z); }
+    else if (preset === 'low') { camera.position.set(boatPose.x - 10, 3.2, boatPose.z - 14); controls.target.set(boatPose.x, 1.0, boatPose.z); }
+    else if (preset === 'hero') { camera.position.set(boatPose.x + 11, 5.2, boatPose.z - 11); controls.target.set(boatPose.x, 1.2, boatPose.z); }
+    else { camera.position.set(boatPose.x - 15, 7.8, boatPose.z - 22); controls.target.set(boatPose.x, 1.0, boatPose.z); }
+  } else {
+    // Underwater presets
+    if (preset === 'split') { camera.position.set(0, 0.08, 12); controls.target.set(-4, 0.0, -14); }
+    else if (preset === 'drops') { camera.position.set(0, 1.9, 14); controls.target.set(-4, 0.4, -14); water.underwater?.drops.trigger(); }
+    else { camera.position.set(2, -2.6, 12); controls.target.set(-3, 2.2, -12); }
+  }
+  controls.update();
+}
+
+// ---- Update boat pose & buoys strictly from StormSea.sample()
+let simTime = startSimTime;
+function syncBoatAndBuoys(): void {
+  if (SCENE_KIND !== 'boat') return;
+  const r = 46;
+  const omega = boatPose.speed / r;
+  const ang = simTime * omega;
+  boatPose.x = Math.cos(ang) * r;
+  boatPose.z = Math.sin(ang) * r;
+  boatPose.yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+
+  water.sea.sample(boatPose.x, boatPose.z, boatSample, simTime);
+  boatGroup.position.set(boatPose.x, boatSample.height - 0.14, boatPose.z);
+  const up = boatSample.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.35).normalize();
+  const fwd = new THREE.Vector3(Math.sin(boatPose.yaw), 0, Math.cos(boatPose.yaw));
+  const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+  const orthoFwd = new THREE.Vector3().crossVectors(right, up).normalize();
+  const m = new THREE.Matrix4().makeBasis(right, up, orthoFwd);
+  boatGroup.quaternion.setFromRotationMatrix(m);
+
+  if (tod === 'night') {
+    water.sea.setSpot(0, {
+      position: new THREE.Vector3(boatPose.x, boatSample.height + 2.5, boatPose.z),
+      direction: orthoFwd.clone().add(new THREE.Vector3(0, -0.22, 0)).normalize(),
+      color: new THREE.Color(1.0, 0.92, 0.72),
+      intensity: 14,
+      angle: 34,
+      range: 55,
+    });
+  }
+
+  for (const b of buoys) {
+    water.sea.sample(b.x, b.z, boatSample, simTime);
+    b.mesh.position.set(b.x, boatSample.height - 0.15, b.z);
+    const bu = boatSample.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.25).normalize();
+    b.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bu);
+  }
+}
+
+applyTimeOfDay(tod);
+water.sea.state = seaState;
+water.sea.time = simTime;
+syncBoatAndBuoys();
+applyCameraPreset(initCam);
+
+// ---- Shared Lab shell HUD
+const lab = createLab([
+  { kind: 'section', label: 'Benchmark' },
+  {
+    kind: 'select',
+    id: 'scene',
+    label: 'Scene',
+    value: SCENE_KIND,
+    reload: true,
+    options: [
+      { value: 'sea', label: 'Open sea' },
+      { value: 'island', label: 'Island, beach & quay' },
+      { value: 'boat', label: 'Boat, wake & buoys' },
+      { value: 'underwater', label: 'Underwater & Snell' },
+    ],
+  },
+  {
+    kind: 'select',
+    id: 'mode',
+    label: 'Water mode',
+    value: modeNew ? 'new' : 'old',
+    reload: true,
+    options: [
+      { value: 'new', label: 'New (OpenWaterPro)' },
+      { value: 'old', label: 'Old (StormSea baseline)' },
+    ],
+  },
+  {
+    kind: 'select',
+    id: 'time',
+    label: 'Time of day',
+    value: tod,
+    options: [
+      { value: 'noon', label: 'Noon' },
+      { value: 'lowsun', label: 'Golden hour' },
+      { value: 'storm', label: 'Storm gale' },
+      { value: 'night', label: 'Night lamps' },
+    ],
+    onChange: (v) => applyTimeOfDay(v as TimeOfDay),
+  },
+  {
+    kind: 'slider',
+    id: 'state',
+    label: 'Sea state',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    value: seaState,
+    onInput: (v) => {
+      seaState = v;
+      water.sea.state = v;
+      uWaterState.value = v;
+    },
+  },
+  { kind: 'section', label: 'Camera' },
+  {
+    kind: 'buttons',
+    buttons: [
+      { id: 'camDef', label: 'Default', onClick: () => applyCameraPreset('default') },
+      { id: 'camLow', label: 'Low', onClick: () => applyCameraPreset('low') },
+      { id: 'camTop', label: 'Top', onClick: () => applyCameraPreset('top') },
+      { id: 'camSplit', label: 'Split', onClick: () => applyCameraPreset('split') },
+      { id: 'camDrops', label: 'Drops', onClick: () => applyCameraPreset('drops') },
+    ],
+  },
+], { tier });
+lab.setBackend(info.backend);
+
+await load.step('shaders');
+try {
+  await renderer.compileAsync(scene, camera);
+} catch { /* fallback seamlessly */ }
+load.done();
+
+// ---- Live frame/GPU instrumentation
+const frameTimes: number[] = [];
+const gpuTimes: number[] = [];
+let maxFrameMs = 0;
+let lastNow = performance.now();
+let lastStatsUpdate = 0;
+let statsText = '';
+
+function renderOnce(dt: number): void {
+  if (!frozen) simTime += dt;
+  water.sea.time = simTime;
+  uWaterTime.value = simTime;
+  syncBoatAndBuoys();
+  water.update(renderer, frozen ? 0 : dt, camera, uSunDir.value, SCENE_KIND === 'boat' ? boatPose : null);
+  controls.update();
+
+  // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`).
+  if (refractRT) {
+    const prev = renderer.getRenderTarget();
+    water.group.visible = false;
+    renderer.setRenderTarget(refractRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prev);
+    water.group.visible = true;
+  }
+
+  renderer.render(scene, camera);
+
+  if (isWebGPU) {
+    const r = renderer as unknown as { resolveTimestampsAsync?: (k: string) => Promise<number> };
+    if (typeof r.resolveTimestampsAsync === 'function') {
+      r.resolveTimestampsAsync('render').then((ms) => {
+        if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0 && ms < 200) {
+          gpuTimes.push(ms);
+          if (gpuTimes.length > 90) gpuTimes.shift();
+        }
+      }).catch(() => {});
+    }
+  }
+}
+
+// First warm render before marking debug ready.
+renderOnce(0.016);
+
+const med = (arr: number[]): number => {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
+const p95 = (arr: number[]): number => {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];
+};
+
+(window as unknown as { openWaterDebug: unknown }).openWaterDebug = {
+  ready: true,
+  mode: modeNew ? 'new' : 'old',
+  scene: SCENE_KIND,
+  tier,
+  backend: info.backend,
+  setCamera(pos: [number, number, number], target: [number, number, number]) {
+    camera.position.set(pos[0], pos[1], pos[2]);
+    controls.target.set(target[0], target[1], target[2]);
+    controls.update();
+    renderOnce(0);
+  },
+  setPreset(p: CamPreset) { applyCameraPreset(p); renderOnce(0); },
+  setState(s: number) { seaState = s; water.sea.state = s; uWaterState.value = s; renderOnce(0); },
+  setTime(t: TimeOfDay) { applyTimeOfDay(t); renderOnce(0); },
+  setFrozen(f: boolean) { frozen = f; },
+  triggerDrops() { water.underwater?.drops.trigger(); renderOnce(0); },
+  stats() {
+    const ri = renderer.info;
+    return {
+      backend: info.backend,
+      tier,
+      mode: modeNew ? 'new' : 'old',
+      scene: SCENE_KIND,
+      size: [renderer.domElement.width, renderer.domElement.height],
+      calls: ri.render.calls,
+      triangles: ri.render.triangles,
+      textures: ri.memory.textures,
+      geometries: ri.memory.geometries,
+      memoryBytes: water.memoryBytes,
+      frameMedMs: +med(frameTimes).toFixed(2),
+      frameP95Ms: +p95(frameTimes).toFixed(2),
+      frameMaxMs: +maxFrameMs.toFixed(2),
+      gpuMedMs: +med(gpuTimes).toFixed(2),
+      gpuP95Ms: +p95(gpuTimes).toFixed(2),
+      samples: frameTimes.length,
+      gpuSamples: gpuTimes.length,
+      boatPose: { ...boatPose },
+      simTime: +simTime.toFixed(2),
+    };
+  },
+};
+
+function tick(now: number): void {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+  const ms = now - lastNow;
+  lastNow = now;
+  frameTimes.push(ms);
+  if (frameTimes.length > 120) frameTimes.shift();
+  if (frameTimes.length > 10 && ms > maxFrameMs) maxFrameMs = ms;
+
+  renderOnce(dt);
+
+  if (now - lastStatsUpdate > 400) {
+    lastStatsUpdate = now;
+    const gStr = gpuTimes.length ? ` · GPU ${med(gpuTimes).toFixed(2)}ms` : '';
+    statsText = `${modeNew ? 'PRO' : 'OLD'} · ${renderer.info.render.calls}d · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tri · ${med(frameTimes).toFixed(1)}ms${gStr}`;
+    lab.setStats(statsText);
+  }
+  requestAnimationFrame(tick);
+}
+
+bindViewportResize(renderer, camera, () => {
+  refractRT?.setSize(
+    Math.max(320, Math.round(innerWidth * (tier === 'ultra' ? 1.0 : 0.5))),
+    Math.max(180, Math.round(innerHeight * (tier === 'ultra' ? 1.0 : 0.5))),
+  );
+});
+void rockMats;
+lab.apply();
+requestAnimationFrame(tick);
