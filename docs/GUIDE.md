@@ -589,6 +589,8 @@ sky.lightning.onStrike = (s) => weatherSound.thunder(s.distance);       // heard
 weatherSound.rain = sky.rain; weatherSound.wind = sky.wind; weatherSound.update(dt);
 ```
 
+Thunder and wind can come from their own side: see [3D sound](#3d-sound).
+
 Cloud Lab's 🎬 Observe cycles through all of it (`?observe=1`).
 
 ### 2.5 Node materials vs classic materials
@@ -2040,7 +2042,7 @@ function eachFrame(dt: number) {
 - **Echo** is two short delays by default. `echo: { hall: 1.5 }` makes a real hall, which costs more.
 - **`kit.plain = true`** leaves only left, right, louder and quieter: the setting for people who don't want the rest.
 - **`binaural: true`** places sounds round the head for headphones (HRTF). It costs several times as much a voice: never
-  on phones.
+  on phones. Low notes lose their side in it, so place an engine with `binaural: false`.
 
 Sounds a game makes itself go into a place of their own. `space` is `kit.space`, or a `SoundSpace` you made:
 
@@ -2052,6 +2054,16 @@ if (placed) hum.connect(placed.input);
 hum.start();
 placed?.move(12, NaN, -4); // every frame while it moves. NaN: at the ear's height
 ```
+
+- **`keep(time)`** says when a source ends. After the last of them the voice is free. A loop has `release(seconds)`.
+- **`space.wide(sound)`** is the coast for noise you make yourself: a `WidePlace` with two `inputs`, which want two
+  different noises. `new WeatherSound(context, output, 1, space.wide(wind).inputs)` gives the wind a side, and
+  `thunder(distance, undefined, placed)` puts a strike where it hit.
+- **`law`** replaces how sides and distances are heard. It is a `SoundLaw`, like the engine's own `locate`. TETHER's
+  shots carry across the whole arena; Storm Rescue takes only the side and works out the loudness itself.
+- **Small rooms.** `walls.ends` and `walls.beside` say how close to a wall people stand. Smaller numbers suit corridors.
+- **A hall that tells distance.** `echo: { hall: 1.15, each: true }` gives every sound its own share of the hall: what
+  the `law` writes into `echo`.
 
 Walk through it on the [3D sound page](https://deeek.org/fresnel-engine/features/sound-space/index.html). `npm run
 test:sound-space` renders it in Chromium and measures sides, pitch, walls, clicks and the voice limit.

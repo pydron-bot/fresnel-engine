@@ -169,13 +169,17 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 
 ### 3D sound
 
-Built in the engine, and Curbside plays through it: `SoundSpace`, `WideSound` and `SoundKit` in the guide's [3D sound](../GUIDE.md#3d-sound). Still to come:
+Built in the engine, and all three games play through it: `SoundSpace`, `WideSound` and `SoundKit` in the guide's [3D sound](../GUIDE.md#3d-sound).
+
+- **TETHER:** shots, blasts, steps and engines. Measured in Chromium against its own panner before: as loud, and at least as far to the side.
+- **Storm Rescue:** surf from each rock and beach, the wind, the horn, the buoys, gulls, thunder, the Nordlys, and a caller's beep from where they wait. The radio and your own boat stay in the middle.
+
+Still to come:
 
 | Step | Work | Done when |
 |---|---|---|
-| 1 · TETHER | Its own effects connect to `SoundSpace.place`, with the arena's walls. | A match is as loud as before, and a hook is heard from its side. |
-| 2 · Storm Rescue | The boat's sounds and people calling for help, with the coast as a wide sound. | A person finds a caller by ear, with headphones. |
-| 3 · A person's ears | The siren pass, houses in Port Sterling and the coast, on an iPhone's own speaker and on headphones. | The owner likes it, and frames take no longer than before. |
+| A person's ears | Curbside: the siren pass, houses in Port Sterling and the coast. TETHER: a frame behind a wall. Storm Rescue: the rocks at the Teeth. On an iPhone's own speaker and on headphones. | The owner likes it, and frames take no longer than before. |
+| People in the water | They make no sound yet. A whistle would let you find them by ear. | The owner wants it, and a person finds a caller with headphones. |
 
 ### More than one thread
 

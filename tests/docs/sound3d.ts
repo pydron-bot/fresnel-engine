@@ -2,7 +2,7 @@
  * Compiled documentation snippets — 3D sound (`docs/GUIDE.md` §8, "3D sound").
  * Typechecked by `npm run typecheck` and `tests/docsSnippets.test.ts`.
  */
-import { SoundKit, SoundSpace, WideSound, type CollisionWorld } from 'fresnel-engine';
+import { SoundKit, SoundSpace, WeatherSound, WideSound, type CollisionWorld } from 'fresnel-engine';
 
 interface Car { id: string; x: number; z: number; vx: number; vz: number }
 
@@ -37,4 +37,16 @@ export function snippetPlaced(context: AudioContext, space: SoundSpace) {
   if (placed) hum.connect(placed.input);
   hum.start();
   placed?.move(12, NaN, -4); // every frame while it moves. NaN: at the ear's height
+}
+
+/** §8 — the wind from its side, and thunder where it struck. */
+export function snippetWeather3d(context: AudioContext, output: AudioNode, space: SoundSpace) {
+  const wind = new WideSound();
+  wind.level = 1;
+  wind.side = 0.5;
+  const weather = new WeatherSound(context, output, 1, space.wide(wind).inputs);
+  return (distance: number, x: number, z: number) => {
+    const strike = space.place({ x, z, near: distance, far: distance * 4 });
+    if (strike && weather.thunder(distance, undefined, strike) < 0) strike.release(0);
+  };
 }
