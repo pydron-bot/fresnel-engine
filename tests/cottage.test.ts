@@ -61,12 +61,59 @@ it('refuses settings outside buildable limits', () => {
     expect(() => cottageRecipe(bad as never)).toThrow();
 });
 
+// Measure the emitted faces themselves. Project each axis-aligned section into
+// its own plane. The openings and the flue cut must account for every gap.
+function checkEnvelope(h: ReturnType<typeof buildCottage>, level: number) {
+  const r = h.recipe,
+    roof = roofProfile(r),
+    c = roof.stack;
+  const shell = h.levels[level].panels,
+    wall = [0, 0, 0, 0],
+    slopes = [0, 0],
+    soffits = [0, 0];
+  for (const { corners: v, paint } of shell) {
+    const [a, , b] = v;
+    if ((paint === 'reed' || paint === 'dark') && v.length === 4) {
+      const lift = paint === 'reed' ? 0.235 : 0;
+      if (v.some((p) => Math.abs(p[1] - roof.y(p[2]) - lift) > 0.00002)) continue;
+      const left = Math.min(a[0], b[0]),
+        right = Math.max(a[0], b[0]);
+      const back = Math.min(a[2], b[2]),
+        front = Math.max(a[2], b[2]);
+      if (
+        c &&
+        left < c.x + c.half - 1e-5 &&
+        right > c.x - c.half + 1e-5 &&
+        back < c.z + c.half - 1e-5 &&
+        front > c.z - c.half + 1e-5
+      )
+        throw Error('covered flue ' + r.seed);
+      (lift ? slopes : soffits)[front > 0 ? 0 : 1] += (right - left) * (front - back);
+    }
+    if ((paint === 'lime' || paint === 'facade') && v.length === 4 && a[1] < h.plan.height - 1e-5) {
+      const side = a[2] === b[2] ? (a[2] > 0 ? 0 : 2) : a[0] > 0 ? 1 : 3;
+      wall[side] += Math.abs((b[0] - a[0] + b[2] - a[2]) * (b[1] - a[1]));
+    }
+  }
+  if (level !== 2) for (const o of h.plan.openings) wall[o.side] += (o.right - o.left) * (o.top - o.bottom);
+  const halfArea = (r.width + 2 * r.overhang) * roof.half;
+  for (const pair of [slopes, soffits]) {
+    if (
+      Math.abs(pair[0] - halfArea) > 0.0003 ||
+      Math.abs(pair[1] + (c ? 4 * c.half * c.half : 0) - halfArea) > 0.0003
+    )
+      throw Error('roof gap ' + r.seed);
+  }
+  for (const s of h.plan.sides)
+    if (Math.abs(wall[s.side] - s.length * h.plan.height) > 0.0005) throw Error('wall gap ' + r.seed);
+}
 it('keeps all meshes within budget, without collapsed faces, through 360 lots', () => {
   const maximum = [0, 0, 0, 0];
   for (let i = 0; i < 360; i++) {
     const r = settings(i),
       house = buildCottage(r);
     for (const [level, m] of house.levels.entries()) {
+      if (level < 3) checkEnvelope(house, level);
       maximum[level] = Math.max(maximum[level], m.triangles);
       const count = m.panels.reduce((n, f) => n + f.corners.length - 2, 0);
       if (count !== m.triangles || count > buildingBudgets[level]) throw Error('budget ' + i);

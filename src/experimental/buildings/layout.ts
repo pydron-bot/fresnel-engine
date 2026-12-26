@@ -152,6 +152,15 @@ export function roofProfile(r: CottageRecipe) {
   const half = r.depth / 2 + r.overhang;
   const peak = r.floors * r.floorHeight + r.rise;
   const y = (z: number) => peak - (r.rise * Math.abs(z)) / half;
-  const stack = r.chimney ? { x: -r.width * 0.31, z: -0.74, half: 0.3, top: peak + 0.85 } : undefined;
+  // Keep the flue on the rear slope. Leave room beside the ridge for its coping.
+  const side = sample(r.seed, 820) < 0.5 ? 1 : -1;
+  const stack = r.chimney
+    ? {
+        x: side * r.width * (0.22 + 0.12 * sample(r.seed, 821)),
+        z: -0.66 - 0.53 * sample(r.seed, 822),
+        half: 0.3,
+        top: peak + 0.68 + 0.36 * sample(r.seed, 823),
+      }
+    : undefined;
   return { half, peak, y, stack };
 }

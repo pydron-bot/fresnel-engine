@@ -170,9 +170,16 @@ export function meadow(sites: CottageSite[], night: boolean) {
       const top = (n: number, low = false) => {
         const a = (n * Math.PI) / 48,
           rad = area * (0.79 + j * 0.31);
+        // Dip below the meadow along the approach so distant views keep the threshold in sight.
+        const valley = T.MathUtils.smoothstep(Math.cos(a), 0.51, 0.86);
         return [
           Math.sin(a) * rad,
-          low ? -12 : rad * (0.05 + 0.038 * j + 0.042 * Math.sin(a * 4 + j * 2) + 0.018 * sample(40 * j, n % 96)),
+          low
+            ? -12
+            : rad *
+                (1 - valley) *
+                (0.05 + 0.038 * j + 0.042 * Math.sin(a * 4 + j * 2) + 0.018 * sample(40 * j, n % 96)) -
+              valley,
           Math.cos(a) * rad,
         ];
       };

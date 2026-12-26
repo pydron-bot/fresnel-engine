@@ -24,7 +24,7 @@ export function thatch(m: Surfaces, r: CottageRecipe, level: Distance) {
       }
     }
     const slope = (l: number, x: number, z0: number, z1: number) => {
-      for (const lift of level === 2 ? [thick] : [0, thick]) {
+      for (const lift of [0, thick]) {
         const row = (u: number, z: number): Point => [u, y(z) + lift, z];
         const v = [row(l, z1), row(x, z1), row(x, z0), row(l, z0)];
         // The UVs follow the straw from eave to ridge on both slopes.

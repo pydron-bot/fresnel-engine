@@ -199,7 +199,13 @@ a:hover {
   position: absolute;
   transform: translate(-50%, 8px);
 }
+header div {
+  text-shadow:
+    0 0 4px #fff9e9,
+    0 0 14px #fff9e9;
+}
 body.night header div {
+  text-shadow: 0 1px 6px #132820;
   color: #fff7dd;
 }
 @media (max-width: 630px), (max-height: 470px) {
