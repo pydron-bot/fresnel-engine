@@ -219,7 +219,7 @@ describe('the stretch between', () => {
   });
 
   /** The crossing of `map`, a car to drive about in, and what it asks of the place ahead. */
-  function town(map: string, speed = 22) {
+  function town(map: string, speed = 22, frames = (_step: number) => 1) {
     const me = { driving: true, x: 0, z: 0, heading: 0, speed };
     const t = { busy: false, begun: null as string | null, need: '', aside: 0, log: [] as string[] };
     /** `street` or `road` where the place was begun or changed. */
@@ -258,7 +258,8 @@ describe('the stretch between', () => {
         for (let j = 0; j < n; j++) {
           const f = j / n, side = 3.2 + 0.25 * Math.sin(k++ / 20);
           Object.assign(me, { x: ax + (bx - ax) * f - oz * side, z: az + (bz - az) * f + ox * side, heading: Math.atan2(ox, oz) });
-          c.update(1 / 30);
+          // (The car goes on in steps of their own; more frames than one may show the same one.)
+          for (let left = frames(k), all = left; left > 0; left--) c.update(1 / 30 / all);
         }
       }
     };
@@ -290,6 +291,17 @@ describe('the stretch between', () => {
     t.busy = true;
     drive([[100, 64], [512, 64]]);
     expect(t.log).toEqual([]);
+  });
+
+  it('frames in which the car has not moved, as on a fast screen, do not hide where they are going', () => {
+    for (const frames of [() => 2, () => 4, (k: number) => (k % 9 ? 1 : 2)]) {
+      const { t, me, c, drive } = town('city', 22, frames);
+      drive([[100, 64], [512, 64]]);
+      expect([t.log, t.need, t.aside]).toEqual([['lowkey from the street'], 'street', 0]);
+      // Standing still there, they are going nowhere: it is put aside.
+      for (let i = 0; i < 60; i++) c.update(1 / 60);
+      expect([t.need, t.aside, me.x > 500]).toEqual(['', 1, true]);
+    }
   });
 
   it('who turns off before the bridge has the place put aside at once, all along the front, and gone on with when they come back', () => {
