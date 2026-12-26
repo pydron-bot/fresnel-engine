@@ -20,7 +20,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, acos, asin, atan, Break, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix,
-  normalize, positionLocal, pow, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
+  normalize, positionLocal, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel as TSL_texture3DLevel, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import {
   cirrusDistance, CLOUD_R_EARTH, copyCloudUniforms, createCloudLayers, createCloudUniforms, hgPhase,
@@ -28,6 +28,27 @@ import {
 } from './clouds';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface FairWeatherHeapOptions {
+  /** World tile span (m) of the discrete heap map (default `12800`). */
+  weatherScale?: number;
+  /** Jittered grid cells per tile side (`cells²` candidate heaps, default `5`). */
+  cells?: number;
+  /** Fraction of cells populated with a cumulus cluster (default `0.86`). */
+  fillChance?: number;
+  /** Minimum main-lobe radius in tile UV units (default `0.044`). */
+  radiusMin?: number;
+  /** Maximum main-lobe radius in tile UV units (default `0.068`). */
+  radiusMax?: number;
+  /** Macro 3D shape volume tile (m) for sculpting domes inside each heap (default `2800`). */
+  shapeScale?: number;
+  /** Medium cauliflower detail scale (m, default `680`). */
+  detailScale1?: number;
+  /** Fine rim cauliflower detail scale (m, default `250`). */
+  detailScale2?: number;
+  /** Deterministic layout seed (default `1337`). */
+  seed?: number;
+}
 
 export interface CachedSkyOptions {
   /** Panorama width (azimuth texels, default `1024`). */
@@ -48,6 +69,8 @@ export interface CachedSkyOptions {
   lightTaps?: number;
   /** Display dome radius, m (inside `camera.far`, beyond distant terrain; default `45000`). */
   radius?: number;
+  /** Optional discrete fair-weather cumulus heap field blended via {@link CachedSkyClouds.setHeapMix}. */
+  fairWeatherHeaps?: boolean | FairWeatherHeapOptions;
 }
 
 export interface StripRange {
@@ -72,7 +95,19 @@ export interface CachedSkyDisplayedState {
   wasCut: boolean;
 }
 
-export const DEFAULT_CACHED_SKY_OPTIONS: Required<CachedSkyOptions> = {
+export const DEFAULT_FAIR_WEATHER_HEAP_OPTIONS: Required<FairWeatherHeapOptions> = {
+  weatherScale: 15200,
+  cells: 5,
+  fillChance: 0.88,
+  radiusMin: 0.044,
+  radiusMax: 0.072,
+  shapeScale: 2400,
+  detailScale1: 720,
+  detailScale2: 340,
+  seed: 1337,
+};
+
+export const DEFAULT_CACHED_SKY_OPTIONS: Required<Omit<CachedSkyOptions, 'fairWeatherHeaps'>> = {
   width: 1024,
   height: 256,
   strips: 24,
@@ -83,6 +118,150 @@ export const DEFAULT_CACHED_SKY_OPTIONS: Required<CachedSkyOptions> = {
   lightTaps: 4,
   radius: 45000,
 };
+
+function heapHash2(x: number, y: number, seed: number): number {
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function heapTileNoise(u: number, v: number, p: number, seed: number): number {
+  const gx = u * p, gy = v * p;
+  const x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const wx0 = ((x0 % p) + p) % p, wx1 = (wx0 + 1) % p;
+  const wy0 = ((y0 % p) + p) % p, wy1 = (wy0 + 1) % p;
+  const a = heapHash2(wx0, wy0, seed), b = heapHash2(wx1, wy0, seed);
+  const c = heapHash2(wx0, wy1, seed), d = heapHash2(wx1, wy1, seed);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function heapTileFbm(u: number, v: number, baseP: number, seed: number): number {
+  let sum = 0, amp = 0.5, norm = 0, p = baseP;
+  for (let o = 0; o < 3; o++) {
+    sum += amp * heapTileNoise(u, v, p, seed + o * 31);
+    norm += amp;
+    amp *= 0.5;
+    p *= 2;
+  }
+  return sum / norm;
+}
+
+interface HeapLobe { x: number; y: number; r: number; h: number; d: number; cluster: number }
+
+/**
+ * Bake a tileable `256²` RGBA8 discrete cumulus-heap weather map.
+ * Opening between clouds comes from wide `R = 0` blue lanes between dense (`R = 1`) multi-lobe heaps — never from
+ * subtracting a negative bias across a broad cloud sheet.
+ */
+export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.DataTexture {
+  const cfg = { ...DEFAULT_FAIR_WEATHER_HEAP_OPTIONS, ...opts };
+  const S = 256;
+  const cells = Math.max(2, Math.round(cfg.cells));
+  const seed = cfg.seed;
+
+  // 1. Place jittered cluster centres with gentle separation so neighbouring heaps keep blue lanes between them.
+  const centres: { x: number; y: number; r: number; h: number; d: number; id: number }[] = [];
+  let nextId = 0;
+  for (let cy = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++) {
+      if (heapHash2(cx, cy, seed + 5) > cfg.fillChance) continue;
+      const jx = (heapHash2(cx, cy, seed + 17) - 0.5) * 0.62;
+      const jy = (heapHash2(cx, cy, seed + 29) - 0.5) * 0.62;
+      const x = (cx + 0.5 + jx) / cells;
+      const y = (cy + 0.5 + jy) / cells;
+      const sizeT = heapHash2(cx, cy, seed + 43);
+      const r = cfg.radiusMin + (cfg.radiusMax - cfg.radiusMin) * Math.pow(sizeT, 0.85);
+      const h = 0.56 + 0.42 * (0.45 * sizeT + 0.55 * heapHash2(cx, cy, seed + 61));
+      const d = 0.88 + 0.12 * heapHash2(cx, cy, seed + 79);
+      centres.push({ x, y, r, h, d, id: nextId++ });
+    }
+  }
+  // Enforce generous clear blue channels between distinct clusters (periodic wrap).
+  for (let i = 0; i < centres.length; i++) {
+    for (let j = i + 1; j < centres.length; j++) {
+      const a = centres[i], b = centres[j];
+      let dx = b.x - a.x; dx -= Math.round(dx);
+      let dy = b.y - a.y; dy -= Math.round(dy);
+      const dist = Math.hypot(dx, dy);
+      const minDist = (a.r + b.r) * 1.72;
+      if (dist < minDist) {
+        const shrink = Math.max(0.55, dist / Math.max(minDist, 1e-4));
+        if (a.r <= b.r) a.r *= shrink; else b.r *= shrink;
+      }
+    }
+  }
+
+  // 2. Expand each cluster into 1 dominant turret + 2-3 asymmetric flanking lobes for natural irregular footprints.
+  const lobes: HeapLobe[] = [];
+  for (const c of centres) {
+    lobes.push({ x: c.x, y: c.y, r: c.r, h: c.h, d: c.d, cluster: c.id });
+    const count = 2 + (heapHash2(c.id, 3, seed + 101) > 0.45 ? 1 : 0);
+    const baseAng = heapHash2(c.id, 7, seed + 113) * Math.PI * 2;
+    for (let k = 0; k < count; k++) {
+      const ang = baseAng + (k * Math.PI * 2) / count + (heapHash2(c.id, k, seed + 131) - 0.5) * 0.95;
+      const off = c.r * (0.48 + 0.34 * heapHash2(c.id, k, seed + 149));
+      const lx = (c.x + Math.cos(ang) * off + 1) % 1;
+      const ly = (c.y + Math.sin(ang) * off + 1) % 1;
+      const lr = c.r * (0.48 + 0.28 * heapHash2(c.id, k, seed + 167));
+      const lh = c.h * (0.46 + 0.36 * heapHash2(c.id, k, seed + 191));
+      lobes.push({ x: lx, y: ly, r: lr, h: lh, d: c.d * 0.96, cluster: c.id });
+    }
+  }
+
+  const data = new Uint8Array(S * S * 4);
+  let idx = 0;
+  for (let py = 0; py < S; py++) {
+    const v = (py + 0.5) / S;
+    for (let px = 0; px < S; px++) {
+      const u = (px + 0.5) / S;
+      const wx = (heapTileFbm(u, v, 6, seed + 223) - 0.5) * 0.026;
+      const wy = (heapTileFbm(u + 0.37, v + 0.61, 6, seed + 257) - 0.5) * 0.026;
+      const wu = u + wx;
+      const wv = v + wy;
+
+      let bestCov = 0;
+      let bestH = 0;
+      let bestType = 0;
+      let bestDens = 0;
+      for (let i = 0; i < lobes.length; i++) {
+        const l = lobes[i];
+        let dx = wu - l.x; dx -= Math.round(dx);
+        let dy = wv - l.y; dy -= Math.round(dy);
+        const reach = l.r * 1.15;
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+        const dNorm = Math.hypot(dx, dy) / l.r;
+        if (dNorm >= 1) continue;
+        // Broad dome falloff across outer 60% so the 3D shader can taper peaks organically while keeping a wide flat base.
+        const t = Math.min(1, Math.max(0, (1 - dNorm) / 0.60));
+        const cov = t * t * (3 - 2 * t);
+        // Smooth dome height inside each lobe: tallest turret at core, stepped flanking billows.
+        const dome = l.h * (0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - dNorm * dNorm)));
+        if (cov > bestCov) bestCov = cov;
+        if (dome * Math.max(cov, 0.35) > bestH) {
+          bestH = dome;
+          bestType = l.h;
+          bestDens = l.d;
+        }
+      }
+      data[idx++] = Math.round(Math.min(1, bestCov) * 255);
+      data[idx++] = Math.round(Math.min(1, bestH) * 255);
+      data[idx++] = Math.round(Math.min(1, bestType) * 255);
+      data[idx++] = Math.round(Math.min(1, bestDens) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  tex.name = 'cachedSky: cumulus heap map';
+  return tex;
+}
 
 const HALF_PI = Math.PI * 0.5;
 const TWO_PI = Math.PI * 2;
@@ -201,6 +380,10 @@ export class CachedSkyClouds {
   private readonly snapU = createCloudUniforms();
   private readonly snapCamPos = uniform(new THREE.Vector3());
   private readonly layers: readonly [CloudLayer, CloudLayer];
+  private readonly heapCfg: Required<FairWeatherHeapOptions> | null;
+  private readonly heapTex: THREE.DataTexture | null;
+  private readonly uHeapMix = uniform(0);
+  private liveHeapMix = 0;
   private readonly stripMat = new THREE.NodeMaterial();
   private readonly displayMat = new THREE.MeshBasicNodeMaterial();
   private readonly texPrevNode: N;
@@ -223,6 +406,7 @@ export class CachedSkyClouds {
   private readonly metaTower = [0, 0, 0];
   private readonly metaMidOn = [0, 0, 0];
   private readonly metaLowOn = [1, 1, 1];
+  private readonly metaHeapMix = [0, 0, 0];
   private readonly outCamPos = new THREE.Vector3();
   private readonly outSunDir = new THREE.Vector3(0, 1, 0);
 
@@ -236,8 +420,12 @@ export class CachedSkyClouds {
     this.lowSteps = cfg.lowSteps;
     this.midSteps = cfg.midSteps;
     this.lightTaps = cfg.lightTaps;
+    this.heapCfg = opts.fairWeatherHeaps
+      ? { ...DEFAULT_FAIR_WEATHER_HEAP_OPTIONS, ...(typeof opts.fairWeatherHeaps === 'object' ? opts.fairWeatherHeaps : {}) }
+      : null;
+    this.heapTex = this.heapCfg ? bakeCumulusHeapMap(this.heapCfg) : null;
     this.stripRanges = buildStripRanges(this.height, this.stripCount, this.balanceStrips, this.warpK);
-    this.memoryBytes = 3 * this.width * this.height * 8; // 3 × RGBA16F
+    this.memoryBytes = 3 * this.width * this.height * 8 + (this.heapTex ? 256 * 256 * 4 : 0); // 3 × RGBA16F (+ optional 256² RGBA8)
 
     const makeRt = (name: string): THREE.RenderTarget => {
       const rt = new THREE.RenderTarget(this.width, this.height, {
@@ -299,13 +487,122 @@ export class CachedSkyClouds {
     this.snapCamPos.value.z += dz;
   }
 
+  /** Blend weight `[0, 1]` between `CloudSystem`'s continent weather map (`0`) and discrete fair-weather cumulus heaps (`1`). */
+  setHeapMix(mix: number): void {
+    this.liveHeapMix = Math.max(0, Math.min(1, mix));
+  }
+
   /** Build the frozen-snapshot panorama strip ray-march shader using `CloudSystem`'s exact noise/density/cirrus code. */
   private buildStripMaterial(): void {
     const u = this.snapU;
-    const { sampleLayerDensity, sampleDensity, sampleCirrus } = makeCloudFieldSamplers(
+    const { sampleLayerDensity: baseLayerDensity, sampleCirrus } = makeCloudFieldSamplers(
       u, this.layers, this.clouds.shapeTex, this.clouds.detailTex, this.clouds.weatherTex, this.clouds.cirrusTex,
     );
     const [LOW, MID] = this.layers;
+    const heapCfg = this.heapCfg;
+    const heapTexNode = this.heapTex ? texture(this.heapTex) : null;
+    const shapeTex = this.clouds.shapeTex;
+    const detailTex = this.clouds.detailTex;
+    const tslRemap = (v: N, lo: N, hi: N, nlo: N, nhi: N): N =>
+      nlo.add(clamp(v.sub(lo).div(max(hi.sub(lo), 1e-4)), 0, 1).mul(nhi.sub(nlo)));
+
+    const sampleHeapDensity = (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer): N => {
+      if (!heapCfg || !heapTexNode) return baseLayerDensity(p, withDetail, dist, L);
+      return Fn(() => {
+        const radial = length(vec3(p.x, p.y.add(CLOUD_R_EARTH), p.z)).sub(CLOUD_R_EARTH);
+        const T = max(L.T, float(300.0));
+        const hm = radial.sub(L.base).toVar();
+        const h = clamp(hm.div(T), 0, 1).toVar();
+        const out = float(0).toVar();
+        const drift = u.time.mul(u.wind.mul(16.0).add(5.0));
+        const windDir = vec2(0.82, 0.57);
+        const skew = windDir.mul(min(h, float(1.0)).mul(260.0));
+        const wPos = p.xz.add(skew).sub(windDir.mul(drift));
+        const wUv = wPos.div(heapCfg.weatherScale).add(vec2(0.5, 0.5));
+        const hw = heapTexNode.sample(wUv).level(float(0)).toVar();
+        const heapCov = hw.r.toVar();
+        const heapH = max(hw.g, float(0.32)).toVar();
+        // Flat crisp condensation base (LCL) + real fair-weather cumulus profile (wider than tall, rounded multi-turret crown).
+        const hFlat = smoothstep(float(0.0), float(0.085), h);
+        const hTop = float(1.0).sub(smoothstep(heapH.mul(0.28), heapH, h));
+        const env = clamp(heapCov.mul(1.48), 0, 1).mul(hFlat).mul(hTop).toVar();
+        If(env.greaterThan(0.025), () => {
+          const baseUvw = vec3(
+            p.x.add(skew.x).sub(windDir.x.mul(drift)).div(heapCfg.shapeScale),
+            h.mul(0.95),
+            p.z.add(skew.y).sub(windDir.y.mul(drift)).div(heapCfg.shapeScale),
+          );
+          const billowUvw = vec3(
+            p.x.add(skew.x).sub(windDir.x.mul(drift)).div(heapCfg.shapeScale * 0.46).add(0.31),
+            h.mul(1.20).add(0.17),
+            p.z.add(skew.y).sub(windDir.y.mul(drift)).div(heapCfg.shapeScale * 0.46).add(0.73),
+          );
+          const sA = (TSL_texture3DLevel as N)(shapeTex, baseUvw, float(0)).toVar();
+          const sB = (TSL_texture3DLevel as N)(shapeTex, billowUvw, float(0)).toVar();
+          // Cohesive puffy cumulus domes (contrast-stretched Perlin-Worley/Alligator, crisp sculpted cauliflower crowns).
+          // Fill only the inner flat bottom shelf (h < 0.30, heapCov > 0.62) so undersides stay solid with zero rice-ball smoothing.
+          const fbmA = tslRemap(sA.r.mul(0.72).add(sA.a.mul(0.28)), float(0.42), float(0.88), float(0.0), float(1.0));
+          const fbmB = tslRemap(sB.r.mul(0.50).add(sB.g.mul(0.28)).add(sB.a.mul(0.22)), float(0.38), float(0.86), float(0.0), float(1.0));
+          const coreFloor = clamp(heapCov.sub(0.62).div(0.32), 0, 1).mul(float(1.0).sub(smoothstep(0.14, 0.36, h))).mul(0.38);
+          const billow = clamp(fbmA.mul(0.68).add(fbmB.mul(0.32)).add(coreFloor), 0, 1).toVar();
+          const edgeLo = float(1.0).sub(env).mul(0.92);
+          const core = tslRemap(billow, edgeLo, edgeLo.add(0.26), float(0.0), float(1.0)).toVar();
+          // Solid dense body (blocks overhead sunlight so flat bases read cool slate-grey!).
+          const densScale = hw.a.mul(L.density).mul(float(0.044));
+          if (withDetail) {
+            const w1 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(9500.0, 17500.0, dist)), float(1)).toVar() : float(1);
+            const w2 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(3800.0, 7200.0, dist)), float(1)).toVar() : float(1);
+            If(core.greaterThan(0.005), () => {
+              const s1 = heapCfg.detailScale1;
+              const s2 = heapCfg.detailScale2;
+              const detUvw1 = vec3(
+                p.x.sub(windDir.x.mul(drift.mul(1.14))).div(s1),
+                p.y.sub(L.base).div(s1).add(u.time.mul(0.005)),
+                p.z.sub(windDir.y.mul(drift.mul(1.14))).div(s1),
+              );
+              const det1 = (TSL_texture3DLevel as N)(detailTex, detUvw1, float(0)).toVar();
+              const detFbm1 = det1.a.mul(0.52).add(det1.g.mul(0.30)).add(det1.r.mul(0.18));
+              const detMod1 = mix(detFbm1, float(1).sub(detFbm1), clamp(h.mul(2.5), 0, 1));
+              // Carve cauliflower detail mostly along upper flanks/crowns so flat bases stay crisp and unbroken.
+              const detStrength = mix(float(0.14), float(0.28), smoothstep(0.16, 0.45, h));
+              const k1 = detMod1.mul(detStrength).mul(w1).add(detStrength.mul(0.45).mul(float(1).sub(w1)));
+              const eroded = tslRemap(core, k1, k1.add(0.34), float(0.0), float(1.0)).toVar();
+              If(eroded.greaterThan(0.006).and(eroded.lessThan(0.70)).and(w2.greaterThan(0.01)), () => {
+                const detUvw2 = vec3(
+                  p.x.sub(windDir.x.mul(drift.mul(1.28))).div(s2),
+                  p.y.sub(L.base).div(s2),
+                  p.z.sub(windDir.y.mul(drift.mul(1.28))).div(s2),
+                );
+                const det2 = (TSL_texture3DLevel as N)(detailTex, detUvw2, float(0));
+                const microMod = mix(det2.g, float(1).sub(det2.g), clamp(h.mul(2.0), 0, 1));
+                const k2 = microMod.mul(0.12);
+                eroded.assign(mix(eroded, tslRemap(eroded, k2, k2.add(0.44), float(0.0), float(1.0)), w2));
+              });
+              out.assign(eroded.mul(densScale));
+            });
+          } else {
+            out.assign(core.mul(densScale).mul(0.92));
+          }
+        });
+        return out;
+      })();
+    };
+
+    const sampleLayerDensity = (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer): N => {
+      if (!heapCfg || L.index !== 0) return baseLayerDensity(p, withDetail, dist, L);
+      return Fn(() => {
+        const res = float(0).toVar();
+        If(this.uHeapMix.greaterThanEqual(0.99), () => {
+          res.assign(sampleHeapDensity(p, withDetail, dist, L));
+        }).ElseIf(this.uHeapMix.lessThanEqual(0.01), () => {
+          res.assign(baseLayerDensity(p, withDetail, dist, L));
+        }).Else(() => {
+          res.assign(mix(baseLayerDensity(p, withDetail, dist, L), sampleHeapDensity(p, withDetail, dist, L), this.uHeapMix));
+        });
+        return res;
+      })();
+    };
+    const sampleDensity = (p: N, withDetail: boolean, dist?: N): N => sampleLayerDensity(p, withDetail, dist, LOW);
     const k = float(this.warpK);
     const hVal = this.height;
     const wVal = this.width;
@@ -354,9 +651,9 @@ export class CachedSkyClouds {
       const rd = vec3(sin(az).mul(cosEl), sin(el), cos(az).negate().mul(cosEl)).toVar();
       const ro = this.snapCamPos.toVar();
 
-      // Deterministic spatial IGN jitter keyed strictly to panorama texel coord (zero temporal flicker or strip seams!).
+      // Softened deterministic IGN jitter avoids horizontal dot stippling on dense cumulus flanks.
       const px = floor(vec2(suv.x.mul(wVal), suv.y.mul(hVal)));
-      const jitter = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715))))).toVar();
+      const jitter = mix(float(0.5), fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715))))), float(0.35)).toVar();
 
       const cosT = dot(rd, u.sunDir).toVar();
       const hg0 = hgPhase(cosT, float(0.80)).mul(12.56637).toVar();
@@ -434,11 +731,11 @@ export class CachedSkyClouds {
                 If(refinedDens.greaterThan(0.0004), () => {
                   const stepNow = baseStep.mul(select(camInside, float(0.65), float(0.95))).mul(lodMul).toVar();
                   const pNow = ro.add(rd.mul(t));
-                  const sunOD = sunCone(pNow, L).toVar();
+                  const sunOD = sunCone(pNow, L).mul(mix(float(1.0), float(1.65), this.uHeapMix)).toVar();
                   const hFrac = clamp(pNow.y.sub(L.base).div(profT), 0, 1).toVar();
                   const oct0 = exp(sunOD.negate().mul(1.22));
                   const oct1 = exp(sunOD.negate().mul(0.42)).mul(0.56);
-                  const oct2 = exp(sunOD.negate().mul(0.16)).mul(0.28);
+                  const oct2 = exp(sunOD.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.uHeapMix));
                   const powder = float(1.0).sub(exp(sunOD.negate().mul(2.2))).mul(0.58).add(0.42);
                   const powderMix = mix(float(1), powder, float(0.55).mul(float(1).sub(hFrac.mul(0.5))));
                   const msSum = float(0).toVar();
@@ -477,8 +774,8 @@ export class CachedSkyClouds {
                     .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
 
-                  const vertAo = mix(float(0.27), float(1.0), smoothstep(0.0, 0.72, hFrac));
-                  const selfAo = mix(float(0.38), float(1.0), exp(sunOD.negate().mul(0.26)));
+                  const vertAo = mix(mix(float(0.27), float(0.18), this.uHeapMix), float(1.0), smoothstep(0.0, 0.72, hFrac));
+                  const selfAo = mix(mix(float(0.38), float(0.28), this.uHeapMix), float(1.0), exp(sunOD.negate().mul(0.26)));
                   const dayFill = smoothstep(-0.06, 0.12, u.sunDir.y);
                   const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42).mul(dayFill)), smoothstep(0.08, 0.85, hFrac));
                   const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
@@ -600,6 +897,7 @@ export class CachedSkyClouds {
     this.snapU.lightMapOn.value = 0;
     this.snapU.sdfOn.value = 0;
     this.snapCamPos.value.copy(cameraPos);
+    this.uHeapMix.value = this.liveHeapMix;
     this.metaTime[idx] = src.time.value;
     this.metaWind[idx] = src.wind.value;
     this.metaCam[idx].copy(cameraPos);
@@ -611,6 +909,7 @@ export class CachedSkyClouds {
     this.metaTower[idx] = src.towering.value;
     this.metaMidOn[idx] = src.midOn.value;
     this.metaLowOn[idx] = src.lowOn.value;
+    this.metaHeapMix[idx] = this.liveHeapMix;
   }
 
   /** Detect abrupt jumps (teleport, hour jump, cloud preset swap) that should rebuild instantly instead of crossfading. */
@@ -624,6 +923,7 @@ export class CachedSkyClouds {
       || Math.abs(this.metaRain[c] - src.rain.value) > 0.25
       || Math.abs(this.metaNight[c] - src.night.value) > 0.2
       || Math.abs(this.metaTower[c] - src.towering.value) > 0.25
+      || Math.abs(this.metaHeapMix[c] - this.liveHeapMix) > 0.30
       || this.metaMidOn[c] !== src.midOn.value
       || this.metaLowOn[c] !== src.lowOn.value;
   }
@@ -669,6 +969,7 @@ export class CachedSkyClouds {
     this.metaTower[this.prevIdx] = this.metaTower[this.currIdx];
     this.metaMidOn[this.prevIdx] = this.metaMidOn[this.currIdx];
     this.metaLowOn[this.prevIdx] = this.metaLowOn[this.currIdx];
+    this.metaHeapMix[this.prevIdx] = this.metaHeapMix[this.currIdx];
     this.texPrevNode.value = this.rts[this.currIdx].texture;
     this.texCurrNode.value = this.rts[this.currIdx].texture;
     this.uBlend.value = 1;
@@ -748,6 +1049,7 @@ export class CachedSkyClouds {
     this.mesh.geometry.dispose();
     this.displayMat.dispose();
     this.stripMat.dispose();
+    this.heapTex?.dispose();
     for (const rt of this.rts) rt.dispose();
   }
 }
