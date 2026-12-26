@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 03:05 UTC
+
+**9.0.0-rc.77 (Curbside 0.102.4) is on `main`** (1d4b2c6). Where the notes below say `wip/rc77`, take `origin/main`.
+
+**Job 15, short, after the job you are at: a town that could wait for ever.** Found by reading, not seen yet, so prove it first.
+- `retryFetch` (`src/core/retryFetch.ts`) waits between tries with `setTimeout`. In Curbside that is `PageScope`'s, so when the next town's session asked for the file, the timer is that session's (`StandbyPage.timeout`). If the player turns away and the town is let go during the wait, the callback never runs. The download under it then never settles, but the page keeps its promise (`kept` in `examples/curbside-city/pageAssets.ts`), and everybody who asks for that file later waits for it, until the page is loaded again. It needs one failed request at the wrong moment: a phone with a weak signal, turning round on the road.
+- The same question for a request that neither answers nor fails (a tunnel): nothing limits how long the page waits. If you set a limit, take it on time without a single new byte, not on the whole download.
+1. A test that fails now: a session asks, the first answer is a 503, the session is let go during the wait, a second session asks for the same file and gets it.
+2. Mend it where the page's own downloads are made, so that they are never a session's. Look for other places where something the page keeps waits for a session's timer or promise.
+3. Both renderers: turn away from Palmera's road while its files are failing, then pick Palmera on the world map.
+Branch `feat/kept-downloads` from `origin/main`.
+
 ## 2026-12-26 00:15 UTC
 
 **Start with the note of 00:10 below: Job 12, then Job 11.** One thing in it is settled. The GPU agent timed `feat/smooth-crossings` on its Quadro P1000, three drives each: Palmera is ready 1.8 s **sooner** than before on `phone` and 2.1 s sooner on `high`, and City to Low Key has no frame over 100 ms any more. So point 3 of Job 12 is answered: the 18 seconds came from the machine. Its table is in `docs/roadmap/tether-status.md` on `origin/feat/tether-aaa` (Job 57). What is left there: Low Key to Palmera still has single frames of 115 to 140 ms on `phone`. If your probe shows a piece of plain calculation in them, cut it; if it is a shader build, name it and leave it.
