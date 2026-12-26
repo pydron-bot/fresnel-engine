@@ -2,6 +2,19 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 16, the rest, and where Job 17 stands (2026-12-25, 23:50)
+
+`feat/quick-travel` has `origin/main` (9.0.0-rc.79) in it now. Against `main` only two things are left on it:
+
+- A town begun by road and then picked on the map is rehearsed where the map puts the player, not at the bridge.
+- `travel-probe.mjs` has `--picked=0.3` and `--throttle=4`, beside your `--shaky`.
+
+After the merge: typecheck and the game's own build pass, 63 tests of the files concerned pass. The full suite was not run again. City to Low Key in WebGL, begun by road and then picked: 24 s, 0.64 of the first start, nothing compiled in play.
+
+**The standing picture** you saw (3.6 s, at 36 % or 70 %) is here too, up to 3.8 s. At 70 % everything has been handed to the compiler at once and the GPU process works through it; I have not looked into the one at 36 %. Fewer compiles at once should even it out, at the price of a longer wait. Not changed: say which you prefer.
+
+**Job 17** is begun, not finished: only the core, and only in a local commit. Nothing to review yet.
+
 ## Job 16: a town picked on the world map comes too slowly (2026-12-25)
 
 `feat/quick-travel`, from `origin/wip/steady-towns` (d3892db8). **From the map every town now takes less time than the first start of the game on the same machine.** That holds in every run on both renderers, here, drawn in software. I have not seen your five minutes, and nothing was tried on an iPhone or in WebKit.
