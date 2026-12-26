@@ -1,5 +1,22 @@
 # Changelog
 
+## 9.0.0-rc.82
+
+### Things that break, and Curbside 0.106.0
+
+**Engine**
+
+- **`breakModel`** (experimental) breaks a closed mesh into its own pieces where it is hit, with faces inside, in steps a game can spread over frames. `sliceModel` cuts one along a plane. `BrokenPieces` lets the pieces fall, rest and break again, all in one draw, within limits for each tier. It builds on three-pinata (MIT). See the [guide](docs/roadmap/fracture.md) and the feature page "Things that break". A game that doesn't use it doesn't download it.
+- `RigidFragments` takes a gravity, and pieces come to rest under a stronger one too.
+
+**Games**
+
+- Curbside: benches, café tables and beach loungers break into pieces. Mended: another quality level chosen after travelling could leave the game standing still.
+
+**Plans**
+
+- Buildings made from rules: from one cottage to a street, in `docs/roadmap/production-plan.md`.
+
 ## 9.0.0-rc.81
 
 ### Lens flares, steady quality levels, Curbside 0.105.0 and Storm Rescue 1.4.0
