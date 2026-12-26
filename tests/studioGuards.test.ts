@@ -104,6 +104,22 @@ it('exports two patrols, supports undo, and lets a walker slip between their scr
   await p.undo();
   expect((await prepareGame(p.contents())).json).toBe(original.json);
 });
+it('can turn both senses off, including a footstep at exactly the guard position', () => {
+  const sim = simulation([guard({ sight: 0, hearing: 0 })], new CollisionWorld());
+  sim.step(point(0, 0.7));
+  for (let i = 0; i < 180; i++) expect(sim.step(point(0, 0))).toBeUndefined();
+  expect(sim.guards[0].inspect()).toMatchObject({ decision: 'Patrol', seen: false });
+});
+it('can break off pursuit immediately on loss and keep the player hidden from a second guard', () => {
+  const second = guard({ sight: 0 }, 'second');
+  second.position[0] = 4;
+  const sim = simulation([guard({ lost: 'return' }), second], new CollisionWorld());
+  for (let i = 0; i < 50; i++) sim.step(point(0, 4));
+  expect(sim.sees('g')).toBe(true);
+  expect(sim.sees('second')).toBe(false);
+  sim.step(point(15, 15));
+  expect(sim.guards[0].inspect()).toMatchObject({ decision: 'Return', target: 'Home' });
+});
 it('only exposes a read-only sight flag to a behavior', () => {
   const source = (body: string) => 'export const fields = {}; export function update(game:Game):void {' + body + '}';
   const program = compile(source('if(game.seesPlayer) game.state = 2;'));

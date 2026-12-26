@@ -223,6 +223,9 @@ export function playBehaviors(
         const standing = !!walker && !!s.platform && onDeck(walker, node, s.platform);
         const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing, seesPlayer: sees?.(item.id) }, scene);
         s.state = out.state;
+        // A guard's visible heading and position must agree with its eyes and navigation.
+        if (out.say && until - time <= 0.4) show(out.say, 0.35);
+        if (item.guard) continue;
         if (out.lift !== undefined) s.lift = out.lift;
         const closed = node.position.y - s.y < 1.8,
           angle = node.rotation.y;
@@ -234,7 +237,6 @@ export function playBehaviors(
         if (out.turn !== undefined) node.rotation.y = s.heading + (out.turn * Math.PI) / 180;
         if (closed !== node.position.y - s.y < 1.8 || angle !== node.rotation.y)
           syncBarrier(item, node, node.position.y - s.y);
-        if (out.say && until - time <= 0.4) show(out.say, 0.35);
       } catch (e) {
         s.failed = true;
         const message = binding.name + ' · ' + item.name + ' · ' + (e as Error).message;

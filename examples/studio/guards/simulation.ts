@@ -200,7 +200,13 @@ export function simulation(items: Item[], collision: CollisionWorld) {
       grace = Math.max(0, grace - dt);
       let caught: Guard['catch'] | undefined;
       for (const { state: s, tree } of guards) {
-        if (grace > 0 || (s.item.guard!.sight === 0 && s.eyes.recall(target.id)?.seen)) s.eyes.forget(target.id);
+        const memory = s.eyes.recall(target.id);
+        if (
+          grace > 0 ||
+          (s.item.guard!.sight === 0 && memory?.seen) ||
+          (s.item.guard!.hearing === 0 && memory?.by === 'sound')
+        )
+          s.eyes.forget(target.id);
         s.seen = !!s.eyes.recall(target.id)?.seen;
         s.caught = false;
         tree.tick(dt);
