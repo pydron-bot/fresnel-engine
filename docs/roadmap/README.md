@@ -29,7 +29,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 | Characters | [Athlete](characterDetail.md) · [Locomotion](movement.md) · [Terrain](trail.md) · [Reach](reach18.md) · [Protective steps](stepRecovery.md) · [Diagonal steps](step17.md) · [Falls](fall.md) · [Balance](balance8.md) · [Workbench](workbench.md) |
 | Simulation | [Physics world](physics-world.md) · [Navigation and behaviour](navigation.md) · [Animation](animation.md) · [Crowds](crowd19.md) · [Handling](driving16.md) · [Cockpit](cockpit.md) · [Rigid fragments](rigid8.md) · [Opt-in game experiments](games.md) |
 | Networking | [Several players: components with prediction](replication.md) · [Scene deltas](networking.md) · [Loss trials](replication-trials.md) · [Relay and reconciliation](sync22.md) |
-| Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Simulation cost](simulation-cost.md) · [Package verification](packaging9.md) |
+| Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Simulation cost](simulation-cost.md) · [Model sizes](model-sizes.md) · [Package verification](packaging9.md) |
 
 ## Start locally
 
