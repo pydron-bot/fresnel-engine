@@ -31,6 +31,7 @@ const MUST = {
     assert.ok(r.stray < -45, 'without a click');
   },
   clicks: (r) => assert.ok(r.taken < -45 && r.turned < -45),
+  binaural: (r) => assert.ok(r.leftOverRight > 6 && Math.abs(r.inAll) < 6),
   sea: (r) => assert.ok(r.rightOverLeft > 9 && Math.abs(r.inAll) < 1),
   echo: (r) => assert.ok(r.off < -90 && r.street > -60 && r.tunnel > r.street && r.hall > -60),
   sixty: (r) => assert.ok(r.most <= 16 && r.peak < 1),

@@ -197,6 +197,7 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
 ---
 
 ### 3.4 Raycast Audio Occlusion & Bar-Quantized Music Stems
+- **Built:** both. Occlusion is part of `SoundSpace` (`src/audio/soundSpace.ts`, the guide's [3D sound](GUIDE.md#3d-sound)): two lines a frame, 900 Hz behind a wall. Changes on a bar line are in `AdaptiveScore`.
 - **GDC Reference:** *GPU Raytracing for Audio in Snowdrop* (Ubisoft — scaled to 2.5D CPU raycasts) & *Destiny 2: Weaving Music Between Activities and the Open World* (Bungie).
 - **Summary:**
   - **Audio Occlusion:** Cast 1–3 cheap rays from the listener to high-priority 3D emitters (sirens, explosions, gunfire, engine) against `CollisionWorld`; count blocked rays to smoothly drive a Web Audio `BiquadFilterNode` low-pass cutoff and attenuation so sounds behind buildings feel muffled.

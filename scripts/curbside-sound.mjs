@@ -48,6 +48,11 @@ try {
         return Math.max(...samples);
       });
     window.interrupt = () => meters[0].context.suspend();
+    window.states = () => meters.map((meter) => meter.context.state);
+    window.leave = (away) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (away ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
   });
   const folder = process.argv.includes('--standalone') ? 'curbside' : 'curbside-city';
   const backend = process.argv.includes('--webgl') ? '&backend=webgl' : '';
@@ -83,6 +88,7 @@ try {
     await page.locator('.pause-resume:visible').tap();
   };
   const toggle = page.locator('[data-setting="sound"] button');
+  const space = page.locator('[data-setting="sound3d"] button');
   const test = page.locator('[data-setting="testSound"] button');
   await ready();
   assert.deepEqual(await levels(), []);
@@ -106,6 +112,20 @@ try {
   await page.waitForSelector('#versions .release.current');
   assert.equal(await page.textContent('#versions .release.current b'), 'v' + version);
   await page.locator('#versions .sheet-close').tap();
+  // 3D sound is on until it is turned off, which changes nothing about there being sound.
+  assert.equal(await space.getAttribute('aria-pressed'), 'true');
+  await space.tap();
+  assert.equal(await space.getAttribute('aria-pressed'), 'false');
+  await resume();
+  await audible();
+  // Another app in front: every sound stops, and the game waits behind its pause menu.
+  await page.evaluate(() => window.leave(true));
+  await page.waitForFunction(() => window.states().every((s) => s !== 'running'));
+  await quiet();
+  await page.evaluate(() => window.leave(false));
+  await page.locator('.pause-resume:visible').tap();
+  await audible();
+  await settings();
   await toggle.tap();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   await resume();
@@ -114,13 +134,15 @@ try {
   await ready();
   await settings();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await space.getAttribute('aria-pressed'), 'false');
+  await space.tap();
   assert.deepEqual(await levels(), []);
   await toggle.tap();
   await quiet();
   await resume();
   await audible();
   assert.deepEqual(errors, []);
-  console.log('Touch, pause, test chime, saved mute and resume passed');
+  console.log('Touch, pause, test chime, 3D sound, leaving, saved mute and resume passed');
 } finally {
   await browser?.close();
   await server?.close();

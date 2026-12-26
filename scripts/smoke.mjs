@@ -87,6 +87,19 @@ async function rapierSmoke(page, _vp, errors) {
   if (s.solver !== 'rapier' || !s.bodies || !s.contacts) errors.push(`Rapier did not take over: ${JSON.stringify(s)}`);
 }
 
+/** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
+async function soundSpaceSmoke(page, _vp, errors) {
+  const at = async (place, wanted) => {
+    await page.evaluate((p) => globalThis.__fresnel.go(p), place);
+    await page.waitForFunction((w) => {
+      const s = globalThis.__fresnel.stats();
+      return s.sound === 'running' && s.playing > 0 && s.behindWalls.includes('bar') === w;
+    }, wanted, { timeout: 60_000, polling: 250 }).catch(async () => errors.push(`${place}: ${JSON.stringify(await page.evaluate(() => globalThis.__fresnel.stats()))}`));
+  };
+  await at('bar', false);
+  await at('wall', true);
+}
+
 /**
  * Active-ragdoll lab: open the Fine Motor Inspector, take the XPBD rig over from a running DMS preset,
  * drag a limb with the Drag tool, show the rotate gizmo, drag a Verlet actor, then Reset. Fails if the
@@ -192,6 +205,8 @@ const PAGES = [
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
+  // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
+  { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },

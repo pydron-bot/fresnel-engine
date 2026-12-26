@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CitySounds, type CityHeard, type CurbsideAudioBus } from '../examples/curbside-city/citySounds';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
+import { SOUND_WALL_HEIGHT, SOUND_WALL_TAGS } from '../examples/curbside-city/police';
 import { barsOpen, SoundsAround, type GroundLookups } from '../examples/curbside-city/soundsAround';
-import { WideSound } from '../src/index';
+import { CollisionWorld, locate, WideSound, type PlayOptions } from '../src/index';
 import { SURFACE, type CityMapFile } from '../src/kits/urban/index';
 
 const file = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
@@ -91,5 +92,45 @@ describe('the places’ sounds', () => {
     const p = player();
     for (let t = -4; t < 4; t += 0.1) p.sounds.frame(heard({ cars: [{ id: 1, x: 4, z: t * 14, speed: 14 }, { id: 2, x: 3, z: 0, speed: 0 }] as never }));
     expect(p.plays.filter((n) => n === 'passby')).toHaveLength(1);
+  });
+});
+
+describe('where the city’s sounds are', () => {
+  const put = () => {
+    const at = new Map<string, PlayOptions>(), kit = { ear: {} as Record<string, unknown>, has: () => true, prepare: async () => {}, step() {}, play: () => true, wide: () => true, loop: (_: string, n: string, o: PlayOptions = {}) => (at.set(n, { ...o }), true) };
+    return { at, kit, sounds: new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus, () => 0.5) };
+  };
+
+  it('sirens, cars and the helicopter bring their speed along, and the ear has the player’s', () => {
+    const { at, kit, sounds } = put();
+    sounds.frame(heard({
+      x: 3, z: 4, vx: 6, vz: -2, sirens: [{ id: 1, x: 20, z: 0, vx: -15, vz: 1, kind: 'police' }], heli: { x: 5, y: 24, z: 9, vx: 3, vz: 0 },
+    }));
+    expect(at.get('siren_police')).toMatchObject({ x: 20, z: 0, vx: -15, vz: 1 });
+    expect(at.get('heli')).toMatchObject({ x: 5, y: 24, z: 9, vx: 3 });
+    expect(kit.ear).toMatchObject({ x: 3, z: 4, vx: 6, vz: -2 });
+  });
+
+  it('what is on the right of the picture is heard on the right, whichever way the camera looks', () => {
+    const { kit, sounds } = put(), out = { gain: 0, pan: 0, cutoff: 0 };
+    for (let a = 0; a < 6.2; a += 0.5) {
+      const dirX = Math.sin(a), dirZ = Math.cos(a);
+      sounds.frame(heard({ dirX, dirZ }));
+      // The right of a camera that looks along (dx, dz), up being y.
+      const right = { x: -dirZ * 30, z: dirX * 30 }, ear = kit.ear as unknown as Parameters<typeof locate>[0];
+      expect(locate(ear, right.x, NaN, right.z, 8, 90, out).pan).toBeGreaterThan(0.7);
+      expect(locate(ear, -right.x, NaN, -right.z, 8, 90, out).pan).toBeLessThan(-0.7);
+    }
+  });
+
+  it('houses muffle; rails, cars and lorries that drive by do not', () => {
+    const world = new CollisionWorld(16), over = (tag: string, high: number) => {
+      world.clear();
+      world.addBoxCenter('a', 0, 10, 20, 2, tag, high);
+      return world.blocks(0, 1.6, 0, 0, 1.6, 20, SOUND_WALL_TAGS, SOUND_WALL_HEIGHT);
+    };
+    expect(over('building', 8)).toBe(true);
+    expect(over('building', 1)).toBe(false);
+    for (const tag of ['trailer', 'vehicle', 'player']) expect(over(tag, 4), tag).toBe(false);
   });
 });

@@ -178,6 +178,15 @@ const checks = {
     }, { echo: 'none' });
     return { taken: round(stray(taken.right, 0.5, 3.9), 1), turned: round(stray(turned.right, 0.5, 2.9), 1) };
   },
+  /** Round the head: noise on the left is louder in the left ear, and about as loud in all as without. */
+  async binaural() {
+    const ears = async (binaural: boolean): Promise<[number, number]> => {
+      const r = await play(3, ({ kit }) => kit.loop('n', 'noise', { x: 25, z: 8 }), { binaural, echo: 'none' });
+      return [rms(r.left, 1, 2.9), rms(r.right, 1, 2.9)];
+    };
+    const [l, r] = await ears(true), [l0, r0] = await ears(false);
+    return { leftOverRight: round(db(l, r), 1), inAll: round(db(Math.hypot(l, r), Math.hypot(l0, r0)), 1) };
+  },
   /** The sea to the right, and as loud in all as one voice in the middle. */
   async sea() {
     const coast = new WideSound([12, 32, 60], [0.16, 0.1, 0.05]);

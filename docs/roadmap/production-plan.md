@@ -167,6 +167,16 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
+### 3D sound
+
+Built in the engine, and Curbside plays through it: `SoundSpace`, `WideSound` and `SoundKit` in the guide's [3D sound](../GUIDE.md#3d-sound). Still to come:
+
+| Step | Work | Done when |
+|---|---|---|
+| 1 · TETHER | Its own effects connect to `SoundSpace.place`, with the arena's walls. | A match is as loud as before, and a hook is heard from its side. |
+| 2 · Storm Rescue | The boat's sounds and people calling for help, with the coast as a wide sound. | A person finds a caller by ear, with headphones. |
+| 3 · A person's ears | The siren pass, houses in Port Sterling and the coast, on an iPhone's own speaker and on headphones. | The owner likes it, and frames take no longer than before. |
+
 ### More than one thread
 
 Proposed on December 25, 2026. Games simulate, prepare the next town, build shaders and draw on the browser's main thread, so one long task holds up the picture, touch and menus together. In the crossings measured on a Quadro P1000, most slow frames on the phone tier came from single shader builds of 40 to 101 ms. Some tools already work beside the page: Worlds prepares tiles, Studio merges projects and TETHER's map editor runs its trial matches in one.
