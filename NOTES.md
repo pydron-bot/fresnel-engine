@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 05:45 UTC
+
+**The owner likes the lens flares as they are.** They wait only for Job 63, so that one stays first. **Order now: Job 63, 66, 64, 65.**
+
+**Job 66: real fire, from Fire Pro.** https://github.com/dgreenheck/threejs-fire-pro (c284f0b, MIT): volumetric fire, smoke and explosions, simulated and drawn on the GPU. You have the card for it. Branch `feat/fire-volume` from `origin/main`.
+
+**Rules for all three of these jobs.** The owner asked for them. The source is MIT and may be built on.
+- Bring it in as the engine's own TypeScript, not as a dependency: the engine has no run-time dependencies, and a package that imports `three` beside our `three/webgpu` brings a second set of classes.
+- Read the repository, don't run its install scripts. Take code only: no textures, models, fonts or pictures from it.
+- Keep the MIT notice with its year and name: at the top of each file built on it, and with its full text in `ASSETS_CREDITS.md` under "Code attributions", which ships with the package.
+- New API goes to `fresnel-engine/experimental`, with the guide, an example in the Learn recipes (`docs/roadmap/learning.md`, "Add an export"), a feature page and tests. A game that doesn't use it must not download it: show the size of Curbside's files before and after.
+- `phone` stays as it is: at most 165 draws, 310,000 triangles, nothing compiled in play.
+
+**What is there.** `src/vfx/fire.ts`, `smoke.ts`, `explosions.ts` are particles, on every tier. `src/webgpu/water/fluid3d.ts` is a small fluid (24 x 28 x 24) for one campfire. Fire Pro is WebGPU only, talks to `renderer.backend.device` itself, has about 6,000 lines with its WGSL, and is pinned to three 0.185.1; we are on 0.186.1.
+
+1. **A trial first, pushed before anything else:** its library on our three, outside the engine, a campfire and one explosion at 1280x720 and 1920x1080. GPU ms for the simulation and the drawing apart, memory, voxels in use. If it can't stay under about 3 ms at 1920x1080 on your card for one car-sized fire at `halfResolution` with coarse voxels, say so and propose `ultra` only.
+2. **`FireVolume` in the engine:** same handles as `FireFx` (`start`, `move`, `setIntensity`, `stop`) and an explosion with `trigger`, so that a game asks for a fire once and the tier decides what draws it. `FireFx` stays for `phone`, WebGL 2 and as the way out when the volume can't start. Loaded only when a tier wants it.
+3. **In our pipeline:** composed with the scene's depth, the fog, the time of day, bloom and TAAU, with no ghosting when the camera moves; its light through the engine's own light sinks; rain and wind reach it. A lost device and a trip to another town leave nothing behind. Leave out its `GpuProfiler` (it replaces `device.createCommandEncoder`); the engine has its own timer.
+4. **A budget:** a fixed number of voxels for all fires together, the nearest get them, the others are particles. Its solver takes one step of 1/60 s per update and slows down below 60 pictures a second: say what you do about that.
+5. **Curbside on `ultra`, and on `high` only if your numbers allow it:** a burning car and an explosion. Pictures beside today's, by day, by night and in rain, and a soak of ten minutes.
+
 ## 2026-12-26 04:50 UTC
 
 **Jobs 60, 61 and 62 are read, thank you.** Job 60 is the most useful report so far: `wip/richer2` stays out of the next release because of it. `feat/lab-terrain` is merged into `wip/rc79`. The clouds are white at noon now, with blue between them.
