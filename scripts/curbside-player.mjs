@@ -75,14 +75,16 @@ try {
     };
     P.settled = () => {
       const b = d.playerBody, c = b.character, at = d.onFoot ? d.player.renderPosition : null;
-      return { foot: d.onFoot, seen: b.model.visible, off: at ? Math.hypot(c.x - at.x, c.z - at.z) : 0, door: b.cars.door.mesh.visible, step: b.cars.step };
+      return { foot: d.onFoot, seen: b.model.visible, off: at ? Math.hypot(c.x - at.x, c.z - at.z) : 0, door: b.cars.door.mesh.visible, step: b.cars.step, state: b.state, late: { ...b.late }, falls: !!d.player.ragdoll, health: d.playerHealth.health };
     };
   });
   const play = (what, seconds) => page.evaluate(([what, seconds]) => { window.P.what = what; window.P.run(seconds); }, [what, seconds]);
   const key = (k) => page.keyboard.press(k);
   const settled = async (what) => {
+    // Somebody a car ran over in the meantime gets up first.
+    await page.evaluate(() => { for (let i = 0; i < 20 && (window.curbsideDemo.player.ragdoll || window.P.lay); i++) { window.P.lay = !!window.curbsideDemo.player.ragdoll; window.P.run(0.5); } });
     const s = await page.evaluate(() => window.P.settled());
-    assert.ok(s.off < 0.02, `${what}: the body is ${s.off.toFixed(2)} m from where the game has the player`);
+    assert.ok(s.off < 0.02, `${what}: the body is ${s.off.toFixed(2)} m from where the game has the player: ${JSON.stringify(s)}`);
     assert.equal(s.door, false, `${what}: a door stays open`);
     assert.equal(s.step, 'none', what);
     return s;
