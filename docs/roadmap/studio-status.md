@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 23 · orchard and runtime ready for review, regression checks running · feat/tree-designer
+
+Step 8 implementation at 58380b78. [Five metres from the trunk](studio-proof/trees-close.jpg), [full crowns and Hyper reference](studio-proof/trees-field.jpg), [ages](studio-proof/trees-years.jpg), [phone at one year](studio-proof/trees-phone-year-1.png) and [at 100](studio-proof/trees-phone-year-100.png). Visit `features/tree-designer/index.html`, choose a kind and move Age, or try `?forest=2000&tier=phone`. In Studio use New → Three trees, edit an asset or paint with Solid trunks, then play or publish.
+
+135 focused tests passed, including all eight views at both tiers, growth, mixed plants, walking and two lengths of car. Both software backends hit 20 draws, 59,999 triangles at peak across 16 views of 2,000 trees using five recipes, 2.5 MiB of picture textures and zero new pipelines in play. Same Curbside build, 112 matching hashes. The field API is a subclass so it can accept a tree as a plant kind without changing the shared renderer. Studio batches static, upright, uniformly scaled roots. The full regression run is still in progress after interrupted terminals and a timeout booting the classic page during portability. Job 22 follows.
+
 ## Job 21 · verified · feat/tree-designer
 
 Ready for review at f56ad58c. [Guide, phone and desktop pictures, API example and cost table](studio-trees.md). Start in **New → Three trees**, **Assets → Summer oak → Edit tree**. The separate **Trees** page downloads a GLB. The orchard is at `features/tree-designer/index.html`.
