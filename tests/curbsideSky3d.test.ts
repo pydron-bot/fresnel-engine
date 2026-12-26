@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cloudHeapTransformFor,
   isSky3dEligible,
   mapCurbsideCloudState,
   SKY3D_CONFIG,
@@ -94,5 +95,18 @@ describe('Curbside Sky3D gating and weather mapping', () => {
     expect(SKY3D_CONFIG.height).toBeGreaterThanOrEqual(320);
     expect(SKY3D_CONFIG.strips).toBe(24);
     expect(SKY3D_CONFIG.balanceStrips).toBe(true);
+  });
+
+  it('turns and shifts the fair-weather heap map uniquely by town and by day', () => {
+    const seen = new Set<string>();
+    for (const mapId of ['city', 'sterling', 'lowkey', 'palmera', 'northridge'] as const) {
+      const t0 = cloudHeapTransformFor(mapId, 0);
+      const t1 = cloudHeapTransformFor(mapId, 1);
+      const k0 = `${t0.offsetX}:${t0.offsetZ}:${t0.angleRad}`;
+      const k1 = `${t1.offsetX}:${t1.offsetZ}:${t1.angleRad}`;
+      expect(seen.has(k0)).toBe(false);
+      expect(k0).not.toBe(k1);
+      seen.add(k0);
+    }
   });
 });
