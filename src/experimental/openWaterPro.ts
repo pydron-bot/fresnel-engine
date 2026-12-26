@@ -262,7 +262,7 @@ export class OpenWaterPro {
     if (!baseline && opts.underwater !== false) {
       this.underwater = new UnderwaterLensRig({
         speckCount: this.tier === 'phone' ? 80 : this.tier === 'ultra' ? 320 : 220,
-        shaftCount: this.tier === 'phone' ? 6 : 18,
+        shaftCount: this.tier === 'phone' ? 4 : 6,
         waterLevel: opts.level ?? 0,
         lensBgTex: opts.lensBgTex ?? null,
       });
