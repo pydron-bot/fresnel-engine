@@ -39,7 +39,19 @@ export function projectsHome(status: (text: string) => void) {
       select.add(new Option('Blank project · no files', ''));
       for (const [id, name] of Object.entries(templates)) select.add(new Option(name, id));
       starter.htmlFor = select.id = 'project-template';
-      form.append(label, starter, select, make('button', 'Create', 'primary'));
+      const hint = make('p', '', 'templateHint');
+      const descriptions: Record<Template | '', string> = {
+        '': 'No files yet. Choose Stories for Beacon Pass, or open Studio to build a scene.',
+        drive: 'Drive a rally car on a test track with a dashboard and music.',
+        walk: 'Follow the lanterns on foot. The door opens as you approach.',
+        empty: 'A playable field with a finish gate. Bring your own models.',
+      };
+      hint.id = 'templateHint';
+      select.setAttribute('aria-describedby', hint.id);
+      const describe = () => { hint.textContent = descriptions[select.value as Template | '']; };
+      select.onchange = describe;
+      describe();
+      form.append(label, starter, select, hint, make('button', 'Create', 'primary'));
       form.onsubmit = (event) => {
         event.preventDefault();
         if (input.value.trim()) done({name: input.value.trim(), template: select.value as Template | ''});
@@ -100,7 +112,7 @@ export function projectsHome(status: (text: string) => void) {
       li.append(text, row);
       return li;
     });
-    if (!live.length) items.push(make('li', 'No projects yet. Make one, and add what you have made below to it.', 'empty'));
+    if (!live.length) items.push(make('li', 'No projects yet. Projects stay in this browser. Export a ZIP to keep a copy.', 'empty'));
     const bin = all.filter((p) => p.deleted !== undefined);
     if (bin.length) {
       const li = make('li');

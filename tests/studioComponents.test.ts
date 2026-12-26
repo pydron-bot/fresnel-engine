@@ -3,7 +3,8 @@ import { EntityEditor, MemoryProjectBackend } from 'fresnel-engine/experimental'
 import { extractPrefab, fleetWorkshop, studioTypes } from '../examples/studio/project/components';
 import { workspaceStore } from '../examples/studio/project/kinds';
 import { issueLines } from '../examples/studio/shell/entityIssues';
-import { entityLayout } from '../examples/studio/shell/entityLayout';
+import { Quaternion, Vector3 } from 'three';
+import { entityLayout, setSurfacePose } from '../examples/studio/shell/entityLayout';
 import { nodes, spec } from '../examples/studio/shell/document';
 import { encodeScene } from '../src/experimental/scene';
 
@@ -107,4 +108,32 @@ it('leaves a place in the scene to the scene when a part becomes a prefab or a v
   await editor.edit('Prefab', async (e) => void (await extractPrefab(e.open(street), idea, 'Idea')));
   expect((await editor.resolve(street)).issues).toEqual([]);
   expect(project.undoLabel).toBe('Prefab');
+});
+
+it('snaps two linked instances in one edit, keeps inherited headings and restores both with undo', async () => {
+  const { editor, project, street, car, unit, base, scene } = await fleet();
+  await editor.edit('Change one paint', e => e.open(street).set(unit, 'paint.color', '#eecc44'));
+  const before = await editor.read(street);
+  const source = await editor.read(base);
+  const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.25);
+  await editor.edit('Place on surface', edit => {
+    const doc = edit.open(street);
+    for (const [i, id] of [car, unit].entries()) {
+      setSurfacePose(doc, {
+        id, position: new Vector3(4 * i, 3, 1), rotation,
+        point: new Vector3(), normal: new Vector3(0, 1, 0), join: 'face',
+      }, null);
+      expect(doc.field(id, 'transform.yaw').from).not.toBe('here');
+    }
+  });
+  const items = await scene();
+  for (const [i, id] of [car, unit].entries()) {
+    const n = items.find(n => n.id === id)!;
+    expect(n.position).toEqual([4 * i, 3, 1]);
+    expect(new Quaternion(...n.rotation).angleTo(rotation)).toBeLessThan(1e-6);
+  }
+  expect((await editor.resolve(street)).entities.find(e => e.path === unit)!.components.paint.color).toBe('#eecc44');
+  expect(await editor.read(base)).toEqual(source);
+  await project.undo();
+  expect(await editor.read(street)).toEqual(before);
 });

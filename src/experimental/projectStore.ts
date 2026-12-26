@@ -16,6 +16,7 @@ import { ProjectKinds } from './projectKinds';
 import {
   assetOf,
   checkProjectName,
+  compareEngineVersions,
   documentOf,
   entryOf,
   fileNameFor,
@@ -43,6 +44,7 @@ import {
   type ProjectRef,
   type ProjectReference,
 } from './projectManifest';
+import { isScriptFile, keepScripts, scriptEngine } from './projectScript';
 import { sha256Hex } from './worldAssets';
 
 export interface ProjectWrite {
@@ -110,6 +112,8 @@ export interface ProjectContents {
   earlier?: Record<string, string[]>;
   /** What a person should know about how it was read. */
   notes?: string[];
+  /** The manifest as the folder has it, when files in it are to be somewhere else. */
+  held?: ProjectManifest;
 }
 interface Step {
   /** What was done to the project after this state. */
@@ -571,6 +575,8 @@ export class ProjectDraft {
     if (entryOf(this.manifest, id)) throw new ProjectError('That ID is already used.');
     const hash = await this.keep(kind, name, data);
     this.manifest.documents[id] = { kind, name: name.trim(), hash, path: freePath(this.manifest, place.folder ?? k?.folder ?? 'Other', fileNameFor(name), k?.extension ?? `${kind}.json`) };
+    if (isScriptFile(this.manifest.documents[id]) && compareEngineVersions(this.manifest.engine.min, scriptEngine())! < 0)
+      this.manifest.engine.min = scriptEngine();
     return id;
   }
   async write(id: string, data: unknown) {
@@ -642,6 +648,7 @@ export class ProjectDraft {
     const file = e.path.slice(e.path.lastIndexOf('/') + 1);
     const problem = pathProblem(clean ? `${clean}/${file}` : file);
     if (problem) throw new ProjectError(`That folder can’t be used: ${problem}.`);
+    if (!('bytes' in e)) keepScripts({ ...e, path: clean ? `${clean}/${file}` : file });
     const dot = file.indexOf('.', 1);
     e.path = freePath(this.manifest, clean, file.slice(0, dot), file.slice(dot + 1), id);
   }

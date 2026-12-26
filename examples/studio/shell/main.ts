@@ -1,3 +1,6 @@
+import { surfaceTool } from '../../../tools/editor/surfaceTool';
+import { applyPoses } from '../../../tools/editor/surfacePlacement';
+import { cast } from '../motion/runtime';
 import { Components } from './entities';
 import { Designer } from './designer';
 import { rallyHud } from './hudSample';
@@ -34,8 +37,10 @@ import {
   uid,
   type Layout,
   type Item,
+  saved,
 } from './document';
 import { line, properties, choice, type Edit } from './fields';
+import { course as courseOf } from './course';
 import { viewport } from './viewport';
 import { Shelf } from './assets';
 
@@ -47,7 +52,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
   docs = el<HTMLSelectElement>('docs');
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
-delegateTaps(document.body);
+delegateTaps(document.body, 'button:not([data-hold])');
 const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
@@ -124,7 +129,7 @@ async function boot() {
   };
   window.addEventListener('error', (e) => error(e.message));
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
-  const view = await viewport(canvas, el('telemetry'), log, select, move);
+  const view = await viewport(canvas, el('telemetry'), log, select, move, cast);
   el('backend').textContent = view.backend;
   const shelf = new Shelf(
     p,
@@ -136,6 +141,7 @@ async function boot() {
     (ref) => {
       const n = box(uid());
       n.model = ref;
+      if (layout && !components.active) n.position = view.modelPosition(ref) ?? n.position;
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       add([n]);
     },
@@ -233,6 +239,21 @@ async function boot() {
     warn,
     log,
   );
+  const surface = surfaceTool({
+    ...view.surface,
+    allowed: () => !!layout && !playing && !pending && !designer.active,
+    selection: () => [...selected],
+    choose(ids) {
+      selected = new Set(ids);
+      tree();
+      inspect();
+      view.mark(selected);
+    },
+    commit(poses) {
+      if (components.active) components.placeOnSurface(poses);
+      else edit('Place on surface', (d) => applyPoses(nodes(d), poses));
+    },
+  });
   function move(x: number, z: number) {
     if (components.active && layout) return components.move(new Set(selected), x, z);
     const ids = new Set(selected);
@@ -417,9 +438,25 @@ async function boot() {
     }
     enter();
     drawer();
+    if (entry.kind === 'model-setup') {
+      run(async () => {
+        const ref = (await p.read<{ source: string }>(id)).source;
+        await (await import('../motion/setup')).editSetup(p, parseProjectRef(ref)!.id);
+      });
+      return;
+    }
+    if(entry.kind==='behavior'){
+      const names=layout?nodes(layout).filter(n=>n.behavior?.ref===projectRef('behavior',id)).map(n=>n.name??n.id):[];
+      run(async()=>(await import('../behavior/editor')).editBehavior(p,id,undefined,names));
+      return;
+    }
+    if (entry.kind === 'motion') {
+      run(async () => (await import('../motion/editor')).editMotion(p, id));
+      return;
+    }
     if (!localKinds.includes(entry.kind)) {
       run(async () => {
-        if (entry.kind === missionKind) {
+        if (entry.kind === missionKind || entry.kind === 'studio-story') {
           nextPage = new URL('./project.html?id=' + p.id + '&mission=' + id, location.href);
           return;
         }
@@ -508,6 +545,7 @@ async function boot() {
     await calm();
     const m = p.manifest;
     manager.textContent = m.name;
+    manager.title = 'Project files · ' + m.name;
     document.title = m.name + ' · Fresnel Studio';
     for (const [id, title] of [
       ['undo', p.undoLabel],
@@ -518,11 +556,11 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => localKinds.includes(d.kind) || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='behavior' || d.kind===missionKind || d.kind==='studio-story' || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     // A game that starts with a mission is edited here in the mission's own scene.
-    if (m.documents[current]?.kind === missionKind)
+    if ([missionKind,'studio-story'].includes(m.documents[current]?.kind))
       current = parseProjectRef((await p.read<{ scene: string }>(current).catch(() => undefined))?.scene)?.id ?? '';
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
@@ -543,7 +581,7 @@ async function boot() {
     try {
       next = await components.load(kind === 'entities' ? current : '');
       if (kind === 'hud') hud = await p.read<HudDocument>(current);
-      else if (current) next ??= await p.read<Layout>(current);
+      else if (current) next ??= saved(await p.read<Layout>(current));
     } catch (e) {
       await components.load('');
       next = undefined;
@@ -552,6 +590,8 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
+    if (changed || !next) surface.off();
+    else surface.cancel();
     layout = next;
     el('unread').hidden = !unread;
     if (unread)
@@ -567,6 +607,7 @@ async function boot() {
     multiple.hidden = !!hud || components.active;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
+    el('surface').hidden = !layout || !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
     const restoreWidget =
@@ -603,7 +644,7 @@ async function boot() {
       if (jump) selected = new Set([jump]);
       const present = new Set(all.map((n) => n.id));
       selected = new Set([...selected].filter((id) => present.has(id)));
-      view.show(layout, selected, changed || !!jump);
+      view.show(layout, selected, changed || !!jump, changed && !jump);
       jump = '';
       for (const n of all)
         if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
@@ -629,6 +670,20 @@ async function boot() {
   }).observe(el('pad'));
   let playHud: HudDocument | undefined, overlay: ReturnType<typeof mountHud> | undefined;
   let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
+  const liveCode=el<HTMLButtonElement>('liveCode');
+  liveCode.onclick=async()=>{
+    if(!playing||!layout)return;
+    const active=nodes(layout).filter(n=>n.behavior);
+    const refs=[...new Set(active.map(n=>n.behavior!.ref))];
+    const ref=refs.length===1?refs[0]:await choose('Edit in Play','Choose a behavior.',refs.map(r=>({value:r,label:p.manifest.documents[parseProjectRef(r)!.id].name})));
+    if(!ref)return;
+    try{
+      const objects=active.filter(n=>n.behavior!.ref===ref).map(n=>n.name??n.id);
+      const result=await (await import('../behavior/editor')).editBehavior(p,parseProjectRef(ref)!.id,view.replaceBehavior,objects);
+      if(result!==undefined){changedDuringPlay=true;log(result);warn(result);}
+    }catch(e){error(e);}
+    canvas.focus();
+  };
   function stop() {
     if (!playing) return;
     overlay?.dispose();
@@ -639,6 +694,7 @@ async function boot() {
     soundtrack?.dispose();
     soundtrack = undefined;
     playing = false;
+    liveCode.hidden=true;
     document.body.classList.remove('playing');
     play.textContent = '▶ Play';
     el('pad').hidden = true;
@@ -650,7 +706,34 @@ async function boot() {
     log('Stopped · returned to edit');
     play.focus();
   }
-  function start() {
+  /** The gold gate ends the run here as it does in the published game. */
+  function finish(seconds: number) {
+    if (!playing) return;
+    view.pause(true);
+    const result = make('div', '', 'courseHint');
+    result.setAttribute('role', 'status');
+    result.tabIndex = -1;
+    result.append(make('strong', 'Finish · ' + seconds.toFixed(1) + ' s'));
+    const again = button('Again', () => {
+      stop();
+      void start();
+    }, '', 'primary');
+    const pad = el('pad');
+    const edit = button('Edit', stop);
+    // The finger that held Forward lets go over one of these. Only a press that began here counts.
+    for (const b of [again, edit]) {
+      let pressed = false;
+      b.addEventListener('pointerdown', () => (pressed = true));
+      b.addEventListener('click', (e) => e.detail && !pressed && e.stopImmediatePropagation(), true);
+    }
+    pad.replaceChildren(result, again, edit);
+    pad.hidden = false;
+    // Not the button itself: Space is the handbrake, and somebody may be holding it.
+    result.focus();
+    log('Finish · ' + seconds.toFixed(1) + ' s');
+  }
+  let asking = false;
+  async function start() {
     if (playing) {
       stop();
       return;
@@ -661,7 +744,22 @@ async function boot() {
     }
     if (!layout && !designer.active) return;
     try {
+      const approvedLayout=layout;
+      if(components.active&&components.codeIssue)throw Error(components.codeIssue);
+      if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
+        // A second tap on Play must not put a second question on top of the first.
+        if(asking)return;
+        asking=true;
+        try{
+          if(!await (await import('../behavior/permission')).permit(p.id,nodes(layout)))return;
+        }finally{
+          asking=false;
+        }
+        if(pending||playing||approvedLayout!==layout)return;
+        liveCode.hidden=false;
+      }
       drawer();
+      surface.off();
       playing = true;
       play.textContent = '■ Stop';
       document.body.classList.add('playing');
@@ -671,7 +769,23 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined);
+      const course = layout && courseOf(layout);
+      const trail = course && !course.car;
+      let testing = false,
+        over = false;
+      const lost = make('span');
+      const car = view.start(score, (values, at) => {
+        overlay?.update(values);
+        if (!course || testing || over) return;
+        const state = course.step(at);
+        if (state === 'finish') {
+          over = true;
+          queueMicrotask(() => finish(at.seconds));
+        } else if (state === 'away') {
+          view.home();
+          lost.textContent = 'That was the edge. Back at the start.';
+        }
+      }, undefined, undefined, components.active, !!trail);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -679,6 +793,24 @@ async function boot() {
       const pad = el('pad');
       pad.hidden = false;
       pad.replaceChildren();
+      if (course) {
+        const hint = make('div', '', 'courseHint');
+        const touch = matchMedia('(pointer: coarse)').matches;
+        if (car) {
+          hint.append(
+            make('strong', 'Drive through the gold gate'),
+            make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
+          );
+        } else {
+          hint.append(
+            make('strong', 'Walk to the gold finish'),
+            make('span', 'The wooden gate opens as you approach.'),
+            make('span', (touch ? 'Hold ↑' : 'Hold W') + ' to walk and start the clock.'),
+          );
+        }
+        hint.append(lost);
+        pad.append(hint);
+      }
       for (const [name, code] of [
         ['◀', car ? 'KeyA' : 'ArrowLeft'],
         ['▶', car ? 'KeyD' : 'ArrowRight'],
@@ -705,10 +837,13 @@ async function boot() {
       if (car)
         pad.append(
           button('Test turn', () => {
+            testing = true;
             view.restart(true);
             canvas.focus();
           }),
           button('Reset', () => {
+            testing = false;
+            course?.restart();
             view.restart(false);
             canvas.focus();
           }),
@@ -764,13 +899,23 @@ async function boot() {
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
       { label: 'Test track', value: 'track' },
+      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
+      { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
+      { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
+      { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'lift') return components.lift();
+    if(kind==='keygate')return components.gate();
+    if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
+    if (kind === 'park') return components.park();
     if (kind === 'fleet' || kind === 'entities') return components.create(kind === 'fleet');
     if (kind === 'hud' || kind === 'blank') {
       const name = await ask('New interface', 'Name', kind === 'hud' ? 'Rally HUD' : 'Interface', 'Create');
@@ -923,7 +1068,9 @@ async function boot() {
   });
   for (const _ of recovered) log('Recovered a project save');
   if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
+  const initial = current;
   run(pull);
+  if (['motion', 'model-setup','behavior'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
 }
 boot().catch((e) => {
   warn(String(e));
