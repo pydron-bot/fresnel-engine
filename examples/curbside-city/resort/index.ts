@@ -81,7 +81,7 @@ export function buildResort(ctx: PlaceKitContext): PlaceKit | null {
 }
 
 /** Sliced version of {@link buildResort} so blocks and shore pieces yield between frames during road crossings. */
-export function* buildResortSteps({ parent, map, tier, collision, lift, graph, field }: PlaceKitContext): Steps<PlaceKit | null> {
+export function* buildResortSteps({ parent, map, tier, collision, lift, graph, field, rest }: PlaceKitContext): Steps<PlaceKit | null> {
   if (!lift) return null;
   const group = new THREE.Group();
   group.name = 'palmera-resort';
@@ -138,7 +138,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   solids.push(...resortSolids(scenes));
   all.signs.push(...resortLetters(scenes));
   const berths = moorings(map);
-  const pieces = placePieces(group, scenes, berths, { plain, afloat, lit }, map, phone);
+  const pieces = placePieces(group, scenes, berths, { plain, afloat, lit }, map, phone, rest);
   yield 'palmera: kit';
   const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
   if (walls) group.add(walls.mesh);
