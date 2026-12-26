@@ -447,7 +447,7 @@ import {
 } from '../../src/index';
 import { homeScreenReport } from '../../src/offline';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
-import { GLOW, SeededRandom } from '../../src/index';
+import { emitLampHalos, GLOW, lampHaloAmount, SeededRandom } from '../../src/index';
 import {
   atlasPlace,
   properName,
@@ -3810,10 +3810,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // on Northridge 40% of them water bombers (the original's WATER_BOMBERS; its engine drone isn't ported).
   const flyovers = new Flyovers(islandFlyer.value);
   if (place.life.bombers) flyovers.bombers = place.life.bombers;
+  const halosOn = urlParams.get('halos') !== '0';
   carFxFrame.extraGlows = (g, view) => {
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity, hasPower);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
+    // Atmospheric Mie halos round street lamps in mist and rain (0 extra draws via GlowSprites; `?halos=0` off).
+    if (halosOn) {
+      const air = Math.max(weather.rainIntensity, worldLight.mist.value);
+      const overheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !inTitleView();
+      const strength = lampHaloAmount(sky.night, weather.rainIntensity, worldLight.mist.value) * (overheadNow ? 0.5 : 1) * (1 - 0.85 * (powerGrid?.isBlackout ? 1 : 0));
+      emitLampHalos(g, farLamps, camera.position, citySurfaceHeight, lampLit, {
+        air,
+        strength,
+        reach: pipeline.tier === 'phone' ? 65 : 115,
+        maxHalos: pipeline.tier === 'phone' ? 28 : 64,
+        compact: pipeline.tier === 'phone',
+      });
+    }
     // Blackout details (0 extra draws via GlowSprites): pedestrian phone torches in dark blocks + dark crew van reflectors!
     if (sky.night > 0.35 && (powerGrid?.isBlackout || lastPowerCutRadius > 0)) {
       const fx = onFoot ? player.position.x : car.position.x;
