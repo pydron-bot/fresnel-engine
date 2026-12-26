@@ -2,16 +2,16 @@
  * Getting into Curbside's boats and out of them, as it is seen (`BoatBoarding`): from a pier up over the side, out of
  * the water over the rail, down onto the pier again or off the edge. The game has the player aboard, or ashore, from the
  * first moment; this only moves the body there, with every hand and foot on the boat or the pier as they are that frame.
- * So nothing that goes wrong on the way (an arrest, an explosion, a save) has to know about it.
+ * So nothing that goes wrong on the way (an arrest, an explosion, a save) has to know about it. In between it lays
+ * whoever swims on their front (`Afoot`).
  */
 import * as THREE from 'three';
 import {
-  dropIntoWater, haulOut, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidPuppet, HumanoidStance, stepOver, stepUp, type HumanoidBone, type HumanoidPoint,
+  dropIntoWater, haulOut, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidPuppet, HumanoidStance, HumanoidSwimmer, stepOver, stepUp, type HumanoidBone, type HumanoidPoint,
 } from '../../src/kits/characters/index';
 import { deckAt, boatModel } from './boatModels';
 import type { Boat } from './boats';
 import { airTime, Overboard } from './overboard';
-import { SWIM_DEPTH } from './waterPhysics';
 
 export interface BoardingBody {
   /** A copy of the player's skeleton at rest, for this alone. */
@@ -26,7 +26,11 @@ export interface BoardingShore {
   /** How far over the water whoever is at (x, z) is drawn, m, on a map in relief (`HarbourInput.raised`). */
   raised?(x: number, z: number): number;
 }
+/** The player off the boats: where they are, how fast they go, m/s, and how the clips have them. */
+export interface Afoot { x: number; z: number; yaw: number; speed: number; swims: boolean; model: THREE.Object3D }
 
+/** From their feet onto their front in the water, and back, s. */
+const LAY = 0.45;
 /** Somebody in a hurry, who still takes their time over a high side. */
 const TEMPO = 1.35;
 const tempo = (height: number): number => TEMPO * Math.min(1, 0.75 / Math.max(0.1, height));
@@ -67,6 +71,9 @@ export class BoatBoarding {
     pier: new HumanoidFrame(), quay: new HumanoidFrame(), seat: new HumanoidFrame(), world: new HumanoidFrame().set(new THREE.Vector3(), new THREE.Quaternion()),
   };
   private readonly overboard: Overboard;
+  private readonly swimmer: HumanoidSwimmer;
+  /** 0 on their feet … 1 swimming. */
+  private wet = 0;
   private falling: { x: number; z: number } | null = null;
   private readonly still = new HumanoidFrame().set(new THREE.Vector3(), new THREE.Quaternion());
   private readonly at = new HumanoidFrame();
@@ -78,6 +85,7 @@ export class BoatBoarding {
   constructor(body: BoardingBody, private readonly shore: BoardingShore, private readonly hip: number, private readonly splash: (x: number, z: number) => void = () => {}) {
     this.puppet = new HumanoidPuppet(body.rig);
     this.overboard = new Overboard(this.puppet);
+    this.swimmer = new HumanoidSwimmer(this.puppet);
     this.rides = clipStance(body, this.puppet, 'ride');
     this.stands = clipStance(body, this.puppet, 'idle');
   }
@@ -176,13 +184,14 @@ export class BoatBoarding {
   }
 
   /** One drawn frame. The rig to show the body as, or null when it is done and the clips have it again. */
-  update(dt: number): THREE.Object3D | null {
-    if (this.falling) return this.fall(dt, this.falling);
+  update(dt: number, afoot: Afoot | null = null): THREE.Object3D | null {
+    if (this.falling) return this.fall(dt, this.falling, afoot);
     const n = this.now;
-    if (!n) return null;
+    if (!n) return this.swim(dt, afoot);
     if (!n.boat.alive || (n.t += dt) >= n.end + n.blend) {
       this.now = null;
-      return null;
+      this.wet = +(!n.aboard && !n.dry);
+      return this.swim(dt, afoot);
     }
     this.place();
     n.move.sample(Math.min(n.t, n.end), this.frames, this.puppet, this.stance);
@@ -190,6 +199,7 @@ export class BoatBoarding {
     if (n.t > n.end) {
       // Into the seat, or into their own stride.
       if (n.aboard) this.last.carry(this.rides, this.still, this.frames.seat);
+      else if (!n.dry) this.float(dt, n.to.x, n.to.z, n.to.yaw, 0, this.last);
       else this.last.carry(this.stands, this.still, this.at.set(P.set(n.to.x, n.to.y, n.to.z), Q.setFromAxisAngle(UP, n.to.yaw)));
       this.stance.mix(this.stance, this.last, THREE.MathUtils.smootherstep(n.t, n.end, n.end + n.blend));
     }
@@ -201,17 +211,37 @@ export class BoatBoarding {
     return this.puppet.rig;
   }
 
-  private fall(dt: number, to: { x: number; z: number }): THREE.Object3D | null {
+  private float(dt: number, x: number, z: number, yaw: number, speed: number, out: HumanoidStance): void {
+    this.swimmer.pose(dt, x, z, this.water(x, z), yaw, speed, 0, out);
+  }
+  /** On their front while they get on, upright and treading water when they don't. */
+  private swim(dt: number, afoot: Afoot | null): THREE.Object3D | null {
+    if (!afoot) this.wet = 0;
+    if (!afoot || (this.wet = THREE.MathUtils.clamp(this.wet + (afoot.swims ? dt : -dt) / LAY, 0, 1)) <= 0) return null;
+    this.float(dt, afoot.x, afoot.z, afoot.yaw, afoot.speed, this.stance);
+    if (this.wet < 1) {
+      read(afoot.model, this.puppet, this.last);
+      this.stance.mix(this.last, this.stance, THREE.MathUtils.smootherstep(this.wet, 0, 1));
+    }
+    this.puppet.pose(this.stance, dt);
+    return this.puppet.rig;
+  }
+
+  private fall(dt: number, to: { x: number; z: number }, afoot: Afoot | null): THREE.Object3D | null {
     const o = this.overboard;
     if (o.update(dt, this.water)) this.splash(o.at.x, o.at.z);
     // Up again, and on with whatever the player does.
     const k = o.wet ? THREE.MathUtils.smoothstep(o.swum, 1, 1.6) : 0;
     if (k >= 1) {
       this.falling = null;
-      return null;
+      this.wet = 1;
+      return this.swim(dt, afoot);
     }
     this.stance.copy(o.stance);
-    if (k > 0) this.stance.mix(this.stance, this.last.carry(this.stands, this.still, this.at.set(P.set(to.x, -SWIM_DEPTH, to.z), Q.setFromAxisAngle(UP, o.yaw))), k);
+    if (k > 0) {
+      this.float(dt, to.x, to.z, o.yaw, 0, this.last);
+      this.stance.mix(this.stance, this.last, k);
+    }
     this.puppet.pose(this.stance, dt);
     return this.puppet.rig;
   }

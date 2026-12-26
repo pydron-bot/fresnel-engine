@@ -334,6 +334,29 @@ describe('the stretch between', () => {
     expect(t.log).toEqual(['lowkey from the street']);
   });
 
+  it('Port Sterling: up and down its main street, which lies in line with a bridge, and every way through the town: one place is begun at most, and kept until they are on the other’s road', () => {
+    const { t, drive } = town('sterling');
+    const up: [number, number][] = [[-200, -95], [280, -95]], down: [number, number][] = [[280, -95], [-200, -95]];
+    drive(up);
+    expect(t.log).toEqual(['palmera from the street']);
+    // Back, up the street that leads to the other bridge as far as its mouth, and round again.
+    for (let i = 0; i < 3; i++) {
+      drive(down);
+      drive([[0, -95], [0, -200]]);
+      drive([[0, -200], [0, -95]]);
+      drive(up);
+    }
+    expect([t.log, t.begun]).toEqual([['palmera from the street'], 'palmera']);
+    // Over that bridge for good: the City after all.
+    drive([[0, -95], [0, -205]]);
+    expect(t.begun).toBe('palmera');
+    // (Begun at the end of the crossroads, not further out: every metre later is time in the fog.)
+    drive([[0, -205], [0, -225]]);
+    expect([t.log, t.begun]).toEqual([['palmera from the street', 'city from the road'], 'city']);
+    drive([[0, -225], [0, -290], [-18, -390]]);
+    expect([t.log, t.begun]).toEqual([['palmera from the street', 'city from the road'], 'city']);
+  });
+
   it('Low Key: along the boulevard to either bridge in the west one place is begun, and never changed for the other in the street', () => {
     // (Its nodes: 1 and 0 on the boulevard, 8 and 26 the mouths of the roads to the City and to Palmera, 53 m apart.)
     const city = town('lowkey', 25);

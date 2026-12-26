@@ -17,7 +17,7 @@ import { meshOf, resortMaterial } from './material';
 import { Mesher } from './mesher';
 import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
-import { HULLS, moorings, resortLetters, resortScenes, resortSolids } from './layout';
+import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
 import { placePieces } from './pieces';
 import { fireworks, searchlights } from './show';
@@ -81,7 +81,7 @@ export function buildResort(ctx: PlaceKitContext): PlaceKit | null {
 }
 
 /** Sliced version of {@link buildResort} so blocks and shore pieces yield between frames during road crossings. */
-export function* buildResortSteps({ parent, map, tier, collision, lift, graph, field }: PlaceKitContext): Steps<PlaceKit | null> {
+export function* buildResortSteps({ parent, map, tier, collision, lift, graph, field, rest }: PlaceKitContext): Steps<PlaceKit | null> {
   if (!lift) return null;
   const group = new THREE.Group();
   group.name = 'palmera-resort';
@@ -137,8 +137,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   const scenes = resortScenes(map);
   solids.push(...resortSolids(scenes));
   all.signs.push(...resortLetters(scenes));
-  const berths = moorings(map);
-  const pieces = placePieces(group, scenes, berths, { plain, afloat, lit }, map, phone);
+  const pieces = placePieces(group, scenes, moorings(map), { plain, afloat, lit }, map, phone, rest);
   yield 'palmera: kit';
   const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
   if (walls) group.add(walls.mesh);
@@ -166,7 +165,6 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     neon,
     views: [town.batch],
     stands: solids,
-    berths: berths.map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })),
     paved: (x, z) => pavedAt(paving, field, x, z) || onWalk(shore, x, z),
     update(time, night, x, z) {
       pieces.update(time, night, x, z);

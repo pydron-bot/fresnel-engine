@@ -44,12 +44,13 @@ const PER_MAP_PARAMS = ['mission', 'look', 'hour', 'rain', 'afterhours'];
 /** The service worker's state on `<html>` outlives every session. */
 const KEEP_ATTRS = ['data-offline', 'data-update'];
 
+// A download that fails, breaks off or falls silent is tried again, below everything else that wraps `fetch`. Before the
+// scope below, which has the timers taken for the session's whose code sets them: a download may outlive that session.
+retryFetch();
 const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
 bindTapListeners();
 const held = new HeldInput();
-// A download that fails or breaks off is tried again, below everything else that wraps `fetch`.
-retryFetch();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);
@@ -90,7 +91,7 @@ const services: PageServices = {
     begun: () => ahead.place?.map ?? null,
     prepare: (to, need) => !switching && ahead.prepare(to, need),
     rest: () => !switching && ahead.rest(),
-    forget: () => !switching && ahead.letGo(),
+    forget: (far) => !switching && (far ? ahead.away() : ahead.letGo()),
     state: (to) => (switching ? 'preparing' : ahead.state(to)),
     go,
   },
@@ -199,6 +200,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   if (switching || !now || to === now.map) return;
   switching = true;
   if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
+  let covered = false;
   if (how === 'switch') {
     // Once it covers the town, the town stops: all the time goes to the next one.
     const { session } = now;
@@ -206,13 +208,19 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     services.radio.brace();
     scope.outside(() => {
       passage.open(to);
-      setTimeout(() => switching && session.loop.stop(), COVERED_MS);
+      setTimeout(() => {
+        if (!switching) return;
+        session.loop.stop();
+        covered = true;
+        ahead.place?.alone();
+      }, COVERED_MS);
     });
   }
   if (how === 'switch') await ahead.cleared();
   if (how === 'switch' && (ahead.place || ahead.can(to))) {
     const place = ahead.place ?? ahead.begin(to, false);
-    place.hurry('now');
+    if (covered) place.alone();
+    else place.hurry('now');
     scope.outside(() => passage.follow(() => place.progress));
     await place.done;
     if (place.ready) {

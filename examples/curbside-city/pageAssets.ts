@@ -23,7 +23,7 @@ interface Kept {
 }
 
 let fetchCacheOn = false;
-const kept = new Map<string, Promise<Kept | null>>();
+const kept = new Map<string, Promise<Kept>>();
 
 /** A GET for one of our own versioned assets. */
 function cacheable(url: URL, init?: RequestInit): boolean {
@@ -33,21 +33,18 @@ function cacheable(url: URL, init?: RequestInit): boolean {
 
 /**
  * The page's own download, awaited and not `then`ed: the session that asked may be let go on the way, and its
- * `then`s with it (`standbyPage.ts`); the next one to ask gets the same download.
+ * `then`s with it (`standbyPage.ts`); the next one to ask gets the same download. So it isn't stopped by that session's
+ * signal either, and what it waits for between two tries is a timer of the page's (`retryFetch`, called in `main.ts`
+ * before a session's timers are told apart). It always ends: with the file, or with what went wrong.
  */
-async function download(get: typeof fetch, input: RequestInfo | URL, init?: RequestInit): Promise<Kept | null> {
-  try {
-    const res = await get(input, init);
-    if (!res.ok) return null;
-    const headers: [string, string][] = [];
-    res.headers.forEach((v, k) => {
-      // The body is decoded: its encoding and compressed length no longer apply.
-      if (k !== 'content-encoding' && k !== 'content-length') headers.push([k, v]);
-    });
-    return { buf: await res.arrayBuffer(), status: res.status, statusText: res.statusText, headers };
-  } catch {
-    return null;
-  }
+async function download(get: typeof fetch, input: RequestInfo | URL, init?: RequestInit): Promise<Kept> {
+  const res = await get(input, { ...init, signal: null });
+  const headers: [string, string][] = [];
+  res.headers.forEach((v, k) => {
+    // The body is decoded: its encoding and compressed length no longer apply.
+    if (k !== 'content-encoding' && k !== 'content-length') headers.push([k, v]);
+  });
+  return { buf: await res.arrayBuffer(), status: res.status, statusText: res.statusText, headers };
 }
 
 /**
@@ -99,12 +96,17 @@ export function keepVersionedDownloads(): void {
     if (!p) {
       kept.set(key, (p = download(orig, input, init)));
     }
-    const k = await p;
-    if (!k) {
-      // Not kept (an error, a failed request): this time from the network as usual, and the next asks again.
-      if (kept.get(key) === p) kept.delete(key);
-      return orig(input, init);
+    // Only a file is kept: after an error, the next to ask has it fetched again.
+    const forget = (): void => void (kept.get(key) === p && kept.delete(key));
+    let k: Kept;
+    try {
+      k = await p;
+    } catch (error) {
+      forget();
+      throw error;
     }
+    if (k.status !== 200) forget();
+    (init?.signal ?? (input instanceof Request ? input.signal : null))?.throwIfAborted();
     const headers = new Headers(k.headers);
     headers.set('content-length', String(k.buf.byteLength));
     return new Response(k.buf.slice(0), { status: k.status, statusText: k.statusText, headers });

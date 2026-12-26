@@ -174,6 +174,7 @@ export class Builder {
     }
     const idx = (painted ? this.layers : [...this.layers].reverse()).flat();
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+    yield 'the paving: its mesh';
     g.computeBoundingSphere();
     return g;
   }

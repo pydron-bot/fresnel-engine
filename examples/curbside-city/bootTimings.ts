@@ -37,6 +37,9 @@ export class BootTimer {
   /** Told of each lap and each {@link did} (`travel/nextPlace.ts` counts by the name). */
   onDone: ((what: string) => void) | null = null;
 
+  /** How far along the warm-up is, 0..1 (0: it hasn't begun). */
+  warmed = 0;
+
   /** The laps so far. */
   get laps(): number {
     return this.record.steps.reduce((n, s) => n + (s.parallel ? 0 : 1), 0);

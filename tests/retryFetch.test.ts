@@ -82,6 +82,52 @@ describe('retryFetch', () => {
     expect(seen.n).toBe(1);
   });
 
+  /** An answer that never comes, but for being stopped. */
+  const silence = (_: unknown, init?: RequestInit) => new Promise<Response>((_r, no) => init!.signal!.addEventListener('abort', () => no(init!.signal!.reason)));
+
+  it('asks again when a server neither answers nor fails', async () => {
+    const seen = { n: 0 };
+    globalThis.fetch = ((u: unknown, init?: RequestInit) => (seen.n++ < 2 ? silence(u, init) : Promise.resolve(ok()()))) as typeof fetch;
+    undo = retryFetch({ filter: () => true, delays: [1, 1, 1], stall: 20 });
+    expect(await bytes(await fetch('a.glb'))).toEqual([...FILE]);
+    expect(seen.n).toBe(3);
+  });
+
+  it('gives up after its last silent try, and at once when it is cancelled in one', async () => {
+    let n = 0;
+    globalThis.fetch = ((u: unknown, init?: RequestInit) => (n++, silence(u, init))) as typeof fetch;
+    undo = retryFetch({ filter: () => true, delays: [1], stall: 20 });
+    await expect(fetch('a.glb')).rejects.toThrow('sent nothing');
+    expect(n).toBe(2);
+    const stop = new AbortController(), asked = fetch('a.glb', { signal: stop.signal });
+    stop.abort();
+    await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+    expect(n).toBe(3);
+  });
+
+  it('goes on where a body fell silent, and leaves a slow one alone', async () => {
+    const quiet = (after: number) => () => {
+      let at = 0;
+      return new Response(new ReadableStream({ pull(c) {
+        if (at >= after) return new Promise(() => {});
+        c.enqueue(FILE.slice(at, at += 100));
+      } }), { headers: { ETag: '"a"' } });
+    };
+    const seen = serve([quiet(300), ok()], { stall: 40 });
+    expect(await bytes(await fetch('a.glb'))).toEqual([...FILE]);
+    expect(seen.n).toBe(2);
+    undo();
+    // Each part well within the limit, all of them together far beyond it.
+    let at = 0;
+    const slow = serve([() => new Response(new ReadableStream({ async pull(c) {
+      await new Promise((r) => setTimeout(r, 25));
+      if (at >= FILE.length) return c.close();
+      c.enqueue(FILE.slice(at, at += 100));
+    } }))], { stall: 200 });
+    expect(await bytes(await fetch('a.glb'))).toEqual([...FILE]);
+    expect(slow.n).toBe(1);
+  });
+
   it('keeps the loading bar right through a break', async () => {
     serve([ok(300), ok()]);
     const load = new LoadProgress([{ id: 'files', label: 'Files' }]), untrack = trackFetchProgress(load, 'files');

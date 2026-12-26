@@ -139,6 +139,7 @@ export {
   LAMP_FAR,
   lampHeads,
   buildLampField,
+  lampFieldSteps,
   fieldLampsNear,
   lampLightAt,
   lampTerm,

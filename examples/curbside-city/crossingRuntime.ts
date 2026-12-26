@@ -92,8 +92,8 @@ export interface RoadAhead {
   prepare(to: WorldId, need: Need): void;
   /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */
   rest(): void;
-  /** They turned round for good. */
-  forget(): void;
+  /** It isn't needed any more. `far`: they are only far from every road out, which counts once it has lasted. */
+  forget(far?: boolean): void;
   /** Can't be: no memory for two places, or it failed. */
   state(to: WorldId): 'closed' | 'preparing' | 'ready';
   /**
@@ -261,8 +261,10 @@ export class Crossing {
     const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
     this.sure = to === this.toward ? this.sure + dt : 0;
     this.toward = to;
-    if (to && (to === begun || this.sure >= SURE_AFTER)) road.prepare(to, !ahead.sure ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
-    else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget();
+    // Half a place is not thrown away for another from the street: a town's main street may lie in line with a bridge
+    // (Port Sterling's does), and whoever drives up and down it isn't leaving. On the other's own road they are.
+    if (to && (to === begun || (this.sure >= SURE_AFTER && (!begun || ahead.sure)))) road.prepare(to, !ahead.sure ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
+    else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget(true);
     else road.rest();
   }
   private readonly ahead: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 };

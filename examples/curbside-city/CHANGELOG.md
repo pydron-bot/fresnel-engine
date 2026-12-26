@@ -1,5 +1,25 @@
 # Curbside
 
+## [0.103.0] - 2026-12-26 — Hear where things are
+
+**You hear where things are.** Sirens, passing cars, horns, crashes, the helicopter, boats, bars, brooks and the sea come from their own side, get quieter further off, change pitch as they pass, and are muffled behind buildings. Settings, Audio, "3D sound" turns it off.
+
+**Towns from the world map** get ready faster. While the travel picture covers the screen, all the time goes to the next town, and the bar follows the work.
+
+**Steadier driving.** The next town is built in smaller pieces. One that has been begun is kept for a while when you turn away from its road, and street textures, foam, boats and wind are prepared once for all towns. A phone that cannot hold the full picture tries it again less often.
+
+**More life on the water.** Mirror Lake in Northpass has boats at its jetties. Out at sea you meet an angler, a sailing boat, somebody in a hurry, and the coastguard, who picks up swimmers and brings them ashore. The big map shows where boats lie. At a helm the hand brake is STOP, a hard stop, and together with the gas it is TURN, a hard turn. Palmera's yachts and the lake's jetties and canoes are solid. Swimmers lie forward and no longer hold a pistol.
+
+**Weak connection.** A download that falls silent is asked for again, and one that a town you turned away from had begun is no longer lost.
+
+**Mended.** A boat race that never ended. Boats that steered across the shore or pushed along a quay. Police launches that lost sight of you too early, circled behind piers, or slowed down for every moored boat.
+
+## [0.102.5] - 2026-12-26 — Bridges that hold
+
+**Palmera's bridges.** The pavements of its seven humped bridges were open water: a car that left the road there sank through the bridge. They have a floor now, from wall to wall, and you can drive and walk on all of it.
+
+**Lightning on High and Ultra** no longer turns the whole sky, the horizon and the waves white. Phones look as before. No more than three strikes come within a second, on any device.
+
 ## [0.102.4] - 2026-12-26 — Steadier driving
 
 **Less stutter while driving about.** The game got the next town ready behind you whenever a bridge was near, and between two bridges it kept throwing one half-built town away to begin the other. That was nearly always so in Port Sterling and along The City's seafront. Now it begins only when you are on your way out, stays with one town, and takes smaller bites of each frame. If you turn off, the work waits. The price: if you drive to another town without stopping, the road through the fog can take some seconds longer.

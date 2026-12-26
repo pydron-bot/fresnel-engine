@@ -27,7 +27,7 @@ feedback.update(gun, 1 / 60, 1);
 console.log(feedback.z, feedback.roll, feedback.cameraRoll);
 ```
 
-Pass seconds to `update` and metres to the hit source offsets. The audio and renderer share the same per-event impact classification. Static surfaces come from a local collider lookup. Moving armour uses the metallic response. The audio layer pans sounds relative to the listener and uses a single obstruction ray for a remote shot or audible impact. The helmet and distance filters approximate occlusion. They do not simulate sound propagation through doors, diffraction or reflections.
+Pass seconds to `update` and metres to the hit source offsets. The audio and renderer share the same per-event impact classification. Static surfaces come from a local collider lookup. Moving armour uses the metallic response. The audio layer plays through the engine's [3D sound](../GUIDE.md#3d-sound): every remote sound has a side, a height with headphones on a computer, and a line to it that walls block, looked at again while a long one plays. The helmet and distance filters approximate occlusion. They do not simulate sound propagation through doors, diffraction or reflections.
 
 Only impacts within 30 metres play a new impact sound. Tracer passes require a segment within 1.5 metres of the listener, at least two metres beyond the muzzle and a metre short of the hit. The audio clock limits new impact sounds to one every 52 ms and flybys to one every 115 ms across the scene. One local confirmation and one hurt cue can play per simulation tick, even if several pellets land together.
 

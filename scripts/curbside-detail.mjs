@@ -191,10 +191,15 @@ try {
   assert.equal(await view(), 'overhead');
   await page.tap('#view-btn');
   assert.equal(await view(), 'chase');
-  await input('touchStart', button);
-  await input('touchMove', { ...button, x: button.x + 32 });
-  await input('touchEnd');
-  assert.equal(await view(), 'chase', 'drag should not activate camera');
+  // A thumb that steers is no press (`TAP_HUD` in src/ui/tap.ts): one that goes far, however quickly, and one that goes
+  // a little way and stays. (A quick press may roll as far as the second.)
+  for (const [far, stays] of [[60, 0], [32, 900]]) {
+    await input('touchStart', button);
+    await input('touchMove', { ...button, x: button.x + far });
+    await page.waitForTimeout(stays);
+    await input('touchEnd');
+    assert.equal(await view(), 'chase', `a drag of ${far} px should not activate camera`);
+  }
   await page.keyboard.press('v');
   assert.equal(await view(), 'firstPerson');
   await page.click('#view-btn');

@@ -51,6 +51,11 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
           onAction: () => port.testSound(),
         },
         {
+          kind: 'toggle', id: 'sound3d', label: '3D sound',
+          get: () => port.settings.sound3d !== false,
+          set: (v) => port.apply({ sound3d: v }),
+        },
+        {
           kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
           get: () => port.settings.musicVol,
           set: (v) => port.apply({ musicVol: v }),

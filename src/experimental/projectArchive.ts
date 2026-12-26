@@ -6,6 +6,7 @@ import { LOCAL, CENTRAL, END, crc32, writeZip } from './zipWriter';
 import { readProjectFiles } from './projectFiles';
 import type { ProjectKinds } from './projectKinds';
 import { fileNameFor, pathKey, pathProblem, PROJECT_CACHE_FOLDER, PROJECT_FILE, PROJECT_FOLDERS, PROJECT_LIMITS, ProjectError, writeProjectManifest } from './projectManifest';
+import { documentText } from './projectScript';
 import type { ProjectContents } from './projectStore';
 
 export const PROJECT_ARCHIVE_EXTENSION = '.fresnel.zip';
@@ -22,7 +23,7 @@ export interface ProjectArchiveProgress {
 export async function writeProjectArchive(contents: ProjectContents, onProgress?: (p: ProjectArchiveProgress) => void): Promise<{ blob: Blob; fileName: string }> {
   const { manifest } = contents;
   const files: [path: string, load: () => Promise<ArrayBuffer | string>][] = [
-    ...Object.entries(manifest.documents).map(([id, d]): [string, () => Promise<string>] => [d.path, () => contents.text(id)]),
+    ...Object.entries(manifest.documents).map(([id, d]): [string, () => Promise<string>] => [d.path, () => documentText(contents, id)]),
     ...Object.entries(manifest.assets).map(([id, a]): [string, () => Promise<ArrayBuffer>] => [a.path, () => contents.asset(id)]),
     ...PROJECT_FOLDERS.map((f): [string, () => Promise<string>] => [f + '/', async () => '']),
   ];

@@ -173,7 +173,7 @@ const specific = {
     'Only iPhones and iPads use these pictures, and only as they were when the game was added to the Home Screen. It cannot change them afterwards.',
   watchOffline: 'Reports nothing until installOffline has run. It cannot start a download.',
   retryFetch:
-    'Covers GET requests that use fetch, by default to the page’s own address. Pictures that load through an image element are not tried again.',
+    'Covers GET requests that use fetch, by default to the page’s own address. Call it before anything wraps the page’s timers. Pictures that load through an image element are not tried again.',
   setPowerGrid:
     'Darkens lights that the shared world light draws. Traffic signals, sound and people need their own reaction.',
   headlightWash: 'Black unless the headlight mode is surface. It has no shadows, so the light passes through walls.',

@@ -6,6 +6,7 @@
  *  - Spatial hash cell acceleration for O(1) local queries even in dense 1,000+ building cities
  *  - `raycast3D` clips the 2D footprint test against each collider's vertical extent
  *    (`baseY .. baseY + height`) so shots can pass over low cover and still hit tall towers
+ *  - `blocks` only says whether anything stands on a line, and makes nothing to say it
  *
  * Ray-origin-inside convention (both `raycast` and `raycast3D`, for circles, AABBs and OBBs alike):
  * a ray that STARTS inside a collider reports a hit at `dist = 0` with the normal pointing back
@@ -294,6 +295,8 @@ export const PED_ONLY_TAG = 'ped-only';
 /** A tag filter meaning "every tag but `PED_ONLY_TAG`" (what a car collides with; `collideVehicleStatic`'s default). */
 export const VEHICLE_SOLIDS: readonly string[] = Object.freeze(['!' + PED_ONLY_TAG]);
 
+const passes = (tag: string, filter: readonly string[]): boolean => (filter === VEHICLE_SOLIDS ? tag !== PED_ONLY_TAG : filter.indexOf(tag) >= 0);
+
 export class CollisionWorld {
   private readonly cellSize: number;
   private readonly invCell: number;
@@ -482,11 +485,7 @@ export class CollisionWorld {
           const c = bucket[i];
           if (c._qStamp === stamp) continue;
           c._qStamp = stamp;
-          if (tagFilter) {
-            if (tagFilter === VEHICLE_SOLIDS) {
-              if (c.tag === PED_ONLY_TAG) continue;
-            } else if (tagFilter.indexOf(c.tag) < 0) continue;
-          }
+          if (tagFilter && !passes(c.tag, tagFilter)) continue;
           out[n++] = c;
         }
       }
@@ -800,6 +799,43 @@ export class CollisionWorld {
     hit.hitId = best.id;
     hit.hitTag = best.tag;
     return hit;
+  }
+
+  /**
+   * Does anything solid stand on the line from a to b? It walks the grid along the line, stops at the first thing it
+   * finds and makes nothing, so it is cheap enough to ask every frame (what muffles a sound, who can see whom).
+   * Unlike `raycast3D`, a collider without `baseY` is as tall as its `height`: a kerb rail does not count as a house.
+   * What is lower than `minHeight` is left out.
+   */
+  blocks(ax: number, ay: number, az: number, bx: number, by: number, bz: number, tags?: readonly string[], minHeight = 0): boolean {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, { invCell, cellSize, rayScratch: iv } = this, stamp = ++this.queryStamp;
+    let cx = Math.floor(ax * invCell), cz = Math.floor(az * invCell);
+    const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
+    // Along the line, 0 … 1: how far to cross a cell, and where the next one starts.
+    const acrossX = dx === 0 ? Infinity : cellSize / Math.abs(dx), acrossZ = dz === 0 ? Infinity : cellSize / Math.abs(dz);
+    let nextX = dx === 0 ? Infinity : ((cx + (dx > 0 ? 1 : 0)) * cellSize - ax) / dx;
+    let nextZ = dz === 0 ? Infinity : ((cz + (dz > 0 ? 1 : 0)) * cellSize - az) / dz;
+    for (;;) {
+      const bucket = this.cells.get(this.cellKey(cx, cz));
+      for (let i = 0; bucket && i < bucket.length; i++) {
+        const c = bucket[i];
+        if (c._qStamp === stamp) continue;
+        c._qStamp = stamp;
+        if (c.height < minHeight || (tags && !passes(c.tag, tags)) || !rayVsCollider2D(c, ax, az, dx, dz, iv)) continue;
+        const from = Math.max(0, iv.tEnter), to = Math.min(1, iv.tExit);
+        if (from > to) continue;
+        const y0 = ay + dy * from, y1 = ay + dy * to, base = c.baseY ?? 0;
+        if (Math.min(y0, y1) <= base + c.height && Math.max(y0, y1) >= base) return true;
+      }
+      if (Math.min(nextX, nextZ) > 1) return false;
+      if (nextX < nextZ) {
+        cx += stepX;
+        nextX += acrossX;
+      } else {
+        cz += stepZ;
+        nextZ += acrossZ;
+      }
+    }
   }
 
   /**

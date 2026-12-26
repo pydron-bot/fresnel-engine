@@ -1,7 +1,8 @@
-import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
+import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import {
   boundsOf,
+  initialModelPosition,
   DriveTest,
   movedPositions,
   duplicate,
@@ -99,4 +100,19 @@ it('frames a nested object where it stands, before anything was drawn', () => {
   car.position.x = 5;
   expect(boundsOf(root, [crate]).getCenter(new Vector3()).toArray()).toEqual([5, 1, 0]);
   expect(boundsOf(root, []).isEmpty()).toBe(true);
+});
+
+it('places an imported model with an offset origin beside the gate and ignores the flat paint on the ground', () => {
+  const doc = { version: 1, nodes: [] } as const;
+  const bounds = new Box3(new Vector3(1, -1, -4), new Vector3(4, 3, -2));
+  const line = new Box3(new Vector3(-2, -.42, -.25), new Vector3(2, -.4, .25));
+  const gate = new Box3(new Vector3(-1.8, -.5, -.2), new Vector3(1.8, 3.5, .2));
+  const position = (occupied: Box3[]) => new Vector3(...initialModelPosition({ ...doc, nodes: [] }, bounds, occupied));
+  const centered = bounds.clone().translate(position([line]));
+  expect(centered.min.y).toBe(-.5);
+  expect(centered.getCenter(new Vector3()).x).toBe(0);
+  const placed = bounds.clone().translate(position([line, gate]));
+  expect(placed.intersectsBox(gate)).toBe(false);
+  expect(placed.min.y).toBe(-.5);
+  expect(placed.getCenter(new Vector3()).z).toBe(0);
 });

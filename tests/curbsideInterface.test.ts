@@ -276,6 +276,15 @@ describe('settings', () => {
     expect(settings.pauseMusic).toBe(true);
   });
 
+  it('have one switch for 3D sound, on until it is turned off', () => {
+    const three = controls.filter((x) => /3D sound/.test(x.label)) as unknown as { get(): unknown; set(v: unknown): void }[];
+    expect(three).toHaveLength(1);
+    expect(three[0].get()).toBe(true);
+    three[0].set(false);
+    expect(settings.sound3d).toBe(false);
+    expect(three[0].get()).toBe(false);
+  });
+
   it('have no two controls of the same name', () => {
     expect(new Set(controls.map((c) => c.id)).size).toBe(controls.length);
   });

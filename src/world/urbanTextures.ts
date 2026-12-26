@@ -38,8 +38,8 @@ interface CachedPbrPixels {
 const pbrPixelCache = new Map<string, CachedPbrPixels>();
 
 /**
- * Drop the cached procedural pixels of the bark, foliage and metal sets (kept so a second material of the same kind
- * skips the bake). Textures already made keep their data; the next request bakes again. Call when leaving a city for
+ * Drop the cached procedural pixels of the sets without a seed (kept so a second material of the same kind, or the next
+ * town, skips the bake). Textures already made keep their data; the next request bakes again. Call when leaving a city for
  * good (e.g. a single-page app unmounting the game).
  */
 export function clearUrbanTextureCache(): void {
@@ -168,130 +168,124 @@ function makeDataTex(
 
 /** 256×256 tileable photorealistic aggregate asphalt PBR set (albedo + roughness + bump). */
 export function createAsphaltPbrMaps(size = 256): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
+  return getCachedPbrSet(`asphalt:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
 
-  const noise1 = fbmTexels(size, 4, 3, 11);
-  const noise2 = fbmTexels(size, 16, 2, 29);
-  const noise3 = fbmTexels(size, 6, 3, 73);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const macro = noise1(x, y);
-      const mid = noise2(x, y);
-      const grit = hash2(x, y, 47);
-      const speckle = grit > 0.86 ? 20 : grit < 0.14 ? -14 : (grit - 0.5) * 14;
+    const noise1 = fbmTexels(size, 4, 3, 11);
+    const noise2 = fbmTexels(size, 16, 2, 29);
+    const noise3 = fbmTexels(size, 6, 3, 73);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const macro = noise1(x, y);
+        const mid = noise2(x, y);
+        const grit = hash2(x, y, 47);
+        const speckle = grit > 0.86 ? 20 : grit < 0.14 ? -14 : (grit - 0.5) * 14;
 
-      // Subtle hairline tar crack network
-      const crField = Math.abs(noise3(x, y) - 0.5);
-      const crack = crField < 0.011 ? 1.0 - crField / 0.011 : 0;
+        // Subtle hairline tar crack network
+        const crField = Math.abs(noise3(x, y) - 0.5);
+        const crack = crField < 0.011 ? 1.0 - crField / 0.011 : 0;
 
-      // Subtle bitumen patch darkening
-      const baseLum = 44 + macro * 18 + (mid - 0.5) * 12 + speckle - crack * 22;
-      const r = Math.max(14, Math.min(110, Math.round(baseLum * 0.98)));
-      const g = Math.max(15, Math.min(112, Math.round(baseLum * 1.01)));
-      const b = Math.max(18, Math.min(122, Math.round(baseLum * 1.08)));
+        // Subtle bitumen patch darkening
+        const baseLum = 44 + macro * 18 + (mid - 0.5) * 12 + speckle - crack * 22;
+        const r = Math.max(14, Math.min(110, Math.round(baseLum * 0.98)));
+        const g = Math.max(15, Math.min(112, Math.round(baseLum * 1.01)));
+        const b = Math.max(18, Math.min(122, Math.round(baseLum * 1.08)));
 
-      // Dry asphalt roughness ~0.82..0.95 (tar cracks slightly glossier ~0.48)
-      const roughVal = Math.max(95, Math.min(245, Math.round((0.88 - macro * 0.08 + (grit - 0.5) * 0.08 - crack * 0.35) * 255)));
-      const bumpVal = Math.max(0, Math.min(255, Math.round((0.5 + (mid - 0.5) * 0.35 + (grit - 0.5) * 0.45 - crack * 0.4) * 255)));
+        // Dry asphalt roughness ~0.82..0.95 (tar cracks slightly glossier ~0.48)
+        const roughVal = Math.max(95, Math.min(245, Math.round((0.88 - macro * 0.08 + (grit - 0.5) * 0.08 - crack * 0.35) * 255)));
+        const bumpVal = Math.max(0, Math.min(255, Math.round((0.5 + (mid - 0.5) * 0.35 + (grit - 0.5) * 0.45 - crack * 0.4) * 255)));
 
-      const i = (y * size + x) * 4;
-      alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
-      rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
-      bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+        const i = (y * size + x) * 4;
+        alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
+        rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
+        bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 256×256 tileable poured concrete sidewalk paving slabs (expansion joints + speckle). */
 export function createSidewalkPbrMaps(size = 256): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  const tile = size / 4; // 4×4 concrete slabs per tile
+  return getCachedPbrSet(`sidewalk:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    const tile = size / 4; // 4×4 concrete slabs per tile
 
-  const noise1 = fbmTexels(size, 8, 3, 103);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    const ty = y % tile;
-    const sy = Math.floor(y / tile);
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const tx = x % tile;
-      const sx = Math.floor(x / tile);
+    const noise1 = fbmTexels(size, 8, 3, 103);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      const ty = y % tile;
+      const sy = Math.floor(y / tile);
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const tx = x % tile;
+        const sx = Math.floor(x / tile);
 
-      const slabVar = (hash2(sx, sy, 91) - 0.5) * 14;
-      const macro = noise1(x, y);
-      const grain = (hash2(x, y, 131) - 0.5) * 11;
-      const seam = tx <= 1 || ty <= 1 ? 1 : tx === 2 || ty === 2 ? 0.35 : 0;
+        const slabVar = (hash2(sx, sy, 91) - 0.5) * 14;
+        const macro = noise1(x, y);
+        const grain = (hash2(x, y, 131) - 0.5) * 11;
+        const seam = tx <= 1 || ty <= 1 ? 1 : tx === 2 || ty === 2 ? 0.35 : 0;
 
-      const lum = 136 + slabVar + (macro - 0.5) * 16 + grain - seam * 42;
-      const r = Math.max(40, Math.min(210, Math.round(lum * 1.01)));
-      const g = Math.max(40, Math.min(210, Math.round(lum * 1.00)));
-      const b = Math.max(42, Math.min(215, Math.round(lum * 0.98)));
+        const lum = 136 + slabVar + (macro - 0.5) * 16 + grain - seam * 42;
+        const r = Math.max(40, Math.min(210, Math.round(lum * 1.01)));
+        const g = Math.max(40, Math.min(210, Math.round(lum * 1.00)));
+        const b = Math.max(42, Math.min(215, Math.round(lum * 0.98)));
 
-      const roughVal = Math.max(165, Math.min(248, Math.round((0.86 + (macro - 0.5) * 0.10 + seam * 0.08) * 255)));
-      const bumpVal = Math.max(0, Math.min(255, Math.round((0.65 + (grain / 40) - seam * 0.55) * 255)));
+        const roughVal = Math.max(165, Math.min(248, Math.round((0.86 + (macro - 0.5) * 0.10 + seam * 0.08) * 255)));
+        const bumpVal = Math.max(0, Math.min(255, Math.round((0.65 + (grain / 40) - seam * 0.55) * 255)));
 
-      const i = (y * size + x) * 4;
-      alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
-      rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
-      bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+        const i = (y * size + x) * 4;
+        alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
+        rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
+        bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 256×256 tileable lush urban park grass PBR set (mowing bands, clover & soil grain). */
 export function createGrassPbrMaps(size = 256): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
+  return getCachedPbrSet(`grass:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
 
-  const noise1 = fbmTexels(size, 4, 3, 211);
-  const noise2 = fbmTexels(size, 32, 2, 223);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const patch = noise1(x, y);
-      const blades = noise2(x, y);
-      const fine = hash2(x, y, 239);
-      const mowStripe = Math.sin(u * Math.PI * 4) * 0.06;
+    const noise1 = fbmTexels(size, 4, 3, 211);
+    const noise2 = fbmTexels(size, 32, 2, 223);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const patch = noise1(x, y);
+        const blades = noise2(x, y);
+        const fine = hash2(x, y, 239);
+        const mowStripe = Math.sin(u * Math.PI * 4) * 0.06;
 
-      // Natural dark olive-emerald urban park turf (never neon green!)
-      const gTone = 0.85 + (patch - 0.5) * 0.35 + (blades - 0.5) * 0.25 + mowStripe;
-      const soil = patch < 0.28 ? (0.28 - patch) * 1.4 : 0;
-      const r = Math.max(22, Math.min(130, Math.round((56 * gTone + soil * 54) + (fine - 0.5) * 12)));
-      const g = Math.max(36, Math.min(155, Math.round((84 * gTone + soil * 24) + (fine - 0.5) * 16)));
-      const b = Math.max(18, Math.min(100, Math.round((38 * gTone + soil * 14) + (fine - 0.5) * 10)));
+        // Natural dark olive-emerald urban park turf (never neon green!)
+        const gTone = 0.85 + (patch - 0.5) * 0.35 + (blades - 0.5) * 0.25 + mowStripe;
+        const soil = patch < 0.28 ? (0.28 - patch) * 1.4 : 0;
+        const r = Math.max(22, Math.min(130, Math.round((56 * gTone + soil * 54) + (fine - 0.5) * 12)));
+        const g = Math.max(36, Math.min(155, Math.round((84 * gTone + soil * 24) + (fine - 0.5) * 16)));
+        const b = Math.max(18, Math.min(100, Math.round((38 * gTone + soil * 14) + (fine - 0.5) * 10)));
 
-      const roughVal = Math.max(190, Math.min(250, Math.round((0.88 + (fine - 0.5) * 0.08) * 255)));
-      const bumpVal = Math.max(0, Math.min(255, Math.round((0.45 + (blades - 0.5) * 0.5 + (fine - 0.5) * 0.4) * 255)));
+        const roughVal = Math.max(190, Math.min(250, Math.round((0.88 + (fine - 0.5) * 0.08) * 255)));
+        const bumpVal = Math.max(0, Math.min(255, Math.round((0.45 + (blades - 0.5) * 0.5 + (fine - 0.5) * 0.4) * 255)));
 
-      const i = (y * size + x) * 4;
-      alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
-      rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
-      bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+        const i = (y * size + x) * 4;
+        alb[i] = r; alb[i + 1] = g; alb[i + 2] = b; alb[i + 3] = 255;
+        rgh[i] = roughVal; rgh[i + 1] = roughVal; rgh[i + 2] = roughVal; rgh[i + 3] = 255;
+        bmp[i] = bumpVal; bmp[i + 1] = bumpVal; bmp[i + 2] = bumpVal; bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /**
@@ -319,7 +313,7 @@ export function* facadePbrSteps(seed = 1, size = 512, allPanesEmissive = false):
 
   const noise1 = fbmTexels(size, 16, 2, seed * 19 + 5);
   for (let y = 0; y < size; y++) {
-    if (y % 128 === 127) yield 'walls and windows';
+    if (y % 32 === 31) yield 'walls and windows';
     const v = y / size;
     const cy = Math.floor(y / cellH);
     const ly = y % cellH; // 0..63 within floor
@@ -638,83 +632,77 @@ export function createBrickFacadePbrMaps(seed = 3, size = 256, allPanesEmissive 
 
 /** 128×128 Tar-and-gravel rooftop membrane + panel seams PBR set. */
 export function createRooftopPbrMaps(size = 128): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  const noise1 = fbmTexels(size, 4, 3, 307);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const macro = noise1(x, y);
-      const grit = hash2(x, y, 311);
-      const seam = (x % 32 === 0 || y % 32 === 0) ? 1 : 0;
-      const lum = Math.max(75, Math.min(220, Math.round(155 + (macro - 0.5) * 36 + (grit - 0.5) * 28 - seam * 38)));
-      const i = (y * size + x) * 4;
-      alb[i] = lum; alb[i + 1] = lum; alb[i + 2] = Math.min(225, Math.round(lum * 1.03)); alb[i + 3] = 255;
-      const rv = Math.round((0.86 - seam * 0.15 + (grit - 0.5) * 0.1) * 255);
-      rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
-      const bv = Math.max(0, Math.min(255, Math.round((0.55 + (grit - 0.5) * 0.45 - seam * 0.35) * 255)));
-      bmp[i] = bmp[i + 1] = bmp[i + 2] = bv; bmp[i + 3] = 255;
+  return getCachedPbrSet(`rooftop:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 4, 3, 307);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const macro = noise1(x, y);
+        const grit = hash2(x, y, 311);
+        const seam = (x % 32 === 0 || y % 32 === 0) ? 1 : 0;
+        const lum = Math.max(75, Math.min(220, Math.round(155 + (macro - 0.5) * 36 + (grit - 0.5) * 28 - seam * 38)));
+        const i = (y * size + x) * 4;
+        alb[i] = lum; alb[i + 1] = lum; alb[i + 2] = Math.min(225, Math.round(lum * 1.03)); alb[i + 3] = 255;
+        const rv = Math.round((0.86 - seam * 0.15 + (grit - 0.5) * 0.1) * 255);
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
+        const bv = Math.max(0, Math.min(255, Math.round((0.55 + (grit - 0.5) * 0.45 - seam * 0.35) * 255)));
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = bv; bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 128×128 Woven striped storefront awning canvas PBR set (tints cleanly with instanceColor!). */
 export function createAwningCanvasPbrMaps(size = 128): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const stripe = Math.floor(x / 16) % 2 === 0;
-      const weave = ((x + y) % 2 === 0 ? 1 : -1) * 6;
-      const lum = (stripe ? 242 : 148) + weave + (hash2(x, y, 401) - 0.5) * 8;
-      const c = Math.max(90, Math.min(252, Math.round(lum)));
-      const i = (y * size + x) * 4;
-      alb[i] = alb[i + 1] = alb[i + 2] = c; alb[i + 3] = 255;
-      rgh[i] = rgh[i + 1] = rgh[i + 2] = 228; rgh[i + 3] = 255;
-      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + weave * 5 + (stripe ? 14 : -14)); bmp[i + 3] = 255;
+  return getCachedPbrSet(`awning:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const stripe = Math.floor(x / 16) % 2 === 0;
+        const weave = ((x + y) % 2 === 0 ? 1 : -1) * 6;
+        const lum = (stripe ? 242 : 148) + weave + (hash2(x, y, 401) - 0.5) * 8;
+        const c = Math.max(90, Math.min(252, Math.round(lum)));
+        const i = (y * size + x) * 4;
+        alb[i] = alb[i + 1] = alb[i + 2] = c; alb[i + 3] = 255;
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 228; rgh[i + 3] = 255;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + weave * 5 + (stripe ? 14 : -14)); bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 128×128 Weathered thermoplastic crosswalk & lane paint PBR set (tire scuffs + grit). */
 export function createRoadPaintPbrMaps(size = 128): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  const noise1 = fbmTexels(size, 6, 3, 443);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const wear = noise1(x, y);
-      const grit = hash2(x, y, 449);
-      const scuff = wear < 0.34 ? (0.34 - wear) * 1.9 : 0;
-      const lum = Math.max(95, Math.min(250, Math.round(234 - scuff * 115 + (grit - 0.5) * 20)));
-      const i = (y * size + x) * 4;
-      alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
-      const rv = Math.round((0.72 + scuff * 0.22 + (grit - 0.5) * 0.08) * 255);
-      rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
-      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round((0.55 + (grit - 0.5) * 0.4 - scuff * 0.25) * 255); bmp[i + 3] = 255;
+  return getCachedPbrSet(`roadPaint:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 6, 3, 443);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const wear = noise1(x, y);
+        const grit = hash2(x, y, 449);
+        const scuff = wear < 0.34 ? (0.34 - wear) * 1.9 : 0;
+        const lum = Math.max(95, Math.min(250, Math.round(234 - scuff * 115 + (grit - 0.5) * 20)));
+        const i = (y * size + x) * 4;
+        alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
+        const rv = Math.round((0.72 + scuff * 0.22 + (grit - 0.5) * 0.08) * 255);
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round((0.55 + (grit - 0.5) * 0.4 - scuff * 0.25) * 255); bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 128×128 Fissured tree bark PBR set for city tree trunks. */
@@ -800,29 +788,27 @@ export function createUrbanMetalPbrMaps(size = 128): PbrTextureSet {
 
 /** 128×128 Woven cotton/denim fabric twill PBR set for characters (neutral albedo so outfit color shines). */
 export function createFabricPbrMaps(size = 128): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  const noise1 = fbmTexels(size, 4, 2, 653);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const twill = ((x + y) % 4 < 2) ? 1 : -1;
-      const fold = noise1(x, y);
-      const grain = (hash2(x, y, 659) - 0.5) * 10;
-      const lum = Math.max(170, Math.min(250, Math.round(228 + twill * 7 + (fold - 0.5) * 22 + grain)));
-      const i = (y * size + x) * 4;
-      alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
-      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.86 + (fold - 0.5) * 0.08) * 255); rgh[i + 3] = 255;
-      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + twill * 32 + grain * 2); bmp[i + 3] = 255;
+  return getCachedPbrSet(`fabric:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 4, 2, 653);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const twill = ((x + y) % 4 < 2) ? 1 : -1;
+        const fold = noise1(x, y);
+        const grain = (hash2(x, y, 659) - 0.5) * 10;
+        const lum = Math.max(170, Math.min(250, Math.round(228 + twill * 7 + (fold - 0.5) * 22 + grain)));
+        const i = (y * size + x) * 4;
+        alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.86 + (fold - 0.5) * 0.08) * 255); rgh[i + 3] = 255;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + twill * 32 + grain * 2); bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }
 
 /** 128×128 Metallic micro-flake car paint roughness/bump + ribbed rubber tire tread PBR sets. */
@@ -905,29 +891,27 @@ export function createHazardConcretePbrMaps(size = 128): PbrTextureSet {
 
 /** 128×128 Rippled coastal bay ocean water PBR bump/roughness set. */
 export function createOceanRipplePbrMaps(size = 128): PbrTextureSet {
-  const alb = new Uint8Array(size * size * 4);
-  const rgh = new Uint8Array(size * size * 4);
-  const bmp = new Uint8Array(size * size * 4);
-  const noise1 = fbmTexels(size, 6, 3, 809);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const w1 = noise1(x, y);
-      const w2 = fbmTile(u * 2, v, 10, 2, 811);
-      const wave = w1 * 0.65 + w2 * 0.35;
-      const i = (y * size + x) * 4;
-      alb[i] = Math.round(16 + wave * 24);
-      alb[i + 1] = Math.round(42 + wave * 36);
-      alb[i + 2] = Math.round(64 + wave * 48);
-      alb[i + 3] = 255;
-      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.12 + (1 - wave) * 0.14) * 255); rgh[i + 3] = 255;
-      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(wave * 255); bmp[i + 3] = 255;
+  return getCachedPbrSet(`oceanRipple:${size}`, size, size, () => {
+    const alb = new Uint8Array(size * size * 4);
+    const rgh = new Uint8Array(size * size * 4);
+    const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 6, 3, 809);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const w1 = noise1(x, y);
+        const w2 = fbmTile(u * 2, v, 10, 2, 811);
+        const wave = w1 * 0.65 + w2 * 0.35;
+        const i = (y * size + x) * 4;
+        alb[i] = Math.round(16 + wave * 24);
+        alb[i + 1] = Math.round(42 + wave * 36);
+        alb[i + 2] = Math.round(64 + wave * 48);
+        alb[i + 3] = 255;
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.12 + (1 - wave) * 0.14) * 255); rgh[i + 3] = 255;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(wave * 255); bmp[i + 3] = 255;
+      }
     }
-  }
-  return {
-    map: makeDataTex(alb, size, size, true),
-    roughnessMap: makeDataTex(rgh, size, size, false),
-    bumpMap: makeDataTex(bmp, size, size, false),
-  };
+    return { alb, rgh, bmp };
+  });
 }

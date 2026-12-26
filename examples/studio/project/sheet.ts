@@ -26,7 +26,7 @@ export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, d
     heading.id = 'sheet-title';
     dialog.setAttribute('aria-labelledby', heading.id);
     dialog.append(heading);
-    if (text) dialog.append(make('p', text));
+    if (text) for (const part of text.split('\n\n')) dialog.append(make('p', part));
     let answer: T | undefined;
     fill(dialog, (value) => {
       answer = value;

@@ -155,6 +155,8 @@ function childLabel(parent: string, key: string, v: Value) {
 }
 
 /** Compare by ID even when an array is reordered. A position is one movement in a review, three axes in a merge. */
+import {edits,mergeLines} from './code';
+
 export function differences(before: Value, after: Value, label: string, path = '', out: Change[] = []) {
   function walk(a: Value, b: Value, name: string, p: string, key: string) {
     if (a === b) return;
@@ -162,7 +164,13 @@ export function differences(before: Value, after: Value, label: string, path = '
       for (const k of keys(a, b)) {
         const l = read(a, k),
           r = read(b, k);
-        walk(l, r, childLabel(name, k, r ?? l), pointer(p, k), k);
+        if(k==='source'&&a.format==='fresnel-behavior-v1'&&b.format===a.format&&typeof l==='string'&&typeof r==='string'&&l!==r){
+          const lines=l.split('\n');
+          for(const h of edits(lines,r.split('\n'))){
+            const before=h.end>h.at?lines.slice(h.at,h.end).join('\n'):undefined,after=h.lines.length?h.lines.join('\n'):undefined;
+            out.push({label:name,path:pointer(pointer(p,k),String(h.at+1)),message:name+' · Line '+(h.at+1)+(h.end===h.at?' added':h.lines.length?' changed':' removed'),before,after});
+          }
+        }else walk(l, r, childLabel(name, k, r ?? l), pointer(p, k), k);
       }
       return;
     }
@@ -291,6 +299,10 @@ export function combine(
         const a = read(prior, k),
           x = read(l, k),
           y = read(r, k);
+        if(k==='source'&&prior.format==='fresnel-behavior-v1'&&l.format===prior.format&&r.format===prior.format&&typeof a==='string'&&typeof x==='string'&&typeof y==='string'){
+          result[k]=mergeLines(a,x,y,(at,before,left,right)=>String(ask(before,left,right,name+' · Line '+(at+1),pointer(pointer(p,k),String(at+1)))));
+          continue;
+        }
         const value = visit(a, x, y, childLabel(name, k, x ?? y ?? a), pointer(p, k), k);
         if (value !== undefined) result[k] = value;
       }

@@ -20,6 +20,8 @@ const QUICK = 30;
 const LONG = 60;
 const FEWEST = 2;
 const MOST = 64;
+/** With nothing being played a frame gets this many at the least: they cost what they cost, and each frame its own passes. */
+const ALONE = 16;
 
 /** Have the backend draw one triangle of one instance of `ro`, even where there are none now (an empty pool). */
 function oneTriangle(ro: RenderObject): () => void {
@@ -49,20 +51,32 @@ export class FirstDraws {
 
   constructor(private readonly renderer: THREE.WebGPURenderer) {}
 
-  /** Render a frame with only the next few in it. False: there may be more. */
-  frame(render: () => void): boolean {
+  /** Objects gone through so far, and those the last {@link frame} came past and had no draw left for. */
+  private done = 0;
+  private left = 0;
+
+  /** How much is gone through, 0..1, by what it knows of so far. */
+  get progress(): number {
+    return this.done / Math.max(1, this.done + this.left);
+  }
+
+  /** Render a frame with only the next few in it (`alone`: nobody plays meanwhile). False: there may be more. */
+  frame(render: () => void, alone = false): boolean {
+    this.left = 0;
     const r = this.renderer as unknown as Renderer;
     // Not the renderer this was written against: the frames after this draw everything at once.
     if (typeof r._renderObjectDirect !== 'function' || !r._objects || !r._pipelines || !r._nodes) return true;
     const { drawn, settled } = this;
-    let left = this.most;
+    let left = alone ? Math.max(ALONE, this.most) : this.most;
     let skipped = false;
     const direct = r._renderObjectDirect;
     const own = Object.hasOwn(r, '_renderObjectDirect');
     // Every `render()` takes `_renderObjectDirect` anew (three r186): a pass inside a pass goes through here as well.
+    const self = this;
     r._renderObjectDirect = function (this: Renderer, ...a) {
       if (left <= 0) {
         skipped = true;
+        self.left++;
         return;
       }
       const [object, material, scene, camera, lightsNode, , clipping, passId] = a;
@@ -81,7 +95,9 @@ export class FirstDraws {
         const now = pipeline ?? this._pipelines.get(ro).pipeline;
         if (now && this._pipelines.isReady(ro)) drawn.add(now);
       }
-      if (!skipped) settled.add(ro);
+      if (skipped) return;
+      settled.add(ro);
+      self.done++;
     };
     try {
       render();

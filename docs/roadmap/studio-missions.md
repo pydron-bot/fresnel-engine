@@ -1,6 +1,6 @@
 # Build a mission in a Studio project
 
-Try this in **Project files**. A new mission becomes the start of this game. The existing scene and its files stay in the project. To switch back, use **⋯ → Start the game here** on any playable scene.
+Try this in **Project files**. A new mission becomes the start of this game unless a story is already the start. The existing scene and its files stay in the project. To switch back, use **⋯ → Start the game here** on any playable scene.
 
 ## Five minutes to the radio tower
 
@@ -22,7 +22,7 @@ The game saves at every objective, when you choose **Save checkpoint**, when it 
 
 A checkpoint includes the route and hold clocks, replies, player pose and velocity, performers, music phase and bar, and mixer levels. Music resumes at a bar boundary. The scene starts fresh, so independent rule triggers, props and dynamic objects outside that state reset. Saves are local. Storage restrictions, clearing site data or changing browsers can remove access. Use a hosted page to keep the same origin across visits.
 
-This workflow covers one mission on a classic scene. The performers are staged visuals. They hold their last pose and have no AI or collision. For a campaign, a police escape or vehicle destruction, use the separate Curbside Mission Studio. Tiled worlds and component scenes can still be published as games without mission tracks.
+Choose a scene, component scene or tiled world when you create a mission. [Stories](studio-stories.md) links several missions in the same setting and adds a guide who walks by navigation. Opening performers hold their last pose and have no AI or collision. For a police escape or vehicle destruction, use the separate Curbside Mission Studio.
 
 ## Local checks
 

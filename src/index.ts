@@ -340,6 +340,8 @@ export { getNoiseBuffer } from './audio/noise';
 export { suspendWhenHidden, holdParamAt } from './audio/lifecycle';
 export { WeatherSound } from './audio/weatherSound';
 export { SoundKit, parseSoundPack, playEngine, engineMix, hear, type SoundClip, type SoundSpec, type PlayOptions, type EngineLayer, type Heard } from './audio/soundPack';
+export { SoundSpace, PlacedSound, WidePlace, locate, type SoundSpaceOptions, type SoundWalls, type SoundLaw, type Ear, type PlaceOptions } from './audio/soundSpace';
+export { WideSound } from './audio/wideSound';
 export * from './world/contrails';
 export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
 export { KIT_DRUMS, COMP_TONES, KIT_RATE, renderKitDrum, renderComp, renderStringBass, type KitDrum, type CompTone, type StringBass } from './audio/bandKit';

@@ -11,12 +11,14 @@ import type { PlaceLife } from '../places/types';
 import { Bulletins } from './bulletins';
 import { CATALOGUE } from './catalogue';
 import { Everyday, type Shop } from './everyday';
+import type { ModelKind } from './models';
 import { EventProps } from './props';
 import { EventWorld, Stage, type EventHooks, type NoiseKind } from './stage';
 import type { CurbsideEvent } from './types';
 
 export type { CurbsideEvent } from './types';
 export type { EventHooks, NoiseKind, Script, StageRules } from './stage';
+export { eventModelSteps } from './models';
 export { Stage } from './stage';
 export { shopsOf, type Shop } from './everyday';
 
@@ -29,6 +31,8 @@ export interface CurbsideEventsOptions {
   shops?: readonly Shop[];
   /** A phone gets smaller flocks. */
   phone?: boolean;
+  /** The things events stand about (`eventModelSteps`), made beforehand. */
+  models?: ReadonlyMap<ModelKind, THREE.BufferGeometry>;
 }
 
 /** What only the game knows about this moment. */
@@ -62,7 +66,7 @@ export class CurbsideEvents {
   stepMs = 0;
 
   constructor(o: CurbsideEventsOptions) {
-    this.props = new EventProps(o.scene);
+    this.props = new EventProps(o.scene, o.models);
     this.bulletins = new Bulletins((x, z) => o.hooks.areaAt(x, z), (text) => o.hooks.scanner(text));
     const hooks: EventHooks = {
       ...o.hooks,

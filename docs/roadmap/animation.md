@@ -4,6 +4,8 @@ Motions for people and anything else with bones: a state machine, blends, the wa
 
 It is in `fresnel-engine/experimental`, and what is only for the engine's standard person (`AnimPhysics`, `HUMANOID_BODY`, `humanoidSkeleton`, `humanoidRetarget`) in `fresnel-engine/characters`. All of it is experimental: names may still change between releases. Curbside's player moves on it, and so do the people and police officers near the camera (`examples/curbside-city/people`); TETHER and Bay keep their own characters. [See it](https://deeek.org/fresnel-engine/features/animation/index.html): somebody walks to a car, gets in and out, and is pushed.
 
+For an editable graph, a character and a replaceable seat, try [Park walk in Studio](studio-motion.md).
+
 ## Use it
 
 ```ts
