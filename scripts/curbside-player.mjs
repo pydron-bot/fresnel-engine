@@ -62,11 +62,12 @@ try {
         if (![x, y, z].every(Number.isFinite)) throw new Error(`the body is nowhere: ${P.what}`);
         const now = { x, y, z, foot: d.onFoot, falls: !!d.player.ragdoll, state: b.state, step: b.cars.step, hurry: b.cars.hurry >= 0, game: d.player.renderPosition.clone() };
         if (P.last) {
-          // Where the game puts them somewhere else, such as before a hospital, the body goes along, and in a fall it is the fall's.
-          const v = Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) * P.fps, put = (now.game.distanceTo(P.last.game) > 2.5 && now.foot && P.last.foot) || (now.falls && P.last.falls);
+          // Faster than the game moves them: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
+          const shoved = now.foot && P.last.foot ? now.game.distanceTo(P.last.game) : 0;
+          const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - shoved) * P.fps, falls = now.falls && P.last.falls;
           // At the pedals they are in at once.
           if (now.hurry) P.hurry = Math.max(P.hurry, v);
-          else if (v > P.most && !put) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
+          else if (v > P.most && !falls) { P.most = v; P.where = `${P.what}, ${JSON.stringify([P.last, now])}`; }
         }
         P.last = now;
       }
