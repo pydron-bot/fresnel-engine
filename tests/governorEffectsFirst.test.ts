@@ -58,6 +58,65 @@ describe('a governor that gives up effects first', () => {
   });
 });
 
+describe('a governor on a card that is just too slow, in streets that change', () => {
+  /** A place that takes `cpu` ms whatever the size, and `gpu` ms for its pixels. */
+  const place = (cpu: number, gpu: number) => (scale: number) => cpu + gpu * scale * scale;
+  /** 33 ms at full size and 19.5 at 60 %: Northridge at 1080p behind the car, on a Quadro P1000. */
+  const HEAVY = place(11.9, 21.1);
+
+  it.each([
+    ['20 ms, then 33 with 19.5 to be had', place(20, 0), HEAVY, 21],
+    ['21 ms, then 45 with 20.7 to be had', place(10, 11), place(7, 38), 22.5],
+    ['24 ms, then 55 with 24.9 to be had', place(14, 10), place(8, 47), 27],
+    ['a slow processor, then pixels', place(26, 0), place(5, 33), 18],
+  ])('keeps the small picture where it helps: %s', (_, light, heavy, most) => {
+    for (const trip of [false, true]) for (const before of [8, 12, 30, 60]) {
+      const g = make();
+      play(g, before, light);
+      if (trip) g.pause();
+      play(g, 20, heavy);
+      let sum = 0;
+      for (let i = 0; i < 20; i++) sum += play(g, 5, heavy).ms;
+      expect(sum / 20, `trip ${trip}, after ${before} s`).toBeLessThan(most);
+    }
+  });
+
+  it('does not settle for frames that come late now and then', () => {
+    // 31.5 ms is the City on a rainy night at 1080p. At 70 % the average is within limits, and every tenth frame late.
+    for (const work of [place(6.3, 25.2), place(5.8, 25.2), place(4, 15), place(3, 14.6)]) {
+      const g = make();
+      play(g, 25, work);
+      let late = 0;
+      const seen = 60;
+      for (let i = 0; i < seen; i++) late += (play(g, 2, work).ms - 1000 / 60) / (1000 / 60);
+      // (It tries more again now and then, which costs a few.)
+      expect(late / seen).toBeLessThan(0.05);
+    }
+  });
+
+  it('gives back what does nothing for the frames that come late', () => {
+    // The processor takes a frame's time twice in every ten.
+    const g = make();
+    let i = 0;
+    const spikes = () => (i++ % 10 === 0 ? 33.5 : 12);
+    const levels: number[] = [];
+    for (let t = 0; t < 90; t++) { play(g, 1, spikes); levels.push(g.level); }
+    expect(levels.slice(-50).every((l) => l === 0)).toBe(true);
+  });
+
+  it('goes back to the picture it had when a trip begins in the middle of a trial', () => {
+    const g = make();
+    let from = -1;
+    for (let i = 0; i < 4000 && from < 0; i++) {
+      const at = g.level;
+      if (g.sample({ frameMs: 28 }) && g.level < at) from = at;
+    }
+    expect(from).toBe(g.maxLevel);
+    g.pause();
+    expect(g.level).toBe(g.maxLevel);
+  });
+});
+
 describe('a governor over a trip to another town', () => {
   const world = () => [new THREE.Scene(), new THREE.PerspectiveCamera()] as const;
   it('is the same one, at the level it was, and does not hear of what the waiting town sets for itself', () => {

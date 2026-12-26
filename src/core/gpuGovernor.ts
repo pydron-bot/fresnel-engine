@@ -59,8 +59,10 @@ export interface GpuBudgetGovernorOptions {
   /** Minimum render scale floor (default 0.60). */
   minScale?: number;
   /**
-   * Give up the effects first and the resolution only after them (default false: both at once). What was given up for
-   * nothing (the processor is what takes long, or the display shows no more pictures a second) is taken back.
+   * Give up the effects first and the resolution only after them (default false: both at once). Without GPU times it also
+   * steps down for frames that come late now and then, which an average hides. If the last step is still too slow, it
+   * tries the full resolution again for a second or two, and keeps it if that is no slower: then the processor or the
+   * display sets the pace.
    */
   effectsFirst?: boolean;
   /** Render scale increment per resolution step (default 0.05). */
@@ -116,12 +118,39 @@ const EFFECTS_FIRST: readonly LadderStep[] = [
   { scaleDrop: 1.00, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.40, lodBias: 1.95, distantShadingBias: 1.00 }, // L5: floor
 ];
 const EFFECT_LEVELS = 2;
-/** A lower resolution has to take at least this share off the frame, or it is given back. */
+/** A lower level has to take at least this share off the frame, or it isn't worth having. */
 const WORTH_IT = 0.08;
-/** For how long it isn't tried again then, s of play; twice as long each time, at most eight times. */
-const FUTILE_SEC = 120;
+/** For how long that isn't tried again, s of play; twice as long each time, at most four times. */
+const TRY_AGAIN_SEC = 120;
+/** What a trial found is held on to until frames take this much longer: then it is other work, and tried at once. */
+const OTHER_WORK = 1.15;
+/** How long each side of a trial is timed, s, and how long is waited before, for the new size to come in. */
+const TRIAL_SEC = 1.2;
+const TRIAL_REST = 0.25;
+/** A frame that takes this many times the target came late: at 60 pictures a second it was shown twice. */
+const LATE = 1.5;
+/** The share of the time spent in late frames, over some seconds: too much, and little enough to try more again. */
+const LATE_SEC = 4;
+const LATE_MOST = 0.1;
+const LATE_LEAST = 0.04;
+/** What two timings of the same thing may differ by in that share. */
+const LATE_NOISE = 0.15;
 /** A step up that had to be taken back this soon came too early, s: the next one waits twice as long, at most 16 times. */
-const TOO_SOON_SEC = 10;
+const TOO_SOON_SEC = 20;
+
+/** What was seen at one level since a moment. */
+interface Seen {
+  sec: number;
+  frames: number;
+  /** Sum of the times. */
+  ms: number;
+  lateSec: number;
+}
+const seenNothing = (): Seen => ({ sec: 0, frames: 0, ms: 0, lateSec: 0 });
+const average = (s: Seen): number => s.ms / s.frames;
+/** Was `low` quicker than `high`, by enough to be worth it? */
+const helped = (low: Seen, high: Seen): boolean =>
+  average(low) < average(high) * (1 - WORTH_IT) || low.lateSec / low.sec + LATE_NOISE < high.lateSec / high.sec;
 
 /** Keep the governor effective when the chosen tier already caps the display density.
  * Only shrink the cap below the preset's scale. Temporal upscaling owns its output size. */
@@ -150,12 +179,22 @@ export class GpuBudgetGovernor {
   private readonly ladder: readonly LadderStep[];
   /** The last level that keeps the resolution, or none on a ladder that mixes them. */
   private readonly effectLevels: number;
-  /** How long a frame took before the first effect went, and before the resolution was touched, ms. */
-  private beforeEffects = 0;
-  private beforeScaling = 0;
-  /** Seconds left in which no more is given up than the level it is at, because that did nothing. */
-  private futile = 0;
-  private futileWait = FUTILE_SEC;
+  /** Share of the time in late frames, over {@link LATE_SEC}. */
+  private late = 0;
+  /** The last frames at this level, and the {@link TRIAL_SEC} before them. */
+  private seen = seenNothing();
+  private seenBefore: Seen | null = null;
+  /**
+   * Is a lower level any use? `high` is played for a moment, right after `low`, and if it was no slower `low` once more:
+   * only times taken next to each other say it, with the street changing all the while.
+   */
+  private trial: { low: number; high: number; atLow: Seen; atHigh: Seen | null } | null = null;
+  /** What the last trial decided on: the level, and how long a frame took there, ms (0: nothing is decided). */
+  private held = 0;
+  private heldLevel = 0;
+  /** Seconds until that is looked at again. */
+  private tryAgain = 0;
+  private tryAgainWait = TRY_AGAIN_SEC;
   private recoverWait: number;
   /** Seconds since the last step up, while it is on trial; else -1. */
   private sinceRecover = -1;
@@ -209,10 +248,7 @@ export class GpuBudgetGovernor {
     this.overSec = 0;
     this.underSec = 0;
     this.cooldown = this.cooldownSec;
-    this.futile = 0;
-    this.futileWait = FUTILE_SEC;
-    this.recoverWait = this.recoverWindowSec;
-    this.sinceRecover = -1;
+    this.forget();
     this.applyLevel(0, this._level !== 0, 'reset');
   }
 
@@ -220,6 +256,19 @@ export class GpuBudgetGovernor {
   pause(): void {
     this._emaMs = this.overSec = this.underSec = 0;
     this.cooldown = this.cooldownSec;
+    const back = this.trial?.low;
+    this.forget();
+    if (back !== undefined && back !== this._level) this.applyLevel(back, true, 'reset');
+  }
+
+  /** Nothing is known of what the levels are worth. */
+  private forget(): void {
+    this.late = this.held = this.tryAgain = 0;
+    this.tryAgainWait = TRY_AGAIN_SEC;
+    this.seen = seenNothing();
+    this.seenBefore = this.trial = null;
+    this.recoverWait = this.recoverWindowSec;
+    this.sinceRecover = -1;
   }
 
   /** Feed one frame's timing sample. Returns true if the budget level changed this frame. */
@@ -236,7 +285,6 @@ export class GpuBudgetGovernor {
 
     if (!this.enabled) return false;
 
-    this.futile = Math.max(0, this.futile - dtSec);
     if (this.sinceRecover >= 0 && (this.sinceRecover += dtSec) > TOO_SOON_SEC) {
       this.sinceRecover = -1;
       this.recoverWait = this.recoverWindowSec;
@@ -248,23 +296,28 @@ export class GpuBudgetGovernor {
 
     const hi = this.targetMs * this.highWatermark;
     const lo = this.targetMs * this.lowWatermark;
+    if (this.effectLevels >= 0) {
+      this.look(measured, dtSec, !hasGpu && rawFrame > this.targetMs * LATE);
+      if (this.trial) return this.goOnTrying();
+      // Smooth play runs the wait down faster: what was found out was found out in a busier place.
+      if ((this.tryAgain = Math.max(0, this.tryAgain - dtSec * (this._emaMs < lo && this.late < LATE_LEAST ? 4 : 1))) === 0) this.held = 0;
+    }
 
-    if (this._emaMs > hi) {
+    if (this._emaMs > hi || this.late > LATE_MOST) {
       this.overSec += dtSec;
       this.underSec = Math.max(0, this.underSec - dtSec * 2);
       if (this.overSec < this.degradeWindowSec) return false;
-      const worthIt = this._emaMs / (1 - WORTH_IT);
-      if (this._level === this.maxLevel && this.effectLevels >= 0 && worthIt > this.beforeScaling) {
-        this.overSec = 0;
-        this.futile = this.futileWait;
-        this.futileWait = Math.min(this.futileWait * 2, FUTILE_SEC * 8);
-        this.recovers++;
-        this.applyLevel(worthIt > this.beforeEffects ? 0 : this.effectLevels, true, 'recover');
-        return true;
+      if (this.held && this._level >= this.heldLevel) {
+        // (The average over a second: one slow frame is no other work.)
+        if (!this.seenBefore || average(this.seenBefore) < this.held * OTHER_WORK) return false;
+        this.held = this.tryAgain = 0;
       }
-      if (this._level < this.maxLevel && this.futile <= 0) {
-        if (this._level === 0) this.beforeEffects = this._emaMs;
-        if (this._level === this.effectLevels) this.beforeScaling = this._emaMs;
+      if (this.effectLevels >= 0 && this._level === this.maxLevel && this.seenBefore) {
+        this.overSec = 0;
+        this.trial = { low: this._level, high: this.effectLevels, atLow: this.seenBefore, atHigh: null };
+        return this.tryLevel(this.effectLevels, 'recover');
+      }
+      if (this._level < this.maxLevel) {
         if (this.sinceRecover >= 0) this.recoverWait = Math.min(this.recoverWait * 2, this.recoverWindowSec * 16);
         this.sinceRecover = -1;
         this.overSec = 0;
@@ -274,7 +327,7 @@ export class GpuBudgetGovernor {
         this.applyLevel(this._level + 1, true, 'degrade');
         return true;
       }
-    } else if (this._emaMs < lo) {
+    } else if (this._emaMs < lo && this.late < LATE_LEAST) {
       this.underSec += dtSec;
       this.overSec = Math.max(0, this.overSec - dtSec * 2);
       if (this.underSec >= this.recoverWait && this._level > 0) {
@@ -294,6 +347,57 @@ export class GpuBudgetGovernor {
     return false;
   }
 
+  /** `effectsFirst`: note a frame. */
+  private look(ms: number, sec: number, late: boolean): void {
+    this.late += ((late ? 1 : 0) - this.late) * Math.min(1, sec / LATE_SEC);
+    const { seen } = this;
+    seen.sec += sec;
+    seen.frames++;
+    seen.ms += ms;
+    if (late) seen.lateSec += sec;
+    if (seen.sec < TRIAL_SEC || this.trial) return;
+    this.seenBefore = seen;
+    this.seen = seenNothing();
+  }
+
+  private tryLevel(level: number, reason: 'degrade' | 'recover'): true {
+    this.cooldown = TRIAL_REST;
+    if (reason === 'degrade') this.degrades++;
+    else this.recovers++;
+    this.applyLevel(level, true, reason);
+    return true;
+  }
+
+  /** A frame of a trial. The higher level stays only if the lower one was no quicker before it, nor after. */
+  private goOnTrying(): boolean {
+    const t = this.trial!, { seen } = this, atHigh = this._level === t.high;
+    // (Much slower shows at once: no need to go on with it.)
+    const bad = atHigh && seen.sec > TRIAL_SEC / 3 && average(seen) > average(t.atLow) * 1.3;
+    if (seen.sec < TRIAL_SEC && !bad) return false;
+    const useful = atHigh ? helped(t.atLow, seen) : helped(seen, t.atHigh!);
+    if (!useful) {
+      if (atHigh) {
+        t.atHigh = seen;
+        return this.tryLevel(t.low, 'degrade');
+      }
+      // The low level is no use. Nor are the effects given up before it, perhaps.
+      if (t.high > 0) {
+        this.trial = { low: t.high, high: 0, atLow: t.atHigh!, atHigh: null };
+        return this.tryLevel(0, 'recover');
+      }
+    }
+    // Decided: the low level is worth it, or neither was.
+    const level = useful ? t.low : 0;
+    this.held = average(useful ? t.atLow : t.atHigh!);
+    this.heldLevel = level;
+    this.trial = null;
+    this.tryAgain = this.tryAgainWait;
+    this.tryAgainWait = Math.min(this.tryAgainWait * 2, TRY_AGAIN_SEC * 4);
+    this.overSec = this.underSec = 0;
+    if (level === this._level) return false;
+    return this.tryLevel(level, useful ? 'degrade' : 'recover');
+  }
+
   get stats(): GpuGovernorStats {
     return {
       enabled: this.enabled,
@@ -310,6 +414,12 @@ export class GpuBudgetGovernor {
 
   private applyLevel(level: number, notify: boolean, reason: 'degrade' | 'recover' | 'reset'): void {
     const clamped = Math.max(0, Math.min(this.maxLevel, level));
+    if (clamped !== this._level) {
+      // Another picture: times from before it say nothing of it.
+      this.late = 0;
+      this.seen = seenNothing();
+      this.seenBefore = null;
+    }
     this._level = clamped;
     const step = this.ladder[clamped];
     const span = Math.max(0, this.maxScale - this.minScale);
