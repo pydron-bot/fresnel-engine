@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 74 complete (`feat/water-pro`, not merged)
+
+- Addressed all 7 items from the `44ee4b2f` water review on `feat/water-pro`, pushing after every step:
+  - `c289b330` — torn 3-scale lit foam (cool cyan trough tint, warm ivory sunlit crest) & crisp separated golden GGX sun glitter + `?show=foam|glitter` isolation toggle
+  - `afe8ed5e` — textbook 19.47° Kelvin V-wake (continuous cusp ridges, outer trough, feather wavelets, curved transverse arcs, narrow prop ribbon) with 5 / 15 / 30 kt scaling test
+  - `93b5376f` — depth-blurred (~1.9 m focal plane), variable-size, cloud-modulated & shade-masked caustics
+  - `0fd0b04b` — crossed Gaussian soft volumetric light shafts underwater (zero hard wedge edges or flat top cuts)
+  - `4129c253` — real background-refracting running lens drops (convex UV bend + chromatic dispersion + sliding gravity trails) & `128² / 120 m` Kelvin wake field
+  - `f039ce3f` — `dryOnlyGroup` + static shadow bake (`island` **`163 → 98` draws**, `-7` below `old`'s `105`; `p95` **`1,483–2,499 ms → 33.3 ms`**), analytical quay shadow mask, conditional `lensRT`, `?knots=` / `?straight=` wake sweep
+  - `1e4c1925` — restore storm foam streaks, fade droplet trail tips cleanly inside cells & gate `lensRT` strictly above water (`underwater` `91 → 60` draws)
+- **Root cause of `163` draws & `233 ms` (`150–167 ms`) frames:** `refractRT` previously rendered the entire scene (including 21 pine cones, trunks, lamp posts, sky dome) AND regenerated the `1024×1024` shadow map twice per frame; frame-1 `HalfFloatType` pipeline compile hit the early rolling window (plus an unguarded `performance.now()` vs `rAF` delta that logged `-2.1 ms` once). Fixed cleanly.
+- **Quadro P1000 `1920×1080` WebGPU (`timestamp-query`, 90 samples, `0` errors / `0` warnings):**
+  - `sea`: `phone` `3.02 → 3.05 ms` (`+0.03`), `high` `3.17 → 4.26 ms` (`+1.09`), `ultra` `3.14 → 3.96 ms` (`+0.82`)
+  - `island` (`98d`): `3.38 → 4.98 ms` (`+1.60`, `p95 = 33.3 ms`)
+  - `boat`: `high` `3.27 → 4.66 ms` (`+1.39`), `ultra` `3.27 → 4.84 ms` (`+1.57`)
+  - `underwater` (`60d`): `3.35 → 6.59 ms` (**`+3.24 ms` — honestly over `+2.5 ms` at `1080p`** due to 18 wide overlapping additive crossed-plane light-shaft ribbons; `1280×720` is `2.46 → 3.67 ms`, `+1.21 ms`). All WebGL 2 & `phone` runs held `16.7 ms` (`60 fps`).
+- **Proofs & strict line-by-line report:** `docs/benchmarks/j74_water_report.md` + `docs/benchmarks/j74_proof/{j74_triple_compare,j74_foam_glitter_moods,j74_kelvin_wake_sweep,j74_caustics_drops_seq}.webp`.
+- **Strict verdicts:** **better** (horizon & low-tier glitter, GPU floaters, dynamic sky/night/WebGL 2/phone), **equal** (open sea FFT, clear shallows, caustics, Kelvin V-wake, lens drops), **not yet** (storm foam/Langmuir density, thick multi-line shore breakers, dense rock/quay spray mist, underwater `1080p` shaft overdraw). Ready for review.
+
 ## 2026-12-26 — Job 73 complete (`feat/water-pro` @ `270f670b`)
 
 - Built directly on **`StormSea`** (`src/webgpu/water/stormSea.ts`) — zero fourth sea class, zero paid code/shaders/assets inspected or copied. Opt-in export: `src/experimental/openWaterPro.ts` (`fresnel-engine/experimental`). Guide: `docs/guides/open-water-pro.md`. Showcase: `examples/features/open-water/index.html` (4 benchmark scenes: `sea`, `island`, `boat`, `underwater`, plus `old`/`new` same-camera switch, `noon`/`lowsun`/`storm`/`night`, `split` waterline & `drops`).
