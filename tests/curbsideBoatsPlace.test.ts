@@ -1,19 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { type InstancedMesh, Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
 import { SHARK_WATERS } from '../examples/curbside-city/wildlifeProfile';
 import type { Boat, BoatKind } from '../examples/curbside-city/boats';
-import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
-import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
-import { graphFromMap } from '../examples/curbside-city/island/islandMap';
-import { coastalSea } from '../examples/curbside-city/seaField';
-import type { CityMapFile } from '../src/world/cityMap';
+import { WantedDirector } from '../examples/curbside-city/police';
+import { watersOf } from './helpers/curbsideWaters';
 
-function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void, scene = new Scene()): CurbsideBoats {
-  const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph);
-  const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => 0 });
-  return new CurbsideBoats({ scene, harbour: { map, graph, sea, bounds: islandBounds(map, graph), boats: [], spawn: map.places.spawn }, saved, traffic: 2, range: 400, shadows: false, thrown, record: { bestRace: () => undefined, rescued: () => false } });
+function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void, scene = new Scene(), hit?: (speed: number) => void): CurbsideBoats {
+  return new CurbsideBoats({ scene, harbour: watersOf(id).harbour, saved, traffic: 2, range: 400, shadows: false, thrown, events: { hit: (_, v) => hit?.(v) }, record: { bestRace: () => undefined, rescued: () => false } });
 }
 
 describe('boats that belong to a place', () => {
@@ -132,6 +126,82 @@ it('draws no boat behind the camera, and those before it', () => {
   };
   expect(drawn(10)).toBe(true);
   expect(drawn(-10)).toBe(false);
+});
+
+describe('the police launch', () => {
+  it.each([[170, 0], [-60, 150], [20, -170]])('comes from (%s, %s) alongside a boat that lies still, without ramming it, and keeps it in sight', (dx, dz) => {
+    const hits: number[] = [], p = place('lowkey', undefined, undefined, undefined, (v) => void hits.push(v)), at = p.race!.gates[2], b = p.fleet.add('speedboat', at.x, at.z, 0.4);
+    p.board(b);
+    let caught = -1, seen = -1;
+    for (let i = 0; i < 60 * 90 && caught < 0; i++) {
+      const q = b.hull.position;
+      if (p.pursue(1 / 60, { x: q.x, z: q.z, speed: Math.hypot(b.hull.velocity.x, b.hull.velocity.z) }, true)) caught = i / 60;
+      if (!i) p.fleet.boats[p.fleet.boats.length - 1].hull.place(at.x + dx, 0, at.z + dz, 1);
+      if (seen < 0 && p.sees(q.x, q.z)) seen = i / 60;
+      p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    }
+    expect(caught).toBeGreaterThan(5);
+    expect(caught).toBeLessThan(45);
+    expect(seen).toBeLessThan(caught);
+    for (const v of hits) expect(v).toBeLessThan(3);
+    p.pursue(1 / 60, null, false);
+    expect(p.sees(at.x, at.z)).toBe(false);
+  });
+});
+
+it('one star taken with the launch’s own boat lasts until the police get there, from however far they come', () => {
+  const p = place('lowkey'), at = p.race!.gates[2], b = p.fleet.add('speedboat', at.x, at.z, 0.4), wanted = new WantedDirector();
+  p.board(b);
+  wanted.setHeatDirect(1, at.x, at.z);
+  let caught = -1, far = 0;
+  for (let i = 0; i < 60 * 60 && caught < 0 && wanted.stars; i++) {
+    const q = b.hull.position;
+    if (p.pursue(1 / 60, { x: q.x, z: q.z, speed: 0 }, true)) caught = i / 60;
+    const l = p.fleet.boats[p.fleet.boats.length - 1].hull.position;
+    if (!i) far = Math.hypot(l.x - q.x, l.z - q.z);
+    wanted.step(1 / 60, q.x, q.z, p.sees(q.x, q.z), false, 0, 'the sea', 'police launch');
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+  }
+  expect(far).toBeGreaterThan(250);
+  expect(wanted.stars).toBe(1);
+  expect(caught).toBeGreaterThan(0);
+  // Ashore they are the business of others.
+  p.pursue(1 / 60, { x: at.x, z: at.z, speed: 0 }, false);
+  expect(p.sees(at.x, at.z)).toBe(false);
+});
+
+it('comes round the pier between them, and up to a boat that ran aground', () => {
+  for (const [id, x, z] of [['lowkey', 148, -138], ['sterling', -260, 31], ['sterling', 234, -24], ['palmera', 328, -69], ['palmera', 298, -70], ['lowkey', 80, -121], ['sterling', -363, -61]] as const) {
+    const p = place(id), b = p.fleet.add('speedboat', x, z, 0.7);
+    p.board(b);
+    let caught = false;
+    for (let i = 0; i < 60 * 90 && !caught; i++) {
+      const q = b.hull.position;
+      caught = p.pursue(1 / 60, { x: q.x, z: q.z, speed: Math.hypot(b.hull.velocity.x, b.hull.velocity.z) }, true);
+      p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    }
+    expect(caught, `${id} ${x}, ${z}`).toBe(true);
+  }
+});
+
+it('waits before the way in for somebody among the yachts, and has them there; nobody circles outside', () => {
+  const p = place('palmera'), b = p.fleet.add('speedboat', 298, -70, 0.7);
+  p.board(b);
+  let caught = -1, astray = 0;
+  const pursue = (): boolean => p.pursue(1 / 60, { x: b.hull.position.x, z: b.hull.position.z, speed: 0 }, true);
+  for (let i = 0; i < 60 * 60 && caught < 0; i++) {
+    if (pursue()) caught = i / 60;
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+  }
+  const launch = p.fleet.boats[p.fleet.boats.length - 1].hull, at = launch.position.clone();
+  expect(caught).toBeGreaterThan(10);
+  expect(launch.speed).toBeLessThan(1);
+  for (let i = 0; i < 60 * 30; i++) {
+    pursue();
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    astray = Math.max(astray, at.distanceTo(launch.position));
+  }
+  expect(astray).toBeLessThan(8);
 });
 
 describe('a hard blow', () => {

@@ -27,9 +27,9 @@ function stage(things: Thing[]) {
   }
   const renderer = new Renderer();
   const first = new FirstDraws(renderer as unknown as THREE.WebGPURenderer);
-  const frame = () => {
+  const frame = (alone = false) => {
     drew.length = 0;
-    const done = first.frame(() => renderer.pass(things));
+    const done = first.frame(() => renderer.pass(things), alone);
     return { done, drew: [...drew] };
   };
   return { renderer, first, frame };
@@ -96,6 +96,17 @@ describe('first draws', () => {
       slow.first.took(900);
     }
     expect(slow.frame().drew).toHaveLength(2);
+    // Nobody plays: they'd rather be there.
+    expect(slow.frame(true).drew).toHaveLength(16);
+  });
+
+  it('says how far along it is, by what it has come past', () => {
+    const { first, frame } = stage(things(8));
+    expect(first.progress).toBe(0);
+    frame();
+    expect(first.progress).toBe(0.5);
+    frame();
+    expect(first.progress).toBe(1);
   });
 });
 

@@ -12,7 +12,7 @@
  * top-down height or occlusion map of the world around the player.
  */
 import * as THREE from 'three/webgpu';
-import { float, Fn, If, positionWorld, select, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4, max, clamp, renderGroup } from 'three/tsl';
+import { float, floor, Fn, fract, If, int, ivec2, mix, positionWorld, select, smoothstep, sqrt, texture, textureLoad, uniform, uv, vec2, vec3, vec4, max, clamp, renderGroup } from 'three/tsl';
 import { fx } from '../core/shaderfx';
 import { holdShadows } from '../core/world';
 
@@ -73,7 +73,9 @@ export function buildWorldOcclusion(): WorldOcclusion {
   heightRT.texture.generateMipmaps = false;
 
   const waoRT = new THREE.RenderTarget(RES, RES, { type: THREE.UnsignedByteType, depthBuffer: false });
-  waoRT.texture.minFilter = waoRT.texture.magFilter = THREE.LinearFilter;
+  // NearestFilter marks waoTex unfilterable in Three.js r186 WGSLNodeBuilder so it emits NO hardware sampler slot
+  // (manual bilinear textureLoad in addTo() preserves exact smooth filtering while staying under WebGPU's 16-sampler cap).
+  waoRT.texture.minFilter = waoRT.texture.magFilter = THREE.NearestFilter;
   waoRT.texture.generateMipmaps = false;
   waoRT.texture.name = 'world occlusion';
 
@@ -230,14 +232,27 @@ export function buildWorldOcclusion(): WorldOcclusion {
       renderFallbackColor(renderer, scene, hide);
     },
     addTo(material) {
-      // Single bilinear lookup into the pre-baked occlusion map, skipped entirely when worldAo is toggled off.
+      // Sampler-less bilinear lookup into the pre-baked occlusion map, skipped entirely when worldAo is toggled off.
+      // Avoids burning a hardware fragment sampler slot on terrain/plaza/grass (WebGPU allows 16 per stage).
+      const loadWao = (cell: THREE.Node<'vec2'>) => textureLoad(
+        waoTex,
+        ivec2(int(clamp(cell.x, 0, RES - 1)), int(clamp(cell.y, 0, RES - 1))),
+      ).r;
       const wao = Fn(() => {
         const out = float(1).toVar();
         If(uWaoOn.greaterThan(0.5), () => {
           const c = topMat.mul(vec4(positionWorld.x, 0, positionWorld.z, 1));
           const t = vec2(c.x.mul(0.5).add(0.5), float(0.5).sub(c.y.mul(0.5))).toVar();
           const inside = t.x.greaterThanEqual(0).and(t.y.greaterThanEqual(0)).and(t.x.lessThanEqual(1)).and(t.y.lessThanEqual(1));
-          out.assign(select(inside, texture(waoTex, t).level(float(0)).r, float(1)));
+          const gp = clamp(t, 0.5 / RES, 1 - 0.5 / RES).mul(RES).sub(0.5).toVar();
+          const g0 = floor(gp).toVar();
+          const gf = fract(gp).toVar();
+          const a00 = loadWao(g0);
+          const a10 = loadWao(g0.add(vec2(1, 0)));
+          const a01 = loadWao(g0.add(vec2(0, 1)));
+          const a11 = loadWao(g0.add(vec2(1, 1)));
+          const bilerp = mix(mix(a00, a10, gf.x), mix(a01, a11, gf.x), gf.y);
+          out.assign(select(inside, bilerp, float(1)));
         });
         return out;
       })().toVar('wao');

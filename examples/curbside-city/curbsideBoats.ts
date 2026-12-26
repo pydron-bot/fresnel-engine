@@ -7,24 +7,28 @@ import * as THREE from 'three/webgpu';
 import { attribute, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SeaLamp } from '../../src/webgpu/water/stormSea';
-import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
+import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave, type HelmInput } from './boats';
 import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel, rescueSeven } from './boatModels';
+import { LoopNames } from './citySounds';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
 import { SHARK_WATERS } from './wildlifeProfile';
 import type { SoftEmit } from './curbsidePhase6';
 
-export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
+export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch', sail: 'sailing boat' };
+const ENGINES = new LoopNames('boat-');
 /** How high each engine sings. */
-const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4 };
+const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4, sail: 0 };
 /** The shark comes no nearer to a boat than this, m. */
 const KEEPS_OFF = 24;
 /** From how far one can step or climb aboard, m from the hull's side. */
 const REACH = 2.6;
 /** How hard a blow has to be to throw whoever steers over the side, m/s: a cabin holds them. */
-const HOLDS: Readonly<Record<BoatKind, number>> = { rescue: Infinity, speedboat: 10, jetski: 6, fishing: Infinity, police: Infinity };
-const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police'];
+const HOLDS: Readonly<Record<BoatKind, number>> = { rescue: Infinity, speedboat: 10, jetski: 6, fishing: Infinity, police: Infinity, sail: 5 };
+const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police', 'sail'];
+/** Who sails: an angler who stops to fish, a sail, somebody in a hurry, the coastguard on patrol. */
+const TRAFFIC: readonly { kind: BoatKind; pace: number; linger: number }[] = [{ kind: 'fishing', pace: 0.8, linger: 40 }, { kind: 'sail', pace: 0.9, linger: 0 }, { kind: 'speedboat', pace: 0.5, linger: 0 }, { kind: 'rescue', pace: 0.6, linger: 0 }];
 const NOBODY: readonly Spot[] = [];
 /** Within this she is drawn in full, m, and her model is fetched when she is this near for the first time. */
 const SEVEN_NEAR = 70, SEVEN_ASKED = 150;
@@ -33,9 +37,22 @@ const HURT = 0.35;
 /** Room for this many of a kind. */
 const MOST = 8;
 
+/** `wants`: it is after them now, not on its way home. `left`: seconds it still has to find them, before it has once. `last`: seconds it goes on straight at them, once it could. */
+interface Caller { crew: Helmsman; look: number; held: number; wants: boolean; left: number; last: number }
+interface Afloat { x: number; z: number; speed: number }
+/** How far one is seen from the launch, over open water, m. */
+const IN_SIGHT = 120;
+/** So long after it was sent the launch knows where to find them, s: it comes from out of sight. */
+const SENT = 30;
+/** From this near whoever comes calls to somebody no boat gets to, m. */
+const SHUT_IN = 50;
+/** Water this deep is out at sea, m. */
+const OFFSHORE = 8;
+
 export interface CurbsideBoatsOptions {
   scene: THREE.Scene;
-  harbour: HarbourInput;
+  /** The harbour, or what to make it of. */
+  harbour: HarbourInput | Harbour;
   /** From the save; anything that makes no sense is left out. */
   saved?: unknown;
   /** Boats that sail by themselves. */
@@ -66,8 +83,10 @@ export class CurbsideBoats {
   readonly seatAt = new THREE.Vector3();
   readonly race: BuoyRace | null = null;
   readonly rescue: ManOverboard | null = null;
-  /** The police launch after the player, and how long it has held them. */
-  private chase: { crew: Helmsman; look: number; held: number } | null = null;
+  /** A boat that comes for the player, the police launch or the coastguard, and how long it has lain alongside. */
+  private chase: Caller | null = null;
+  private guard: Caller | null = null;
+  private adrift = 0;
   /** The people on the boats and in the water. */
   readonly crew: BoatCrew | null = null;
   /** The wind over the water, m/s. */
@@ -94,7 +113,7 @@ export class CurbsideBoats {
   private readonly sprayRgb = { r: 0.90, g: 0.95, b: 0.98 };
 
   constructor(private readonly o: CurbsideBoatsOptions) {
-    this.harbour = new Harbour(o.harbour);
+    this.harbour = o.harbour instanceof Harbour ? o.harbour : new Harbour(o.harbour);
     this.fleet = new BoatFleet(this.harbour.world(this.wind), {
       ...o.events,
       hit: (b, speed, other) => {
@@ -102,7 +121,7 @@ export class CurbsideBoats {
         this.jolt(b, speed);
       },
     });
-    const { sea } = o.harbour;
+    const { sea } = this.harbour.input;
     if (o.crowd) this.crew = new BoatCrew({ scene: o.scene, ...o.crowd, water: (x, z) => sea.heightAt(x, z), depth: (x, z) => sea.depthAt(x, z), sunk: (x, z) => this.raised(x, z), range: o.range });
     this.resume(o.saved);
     this.material.name = 'curbside-boats';
@@ -143,7 +162,7 @@ export class CurbsideBoats {
   }
 
   /** How far over the water whoever is at (x, z) would be drawn, m (`HarbourInput.raised`). */
-  private raised(x: number, z: number): number { return this.o.harbour.raised?.(x, z) ?? 0; }
+  private raised(x: number, z: number): number { return this.harbour.input.raised?.(x, z) ?? 0; }
 
   /**
    * Everybody where the save left them, or at the map's piers without one, and the traffic anew. For the start, and
@@ -151,7 +170,8 @@ export class CurbsideBoats {
    * successor at its berth by then, and of those taken from others and left somewhere only the nearest are still there.
    */
   resume(saved: unknown): void {
-    this.aboard = this.chase = null;
+    this.aboard = this.chase = this.guard = null;
+    this.adrift = 0;
     this.crew?.clear();
     this.crews.length = 0;
     this.fleet.boats.length = 0;
@@ -170,9 +190,9 @@ export class CurbsideBoats {
       this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
     }
     this.harbour.lanes(this.o.traffic).forEach((way, i) => {
-      // Each starts elsewhere on its way.
-      const from = way[Math.min(way.length - 1, i)], kind = (['fishing', 'speedboat', 'rescue'] as const)[i % 3];
-      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, [0.8, 0.5, 0.6][i % 3]));
+      // Each starts elsewhere on its way, and looks along it.
+      const at = Math.min(way.length - 1, i), from = way[at], to = way[at + 1] ?? way[at - 1], { kind, pace, linger } = TRAFFIC[i % TRAFFIC.length];
+      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, Math.atan2(to.x - from.x, to.z - from.z)), way, pace, true, linger, at));
     });
   }
 
@@ -185,19 +205,15 @@ export class CurbsideBoats {
     this.sevenLoaded = true;
   }
 
-  /** What is to be heard of the boats nearest to the ear: an engine each, and the water at the player's own bow. */
-  sound(ear: { x: number; z: number }, loop: (id: string, name: string, x: number, z: number, gain: number, rate: number) => void): void {
-    const heard: { b: Boat; d: number }[] = [];
+  /** What is to be heard of the boats near the ear: an engine each, and the water at the player's own bow. */
+  sound(ear: { x: number; z: number }, loop: (id: string, name: string, at: Readonly<THREE.Vector3>, v: Readonly<THREE.Vector3>, gain: number, rate: number) => void): void {
     for (const b of this.fleet.boats) {
-      const d = Math.hypot(b.hull.position.x - ear.x, b.hull.position.z - ear.z);
-      if (b.alive && !b.ropes && d < 90 && (b === this.aboard || Math.abs(b.hull.power) > 0.05)) heard.push({ b, d });
-    }
-    heard.sort((p, q) => p.d - q.d);
-    for (const { b } of heard.slice(0, 3)) {
-      const { position: p, power, propWet, velocity: v } = b.hull, work = Math.abs(power), pace = Math.min(1, Math.hypot(v.x, v.z) / b.spec.hull.topSpeed);
+      const { position: p, power, propWet, velocity: v } = b.hull, mine = b === this.aboard;
+      if (!b.alive || b.ropes || !PITCH[b.kind] || !(mine || Math.abs(power) > 0.05) || Math.hypot(p.x - ear.x, p.z - ear.z) >= 90) continue;
+      const work = Math.abs(power), pace = Math.min(1, Math.hypot(v.x, v.z) / b.spec.hull.topSpeed);
       // Out of the water the propeller has nothing to hold on to, and races.
-      loop(`boat-${b.id}`, 'truck_idle', p.x, p.z, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
-      if (b === this.aboard && pace > 0.08) loop('boat-bow', 'hose', p.x, p.z, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
+      loop(ENGINES.of(b.id), 'truck_idle', p, v, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
+      if (mine && pace > 0.08) loop('boat-bow', 'hose', p, v, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
     }
   }
 
@@ -311,43 +327,101 @@ export class CurbsideBoats {
    * away when they aren't any more. True when it has them: it lay alongside while they hardly moved. `who`: where the
    * player is, ashore too; null when they have been taken away.
    */
-  pursue(dt: number, who: { x: number; z: number; speed: number } | null, wanted: boolean): boolean {
+  pursue(dt: number, who: Afloat | null, wanted: boolean): boolean {
+    const [c, has] = this.call(dt, this.chase, 'police', who, wanted, 2.5);
+    this.chase = c;
+    return has;
+  }
+  /** Whether the police launch has somebody there in sight, or is still on its way to where they were reported. */
+  sees(x: number, z: number): boolean {
+    const c = this.chase, p = c?.crew.boat.hull.position;
+    return !!c?.wants && (c.left > 0 || Math.hypot(p!.x - x, p!.z - z) < IN_SIGHT);
+  }
+  /**
+   * The coastguard, once a step: it comes for the player when they have swum far from the shore for a while (`swims`),
+   * and leaves again when they don't. True when it lies alongside and they let it take them, not swimming on. `who` as
+   * in `pursue`.
+   */
+  lookOut(dt: number, who: Afloat | null, swims: boolean): boolean {
+    const far = !!who && swims && this.harbour.input.sea.depthAt(who.x, who.z) > OFFSHORE;
+    this.adrift = far ? this.adrift + dt : 0;
+    const [c, has] = this.call(dt, this.guard, 'rescue', who, this.adrift > 12, 0.6);
+    this.guard = c;
+    return has;
+  }
+  /** Where the coastguard sets somebody down: beside the mooring nearest to them that has dry ground, by `dry`. */
+  ashore(from: Spot, dry: (x: number, z: number) => boolean): Spot | null {
+    for (const m of [...this.harbour.moorings].sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))) {
+      for (let r = 2; r < 40; r += 1) for (let a = 0; a < 16; a++) {
+        const x = m.x + Math.sin((a / 8) * Math.PI) * r, z = m.z + Math.cos((a / 8) * Math.PI) * r;
+        if (dry(x, z) && !this.inHull(x, z)) return { x, z };
+      }
+    }
+    return null;
+  }
+  private call(dt: number, c: Caller | null, kind: BoatKind, who: Afloat | null, needed: boolean, still: number): [Caller | null, boolean] {
     const { harbour, fleet } = this;
-    if (!this.chase) {
-      if (!who || !wanted) return false;
+    if (!c) {
+      if (!who || !needed) return [null, false];
       // Past where one would see it appear, or as far off as that can be here.
       const from = this.launchSpot(who, Math.min(this.o.range + 10, 320));
-      if (!from) return false;
-      const b = fleet.add('police', from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z));
-      this.chase = { crew: new Helmsman(b, [], 1, false), look: 0, held: 0 };
-      this.crews.push(this.chase.crew);
+      if (!from) return [null, false];
+      c = { crew: new Helmsman(fleet.add(kind, from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z)), [], 1, false), look: 0, held: 0, wants: true, left: SENT, last: 0 };
+      this.crews.push(c.crew);
     }
-    const c = this.chase, b = c.crew.boat, p = b.hull.position;
-    if (!b.alive || b === this.aboard) {
-      this.chase = null;
-      return false;
-    }
-    if (!who || !wanted) {
+    const b = c.crew.boat, p = b.hull.position;
+    if (!b.alive || b === this.aboard) return [null, false];
+    c.wants = needed;
+    if (!who || !needed) {
       // Home, and out of the world once nobody sees it.
       c.held = 0;
-      if (!who || Math.hypot(who.x - p.x, who.z - p.z) > this.o.range) this.remove(b);
-      else if ((c.look -= dt) <= 0) {
+      c.crew.most = Infinity;
+      c.crew.halts = false;
+      if (!who || Math.hypot(who.x - p.x, who.z - p.z) > this.o.range) {
+        this.remove(b);
+        return [null, false];
+      }
+      if ((c.look -= dt) <= 0) {
         c.look = 20;
         const away = this.launchSpot(who, this.o.range + 60);
         if (away) c.crew.follow(harbour.route(p.x, p.z, away.x, away.z));
       }
-      return false;
+      return [c, false];
     }
     const d = Math.hypot(who.x - p.x, who.z - p.z);
+    c.left = d < IN_SIGHT ? 0 : c.left - dt;
+    c.last -= dt;
     if ((c.look -= dt) <= 0) {
-      c.look = d < 60 ? 0.4 : 1.6;
-      c.crew.follow(d < 60 ? [{ x: who.x, z: who.z }] : [...harbour.route(p.x, p.z, who.x, who.z).slice(1), { x: who.x, z: who.z }]);
+      const at = { x: who.x, z: who.z };
+      if (d < 60 && harbour.straight(p.x, p.z, at.x, at.z)) c.last = 10;
+      // The last lengths may be shallow, or along a pier: turning back there it would go to and fro for ever.
+      const near = c.last > 9.9 || (c.last > 0 && d < 30);
+      c.look = near ? 0.4 : 1.6;
+      if (near) {
+        c.crew.halts = false;
+        c.crew.follow([at]);
+      } else {
+        // Round what lies between; from where it is by now, so not back to where the way begins.
+        const way = harbour.route(p.x, p.z, at.x, at.z), end = way[way.length - 1];
+        // Where nothing gets in to them, between yachts, it lies before the only way out.
+        c.crew.halts = !!end && Math.hypot(end.x - at.x, end.z - at.z) < SHUT_IN && !harbour.straight(end.x, end.z, at.x, at.z);
+        if (!c.crew.halts) way.push(at);
+        while (way.length > 1 && harbour.straight(p.x, p.z, way[1].x, way[1].z)) way.shift();
+        c.crew.follow(way);
+      }
     }
-    c.held = d < b.spec.hull.length / 2 + 6 && who.speed < 2.5 ? c.held + dt : Math.max(0, c.held - dt);
-    if (c.held < 2.2) return false;
+    // Full ahead from afar, then off the throttle in time to come alongside and lie there.
+    const { length } = b.spec.hull;
+    c.crew.after = this.aboard;
+    c.crew.most = who.speed + Math.max(0, d - length / 2 - 2.5) * 0.3;
+    c.held = (d < length / 2 + 6 || (c.crew.halts && c.crew.done && d < SHUT_IN)) && who.speed < still ? c.held + dt : Math.max(0, c.held - dt);
+    if (c.held < 2.2) return [c, false];
     c.held = 0;
-    return true;
+    return [c, true];
   }
+  /** Boats nobody is in, for the map. */
+  get free(): readonly Boat[] { return this.fleet.boats.filter((b) => b.alive && b !== this.aboard && !this.crews.some((c) => c.boat === b)); }
+
   /** Open water some `from` m from `who`, that a boat gets to them from. */
   private launchSpot(who: Spot, from: number): Spot | null {
     const { harbour } = this, home = harbour.openNear(who.x, who.z);
@@ -368,10 +442,11 @@ export class CurbsideBoats {
     if (i >= 0) this.fleet.boats.splice(i, 1);
     if (k >= 0) this.crews.splice(k, 1);
     if (this.chase?.crew.boat === b) this.chase = null;
+    if (this.guard?.crew.boat === b) this.guard = null;
   }
 
   /** One of the game's fixed steps. `helm`: what the player does, when aboard. */
-  step(dt: number, helm?: { throttle: number; steer: number; boost: boolean }): void {
+  step(dt: number, helm?: HelmInput): void {
     if (this.aboard && helm) this.aboard.input = helm;
     for (const c of this.crews) c.update(dt, this.fleet);
     const h = this.aboard?.hull, sailor = h ? { x: h.position.x, z: h.position.z, speed: Math.hypot(h.velocity.x, h.velocity.z) } : null;

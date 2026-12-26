@@ -32,8 +32,19 @@ const SKY_HOURS = 0.33;
 /** A piece of the boot worth a line in its record, ms: longer than a frame lasts. */
 const LONG_MS = 16;
 
-/** A boot's steps (`BootTimer.lap` in game.ts). */
-const BOOT_LAPS = 40;
+/**
+ * How far along a boot is ({@link NextPlace.progress}): each of its steps (`BootTimer.lap` in game.ts) before the
+ * shaders is this much; where the shaders begin, and where the first draws do.
+ */
+const LAP = 1 / 45;
+const SHADERS_FROM = 0.4;
+const DRAWS_FROM = 0.7;
+const NEARLY = 0.97;
+
+/** With nothing being played it asks this often whether its sky is lit, ms. */
+const LOOK_MS = 16;
+/** ...and there is a frame for the picture over the page this often, ms. */
+const PICTURE_MS = 100;
 
 /** More than fit in a frame's few milliseconds, however small they are. */
 const TURNS_A_SLICE = 2000;
@@ -82,7 +93,7 @@ export class NextPlace {
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
-      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: () => this.live && services.road.forget() },
+      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: (far) => this.live && services.road.forget(far) },
       skipTitle: true,
       search,
       timer: () => timer,
@@ -101,6 +112,7 @@ export class NextPlace {
         const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
+        p.alone = this.isAlone;
         page.world = () => p.enterWorld();
         return Promise.resolve(p);
       },
@@ -267,17 +279,20 @@ export class NextPlace {
       const t = performance.now();
       await this.stand(session);
       if (this.gone) return;
+      timer.add('  rehearsal: its sky lit', performance.now() - t);
       this.doing = 'first draws';
-      await this.pipeline!.rehearse({ pace: () => pacer.next() });
+      await this.pipeline!.rehearse({ pace: () => pacer.next(), onProgress: (done) => (this.drawn = done) });
       if (this.gone) return;
       this.standDown();
       timer.add('rehearsal', performance.now() - t);
       pacer.settle();
       if (this.gone) return;
       this.state = 'ready';
+      if (this.isAlone) this.hurry('now');
       this.readyInMs = performance.now() - this.since;
       timer.note('longest step', Math.round(pacer.stats.longestMs));
       timer.note('work', Math.round(pacer.stats.totalMs));
+      timer.note('waited for turns', Math.round(pacer.stats.waitedMs));
       timer.note('longest pieces', this.longPieces());
       timer.finish();
       this.doing = 'first draws out of view';
@@ -304,6 +319,8 @@ export class NextPlace {
     this.did('standing where they come in');
     // (Two frames at the least: the camera and what follows it settle.)
     for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {
+      // (What it settles for then is the GPU's answer: no sooner for being asked without a break.)
+      if (this.isAlone && i >= 2) await page.wait(new Promise<void>((r) => setTimeout(r, LOOK_MS)));
       await pacer.next();
       if (!this.gone && !this.live) page.run(() => session.loop.step(performance.now()));
       this.did('settling frames');
@@ -339,15 +356,35 @@ export class NextPlace {
 
   /** How far along it is, 0..1, by the steps of a boot. */
   get progress(): number {
-    return this.ready ? 1 : Math.min(0.96, this.timer.laps / BOOT_LAPS);
+    if (this.ready) return 1;
+    const { laps, warmed } = this.timer;
+    if (this.drawn > 0) this.far = Math.max(this.far, DRAWS_FROM + this.drawn * (NEARLY - DRAWS_FROM));
+    else this.far = Math.max(this.far, Math.min(SHADERS_FROM, laps * LAP), warmed && SHADERS_FROM + warmed * (DRAWS_FROM - SHADERS_FROM));
+    return this.far;
   }
+  /** What has been told: what is known to be left can grow, and it never goes back. */
+  private far = 0;
+  /** How much of the first draws is over, 0..1. */
+  private drawn = 0;
 
   get ready(): boolean {
     return this.state === 'ready';
   }
 
+  /** Nothing is being played: a picture covers the page until this place is there. All the time there is goes to it. */
+  alone(): void {
+    if (this.state !== 'preparing') return;
+    this.hurry('now');
+    this.isAlone = true;
+    if (this.pipeline) this.pipeline.alone = true;
+    this.pacer.nonstop(PICTURE_MS);
+  }
+  private isAlone = false;
+
   /** How much the player needs it by now. */
   hurry(need: Need): void {
+    this.isAlone = false;
+    if (this.pipeline) this.pipeline.alone = false;
     this.pacer.hurry(SHARE[need], MAX_MS[need]);
     this.street = need === 'street';
     if (this.street) return;

@@ -7,7 +7,7 @@
 import { BuoyantHull, type HullInput, type HullSpec } from '../../src/physics/buoyantHull';
 import type { SeaField } from './seaField';
 
-export type BoatKind = 'rescue' | 'speedboat' | 'jetski' | 'fishing' | 'police';
+export type BoatKind = 'rescue' | 'speedboat' | 'jetski' | 'fishing' | 'police' | 'sail';
 
 export interface BoatSpec {
   readonly hull: HullSpec;
@@ -28,6 +28,8 @@ export const BOAT_SPECS: Readonly<Record<BoatKind, BoatSpec>> = {
   /** Slow, heavy, and nothing stops it soon. */
   fishing: { hull: { length: 12, beam: 4, draft: 0.95, topSpeed: 7.5, boostSpeed: 8.5, spoolUp: 4.2, turnRate: 0.42, stability: 0.75 }, mass: 17000, health: 220, seats: 4 },
   police: { hull: { length: 8.4, beam: 2.8, draft: 0.5, topSpeed: 19.5, boostSpeed: 24, spoolUp: 1.6, turnRate: 1.05, stability: 0.5 }, mass: 3400, health: 140, seats: 4 },
+  /** Under sail: unhurried, stiff, and slow to come round. */
+  sail: { hull: { length: 8.6, beam: 2.7, draft: 0.8, topSpeed: 5, boostSpeed: 5.6, spoolUp: 5, turnRate: 0.5, stability: 0.85 }, mass: 3200, health: 110, seats: 4 },
 };
 
 /** Something solid a hull touched: which way is out, and how deep it is in. */
@@ -60,10 +62,14 @@ export const SINK_SECONDS = 9;
 /** A rope's play, m, and how hard it pulls beyond that, 1/s². */
 const SLACK = 0.7;
 const PULL = 5;
+/** With more power on than this, `HelmInput.stop` turns her hard instead. */
+const TURNING = 0.3;
 /** What holds a hull back right at the end of the sea, 1/s. */
 const HOLD = 12;
 
 const CALM: HullInput = { throttle: 0, steer: 0 };
+/** What the player or a helmsman asks for. `stop`: the hard stop, or with power on, a hard turn. */
+export interface HelmInput extends HullInput { stop?: boolean }
 
 export class Boat {
   readonly hull: BuoyantHull;
@@ -83,7 +89,7 @@ export class Boat {
   sprint = 1;
   private spent = false;
   /** What the helm does until told otherwise. */
-  input: HullInput = CALM;
+  input: HelmInput = CALM;
   private hitWait = 0;
 
   constructor(readonly id: number, readonly kind: BoatKind, readonly paint = 0) {
@@ -120,8 +126,10 @@ export class Boat {
     this.hitWait = Math.max(0, this.hitWait - dt);
     if (this.sprint <= 0) this.spent = true;
     if (this.sprint > 0.3) this.spent = false;
-    const { throttle, steer, boost } = this.input, on = !!boost && throttle > 0.3 && !this.spent && !this.ropes;
+    const { throttle, steer, boost, stop } = this.input, on = !!boost && throttle > 0.3 && !this.spent && !this.ropes;
     this.sprint = Math.min(1, Math.max(0, this.sprint + (on ? -dt / 9 : dt / 16)));
+    // Full astern until the way is off her, and no farther.
+    if (stop && !this.ropes && throttle <= TURNING) return { throttle: Math.max(-1, Math.min(1, -this.hull.speed * 0.6)), steer };
     return this.ropes ? CALM : { throttle, steer, boost: on };
   }
 }
@@ -188,6 +196,7 @@ export class BoatFleet {
         hull.velocity.x *= k;
         hull.velocity.z *= k;
       }
+      if (b.input.stop && b.manned && !b.ropes && hull.wet > 0) this.dig(b, h);
       this.holdBack(b, h);
       if (b.ropes) this.tug(b, h);
       if (hull.slam) {
@@ -199,6 +208,14 @@ export class BoatFleet {
     }
     for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) this.meet(this.boats[i], this.boats[j]);
     for (let i = this.boats.length - 1; i >= 0; i--) if (this.boats[i].gone) this.boats.splice(i, 1);
+  }
+
+  /** `HelmInput.stop`: her bow digs in, a light hull's harder; with power on, her stern swings out. */
+  private dig(b: Boat, h: number): void {
+    const { hull, spec: { hull: { spoolUp, turnRate } } } = b, turns = b.input.throttle > TURNING, k = Math.exp(-(turns ? 0.5 : 1.5) / spoolUp * h);
+    hull.velocity.x *= k;
+    hull.velocity.z *= k;
+    if (turns) hull.yaw -= Math.max(-1, Math.min(1, b.input.steer)) * turnRate * 0.7 * Math.min(1, Math.abs(hull.speed) / 6) * h;
   }
 
   /** The end of the sea is no wall: whoever steers out there gets slower and slower, and is free to turn round. */

@@ -105,6 +105,41 @@ describe('MobileDetailBudget', () => {
     expect(b.stats).toEqual(make().stats);
   });
 
+  it('with relapseMs, a wait that has grown long is shortened by an uneven frame or a pause, not begun again, and never without headroom', () => {
+    const settings = { pressureMs: 200, recoveryMs: 1000, cooldownMs: 400, relapseMs: 5000 };
+    const b = make(settings);
+    // Down, and every try taken back: each next one takes twice as long, up to eight times.
+    const waits: number[] = [];
+    while (b.level === 0) b.sample(30, 30);
+    for (let i = 0; i < 6; i++) {
+      expect(b.level).toBe(1);
+      let ms = 0;
+      for (; b.level === 1; ms += 10) b.sample(10, 10);
+      waits.push(ms);
+      while (b.level === 0) b.sample(30, 30);
+    }
+    // (With the 400 ms after each change.)
+    expect(waits).toEqual([1400, 2400, 4400, 8400, 8400, 8400]);
+    feed(b, 440, 10, 10);
+    expect(b.stats.recoveryMs).toBe(4000);
+    b.sample(50, 20);
+    expect(b.stats.recoveryMs).toBe(3800);
+    b.pause();
+    expect(b.stats).toMatchObject({ recoveryMs: 3800, pressureMs: 0, smoothedMs: null });
+    // A fifth of the time without headroom, and it stays where it is.
+    for (let i = 0; i < 2000; i++) b.sample(10, i % 5 ? 10 : 20);
+    expect(b.level).toBe(1);
+    b.reset();
+    expect(b.stats).toEqual(make(settings).stats);
+    // Without it nothing is carried over: one frame ends the streak.
+    const plain = make({ ...settings, relapseMs: 0 });
+    while (plain.level === 0) plain.sample(30, 30);
+    feed(plain, 130, 10, 10);
+    expect(plain.stats.recoveryMs).toBe(900);
+    plain.sample(50, 20);
+    expect(plain.stats).toMatchObject({ recoveryMs: 0, level: 1 });
+  });
+
   it('recovers repeatedly over an hour with fixed history and no drift in residency totals', () => {
     const b = make();
     // A 20 s cycle with two pressure reductions and both recoveries.

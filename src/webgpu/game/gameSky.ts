@@ -881,10 +881,11 @@ export class GameSky implements PipelineSkySource {
       (moved || Math.abs(localTime - this.envStormTime) > capturePeriod);
     const turned = this.envSunDir.dot(this.sunDir);
     const other = this.env.texture === null || turned < ENV_JUMP_COS;
-    // Nobody sees a waiting world's sky: always by steps there, begun again when its hour is changed meanwhile.
+    // Nobody sees a waiting world's sky: by steps there while another is played, begun again when its hour is changed
+    // meanwhile.
     if (this.envBake?.pending && !other) this.bakeStep();
     else if ((turned < this.envCos || other || this.env.again || local !== this.envLocal || (local && refresh)) &&
-        (this.pipeline.isWaiting || !other ? this.beginBake() : this.env.bake())) {
+        ((this.pipeline.isWaiting && !this.pipeline.alone) || !other ? this.beginBake() : this.env.bake())) {
       if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
       this.envSunDir.copy(this.sunDir);
       this.envLocal = local;

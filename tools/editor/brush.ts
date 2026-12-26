@@ -152,6 +152,7 @@ export function brushTools(
   return {
     sync,
     off,
+    terrain: () => patch ? [ground.terrain.mesh] : [],
     active: () => !!mode.value,
     dispose() {
       ground.dispose();

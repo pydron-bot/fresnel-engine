@@ -63,7 +63,8 @@ const THICK = 0.13;
 const TAU = Math.PI * 2;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-/** `auroraStrip` in four parts of like length. */
+/** `auroraStrip` in short parts: so many steps along a curtain, or rows of the strip. */
+const STEPS_AT_ONCE = 512, ROWS_AT_ONCE = 32;
 function* drawStrip(): Generator<void, Uint8Array<ArrayBuffer>> {
   const { width, green, violet } = AURORA_STRIP;
   const rows = green + violet;
@@ -90,7 +91,9 @@ function* drawStrip(): Generator<void, Uint8Array<ArrayBuffer>> {
       ];
     };
     let [x0, n0] = walk(c.from), col0 = 0, ds = 0.01, i = 0;
+    let steps = 0;
     for (let s = c.from; s < c.to; s += ds) {
+      if (++steps % STEPS_AT_ONCE === 0) yield;
       const [x, n] = walk(s);
       const north = LEAN[1] + n * LEAN[0], base = LEAN[0] - n * LEAN[1];
       const r = Math.hypot(x, north), wide = r + north + Math.abs(x);
@@ -146,6 +149,7 @@ function* drawStrip(): Generator<void, Uint8Array<ArrayBuffer>> {
   }
   const out = new Uint8Array(light.length);
   for (let q = 0; q < rows; q++) {
+    if (q % ROWS_AT_ONCE === ROWS_AT_ONCE - 1) yield;
     const v = q < green ? q / (green - 1) : (q - green) / (violet - 1);
     const gone = ease((1 - v) / 0.3);
     // Smoothed across, so neighbouring steps of the walk run together.

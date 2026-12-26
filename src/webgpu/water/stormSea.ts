@@ -21,6 +21,7 @@ import {
   cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { fxHash } from '../core/shaderfx';
 import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
@@ -146,12 +147,24 @@ let foamTexture: THREE.DataTexture | null = null;
  * Tiling organic foam (no Voronoi honeycomb cells): r domain-warped wispy froth that tears along wakes and crests,
  * g fine micro-bubble breakup, b broad soft patches. Shared by every sea on the page.
  */
-export function seaFoamTexture(): THREE.DataTexture {
-  if (foamTexture) return foamTexture;
+export const seaFoamTexture = (): THREE.DataTexture => foamTexture ?? allAtOnce(foamSteps());
+
+const TEXTURES = 'the sea: foam and ripples';
+/**
+ * What every sea on the page shares, worked out a piece at a time ahead of the first one, for a world made ready while
+ * another is played.
+ */
+export function* seaTextureSteps(): Steps<void> {
+  if (!foamTexture) yield* foamSteps();
+  if (!rippleTexture) yield* rippleSteps();
+}
+
+function* foamSteps(): Steps<THREE.DataTexture> {
   const size = DETAIL_TILE;
   const data = new Uint8Array(size * size * 4);
   const w01 = (v: number): number => ((v % 1) + 1) % 1;
   for (let y = 0; y < size; y++) {
+    if (y % 16 === 15) yield TEXTURES;
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
       const wx = (tileFbm(u, v, 5, 3, 3) - 0.5) * 0.16;
@@ -179,18 +192,19 @@ export function seaFoamTexture(): THREE.DataTexture {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   t.needsUpdate = true;
-  foamTexture = t;
-  return t;
+  // (Another sea may have needed it meanwhile.)
+  return (foamTexture ??= t);
 }
 
 let rippleTexture: THREE.DataTexture | null = null;
 /** Isotropic domain-warped FBM ripple normals (no periodic sine stripes that band calm harbour water). */
-const rippleNormals = (): THREE.DataTexture => {
-  if (rippleTexture) return rippleTexture;
+const rippleNormals = (): THREE.DataTexture => rippleTexture ?? allAtOnce(rippleSteps());
+function* rippleSteps(): Steps<THREE.DataTexture> {
   const size = 256;
   const h = new Float32Array(size * size);
   const w01 = (v: number): number => ((v % 1) + 1) % 1;
   for (let y = 0; y < size; y++) {
+    if (y % 16 === 15) yield TEXTURES;
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
       const wx = (tileFbm(u, v, 4, 2, 13) - 0.5) * 0.14;
@@ -220,9 +234,8 @@ const rippleNormals = (): THREE.DataTexture => {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
-  rippleTexture = t;
-  return t;
-};
+  return (rippleTexture ??= t);
+}
 
 interface Wave {
   k: number;

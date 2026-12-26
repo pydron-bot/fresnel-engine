@@ -1,10 +1,12 @@
 /**
  * Recorded sounds. A game's clips travel in one file (`SoundPack`: 'FSP1', a JSON index, then the encoded clips) and
- * are decoded when first wanted; `SoundKit` plays them in the world: louder, brighter and to the side of the listener
- * they are on, a limited number at once, loops that follow what makes them and fade when it stops.
+ * are decoded when first wanted; `SoundKit` plays them in the world through a `SoundSpace`: louder, brighter and to the
+ * side of the listener they are on, a limited number at once, loops that follow what makes them and fade when it stops.
  *
  * Every call says whether it could play. While a pack is loading, or couldn't be, a game falls back to its synth.
  */
+import { FADED, FAINT, LOWEST_SHIFT, locate, SoundSpace, type Ear, type PlacedSound, type PlaceOptions, type SoundSpaceOptions, type WidePlace } from './soundSpace';
+import type { WideSound } from './wideSound';
 
 export interface SoundClip {
   /** The encoded clip (mp3, or anything the browser decodes). */
@@ -45,11 +47,25 @@ export interface SoundSpec {
   max?: number;
   /** Least time between two of it, s. */
   every?: number;
+  /** How much walls dull it, 0 … 1. Default 1. */
+  muffle?: number;
+  /** Heard to its end from where it began, however the listener moves on: a recording that already passes by. */
+  fixed?: boolean;
+  /** Its weight when there are too many sounds: the least heard goes. Default 1. */
+  rank?: number;
 }
 
 export interface PlayOptions {
+  /** Where. Left out: at the listener, in the middle. */
   x?: number;
   z?: number;
+  /** Height. Left out: the listener's own. */
+  y?: number;
+  /** How fast it moves, m/s. Given, its pitch shifts as it passes. */
+  vx?: number;
+  vz?: number;
+  /** How much walls dull it, in place of its spec's. */
+  muffle?: number;
   gain?: number;
   /** Speed and pitch, 1 as recorded. */
   rate?: number;
@@ -59,18 +75,37 @@ export interface PlayOptions {
   take?: number;
 }
 
-interface Voice {
+interface Shot {
   name: string;
   source: AudioBufferSourceNode;
-  gain: GainNode;
-  filter: BiquadFilterNode;
-  pan: StereoPannerNode | null;
+  sound: PlacedSound;
   until: number;
-  level: number;
 }
 
-interface LoopVoice extends Voice {
-  touched: number;
+interface Loop {
+  id: string;
+  name: string;
+  clip: SoundClip;
+  buffer: AudioBuffer;
+  /** Null while it has no voice: too faint, or another has it. It then keeps its place in the clip. */
+  source: AudioBufferSourceNode | null;
+  sound: PlacedSound | null;
+  /** Seconds into the clip. */
+  at: number;
+  rate: number;
+  /** When it was last asked for, last loud enough to be heard, and when it may ask for a voice again. */
+  asked: number;
+  audible: number;
+  retry: number;
+}
+
+/** Two voices of one clip, half a loop apart, that together fill a side. */
+interface Wide {
+  id: string;
+  place: WidePlace;
+  sources: AudioBufferSourceNode[];
+  rate: number;
+  asked: number;
 }
 
 export interface Heard {
@@ -79,43 +114,60 @@ export interface Heard {
   pan: number;
   /** Lowpass, Hz. */
   cutoff: number;
+  /** How much of it the hall gets, 0 … 1, for a `SoundSpace` whose `echo` has `each`. Default 1. */
+  echo?: number;
 }
 
+const EAR: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
 /** What the listener at (`ex`, `ez`) looking along (`dx`, `dz`) hears of something at (`x`, `z`). */
 export function hear(ex: number, ez: number, dx: number, dz: number, x: number, z: number, near: number, far: number, out: Heard): Heard {
-  const rx = x - ex;
-  const rz = z - ez;
-  const d = Math.hypot(rx, rz);
-  const t = Math.min(1, Math.max(0, (d - near) / Math.max(0.01, far - near)));
-  // Inverse distance, drawn down to nothing at `far`.
-  out.gain = d <= near ? 1 : (near / d) * (1 - t * t);
-  const look = Math.hypot(dx, dz) || 1;
-  const side = (-rx * dz + rz * dx) / look; // + to the right of the view
-  out.pan = d < 0.5 ? 0 : (side / d) * 0.8 * Math.min(1, d / near);
-  out.cutoff = 18000 * Math.pow(0.1, t);
-  return out;
+  EAR.x = ex;
+  EAR.z = ez;
+  EAR.dirX = dx;
+  EAR.dirZ = dz;
+  return locate(EAR, x, NaN, z, near, far, out);
 }
 
-const MAX_VOICES = 28;
 /** A loop not asked for again within this fades out, s. */
 const LOOP_HOLD = 0.25;
+/** A loop that lost its voice asks for another after this, s; one that got none, after a tenth. */
+const LOST = 0.5;
+const REFUSED = 0.1;
+const PLAIN: PlayOptions = {};
+const DEFAULTS: SoundSpec = {};
 
 export class SoundKit {
+  /**
+   * The listener. `frame` writes where it is and which way it looks; a game that wants more of it (its height and
+   * speed, a facing that eases) writes into this itself and calls `step`.
+   */
+  readonly ear: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
+  /** Where its sounds play, once there is a context. */
+  space: SoundSpace | null = null;
   private readonly packs = new Map<string, SoundClip[]>();
   private readonly decoded = new Map<SoundClip, AudioBuffer | null>();
-  private readonly voices: Voice[] = [];
-  private readonly loops = new Map<string, LoopVoice>();
+  private readonly shots: Shot[] = [];
+  private readonly loops: Loop[] = [];
+  private readonly loopOf = new Map<string, Loop>();
+  private readonly wides: Wide[] = [];
   private readonly lastAt = new Map<string, number>();
-  private readonly heard: Heard = { gain: 1, pan: 0, cutoff: 18000 };
+  private readonly asked: PlaceOptions = { x: undefined, y: undefined, z: undefined, vx: undefined, vz: undefined, gain: 1, near: 8, far: 90, muffle: 1, rank: 1, fixed: false, loop: false };
   private ctx: BaseAudioContext | null = null;
-  private out: AudioNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
-  private ex = 0;
-  private ez = 0;
-  private dx = 0;
-  private dz = 1;
+  private clock = 0;
+  private flat = false;
 
-  constructor(private readonly specs: Readonly<Record<string, SoundSpec>> = {}, private readonly random: () => number = Math.random) {}
+  /** `options`: how many voices there are, what muffles, the echo (`SoundSpaceOptions`). Kept, not copied: see there. */
+  constructor(private readonly specs: Readonly<Record<string, SoundSpec>> = {}, private readonly random: () => number = Math.random, readonly options: SoundSpaceOptions = {}) {}
+
+  /** Only louder, quieter, left and right: no walls, echo, pitch shift, or sounds from a whole side. Changes what plays at once. */
+  get plain(): boolean {
+    return this.flat;
+  }
+  set plain(on: boolean) {
+    this.flat = on;
+    if (this.space) this.space.plain = on;
+  }
 
   /** Fetch a pack and add its sounds. False if it couldn't be had (the game goes on without). */
   async load(url: string, get: (url: string) => Promise<Response> = (u) => fetch(u)): Promise<boolean> {
@@ -144,47 +196,100 @@ export class SoundKit {
 
   /** Once a frame: where to play (null while sound is off), and the listener. */
   frame(ctx: BaseAudioContext | null, dest: AudioNode | null, x: number, z: number, dirX: number, dirZ: number): void {
+    const { ear } = this;
+    ear.x = x;
+    ear.z = z;
+    ear.dirX = dirX;
+    ear.dirZ = dirZ;
+    this.step(ctx, dest, ctx && ctx === this.ctx ? ctx.currentTime - this.clock : 0);
+  }
+
+  /** The same for a game that wrote `ear` itself. `dt`: seconds since the last. */
+  step(ctx: BaseAudioContext | null, dest: AudioNode | null, dt: number): void {
     if (!ctx || !dest) {
       this.silence();
       return;
     }
-    if (ctx !== this.ctx) {
-      this.silence();
-      this.limiter?.disconnect();
-      this.decoded.clear();
-      this.ctx = ctx;
-      // Many at once (a pile-up under a siren) are held down together rather than clipping.
-      this.limiter = ctx.createDynamicsCompressor();
-      this.limiter.threshold.value = -10;
-      this.limiter.ratio.value = 6;
-      this.limiter.attack.value = 0.004;
-      this.limiter.release.value = 0.18;
-      this.limiter.connect(dest);
-      this.out = this.limiter;
+    if (ctx !== this.ctx) this.open(ctx, dest);
+    this.space!.frame(dt);
+    const now = ctx.currentTime, past = now - this.clock;
+    this.clock = now;
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const s = this.shots[i];
+      if (s.sound.live && now < s.until) continue;
+      if (now < s.until) this.stop(s.source, 0.05);
+      else s.source.disconnect();
+      this.shots.splice(i, 1);
     }
-    this.ex = x;
-    this.ez = z;
-    this.dx = dirX;
-    this.dz = dirZ;
-    const now = ctx.currentTime;
-    for (let i = this.voices.length - 1; i >= 0; i--) {
-      if (now < this.voices[i].until) continue;
-      this.release(this.voices[i], 0);
-      this.voices.splice(i, 1);
+    for (let i = this.loops.length - 1; i >= 0; i--) {
+      const l = this.loops[i];
+      l.at += past * l.rate;
+      if (l.sound && !l.sound.live) {
+        // Louder ones took its voice.
+        this.rest(l, 0);
+        l.retry = now + LOST;
+      } else if (l.sound && now - l.audible > LOOP_HOLD) this.rest(l, 0.3);
+      if (l.sound || now - l.asked <= LOOP_HOLD) continue;
+      this.loops.splice(i, 1);
+      this.loopOf.delete(l.id);
     }
-    for (const [id, l] of this.loops) {
-      if (now - l.touched <= LOOP_HOLD) continue;
-      this.release(l, 0.3);
-      this.loops.delete(id);
+    for (let i = this.wides.length - 1; i >= 0; i--) {
+      const w = this.wides[i];
+      if (now - w.asked <= LOOP_HOLD) continue;
+      this.endWide(w, 0.6);
+      this.wides.splice(i, 1);
     }
   }
 
+  private open(ctx: BaseAudioContext, dest: AudioNode): void {
+    this.close();
+    this.decoded.clear();
+    this.lastAt.clear();
+    this.ctx = ctx;
+    this.clock = ctx.currentTime;
+    // Many at once (a pile-up under a siren) are held down together rather than clipping.
+    const limiter = (this.limiter = ctx.createDynamicsCompressor());
+    limiter.threshold.value = -10;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.18;
+    limiter.connect(dest);
+    this.space = new SoundSpace(ctx, limiter, this.options, this.ear);
+    this.space.plain = this.flat;
+  }
+
+  private close(): void {
+    this.silence();
+    this.space?.dispose();
+    this.space = null;
+    this.limiter?.disconnect();
+    this.limiter = null;
+    this.ctx = null;
+  }
+
+  /** What to ask the space for. One object, filled again each time. */
+  private ask(o: PlayOptions, spec: SoundSpec, gain: number, loop: boolean): PlaceOptions {
+    const a = this.asked;
+    a.x = o.x;
+    a.y = o.y;
+    a.z = o.z;
+    a.vx = o.vx;
+    a.vz = o.vz;
+    a.gain = gain;
+    a.near = spec.near ?? 8;
+    a.far = spec.far ?? 90;
+    a.muffle = o.muffle ?? spec.muffle ?? 1;
+    a.rank = spec.rank ?? 1;
+    a.fixed = !loop && spec.fixed === true;
+    a.loop = loop;
+    return a;
+  }
+
   /** Play `name` once. True if it will be heard, or is rightly out of earshot; false if there is nothing to play yet. */
-  play(name: string, o: PlayOptions = {}): boolean {
-    const ctx = this.ctx;
-    const takes = this.packs.get(name);
-    if (!ctx || !this.out || !takes || takes.length === 0) return false;
-    const spec = this.specs[name] ?? {};
+  play(name: string, o: PlayOptions = PLAIN): boolean {
+    const ctx = this.ctx, takes = this.packs.get(name);
+    if (!ctx || !this.space || !takes || takes.length === 0) return false;
+    const spec = this.specs[name] ?? DEFAULTS;
     const clip = takes[o.take !== undefined ? o.take % takes.length : Math.floor(this.random() * takes.length) % takes.length];
     const buffer = this.decoded.get(clip);
     if (!buffer) {
@@ -193,136 +298,165 @@ export class SoundKit {
     }
     const now = ctx.currentTime;
     if (spec.every && now - (this.lastAt.get(name) ?? -Infinity) < spec.every) return true;
-    const h = this.place(o, spec);
-    const level = h.gain * (o.gain ?? 1) * (spec.gain ?? 1);
-    if (level < 0.012) return true;
     let same = 0;
-    let quietest = -1;
-    for (let i = 0; i < this.voices.length; i++) {
-      if (this.voices[i].name === name) same++;
-      if (quietest < 0 || this.voices[i].level < this.voices[quietest].level) quietest = i;
-    }
+    for (let i = 0; i < this.shots.length; i++) if (this.shots[i].name === name) same++;
     if (same >= (spec.max ?? 4)) return true;
-    if (this.voices.length >= MAX_VOICES) {
-      if (this.voices[quietest].level > level) return true;
-      this.release(this.voices[quietest], 0.05);
-      this.voices.splice(quietest, 1);
-    }
+    const sound = this.space.place(this.ask(o, spec, (o.gain ?? 1) * (spec.gain ?? 1) * evened(buffer, o), false));
+    if (!sound) return true;
     this.lastAt.set(name, now);
-    const vary = spec.vary ?? 0.05;
-    const rate = (o.rate ?? 1) * (1 + (this.random() * 2 - 1) * vary);
-    const start = now + (o.delay ?? 0);
-    const v = this.voice(ctx, name, buffer, level, h);
-    v.source.playbackRate.value = rate;
-    v.until = start + buffer.duration / rate + 0.05;
-    v.source.start(start);
-    this.voices.push(v);
+    const rate = (o.rate ?? 1) * (1 + (this.random() * 2 - 1) * (spec.vary ?? 0.05)), start = now + (o.delay ?? 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(sound.input);
+    sound.pitch(source.playbackRate, rate);
+    // One with a speed may play slower, and so for longer, as it draws away.
+    const until = start + buffer.duration / (o.vx === undefined ? rate : rate * LOWEST_SHIFT) + 0.05;
+    sound.keep(until);
+    source.start(start);
+    this.shots.push({ name, source, sound, until });
     return true;
   }
 
   /**
    * Keep loop `id` of sound `name` going: call it every frame that it should sound, and it fades out when you stop.
-   * False if there is nothing to play yet.
+   * False if there is nothing to play yet. `o` is read, not kept: the same object can serve every call.
    */
-  loop(id: string, name: string, o: PlayOptions = {}): boolean {
-    const ctx = this.ctx;
-    const clip = this.packs.get(name)?.[0];
-    if (!ctx || !this.out || !clip) return false;
+  loop(id: string, name: string, o: PlayOptions = PLAIN): boolean {
+    const ctx = this.ctx, clip = this.packs.get(name)?.[0];
+    if (!ctx || !this.space || !clip) return false;
     const buffer = this.decoded.get(clip);
     if (!buffer) {
       void this.decode(clip);
       return false;
     }
-    const spec = this.specs[name] ?? {};
-    const h = this.place(o, spec);
-    const level = h.gain * (o.gain ?? 1) * (spec.gain ?? 1);
-    const now = ctx.currentTime;
-    let l = this.loops.get(id);
-    if (l && l.name !== name) {
-      this.release(l, 0.2);
-      this.loops.delete(id);
-      l = undefined;
-    }
-    if (!l) {
-      if (level < 0.012) return true;
-      l = { ...this.voice(ctx, name, buffer, 0, h), touched: now };
-      const { source } = l;
-      if (clip.loop > 0) {
-        source.loopStart = Math.max(0, (buffer.duration - clip.loop) / 2);
-        source.loopEnd = source.loopStart + clip.loop;
+    const spec = this.specs[name] ?? DEFAULTS, now = ctx.currentTime;
+    const gain = (o.gain ?? 1) * (spec.gain ?? 1) * evened(buffer, o);
+    let l = this.loopOf.get(id);
+    if (!l || l.name !== name) {
+      if (l) {
+        this.rest(l, 0.2);
+        this.loops.splice(this.loops.indexOf(l), 1);
       }
-      source.loop = true;
-      source.playbackRate.value = o.rate ?? 1;
       // Not every siren from the top of its sweep.
-      source.start(now, source.loopStart + this.random() * (clip.loop || buffer.duration));
-      this.loops.set(id, l);
+      l = { id, name, clip, buffer, source: null, sound: null, at: this.random() * (clip.loop || buffer.duration), rate: 1, asked: now, audible: now, retry: 0 };
+      this.loops.push(l);
+      this.loopOf.set(id, l);
     }
-    if (level >= 0.012) l.touched = now;
-    l.gain.gain.setTargetAtTime(level, now, 0.06);
-    l.filter.frequency.setTargetAtTime(h.cutoff, now, 0.08);
-    l.pan?.pan.setTargetAtTime(h.pan, now, 0.06);
-    if (o.rate !== undefined) l.source.playbackRate.setTargetAtTime(Math.min(4, Math.max(0.25, o.rate)), now, 0.04);
+    l.asked = now;
+    if (o.rate !== undefined) l.rate = Math.min(4, Math.max(0.25, o.rate));
+    const { sound } = l;
+    if (sound?.live) {
+      sound.gain = gain;
+      if (o.x !== undefined && o.z !== undefined) sound.move(o.x, o.y ?? NaN, o.z, o.vx, o.vz);
+      sound.pitch(l.source!.playbackRate, l.rate);
+      if (sound.level >= FADED) l.audible = now;
+    } else if (!sound && now >= l.retry) this.wake(l, this.ask(o, spec, gain, true), now);
     return true;
+  }
+
+  /** Ask for a voice, and go on from where the clip would be. */
+  private wake(l: Loop, a: PlaceOptions, now: number): void {
+    const sound = this.space!.place(a);
+    if (!sound) {
+      l.retry = now + REFUSED;
+      return;
+    }
+    const { clip, buffer } = l, long = clip.loop || buffer.duration;
+    const source = this.looping(buffer, clip);
+    source.connect(sound.input);
+    sound.pitch(source.playbackRate, l.rate);
+    l.at %= long;
+    source.start(now, source.loopStart + l.at);
+    l.source = source;
+    l.sound = sound;
+    l.audible = now;
+  }
+
+  private looping(buffer: AudioBuffer, clip: SoundClip): AudioBufferSourceNode {
+    const source = this.ctx!.createBufferSource();
+    source.buffer = buffer;
+    if (clip.loop > 0) {
+      source.loopStart = Math.max(0, (buffer.duration - clip.loop) / 2);
+      source.loopEnd = source.loopStart + clip.loop;
+    }
+    source.loop = true;
+    return source;
+  }
+
+  /** Let its voice go, but not its place in the clip. */
+  private rest(l: Loop, fade: number): void {
+    if (!l.sound) return;
+    l.sound.release(fade);
+    this.stop(l.source!, fade);
+    l.sound = l.source = null;
+  }
+
+  /**
+   * Keep loop `id` going from a whole side (a coast, a road), or from all round, as `wide` says; two voices play it,
+   * outside the limit. Like `loop` otherwise.
+   */
+  wide(id: string, name: string, wide: WideSound, o: Pick<PlayOptions, 'gain' | 'rate'> = PLAIN): boolean {
+    const ctx = this.ctx, clip = this.packs.get(name)?.[0];
+    if (!ctx || !this.space || !clip) return false;
+    const buffer = this.decoded.get(clip);
+    if (!buffer) {
+      void this.decode(clip);
+      return false;
+    }
+    const gain = (o.gain ?? 1) * (this.specs[name]?.gain ?? 1), rate = Math.min(4, Math.max(0.25, o.rate ?? 1)), now = ctx.currentTime, heard = wide.level * gain >= FAINT;
+    let w: Wide | undefined;
+    for (let i = 0; i < this.wides.length; i++) if (this.wides[i].id === id) w = this.wides[i];
+    if (!w) {
+      if (!heard) return true;
+      w = { id, place: this.space.wide(wide, gain), sources: [], rate, asked: now };
+      const long = clip.loop || buffer.duration, from = this.random() * long;
+      for (let i = 0; i < 2; i++) {
+        const source = this.looping(buffer, clip);
+        source.playbackRate.value = rate;
+        source.connect(w.place.inputs[i]);
+        source.start(now, source.loopStart + ((from + (i * long) / 2) % long));
+        w.sources.push(source);
+      }
+      this.wides.push(w);
+    }
+    w.place.gain = gain;
+    if (Math.abs(rate - w.rate) > 0.002) {
+      w.rate = rate;
+      for (const source of w.sources) source.playbackRate.value = rate;
+    }
+    if (heard) w.asked = now;
+    return true;
+  }
+
+  private endWide(w: Wide, fade: number): void {
+    w.place.release(fade);
+    for (const source of w.sources) this.stop(source, fade);
   }
 
   /** Stop everything (the pause menu, a new context). */
   silence(): void {
-    for (const v of this.voices) this.release(v, 0.03);
-    this.voices.length = 0;
-    for (const l of this.loops.values()) this.release(l, 0.05);
-    this.loops.clear();
+    for (const s of this.shots) {
+      s.sound.release(0.03);
+      this.stop(s.source, 0.03);
+    }
+    this.shots.length = 0;
+    for (const l of this.loops) this.rest(l, 0.05);
+    this.loops.length = 0;
+    this.loopOf.clear();
+    for (const w of this.wides) this.endWide(w, 0.05);
+    this.wides.length = 0;
   }
 
   dispose(): void {
-    this.silence();
-    this.limiter?.disconnect();
-    this.limiter = null;
-    this.out = null;
-    this.ctx = null;
+    this.close();
     this.decoded.clear();
     this.packs.clear();
   }
 
-  private place(o: PlayOptions, spec: SoundSpec): Heard {
-    if (o.x === undefined || o.z === undefined) {
-      this.heard.gain = 1;
-      this.heard.pan = 0;
-      this.heard.cutoff = 18000;
-      return this.heard;
-    }
-    return hear(this.ex, this.ez, this.dx, this.dz, o.x, o.z, spec.near ?? 8, spec.far ?? 90, this.heard);
-  }
-
-  private voice(ctx: BaseAudioContext, name: string, buffer: AudioBuffer, level: number, h: Heard): Voice {
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = h.cutoff;
-    const gain = ctx.createGain();
-    gain.gain.value = level;
-    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    source.connect(filter).connect(gain);
-    if (pan) {
-      pan.pan.value = h.pan;
-      gain.connect(pan).connect(this.out!);
-    } else gain.connect(this.out!);
-    return { name, source, gain, filter, pan, until: Infinity, level };
-  }
-
-  private release(v: Voice, fade: number): void {
-    const now = this.ctx?.currentTime ?? 0;
-    const cut = (): void => {
-      v.source.disconnect();
-      v.filter.disconnect();
-      v.gain.disconnect();
-      v.pan?.disconnect();
-    };
-    if (fade > 0) {
-      v.gain.gain.setTargetAtTime(0, now, fade / 3);
-      v.source.onended = cut;
-      v.source.stop(now + fade * 1.5);
-    } else cut();
+  /** Stop `source` once its voice has faded, and take it off the graph. */
+  private stop(source: AudioBufferSourceNode, fade: number): void {
+    source.onended = () => source.disconnect();
+    source.stop((this.ctx?.currentTime ?? 0) + fade + 0.05);
   }
 
   private async decode(clip: SoundClip): Promise<void> {
@@ -338,6 +472,9 @@ export class SoundKit {
     }
   }
 }
+
+/** A sound at the listener plays 3 dB down, as a panner has one channel in the middle; one in stereo would not be. */
+const evened = (buffer: AudioBuffer, o: PlayOptions): number => (o.x === undefined && buffer.numberOfChannels > 1 ? Math.SQRT2 : 1);
 
 /** A steady recording of an engine firing `hz` times a second. */
 export interface EngineLayer {
@@ -363,12 +500,18 @@ export function engineMix(layers: readonly EngineLayer[], hz: number, out: numbe
 }
 
 const MIX: number[] = [];
+const LAYER: PlayOptions = { gain: 1, rate: 1 };
+/** The loop names of each engine's layers, so that no frame puts them together again. */
+const LAYER_IDS = new Map<string, string[]>();
 
 /** Keep an engine running on `kit` as loops of its `layers`, each brought to `hz`. `load` 0 … 1: foot off … flat out. */
 export function playEngine(kit: SoundKit, id: string, layers: readonly EngineLayer[], hz: number, load: number, gain = 1): void {
   engineMix(layers, hz, MIX);
+  let ids = LAYER_IDS.get(id);
+  if (!ids || ids.length < layers.length) LAYER_IDS.set(id, (ids = layers.map((_, i) => id + i)));
   for (let i = 0; i < layers.length; i++) {
-    const level = MIX[i] * gain * (0.45 + 0.55 * load);
-    if (level > 0.01) kit.loop(id + i, layers[i].name, { gain: level, rate: hz / layers[i].hz });
+    LAYER.gain = MIX[i] * gain * (0.45 + 0.55 * load);
+    LAYER.rate = hz / layers[i].hz;
+    if (LAYER.gain > 0.01) kit.loop(ids[i], layers[i].name, LAYER);
   }
 }

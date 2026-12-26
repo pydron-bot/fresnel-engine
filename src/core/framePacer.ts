@@ -16,6 +16,8 @@
  * A step also ends before the frame is full: a game whose own work takes most of one leaves the least there is
  * (`minMs`). {@link FramePacer.hold} puts all of it aside while nobody needs it, and `hurry` goes on with it.
  *
+ * With nothing being played (a picture covers the screen) {@link FramePacer.nonstop} hands out steps back to back.
+ *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
  * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
  * with {@link FramePacer.pause} when it stops: the game's own frames may run before the step's end is noticed.
@@ -33,6 +35,8 @@ export interface FramePacerOptions {
   requestFrame?: (fn: (t: number) => void) => unknown;
   afterFrame?: (fn: () => void) => void;
   afterTask?: (fn: () => void) => void;
+  /** In a task of its own as soon as may be ({@link FramePacer.nonstop}). */
+  soon?: (fn: () => void) => void;
 }
 
 /** One frame longer than this says nothing about the frame rate (a tab in the background), ms. */
@@ -44,6 +48,8 @@ const SLOW_FRAME = 60;
 const WAITED_FOR = 0.6;
 /** A frame filled further than this by the main thread may miss the screen's next turn. */
 const FULL = 0.8;
+/** With nothing being played, a frame is waited for this long, ms. */
+const FRAME_WITHIN = 17;
 /** With no frames at all (a hidden page) the work goes on this often, ms. */
 const HIDDEN_EVERY = 250;
 
@@ -55,6 +61,7 @@ export class FramePacer {
   private readonly requestFrame: (fn: (t: number) => void) => unknown;
   private readonly afterFrame: (fn: () => void) => void;
   private readonly afterTask: (fn: () => void) => void;
+  private readonly soon: (fn: () => void) => void;
   private readonly baseShare: number;
   private readonly baseMaxMs: number;
   private readonly onStep?: (ms: number) => void;
@@ -69,6 +76,10 @@ export class FramePacer {
   private from = 0;
   private until = 0;
   private held = false;
+  /** {@link nonstop}: a frame is let through this often, ms (0: a game is running), and when the last one was. */
+  private every = 0;
+  private shown = 0;
+  private messages: MessageChannel | null = null;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
   /** A step is under way; what it has taken, and since when it is at work now (NaN: paused). */
@@ -81,8 +92,10 @@ export class FramePacer {
   /** Who waits for a step, in turn, and whether a frame is being waited for on their behalf. */
   private readonly waiting: ((ms: number) => void)[] = [];
   private asking = false;
-  /** Steps handed out, the last and the longest one and all of them together, ms. */
-  readonly stats = { steps: 0, lastMs: 0, longestMs: 0, totalMs: 0 };
+  /** Since when the first in line has waited for its step (NaN: nobody waits). */
+  private askedAt = NaN;
+  /** Steps handed out, the last and the longest one and all of them together, and how long somebody waited for one, ms. */
+  readonly stats = { steps: 0, lastMs: 0, longestMs: 0, totalMs: 0, waitedMs: 0 };
 
   constructor(o: FramePacerOptions = {}) {
     this.share = this.baseShare = Math.max(0.02, Math.min(1, o.share ?? 0.3));
@@ -104,18 +117,42 @@ export class FramePacer {
     });
     this.afterFrame = o.afterFrame ?? ((fn) => void setTimeout(fn, 0));
     this.afterTask = o.afterTask ?? ((fn) => void setTimeout(fn, 0));
+    // (A message comes sooner than any timer, which waits 4 ms once one has set another.)
+    this.soon = o.soon ?? ((fn) => {
+      if (typeof MessageChannel === 'undefined') return void setTimeout(fn, 0);
+      const { port1, port2 } = (this.messages ??= new MessageChannel());
+      port1.onmessage = fn;
+      port2.postMessage(null);
+    });
   }
 
   /**
    * The work is needed soon: give it this share of the time from now on (never less than it had), at most `maxMs` at
-   * once (never less than `minMs`; default: as before). Goes on with work put aside by {@link hold}.
+   * once (never less than `minMs`; default: as before). Goes on with work put aside by {@link hold}. The game is
+   * running (again): {@link nonstop} ends.
    */
   hurry(share: number, maxMs?: number): void {
+    if (this.every) {
+      this.every = 0;
+      this.debt = 0;
+      this.lastFrame = NaN;
+    }
     this.share = Math.max(this.baseShare, Math.min(1, share));
     if (maxMs !== undefined) this.maxMs = Math.max(this.minMs, maxMs);
     if (!this.held) return;
     this.held = false;
     this.lastFrame = NaN;
+    this.ask();
+  }
+
+  /**
+   * Nothing is being played: steps follow each other at once, and a frame is let through every `every` ms, so that a
+   * picture over the page goes on moving. Until {@link hurry}.
+   */
+  nonstop(every = 100): void {
+    this.every = Math.max(this.minMs, every);
+    this.shown = this.now();
+    this.held = false;
     this.ask();
   }
 
@@ -184,6 +221,7 @@ export class FramePacer {
     this.settle();
     return new Promise((resolve) => {
       if (this.stopped) return;
+      if (!this.waiting.length) this.askedAt = this.now();
       this.waiting.push(resolve);
       this.ask();
     });
@@ -192,12 +230,27 @@ export class FramePacer {
   private ask(): void {
     if (this.asking || this.held || !this.waiting.length) return;
     this.asking = true;
-    this.requestFrame(this.frame);
+    if (!this.every) return void this.requestFrame(this.frame);
+    if (this.now() - this.shown < this.every - this.minMs) return this.soon(this.turn);
+    // (A frame that is late isn't waited for: it comes between two steps as well.)
+    let gone = false;
+    const go = (): void => {
+      if (gone) return;
+      gone = true;
+      this.shown = this.now();
+      this.afterFrame(this.turn);
+    };
+    this.requestFrame(go);
+    setTimeout(go, FRAME_WITHIN);
   }
 
   private readonly frame = (t: number): void => {
     if (this.stopped) return;
     if (this.held) return void (this.asking = false);
+    if (this.every) {
+      this.shown = this.now();
+      return void this.afterFrame(this.turn);
+    }
     this.began = t;
     if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
       const dt = t - this.lastFrame;
@@ -216,24 +269,39 @@ export class FramePacer {
     const room = this.interval * this.share;
     if (this.debt < -room) this.debt = -room;
     if (this.debt > 0) return void this.requestFrame(this.frame);
-    this.afterFrame(() => {
-      if (this.stopped) return;
-      this.asking = false;
-      if (this.held) return;
-      const resolve = this.waiting.shift();
+    this.afterFrame(this.turn);
+  };
+
+  /** The first in line gets its step. */
+  private readonly turn = (): void => {
+    if (this.stopped) return;
+    this.asking = false;
+    if (this.held) return;
+    // (Back to back, a task may not have ended yet for whoever counts by it.)
+    if (this.every) this.settle();
+    const resolve = this.waiting.shift();
+    const now = this.now();
+    this.stats.waitedMs += Math.max(0, now - this.askedAt);
+    this.askedAt = this.waiting.length ? now : NaN;
+    if (this.every) {
+      this.begin();
+      this.given = Math.max(this.minMs, this.every - (now - this.shown));
+    } else {
       // What the game itself has left of this frame. (Over half a share they wait for the work, and not the other way.)
-      this.from = this.now() - this.began;
+      this.from = now - this.began;
       const left = this.share > WAITED_FOR || this.interval > SLOW_FRAME ? Infinity : this.tick * FULL - this.from;
       this.begin();
-      this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room, left));
-      resolve?.(this.given);
-      this.ask();
-    });
+      this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), this.interval * this.share, left));
+    }
+    resolve?.(this.given);
+    this.ask();
   };
 
   /** No more steps: a `next()` still waiting never resolves (the work is given up where it stands). */
   stop(): void {
     this.stopped = true;
     this.waiting.length = 0;
+    this.messages?.port1.close();
+    this.messages = null;
   }
 }

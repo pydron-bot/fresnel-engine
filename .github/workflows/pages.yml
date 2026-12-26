@@ -128,6 +128,18 @@ jobs:
             run: npm run test:studio-missions
           - name: teamwork
             run: npm run test:studio-teamwork
+          - name: motion
+            run: npm run test:studio-motion
+          - name: behaviors and stories
+            run: |
+              npm run test:studio-behaviors
+              npm run test:studio-stories
+          - name: snapping and lift
+            run: |
+              npm run test:studio-snapping
+              npm run test:studio-lift
+          - name: first visit
+            run: npm run test:studio-first-hour
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -173,6 +185,7 @@ jobs:
             run: |
               npm run test:curbside:campaign
               npm run test:curbside:sound
+              npm run test:sound-space
           - name: touch
             run: |
               npm run test:curbside:detail

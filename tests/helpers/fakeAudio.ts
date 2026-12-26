@@ -65,6 +65,7 @@ export class FakeAudio {
   createBiquadFilter = () => this.node('biquad', { frequency: 350, Q: 1, gain: 0, detune: 0 });
   createDelay = () => this.node('delay', { delayTime: 0 });
   createStereoPanner = () => this.node('panner', { pan: 0 });
+  createPanner = () => this.node('head', { positionX: 0, positionY: 0, positionZ: 0 });
   createDynamicsCompressor = () => this.node('compressor', { threshold: -24, knee: 30, ratio: 12, attack: 0.003, release: 0.25 });
   createWaveShaper = () => this.node('shaper');
   createConvolver = () => this.node('convolver');
@@ -76,6 +77,14 @@ export class FakeAudio {
   };
   suspend = async (): Promise<void> => {};
   resume = async (): Promise<void> => {};
+  close = async (): Promise<void> => {};
+
+  /** Every automation asked of any param so far. */
+  get automations(): number {
+    let n = 0;
+    for (const node of this.nodes) for (const k in node) if (node[k] instanceof FakeParam) n += (node[k] as FakeParam).events.length;
+    return n;
+  }
 
   /** This, where a real one is asked for. */
   get context(): AudioContext {

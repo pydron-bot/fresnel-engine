@@ -45,6 +45,42 @@ describe('Curbside’s boats', () => {
     expect(speed(b)).toBeLessThan(1.5);
   });
 
+  it.each(KINDS)('%s: the hard stop brings her to a halt well before cutting the engine does, and holds her there', (kind) => {
+    const stopped = (stop: boolean): { way: number; seconds: number; after: number } => {
+      const { fleet, run } = harbour({ open: true, chop: 0.1 }), b = fleet.add(kind, 0, 0, 0);
+      b.manned = true;
+      b.input = { throttle: 1, steer: 0 };
+      run(12);
+      const from = b.hull.position.clone();
+      b.input = { throttle: 0, steer: 0, stop };
+      let seconds = Infinity;
+      run(20, (t) => { if (seconds === Infinity && speed(b) < 1) seconds = t - 12; });
+      return { way: b.hull.position.distanceTo(from), seconds, after: speed(b) };
+    };
+    const hard = stopped(true), soft = stopped(false);
+    expect(hard.way).toBeLessThan(soft.way * 0.62);
+    expect(hard.seconds).toBeLessThan(6);
+    expect(hard.after).toBeLessThan(0.5);
+  });
+
+  it.each(KINDS)('%s: with power on the same turns her harder, and she keeps way on', (kind) => {
+    const turned = (stop: boolean): number => {
+      const { fleet, run } = harbour({ open: true, chop: 0.1 }), b = fleet.add(kind, 0, 0, 0);
+      b.manned = true;
+      b.input = { throttle: 1, steer: 0 };
+      run(12);
+      let yaw = b.hull.yaw, all = 0;
+      b.input = { throttle: 1, steer: 1, stop };
+      run(2, () => {
+        all += Math.atan2(Math.sin(b.hull.yaw - yaw), Math.cos(b.hull.yaw - yaw));
+        yaw = b.hull.yaw;
+      });
+      expect(speed(b)).toBeGreaterThan(b.spec.hull.topSpeed * 0.3);
+      return Math.abs(all);
+    };
+    expect(turned(true)).toBeGreaterThan(turned(false) * 1.25);
+  });
+
   it.each(KINDS)('%s floats upright in calm and in storm', (kind) => {
     for (const chop of [0.1, 4]) {
       const { fleet, run, sea } = harbour({ chop, open: true }), b = fleet.add(kind, 0, 0, 0.4);
@@ -101,7 +137,8 @@ describe('Curbside’s boats', () => {
       const b = fleet.add(kind, 0, 0, a);
       b.hull.velocity.set(Math.sin(a) * 26, 0, Math.cos(a) * 26);
       b.input = { throttle: 1, steer: 0, boost: true };
-      run(12, () => {
+      // Long enough for the slowest to get there.
+      run(Math.max(12, 170 / b.spec.hull.topSpeed), () => {
         for (const i of [0, 1, 2]) expect(b.hull.position.z + Math.cos(b.hull.yaw) * b.reach(i)).toBeLessThan(40.05);
       });
       expect(hits).toBeGreaterThan(0);

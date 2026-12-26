@@ -29,8 +29,8 @@ export default defineConfig({
     },
   }, {
     name: 'studio-player',
-    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-mission') return '\0' + id; },
-    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-mission') return playerModule(true); },
+    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-motion' || id === 'virtual:studio-mission') return '\0' + id; },
+    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-motion') return playerModule(false,true); if (id === '\0virtual:studio-mission') return playerModule(true); },
   }, {
     name: 'fresnel-studio-entry',
     transformIndexHtml: {
@@ -143,6 +143,7 @@ export default defineConfig({
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
+        featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
       },
     },

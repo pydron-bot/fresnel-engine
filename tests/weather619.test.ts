@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { LightningSystem } from '../src/webgpu/sky/lightning';
+import type { PlacedSound } from '../src/audio/soundSpace';
 import { WeatherSound } from '../src/audio/weatherSound';
+import { FakeAudio, type FakeNode, type FakeParam } from './helpers/fakeAudio';
+
+describe('the master level of the weather', () => {
+  const setup = () => {
+    const audio = new FakeAudio(), out = audio.node('out'), sides = [audio.node('left'), audio.node('right')], strike = audio.node('strike');
+    const weather = new WeatherSound(audio.context, out as unknown as AudioNode, 0.5, sides as unknown as AudioNode[]);
+    /** The gain right before `to`. */
+    const before = (to: FakeNode): number[] => audio.nodes.filter((n) => n.to.has(to)).map((n) => (n.gain as FakeParam).at(audio.currentTime));
+    return { audio, out, sides, strike, weather, before };
+  };
+  it('is that of the rain, of a wind with a side and of thunder with a place, and changes them all', () => {
+    const { audio, out, sides, strike, weather, before } = setup();
+    weather.thunder(400, 0, { input: strike, keep() {} } as unknown as PlacedSound);
+    expect([out, ...sides, strike].map(before)).toEqual([[0.5], [0.5], [0.5], [0.5]]);
+    weather.setVolume(0);
+    audio.currentTime += 2;
+    for (const to of [out, ...sides, strike]) expect(before(to)[0]).toBeLessThan(1e-6);
+    // The next one starts as loud as it is set now, and is taken off its place when it is over.
+    (audio.started.find(({ node }) => node.onended)!.node.onended as () => void)();
+    expect(before(strike)).toEqual([]);
+    weather.thunder(400, 0, { input: strike, keep() {} } as unknown as PlacedSound);
+    expect(before(strike)).toEqual([0]);
+    weather.dispose();
+    expect([out, ...sides, strike].flatMap(before)).toEqual([]);
+  });
+});
 
 describe('6.19 lightning', () => {
   it('a strike: leader, then the return stroke fires onStrike once, flickers with restrikes, and is gone in < 1.5 s', () => {

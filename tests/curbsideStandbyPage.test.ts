@@ -6,7 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageScope } from '../examples/curbside-city/pageScope';
 import { StandbyPage } from '../examples/curbside-city/standbyPage';
-import { finishLoads, separateLoads } from '../examples/curbside-city/pageAssets';
+import { finishLoads, keepVersionedDownloads, separateLoads } from '../examples/curbside-city/pageAssets';
+import { retryFetch } from '../src/core/retryFetch';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
 import * as THREE from 'three/webgpu';
 
@@ -348,6 +349,70 @@ describe('a page getting ready behind the one on screen', () => {
       expect(heard).toEqual(['next in the one on screen']);
     } finally {
       THREE.FileLoader.prototype.load = load;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('let go, or gone from the screen, while a file waits for another try: the next one to ask gets it', async () => {
+    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+    const answers: Response[] = [];
+    let asked = 0;
+    vi.stubGlobal('location', new URL('http://x/'));
+    vi.stubGlobal('fetch', async () => (asked++, answers.shift() ?? new Response('', { status: 503 })));
+    // In the page's order (`main.ts`): the downloads first, then the scope that tells the sessions' timers apart.
+    const own = page();
+    vi.stubGlobal('setTimeout', own.win.setTimeout);
+    vi.stubGlobal('clearTimeout', own.win.clearTimeout);
+    try {
+      retryFetch();
+      const sessions = new PageScope(own.win);
+      vi.stubGlobal('setTimeout', own.win.setTimeout);
+      vi.stubGlobal('clearTimeout', own.win.clearTimeout);
+      keepVersionedDownloads();
+      const { fetch: get } = globalThis, clean = { ...StandbyPage.globalsOf(own.win), fetch: get };
+      const ask = async (file: string, heard: string[]) => void heard.push(await (await get(`http://x/assets/${file}?v=1`)).text());
+      sessions.open();
+
+      const first: string[] = [], second: string[] = [];
+      const waiting = sessions.prepare([], { html: [], body: [] }, clean);
+      // (The test runner waits for this function too, and is not to be taken for the session.)
+      await null;
+      // Its code is still at it when the answer comes: what is awaited in the same task is taken for its own.
+      waiting.enter();
+      void ask('town.glb', first);
+      for (let i = 0; i < 20; i++) await null;
+      expect(waiting.entered).toBe(true);
+      waiting.leave();
+      expect(asked).toBe(1);
+      sessions.drop();
+      const again = sessions.prepare([], { html: [], body: [] }, clean);
+      again.run(() => void ask('town.glb', second));
+      answers.push(new Response('the town'));
+      own.tick();
+      await settle();
+      expect(second).toEqual(['the town']);
+      expect(asked).toBe(2);
+
+      // The session on screen the same: its timers go with it.
+      const third: string[] = [];
+      void ask('sign.glb', first);
+      await settle();
+      sessions.close();
+      void ask('sign.glb', third);
+      answers.push(new Response('the sign'));
+      own.tick();
+      await settle();
+      expect(third).toEqual(['the sign']);
+
+      // What failed for good is not kept: whoever asks next has it fetched again.
+      const lost = ask('late.glb', first).catch(() => 'lost');
+      for (let i = 0; i < 5; i++) (await settle(), own.tick());
+      await lost;
+      const before = asked, fourth: string[] = [];
+      answers.push(new Response('late'));
+      await ask('late.glb', fourth);
+      expect([asked - before, fourth]).toEqual([1, ['late']]);
+    } finally {
       vi.unstubAllGlobals();
     }
   });

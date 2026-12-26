@@ -4,7 +4,9 @@ import { DirectorStage } from '../director/stage';
 import { MissionAudio } from './audio';
 import { button, tag } from '../director/ui';
 import type { Direction } from '../shell/viewport';
-import { Session, type MissionGame } from './session';
+import { escort } from './guide';
+import { Journey } from './journey';
+import type { Session, MissionGame } from './session';
 
 /** One place in this browser's storage for a mission, whatever becomes of the mission. */
 function slot(data: MissionGame) {
@@ -16,7 +18,7 @@ export function checkpoint(data: MissionGame, car: boolean): { save?: string; st
     const save = localStorage.getItem(slot(data));
     if (!save) return {};
     const pawn = car ? createVehicleState(0, 0, 0) : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0 };
-    return new Session(data, pawn).restore(save) ? { save } : { stale: true };
+    return new Journey(data, pawn).restore(save) ? { save } : { stale: true };
   } catch {
     return {}; // Storage is blocked. The game runs in memory.
   }
@@ -49,7 +51,7 @@ export function createMission(
     end: (message: string) => void;
   },
 ): Direction & { music: (enabled: boolean) => void; toggle: () => void; keep: () => void } {
-  const { mission } = data;
+  let { mission } = data;
   const root = tag('div'),
     style = tag('style', css),
     panel = tag('section'),
@@ -65,7 +67,10 @@ export function createMission(
   );
   ring.rotation.x = -Math.PI / 2;
   const behind = new T.PerspectiveCamera();
-  let session: Session,
+  let guide: ReturnType<typeof escort> | undefined;
+  let journey: Journey,
+    scene: T.Scene,
+    session: Session,
     stage: DirectorStage,
     camera: T.PerspectiveCamera,
     fov: number,
@@ -80,7 +85,8 @@ export function createMission(
   const levels = () => audio.levels(enabled ? session.mix.music : 0, session.mix.effects);
   function store() {
     try {
-      localStorage.setItem(slot(data), session.checkpoint());
+      if (guide) journey.guide = guide.spot();
+      localStorage.setItem(slot(data), journey.checkpoint());
       return 'Checkpoint saved';
     } catch {
       return 'This browser keeps no checkpoints';
@@ -124,6 +130,10 @@ export function createMission(
     if (shown === key) return;
     shown = key;
     root.dataset.mode = mode;
+    if (data.story) {
+      root.dataset.chapter = String(journey.index + 1);
+      if (mode === 'play') store();
+    }
     host.controls(mode !== 'play');
     panel.replaceChildren(copy);
     copy.replaceChildren(title, details);
@@ -189,13 +199,18 @@ export function createMission(
     }
   }
   return {
-    attach(scene, cam, pawn, height) {
+    attach(world, cam, pawn, height, collision, loaded) {
+      scene = world;
       camera = cam;
       fov = cam.fov;
       ground = height;
       stage = new DirectorStage(scene, camera);
-      session = new Session(data, pawn);
-      if (save && !session.restore(save)) throw Error('This checkpoint no longer matches the game.');
+      journey = new Journey(data, pawn);
+      if (save && !journey.restore(save)) throw Error('This checkpoint no longer matches the game.');
+      session = journey.session;
+      mission = session.data.mission;
+      if (data.story?.guide)
+        guide = escort(data.story.guide, scene, height, loaded, collision, pawn, journey.guide);
       scene.add(ring);
       ring.visible = false;
       document.body.append(root);
@@ -217,9 +232,29 @@ export function createMission(
     step(dt) {
       const before = session.run.index;
       const prev = session.mode;
+      if (guide) {
+        const state = guide.step(dt, session.mode === 'play' ? session.run.goal : undefined);
+        if (root.dataset.guide !== state) root.dataset.guide = state;
+      }
       session.tick(dt);
       if (prev === session.mode && before === session.run.index) return;
       if (session.mode === 'complete' || session.mode === 'failed') {
+        if (journey.advance()) {
+          audio.stop();
+          stage.dispose();
+          stage = new DirectorStage(scene, camera);
+          session = journey.session;
+          mission = session.data.mission;
+          ring.visible = false;
+          root.dataset.cast = String(session.cast.length);
+          shown = '';
+          until = 0;
+          lastPose = -1;
+          levels();
+          if (session.mode !== 'play') store();
+          draw();
+          return;
+        }
         if (session.mode === 'complete') {
           try {
             localStorage.removeItem(slot(data));
@@ -227,7 +262,9 @@ export function createMission(
             /* Storage is optional. */
           }
         }
-        queueMicrotask(() => host.end(session.run.failure || 'COMPLETE · +' + session.run.reward));
+        queueMicrotask(() =>
+          host.end(session.run.failure || 'COMPLETE · +' + (journey.reward + session.run.reward)),
+        );
       } else if (session.mode === 'play' && session.run.index !== before) saveNow();
     },
     pause(value) {
@@ -263,10 +300,11 @@ export function createMission(
         performance.now() < until
           ? notice
           : [
+              root.dataset.guide === 'waiting' ? data.story?.guide?.name + ' is waiting' : '',
               goal.kind === 'stop' ? 'Stop' : '',
               goal.hold ? 'Hold ' + run.held.toFixed(1) + ' / ' + goal.hold + ' s' : '',
               mission.seconds ? Math.ceil(run.remaining) + ' s' : '',
-              '+' + mission.reward,
+              data.story ? mission.title + ' · +' + (journey.reward + mission.reward) : '+' + mission.reward,
             ]
               .filter(Boolean)
               .join(' · ');
@@ -275,6 +313,7 @@ export function createMission(
     dispose() {
       document.removeEventListener('visibilitychange', away);
       fit.disconnect();
+      guide?.dispose();
       stage?.dispose();
       audio.dispose();
       ring.removeFromParent();

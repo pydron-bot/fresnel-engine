@@ -24,6 +24,8 @@ export class PhonePacing {
       pressureMs: 1150,
       recoveryMs: 5500,
       cooldownMs: 1800,
+      // A phone that just can't hold the full picture tried it again every ten seconds, too slow for three of them.
+      relapseMs: 20_000,
     });
   }
   update(phone: boolean, paused: boolean, frameMs: number) {

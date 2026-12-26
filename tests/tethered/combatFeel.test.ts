@@ -118,6 +118,8 @@ describe('TETHER spatial audio', () => {
       value = 0;
       setValueAtTime() {}
       exponentialRampToValueAtTime() {}
+      setTargetAtTime() {}
+      cancelScheduledValues() {}
     }
     class Node {
       gain = new Param();
@@ -128,6 +130,7 @@ describe('TETHER spatial audio', () => {
       connect(n: Node) {
         return n;
       }
+      disconnect() {}
       start() {
         starts++;
       }
@@ -174,12 +177,12 @@ describe('TETHER spatial audio', () => {
     const w = new World(flatMap(box(-2, 0, -3, 2, 3, -2), box(3, 0, -5, 5, 3, -3)), { seed: 1 });
     const a = new Audio();
     a.start();
-    Object.assign(a.listener, ear);
+    a.setListener(ear.x, ear.y, ear.z, 0);
     const volley: GameEvent[] = Array(20).fill([tracer, floor]).flat();
     a.consume(volley, w, 0);
     expect(starts).toBe(4);
     expect(pans[0].pan.value).toBeGreaterThan(0);
-    expect(filters.some((f) => f.frequency.value === 930)).toBe(true);
+    expect(filters.some((f) => f.frequency.value === 900)).toBe(true);
     a.consume(volley, w, 0);
     expect(starts).toBe(4);
     now = 0.08;

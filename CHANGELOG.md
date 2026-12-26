@@ -1,5 +1,32 @@
 # Changelog
 
+## 9.0.0-rc.79
+
+### 3D sound, Studio's second hour, and Curbside 0.103.0
+
+**Engine**
+
+- **3D sound.** `SoundSpace` gives each sound a side, a distance and a height, a pitch shift as it passes, muffling behind walls, a small echo, and a voice limit that drops the least audible sound first. `WideSound` is for a coast, a river or a road. `SoundKit` plays through both, and its old calls still work. `CollisionWorld.blocks` tests a line without making objects. Curbside, TETHER and Storm Rescue use it. See the guide, "3D sound", and `features/sound-space`.
+- `FramePacer.nonstop()` and `GamePipeline.alone`: a second world gets ready as behind a loading screen while nothing is being played. `prewarm` and `rehearse` tell how far along they are.
+- `retryFetch` gives up a try that sends nothing for 20 s (`stall`) and asks again.
+- `MobileDetailBudget` has `relapseMs`: it waits longer, up to 8 times, before it restores detail the device could not hold.
+- Render Lab's distant ground is back on WebGPU at High and Ultra. It needed more texture samplers than WebGPU allows.
+
+**Studio**
+
+- **Motion.** Build a character's walk, sit and rise as a graph with layers, blends and a live timeline. Try *Park walk*.
+- **Stories.** Missions with choices, conditions, rewards, a guide who leads the way, and one checkpoint. Try *Beacon Pass*.
+- **Behaviors.** Small TypeScript scripts on objects, with their settings in the inspector and edits while you play. Try *Key walk* and *Lift ride*. Studio asks before it runs a script it has not seen. Scripts work with a short list of tools and fixed limits, and an error names the script, object and line.
+- **Surface tool.** Drop or drag objects onto floors, slopes, walls and other objects, with grid, edges, groups and Lean.
+- The first visit is clearer. *Pine Sprint* and *Lantern Trail* finish at the gold gate, in Play too.
+- A script draft survives a change made in another tab, and both versions stay if two tabs save at once.
+- The command line publishes motion, stories and scripts exactly as Studio does.
+- A project with scripts needs this version. rc.78 and earlier call it damaged; the file is fine.
+
+**Checks**
+
+- `npm run test:sound-space`, `npm run test:curbside:town` and `npm run test:curbside:leave`; `scripts/travel-probe.mjs` has `--first`, `--bar` and `--shaky`.
+
 ## 9.0.0-rc.78
 
 ### Curbside 0.102.5: Palmera's bridges, and calmer lightning

@@ -42,6 +42,18 @@ export interface WindField {
 /** Bake a 128² tileable 2D vector-noise wind texture once on CPU (RG = curl-ish wind XZ, B = gust, A = turbulence). */
 function bakeWindTexture(): THREE.DataTexture {
   const S = 128;
+  const tex = new THREE.DataTexture((windTexels ??= bakeWind(S)), S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  tex.name = 'wind: 2D vector noise';
+  return tex;
+}
+
+/** The same for every world on the page: worked out once. */
+let windTexels: Uint8Array<ArrayBuffer> | null = null;
+function bakeWind(S: number): Uint8Array<ArrayBuffer> {
   const data = new Uint8Array(S * S * 4);
   const eps = 1 / S;
   for (let y = 0; y < S; y++) {
@@ -64,13 +76,7 @@ function bakeWindTexture(): THREE.DataTexture {
       data[idx + 3] = Math.round(turb * 255);
     }
   }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  tex.name = 'wind: 2D vector noise';
-  return tex;
+  return data;
 }
 
 export function buildWind(): WindField {

@@ -143,6 +143,13 @@ export function parkSolids(scenes: readonly ParkScene[]): ParkSolid[] {
   })));
 }
 
+/** The lake's jetties as piers: along their planks from the shore out (`Jetty` in `curbside_park.py`). */
+export const parkPiers = (scenes: readonly ParkScene[]): { x: number; z: number; rot: number; length: number; width: number; top: number }[] =>
+  scenes.flatMap((s) => s.pieces.filter((p) => p.model === 'Jetty').map((p) => ({ x: p.x, z: p.z, rot: p.rot + Math.PI, length: 18.6, width: 3.2, top: 0.39 })));
+/** The canoes that lie on the water: nothing to steer, but not to sail through. */
+export const parkCanoes = (scenes: readonly ParkScene[]): ParkSolid[] =>
+  scenes.filter((s) => s.pieces.some((p) => p.model === 'Jetty')).flatMap((s) => s.pieces.filter((p) => p.model.startsWith('Canoe') && p.y === undefined).map((p) => ({ x: p.x, z: p.z, w: 0.9, d: 5.2, rot: p.rot, h: 0.6 })));
+
 /** Solids as the flat world takes them, straight with its axes: a turned one is a run of small blocks along itself. */
 export function* straight(s: ParkSolid): Generator<{ x: number; z: number; w: number; d: number; h: number }> {
   const c = Math.abs(Math.cos(s.rot)), n = Math.abs(Math.sin(s.rot));

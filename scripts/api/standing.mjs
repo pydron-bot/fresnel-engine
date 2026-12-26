@@ -6,6 +6,8 @@
  * so it needs a deprecation like a removal does.
  */
 export const EXPERIMENTAL_FILES = {
+  'audio/soundSpace.ts': 'New in 9.0.0-rc, its options still change with each game',
+  'audio/wideSound.ts': 'New in 9.0.0-rc, its options still change with each game',
   'kits/characters/animatedPerson.ts': 'New in 9.0.0-rc, belongs to the experimental animation (docs/roadmap/animation.md)',
   'webgpu/foliage/foliageField.ts': 'New in 9.0.0-rc.57, only Curbside draws with it',
   'webgpu/foliage/foliageKinds.ts': 'New in 9.0.0-rc.57, its kinds are still being added to',

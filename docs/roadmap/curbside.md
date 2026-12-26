@@ -129,6 +129,10 @@ xvfb-run -a npm run test:curbside:response -- --webgl
 ```
 
 
+### Sound from where things are
+
+Sirens, traffic, crashes, the helicopter, bars, fires and brooks are heard from their own side and distance, dulled behind houses, and they fall in pitch as they pass. The sea comes from the coast, and streets and tunnels echo a little. Music, radio, voices on the phone and the menus stay in the middle. **Settings → Audio → 3D sound** turns it off at once. A phone plays 16 sounds at most, a computer 24; the least audible one goes first. The code is the engine's [3D sound](../GUIDE.md#3d-sound); `npm run test:sound-space` measures it.
+
 ### RC18.2 · Sound and touch controls
 
 Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach. In **Pause → Settings → Audio**, choose **Test sound** to check the SFX level without restarting the radio or engine. If the button says **Sound off**, turn Sound on. If it says **Raise SFX**, move the SFX slider above zero. Both game editions show the Curbside version under About.

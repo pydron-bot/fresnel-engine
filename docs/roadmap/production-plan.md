@@ -167,6 +167,20 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
+### 3D sound
+
+Built in the engine, and all three games play through it: `SoundSpace`, `WideSound` and `SoundKit` in the guide's [3D sound](../GUIDE.md#3d-sound).
+
+- **TETHER:** shots, blasts, steps and engines. Measured in Chromium against its own panner before: as loud, and at least as far to the side.
+- **Storm Rescue:** surf from each rock and beach, the wind, the horn, the buoys, gulls, thunder, the Nordlys, and a caller's beep from where they wait. The radio and your own boat stay in the middle.
+
+Still to come:
+
+| Step | Work | Done when |
+|---|---|---|
+| A person's ears | Curbside: the siren pass, houses in Port Sterling and the coast. TETHER: a frame behind a wall. Storm Rescue: the rocks at the Teeth. On an iPhone's own speaker and on headphones. | The owner likes it, and frames take no longer than before. |
+| People in the water | They make no sound yet. A whistle would let you find them by ear. | The owner wants it, and a person finds a caller with headphones. |
+
 ### More than one thread
 
 Proposed on December 25, 2026. Games simulate, prepare the next town, build shaders and draw on the browser's main thread, so one long task holds up the picture, touch and menus together. In the crossings measured on a Quadro P1000, most slow frames on the phone tier came from single shader builds of 40 to 101 ms. Some tools already work beside the page: Worlds prepares tiles, Studio merges projects and TETHER's map editor runs its trial matches in one.

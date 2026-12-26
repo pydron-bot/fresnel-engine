@@ -52,6 +52,49 @@ it('sheds distant objects first, drops resolution only under continued load and 
   expect(p.update(false, false, 20)).toBe(1);
   expect(p.stats.active).toBe(false);
 });
+it('a phone that cannot hold the full picture is not made to try it again every few seconds', () => {
+  const p = new PhonePacing(new URLSearchParams());
+  // Too slow at full resolution, in time below it.
+  const drive = (seconds: number) => {
+    let slow = 0;
+    for (let t = 0; t < seconds * 1000;) {
+      const ms = p.stats.resolution === 1 ? 28 : 16.7;
+      p.update(true, false, ms);
+      t += ms;
+      if (ms > 20) slow += ms / 1000;
+    }
+    return slow;
+  };
+  drive(60);
+  // (Tried again every ten seconds it was 87 s of the next five minutes, in 29 goes.)
+  expect(drive(300)).toBeLessThan(15);
+  expect(p.stats.resolution).toBeLessThan(1);
+  // Where it is light work again, it comes back and stays.
+  for (let i = 0; i < 60 * 120; i++) p.update(true, false, 16.7);
+  expect(p.stats).toMatchObject({ resolution: 1, level: 0 });
+});
+it.each([
+  [60, 4, 40],
+  [120, 8, 40],
+  [60, 20, 40],
+  [300, 2, 40],
+  [60, 4, 60],
+])('after %i s of load it is back at the full picture within a minute and a half, with one long frame every %i s (%i ms)', (load, every, long) => {
+  const p = new PhonePacing(new URLSearchParams());
+  for (let t = 0, ms = 0; t < load * 1000; t += ms) p.update(true, false, (ms = p.stats.resolution === 1 ? 28 : 16.7));
+  // (A single 40 ms frame lifts the smoothed time over the limit; each used to begin the whole wait again, and it never came.)
+  let t = 0, since = 0;
+  while (p.stats.level > 0 && t < 900_000) {
+    const ms = since >= every * 1000 ? long : 16.7;
+    since = ms === long ? 0 : since + ms;
+    p.update(true, false, ms);
+    t += ms;
+  }
+  expect(t).toBeLessThan(90_000);
+  // ...and stays there.
+  for (let i = 0; i < 60 * 60; i++) p.update(true, false, i % (every * 60) ? 16.7 : long);
+  expect(p.stats).toMatchObject({ resolution: 1, level: 0 });
+});
 it('keeps deliberate battery pacing stable and honours explicit opt-outs', () => {
   const p = new PhonePacing(new URLSearchParams('pace=battery'));
   for (let i = 0; i < 300; i++) p.update(true, false, 33.34);

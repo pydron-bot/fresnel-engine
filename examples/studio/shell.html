@@ -14,11 +14,14 @@
           <path fill="currentColor" d="M1 23 10 5h22l-3 6H14L5 29zm8 6 8-15h11l-3 6h-5l-5 9Z" /></svg
         ><b>Fresnel</b></a
       >
-      <a id="project" title="Project files"></a>
-      <span id="saved" role="status">Opening…</span>
+      <div class="projectInfo">
+        <a id="project" title="Project files"></a>
+        <span id="saved" role="status">Opening…</span>
+      </div>
       <div class="actions">
         <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button>
       </div>
+      <button id="liveCode" hidden>Code</button>
       <button id="play" class="primary" disabled>▶ Play</button>
     </header>
     <main>
@@ -32,8 +35,9 @@
       <section id="stage" aria-label="Viewport">
         <div id="toolbar">
           <select id="docs" aria-label="Active document"></select
-          ><button id="new" aria-label="New document">＋</button><i></i
-          ><button id="focus" title="Frame selection (F)">Frame</button>
+          ><button id="new" aria-label="New document">＋ New</button><i></i
+          ><button id="surface" hidden aria-pressed="false">Surface</button>
+          <button id="focus" title="Frame selection (F)">Frame</button>
         </div>
         <div id="view">
           <canvas
@@ -45,7 +49,7 @@
           <div id="notice" role="alert" hidden></div>
           <div id="welcome" class="cover" hidden>
             <h1>Build a scene</h1>
-            <p>Start with a rally car, a tiled valley or a blank scene.</p>
+            <p>Choose New for Park walk, a tiled valley or a blank scene.</p>
             <button class="primary" id="sample">Create test track</button>
           </div>
           <div id="unread" class="cover" hidden></div>

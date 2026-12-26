@@ -2,6 +2,7 @@
  * What there is to hear where the player is (`citySounds.ts` plays it): the ground underfoot, trees in the wind, a knot
  * of people talking, a bar with its music on. Looked up a few times a second from the map; no audio here.
  */
+import type { Ear } from '../../src/index';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { SURFACE, type Surface } from '../../src/kits/urban/index';
 import type { CityHeard, Footing, HauntSound, Place } from './citySounds';
@@ -56,6 +57,7 @@ export class SoundsAround {
   private readonly hit: RoadHit = { edge: -1, s: 0, lateral: 0, dist: 0, node: -1 };
   private readonly crowd = { x: 0, z: 0, n: 0 };
   private readonly haunts: { sound: HauntSound; x: number; z: number; gain: number; off: number }[] = [];
+  private readonly ear: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
   private lookIn = 0;
 
   constructor(private readonly mapId: string, map: CityMapFile, private readonly graph: RoadGraph, private readonly ground: GroundLookups) {
@@ -113,10 +115,21 @@ export class SoundsAround {
     this.lookIn = 0.25;
     h.footing = this.footing(h.x, h.z);
     const f = this.falls, roar = f ? Math.max(0, 1 - Math.hypot(f.x - h.x, f.z - h.z) / f.reach) : 0;
-    h.falls = roar * roar;
+    this.ear.x = h.x;
+    this.ear.z = h.z;
+    h.falls.begin();
+    if (f) h.falls.add(this.ear, f.x, f.z, 1);
+    h.falls.end(roar * roar);
+    // As loud as its nearest bank, from as wide as it runs past.
     let bank = BROOK;
-    for (const [x, z] of this.banks) bank = Math.min(bank, Math.hypot(x - h.x, z - h.z));
-    h.brook = 1 - bank / BROOK;
+    h.brook.begin();
+    for (const [x, z] of this.banks) {
+      const d = Math.hypot(x - h.x, z - h.z);
+      if (d >= BROOK) continue;
+      h.brook.add(this.ear, x, z, 1 - d / BROOK);
+      bank = Math.min(bank, d);
+    }
+    h.brook.end(1 - bank / BROOK);
     this.atHaunts(h.x, h.z, hour);
     h.haunts = this.haunts;
     h.hearth = null;

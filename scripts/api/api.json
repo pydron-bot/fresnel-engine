@@ -841,12 +841,22 @@
     "yieldToPaint": "function"
    },
    "experimental": {
+    "Ear": "type",
+    "PlaceOptions": "type",
+    "PlacedSound": "class",
     "SFXLAB_NOISE_SEED": "value",
     "SFXLAB_NOISE_SIZE": "value",
     "SfxVolumetricHero": "class",
     "SfxVolumetricHeroOptions": "type",
+    "SoundLaw": "type",
+    "SoundSpace": "class",
+    "SoundSpaceOptions": "type",
+    "SoundWalls": "type",
+    "WidePlace": "class",
+    "WideSound": "class",
     "generateSfxLabNoiseBytes": "function",
-    "getSfxLabNoise3DTexture": "function"
+    "getSfxLabNoise3DTexture": "function",
+    "locate": "function"
    }
   },
   "fresnel-engine/experimental": {
@@ -2027,6 +2037,7 @@
     "sampleHexTiled": "function",
     "saveBaseline": "function",
     "seaFoamTexture": "function",
+    "seaTextureSteps": "function",
     "selectLodIndex": "function",
     "setAppInfo": "function",
     "setGpuAssetBase": "function",
@@ -2581,6 +2592,7 @@
     "kerbSteps": "function",
     "knockKeep": "function",
     "knocksOver": "function",
+    "lampFieldSteps": "function",
     "lampGlint": "function",
     "lampGlints": "function",
     "lampHeads": "function",

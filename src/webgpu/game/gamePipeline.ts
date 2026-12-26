@@ -548,6 +548,12 @@ export class GamePipeline {
     return new GamePipeline(this.info, scene, camera, { ...opts, tier: this._tier, container: null, autoResize: false }, opts.onFatal ?? this.onFatal, this.shared, this);
   }
 
+  /**
+   * While this world waits: is nothing being played (a picture covers the screen)? Then its pipelines compile all at
+   * once, its first draws come many at a time and its sky is lit in one go, as behind a loading screen.
+   */
+  alone = false;
+
   /** Is this a world still getting ready ({@link fork}), not the one on screen? */
   get isWaiting(): boolean {
     return this.waiting;
@@ -1169,7 +1175,10 @@ export class GamePipeline {
     batches?: number;
     /** After the frames, wait for the GPU to finish them (default true). */
     awaitGpu?: boolean;
-    /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
+    /**
+     * Progress: `phase` 'build' (shaders built: `done` of `total` record frames; with `pace`, of the objects it knows of
+     * so far) then 'compile' (pipelines ready).
+     */
     onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
     /** Main-thread budget per record slice in ms (default {@link RECORD_SLICE_MS}; use {@link LOADING_SLICE_MS} behind a loading screen). */
     sliceMs?: number;
@@ -1209,6 +1218,7 @@ export class GamePipeline {
       let buildMs = 0;
       let compileWaitMs = 0;
       let compiledDuringBuild = 0;
+      let recorded = 0;
       const sharedBefore = this.sharedPipelines();
       const reusedBefore = this.reusedBuilds();
       if (opts.parallel !== false) {
@@ -1216,7 +1226,7 @@ export class GamePipeline {
         const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
         // The world's textures go up while the GPU process has nothing else to do: between pipelines that are being
         // compiled, handing it a canvas or a picture waits for them (over a second of it on a Quadro P1000).
-        if (!opts.pace) {
+        if (!opts.pace || this.alone) {
           const restore = this.forcePrewarmState(!!opts.includeHidden);
           let maps: THREE.Texture[];
           try { maps = drawnPictures(this.scene); } finally { restore(); }
@@ -1261,8 +1271,10 @@ export class GamePipeline {
               for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
               // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
               await yieldNow(`shaders: ${this.longestBuild}`);
+              recorded += this.recorded.done;
+              if (opts.pace && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
               // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-              while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
+              while (opts.pace && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);
                 await yieldNow('shaders: checking on them');
               }
@@ -1449,13 +1461,19 @@ export class GamePipeline {
    * Draw what a waiting world ({@link fork}) will show first, unseen, after its {@link prewarm}: a triangle with each
    * pipeline its camera sees, a few at a time (`FirstDraws`), then `frames` whole frames as in play. The GPU finishes
    * each before the next is drawn, so the world on screen never waits long for its own. Resolves at once on a pipeline
-   * that is on screen already.
+   * that is on screen already. `onProgress`: how much of it is done, 0..1, by what it knows of so far.
    */
-  async rehearse(opts: { pace: () => Promise<number>; frames?: number }): Promise<void> {
+  async rehearse(opts: { pace: () => Promise<number>; frames?: number; onProgress?: (done: number) => void }): Promise<void> {
+    const { pace, onProgress, frames = 2 } = opts;
     this.first = new FirstDraws(this.renderer);
-    if (!(await this.drawFirst(opts.pace, () => this.renderInternal(0, undefined, PREWARM_FRAME, true)))) return;
+    // (Each whole frame counts for as much as all the first draws.)
+    const draw = () => this.renderInternal(0, undefined, PREWARM_FRAME, true);
+    if (!(await this.drawFirst(pace, draw, (done) => onProgress?.(done / (1 + frames))))) return;
     this.post?.warmedUp();
-    for (let i = opts.frames ?? 2; i > 0; i--) if (!(await this.unseen(opts.pace, () => this.renderInternal(0, undefined, undefined, true)))) return;
+    for (let i = 1; i <= frames; i++) {
+      if (!(await this.unseen(pace, () => this.renderInternal(0, undefined, undefined, true)))) return;
+      onProgress?.((1 + i) / (1 + frames));
+    }
   }
 
   /**
@@ -1478,17 +1496,18 @@ export class GamePipeline {
   private first: FirstDraws | null = null;
 
   /** `frame` again and again until every pipeline in it has drawn. False: the world was dropped, or is on screen. */
-  private async drawFirst(pace: () => Promise<number>, frame: () => void): Promise<boolean> {
+  private async drawFirst(pace: () => Promise<number>, frame: () => void, onProgress?: (done: number) => void): Promise<boolean> {
     for (let done = false; !done; ) {
       const went = await this.unseen(pace, (first) => {
         setPostPrewarming(true);
         try {
-          done = first.frame(frame);
+          done = first.frame(frame, this.alone);
         } finally {
           setPostPrewarming(false);
         }
       });
       if (!went) return false;
+      onProgress?.(this.first!.progress);
     }
     return true;
   }
@@ -1516,6 +1535,9 @@ export class GamePipeline {
   private advanceNodeFrame(): void {
     (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
   }
+
+  /** Objects the last {@link recordFrame} made ready, and those it came past and had no time for. */
+  private recorded = { done: 0, left: 0 };
 
   /** What took the last {@link recordFrame} the longest, by the name of its material. */
   private longestBuild = 'none';
@@ -1559,10 +1581,12 @@ export class GamePipeline {
     let longest = 0;
     let ended = start;
     this.longestBuild = 'none';
+    const recorded = (this.recorded = { done: 0, left: 0 });
     const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
       if (skipped || (completed > 0 && performanceNow() > deadline)) {
         skipped = true;
+        recorded.left++;
         return;
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
@@ -1578,7 +1602,10 @@ export class GamePipeline {
       this._pipelines.getForRender(ro, promises);
       this._nodes.updateAfter(ro);
       // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
-      if (!skipped) settled?.add(ro);
+      if (!skipped) {
+        settled?.add(ro);
+        recorded.done++;
+      }
       completed++;
       // (Without what was prepared on the way to it.)
       const now = performanceNow();

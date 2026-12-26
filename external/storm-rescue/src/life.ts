@@ -145,9 +145,9 @@ export class Life {
     for (const d of this.leaps) d.there = false;
   }
 
-  /** 0 … 1: gulls within earshot. */
-  gullsNear(eye: THREE.Vector3): number {
-    return this.gulls.heard(eye.x, eye.z);
+  /** Where the Nordlys is. */
+  get nordlys(): THREE.Vector3 {
+    return this.ship.position;
   }
 
   update(dt: number, boat: Boat): void {
