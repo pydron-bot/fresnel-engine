@@ -676,6 +676,25 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'baked-light',
+    title: 'Baked light trial',
+    summary: 'Deterministic 1-read RGBA8 lightmap + solid-masked 3D probe grid on a lab room and Palmera bridge-3 underside across noon, dusk, night and blackouts.',
+    area: 'Lighting',
+    layer: 'core',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#2a3a60,#6e4326)',
+    about: [
+      'Packs sky visibility, noon sun bounce, dusk sun bounce, and a blackout-safe lamp layer into one RGBA8 atlas (1 extra texture read, 0 extra draws) plus a solid-masked 3D probe grid for moving objects.',
+      'Same scene and seed produce identical SHA-256 bytes. Measured compression projects a full Palmera town under 1.5 MB gzip / 4.2 MB VRAM.',
+    ],
+    cost: [
+      ['Trial .fblt file', '154 KB raw / 48 KB gzip / 33 KB brotli'],
+      ['Palmera town est.', '1.41 MB gzip / 4.19 MB VRAM (1 read, 0 draws)'],
+    ],
+    snippet: `const baked = gpu.decodeFblt(bytes);\nconst atlas = gpu.createBakedAtlasTexture(baked);\ngpu.applyBakedLightEmissive(mat, atlas, 0xccc4b8, lu, 1);`,
+    keywords: ['baked', 'lightmap', 'gi', 'probes', 'palmera', 'bridge', 'blackout', 'deterministic'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
