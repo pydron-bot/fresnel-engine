@@ -58,7 +58,9 @@ delegateTaps(document.body, 'button:not([data-hold])');
 const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
+let drawerRevision = 0;
 function drawer(id = '') {
+  drawerRevision++;
   for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
     tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
@@ -229,13 +231,17 @@ async function boot() {
   const components = new Components(
     p,
     run,
-    (target) => {
-      if (target.document) current = target.document;
-      if (target.select !== undefined) {
-        jump = target.select;
-        selected = new Set(jump ? [jump] : []);
-      }
-      if (target.document || target.select) drawer();
+    () => {
+      // A later tap on Inspect (or another drawer) wins over this edit's request to show the viewport.
+      const revision = drawerRevision;
+      return (target) => {
+        if (target.document) current = target.document;
+        if (target.select !== undefined) {
+          jump = target.select;
+          selected = new Set(jump ? [jump] : []);
+        }
+        if ((target.document || target.select) && revision === drawerRevision) drawer();
+      };
     },
     visit,
     warn,

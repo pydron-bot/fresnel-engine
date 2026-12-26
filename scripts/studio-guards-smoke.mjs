@@ -83,10 +83,23 @@ async function visit(phone) {
     await act(btn('Edit in Studio'));
     await ready();
     await act('#new');
+    // Exercise an early tap while the scene is loading, reliably even on a fast machine.
+    const loading = Promise.withResolvers();
+    if (phone && !prod) {
+      await page.route('**/guards/sample.ts*', async (route) => {
+        await loading.promise;
+        await route.continue();
+      });
+    }
     await act(page.locator('dialog button', { hasText: 'Night watch' }));
+    try {
+      if (phone) await act('[data-for=inspector]');
+    } finally {
+      loading.resolve();
+    }
     await field('Stop 1 X').waitFor({ state: 'attached' });
     await ready();
-    await inspect();
+    assert.ok(await page.locator('#inspector').isVisible(), 'Inspect closed while the sample loaded');
     await act(btn('Draw patrol'));
     const canvas = page.locator('#canvas');
     const rect = await canvas.boundingBox();

@@ -45,7 +45,7 @@ export class Components {
   constructor(
     private project: GameProject,
     private run: (f: () => Promise<unknown>) => void,
-    private update: (target: Target) => void,
+    private prepareUpdate: () => (target: Target) => void,
     private visit: (id: string, at?: string, entity?: string) => void,
     private warn: (message: string) => void,
     private log: (message: string, id?: string, level?: string) => void,
@@ -112,6 +112,7 @@ export class Components {
   }
 
   private step(title: string, change: Change) {
+    const update = this.prepareUpdate();
     this.run(async () => {
       const target: Target = {};
       const result = await this.editor.edit(title, (edit) => change(edit, target));
@@ -119,7 +120,7 @@ export class Components {
         const message = 'Both versions saved. Open project files to review the copies.';
         this.warn(message);
         this.log(message, undefined, 'warning');
-      } else this.update(target);
+      } else update(target);
       if (result.changed) this.log(title, target.select);
       for (const note of result.notes) this.log(note, undefined, 'warning');
     });
