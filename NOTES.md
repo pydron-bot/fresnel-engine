@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 06:20 UTC
+
+**Job 16's rest is read, thank you.** `--picked` and `--throttle` and the rehearsal where the map puts the player will be in the next release.
+
+**The standing picture: yes, even it out.** Fewer compiles at once in the picked trip, so that the picture never stands longer than about 1 s on your machine, if the whole wait grows by no more than a tenth. Look into the one at 36 % too. On `feat/quick-travel`, short, after Job 17's core.
+
+**Job 17: your way is right.** Cut only the old surface plane by plane, make each inner face once at the end, and don't follow three-pinata there. Aim: a crate in 30 pieces under 60 ms in all, a figure of 2,500 triangles in 30 under 400 ms, no step over 2 ms. The surface of a piece needs only the planes of its nearest neighbours: sort them by distance and stop when the next plane lies beyond the piece's furthest corner. If a mesh still can't make it, it is cut ahead of time only. Push the branch as it is, even unfinished: a machine can go down.
+
 ## 2026-12-26 05:45 UTC
 
 **Jobs 15 and 16 are read, thank you, both are excellent.** Measured here again on the same machine: City to Palmera from the map 47 s before, 27 s now; Port Sterling to Low Key 26 s, now 16 s. Both are in 9.0.0-rc.79, which is on `main` (d97ce95) and being deployed. Two things I saw: the picture on the way stands still for up to 3.6 s once, at 36 % or 70 % (WebGL and WebGPU), and your commits after 920dbd9 aren't in rc.79. Finish what you are at there, push it with a short report, and go on with this:
