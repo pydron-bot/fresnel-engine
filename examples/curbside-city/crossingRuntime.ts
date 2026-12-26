@@ -55,10 +55,10 @@ const HOLD_MIN = 0.6;
 const OPEN_TIME = 0.9;
 /** This near the way out, m, the next place is needed soon: more of each frame goes to it. */
 const SOON_WITHIN = 220;
-/** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment. */
-const SURE_AFTER = 1;
-/** This long at one place is standing, s; less is only a frame between two steps of the car. */
-const STANDING_AFTER = 0.2;
+/** Where they are going is measured over this long, s: the car moves in steps of its own, so one frame may show it standing, or even a step back. */
+const GOING_OVER = 0.12;
+/** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment (which way it was takes that long to notice). */
+const SURE_AFTER = 1 + GOING_OVER;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -197,10 +197,10 @@ export class Crossing {
   private out = 0;
   private wasX = NaN;
   private wasZ = NaN;
-  /** Their way from one place to the next, m/s, and how long they have been at this one, s. */
+  /** Their way since then, m/s, and how long ago it was, s. */
   private vx = 0;
   private vz = 0;
-  private still = 0;
+  private since = 0;
   /** The way in from which nothing more happens until they are off it again (they have just come that way). */
   private from: WorldId | null = null;
 
@@ -234,6 +234,18 @@ export class Crossing {
     return this.stretch && this.level > 0 ? { level: this.level, colour: this.d.mist.colour } : null;
   }
 
+  /** Which way they are going, and how fast. */
+  private going(p: CrossingPlayer, dt: number): void {
+    this.since += dt;
+    if (this.since < GOING_OVER && !Number.isNaN(this.wasX)) return;
+    const known = this.since > 0 && !Number.isNaN(this.wasX);
+    this.vx = known ? (p.x - this.wasX) / this.since : 0;
+    this.vz = known ? (p.z - this.wasZ) / this.since : 0;
+    this.wasX = p.x;
+    this.wasZ = p.z;
+    this.since = 0;
+  }
+
   /**
    * The next place, worth getting ready for where the player is going (the nearest of them). Not while something is on
    * that keeps them here: the bridge would only turn them round.
@@ -241,17 +253,9 @@ export class Crossing {
   private lookAhead(p: CrossingPlayer, dt: number, free?: boolean): void {
     const { road, roads } = this.d;
     if (!road || !roads.length) return;
-    // The car moves in steps of its own: a frame between two of them shows it where it was, and it goes on as before.
-    this.still += dt;
-    if (p.x !== this.wasX || p.z !== this.wasZ) {
-      const known = this.still > 0 && !Number.isNaN(this.wasX);
-      this.vx = known ? (p.x - this.wasX) / this.still : 0;
-      this.vz = known ? (p.z - this.wasZ) / this.still : 0;
-      this.wasX = p.x;
-      this.wasZ = p.z;
-      this.still = 0;
-    }
-    const moving = dt > 0 && this.still < STANDING_AFTER, vx = moving ? this.vx : 0, vz = moving ? this.vz : 0;
+    this.going(p, dt);
+    // (Paused, nobody is going anywhere.)
+    const vx = dt > 0 ? this.vx : 0, vz = dt > 0 ? this.vz : 0;
     // (`from`: just come from there, and still on its road.)
     const begun = road.begun(), ahead = roadAhead(roads, p.x, p.z, vx, vz, begun, this.from, this.ahead);
     const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
@@ -354,9 +358,7 @@ export class Crossing {
         return mistAt(s.d);
       }
       // Already on this road out: don't let lookAhead pick another nearby link and drop this one.
-      this.wasX = p.x;
-      this.wasZ = p.z;
-      this.still = 0;
+      this.going(p, dt);
       d.road!.prepare(road.to, this.out > NOW_AFTER ? 'now' : 'soon');
       if (s.d <= HAND_OVER_FROM) this.onStretch(road, s, p, dt);
       else this.out = 0;
