@@ -59,7 +59,7 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const armDist = absSide - armCenter;
   const decay = Math.exp(-astern * 0.016) * spdNorm;
   // Foam clings strictly to freshly breaking cusp crests near the boat (fades quickly astern to pure 3D wave arms!).
-  const foamDecay = Math.exp(-astern * 0.048) * foamNorm;
+  const foamDecay = Math.exp(-astern * 0.035) * foamNorm;
   const ridgeEnv = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
   // Steep outer trough right beside the raised crest makes one face catch bright sun & the back drop into dark shade.
   const outerDist = absSide - (armCenter + armWidth * 1.38);
