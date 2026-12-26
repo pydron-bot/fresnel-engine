@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, exp, float, floor, fract, If, length, max, mix, normalWorld, normalize, positionWorld, pow, screenUV, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
+  abs, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, If, length, max, mix, normalWorld, normalize, positionWorld, pow, screenUV, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -188,115 +188,110 @@ export class UnderwaterLensRig {
     oMat.transparent = true;
     oMat.depthTest = false;
     oMat.depthWrite = false;
-    const p = uv();
-    const t = this.uTime;
-    // Live undulating waterline curve across the lens (`splitV` mapped from camera height vs wave height).
-    const waveLine = this.uSplitV
-      .add(p.x.sub(0.5).mul(this.uWaveTilt))
-      .add(sin(p.x.mul(9.5).add(t.mul(2.1))).mul(this.uWaveAmp))
-      .add(sin(p.x.mul(19.0).sub(t.mul(1.7))).mul(this.uWaveAmp.mul(0.45))).toVar();
-    const below = smoothstep(waveLine.add(0.012), waveLine.sub(0.012), p.y).toVar();
-    const meniscusDist = abs(p.y.sub(waveLine));
-    const meniscus = float(1).sub(smoothstep(0.0, 0.0055, meniscusDist)).mul(stepRange(this.uSplitV, -0.02, 1.02));
+    const bgTex = opts.lensBgTex ?? null;
+    oMat.colorNode = Fn(() => {
+      const p = uv();
+      const t = this.uTime;
+      // Live undulating waterline curve across the lens (`splitV` mapped from camera height vs wave height).
+      const waveLine = this.uSplitV
+        .add(p.x.sub(0.5).mul(this.uWaveTilt))
+        .add(sin(p.x.mul(9.5).add(t.mul(2.1))).mul(this.uWaveAmp))
+        .add(sin(p.x.mul(19.0).sub(t.mul(1.7))).mul(this.uWaveAmp.mul(0.45))).toVar();
+      const below = smoothstep(waveLine.add(0.012), waveLine.sub(0.012), p.y).toVar();
+      const meniscusDist = abs(p.y.sub(waveLine));
+      const meniscus = float(1).sub(smoothstep(0.0, 0.0055, meniscusDist)).mul(stepRange(this.uSplitV, -0.02, 1.02));
 
-    // Varied natural lens droplets: ~75% small/medium STILL beads on rotated non-grid planes + ~25% sparse RUNNING drops.
-    const dropLayer = (
-      sx: number,
-      sy: number,
-      rotRad: number,
-      runSpeed: number,
-      seedAdd: number,
-      thresh: number,
-      minR: number,
-      maxR: number,
-      bendScale: number,
-    ) => {
-      const ca = Math.cos(rotRad), sa = Math.sin(rotRad);
-      const pc = p.sub(0.5);
-      const pr = vec2(pc.x.mul(ca).sub(pc.y.mul(sa)), pc.x.mul(sa).add(pc.y.mul(ca))).add(0.5);
-      const grid = vec2(pr.x.mul(sx).add(seedAdd), pr.y.mul(sy).sub(seedAdd * 0.63));
-      const cid = floor(grid);
-      const cf = fract(grid).sub(0.5);
-      const h0 = fract(sin(cid.x.mul(73.1 + seedAdd).add(cid.y.mul(191.9))).mul(43758.5453)).toVar();
-      const h1 = fract(sin(cid.x.mul(127.1 + seedAdd).add(cid.y.mul(311.7))).mul(43758.5453)).toVar();
-      const h2 = fract(sin(cid.x.mul(269.5).add(cid.y.mul(183.3 + seedAdd))).mul(43758.5453)).toVar();
-      const h3 = fract(sin(cid.x.mul(419.2 + seedAdd).add(cid.y.mul(97.7))).mul(43758.5453)).toVar();
-      const h4 = fract(sin(cid.x.mul(61.7 + seedAdd).add(cid.y.mul(241.3))).mul(43758.5453)).toVar();
-      const jx = h0.sub(0.5).mul(0.74).toVar();
-      // Still beads cling in varied places; only the sparse running layer slides downward (-y) after surfacing.
-      const baseY = h2.sub(0.5).mul(0.64);
-      const jy = runSpeed > 0
-        ? float(0.34).sub(fract(this.uDropAge.mul(runSpeed).mul(h3.mul(0.55).add(0.65)).add(h2.mul(1.7))).mul(0.76)).toVar()
-        : baseY.toVar();
-      const wobble = runSpeed > 0 ? sin(cf.y.mul(15.0).add(h1.mul(6.28))).mul(0.018) : float(0);
-      const rx = cf.x.sub(jx.add(wobble)).toVar();
-      const ry = cf.y.sub(jy).toVar();
-      // Per-drop random oval eccentricity so no two drops share the exact same pear shape.
-      const aspectX = mix(float(0.84), float(1.18), h4);
-      const taper = runSpeed > 0 ? mix(float(1.16), float(0.90), smoothstep(-0.14, 0.14, ry)) : float(1.0);
-      const d = length(vec2(rx.mul(aspectX).mul(taper), ry)).toVar();
-      // Wide size diversity biased small with occasional larger clinging beads.
-      const rad = mix(float(minR), float(maxR), h3.mul(h3)).toVar();
-      const has = smoothstep(thresh, thresh + 0.08, h1).toVar();
-      const mask = float(1).sub(smoothstep(rad.mul(0.82), rad, d)).mul(has).mul(this.uDrops).toVar();
-      // Dome height `√(1 - (d/r)²)` & outward lens normal for convex refraction.
-      const dome = sqrt(max(float(0), float(1).sub(d.mul(d).div(max(rad.mul(rad), float(0.0004)))))).mul(mask).toVar();
-      const rim = smoothstep(rad.mul(0.64), rad.mul(0.95), d).mul(mask).toVar();
-      const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.28)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.42), float(0.01)))), 0, 1), float(4.2)).mul(mask);
-      // Wet vertical trail strictly behind the sliding running drops.
-      const tr = runSpeed > 0
-        ? smoothstep(rad.mul(0.38), 0.0, abs(rx))
-            .mul(smoothstep(jy, jy.add(0.06), cf.y))
-            .mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.46), cf.y)))
-            .mul(float(1).sub(smoothstep(0.30, 0.48, cf.y)))
-            .mul(has).mul(this.uDrops).toVar()
-        : float(0);
-      const lox = rx.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
-      const loy = ry.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
-      const off = vec2(lox.mul(ca).add(loy.mul(sa)), lox.mul(-sa).add(loy.mul(ca))).add(vec2(rx.negate().mul(0.014), float(0)).mul(tr));
-      return { mask, rim, glint, tr, off };
-    };
-    const dRim = float(0).toVar();
-    const dGlint = float(0).toVar();
-    const dMask = float(0).toVar();
-    const dTrail = float(0).toVar();
-    const refractOff = vec2(0).toVar();
-    If(this.uDrops.greaterThan(0.01), () => {
-      const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.84, 0.055, 0.145, 0.032);
-      const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.78, 0.068, 0.180, 0.040);
-      const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.78, 0.090, 0.210, 0.046);
-      const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.62, 0.120, 0.235, 0.058);
-      dRim.assign(max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim)));
-      dGlint.assign(max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint)));
-      dMask.assign(max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask)));
-      dTrail.assign(dRun.tr);
-      refractOff.assign(dTiny.off.add(dSmall.off).add(dMed.off).add(dRun.off));
-    });
+      // Varied natural lens droplets: ~75% small/medium STILL beads on rotated non-grid planes + ~25% sparse RUNNING drops.
+      const dropLayer = (
+        sx: number,
+        sy: number,
+        rotRad: number,
+        runSpeed: number,
+        seedAdd: number,
+        thresh: number,
+        minR: number,
+        maxR: number,
+        bendScale: number,
+      ) => {
+        const ca = Math.cos(rotRad), sa = Math.sin(rotRad);
+        const pc = p.sub(0.5);
+        const pr = vec2(pc.x.mul(ca).sub(pc.y.mul(sa)), pc.x.mul(sa).add(pc.y.mul(ca))).add(0.5);
+        const grid = vec2(pr.x.mul(sx).add(seedAdd), pr.y.mul(sy).sub(seedAdd * 0.63));
+        const cid = floor(grid);
+        const cf = fract(grid).sub(0.5);
+        const h0 = fract(sin(cid.x.mul(73.1 + seedAdd).add(cid.y.mul(191.9))).mul(43758.5453)).toVar();
+        const h1 = fract(sin(cid.x.mul(127.1 + seedAdd).add(cid.y.mul(311.7))).mul(43758.5453)).toVar();
+        const h2 = fract(sin(cid.x.mul(269.5).add(cid.y.mul(183.3 + seedAdd))).mul(43758.5453)).toVar();
+        const h3 = fract(sin(cid.x.mul(419.2 + seedAdd).add(cid.y.mul(97.7))).mul(43758.5453)).toVar();
+        const h4 = fract(sin(cid.x.mul(61.7 + seedAdd).add(cid.y.mul(241.3))).mul(43758.5453)).toVar();
+        const jx = h0.sub(0.5).mul(0.74).toVar();
+        const baseY = h2.sub(0.5).mul(0.64);
+        const jy = runSpeed > 0
+          ? float(0.34).sub(fract(this.uDropAge.mul(runSpeed).mul(h3.mul(0.55).add(0.65)).add(h2.mul(1.7))).mul(0.76)).toVar()
+          : baseY.toVar();
+        const wobble = runSpeed > 0 ? sin(cf.y.mul(15.0).add(h1.mul(6.28))).mul(0.018) : float(0);
+        const rx = cf.x.sub(jx.add(wobble)).toVar();
+        const ry = cf.y.sub(jy).toVar();
+        const aspectX = mix(float(0.84), float(1.18), h4);
+        const taper = runSpeed > 0 ? mix(float(1.16), float(0.90), smoothstep(-0.14, 0.14, ry)) : float(1.0);
+        const d = length(vec2(rx.mul(aspectX).mul(taper), ry)).toVar();
+        const rad = mix(float(minR), float(maxR), h3.mul(h3)).toVar();
+        const has = smoothstep(thresh, thresh + 0.08, h1).toVar();
+        const mask = float(1).sub(smoothstep(rad.mul(0.82), rad, d)).mul(has).mul(this.uDrops).toVar();
+        const dome = sqrt(max(float(0), float(1).sub(d.mul(d).div(max(rad.mul(rad), float(0.0004)))))).mul(mask).toVar();
+        const rim = smoothstep(rad.mul(0.64), rad.mul(0.95), d).mul(mask).toVar();
+        const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.28)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.42), float(0.01)))), 0, 1), float(4.2)).mul(mask);
+        const tr = runSpeed > 0
+          ? smoothstep(rad.mul(0.38), 0.0, abs(rx))
+              .mul(smoothstep(jy, jy.add(0.06), cf.y))
+              .mul(float(1).sub(smoothstep(jy.add(0.08), jy.add(0.46), cf.y)))
+              .mul(float(1).sub(smoothstep(0.30, 0.48, cf.y)))
+              .mul(has).mul(this.uDrops).toVar()
+          : float(0);
+        const lox = rx.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
+        const loy = ry.negate().div(max(rad, float(0.02))).mul(dome.mul(bendScale));
+        const off = vec2(lox.mul(ca).add(loy.mul(sa)), lox.mul(-sa).add(loy.mul(ca))).add(vec2(rx.negate().mul(0.014), float(0)).mul(tr));
+        return { mask, rim, glint, tr, off };
+      };
 
-    const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
-    const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
-    if (opts.lensBgTex) {
-      const bgNode = texture(opts.lensBgTex, vec2(0));
-      const dropRefract = vec3(0).toVar();
-      const dropCover = clamp(max(dMask, dTrail.mul(0.55)), 0, 1).toVar();
-      If(dropCover.greaterThan(0.005), () => {
-        const uvR = clamp(screenUV.add(refractOff.mul(1.09)), vec2(0.002, 0.002), vec2(0.998, 0.998));
-        const uvG = clamp(screenUV.add(refractOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
-        const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
-        const refrRgb = vec3(bgNode.sample(uvR).r, bgNode.sample(uvG).g, bgNode.sample(uvB).b);
-        dropRefract.assign(refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75))));
+      const dRim = float(0).toVar();
+      const dGlint = float(0).toVar();
+      const dMask = float(0).toVar();
+      const dTrail = float(0).toVar();
+      const refractOff = vec2(0).toVar();
+      If(this.uDrops.greaterThan(0.01), () => {
+        const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.84, 0.055, 0.145, 0.032);
+        const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.78, 0.068, 0.180, 0.040);
+        const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.78, 0.090, 0.210, 0.046);
+        const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.62, 0.120, 0.235, 0.058);
+        dRim.assign(max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim)));
+        dGlint.assign(max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint)));
+        dMask.assign(max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask)));
+        dTrail.assign(dRun.tr);
+        refractOff.assign(dTiny.off.add(dSmall.off).add(dMed.off).add(dRun.off));
       });
-      const baseOverlay = underTint.add(meniCol);
-      const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
-      oMat.colorNode = vec4(mix(baseOverlay, dropRefract, dropCover), 1);
-      oMat.opacityNode = clamp(max(baseAlpha, dropCover), 0, 0.98);
-    } else {
-      // Zero-copy fallback (phone / WebGL 2): delicate glossy droplet beads without grey hollow rings.
+
+      const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
+      const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
+      if (bgTex) {
+        const bgNode = texture(bgTex, vec2(0));
+        const dropRefract = vec3(0).toVar();
+        const dropCover = clamp(max(dMask, dTrail.mul(0.55)), 0, 1).toVar();
+        If(this.uDrops.greaterThan(0.01), () => {
+          const uvR = clamp(screenUV.add(refractOff.mul(1.09)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+          const uvG = clamp(screenUV.add(refractOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
+          const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+          const refrRgb = vec3(bgNode.sample(uvR).level(float(0)).r, bgNode.sample(uvG).level(float(0)).g, bgNode.sample(uvB).level(float(0)).b);
+          dropRefract.assign(refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75))));
+        });
+        const baseOverlay = underTint.add(meniCol);
+        const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
+        return vec4(mix(baseOverlay, dropRefract, dropCover), clamp(max(baseAlpha, dropCover), 0, 0.98));
+      }
       const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.28).add(dTrail.mul(0.45)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.25)));
       const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.20).add(dRim.mul(0.20)).add(dGlint.mul(0.70)), dTrail.mul(0.20))), 0, 0.82);
-      oMat.colorNode = vec4(underTint.add(meniCol).add(dropCol), 1);
-      oMat.opacityNode = alpha;
-    }
+      return vec4(underTint.add(meniCol).add(dropCol), alpha);
+    })();
 
     this.overlayMesh = new THREE.Mesh(qGeom, oMat);
     this.overlayMesh.name = 'openWater: waterline overlay';
