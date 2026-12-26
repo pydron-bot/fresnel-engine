@@ -16,7 +16,7 @@ import { person } from './people';
 import { Pilot } from './pilot';
 import type { Saves, Settings } from './save';
 import type { Ending } from './script';
-import type { GameSound } from './sound';
+import type { GameSound, SoundFrame } from './sound';
 import { Story, type Checkpoint, type Hold, type Stage, type StoryEvent } from './story';
 import type { Tier } from './tiers';
 import type { Ui } from './ui';
@@ -78,14 +78,14 @@ export class Game {
     this.effects = new Effects(scene, pipeline, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
       this.effects.splash(x, y, z, 0.88, this.boat.hull.velocity.x * 0.25, this.boat.hull.velocity.z * 0.25);
-      if (Math.random() < 0.5) this.sound.splash(0.32);
+      if (Math.random() < 0.5) this.sound.splash(0.32, { x, z });
     });
     this.actors.onSplash = (x, y, z, k) => {
       if (k > 0.2) this.effects.splash(x, y, z, 0.12 + k * 0.5);
-      if (k > 0.45) this.sound.splash(0.12 + k * 0.2);
+      if (k > 0.45) this.sound.splash(0.12 + k * 0.2, { x, z });
     };
     this.actors.onDrip = (x, y, z) => this.effects.drip(x, y, z);
-    this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
+    this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance, s.ground);
     this.world.jump(this.story.mood);
     this.boat.place(L.START, 0.5);
     this.boat.present(0, 1, null);
@@ -265,7 +265,7 @@ export class Game {
     switch (e.type) {
       case 'line':
         this.ui.say(e.line, e.seconds);
-        this.sound.speak(e.line, e.seconds);
+        this.sound.speak(e.line, e.seconds, this.story.waiting(e.line.who));
         break;
       case 'stage':
         if (e.stage === 'adrift') this.world.sinkWreck();
@@ -323,11 +323,11 @@ export class Game {
         break;
       case 'flare':
         this.effects.flare(this.world, e.x, e.z);
-        this.sound.flare();
+        this.sound.flare(e);
         this.after(9, () => {
           if (this.story.stage !== 'wreck') return;
           this.effects.flare(this.world, e.x, e.z);
-          this.sound.flare();
+          this.sound.flare(e);
         });
         break;
       case 'rogue':
@@ -335,7 +335,7 @@ export class Game {
         break;
       case 'wreckSinks':
         this.world.sinkWreck();
-        this.sound.crunch(9);
+        this.sound.crunch(9, L.TRAWLER);
         break;
       case 'lanterns':
         this.actors.raiseLanterns(this.tier.name === 'phone' ? 20 : 34);
@@ -353,7 +353,7 @@ export class Game {
     const cam = this.rig.camera.position, top = this.world.lightAt;
     // Azimuth as the sky measures it: from +x toward +z.
     this.world.sky.lightning.strike(cam, { azimuth: Math.atan2(top.z - cam.z, top.x - cam.x), distance: Math.hypot(top.x - cam.x, top.z - cam.z) });
-    this.sound.thunder(260);
+    this.sound.thunder(260, top);
     this.rig.shake(0.5);
     this.controls.haptics.pulse(0.8, 240);
   }
@@ -366,7 +366,7 @@ export class Game {
     }
     if (phase !== 'hit') return;
     this.danger = 1;
-    this.sound.slam(9);
+    this.sound.slam(9, L.TRAWLER);
     this.rig.shake(0.8);
     this.controls.haptics.pulse(1, 420);
     const h = this.boat.hull, near = Math.hypot(h.position.x - L.TRAWLER.x, h.position.z - L.TRAWLER.z);
@@ -610,22 +610,33 @@ export class Game {
     return { x: (x * 0.5 + 0.5) * width, y: (0.5 - y * 0.5) * height, onScreen };
   }
 
+  private readonly heard: SoundFrame = {
+    x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, power: 0, speed: 0, propWet: true, sea: 0, rain: 0, wind: 0, shore: 0, gulls: 0, tension: 0, ship: { x: 0, z: 0 },
+    crier: (pick) => this.life.gulls.crier(this.heard.x, this.heard.z, pick),
+  };
   private listen(dt: number): void {
-    const { boat, world, story } = this, h = boat.hull, n = world.now;
-    const p = h.renderPosition;
-    let buoy = 1e3;
-    for (const b of L.BUOYS) buoy = Math.min(buoy, Math.hypot(b.x - p.x, b.z - p.z));
-    let surf = 1e3;
-    for (const s of L.STACKS) surf = Math.min(surf, Math.hypot(s.x - p.x, s.z - p.z) - s.r);
+    const { boat, world, story, rig, heard: f } = this, h = boat.hull, n = world.now, look = rig.camera.matrixWorld.elements;
+    // At sea the ears are in the boat, looking the way the picture does; in the other scenes they are the camera's.
+    const { x, y, z } = rig.shot === 'chase' ? h.renderPosition : rig.camera.position;
+    f.x = x;
+    f.y = y + 1.6;
+    f.z = z;
+    f.dirX = -look[8];
+    f.dirZ = -look[10];
+    f.power = this.mode === 'play' ? h.power : 0.08;
+    f.speed = Math.abs(h.speed) / h.spec.topSpeed;
+    f.propWet = h.propWet;
+    const shelter = L.shelterAt(x, z);
+    f.sea = n.sea * shelter;
+    f.rain = n.rain;
+    f.wind = 0.15 + n.sea * 1.35;
     // Depth is a fair stand-in for the distance to the nearest beach.
-    surf = Math.min(surf, Math.max(0, L.depthAt(p.x, p.z)) * 9 * (0.4 + L.shelterAt(p.x, p.z) * 0.6));
-    const light = world.lightAt, look = this.rig.camera.matrixWorld.elements;
-    const dx = light.x - p.x, dz = light.z - p.z, far = Math.hypot(dx, dz);
-    const cold = Math.max(0, ...story.holds.map((o) => (o.cold !== undefined ? 1 - o.cold / o.coldMax! : 0)));
-    this.sound.update(dt, {
-      power: this.mode === 'play' ? h.power : 0.08, speed: Math.abs(h.speed) / h.spec.topSpeed, propWet: h.propWet, sea: n.sea * L.shelterAt(p.x, p.z), rain: n.rain,
-      wind: 0.15 + n.sea * 1.35, surf, buoy, gulls: this.life.gullsNear(p), hornPan: (dx * look[0] + dz * look[2]) / Math.max(1, far), hornDistance: far,
-      tension: Math.min(1, n.sea * 0.42 + (Math.abs(h.speed) / h.spec.boostSpeed) * 0.24 + this.danger * 0.5 + cold * 0.3),
-    });
+    f.shore = Math.max(0, L.depthAt(x, z)) * 9 * (0.4 + shelter * 0.6);
+    f.gulls = this.life.gulls.heard(x, z);
+    f.ship = this.life.nordlys;
+    let cold = 0;
+    for (const o of story.holds) if (o.cold !== undefined) cold = Math.max(cold, 1 - o.cold / o.coldMax!);
+    f.tension = Math.min(1, n.sea * 0.42 + (Math.abs(h.speed) / h.spec.boostSpeed) * 0.24 + this.danger * 0.5 + cold * 0.3);
+    this.sound.update(dt, f);
   }
 }

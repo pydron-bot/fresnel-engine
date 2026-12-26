@@ -77,6 +77,7 @@ export class FakeAudio {
   };
   suspend = async (): Promise<void> => {};
   resume = async (): Promise<void> => {};
+  close = async (): Promise<void> => {};
 
   /** Every automation asked of any param so far. */
   get automations(): number {
