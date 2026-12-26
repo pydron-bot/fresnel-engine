@@ -38,7 +38,7 @@ import { STAGE, startLoading } from '../loading';
 
 type SceneKind = 'sea' | 'island' | 'boat' | 'underwater';
 type TimeOfDay = 'noon' | 'lowsun' | 'storm' | 'night';
-type CamPreset = 'default' | 'hero' | 'low' | 'split' | 'drops' | 'top';
+type CamPreset = 'default' | 'hero' | 'low' | 'split' | 'drops' | 'top' | 'curl';
 
 const params = new URLSearchParams(location.search);
 const tier = tierFromUrlOrDevice() as OpenWaterTier;
@@ -61,7 +61,7 @@ const initTod: TimeOfDay =
 
 const rawCam = params.get('cam');
 const initCam: CamPreset =
-  rawCam === 'hero' || rawCam === 'low' || rawCam === 'split' || rawCam === 'drops' || rawCam === 'top'
+  rawCam === 'hero' || rawCam === 'low' || rawCam === 'split' || rawCam === 'drops' || rawCam === 'top' || rawCam === 'curl'
     ? rawCam
     : 'default';
 
@@ -241,13 +241,8 @@ if (SCENE_KIND === 'island') {
     barriers.push({ x: b.x + (b.x / len) * b.rx * 0.85, z: b.z + (b.z / len) * b.rz * 0.85, nx: b.x / len, nz: b.z / len, height: 0.4, width: b.rx * 1.4 });
   }
   barriers.push({ x: -21, z: -20, nx: 0, nz: -1, height: 0.5, width: 14 });
-  // Real 3D curling plunging wave arcs encircling the beach surf zone (fade to foam-only beyond ~54-86 m!).
-  for (let i = 0; i < 9; i++) {
-    const ang = (i / 9) * Math.PI * 2 + 0.18;
-    const rad = 28.5 + (i % 3) * 3.0;
-    const nx = Math.cos(ang), nz = Math.sin(ang);
-    curlingArcs.push({ x: nx * rad, z: nz * rad, nx, nz, width: 14 + (i % 2) * 5, phase: i * 0.27 });
-  }
+  // Note (Job 80 honest verdict): detached rigid curl-shell meshes read like floating glass arcs
+  // side-on at 1.5 m, so leave curlingArcs empty on the island showcase and keep continuous sea-mesh surf.
 }
 
 await load.step('assets');
@@ -301,10 +296,11 @@ const skyReflectOverride = modeNew
       if (!reflRT) return cloudSky;
       const rNode = texture(reflRT.texture, vec2(0));
       if (reflMode === 'planar') {
-        // 1/3-res true mirrored planar reflection perturbed softly by wave normal, fading cleanly to cloud sky at range (no seabed horizon seam).
-        const pUv = clamp(vec2(screenUV.x, float(1.0).sub(screenUV.y)).add(vec2(ctx.Nn.x, ctx.Nn.z).mul(0.036)), vec2(0.004, 0.004), vec2(0.996, 0.996));
-        const pCol = rNode.sample(pUv).level(float(0)).rgb;
-        return mix(cloudSky, pCol, uReflActive.mul(float(1).sub(smoothstep(52, 130, ctx.eyeDist))).mul(0.92));
+        // 1/3-res true mirrored planar reflection clipped at y = 0.06 so underwater sand NEVER bleeds into the mirror.
+        const pUv = clamp(vec2(screenUV.x, float(1.0).sub(screenUV.y)).add(vec2(ctx.Nn.x, ctx.Nn.z).mul(0.028)), vec2(0.004, 0.004), vec2(0.996, 0.996));
+        const pCol = rNode.sample(pUv).level(float(0));
+        const distMask = float(1).sub(smoothstep(46, 92, ctx.eyeDist));
+        return mix(cloudSky, pCol.rgb, uReflActive.mul(distMask).mul(clamp(pCol.a, 0, 1)).mul(0.90));
       }
       // Lightweight 6-step screen-space raymarch fallback to sky with clouds on misses/screen edges!
       const sUvBase = vec2(screenUV.x, max(float(0.02), float(1.0).sub(screenUV.y))).toVar();
@@ -435,7 +431,7 @@ const makeBoulderMat = (submerged = false): THREE.MeshStandardNodeMaterial => {
     rgh = wet.roughness;
     const litM = activeLitMask ? activeLitMask(vec2(positionWorld.x, positionWorld.z), max(float(0), positionWorld.y.negate()), uSunDir) : undefined;
     col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.78, litM).sub(col).mul(uCausticGain).add(col);
-    col = applySideBounceCaustics(col, positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 0.95, 2.8);
+    col = applySideBounceCaustics(col, positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 0.65, 1.15, litM);
   } else if (modeNew && submerged) {
     col = mix(col, vec3(0.20, 0.32, 0.24), smoothstep(-0.2, 1.0, sin(positionWorld.x.mul(0.9).add(positionWorld.z.mul(0.7)))));
     col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 1.05).sub(col).mul(uCausticGain).add(col);
@@ -633,7 +629,7 @@ if (SCENE_KIND === 'boat') {
   // Tapered open-cockpit launch built from hull walls + dry inner deck + wheelhouse (+ upward bounce caustics!)
   const hullMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.36, metalness: 0.12 });
   hullMat.colorNode = modeNew
-    ? applySideBounceCaustics(vec3(0.85, 0.28, 0.15), positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 1.05, 1.8)
+    ? applySideBounceCaustics(vec3(0.85, 0.28, 0.15), positionWorld, normalWorld, 0, uWaterTime, uSunDir, uSunColor, 0.62, 0.95)
     : vec3(0.85, 0.28, 0.15);
   const deckMat = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.72, metalness: 0.04 });
   const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.38, metalness: 0.08 });
@@ -790,6 +786,14 @@ function applyCameraPreset(preset: CamPreset): void {
     if (preset === 'hero' || preset === 'low') { camera.position.set(36, 4.2, 26); controls.target.set(4, 1.0, 6); }
     else if (preset === 'top') { camera.position.set(-12, 68, 42); controls.target.set(0, 0, 0); }
     else if (preset === 'split') { camera.position.set(31, 0.25, 18); controls.target.set(16, 0.1, 10); }
+    else if (preset === 'curl') {
+      // Beach 1.5 m side-on view squarely across arc #0 (ang = 0.18, r = 28.5 m) to judge the curling tube profile!
+      const ang = 0.18, rad = 28.5;
+      const nx = Math.cos(ang), nz = Math.sin(ang);
+      const ax = nx * rad, az = nz * rad;
+      camera.position.set(ax - nz * 11.5 - nx * 1.2, 1.5, az + nx * 11.5 - nz * 1.2);
+      controls.target.set(ax, 0.65, az);
+    }
     else { camera.position.set(-40, 11.5, -36); controls.target.set(2, 0.5, 4); }
   } else if (SCENE_KIND === 'boat') {
     const fx = Math.sin(boatPose.yaw), fz = Math.cos(boatPose.yaw);
@@ -878,10 +882,10 @@ function syncBoatAndBuoys(dt = 1 / 60): void {
     const bowZ = boatPose.z + Math.cos(boatPose.yaw) * 4.2;
     const sideX = Math.cos(boatPose.yaw), sideZ = -Math.sin(boatPose.yaw);
     const fx = Math.sin(boatPose.yaw), fz = Math.cos(boatPose.yaw);
-    (bowSpray.mesh.material as THREE.MeshBasicMaterial).opacity = 0.26;
-    if ((Math.floor(simTime * 30) % 2) === 0) {
-      bowSpray.burst(bowX + sideX * 1.15, boatSample.height + 0.08, bowZ + sideZ * 1.15, sideX * 0.72 - fx * 0.45, sideZ * 0.72 - fz * 0.45, 1, 0.42);
-      bowSpray.burst(bowX - sideX * 1.15, boatSample.height + 0.08, bowZ - sideZ * 1.15, -sideX * 0.72 - fx * 0.45, -sideZ * 0.72 - fz * 0.45, 1, 0.42);
+    (bowSpray.mesh.material as THREE.MeshBasicMaterial).opacity = 0.16;
+    if ((Math.floor(simTime * 30) % 3) === 0) {
+      bowSpray.burst(bowX + sideX * 1.25, boatSample.height + 0.04, bowZ + sideZ * 1.25, sideX * 0.75 - fx * 0.45, sideZ * 0.75 - fz * 0.45, 1, 0.24);
+      bowSpray.burst(bowX - sideX * 1.25, boatSample.height + 0.04, bowZ - sideZ * 1.25, -sideX * 0.75 - fx * 0.45, -sideZ * 0.75 - fz * 0.45, 1, 0.24);
     }
     bowSpray.update(0.016, simTime, seaState, camera, Math.max(0.35, uSunDir.value.y * 1.2 + 0.35));
   }
@@ -1067,6 +1071,12 @@ function renderOnce(dt: number): void {
     water.group.visible = false;
     renderer.setRenderTarget(reflRT);
     if (reflMode === 'planar') {
+      // Clip geometry below y = 0.06 so sandy seabed / beach below waterline never leaks into the mirror!
+      const prevClip = renderer.clippingPlanes;
+      const prevClearA = renderer.getClearAlpha();
+      renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.06)];
+      renderer.setClearAlpha(0);
+      renderer.clear(true, true, false);
       reflCam.copy(camera);
       reflCam.position.y = -camera.position.y;
       const t = controls.target;
@@ -1074,6 +1084,8 @@ function renderOnce(dt: number): void {
       reflCam.updateMatrixWorld();
       reflCam.updateProjectionMatrix();
       renderer.render(scene, reflCam);
+      renderer.clippingPlanes = prevClip;
+      renderer.setClearAlpha(prevClearA);
     } else {
       renderer.render(scene, camera);
     }
@@ -1192,6 +1204,7 @@ const p95 = (arr: number[]): number => {
     return { x: +boatPose.x.toFixed(2), y: +buoyantHull.position.y.toFixed(3), z: +boatPose.z.toFixed(2), pitch: +buoyantHull.pitch.toFixed(3), roll: +buoyantHull.roll.toFixed(3), yaw: +buoyantHull.yaw.toFixed(3), speed: +buoyantHull.speed.toFixed(2) };
   },
   setTime(t: TimeOfDay) { applyTimeOfDay(t); renderOnce(0); },
+  setSimTime(sec: number) { simTime = sec; water.sea.time = sec; uWaterTime.value = sec; renderOnce(0); },
   setSunAngle(azDeg: number, elDeg = 42) {
     const az = THREE.MathUtils.degToRad(azDeg), el = THREE.MathUtils.degToRad(elDeg);
     uSunDir.value.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();

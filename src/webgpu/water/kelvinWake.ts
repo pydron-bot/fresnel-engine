@@ -43,10 +43,10 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const spdNorm = Math.min(1.25, Math.pow(spd / 13.0, 0.72));
   const foamNorm = Math.max(0, Math.min(1.15, (spd - 1.4) / 10.5));
 
-  // Bow pushed ridge flaring smoothly from the stem into the twin V-arms.
-  const bowDist = Math.hypot(along - halfLen * 0.88, side * 1.25);
-  const bowH = Math.exp(-bowDist * bowDist * 0.34) * 0.62 * spdNorm;
-  const bowFoam = Math.exp(-bowDist * bowDist * 0.52) * 0.98 * foamNorm;
+  // Bow pushed ridge flaring smoothly from the stem into the twin V-arms (low & realistic, never as high as the hull).
+  const bowDist = Math.hypot(along - halfLen * 0.88, side * 1.35);
+  const bowH = Math.exp(-bowDist * bowDist * 0.48) * 0.28 * spdNorm;
+  const bowFoam = Math.exp(-bowDist * bowDist * 0.72) * 0.56 * foamNorm;
 
   if (along > halfLen + 4) return { height: bowH, foam: Math.min(1, bowFoam) };
   // Anchor the V vertex cleanly right at the bow shoulder so both arms meet at a sharp apex.
@@ -66,9 +66,9 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const outerWave = -Math.exp(-(outerDist * outerDist) / (armWidth * armWidth * 1.10)) * 0.60;
   // Continuous cusp arm + crisp en echelon wavelets.
   const feather = 0.78 + 0.22 * Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6);
-  const armH = (ridgeEnv * feather + outerWave) * 0.88 * decay;
-  const crestCap = Math.pow(ridgeEnv, 3.0);
-  const armFoam = crestCap * (0.72 + 0.28 * Math.max(0, Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6))) * 0.96 * foamDecay;
+  const armH = (ridgeEnv * feather + outerWave) * 0.56 * decay;
+  const crestCap = Math.pow(ridgeEnv, 3.2);
+  const armFoam = crestCap * (0.72 + 0.28 * Math.max(0, Math.cos(armDist * 1.95 + astern * 0.58 - time * 3.6))) * 0.86 * foamDecay;
 
   // Curved transverse stern wave arcs strictly inside the wedge.
   const insideMask = absSide < armCenter - armWidth * 0.45 ? 1 - Math.pow(absSide / Math.max(armCenter, 0.6), 2) : 0;
@@ -77,8 +77,8 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   // Narrow central prop-wash turbulence ribbon strictly behind the transom (clear water separates prop & V arms).
   const pastStern = Math.max(0, -halfLen * 0.85 - along);
   const sternOn = along < -halfLen * 0.65 ? Math.min(1, (-halfLen * 0.65 - along) / 1.5) : 0;
-  const washWidth = 0.52 + pastStern * 0.032;
-  const washFoam = sternOn * Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-pastStern * 0.042) * 0.92 * foamNorm;
+  const washWidth = 0.48 + pastStern * 0.030;
+  const washFoam = sternOn * Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-pastStern * 0.048) * 0.58 * foamNorm;
 
   return {
     height: bowH + armH + trans,

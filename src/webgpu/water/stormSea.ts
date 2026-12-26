@@ -894,7 +894,7 @@ export class StormSea {
       const waveWindGate: N = smoothstep(0.09, 0.30, uState);
       const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.24))).mul(waveWindGate).mul(this.proExt?.fragmentSurface ? crestPatch : float(1.0));
       const amount: N = crest.mul(this.softShore ? mix(float(0.76), float(1.18), uState) : mix(float(0.42), float(1.24), uState)).add(proFoamAdd).add(proBreaker).toVar();
-      amount.addAssign(smoothstep(0.50, 0.84, streak.b).mul(smoothstep(0.34, 0.92, uState)).mul(open).mul(0.48));
+      amount.addAssign(smoothstep(0.58, 0.90, streak.b).mul(smoothstep(0.36, 0.92, uState)).mul(open).mul(0.24));
       // Shoreline swash & rock/stack collar: let shorePhysics render 3 crisp separated lines without solid white apron.
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
@@ -942,12 +942,12 @@ export class StormSea {
       const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
       const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
       const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.12)).toVar();
-      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(1.48), smoothstep(0.34, 0.94, uState)) : float(1.0)), 0, 1.65).toVar();
+      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(0.82), float(0.88), smoothstep(0.34, 0.94, uState)) : float(1.0)), 0, 1.45).toVar();
       const core: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.54, 1.08, cover).mul(mix(float(0.58), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
+        ? smoothstep(0.58, 1.12, cover).mul(mix(float(0.58), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
         : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
       const torn: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.24, 0.78, wisp).mul(smoothstep(0.10, 0.56, cover)).mul(0.82)
+        ? smoothstep(0.32, 0.82, wisp).mul(smoothstep(0.16, 0.62, cover)).mul(0.56)
         : smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover)).mul(0.84);
       const foam: N = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
       // Too far to see individual wisps: smooth average (keep dark stormy troughs visible!).

@@ -50,10 +50,10 @@ export function applyBreakerFoam(ctx: {
   const sTap2 = fNode.sample(vec2(a2.div(117.0).add(time.mul(-0.015)), c2.div(16.8).sub(warp.mul(0.65)))).toVar();
   const squall = smoothstep(0.22, 0.78, fNode.sample(vec2(along.div(128.0).add(0.31), across.div(96.0).sub(0.19))).g).mul(0.65).add(0.35);
   const lace = fNode.sample(vec2(along.div(8.9).add(warp.mul(0.22)).add(time.mul(-0.02)), across.div(6.1))).toVar();
-  const streakMask = smoothstep(0.46, 0.84, sTap1.r.mul(0.54).add(sTap2.b.mul(0.46))).mul(squall);
-  const tornVein = pow(clamp(lace.r.mul(0.56).add(lace.g.mul(0.44)), 0, 1), 1.18);
-  const storm = smoothstep(0.28, 0.90, state).mul(open);
-  foamOut.addAssign(streakMask.mul(tornVein.mul(0.62).add(0.38)).mul(storm).mul(0.92));
+  const streakMask = smoothstep(0.58, 0.90, sTap1.r.mul(0.54).add(sTap2.b.mul(0.46))).mul(squall);
+  const tornVein = pow(clamp(lace.r.mul(0.56).add(lace.g.mul(0.44)), 0, 1), 1.35);
+  const storm = smoothstep(0.32, 0.92, state).mul(open);
+  foamOut.addAssign(streakMask.mul(tornVein.mul(0.60).add(0.40)).mul(storm).mul(0.44));
 }
 
 export interface SprayBarrier {

@@ -257,21 +257,24 @@ export function applySideBounceCaustics(
   time: N,
   sunDir: N,
   sunColor: N,
-  strength = 0.85,
-  reachM = 2.6,
+  strength = 0.55,
+  reachM = 1.15,
+  sunLitMask?: N,
 ): N {
   const elev = worldPos.y.sub(waterLevel).toVar();
-  // Active strictly above waterline up to `reachM` (strongest just above the waves, smooth fade upward & downward).
-  const hMask = smoothstep(-0.35, 0.12, elev).mul(float(1).sub(smoothstep(reachM * 0.4, reachM, elev))).toVar();
-  // Downward-facing undersides (quay soffit, hull flare) & vertical sea-facing walls catch upward-bounced caustics.
-  const faceMask = clamp(float(1.0).sub(max(worldNormal.y, float(0))).mul(1.15), 0, 1).toVar();
-  const sunUp = smoothstep(0.08, 0.38, sunDir.y);
-  // Crisp upward-bounced caustic light net dancing along quay walls/soffits, lower hulls & coastal rock faces.
-  const u = worldPos.x.mul(0.85).add(worldPos.z.mul(0.45)).add(elev.mul(0.65));
-  const v = worldPos.z.mul(0.80).sub(worldPos.x.mul(0.42)).sub(elev.mul(0.48));
-  const w1 = sin(u.mul(1.62).add(time.mul(1.15)).add(cos(v.mul(1.38).sub(time.mul(0.84)))));
-  const w2 = sin(v.mul(1.88).sub(time.mul(0.95)).add(cos(u.mul(1.51).add(time.mul(0.72)))));
-  const net = pow(clamp(float(1.0).sub(abs(w1.add(w2)).mul(0.56)), 0, 1), float(3.0));
-  const shimmer = net.mul(vec3(0.68, 0.98, 1.0)).mul(sunColor).mul(hMask).mul(faceMask).mul(sunUp).mul(strength * 1.45);
+  // Tight waterline band: strongest within ~0.1–0.6 m above waves, gone above `reachM`.
+  const hMask = smoothstep(-0.22, 0.08, elev).mul(float(1).sub(smoothstep(reachM * 0.35, reachM, elev))).toVar();
+  // Undersides & vertical sea-facing walls catch subtle upward-bounced caustics; gone in shade!
+  const faceMask = clamp(float(1.0).sub(max(worldNormal.y, float(0))), 0, 1).toVar();
+  const sunFacing = smoothstep(-0.15, 0.35, dot(worldNormal, sunDir).mul(0.6).add(0.4)).toVar();
+  const sunUp = smoothstep(0.12, 0.42, sunDir.y);
+  const litMask = sunLitMask ? clamp(sunLitMask, 0, 1) : float(1);
+  // Fine, lively, faint shimmering ripple web (never broad static marble streaks!).
+  const u = worldPos.x.mul(2.15).add(worldPos.z.mul(1.15)).add(elev.mul(1.4));
+  const v = worldPos.z.mul(2.05).sub(worldPos.x.mul(1.05)).sub(elev.mul(1.2));
+  const w1 = sin(u.mul(1.95).add(time.mul(2.75)).add(cos(v.mul(1.85).sub(time.mul(2.05)))));
+  const w2 = sin(v.mul(2.35).sub(time.mul(2.30)).add(cos(u.mul(1.75).add(time.mul(1.85)))));
+  const net = pow(clamp(float(1.0).sub(abs(w1.add(w2)).mul(0.58)), 0, 1), float(4.2));
+  const shimmer = net.mul(vec3(0.74, 0.96, 1.0)).mul(sunColor).mul(hMask).mul(faceMask).mul(sunFacing).mul(sunUp).mul(litMask).mul(strength * 0.42);
   return baseCol.add(shimmer.mul(baseCol.mul(0.45).add(vec3(0.55))));
 }

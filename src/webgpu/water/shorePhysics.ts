@@ -203,32 +203,47 @@ export class CurlingShoreBreakers {
 
   constructor(arcs: CurlingWaveArc[]) {
     this.arcs = arcs;
-    const segU = 18;
-    const segV = 10;
+    const segU = 22;
+    const segV = 16;
     const positions: number[] = [];
     const normals: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
 
-    // Local cross-section: X along crest [-0.5..0.5], Z seaward (+0.5 back) -> shoreward (-0.5 overhanging lip!).
+    // Local cross-section: X along crest [-0.5..0.5], Z seaward (+1.6 back) -> shoreward (-1.35 overhanging plunging lip!).
+    // Forms a true concave hollow barrel face with a thick curled lip pitching forward and downward.
     for (let j = 0; j <= segV; j++) {
-      const v = j / segV; // 0 = back slope, 0.52 = concave face, 1.0 = plunging lip tip curling forward & down!
-      const zProfile =
-        v < 0.48
-          ? 1.4 - v * 2.4
-          : 0.25 - Math.sin(((v - 0.48) / 0.52) * Math.PI * 0.92) * 1.12;
-      const yProfile =
-        v < 0.52
-          ? Math.sin((v / 0.52) * Math.PI * 0.5) * 1.0
-          : Math.cos(((v - 0.52) / 0.48) * Math.PI * 0.58) * 1.0 - (v - 0.52) * 0.36;
-      const ny = v < 0.52 ? 0.8 : -0.35;
-      const nz = v < 0.52 ? 0.5 : -0.88;
+      const v = j / segV; // 0..0.38 back swell, 0.38..0.68 steep hollow wall, 0.68..1.0 plunging lip tip!
+      let zProfile: number;
+      let yProfile: number;
+      let ny: number;
+      let nz: number;
+      if (v <= 0.38) {
+        const t = v / 0.38;
+        zProfile = 1.55 - t * 1.45;
+        yProfile = Math.pow(Math.sin(t * Math.PI * 0.5), 1.25) * 1.0;
+        ny = 0.85; nz = 0.52;
+      } else if (v <= 0.72) {
+        // Concave plunging tube curving sharply shoreward over an open hollow pocket
+        const t = (v - 0.38) / 0.34;
+        const a = t * Math.PI * 0.76;
+        zProfile = 0.10 - Math.sin(a) * 1.15 - t * 0.25;
+        yProfile = Math.cos(a * 0.52) * 0.42 + (1 - Math.pow(t, 1.8)) * 0.58;
+        ny = -0.15 + (1 - t) * 0.5; nz = -0.92;
+      } else {
+        // Thick curled lip beak hooking downward into the trough ahead
+        const t = (v - 0.72) / 0.28;
+        const ang = t * Math.PI * 0.78;
+        zProfile = -0.94 - Math.sin(ang) * 0.38 + t * 0.18;
+        yProfile = 0.76 - t * 0.54;
+        ny = -0.68; nz = -0.73;
+      }
       for (let i = 0; i <= segU; i++) {
         const u = i / segU;
         const x = (u - 0.5);
-        // Taper height cleanly at both lateral ends so wave arcs dissolve organically into the sea.
-        const endTaper = Math.sin(u * Math.PI);
-        positions.push(x, yProfile * endTaper, zProfile * (0.65 + 0.35 * endTaper));
+        // Taper height smoothly at both lateral ends so wave arcs dissolve organically into the sea.
+        const endTaper = Math.pow(Math.sin(u * Math.PI), 0.72);
+        positions.push(x, yProfile * endTaper, zProfile * (0.55 + 0.45 * endTaper));
         normals.push(0, ny, nz);
         uvs.push(u, v);
       }
@@ -255,21 +270,22 @@ export class CurlingShoreBreakers {
     mat.colorNode = Fn(() => {
       const uvP = vec2(positionWorld.x, positionWorld.z);
       const dCam = length(cameraPosition.sub(positionWorld));
-      // Real curling geometry near the camera (`<= 54 m`), fading to foam-only farther off (`>= 86 m`).
-      const distFade = float(1).sub(smoothstep(54.0, 86.0, dCam));
-      const vLip = clamp(positionWorld.y.div(max(mix(float(0.45), float(1.15), this.uState), float(0.15))), 0, 1);
+      // Real curling geometry near the camera (`<= 58 m`), fading to foam-only farther off (`>= 88 m`).
+      const distFade = float(1).sub(smoothstep(58.0, 88.0, dCam));
+      const vLip = clamp(positionWorld.y.div(max(mix(float(0.65), float(1.75), this.uState), float(0.2))), 0, 1);
       const ndl = clamp(dot(normalWorld, this.uSunDir), 0, 1);
       const sunEnergy = clamp(this.uSunColor.r.mul(0.35).add(this.uSunColor.g.mul(0.45)).add(this.uSunColor.b.mul(0.20)), 0.0, 1.0).toVar();
       const dayMask = smoothstep(0.18, 0.55, sunEnergy).toVar();
-      // Translucent backlit emerald/turquoise crest face + frothy white plunging lip (zero night glow!).
-      const breakTex = sin(uvP.x.mul(2.1).add(this.uTime.mul(1.8))).mul(0.5).add(0.5)
-        .mul(sin(uvP.y.mul(2.7).sub(this.uTime.mul(1.4))).mul(0.5).add(0.5));
-      const lipFoam = smoothstep(0.56, 0.90, vLip.add(breakTex.mul(0.22))).toVar();
-      const sss = this.uScatter.mul(dayMask.mul(ndl.mul(0.65).add(0.45))).mul(vLip.mul(0.6).add(0.4));
-      const faceCol = mix(this.uDeep.mul(sunEnergy.mul(0.65).add(0.05)), sss, smoothstep(0.15, 0.72, vLip).mul(dayMask));
+      // Shaded hollow barrel pocket (dark teal) vs bright backlit emerald crest + crisp white plunging lip.
+      const breakTex = sin(uvP.x.mul(2.4).add(this.uTime.mul(2.1))).mul(0.5).add(0.5)
+        .mul(sin(uvP.y.mul(3.1).sub(this.uTime.mul(1.7))).mul(0.5).add(0.5));
+      const lipFoam = smoothstep(0.68, 0.90, vLip.add(breakTex.mul(0.16))).toVar();
+      const pocketShade = smoothstep(0.05, 0.55, vLip).mul(0.62).add(0.38);
+      const sss = this.uScatter.mul(dayMask.mul(ndl.mul(0.65).add(0.45))).mul(pocketShade);
+      const faceCol = mix(this.uDeep.mul(sunEnergy.mul(0.55).add(0.04)), sss, smoothstep(0.18, 0.72, vLip).mul(dayMask));
       const foamCol = vec3(0.92, 0.95, 0.98).mul(this.uSunColor.mul(ndl.mul(0.85).add(0.15))).mul(sunEnergy.mul(0.88).add(0.04));
       const col = mix(faceCol, foamCol, lipFoam);
-      const alpha = smoothstep(0.03, 0.25, vLip).mul(mix(float(0.62), float(0.92), lipFoam)).mul(distFade);
+      const alpha = smoothstep(0.02, 0.22, vLip).mul(mix(float(0.84), float(0.96), lipFoam)).mul(distFade);
       return vec4(col as N, alpha as N);
     })();
 
@@ -290,16 +306,25 @@ export class CurlingShoreBreakers {
 
     for (let i = 0; i < this.arcs.length; i++) {
       const a = this.arcs[i];
+      // Rigid shell arcs only appear in heavy breaking surf (`state >= 0.48`); calm/moderate beaches stay pure sea-mesh surf.
+      if (state < 0.48) {
+        this.dummy.position.set(0, -100, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.mesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
       const speed = 0.16 + state * 0.08;
       const ph = ((time * speed + (a.phase ?? i * 0.37)) % 1 + 1) % 1;
-      // Slide shoreward (`-nx, -nz`), swell up sharply while curling (`0.25..0.80`), collapse into foam (`0.80..1.0`).
-      const travel = (0.5 - ph) * 6.5;
-      const swellH = ph < 0.72 ? Math.sin((ph / 0.72) * Math.PI * 0.5) : Math.max(0, 1 - (ph - 0.72) / 0.28);
-      const height = (0.36 + state * 0.85) * swellH;
+      // Slide shoreward (`-nx, -nz`), swell up -> pitch forward as a curling barrel (`0.42..0.80`) -> collapse (`0.80..1.0`).
+      const travel = (0.5 - ph) * 8.2;
+      const swellH = ph < 0.72 ? Math.pow(Math.sin((ph / 0.72) * Math.PI * 0.5), 0.9) : Math.max(0, 1 - (ph - 0.72) / 0.28);
+      const height = (0.85 + state * 1.15) * swellH;
+      const pitchFwd = ph < 0.30 ? -0.35 + (ph / 0.30) * 0.25 : ph < 0.78 ? -0.10 + ((ph - 0.30) / 0.48) * 0.55 : 0.45 + ((ph - 0.78) / 0.22) * 0.32;
       const yaw = Math.atan2(a.nx, a.nz);
-      this.dummy.position.set(a.x + a.nx * travel, -0.10, a.z + a.nz * travel);
-      this.dummy.rotation.set(0, yaw, 0);
-      this.dummy.scale.set(a.width, Math.max(0.01, height), 0.95 + state * 0.75);
+      this.dummy.position.set(a.x + a.nx * travel, -0.18, a.z + a.nz * travel);
+      this.dummy.rotation.set(pitchFwd, yaw, 0, 'YXZ');
+      this.dummy.scale.set(a.width, Math.max(0.01, height), 1.05 + state * 0.95);
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(i, this.dummy.matrix);
     }
