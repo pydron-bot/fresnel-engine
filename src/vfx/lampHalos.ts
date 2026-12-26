@@ -77,10 +77,11 @@ export function emitLampHalos(
     SCRATCH.length = maxHalos;
   }
 
-  const outerSize = 7.2 + 5.2 * air;
-  const innerSize = 2.4 + 1.2 * air;
-  const outerGain = 0.34 * strength;
-  const innerGain = 0.52 * strength;
+  // Keep Mie halos localized round each lamp head so overlapping lamps in rain never wash out street darks.
+  const outerSize = 4.2 + 2.6 * air;
+  const innerSize = 1.9 + 0.9 * air;
+  const outerGain = 0.13 * strength;
+  const innerGain = 0.30 * strength;
   for (let k = 0; k < SCRATCH.length; k++) {
     const c = SCRATCH[k];
     const i = c.idx;
