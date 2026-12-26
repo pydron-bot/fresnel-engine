@@ -175,6 +175,7 @@ import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
+import { StreetPieces } from './ownPieces';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
@@ -2466,8 +2467,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
    */
   await rest('effects, storefronts');
+  let ownPieces: StreetPieces | null = null;
   const streetDamage = new CurbsideStreetDamage({
     fracture,
+    own: () => ownPieces,
+    viewer: () => (onFoot ? player.position : car.position),
     scene,
     city,
     collision,
@@ -3666,7 +3670,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })),
     timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier)), rest) : undefined)
-      ?.then(() => {
+      ?.then(async () => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
@@ -3690,6 +3694,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               }
               col.needsUpdate = true;
             });
+          }
+          if (useCoachwork) {
+            const own = new StreetPieces(scene, pipeline.tier, citySurfaceHeight, city.props.furnitureMaterial ?? undefined);
+            pipeline.registerPrewarm(own.pieces.mesh);
+            await inSteps(own.prepare(city.props), rest);
+            ownPieces = own;
           }
         }
       })
@@ -11456,5 +11466,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { headlights.dispose(); playerBody?.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { headlights.dispose(); playerBody?.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); ownPieces?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

@@ -121,18 +121,21 @@ export class KnockFx {
     private readonly rand: () => number = Math.random,
   ) {}
 
-  /** `kind` with this prop id at (x, z) was hit by a car moving at (vx, vz): hidden, and a copy flies. */
-  hit(id: number, kind: string, x: number, z: number, vx: number, vz: number): void {
+  /**
+   * `kind` with this prop id at (x, z) was hit by a car moving at (vx, vz): hidden, and a copy flies. Not `whole`: it broke
+   * into pieces that something else draws, and only the dust and sparks are made here.
+   */
+  hit(id: number, kind: string, x: number, z: number, vx: number, vz: number, whole = true): void {
     this.props.knock(id);
     const rand = this.rand;
     const sp = Math.hypot(vx, vz);
-    if (this.flyers.length >= MAX_FLYERS) this.flyers.shift();
+    if (whole && this.flyers.length >= MAX_FLYERS) this.flyers.shift();
     const light = LIGHT_KINDS.has(kind);
     const k = light ? 0.95 : 0.7;
     const a = (rand() - 0.5) * 0.9;
     const c = Math.cos(a);
     const sn = Math.sin(a);
-    this.flyers.push({
+    if (whole) this.flyers.push({
       kind,
       x,
       y: 0,
