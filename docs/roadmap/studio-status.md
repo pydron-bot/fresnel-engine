@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 19 · Last Light · feat/studio-rescue · verification underway
+
+[Field log and 20 pictures](studio-rescue-test.md) · [Editable download](../../examples/studio/Last-Light.fresnel.zip). Started from the release branch at 09f572e5. I used the public UI with Playwright and kept Studio’s own ZIP. The only external input was the rescue GLB from the example. Nothing changed there.
+
+Both initial routes finished for +250, including a browser close across the seam. A single wording fix lost the checkpoint. After the five fixes I rebuilt the game from blank, saved past the seam and updated the app locally. It reopened offline with the new objective 19 m away and finished for +250. All 16 focused tests passed including the old release saves and incompatible goal changes. Full local checks and the automated replay are underway.
+
+This is a short on-foot proof. The launch is moored and the rescue is a timed hold. The five-minute game and independent creator trial in the long-term plan remain open. I kept distribution local and pushed the editable project here as requested.
+
+Suggested release text — Make a coastal island, bring in rain and mist, place objectives on a map and move a character’s path to the rescue point. Try both routes in Last Light. Standalone world and component missions now keep progress through objective wording changes.
+
 ## Jobs 17 and 18 · verified together · feat/studio-release
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.
