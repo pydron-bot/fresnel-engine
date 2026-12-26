@@ -51,7 +51,7 @@ function chainOf(audio: FakeAudio, source: FakeNode): { cutoff: number; gain: nu
 const shot = (p: number): GameEvent => ({ type: 'fire', p, weapon: W.Carbine, alt: false }) as GameEvent;
 
 describe('what an ear hears in the arena', () => {
-  it('is what the game’s own panner made of it: as loud, as bright, and as far to the side', () => {
+  it('is what the game’s own panner made of it: as loud, as bright, and at least as far to the side', () => {
     const out = { gain: 0, pan: 0, cutoff: 0, echo: 0 };
     let seed = 3;
     const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -65,7 +65,10 @@ describe('what an ear hears in the arena', () => {
       let angle = Math.atan2(dx * Math.cos(YAW) - dz * Math.sin(YAW), -dx * Math.sin(YAW) - dz * Math.cos(YAW));
       if (angle > Math.PI / 2) angle = Math.PI - angle;
       if (angle < -Math.PI / 2) angle = -Math.PI - angle;
-      expect(out.pan).toBeCloseTo(angle / (Math.PI / 2), 6);
+      expect(Math.abs(out.pan)).toBeGreaterThanOrEqual(Math.abs(angle) / (Math.PI / 2) - 1e-6);
+      // Engines had a panner of their own.
+      expect(Math.abs(out.pan)).toBeGreaterThanOrEqual(0.85 * Math.abs(Math.sin(angle)) - 1e-6);
+      expect(Math.sign(out.pan)).toBe(Math.sign(angle));
       const behind = Math.max(0, (dx * Math.sin(YAW) + dz * Math.cos(YAW)) / d);
       if (d > 18 || behind > 0.25) expect(out.cutoff).toBeCloseTo(Math.max(2500, 14500 - d * 85 - behind * 7400), 6);
       else expect(out.cutoff).toBeGreaterThan(20000);
@@ -77,7 +80,7 @@ describe('what an ear hears in the arena', () => {
     const open = match();
     open.a.consume([shot(open.foe.id)], open.w, open.me.id);
     const clear = chainOf(open.audio, open.audio.started.at(-1)!.node)!;
-    expect(clear.pan).toBeCloseTo(0.5, 1);
+    expect(clear.pan).toBeCloseTo(Math.SQRT1_2);
     expect(clear.cutoff).toBeGreaterThan(20000);
     vi.unstubAllGlobals();
     // 40 cm from the listener's eyes.
@@ -142,8 +145,8 @@ describe('voices in a firefight', () => {
     expect(space.count).toBe(0);
   });
 
-  it('the nearest engine moves round the listener, falls in pitch as it passes, and stops with its crew', () => {
-    const { audio, a, w, me, foe, run } = match();
+  it.each([['a phone', false], ['a computer', true]])('on %s the nearest engine crosses from side to side, falls in pitch as it passes, and stops with its crew', (_, binaural) => {
+    const { audio, a, w, me, foe, run } = match([], binaural);
     const v = { id: 1, kind: 'raider', pos: { x: -30, y: 0, z: -6 }, vel: { x: 25, y: 0, z: 0 }, throttle: 1, driver: foe.id, gunner: -1 };
     w.vehicles.push(v as unknown as World['vehicles'][number]);
     const heard: { pan: number; hz: number }[] = [];

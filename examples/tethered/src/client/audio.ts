@@ -30,8 +30,7 @@ export const arenaLaw: SoundLaw = (ear, x, y, z, near, _far, out) => {
   out.cutoff = 22000;
   out.echo = Math.min(1, Math.max(0, (d - 4) / 48)) * 0.36;
   if (d <= 0.5) return out;
-  const right = (-rx * ear.dirZ + rz * ear.dirX) / Math.max(0.5, flat);
-  out.pan = Math.asin(Math.max(-1, Math.min(1, right))) / (Math.PI / 2);
+  out.pan = Math.max(-1, Math.min(1, (-rx * ear.dirZ + rz * ear.dirX) / Math.max(0.5, flat)));
   const behind = Math.max(0, -(rx * ear.dirX + rz * ear.dirZ) / d);
   if (d > 18 || behind > 0.25) out.cutoff = Math.max(2500, 14500 - d * 85 - behind * 7400);
   return out;
@@ -967,8 +966,8 @@ export class Audio {
       const sp = Math.hypot(v.vel.x, v.vel.z) / 25;
       const gain = (0.1 + sp * 0.12 + Math.max(0, v.throttle) * 0.06) * 0.6;
       if (!e) {
-        // Walls don't hide the low notes of an engine: its crew's enemies listen for it.
-        const sound = space.place(i === 0 ? { gain, loop: true } : { x: v.pos.x, y: v.pos.y, z: v.pos.z, near: ENGINE_NEAR, far: Infinity, gain, loop: true, muffle: 0, rank: 3 });
+        // Walls don't hide the low notes of an engine, and it is not put round the head: its crew's enemies listen for it.
+        const sound = space.place(i === 0 ? { gain, loop: true } : { x: v.pos.x, y: v.pos.y, z: v.pos.z, near: ENGINE_NEAR, far: Infinity, gain, loop: true, muffle: 0, rank: 3, binaural: false });
         if (!sound) continue;
         this.engines[i] = e = this.startEngine(sound);
       }

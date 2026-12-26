@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { CollisionWorld, SoundKit, SoundSpace, WideSound, hear, locate, type Collider, type Ear, type PlaceOptions, type SoundSpaceOptions } from '../src/index';
+import { CollisionWorld, SoundKit, SoundSpace, WideSound, hear, locate, type Collider, type Ear, type PlaceOptions, type SoundLaw, type SoundSpaceOptions } from '../src/index';
 import { passingPitch } from '../src/audio/soundSpace';
 import { FakeAudio, type FakeNode, type FakeParam } from './helpers/fakeAudio';
 
@@ -320,6 +320,77 @@ describe('a street’s echo', () => {
     s.room(0);
     run(3);
     expect(bus.to.size).toBe(1);
+  });
+});
+
+describe('what a game may set for itself', () => {
+  it('a voice lasts until the last of its sources ends, whichever is named first', () => {
+    const { s, run } = space();
+    const v = s.place({ x: 10, z: 0 })!;
+    v.keep(1);
+    v.keep(0.2);
+    run(0.8);
+    expect(v.live).toBe(true);
+    run(0.4);
+    expect(v.live).toBe(false);
+  });
+
+  it('a law of its own says how loud and from where, also as the listener moves', () => {
+    const law: SoundLaw = (e, x, _y, _z, _near, _far, out) => Object.assign(out, { gain: 0.5, pan: x > e.x ? 1 : -1, cutoff: 500 });
+    const { audio, s, run } = space({ law });
+    const c = chain(s.place({ x: 4000, z: 0, loop: true })!);
+    run(1);
+    expect([c.gain.at(audio.currentTime), c.pan.at(audio.currentTime), c.cutoff.at(audio.currentTime)].map((v) => +v.toFixed(2))).toEqual([0.5, 1, 500]);
+    s.ear.x = 5000;
+    run(1);
+    expect(c.pan.at(audio.currentTime)).toBeCloseTo(-1, 2);
+  });
+
+  it('each sound has its own share of the hall, and a voice used again does not keep the last one’s', () => {
+    const law: SoundLaw = (e, x, y, z, near, far, out) => Object.assign(locate(e, x, y, z, near, far, out), { echo: x / 100 });
+    const { audio, s, run } = space({ law, echo: { hall: 1, each: true } });
+    s.room(0.2);
+    run(0.2);
+    const hall = audio.nodes.find((n) => n.kind === 'convolver')!;
+    const share = (v: { input: AudioNode }) => ([...after(v.input).to].find((n) => (n as FakeNode).kind === 'gain') as FakeNode);
+    const far = s.place({ x: 80, z: 0 })!, near = s.place({ x: 10, z: 0 })!;
+    expect((share(far).gain as FakeParam).at(audio.currentTime)).toBeCloseTo(0.8);
+    expect((share(near).gain as FakeParam).at(audio.currentTime)).toBeCloseTo(0.1);
+    expect(audio.reaches(share(far), hall)).toBe(true);
+    far.keep(audio.currentTime);
+    run(0.1);
+    expect(audio.reaches(share(far), hall)).toBe(false);
+    const again = s.place({ x: 20, z: 0 })!;
+    expect(again.input).toBe(far.input);
+    expect((share(again).gain as FakeParam).at(audio.currentTime)).toBeCloseTo(0.2);
+  });
+
+  it('round the head, an engine may still go from left to right, and the two kinds of voice are not mixed up', () => {
+    const { audio, s, run } = space({ binaural: true });
+    const kind = (v: { input: AudioNode }) => ([...after(v.input).to][0] as FakeNode).kind;
+    for (let i = 0; i < 3; i++) {
+      const flat = s.place({ x: 20, z: 0, binaural: false })!, round = s.place({ x: 20, z: 0 })!;
+      expect([kind(flat), kind(round)]).toEqual(['panner', 'head']);
+      flat.keep(audio.currentTime);
+      round.keep(audio.currentTime);
+      run(0.1);
+    }
+    expect(audio.nodes.filter((n) => n.kind === 'panner' || n.kind === 'head')).toHaveLength(2);
+  });
+
+  it('a whole side for a game’s own noise: it follows what is written, fades when let go, and leaves nothing', () => {
+    const { audio, out, s, run } = space(), sound = new WideSound(), place = s.wide(sound, 2);
+    const parts = place.inputs as unknown as FakeNode[], loud = () => (parts[0].gain as FakeParam).at(audio.currentTime);
+    expect(loud()).toBe(0);
+    sound.level = 0.3;
+    run(2);
+    expect(loud()).toBeCloseTo(0.6 * Math.SQRT1_2, 2);
+    place.release(0.2);
+    place.release(0.2);
+    expect(parts.every((p) => audio.reaches(p, out))).toBe(true);
+    run(0.3);
+    expect(loud()).toBeLessThan(0.01);
+    expect(parts.some((p) => audio.reaches(p, out))).toBe(false);
   });
 });
 

@@ -90,6 +90,8 @@ export interface PlaceOptions {
   fixed?: boolean;
   /** It goes on until it is released: it starts from silence, and counts against `loops`. */
   loop?: boolean;
+  /** False: only from left to right in a space that is `binaural`. The low notes of an engine have hardly a side round the head. */
+  binaural?: boolean;
 }
 
 /** Below this nothing is heard, and no voice is spent. */
@@ -280,6 +282,8 @@ export class SoundSpace {
   private readonly wides: WidePlace[] = [];
   private readonly idle: Chain[] = [];
   private readonly idleAtEar: Chain[] = [];
+  /** In a `binaural` space, those that only go from left to right. */
+  private readonly idleFlat: Chain[] = [];
   private readonly leaving: { chain: Chain; at: number }[] = [];
   private readonly heard: Heard = { gain: 1, pan: 0, cutoff: 18000 };
   private readonly topCutoff: number;
@@ -515,7 +519,7 @@ export class SoundSpace {
       if (worst && level * (hidden ? 1 - WALL_LOSS * muffle : 1) * rank <= worst.level * worst.rank * (loop ? LOUDER : 1)) return null;
     }
     if (worst) this.release(worst, STOLEN);
-    const v = new PlacedSound(this, this.chain(placed), placed, loop, gain);
+    const v = new PlacedSound(this, this.chain(placed, o.binaural !== false), placed, loop, gain);
     if (placed) {
       v.move(x, y, z, o.vx, o.vz);
       v.near = near;
@@ -642,8 +646,8 @@ export class SoundSpace {
     return { send, nodes: [send, dull, left, right, toRight, toLeft, both] };
   }
 
-  private chain(placed: boolean): Chain {
-    const chain = (placed ? this.idle : this.idleAtEar).pop() ?? this.build(placed);
+  private chain(placed: boolean, round: boolean): Chain {
+    const head = round && this.options.binaural === true, chain = this.pool(placed, head).pop() ?? this.build(placed, head);
     if (!placed) chain.gain.connect(this.here);
     else {
       (chain.pan ?? chain.head ?? chain.gain).connect(this.bus);
@@ -652,7 +656,11 @@ export class SoundSpace {
     return chain;
   }
 
-  private build(placed: boolean): Chain {
+  private pool(placed: boolean, head: boolean): Chain[] {
+    return !placed ? this.idleAtEar : head || !this.options.binaural ? this.idle : this.idleFlat;
+  }
+
+  private build(placed: boolean, round: boolean): Chain {
     const c = this.context, gain = c.createGain();
     coarse(gain.gain);
     if (!placed) return { input: gain, filter: null, gain, pan: null, head: null, send: null };
@@ -661,7 +669,7 @@ export class SoundSpace {
     coarse(filter.frequency);
     filter.connect(gain);
     let pan: StereoPannerNode | null = null, head: PannerNode | null = null;
-    if (this.options.binaural) {
+    if (round) {
       head = c.createPanner();
       head.panningModel = 'HRTF';
       head.distanceModel = 'linear';
@@ -694,7 +702,7 @@ export class SoundSpace {
   private end(v: PlacedSound): void {
     this.remove(v);
     this.unhook(v.chain);
-    (v.placed ? this.idle : this.idleAtEar).push(v.chain);
+    this.pool(v.placed, v.chain.head !== null).push(v.chain);
   }
 
   private remove(v: PlacedSound): void {
@@ -714,7 +722,7 @@ export class SoundSpace {
     for (const list of [this.placed, this.atEar]) while (list.length > 0) this.end(list[0]);
     while (this.wides.length > 0) this.wides[0].release(0);
     for (const l of this.leaving) this.unhook(l.chain);
-    this.leaving.length = this.idle.length = this.idleAtEar.length = 0;
+    this.leaving.length = this.idle.length = this.idleAtEar.length = this.idleFlat.length = 0;
     for (const n of this.echo?.nodes ?? []) n.disconnect();
     this.echo = null;
     this.sending = false;
