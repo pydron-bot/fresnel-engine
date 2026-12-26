@@ -26,7 +26,8 @@ try {
     const options = phone
       ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 750 } }
       : { viewport: { width: 1220, height: 790 } };
-    const page = await browser.newPage(options);
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
     const errors = [];
     page.setDefaultTimeout(35000);
     page.on('pageerror', (e) => {
@@ -39,7 +40,9 @@ try {
     const act = (el) => (typeof el === 'string' ? page.locator(el) : el)[phone ? 'tap' : 'click']();
     const btn = (name) => page.getByRole('button', { name, exact: true });
     const shot = async (label) => {
-      if (shots) await page.screenshot({ path: join(shots, 'behavior-' + device + '-' + label + '.png') });
+      if (!shots) return;
+      await page.bringToFront();
+      await page.screenshot({ path: join(shots, 'behavior-' + device + '-' + label + '.png') });
     };
     const ready = () =>
       page.waitForFunction(
@@ -155,6 +158,64 @@ try {
       await page.locator('#pad').waitFor();
       await act('#play');
       await ready();
+      // The same script in two tabs. Neither what was typed nor what was saved may get lost.
+      const other = await context.newPage();
+      await other.goto(await page.locator('#project').evaluate((a) => a.href));
+      await other.waitForFunction(() => window.__project?.current() && !document.body.classList.contains('busy'));
+      const elsewhere = (text) =>
+        other.evaluate(async (text) => {
+          const p = window.__project.current();
+          const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === 'behavior');
+          await p.commit('Other tab', async (d) => d.write(id, { format: 'fresnel-behavior-v1', source: text }));
+        }, text);
+      const code = async (label = 'Key gate') => {
+        // Choosing the same file again is no change to the picker.
+        await page.locator('#docs').evaluate((s, label) => {
+          s.value = [...s.options].find((o) => o.label === label || o.text === label).value;
+          s.dispatchEvent(new Event('change', { bubbles: true }));
+        }, label);
+        await source.waitFor();
+      };
+      const mine = original + '\n// mine';
+      await code();
+      await source.fill(mine);
+      await elsewhere(original + '\n// theirs');
+      await act(btn('Save behavior'));
+      await btn('Use my draft').waitFor();
+      assert.equal(await source.inputValue(), mine);
+      assert.ok(await btn('Save behavior').isDisabled());
+      await shot('draft');
+      await act(btn('Close'));
+      await code();
+      assert.equal(await source.inputValue(), mine, 'The draft is there after closing, too');
+      await act(btn('Use the saved file'));
+      assert.match(await source.inputValue(), /theirs$/);
+      assert.equal(await btn('Use my draft').isVisible(), false);
+      await source.fill(mine);
+      // Both at the same moment: this tab has looked and is about to write when the other one does.
+      await page.evaluate(() => {
+        const request = navigator.locks.request;
+        navigator.locks.request = async function (...args) {
+          navigator.locks.request = request;
+          window.waiting = true;
+          await new Promise((go) => (window.go = go));
+          return request.apply(navigator.locks, args);
+        };
+      });
+      await act(btn('Save behavior'));
+      await page.waitForFunction(() => window.waiting);
+      await elsewhere(original + '\n// first');
+      await page.evaluate(() => window.go());
+      await page.getByText(/Another tab saved .Key gate. first\. Your version is in .Key gate \(other version\)/).waitFor();
+      assert.equal(await page.getByText(/Error:/).count(), 0);
+      await shot('two');
+      await act(page.getByRole('button', { name: /^Open my version/ }));
+      assert.equal(await source.inputValue(), mine);
+      await act(btn('Close'));
+      await elsewhere(original);
+      await other.close();
+      await ready();
+      console.log(device, 'two tabs');
       await act('#project');
       await page.waitForURL('**/project.html?id=p-*');
       await download(btn('Export'), device + '.zip');
@@ -185,7 +246,7 @@ try {
       await shot('failure');
       throw e;
     } finally {
-      await page.close();
+      await context.close();
     }
   }
 } finally {

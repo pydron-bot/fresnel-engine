@@ -162,7 +162,7 @@ export class Components {
       }
     });
   }
-  placeOnSurface(poses: import('../../../src/experimental/surfaceSnap').SnapPose[]) {
+  placeOnSurface(poses: import('../../../tools/editor/surfaceSnap').SnapPose[]) {
     const parents = new Map(this.resolved.entities.map(e => [e.path, e.parent]));
     if (poses.some(p => this.missing(p.id) || !parents.has(p.id))) throw Error('Restore the missing prefab first.');
     this.edit('Place on surface', (doc) => {

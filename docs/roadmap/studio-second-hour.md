@@ -60,4 +60,4 @@ Two gate posts and eight paint stripes have distinct names. Newly created projec
 
 ## Repeat the visit
 
-Run `npm run build:site`, then `ROADMAP_SHOTS=/tmp/studio-visit node scripts/studio-first-hour.mjs --preview`. The check creates new projects, imports a local windmill GLB, places it, plays the starters, downloads an HTML game, previews Beacon Pass and opens Park walk. It checks for horizontal overflow along the way. The [first visit list](studio-first-hour.md#remaining-friction) records other issues outside these five changes.
+Run `npm run build:site`, then `ROADMAP_SHOTS=/tmp/studio-visit node scripts/studio-first-hour.mjs --preview`. The check creates new projects, imports a local windmill GLB, places it, plays both starters to the gold gate, tries **Again** and **Edit**, downloads an HTML game, previews Beacon Pass and opens Park walk. It checks for horizontal overflow along the way. The [first visit list](studio-first-hour.md#remaining-friction) records other issues outside these five changes.

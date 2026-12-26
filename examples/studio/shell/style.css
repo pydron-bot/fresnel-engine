@@ -453,6 +453,7 @@ label > select {
   border-radius: 15px;
   padding: 14px;
 }
+.sheet > p { white-space: pre-line; overflow-wrap: anywhere; }
 .sheet::backdrop {
   background: #050910ba;
 }
@@ -498,6 +499,8 @@ label > select {
 .courseHint strong { color: var(--accent); }
 #pad button {
   touch-action: none;
+}
+#pad button:not(.primary) {
   background: #111d2df0;
 }
 body.playing #backend,

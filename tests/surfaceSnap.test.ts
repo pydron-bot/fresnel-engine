@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { Box3, BoxGeometry, Matrix4, PlaneGeometry, Ray, Vector3 } from 'three';
-import { snapSurface, SurfaceIndex, type SnapShape } from '../src/experimental/surfaceSnap';
+import { snapSurface, SurfaceIndex, type SnapShape } from '../tools/editor/surfaceSnap';
 import { stressWorld } from '../tools/editor/worldSamples';
 
 const point = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);

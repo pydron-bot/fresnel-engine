@@ -10,13 +10,13 @@ import { NextPlace } from '../examples/curbside-city/travel/nextPlace';
 let now = 0;
 let frames: ((t: number) => void)[] = [];
 /** One frame of the running game, and all that follows from it. */
-async function frame(): Promise<void> {
-  now = (Math.floor(now / 16) + 1) * 16;
+async function frame(ms = 16): Promise<void> {
+  now = (Math.floor(now / ms) + 1) * ms;
   for (const fn of frames.splice(0)) fn(now);
   for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r, 1));
 }
 
-function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}) {
+function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}, perf?: object) {
   const page = {
     onEnter: null as (() => void) | null, onLeave: null as (() => void) | null, inTurn: null as (<T>(fn: () => T) => T | Promise<T>) | null,
     world: null, dropped: 0,
@@ -24,7 +24,7 @@ function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}) {
     wait: <T>(p: Promise<T>) => p, drop() { this.dropped++; },
   };
   const nothing = {} as never;
-  const next = new NextPlace('city', null, page as unknown as StandbyPage, '', { fork: () => nothing } as never,
+  const next = new NextPlace('city', null, page as unknown as StandbyPage, '', { fork: () => nothing, perf } as never,
     { audio: nothing, heard: nothing, radio: nothing, road: { prepare: () => false, forget: () => {} } as never, switchMap: nothing } as never,
     (h) => boot(h).then(() => new Promise(() => {})));
   return { next, page };
@@ -85,6 +85,24 @@ describe('a map got ready behind the running one', () => {
     expect(b.done).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('let go in the middle of its boot, what the boot attached outside its own page is undone, once', async () => {
+    const undone: string[] = [];
+    const p = place(async (h) => {
+      h.ifLetGo!(() => undone.push(`the report, ${p.page.dropped ? 'too late' : 'in its page'}`));
+      h.whenLive(() => undone.push('on screen'));
+      for (;;) {
+        now += 5;
+        await h.rest!('houses');
+      }
+    });
+    for (let i = 0; i < 6; i++) await frame();
+    expect(undone).toEqual([]);
+    p.next.drop();
+    p.next.drop();
+    p.next.goLive();
+    expect(undone).toEqual(['the report, in its page']);
+  });
+
   it('each piece is known by its name, also what nobody named', async () => {
     const p = place(async ({ rest }) => {
       now += 5;
@@ -97,6 +115,99 @@ describe('a map got ready behind the running one', () => {
     expect(p.next.work.get('roads')).toMatchObject({ ms: 5, times: 1 });
     expect(p.next.work.get('houses')).toMatchObject({ most: 30 });
     expect(p.next.work.get('after houses')).toMatchObject({ most: 21 });
+    p.next.drop();
+  });
+
+  it('put aside, it does nothing till they come back to its road; the running game’s frame probe hears of every step', async () => {
+    const behind: [number, string][] = [];
+    const p = place(async ({ rest }) => {
+      for (let i = 0; i < 40; i++) {
+        now += 5;
+        await rest!('houses');
+      }
+    }, { noteBehind: (ms: number, what: string) => void behind.push([ms, what]) });
+    for (let i = 0; i < 6; i++) await frame();
+    const had = p.next.work.get('houses')!.times;
+    expect(had).toBeGreaterThan(0);
+    expect(behind.length).toBeGreaterThan(0);
+    expect(behind[1]).toEqual([5, 'city: houses']);
+    p.next.rest();
+    for (let i = 0; i < 40; i++) await frame();
+    expect(p.next.work.get('houses')!.times).toBeLessThanOrEqual(had + 1);
+    p.next.hurry('ahead');
+    for (let i = 0; i < 60; i++) await frame();
+    expect(p.next.work.get('houses')!.times).toBeGreaterThan(had + 10);
+    p.next.drop();
+  });
+
+  it('takes a small bite of each frame while they still drive, and a large one only when they wait for it', async () => {
+    const bites: number[] = [];
+    const p = place(async ({ rest }) => {
+      for (;;) {
+        now += 1;
+        bites[bites.length - 1]++;
+        await rest!('houses');
+      }
+    });
+    // At 25 frames a second a part of each would be 10, 16, 22 and 32 ms.
+    const most = async (need: 'street' | 'ahead' | 'soon' | 'now') => {
+      p.next.hurry(need);
+      for (let i = 0; i < 30; i++) {
+        if (i === 10) bites.length = 0;
+        bites.push(0);
+        await frame(40);
+      }
+      return Math.max(...bites);
+    };
+    bites.push(0);
+    expect(await most('street')).toBe(6);
+    expect(await most('ahead')).toBe(8);
+    // (Still driving, and in clear air: sooner is more often, not longer at once.)
+    expect(await most('soon')).toBe(8);
+    expect(await most('now')).toBe(24);
+    p.next.drop();
+  });
+
+  it('let go with a pace, it is freed at that pace; without one, at once', async () => {
+    const retired: string[] = [];
+    const pipeline = () => ({
+      renderer: {}, enterWorld: () => () => {},
+      retire: () => (retired.push('at once'), {}), retireSlowly: async (_: unknown, pace: () => Promise<unknown>) => (await pace(), retired.push('slowly'), {}),
+    });
+    for (const slowly of [true, false]) {
+      const p = place(async () => {});
+      await frame();
+      p.next.pipeline = pipeline() as never;
+      let turns = 0;
+      if (slowly) await p.next.drop(async () => void turns++);
+      else p.next.drop();
+      expect(turns).toBe(slowly ? 1 : 0);
+      expect(p.next.state).toBe('dropped');
+    }
+    expect(retired).toEqual(['slowly', 'at once']);
+  });
+
+  it('compiles nothing while they are only in the street that leads to the bridge, and goes on once they are on it', async () => {
+    let built = false, compiled = 0;
+    const p = place(async (h) => {
+      await h.rest!('houses');
+      built = true;
+      for (let i = 0; i < 3; i++) {
+        await h.pace!('shaders: a wall');
+        compiled++;
+      }
+    });
+    p.next.hurry('street');
+    for (let i = 0; i < 40; i++) await frame();
+    expect([built, compiled]).toEqual([true, 0]);
+    p.next.rest();
+    for (let i = 0; i < 10; i++) await frame();
+    p.next.hurry('street');
+    for (let i = 0; i < 10; i++) await frame();
+    expect(compiled).toBe(0);
+    p.next.hurry('ahead');
+    for (let i = 0; i < 40; i++) await frame();
+    expect(compiled).toBe(3);
     p.next.drop();
   });
 

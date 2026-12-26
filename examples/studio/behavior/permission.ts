@@ -1,7 +1,8 @@
 import { choose } from '../project/sheet';
 import type { Binding } from './document';
-/** A name is somebody else's. It may not turn the rest of the question around, or start a line of its own. */
-const plain = (name: string) => '“' + name.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]+/gu, ' ') + '”';
+/** A name is somebody else's. It may not turn the question around, start a line of its own or close its quotation marks. */
+const plain = (name: string) =>
+  '“' + name.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]+/gu, ' ').replace(/[\p{Pi}\p{Pf}"＂„‟″‶〝〞〟❝❞❠]/gu, "'") + '”';
 const memory = new Set<string>();
 const key = (project: string, b: Pick<Binding, 'revision' | 'ref'>) =>
   'studio:allow-v1:' + JSON.stringify([project, b.ref, b.revision]);
@@ -36,8 +37,9 @@ export async function permit(project: string, items: { behavior?: Pick<Binding, 
   if (!pending.size) return true;
   const ok = await choose(
     'Run project code?',
-    Array.from(pending.values()).join(' / ') +
-      '. These behaviors see player distance, footing, keys and time. They can move objects, carry the player and show text. No browser or network calls. Allow these versions on this device?',
+    // A row for each file, then what is the same for all of them.
+    Array.from(pending.values()).join('\n') +
+      '\n\nThese behaviors see player distance, footing, keys and time. They can move objects, carry the player and show text. No browser or network calls. Allow these versions on this device?',
     [
       { label: 'Allow and play', value: true },
     ],

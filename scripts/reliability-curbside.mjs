@@ -1,9 +1,11 @@
 // Curbside on a phone that misbehaves: node scripts/reliability-curbside.mjs [--backend=webgpu|webgl] [--only=name,…]
+// --home: opened from an iPhone's Home Screen (`navigator.standalone`), which only iOS says.
 // Needs `npm run build:curbside` (or CURBSIDE_DIST). The browser draws on the CPU, so a map takes most of a minute to open here.
 import { assert, loseGpu, option, runChecks } from './reliability-lib.mjs';
 
 const TURNED = { width: 844, height: 390 };
 const CANVAS = 'body > canvas';
+const HOME = process.argv.includes('--home');
 const url = (base, backend) => `${base}index.html?play=1&view=chase&tier=phone&seed=17&map=${option('map', 'lowkey')}&backend=${backend}`;
 const up = (page) => page.waitForFunction(() => window.__fresnel?.stats?.().frames > 12 && (document.getElementById('cs-loader')?.classList.contains('done') ?? true));
 const paused = (page) => page.evaluate(() => !document.getElementById('paused').hidden);
@@ -28,6 +30,7 @@ await runChecks({
   dist: process.env.CURBSIDE_DIST ?? 'dist-curbside',
   size: TURNED,
   async open({ page, base, backend, turn }) {
+    if (HOME) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
     // Opened upright, and turned while it loads.
     await turn(390, 844);
     await page.goto(url(base, backend));
@@ -86,6 +89,37 @@ await runChecks({
       assert.deepEqual(dead, [], 'a second finger there can start a pinch, which cancels both');
       assert.deepEqual(await phone.outside('#topbar button, .pedal, #weapon-hud'), [], 'controls clear of the notch and home bar');
       await phone.shot('curbside-thumbs');
+    },
+    /** Pause, Settings, Performance report: the text a player pastes, from the menu alone. */
+    async report(phone) {
+      const { page } = phone;
+      await resume(phone);
+      await page.evaluate(() => {
+        window.__copied = [];
+        // As on a phone: only from inside a tap.
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async (text) => (window.event?.type === 'click' ? void window.__copied.push(text) : Promise.reject(new Error('not from a tap'))),
+        } });
+      });
+      await page.tap('.hud-pause');
+      await pausedIs(page, true);
+      await page.locator('#paused button', { hasText: 'Settings' }).tap();
+      const copy = page.locator('[data-setting="report"] button');
+      await copy.scrollIntoViewIfNeeded();
+      await phone.shot('curbside-report');
+      await copy.tap();
+      await page.waitForFunction(() => document.querySelector('[data-setting="report"] button').textContent === 'Copied');
+      const copied = await page.evaluate(() => window.__copied);
+      assert.equal(copied.length, 1, 'copied once');
+      const text = copied[0];
+      console.log(text.slice(0, 5000));
+      for (const part of [/slow places in play/, /worst hitches in play/, /lowkey -?\d+,-?\d+ · (driving|on foot) · km\/h \d+ · view \S+ · (dry|rain|snow) · \d\d:\d\d/, /presses \(/, /hud-pause: \d+|pause/i]) assert.match(text, part);
+      // The module that counts it is started from the page's own script (`standalone/register.ts`), and read from the game.
+      const home = /^Home Screen: page \d+x\d+, .* \d+ turns, .*$/m.exec(text)?.[0];
+      assert.equal(JSON.parse(/^state: (.*)$/m.exec(text)[1]).homeScreen, home ?? '', 'the same in the state');
+      assert.equal(!!home, HOME, `the Home Screen's line: ${home}`);
+      await page.locator('.ui-sheet-close:visible').first().tap();
+      await resume(phone);
     },
     async rotation(phone) {
       const { page } = phone;

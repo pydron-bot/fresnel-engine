@@ -4,16 +4,22 @@ import { hashText } from '../../../src/experimental/canonicalJson';
 import { values, type BehaviorFile, type Program } from './document';
 import type { Item } from '../shell/document';
 
-/** Every edit of a scene binds it again. A text always gives the same program, so only a new one is checked. */
-const checked = new Map<string, Program>();
+/** Every edit of a scene binds it again. A text always gives the same program, or the same mistake: only a new one is checked. */
+const checked = new Map<string, Program | Error>();
 async function check(source: string, revision: string) {
-  let program = checked.get(revision);
-  if (!program) {
-    program = (await import('./compiler')).compile(source);
+  let result = checked.get(revision);
+  if (!result) {
+    const { compile } = await import('./compiler');
+    try {
+      result = compile(source);
+    } catch (e) {
+      result = e as Error;
+    }
     if (checked.size >= 256) checked.delete(checked.keys().next().value!);
-    checked.set(revision, program);
+    checked.set(revision, result);
   }
-  return program;
+  if (result instanceof Error) throw result;
+  return result;
 }
 
 /** Both Studio and publication lower the exact same source snapshot. No calls to the game happen here. */

@@ -1,5 +1,34 @@
 # Changelog
 
+## 9.0.0-rc.78
+
+### Curbside 0.102.5: Palmera's bridges, and calmer lightning
+
+- A humped bridge (a terrain span with `rise`) is dry and has a floor from wall to wall, not only as far as the road's kerbs. A test asks every road and pavement of every town whether a car there is in the sea.
+- Lightning on `high` and `ultra` is scaled for bloom and the display's tone curve.
+
+## 9.0.0-rc.77
+
+### Curbside 0.102.4: steadier driving, and a report that says where it isn't
+
+- The next town is begun on the road out or in the street that leads to it, not wherever a bridge is near. Of two roads side by side one is chosen and kept. Building waits for whoever turns off.
+- `npm run test:curbside:seafront` drives the seafront frame by frame and says what the long frames did. `npm run test:curbside:press` presses every button the way thumbs do.
+
+### Buttons on a game's display
+
+- `onTap` with `hud: true` gives a button a felt area beside it. The nearest button wins, the phone's own gestures are kept off, and a thumb that pushes away gets its stick. Real buttons have no time limit any more. A pressed control gets the class `tap-pressed`.
+- `tapCounts()` says how many presses each control had, and why some were lost.
+
+### Finding slow places
+
+- `SessionRecorder` and `DebugDiagnostics` take `where()` and list slow moments and slow places on the map. Frames made long by a level that is built behind the running one are named ("built behind").
+- One session goes along from map to map (`SessionRecorder.follow()`, `leave()`, and `whenLive` on `DebugDiagnostics`), so a report blames the right one. `DebugDiagnostics.dispose()` leaves the console alone when another game has taken over.
+- `FramePacer` can put its work aside (`hold`) and go on later, and leaves a frame alone that the game already fills. The sky's first light can be worked out a few rows at a time (`AtmosphereSystem.prepare`).
+
+### This repository
+
+- A run of the checks can carry a note as its title, such as the version it tests.
+
 ## 9.0.0-rc.76
 
 ### Curbside 0.102.3: calm lights, sinking cars, smoother roads between towns

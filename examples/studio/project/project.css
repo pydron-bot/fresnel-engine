@@ -28,7 +28,7 @@ li small { overflow-wrap: anywhere; }
 }
 .sheet::backdrop { background: #05080cb0; }
 .sheet h2 { font-size: 20px; overflow-wrap: anywhere; }
-.sheet > p { margin-top: 6px; color: var(--dim); font-size: 15px; }
+.sheet > p { white-space: pre-line; overflow-wrap: anywhere; margin-top: 6px; color: var(--dim); font-size: 15px; }
 .sheet button { background: #232c39; }
 .sheet .primary { background: var(--accent); }
 .choices { display: grid; gap: 8px; margin-top: 16px; }

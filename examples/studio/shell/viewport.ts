@@ -95,6 +95,8 @@ export async function viewport(
   let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
   let mounted: LiveObjects | undefined, body: T.Object3D | undefined;
   let clearance = 0;
+  /** The walking player at the start of Play. */
+  let begin = { x: 0, y: 0, z: 0, yaw: 0 };
   const wheels: T.Object3D[] = [];
   let drive: DriveTest | undefined,
     driver: Item | undefined,
@@ -334,6 +336,7 @@ export async function viewport(
         if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
       copy.music = score;
       play = new PlaySession(copy, models, canvas);
+      begin = { ...play.sim.player };
       activeScene = play.scene;
       activeCamera = play.camera;
       if (runBehaviors)
@@ -376,6 +379,14 @@ export async function viewport(
   function groundInWorld(world: Extract<Layout, { tiles: unknown }>, x: number, z: number) {
     const [tx, tz] = tileAt(x, z);
     return groundAt(world.tiles.find((t) => t.x === tx && t.z === tz)?.terrain, x - tx * tileSize, z - tz * tileSize);
+  }
+  /** Back to where Play began, with the clock running on. */
+  function home() {
+    if (drive) restart(false);
+    else if (play) {
+      Object.assign(play.sim.player, begin);
+      actors?.body.place(begin);
+    }
   }
   function restart(auto: boolean) {
     if (!driver) return;
@@ -581,6 +592,7 @@ export async function viewport(
     stop,
     inspect,
     restart,
+    home,
     key,
     memory: () => ({ ...renderer.info.memory }),
     dispose() {

@@ -14,6 +14,16 @@ interface Game {
 const NESTING = 512;
 const binary = ['+', '-', '*', '/', '%', '===', '!==', '<', '>', '<=', '>=', '&&', '||'];
 
+function plainType(n: ts.TypeNode) {
+  const { parent } = n;
+  if (ts.isParameter(parent)) return ts.isTypeReferenceNode(n) && !n.typeArguments && n.typeName.getText() === 'Game';
+  if (ts.isFunctionDeclaration(parent)) return n.kind === ts.SyntaxKind.VoidKeyword;
+  return (
+    ts.isVariableDeclaration(parent) &&
+    [ts.SyntaxKind.NumberKeyword, ts.SyntaxKind.StringKeyword, ts.SyntaxKind.BooleanKeyword].includes(n.kind)
+  );
+}
+
 /** Strict TypeScript, then lower only a finite set of syntax nodes to instructions. No JS emission. */
 export function compile(source: string): Program {
   try {
@@ -66,6 +76,14 @@ function lower(source: string): Program {
   }
   report(checker.getSyntacticDiagnostics(file));
   if (/@ts-(ignore|nocheck|expect-error)/i.test(source)) throw Error('Line 1 · Type checking must stay on.');
+  // The checker works types out before it reports them, and a short type can take it for ever. Nothing written with
+  // types reaches it but the few plain names this language has. A list of its own, since the tree can be very deep.
+  const rest: ts.Node[] = [file];
+  for (let n = rest.pop(); n; n = rest.pop()) {
+    if (ts.isDecorator(n) || ts.isTypeParameterDeclaration(n) || (ts.isTypeNode(n) && !plainType(n)))
+      fail(n, 'Leave types out here. Only game: Game, update(): void and number, string or boolean locals have one.');
+    ts.forEachChild(n, (child) => void rest.push(child));
+  }
   const [vars, fn, extra] = file.statements;
   if (extra) return fail(extra, 'Only fields and update belong at the top level.');
   const decl = vars && ts.isVariableStatement(vars) ? vars.declarationList : undefined;

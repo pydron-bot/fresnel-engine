@@ -1,10 +1,14 @@
 import { build } from 'esbuild';
 import { chmod } from 'node:fs/promises';
-import { playerModule, settings } from './studio-player.mjs';
+import { brotliCompressSync, constants } from 'node:zlib';
+import { player, settings } from './studio-player.mjs';
 
-const player = await playerModule();
-const mission = await playerModule(true);
-const motion = await playerModule(false, true);
+// The three players are nearly the same text. Packed together, the second and third hardly take any room.
+const players = { player: await player(), mission: await player(true), motion: await player(false, true) };
+const text = JSON.stringify(players);
+const packed = brotliCompressSync(text, {
+  params: { [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(text) },
+}).toString('base64');
 const outfile = 'dist/cli.mjs';
 await build({
   ...settings,
@@ -18,8 +22,17 @@ await build({
     {
       name: 'studio-runtime',
       setup(api) {
-        api.onResolve({ filter: /^virtual:studio-(player|mission|motion)$/ }, ({path}) => ({ path, namespace: 'studio' }));
-        api.onLoad({ filter: /.*/, namespace: 'studio' }, ({path}) => ({ contents: path === 'virtual:studio-mission' ? mission : path === 'virtual:studio-motion' ? motion : player }));
+        api.onResolve({ filter: /^virtual:studio-(player|mission|motion|packed)$/ }, ({ path }) => ({ path, namespace: 'studio' }));
+        api.onLoad({ filter: /.*/, namespace: 'studio' }, ({ path }) => {
+          const name = path.slice('virtual:studio-'.length);
+          return {
+            resolveDir: process.cwd(),
+            contents:
+              name === 'packed'
+                ? `import { brotliDecompressSync } from 'node:zlib';\nexport default JSON.parse(brotliDecompressSync(Buffer.from('${packed}', 'base64')).toString());`
+                : `import players from 'virtual:studio-packed';\nexport default players.${name};`,
+          };
+        });
       },
     },
   ],

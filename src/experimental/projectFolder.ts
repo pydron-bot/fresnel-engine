@@ -114,11 +114,11 @@ export async function syncProjectFolder(project: GameProject, root: Directory, b
     const id = readProjectManifest(await (await (await root.getFileHandle(PROJECT_FILE)).getFile()).text());
     if (id.id !== project.id) throw new ProjectError(`That folder holds another project, “${id.name}”. Choose an empty folder.`);
     const theirs = await readProjectFolder(root, { kinds: project.store.kinds });
-    held = theirs.manifest;
+    held = theirs.held ?? theirs.manifest;
     if (!before || !sameJson(before, theirs.manifest)) {
       const saved = await project.mergeIn(before ?? (await projectBase(project, theirs)), theirs, 'Took over changes from the folder');
       result = { conflicts: saved.conflicts, notes: [...(theirs.notes ?? []), ...saved.notes] };
-    }
+    } else if (theirs.held) result.notes = theirs.notes ?? [];
   } else held = undefined;
   const contents = project.contents();
   await writeProjectFolder(root, contents, held);

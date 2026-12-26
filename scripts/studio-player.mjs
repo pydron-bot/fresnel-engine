@@ -48,7 +48,7 @@ export const settings = {
   tsconfig: resolve('tsconfig.examples.json'),
   charset: 'ascii',
 };
-export async function playerModule(mission = false, motion = false) {
+export async function player(mission = false, motion = false) {
   const { outputFiles } = await build({
     ...settings,
     entryPoints: ['examples/studio/publish/player.ts'],
@@ -57,6 +57,6 @@ export async function playerModule(mission = false, motion = false) {
     define: { 'import.meta': '{}', __STUDIO_MISSION__: String(mission), __STUDIO_MOTION__: String(motion || mission) },
     target: 'es2022',
   });
-  const player = { script: outputFiles[0].text, icons: Object.fromEntries([180, 192, 512].map((n) => [n + '.png', icon(n)])) };
-  return 'export default ' + JSON.stringify(player);
+  return { script: outputFiles[0].text, icons: Object.fromEntries([180, 192, 512].map((n) => [n + '.png', icon(n)])) };
 }
+export const playerModule = async (mission = false, motion = false) => 'export default ' + JSON.stringify(await player(mission, motion));

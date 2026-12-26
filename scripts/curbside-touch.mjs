@@ -24,13 +24,15 @@ const at = process.argv.indexOf('--shots');
 const shots = at < 0 ? '' : process.argv[at + 1];
 if (shots) mkdirSync(shots, { recursive: true });
 
-/** Name: width, height, safe area at the sides, at the bottom. */
+/** Name: width, height, safe area at the sides, at the bottom, and whether it is open from an iPhone's Home Screen. */
 const SIZES = {
   owner: [852, 393, 59, 21],
   small: [667, 375, 0, 0],
   bar: [844, 337, 47, 21],
   tiny: [568, 320, 0, 0],
   tablet: [1180, 820, 0, 20],
+  home: [852, 393, 59, 21, true],
+  hometiny: [568, 320, 0, 0, true],
 };
 
 const server = await createServer({
@@ -94,10 +96,10 @@ try {
     for (const el of pad.layer.querySelectorAll('.pressed, .stick-base.active, .aim-base.active')) on.push(el.className);
     return on;
   });
-  const size = async ([width, height, side, foot], hand, mode) => {
+  const size = async ([width, height, side, foot, home], hand, mode) => {
     await page.setViewportSize({ width, height });
-    await page.evaluate(([side, foot, hand, mode]) => {
-      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
+    await page.evaluate(([side, foot, hand, mode, home]) => {
+      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); document.documentElement.toggleAttribute('data-home-screen', !!home);
       const s = window.screens;
       s.show(mode === 'foot' ? 'hud-foot' : 'hud-car');
       s.pad.setLeftHanded(hand === 'left');
@@ -106,7 +108,7 @@ try {
       s.pad.updateCar('smg', 1, true);
       s.freshInsets();
       window.dispatchEvent(new Event('resize'));
-    }, [side, foot, hand, mode]);
+    }, [side, foot, hand, mode, home]);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     assert.equal(await page.evaluate(() => window.screens.pad.controller.mode), mode);
   };

@@ -1,5 +1,21 @@
 # Curbside
 
+## [0.102.5] - 2026-12-26 — Bridges that hold
+
+**Palmera's bridges.** The pavements of its seven humped bridges were open water: a car that left the road there sank through the bridge. They have a floor now, from wall to wall, and you can drive and walk on all of it.
+
+**Lightning on High and Ultra** no longer turns the whole sky, the horizon and the waves white. Phones look as before. No more than three strikes come within a second, on any device.
+
+## [0.102.4] - 2026-12-26 — Steadier driving
+
+**Less stutter while driving about.** The game got the next town ready behind you whenever a bridge was near, and between two bridges it kept throwing one half-built town away to begin the other. That was nearly always so in Port Sterling and along The City's seafront. Now it begins only when you are on your way out, stays with one town, and takes smaller bites of each frame. If you turn off, the work waits. The price: if you drive to another town without stopping, the road through the fog can take some seconds longer.
+
+**A Performance report.** Pause, Settings, About, "Performance report", Copy. The text says where the game ran slowly, when and why, in every town of your drive. "Session file" shares or saves the whole recording. Both work from an iPhone's Home Screen. Nothing is sent anywhere unless you send it.
+
+**Pause, map, view and talk** answer like the phone's own buttons. A thumb may roll, stay long or land a little beside the button, also while the other thumb steers. The button lights up at once. A thumb that steers past presses nothing.
+
+**From an iPhone's Home Screen, held sideways,** the top row sits a little lower, because iOS keeps touches at the very top edge for itself.
+
 ## [0.102.3] - 2026-12-25 — Lights over calm water
 
 **The City's lights from the water.** At night its street lamps are separate small lights again. They ran together into one blinding bar along the horizon. Lamps behind houses are hidden.
