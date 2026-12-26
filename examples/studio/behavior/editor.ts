@@ -1,7 +1,9 @@
 import type { GameProject } from '../../../src/experimental/projectStore';
 import { hashText } from '../../../src/experimental/canonicalJson';
 import { projectRef } from '../../../src/experimental/projectManifest';
-import { make, button, ask } from '../project/sheet';
+import { plainLines } from '../../../src/experimental/projectScript';
+import { make, button, ask, choose } from '../project/sheet';
+import { drafts } from './draft';
 import { api, gateSource, type BehaviorFile, type Program } from './document';
 import { compile } from './compiler';
 import { permit } from './permission';
@@ -12,12 +14,17 @@ export async function editBehavior(
   id?: string,
   live?: (ref: string, program: Program) => string,
   objects: string[] = [],
-) {
+): Promise<string | undefined> {
   const record = id ? project.manifest.documents[id] : undefined;
   const name = record?.name ?? (await ask('New behavior', 'Name', 'Gate', 'Create')) ?? '';
   if (!name) return;
-  const original = id ? (await project.read<BehaviorFile>(id)).source : gateSource;
-  const draft = 'studio:draft:' + project.id + ':' + (id ?? name) + ':' + (record?.hash ?? 'new');
+  // As the text field gives it back.
+  const original = id ? plainLines((await project.read<BehaviorFile>(id)).source) : gateSource;
+  const kept = drafts(project.id, id ?? 'new ' + name);
+  const draft = kept.read();
+  const base = record?.hash ?? '';
+  /** The file is not the one the draft was started from. Until somebody says which to keep, nothing is saved. */
+  let undecided = !!draft && draft.base !== base && draft.text !== original;
   const dialog = make('dialog', '', 'behaviorDesk');
   const head = make('div', '', 'behaviorHead');
   const input = make('textarea'),
@@ -33,10 +40,7 @@ export async function editBehavior(
   input.wrap = 'off';
   input.autocapitalize = 'off';
   input.maxLength = 16000;
-  input.value = original;
-  try {
-    input.value = sessionStorage.getItem(draft) ?? original;
-  } catch {}
+  input.value = draft?.text ?? original;
   lines.setAttribute('aria-hidden', 'true');
   panel.append(lines, input);
   note.setAttribute('role', 'status');
@@ -52,18 +56,32 @@ export async function editBehavior(
     here,
     button('Complete', () => complete(true)),
     button('Check', () => check(true)),
-    button('Reset draft', () => {
-      input.value = original;
-      edited();
-    }),
+    button('Reset draft', () => decide(original)),
   );
-  dialog.append(head, panel, toolbar, tips, note);
+  const question = make('div', '', 'behaviorHead behaviorChoice');
+  question.append(
+    make('span', 'This file changed since you started this draft.'),
+    button('Use my draft', () => decide(input.value)),
+    button('Use the saved file', () => decide(original)),
+  );
+  function decide(text: string) {
+    undecided = false;
+    question.hidden = true;
+    save.disabled = false;
+    input.value = text;
+    edited();
+    input.focus();
+  }
+  question.hidden = !undecided;
+  save.disabled = undecided;
+  dialog.append(head, panel, toolbar, question, tips, note);
   let line = 0,
     current: Program | undefined,
     wait = 0,
     saving = false,
     previous = '',
-    saved = false;
+    saved = false,
+    next: (() => Promise<string | undefined>) | undefined;
   function status(text: string, fail = false) {
     note.textContent = text;
     note.classList.toggle('bad', fail);
@@ -137,14 +155,13 @@ export async function editBehavior(
     lines.scrollTop = input.scrollTop;
     locate();
     complete();
-    try {
-      sessionStorage.setItem(draft, input.value);
-    } catch {}
+    if (input.value !== original) kept.write({ base: undecided ? draft!.base : base, text: input.value });
+    else if (!undecided) kept.clear();
     clearTimeout(wait);
     wait = window.setTimeout(() => check(), 300);
   }
   async function store() {
-    if (saving) return;
+    if (saving || undecided) return;
     const program = check(true);
     if (!program) return;
     saving = true;
@@ -154,14 +171,30 @@ export async function editBehavior(
       const source = input.value;
       const data: BehaviorFile = { format: 'fresnel-behavior-v1', source };
       if (!id || source !== original) {
+        let changed = false,
+          file = id;
         const result = await project.commit('Save ' + name, async (d) => {
-          if (id) {
-            if (d.manifest.documents[id]?.hash !== record?.hash)
-              throw Error('Changed in another tab. This draft is kept.');
-            await d.write(id, data);
-          } else id = await d.add('behavior', name, data);
+          if (file) {
+            changed = d.manifest.documents[file]?.hash !== record?.hash;
+            if (!changed) await d.write(file, data);
+          } else file = await d.add('behavior', name, data);
         });
-        if (result.conflicts.length) throw Error('Two copies saved. Review them in Project files.');
+        id = file;
+        if (changed) {
+          if (!project.manifest.documents[id!]) throw Error('This file was deleted in another tab. Copy your text before you close.');
+          // Open it again with both: what is saved now, and this draft.
+          kept.write({ base, text: source });
+          next = () => editBehavior(project, id, live, objects);
+          dialog.close();
+          return;
+        }
+        const twin = result.conflicts.find((c) => c.id === id);
+        if (twin) {
+          kept.clear();
+          next = () => two(project, id!, twin.copy, live, objects);
+          dialog.close();
+          return;
+        }
       }
       if (live && id) {
         const ref = projectRef('behavior', id);
@@ -169,16 +202,14 @@ export async function editBehavior(
         const accepted = await permit(project.id, [{ behavior: { name, revision, ref } }]);
         previous = accepted ? live(ref, program) : 'Saved. Play kept the old version.';
       }
-      try {
-        sessionStorage.removeItem(draft);
-      } catch {}
+      kept.clear();
       saved = true;
       dialog.close();
     } catch (e) {
-      status(String(e), true);
+      status((e as Error).message, true);
     } finally {
       saving = false;
-      save.disabled = false;
+      save.disabled = undecided;
       input.readOnly = false;
     }
   }
@@ -209,11 +240,32 @@ export async function editBehavior(
   dialog.showModal();
   edited();
   check();
-  if (input.value !== original) status('Restored an unsaved draft. Reset draft returns to the project copy.');
+  if (undecided) status('Your draft is shown. The saved file has other changes.', true);
+  else if (input.value !== original) status('Restored an unsaved draft. Reset draft returns to the project copy.');
   await new Promise<void>((resolve) => {
     dialog.onclose = () => resolve();
   });
   clearTimeout(wait);
   dialog.remove();
-  return saved ? previous : undefined;
+  return next ? next() : saved ? previous : undefined;
+}
+/** Another tab saved first. Nothing went wrong and nothing is lost: there are two files now. */
+async function two(
+  project: GameProject,
+  id: string,
+  copy: string,
+  live?: (ref: string, program: Program) => string,
+  objects?: string[],
+): Promise<string | undefined> {
+  const name = (key: string) => '“' + project.manifest.documents[key]?.name + '”';
+  const open = await choose(
+    'Saved as a second file',
+    'Another tab saved ' + name(id) + ' first. Your version is in ' + name(copy) + '. Compare the two and delete the one you don’t need.',
+    [
+      { label: 'Open my version', value: copy, note: name(copy) },
+      { label: 'Open the other version', value: id, note: name(id) },
+    ],
+  );
+  if (open === undefined) return;
+  return editBehavior(project, open, open === id ? live : undefined, open === id ? objects : undefined);
 }

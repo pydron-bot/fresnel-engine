@@ -453,6 +453,7 @@ label > select {
   border-radius: 15px;
   padding: 14px;
 }
+.sheet > p { white-space: pre-line; overflow-wrap: anywhere; }
 .sheet::backdrop {
   background: #050910ba;
 }

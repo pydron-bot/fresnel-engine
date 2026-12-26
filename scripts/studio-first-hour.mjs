@@ -1,11 +1,11 @@
 // A complete first visit. Use a new profile per device and the normal picker, file chooser and download.
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
-const root = process.env.ROADMAP_SHOTS;
-if (!root) throw Error('Set ROADMAP_SHOTS to a directory for the audit.');
+const root = process.env.ROADMAP_SHOTS || mkdtempSync(join(tmpdir(), 'studio-first-hour-'));
 mkdirSync(root, { recursive: true });
 const prod = process.argv.includes('--preview');
 const host = prod
@@ -78,6 +78,24 @@ async function audit(phone) {
     await btn('Edit in Studio').waitFor();
     if (key === 'drive') await shot('project');
   };
+  /** Hold Forward, by finger or by key, until something shows. */
+  const forward = async (until) => {
+    if (!phone) {
+      await page.keyboard.down('w');
+      await until.waitFor();
+      await page.keyboard.up('w');
+      return;
+    }
+    const point = await btn('Forward').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: point.x + 10, y: point.y + 10 }],
+    });
+    await until.waitFor();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  };
   const edit = async () => {
     await act(btn('Edit in Studio'));
     await ready();
@@ -146,26 +164,24 @@ async function audit(phone) {
         assert.match(await $('.gameHud').innerText(), /Trail · 0 s/);
       }
       await shot(key + '-play');
+      if (key === 'drive') await forward($('#pad').getByText(/Finish · \d/));
       if (key === 'walk') {
-        if (phone) {
-          const point = await btn('Forward').boundingBox();
-          const cdp = await page.context().newCDPSession(page);
-          await cdp.send('Input.dispatchTouchEvent', {
-            type: 'touchStart',
-            touchPoints: [{ x: point.x + 10, y: point.y + 10 }],
-          });
-          await $('.gameHud')
-            .getByText(/Trail · [1-9]/)
-            .waitFor();
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-          await cdp.detach();
-        } else {
-          await page.keyboard.down('w');
-          await $('.gameHud')
-            .getByText(/Trail · [1-9]/)
-            .waitFor();
-          await page.keyboard.up('w');
-        }
+        await forward($('.gameHud').getByText(/Trail · [1-9]/));
+        await forward($('#pad').getByText(/Finish · \d/));
+      }
+      if (key !== 'empty') {
+        await shot(key + '-finish');
+        const time = await $('.courseHint').innerText();
+        await page.waitForTimeout(500);
+        assert.equal(await $('.courseHint').innerText(), time, 'The clock runs on after the finish');
+        await act(btn('Again'));
+        await btn('Forward').waitFor();
+        assert.match(await $('.courseHint').innerText(), /gold/);
+        await forward($('#pad').getByText(/Finish · \d/));
+        await act(btn('Edit'));
+        await ready();
+        assert.equal(await $('#pad').isVisible(), false);
+        continue;
       }
       await act('#play');
       await ready();

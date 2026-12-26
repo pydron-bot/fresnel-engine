@@ -26,7 +26,8 @@ try {
     const options = phone
       ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 750 } }
       : { viewport: { width: 1220, height: 790 } };
-    const page = await browser.newPage(options);
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
     const errors = [];
     page.setDefaultTimeout(35000);
     page.on('pageerror', (e) => {
@@ -155,6 +156,63 @@ try {
       await page.locator('#pad').waitFor();
       await act('#play');
       await ready();
+      // The same script in two tabs. Neither what was typed nor what was saved may get lost.
+      const other = await context.newPage();
+      await other.goto(await page.locator('#project').evaluate((a) => a.href));
+      await other.waitForFunction(() => window.__project?.current() && !document.body.classList.contains('busy'));
+      const elsewhere = (text, silent) =>
+        other.evaluate(
+          async ([text, silent]) => {
+            const p = window.__project.current();
+            const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === 'behavior');
+            // Silent: this tab hears of it only when it saves.
+            const backend = p.store.backend,
+              announce = backend.announce;
+            if (silent) backend.announce = () => {};
+            try {
+              await p.commit('Other tab', async (d) => d.write(id, { format: 'fresnel-behavior-v1', source: text }));
+            } finally {
+              backend.announce = announce;
+            }
+          },
+          [text, silent],
+        );
+      const code = async (label = 'Key gate') => {
+        // Choosing the same file again is no change to the picker.
+        await page.locator('#docs').evaluate((s, label) => {
+          s.value = [...s.options].find((o) => o.label === label || o.text === label).value;
+          s.dispatchEvent(new Event('change', { bubbles: true }));
+        }, label);
+        await source.waitFor();
+      };
+      const mine = original + '\n// mine';
+      await code();
+      await source.fill(mine);
+      await elsewhere(original + '\n// theirs', false);
+      await act(btn('Save behavior'));
+      await btn('Use my draft').waitFor();
+      assert.equal(await source.inputValue(), mine);
+      assert.ok(await btn('Save behavior').isDisabled());
+      await shot('draft');
+      await act(btn('Close'));
+      await code();
+      assert.equal(await source.inputValue(), mine, 'The draft is there after closing, too');
+      await act(btn('Use the saved file'));
+      assert.match(await source.inputValue(), /theirs$/);
+      assert.equal(await btn('Use my draft').isVisible(), false);
+      await source.fill(mine);
+      await elsewhere(original + '\n// first', true);
+      await act(btn('Save behavior'));
+      await page.getByText(/Another tab saved .Key gate. first\. Your version is in .Key gate \(other version\)/).waitFor();
+      assert.equal(await page.getByText(/Error:/).count(), 0);
+      await shot('two');
+      await act(btn('Open my version'));
+      assert.equal(await source.inputValue(), mine);
+      await act(btn('Close'));
+      await elsewhere(original, false);
+      await other.close();
+      await ready();
+      console.log(device, 'two tabs');
       await act('#project');
       await page.waitForURL('**/project.html?id=p-*');
       await download(btn('Export'), device + '.zip');
@@ -185,7 +243,7 @@ try {
       await shot('failure');
       throw e;
     } finally {
-      await page.close();
+      await context.close();
     }
   }
 } finally {

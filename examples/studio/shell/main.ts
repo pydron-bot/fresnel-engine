@@ -40,6 +40,7 @@ import {
   saved,
 } from './document';
 import { line, properties, choice, type Edit } from './fields';
+import { course as courseOf } from './course';
 import { viewport } from './viewport';
 import { Shelf } from './assets';
 
@@ -705,6 +706,25 @@ async function boot() {
     log('Stopped · returned to edit');
     play.focus();
   }
+  /** The gold gate ends the run here as it does in the published game. */
+  function finish(seconds: number) {
+    if (!playing) return;
+    view.pause(true);
+    const result = make('div', '', 'courseHint');
+    result.setAttribute('role', 'status');
+    result.tabIndex = -1;
+    result.append(make('strong', 'Finish · ' + seconds.toFixed(1) + ' s'));
+    const again = button('Again', () => {
+      stop();
+      void start();
+    }, '', 'primary');
+    const pad = el('pad');
+    pad.replaceChildren(result, again, button('Edit', stop));
+    pad.hidden = false;
+    // Not the button itself: Space is the handbrake, and somebody may be holding it.
+    result.focus();
+    log('Finish · ' + seconds.toFixed(1) + ' s');
+  }
   let asking = false;
   async function start() {
     if (playing) {
@@ -742,9 +762,23 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const course = layout && nodes(layout).some((n) => !n.parent && n.name === 'Finish');
-      const trail = course && layout && !nodes(layout).some((n) => !n.parent && n.drive) && nodes(layout).some((n) => n.rule?.action.do === 'open');
-      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined, undefined, undefined, components.active, !!trail);
+      const course = layout && courseOf(layout);
+      const trail = course && !course.car;
+      let testing = false,
+        over = false;
+      const lost = make('span');
+      const car = view.start(score, (values, at) => {
+        overlay?.update(values);
+        if (!course || testing || over) return;
+        const state = course.step(at);
+        if (state === 'finish') {
+          over = true;
+          queueMicrotask(() => finish(at.seconds));
+        } else if (state === 'away') {
+          view.home();
+          lost.textContent = 'That was the edge. Back at the start.';
+        }
+      }, undefined, undefined, components.active, !!trail);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -752,7 +786,7 @@ async function boot() {
       const pad = el('pad');
       pad.hidden = false;
       pad.replaceChildren();
-      if (course && (trail || car)) {
+      if (course) {
         const hint = make('div', '', 'courseHint');
         const touch = matchMedia('(pointer: coarse)').matches;
         if (car) {
@@ -767,6 +801,7 @@ async function boot() {
             make('span', (touch ? 'Hold ↑' : 'Hold W') + ' to walk and start the clock.'),
           );
         }
+        hint.append(lost);
         pad.append(hint);
       }
       for (const [name, code] of [
@@ -795,10 +830,13 @@ async function boot() {
       if (car)
         pad.append(
           button('Test turn', () => {
+            testing = true;
             view.restart(true);
             canvas.focus();
           }),
           button('Reset', () => {
+            testing = false;
+            course?.restart();
             view.restart(false);
             canvas.focus();
           }),
