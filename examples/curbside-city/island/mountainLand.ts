@@ -10,7 +10,8 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
-import { addWorldLight, worldLight, type WorldLift } from '../../../src/kits/urban/index';
+import { addWorldLight, snowSparkle, worldLight, type WorldLift } from '../../../src/kits/urban/index';
+import { snowSparkleOn } from './grassTsl';
 import { TERRAIN_CELL } from './terrain';
 import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
@@ -145,6 +146,16 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
   If(above.greaterThan(0.003), () => {
     out.assign(mix(out, rock(w, y).mul(1.1), above.mul(0.85)));
     out.assign(mix(out, srgb(0.93, 0.95, 0.98), snow));
+    out.addAssign(snowSparkle({
+      worldXZ: w,
+      toCamera: cameraPosition.sub(vec3(w.x, y, w.y)),
+      lightDir: islandEnv.sunDir,
+      snowMask: snow,
+      night: worldLight.night,
+      enabled: snowSparkleOn,
+      intensity: 1.4,
+      maxDist: 70,
+    }));
   });
   return out;
 }
