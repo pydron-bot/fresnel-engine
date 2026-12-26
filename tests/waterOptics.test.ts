@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beerLambertTransmittance, evalCausticBrightness } from '../src/webgpu/water/waterOptics';
+import { beerLambertTransmittance, evalCausticBrightness, evalCausticFocus } from '../src/webgpu/water/waterOptics';
 
 describe('waterOptics', () => {
   it('attenuates red far faster than green and blue under Beer-Lambert law', () => {
@@ -18,5 +18,15 @@ describe('waterOptics', () => {
     expect(a).toBeLessThanOrEqual(2.2);
     expect(b).toBeGreaterThanOrEqual(0);
     expect(Math.abs(a - b)).toBeGreaterThan(0.01);
+  });
+
+  it('focuses caustics sharpest around 1.9 m depth and blurs/fades shallow and deep', () => {
+    const shallow = evalCausticFocus(0.2);
+    const focus = evalCausticFocus(1.9);
+    const deep = evalCausticFocus(7.0);
+    expect(focus.sharpness).toBeGreaterThan(shallow.sharpness + 1.5);
+    expect(focus.sharpness).toBeGreaterThan(deep.sharpness + 3.0);
+    expect(focus.attenuation).toBeGreaterThan(shallow.attenuation * 4);
+    expect(focus.attenuation).toBeGreaterThan(deep.attenuation * 3);
   });
 });

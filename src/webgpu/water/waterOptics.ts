@@ -35,9 +35,26 @@ export function evalCausticBrightness(x: number, z: number, time: number): numbe
   return Math.min(2.2, (wave(x * 0.65, z * 0.65, time) + wave(x * 0.98 + 3.1, z * 0.98 - 2.4, -time * 0.8) * 0.85) * 1.25);
 }
 
+/** Pure CPU caustic focus sharpness & depth attenuation (peaks around `depth ≈ 1.9 m`, fades shallow & deep). */
+export function evalCausticFocus(depthM: number): { sharpness: number; attenuation: number } {
+  const d = Math.max(0, depthM);
+  const defocus = Math.min(1, Math.abs(d - 1.9) / 3.2);
+  const sm = (a: number, b: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  return {
+    sharpness: 6.8 + (2.0 - 6.8) * defocus,
+    attenuation: sm(0.08, 0.95, d) * Math.exp(-d * 0.28),
+  };
+}
+
 /**
  * Dual-layer animated chromatic caustic RGB web projected along `sunDir` onto seabed, boulders, or submerged hulls.
- * Zero extra texture reads or render targets; attenuates smoothly with water depth and sun elevation.
+ * - Fades shallow (`< 0.5 m`) and deep (`> 5 m`)
+ * - Defocuses/blurs smoothly away from wave focal depth (`~1.9 m`)
+ * - Varies cell size organically & breaks into sunlit patches (cloud/swell packet modulation)
+ * - Drops cleanly to `0` wherever `sunLitMask` is `0` (under quay, boulders, overhangs, or cloud shadow)
  */
 export function causticWebNode(
   worldXZ: N,
@@ -45,30 +62,50 @@ export function causticWebNode(
   time: N,
   sunDir: N,
   strength = 1.0,
+  sunLitMask?: N,
 ): N {
   // Project horizontally along refracted sun vector so caustics sweep realistically across slopes.
-  const px = worldXZ.x.sub(sunDir.x.mul(depthM).mul(0.65)).toVar();
-  const pz = worldXZ.y.sub(sunDir.z.mul(depthM).mul(0.65)).toVar();
+  const px0 = worldXZ.x.sub(sunDir.x.mul(depthM).mul(0.65)).toVar();
+  const pz0 = worldXZ.y.sub(sunDir.z.mul(depthM).mul(0.65)).toVar();
+  // Organic large-scale cell-size variation (warps grid spacing so cells never look like uniform wallpaper).
+  const wA = sin(px0.mul(0.095).add(pz0.mul(0.072)).add(time.mul(0.14))).mul(1.85);
+  const wB = cos(px0.mul(0.068).sub(pz0.mul(0.115)).sub(time.mul(0.11))).mul(1.65);
+  const px = px0.add(wA).toVar();
+  const pz = pz0.add(wB).toVar();
+
+  // Optical defocus away from ~1.9 m focal depth: sharp veins near 2 m, blurred soft glow shallow & deep.
+  const defocus = clamp(abs(depthM.sub(1.9)).div(3.2), 0, 1).toVar();
+  const sharpness = mix(float(6.8), float(2.0), defocus).toVar();
+  const blurAtten = mix(float(1.0), float(0.42), defocus).toVar();
+
   const single = (u: N, v: N, t: N): N => {
-    const a = sin(u.mul(1.45).add(t.mul(0.95)).add(cos(v.mul(1.25).sub(t.mul(0.72)))));
-    const b = sin(v.mul(1.65).sub(t.mul(0.85)).add(cos(u.mul(1.35).add(t.mul(0.65)))));
+    const a = sin(u.mul(1.42).add(t.mul(0.92)).add(cos(v.mul(1.18).sub(t.mul(0.68)))));
+    const b = sin(v.mul(1.61).sub(t.mul(0.81)).add(cos(u.mul(1.31).add(t.mul(0.61)))));
     const c = clamp(float(1.0).sub(abs(a.add(b)).mul(0.52)), 0, 1);
-    return pow(c, float(5.0));
+    return pow(c, sharpness);
   };
   const layer = (ox: number, oz: number): N => {
-    const u1 = px.mul(0.58).add(ox);
-    const v1 = pz.mul(0.58).add(oz);
-    const u2 = px.mul(0.92).add(3.1 + ox * 0.7);
-    const v2 = pz.mul(0.92).add(-2.4 + oz * 0.7);
-    return single(u1, v1, time).add(single(u2, v2, time.mul(-0.82)).mul(0.82));
+    const u1 = px.mul(0.48).add(ox);
+    const v1 = pz.mul(0.48).add(oz);
+    const u2 = px.mul(0.86).add(3.1 + ox * 0.7);
+    const v2 = pz.mul(0.86).add(-2.4 + oz * 0.7);
+    return single(u1, v1, time).mul(mix(float(1.0), float(0.65), defocus)).add(single(u2, v2, time.mul(-0.78)).mul(mix(float(0.75), float(0.28), defocus)));
   };
-  // Slight RGB chromatic dispersion emulates wavelength-dependent water refraction (n ≈ 1.331–1.344).
-  const cr = layer(0.06, 0.03);
+
+  // Slight RGB chromatic dispersion scaled by focus (crisp near focus, softly blended when defocused).
+  const disp = mix(float(0.055), float(0.02), defocus).toVar();
+  const cr = layer(0.055, 0.028).mul(disp.div(0.055));
   const cg = layer(0.0, 0.0);
-  const cb = layer(-0.06, -0.04);
-  const sunUp = smoothstep(0.04, 0.35, sunDir.y);
-  const depthFade = smoothstep(-0.05, 0.35, depthM).mul(exp(max(depthM, float(0)).mul(-0.11)));
-  return vec3(cr, cg, cb).mul(depthFade).mul(sunUp).mul(strength * 0.85);
+  const cb = layer(-0.055, -0.036).mul(disp.div(0.055));
+
+  // Drifting cloud-shadow / wave-group patchiness breaks caustics into natural pools instead of uniform net.
+  const cloudDrift = sin(px0.mul(0.055).add(time.mul(0.18))).mul(cos(pz0.mul(0.048).sub(time.mul(0.12)))).mul(0.5).add(0.5);
+  const patchMod = mix(float(0.16), float(1.0), smoothstep(0.22, 0.80, cloudDrift));
+
+  const sunUp = smoothstep(0.05, 0.36, sunDir.y);
+  const depthFade = smoothstep(0.08, 0.95, depthM).mul(exp(max(depthM, float(0)).mul(-0.28)));
+  const mask = sunLitMask ? clamp(sunLitMask, 0, 1) : float(1);
+  return vec3(cr, cg, cb).mul(depthFade).mul(blurAtten).mul(patchMod).mul(sunUp).mul(mask).mul(strength * 0.56);
 }
 
 /**
@@ -93,6 +130,8 @@ export function shadeWaterOptics(ctx: {
   refractTex?: THREE.Texture | null;
   screenUv?: N;
   extinction?: readonly [number, number, number];
+  /** Optional `0..1` sunlight visibility mask (0 under quays/rocks/clouds, 1 sunlit). */
+  sunLitMask?: (worldXZ: N, depth: N, sunDir: N) => N;
 }): N {
   const { world, Nn, V, L, depth, ndl, ambient, sunColor, deep, scatter, bottom, lift, churn, time } = ctx;
   const [er, eg, eb] = ctx.extinction ?? [0.46, 0.14, 0.11];
@@ -108,9 +147,10 @@ export function shadeWaterOptics(ctx: {
   const body = deep.mul(ambient.mul(1.55).add(sunColor.mul(ndl).mul(0.48))).add(sss)
     .add(scatter.mul(ambient.add(sunColor.mul(ndl).mul(0.4))).mul(churn).mul(0.72)).toVar();
 
-  // Caustics lit seabed colour (gated off at dim night so moonlight never casts neon daylight caustic webs).
+  // Caustics lit seabed colour (gated off at dim night & strictly occluded under quay/rock shade).
   const sunStrength = smoothstep(float(0.38), float(0.68), sunColor.g).toVar();
-  const caustics = causticWebNode(world.xz, depth, time, L, 1.0).mul(sunStrength);
+  const litMask = ctx.sunLitMask ? ctx.sunLitMask(world.xz, depth, L) : float(1);
+  const caustics = causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength);
   const refrUv = vec2(world.x, world.z).add(vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.42), 0, 0.85)));
   const bedLight = ambient.mul(0.85).add(sunColor.mul(max(L.y, float(0.05)).mul(0.85).add(caustics)));
   let bedCol: N = bottom.mul(bedLight);
@@ -118,8 +158,8 @@ export function shadeWaterOptics(ctx: {
     const rNode = texture(ctx.refractTex, vec2(0));
     const offset = vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.014), 0, 0.045));
     const rUv = clamp(ctx.screenUv.add(offset), vec2(0.002, 0.002), vec2(0.998, 0.998));
-    // Prepass scene already receives caustics when wired; add only a subtle refracted caustic glint scaled by sun colour.
-    bedCol = rNode.sample(rUv).rgb.add(bottom.mul(sunColor).mul(caustics.mul(0.18)));
+    // Prepass scene already receives shaded caustics; add only a whisper of refracted chromatic shimmer.
+    bedCol = rNode.sample(rUv).rgb.add(bottom.mul(sunColor).mul(caustics.mul(0.08)));
   }
   void refrUv;
 
@@ -135,8 +175,9 @@ export function applySubmergedCaustics(
   sunDir: N,
   sunColor: N,
   strength = 1.0,
+  sunLitMask?: N,
 ): N {
   const depth = float(waterLevel).sub(worldPos.y);
-  const web = causticWebNode(worldPos.xz, depth, time, sunDir, strength);
+  const web = causticWebNode(worldPos.xz, depth, time, sunDir, strength, sunLitMask);
   return baseCol.add(sunColor.mul(web).mul(baseCol.mul(0.65).add(vec3(0.35))));
 }
