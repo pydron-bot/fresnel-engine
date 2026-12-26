@@ -10,7 +10,7 @@ All 30 kinds grow in six rings around the clearing. **Planting** also offers an 
 | --- | --- | --- |
 | ![Cherry blossom](studio-proof/trees-phone-cherry.png) | ![Willow sapling](studio-proof/trees-phone-year-1.png) | ![Old willow](studio-proof/trees-phone-year-100.png) |
 
-The camera reframes each tree to fit the view. For the heights in metres see the [growth comparison](studio-proof/trees-years.jpg).
+The camera reframes each tree to fit the view. For the heights in metres see the [growth comparison](studio-proof/trees-afteryoung.jpg).
 
 ## Make a grove
 
@@ -112,10 +112,42 @@ wind.dispose();
 
 Both [Learn examples](../../examples/learn/recipes/trees.ts) run without a scene. Try `node scripts/learning/recipes.mjs plantWillows trees.ts` after building the library.
 
+## Compare the crowns and young plants
+
+| Fixed framing within each pair | Before | After |
+| --- | --- | --- |
+| Three levels, two lights, both tiers | [Original silhouettes](studio-proof/trees-before.jpg) | [Revised silhouettes](studio-proof/trees-after.jpg) |
+| Six ages from one to 100 years, both tiers | [Original growth](studio-proof/trees-beforeyoung.jpg) | [Revised growth](studio-proof/trees-afteryoung.jpg) |
+
+At one year, look for opposite compound leaves on ash, alternating round leaves on aspen, a low fork on the bushes and lobed leaves at the top of the oak. These plants switch to their branching recipes in year two. Young palms start at ground level and show a trunk after year five. By ten its thickness has settled. On the date palm, look under the crown for long curved fronds ending at different heights.
+
+At noon compare the white birch and its dark horizontal marks with the lighter trunks of the cypress and poplar. Follow the poplar down through all three levels. Leaf groups attach to wood retained at that level. The willow mixes four hanging sprays of different lengths.
+
+The [crown test](../../tests/treePolish.test.ts) projects the default trees from eight directions at 80 × 80 pixels. On each row it finds the first and last visible leaf of the near mesh and steps in two pixels at each edge. It counts empty pixels inside that same span at each level. Averaged over the views, middle and far must each add less than 12 percentage points of sky compared with near. This runs on both tiers for all 27 leafy kinds. The three cacti carry flowers on solid stems or pads and have no leafy crown.
+
+| Phone, empty area inside the crown | Near before | Far before | Near after | Far after |
+| --- | ---: | ---: | ---: | ---: |
+| Large oak | 4.8% | 23.6% | 4.8% | 9.0% |
+| Small pine | 8.4% | 40.3% | 8.4% | 14.8% |
+| Cherry blossom | 11.5% | 33.2% | 11.5% | 9.4% |
+| Lombardy poplar | 10.0% | 32.0% | 4.5% | 4.9% |
+
+For a fresh comparison, use separate checkouts with dependencies installed and the same absolute paths for the two camera files. The commands write new sheets under `docs/roadmap/studio-proof`. Run them in scratch copies to preserve the checked-in sheets.
+
+```sh
+# At cf56b91d, with the original trees
+node scripts/tree-portraits.mjs before /tmp/trees-frame.json
+node scripts/tree-portraits.mjs beforeyoung /tmp/trees-frameyoung.json
+
+# On the revised branch
+node scripts/tree-portraits.mjs after /tmp/trees-frame.json
+node scripts/tree-portraits.mjs afteryoung /tmp/trees-frameyoung.json
+```
+
 ## Reproduce the checks
 
 ```sh
-npm test -- tests/designedTrees.test.ts tests/treeOutline.test.ts tests/designedField.test.ts tests/studioTrunks.test.ts
+npm test -- tests/designedTrees.test.ts tests/treeOutline.test.ts tests/treePolish.test.ts tests/treeGrove.test.ts tests/designedField.test.ts tests/studioStand.test.ts tests/studioTrunks.test.ts
 ROADMAP_SHOTS=/tmp/trees npm run test:trees
 ROADMAP_SHOTS=/tmp/trees npm run test:studio-trees
 ```
@@ -138,6 +170,6 @@ The [200-tree planting](../../examples/features/tree-designer/index.html?forest=
 
 ## Where Hyper Trees still look better
 
-Compare [full silhouettes](studio-proof/trees-field.jpg) with [the eye-height camera five metres from each trunk](studio-proof/trees-close.jpg). The last four rows are Hyper Trees. The close sheet crops tall crowns on purpose. Hyper's layered lobes catch light more naturally and hide the underlying leaf cards better. This generator can show repeated hanging strips on a willow, isolated leaf clusters at the ends of budgeted twigs and gaps in far pines. Two pitch rings can flatten the distant crown from above. In winter a picture of a bare crown loses twigs, because it is taken with the leaves on. Compared on high at the same size, pictures cover on average 60% of the mesh's pixels, and 23% at worst. Summer is within 6%. On high, bare crowns therefore stay meshes until they are 7% of the picture high instead of 12%. A phone has no triangles left for that. An exported GLB opened in another program has a single summer mesh.
+Compare the [current silhouettes](studio-proof/trees-after.jpg). The last four rows are Hyper Trees. Hyper's layered lobes catch light more naturally and hide the underlying leaf cards better. The four willow sprays can still repeat on a long branch. The far mesh can look fuller than the near tree, especially on broad oaks, and small pines can still show gaps. Two pitch rings can flatten the distant crown from above. In winter a picture of a bare crown loses twigs, because it is taken with the leaves on. Compared on high at the same size, pictures cover on average 60% of the mesh's pixels, and 23% at worst. Summer is within 6%. On high, bare crowns therefore stay meshes until they are 7% of the picture high instead of 12%. A phone has no triangles left for that. An exported GLB opened in another program has a single summer mesh.
 
 To check that unrelated games pay nothing, build the standalone game with `GITHUB_SHA=6f48ae2e npm run build:curbside` before and after adding the tree API. Holding the source stamp fixed isolates the code change. Both builds produced 112 files totalling 45,942,544 bytes. The eleven JavaScript files took 5,060,627 bytes. Every file matched by SHA-256.

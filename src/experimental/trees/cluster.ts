@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { dilateAlphaBleed, hyperTexturePainters } from '../../webgpu/foliage/hyperTextures';
 import { allAtOnce, type Steps } from '../../core/steps';
-import { special, family } from './kinds';
+import { special, family, seedling } from './kinds';
 import type { TreeShape } from './grow';
 
 // Filter colour by covered area. Rescale alpha at each mip so alpha testing
@@ -90,7 +90,7 @@ const inks: Record<string, RGB> = {
   bush: [78, 147, 78],
   trellis: [99, 143, 56],
 };
-function paint(kind: string, size: number) {
+function paint(kind: string, size: number, firstFlush: boolean) {
   let state = 731;
   for (const c of kind) state = Math.imul(state, 31) + c.charCodeAt(0);
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -130,29 +130,49 @@ function paint(kind: string, size: number) {
       }
   }
   const wood: RGB = [104, 86, 48];
-  if (kind === 'weeping_willow') {
-    // Four trailing shoots in one strip. The ribbon is much taller than wide.
-    // Taper their lengths and let light through between the narrow hanging blades.
-    for (let shoot = 0; shoot < 4; shoot++) {
-      const tip = 0.74 + rand() * 0.22,
-        dx = (shoot - 1.5) * 0.213;
-      const start = 0.5 + dx * 0.28;
-      blade(start, 0, dx * 0.72, tip, 0.009, wood, 0.87, true);
-      for (let i = 0; i < 20; i++) {
-        const t = (i + rand() * 0.9) / 20;
-        const x = start + dx * 0.72 * t,
-          y = t * tip;
-        const length = 0.054 + rand() * 0.061,
-          side = i % 2 ? 1 : -1;
-        blade(
-          x,
-          y,
-          side * (0.042 + 0.09 * rand()),
-          Math.min(1 - y, length),
-          0.017 + rand() * 0.022,
-          ink,
-          0.65 + rand() * 0.53 + 0.13 * t,
-        );
+  if (firstFlush) {
+    blade(0.5, 0, 0, 0.82, 0.018, wood, 1.12, true);
+    if (kind === 'ash') {
+      for (let i = 0; i < 4; i++)
+        for (const sign of [-1, 1]) {
+          blade(0.5, 0.13 + i * 0.18, sign * (0.42 - i * 0.06), 0.23, 0.069, ink, 1 + 0.09 * i);
+        }
+      blade(0.5, 0.74, 0, 0.25, 0.067, ink, 1.3);
+    } else if (kind === 'bush') {
+      for (const sign of [-1, 1]) blade(0.5, 0.13, sign * 0.39, 0.43, 0.14, ink, 1.12);
+      blade(0.5, 0.31, 0, 0.67, 0.19, ink, 1.3);
+    } else {
+      const round = kind === 'aspen';
+      blade(0.5, round ? 0.29 : 0.12, 0, round ? 0.66 : 0.86, round ? 0.32 : 0.227, ink, 1.22);
+      for (let i = 1; i < 6; i++)
+        for (const sign of [-1, 1]) blade(0.5, 0.29 + i * 0.085, sign * 0.14, 0.12, 0.007, ink, 1.52, true);
+    }
+  } else if (kind === 'weeping_willow') {
+    // Four different sprays share the existing cutout. Keep a gutter
+    // around each quadrant for bilinear filtering.
+    for (let patch = 0; patch < 4; patch++) {
+      const x0 = (patch % 2) * 0.5 + 0.25,
+        y0 = Math.floor(patch / 2) * 0.5 + 0.016;
+      const shoots = [5, 3, 4, 5][patch],
+        slope = [-0.035, 0.035, 0.012, -0.021][patch];
+      for (let i = 0; i < shoots; i++) {
+        const f = i / (shoots - 1) - 0.5;
+        const x = x0 + f * 0.083,
+          dx = f * 0.252 + slope;
+        const dy = 0.447 * (1 - 0.44 * rand() ** 2 - 0.19 * Math.abs(f));
+        blade(x, y0, dx, dy, 0.0048, wood, 0.86, true);
+        for (let j = 0; j < 16; j++) {
+          const t = (j + rand() * 0.89) / 16;
+          blade(
+            x + t * dx,
+            y0 + t * dy,
+            (j % 2 ? 1 : -1) * (0.018 + rand() * 0.046),
+            0.026 + rand() * 0.032,
+            0.011 + rand() * 0.011,
+            ink,
+            0.6 + 0.55 * rand() + 0.13 * t,
+          );
+        }
       }
     }
   } else if (family(kind) === 'frond') {
@@ -191,7 +211,7 @@ function paint(kind: string, size: number) {
       blade(0.5, 0.5, l * Math.cos(a), l * Math.sin(a), 0.094, ink, 0.76 + rand() * 0.48);
     }
   } else {
-    blade(0.5, 0.02, 0.01, 0.8, 0.011, wood, 1, true);
+    blade(0.5, 0, 0.01, 0.82, 0.011, wood, 1, true);
     const needles = kind === 'pine' || kind === 'cypress';
     for (let i = 0; i < 10; i++) {
       const sign = i % 2 ? -1 : 1,
@@ -244,7 +264,23 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
         u = x / size,
         v = y / size;
       const noise = (data[i] + data[i + 1]) * 0.002;
-      if (type === 'cactus' || kind === 'bamboo') {
+      if (kind === 'birch') {
+        // Pale paper, broken horizontal lenticels and a few dark peels.
+        const row = Math.floor(v * 16);
+        const dash = Math.sin(6.283 * (u * (3 + (row % 5)) + row * 0.37));
+        const line = Math.abs(((v * 16) % 1) - 0.49 - 0.09 * Math.sin(12.566 * u + row));
+        const scar = line < 0.06 + 0.1 * dash && dash > 0.05;
+        const paper = scar ? 43 + noise * 17 : Math.min(251, 217 + data[i] * 0.16);
+        data[i] = paper;
+        data[i + 1] = paper - 3;
+        data[i + 2] = paper - 9;
+      } else if (kind === 'lombardy_poplar' || kind === 'cypress') {
+        const warm = kind === 'cypress';
+        const value = 46 + data[i] * 0.91;
+        data[i] = value * (warm ? 1.16 : 1);
+        data[i + 1] = value * (warm ? 0.86 : 0.95);
+        data[i + 2] = value * (warm ? 0.66 : 0.83);
+      } else if (type === 'cactus' || kind === 'bamboo') {
         const stripe = Math.cos(u * Math.PI * ribs * 2);
         const row = v * 6,
           dx = ((u * ribs + Math.floor(row) * 0.5) % 1) - 0.5,
@@ -277,13 +313,13 @@ function surface(kind: string, texture: T.DataTexture, size: number, ribs: numbe
 // Build only what is used. A recipe's three levels share one pair of images.
 export function library(high: boolean) {
   const side = high ? 512 : 256;
-  function* make(kind: string, bark: TreeShape['bark'], ribs: number) {
+  function* make(kind: string, bark: TreeShape['bark'], ribs: number, firstFlush: boolean) {
     const wood = yield* hyperTexturePainters.bakeBark(bark, side);
     wood.roughness.dispose();
     yield 'bark';
     if (special(kind)) surface(kind, wood.albedo, side, ribs);
     yield 'surface';
-    const leaves = paint(kind, side);
+    const leaves = paint(kind, side, firstFlush);
     return { wood: wood.albedo, normal: wood.normal, leaves };
   }
   type Set = ReturnType<typeof make> extends Steps<infer S> ? S : never;
@@ -299,9 +335,10 @@ export function library(high: boolean) {
     *steps({ recipe, bark }: TreeShape): Steps<Set> {
       const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
       const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
-      const key = kind + ribs;
+      const firstFlush = seedling(recipe.preset, recipe.years);
+      const key = kind + ribs + (firstFlush ? 'young' : '');
       if (!cache.has(key)) {
-        const made = yield* make(kind, bark, ribs);
+        const made = yield* make(kind, bark, ribs, firstFlush);
         // Two trees of a kind may have been painted side by side.
         if (!cache.has(key)) cache.set(key, made);
       }

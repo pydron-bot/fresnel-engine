@@ -75,35 +75,54 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
   if (palm) {
     const coconut = preset === 'coconut_palm',
       fan = preset === 'fan_palm';
+    // Ground rosette, then an exposed stem. The crown already has long
+    // fronds before a young palm begins gaining trunk height.
+    const rise = Math.min(1, Math.max(0, (recipe.years - 5) / 15));
+    const exposed = rise * (2 - rise);
     const trunk = curve(26, (t) =>
       radial(phase)
-        .multiplyScalar((coconut ? 0.18 : 0.032) * Math.sin(t * 1.91))
-        .setY(0.82 * t),
+        .multiplyScalar(exposed * (coconut ? 0.18 : 0.032) * Math.sin(t * 1.91))
+        .setY((0.012 + 0.808 * exposed) * t),
     );
-    stem(0, trunk, (t) => (coconut ? 0.012 : 0.019) * (1 + 0.5 * Math.exp(-24 * t) + 0.28 * Math.pow(t, 10)));
+    stem(
+      0,
+      trunk,
+      (t) =>
+        (coconut ? 0.012 : 0.019) *
+        (1 + 0.5 * Math.exp(-24 * t) + 0.28 * Math.pow(t, 10)) *
+        (1 - (1 - exposed) * 0.86 * t),
+    );
     const crown = trunk.at(-1)!;
     const count = Math.round(recipe.fronds * recipe.leaves * (0.33 + 0.67 * stage.t));
     for (let i = 0; i < count; i++) {
       const r = at(i + 1),
         a = phase + i * golden + r() * 0.16,
         dir = radial(a);
-      const f = i / count,
-        skirt = f >= 1 - recipe.skirt;
-      const l = (0.83 + 0.26 * r()) * (skirt ? 0.19 : fan ? 0.22 : 0.32);
-      // A stepped arc preserves the rachis length as older leaves fold back.
+      const f = i / count;
+      const skirt = f >= 1 - recipe.skirt * exposed;
+      const date = preset === 'date_palm';
+      const mature =
+        (skirt ? (date ? 0.355 : 0.24) : fan ? 0.22 : 0.32) * (skirt ? 0.76 + 0.51 * r() : 0.83 + 0.26 * r());
+      const l = exposed * mature + (1 - exposed) * (0.54 + 0.16 * r());
+      // Integrate the tangent to keep the rachis long as the tip folds
+      // under the crown. The oldest date leaves start at different heights.
       const path = [crown.clone()];
+      const hanging = skirt && date;
+      const root = hanging ? 1.21 + 0.63 * r() : skirt ? 1.65 + f * 0.53 : 0.18 + f * 1.34;
+      const bend = hanging ? 1.12 + 0.69 * r() : skirt ? 0.94 : fan ? 0.42 : 1.7;
+      if (hanging) path[0].y -= 0.04 * r() * exposed;
       for (let j = 1; j <= 20; j++) {
+        const t = (j - 0.5) / 20;
         const theta =
-          (skirt ? 1.65 + f * 0.53 : 0.18 + f * 1.34) +
-          ((j - 0.5) / 20) * recipe.arch * (skirt ? 0.94 : fan ? 0.42 : 1.7);
-        path.push(
-          path[j - 1]
-            .clone()
-            .addScaledVector(dir, (Math.sin(theta) * l) / 20)
-            .addScaledVector(up, (Math.cos(theta) * l) / 20),
-        );
+          exposed * (root + t * recipe.arch * bend) + (1 - exposed) * (0.09 + 0.92 * f + t * recipe.arch * 0.56);
+        const p = path[j - 1]
+          .clone()
+          .addScaledVector(dir, (Math.sin(theta) * l) / 20)
+          .addScaledVector(up, (Math.cos(theta) * l) / 20);
+        p.y = Math.max(0.008, p.y);
+        path.push(p);
       }
-      ribbon(path, a, fan ? 0.165 : skirt ? 0.076 : 0.114, skirt);
+      ribbon(path, a, (fan ? 0.165 : skirt ? 0.076 : 0.114) * (1 + 1.19 * (1 - exposed)), skirt);
     }
   } else if (cactus) {
     const barrel = preset === 'barrel_cactus',
@@ -249,13 +268,13 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           const length = 0.27 + r() * 0.32,
             tipDir = radial(angle);
           for (let k = 0; k < 3; k++) {
-            const fall = length * (0.65 + r() * 0.42);
+            const fall = length * (0.51 + r() * 0.68);
             if (recipe.leaves > 0)
               ribbon(
                 curve(10, (t) =>
                   tip
                     .clone()
-                    .addScaledVector(tipDir, 0.067 * (1 - Math.exp(-t * 7)))
+                    .addScaledVector(tipDir, (0.04 + 0.023 * k) * (1 - Math.exp(-t * 7)))
                     .addScaledVector(up, -fall * t),
                 ),
                 angle + k * 1.04,

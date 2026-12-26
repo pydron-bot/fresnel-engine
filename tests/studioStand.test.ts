@@ -109,5 +109,5 @@ it('grows the same shapes from the same recipes as long as the generation number
         hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
       tree.dispose();
     }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, 'b3d16f848a23acf7']);
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, '723e329c6fd20587']);
 });
