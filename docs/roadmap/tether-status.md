@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 79 complete (`feat/baked-light` @ `398a756a`, not merged)
+
+- Built deterministic CPU baker (`src/webgpu/lighting/bakedLight.ts` + CLI `scripts/bake-light.mjs`), shared `examples/features/baked-light/trial-scene.json` (furnished lab room + Palmera `bridge-3` `51 × 21 m` concrete deck & piers), binary `examples/public/assets/baked/j79_trial.fblt`, and comparison viewer `examples/features/baked-light/index.html` (`origin/main` @ `65cd9db9`, `9.0.0-rc.84`).
+- **Determinism ("same scene, same bytes"):** two independent runs produced identical SHA-256 **`8bb84ee0b85e3934bd7f7759d30c816d40848d6db5b1ca54818bc4ec087044b7`** (`1,650.8 / 1,511.0 ms`). `vitest run tests/bakedLight.test.ts` **`4/4`** passed; `tsc --noEmit` **`0` errors**; **`0` console errors / `0` warnings** across all `15` frames and `5` GPU benchmarks.
+- **Verdict — GO on Format A, NO-GO on Format B** (Palmera real data: `131` lots = `257,133 m²`, `7` piers = `20,198 m²`, `15` spans = `97,451 m²` → **`374,782 m²` built surfaces**, `204` lamps):
+  - Trial file (`256×128` RGBA8 + `128×64` tint + `290` probes, `55` solid-masked): `158,086 B` raw, **`49,253 B` gzip-9** (`0.333×` atlas ratio), **`34,095 B` brotli-11** (`0.230×` atlas ratio).
+  - **Format A (`1024×1024` single `RGBA8` layer: SkyVis, NoonBounce, DuskBounce, LampLayer + `64×8×48` probes):** `0.60 m/texel`, **`1.41 MB` gzip / `0.99 MB` brotli**, **`4.19 MB` VRAM**, `1` extra texture read, `0` extra draws → **PASS** (`<= 3 MB` dl / `<= 8 MB` VRAM).
+  - **Format B (`4 × 1024²` full-RGB layers):** **`5.41 MB` gzip**, **`16.19 MB` VRAM**, `4` extra reads → **FAIL**.
+- **Real-GPU Quadro P1000 (`timestamp-query`):** `1080p` `high` `2.270 → 2.268 ms` (**`~0.00 ms` delta**), `720p` `phone` `0.925 → 0.922 ms` (**`~0.00 ms` delta**), `1080p` WebGL 2 `2.324 ms`, `0` extra draws.
+- **Honest caveats:** only primary chart faces carried `uv1` (rug, table sides, head, inner pier faces unbaked in this trial); minor 1-texel seam at ceiling/wall corner without `2 px` atlas gutter padding; Format A stores scalar bounce terms (optional `512²` bleed tint adds `+0.75 MB` VRAM and a 2nd read).
+- **Proofs:** `docs/benchmarks/j79_baked_light.md` + `docs/benchmarks/j79_proof/{j79_room_compare,j79_bridge_compare,j79_room_blackout}.webp`.
+- Returning to 20-minute polling of `origin/wip/tether-notes` (`4d7446a8`).
+
 ## 2026-12-26 — Job 78 complete (`feat/reacting-ground` @ `dcbf2bc6`, not merged)
 
 - Built `src/webgpu/terrain/reactingGround.ts` (exported from `fresnel-engine/webgpu`, evolved from Render Lab's `mud.ts`, not `DeformableMudField`) and showcase page `examples/features/reacting-ground/index.html` (`vite.config.ts` + `examples/features/catalog.ts`), branched from `origin/main` @ `65cd9db9` (`9.0.0-rc.84`).
