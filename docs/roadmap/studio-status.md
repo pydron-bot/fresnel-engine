@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 17 · finished · feat/studio-release at abbc3b3a
+
+All 477 test files passed, 4,706 tests passed and one existing test was skipped. All 23 test:studio scripts passed, including the phone and desktop runs. On each screen, the lift ran twice after decline, allow, an intentional error and undo. Browser and CLI output matched at 1,660,880 bytes on each profile. Checks ran locally in software Chromium. No test, baseline, limit or timeout was relaxed. Typecheck, library, package, site, Studio and learning results and the four rc.75 checks are recorded below. No version or changelog edits.
+
+Suggested release text — Studio combines motion, stories, snapping, the first visit and editable TypeScript behaviors in one project. Try Lift ride, change its settings, test a script during Play and publish the same game in the browser or from the command line.
+
+Job 18 verification is running separately on the combined result. Typecheck, build, package, site, Studio and learning have passed.
+
 ## Job 18 · script limits and consent · feat/studio-release
 
 Added 36 cases on top of the reviewed interpreter checks. The 29 input and language cases pass, as do 7 consent and live-edit cases. The guide lists the allowed data, actions and limits. Unsupported expressions are tested as compiler input only. The tests use local fixtures and a simulated decision sheet.
