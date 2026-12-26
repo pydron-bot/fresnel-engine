@@ -43,6 +43,23 @@ From the menu a short drive at dusk covers the change.
 
 **If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 4 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
+**Steady in the towns.** What an owner of an iPhone called stutter "everywhere in Port Sterling" was the next town being built behind the one being played. Driving about inside each place for 130 to 170 s as a player does (`node scripts/curbside-beach.mjs --map=sterling --town`: stopping, turning, crashing, on foot, chased by the police), three versions on the same machine, `phone` tier, the page's own time per frame:
+
+| WebGPU, by day, behind the car | 0.101.2: frames over 33 / 50 ms | 0.102.2 | Built on its road only |
+|---|---|---|---|
+| Port Sterling | 428 / 141 | 425 / 145 | 77 / 20 |
+| Port Sterling, from above | 365 / 132 | 451 / 157 | 71 / 13 |
+| Port Sterling, night and rain | 301 / 85 | 350 / 109 | 47 / 13 |
+| Port Sterling, WebGL 2 | 300 / 71 | 361 / 98 | 29 / 8 |
+| Low Key | 232 / 63 | 251 / 74 | 28 / 7 |
+| Palmera | 133 / 42 | 166 / 44 | 38 / 5 |
+| Northpass | 76 / 20 | 85 / 15 | 17 / 4 |
+| Northridge | 74 / 23 | 94 / 27 | 16 / 6 |
+| The City's middle | 82 / 9 | 126 / 28 | 18 / 2 |
+| Test Lake (no road out) | 5 / 1 | 5 / 0 | 7 / 0 |
+
+In Port Sterling the released code had another town under construction in 80 % of the frames, and began one 14 times in three minutes to throw it away 13 times. With nothing under construction it had 2 frames over 33 ms. Nothing was compiled in play in any run. Software drawing says nothing about the phone's GPU: these are the page's own milliseconds, and before and after come from the same machine.
+
 ## Add a link
 
 Add it to `LINKS` in `travel/links.ts`:
