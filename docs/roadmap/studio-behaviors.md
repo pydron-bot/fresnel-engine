@@ -130,7 +130,7 @@ Studio compiles the supported syntax to data for its interpreter. The interprete
 
 A published game runs the compiled instructions after Start. Names, line numbers, operands and literal values are readable in the game. Default builds omit the TypeScript source. Choose **HTML with TypeScript source** or use `--source` to include it explicitly. Avoid secrets in all project files.
 
-Projects with files in `Scripts/` need the version that introduced them. Up to 9.0.0-rc.76 Studio and the command line call such a file damaged. Newer versions read in it which one they would need.
+Projects with files in `Scripts/` need the version that introduced them. Up to 9.0.0-rc.77 Studio and the command line call such a file damaged. Newer versions read in it which one they would need.
 
 ## Local checks
 

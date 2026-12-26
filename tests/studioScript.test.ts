@@ -95,8 +95,8 @@ it('keeps code in Scripts, whatever a project file or a folder says', async () =
 
 it('says which version a project with scripts needs, once this one is it', () => {
   expect(scriptEngine('9.0.0-rc.76')).toBe('9.0.0-rc.76');
-  expect(scriptEngine('9.0.0-rc.77')).toBe('9.0.0-rc.77');
-  expect(scriptEngine('9.1.0')).toBe('9.0.0-rc.77');
+  expect(scriptEngine('9.0.0-rc.78')).toBe('9.0.0-rc.78');
+  expect(scriptEngine('9.1.0')).toBe('9.0.0-rc.78');
 });
 
 it('preserves old JSON documents and does not treat their names as scripts', async () => {

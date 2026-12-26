@@ -15,7 +15,7 @@ export const keepScripts = (entry: ProjectDocumentEntry) => {
 };
 
 /** The first version that reads scripts as TypeScript files. An older one takes them for damaged JSON. */
-const RAW_SCRIPTS = '9.0.0-rc.77';
+const RAW_SCRIPTS = '9.0.0-rc.78';
 /** What a project with scripts needs. Never more than the version that writes it. */
 export const scriptEngine = (here = ENGINE_VERSION) => (compareEngineVersions(here, RAW_SCRIPTS)! < 0 ? here : RAW_SCRIPTS);
 
