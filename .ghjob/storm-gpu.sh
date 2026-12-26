@@ -1,0 +1,1 @@
+node scripts/lens-flares.mjs storm --tier=phone --webgpu > /tmp/scratch/storm-phone-gpu.log 2>&1; b=$?; grep -hE "^[a-z0-9-]+ \{|glare|pipelines" /tmp/scratch/storm-phone-gpu.log | cut -c1-300; echo "storm phone webgpu $b"; exit $b

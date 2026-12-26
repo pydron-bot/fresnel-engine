@@ -1,0 +1,1 @@
+node scripts/lens-flares.mjs storm --tier=high --webgpu --only=light-3,sunset,searchlight > /tmp/scratch/storm-high-gpu.log 2>&1; b=$?; grep -hE "^[a-z0-9-]+ \{|glare|pipelines" /tmp/scratch/storm-high-gpu.log | cut -c1-300; echo "storm high webgpu $b"; exit $b
