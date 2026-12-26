@@ -188,7 +188,11 @@ try {
       const mine = original + '\n// mine';
       await code();
       await source.fill(mine);
+      const heard = page.evaluate(
+        () => new Promise((done) => (new BroadcastChannel('fresnel-projects').onmessage = () => setTimeout(done, 1000))),
+      );
       await elsewhere(original + '\n// theirs', false);
+      await heard;
       await act(btn('Save behavior'));
       await btn('Use my draft').waitFor();
       assert.equal(await source.inputValue(), mine);

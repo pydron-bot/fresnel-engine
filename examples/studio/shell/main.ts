@@ -719,7 +719,14 @@ async function boot() {
       void start();
     }, '', 'primary');
     const pad = el('pad');
-    pad.replaceChildren(result, again, button('Edit', stop));
+    const edit = button('Edit', stop);
+    // The finger that held Forward lets go over one of these. Only a press that began here counts.
+    for (const b of [again, edit]) {
+      let pressed = false;
+      b.addEventListener('pointerdown', () => (pressed = true));
+      b.addEventListener('click', (e) => e.detail && !pressed && e.stopImmediatePropagation(), true);
+    }
+    pad.replaceChildren(result, again, edit);
     pad.hidden = false;
     // Not the button itself: Space is the handbrake, and somebody may be holding it.
     result.focus();

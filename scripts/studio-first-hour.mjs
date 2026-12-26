@@ -171,7 +171,10 @@ async function audit(phone) {
       }
       if (key !== 'empty') {
         await shot(key + '-finish');
+        // Letting go of Forward must not press what has taken its place.
+        await page.waitForTimeout(500);
         const time = await $('.courseHint').innerText();
+        assert.match(time, /Finish · \d/);
         await page.waitForTimeout(500);
         assert.equal(await $('.courseHint').innerText(), time, 'The clock runs on after the finish');
         await act(btn('Again'));
