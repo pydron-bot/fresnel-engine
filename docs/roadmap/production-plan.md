@@ -198,6 +198,21 @@ It starts after wet streets reflect what is on the screen, because it only has t
 
 If browsers open the hardware to pages, measure again before building more. A whole city drawn with ray tracing is not the aim.
 
+### Dense scenery trial
+
+Proposed on December 25, 2026, for **High and Ultra on WebGPU only**, after reading the code of [nanite-webgpu](https://github.com/Scthe/nanite-webgpu) (MIT). It cuts a model into small clusters of triangles. For each cluster the graphics card picks the level of detail and skips what is hidden. That project is a renderer of its own, so it serves as a reference. The trial starts from three.js instead: since 0.187 it has an experimental `MeshletDrawingPipeline` built on the same idea, with shadows, and the regular way of drawing for everything it does not support.
+
+It is meant for scanned rocks, cliffs, statues, detailed buildings, dense forest and models imported into Studio. Curbside gains little today: its models are light, and on the phone tier 0–11% of the triangles in view were hidden, against 55–73% in Render Lab's forest ([study](../OCCLUSION_STUDY.md)).
+
+1. **Upgrade three.js** from 0.186 to 0.188 or later, as a release of its own with the full test suite and picture comparison. The engine hooks into three.js internals in `compileAhead.ts`, `firstDraws.ts`, `instanceTwins.ts`, `shaderCache.ts` and `gamePipeline.ts`; check each of them first.
+2. **Lab.** The forest and a new dense scene of rocks, a cliff and statues in Render Lab, drawn three ways: as now, with the engine's own [occlusion culling](../../src/webgpu/core/occlusion.ts), and with the clusters of three.js. The last two are alternatives, because three.js leaves batches with indirect draws to its regular way of drawing. List what falls back to it: skinned, mirrored, transparent and flat-shaded meshes do, and so do materials with their own output or vertex stage.
+3. **Measure** graphics card time, main-thread time, memory, loading time and shaders compiled in play, on a GeForce RTX 5070 Laptop GPU and a Quadro P1000. Run Curbside on High as well, to see that nothing gets slower.
+4. **Prepare models ahead.** Only if step 3 passes: build the clusters in [`npm run model`](model-import.md) instead of on the player's computer, and let Studio choose it for an imported model.
+
+**Keep it if** the dense scenes take at least 20% less graphics card time than the better of the two ways we have, on both cards, with no visible popping or cracks and no slowdown in Curbside. **Otherwise** write down the numbers and stop there; the three.js upgrade stays. Phones, all other levels and WebGL 2 draw as they do now and never load it.
+
+Drawing the smallest triangles in a compute shader comes last, if at all. It needs 64-bit atomic operations to do it well. Chrome has added them; whether Safari and Firefox have them is still to be checked.
+
 ### Proposed quality profiles
 
 | Feature | Mobile Lite | Mobile High | Desktop | Ultra |

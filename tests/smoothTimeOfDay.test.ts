@@ -377,7 +377,9 @@ describe('the world light (shaderLib ubStreetLight / ubSirenWash / ubBlastFlash,
       // nothing by day: `normalView` would only be set on the paths that run the lamp loop).
       const main = f.slice(f.search(/(fn|void) main\(/));
       expect(main.indexOf('normalWorld =')).toBeGreaterThan(0);
-      expect(main.indexOf('normalWorld =')).toBeLessThan(main.search(/if \(/));
+      const branch = main.search(/if \(/);
+      if (branch >= 0) expect(main.indexOf('normalWorld =')).toBeLessThan(branch);
+      expect(main.indexOf('normalWorld =')).toBeLessThan(main.indexOf('feStreetLight('));
     }
 
     // Instanced, lamp light only.

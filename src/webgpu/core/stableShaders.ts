@@ -34,21 +34,54 @@ interface NodeUniformLike {
   name: string;
   id: number;
 }
+interface UniformLike {
+  name: string;
+  nodeUniform?: { node?: { id?: number } };
+}
 interface UniformsGroupLike {
-  uniforms: { name: string }[];
+  isNodeUniformsGroup?: boolean;
+  uniforms: UniformLike[];
+}
+interface BindGroupLike {
+  bindings?: UniformsGroupLike[];
+  constructor: new (name: string, bindings: unknown[]) => BindGroupLike;
+}
+interface BindingLike {
+  isNodeUniformsGroup?: boolean;
+  uniforms?: UniformLike[];
+  groupNode?: { shared?: boolean };
+  nodeUniform?: { id?: number };
 }
 interface BuilderLike {
   object: THREE.Object3D | null;
+  renderer?: { _currentRenderContext?: object };
   uniformGroups: Record<string, UniformsGroupLike | undefined>;
   /** Our per-shader buffer numbering. */
   __stableBuffers?: Map<NodeUniformLike, string>;
 }
 type BuilderProto = {
   getUniformFromNode(this: BuilderLike, node: unknown, type: string, stage?: string, name?: string | null): NodeUniformLike;
+  _getBindGroup?(this: BuilderLike, groupName: string, bindings: BindingLike[]): BindGroupLike;
   buildCode(this: BuilderLike): void;
   build(this: BuilderLike, ...args: unknown[]): unknown;
   buildAsync?(this: BuilderLike, ...args: unknown[]): unknown;
 };
+
+/**
+ * Deterministic uniform order for WGSL structs and shared bind groups: named engine uniforms (such as
+ * `cameraWorldMatrix`) first in alphabetical order, then `nodeUniform*` by name. Independent of `UniformNode.id`
+ * creation order across maps and sessions.
+ */
+function compareUniforms(a: UniformLike, b: UniformLike): number {
+  const an = a.name.startsWith('nodeUniform') ? 1 : 0;
+  const bn = b.name.startsWith('nodeUniform') ? 1 : 0;
+  if (an !== bn) return an - bn;
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
+function sortUniformGroup(g: UniformsGroupLike | undefined): void {
+  if (g && Array.isArray(g.uniforms) && g.uniforms.length > 1) g.uniforms.sort(compareUniforms);
+}
 
 let installed = false;
 
@@ -133,13 +166,71 @@ export function installStableShaderCode(): boolean {
     return u;
   };
 
-  // 2. Each shared uniform group's members in name order, before the code (and the layout) is made from them.
+  // 2. Each uniform group's members in deterministic name order (named uniforms first), before the code AND layout
+  //    are made from them. three r186's `NodeBuilder._getBindGroup` re-sorts shared groups (`render`, `frame`) by
+  //    `node.id` (global creation order) right inside `buildCode` -> `sortBindingGroups`, which undoes a sort done
+  //    only in `buildCode` and lets e.g. `cameraWorldMatrix` move between maps. Sort them in `_getBindGroup` too, and
+  //    cache shared bind groups by the exact `name:node.id` order so layout and WGSL struct always match.
+  const sharedGroupsByContext = new WeakMap<object, Map<string, BindGroupLike>>();
+  const origGetBindGroup = proto._getBindGroup;
+  if (typeof origGetBindGroup === 'function') {
+    proto._getBindGroup = function (groupName, bindings) {
+      const groupNode = bindings[0]?.groupNode;
+      let shared = groupNode?.shared === true;
+      if (shared) {
+        for (let i = 1; i < bindings.length; i++) {
+          if (groupNode !== bindings[i].groupNode) { shared = false; break; }
+        }
+      }
+      if (!shared) return origGetBindGroup.call(this, groupName, bindings);
+      const savedSorts: [UniformLike[], UniformLike[]['sort']][] = [];
+      let exactKey = `${groupName}|`;
+      for (const b of bindings) {
+        if (b.isNodeUniformsGroup && Array.isArray(b.uniforms)) {
+          sortUniformGroup(b as UniformsGroupLike);
+          exactKey += b.uniforms.map((u) => `${u.name}:${u.nodeUniform?.node?.id ?? ''}`).join(',');
+          const arr = b.uniforms;
+          savedSorts.push([arr, arr.sort]);
+          arr.sort = () => arr;
+        } else {
+          exactKey += String(b.nodeUniform?.id ?? '');
+        }
+        exactKey += ';';
+      }
+      const ctx = this.renderer?._currentRenderContext || this.renderer || this;
+      let cache = sharedGroupsByContext.get(ctx);
+      if (!cache) sharedGroupsByContext.set(ctx, (cache = new Map()));
+      const hit = cache.get(exactKey);
+      if (hit) {
+        for (const [arr, sort] of savedSorts) arr.sort = sort;
+        return hit;
+      }
+      let bg: BindGroupLike;
+      try {
+        bg = origGetBindGroup.call(this, groupName, bindings);
+      } finally {
+        for (const [arr, sort] of savedSorts) arr.sort = sort;
+      }
+      // If three's internal id-only cache returned a group laid out differently, wrap a fresh BindGroup with our order.
+      if (bg.bindings) {
+        let bgKey = `${groupName}|`;
+        for (const b of bg.bindings) {
+          if (b.isNodeUniformsGroup && Array.isArray(b.uniforms)) {
+            bgKey += b.uniforms.map((u) => `${u.name}:${u.nodeUniform?.node?.id ?? ''}`).join(',');
+          } else {
+            bgKey += String((b as BindingLike).nodeUniform?.id ?? '');
+          }
+          bgKey += ';';
+        }
+        if (bgKey !== exactKey) bg = new bg.constructor(groupName, bindings);
+      }
+      cache.set(exactKey, bg);
+      return bg;
+    };
+  }
   const buildCode = proto.buildCode;
   proto.buildCode = function () {
-    for (const key in this.uniformGroups) {
-      const g = this.uniformGroups[key];
-      if (g && Array.isArray(g.uniforms) && g.uniforms.length > 1) g.uniforms.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    }
+    for (const key in this.uniformGroups) sortUniformGroup(this.uniformGroups[key]);
     return buildCode.call(this);
   };
 

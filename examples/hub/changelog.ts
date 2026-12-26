@@ -4,7 +4,8 @@
  * collapsed to their headlines; the rest come with "Show all".
  *
  * The changelog's markdown is small: `## <version>`, `### <headline>`, bullets (`- `, nested by two spaces, wrapped
- * lines indented under them), paragraphs, `code` and **bold**. Everything is escaped before those are applied.
+ * lines indented under them), paragraphs, `code`, **bold** and [links](docs/…). Everything is escaped before those are
+ * applied.
  */
 
 /** One release: its version and its `###` sections, as markdown. */
@@ -42,11 +43,25 @@ export function parseChangelog(markdown: string): ChangelogRelease[] {
 
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** `code` and **bold**, on escaped text (a backtick span is left as it is inside). */
+/** Where the changelog's relative links (`docs/roadmap/…`) lead: the site has no copy of the documents. */
+const REPOSITORY = 'https://github.com/pydron-bot/fresnel-engine/blob/main/';
+
+/** `[text](docs/….md)` or `[text](https://…)`, on escaped text. Any other kind of address stays as it is written. */
+const links = (escaped: string): string =>
+  escaped.replace(/\[([^\]]+)\]\((https:\/\/[^\s()]+|[\w-][\w./#-]*)\)/g, (_, text: string, to: string) => {
+    const href = to.startsWith('https://') ? to : REPOSITORY + to;
+    return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+  });
+
+/** `code`, **bold** and links, on escaped text (a backtick span is left as it is inside). */
 export function inlineMarkdown(text: string): string {
   return escapeHtml(text)
     .split(/(`[^`]+`)/)
-    .map((part) => (part.length > 2 && part.startsWith('`') && part.endsWith('`') ? `<code>${part.slice(1, -1)}</code>` : part.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')))
+    .map((part) =>
+      part.length > 2 && part.startsWith('`') && part.endsWith('`')
+        ? `<code>${part.slice(1, -1)}</code>`
+        : links(part).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'),
+    )
     .join('');
 }
 
