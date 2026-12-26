@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 69 complete: `origin/feat/tree-designer` (`c9e9a813`) report
+
+Full 12-config table, walk-back LOD log, and lost-device details: [j69_tree_designer.md](../benchmarks/j69_tree_designer.md) · proof sheet: [j69_forest_walk_and_loss.webp](../benchmarks/j69_proof/j69_forest_walk_and_loss.webp).
+
+- **Setup:** Quadro P1000 (`Chrome 153`, Vulkan WebGPU & WebGL 2), `features/tree-designer/index.html` (30-kind default orchard) and `?forest=2000` (5 kinds, 2,000 trees), `phone` (`390×844`), `high` (`1280×720`), `ultra` (`1280×720`). Host load `6.63 → 9.08`.
+- **Headline numbers:**
+  - `default` (30 kinds, `123` geom / `125` tex): `phone` `43d / 31.6k tris`, `0.98 / 1.49 ms` GPU (`6` samples), `76–95 MB` heap, `6.0–15.0 s` load; `high`/`ultra` `59d / 199.8k tris`, `4.80–7.43 ms` GPU (`1–2` samples), `157–170 MB` heap, `13.5–24.0 s` load.
+  - `?forest=2000` (5 kinds, `22` geom / `30` tex): `phone` `19d / 53.4k tris`, `1.20 / 1.21 ms` GPU (`13` samples), `35–38 MB` heap, `1.8–3.7 s` load; `high`/`ultra` `20d / 533.9k tris`, `9.97–11.55 ms` GPU (`2` samples), `56–68 MB` heap, `4.3–6.4 s` load, single max frame `225.8–263.6 ms` (`p50` `3.0–3.8 ms`).
+  - Zero console errors across all normal runs (`1` error on `forest2000_high_webgl` from the intentional context loss).
+- **Walk-back LOD (`forest2000_high_webgpu`, `z = 60 → 220`):** smooth fogged handoff from `20d / 600.0k tris` (`41/88/221/1650`) → `16d / 338.8k` (`0/24/238/1738` at `z=108`) → `12d / 86.3k` (`0/0/54/1946` at `z=152`) → `8d / 9.5k tris` (`0/0/0/2000` at `z=220`).
+- **Key findings:**
+  1. **No lost-device recovery on either backend:** `tree-designer/main.ts` uses a bare `WebGPURenderer` with no `onLost` / `GamePipeline` hook. WebGPU `device.destroy()` fires `dev.lost`, logs `0` errors, returns `meanLuma: 0` on 2D canvas readback, and leaves the swapchain frozen on the last frame. WebGL 2 `WEBGL_lose_context` fires `webglcontextlost`, logs `WebGL Device Lost`, and stays permanently black (`restoredLuma: 0`, `0d / 0 tris`) after `restoreContext()`.
+  2. **`ultra` currently equals `high`:** `tree-designer/main.ts:17,290` only branches on `tier === 'phone'` (`{ tier: phone ? 'phone' : 'high' }`), giving identical `draws`, `tris`, `counts`, and `pixelRatio`.
+  3. **Minor polish:** `?forest=2000` spawns right inside/against a tree canopy; the `330×330` ground plane edge shows at `z = 220`.
+  4. **Timer caveat:** `timestamp-query` only yielded `1–2` samples on `high`/`ultra` (`6–13` on `phone`); WebGL 2 has no GPU timer.
+- **Next:** Starting **Job 70** (`feat/small-lights` branched from `origin/wip/rc80` @ `5721b1f1`).
+
 ## 2026-12-26 — Job 68 complete (`feat/curbside-clouds` @ `283d1db6`)
 
 - **Commits:**
