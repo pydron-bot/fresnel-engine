@@ -108,6 +108,24 @@ describe('getting a world ready before play', () => {
     expect(await most(true)).toBeGreaterThan(8);
   });
 
+  it('sends a waiting world\'s pictures up a megabyte a turn, before its first shader', async () => {
+    const { built, pipeline } = chain(3), scene = new THREE.Scene();
+    for (const [i, size] of [512, 512, 128, 64, 64].entries()) {
+      const map = new THREE.Texture({ width: size, height: size } as never);
+      map.name = `p${i}`;
+      map.needsUpdate = true;
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial({ map })));
+    }
+    pipeline.renderer.initTexture = (t: THREE.Texture) => void built.push(t.name);
+    Object.assign(pipeline, {
+      scene, links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) }, instanceCuller: { *twinSteps() {} },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0, forcePrewarmState: () => () => {},
+    });
+    await pipeline.prewarm({ frames: 0, awaitGpu: false, pace: async () => (built.push('|'), 50) });
+    expect(built.join(' ')).toMatch(/^\| p0 \| p1 \| p2 p3 p4 \| o1 o2 o3 quad/);
+  });
+
   it('says how far along a paced warm-up is after every slice', async () => {
     const w = waiting(12, async () => {});
     const far: number[] = [];

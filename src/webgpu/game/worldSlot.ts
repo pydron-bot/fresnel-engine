@@ -65,7 +65,7 @@ export const FREE_BYTES_AT_ONCE = 2 * 1024 * 1024;
 const STORAGE = 3;
 
 /** What a picture takes on the GPU, roughly (its mipmaps and samples left out). */
-function bytesOfPicture(t: { image?: unknown; width?: number; height?: number }): number {
+export function bytesOfPicture(t: { image?: unknown; width?: number; height?: number }): number {
   const { width = 0, height = 0, depth = 1, data } = (t.image ?? t) as { width?: number; height?: number; depth?: number; data?: ArrayBufferView | null };
   return data?.byteLength ?? width * height * depth * 4;
 }

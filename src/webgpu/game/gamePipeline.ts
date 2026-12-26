@@ -47,7 +47,7 @@ import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import type { ClusteredLightManager } from '../lighting/clusteredLights';
 import { FrameOverrides } from './frameOverrides';
-import { FREE_BYTES_AT_ONCE, WorldSlot } from './worldSlot';
+import { bytesOfPicture, FREE_BYTES_AT_ONCE, WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
@@ -375,6 +375,8 @@ export interface GamePipelineOptions {
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
 export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
+/** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
+const PICTURE_BYTES_AT_ONCE = 1024 * 1024;
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
 /** For a renderer that holds one world only. */
@@ -1272,20 +1274,22 @@ export class GamePipeline {
         const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
         // The world's textures go up while the GPU process has nothing else to do: between pipelines that are being
         // compiled, handing it a canvas or a picture waits for them (over a second of it on a Quadro P1000).
-        if (!opts.pace || this.alone) {
-          const restore = this.forcePrewarmState(!!opts.includeHidden);
-          let maps: THREE.Texture[];
-          try { maps = drawnPictures(this.scene); } finally { restore(); }
-          let since = performanceNow();
-          for (const map of maps) {
-            if (this.disposed) break;
-            try { this.renderer.initTexture?.(map); } catch { /* It goes up when it is first drawn. */ }
-            if (performanceNow() - since < sliceMs) continue;
-            await yieldNow();
-            since = performanceNow();
-          }
-        }
+        // Behind a game being played, a few at a time: what an upload costs the GPU can't be read off the clock here.
         if (opts.pace) await yieldNow();
+        const restore = this.forcePrewarmState(!!opts.includeHidden);
+        let maps: THREE.Texture[];
+        try { maps = drawnPictures(this.scene); } finally { restore(); }
+        let since = performanceNow(), bytes = 0;
+        for (const map of maps) {
+          if (this.disposed) break;
+          try { this.renderer.initTexture?.(map); } catch { /* It goes up when it is first drawn. */ }
+          bytes += bytesOfPicture(map as { image?: unknown });
+          if (performanceNow() - since < sliceMs && (!opts.pace || this.alone || bytes < PICTURE_BYTES_AT_ONCE)) continue;
+          await yieldNow('its pictures, to the GPU');
+          since = performanceNow();
+          bytes = 0;
+        }
+        if (opts.pace) await yieldNow('its pictures, to the GPU');
         if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
