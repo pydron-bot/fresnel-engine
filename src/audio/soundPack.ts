@@ -5,7 +5,7 @@
  *
  * Every call says whether it could play. While a pack is loading, or couldn't be, a game falls back to its synth.
  */
-import { coarse, FAINT, locate, SoundSpace, type Ear, type PlacedSound, type PlaceOptions, type SoundSpaceOptions } from './soundSpace';
+import { FAINT, locate, SoundSpace, type Ear, type PlacedSound, type PlaceOptions, type SoundSpaceOptions, type WidePlace } from './soundSpace';
 import type { WideSound } from './wideSound';
 
 export interface SoundClip {
@@ -102,15 +102,10 @@ interface Loop {
 /** Two voices of one clip, half a loop apart, that together fill a side. */
 interface Wide {
   id: string;
-  sound: WideSound;
-  parts: { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode | null }[];
-  gain: number;
+  place: WidePlace;
+  sources: AudioBufferSourceNode[];
   rate: number;
   asked: number;
-  next: number;
-  sentGain: number;
-  sentRate: number;
-  sentPans: [number, number];
 }
 
 export interface Heard {
@@ -119,6 +114,8 @@ export interface Heard {
   pan: number;
   /** Lowpass, Hz. */
   cutoff: number;
+  /** How much of it the hall gets, 0 … 1, for a `SoundSpace` whose `echo` has `each`. Default 1. */
+  echo?: number;
 }
 
 const EAR: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
@@ -170,7 +167,6 @@ export class SoundKit {
   set plain(on: boolean) {
     this.flat = on;
     if (this.space) this.space.plain = on;
-    for (const w of this.wides) w.next = 0;
   }
 
   /** Fetch a pack and add its sounds. False if it couldn't be had (the game goes on without). */
@@ -239,10 +235,9 @@ export class SoundKit {
     }
     for (let i = this.wides.length - 1; i >= 0; i--) {
       const w = this.wides[i];
-      if (now - w.asked > LOOP_HOLD) {
-        this.endWide(w, 0.6);
-        this.wides.splice(i, 1);
-      } else if (now >= w.next) this.spread(w, now, false);
+      if (now - w.asked <= LOOP_HOLD) continue;
+      this.endWide(w, 0.6);
+      this.wides.splice(i, 1);
     }
   }
 
@@ -407,61 +402,34 @@ export class SoundKit {
       void this.decode(clip);
       return false;
     }
-    const gain = wide.level * (o.gain ?? 1) * (this.specs[name]?.gain ?? 1), now = ctx.currentTime;
+    const gain = (o.gain ?? 1) * (this.specs[name]?.gain ?? 1), rate = Math.min(4, Math.max(0.25, o.rate ?? 1)), now = ctx.currentTime, heard = wide.level * gain >= FAINT;
     let w: Wide | undefined;
     for (let i = 0; i < this.wides.length; i++) if (this.wides[i].id === id) w = this.wides[i];
     if (!w) {
-      if (gain < FAINT) return true;
-      w = { id, sound: wide, parts: [], gain, rate: o.rate ?? 1, asked: now, next: 0, sentGain: 0, sentRate: 0, sentPans: [0, 0] };
+      if (!heard) return true;
+      w = { id, place: this.space.wide(wide, gain), sources: [], rate, asked: now };
       const long = clip.loop || buffer.duration, from = this.random() * long;
       for (let i = 0; i < 2; i++) {
-        const source = this.looping(buffer, clip), level = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-        coarse(level.gain);
-        level.gain.value = 0;
-        source.connect(level);
-        if (pan) {
-          coarse(pan.pan);
-          level.connect(pan).connect(this.limiter!);
-        } else level.connect(this.limiter!);
+        const source = this.looping(buffer, clip);
+        source.playbackRate.value = rate;
+        source.connect(w.place.inputs[i]);
         source.start(now, source.loopStart + ((from + (i * long) / 2) % long));
-        w.parts.push({ source, gain: level, pan });
+        w.sources.push(source);
       }
       this.wides.push(w);
-      this.spread(w, now, true);
     }
-    w.gain = gain;
-    w.rate = o.rate ?? 1;
-    if (gain >= FAINT) w.asked = now;
+    w.place.gain = gain;
+    if (Math.abs(rate - w.rate) > 0.002) {
+      w.rate = rate;
+      for (const source of w.sources) source.playbackRate.value = rate;
+    }
+    if (heard) w.asked = now;
     return true;
   }
 
-  /** The two voices to the side it is on, and as far apart as it is wide. */
-  private spread(w: Wide, now: number, first: boolean): void {
-    w.next = now + 0.1;
-    const { facing } = this.space!, side = this.flat ? 0 : w.sound.side;
-    const across = -w.sound.dirX * facing.dirZ + w.sound.dirZ * facing.dirX;
-    const middle = 0.65 * across * side, apart = this.flat ? 0 : 0.2 + 0.5 * (1 - side * Math.abs(across));
-    // Each half the power: together as loud as one voice in the middle.
-    const gain = w.gain * Math.SQRT1_2, rate = Math.min(4, Math.max(0.25, w.rate));
-    const louder = Math.abs(gain - w.sentGain) > Math.max(0.001, 0.023 * w.sentGain), faster = first || Math.abs(rate - w.sentRate) > 0.002;
-    for (let i = 0; i < 2; i++) {
-      const p = w.parts[i], pan = Math.min(0.85, Math.max(-0.85, middle + (i ? apart : -apart)));
-      if (louder) p.gain.gain.setTargetAtTime(gain, now, 0.2);
-      if (faster) p.source.playbackRate.value = rate;
-      if (!p.pan || (!first && Math.abs(pan - w.sentPans[i]) <= 0.01)) continue;
-      w.sentPans[i] = pan;
-      if (first) p.pan.pan.value = pan;
-      else p.pan.pan.setTargetAtTime(pan, now, 0.12);
-    }
-    if (louder) w.sentGain = gain;
-    if (faster) w.sentRate = rate;
-  }
-
   private endWide(w: Wide, fade: number): void {
-    for (const p of w.parts) {
-      p.gain.gain.setTargetAtTime(0, this.ctx?.currentTime ?? 0, fade / 5);
-      this.stop(p.source, fade, p.pan ?? p.gain);
-    }
+    w.place.release(fade);
+    for (const source of w.sources) this.stop(source, fade);
   }
 
   /** Stop everything (the pause menu, a new context). */
@@ -484,12 +452,9 @@ export class SoundKit {
     this.packs.clear();
   }
 
-  /** Stop `source` once its voice has faded, and take it (and `last`, if it has a chain of its own) off the graph. */
-  private stop(source: AudioBufferSourceNode, fade: number, last?: AudioNode): void {
-    source.onended = () => {
-      source.disconnect();
-      last?.disconnect();
-    };
+  /** Stop `source` once its voice has faded, and take it off the graph. */
+  private stop(source: AudioBufferSourceNode, fade: number): void {
+    source.onended = () => source.disconnect();
     source.stop((this.ctx?.currentTime ?? 0) + fade + 0.05);
   }
 

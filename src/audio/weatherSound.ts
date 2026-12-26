@@ -9,9 +9,11 @@
  *   longer the farther they are, swelling and fading a few times as the sound from different parts of the channel
  *   arrives. At most four rolls at once.
  *
- * Mix it into any node (`AudioBus.output`, a mixer bus). Every voice stops and disconnects itself.
+ * Mix it into any node (`AudioBus.output`, a mixer bus). Every voice stops and disconnects itself. In a `SoundSpace`
+ * the wind can have a side of its own (`windTo`) and thunder the place of its strike (`thunder`'s `from`).
  */
 import { getNoiseBuffer } from './noise';
+import type { PlacedSound } from './soundSpace';
 
 const SPEED_OF_SOUND = 343;
 const MAX_THUNDER = 4;
@@ -23,15 +25,15 @@ export class WeatherSound {
   private readonly out: GainNode;
   private readonly rainHiss: GainNode;
   private readonly rainLow: GainNode;
-  private readonly windGain: GainNode;
-  private readonly windFilter: BiquadFilterNode;
+  private readonly winds: { gain: GainNode; filter: BiquadFilterNode }[];
   private readonly loops: AudioBufferSourceNode[] = [];
   private gust = 0.5;
   private gustV = 0;
   private thunders = 0;
   private disposed = false;
 
-  constructor(private readonly ctx: BaseAudioContext, dest: AudioNode, volume = 1) {
+  /** `windTo`: where the wind goes instead of `dest`, a loop of its own for each and as loud there: the inputs of a `SoundSpace.wide`. */
+  constructor(private readonly ctx: BaseAudioContext, dest: AudioNode, volume = 1, windTo?: readonly AudioNode[]) {
     const c = ctx;
     this.out = c.createGain();
     this.out.gain.value = volume;
@@ -56,10 +58,15 @@ export class WeatherSound {
     this.rainLow = c.createGain(); this.rainLow.gain.value = 0;
     r2.connect(bp).connect(this.rainLow).connect(this.out);
     // Wind.
-    const w = loop(0.41);
-    this.windFilter = c.createBiquadFilter(); this.windFilter.type = 'lowpass'; this.windFilter.frequency.value = 400; this.windFilter.Q.value = 1.2;
-    this.windGain = c.createGain(); this.windGain.gain.value = 0;
-    w.connect(this.windFilter).connect(this.windGain).connect(this.out);
+    this.winds = (windTo ?? [this.out]).map((to, i) => {
+      const filter = c.createBiquadFilter(), gain = c.createGain();
+      filter.type = 'lowpass';
+      filter.frequency.value = 400;
+      filter.Q.value = 1.2;
+      gain.gain.value = 0;
+      loop(0.41 - i * 0.04).connect(filter).connect(gain).connect(to);
+      return { gain, filter };
+    });
   }
 
   /** Master level of the weather sounds. */
@@ -80,17 +87,20 @@ export class WeatherSound {
     this.gustV *= 1 - k * 0.6;
     this.gust = Math.max(0, Math.min(1, this.gust + this.gustV * k));
     const wv = Math.max(0, Math.min(2, this.wind));
-    this.windGain.gain.setTargetAtTime(wv * (0.03 + 0.09 * this.gust), t, 0.3);
-    this.windFilter.frequency.setTargetAtTime(250 + 700 * this.gust * Math.min(1, wv), t, 0.3);
+    for (const { gain, filter } of this.winds) {
+      gain.gain.setTargetAtTime(wv * (0.03 + 0.09 * this.gust), t, 0.3);
+      filter.frequency.setTargetAtTime(250 + 700 * this.gust * Math.min(1, wv), t, 0.3);
+    }
   }
 
   /**
    * Thunder from a strike `distance` m away, arriving after `distance / 343` s (or after `delay` s). Returns the
-   * seconds until it is heard, or −1 when four rolls are already playing.
+   * seconds until it is heard, or −1 when four rolls are already playing. `from`: a placed sound to play it through,
+   * which it keeps until it is over.
    */
-  thunder(distance: number, delay?: number): number {
+  thunder(distance: number, delay?: number, from?: PlacedSound): number {
     if (this.disposed || this.thunders >= MAX_THUNDER) return -1;
-    const c = this.ctx;
+    const c = this.ctx, to = from?.input ?? this.out;
     const d = Math.max(50, distance);
     const wait = delay ?? d / SPEED_OF_SOUND;
     const t0 = c.currentTime + wait;
@@ -109,7 +119,7 @@ export class WeatherSound {
     const lp2 = c.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = Math.max(120, lp1.frequency.value * 1.4);
     const g = c.createGain();
     g.gain.value = 0;
-    src.connect(lp1).connect(lp2).connect(g).connect(this.out);
+    src.connect(lp1).connect(lp2).connect(g).connect(to);
     voices.push(lp1, lp2, g);
     sources.push(src);
     // Swells: sound from nearer and farther parts of the channel arriving one after another.
@@ -125,6 +135,7 @@ export class WeatherSound {
     g.gain.setTargetAtTime(0, Math.max(at, t0 + length * 0.6), length * 0.18);
     src.start(t0);
     src.stop(t0 + length + 1.5);
+    from?.keep(t0 + length + 1.5);
 
     // Near: the crack (a tearing high burst) and a thump.
     if (d < 2500) {
@@ -135,7 +146,7 @@ export class WeatherSound {
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
       const cg = c.createGain();
       cg.gain.value = 0;
-      cs.connect(hp).connect(cg).connect(this.out);
+      cs.connect(hp).connect(cg).connect(to);
       cg.gain.setValueAtTime(0, t0);
       cg.gain.linearRampToValueAtTime(0.7 * near, t0 + 0.006);
       cg.gain.setTargetAtTime(0, t0 + 0.03, 0.09 + 0.1 * Math.random());
@@ -147,7 +158,7 @@ export class WeatherSound {
       th.frequency.exponentialRampToValueAtTime(32, t0 + 0.5);
       const tg = c.createGain();
       tg.gain.value = 0;
-      th.connect(tg).connect(this.out);
+      th.connect(tg).connect(to);
       tg.gain.setValueAtTime(0, t0);
       tg.gain.linearRampToValueAtTime(0.9 * near, t0 + 0.012);
       tg.gain.setTargetAtTime(0, t0 + 0.05, 0.18);
@@ -172,6 +183,7 @@ export class WeatherSound {
       try { s.stop(); } catch { /* already stopped */ }
       s.disconnect();
     }
+    for (const w of this.winds) w.gain.disconnect();
     this.out.disconnect();
   }
 }

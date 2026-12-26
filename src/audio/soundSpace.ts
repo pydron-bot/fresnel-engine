@@ -9,12 +9,20 @@
  * when they changed enough to hear. Nothing is made per frame.
  */
 import type { Heard } from './soundPack';
+import type { WideSound } from './wideSound';
 
 /** What stands in the way of sound. */
 export interface SoundWalls {
   /** Is something solid between a and b? Numbers only, so that asking leaves no garbage. */
   blocked(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
+  /** A line stops this short of both ends, m, so that a bar's own wall doesn't muffle its music. Default 1.2; less where people hug walls. */
+  ends?: number;
+  /** How far beside a source the two points are that are looked at in turn, m, which soften corners. Default 2; less in corridors. */
+  beside?: number;
 }
+
+/** What an ear hears of something at (x, y, z), walls aside, written into `out`. `y` NaN: at the ear's height. `locate` is the engine's own. */
+export type SoundLaw = (ear: Ear, x: number, y: number, z: number, near: number, far: number, out: Heard) => Heard;
 
 /** All but `echo` and `binaural` are read as they are needed, so a game may change them while it runs. */
 export interface SoundSpaceOptions {
@@ -24,12 +32,22 @@ export interface SoundSpaceOptions {
   loops?: number;
   /** What muffles. Default nothing. */
   walls?: SoundWalls | null;
-  /** Lines tested against `walls` a frame, for the sounds playing. A new sound has one of its own, up to four a frame. Default 2. */
+  /** Lines tested against `walls` a frame, for the sounds playing. Default 2. */
   rays?: number;
+  /** New sounds a frame that have a line of their own, so that they start muffled. Default 4. */
+  fresh?: number;
+  /** Seconds between two looks at a sound that plays; one shorter than six of them stays as it began. Default 0.05. */
+  every?: number;
+  /** How sides, distances and heights are heard, in place of `locate`. */
+  law?: SoundLaw;
   /** Place sounds round the head for headphones (HRTF). It costs several times as much: not for phones. Default false. */
   binaural?: boolean;
-  /** What `room()` turns up: two short delays, or a hall this many seconds long, which costs more. Default 'delays'. */
-  echo?: 'none' | 'delays' | { hall: number };
+  /**
+   * What `room()` turns up: two short delays, or a hall this many seconds long, which costs more. A hall lets through
+   * what is below `hz` (default 2400); with `each`, every sound gives it as much as the `law` says (`Heard.echo`).
+   * Default 'delays'.
+   */
+  echo?: 'none' | 'delays' | { hall: number; hz?: number; each?: boolean };
 }
 
 /** The listener. A game writes into it each frame. */
@@ -47,6 +65,8 @@ export interface Ear {
   ease: number;
   /** How much duller sounds behind are, 0 … 1. */
   behind: number;
+  /** How far up it looks, radians: only `binaural` minds. Default 0. */
+  tilt?: number;
 }
 
 export interface PlaceOptions {
@@ -76,7 +96,6 @@ export interface PlaceOptions {
 export const FAINT = 0.012;
 /** Sounds at the ear, which are only a gain each. */
 const AT_EAR = 24;
-/** Seconds between two looks at a voice. */
 const LOOK_EVERY = 0.05;
 /** The fade of a voice another takes, s. */
 const STOLEN = 0.03;
@@ -86,11 +105,10 @@ const LOUDER = 1.5;
 const WALL_HZ = 900;
 const WALL_LOSS = 0.6;
 const WALL_EASE = 0.15;
-/** A line of sight ends this short of both ends, m: a bar's own wall doesn't muffle its music. Sources nearer than `CLOSE` are not asked about. */
-const SHORT = 1.2;
-const CLOSE = 3;
-/** The two points beside the source that are looked at in turn, m, which soften corners. */
+const ENDS = 1.2;
 const BESIDE = 2;
+/** Sources nearer than this many `ends` are not asked about. */
+const CLOSE = 2.5;
 const FRESH_RAYS = 4;
 /** Speed of sound, m/s. */
 const SOUND = 343;
@@ -113,7 +131,7 @@ function setAfresh(param: AudioParam, value: number): void {
   param.value = value;
 }
 
-/** What `ear` hears of something at (x, y, z), walls aside. `y` NaN: at the ear's height. */
+/** The engine's `SoundLaw`: inverse distance, duller far off and behind, never quite in one ear alone. */
 export function locate(ear: Ear, x: number, y: number, z: number, near: number, far: number, out: Heard): Heard {
   const rx = x - ear.x, ry = y === y ? y - ear.y : 0, rz = z - ear.z;
   const d = Math.sqrt(rx * rx + ry * ry + rz * rz);
@@ -145,6 +163,8 @@ interface Chain {
   gain: GainNode;
   pan: StereoPannerNode | null;
   head: PannerNode | null;
+  /** Its own share of the hall. */
+  send: GainNode | null;
 }
 
 /** One sound playing in a `SoundSpace`. Connect sources to `input`. */
@@ -181,7 +201,9 @@ export class PlacedSound {
   /** @internal */ sentCutoff = 0;
   /** @internal */ sentPan = 0;
   /** @internal */ sentUp = 0;
+  /** @internal */ sentAhead = 0;
   /** @internal */ sentPitch = 0;
+  /** @internal */ sentEcho = 0;
 
   /** @internal */
   constructor(private readonly space: SoundSpace, /** @internal */ readonly chain: Chain, readonly placed: boolean, readonly loop: boolean, gain: number) {
@@ -210,14 +232,38 @@ export class PlacedSound {
     param.value = this.sentPitch;
   }
 
-  /** Its sources have ended by `until` (the context's time): the voice is free for another then. */
+  /** One of its sources ends at `until` (the context's time). After the last of them the voice is free for another. */
   keep(until: number): void {
-    this.until = until;
+    this.until = this.until === Infinity ? until : Math.max(this.until, until);
   }
 
   /** Fade it out over `fade` seconds and let the voice go. Its sources are the caller's to stop. */
   release(fade = 0.1): void {
     if (this.live) this.space.release(this, fade);
+  }
+}
+
+/**
+ * Something heard from a whole side, as its `WideSound` says: `SoundSpace.wide`. Connect a source to each of `inputs`,
+ * two that differ (two places in one noise), or it is heard from one point.
+ */
+export class WidePlace {
+  /** False once it has been let go. */
+  live = true;
+  /** @internal */ next = 0;
+  /** @internal */ sentGain = 0;
+  /** @internal */ readonly sentPans: [number, number] = [0, 0];
+
+  /** @internal */
+  constructor(private readonly space: SoundSpace, readonly sound: WideSound, /** On top of the sound's own level. */ public gain: number, /** @internal */ readonly parts: readonly [Chain, Chain]) {}
+
+  get inputs(): [AudioNode, AudioNode] {
+    return [this.parts[0].input, this.parts[1].input];
+  }
+
+  /** Fade it out over `fade` seconds. Its sources are the caller's to stop. */
+  release(fade = 0.3): void {
+    if (this.live) this.space.releaseWide(this, fade);
   }
 }
 
@@ -227,13 +273,15 @@ export class SoundSpace {
   /** The ear as it is heard with: `ear` with its facing eased. */
   readonly facing: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 };
   private readonly bus: GainNode;
+  /** What the echo is fed from: all that is placed, or each sound's own share. */
+  private readonly tap: GainNode;
   private readonly placed: PlacedSound[] = [];
   private readonly atEar: PlacedSound[] = [];
+  private readonly wides: WidePlace[] = [];
   private readonly idle: Chain[] = [];
   private readonly idleAtEar: Chain[] = [];
   private readonly leaving: { chain: Chain; at: number }[] = [];
   private readonly heard: Heard = { gain: 1, pan: 0, cutoff: 18000 };
-  private readonly options: SoundSpaceOptions;
   private readonly topCutoff: number;
   private loops = 0;
   private frames = 0;
@@ -249,12 +297,12 @@ export class SoundSpace {
   private echo: { send: GainNode; nodes: AudioNode[] } | null = null;
   private sending = false;
 
-  constructor(readonly context: BaseAudioContext, private readonly out: AudioNode, options: SoundSpaceOptions = {}, readonly ear: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 }) {
-    this.options = options;
+  constructor(readonly context: BaseAudioContext, private readonly out: AudioNode, private readonly options: SoundSpaceOptions = {}, readonly ear: Ear = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0 }) {
     // A phone's headset can bring the context down to 16 kHz.
     this.topCutoff = context.sampleRate ? context.sampleRate * 0.45 : 18000;
     this.bus = context.createGain();
     this.bus.connect(out);
+    this.tap = typeof options.echo === 'object' && options.echo.each ? context.createGain() : this.bus;
     this.here = context.createGain();
     // As loud as a panner in the middle makes a sound in one channel.
     this.here.gain.value = Math.SQRT1_2;
@@ -269,6 +317,7 @@ export class SoundSpace {
     if (on === this.flat) return;
     this.flat = on;
     for (const v of this.placed) v.next = 0;
+    for (const w of this.wides) w.next = 0;
   }
 
   /** Placed sounds playing now. */
@@ -299,6 +348,7 @@ export class SoundSpace {
     facing.vx = ear.vx;
     facing.vz = ear.vz;
     facing.behind = this.flat ? 0 : ear.behind;
+    facing.tilt = ear.tilt;
     this.turn(dt);
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       if (now < this.leaving[i].at) continue;
@@ -307,6 +357,7 @@ export class SoundSpace {
     }
     this.step(this.placed, now);
     this.step(this.atEar, now);
+    for (let i = 0; i < this.wides.length; i++) if (now >= this.wides[i].next) this.spread(this.wides[i], now, false);
     if (options.walls && !this.flat) this.look(options.walls);
     else this.street = 0;
     this.stepRoom(dt, now);
@@ -332,10 +383,11 @@ export class SoundSpace {
   }
 
   private step(list: PlacedSound[], now: number): void {
+    const short = 6 * (this.options.every ?? LOOK_EVERY);
     for (let i = list.length - 1; i >= 0; i--) {
       const v = list[i];
       if (now >= v.until) this.end(v);
-      else if (now >= v.next && !v.fixed && (v.loop || v.until - now > 0.3)) this.update(v, now, false);
+      else if (now >= v.next && !v.fixed && (v.loop || v.until - now > short)) this.update(v, now, false);
     }
   }
 
@@ -344,14 +396,18 @@ export class SoundSpace {
     return v.moving && !this.flat ? passingPitch(this.facing, v.x, v.z, v.vx, v.vz) : 1;
   }
 
+  private locate(x: number, y: number, z: number, near: number, far: number): Heard {
+    return (this.options.law ?? locate)(this.facing, x, y, z, near, far, this.heard);
+  }
+
   /** Work out how `v` is heard, and write what changed enough to notice. */
   private update(v: PlacedSound, now: number, first: boolean): void {
     const past = now - v.last, { chain } = v;
     v.last = now;
-    v.next = now + LOOK_EVERY;
+    v.next = now + (this.options.every ?? LOOK_EVERY);
     let level = v.gain;
     if (v.placed) {
-      const heard = locate(this.facing, v.x, v.y, v.z, v.near, v.far, this.heard);
+      const heard = this.locate(v.x, v.y, v.z, v.near, v.far);
       const behind = this.flat ? 0 : (bits(v.hidden) / 3) * v.muffle;
       v.wall = first || past > 0.5 ? behind : v.wall + (behind - v.wall) * (1 - Math.exp(-past / WALL_EASE));
       level *= heard.gain * (1 - WALL_LOSS * v.wall);
@@ -364,6 +420,11 @@ export class SoundSpace {
         if (first) setAfresh(chain.pan.pan, (v.sentPan = heard.pan));
         else if (Math.abs(heard.pan - v.sentPan) > 0.01) chain.pan.pan.setTargetAtTime((v.sentPan = heard.pan), now, 0.06);
       } else if (chain.head) this.aim(v, chain.head, first);
+      if (chain.send) {
+        const { echo = 1 } = heard;
+        if (first) setAfresh(chain.send.gain, (v.sentEcho = echo));
+        else if (Math.abs(echo - v.sentEcho) > 0.01) chain.send.gain.setTargetAtTime((v.sentEcho = echo), now, 0.08);
+      }
     }
     v.level = level;
     if (first) setAfresh(chain.gain.gain, (v.sentGain = v.loop ? 0 : level));
@@ -378,8 +439,11 @@ export class SoundSpace {
   private aim(v: PlacedSound, head: PannerNode, first: boolean): void {
     const { facing: e } = this, rx = v.x - e.x, ry = v.y === v.y ? v.y - e.y : 0, rz = v.z - e.z;
     const d = Math.max(0.01, Math.sqrt(rx * rx + ry * ry + rz * rz));
-    const right = (-rx * e.dirZ + rz * e.dirX) / d, up = ry / d, ahead = (rx * e.dirX + rz * e.dirZ) / d;
-    if (!first && Math.abs(right - v.sentPan) + Math.abs(up - v.sentUp) < 0.01) return;
+    const right = (-rx * e.dirZ + rz * e.dirX) / d, level = (rx * e.dirX + rz * e.dirZ) / d, tilt = e.tilt ?? 0;
+    // As seen from a head that looks up or down.
+    const c = Math.cos(tilt), s = Math.sin(tilt), up = (ry / d) * c - level * s, ahead = level * c + (ry / d) * s;
+    if (!first && Math.abs(right - v.sentPan) + Math.abs(up - v.sentUp) + Math.abs(ahead - v.sentAhead) < 0.01) return;
+    v.sentAhead = ahead;
     v.sentPan = right;
     v.sentUp = up;
     head.positionX.value = right;
@@ -416,16 +480,16 @@ export class SoundSpace {
 
   /** Is the source, or the point beside it that `turn` is for, behind something? */
   private cast(walls: SoundWalls, x: number, y: number, z: number, turn: number): boolean {
-    const { facing: e } = this, oy = y === y ? y : e.y;
+    const { facing: e } = this, oy = y === y ? y : e.y, { ends = ENDS, beside = BESIDE } = walls;
     let dx = x - e.x, dz = z - e.z;
     const flat = Math.sqrt(dx * dx + dz * dz), dy = oy - e.y;
-    if (flat * flat + dy * dy < CLOSE * CLOSE) return false;
+    if (flat * flat + dy * dy < (CLOSE * ends) ** 2) return false;
     if (turn > 0 && flat > 0.01) {
-      const by = ((turn === 1 ? 1 : -1) * BESIDE) / flat, ox = dx;
+      const by = ((turn === 1 ? 1 : -1) * beside) / flat, ox = dx;
       dx -= dz * by;
       dz += ox * by;
     }
-    const k = SHORT / Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const k = ends / Math.sqrt(dx * dx + dy * dy + dz * dz);
     return walls.blocked(e.x + dx * k, e.y + dy * k, e.z + dz * k, e.x + dx * (1 - k), e.y + dy * (1 - k), e.z + dz * (1 - k));
   }
 
@@ -435,7 +499,7 @@ export class SoundSpace {
     const { x, z, loop = false, rank = 1, near = 8, far = 90, muffle = 1, gain = 1 } = o, y = o.y ?? NaN;
     const placed = x !== undefined && z !== undefined, list = placed ? this.placed : this.atEar;
     let level = gain, hidden = 0;
-    if (placed) level *= locate(this.facing, x, y, z, near, far, this.heard).gain;
+    if (placed) level *= this.locate(x, y, z, near, far).gain;
     if (level < FAINT) return null;
     const full = placed && loop && this.loops >= (this.options.loops ?? 16);
     const crowded = full || list.length >= (placed ? this.options.voices ?? 24 : AT_EAR);
@@ -445,7 +509,7 @@ export class SoundSpace {
       if (!worst || level * rank <= worst.level * worst.rank * (loop ? LOUDER : 1)) return null;
     }
     const { walls } = this.options;
-    if (placed && walls && !this.flat && muffle > 0 && this.fresh < FRESH_RAYS) {
+    if (placed && walls && !this.flat && muffle > 0 && this.fresh < (this.options.fresh ?? FRESH_RAYS)) {
       this.fresh++;
       if (this.cast(walls, x, y, z, 0)) hidden = 7;
       if (worst && level * (hidden ? 1 - WALL_LOSS * muffle : 1) * rank <= worst.level * worst.rank * (loop ? LOUDER : 1)) return null;
@@ -466,8 +530,60 @@ export class SoundSpace {
     list.push(v);
     this.update(v, this.context.currentTime, true);
     // Not all at once.
-    v.next += (this.frames % 3) * (LOOK_EVERY / 3);
+    v.next += (this.frames % 3) * ((this.options.every ?? LOOK_EVERY) / 3);
     return v;
+  }
+
+  /**
+   * Something from a whole side (a coast, the wind), or from all round, as `sound` says; it follows what is written
+   * there. Two voices, outside the limit. It starts from silence.
+   */
+  wide(sound: WideSound, gain = 1): WidePlace {
+    const w = new WidePlace(this, sound, gain, [this.part(), this.part()]);
+    this.wides.push(w);
+    this.spread(w, this.context.currentTime, true);
+    return w;
+  }
+
+  private part(): Chain {
+    const c = this.context, gain = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    coarse(gain.gain);
+    gain.gain.value = 0;
+    if (pan) {
+      coarse(pan.pan);
+      gain.connect(pan).connect(this.out);
+    } else gain.connect(this.out);
+    return { input: gain, filter: null, gain, pan, head: null, send: null };
+  }
+
+  /** The two voices to the side it is on, and as far apart as it is wide. */
+  private spread(w: WidePlace, now: number, first: boolean): void {
+    w.next = now + 0.1;
+    const { facing } = this, side = this.flat ? 0 : w.sound.side;
+    const across = -w.sound.dirX * facing.dirZ + w.sound.dirZ * facing.dirX;
+    const middle = 0.65 * across * side, apart = this.flat ? 0 : 0.2 + 0.5 * (1 - side * Math.abs(across));
+    // Each half the power: together as loud as one voice in the middle.
+    const gain = w.sound.level * w.gain * Math.SQRT1_2, louder = Math.abs(gain - w.sentGain) > Math.max(0.001, 0.023 * w.sentGain);
+    for (let i = 0; i < 2; i++) {
+      const p = w.parts[i], pan = Math.min(0.85, Math.max(-0.85, middle + (i ? apart : -apart)));
+      if (louder) p.gain.gain.setTargetAtTime(gain, now, 0.2);
+      if (!p.pan || (!first && Math.abs(pan - w.sentPans[i]) <= 0.01)) continue;
+      w.sentPans[i] = pan;
+      if (first) p.pan.pan.value = pan;
+      else p.pan.pan.setTargetAtTime(pan, now, 0.12);
+    }
+    if (louder) w.sentGain = gain;
+  }
+
+  /** @internal */
+  releaseWide(w: WidePlace, fade: number): void {
+    const now = this.context.currentTime;
+    w.live = false;
+    this.wides.splice(this.wides.indexOf(w), 1);
+    for (const chain of w.parts) {
+      chain.gain.gain.setTargetAtTime(0, now, fade / 5);
+      this.leaving.push({ chain, at: now + fade });
+    }
   }
 
   /** How much the place echoes, 0 … 1; it follows over half a second. 0 costs nothing. */
@@ -481,29 +597,28 @@ export class SoundSpace {
     if (this.amount < 0.005) {
       if (this.sending) {
         this.sending = false;
-        this.bus.disconnect(this.echo!.send);
+        this.tap.disconnect(this.echo!.send);
       }
       return;
     }
     this.echo ??= this.buildEcho();
     if (!this.sending) {
       this.sending = true;
-      this.bus.connect(this.echo.send);
+      this.tap.connect(this.echo.send);
       setAfresh(this.echo.send.gain, (this.sentRoom = 0));
     }
     if (Math.abs(this.amount - this.sentRoom) > 0.01) this.echo.send.gain.setTargetAtTime((this.sentRoom = this.amount), now, 0.1);
   }
 
   private buildEcho(): { send: GainNode; nodes: AudioNode[] } {
-    const c = this.context, send = c.createGain(), dull = c.createBiquadFilter();
+    const c = this.context, { echo = 'delays' } = this.options, send = c.createGain(), dull = c.createBiquadFilter();
     coarse(send.gain);
     // One channel in: what comes back has no side of its own.
     send.channelCount = 1;
     send.channelCountMode = 'explicit';
     dull.type = 'lowpass';
-    dull.frequency.value = Math.min(2400, this.topCutoff);
+    dull.frequency.value = Math.min((typeof echo === 'object' && echo.hz) || 2400, this.topCutoff);
     send.connect(dull);
-    const { echo = 'delays' } = this.options;
     if (typeof echo === 'object') {
       const hall = c.createConvolver(), n = Math.max(1, Math.floor(c.sampleRate * echo.hall)), tail = c.createBuffer(2, n, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
@@ -530,14 +645,17 @@ export class SoundSpace {
   private chain(placed: boolean): Chain {
     const chain = (placed ? this.idle : this.idleAtEar).pop() ?? this.build(placed);
     if (!placed) chain.gain.connect(this.here);
-    else (chain.pan ?? chain.head ?? chain.gain).connect(this.bus);
+    else {
+      (chain.pan ?? chain.head ?? chain.gain).connect(this.bus);
+      chain.send?.connect(this.tap);
+    }
     return chain;
   }
 
   private build(placed: boolean): Chain {
     const c = this.context, gain = c.createGain();
     coarse(gain.gain);
-    if (!placed) return { input: gain, filter: null, gain, pan: null, head: null };
+    if (!placed) return { input: gain, filter: null, gain, pan: null, head: null, send: null };
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
     coarse(filter.frequency);
@@ -554,7 +672,13 @@ export class SoundSpace {
       coarse(pan.pan);
       gain.connect(pan);
     }
-    return { input: filter, filter, gain, pan, head };
+    let send: GainNode | null = null;
+    if (this.tap !== this.bus) {
+      send = c.createGain();
+      coarse(send.gain);
+      gain.connect(send);
+    }
+    return { input: filter, filter, gain, pan, head, send };
   }
 
   /** @internal */
@@ -583,16 +707,19 @@ export class SoundSpace {
 
   private unhook(chain: Chain): void {
     (chain.pan ?? chain.head ?? chain.gain).disconnect();
+    chain.send?.disconnect();
   }
 
   dispose(): void {
     for (const list of [this.placed, this.atEar]) while (list.length > 0) this.end(list[0]);
+    while (this.wides.length > 0) this.wides[0].release(0);
     for (const l of this.leaving) this.unhook(l.chain);
     this.leaving.length = this.idle.length = this.idleAtEar.length = 0;
     for (const n of this.echo?.nodes ?? []) n.disconnect();
     this.echo = null;
     this.sending = false;
     this.bus.disconnect();
+    this.tap.disconnect();
     this.here.disconnect();
   }
 }

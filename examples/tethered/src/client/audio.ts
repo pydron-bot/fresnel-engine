@@ -3,6 +3,7 @@
 import { suspendWhenHidden } from '../../../../src/audio/lifecycle.ts';
 import { FormantVoice, type VoiceProfile } from '../../../../src/audio/formantVoice.ts';
 import { MusicDirector } from '../../../../src/audio/musicDirector.ts';
+import { passingPitch, SoundSpace, type PlacedSound, type SoundLaw } from '../../../../src/audio/soundSpace.ts';
 import { flyby, stoneImpact } from './combatFeel.ts';
 import { TETHER_MOODS } from './music.ts';
 import { usesDuplex } from '../sim/roles.ts';
@@ -18,6 +19,36 @@ const RADIO_VOICES: Record<'local9' | 'cassius', VoiceProfile> = {
   cassius: { pitch: 148, tract: 0.9, breath: 0.14, grit: 0.12 },
 };
 
+/**
+ * How the arena is heard, so that ears find a frame: half as loud at `near`, but never quite gone; duller far off and
+ * behind; in one ear alone when it is square to the side; and the farther, the more of the hall is in it.
+ */
+export const arenaLaw: SoundLaw = (ear, x, y, z, near, _far, out) => {
+  const rx = x - ear.x, ry = y - ear.y, rz = z - ear.z, flat = Math.sqrt(rx * rx + rz * rz), d = Math.sqrt(flat * flat + ry * ry);
+  out.gain = 1 / (1 + d / near);
+  out.pan = 0;
+  out.cutoff = 22000;
+  out.echo = Math.min(1, Math.max(0, (d - 4) / 48)) * 0.36;
+  if (d <= 0.5) return out;
+  const right = (-rx * ear.dirZ + rz * ear.dirX) / Math.max(0.5, flat);
+  out.pan = Math.asin(Math.max(-1, Math.min(1, right))) / (Math.PI / 2);
+  const behind = Math.max(0, -(rx * ear.dirX + rz * ear.dirZ) / d);
+  if (d > 18 || behind > 0.25) out.cutoff = Math.max(2500, 14500 - d * 85 - behind * 7400);
+  return out;
+};
+/** A shot at this distance, m, is half as loud; an engine farther out. */
+const NEAR = 9;
+const ENGINE_NEAR = 12;
+
+/** An engine running: the hull you ride in, or the nearest other. */
+interface Engine {
+  sound: PlacedSound;
+  oscs: OscillatorNode[];
+  filter: BiquadFilterNode;
+  lastF: number;
+  lastFilt: number;
+}
+
 export class Audio {
   private ctx: AudioContext | null = null;
   private unwatchHidden: (() => void) | null = null;
@@ -25,8 +56,11 @@ export class Audio {
   private sfxBus!: GainNode;
   private ambBus!: GainNode;
   private voiceBus!: GainNode;
-  private reverb: ConvolverNode | null = null;
-  private reverbGain: GainNode | null = null;
+  /** Where everything but the voices, the music and the beds plays. */
+  private space: SoundSpace | null = null;
+  /** The arena whose walls muffle. */
+  private world: World | null = null;
+  private heardAt = 0;
   private voice: FormantVoice | null = null;
   private noise!: AudioBuffer;
   readonly music = new MusicDirector(TETHER_MOODS);
@@ -76,25 +110,34 @@ export class Audio {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    // Lightweight procedural industrial impulse reverb (skipped cleanly on minimal mocks).
-    if (typeof this.ctx.createConvolver === 'function') {
-      const conv = this.ctx.createConvolver();
-      const irLen = Math.floor(this.ctx.sampleRate * 1.15);
-      const ir = this.ctx.createBuffer(2, irLen, this.ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const data = ir.getChannelData(ch);
-        for (let i = 0; i < irLen; i++) {
-          const env = Math.pow(1 - i / irLen, 2.7);
-          data[i] = (Math.random() * 2 - 1) * env * 0.45;
-        }
-      }
-      conv.buffer = ir;
-      const rg = this.ctx.createGain();
-      rg.gain.value = 0.16;
-      conv.connect(rg).connect(this.sfxBus);
-      this.reverb = conv;
-      this.reverbGain = rg;
-    }
+    const from = { x: 0, y: 0, z: 0 }, to = { x: 0, y: 0, z: 0 };
+    this.space = new SoundSpace(this.ctx, this.sfxBus, {
+      // A firefight has a dozen going; the limit is for the worst of it, and spares the steps (`stepFootsteps`).
+      voices: TOUCH_AUDIO ? 32 : 48,
+      loops: 4,
+      fresh: 48,
+      every: 1 / 60,
+      law: arenaLaw,
+      // Every sound is behind a wall from its first moment, and people hug walls here.
+      walls: {
+        ends: 0.16,
+        beside: 0.5,
+        blocked: (ax, ay, az, bx, by, bz) => {
+          from.x = ax;
+          from.y = ay;
+          from.z = az;
+          to.x = bx;
+          to.y = by;
+          to.z = bz;
+          return !!this.world && !this.world.col.clear(from, to);
+        },
+      },
+      // Round the head where there may be headphones and power to spare.
+      binaural: !TOUCH_AUDIO && typeof this.ctx.createPanner === 'function',
+      // An industrial hall, more of it the farther off.
+      echo: typeof this.ctx.createConvolver === 'function' ? { hall: 1.15, hz: 20000, each: true } : 'none',
+    });
+    this.space.room(0.16);
 
     if (typeof this.ctx.createWaveShaper === 'function') {
       this.voice = new FormantVoice(this.ctx, this.voiceBus, Math.random, RADIO_VOICES);
@@ -117,6 +160,10 @@ export class Audio {
     this.voice = null;
     this.amb = null;
     this.railHum = null;
+    for (const i of [0, 1] as const) this.stopEngine(i);
+    this.space?.dispose();
+    this.space = null;
+    this.world = null;
     if (this.ctx) {
       if (typeof this.ctx.close === 'function') void this.ctx.close().catch(() => {});
       this.ctx = null;
@@ -162,101 +209,30 @@ export class Audio {
     this.listener.z = z;
     this.listener.yaw = yaw;
     this.listener.pitch = pitch;
-    const al = this.ctx?.listener;
-    if (!al) return;
-    const fx = -Math.sin(yaw) * Math.cos(pitch);
-    const fy = Math.sin(pitch);
-    const fz = -Math.cos(yaw) * Math.cos(pitch);
-    if (al.positionX) {
-      al.positionX.value = x;
-      al.positionY.value = y;
-      al.positionZ.value = z;
-      al.forwardX.value = fx;
-      al.forwardY.value = fy;
-      al.forwardZ.value = fz;
-      al.upX.value = 0;
-      al.upY.value = 1;
-      al.upZ.value = 0;
-    } else if (typeof al.setPosition === 'function') {
-      // Firefox has only the older calls. Without them every sound comes from the middle of the arena.
-      al.setPosition(x, y, z);
-      al.setOrientation(fx, fy, fz, 0, 1, 0);
-    }
+    if (!this.ctx || !this.space) return;
+    const { ear } = this.space;
+    ear.x = x;
+    ear.y = y;
+    ear.z = z;
+    ear.dirX = -Math.sin(yaw);
+    ear.dirZ = -Math.cos(yaw);
+    ear.tilt = pitch;
+    const now = this.ctx.currentTime;
+    this.space.frame(now - this.heardAt);
+    this.heardAt = now;
   }
 
-  /** Output node for a sound at a position (or the listener's head if none). */
-  private out(pos: { x: number; y: number; z: number } | null, gain: number, world?: World): AudioNode | null {
-    const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return null; // a stopped clock would only pile sounds up
-    let level = gain;
-    let panVal = 0;
-    let panned = false;
-    let cutoff = 0;
-    let wet = 0;
-    const dest = this.sfxBus ?? this.master;
-    if (pos) {
-      const dx = pos.x - this.listener.x;
-      const dz = pos.z - this.listener.z;
-      const d = Math.hypot(dx, pos.y - this.listener.y, dz);
-      level *= 1 / (1 + d / 9);
-      if (level < 0.01) return null;
-      if (d > 0.5) {
-        // Right vector of the listener: (cos yaw, -sin yaw).
-        const rx = Math.cos(this.listener.yaw);
-        const rz = -Math.sin(this.listener.yaw);
-        panVal = Math.max(-0.85, Math.min(0.85, (dx * rx + dz * rz) / d));
-        panned = true;
-        wet = Math.min(0.36, Math.max(0, (d - 4) / 48) * 0.36);
-        if (world && d > 1.5) {
-          // Leave both ends clear of the ray, especially the impacted surface.
-          const dir = { x: dx / d, y: (pos.y - this.listener.y) / d, z: dz / d };
-          const blocked = world.col.ray(this.listener, dir, d - 0.16);
-          const behind = Math.max(0, (dx * Math.sin(this.listener.yaw) + dz * Math.cos(this.listener.yaw)) / d);
-          if (blocked) {
-            level *= 0.38;
-            cutoff = 930;
-          } else if (d > 18 || behind > 0.25) {
-            // Distant shots and sources behind the helmet lose high frequencies.
-            cutoff = Math.max(2500, 14500 - d * 85 - behind * 7400);
-          }
-        }
-      }
-    } else if (level < 0.01) return null;
-    const g = ctx.createGain();
-    g.gain.value = level;
-    if (panned && pos && typeof ctx.createPanner === 'function') {
-      const panner = ctx.createPanner();
-      panner.panningModel = TOUCH_AUDIO ? 'equalpower' : 'HRTF';
-      panner.rolloffFactor = 0; // direction only: `level` has the distance in it already
-      if (panner.positionX) {
-        panner.positionX.value = pos.x;
-        panner.positionY.value = pos.y;
-        panner.positionZ.value = pos.z;
-      } else panner.setPosition(pos.x, pos.y, pos.z);
-      g.connect(panner).connect(dest);
-    } else if (panned) {
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = panVal;
-      g.connect(pan).connect(dest);
-    } else {
-      g.connect(dest);
-    }
-    if (this.reverb && wet > 0.02) {
-      const send = ctx.createGain();
-      send.gain.value = wet;
-      g.connect(send).connect(this.reverb);
-    }
-    if (cutoff) {
-      const low = ctx.createBiquadFilter();
-      low.type = 'lowpass';
-      low.frequency.value = Math.min(ctx.sampleRate * 0.45, cutoff);
-      low.connect(g);
-      return low;
-    }
-    return g;
+  /** A voice for a sound at a position (or the listener's head if none), for as long as what is played into it lasts. */
+  private out(pos: { x: number; y: number; z: number } | null, gain: number, muffle = 1, rank = 1): PlacedSound | null {
+    const { ctx, space } = this;
+    if (!ctx || !space || ctx.state !== 'running') return null; // a stopped clock would only pile sounds up
+    // One at the head is played 3 dB down, as a panner would in the middle.
+    const sound = space.place(pos ? { x: pos.x, y: pos.y, z: pos.z, near: NEAR, far: Infinity, gain, muffle, rank } : { gain: gain * Math.SQRT2 });
+    sound?.keep(ctx.currentTime);
+    return sound;
   }
 
-  private tone(dest: AudioNode, type: OscillatorType, f0: number, f1: number, dur: number, vol = 1, delay = 0): void {
+  private tone(dest: PlacedSound, type: OscillatorType, f0: number, f1: number, dur: number, vol = 1, delay = 0): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
@@ -266,7 +242,8 @@ export class Audio {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(dest);
+    o.connect(g).connect(dest.input);
+    dest.keep(t + dur + 0.02);
     o.onended = () => {
       o.disconnect();
       g.disconnect();
@@ -275,7 +252,7 @@ export class Audio {
     o.stop(t + dur + 0.02);
   }
 
-  private hiss(dest: AudioNode, filter: BiquadFilterType, f0: number, f1: number, dur: number, vol = 1, q = 0.7, delay = 0): void {
+  private hiss(dest: PlacedSound, filter: BiquadFilterType, f0: number, f1: number, dur: number, vol = 1, q = 0.7, delay = 0): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;
     const s = ctx.createBufferSource();
@@ -289,7 +266,8 @@ export class Audio {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    s.connect(f).connect(g).connect(dest);
+    s.connect(f).connect(g).connect(dest.input);
+    dest.keep(t + dur + 0.02);
     s.onended = () => {
       s.disconnect();
       f.disconnect();
@@ -307,6 +285,7 @@ export class Audio {
 
   consume(events: GameEvent[], world: World, me: number): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.volume <= 0) return;
+    this.world = world;
     const now = this.ctx.currentTime;
     let localHit = false;
     let localHurt = false;
@@ -341,7 +320,7 @@ export class Audio {
           const near = flyby(e.from, e.to, this.listener);
           if (!near) break;
           this.nextPass = now + 0.115;
-          const o = this.out(near, 0.35, world);
+          const o = this.out(near, 0.35);
           if (!o) break;
           this.hiss(o, 'bandpass', 5200, 1050, 0.085, 0.7, 1.8);
           this.tone(o, 'sine', e.weapon === W.Rail ? 1850 : 1040, 310, 0.105, 0.15);
@@ -352,7 +331,7 @@ export class Audio {
           const d = Math.hypot(e.pos.x - this.listener.x, e.pos.y - this.listener.y, e.pos.z - this.listener.z);
           if (d > 30) break;
           this.nextImpact = now + 0.052;
-          const o = this.out(e.pos, e.weapon === W.Rail ? 0.52 : 0.32, world);
+          const o = this.out(e.pos, e.weapon === W.Rail ? 0.52 : 0.32);
           if (!o) break;
           if (stoneImpact(world.col, e)) {
             this.hiss(o, 'lowpass', 3200, 450, 0.18, 0.95);
@@ -366,7 +345,7 @@ export class Audio {
         }
         case 'fire': {
           const p = world.players[e.p];
-          const o = this.out(e.p === me ? null : world.eye(p), e.p === me ? 0.5 : 0.6, world);
+          const o = this.out(e.p === me ? null : world.eye(p), e.p === me ? 0.5 : 0.6);
           if (!o) break;
           if (e.p === me && e.weapon === W.Scatter) {
             // The two strokes of the breech while the viewmodel cycles.
@@ -426,7 +405,7 @@ export class Audio {
         }
         case 'breach': {
           this.music.reportCombat(world.time);
-          const o = this.out(e.pos, 1.5, world);
+          const o = this.out(e.pos, 1.5);
           if (!o) break;
           this.tone(o, 'triangle', 140, 31, 0.48, 1.4);
           this.hiss(o, 'bandpass', 1800, 160, 0.7, 1.2);
@@ -435,7 +414,7 @@ export class Audio {
         }
         case 'explode': {
           if (e.kind !== 'haze') this.music.reportCombat(world.time);
-          const o = this.out(e.pos, 1.2, world);
+          const o = this.out(e.pos, 1.2);
           if (!o) break;
           if (e.kind === 'wreck' || e.kind === 'bigwreck') {
             // A vehicle going up: a deep boom, then rattling debris.
@@ -473,7 +452,7 @@ export class Audio {
           if (blade) {
             // The edge biting plating, heard by everyone nearby.
             const v = world.players[e.victim];
-            const ob = this.out(e.victim === me ? null : v.pos, 0.6);
+            const ob = this.out(e.victim === me ? null : v.pos, 0.6, 0);
             if (ob) {
               this.hiss(ob, 'bandpass', 2400, 900, 0.22, 1, 4);
               this.tone(ob, 'square', 220, 90, 0.12, 0.35);
@@ -520,7 +499,7 @@ export class Audio {
           }
           if (e.weapon === 'spine') {
             // Uplink spine cut: the link snaps with a falling data screech.
-            const o = this.out(e.victim === me ? null : world.players[e.victim].pos, 0.8, world);
+            const o = this.out(e.victim === me ? null : world.players[e.victim].pos, 0.8);
             if (o) {
               this.tone(o, 'square', 2400, 80, 0.5, 0.35);
               this.hiss(o, 'highpass', 6000, 1500, 0.4, 0.6);
@@ -534,7 +513,7 @@ export class Audio {
               this.hiss(o, 'bandpass', 3000, 300, 1.4, 0.6, 1);
             }
           } else {
-            const o = this.out(v.pos, 0.8, world);
+            const o = this.out(v.pos, 0.8);
             if (o) {
               this.hiss(o, 'lowpass', 2500, 200, 0.6, 1);
               this.tone(o, 'square', 300, 50, 0.3, 0.3);
@@ -543,7 +522,7 @@ export class Audio {
           break;
         }
         case 'pickup': {
-          const o = this.out(e.p === me ? null : e.pos, 0.4, world);
+          const o = this.out(e.p === me ? null : e.pos, 0.4);
           if (!o) break;
           const base = e.kind === 'shield' ? 520 : e.kind === 'hydra' ? 300 : e.kind === 'health' ? 700 : 440;
           this.tone(o, 'triangle', base, base, 0.08, 0.6);
@@ -553,7 +532,7 @@ export class Audio {
         }
         case 'ability': {
           // Roles: a rising charge (Bulwark), a soft deploy clank (Sentry), a falling shimmer (Cloak), a bright chord (Nanite pulse).
-          const o = this.out(e.p === me ? null : e.pos, e.kind === 'cloak' && e.p !== me ? 0.15 : 0.5, world);
+          const o = this.out(e.p === me ? null : e.pos, e.kind === 'cloak' && e.p !== me ? 0.15 : 0.5);
           if (!o) break;
           if (e.kind === 'bulwark') {
             this.tone(o, 'sawtooth', 160, 640, 0.35, 0.35);
@@ -571,7 +550,7 @@ export class Audio {
           break;
         }
         case 'sentryShot': {
-          const o = this.out(e.from, 0.35, world);
+          const o = this.out(e.from, 0.35);
           if (o) {
             this.tone(o, 'square', 1400, 500, 0.04, 0.35);
             this.hiss(o, 'highpass', 3000, 1500, 0.03, 0.4);
@@ -579,7 +558,7 @@ export class Audio {
           break;
         }
         case 'turretShot': {
-          const o = this.out(e.from, 0.45, world);
+          const o = this.out(e.from, 0.45);
           if (o) {
             this.tone(o, 'square', 900, 300, 0.05, 0.4);
             this.hiss(o, 'highpass', 2200, 1200, 0.04, 0.45);
@@ -589,7 +568,7 @@ export class Audio {
         case 'enter':
         case 'exit': {
           const p = world.players[e.p];
-          const o = this.out(e.p === me ? null : p.pos, 0.4, world);
+          const o = this.out(e.p === me ? null : p.pos, 0.4);
           if (o) {
             this.tone(o, 'square', e.type === 'enter' ? 140 : 220, e.type === 'enter' ? 260 : 110, 0.12, 0.4);
             this.hiss(o, 'bandpass', 900, 400, 0.15, 0.4, 2);
@@ -600,7 +579,7 @@ export class Audio {
           const v = world.vehicles.find((x) => x.id === e.id);
           if (!v || e.attacker < 0) break;
           const inside = v.driver === me || v.gunner === me;
-          const o = this.out(inside ? null : v.pos, inside ? 0.35 : 0.25);
+          const o = this.out(inside ? null : v.pos, inside ? 0.35 : 0.25, 0);
           if (o) {
             if (v.kind === 'apc') this.tone(o, 'triangle', 700 + Math.random() * 300, 300, 0.12, 0.6);
             else this.tone(o, 'triangle', 1800 + Math.random() * 600, 900, 0.08, 0.5);
@@ -609,7 +588,7 @@ export class Audio {
         }
         case 'vehicleShot': {
           const v = world.vehicleById(e.id);
-          const o = this.out(e.p === me ? null : e.from, e.p === me ? 0.65 : 0.85, world);
+          const o = this.out(e.p === me ? null : e.from, e.p === me ? 0.65 : 0.85);
           if (o) {
             if (v?.kind === 'tank') {
               // 120mm cannon boom: massive low thump + steel ring.
@@ -636,7 +615,7 @@ export class Audio {
           break;
         }
         case 'beacon': {
-          const o = this.out(e.pos, 0.5, world);
+          const o = this.out(e.pos, 0.5);
           if (o) {
             if (e.what === 'deploy') {
               this.tone(o, 'triangle', 320, 740, 0.22, 0.45);
@@ -648,7 +627,7 @@ export class Audio {
           break;
         }
         case 'dropPod': {
-          const o = this.out(e.p === me ? null : e.pos, 0.9, world);
+          const o = this.out(e.p === me ? null : e.pos, 0.9);
           if (o && e.phase === 'land') {
             this.tone(o, 'sine', 95, 22, 0.9, 1.6);
             this.hiss(o, 'lowpass', 2200, 120, 0.85, 1.3);
@@ -656,12 +635,12 @@ export class Audio {
           break;
         }
         case 'repair': {
-          const o = this.out(e.p === me ? null : e.pos, 0.25, world);
+          const o = this.out(e.p === me ? null : e.pos, 0.25);
           if (o) this.tone(o, 'sawtooth', 420 + Math.random() * 60, 520, 0.11, 0.22);
           break;
         }
         case 'vehicleCall': {
-          const o = this.out(e.p === me ? null : e.pos, 0.55, world);
+          const o = this.out(e.p === me ? null : e.pos, 0.55);
           if (o) {
             this.tone(o, 'square', 240, 120, 0.12, 0.45);
             this.tone(o, 'triangle', 480, 720, 0.2, 0.4, 0.12);
@@ -672,7 +651,7 @@ export class Audio {
           // Stabilisers: hydraulic hiss and a clunk (rising when it deploys, falling when it packs up).
           const v = world.vehicleById(e.id);
           if (!v) break;
-          const o = this.out(v.driver === me ? null : v.pos, 0.6, world);
+          const o = this.out(v.driver === me ? null : v.pos, 0.6);
           if (o) {
             this.hiss(o, 'bandpass', e.on ? 600 : 1500, e.on ? 1500 : 600, 0.7, 0.5, 3);
             this.tone(o, 'sine', e.on ? 70 : 110, e.on ? 45 : 70, 0.3, 0.8);
@@ -680,7 +659,7 @@ export class Audio {
           break;
         }
         case 'sentryDown': {
-          const o = this.out(e.pos, 0.6, world);
+          const o = this.out(e.pos, 0.6);
           if (o) {
             this.hiss(o, 'lowpass', 1800, 200, 0.5, 0.8);
             this.tone(o, 'sawtooth', 300, 60, 0.4, 0.5);
@@ -695,12 +674,12 @@ export class Audio {
           break;
         }
         case 'pad': {
-          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.5, world);
+          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.5);
           if (o) this.tone(o, 'sine', 180, 900, 0.4, 0.6);
           break;
         }
         case 'dodge': {
-          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.4, world);
+          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.4);
           if (o) this.hiss(o, 'bandpass', 600, 1800, 0.18, 0.6, 1.5);
           break;
         }
@@ -711,7 +690,7 @@ export class Audio {
           break;
         }
         case 'land': {
-          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.5, world);
+          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.5);
           if (o) {
             this.tone(o, 'sine', 90, 40, 0.15, Math.min(1, e.speed / 14));
             this.hiss(o, 'lowpass', 700, 200, 0.12, 0.4);
@@ -719,7 +698,7 @@ export class Audio {
           break;
         }
         case 'reload': {
-          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.35, world);
+          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.35);
           if (!o) break;
           this.tone(o, 'square', 500, 380, 0.04, 0.4);
           this.tone(o, 'sine', 300, 1500, 0.5, 0.15, 0.1);
@@ -729,12 +708,12 @@ export class Audio {
           break;
         }
         case 'throw': {
-          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.35, world);
+          const o = this.out(e.p === me ? null : world.players[e.p].pos, 0.35);
           if (o) this.hiss(o, 'bandpass', 700, 1600, 0.15, 0.5, 1.5);
           break;
         }
         case 'plant': {
-          const o = this.out(e.p === me ? null : e.pos, 0.4, world);
+          const o = this.out(e.p === me ? null : e.pos, 0.4);
           if (o) {
             this.tone(o, 'square', 400, 400, 0.04, 0.4);
             this.tone(o, 'sine', 1800, 1800, 0.06, 0.3, 0.25);
@@ -742,7 +721,7 @@ export class Audio {
           break;
         }
         case 'stick': {
-          const o = this.out(e.frame === me ? null : e.pos, 0.4, world);
+          const o = this.out(e.frame === me ? null : e.pos, 0.4);
           if (o) this.tone(o, 'triangle', 500, 300, 0.08, 0.6);
           break;
         }
@@ -754,7 +733,7 @@ export class Audio {
           break;
         }
         case 'bounce': {
-          const o = this.out(e.pos, 0.3, world);
+          const o = this.out(e.pos, 0.3);
           if (o) this.tone(o, 'triangle', 900, 700, 0.05, 0.5);
           break;
         }
@@ -762,7 +741,7 @@ export class Audio {
           // Rounds ringing off the generator's casing (throttled: a burst sounds like one hum).
           if (world.time - this.objHitT < 0.12) break;
           this.objHitT = world.time;
-          const o = this.out(e.pos, 0.5, world);
+          const o = this.out(e.pos, 0.5);
           if (o) this.tone(o, 'square', 220 + Math.random() * 40, 160, 0.09, 0.35);
           break;
         }
@@ -772,7 +751,7 @@ export class Audio {
           if (e.what === 'objectiveDown') {
             // The objective going: a deep boom at it, then the PA.
             const ob = a.def.stages[Math.min(e.stage, a.def.stages.length - 1)].objective;
-            const o = this.out(ob.pos, 3, world);
+            const o = this.out(ob.pos, 3);
             if (o) {
               this.hiss(o, 'lowpass', 2000, 60, 2.2, 1.4);
               this.tone(o, 'sine', 60, 22, 1.6, 1.5);
@@ -808,14 +787,14 @@ export class Audio {
             }
           } else if (e.what === 'sysDown') {
             const s = world.assault?.systems[e.sys];
-            const o = this.out(s ? s.head : null, 0.7, world);
+            const o = this.out(s ? s.head : null, 0.7);
             if (o) {
               this.hiss(o, 'lowpass', 2400, 120, 0.9, 1);
               this.tone(o, 'sawtooth', 220, 40, 0.7, 0.6);
             }
           } else if (e.what === 'sysUp') {
             const s = world.assault?.systems[e.sys];
-            const o = this.out(s ? s.head : null, 0.4, world);
+            const o = this.out(s ? s.head : null, 0.4);
             if (o) this.tone(o, 'sine', 200, 900, 0.5, 0.4);
           } else if (e.what === 'powerDown' || e.what === 'powerUp') {
             // The base spooling down / up.
@@ -843,7 +822,7 @@ export class Audio {
   // ------------------------------------------------------------- announcer
 
   /** A short synth chord: `freqs` together, through a sweeping lowpass. */
-  private stab(dest: AudioNode, freqs: number[], dur: number, vol: number, delay = 0, f0 = 600, f1 = 3200, type: OscillatorType = 'sawtooth'): void {
+  private stab(dest: PlacedSound, freqs: number[], dur: number, vol: number, delay = 0, f0 = 600, f1 = 3200, type: OscillatorType = 'sawtooth'): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;
     const f = ctx.createBiquadFilter();
@@ -856,7 +835,8 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    f.connect(g).connect(dest);
+    f.connect(g).connect(dest.input);
+    dest.keep(t + dur + 0.02);
     let left = freqs.length * 2;
     for (const fr of freqs) {
       for (const det of [-6, 6]) {
@@ -952,35 +932,13 @@ export class Audio {
 
   /**
    * Engine hum: one voice for the vehicle you ride (or watch), one for the
-   * nearest other moving one. Pitch follows speed, loudness the throttle and
-   * distance. Call every frame.
+   * nearest other moving one. Pitch follows speed (and falls as it passes),
+   * loudness the throttle and distance. Call every frame.
    */
-  private engines: { gain: GainNode; oscs: OscillatorNode[]; filter: BiquadFilterNode; pan: StereoPannerNode; silent: boolean; lastF: number; lastFilt: number; lastLevel: number; lastPan: number }[] = [];
+  private readonly engines: [Engine | null, Engine | null] = [null, null];
   setEngines(world: World, me: number, on = true): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    if (!world.vehicles.length && !this.engines.length) return;
-    while (this.engines.length < 2) {
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 500;
-      filter.Q.value = 2;
-      const pan = ctx.createStereoPanner();
-      const oscs = (['sawtooth', 'square', 'sine'] as const).map((type, i) => {
-        const o = ctx.createOscillator();
-        o.type = type;
-        o.frequency.value = 50;
-        const g = ctx.createGain();
-        g.gain.value = [0.35, 0.12, 0.6][i];
-        o.connect(g).connect(filter);
-        o.start();
-        return o;
-      });
-      filter.connect(gain).connect(pan).connect(this.master);
-      this.engines.push({ gain, oscs, filter, pan, silent: true, lastF: 50, lastFilt: 500, lastLevel: 0, lastPan: 0 });
-    }
+    const { ctx, space } = this;
+    if (!ctx || !space) return;
     const mine = on ? (world.vehicles.find((v) => v.driver === me || v.gunner === me) ?? null) : null;
     let other = null;
     let otherD = 70;
@@ -994,27 +952,35 @@ export class Audio {
         }
       }
     }
+    const vel = mine?.vel ?? world.players[me]?.vel;
+    space.ear.vx = vel?.x ?? 0;
+    space.ear.vz = vel?.z ?? 0;
     const t = ctx.currentTime;
-    const voices = [mine, other];
     for (let i = 0; i < 2; i++) {
-      const v = voices[i];
-      const e = this.engines[i];
-      if (!v) {
-        if (!e.silent) {
-          e.gain.gain.setTargetAtTime(0, t, 0.15);
-          e.silent = true;
-          e.lastLevel = 0;
-        }
-        continue;
+      const v = i === 0 ? mine : other;
+      let e = this.engines[i];
+      if (e && (!v || !e.sound.live)) {
+        this.stopEngine(i);
+        e = null;
       }
-      e.silent = false;
+      if (!v) continue;
       const sp = Math.hypot(v.vel.x, v.vel.z) / 25;
+      const gain = (0.1 + sp * 0.12 + Math.max(0, v.throttle) * 0.06) * 0.6;
+      if (!e) {
+        // Walls don't hide the low notes of an engine: its crew's enemies listen for it.
+        const sound = space.place(i === 0 ? { gain, loop: true } : { x: v.pos.x, y: v.pos.y, z: v.pos.z, near: ENGINE_NEAR, far: Infinity, gain, loop: true, muffle: 0, rank: 3 });
+        if (!sound) continue;
+        this.engines[i] = e = this.startEngine(sound);
+      }
+      e.sound.gain = gain;
+      if (i === 1) e.sound.move(v.pos.x, v.pos.y, v.pos.z);
       // The Bastion: a deeper diesel growl (and it idles even while parked crewed).
-      const f = v.kind === 'apc' || v.kind === 'tank'
+      const passing = i === 1 ? passingPitch(space.facing, v.pos.x, v.pos.z, v.vel.x, v.vel.z) : 1;
+      const f = passing * (v.kind === 'apc' || v.kind === 'tank'
         ? 26 + sp * 55 + Math.max(0, v.throttle) * 6
         : v.kind === 'kestrel'
           ? 56 + sp * 65 + Math.abs(v.lift ?? 0) * 18
-          : 42 + sp * 70 + Math.max(0, v.throttle) * 8;
+          : 42 + sp * 70 + Math.max(0, v.throttle) * 8);
       if (Math.abs(f - e.lastF) > 0.4) {
         e.oscs[0].frequency.setTargetAtTime(f, t, 0.08);
         e.oscs[1].frequency.setTargetAtTime(f * 2.01, t, 0.08);
@@ -1026,25 +992,36 @@ export class Audio {
         e.filter.frequency.setTargetAtTime(filt, t, 0.1);
         e.lastFilt = filt;
       }
-      let level = 0.1 + sp * 0.12 + Math.max(0, v.throttle) * 0.06;
-      let panVal = 0;
-      if (i === 1) {
-        level *= 1 / (1 + otherD / 12);
-        const dx = v.pos.x - this.listener.x;
-        const dz = v.pos.z - this.listener.z;
-        const d = Math.max(0.5, Math.hypot(dx, dz));
-        panVal = Math.max(-0.85, Math.min(0.85, (dx * Math.cos(this.listener.yaw) - dz * Math.sin(this.listener.yaw)) / d));
-      }
-      if (Math.abs(panVal - e.lastPan) > 0.02) {
-        e.pan.pan.setTargetAtTime(panVal, t, 0.1);
-        e.lastPan = panVal;
-      }
-      const gainVal = level * 0.6;
-      if (Math.abs(gainVal - e.lastLevel) > 0.005) {
-        e.gain.gain.setTargetAtTime(gainVal, t, 0.1);
-        e.lastLevel = gainVal;
-      }
     }
+  }
+
+  private startEngine(sound: PlacedSound): Engine {
+    const ctx = this.ctx!;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 500;
+    filter.Q.value = 2;
+    const oscs = (['sawtooth', 'square', 'sine'] as const).map((type, i) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = 50;
+      const g = ctx.createGain();
+      g.gain.value = [0.35, 0.12, 0.6][i];
+      o.connect(g).connect(filter);
+      o.start();
+      return o;
+    });
+    filter.connect(sound.input);
+    return { sound, oscs, filter, lastF: 50, lastFilt: 500 };
+  }
+
+  private stopEngine(i: number): void {
+    const e = this.engines[i];
+    this.engines[i] = null;
+    if (!e || !this.ctx) return;
+    e.sound.release(0.6);
+    for (const o of e.oscs) o.stop(this.ctx.currentTime + 0.7);
+    e.oscs[0].onended = () => e.filter.disconnect();
   }
 
   private drone: { gain: GainNode; level: number; nextPulse: number } | null = null;
@@ -1121,6 +1098,7 @@ export class Audio {
   /** Surface-aware footsteps for the local player and up to 4 nearest audible enemies. */
   stepFootsteps(world: World, me: number, dt: number): void {
     if (!this.ctx || this.ctx.state !== 'running' || dt <= 0) return;
+    this.world = world;
     const candidates: { p: World['players'][number]; d: number; local: boolean }[] = [];
     for (const p of world.players) {
       if (!p.alive || !p.onGround || p.vehicle >= 0 || p.slideT > 0 || p.cloakT > 0 || p.height < 1.5) continue;
@@ -1141,7 +1119,8 @@ export class Audio {
         continue;
       }
       this.stepDist.set(p.id, acc - 2.05);
-      const o = this.out(local ? null : p.pos, local ? 0.14 : 0.28, world);
+      // Steps give a frame away: louder things don't take their voice.
+      const o = this.out(local ? null : p.pos, local ? 0.14 : 0.28, 1, 4);
       if (!o) continue;
       // Check surface kind just under feet for metal grating vs stone/concrete thud.
       const foot = { x: p.pos.x, y: p.pos.y - 0.12, z: p.pos.z };
@@ -1203,7 +1182,7 @@ export class Audio {
       this.amb = { gain, slagGain, humOsc, windSrc, slagSrc };
     }
     const open = !!world.map.terrain || world.map.id === 'rift' || world.map.id === 'railhead';
-    if (this.reverbGain) this.reverbGain.gain.setTargetAtTime(open ? 0.24 : 0.14, ctx.currentTime, 0.25);
+    this.space?.room(open ? 0.24 : 0.14);
     const hasSlag = world.map.boxes.some((b) => b.kind === 'slag');
     this.amb.gain.gain.setTargetAtTime(active ? 0.11 : 0, ctx.currentTime, 0.35);
     this.amb.slagGain.gain.setTargetAtTime(active && hasSlag ? 0.04 : 0, ctx.currentTime, 0.4);
