@@ -5,6 +5,9 @@ import {
   dot,
   float,
   Fn,
+  If,
+  frontFacing,
+  smoothstep,
   mix,
   positionWorld,
   positionLocal,
@@ -111,7 +114,44 @@ function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
     mat.opacityNode = two.a.mul(fade);
   } else {
     const stain = attribute<'vec3'>('weather', 'vec3');
-    mat.colorNode = painted.rgb.mul(color).mul(mix(stain, vec3(1), painted.a));
+    const room = attribute<'vec4'>('daylight', 'vec4');
+    mat.colorNode = Fn(() => {
+      const surface = painted.rgb
+        .mul(color)
+        .mul(mix(stain, vec3(1), painted.a))
+        .toVar();
+      if (!night) {
+        // Only the floor and the inside of the rear plaster receive this
+        // inexpensive projection. The timber grain stays visible in the light.
+        const x = room.x.mul(10),
+          depth = room.y.mul(10);
+        If(room.z.greaterThan(0.5), () => {
+          const edge = x.sub(depth.mul(0.34)).abs();
+          const beam = smoothstep(0.38, 0.6, edge)
+            .oneMinus()
+            .mul(smoothstep(3.1, 4.3, depth).oneMinus());
+          const spill = float(1).div(x.mul(x).add(depth.mul(depth)).mul(0.27).add(1));
+          surface.assign(
+            painted.rgb.mul(
+              vec3(0.42, 0.43, 0.49)
+                .add(vec3(0.78, 0.72, 0.61).mul(spill))
+                .add(vec3(2.45, 2.24, 1.87).mul(beam).mul(room.w)),
+            ),
+          );
+        });
+        If(room.z.lessThan(-0.5).and(frontFacing.not()), () => {
+          const across = x.sub(1.6).add(depth.mul(0.48));
+          const bounce = float(1).div(across.mul(across).mul(0.55).add(depth.mul(depth).mul(0.36)).add(1));
+          surface.addAssign(
+            painted.rgb
+              .mul(vec3(0.57, 0.45, 0.32))
+              .mul(bounce)
+              .mul(room.w.mul(0.6).add(0.4)),
+          );
+        });
+      }
+      return surface;
+    })();
     mat.opacityNode = select(keep, 1, 0);
   }
   return mat;
@@ -124,10 +164,15 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
     colors: number[] = [],
     tex: number[] = [],
     stains: number[] = [],
+    daylight: number[] = [],
     panes: number[] = [],
     indices: number[] = [];
   const ranges: Range[] = [];
   const large = sites.length <= 4;
+  const doors = sites.map(({ house, turn = 0 }) => {
+    const door = house.plan.openings.find((o) => o.door)!;
+    return { middle: (door.left + door.right) / 2, sun: Math.max(0, Math.cos(turn) - 1.5 * Math.sin(turn)) };
+  });
   function add(f: Panel, i: number) {
     const { house, x, y, z, turn = 0 } = sites[i],
       cs = Math.cos(turn),
@@ -142,6 +187,8 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
     const width = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const dx = glass ? (b[0] - a[0]) / width : 0,
       dz = glass ? (b[2] - a[2]) / width : 0;
+    const floor = f.paint === 'floor' && f.corners.every((p) => p[1] === 0);
+    const rear = f.paint === 'lime' && f.corners.every((p) => Math.abs(p[2] + house.recipe.depth / 2) < 0.0001);
     for (const [j, [u, v, w]] of f.corners.entries()) {
       positions.push(x + cs * u + sn * w, y + v, z + cs * w - sn * u);
       const [s, t] = corners[j];
@@ -154,7 +201,22 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
         );
         tex.push(s, t);
       } else {
-        if (kind === 'shell') stains.push(...patina);
+        if (kind === 'shell') {
+          stains.push(...patina);
+          // Normalised signed bytes carry two local distances in metres,
+          // the receiver and the amount of sun facing the doorway.
+          if (!night) {
+            const { middle, sun } = doors[i];
+            if (floor || rear)
+              daylight.push(
+                Math.round((u - middle) * 12.7),
+                Math.round((floor ? house.recipe.depth / 2 - w : v) * 12.7),
+                floor ? 127 : -127,
+                Math.round(Math.min(1, sun) * 127),
+              );
+            else daylight.push(0, 0, 0, 0);
+          }
+        }
         colors.push(...col.map((k) => k ** 2.2));
         tex.push(...coord(map, s, t));
       }
@@ -182,6 +244,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
   const fades = new T.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
   g.setAttribute('position', pos);
   if (kind === 'shell') g.setAttribute('weather', new T.Float32BufferAttribute(stains, 3));
+  if (kind === 'shell' && !night) g.setAttribute('daylight', new T.Int8BufferAttribute(daylight, 4, true));
   g.setAttribute('tint', color);
   g.setAttribute('uv', uv0);
   g.setAttribute('fade', fades);

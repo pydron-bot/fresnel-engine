@@ -29,6 +29,25 @@ try {
     return PNG.sync.read(await p.screenshot());
   };
   const save = (name, pic) => writeFileSync(resolve(out, name + '.png'), PNG.sync.write(pic));
+  await p.evaluate(() => {
+    const { orbit, camera } = window.__cottages;
+    orbit.target.set(0, 1.4, 3);
+    camera.position.set(-1.1, 1.63, 5.7);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    orbit.update();
+  });
+  const doorstep = await snap();
+  save('threshold', doorstep);
+  const mean = (x, y, w, h) => {
+    let sum = 0;
+    for (let i = x; i < x + w; i++)
+      for (let j = y; j < y + h; j++) sum += doorstep.data[4 * (j * doorstep.width + i) + 1];
+    return sum / (w * h);
+  };
+  console.log('noon floor and plaster', mean(374, 255, 110, 35), mean(465, 155, 25, 60));
+  assert.ok(mean(390, 280, 50, 10) > mean(460, 280, 30, 10) + 35, 'daylight should fall across the floor');
+  assert.ok(mean(370, 200, 30, 30) > mean(470, 200, 20, 30) + 15, 'the back wall should catch reflected light');
   const strip = new PNG({ width: 3 * 286, height: 2 * 202 });
   // The second row uses village-size atlas slots. Leave the other lots well outside the image.
   for (let i = 0; i < 2; i++) {
