@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AnimationClip, AnimationMixer, Bone, Euler, Group, type Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
 import {
-  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose,
+  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose, type AnimSource,
 } from '../src/animation/index';
 import { AnimLimb } from '../src/animation/ik';
 import { AnimOffset, quatFromVector } from '../src/animation/pose';
@@ -801,6 +801,40 @@ describe('places', () => {
     expect(c.frame).toBeNull();
     expect(Math.abs(c.worldPose()[3]) + Math.abs(c.worldPose()[5])).toBeLessThan(1e-9);
     expect(w.change, w.where).toBeLessThan(1);
+  });
+});
+
+describe('a pose from outside', () => {
+  it('drives a character without an animator, and one body serves one person after another', () => {
+    const library = makeLibrary(humanoidDims()), theirs = new Animator(library, GRAPH), way = { x: 0, z: 0, yaw: 0 };
+    const source: AnimSource = { skeleton: library.skeleton, pose: library.skeleton.pose(), travel: way, update: () => {}, timeLeft: () => Infinity, travelLeft: (out) => Object.assign(out, way) };
+    const c = new AnimCharacter(source, { body: HUMANOID_BODY }), spot = { x: 0, z: 0, yaw: 0 };
+    const frames = (n: number, speed: number): void => {
+      theirs.set('speed', speed);
+      for (let i = 0; i < n; i++) {
+        theirs.update(1 / 60);
+        source.pose.set(theirs.pose);
+        spot.z += speed / 60;
+        c.carry(spot);
+        c.update(1 / 60);
+      }
+    };
+    const apart = (): number => Math.max(...Array.from(c.pose, (v, i) => Math.abs(v - source.pose[i])));
+    c.place(spot);
+    c.look({ x: 5, y: 1.5, z: 3 });
+    c.tipAhead = 0.1;
+    frames(40, 1.3);
+    expect(apart()).toBeGreaterThan(0.05);
+    // Somebody else, elsewhere: nothing of the one before is left, and the feet come in from the clips' own places.
+    c.feet = false;
+    c.renew({ x: 40, z: -7, yaw: 1 });
+    expect(apart()).toBe(0);
+    Object.assign(spot, { x: 40, z: -7, yaw: 1 });
+    frames(1, 0);
+    expect(apart()).toBeLessThan(1e-9);
+    expect([c.x, c.z, c.yaw]).toEqual([40, -7, 1]);
+    // It has no state of its own to write down.
+    expect(() => c.save()).toThrow(RangeError);
   });
 });
 

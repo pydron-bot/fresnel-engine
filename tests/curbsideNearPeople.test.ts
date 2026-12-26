@@ -15,6 +15,7 @@ import { boardClips } from '../examples/curbside-city/people/doors';
 import { NEAR_PEOPLE, NearPeople } from '../examples/curbside-city/people/near';
 import { bodySkeleton } from '../examples/curbside-city/people/skeleton';
 import { Somebody } from '../examples/curbside-city/people/somebody';
+import { WaysOut } from '../examples/curbside-city/people/wayOut';
 
 const DT = 1 / 60;
 const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'handL', 'upperArmR', 'lowerArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -157,7 +158,7 @@ describe('somebody who comes near', () => {
   it('is never one too many, over 10,000 frames with 72 people walking in and out', () => {
     const near = new NearPeople('phone', () => 0), { most, from, to } = NEAR_PEOPLE.phone;
     const all = Array.from({ length: 72 }, (_, i) => new Somebody(i, batch.create({})));
-    near.ready(all[0].model);
+    for (let i = 0; i < 20; i++) near.stock(all);
     expect(near.made).toBe(most);
     let changes = 0, held = 0;
     const had = all.map(() => false), since = all.map(() => 0);
@@ -199,8 +200,8 @@ describe('somebody who comes near', () => {
 
 describe('the police', () => {
   const street = () => {
-    const near = new NearPeople('phone', () => 0), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), 4);
-    for (const _ of crew.ready(police, 1)) { /* every door */ }
+    const near = new NearPeople('phone', () => 0), ways = new WaysOut(4), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), ways);
+    for (const _ of ways.ready(police, 1)) { /* every door */ }
     const root = new THREE.Group(), mesh = new THREE.Mesh(police, new THREE.MeshBasicNodeMaterial());
     root.add(mesh);
     root.position.set(4, 0, 2);
@@ -217,11 +218,11 @@ describe('the police', () => {
       side.shoulder.set(him.x + c * 0.2, 1.16, him.z + n * 0.2);
       side.arm.set(him.x + c * 0.27, 1.0, him.z + n * 0.27);
     }
-    return { near, crew, root, mesh, him };
+    return { near, crew, ways, root, mesh, him };
   };
   const frame = (s: ReturnType<typeof street>, sim: { x: number; z: number; yaw: number }[], held: Held | null): void => {
-    const { near, crew } = s;
-    crew.swing(DT);
+    const { near, crew, ways } = s;
+    ways.swing(DT);
     crew.hold(held, () => true);
     near.begin();
     crew.officers.forEach((o, i) => {
@@ -241,15 +242,15 @@ describe('the police', () => {
   };
 
   it('get out by the doors of their car, and catch up with where the game has them', () => {
-    const s = street(), { crew, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 }));
+    const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 }));
     for (const [i, side] of [[0, -1], [1, 1]] as const) {
       const at = root.localToWorld(new THREE.Vector3(side * 1.55, 0, 0));
       sim[i] = { x: at.x, z: at.z, yaw: 0 };
-      crew.getsOut(crew.officers[i], { root, mesh }, at.x, at.z);
+      ways.getsOut(crew.officers[i], { root, mesh }, at.x, at.z);
       expect(crew.officers[i].way, `door ${side}`).not.toBeNull();
     }
     const doors = [0, 1].map((i) => crew.officers[i].way!.door);
-    let furthest = 0, fastest = 0, open = 0, last = null as { x: number; z: number }[] | null, there = 0;
+    let furthest = 0, fastest = 0, slowest = Infinity, open = 0, last = null as { x: number; z: number }[] | null, there = 0;
     for (let f = 0; f < 150; f++) {
       for (const i of [0, 1]) sim[i].z += 5 * DT;
       frame(s, sim, null);
@@ -257,6 +258,8 @@ describe('the police', () => {
       const gaps = now.map((p, i) => Math.hypot(p.x - sim[i].x, p.z - sim[i].z));
       furthest = Math.max(furthest, ...gaps);
       if (last) fastest = Math.max(fastest, ...now.map((p, i) => Math.hypot(p.x - last![i].x, p.z - last![i].z) / DT));
+      // Once they run they run: no hop back into their place at the end.
+      if (last && f > 45) slowest = Math.min(slowest, ...now.map((p, i) => Math.hypot(p.x - last![i].x, p.z - last![i].z) / DT));
       open = Math.max(open, ...doors.map((d) => d.angle));
       if (!there && Math.max(...gaps) < 0.1) there = f * DT;
       last = now;
@@ -265,6 +268,7 @@ describe('the police', () => {
     // From the seat: the game has them beside the car already, and running.
     expect(furthest).toBeLessThan(3.2);
     expect(fastest).toBeLessThan(9);
+    expect(slowest).toBeGreaterThan(3.5);
     expect(there).toBeGreaterThan(0);
     expect(there).toBeLessThan(1.6);
     // Shut again, and nothing left on the car.

@@ -189,6 +189,8 @@ export class NearPeople {
   private readonly best: (Somebody | null)[];
   private readonly far: Float64Array;
   private found = 0;
+  /** Whose turn it is to be {@link stock}ed for. */
+  private asks = 0;
   private most: number;
 
   constructor(private tier: QualityTier, private readonly underfoot: (x: number, z: number) => number) {
@@ -213,12 +215,16 @@ export class NearPeople {
   /** How many bodies there are, in use or not. */
   get made(): number { return this.bodies.length; }
 
-  /** Make the bodies this model may need. Do it while the game loads. */
-  ready(model: CharacterModel, count = NEAR_PEOPLE[this.tier].most): void {
-    if (!model.clips) return;
+  /**
+   * Have the bodies ready before somebody needs one: at most one is made in a call. Call it every frame, with whoever
+   * may ever come near.
+   */
+  stock(people: readonly Somebody[]): void {
+    const { model } = people[this.asks++ % people.length], bank = model.clips;
+    if (!bank) return;
     let n = 0;
-    for (const b of this.bodies) if (b.bank === model.clips) n++;
-    for (; n < count; n++) this.make(model);
+    for (const b of this.bodies) if (b.bank === bank) n++;
+    if (n < NEAR_PEOPLE[this.tier].most) this.make(model);
   }
 
   /** Before the people of a frame are {@link see}n. `on` false: nobody has one, as from far above. */

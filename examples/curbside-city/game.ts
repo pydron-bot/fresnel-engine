@@ -142,6 +142,7 @@ import { NearPeople } from './people/near';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { bodySkeleton } from './people/skeleton';
 import { Somebody } from './people/somebody';
+import { WaysOut } from './people/wayOut';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { Refilled } from './refilled';
@@ -1322,10 +1323,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const streetHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
   /** Somebody's body where they are drawn, on their feet: a step up or down takes a moment, somebody put elsewhere doesn't. */
   const standOn = (who: Somebody, dt: number): void => {
-    if (who.afoot) {
-      const y = streetHeight(who.x, who.z), off = y - who.y;
-      who.y = Math.abs(off) > 0.2 ? y : who.y + off * (1 - Math.exp(-14 * dt));
-    }
+    who.stand(streetHeight, dt);
     who.model.root.position.set(who.x, who.y, who.z);
     who.model.root.rotation.set(0, who.yaw, 0);
   };
@@ -1625,8 +1623,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weaponCapacity: 64,
     cacheBust: CURBSIDE_VERSION,
     rng: () => strides.next(),
-    // Officers climb out of their cars by the motion the player has for it.
-    moreClips: (kind, rig) => (kind === 'cop' ? boardClips(bodySkeleton(rig)) : []),
+    // Officers and thrown out drivers climb out of a car by the motion the player has for it.
+    moreClips: (_kind, rig) => boardClips(bodySkeleton(rig)),
   });
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
@@ -1751,6 +1749,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bestPed.suspect = false;
     bestPed.temper = temper ?? (ag.trait === 'hothead' ? 'fighter' : ag.trait === 'speeder' ? 'armed' : 'calm');
     refreshPedModelAppearance(bestPed);
+    carExits.drop(walkers[bestPed.id]);
     if (knockDown) {
       crowd.hurtPed(bestPed, 35, ag.x, ag.z, 2.6, []);
     } else {
@@ -2775,7 +2774,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
   const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
-  const crew = new Crew(officerVisuals.map((v) => v.model), isPhoneTier ? 4 : 8);
+  const carExits = new WaysOut(isPhoneTier ? 4 : 8);
+  const crew = new Crew(officerVisuals.map((v) => v.model), carExits);
+  const everybody: readonly Somebody[] = [...walkers, ...crew.officers];
   const curbsideBustMeter = new CurbsideBustMeter();
   const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, start.x, start.z, start.heading);
   /** PIT MANOEUVRE credit (original `systems/pit.ts`): pays once the victim has really slewed `>= 1.2 rad`. */
@@ -3328,7 +3329,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   /** The officers' places in this frame: out of their cars, after somebody, round the one they hold. */
   function drawOfficers(dt: number, alpha: number): void {
-    crew.swing(dt);
+    carExits.swing(dt);
     crew.hold(playerHeld(), wayTo);
     for (let i = 0; i < crew.officers.length; i++) {
       const off = policeForce.officers[i], o = crew.officers[i], { model } = o;
@@ -3345,7 +3346,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         o.lies(off.x, off.z, off.yaw);
       } else {
         const unit = off.unitSlot >= 0 && !o.shown && off.mode !== 'roadblock' ? policeUnits[off.unitSlot] : null, mesh = unit?.glbRoot?.children[0] as THREE.Mesh | undefined;
-        if (unit?.group.visible && mesh?.isMesh && Math.abs(unit.speed) < STILL_ROLLS && !unit.phys.damage.wrecked) crew.getsOut(o, { root: unit.glbRoot!, mesh }, off.x, off.z);
+        if (unit?.group.visible && mesh?.isMesh && Math.abs(unit.speed) < STILL_ROLLS && !unit.phys.damage.wrecked) carExits.getsOut(o, { root: unit.glbRoot!, mesh }, off.x, off.z);
         crew.draw(o, off.x, off.z, off.yaw, alpha, dt);
       }
       model.cowering = off.mode === 'cough' || off.stunTimer > 0;
@@ -3537,7 +3538,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       yield 'models: police cars';
       for (const [arch, times] of [['police', 2], ['police_suv', 1], ['swat', 1]] as const) {
         const g = lib.instancedGeometries.get(arch);
-        if (g) yield* crew.ready(g, times);
+        if (g) yield* carExits.ready(g, times);
       }
       // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital (1 draw call each WITH multi-part trim & decals!)
       let placedFleet = 0;
@@ -6156,7 +6157,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
     // On Foot -> Check if near a traffic car or police cruiser to CARJACK / STEAL (Curbside E/Enter)!
     const distOwnCar = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
-    let stolenLabel: string | null = null;
+    let stolenLabel: string | null = null, driver: SidewalkPed | null = null;
 
     // 1. Check nearby AI moving OR parked GLB vehicles within 5.8m (excluding charred 0-HP wrecks!)
     let bestTrafficIdx = -1;
@@ -6188,7 +6189,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).
         activities.event('carjack');
         carAudio.carjacked();
-        ejectTrafficDriver(ag, true, false);
+        driver = ejectTrafficDriver(ag, true, false);
         addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
       } else {
         audio.playWeaponSfx('carHorn');
@@ -6260,6 +6261,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     syncControlsUi();
     const taken = byPlayer ? doorCar() : null;
     if (taken) playerBody?.getIn(taken, roomAt);
+    // Whoever sat there comes out by their door, the player's too if it is the same one.
+    if (taken && driver && player.position.distanceTo(car.position) < 12) {
+      const theirs = playerBody?.cars.sideOf(taken.root) ?? null, { x, z } = driver;
+      if (carExits.getsOut(walkers[driver.id], taken, x, z, true, theirs) && walkers[driver.id].way!.shared) playerBody!.cars.early();
+    }
   }
 
   const TIMES = [
@@ -9895,6 +9901,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       pedRagdolls.step(paused || ended ? 0 : dt, simTime, collision);
       const peopleDt = paused ? 0 : dt;
       inSight = viewFrustum(camera);
+      nearPeople.stock(everybody);
       nearPeople.begin(!isOverheadNow);
       nearPeople.siren = null;
       let sirenFar = SIREN_NEAR;
@@ -9921,13 +9928,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
         pm.root.visible = !p.dormant;
         if (p.dormant) {
+          carExits.drop(who);
           who.hide();
           continue;
         }
-        if (p.mode === 'down') who.lies(p.x, p.z, p.yaw);
-        else {
+        if (p.mode === 'down') {
+          carExits.drop(who);
+          who.lies(p.x, p.z, p.yaw);
+        } else {
           who.between(p.x, p.z, alpha, drawnAt);
-          who.at(drawnAt.x, drawnAt.z, p.yaw, peopleDt);
+          if (who.way || who.behind) carExits.draw(who, drawnAt.x, drawnAt.z, p.yaw, peopleDt);
+          else who.at(drawnAt.x, drawnAt.z, p.yaw, peopleDt);
         }
         pm.cowering = p.cower > 0;
         pm.followStagger(p.stagger);
@@ -10508,8 +10519,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       policeUnits,
       officerVisuals,
       crew,
+      carExits,
       nearPeople,
       walkers,
+      /** Officers are posed when they are drawn, with everybody else. */
+      peopleInFrame: true,
       characterBodies,
       pedModels,
       citizenRoster,

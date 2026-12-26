@@ -4,6 +4,7 @@
  */
 import type { CharacterModel } from '../../../src/kits/characters/index';
 import type { NearBody } from './near';
+import type { Way } from './wayOut';
 
 /** Further than this in one step is somewhere else, not a step, m. */
 const ELSEWHERE = 2.5;
@@ -36,11 +37,20 @@ export class Somebody {
   shown = false;
   /** Their feet have the ground (not on their way out of a car). */
   afoot = true;
+  /** On the way out of a car, and after that not where the game has them yet: how far off, m, and where that was. */
+  way: Way | null = null;
+  behind = false;
+  gap = 0;
+  readonly last = { x: 0, z: 0 };
   /** Comes before others when there are not enough bodies for all near ones. */
   first = false;
   /** Who goes over their pose while they are near, and since when, s. */
   near: NearBody | null = null;
   since = 0;
+  /** Where the ground was last asked for, and how high it was. */
+  private groundX = NaN;
+  private groundZ = NaN;
+  private ground = 0;
   /** Where the game had them before its last step. */
   private wasX = 0;
   private wasZ = 0;
@@ -91,6 +101,18 @@ export class Somebody {
   hurry(speed: number, dt: number): void {
     this.speed = speed;
     this.pace += (speed - this.pace) * (1 - Math.exp(-dt / 0.08));
+  }
+
+  /** Their feet on the ground `height` tells: a step up or down takes a moment, somebody put elsewhere doesn't. */
+  stand(height: (x: number, z: number) => number, dt: number): void {
+    if (!this.afoot) return;
+    if (this.x !== this.groundX || this.z !== this.groundZ) {
+      this.groundX = this.x;
+      this.groundZ = this.z;
+      this.ground = height(this.x, this.z);
+    }
+    const off = this.ground - this.y;
+    if (off !== 0) this.y = Math.abs(off) > 0.2 || Math.abs(off) < 1e-4 ? this.ground : this.y + off * (1 - Math.exp(-14 * dt));
   }
 
   /** At once, as somebody lies whom something else has moved. */

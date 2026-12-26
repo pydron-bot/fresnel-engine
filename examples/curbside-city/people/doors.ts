@@ -195,6 +195,14 @@ export class InAndOut {
     this.wants = 0;
   }
 
+  /** The side of the door they are on the way to or at, on this car; null: none. */
+  sideOf(root: THREE.Object3D): Side | null { return this.car?.root === root && this.step !== 'none' ? this.place!.side : null; }
+
+  /** Somebody else comes out of that door first: it opens before they are there. */
+  early(): void {
+    if (this.step === 'run') this.wants = OPEN;
+  }
+
   /** The car goes, or somebody does: in at once. */
   now(): void {
     if ((this.step === 'run' || this.step === 'door') && this.hurry < 0) this.hurry = 0;
