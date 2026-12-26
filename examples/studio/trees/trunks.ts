@@ -8,13 +8,16 @@ import { family } from '../../../src/experimental/trees/kinds';
 type Collider = NonNullable<SceneNode['collider']>;
 /** What walkers and cars meet, in metres. */
 const reach = 1.6;
+/** A palm's stump below this hides between its fronds. */
+const knee = 0.4;
 
 /** A box from the ground up. Round the foot of a trunk, or round all the pads and canes of a plant that has no
- * single trunk, as far as somebody can touch them. */
-export function trunkCollider({ limbs, height, recipe }: TreeShape): Collider {
+ * single trunk, as far as somebody can touch them. Null for a young palm, whose fronds still rise from the ground. */
+export function trunkCollider({ limbs, height, recipe }: TreeShape): Collider | null {
   const type = family(recipe.preset);
   if (type !== 'cactus' && type !== 'cane') {
     const trunk = limbs.find((l) => l.order === 0 && l.id >= 0)!;
+    if (type === 'frond' && trunk.sections.at(-1)!.point.y < knee) return null;
     const low = trunk.sections.filter((s) => s.point.y < reach);
     const width = Math.max(0.12, 2 * Math.max(...low.map((s) => s.radius)));
     const h = Math.min(height, Math.max(0.5, height * 0.48));

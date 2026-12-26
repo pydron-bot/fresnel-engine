@@ -160,8 +160,9 @@ export async function editTree(
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (!tree) return;
-    const bounds = tree.lod[0].boundingBox!,
-      size = bounds.getSize(new T.Vector3()),
+    const bounds = tree.lod[0].boundingBox!.clone();
+    bounds.min.y = 0; // The foot of the trunk is in the ground.
+    const size = bounds.getSize(new T.Vector3()),
       width = Math.hypot(size.x, size.z);
     const extent = Math.max(size.y, width / camera.aspect),
       direction = camera.position.clone().sub(orbit.target).normalize();

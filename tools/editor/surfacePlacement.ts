@@ -13,6 +13,7 @@ function meshShape(object: Object3D, owner?: string, terrain = false): SnapShape
   const double = [(object as Mesh).material].flat().some((m) => m.side !== FrontSide);
   return {
     owner, geometry, bounds: geometry.boundingBox, matrix: object.matrixWorld.clone(), terrain, double,
+    planted: geometry.userData.planted === true,
     indexedPick: !terrain && canPick(object as Mesh) ? pickIndex() : undefined,
   };
 }

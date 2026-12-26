@@ -395,6 +395,22 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   };
 }
 
+/** Let every trunk and cane begin below the ground, in the direction it leaves it. On a slope, or where it leans,
+ * its open end would show otherwise. What stands above the ground stays as it is. */
+function sink({ limbs, height }: TreeShape) {
+  for (const { id, order, sections } of limbs) {
+    const foot = sections[0].point,
+      next = sections.find((s) => s.point.y > foot.y + 0.03 * height)?.point;
+    // The bars of a trellis have numbers below zero.
+    if (order || id < 0) continue;
+    const depth = Math.min(2 * sections[0].radius + 0.7 * Math.hypot(foot.x, foot.z), 0.12 * height);
+    const way = next ? next.clone().sub(foot) : up;
+    foot.addScaledVector(way, -depth / way.y);
+    // A young palm has no trunk yet. Its base comes to a point under the leaves, or a slope would lay it bare.
+    if (!next) for (const s of sections.slice(1)) s.radius *= 0.2;
+  }
+}
+
 /** One deterministic skeleton and three indexed meshes, detailed first. No scene or renderer needed.
  * Owns its geometry. Dispose after removing the last instance. */
 export class DesignedTree {
@@ -418,6 +434,7 @@ export class DesignedTree {
   static *steps(input: Partial<TreeRecipe>, tier: TreeTier = 'phone'): Steps<DesignedTree> {
     if (tier !== 'phone' && tier !== 'high') throw Error('Unknown tree quality.');
     const shape = yield* grow(read(input));
+    sink(shape);
     const lod: BufferGeometry[] = [];
     const r = shape.recipe;
     for (const budget of tier === 'phone'

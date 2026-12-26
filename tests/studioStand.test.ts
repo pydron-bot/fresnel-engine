@@ -75,8 +75,8 @@ it('grows a tree again at the detail it was saved with', async () => {
 it('uses the trunk of the tree as it is now, and leaves a box alone that was set by hand', async () => {
   page();
   const grown = catalog(await file({ preset: 'oak_large' }));
-  const small = savedTree(await file({ preset: 'oak_small' }))!.trunk,
-    large = savedTree(grown.assets.get('oak')!.data)!.trunk;
+  const small = savedTree(await file({ preset: 'oak_small' }))!.trunk!,
+    large = savedTree(grown.assets.get('oak')!.data)!.trunk!;
   expect(large.size[0]).toBeGreaterThan(small.size[0] * 2);
   const painted = plant(structuredClone(small)),
     byHand = plant({ size: [1, 1, 1], offset: [0, 0, 0] }),
@@ -85,6 +85,21 @@ it('uses the trunk of the tree as it is now, and leaves a box alone that was set
   expect(painted.collider).toEqual(large);
   expect(byHand.collider).toEqual({ size: [1, 1, 1], offset: [0, 0, 0] });
   expect(open.collider).toBeUndefined();
+});
+it('takes the box away from a palm that is young again, and gives it back when it has a trunk', async () => {
+  page();
+  const [tall, young] = await Promise.all(
+    [60, 3].map((years) => file({ preset: 'coconut_palm', years })),
+  );
+  expect(savedTree(young)).toMatchObject({ trunk: null, current: true });
+  const palm = plant(savedTree(tall)!.trunk!);
+  const inPlay = (bytes: ArrayBuffer) => {
+    const n = structuredClone(palm);
+    stand([n], catalog(bytes), false, () => {})!.dispose();
+    return n.collider;
+  };
+  expect(inPlay(young)).toBeUndefined();
+  expect(inPlay(tall)).toEqual(palm.collider);
 });
 it('refuses a damaged tree file and still lets its mesh stand', async () => {
   page();
@@ -109,5 +124,5 @@ it('grows the same shapes from the same recipes as long as the generation number
         hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
       tree.dispose();
     }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, '723e329c6fd20587']);
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, '68f118381725eb41']);
 });

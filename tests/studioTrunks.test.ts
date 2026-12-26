@@ -11,7 +11,7 @@ function oak() {
   const n = box('oak');
   n.position = [0, 0, 0];
   const tree = DesignedTree.build({ preset: 'oak_medium' });
-  n.collider = trunkCollider(tree.shape);
+  n.collider = trunkCollider(tree.shape)!;
   tree.dispose();
   return n;
 }
@@ -51,7 +51,7 @@ it('stops the nose and preserves sideways speed for short and long cars', () => 
 it('holds everything of every kind that somebody could walk into', () => {
   for (const preset of DesignedTree.kinds) {
     const tree = DesignedTree.build({ preset }, 'high');
-    const { size, offset } = trunkCollider(tree.shape),
+    const { size, offset } = trunkCollider(tree.shape)!,
       box = tree.lod[0];
     expect(painted({ size, offset }), preset).toBe(true);
     // The trunk itself, or all the wood of a plant without one.
@@ -76,9 +76,24 @@ it('holds everything of every kind that somebody could walk into', () => {
   const width = (preset: 'barrel_cactus' | 'prickly_pear' | 'bamboo') => {
     const tree = DesignedTree.build({ preset });
     tree.dispose();
-    return trunkCollider(tree.shape).size[0];
+    return trunkCollider(tree.shape)!.size[0];
   };
   expect(width('barrel_cactus')).toBeGreaterThan(0.75);
   expect(width('prickly_pear')).toBeGreaterThan(0.9);
   expect(width('bamboo')).toBeGreaterThan(0.75);
+});
+
+it('has no box for a young palm until its trunk is there to walk into', () => {
+  for (const preset of ['coconut_palm', 'date_palm', 'fan_palm'] as const)
+    for (let years = 1; years <= 12; years++) {
+      const tree = DesignedTree.build({ preset, years });
+      tree.dispose();
+      const trunk = tree.shape.limbs[0].sections;
+      const collider = trunkCollider(tree.shape),
+        label = preset + ' at ' + years;
+      if (years <= 5) expect(collider, label).toBeNull();
+      expect(!!collider, label).toBe(trunk.at(-1)!.point.y >= 0.4);
+      // The box is no wider than the trunk, which may lean over its edge further up.
+      if (collider) expect(collider.size[0], label).toBeLessThanOrEqual(2 * trunk[0].radius + 1e-9);
+    }
 });

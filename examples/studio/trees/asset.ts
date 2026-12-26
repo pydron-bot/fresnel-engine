@@ -9,8 +9,8 @@ interface Saved {
   /** The generator that grew the mesh in this file. */
   generation: number;
   recipe: TreeRecipe;
-  /** The box that stands for its trunk. */
-  trunk: NonNullable<SceneNode['collider']>;
+  /** The box that stands for its trunk. Null while it has none, like a young palm. */
+  trunk: NonNullable<SceneNode['collider']> | null;
 }
 /** Ordinary glTF for any editor. The authoring parameters travel with the model. */
 export function savedTree(bytes: ArrayBuffer): (Omit<Saved, 'version'> & { current: boolean }) | undefined {
@@ -18,19 +18,17 @@ export function savedTree(bytes: ArrayBuffer): (Omit<Saved, 'version'> & { curre
   const data = asset?.extras?.fresnelTree;
   if (data?.version !== 1) return;
   const { generation, trunk } = data;
-  const { size, offset } = trunk ?? {};
-  if (
-    !Number.isInteger(generation) ||
-    size?.length !== 3 ||
-    offset?.length !== 3 ||
-    ![...size, ...offset].every(Number.isFinite) ||
-    size.some((v) => v <= 0)
-  )
+  const sound = ({ size, offset }: NonNullable<Saved['trunk']>) =>
+    size?.length === 3 &&
+    offset?.length === 3 &&
+    [...size, ...offset].every(Number.isFinite) &&
+    size.every((v) => v > 0);
+  if (!Number.isInteger(generation) || trunk === undefined || (trunk && !sound(trunk)))
     throw Error('This tree file is damaged.');
   return {
     recipe: DesignedTree.recipe(data.recipe),
     generation,
-    trunk: { size: [...size], offset: [...offset] },
+    trunk: trunk && { size: [...trunk.size], offset: [...trunk.offset] },
     current: generation === DesignedTree.generation,
   };
 }
@@ -118,7 +116,15 @@ export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMa
     nodes: [{ name: 'Crown', mesh: 0 }],
     meshes: [
       {
-        primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, COLOR_0: 3 }, indices: 4, material: 0 }],
+        primitives: [
+          {
+            attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, COLOR_0: 3 },
+            indices: 4,
+            material: 0,
+            // Surface puts the origin on the ground, and the foot of the trunk below it.
+            extras: { planted: true },
+          },
+        ],
       },
     ],
     accessors: [

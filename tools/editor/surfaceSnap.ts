@@ -9,6 +9,8 @@ export interface SnapShape {
   indexedPick?: PickIndex;
   /** A height field. All that lies below it is under the ground. */
   terrain?: boolean;
+  /** Grows out of the ground at its origin. A wide crown does not lift it off a slope. */
+  planted?: boolean;
   /** Its faces show from behind, too. */
   double?: boolean;
   owner?: string;
@@ -59,7 +61,10 @@ const dominant = (n: Vector3) => axes.reduce((a, b) => (Math.abs(n[a]) >= Math.a
 function corners(shape: SnapShape) {
   const { min, max } = shape.bounds;
   return Array.from({ length: 8 }, (_, i) =>
-    new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(shape.matrix),
+    (shape.planted && !(i & 2)
+      ? new Vector3()
+      : new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+    ).applyMatrix4(shape.matrix),
   );
 }
 type Leaf = { box: Box3; shape: SnapShape };
