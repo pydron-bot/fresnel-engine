@@ -1,6 +1,7 @@
-import { Plane, Ray, Raycaster, Vector3, type Camera, type Object3D } from 'three';
+import { Plane, Ray, Vector3, type Camera, type Object3D } from 'three';
 import { SlowSurface, snapSurface, type SnapPose } from './surfaceSnap';
 import { placement, type SurfaceItem } from './surfacePlacement';
+import { EditorRaycaster } from './picking';
 import { aimAt } from './sceneTools';
 import './surfaceTool.css';
 
@@ -70,7 +71,7 @@ export function surfaceTool(editor: Editor) {
   const gridToggle = editor.grid ? undefined : flag('Grid');
   const grid = editor.grid ?? (() => (gridToggle?.get() ? 0.25 : 0));
   panel.append(message);
-  const raycaster = new Raycaster();
+  const raycaster = new EditorRaycaster();
   type Drag = ReturnType<typeof placement> & {
     pointer?: number;
     startX: number;

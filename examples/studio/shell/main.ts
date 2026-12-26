@@ -1,3 +1,4 @@
+import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
 import { cast } from '../motion/runtime';
@@ -129,7 +130,7 @@ async function boot() {
   };
   window.addEventListener('error', (e) => error(e.message));
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
-  const view = await viewport(canvas, el('telemetry'), log, select, move, cast);
+  const view = await viewport(canvas, el('telemetry'), log, select, move, cast, new EditorRaycaster());
   el('backend').textContent = view.backend;
   const shelf = new Shelf(
     p,
