@@ -15,7 +15,9 @@ export interface MobileBudgetOptions {
   cooldownMs?: number;
   /**
    * A restoration that has to be taken back within this many active ms was too much for the device: the headroom asked
-   * for before the next one doubles, up to 16 times `recoveryMs`, until one holds. Default 0: always the same.
+   * for before the next one doubles, up to {@link MOST_PATIENCE} times `recoveryMs`, until one holds, and that next one
+   * is watched from its first frame, without the cooldown. So long a wait is not lost to one uneven frame or a pause:
+   * time over `lowMs` takes {@link SETBACK} times itself off it. Default 0: always the same wait, without a break.
    */
   relapseMs?: number;
 }
@@ -40,6 +42,11 @@ export interface MobileBudgetStats {
   recoveryMs: number;
   cooldownMs: number;
 }
+
+/** The longest wait before detail is restored again, in `recoveryMs`. */
+const MOST_PATIENCE = 8;
+/** With `relapseMs`: what a ms without headroom takes off the wait, ms. (Short of headroom a fifth of the time, it never ends.) */
+const SETBACK = 4;
 
 /**
  * Choose an application-owned detail profile without changing simulation, shaders or resolution.
@@ -104,15 +111,16 @@ export class MobileDetailBudget<T> {
     return this.index;
   }
 
-  /** Interrupt a streak on a hidden tab, menu or paused frame. Keep cooldown, detail and history. */
+  /** Interrupt a streak on a hidden tab, menu or paused frame. Keep cooldown, detail and history (with `relapseMs`, the wait too). */
   pause(): void {
-    this.smoothed = this.pressure = this.recovery = 0;
+    this.smoothed = this.pressure = 0;
+    if (!this.settings.relapseMs) this.recovery = 0;
   }
 
   /** Start a new measurement, e.g. after changing scenes or quality tiers. */
   reset(): void {
     this.pause();
-    this.index = this.cooldown = this.reductions = this.restorations = 0;
+    this.index = this.recovery = this.cooldown = this.reductions = this.restorations = 0;
     this.hitches = this.activeMs = this.samples = this.skipped = 0;
     this.patience = 1;
     this.restoredFor = null;
@@ -157,11 +165,12 @@ export class MobileDetailBudget<T> {
       return this.current;
     }
     this.pressure = this.index < this.profiles.length - 1 && this.smoothed > highMs ? this.pressure + advance : 0;
-    this.recovery = this.index > 0 && this.smoothed < lowMs ? this.recovery + advance : 0;
+    if (this.index > 0 && this.smoothed < lowMs) this.recovery += advance;
+    else this.recovery = relapseMs && this.index > 0 ? Math.max(0, this.recovery - advance * SETBACK) : 0;
     if (this.pressure >= pressureMs) {
       this.index++;
       this.reductions++;
-      if (this.restoredFor !== null) this.patience = Math.min(16, this.patience * 2);
+      if (this.restoredFor !== null) this.patience = Math.min(MOST_PATIENCE, this.patience * 2);
       this.restoredFor = null;
     } else if (this.recovery >= recoveryMs * this.patience) {
       this.index--;
@@ -169,7 +178,7 @@ export class MobileDetailBudget<T> {
       if (relapseMs) this.restoredFor = 0;
     } else return this.current;
     this.pressure = this.recovery = 0;
-    this.cooldown = cooldownMs;
+    this.cooldown = this.restoredFor !== null && this.patience > 1 ? 0 : cooldownMs;
     return this.current;
   }
 
