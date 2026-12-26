@@ -1,0 +1,103 @@
+/*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT. See ASSETS_CREDITS.md. */
+import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
+import type { Steps } from '../../core/steps';
+import type { TreeShape } from './grow';
+
+// Keep the parent before any fork. Spend the remaining triangles on evenly spaced sprigs
+// from the whole breadth-first skeleton, never just the first side of the crown.
+export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
+  const { limbs, sprigs, height } = shape;
+  const positions: number[] = [],
+    normals: number[] = [],
+    uv: number[] = [],
+    color: number[] = [],
+    fol: number[] = [],
+    indices: number[] = [];
+  function vertex(p: V, n: V, u: number, v: number, leaf: number) {
+    const h = Math.max(0, Math.min(1, p.y / height)),
+      d = Math.hypot(p.x, p.z) / height;
+    const ao = Math.min(1, 0.41 + h * 0.42 + d * 0.7 + (leaf ? n.y * 0.09 : 0));
+    positions.push(p.x, p.y, p.z);
+    normals.push(n.x, n.y, n.z);
+    uv.push(u, v);
+    color.push(ao, ao, ao);
+    fol.push(leaf, h, Math.min(1, d * 2 + h * 0.27), ao);
+  }
+  const woody = sprigs.length ? Math.floor(budget * 0.49) : budget;
+  for (let i = 0; i < limbs.length; i++) {
+    const { order, sections, sides } = limbs[i];
+    const left = woody - indices.length / 3;
+    if (left < 6) break;
+    const around = Math.min(sides, order === 0 ? (budget > 1000 ? 8 : 4) : budget > 2000 ? 5 : 3);
+    const steps = Math.min(
+      sections.length - 1,
+      Math.floor(left / (2 * around)),
+      order === 0 ? Math.max(3, Math.floor(Math.sqrt(budget) / 4)) : Math.max(1, Math.floor(budget / 1400)),
+    );
+    if (!steps) break;
+    for (let j = 0; j <= steps; j++) {
+      const s = sections[Math.round((j * (sections.length - 1)) / steps)];
+      for (let k = 0; k <= around; k++) {
+        const a = (k / around) * 2 * Math.PI,
+          n = new V(Math.cos(a), 0, Math.sin(a)).applyQuaternion(s.rotation);
+        const index = positions.length / 3;
+        vertex(s.point.clone().addScaledVector(n, s.radius), n, k / around, (j / steps) * (order === 0 ? 5 : 2), 0);
+        if (k < around && j > 0) {
+          const prev = index - around - 1;
+          indices.push(prev, index, prev + 1, index, index + 1, prev + 1);
+        }
+      }
+    }
+    if (i % 10 === 0) yield 'bark';
+  }
+  const crease = budget > 1700,
+    cards = Math.min(sprigs.length, Math.floor((budget - indices.length / 3) / (crease ? 4 : 2)));
+  const extent =
+    height *
+    Math.min(0.38, Math.sqrt(6 / Math.max(1, cards))) *
+    Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
+  for (let i = 0; i < cards; i++) {
+    const s = sprigs[Math.floor(((i + 0.5) * sprigs.length) / cards)];
+    const size = Math.min(height * 0.48, extent * 0.75 + s.size * (crease ? 1.15 : 0.86));
+    const right = new V(1, 0, 0).applyQuaternion(s.rotation),
+      up = new V(0, 1, 0).applyQuaternion(s.rotation);
+    const forward = right.clone().cross(up),
+      base = positions.length / 3;
+    const cols = crease ? 2 : 1;
+    for (let k = 0; k <= cols; k++)
+      for (let j = 0; j < 2; j++) {
+        const u = k / cols;
+        const p = s.point
+          .clone()
+          .addScaledVector(right, (u - 0.5) * size)
+          .addScaledVector(up, (j - 0.32) * size)
+          .addScaledVector(forward, crease && k === 1 ? size * 0.18 : 0);
+        p.y = Math.max(0.01, p.y);
+        const n = p
+          .clone()
+          .sub(s.point)
+          .addScaledVector(forward, size * 0.24)
+          .normalize();
+        n.add(new V(p.x, p.y - height * 0.5, p.z).normalize().multiplyScalar(0.9)).normalize();
+        vertex(p, n, u, j, 1);
+      }
+    for (let k = 0; k < cols; k++) {
+      const a = base + 2 * k;
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+    if (i % 40 === 0) yield 'leaf cards';
+  }
+  const g = new BufferGeometry();
+  for (const [key, values, width] of [
+    ['position', positions, 3],
+    ['normal', normals, 3],
+    ['color', color, 3],
+    ['uv', uv, 2],
+    ['aFoliage', fol, 4],
+  ] as const)
+    g.setAttribute(key, new Float32BufferAttribute(values, width));
+  g.setIndex(indices);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
