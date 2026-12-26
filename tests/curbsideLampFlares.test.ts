@@ -47,7 +47,7 @@ describe('headlights', () => {
       expect(Math.min(a.r, b.r) / Math.max(a.r, b.r)).toBeGreaterThan(0.9);
     }
     // Nearer it shines past the camera: neither has any.
-    expect(shown((f) => f.car(car(7, { x: 3.5 })))).toEqual([]);
+    expect(shown((f) => f.car(car(5, { x: 3.5 })))).toEqual([]);
   });
 
   it('where bloom spreads their light, the glare adds little; in rain each of two is weaker', () => {

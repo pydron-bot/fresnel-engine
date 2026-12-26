@@ -30,7 +30,7 @@ export const CURBSIDE_FLARES = {
 } as const satisfies Record<string, FlareKind>;
 
 /** Degrees between a car's own line and the camera: whole up to the first, nothing past the second. */
-const BEAM = [6, 36] as const;
+const BEAM = [6, 44] as const;
 /** From here on a car's two lamps are one light, m. */
 const ONE_LIGHT: readonly [number, number] = [32, 48];
 /** Street lamps looked through this far off, m. */

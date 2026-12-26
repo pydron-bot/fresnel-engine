@@ -33,7 +33,7 @@ const CITY = {
   'drive-sun-first': { drive: 'firstPerson', hour: 18.3 },
   noon: { eye: [61.4, -66, 1.7], sunward: 180, hour: 12.5, need: false },
   oncoming: { car: 13, side: 2.6, hour: 22, need: true },
-  'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
+  'oncoming-near': { car: 6.5, side: 1.6, hour: 22, need: true },
   'oncoming-rain': { car: 13, side: 2.6, hour: 22, weather: 'rain', need: true },
   lamps: { car: -9, side: 1.5, hour: 22 },
   'lamp-stands': { lamp: true, hour: 22, weather: 'rain', need: true },
@@ -219,9 +219,13 @@ try {
           d.teleport(a.x + 7, a.z + 7, 0);
           await w.frames(view.dark ? 60 : 24);
           if (!view.need) break;
+          // (Held first: the traffic drives on, and through where the camera stands.)
+          slow();
+          await w.frames(4);
           const f = w.flares(), keys = w.about();
           await w.seen();
-          if (f.bySlot.some((key, slot) => keys.includes(key) && w.strip[slot] > 0.8)) return slow();
+          if (f.bySlot.some((key, slot) => keys.includes(key) && w.strip[slot] > 0.8)) return;
+          d.loop.timeScale = 1;
         }
       }
       if (view.lamp) {
