@@ -14,6 +14,9 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     color: number[] = [],
     fol: number[] = [],
     indices: number[] = [];
+  const { variation, leafSize, seed } = shape.recipe;
+  const variance = (i: number) => variation * ((Math.imul((i ^ seed) + 67, 0x9e3779b9) >>> 0) / 2147483648 - 1);
+  let shade = 0;
   function vertex(p: V, n: V, u: number, v: number, leaf: number) {
     const h = Math.max(0, Math.min(1, p.y / height)),
       d = Math.hypot(p.x, p.z) / height;
@@ -21,7 +24,7 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     positions.push(p.x, p.y, p.z);
     normals.push(n.x, n.y, n.z);
     uv.push(u, v);
-    color.push(ao, ao, ao);
+    color.push(ao * (1 + shade * 0.43), ao * (1 + shade * 0.17), ao * (1 - shade * 0.2));
     fol.push(leaf, h, Math.min(1, d * 2 + h * 0.27), ao);
   }
   const kind = family(shape.recipe.preset),
@@ -88,7 +91,11 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     const s = strips[Math.floor((i * strips.length) / stripCount)],
       path = s.ribbon!;
     const steps = Math.min(path.length - 1, Math.floor(stripBudget / (2 * stripCount)));
-    const right = new V(1, 0, 0).applyQuaternion(s.rotation);
+    shade = variance(i);
+    const right = new V(1, 0, 0)
+      .applyQuaternion(s.rotation)
+      .applyAxisAngle(new V(0, 1, 0), shade * 0.24)
+      .multiplyScalar(leafSize * (1 + shade * 0.33));
     for (let j = 0; j <= steps; j++) {
       const v = j / steps,
         p = path[Math.round(v * (path.length - 1))];
@@ -141,13 +148,17 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
   for (let i = 0; i < cards; i++) {
     const s = clusters[Math.floor(((i + 0.5) * clusters.length) / cards)];
+    shade = succulent ? 0 : variance(i);
     const size = succulent
       ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
-      : extent *
+      : leafSize *
+        (1 + 0.38 * shade) *
+        extent *
         (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
         (0.84 + 0.25 * Math.min(1, s.size / (height * 0.06)));
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
+    up.applyAxisAngle(right, shade * 0.61);
     const forward = right.clone().cross(up),
       base = positions.length / 3;
     const cols = 2;

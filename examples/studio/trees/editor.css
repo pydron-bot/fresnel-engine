@@ -204,3 +204,9 @@
     padding: 10px 15px;
   }
 }
+.treeShop [hidden] {
+  display: none;
+}
+.treeShop .twigRow button[data-five] {
+  flex: 1;
+}

@@ -19,6 +19,19 @@ export interface TreeRecipe {
   /** Height multiplier retained for the original saved recipes. */
   age: number;
   years: number;
+  limbs: number;
+  angle: number;
+  bare: number;
+  irregularity: number;
+  lean: number;
+  leafSize: number;
+  variation: number;
+  fronds: number;
+  arch: number;
+  skirt: number;
+  ribs: number;
+  arms: number;
+  flowers: number;
 }
 export type TreeTier = 'phone' | 'high';
 export interface Section {
@@ -62,6 +75,19 @@ const limits = {
   droop: [-0.25, 0.45],
   age: [0.15, 1],
   years: [1, 100],
+  limbs: [1, 100],
+  angle: [5, 155],
+  bare: [0, 0.9],
+  irregularity: [0, 1],
+  lean: [-0.54, 0.54],
+  leafSize: [0.45, 1.7],
+  variation: [0, 1],
+  fronds: [5, 60],
+  arch: [0.1, 1.6],
+  skirt: [0, 0.75],
+  ribs: [6, 24],
+  arms: [0, 7],
+  flowers: [0, 2],
 } as const;
 for (const range of Object.values(limits)) Object.freeze(range);
 Object.freeze(limits);
@@ -82,6 +108,9 @@ function read(input: Partial<TreeRecipe>): TreeRecipe {
           : preset.endsWith('large')
             ? 14
             : 9;
+  const column = preset === 'lombardy_poplar' || preset === 'cypress',
+    fat = preset === 'baobab';
+  const original = special(preset) ? undefined : forms[preset];
   const out: TreeRecipe = {
     preset,
     seed: special(preset) ? kinds[preset][1] : forms[preset].seed,
@@ -91,12 +120,30 @@ function read(input: Partial<TreeRecipe>): TreeRecipe {
     leaves: 1,
     droop: 0,
     age: 1,
+    limbs: original?.children[0] ?? (column ? 54 : fat ? 9 : 14),
+    angle: Math.round(original?.angle[1] ?? (column ? 17 : preset === 'umbrella_acacia' ? 68 : 45)),
+    bare: original?.start[1] ?? (column ? 0.13 : fat ? 0.78 : 0.47),
+    irregularity: 0.5,
+    lean: 0,
+    leafSize: 1,
+    variation: 0.45,
+    fronds: preset === 'coconut_palm' ? 19 : preset === 'fan_palm' ? 29 : 37,
+    arch: 1,
+    skirt: 0.21,
+    ribs: preset === 'barrel_cactus' ? 18 : 12,
+    arms: 4,
+    flowers: 1,
     years: preset === 'saguaro' ? 96 : preset === 'baobab' ? 85 : 60,
   };
   for (const name of Object.keys(limits) as Array<keyof typeof limits>) {
     const [lo, hi] = limits[name],
       v = input[name] === undefined ? out[name] : input[name]!;
-    if (!Number.isFinite(v) || v < lo || v > hi || ((name === 'seed' || name === 'years') && !Number.isInteger(v)))
+    if (
+      !Number.isFinite(v) ||
+      v < lo ||
+      v > hi ||
+      (['seed', 'years', 'limbs', 'angle', 'fronds', 'ribs', 'arms'].includes(name) && !Number.isInteger(v))
+    )
       throw Error(
         'Tree ' +
           name +
@@ -163,7 +210,11 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       top = Math.max(top, point.y);
       if (i === steps) break;
       point.addScaledVector(up.clone().applyQuaternion(q), length / steps);
-      const g = form.gnarliness[k] * (vine ? 1 : 1 + 0.49 * stage.old) * Math.min(3, Math.max(1, 1 / Math.sqrt(r)));
+      const g =
+        form.gnarliness[k] *
+        (0.2 + 1.6 * recipe.irregularity) *
+        (vine ? 1 : 1 + 0.49 * stage.old) *
+        Math.min(3, Math.max(1, 1 / Math.sqrt(r)));
       q.multiply(
         new Q().setFromEuler(new Euler((rand() * 2 - 1) * g, form.twist[k] + recipe.twist, (rand() * 2 - 1) * g)),
       );
@@ -191,9 +242,9 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       ? dead
         ? 0
         : Math.round(form.leaves.count * recipe.leaves)
-      : Math.max(1, Math.ceil(form.children[k] * stage.limbs));
-    const first = last ? form.leaves.start : form.start[k + 1] * (k ? 1 : 0.38 + 0.62 * stage.t);
-    const angle = ((last ? form.leaves.angle : form.angle[k + 1]) * Math.PI) / 180;
+      : Math.max(1, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
+    const first = last ? form.leaves.start : k ? form.start[k + 1] : recipe.bare * (0.38 + 0.62 * stage.t);
+    const angle = ((last ? form.leaves.angle : k ? form.angle[k + 1] : recipe.angle) * Math.PI) / 180;
     const offset = rand();
     for (let i = 0; i < count; i++) {
       const branch = child(id, i + 1);
@@ -205,7 +256,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       const a = sections[j],
         b = sections[j + 1],
         p = a.point.clone().lerp(b.point, alpha);
-      const spin = 2 * Math.PI * (offset + i * 0.618033989 + 0.082 * (random() - 0.5));
+      const spin = 2 * Math.PI * (offset + i * 0.618033989 + recipe.irregularity * 0.164 * (random() - 0.5));
       const rot = a.rotation
         .clone()
         .slerp(b.rotation, alpha)
@@ -251,6 +302,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     p.x *= lateral;
     p.z *= lateral * (vine ? 0.4 : 1);
     p.y = Math.max(0.001, p.y * scale);
+    p.x += p.y * Math.tan(recipe.lean);
   }
   for (const l of limbs)
     for (const s of l.sections) {

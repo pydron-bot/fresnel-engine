@@ -5,12 +5,21 @@ import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/g
 import { grove, treeMaps } from '../../../src/experimental/trees/grove';
 import type { GameProject } from 'fresnel-engine/experimental';
 import { readTree, treeGlb } from './asset';
+import { writeZip } from '../../../src/experimental/zipWriter';
+import { controls, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
 import './editor.css';
 
 const title = (s: string) =>
   s === 'years' ? 'Age in years' : s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
-type Slider = Exclude<keyof TreeRecipe, 'preset' | 'seed'>;
+
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
 export async function editTree(p?: GameProject, id?: string) {
   const original = p && id ? readTree(await p.asset(id)) : DesignedTree.recipe();
   if (!original) throw Error('No editable tree recipe in this model.');
@@ -25,6 +34,8 @@ export async function editTree(p?: GameProject, id?: string) {
  <label>Tree name<input data-name maxlength="60" /></label>
  <label>Preset<select aria-label="Preset" data-preset></select></label>
  <div class="twigRow"><label>Seed<input type="number" min="0" max="4294967295" step="1" data-seed></label><button data-dice aria-label="Roll seed">⚄ Roll</button></div>
+ <div class="twigRow"><button data-vary>⚄ Vary shape</button><button data-five>Make five sisters</button></div>
+ <small>Five seeds, same shape settings. ${p ? 'Adds five new models to Files.' : 'Downloads a ZIP with five GLBs.'}</small>
  <h3>Shape</h3>
  <div data-sliders></div>
  <h3>Preview only</h3><label>Season<select aria-label="Season" data-season><option>Spring</option><option selected>Summer</option><option>Autumn</option><option>Winter</option></select></label>
@@ -108,8 +119,8 @@ export async function editTree(p?: GameProject, id?: string) {
     const extent = Math.max(size.y, width / camera.aspect),
       direction = camera.position.clone().sub(orbit.target).normalize();
     orbit.target.copy(bounds.getCenter(new T.Vector3()));
-    orbit.target.y -= 0.1 * extent;
-    camera.position.copy(orbit.target).addScaledVector(direction, extent * 2.05);
+    orbit.target.y -= (h < 360 ? 0.16 : 0.1) * extent;
+    camera.position.copy(orbit.target).addScaledVector(direction, extent * (h < 360 ? 2.38 : 2.05));
     orbit.minDistance = extent * 0.42;
     orbit.maxDistance = extent * 4;
     (scene.fog as T.FogExp2).density = 0.045 / extent;
@@ -119,7 +130,7 @@ export async function editTree(p?: GameProject, id?: string) {
   const observer = new ResizeObserver(fit);
   const past: TreeRecipe[] = [],
     future: TreeRecipe[] = [];
-  const sliders = new Map<Slider, HTMLInputElement>();
+  const sliders = new Map<Control, HTMLInputElement>();
   let start: TreeRecipe | undefined;
   function history() {
     get('undo').disabled = !past.length;
@@ -163,14 +174,8 @@ export async function editTree(p?: GameProject, id?: string) {
     for (const [k, input] of sliders) {
       input.value = String(recipe[k]);
       const out = input.parentElement!.querySelector('output')!;
-      out.value =
-        k === 'years'
-          ? recipe.years + ' yr'
-          : k === 'height'
-            ? recipe[k].toFixed(1) + ' m'
-            : k === 'twist' || k === 'droop'
-              ? Math.round((recipe[k] * 180) / Math.PI) + '°'
-              : Math.round(recipe[k] * 100) + '%';
+      out.value = value(k, recipe[k]);
+      input.parentElement!.hidden = !sliderLabel(k, recipe.preset);
     }
     history();
     void grow().catch((e) => (stat.textContent = String(e)));
@@ -181,15 +186,16 @@ export async function editTree(p?: GameProject, id?: string) {
     remember(old);
     sync();
   }
-  for (const k of ['height', 'spread', 'twist', 'leaves', 'droop', 'years'] as const) {
+  for (const k of controls) {
     const label = document.createElement('label'),
       input = document.createElement('input');
     input.type = 'range';
-    input.setAttribute('aria-label', title(k));
+    const text = sliderLabel(k, recipe.preset) ?? labels[k];
+    input.setAttribute('aria-label', text);
     const [min, max] = DesignedTree.limits[k];
     input.min = String(min);
     input.max = String(max);
-    input.step = k === 'years' ? '1' : k === 'height' ? '.1' : '.01';
+    input.step = String(step(k));
     input.oninput = () => {
       start ??= recipe;
       recipe = { ...recipe, [k]: input.valueAsNumber };
@@ -199,7 +205,7 @@ export async function editTree(p?: GameProject, id?: string) {
       if (start) remember(start);
       start = undefined;
     };
-    label.append(title(k), document.createElement('output'), input);
+    label.append(text, document.createElement('output'), input);
     get('sliders').append(label);
     sliders.set(k, input);
   }
@@ -217,6 +223,7 @@ export async function editTree(p?: GameProject, id?: string) {
       sync();
     }
   };
+  get('vary').onclick = () => change(vary(recipe));
   get('dice').onclick = () => change({ ...recipe, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   preset.onchange = () => {
     if (name.value === title(recipe.preset)) name.value = title(preset.value);
@@ -253,7 +260,9 @@ export async function editTree(p?: GameProject, id?: string) {
       get('exit').onclick = () => {
         if (!saving) panel.close();
       };
-      save.onclick = async () => {
+      get('five').onclick = () => void publish(true);
+      save.onclick = () => void publish(false);
+      async function publish(sisters: boolean) {
         if (!tree || saving || save.disabled) return;
         const label = name.value.trim();
         if (!label) {
@@ -266,6 +275,34 @@ export async function editTree(p?: GameProject, id?: string) {
         save.disabled = true;
         get('undo').disabled = get('redo').disabled = true;
         try {
+          if (sisters) {
+            const parts: [string, () => Promise<ArrayBuffer>][] = [];
+            const first = crypto.getRandomValues(new Uint32Array(1))[0];
+            for (let i = 0; i < 5; i++) {
+              stat.textContent = 'Growing ' + (i + 1) + ' of 5…';
+              await frame();
+              const sister = DesignedTree.build({ ...recipe, seed: (first + Math.imul(0x9e3779b9, i)) >>> 0 });
+              try {
+                const bytes = await treeGlb(sister, maps);
+                parts.push(['tree-' + (i + 1) + '.glb', async () => bytes]);
+              } finally {
+                sister.dispose();
+              }
+            }
+            if (p) {
+              await p.commit('Make five sisters', async (d) => {
+                for (const [i, [, load]] of parts.entries()) {
+                  const key = await d.addAsset('model', label.slice(0, 55) + ' ' + (i + 1), await load(), 'glb');
+                  saved ??= key;
+                }
+              });
+              panel.close();
+            } else {
+              download(await writeZip(parts, false), label + '.zip');
+              metrics();
+            }
+            return;
+          }
           const bytes = await treeGlb(tree, maps);
           if (p) {
             await p.commit(id ? 'Reshape tree' : 'Grow tree', async (d) => {
@@ -276,11 +313,7 @@ export async function editTree(p?: GameProject, id?: string) {
             });
             panel.close();
           } else {
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
-            a.download = label + '.glb';
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+            download(new Blob([bytes], { type: 'model/gltf-binary' }), label + '.glb');
           }
         } catch (e) {
           stat.textContent = String(e);
@@ -290,7 +323,7 @@ export async function editTree(p?: GameProject, id?: string) {
           save.disabled = false;
           history();
         }
-      };
+      }
     });
     return saved;
   } finally {

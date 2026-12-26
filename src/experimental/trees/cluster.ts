@@ -210,7 +210,7 @@ function paint(kind: string, size: number) {
 
 // Scars run around a palm, bamboo has pale nodes, and cactus areoles
 // use a staggered grid with a small star of spines around each centre.
-function surface(kind: string, texture: T.DataTexture, size: number) {
+function surface(kind: string, texture: T.DataTexture, size: number, ribs: number) {
   const data = texture.image.data!,
     base = inks[kind],
     type = family(kind);
@@ -221,9 +221,9 @@ function surface(kind: string, texture: T.DataTexture, size: number) {
         v = y / size;
       const noise = (data[i] + data[i + 1]) * 0.002;
       if (type === 'cactus' || kind === 'bamboo') {
-        const stripe = Math.cos(u * Math.PI * 24);
+        const stripe = Math.cos(u * Math.PI * ribs * 2);
         const row = v * 6,
-          dx = ((u * 12 + Math.floor(row) * 0.5) % 1) - 0.5,
+          dx = ((u * ribs + Math.floor(row) * 0.5) % 1) - 0.5,
           dy = (row % 1) - 0.5;
         const distance = Math.hypot(dx, dy),
           rays = Math.cos(Math.atan2(dy, dx) * 7);
@@ -253,10 +253,10 @@ function surface(kind: string, texture: T.DataTexture, size: number) {
 // Build only what is used. A recipe's three levels share one pair of images.
 export function library(high: boolean) {
   const side = high ? 512 : 256;
-  function make(kind: string, bark: TreeShape['bark']) {
+  function make(kind: string, bark: TreeShape['bark'], ribs: number) {
     const wood = allAtOnce(hyperTexturePainters.bakeBark(bark, side));
     wood.roughness.dispose();
-    if (special(kind)) surface(kind, wood.albedo, side);
+    if (special(kind)) surface(kind, wood.albedo, side, ribs);
     const leaves = paint(kind, side);
     return { wood: wood.albedo, normal: wood.normal, leaves };
   }
@@ -265,8 +265,10 @@ export function library(high: boolean) {
     side,
     get({ recipe, bark }: TreeShape) {
       const kind = special(recipe.preset) ? recipe.preset : recipe.preset.split('_')[0];
-      if (!cache.has(kind)) cache.set(kind, make(kind, bark));
-      return cache.get(kind)!;
+      const ribs = kind === 'saguaro' || kind === 'barrel_cactus' ? recipe.ribs : 12;
+      const key = kind + ribs;
+      if (!cache.has(key)) cache.set(key, make(kind, bark, ribs));
+      return cache.get(key)!;
     },
     dispose() {
       for (const set of cache.values()) for (const image of Object.values(set)) image.dispose();

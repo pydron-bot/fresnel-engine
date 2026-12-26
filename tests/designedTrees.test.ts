@@ -182,3 +182,23 @@ it('grows in stages and ages differently by species', () => {
   expect(tall.limbs[0].sections[0].radius / small.limbs[0].sections[0].radius).toBeLessThan(1.4);
   expect(() => DesignedTree.recipe({ years: 1.5 })).toThrow();
 });
+
+it('routes family controls into actual geometry, colour and branch structure', () => {
+  const base = DesignedTree.build({ preset: 'oak_medium', years: 85, limbs: 11, variation: 0 });
+  const other = DesignedTree.build({ ...base.shape.recipe, variation: 1 });
+  expect(base.shape.limbs.filter((l) => l.order === 1)).toHaveLength(12); // 11 side limbs and the leader
+  expect(base.shape.limbs).toEqual(other.shape.limbs);
+  for (const key of ['color', 'position', 'normal'])
+    expect(
+      Buffer.from(base.lod[0].attributes[key].array.buffer).equals(
+        Buffer.from(other.lod[0].attributes[key].array.buffer),
+      ),
+    ).toBe(false);
+  const palm = DesignedTree.build({ preset: 'date_palm', years: 85, fronds: 28, skirt: 0.25 });
+  expect(palm.shape.sprigs.filter((s) => s.dry)).toHaveLength(7);
+  const cactus = DesignedTree.build({ preset: 'saguaro', years: 100, ribs: 10, arms: 3, flowers: 0 });
+  expect(cactus.shape.limbs).toHaveLength(4);
+  expect(cactus.shape.limbs[0].ribs).toBe(10);
+  expect(cactus.shape.sprigs.length).toBe(0);
+  for (const t of [base, other, palm, cactus]) t.dispose();
+});
