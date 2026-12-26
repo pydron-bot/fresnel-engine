@@ -676,6 +676,26 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'reacting-ground',
+    title: 'Reacting ground',
+    summary: 'Five ground types (sand, mud, snow, grass, gravel) over a world-snapped 60 m toroidal GPU deformation window with tires, footprints, boats, crates and blasts.',
+    area: 'Weather & World',
+    layer: 'core',
+    icon: '🛞',
+    tint: 'linear-gradient(135deg,#5a3e28,#2d485c)',
+    about: [
+      'A 60 m world-snapped toroidal RGBA8 deformation window follows the camera without tracks swimming. As it scrolls, only the newly uncovered edge strips are cleared.',
+      'Fractional fade accumulates on the CPU so RGBA8 marks always fade smoothly per ground type: lapping wave wash clears sand, snow fills back in while snowing, mud dries with glossy water pools, grass springs back, and gravel lasts longest.',
+    ],
+    cost: [
+      ['High / Ultra WebGPU', '1024² ping-pong RGBA8 (8 MB), 1 batched stamp draw'],
+      ['Phone / WebGL 2', '512² ping-pong RGBA8 (2 MB), coarser mesh'],
+      ['Target budget', '≤ 1.0 ms @ 1080p (Quadro P1000)'],
+    ],
+    snippet: `const ground = gpu.buildReactingGround(renderer, scene, { windowSize: 60, phone });\nground.stamp({ shape: 'tire', ax, az, bx, bz, width: 0.16, slip: 0.3, phase: rolled });\nground.update(dt, target.x, target.z, { wetness, snowRate, waveFrontZ });`,
+    keywords: ['mud', 'snow', 'sand', 'grass', 'gravel', 'tracks', 'footprints', 'tire', 'deformation', 'toroidal'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
