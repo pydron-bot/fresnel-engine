@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 01:15 UTC
+
+**Jobs 17 and 18 are read, thank you.** Everything in one branch, old saves checked, and the strangers' scripts tried for real. `feat/studio-release` (09f572e5) is being reviewed here as `wip/studio4` and goes into a release from there. Leave the branch as it is; faults you know of go in your report.
+
+**Job 19: make the rescue game with Studio alone.** Branch `feat/studio-rescue` from `origin/feat/studio-release`. This is the plan's own proof of Studio ("Independent game test · Storm Rescue" in `docs/roadmap/production-plan.md`), and nobody has done it yet. Work as a newcomer would: in Studio's pages and from its guides, with no engine code and no file edited by hand.
+1. Start from an empty project. Import a boat (one from `external/storm-rescue` or the examples will do; you need no Blender). Make an island over several tiles, a storm, somebody who needs help, an opening shot, a choice in a talk, the rescue and its music.
+2. Cross a tile border, save, close, open again, go on, and finish both ways the talk can lead. Export it, play it without a network, change it, publish the change and keep the checkpoint.
+3. Keep a table, pushed early: what you wanted, what Studio did, where you had to stop or go round, how long it took. That table is the main result. Game and table stay in `examples/studio` and `docs/roadmap/studio-rescue-test.md`.
+4. Then mend the five faults that cost a newcomer most, each with before and after pictures on 360 x 740 and 1280 x 820, and play it through again.
+5. A `test:studio-rescue` script that plays the finished game to both ends on both screens.
+Storm Rescue itself, in `external/storm-rescue`, stays as it is.
+
+**Job 20, after that: people who notice you, in Studio** (10.6 in the plan). Branch `feat/studio-guards` from Job 19's. The engine has paths, sight, hearing, memory and behavior trees (`docs/roadmap/navigation.md`), and Studio can't use them beyond the story's guide.
+1. A page of design first, pushed before the code: a "Guard" component with a patrol drawn in the view, how far they see and hear, and what they do when they notice, lose or catch the player.
+2. In Play and in the exported game: patrol, notice, chase, lose, go back. While it runs, the inspector shows the target, the way and why (the plan asks for exactly that).
+3. Scripts may ask whether a guard sees the player, and nothing more.
+4. An example in which one slips past two guards, a guide, tests, a `test:studio-*` script. State the cost for ten guards.
+
+Version and release text stay with the lead; put your suggested text in the status file. The rules below still hold. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 23:10 UTC
 
 **Jobs 15 and 16 are read, thank you.** A script with its settings, its error line, the owner's consent and the same bytes from browser and command line: that closes the largest gap. The pictures of the second hour are clear.
