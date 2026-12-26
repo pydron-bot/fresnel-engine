@@ -19,14 +19,18 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
   const variance = (i: number) => variation * ((Math.imul((i ^ seed) + 67, 0x9e3779b9) >>> 0) / 2147483648 - 1);
   const barkFloor =
     shape.recipe.preset === 'birch' ? 0.87 : ['lombardy_poplar', 'cypress'].includes(shape.recipe.preset) ? 0.61 : 0;
-  let shade = 0;
+  let patch = 0,
+    shade = 0;
+  const willow = shape.recipe.preset === 'weeping_willow';
   function vertex(p: V, n: V, u: number, v: number, leaf: number) {
     const h = Math.max(0, Math.min(1, p.y / height)),
       d = Math.hypot(p.x, p.z) / height;
     const ao = Math.max(leaf ? 0 : barkFloor, Math.min(1, 0.29 + h * 0.49 + d * 1.16 + (leaf ? n.y * 0.12 : 0)));
     positions.push(p.x, p.y, p.z);
     normals.push(n.x, n.y, n.z);
-    uv.push(u, v);
+    if (leaf && willow)
+      uv.push(((patch % 2) + 0.012 + u * 0.976) / 2, (Math.floor(patch / 2) + 0.012 + v * 0.976) / 2);
+    else uv.push(u, v);
     color.push(ao * (1 + shade * 0.43), ao * (1 + shade * 0.17), ao * (1 - shade * 0.2));
     fol.push(leaf, h, Math.min(1, d * 2 + h * 0.27), ao);
   }
@@ -85,6 +89,7 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     const cols = Math.max(1, Math.min(12, Math.ceil(share / 20)));
     const steps = Math.floor(share / cols);
     stripLeft -= steps * cols;
+    patch = (i + seed) % 4;
     shade = variance(i);
     const right = new V(1, 0, 0)
       .applyQuaternion(s.rotation)
@@ -110,10 +115,10 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
               right,
               (u - 0.5) *
                 s.size *
-                (kind === 'frond' ? 1 : 1.15 - 0.97 * v ** 3) *
+                (kind === 'frond' ? 1 : 1.15 - (stripCount < 70 ? 0.69 : 0.97) * v ** 3) *
                 Math.min(
-                  4.1,
-                  Math.sqrt(strips.length / stripCount) * (stripCount < 32 && kind !== 'frond' ? 1.47 : 1),
+                  willow && stripCount < 32 ? 5.7 : 4.1,
+                  Math.sqrt(strips.length / stripCount) * (stripCount < 70 && kind !== 'frond' ? 1.47 : 1),
                 ),
             )
             .addScaledVector(normal, 0.13 * s.size * Math.sin(u * Math.PI) * Math.sin(v * Math.PI)),
@@ -137,9 +142,44 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     }
     if (i % 30 === 0) yield 'shoots';
   }
-  const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / 4));
+  // At a distance, scatter twice as many small planes for the same cost.
+  // The farthest-point selection keeps the crown perimeter, then fills its interior.
+  const flatCards =
+    budget <= 300 && !succulent && !strips.length && clusters.length >= quads && shape.recipe.preset !== 'trellis';
+  const cols = flatCards ? 1 : 2;
+  const cards = Math.min(clusters.length, Math.floor((budget - indices.length / 3) / (2 * cols)));
   const chosen = crown(clusters, cards);
   const slender = shape.recipe.preset === 'cypress' || shape.recipe.preset === 'lombardy_poplar';
+  // Project the root of each columnar shoot onto a retained wood segment.
+  // Its centre edge meets the same straight chord used by this mesh's rings.
+  const supports: [V, V][] = [];
+  if (slender)
+    for (const { limb, steps } of plan) {
+      if (limb.dead) continue;
+      let from = limb.sections[0].point;
+      for (let i = 1; i <= steps; i++) {
+        const to = sectionAt(limb, i / steps).point;
+        supports.push([from, to]);
+        from = to;
+      }
+    }
+  const delta = new V(),
+    probe = new V(),
+    anchor = new V();
+  function attach(point: V) {
+    let best = Infinity;
+    for (const [a, b] of supports) {
+      delta.subVectors(b, a);
+      const t = probe.subVectors(point, a).dot(delta) / Math.max(1e-15, delta.lengthSq());
+      probe.copy(a).addScaledVector(delta, Math.min(1, Math.max(0, t)));
+      const d = probe.distanceToSquared(point);
+      if (d < best) {
+        anchor.copy(probe);
+        best = d;
+      }
+    }
+    return anchor;
+  }
   const aspen = shape.recipe.preset.startsWith('aspen');
   const sparse = Math.max(0, 1 - cards / 78);
   const gain =
@@ -169,11 +209,13 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     Math.sqrt(shape.recipe.leaves * shape.recipe.spread);
   for (let i = 0; i < cards; i++) {
     const s = chosen[i];
+    patch = (i + seed) % 4;
     shade = succulent ? 0 : variance(i);
     const size = succulent
       ? height * (shape.recipe.preset === 'barrel_cactus' ? 0.15 : 0.06)
       : leafSize *
         (1 + gain) *
+        (flatCards ? (shape.recipe.preset.startsWith('pine') ? 1.29 : 1.13) : 1) *
         (1 + 0.38 * shade) *
         extent *
         (shape.evergreen ? 1.23 - (0.55 * s.point.y) / height : 1) *
@@ -181,18 +223,23 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
     const right = new V(1, 0, 0).applyQuaternion(s.rotation),
       up = new V(0, 1, 0).applyQuaternion(s.rotation);
     up.applyAxisAngle(right, shade * 0.61);
+    const root = slender ? attach(s.point) : s.point.clone().multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain));
+    if (slender) {
+      up.subVectors(s.point, root)
+        .addScaledVector(new V(0, 1, 0), size * 0.42)
+        .normalize();
+      right.addScaledVector(up, -right.dot(up)).normalize();
+    }
     const forward = right.clone().cross(up),
       base = positions.length / 3;
-    const cols = 2;
     for (let k = 0; k <= cols; k++)
       for (let j = 0; j < 2; j++) {
         const u = k / cols;
-        const p = s.point
+        const p = root
           .clone()
-          .multiply(new V(1 - 0.43 * gain, 1, 1 - 0.43 * gain))
           .addScaledVector(right, (u - 0.5) * size)
-          .addScaledVector(up, (j - 0.32) * size)
-          .addScaledVector(forward, k === 1 ? size * 0.34 : 0);
+          .addScaledVector(up, (j - (slender ? 0 : 0.32)) * size)
+          .addScaledVector(forward, cols === 2 && k === 1 ? size * 0.34 * (slender ? j : 1) : 0);
         p.y = Math.max(0.01, p.y);
         const n = new V(p.x, p.y - height * 0.57, p.z).normalize();
         n.addScaledVector(p.clone().sub(s.point).normalize(), 0.48).addScaledVector(up, 0.18).normalize();

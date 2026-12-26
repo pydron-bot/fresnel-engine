@@ -268,13 +268,13 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           const length = 0.27 + r() * 0.32,
             tipDir = radial(angle);
           for (let k = 0; k < 3; k++) {
-            const fall = length * (0.65 + r() * 0.42);
+            const fall = length * (0.51 + r() * 0.68);
             if (recipe.leaves > 0)
               ribbon(
                 curve(10, (t) =>
                   tip
                     .clone()
-                    .addScaledVector(tipDir, 0.067 * (1 - Math.exp(-t * 7)))
+                    .addScaledVector(tipDir, (0.04 + 0.023 * k) * (1 - Math.exp(-t * 7)))
                     .addScaledVector(up, -fall * t),
                 ),
                 angle + k * 1.04,

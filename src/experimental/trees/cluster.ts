@@ -131,28 +131,31 @@ function paint(kind: string, size: number) {
   }
   const wood: RGB = [104, 86, 48];
   if (kind === 'weeping_willow') {
-    // Four trailing shoots in one strip. The ribbon is much taller than wide.
-    // Taper their lengths and let light through between the narrow hanging blades.
-    for (let shoot = 0; shoot < 4; shoot++) {
-      const tip = 0.74 + rand() * 0.22,
-        dx = (shoot - 1.5) * 0.213;
-      const start = 0.5 + dx * 0.28;
-      blade(start, 0, dx * 0.72, tip, 0.009, wood, 0.87, true);
-      for (let i = 0; i < 20; i++) {
-        const t = (i + rand() * 0.9) / 20;
-        const x = start + dx * 0.72 * t,
-          y = t * tip;
-        const length = 0.054 + rand() * 0.061,
-          side = i % 2 ? 1 : -1;
-        blade(
-          x,
-          y,
-          side * (0.042 + 0.09 * rand()),
-          Math.min(1 - y, length),
-          0.017 + rand() * 0.022,
-          ink,
-          0.65 + rand() * 0.53 + 0.13 * t,
-        );
+    // Four different sprays share the existing cutout. Keep a gutter
+    // around each quadrant for bilinear filtering.
+    for (let patch = 0; patch < 4; patch++) {
+      const x0 = (patch % 2) * 0.5 + 0.25,
+        y0 = Math.floor(patch / 2) * 0.5 + 0.016;
+      const shoots = [5, 3, 4, 5][patch],
+        slope = [-0.035, 0.035, 0.012, -0.021][patch];
+      for (let i = 0; i < shoots; i++) {
+        const f = i / (shoots - 1) - 0.5;
+        const x = x0 + f * 0.083,
+          dx = f * 0.252 + slope;
+        const dy = 0.447 * (1 - 0.44 * rand() ** 2 - 0.19 * Math.abs(f));
+        blade(x, y0, dx, dy, 0.0048, wood, 0.86, true);
+        for (let j = 0; j < 16; j++) {
+          const t = (j + rand() * 0.89) / 16;
+          blade(
+            x + t * dx,
+            y0 + t * dy,
+            (j % 2 ? 1 : -1) * (0.018 + rand() * 0.046),
+            0.026 + rand() * 0.032,
+            0.011 + rand() * 0.011,
+            ink,
+            0.6 + 0.55 * rand() + 0.13 * t,
+          );
+        }
       }
     }
   } else if (family(kind) === 'frond') {
@@ -191,7 +194,7 @@ function paint(kind: string, size: number) {
       blade(0.5, 0.5, l * Math.cos(a), l * Math.sin(a), 0.094, ink, 0.76 + rand() * 0.48);
     }
   } else {
-    blade(0.5, 0.02, 0.01, 0.8, 0.011, wood, 1, true);
+    blade(0.5, 0, 0.01, 0.82, 0.011, wood, 1, true);
     const needles = kind === 'pine' || kind === 'cypress';
     for (let i = 0; i < 10; i++) {
       const sign = i % 2 ? -1 : 1,
