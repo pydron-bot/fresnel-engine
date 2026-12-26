@@ -207,7 +207,7 @@ try {
       await page.getByText(/Another tab saved .Key gate. first\. Your version is in .Key gate \(other version\)/).waitFor();
       assert.equal(await page.getByText(/Error:/).count(), 0);
       await shot('two');
-      await act(btn('Open my version'));
+      await act(page.getByRole('button', { name: /^Open my version/ }));
       assert.equal(await source.inputValue(), mine);
       await act(btn('Close'));
       await elsewhere(original);
