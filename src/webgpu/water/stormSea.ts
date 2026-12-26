@@ -860,7 +860,7 @@ export class StormSea {
         const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
         const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
         const r1: N = normalTex.sample(uvA.add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
-        const r2: N = normalTex.sample(uvB.add(vec2(-windZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
+        const r2: N = normalTex.sample(uvB.add(vec2(windZ.negate(), windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
         const ripple: N = r1.add(r2.mul(0.85)).toVar();
         if (detail) {
           const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
@@ -935,7 +935,7 @@ export class StormSea {
         churn.assign(wake.g.mul(inField));
       }
       // Organic 3-scale torn foam: thick bubbly core only where waves break, lacy translucent filaments behind.
-      const fineUv: N = world.xz.mul(1 / 3.6).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      const fineUv: N = world.xz.mul(1 / 3.6).add(vec2(windZ.negate(), windX).mul(uTime.mul(0.015)));
       const microUv: N = world.xz.mul(1 / 1.05).add(vec2(windX, windZ).mul(uTime.mul(-0.022)));
       const tearTap: N = foamTex.sample(fineUv).toVar();
       const midTap: N = foamTex.sample(world.xz.mul(1 / 10.5).add(tearTap.rg.sub(0.5).mul(0.24)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
