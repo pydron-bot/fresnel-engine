@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — `origin/main` (`9.0.0-rc.81` @ `e60b7c67`) merged into `feat/small-lights` (`67d80cf5`)
+
+- `origin/main` reached `9.0.0-rc.81` (`e60b7c67`) during Poll `4/24`.
+- Merged `origin/main` cleanly into `feat/small-lights` (`a81bcfd9 → 67d80cf5`) with **zero conflicts**; all 5 feature commits and the Job 72 halo fix remain cleanly intact.
+- Verified: `vitest run tests/interiorRoom.test.ts tests/skyDither.test.ts tests/rainbow.test.ts tests/lampHalos.test.ts tests/snowSparkle.test.ts` (`5/5` files, `12/12` tests), `npm run typecheck`, and `vite build` (`53.52 s`).
+- Pushed `feat/small-lights` @ `67d80cf5`. Continuing 20-minute polls of `origin/wip/tether-notes` (`266e3b71`).
+
 ## 2026-12-26 — Job 72 complete (`feat/small-lights` @ `a81bcfd9`)
 
 - **Commits pushed to `feat/small-lights` (un-squashed; the 5 Job 70 feature commits remain cleanly separated):**
