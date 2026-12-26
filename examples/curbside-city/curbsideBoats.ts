@@ -10,12 +10,14 @@ import type { SeaLamp } from '../../src/webgpu/water/stormSea';
 import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
 import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel, rescueSeven } from './boatModels';
+import { LoopNames } from './citySounds';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
 import { SHARK_WATERS } from './wildlifeProfile';
 import type { SoftEmit } from './curbsidePhase6';
 
 export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
+const ENGINES = new LoopNames('boat-');
 /** How high each engine sings. */
 const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4 };
 /** The shark comes no nearer to a boat than this, m. */
@@ -185,19 +187,15 @@ export class CurbsideBoats {
     this.sevenLoaded = true;
   }
 
-  /** What is to be heard of the boats nearest to the ear: an engine each, and the water at the player's own bow. */
-  sound(ear: { x: number; z: number }, loop: (id: string, name: string, x: number, z: number, gain: number, rate: number) => void): void {
-    const heard: { b: Boat; d: number }[] = [];
+  /** What is to be heard of the boats near the ear: an engine each, and the water at the player's own bow. */
+  sound(ear: { x: number; z: number }, loop: (id: string, name: string, at: Readonly<THREE.Vector3>, v: Readonly<THREE.Vector3>, gain: number, rate: number) => void): void {
     for (const b of this.fleet.boats) {
-      const d = Math.hypot(b.hull.position.x - ear.x, b.hull.position.z - ear.z);
-      if (b.alive && !b.ropes && d < 90 && (b === this.aboard || Math.abs(b.hull.power) > 0.05)) heard.push({ b, d });
-    }
-    heard.sort((p, q) => p.d - q.d);
-    for (const { b } of heard.slice(0, 3)) {
-      const { position: p, power, propWet, velocity: v } = b.hull, work = Math.abs(power), pace = Math.min(1, Math.hypot(v.x, v.z) / b.spec.hull.topSpeed);
+      const { position: p, power, propWet, velocity: v } = b.hull, mine = b === this.aboard;
+      if (!b.alive || b.ropes || !(mine || Math.abs(power) > 0.05) || Math.hypot(p.x - ear.x, p.z - ear.z) >= 90) continue;
+      const work = Math.abs(power), pace = Math.min(1, Math.hypot(v.x, v.z) / b.spec.hull.topSpeed);
       // Out of the water the propeller has nothing to hold on to, and races.
-      loop(`boat-${b.id}`, 'truck_idle', p.x, p.z, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
-      if (b === this.aboard && pace > 0.08) loop('boat-bow', 'hose', p.x, p.z, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
+      loop(ENGINES.of(b.id), 'truck_idle', p, v, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
+      if (mine && pace > 0.08) loop('boat-bow', 'hose', p, v, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
     }
   }
 

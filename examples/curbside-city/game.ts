@@ -50,7 +50,7 @@ import {
 } from './economy';
 import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
 import { curbsideGroundSteps, VehicleSurfaces, type GroundMapSource } from './looseGround';
-import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
+import { CitySounds, CurbsideAudioBus, ROAD_REACH, isDiesel, moving, nearest, nearestFirst, roadOf, spot, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
 import { SoundsAround } from './soundsAround';
 import { PassingStorm, wetGrip } from './passingStorm';
 import { CurbsideSound } from './sound';
@@ -67,6 +67,8 @@ import {
   hasPoliceLineOfSight,
   type CrimeKind,
   type GroundViewRect,
+  SOUND_WALL_HEIGHT,
+  SOUND_WALL_TAGS,
 } from './police';
 import {
   ActivityProgress,
@@ -285,6 +287,7 @@ import {
   CYCLE_SECONDS,
   inSteps,
   type Steps,
+  WideSound,
 } from '../../src/index';
 import {
   createContactShadowTexture,
@@ -1180,6 +1183,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     radioVol: save.data.settings?.radioVol ?? 0.8,
     voiceVol: save.data.settings?.voiceVol ?? 0.8,
     pauseMusic: save.data.settings?.pauseMusic === true,
+    sound3d: save.data.settings?.sound3d !== false,
     station: save.data.settings?.station,
     dayCycle: save.data.settings?.dayCycle ?? true,
     crtFilter: save.data.settings?.crtFilter ?? false,
@@ -1210,6 +1214,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
+  audio.kit.plain = settings.sound3d === false;
   // Capture even when a thumb control consumes the event. Touch browsers may only grant playback on release.
   const activateSound = (event: Event) => { if (event.isTrusted) sound.activate(); };
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
@@ -4084,23 +4089,46 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- What the street sounds like this frame (`citySounds.ts`) ----
   const heardEngine = { hz: 0, load: 0, diesel: false, slide: 0, speed: 0 };
-  const heardCars: PassingCar[] = [];
-  const heardSirens: SirenSound[] = [];
-  const heardAlarms: { id: number; x: number; z: number }[] = [];
-  const heardFires: { id: number | string; x: number; z: number }[] = [];
+  const heardCars = new Refilled<PassingCar>(() => ({ id: 1, x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, speed: 0.5, diesel: false }));
+  const heardSirens = new Refilled<SirenSound>(() => ({ id: 1, x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, kind: 'police' }));
+  const heardAlarms = new Refilled(() => ({ id: 1, x: 0.5, z: 0.5 }));
+  const heardFires = new Refilled(() => ({ id: 1, x: 0.5, z: 0.5 }));
+  const hearAt = (list: Refilled<{ id: number; x: number; z: number }>, id: number, x: number, z: number): void => {
+    const at = list.next();
+    at.id = id;
+    at.x = x;
+    at.z = z;
+  };
+  const heardBoat = { x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 };
+  const heardHeli = { x: 0.5, y: 0.5, z: 0.5, vx: 0.5, vz: 0.5 };
   const heardDir = new THREE.Vector3();
   await rest('small effects');
   const soundsAround = new SoundsAround(currentMapId, cityData, leftoverGraph, { surface: surfaceUnder, sand: visualParity.sandAt, forest: visualParity.forestSolids });
   const heard: CityHeard = {
-    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, shore: 0,
-    place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null, brook: 0, falls: 0, hearth: null,
-    engine: null, walking: 0, sirens: heardSirens, cars: heardCars, alarms: heardAlarms, fires: heardFires, heli: null,
+    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0, live: true, night: 0, rain: 0, gust: 0,
+    shore: new WideSound([12, 32, 60], [0.16, 0.1, 0.05]), brook: new WideSound(), falls: new WideSound(), road: new WideSound(),
+    place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null, hearth: null,
+    engine: null, walking: 0, sirens: heardSirens.list, cars: heardCars.list, alarms: heardAlarms.list, fires: heardFires.list, heli: null,
   };
-  let shoreIn = 0;
+  // Houses, sheds and cliffs muffle what is behind them.
+  const { options: soundOptions } = audio.kit;
+  soundOptions.walls = { blocked: (ax, ay, az, bx, by, bz) => collision.blocks(ax, ay, az, bx, by, bz, SOUND_WALL_TAGS, SOUND_WALL_HEIGHT) };
+  const seaAt = (x: number, z: number): number => (waterQuery!.wet(x, z) ? 1 : 0);
+  const hearBoat = (id: string, name: string, p: Readonly<THREE.Vector3>, v: Readonly<THREE.Vector3>, gain: number, rate: number): void => {
+    heardBoat.x = p.x;
+    heardBoat.z = p.z;
+    heardBoat.vx = v.x;
+    heardBoat.vz = v.z;
+    audio.kit.loop(id, name, moving(heardBoat, gain, rate));
+  };
+  let tunnelIn = 0, tunnel = 0;
   function stepCitySounds(dt: number, live: boolean): void {
     if (!audio.isEnabled) return;
     citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`, placeFor(currentMapId).air.pack);
     carAudio.synthLevel = citySounds.recorded ? 0.3 : 1;
+    const small = pipeline.tier === 'phone' || pipeline.tier === 'low';
+    soundOptions.voices = small ? 16 : 24;
+    soundOptions.loops = small ? 10 : 16;
     const at = onFoot ? player.position : car.position;
     camera.getWorldDirection(heardDir);
     // Looking straight down, "ahead" is the top of the screen.
@@ -4111,6 +4139,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     heard.z = at.z;
     heard.dirX = heardDir.x;
     heard.dirZ = heardDir.z;
+    // Left on the screen is left in the ear, in every view. It follows a turn a little late, so that a shaking or
+    // swinging camera does not swing the sound; from above, "behind" is only the bottom of the screen.
+    heard.ease = firstPerson ? 0.08 : 0.2;
+    heard.behind = firstPerson ? 1 : settings.cameraStyle === 'overhead' ? 0 : 0.5;
+    const hull = boats?.aboard?.hull;
+    heard.vx = hull ? hull.velocity.x : onFoot ? Math.sin(player.yaw) * player.speed : playerPhys.vx;
+    heard.vz = hull ? hull.velocity.z : onFoot ? Math.cos(player.yaw) * player.speed : playerPhys.vz;
     heard.night = sky.night;
     heard.rain = localStorm ? 0 : weather.rainIntensity;
     heard.gust = storm ? Math.hypot(storm.here.windX, storm.here.windZ) : 0;
@@ -4126,41 +4161,71 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     heard.wading = phase6.wading;
     heard.paddling = playerWading || (onFoot && !!depthAt && depthAt(at.x, at.z) > 0.02);
     heard.walking = onFoot && !player.ragdoll && !playerSwimming && player.position.y < citySurfaceHeight(at.x, at.z) + 0.15 ? Math.abs(player.speed) : 0;
-    if (waterQuery && (shoreIn -= dt) <= 0) {
-      shoreIn = 0.7;
-      let wet = 0;
-      for (let k = 0; k < 24; k++) {
-        const r = k % 3 === 0 ? 12 : k % 3 === 1 ? 32 : 60;
-        const a = (k / 24) * Math.PI * 2;
-        if (waterQuery.wet(at.x + Math.sin(a) * r, at.z + Math.cos(a) * r)) wet += r === 12 ? 0.16 : r === 32 ? 0.1 : 0.05;
-      }
-      heard.shore += (Math.min(1, wet) - heard.shore) * 0.5;
-    }
-    heardCars.length = heardSirens.length = heardAlarms.length = heardFires.length = 0;
+    if (waterQuery) heard.shore.look(audio.kit.ear, seaAt, audio.kit.plain ? null : soundOptions.walls!, 1);
+    heardCars.clear();
+    heardSirens.clear();
+    heardAlarms.clear();
+    heardFires.clear();
     for (const a of traffic.agents) {
       if (a.away || Math.abs(a.x - at.x) > 260 || Math.abs(a.z - at.z) > 260) continue;
       if (!a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0))) {
-        heardSirens.push({ id: 't' + a.id, x: a.x, z: a.z, kind: a.archetype === 'firetruck' ? 'fire' : a.archetype === 'ambulance' ? 'ambulance' : 'police' });
+        const s = heardSirens.next();
+        s.id = a.id;
+        s.x = a.x;
+        s.z = a.z;
+        s.vx = Math.sin(a.yaw) * a.speed;
+        s.vz = Math.cos(a.yaw) * a.speed;
+        s.kind = a.archetype === 'firetruck' ? 'fire' : a.archetype === 'ambulance' ? 'ambulance' : 'police';
       }
-      if (Math.abs(a.x - at.x) > 70 || Math.abs(a.z - at.z) > 70) continue;
-      if (a.alarmTimer > 0 && !a.wrecked) heardAlarms.push({ id: a.id, x: a.x, z: a.z });
-      if (a.damage.burning) heardFires.push({ id: a.id, x: a.x, z: a.z });
-      if (!a.parked && !a.wrecked && a.occupied) heardCars.push({ id: a.id, x: a.x, z: a.z, speed: Math.abs(a.speed), diesel: isDiesel(a.archetype) });
+      if (Math.abs(a.x - at.x) > ROAD_REACH || Math.abs(a.z - at.z) > ROAD_REACH) continue;
+      if (a.alarmTimer > 0 && !a.wrecked) hearAt(heardAlarms, a.id, a.x, a.z);
+      if (a.damage.burning) hearAt(heardFires, a.id, a.x, a.z);
+      if (a.parked || a.wrecked || !a.occupied) continue;
+      const c = heardCars.next();
+      c.id = a.id;
+      c.x = a.x;
+      c.z = a.z;
+      c.vx = Math.sin(a.yaw) * a.speed;
+      c.vz = Math.cos(a.yaw) * a.speed;
+      c.speed = Math.abs(a.speed);
+      c.diesel = isDiesel(a.archetype);
     }
     for (const pol of policeUnits) {
-      if (pol.active && pol.sirenOn) heardSirens.push({ id: 'p' + pol.slotIndex, x: pol.pos.x, z: pol.pos.z, kind: wantedDirector.stars >= 3 && pol.slotIndex % 2 === 1 ? 'yelp' : 'police' });
+      if (!pol.active || !pol.sirenOn) continue;
+      const s = heardSirens.next();
+      // (The traffic's own count up from nothing.)
+      s.id = -1 - pol.slotIndex;
+      s.x = pol.pos.x;
+      s.z = pol.pos.z;
+      s.vx = pol.phys.vx;
+      s.vz = pol.phys.vz;
+      s.kind = wantedDirector.stars >= 3 && pol.slotIndex % 2 === 1 ? 'yelp' : 'police';
     }
-    if (ownCar.burning) heardFires.push({ id: 'own', x: car.position.x, z: car.position.z });
-    nearest(heardCars, at.x, at.z, pipeline.tier === 'phone' ? 3 : 5);
-    nearest(heardSirens, at.x, at.z, 3);
-    nearest(heardAlarms, at.x, at.z, 1);
-    nearest(heardFires, at.x, at.z, 2);
+    if (ownCar.burning) hearAt(heardFires, -1, car.position.x, car.position.z);
+    // The nearest cars each on their own, the rest together from the side they are on.
+    const near = pipeline.tier === 'phone' ? 3 : 5, cars = nearestFirst(heardCars.list, at.x, at.z, near);
+    roadOf(heard.road, audio.kit.ear, cars, near);
+    if (cars.length > near) cars.length = near;
+    nearest(heardSirens.list, at.x, at.z, 3);
+    nearest(heardAlarms.list, at.x, at.z, 1);
+    nearest(heardFires.list, at.x, at.z, 2);
     // (Down in the road with its rotor stopped, it is silent.)
-    heard.heli = heliGroup.visible && (policeForce.heli.active || (eventHeli?.rotor ?? 0) > 1) ? heliGroup.position : null;
+    heard.heli = heliGroup.visible && (policeForce.heli.active || (eventHeli?.rotor ?? 0) > 1) ? heardHeli : null;
+    heardHeli.x = heliGroup.position.x;
+    heardHeli.y = heliGroup.position.y;
+    heardHeli.z = heliGroup.position.z;
+    heardHeli.vx = policeForce.heli.active ? policeForce.heli.vx : 0;
+    heardHeli.vz = policeForce.heli.active ? policeForce.heli.vz : 0;
     soundsAround.update(heard, dt, crowd.pedestrians, sky.hour);
+    if ((tunnelIn -= dt) <= 0) {
+      tunnelIn = 0.25;
+      tunnel = 1 - signalAt(at.x, at.z);
+    }
+    // Houses close on both sides give the street a little echo, a tunnel more.
+    audio.kit.space?.room(Math.max(0.2 * audio.kit.space.enclosed, 0.35 * tunnel));
     citySounds.frame(heard);
     for (const sc of livingCity.activeScenes) {
-      if (live && sc.kind === 'fire_call' && sc.phase === 'onsite') audio.kit.loop('hose', 'hose', sc);
+      if (live && sc.kind === 'fire_call' && sc.phase === 'onsite') audio.kit.loop('hose', 'hose', spot(sc.x, sc.z));
     }
   }
 
@@ -4432,8 +4497,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         car.speed *= k;
       },
       shake: shakeCamera,
-      sound: (name, x, z, gain, rate) => { audio.kit.play(name, { x, z, gain, rate }); },
-      loop: (key, name, x, z, gain, rate) => { audio.kit.loop(key, name, { x, z, gain, rate }); },
+      sound: (name, x, z, gain, rate) => { audio.kit.play(name, spot(x, z, gain, rate)); },
+      loop: (key, name, x, z, gain, rate) => { audio.kit.loop(key, name, spot(x, z, gain, rate)); },
       blast: (size, x, z) => {
         curbsideFx.blast(size === 'car' ? 'rocket' : size, x, citySurfaceHeight(x, z), z, size === 'grenade' ? 5 : 9);
         curbsideSea?.splash(x, z, size === 'grenade' ? 0.85 : 1.0, size === 'grenade' ? 1.6 : 2.5);
@@ -6433,6 +6498,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.save({ settings });
     sound.sync();
     citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
+    audio.kit.plain = settings.sound3d === false;
     if (patch.sound !== undefined) {
       if (patch.sound) sound.activate();
       audioBtn.textContent = settings.sound ? 'Sound on' : 'Sound off';
@@ -9224,7 +9290,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const climber = boarding?.update(paused || ended ? 0 : dt);
       if (climber) player.poseAs(climber);
       const helmHull = boats?.aboard?.hull ?? null;
-      if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
+      if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, hearBoat);
       // (Under a bridge they are on the water, not on the deck over them.)
       const inWater = onFoot && !helmHull && (playerSwimming || playerWading);
       const active: CameraTargetState = helmHull

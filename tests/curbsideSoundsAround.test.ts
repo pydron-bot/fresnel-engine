@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { CitySounds, type CityHeard, type CurbsideAudioBus } from '../examples/curbside-city/citySounds';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { barsOpen, SoundsAround, type GroundLookups } from '../examples/curbside-city/soundsAround';
+import { WideSound } from '../src/index';
 import { SURFACE, type CityMapFile } from '../src/kits/urban/index';
 
 const file = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
 const heard = (over: Partial<CityHeard> = {}): CityHeard => ({
-  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, brook: 0, falls: 0, hearth: null,
-  shore: 0, engine: null, walking: 0, sirens: [], cars: [], alarms: [], fires: [], heli: null, ...over,
+  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, vx: 0, vz: 0, ease: 0, behind: 0, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, brook: new WideSound(), falls: new WideSound(), road: new WideSound(), hearth: null,
+  shore: new WideSound(), engine: null, walking: 0, sirens: [], cars: [], alarms: [], fires: [], heli: null, ...over,
 });
 const around = (id: string, ground: Partial<GroundLookups> = {}) => {
   const map = file(id);
@@ -17,7 +18,7 @@ const around = (id: string, ground: Partial<GroundLookups> = {}) => {
 };
 const player = () => {
   const loops: string[] = [], plays: string[] = [];
-  const kit = { has: () => true, prepare: async () => {}, play: (n: string) => (plays.push(n), true), loop: (_: string, n: string) => (loops.push(n), true), frame() {} };
+  const kit = { has: () => true, prepare: async () => {}, play: (n: string) => (plays.push(n), true), loop: (_: string, n: string) => (loops.push(n), true), wide: (_: string, n: string) => (loops.push(n), true), ear: {}, step() {} };
   return { loops, plays, sounds: new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus, () => 0.5) };
 };
 

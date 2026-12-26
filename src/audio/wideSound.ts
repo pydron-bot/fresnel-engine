@@ -76,10 +76,10 @@ export class WideSound {
     this.sumZ += (dz / d) * power;
   }
 
-  end(): void {
+  /** Separate sources add up in power; or say yourself how loud it all is. */
+  end(level = Math.sqrt(this.sum)): void {
     this.settle();
-    // Separate sources add up in power.
-    this.level = Math.sqrt(this.sum);
+    this.level = level;
   }
 
   private settle(): void {

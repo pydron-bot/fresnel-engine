@@ -303,7 +303,6 @@ describe('a street’s echo', () => {
   it('is only there when asked for, and only where walls are near', () => {
     const { audio, s, run } = space({ walls: { blocked: (ax, _y, _z, bx) => bx > ax } });
     run(1);
-    expect(s.enclosed).toBe(0);
     expect(audio.nodes.some((n) => n.kind === 'delay')).toBe(false);
     s.room(0.2);
     run(2);

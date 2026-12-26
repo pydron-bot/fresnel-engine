@@ -385,7 +385,7 @@ export class SoundSpace {
   /** This frame's lines: to the sounds that are loudest and were asked about longest ago, and now and then along the street. */
   private look(walls: SoundWalls): void {
     let rays = this.options.rays ?? 2;
-    if (this.wanted > 0 && this.frames % 3 === 0 && rays > 0) {
+    if (this.options.echo !== 'none' && this.frames % 3 === 0 && rays > 0) {
       rays--;
       const { facing: e } = this, a = (this.streetWay / STREET_WAYS) * Math.PI * 2, bit = 1 << this.streetWay;
       const hit = walls.blocked(e.x, e.y, e.z, e.x + Math.sin(a) * STREET, e.y, e.z + Math.cos(a) * STREET);
