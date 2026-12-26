@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageScope } from '../examples/curbside-city/pageScope';
 import { StandbyPage } from '../examples/curbside-city/standbyPage';
 import { finishLoads, separateLoads } from '../examples/curbside-city/pageAssets';
+import { BesideWork } from '../src/experimental/besideWork';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
 import * as THREE from 'three/webgpu';
 
@@ -348,6 +349,26 @@ describe('a page getting ready behind the one on screen', () => {
       expect(heard).toEqual(['next in the one on screen']);
     } finally {
       THREE.FileLoader.prototype.load = load;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('let go while a worker is silent, it doesn\'t keep the next one waiting for that worker', async () => {
+    vi.stubGlobal('setInterval', p.win.setInterval);
+    vi.stubGlobal('clearInterval', p.win.clearInterval);
+    try {
+      const work = scope.keep(new BesideWork<Record<string, () => Generator<string, number, void>>>(() => ({ postMessage() {}, terminate() {} }) as unknown as Worker, { patience: 1000 }));
+      next.run(() => void work.ask('land', undefined));
+      scope.drop();
+      let answer: unknown = 'none yet';
+      const again = scope.prepare([], { html: [], body: [] }, StandbyPage.globalsOf(p.win));
+      again.run(() => void work.ask('land', undefined).then((r) => (answer = r)));
+      for (let i = 0; i < 4; i++) for (const look of [...p.intervals.values()]) look();
+      await new Promise((r) => setTimeout(r, 0));
+      // Nothing came: the page is told to do the work itself.
+      expect(answer).toBeNull();
+      expect(p.intervals.size).toBe(0);
+    } finally {
       vi.unstubAllGlobals();
     }
   });

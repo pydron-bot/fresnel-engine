@@ -32,6 +32,7 @@ import { NextPlace, type PageServices } from './travel/nextPlace';
 import { PlaceAhead } from './travel/placeAhead';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
+import { townWork } from './town/ahead';
 import type { Arrival } from './travel/carry';
 import { deckAsMade, deckMoved } from './travel/deck';
 import { comeInAt } from './travel/stretch';
@@ -86,6 +87,8 @@ const services: PageServices = {
   },
   heard: () => audioContext?.state === 'running',
   radio: scope.keep(new CurbsideAudioController()),
+  // (Its watch over the worker is the page's: a session's would end with the session, and leave the next one waiting.)
+  town: scope.keep(townWork()),
   road: {
     begun: () => ahead.place?.map ?? null,
     prepare: (to, need) => !switching && ahead.prepare(to, need),

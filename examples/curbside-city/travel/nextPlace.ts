@@ -39,7 +39,7 @@ const BOOT_LAPS = 40;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'town' | 'road' | 'switchMap' | 'record'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;

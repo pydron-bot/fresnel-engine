@@ -174,7 +174,7 @@ import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
 import { coastInputOf, CurbsideSea, type CurbsideSeaLamp } from './curbsideSea';
 import { setPaving } from './island/paving';
-import { townWork } from './town/ahead';
+import type { TownWork } from './town/ahead';
 import { landInput, seaInput, TOWN_JOBS } from './town/plain';
 import { laybyDecks, planCauseways } from './causewayPlan';
 import { CurbsideCauseways, type CausewaysFrame } from './causeways';
@@ -529,6 +529,8 @@ export interface CurbsideHost {
   wait<T>(p: PromiseLike<T>): Promise<T>;
   /** Nobody wants this session any more: what goes on beside the page for it can stop. */
   readonly gone?: AbortSignal;
+  /** The long sums about a town, done beside the page. The page keeps it, whichever sessions come and go. */
+  readonly town: TownWork;
   /** Between the slices of a warm-up behind another session, told what the last one did: how long the next may take, ms. */
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
@@ -691,7 +693,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   // Worked out beside the page while the renderer starts (`town/plain.ts`).
   const landWanted = landInput(cityData, mapAsMade);
-  const landAhead = timer.span('beside the page: ground, hills', townWork().ask('land', landWanted, host.gone));
+  const landAhead = timer.span('beside the page: ground, hills', host.town.ask('land', landWanted, host.gone));
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
   const mapTitleLbl = document.getElementById('map-title-lbl');
   if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${custom?.name ?? currentMapMeta.name}`;
@@ -924,7 +926,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
   const coastWanted = coastInputOf(currentMapId, cityData, pipeline.tier, leftoverField, terrain, causewayPlan.feet);
   const seaWanted = coastWanted && seaInput({ ...coastWanted, map: cityData });
-  const seaAhead = seaWanted && timer.span('beside the page: the coast', townWork().ask('sea', seaWanted, host.gone));
+  const seaAhead = seaWanted && timer.span('beside the page: the coast', host.town.ask('sea', seaWanted, host.gone));
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
