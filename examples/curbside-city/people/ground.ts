@@ -49,9 +49,15 @@ export class LaidGround {
   }
 
   /** The kerb stones along these lines. */
-  layKerbs(lines: readonly KerbLine[]): void {
+  *layKerbs(lines: readonly KerbLine[]): Steps<void> {
     const all: number[] = [];
+    let since = 0;
     for (const { points, side } of lines) {
+      if (since > 1500) {
+        since = 0;
+        yield 'the kerbs underfoot';
+      }
+      since += points.length;
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
         if (length < 1e-4) continue;

@@ -23,7 +23,7 @@ const LEFT_OPEN = 0.1;
 /** Nobody aims while an open door is this near, m: they would reach through it. */
 const REACH = 1;
 /** Whoever is thrown out stumbles on at this speed, m/s. */
-const THROWN = 1.8;
+const THROWN = 4;
 
 /** How many doors may stand open at once. */
 export const OPEN_DOORS: Readonly<Record<QualityTier, number>> = { phone: 4, low: 8, medium: 8, high: 8, ultra: 8 };

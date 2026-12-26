@@ -166,6 +166,8 @@ export class NearBody implements CharacterPoser {
     this.bent += (this.bend - this.bent) * soft;
     c.tipAhead = (this.lead + this.bent + this.shove.ahead(w.yaw)) * k;
     c.tipLeft = (this.side + this.shove.left(w.yaw)) * k;
+    this.spot.x += this.shove.x * k;
+    this.spot.z += this.shove.z * k;
     const turn = wrap(w.faces - w.yaw), turns = here && w.afoot && Math.abs(turn) > AHEAD;
     c.twist += ((turns ? limit(turn * SHOULDERS, MOST_SHOULDERS) : 0) - c.twist) * (1 - Math.exp(-dt / 0.06));
     if (!here || !w.afoot) c.look(null);

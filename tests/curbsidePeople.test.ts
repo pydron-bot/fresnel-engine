@@ -2,18 +2,21 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CollisionWorld } from '../src/index';
 import { CharacterActor } from '../src/kits/characters/index';
+import { CarPartMaterial } from '../src/assets/carShading';
 import { buildTaggedArchetypeGeometry } from '../src/assets/vehicleGlb';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/index';
 import type { CityMapFile } from '../src/kits/urban/index';
 import { ARREST_HAUL_SECONDS, BUSTED_SECONDS, CurbsideLife, curbsideLifeSpawns } from '../examples/curbside-city/lifeRespawn';
 import { PlayerKnockdown } from '../examples/curbside-city/knockdown';
 import { holdInCustody } from '../examples/curbside-city/people/custody';
-import { CarDoor, doorOf } from '../examples/curbside-city/people/carDoor';
+import { CarDoor, cutDoor, doorOf } from '../examples/curbside-city/people/carDoor';
+import { LaidGround } from '../examples/curbside-city/people/ground';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
 import { LeafWatch } from './helpers/carDoorLeaf';
@@ -60,6 +63,22 @@ describe('the ground underfoot', () => {
     expect(on).toBeGreaterThan(20);
     expect(wrong / on).toBeLessThan(0.03);
     look.dispose();
+  });
+});
+
+describe('the kerbs underfoot', () => {
+  it('are laid a little at a time, for the game goes on meanwhile', () => {
+    const lines = Array.from({ length: 600 }, (_, i) => ({ side: 1 as const, points: Array.from({ length: 17 }, (_, k) => ({ x: i * 10, z: k * 3 })) }));
+    const laid = new LaidGround(), laying = laid.layKerbs(lines);
+    let pieces = 1, most = 0, before = 0;
+    while (!laying.next().done) {
+      pieces++;
+      const done = laid['near'].size;
+      most = Math.max(most, done - before);
+      before = done;
+    }
+    expect(pieces).toBeGreaterThan(5);
+    expect(most).toBeLessThan(laid['near'].size / 4);
   });
 });
 
@@ -269,6 +288,44 @@ describe('the player as they are seen', () => {
     }
   });
 
+  it('gets up from the ground without leaving it', () => {
+    for (const [x, z, hard] of [[0.6, 0.3, 9], [0, 1, 6], [0, -1, 6], [-1, 0.2, 9]]) {
+      const paved = 0.08, s = new Seen(() => paved);
+      s.go(0.3);
+      s.actor.triggerRagdoll(new THREE.Vector3(x, 0.4, z), hard);
+      s.go(2);
+      s.actor.standUp();
+      let gap = 0;
+      s.go(1.2, () => {
+        let low = Math.min(s.at('handL').y, s.at('handR').y) - 0.05;
+        for (const f of ['footL', 'footR']) for (const v of Seen.soles[f]) low = Math.min(low, v.clone().applyMatrix4(s.model.getObjectByName(f)!.matrixWorld).y);
+        gap = Math.max(gap, low - paved);
+      });
+      expect(gap, `after a fall to ${x}, ${z}`).toBeLessThan(0.04);
+    }
+  });
+
+  it('is seen to catch themselves when they are pushed, also a little, and stands where they stood', () => {
+    for (const [speed, leans, sways] of [[1, 6, 0.04], [3, 11, 0.1], [8, 18, 0.16]]) {
+      const s = new Seen();
+      s.go(1);
+      const feet = [s.at('footL'), s.at('footR')], was = s.at('hips');
+      s.body.push(1, 0, speed);
+      let lean = 0, sway = 0, steps = 0;
+      s.go(1, () => {
+        const up = s.at('chest').sub(s.at('hips'));
+        lean = Math.max(lean, deg(Math.atan2(up.x, up.y)));
+        sway = Math.max(sway, s.at('hips').x - was.x);
+        steps = Math.max(steps, s.at('footL').distanceTo(feet[0]), s.at('footR').distanceTo(feet[1]));
+      });
+      expect(lean, `at ${speed} m/s`).toBeGreaterThan(leans);
+      expect(sway, `at ${speed} m/s`).toBeGreaterThan(sways);
+      if (speed >= 3) expect(steps, 'a step after').toBeGreaterThan(0.1);
+      s.go(0.6);
+      expect(s.at('hips').distanceTo(was)).toBeLessThan(0.05);
+    }
+  });
+
   it('lowers what nobody uses, and has it up again for a shot', () => {
     const s = new Seen(), up = (): boolean => s.at('handR').y > 1.15;
     s.now.hold = 'aim';
@@ -414,6 +471,67 @@ describe('a car door', () => {
       expect(on.distanceTo(was)).toBeLessThan(0.002);
     }
     expect(seen).toBeGreaterThan(40);
+  });
+
+  it('swings by the hinge without a number sent again, and its dirt goes by where it is shut', () => {
+    const steer = uniform(0), roll = uniform(new THREE.Vector3()), mat = new CarPartMaterial(), c = car('coachwork sedan');
+    mat.steerNormalNode = steer;
+    mat.wheelRollNode = roll;
+    c.mesh.material = mat;
+    c.mesh.onBeforeRender = () => { steer.value = 0.3; roll.value.set(0.5, 0.5, 0.34); };
+    for (const side of [1, -1] as const) {
+      const place = doorOf(c.mesh.geometry, side)!, door = new CarDoor(new THREE.MeshBasicMaterial());
+      door.on(c.mesh, place);
+      const g = door.mesh.geometry, p = g.getAttribute('position') as THREE.BufferAttribute, hinge = g.getAttribute('aWheelPivot'), was = p.version;
+      door.open(0.9);
+      door.mesh.onBeforeRender(...([] as unknown as Parameters<THREE.Mesh['onBeforeRender']>));
+      expect(p.version).toBe(was);
+      expect(g.getAttribute('normal')).toHaveProperty('version', was);
+      expect(roll.value.toArray()).toEqual([1, 0, 0]);
+      // As the shader has it (`steerWheels`): the rear edge goes out, the hinge and the hole in the car stay.
+      let out = 0, still = 0;
+      const sn = Math.sin(steer.value), cs = Math.cos(steer.value);
+      for (let i = 0; i < g.drawRange.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        if (hinge.getZ(i) === 0) { still++; continue; }
+        expect(hinge.getX(i)).toBeCloseTo(place.out * side, 5);
+        expect(hinge.getY(i)).toBeCloseTo(place.front, 5);
+        const dx = x - hinge.getX(i), dz = z - hinge.getY(i), rx = hinge.getX(i) + dx * cs + dz * sn;
+        out = Math.max(out, rx * side - place.out);
+        // It lies on the side of the car while it is shut: there is where its dirt is.
+        expect(Math.abs(x * side - place.out)).toBeLessThan(0.45);
+      }
+      expect(still).toBeGreaterThan(100);
+      expect(out).toBeGreaterThan(Math.sin(0.9) * (place.front - place.rear) * 0.95);
+      door.off();
+      expect(door.angle).toBe(0);
+    }
+  });
+
+  it('is no bigger than it has to be, and ends at its window and at the wheel arch', () => {
+    const door = new CarDoor(new THREE.MeshBasicMaterial());
+    let bytes = 0;
+    for (const [name, g] of cars) for (const side of [1, -1] as const) {
+      const place = doorOf(g, side);
+      if (!place) continue;
+      const one = cutDoor(g, place), p = one.getAttribute('position'), kind = one.getAttribute('aPartKind'), hinge = one.getAttribute('aWheelPivot'), wheels = g.getAttribute('aWheelPivot');
+      expect(p.count, name).toBe(one.drawRange.count);
+      expect(p.count, name).toBeLessThan(9000);
+      bytes = Math.max(bytes, p.count * (6 + 9) * 4);
+      const middle = (place.front + place.rear) / 2;
+      let hub = Infinity;
+      for (let i = 0; i < wheels.count; i++) if (wheels.getZ(i) > 0.5) hub = wheels.getY(i);
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i), z = p.getZ(i);
+        expect(Math.hypot(y - g.userData.wheelRadius, z - hub), `${name}: over the wheel`).toBeGreaterThan(g.userData.wheelRadius + 0.1);
+        // The slanting pillar ahead of the glass is the car's. (A camper has a wall there, with a small window in it.)
+        if (!name.endsWith(' rv') && hinge.getZ(i) && y > place.belt + 0.13 && y < place.top - 0.19 && z > middle + 0.13) expect(kind.getX(i), `${name}: paint at the window`).not.toBe(0);
+      }
+      // One mesh for whichever door comes next grows to the biggest and stays there.
+      door.ready(g, place);
+      expect(door.mesh.geometry.drawRange.count).toBe(p.count);
+    }
+    expect(bytes).toBeLessThan(520_000);
   });
 
   /** Beside a car, and into it: frame by frame until nobody is to be seen, or `until` says so. */

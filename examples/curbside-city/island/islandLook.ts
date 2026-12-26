@@ -158,7 +158,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
   const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
   const kerbLines = yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell);
-  laid.layKerbs(kerbLines);
+  yield* laid.layKerbs(kerbLines);
   const kerbs = yield* kerbSteps(kerbLines, {
     paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
   });

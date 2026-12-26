@@ -222,9 +222,109 @@ describe('somebody who comes near', () => {
   });
 });
 
+describe('who has a body of their own', () => {
+  it('nobody after a change of tier, and then as many as that one has', () => {
+    const near = new NearPeople('phone', () => 0), all = Array.from({ length: 10 }, (_, i) => new Somebody(i, batch.create({})));
+    const frames = (n: number): void => {
+      for (let f = 0; f < n; f++) {
+        near.begin();
+        for (const [i, w] of all.entries()) {
+          w.at(i, 5, 0, DT);
+          near.see(w, 4 + i * 0.5, true, DT);
+        }
+        near.end(DT);
+        for (const w of all) w.model.update(DT, 0, false, Infinity, true);
+      }
+    };
+    frames(60);
+    expect(near.count).toBe(NEAR_PEOPLE.phone.most);
+    near.setTier('medium');
+    expect(near.count).toBe(0);
+    for (const w of all) expect(w.model.poser).toBeNull();
+    frames(60);
+    expect(near.count).toBe(NEAR_PEOPLE.medium.most);
+    near.setTier('phone');
+    frames(60);
+    expect(near.count).toBe(NEAR_PEOPLE.phone.most);
+    for (const w of all) w.model.dispose();
+  });
+
+  it('nobody who is out of sight, or whom a ragdoll has', () => {
+    for (const why of ['sight', 'ragdoll']) {
+      const s = new Street();
+      for (let i = 0; i < 40; i++) s.frame(0, 0, 0);
+      expect(s.who.near).not.toBeNull();
+      if (why === 'ragdoll') s.model.followRig(s.model.cloneRig()!);
+      s.near.begin();
+      s.who.at(0, 0, 0, DT);
+      s.near.see(s.who, 5, why !== 'sight', DT);
+      s.near.end(DT);
+      expect(s.who.near, why).toBeNull();
+      expect(s.model.poser, why).toBeNull();
+    }
+  });
+
+  it('turns their head to a siren, one in three, and not for one behind them or far away', () => {
+    const near = new NearPeople('phone', () => 0), looks = [0, 1, 2].map((id) => { const w = new Somebody(id, batch.create({})); w.at(0, 0, 0, DT); return w; });
+    near.siren = { x: 8, y: 1.2, z: 8 };
+    expect(looks.map((w) => near.heard(w) !== null)).toEqual([true, false, false]);
+    near.siren = { x: 1, y: 1.2, z: -15 };
+    expect(near.heard(looks[0])).toBeNull();
+    near.siren = { x: 30, y: 1.2, z: 8 };
+    expect(near.heard(looks[0])).toBeNull();
+    near.siren = null;
+    expect(near.heard(looks[0])).toBeNull();
+    // And it is seen: the head goes round, the hips stay.
+    const s = new Street();
+    for (let i = 0; i < 40; i++) s.frame(0, 0, 0);
+    const way = (i: number): number => { const v = new THREE.Vector3(0, 0, 1).applyQuaternion(bones(s.model)[i].q); return Math.atan2(v.x, v.z); };
+    const head = way(4), hips = way(0);
+    s.near.siren = { x: 8, y: 1.2, z: 8 };
+    for (let i = 0; i < 60; i++) s.frame(0, 0, 0);
+    expect(way(4) - head).toBeGreaterThan(0.3);
+    expect(Math.abs(way(0) - hips)).toBeLessThan(0.2);
+  });
+
+  it('leans and steps after when they are pushed or struck, and is back where they stood', () => {
+    for (const how of ['push', 'stagger']) {
+      const s = new Street();
+      for (let i = 0; i < 60; i++) s.frame(0, 0, 0);
+      const was = bones(s.model), spine = (b: typeof was): number => Math.atan2(b[2].p.x - b[0].p.x, b[2].p.y - b[0].p.y);
+      let lean = 0, step = 0;
+      for (let i = 0; i < 100; i++) {
+        if (how === 'push' && i === 0) s.who.near!.push(1, 0, 4);
+        if (how === 'stagger') s.who.near!.staggered(i < 20, 4, 0);
+        s.frame(0, 0, 0);
+        const now = bones(s.model);
+        lean = Math.max(lean, spine(now) - spine(was));
+        for (const f of ['footL', 'footR']) step = Math.max(step, now[BONES.indexOf(f)].p.distanceTo(was[BONES.indexOf(f)].p));
+      }
+      expect(lean, how).toBeGreaterThan(0.2);
+      expect(step, how).toBeGreaterThan(0.1);
+      expect(bones(s.model)[0].p.distanceTo(was[0].p), how).toBeLessThan(0.05);
+    }
+  });
+
+  it('is drawn between two steps of the game', () => {
+    const w = new Somebody(0, batch.create({})), at = { x: 0, z: 0 };
+    w.at(2, 4, 0, DT);
+    w.step(2, 4);
+    w.between(3, 4.5, 0.25, at);
+    expect(at).toEqual({ x: 2.25, z: 4.125 });
+    w.between(3, 4.5, 1, at);
+    expect(at).toEqual({ x: 3, z: 4.5 });
+    // Put somewhere else, they are there at once; so is whoever was not to be seen.
+    w.between(30, 4, 0.25, at);
+    expect(at.x).toBe(30);
+    w.hide();
+    w.between(3, 4.5, 0.25, at);
+    expect(at).toEqual({ x: 3, z: 4.5 });
+  });
+});
+
 describe('the police', () => {
-  const street = () => {
-    const near = new NearPeople('phone', () => 0), ways = new WaysOut(4, () => 0, () => true), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), ways);
+  const street = (free: (x: number, z: number) => boolean = () => true, open = 4) => {
+    const near = new NearPeople('phone', () => 0), ways = new WaysOut(open, () => 0, free), crew = new Crew(Array.from({ length: 5 }, () => cops.create({})), ways);
     for (const _ of ways.ready(police, 1)) { /* every door */ }
     const root = new THREE.Group(), mesh = new THREE.Mesh(police, new THREE.MeshBasicNodeMaterial());
     root.add(mesh);
@@ -244,10 +344,10 @@ describe('the police', () => {
     }
     return { near, crew, ways, root, mesh, him };
   };
-  const frame = (s: ReturnType<typeof street>, sim: { x: number; z: number; yaw: number }[], held: Held | null): void => {
+  const frame = (s: ReturnType<typeof street>, sim: { x: number; z: number; yaw: number }[], held: Held | null, free: (x: number, z: number) => boolean = () => true): void => {
     const { near, crew, ways } = s;
     ways.swing(DT);
-    crew.hold(held, () => true);
+    crew.hold(held, free);
     near.begin();
     crew.officers.forEach((o, i) => {
       crew.draw(o, sim[i].x, sim[i].z, sim[i].yaw, 1, DT);
@@ -308,6 +408,124 @@ describe('the police', () => {
     expect(root.children[0].children.length + root.children.length).toBe(1);
   });
 
+  it('stand apart from walls, and only on the side of him where there is room', () => {
+    const s = street(), { crew, him } = s, free = (x: number, z: number): boolean => x < him.x + 0.35 && z > him.z - 3.2;
+    const sim = [[-1.5, 11.4], [-1.2, 10.6], [-1.4, 12.9], [-0.4, 9.8], [-3, 14]].map(([x, z]) => ({ x, z, yaw: Math.atan2(him.x - x, him.z - z) }));
+    for (let f = 0; f < 40; f++) frame(s, sim, null, free);
+    for (let f = 0; f < 200; f++) frame(s, sim, him, free);
+    const parts = crew.officers.map((o) => o.part);
+    expect(parts).not.toContain('left');
+    expect(parts.filter((p) => p === 'right')).toHaveLength(1);
+    for (const o of crew.officers) expect(free(o.x, o.z), `${o.part} at ${o.x.toFixed(2)}, ${o.z.toFixed(2)}`).toBe(true);
+  });
+
+  it('have no more doors open than there may be, and none where there is no room', () => {
+    const s = street(undefined, 1), { crew, ways, root, mesh } = s, at = (side: number): THREE.Vector3 => root.localToWorld(new THREE.Vector3(side * 1.55, 0, 0));
+    root.updateMatrixWorld(true);
+    expect(ways.getsOut(crew.officers[0], { root, mesh }, at(1).x, at(1).z)).toBe(true);
+    expect(ways.getsOut(crew.officers[1], { root, mesh }, at(-1).x, at(-1).z)).toBe(false);
+    expect(ways.opened).toBe(1);
+    expect(crew.officers[1].way).toBeNull();
+    ways.setOpen(2);
+    expect(ways.getsOut(crew.officers[1], { root, mesh }, at(-1).x, at(-1).z)).toBe(true);
+    for (let i = 0; i < 12; i++) ways.swing(DT);
+    expect(root.children.filter((o) => o.name === 'car-door' && o.visible)).toHaveLength(2);
+    // A smaller tier: one is gone at once, and whoever used it is out.
+    ways.setOpen(1);
+    expect(ways.opened).toBe(1);
+    expect(root.children.filter((o) => o.name === 'car-door')).toHaveLength(1);
+    expect(crew.officers.filter((o) => o.way)).toHaveLength(1);
+    const walls = street(() => false);
+    walls.root.updateMatrixWorld(true);
+    expect(walls.ways.getsOut(walls.crew.officers[0], walls, at(1).x, at(1).z)).toBe(false);
+  });
+
+  it('come after without their car when it is gone', () => {
+    const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers;
+    root.updateMatrixWorld(true);
+    const at = root.localToWorld(new THREE.Vector3(1.55, 0, 0));
+    sim[0] = { x: at.x, z: at.z, yaw: 0 };
+    ways.getsOut(o, { root, mesh }, at.x, at.z);
+    const { door } = o.way!;
+    for (let f = 0; f < 15; f++) frame(s, sim, null);
+    expect(door.mesh.visible).toBe(true);
+    root.removeFromParent();
+    frame(s, sim, null);
+    expect(o.way).toBeNull();
+    expect(door.angle).toBe(0);
+    expect(door.mesh.parent).toBeNull();
+    expect(ways.opened).toBe(0);
+    let fast = 0;
+    for (let f = 0; f < 90; f++) {
+      const { x, z } = o;
+      frame(s, sim, null);
+      fast = Math.max(fast, Math.hypot(o.x - x, o.z - z) / DT);
+    }
+    expect(Math.hypot(o.x - at.x, o.z - at.z)).toBeLessThan(0.05);
+    expect(fast).toBeLessThan(9);
+  });
+
+  it('throw a driver out: by the door, and with a stumble', () => {
+    const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers;
+    root.updateMatrixWorld(true);
+    const at = root.localToWorld(new THREE.Vector3(-1.65, 0, 0));
+    sim[0] = { x: at.x, z: at.z, yaw: 0 };
+    expect(ways.getsOut(o, { root, mesh }, at.x, at.z, true)).toBe(true);
+    frame(s, sim, null);
+    // In the seat at first, on the side they come out by.
+    const seat = root.worldToLocal(new THREE.Vector3(o.x, 0, o.z));
+    expect(seat.x).toBeLessThan(-0.2);
+    expect(seat.x).toBeGreaterThan(-0.7);
+    let open = 0, lean = 0;
+    const { door } = o.way!;
+    for (let f = 0; f < 90; f++) {
+      frame(s, sim, null);
+      open = Math.max(open, door.angle);
+      if (!o.way) {
+        const b = bones(o.model);
+        lean = Math.max(lean, Math.hypot(b[2].p.x - b[0].p.x, b[2].p.z - b[0].p.z) / (b[2].p.y - b[0].p.y));
+      }
+    }
+    expect(open).toBeGreaterThan(1);
+    expect(lean).toBeGreaterThan(0.15);
+    expect(Math.hypot(o.x - at.x, o.z - at.z)).toBeLessThan(0.05);
+    expect(door.mesh.visible).toBe(false);
+  });
+
+  it('leave a door alone that somebody else opens for the same way out', () => {
+    const s = street(undefined, 0), { crew, ways, root, mesh } = s, [o] = crew.officers;
+    root.updateMatrixWorld(true);
+    const at = root.localToWorld(new THREE.Vector3(1.65, 0, 0));
+    // None may be open, but this one is another's.
+    expect(ways.getsOut(o, { root, mesh }, at.x, at.z, true, 1)).toBe(true);
+    expect(o.way!.shared).toBe(true);
+    expect(ways.opened).toBe(0);
+    const sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 }));
+    sim[0] = { x: at.x, z: at.z, yaw: 0 };
+    for (let f = 0; f < 90; f++) {
+      frame(s, sim, null);
+      expect(root.children.some((c) => c.name === 'car-door')).toBe(false);
+    }
+    expect(o.way).toBeNull();
+    expect(Math.hypot(o.x - at.x, o.z - at.z)).toBeLessThan(0.05);
+  });
+
+  it('hold nothing out while they are at an open door', () => {
+    const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers;
+    root.updateMatrixWorld(true);
+    const at = root.localToWorld(new THREE.Vector3(1.55, 0, 0));
+    sim[0] = { x: at.x, z: at.z, yaw: 0 };
+    expect(ways.busy(o)).toBe(false);
+    ways.getsOut(o, { root, mesh }, at.x, at.z);
+    const { door } = o.way!;
+    for (let f = 0; f < 90; f++) {
+      frame(s, sim, null);
+      const l = root.worldToLocal(new THREE.Vector3(o.x, 0, o.z)), p = door.place;
+      if (p && door.angle > 0.1 && Math.hypot(l.x - p.out, l.z - p.front) < p.front - p.rear + 0.6) expect(ways.busy(o), `frame ${f}`).toBe(true);
+    }
+    expect(ways.busy(o)).toBe(false);
+  });
+
   it('hold somebody: two beside him with their hands on him, the others apart from one another', () => {
     const s = street(), { crew, him } = s;
     const sim = [[-1.5, 11.4], [1.2, 10.6], [1.4, 10.9], [0.4, 9.8], [-3, 14]].map(([x, z]) => ({ x, z, yaw: Math.atan2(him.x - x, him.z - z) }));
@@ -330,7 +548,11 @@ describe('the police', () => {
       for (const b of crew.officers.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.7);
       if (a.part === 'left' || a.part === 'right') {
         expect(a.near).not.toBeNull();
-        for (const h of ['left', 'right'] as const) expect(a.near!.character.reachError(h), `${a.part} ${h}`).toBeLessThan(0.01);
+        // By their hands themselves: one on his shoulder, the other on his arm.
+        const at = bones(a.model), hands = [at[BONES.indexOf('handL')].p, at[BONES.indexOf('handR')].p], { shoulder, arm } = him[a.part];
+        const [on, by] = a.part === 'left' ? [hands[1], hands[0]] : hands;
+        expect(on.distanceTo(shoulder), `${a.part}: the shoulder`).toBeLessThan(0.03);
+        expect(by.distanceTo(arm), `${a.part}: the arm`).toBeLessThan(0.03);
       }
     }
     // Let go: they stand where the game has them again.

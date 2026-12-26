@@ -46,6 +46,13 @@ export type Hold = keyof typeof HOLDS;
 export type Act = keyof typeof ACTS;
 
 const UPPER = ['chest'] as const;
+/** What somebody rests on: how far under a bone, and ahead of it, that is, m. */
+const RESTS: readonly { readonly bone: string; readonly points: readonly (readonly [number, number])[] }[] = [
+  ...['footL', 'footR'].map((bone) => ({ bone, points: [[-0.075, 0.17], [-0.075, -0.07]] as const })),
+  ...['shinL', 'shinR'].map((bone) => ({ bone, points: [[0, 0.06]] as const })),
+  ...['handL', 'handR'].map((bone) => ({ bone, points: [[-0.05, 0]] as const })),
+  { bone: 'hips', points: [[0, -0.12]] as const },
+];
 
 type Params = { speed: number; pace: number; board: number };
 const GAIT = { by: 'speed', at: [[0, 'Idle'], [PEOPLE_WALK_SPEED, 'Walk'], [PEOPLE_RUN_SPEED, 'Run']], follow: 0.05 } as const;
@@ -341,6 +348,19 @@ export class PlayerBody {
     else this.stand(dt, now);
     this.fresh = false;
     this.character.write(this.model, this.bones);
+    if (this.rising > 0) this.model.position.y -= this.above();
+  }
+
+  /** How far whatever of them is lowest is over the ground, m: halfway up they still rest on something. */
+  private above(): number {
+    const c = this.character, { skeleton } = this.animator, { at } = c.model;
+    let least = Infinity;
+    for (const { bone, points } of RESTS) {
+      const o = skeleton.bone(bone) * 7;
+      Q.set(at[o + 3], at[o + 4], at[o + 5], at[o + 6]);
+      for (const [y, z] of points) least = Math.min(least, P.set(0, y, z).applyQuaternion(Q).y + at[o + 1]);
+    }
+    return least - this.tread(c.x, c.z) + c.y;
   }
 
   private shown(dt: number, now: PlayerNow): void {
@@ -382,6 +402,7 @@ export class PlayerBody {
       c.hand(led, this.fresh ? 0 : 0.14);
     }
     this.state = 'led';
+    this.rising = 0;
     c.carry(s);
     c.update(dt);
   }
@@ -417,6 +438,7 @@ export class PlayerBody {
     s.yaw = 0;
     if (this.state !== 'seat' || this.fresh || c.frame !== q) {
       c.feet = false;
+      this.rising = 0;
       this.quiet();
       const gap = Math.hypot(c.x - q.position.x, c.y - q.position.y, c.z - q.position.z), far = c.driven || this.fresh || gap > near;
       if (c.driven) c.hand(null, 0.2);
@@ -524,6 +546,8 @@ export class PlayerBody {
       this.drawn.z = at.z;
     }
     if (dt > 0) this.go(dt, now, on);
+    s.x += this.shove.x;
+    s.z += this.shove.z;
     this.drawn.x = at.x;
     this.drawn.z = at.z;
     this.was.x = now.x;
