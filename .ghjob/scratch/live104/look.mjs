@@ -1,0 +1,36 @@
+import { launchGpuBrowser } from '/home/runner/work/fresnel-engine/fresnel-engine/scripts/headless-gpu.mjs';
+import { createServer } from 'node:http'; import { execFile } from 'node:child_process';
+const which = process.argv[2], cache = new Map(), bad = new Set(), errs = [];
+const get = (u) => new Promise((ok) => execFile('curl', ['-sL', '-w', '\n%{http_code} %{content_type}', 'https://deeek.org' + u], { maxBuffer: 2e8, encoding: 'buffer' }, (e, o) => { const i = o.lastIndexOf(10); const [c, ...t] = o.subarray(i + 1).toString().split(' '); ok({ code: +c || 502, type: t.join(' '), body: o.subarray(0, Math.max(0, i)) }); }));
+const sv = createServer(async (q, r) => { const u = q.url; if (!cache.has(u)) cache.set(u, get(u)); const a = await cache.get(u); if (a.code >= 400) bad.add(a.code + ' ' + u); r.writeHead(a.code, { 'content-type': a.type }).end(a.body); });
+await new Promise((d) => sv.listen(0, '127.0.0.1', d));
+const b = await launchGpuBrowser('vulkan'), c = await b.newContext({ viewport: { width: 852, height: 393 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), page = await c.newPage();
+page.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
+const B = `http://127.0.0.1:${sv.address().port}/fresnel-engine/`, t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000) + 's';
+if (which === 'curbside') {
+  await page.goto(B + 'curbside/?tier=phone&backend=webgl&play=1&map=city', { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.curbsideBootTimings?.length, null, { timeout: 240000 }); console.log('booted', at());
+  await page.evaluate(() => { window.curbsideDemo.setAutoDemo?.(true); }); const p0 = await page.evaluate(() => ({ x: curbsideDemo.car?.x, z: curbsideDemo.car?.z })); await page.waitForTimeout(8000);
+  console.log(at(), JSON.stringify(p0), JSON.stringify(await page.evaluate(() => { const p = curbsideDemo.pipeline; return { x: curbsideDemo.car?.x, z: curbsideDemo.car?.z, draws: p.stats.draws, tris: p.stats.triangles, compiledInPlay: p.perf.compileLog.filter((c) => c.kind === 'render' && !c.async).length }; })));
+} else if (which === 'door') {
+  await page.goto(B + 'curbside/?tier=phone&backend=webgl&play=1&map=city&smoke', { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.curbsideBootTimings?.length && document.body.dataset.scene === 'play', null, { timeout: 240000 }); console.log('booted', at());
+  await page.evaluate(() => curbsideDemo.curbsideAssetsReady);
+  for (const what of ['first', 'second', 'third', 'fourth']) {
+    const was = await page.evaluate(() => curbsideDemo.onFoot);
+    await page.keyboard.press('KeyE');
+    console.log(what, was ? 'gets in' : 'gets out', JSON.stringify(await page.evaluate(async () => { const steps = new Set(); let door = 0, n = 0; const t = performance.now(); while (performance.now() - t < 9000) { await new Promise(requestAnimationFrame); n++; const c = curbsideDemo.playerBody.cars; steps.add(c.step); if (c.door.mesh.visible) door++; } return { frames: n, doorSeen: door, steps: [...steps], onFoot: curbsideDemo.onFoot, doorNow: curbsideDemo.playerBody.cars.door.mesh.visible }; })), at());
+  }
+  console.log('draws', await page.evaluate(() => { const p = curbsideDemo.pipeline; return JSON.stringify({ draws: p.stats.draws, tris: p.stats.triangles, compiled: p.perf.warm ? p.perf.sinceWarm().pipelines : null }); }));
+} else if (which === 'bridges') {
+  await page.goto(B + 'curbside/?tier=phone&backend=webgl&play=1&map=palmera', { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.curbsideBootTimings?.length && document.body.dataset.scene === 'play', null, { timeout: 300000 }); console.log('palmera booted', at());
+  for (const [name, x, z, h] of [['bay', 230, 236, Math.PI], ['bay2', 214.5, 0, 0], ['canal', 116, -52, Math.PI / 2], ['canal2', 110, 51.5, -Math.PI / 2]])
+    console.log(name, JSON.stringify(await page.evaluate(async ([x, z, h]) => { const d = window.curbsideDemo; d.teleport(x, z, h); let sank = null; for (let i = 0; i < 45; i++) { await new Promise(requestAnimationFrame); if (sank === null && [...document.querySelectorAll('body *')].some((e) => !e.children.length && /is sinking/.test(e.textContent))) sank = i; } return { sank, x: d.car?.x, z: d.car?.z }; }, [x, z, h])), at());
+} else if (which === 'pick') {
+  await page.goto(B + 'curbside/?tier=phone&backend=webgl&play=1&map=city', { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.curbsideBootTimings?.length && document.body.dataset.scene === 'play', null, { timeout: 240000 }); console.log('city booted', at()); const t = Date.now();
+  await page.evaluate(() => void window.curbsidePage.switchMap('palmera'));
+  await page.waitForFunction(() => window.curbsidePage?.map === 'palmera' && !window.curbsidePage.switching && window.curbsideDemo?.loop?.isRunning, null, { timeout: 200000, polling: 250 }); console.log('palmera from the map after', Math.round((Date.now() - t) / 1000) + 's, compiled in play', await page.evaluate(() => { const p = curbsideDemo.pipeline.perf; return p.warm ? p.sinceWarm().pipelines : null; }));
+} else { await page.goto(B + which, { waitUntil: 'load', timeout: 60000 }); await page.waitForTimeout(5000); console.log(at(), await page.title(), '|', (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400)); }
+await page.screenshot({ path: which.replace(/\W+/g, '_') + '.png', timeout: 60000 }); console.log(which, 'errors', errs, 'missing', [...bad]); await b.close(); process.exit(0);
