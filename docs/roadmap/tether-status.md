@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 78 complete (`feat/reacting-ground` @ `dcbf2bc6`, not merged)
+
+- Built `src/webgpu/terrain/reactingGround.ts` (exported from `fresnel-engine/webgpu`, evolved from Render Lab's `mud.ts`, not `DeformableMudField`) and showcase page `examples/features/reacting-ground/index.html` (`vite.config.ts` + `examples/features/catalog.ts`), branched from `origin/main` @ `65cd9db9` (`9.0.0-rc.84`).
+- `vitest run tests/reactingGround.test.ts` **`4/4`** passed; `tsc --noEmit` **`0` errors**; **`0` console errors / `0` warnings** across all `14` captures on Quadro P1000 (Chrome 153, Vulkan WebGPU + WebGL 2).
+- **Real-GPU benchmarks (`timestamp-query`):**
+  - `1920×1080` WebGPU `high` (`1024²` RGBA8 ping-pong, `8 MB`, `5.86 cm/texel`, `96²` grid): `stand` `2.023 → 2.934 ms` (**`+0.911 ms`**, `p95 3.149 ms`, **PASS `<= +1.00 ms`**), `overview` `2.384 → 3.368 ms` (**`+0.984 ms`**, **PASS**), `chase` `3.042 ms`. Pass isolation (`ground.mesh` hidden) showed `clear + stamp + decay` alone cost only **`0.017 ms`**; `mesh.renderOrder = -10` eliminated overdraw of the outer background plane (`-0.63 ms`).
+  - `1280×720` WebGPU `phone` (`512²` RGBA8 ping-pong, `2 MB`, `11.7 cm/texel`, `64²` grid): `stand` `0.823 → 1.101 ms` (**`+0.278 ms`**, `p95 1.148 ms`, **PASS `<= +0.40 ms`**).
+  - `1920×1080` WebGL 2 (`512²` RGBA8, `2 MB`): `stand` **`2.123 ms`** median (`p95 12.281 ms` timer jitter), identical UV orientation via `uYFlip`.
+- **Verified features (steps 1–3):** world-snapped `60 m` toroidal window scrolled `46.5 m` (`originX: -50.33 → -13.01 m`, `originZ: -46.64 → -18.87 m`) with zero swimming and thin edge-strip clears; CPU-accumulated integer `1/255` decay ticks (no `RGBA8` stall, throttled `<= 8 Hz`); 1 batched instanced stamp draw (`tire` width/tread/slip, left/right `foot`, `body`/crate, scorched `blast`, boat `hull` keel); 5 grounds side by side (`sand` smoothed by lapping wave wash, `mud` with wet pools & drying, `snow` deepest + cool tint + live snowfall refill, `grass` crushed soil & quick spring-back, `gravel` fine pebbles & longest lifetime).
+- **Proofs:** `docs/benchmarks/j78_reacting_ground.md` + `docs/benchmarks/j78_proof/{j78_hero_views,j78_window_fade_tiers,j78_tiers_webgl}.webp`.
+- Starting **Job 79** (baked light trial on `feat/baked-light`) next.
+
 ## 2026-12-26 — Job 77 complete (`feat/water-pro` @ `3e45778e`, not merged)
 
 - Completed all 9 items on `feat/water-pro` (`057b3d8d` → `3e45778e`; `high` and `ultra` WebGPU only, `phone` & WebGL 2 untouched; `0` errors / `0` warnings across all `27` captures and `1920×1080` benchmarks; `vitest` 6/6 core water suites `17/17`, `0.0000 cm` swell agreement):
