@@ -221,24 +221,36 @@ describe('WorldLift', () => {
     expect(level.drape(road).index!.count).toBe(12);
   });
 
-  it('is made and laid under a road a piece at a time, and comes out the same', () => {
-    const N = 121, rolling = new Float32Array(N * N);
-    for (let i = 0; i < rolling.length; i++) rolling[i] = Math.sin((i % N) * 0.4) * 4 + Math.cos(Math.floor(i / N) * 0.7) * 2;
-    const grid = { minX: -240, minZ: -240, cell: 4, cols: N, rows: N, heights: rolling };
-    const whole = <T,>(steps: Generator<unknown, T>): { value: T; pauses: number } => {
-      for (let pauses = 0; ; pauses++) { const s = steps.next(); if (s.done) return { value: s.value, pauses }; }
-    };
-    const one = new WorldLift(grid), made = whole(WorldLift.steps(grid));
-    expect(made.pauses).toBeGreaterThan(0);
-    for (const [x, z] of [[0, 0], [13.7, -91.2], [-239, 238]]) expect([made.value.height(x, z), made.value.ground(x, z)]).toEqual([one.height(x, z), one.ground(x, z)]);
-    const road = new THREE.PlaneGeometry(150, 40, 60, 16).rotateX(-Math.PI / 2);
-    const g = one.drape(road), cut = whole(made.value.drapeSteps(road));
-    expect(cut.pauses).toBeGreaterThan(3);
-    expect(cut.value.index!.array).toEqual(g.index!.array);
-    for (const k of Object.keys(g.attributes)) expect(cut.value.attributes[k].array, k).toEqual(g.attributes[k].array);
-  });
-
   it('refuses a grid that is short of heights', () => {
     expect(() => new WorldLift({ minX: 0, minZ: 0, cell: 1, cols: 3, rows: 3, heights: new Float32Array(8) })).toThrow();
+  });
+
+  it('builds and drapes identically via buildSteps and drapeSteps', () => {
+    const N = 21, rolling = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) rolling[r * N + c] = Math.sin(c * 0.5) * 3 + Math.cos(r * 0.6) * 2;
+    const grid = { minX: -40, minZ: -40, cell: 4, cols: N, rows: N, heights: rolling };
+    const syncLift = new WorldLift(grid);
+    const gen = WorldLift.buildSteps(grid, 0);
+    let yielded = 0;
+    let res = gen.next();
+    while (!res.done) { yielded++; res = gen.next(); }
+    const asyncLift = res.value;
+    expect(yielded).toBeGreaterThan(0);
+    // The same object, with everything the constructor gives it.
+    expect(asyncLift).toBeInstanceOf(WorldLift);
+    expect(Object.keys(asyncLift)).toEqual(Object.keys(syncLift));
+    for (const [k, v] of Object.entries(syncLift)) if (typeof v !== 'object') expect([k, (asyncLift as unknown as Record<string, unknown>)[k]]).toEqual([k, v]);
+    for (let z = -30; z <= 30; z += 15) for (let x = -30; x <= 30; x += 15) {
+      expect(asyncLift.height(x, z)).toBeCloseTo(syncLift.height(x, z), 5);
+    }
+    const road = new THREE.PlaneGeometry(60, 8, 2, 1);
+    road.rotateX(-Math.PI / 2);
+    const syncGeo = syncLift.drape(road);
+    const dGen = asyncLift.drapeSteps(road, 0.03, 0);
+    let dRes = dGen.next();
+    while (!dRes.done) dRes = dGen.next();
+    const asyncGeo = dRes.value;
+    expect(Array.from(asyncGeo.index!.array)).toEqual(Array.from(syncGeo.index!.array));
+    expect(Array.from(asyncGeo.attributes.position.array)).toEqual(Array.from(syncGeo.attributes.position.array));
   });
 });

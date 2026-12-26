@@ -19,8 +19,8 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, dot, float, floor, Fn, fract, getViewPosition, If, inverseSqrt, ivec2, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
-  pow, screenUV, select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
+  abs, clamp, dot, float, floor, Fn, fract, getViewPosition, glslFn, If, inverseSqrt, length, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
+  screenUV, select, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin, wgslFn,
 } from 'three/tsl';
 import { fx, fxHash, registry } from '../webgpu/core/shaderfx';
 import type { HeadlightShadow } from './headlightShadow';
@@ -289,34 +289,129 @@ export function setCityGlow(glow: number): void {
   worldLight.cityGlow.value = Math.max(0, Math.min(1, glow));
 }
 
-// ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
+// ---- Shared TSL / native WGSL+GLSL (original UB_COMMON / UB_STREET_LIGHT) ----
 
-/** 1 where there is power, 0 in a power cut, stuttering as it reaches a square (`hasPower`). Inline: it reads uniforms. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const wgsl = wgslFn as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const glsl = glslFn as any;
+
+const FN_KEY: Record<string, number> = {
+  powerAt: 1001,
+  streetLight: 1002,
+  sirenWash: 1003,
+  blastFlash: 1004,
+};
+
+/**
+ * A texture as an argument of a GLSL function. three answers every parameter whose type starts with "sampler" with
+ * WebGPU's name for a sampler of its own (`…_sampler`), which GLSL has not: a `sampler2D` must get the uniform itself.
+ */
+class GlslTextureArgument extends THREE.Node {
+  constructor(private readonly textureNode: N) {
+    super('vec4');
+  }
+  override generate(builder: THREE.NodeBuilder): string {
+    return this.textureNode.build(builder, 'property');
+  }
+}
+
+/**
+ * Picks the native WGSL or GLSL `FunctionNode` matching the active backend at build time. Emits a single
+ * `FunctionNode` with zero nested TSL `StackNode`/`VarNode` expansion (saves ~16,000 `getDataFromNode` calls on
+ * every lit material in Curbside).
+ */
+class DualWorldLightNode extends THREE.Node {
+  private readonly fnKey: number;
+  private readonly wFn: (...a: N[]) => N;
+  private readonly gFn: (...a: N[]) => N;
+  private readonly args: N[];
+  constructor(name: keyof typeof FN_KEY, nodeType: string, wFn: (...a: N[]) => N, gFn: (...a: N[]) => N, args: N[]) {
+    super(nodeType);
+    this.fnKey = FN_KEY[name];
+    this.wFn = wFn;
+    this.gFn = gFn;
+    this.args = args;
+    // Expose every input as an own `*Node` property so Three's `Node._getChildren` hashes and tracks them.
+    for (let i = 0; i < args.length; i++) (this as unknown as Record<string, N>)[`arg${i}Node`] = args[i];
+  }
+  override customCacheKey(): number {
+    return this.fnKey;
+  }
+  override setup(builder: THREE.NodeBuilder): N {
+    const b = builder as unknown as { renderer?: { backend?: { isWebGPUBackend?: boolean } }; constructor?: { name?: string } };
+    const isWgsl = b.constructor?.name === 'GLSLNodeBuilder'
+      ? false
+      : Boolean(b.constructor?.name === 'WGSLNodeBuilder' || b.renderer?.backend?.isWebGPUBackend);
+    if (isWgsl) return this.wFn(...this.args);
+    return this.gFn(...this.args.map((arg) => (arg.isTextureNode ? new GlslTextureArgument(arg) : arg)));
+  }
+}
+
+const INV_POWER_CELL = 1 / POWER_CELL;
+const UB_LAMP_H = LAMP_HEIGHT - 0.25;
+const INV_LAMP_CELL = 1 / LAMP_FIELD_CELL;
+const LAMP_TEXELS = LAMP_FIELD_SLOTS / 2;
+
+const wgslPowerAt = wgsl(`
+fn fePowerAt(xz: vec2<f32>, c: vec4<f32>, gridOn: f32, grid: texture_2d<f32>, gridInfo: vec4<f32>, gridCell: f32, time: f32) -> f32 {
+  var on = 1.0;
+  if (c.z > 0.0) {
+    let cell = floor(xz * ${INV_POWER_CELL});
+    let h = fract(cell.x * 0.754877 + cell.y * 0.56984);
+    let to = (cell + vec2<f32>(0.5)) * ${POWER_CELL}.0 - c.xy;
+    let left = sqrt(dot(to, to)) + h * 30.0 - c.z;
+    let stutter = step(0.45, fract(sin(floor(time * 11.0) + h * 50.0) * 43.7));
+    on = select(select(1.0, stutter, left < ${POWER_FLICKER}.0), 0.0, left <= 0.0);
+  }
+  if (gridOn > 0.0) {
+    let gCell = floor((xz - gridInfo.xy) / gridCell);
+    if (gCell.x >= 0.0 && gCell.y >= 0.0 && gCell.x < gridInfo.z && gCell.y < gridInfo.w) {
+      let g = textureLoad(grid, vec2<i32>(gCell), 0).r;
+      let gh = fract(gCell.x * 0.754877 + gCell.y * 0.56984);
+      let gstutter = step(1.0 - g, fract(sin(floor(time * 13.0) + gh * 67.0) * 43.7));
+      on *= select(select(gstutter, 0.0, g < 0.01), 1.0, g > 0.99);
+    }
+  }
+  return on;
+}
+`);
+
+const glslPowerAt = glsl(`
+float fePowerAt(vec2 xz, vec4 c, float gridOn, sampler2D grid, vec4 gridInfo, float gridCell, float time) {
+  float on = 1.0;
+  if (c.z > 0.0) {
+    vec2 cell = floor(xz * ${INV_POWER_CELL});
+    float h = fract(cell.x * 0.754877 + cell.y * 0.56984);
+    vec2 to = (cell + vec2(0.5)) * ${POWER_CELL}.0 - c.xy;
+    float left = sqrt(dot(to, to)) + h * 30.0 - c.z;
+    float stutter = step(0.45, fract(sin(floor(time * 11.0) + h * 50.0) * 43.7));
+    on = left <= 0.0 ? 0.0 : (left < ${POWER_FLICKER}.0 ? stutter : 1.0);
+  }
+  if (gridOn > 0.0) {
+    vec2 gCell = floor((xz - gridInfo.xy) / gridCell);
+    if (gCell.x >= 0.0 && gCell.y >= 0.0 && gCell.x < gridInfo.z && gCell.y < gridInfo.w) {
+      float g = texelFetch(grid, ivec2(gCell), 0).r;
+      float gh = fract(gCell.x * 0.754877 + gCell.y * 0.56984);
+      float gstutter = step(1.0 - g, fract(sin(floor(time * 13.0) + gh * 67.0) * 43.7));
+      on *= g > 0.99 ? 1.0 : (g < 0.01 ? 0.0 : gstutter);
+    }
+  }
+  return on;
+}
+`);
+
+/** 1 where there is power, 0 in a power cut, stuttering as it reaches a square (`hasPower`). */
 export function powerAt(xz: N): N {
-  return Fn(() => {
-    const on = float(1).toVar();
-    const c = worldLight.powerCut as N;
-    If(c.z.greaterThan(0), () => {
-      const cell = floor(vec2(xz).mul(1 / POWER_CELL)).toVar();
-      const h = fract(cell.x.mul(0.754877).add(cell.y.mul(0.56984))).toVar();
-      const to = cell.add(0.5).mul(POWER_CELL).sub(c.xy).toVar();
-      const left = sqrt(dot(to, to)).add(h.mul(30)).sub(c.z).toVar();
-      const stutter = step(0.45, fract(sin(floor(worldLight.time.mul(11)).add(h.mul(50))).mul(43.7)));
-      on.assign(select(left.lessThanEqual(0), float(0), select(left.lessThan(POWER_FLICKER), stutter, float(1))));
-    });
-    If(worldLight.powerGridOn.greaterThan(0), () => {
-      const info = worldLight.powerGridInfo as N;
-      const gCell = floor(vec2(xz).sub(info.xy).div(worldLight.powerGridCell)).toVar();
-      If(gCell.x.greaterThanEqual(0).and(gCell.y.greaterThanEqual(0)).and(gCell.x.lessThan(info.z)).and(gCell.y.lessThan(info.w)), () => {
-        const g = worldLight.powerGrid.load(ivec2(gCell)).r.toVar();
-        const h = fract(gCell.x.mul(0.754877).add(gCell.y.mul(0.56984))).toVar();
-        const stutter = step(float(1).sub(g), fract(sin(floor(worldLight.time.mul(13)).add(h.mul(67))).mul(43.7)));
-        const gridOn = select(g.greaterThan(0.99), float(1), select(g.lessThan(0.01), float(0), stutter));
-        on.mulAssign(gridOn);
-      });
-    });
-    return on;
-  })();
+  return new DualWorldLightNode('powerAt', 'float', wgslPowerAt, glslPowerAt, [
+    vec2(xz),
+    worldLight.powerCut,
+    worldLight.powerGridOn,
+    worldLight.powerGrid,
+    worldLight.powerGridInfo,
+    worldLight.powerGridCell,
+    worldLight.time,
+  ]);
 }
 
 /** A material's own glow goes out with the power where it stands (lamp bulbs, neon). */
@@ -363,191 +458,252 @@ export function worldMistColour(): N {
   return mix(vec3(0.6, 0.62, 0.66), worldLight.skyTint, 0.22);
 }
 
-const UB_LAMP_H = LAMP_HEIGHT - 0.25;
+const wgslLampTerm = wgsl(`
+fn feLampTerm(wp: vec3<f32>, n: vec3<f32>, lamp: vec2<f32>) -> f32 {
+  let L = vec3<f32>(lamp.x, ${UB_LAMP_H}, lamp.y) - wp;
+  let d2 = dot(L, L);
+  let reach = max(1.0 - d2 / ${LAMP_REACH2}.0, 0.0);
+  let ndl = max(dot(n, L) * inverseSqrt(max(d2, 1e-6)), 0.0);
+  return ndl * reach * reach * (34.0 / (d2 + 7.0));
+}
+`);
 
-/**
- * Is the lamp with head position `lamp` one whose post a car knocked down (`ubLampOut`)? 1 if so, else 0. Inline
- * (no `setLayout`): it reads uniforms, and a layout function's code is cached across materials, whose uniforms are
- * named differently.
- */
-const lampOut = Fn(([lamp]: [N]) => {
-  const out = float(0).toVar();
-  Loop(OUT_LAMP_SLOTS / 2, ({ i }: { i: N }) => {
-    If(i.mul(2).greaterThanEqual(worldLight.outCount), () => {
-      Break();
-    });
-    const o = (worldLight.outLamps.element(i) as N).toVar();
-    const a = lamp.sub(o.xy);
-    const b = lamp.sub(o.zw);
-    If(dot(a, a).lessThan(0.25).or(dot(b, b).lessThan(0.25)), () => {
-      out.assign(1);
-      Break();
-    });
-  });
-  return out;
-});
+const glslLampTerm = glsl(`
+float feLampTerm(vec3 wp, vec3 n, vec2 lamp) {
+  vec3 L = vec3(lamp.x, ${UB_LAMP_H}, lamp.y) - wp;
+  float d2 = dot(L, L);
+  float reach = max(1.0 - d2 / ${LAMP_REACH2}.0, 0.0);
+  float ndl = max(dot(n, L) * inversesqrt(max(d2, 1e-6)), 0.0);
+  return ndl * reach * reach * (34.0 / (d2 + 7.0));
+}
+`);
 
-/** One lamp's light at wp with normal n (`ubLampTerm`; a knocked-down lamp's is zeroed by the caller). */
-const lampTerm = Fn(([wp, n, lamp]: [N, N, N]) => {
-  const L = vec3(lamp.x, UB_LAMP_H, lamp.y).sub(wp).toVar();
-  const d2 = dot(L, L).toVar();
-  const reach = max(float(1).sub(d2.div(LAMP_REACH2)), 0);
-  const ndl = max(dot(n, L).mul(inverseSqrt(d2)), 0);
-  return ndl.mul(reach).mul(reach).mul(float(34).div(d2.add(7)));
-}).setLayout({ name: 'feLampTerm', type: 'float', inputs: [{ name: 'wp', type: 'vec3' }, { name: 'n', type: 'vec3' }, { name: 'lamp', type: 'vec2' }] });
+const wgslStreetLight = wgsl(`
+fn feStreetLight(
+  wp: vec3<f32>, n: vec3<f32>, night: f32, lampColor: vec3<f32>,
+  lampGrid: texture_2d<f32>, lampInfo: vec4<f32>,
+  outCount: i32, out0: vec4<f32>, out1: vec4<f32>, out2: vec4<f32>, out3: vec4<f32>,
+  pCut: vec4<f32>, gridOn: f32, pGrid: texture_2d<f32>, pInfo: vec4<f32>, pCell: f32, time: f32
+) -> vec3<f32> {
+  var sum = 0.0;
+  let anyOutage = (pCut.z > 0.0) || (gridOn > 0.0);
+  if (night >= 0.01) {
+    let c = floor((wp.xz - lampInfo.xy) * ${INV_LAMP_CELL});
+    if (c.x >= 0.0 && c.y >= 0.0 && c.x < lampInfo.z && c.y < lampInfo.w) {
+      let ci = vec2<i32>(c);
+      for (var i: i32 = 0; i < ${LAMP_TEXELS}; i = i + 1) {
+        let h = textureLoad(lampGrid, vec2<i32>(ci.x * ${LAMP_TEXELS} + i, ci.y), 0);
+        if (h.x > 9.0e4) { break; }
+        var k0 = 0.0;
+        var k1 = 0.0;
+        if (outCount > 0) {
+          for (var oi: i32 = 0; oi < ${OUT_LAMP_SLOTS / 2}; oi = oi + 1) {
+            if (oi * 2 >= outCount) { break; }
+            var o = out0;
+            if (oi == 1) { o = out1; }
+            else if (oi == 2) { o = out2; }
+            else if (oi == 3) { o = out3; }
+            let a0 = h.xy - o.xy;
+            let b0 = h.xy - o.zw;
+            if (dot(a0, a0) < 0.25 || dot(b0, b0) < 0.25) { k0 = 1.0; }
+            let a1 = h.zw - o.xy;
+            let b1 = h.zw - o.zw;
+            if (dot(a1, a1) < 0.25 || dot(b1, b1) < 0.25) { k1 = 1.0; }
+          }
+        }
+        var p0 = 1.0;
+        if (anyOutage) { p0 = fePowerAt(h.xy, pCut, gridOn, pGrid, pInfo, pCell, time); }
+        sum = sum + feLampTerm(wp, n, h.xy) * (1.0 - k0) * p0;
+        if (h.z < 9.0e4) {
+          var p1 = 1.0;
+          if (anyOutage) { p1 = fePowerAt(h.zw, pCut, gridOn, pGrid, pInfo, pCell, time); }
+          sum = sum + feLampTerm(wp, n, h.zw) * (1.0 - k1) * p1;
+        }
+      }
+    }
+  }
+  return lampColor * (sum * night);
+}
+`, [wgslPowerAt, wgslLampTerm]);
+
+const glslStreetLight = glsl(`
+vec3 feStreetLight(
+  vec3 wp, vec3 n, float night, vec3 lampColor,
+  sampler2D lampGrid, vec4 lampInfo,
+  int outCount, vec4 out0, vec4 out1, vec4 out2, vec4 out3,
+  vec4 pCut, float gridOn, sampler2D pGrid, vec4 pInfo, float pCell, float time
+) {
+  float sum = 0.0;
+  bool anyOutage = (pCut.z > 0.0) || (gridOn > 0.0);
+  if (night >= 0.01) {
+    vec2 c = floor((wp.xz - lampInfo.xy) * ${INV_LAMP_CELL});
+    if (c.x >= 0.0 && c.y >= 0.0 && c.x < lampInfo.z && c.y < lampInfo.w) {
+      ivec2 ci = ivec2(c);
+      for (int i = 0; i < ${LAMP_TEXELS}; i++) {
+        vec4 h = texelFetch(lampGrid, ivec2(ci.x * ${LAMP_TEXELS} + i, ci.y), 0);
+        if (h.x > 9.0e4) { break; }
+        float k0 = 0.0;
+        float k1 = 0.0;
+        if (outCount > 0) {
+          for (int oi = 0; oi < ${OUT_LAMP_SLOTS / 2}; oi++) {
+            if (oi * 2 >= outCount) { break; }
+            vec4 o = oi == 0 ? out0 : (oi == 1 ? out1 : (oi == 2 ? out2 : out3));
+            vec2 a0 = h.xy - o.xy;
+            vec2 b0 = h.xy - o.zw;
+            if (dot(a0, a0) < 0.25 || dot(b0, b0) < 0.25) { k0 = 1.0; }
+            vec2 a1 = h.zw - o.xy;
+            vec2 b1 = h.zw - o.zw;
+            if (dot(a1, a1) < 0.25 || dot(b1, b1) < 0.25) { k1 = 1.0; }
+          }
+        }
+        float p0 = anyOutage ? fePowerAt(h.xy, pCut, gridOn, pGrid, pInfo, pCell, time) : 1.0;
+        sum += feLampTerm(wp, n, h.xy) * (1.0 - k0) * p0;
+        if (h.z < 9.0e4) {
+          float p1 = anyOutage ? fePowerAt(h.zw, pCut, gridOn, pGrid, pInfo, pCell, time) : 1.0;
+          sum += feLampTerm(wp, n, h.zw) * (1.0 - k1) * p1;
+        }
+      }
+    }
+  }
+  return lampColor * (sum * night);
+}
+`, [glslPowerAt, glslLampTerm]);
 
 /** Irradiance from nearby street lamps at world position wp with unit normal n (0 by day): `ubStreetLight`. */
 export function streetLight(wpIn: N, nIn: N): N {
-  return Fn(() => {
-    // Built here, outside the branches: a normal first built inside an `If` would leave the material's shared
-    // `normalView` / `normalWorld` unset on the paths that skip it (the sun would light nothing by day).
-    const wp = vec3(wpIn).toVar();
-    const n = vec3(nIn).toVar();
-    const info = worldLight.lampGridInfo;
-    const sum = float(0).toVar();
-    const anyOutage = worldLight.powerCut.z.greaterThan(0).or(worldLight.powerGridOn.greaterThan(0)).toVar();
-    If(worldLight.night.greaterThanEqual(0.01), () => {
-      const c = (floor(wp.xz.sub(info.xy).mul(1 / LAMP_FIELD_CELL)) as N).toVar();
-      If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(info.z)).and(c.y.lessThan(info.w)), () => {
-        const ci = (ivec2(c) as N).toVar();
-        Loop(LAMP_FIELD_SLOTS / 2, ({ i }: { i: N }) => {
-          const h = worldLight.lampGrid.load(ivec2(ci.x.mul(LAMP_FIELD_SLOTS / 2).add(i), ci.y)).toVar();
-          If(h.x.greaterThan(9.0e4), () => {
-            Break();
-          });
-          // Knocked-down lamps (`uOutLamps`) give none; looked up in a single loop while any is out.
-          const out0 = float(0).toVar();
-          const out1 = float(0).toVar();
-          If(worldLight.outCount.greaterThan(0), () => {
-            Loop(OUT_LAMP_SLOTS / 2, ({ i: oi }: { i: N }) => {
-              If(oi.mul(2).greaterThanEqual(worldLight.outCount), () => {
-                Break();
-              });
-              const o = (worldLight.outLamps.element(oi) as N).toVar();
-              const a0 = h.xy.sub(o.xy);
-              const b0 = h.xy.sub(o.zw);
-              If(dot(a0, a0).lessThan(0.25).or(dot(b0, b0).lessThan(0.25)), () => {
-                out0.assign(1);
-              });
-              const a1 = h.zw.sub(o.xy);
-              const b1 = h.zw.sub(o.zw);
-              If(dot(a1, a1).lessThan(0.25).or(dot(b1, b1).lessThan(0.25)), () => {
-                out1.assign(1);
-              });
-            });
-          });
-          const p0 = float(1).toVar();
-          const p1 = float(1).toVar();
-          If(anyOutage, () => {
-            p0.assign(powerAt(h.xy));
-          });
-          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(p0));
-          If(h.z.lessThan(9.0e4), () => {
-            If(anyOutage, () => {
-              p1.assign(powerAt(h.zw));
-            });
-            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(p1));
-          });
-        });
-      });
-    });
-    return worldLight.lampColor.mul(sum.mul(worldLight.night));
-  })();
+  return new DualWorldLightNode('streetLight', 'vec3', wgslStreetLight, glslStreetLight, [
+    vec3(wpIn),
+    vec3(nIn),
+    worldLight.night,
+    worldLight.lampColor,
+    worldLight.lampGrid,
+    worldLight.lampGridInfo,
+    worldLight.outCount,
+    worldLight.outLamps.element(0),
+    worldLight.outLamps.element(1),
+    worldLight.outLamps.element(2),
+    worldLight.outLamps.element(3),
+    worldLight.powerCut,
+    worldLight.powerGridOn,
+    worldLight.powerGrid,
+    worldLight.powerGridInfo,
+    worldLight.powerGridCell,
+    worldLight.time,
+  ]);
 }
 
-/** One siren light bar's contribution at wp with normal n (`ubSirenWash` inner term). */
-const sirenTermFn = Fn(([wp, n, s]: [N, N, N]) => {
-  const L = vec3(s.x, 1.8, s.y).sub(wp).toVar();
-  const d2 = dot(L, L).toVar();
-  const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
-  const reach = max(float(1).sub(d2.div(420)), 0);
-  return ndl.mul(reach).mul(reach).mul(s.z).mul(float(14).div(d2.add(10)));
-}).setLayout({
-  name: 'feSirenTerm',
-  type: 'float',
-  inputs: [
-    { name: 'wp', type: 'vec3' },
-    { name: 'n', type: 'vec3' },
-    { name: 's', type: 'vec4' },
-  ],
-});
+const wgslSirenWash = wgsl(`
+fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>, s3: vec4<f32>, time: f32, night: f32) -> vec3<f32> {
+  var sum = 0.0;
+  if (s0.z > 0.0) {
+    for (var i: i32 = 0; i < ${SIREN_SLOTS}; i = i + 1) {
+      var s = s0;
+      if (i == 1) { s = s1; }
+      else if (i == 2) { s = s2; }
+      else if (i == 3) { s = s3; }
+      if (s.z > 0.0) {
+        let L = vec3<f32>(s.x, 1.8, s.y) - wp;
+        let d2 = dot(L, L);
+        let ndl = max(dot(n, L) * inverseSqrt(d2 + 1e-4), 0.0);
+        let reach = max(1.0 - d2 / 420.0, 0.0);
+        sum = sum + ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
+      }
+    }
+  }
+  let phase = fract(time * 2.5);
+  let halfP = fract(phase * 2.0);
+  let strobe = smoothstep(0.0, 0.06, halfP) * (1.0 - smoothstep(0.55, 0.85, halfP));
+  let col = select(vec3<f32>(1.0, 0.07, 0.05), vec3<f32>(0.12, 0.28, 1.0), phase < 0.5);
+  return col * sum * strobe * (night * 0.7 + 0.3);
+}
+`);
 
-/** Strobe colour and intensity for `sirenWash`. */
-const sirenShadeFn = Fn(([sum, time, night]: [N, N, N]) => {
-  const phase = fract(time.mul(2.5)).toVar();
-  const half = fract(phase.mul(2)).toVar();
-  const strobe = smoothstep(0, 0.06, half).mul(float(1).sub(smoothstep(0.55, 0.85, half)));
-  const col = select(phase.lessThan(0.5), vec3(0.12, 0.28, 1.0), vec3(1.0, 0.07, 0.05));
-  return col.mul(sum).mul(strobe).mul(night.mul(0.7).add(0.3));
-}).setLayout({
-  name: 'feSirenShade',
-  type: 'vec3',
-  inputs: [
-    { name: 'sum', type: 'float' },
-    { name: 'time', type: 'float' },
-    { name: 'night', type: 'float' },
-  ],
-});
+const glslSirenWash = glsl(`
+vec3 feSirenWash(vec3 wp, vec3 n, vec4 s0, vec4 s1, vec4 s2, vec4 s3, float time, float night) {
+  float sum = 0.0;
+  if (s0.z > 0.0) {
+    for (int i = 0; i < ${SIREN_SLOTS}; i++) {
+      vec4 s = i == 0 ? s0 : (i == 1 ? s1 : (i == 2 ? s2 : s3));
+      if (s.z > 0.0) {
+        vec3 L = vec3(s.x, 1.8, s.y) - wp;
+        float d2 = dot(L, L);
+        float ndl = max(dot(n, L) * inversesqrt(d2 + 1e-4), 0.0);
+        float reach = max(1.0 - d2 / 420.0, 0.0);
+        sum += ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
+      }
+    }
+  }
+  float phase = fract(time * 2.5);
+  float halfP = fract(phase * 2.0);
+  float strobe = smoothstep(0.0, 0.06, halfP) * (1.0 - smoothstep(0.55, 0.85, halfP));
+  vec3 col = phase < 0.5 ? vec3(0.12, 0.28, 1.0) : vec3(1.0, 0.07, 0.05);
+  return col * sum * strobe * (night * 0.7 + 0.3);
+}
+`);
 
 /**
  * Police light bars washing what's round them red and blue (`ubSirenWash`), on the cars' own strobe (blue the first
  * half of each 0.4 s, red the second), fading out over about 20 m; brighter at night.
  */
 export function sirenWash(wpIn: N, nIn: N): N {
-  return Fn(() => {
-    // Built here, outside the branches: a normal first built inside an `If` would leave the material's shared
-    // `normalView` / `normalWorld` unset on the paths that skip it (the sun would light nothing by day).
-    const wp = vec3(wpIn).toVar();
-    const n = vec3(nIn).toVar();
-    const sum = float(0).toVar();
-    // The slots fill from 0: skip the loop when none is active.
-    If((worldLight.sirens.element(0) as N).z.greaterThan(0), () => {
-      Loop(SIREN_SLOTS, ({ i }: { i: N }) => {
-        const s = (worldLight.sirens.element(i) as N).toVar();
-        If(s.z.greaterThan(0), () => {
-          sum.addAssign(sirenTermFn(wp, n, s));
-        });
-      });
-    });
-    return sirenShadeFn(sum, worldLight.time, worldLight.night);
-  })();
+  return new DualWorldLightNode('sirenWash', 'vec3', wgslSirenWash, glslSirenWash, [
+    vec3(wpIn),
+    vec3(nIn),
+    worldLight.sirens.element(0),
+    worldLight.sirens.element(1),
+    worldLight.sirens.element(2),
+    worldLight.sirens.element(3),
+    worldLight.time,
+    worldLight.night,
+  ]);
 }
 
-/** One explosion flash's contribution at wp with normal n (`ubBlastFlash` inner term). */
-const blastTermFn = Fn(([wp, n, b]: [N, N, N]) => {
-  const L = vec3(b.x, 2.2, b.y).sub(wp).toVar();
-  const d2 = dot(L, L).toVar();
-  const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
-  const reach = max(float(1).sub(d2.div(900)), 0);
-  return ndl.mul(reach).mul(b.z).mul(float(40).div(d2.add(12)));
-}).setLayout({
-  name: 'feBlastTerm',
-  type: 'float',
-  inputs: [
-    { name: 'wp', type: 'vec3' },
-    { name: 'n', type: 'vec3' },
-    { name: 'b', type: 'vec4' },
-  ],
-});
+const wgslBlastFlash = wgsl(`
+fn feBlastFlash(wp: vec3<f32>, n: vec3<f32>, b0: vec4<f32>, b1: vec4<f32>) -> vec3<f32> {
+  var sum = 0.0;
+  if (b0.z > 0.0 || b1.z > 0.0) {
+    for (var i: i32 = 0; i < ${BLAST_SLOTS}; i = i + 1) {
+      let b = select(b1, b0, i == 0);
+      if (b.z > 0.0) {
+        let L = vec3<f32>(b.x, 2.2, b.y) - wp;
+        let d2 = dot(L, L);
+        let ndl = max(dot(n, L) * inverseSqrt(d2 + 1e-4), 0.0);
+        let reach = max(1.0 - d2 / 900.0, 0.0);
+        sum = sum + ndl * reach * b.z * (40.0 / (d2 + 12.0));
+      }
+    }
+  }
+  return vec3<f32>(1.0, 0.62, 0.3) * sum;
+}
+`);
+
+const glslBlastFlash = glsl(`
+vec3 feBlastFlash(vec3 wp, vec3 n, vec4 b0, vec4 b1) {
+  float sum = 0.0;
+  if (b0.z > 0.0 || b1.z > 0.0) {
+    for (int i = 0; i < ${BLAST_SLOTS}; i++) {
+      vec4 b = i == 0 ? b0 : b1;
+      if (b.z > 0.0) {
+        vec3 L = vec3(b.x, 2.2, b.y) - wp;
+        float d2 = dot(L, L);
+        float ndl = max(dot(n, L) * inversesqrt(d2 + 1e-4), 0.0);
+        float reach = max(1.0 - d2 / 900.0, 0.0);
+        sum += ndl * reach * b.z * (40.0 / (d2 + 12.0));
+      }
+    }
+  }
+  return vec3(1.0, 0.62, 0.3) * sum;
+}
+`);
 
 /** An explosion's flash on what's round it (`ubBlastFlash`): hot orange-white, out to about 30 m. */
 export function blastFlash(wpIn: N, nIn: N): N {
-  return Fn(() => {
-    // Built here, outside the branches: a normal first built inside an `If` would leave the material's shared
-    // `normalView` / `normalWorld` unset on the paths that skip it (the sun would light nothing by day).
-    const wp = vec3(wpIn).toVar();
-    const n = vec3(nIn).toVar();
-    const sum = float(0).toVar();
-    If((worldLight.blasts.element(0) as N).z.greaterThan(0).or((worldLight.blasts.element(1) as N).z.greaterThan(0)), () => {
-      Loop(BLAST_SLOTS, ({ i }: { i: N }) => {
-        const b = (worldLight.blasts.element(i) as N).toVar();
-        If(b.z.greaterThan(0), () => {
-          sum.addAssign(blastTermFn(wp, n, b));
-        });
-      });
-    });
-    return vec3(1.0, 0.62, 0.3).mul(sum);
-  })();
+  return new DualWorldLightNode('blastFlash', 'vec3', wgslBlastFlash, glslBlastFlash, [
+    vec3(wpIn),
+    vec3(nIn),
+    worldLight.blasts.element(0),
+    worldLight.blasts.element(1),
+  ]);
 }
 
 /**
@@ -835,6 +991,7 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
   material.userData.worldLight = true;
   set.add({
     id: WORLD_LIGHT_FEATURE,
+    shape: () => (opts.headlightTake ? null : `${opts.sirens ? 'sirens ' : ''}${opts.blasts ? 'blasts ' : ''}${headlights === 'surface' ? 'headlights' : ''}`),
     slots: {
       emissive: (prev) => {
         const wp = standingPosition;
