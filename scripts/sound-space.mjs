@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-const { outputFiles } = await build({ entryPoints: ['scripts/audio/space-page.ts'], absWorkingDir: root, bundle: true, write: false, format: 'iife', logLevel: 'error' });
+const { outputFiles } = await build({ entryPoints: ['scripts/audio/space-page.ts'], absWorkingDir: root, bundle: true, write: false, format: 'iife', logLevel: 'error', alias: { 'fresnel-engine': './src/index.ts' } });
 
 const MUST = {
   sides: (r) => {
@@ -31,6 +31,11 @@ const MUST = {
     assert.ok(r.stray < -45, 'without a click');
   },
   clicks: (r) => assert.ok(r.taken < -45 && r.turned < -45),
+  fades: (r) => assert.ok(r.silenced < -80 && r.taken < -80, 'a low tone fades without a click'),
+  reused: (r) => assert.ok(r.alone > 6 && Math.abs(r.after - r.alone) < 1.5, 'a sound starts on its own side, whatever played before it'),
+  thunder: (r) => {
+    for (const s of r) assert.ok(Math.abs(s.highs) < 0.5 && Math.abs(s.all) < 0.2, JSON.stringify(s));
+  },
   binaural: (r) => assert.ok(r.leftOverRight > 6 && Math.abs(r.inAll) < 6),
   sea: (r) => assert.ok(r.rightOverLeft > 9 && Math.abs(r.inAll) < 1),
   echo: (r) => assert.ok(r.off < -90 && r.street > -60 && r.tunnel > r.street && r.hall > -60),

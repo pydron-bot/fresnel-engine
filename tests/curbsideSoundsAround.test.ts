@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { CitySounds, type CityHeard, type CurbsideAudioBus } from '../examples/curbside-city/citySounds';
+import { describe, expect, it, vi } from 'vitest';
+import { CitySounds, CurbsideAudioBus, type CityHeard } from '../examples/curbside-city/citySounds';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { SOUND_WALL_HEIGHT, SOUND_WALL_TAGS } from '../examples/curbside-city/police';
 import { barsOpen, SoundsAround, type GroundLookups } from '../examples/curbside-city/soundsAround';
 import { CollisionWorld, locate, WideSound, type PlayOptions } from '../src/index';
 import { SURFACE, type CityMapFile } from '../src/kits/urban/index';
+import { FakeAudio, type FakeNode, type FakeParam } from './helpers/fakeAudio';
 
 const file = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
 const heard = (over: Partial<CityHeard> = {}): CityHeard => ({
@@ -72,6 +73,27 @@ describe('a place’s haunts', () => {
     p.sounds.frame(h);
     expect(p.loops).toContain('murmur');
   });
+
+  it('no house dulls the talk of a whole street of tables, as one does a band', async () => {
+    const audio = Object.assign(new FakeAudio(), { decodeAudioData: async () => ({ duration: 2, numberOfChannels: 1 }) }), bus = new CurbsideAudioBus();
+    bus.kit.options.walls = { blocked: () => true };
+    vi.spyOn(bus, 'isEnabled', 'get').mockReturnValue(true);
+    vi.spyOn(bus, 'context', 'get').mockReturnValue(audio.context);
+    vi.spyOn(bus, 'output', 'get').mockReturnValue(audio.node('out') as unknown as GainNode);
+    bus.kit.add(new Map(['murmur', 'band'].map((n) => [n, [{ data: new Uint8Array(4), loop: 1.6 }]])));
+    const sounds = new CitySounds(bus, () => 0.5), h = heard({ haunts: [{ sound: 'murmur', x: 12, z: 0, gain: 1 }, { sound: 'band', x: 12, z: 0, gain: 1 }] });
+    sounds.frame(h);
+    await bus.kit.prepare(['murmur', 'band']);
+    for (let i = 0; i < 20; i++) {
+      audio.currentTime += 0.1;
+      sounds.frame(h);
+    }
+    // The low-pass each plays into.
+    const [talk, band] = audio.started.map(({ node }) => (([...node.to][0] as FakeNode).frequency as FakeParam).at(audio.currentTime));
+    expect(audio.started).toHaveLength(2);
+    expect(talk).toBeGreaterThan(8000);
+    expect(band).toBeLessThan(950);
+  });
 });
 
 describe('the places’ sounds', () => {
@@ -97,8 +119,9 @@ describe('the places’ sounds', () => {
 
 describe('where the city’s sounds are', () => {
   const put = () => {
-    const at = new Map<string, PlayOptions>(), kit = { ear: {} as Record<string, unknown>, has: () => true, prepare: async () => {}, step() {}, play: () => true, wide: () => true, loop: (_: string, n: string, o: PlayOptions = {}) => (at.set(n, { ...o }), true) };
-    return { at, kit, sounds: new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus, () => 0.5) };
+    const at = new Map<string, PlayOptions>(), sides = new Map<string, WideSound>();
+    const kit = { ear: {} as Record<string, unknown>, has: () => true, prepare: async () => {}, step() {}, play: () => true, wide: (_: string, n: string, w: WideSound) => (sides.set(n, w), true), loop: (_: string, n: string, o: PlayOptions = {}) => (at.set(n, { ...o }), true) };
+    return { at, sides, kit, sounds: new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus, () => 0.5) };
   };
 
   it('sirens, cars and the helicopter bring their speed along, and the ear has the player’s', () => {
@@ -109,6 +132,16 @@ describe('where the city’s sounds are', () => {
     expect(at.get('siren_police')).toMatchObject({ x: 20, z: 0, vx: -15, vz: 1 });
     expect(at.get('heli')).toMatchObject({ x: 5, y: 24, z: 9, vx: 3 });
     expect(kit.ear).toMatchObject({ x: 3, z: 4, vx: 6, vz: -2 });
+  });
+
+  it('the sea comes from its side, and the ear follows the view as slowly as the game says', () => {
+    const { at, sides, kit, sounds } = put(), shore = new WideSound(), road = new WideSound();
+    shore.level = road.level = 0.5;
+    sounds.frame(heard({ ease: 0.2, behind: 0.5, shore, road }));
+    expect(kit.ear).toMatchObject({ ease: 0.2, behind: 0.5 });
+    expect(sides.get('sea')).toBe(shore);
+    expect(sides.get('traffic')).toBe(road);
+    expect(at.has('sea')).toBe(false);
   });
 
   it('what is on the right of the picture is heard on the right, whichever way the camera looks', () => {

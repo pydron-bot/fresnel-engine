@@ -19,10 +19,11 @@ const SURF = 130;
 const SHIP = 450;
 /** In the middle a sound without a place is in both channels, which is as loud as this much of one with a place. */
 const BOTH = Math.SQRT2;
-/** Only the side comes from the place: every sound here has its own way of getting fainter with distance. */
-const sideOnly: SoundLaw = (ear, x, y, z, near, far, out) => {
+/** Only the side comes from the place: every sound here has its own way of getting fainter, and duller, with distance. */
+export const sideOnly: SoundLaw = (ear, x, y, z, near, far, out) => {
   locate(ear, x, y, z, near, far, out);
   out.gain = 1;
+  out.cutoff = 18000;
   return out;
 };
 /** How much is left of the surf at this distance, m, and where it breaks: ground that a hull would touch. */

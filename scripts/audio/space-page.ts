@@ -1,5 +1,6 @@
 /** The page side of `scripts/sound-space.mjs`: plays the engine's 3D sound into an offline context and measures what comes out. */
-import { SoundKit, WideSound, suspendWhenHidden, type PlayOptions, type SoundSpaceOptions, type SoundSpec } from '../../src/index';
+import { sideOnly } from '../../external/storm-rescue/src/sound';
+import { SoundKit, SoundSpace, WeatherSound, WideSound, suspendWhenHidden, type PlayOptions, type SoundSpaceOptions, type SoundSpec } from '../../src/index';
 import { locate } from '../../src/audio/soundSpace';
 
 const RATE = 48000;
@@ -21,7 +22,9 @@ const hiss = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647) *
 const CLIPS: Record<string, () => Uint8Array> = {
   tone: () => clip(1, (t) => 0.05 * Math.sin(2 * Math.PI * 400 * t)),
   siren: () => clip(1, (t) => 0.1 * Math.sin(2 * Math.PI * 800 * t)),
+  low: () => clip(1, (t) => 0.1 * Math.sin(2 * Math.PI * 100 * t)),
   noise: () => clip(2, () => 0.08 * hiss()),
+  silence: () => clip(0.5, () => 0),
   bang: () => clip(0.2, (t) => 0.3 * hiss() * (1 - t / 0.2)),
 };
 const FAR: SoundSpec = { near: 20, far: 400 };
@@ -32,7 +35,7 @@ interface Scene {
   t: number;
 }
 /** Run `each` sixty times a second of `seconds`, and give back both channels. */
-async function play(seconds: number, each: (s: Scene) => void, o: SoundSpaceOptions = {}, specs: Record<string, SoundSpec> = { tone: FAR, siren: FAR, noise: FAR, bang: { ...FAR, max: 99 } }, rate = RATE, step = 1 / 60) {
+async function play(seconds: number, each: (s: Scene) => void, o: SoundSpaceOptions = {}, specs: Record<string, SoundSpec> = { tone: FAR, siren: FAR, low: FAR, noise: FAR, bang: { ...FAR, max: 99 } }, rate = RATE, step = 1 / 60) {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), kit = new SoundKit(specs, () => 0.5, o);
   kit.add(new Map(Object.entries(CLIPS).map(([n, make]) => [n, [{ data: make(), loop: 0 }]])));
   kit.ear.y = 1.6;
@@ -92,8 +95,8 @@ const pitch = (d: Float32Array, from: number, to: number): number => {
   }
   return (n * RATE) / (last - first);
 };
-/** The loudest click: what a high-pass far above a tone lets through, over the tone, dB. */
-const stray = (d: Float32Array, from: number, to: number): number => {
+/** The loudest click: what a high-pass far above a tone lets through, dB below full scale. */
+const click = (d: Float32Array, from: number, to: number): number => {
   const k = Math.exp((-2 * Math.PI * 4000) / RATE), x = [0, 0, 0, 0], y = [0, 0, 0, 0];
   let worst = 0, sum = 0;
   const size = Math.floor(0.005 * RATE), a = Math.floor(from * RATE);
@@ -111,8 +114,10 @@ const stray = (d: Float32Array, from: number, to: number): number => {
       sum = 0;
     }
   }
-  return db(worst, rms(d, from, to));
+  return db(worst);
 };
+/** The same over the tone. */
+const stray = (d: Float32Array, from: number, to: number): number => click(d, from, to) - db(rms(d, from, to));
 const nothing = { blocked: () => false };
 /** How loud one side of the tone is in the middle through a low-pass, a panner and the kit's limiter, which adds a third of a decibel of its own. */
 async function asBefore(): Promise<number> {
@@ -177,6 +182,59 @@ const checks = {
       kit.loop('a', 'tone', { x: -30, z: 5 });
     }, { echo: 'none' });
     return { taken: round(stray(taken.right, 0.5, 3.9), 1), turned: round(stray(turned.right, 0.5, 2.9), 1) };
+  },
+  /** A low, smooth tone, on which any step is heard: silenced, and its voice taken by another. */
+  async fades() {
+    const silenced = await play(2, ({ kit, t }) => (t < 1 ? kit.loop('a', 'low', { x: 0, z: 10 }) : kit.step(null, null, 0)), { echo: 'none' });
+    const taken = await play(2, ({ kit, t }) => {
+      if (t < 1) kit.loop('a', 'low', { x: 0, z: 60 });
+      else kit.play('silence', { x: 0, z: 10 });
+    }, { voices: 1, loops: 1, echo: 'none' });
+    return { steady: round(click(silenced.left, 0.6, 0.9), 1), silenced: round(click(silenced.left, 0.95, 1.3), 1), taken: round(click(taken.left, 0.95, 1.3), 1) };
+  },
+  /** Round the head, a short bang on the left, by itself and after one on the right has ended: which ear its first 10 ms are in. */
+  async reused() {
+    const lean = async (before: boolean): Promise<number> => {
+      let right = before ? 0 : 1, left = 0;
+      const { left: l, right: r } = await play(2, ({ kit, t }) => {
+        if (t > 0.3 && !right++) kit.play('bang', { x: -25, z: 0 });
+        if (t > 1 && !left++) kit.play('bang', { x: 25, z: 0 });
+      }, { binaural: true, echo: 'none' });
+      let i = Math.floor(0.95 * RATE);
+      while (Math.abs(l[i]) + Math.abs(r[i]) < 0.005) i++;
+      return round(db(rms(l, i / RATE, i / RATE + 0.01), rms(r, i / RATE, i / RATE + 0.01)), 1);
+    };
+    return { alone: await lean(false), after: await lean(true) };
+  },
+  /** Storm Rescue's thunder with the place of its strike and without one: the highs of it, and all of it, dB. */
+  async thunder() {
+    const real = Math.random, out = [];
+    for (const d of [60, 300, 1500]) {
+      const levels = [];
+      for (const placed of [true, false]) {
+        const ctx = new OfflineAudioContext(2, RATE, RATE);
+        let s = 5;
+        Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        const space = new SoundSpace(ctx, ctx.destination, { law: sideOnly, echo: 'none' });
+        const strike = placed ? space.place({ x: 0, z: d, gain: Math.SQRT2 })! : undefined;
+        new WeatherSound(ctx, ctx.destination).thunder(d, 0, strike);
+        const left = (await ctx.startRendering()).getChannelData(0), high = new Float32Array(RATE);
+        // Twice over what lies above 2 kHz.
+        const k = Math.exp((-2 * Math.PI * 2000) / RATE);
+        let x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        for (let i = 0; i < RATE; i++) {
+          y1 = k * (y1 + left[i] - x1);
+          x1 = left[i];
+          y2 = k * (y2 + y1 - x2);
+          x2 = y1;
+          high[i] = y2;
+        }
+        levels.push([rms(high, 0, 0.3), rms(left, 0, 0.3)]);
+      }
+      out.push({ d, highs: round(db(levels[0][0], levels[1][0])), all: round(db(levels[0][1], levels[1][1])) });
+    }
+    Math.random = real;
+    return out;
   },
   /** Round the head: noise on the left is louder in the left ear, and about as loud in all as without. */
   async binaural() {

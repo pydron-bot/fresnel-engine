@@ -59,6 +59,20 @@ try {
   await page.goto(base + folder + '/index.html?play=1&view=chase&tier=phone&seed=17' + backend);
   const ready = () => page.waitForFunction(() => window.__fresnel?.stats?.().frames > 10);
   const levels = () => page.evaluate(() => window.levels());
+  const sound = () => page.evaluate(() => window.__fresnel.sound());
+  /** Played in 3D, its walls are asked about, and only then. */
+  const inSpace = async (on) => {
+    const from = await sound();
+    assert.equal(from.plain, !on);
+    if (on) await page.waitForFunction((n) => window.__fresnel.sound().lines > n + 20, from.lines);
+    else await page.waitForTimeout(3000);
+    const to = await sound();
+    console.log(on ? 'In 3D' : 'Plain', to);
+    if (!on) assert.equal(to.lines, from.lines);
+    // The limits of a phone.
+    assert.deepEqual([to.voices, to.loops], [16, 10]);
+    assert.ok(to.playing > 0 && to.playing <= 16);
+  };
   const audible = async () => {
     await page.waitForFunction(
       () =>
@@ -94,6 +108,9 @@ try {
   assert.deepEqual(await levels(), []);
   await page.touchscreen.tap(402, 210);
   await audible();
+  await inSpace(true);
+  // Beyond the nearest three, the traffic is one road.
+  await page.waitForFunction(() => window.__fresnel.sound().road > 0.01);
   await page.evaluate(() => window.interrupt());
   await page.touchscreen.tap(402, 210);
   await audible();
@@ -118,6 +135,7 @@ try {
   assert.equal(await space.getAttribute('aria-pressed'), 'false');
   await resume();
   await audible();
+  await inSpace(false);
   // Another app in front: every sound stops, and the game waits behind its pause menu.
   await page.evaluate(() => window.leave(true));
   await page.waitForFunction(() => window.states().every((s) => s !== 'running'));
@@ -141,6 +159,7 @@ try {
   await quiet();
   await resume();
   await audible();
+  await inSpace(true);
   assert.deepEqual(errors, []);
   console.log('Touch, pause, test chime, 3D sound, leaving, saved mute and resume passed');
 } finally {

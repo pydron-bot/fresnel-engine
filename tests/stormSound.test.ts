@@ -118,6 +118,21 @@ describe('Storm Rescue, by ear', () => {
     }
   });
 
+  it('its place gives a sound a side and nothing else: thunder far off keeps the highs it has', () => {
+    const { audio, sound, run } = game(frame());
+    run(0.1);
+    for (const d of [60, 300, 1500]) {
+      const from = audio.started.length;
+      sound.thunder(d, { x: d, z: -400 });
+      for (const { node } of audio.started.slice(from)) {
+        const all = path(node), side = all.find((n) => n.kind === 'panner')!, level = all.find((n) => n.to.has(side))!, low = all.find((n) => n.kind === 'biquad' && n.to.has(level))!;
+        expect((low.frequency as FakeParam).at(audio.currentTime)).toBe(18000);
+        expect((level.gain as FakeParam).at(audio.currentTime)).toBeCloseTo(Math.SQRT2);
+      }
+      run(d / 343 + 14);
+    }
+  });
+
   it('a call comes from where they are waiting, and is the same call: the radio itself stays in the middle', () => {
     const calls = (from: L.Spot | null) => {
       const { audio, sound, run } = game(frame({ x: -300, z: 30 }));
@@ -152,6 +167,17 @@ describe('Storm Rescue, by ear', () => {
     story.resume({ stage: 'choice', saved: [], aboard: [], otherShip: [], elapsed: 0, route: null });
     story.choose('light');
     expect(story.waiting('edda')).toEqual(L.LIGHT_LANDING);
+  });
+
+  it('the rocks fall silent once she is away from them', () => {
+    const f = frame({ x: 60, z: -500, sea: 1 }), { audio, run } = game(f);
+    const rocks = audio.started.length;
+    run(5);
+    const surfing = audio.started.slice(rocks).filter(({ node }) => node.kind === 'buffer' && (node.playbackRate as FakeParam).value === 0.62);
+    expect(surfing.length).toBeGreaterThan(1);
+    f.z = 640;
+    run(1);
+    for (const { node } of surfing) expect(node.stoppedAt).toBeLessThanOrEqual(audio.currentTime);
   });
 
   it('a night of it leaves nothing behind', () => {

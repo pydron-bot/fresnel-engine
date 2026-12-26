@@ -4120,7 +4120,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   };
   // Houses, sheds and cliffs muffle what is behind them.
   const { options: soundOptions } = audio.kit;
-  soundOptions.walls = { blocked: (ax, ay, az, bx, by, bz) => collision.blocks(ax, ay, az, bx, by, bz, SOUND_WALL_TAGS, SOUND_WALL_HEIGHT) };
+  let soundLines = 0;
+  soundOptions.walls = {
+    blocked: (ax, ay, az, bx, by, bz) => {
+      soundLines++;
+      return collision.blocks(ax, ay, az, bx, by, bz, SOUND_WALL_TAGS, SOUND_WALL_HEIGHT);
+    },
+  };
   const seaAt = (x: number, z: number): number => (waterQuery!.wet(x, z) ? 1 : 0);
   const hearBoat = (id: string, name: string, p: Readonly<THREE.Vector3>, v: Readonly<THREE.Vector3>, gain: number, rate: number): void => {
     heardBoat.x = p.x;
@@ -4129,7 +4135,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     heardBoat.vz = v.z;
     audio.kit.loop(id, name, moving(heardBoat, gain, rate));
   };
-  let tunnelIn = 0, tunnel = 0;
+  let tunnelIn = 0, tunnel = 0, loudestRoad = 0;
   function stepCitySounds(dt: number, live: boolean): void {
     if (!audio.isEnabled) return;
     citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`, placeFor(currentMapId).air.pack);
@@ -4213,6 +4219,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The nearest cars each on their own, the rest together from the side they are on.
     const near = pipeline.tier === 'phone' ? 3 : 5, cars = nearestFirst(heardCars.list, at.x, at.z, near);
     roadOf(heard.road, audio.kit.ear, cars, near);
+    loudestRoad = Math.max(loudestRoad, heard.road.level);
     if (cars.length > near) cars.length = near;
     nearest(heardSirens.list, at.x, at.z, 3);
     nearest(heardAlarms.list, at.x, at.z, 1);
@@ -10211,6 +10218,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (merged: the benchmark adds `__fresnel.bench`)
   Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
     stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
+    // For the sound check: voices playing and allowed, lines tested against walls so far, the loudest the road has been, the 3D switch.
+    sound: () => ({ playing: audio.kit.space?.count ?? 0, voices: soundOptions.voices, loops: soundOptions.loops, lines: soundLines, road: loudestRoad, plain: audio.kit.space?.plain }),
     uniformUploadMerge,
   });
 

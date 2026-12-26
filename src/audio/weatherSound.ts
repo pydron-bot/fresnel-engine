@@ -23,6 +23,8 @@ export class WeatherSound {
   rain = 0;
   wind = 0;
   private readonly out: GainNode;
+  /** The master levels: `out`, one before each of `windTo`, and one for each thunder with a place while it lasts. */
+  private readonly masters: GainNode[] = [];
   private readonly rainHiss: GainNode;
   private readonly rainLow: GainNode;
   private readonly winds: { gain: GainNode; filter: BiquadFilterNode }[];
@@ -33,11 +35,9 @@ export class WeatherSound {
   private disposed = false;
 
   /** `windTo`: where the wind goes instead of `dest`, a loop of its own for each and as loud there: the inputs of a `SoundSpace.wide`. */
-  constructor(private readonly ctx: BaseAudioContext, dest: AudioNode, volume = 1, windTo?: readonly AudioNode[]) {
+  constructor(private readonly ctx: BaseAudioContext, dest: AudioNode, private volume = 1, windTo?: readonly AudioNode[]) {
     const c = ctx;
-    this.out = c.createGain();
-    this.out.gain.value = volume;
-    this.out.connect(dest);
+    this.out = this.master(dest);
     const loop = (rate: number): AudioBufferSourceNode => {
       const s = c.createBufferSource();
       s.buffer = getNoiseBuffer(c);
@@ -58,7 +58,7 @@ export class WeatherSound {
     this.rainLow = c.createGain(); this.rainLow.gain.value = 0;
     r2.connect(bp).connect(this.rainLow).connect(this.out);
     // Wind.
-    this.winds = (windTo ?? [this.out]).map((to, i) => {
+    this.winds = (windTo?.map((to) => this.master(to)) ?? [this.out]).map((to, i) => {
       const filter = c.createBiquadFilter(), gain = c.createGain();
       filter.type = 'lowpass';
       filter.frequency.value = 400;
@@ -69,9 +69,18 @@ export class WeatherSound {
     });
   }
 
-  /** Master level of the weather sounds. */
+  private master(to: AudioNode): GainNode {
+    const gain = this.ctx.createGain();
+    gain.gain.value = this.volume;
+    gain.connect(to);
+    this.masters.push(gain);
+    return gain;
+  }
+
+  /** Master level of the weather sounds, those with a place of their own included. */
   setVolume(v: number): void {
-    this.out.gain.setTargetAtTime(Math.max(0, Number.isFinite(v) ? v : 1), this.ctx.currentTime, 0.1);
+    this.volume = Math.max(0, Number.isFinite(v) ? v : 1);
+    for (const m of this.masters) m.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
   }
 
   /** Follow `rain` and `wind` (call every frame; `dt` seconds). */
@@ -100,7 +109,7 @@ export class WeatherSound {
    */
   thunder(distance: number, delay?: number, from?: PlacedSound): number {
     if (this.disposed || this.thunders >= MAX_THUNDER) return -1;
-    const c = this.ctx, to = from?.input ?? this.out;
+    const c = this.ctx, to = from ? this.master(from.input) : this.out;
     const d = Math.max(50, distance);
     const wait = delay ?? d / SPEED_OF_SOUND;
     const t0 = c.currentTime + wait;
@@ -172,6 +181,10 @@ export class WeatherSound {
       this.thunders--;
       for (const s of sources) s.disconnect();
       for (const v of voices) v.disconnect();
+      if (from) {
+        to.disconnect();
+        this.masters.splice(this.masters.indexOf(to), 1);
+      }
     };
     return wait;
   }
@@ -184,6 +197,6 @@ export class WeatherSound {
       s.disconnect();
     }
     for (const w of this.winds) w.gain.disconnect();
-    this.out.disconnect();
+    for (const m of this.masters) m.disconnect();
   }
 }

@@ -50,7 +50,8 @@ const SPECS: Readonly<Record<string, SoundSpec>> = {
   pickup: { gain: 1.1, max: 2, vary: 0.02 },
   thunder: { gain: 1.6, max: 2 },
   // Places (`ambient.pack`).
-  murmur: { gain: 1, near: 5, far: 26 },
+  // Tables along a street, people round you: there is no one point that a house could hide.
+  murmur: { gain: 1, near: 5, far: 26, muffle: 0 },
   bar_music: { gain: 1.1, near: 7, far: 48 },
   passby: { gain: 1.1, near: 5, far: 40, max: 2, vary: 0.12, every: 0.35, fixed: true },
   step_grass: { gain: 1.2, max: 3, vary: 0.12 },

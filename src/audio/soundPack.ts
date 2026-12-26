@@ -5,7 +5,7 @@
  *
  * Every call says whether it could play. While a pack is loading, or couldn't be, a game falls back to its synth.
  */
-import { FAINT, locate, SoundSpace, type Ear, type PlacedSound, type PlaceOptions, type SoundSpaceOptions, type WidePlace } from './soundSpace';
+import { FADED, FAINT, LOWEST_SHIFT, locate, SoundSpace, type Ear, type PlacedSound, type PlaceOptions, type SoundSpaceOptions, type WidePlace } from './soundSpace';
 import type { WideSound } from './wideSound';
 
 export interface SoundClip {
@@ -309,7 +309,8 @@ export class SoundKit {
     source.buffer = buffer;
     source.connect(sound.input);
     sound.pitch(source.playbackRate, rate);
-    const until = start + buffer.duration / rate + 0.05;
+    // One with a speed may play slower, and so for longer, as it draws away.
+    const until = start + buffer.duration / (o.vx === undefined ? rate : rate * LOWEST_SHIFT) + 0.05;
     sound.keep(until);
     source.start(start);
     this.shots.push({ name, source, sound, until });
@@ -348,7 +349,7 @@ export class SoundKit {
       sound.gain = gain;
       if (o.x !== undefined && o.z !== undefined) sound.move(o.x, o.y ?? NaN, o.z, o.vx, o.vz);
       sound.pitch(l.source!.playbackRate, l.rate);
-      if (sound.level >= FAINT) l.audible = now;
+      if (sound.level >= FADED) l.audible = now;
     } else if (!sound && now >= l.retry) this.wake(l, this.ask(o, spec, gain, true), now);
     return true;
   }

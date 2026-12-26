@@ -14,7 +14,7 @@ const YAW = 0.4;
 const ear: Ear = { x: 3, y: 1.7, z: -2, dirX: -Math.sin(YAW), dirZ: -Math.cos(YAW), vx: 0, vz: 0, ease: 0, behind: 0 };
 
 /** A match with an enemy, and what its sounds were made into. `binaural`: as on a computer, else as on a phone. */
-function match(boxes: Box[] = [], binaural = false) {
+function match(boxes: Box[] = [], binaural = false, Game = Audio) {
   const audio = new FakeAudio();
   const make = { ...audio } as Record<string, unknown>;
   if (!binaural) make.createPanner = undefined;
@@ -25,7 +25,7 @@ function match(boxes: Box[] = [], binaural = false) {
   const me = w.addPlayer('Me', 0, false), foe = w.addPlayer('Foe', 1, false);
   me.pos = { x: 0, y: 0, z: 0 };
   foe.pos = { x: 8, y: 0, z: -8 };
-  const a = new Audio();
+  const a = new Game();
   a.musicVolume = 0;
   a.start();
   const look = (yaw = 0): void => a.setListener(0, 1.6, 0, yaw);
@@ -125,6 +125,28 @@ describe('what an ear hears in the arena', () => {
 });
 
 describe('voices in a firefight', () => {
+  it.each([['a phone', false, 32], ['a computer', true, 48]])('on %s: sounds round the head %s, and at most %i of them', async (_, mouse, most) => {
+    // The browser has it all: it is the pointer that tells them apart.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' && mouse }));
+    vi.resetModules();
+    const { audio, a, w, me, foe } = match([], true, (await import('../../examples/tethered/src/client/audio.ts')).Audio);
+    const { space } = a as unknown as { space: { count: number } };
+    for (let i = 0; i < 80; i++) a.consume([shot(foe.id)], w, me.id);
+    expect(space.count).toBe(most);
+    expect(audio.nodes.some((n) => n.kind === 'head')).toBe(mouse);
+    a.dispose();
+  });
+
+  it('every press in a menu is heard, though no frame of the match runs', () => {
+    const { audio, a } = match();
+    const from = audio.started.length;
+    for (let i = 0; i < 40; i++) {
+      audio.currentTime += 1;
+      a.uiClick();
+    }
+    expect(audio.started.length - from).toBe(40);
+  });
+
   it('steps are still heard when every voice is taken, and none is left over afterwards', () => {
     const { audio, a, w, me, foe, run } = match();
     foe.onGround = true;

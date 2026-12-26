@@ -200,6 +200,16 @@ describe('voices', () => {
     expect(s.count).toBe(0);
   });
 
+  it('what has ended makes room also while no frame runs, as in a menu', () => {
+    const { audio, s } = space({ voices: 2 });
+    for (let i = 0; i < 60; i++) {
+      audio.currentTime += 1;
+      const v = i % 2 ? s.place({ x: 10, z: 0 }) : s.place({});
+      expect(v).not.toBeNull();
+      v!.keep(audio.currentTime + 0.1);
+    }
+  });
+
   it('a voice used again starts at its own side and level, not at those of the last one', () => {
     const { audio, s, run } = space();
     const a = s.place({ x: 20, z: 0 })!;
@@ -246,6 +256,42 @@ describe('walls', () => {
     rays = 0;
     for (let i = 0; i < 9; i++) s.place({ x: 12 + i, z: 0 });
     expect(rays).toBe(4);
+  });
+
+  it('a quiet sound is looked at too while a loud one plays, and is dulled and clears again', () => {
+    let wall = false;
+    // Only to the left.
+    const { audio, s, run } = space({ walls: { blocked: (_ax, _ay, _az, bx) => wall && bx > 0 }, rays: 1 });
+    const quiet = s.place({ x: 60, z: 0, loop: true })!, cutoff = () => chain(quiet).cutoff.at(audio.currentTime);
+    s.place({ x: -9, z: 0, loop: true });
+    run(1);
+    const open = cutoff();
+    expect(s.count).toBe(2);
+    wall = true;
+    run(2);
+    expect(cutoff()).toBeLessThan(950);
+    wall = false;
+    run(2);
+    expect(cutoff()).toBeGreaterThan(0.95 * open);
+  });
+
+  it('nobody pays for the street who does not ask about it', () => {
+    let lines = 0;
+    const { s, run } = space({ walls: { blocked: () => (lines++, true) }, echo: { hall: 1 } });
+    s.room(0.2);
+    run(1);
+    expect(lines).toBe(0);
+    expect(s.enclosed).toBe(0);
+    run(1);
+    expect(lines).toBeGreaterThan(12);
+    expect(s.enclosed).toBe(1);
+  });
+
+  it('what a wall makes too faint to hear takes no voice', () => {
+    const { s } = space({ walls: { blocked: () => true } });
+    expect(s.place({ x: 20, z: 0, near: 20, gain: 0.02 })).toBeNull();
+    expect(s.place({ x: 20, z: 0, near: 20, gain: 0.02, muffle: 0 })).not.toBeNull();
+    expect(s.count).toBe(1);
   });
 
   it('a sound that starts behind one starts muffled, with no step after', () => {
@@ -313,7 +359,7 @@ describe('a street’s echo', () => {
     run(1);
     expect(audio.nodes.some((n) => n.kind === 'delay')).toBe(false);
     s.room(0.2);
-    run(2);
+    run(2, () => void s.enclosed);
     expect(s.enclosed).toBeGreaterThan(0.3);
     expect(s.enclosed).toBeLessThan(0.7);
     const bus = [...audio.nodes].find((n) => n.kind === 'gain' && n.to.size === 2)!;
@@ -375,7 +421,9 @@ describe('what a game may set for itself', () => {
       round.keep(audio.currentTime);
       run(0.1);
     }
-    expect(audio.nodes.filter((n) => n.kind === 'panner' || n.kind === 'head')).toHaveLength(2);
+    // One from left to right is used again. One round the head is not: a browser's glides over from where it last was.
+    expect(audio.nodes.filter((n) => n.kind === 'panner')).toHaveLength(1);
+    expect(audio.nodes.filter((n) => n.kind === 'head')).toHaveLength(3);
   });
 
   it('a whole side for a game’s own noise: it follows what is written, fades when let go, and leaves nothing', () => {
@@ -419,6 +467,17 @@ describe('sounds from a whole side', () => {
     expect(built.level).toBeLessThan(coast.level);
     expect(built.level).toBeGreaterThan(0.4 * coast.level);
     expect(built.dirZ).toBeGreaterThan(0.1);
+  });
+
+  it('tests one line a look at most, however many points it has', () => {
+    const w = shore();
+    let lines = 0;
+    for (let i = 0; i < 60; i++) {
+      const before = lines;
+      w.look(e, () => 1, { blocked: () => (lines++, false) });
+      expect(lines - before).toBeLessThanOrEqual(1);
+    }
+    expect(lines).toBeGreaterThan(50);
   });
 
   it('a road is its cars added up', () => {
@@ -471,6 +530,41 @@ describe('SoundKit in a sound space', () => {
     const gone = from(2).when - from(0).when;
     expect(gone).toBeGreaterThan(1.9);
     expect((offsets[2] - 0.2) % 1.6).toBeCloseTo((offsets[0] - 0.2 + gone) % 1.6, 1);
+  });
+
+  it('a recording that draws away, and so plays slower, is heard to its end', async () => {
+    const { audio, k, run } = await kit();
+    for (const speed of [0, 15, 90]) {
+      const from = audio.started.length;
+      k.play('bang', { x: 5, z: 0, vx: speed, vz: 0 });
+      const { node } = audio.started[from];
+      let played = 0;
+      run(4, () => { if (node.to.size > 0) played += (node.playbackRate as FakeParam).at(audio.currentTime) / 60; });
+      expect(played).toBeGreaterThan(2);
+      expect(node.to.size).toBe(0);
+    }
+  });
+
+  it('while plain nothing changes pitch as it passes', async () => {
+    const { audio, k, run } = await kit(), rate = () => (audio.started[0].node.playbackRate as FakeParam).at(audio.currentTime);
+    const by = () => k.loop('s', 'siren', { x: 20, z: 0, vx: -30, vz: 0 });
+    run(1, by);
+    expect(rate()).toBeGreaterThan(1.05);
+    k.plain = true;
+    run(1, by);
+    expect(rate()).toBeCloseTo(1, 2);
+  });
+
+  it.each([
+    ['a wall', () => true],
+    // Its middle can be seen, what is beside it can't: 1.2 m from the sound the line to it is still at x = 0.
+    ['a gap in a wall', (bx: number) => Math.abs(bx) > 0.5],
+  ])('a loop too faint to be heard behind %s does not start again and again', async (_, hidden) => {
+    const { audio, k, run } = await kit({ walls: { blocked: (_ax, _ay, _az, bx) => hidden(bx) } });
+    const nodes = audio.nodes.length;
+    // Over the limit of hearing (0.012) in the open; under it with what a wall leaves.
+    run(12, () => { for (const id of ['a', 'b', 'c', 'd']) k.loop(id, 'siren', { x: 0, z: 14, gain: 0.0135 }); });
+    expect(audio.nodes.length - nodes).toBeLessThanOrEqual(4 * 4);
   });
 
   it('a stopped context starts nothing, and nothing bursts out when it runs again', async () => {
@@ -594,6 +688,16 @@ describe('ten minutes of it', () => {
     for (const n of audio.nodes) if (audio.reaches(n, to) && !(n.stoppedAt !== undefined && (n.stoppedAt as number) < audio.currentTime)) joined.add(n);
     expect(joined.size).toBeLessThan(200);
   }, 60_000);
+
+  it('traffic that comes and goes leaves no names behind', async () => {
+    const { k, run } = await kit();
+    let n = 0;
+    run(120, () => k.loop('car-' + Math.floor(n++ / 60), 'siren', { x: 20, z: 0 }));
+    const inside = k as unknown as { loops: unknown[]; loopOf: Map<string, unknown> };
+    expect(n).toBeGreaterThan(100 * 60);
+    expect(inside.loops.length).toBeLessThan(3);
+    expect(inside.loopOf.size).toBe(inside.loops.length);
+  });
 
   it('a frame makes no objects: a few dozen numbers handed from one function to the next is all it leaves', () => {
     const out = execFileSync(process.execPath, ['--expose-gc', '--max-semi-space-size=256', '--min-semi-space-size=256', 'node_modules/vite-node/vite-node.mjs', 'tests/helpers/soundGarbage.ts'], { encoding: 'utf8' });
