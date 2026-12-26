@@ -7,7 +7,10 @@ import {
   headlightWash,
   headlightWetStreak,
   deferredHeadlightsNode,
+  lampFieldSteps,
+  lampHeads,
 } from 'fresnel-engine/urban';
+import { allAtOnce } from 'fresnel-engine';
 import { drawLaunchImages, watchOffline, offlineText } from 'fresnel-engine/offline';
 import { PerspectiveCamera, DepthTexture, Texture } from 'three/webgpu';
 import { texture, uniform, vec3 } from 'three/tsl';
@@ -20,6 +23,13 @@ export function lightsOut() {
   } finally {
     clearPowerGrid();
   }
+}
+
+/** Look up which street lamps reach each square of a block. A running game can yield between the steps. */
+export function lampTable() {
+  const heads = lampHeads([{ x: 0, z: 0 }, { x: 40, z: 0, heading: Math.PI }]);
+  const field = allAtOnce(lampFieldSteps(heads, -24, -24, 72, 24));
+  return { cols: field.cols, rows: field.rows, numbers: field.slots.length };
 }
 
 /** Construct both lighting graphs. Supply the pass textures when drawing a deferred frame. */
