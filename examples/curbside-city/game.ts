@@ -1301,6 +1301,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return curbsideRamps.length > 0 ? rampSurfaceHeight(x, z, curbsideRamps) : 0;
   }
 
+  /** The height people are drawn standing at: on the street, the pavement or a ramp as they are seen (`people/ground.ts`). */
+  const standHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.paved(x, z));
+  /** Somebody's feet on it: a step up or down takes a moment, somebody put elsewhere doesn't. */
+  const standOn = (root: THREE.Object3D, x: number, z: number, dt: number): void => {
+    const y = standHeight(x, z), off = y - root.position.y;
+    root.position.set(x, Math.abs(off) > 0.2 ? y : root.position.y + off * (1 - Math.exp(-14 * dt)), z);
+  };
+
   /**
    * v6.6.2: instanced landmarks (spray bays, payphones) drawn only within `radius` of the camera: each frame the
    * instances in range are packed first and the bounds refitted, so the batch is frustum-culled like the separate
@@ -1608,7 +1616,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     p.citizenId = cit.id;
     activeStreetCitizens.add(cit.id);
     const m = characterBodies.create(cit.body, citizenRoster.outfitAt(cit, sky.hour));
-    m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+    m.root.position.set(p.x, standHeight(p.x, p.z), p.z);
     m.root.rotation.y = p.yaw;
     scene.add(m.root);
     return m;
@@ -1617,7 +1625,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
    */
-  const pedRagdolls = new PedRagdolls(pipeline.tier, citySurfaceHeight);
+  const pedRagdolls = new PedRagdolls(pipeline.tier, standHeight);
   /** What last hit each pedestrian (`onPedHit`), for their ragdoll's reaction when the crowd sim puts them down. */
   const pedKnockHints = new WeakMap<SidewalkPed, { cause: PedKnockCause; fromX: number; fromZ: number; hitY: number; at: number }>();
   /** Pedestrians seen down (the knock is the edge). */
@@ -8436,7 +8444,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
         const moveSpd = Math.hypot(off.vx, off.vz);
         const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
-        ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
+        standOn(ov.model.root, off.x, off.z, dt);
         ov.model.root.rotation.set(0, off.yaw, 0);
         ov.model.update(dt, moveSpd, isDown, isDown ? ov.ragdollProxy.timer : Infinity, inView);
 
@@ -9715,7 +9723,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
         pm.root.visible = !p.dormant;
         if (p.dormant) continue;
-        pm.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+        standOn(pm.root, p.x, p.z, dt);
         pm.root.rotation.set(0, p.yaw, 0);
         pm.cowering = p.cower > 0;
         pm.followStagger(p.stagger);
