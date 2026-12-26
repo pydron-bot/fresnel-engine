@@ -279,11 +279,19 @@ Chosen by the owner on December 26, 2026, once the first cottage stood. A second
 | Step | Types | What is new for the rules |
 |---|---|---|
 | 1 | Key West house, corner shop with flat above | Porches and balconies, a shop front, signs, houses that touch |
-| 2 | Row house, apartment block, small hotel | Repeated floors, stair towers, fire escapes, roofs with machines and tanks, corners of a block |
-| 3 | Warehouse, garage, gas station, boathouse | Wide spans, roller doors, canopies, a building over water |
-| 4 | Mountain cabin, church or town hall, office tower | Steep roofs with snow, one landmark per town, glass fronts |
+| 2 · City, streets | Row house, brick walk-up with fire escapes, apartment block, small hotel, shops with flats above, diner, parking garage | Repeated floors, stair towers, balconies, open decks with ramps, roofs with machines and water tanks, corners of a block, walls without windows between neighbors |
+| 3 · City, center | Office tower, glass high-rise, older stone tower with setbacks, department store, hospital, police and fire station, station hall | Base, shaft and top with rules of their own, glass fronts, setbacks, lobbies, helipads, lit windows by the hour, warning lights on the roof |
+| 4 · Industry | Warehouse, factory with a sawtooth roof, brick mill with a chimney, workshop, power station, refinery, silos and tanks, container yard, cement works, cold store | Wide spans, roller doors and loading docks, pipes and walkways between buildings, tanks, chimneys that smoke, cranes, conveyor belts, fences and yards |
+| 5 · Along the road and the water | Garage, gas station, motel, boathouse | Canopies, a building over water |
+| 6 · Hills and landmarks | Mountain cabin, church or town hall | Steep roofs with snow, one landmark per town |
+
+**Industry is a site, not a house.** A factory is several buildings on one yard, joined by pipes, bridges and belts, with gates, tracks for trucks and lamps. The rules place the whole site from one seed, and each part can be moved afterwards.
+
+**Towers need their own numbers.** Close by, only the lower floors and the entrance have full detail, up to 15,000 triangles; everything above repeats a few drawn window bays. From afar a tower is a box with a lit pattern, and a skyline of 60 stays in at most 6 draws.
 
 **Controls for all of them:** footprint (straight, L, U, corner), width, depth, floors and their heights, roof shape and pitch, window rhythm and style, door and porch, materials and a palette, wealth, wear, year, lights in the evening, signs and awnings, and a seed. Any one can be locked while the dice change the rest. Handles sit on the building itself. A setting that a type doesn't have is hidden, not ignored.
+
+For city and industry also: floors up to 60, setbacks, share of glass, base height, roof machines, number of docks, tanks and chimneys, how busy the yard is.
 
 Every type keeps the cottage's limits: 15,000 triangles close by, 3,000, 300, and a picture on the horizon. A mixed street of 40 from at least five types stays within 165 draws and 310,000 triangles.
 
