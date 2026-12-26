@@ -76,7 +76,7 @@ export class NextPlace {
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
-      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: () => this.live && services.road.forget() },
+      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: (far) => this.live && services.road.forget(far) },
       skipTitle: true,
       search,
       timer: () => timer,
