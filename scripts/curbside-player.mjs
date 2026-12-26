@@ -3,7 +3,7 @@
  * How Curbside's player moves, in the game itself: walks, runs, falls, gets in and out of every vehicle and a boat, breaks
  * off half way, drives off while getting in, at 60 and at 20 frames a second.
  *
- *   node scripts/curbside-player.mjs [--dist=dist/examples] [--map=city] [--backend=webgl] [--tier=phone]
+ *   node scripts/curbside-player.mjs [--dist=dist-demo] [--map=city] [--backend=webgl] [--tier=phone]
  *
  * Then the police: they climb out by their cars' doors, and an arrest is seen. People near the camera get a body of their own.
  *
@@ -17,7 +17,7 @@ import { preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
-const { map = 'city', backend = 'webgl', tier = 'phone', dist = 'dist/examples' } = args;
+const { map = 'city', backend = 'webgl', tier = 'phone', dist = 'dist-demo' } = args;
 const server = await preview({ root: resolve(dist, '..'), configFile: false, build: { outDir: resolve(dist) }, preview: { host: '127.0.0.1', port: 0 } });
 const browser = await launchGpuBrowser('vulkan');
 const errors = [];
