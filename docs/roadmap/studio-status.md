@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 24 · pictures ready, regression checks running · feat/tree-polish
+
+Code at 3b706802. Compare the crowns [before](studio-proof/trees-before.jpg) and [after](studio-proof/trees-after.jpg) and the six ages [before](studio-proof/trees-beforeyoung.jpg) and [after](studio-proof/trees-afteryoung.jpg). The second render reads the first render's cameras. All 191 focused tests passed. Far phone gaps in large oak, small pine and cherry fell from 23.6%, 40.3% and 33.2% to 9.0%, 14.8% and 9.4% respectively. [How to measure and reproduce](studio-trees.md#compare-the-crowns-and-young-plants). Full local checks are still running.
+
 ## Job 23 · verified · feat/tree-designer
 
 Ready for review at c6999370 on top of the requested main merge. [Guide, controls, code and costs](studio-trees.md). Compare the [30 kinds and four Hyper references](studio-proof/trees-field.jpg), [five-metre views](studio-proof/trees-close.jpg), [age series](studio-proof/trees-years.jpg), [dense forest](studio-proof/trees-forest.png) and [published game](studio-proof/trees-stand-desktop-published.png). The orchard opens on cherry blossom. Choose Visit → Weeping willow and change Age. On touch the view now reframes the sapling above the drawer.
