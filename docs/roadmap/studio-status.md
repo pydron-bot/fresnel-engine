@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 20 · Night watch · feat/studio-guards · verification underway
+
+Built on Job 19 at b63ab070. The [design and guide](studio-guards.md) began in d363bbfa before implementation. [Draw a route](studio-proof/guards/desktop-drawing.png) · [Hear footsteps](studio-proof/guards/phone-alert.png) · [Play the export](studio-proof/guards/desktop-published.png).
+
+All eight focused tests passed. `npm run test:studio-guards` drew a patrol, undid a stop, increased hearing, inspected an investigation, chose the other guard and restored the original patrols after reload. Both 360 × 740 touch and 1280 × 820 keyboard passed the two guards in Play and finished offline. Browser and CLI exports matched byte for byte at 1,726,306 bytes. The first phone run reached Inspect while the new scene was still opening. The new smoke now waits for its first patrol field. Wider checks are running locally.
+
+Ten guards together averaged 0.096 ms per simulated tick with a 0.149 ms 95th percentile and 117 ms synchronous setup (median results of three Node runs). Rendering and mobile hardware remain unmeasured. I chose flat walking scenes, static block cover, offsets from home and fresh AI state at the start of Play. Moving cover, tiled navigation and saved AI state remain outside this first version.
+
+**Suggested release text.** Draw guard patrols in Studio, set their sight and hearing, then see why they chase, investigate or head home. Try Night watch, slip between two patrols and export the game for offline play. A guard’s script can read `game.seesPlayer`.
+
 ## Job 19 · complete · feat/studio-rescue at d81f2bbd
 
 [Last Light and the field log](studio-rescue-test.md) include an editable game and five pairs of before and after pictures on each screen. The new `npm run test:studio-rescue` exported a 2,575,634-byte standalone page from the untouched Studio ZIP. Both replies finished offline on 360 × 740 touch and 1280 × 820 keyboard. All four saves were past Z −20, between −23.46 and −24.27. I also replaced the local installable app and resumed the new wording 19 m from the keeper. Suggested release text and scope below.
