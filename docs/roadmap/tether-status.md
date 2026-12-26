@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 66 complete (`feat/fire-volume` @ `65dcf25e`)
+
+All 5 steps of Job 66 (**Real fire, from Fire Pro**, MIT `dgreenheck/threejs-fire-pro` `c284f0b`) are implemented, verified on Quadro P1000, and pushed on `feat/fire-volume` (branched from `origin/main` `6f48ae2e`, `9.0.0-rc.79`).
+- **Proof sheets:** [j66_step1_trial.webp](../benchmarks/j66_proof/j66_step1_trial.webp) (Step 1 trial) · [j66_curbside_ab.webp](../benchmarks/j66_proof/j66_curbside_ab.webp) (Curbside `ultra` side-by-side: day, night, rain, explosion).
+- **Commits on `feat/fire-volume`:**
+  1. `2fe27ac0` — Step 1 standalone trial report (`docs/benchmarks/j66_trial_fire_pro.md`) pushed first.
+  2. `2ecf92b9` — `src/experimental/fireVolume/` (`fresnel-engine/experimental`), pure TS WGSL string modules (no `?raw`, no `import.meta.glob`, no `GpuProfiler`), MIT headers on every adapted file + full MIT text in `ASSETS_CREDITS.md` under **Code attributions**, `f32` pressure fallback for `!shader-f16`, screen-rect culling in `VolumeSlices`, `LateLayer` `sceneDepth` + fog + time-of-day + rain/wind + `FxLightSink`, fixed voxel budget (`384,000`, max `3` volumetric fires, overflow to `FireFx`), `timeMode: 'realtime'` (`dt` up to `1/30 s`, `maxSubsteps: 1`), `docs/roadmap/fire-volume.md`, Learn recipe (`examples/learn/recipes/fireVolume.ts`), feature page (`examples/features/fire-volume/`), `scripts/api/api.json`, and `tests/fireVolume.test.ts`.
+  3. `38edc0a4` — Fixed upstream `threejs-fire-pro` **NaN bug** in `fluidSampling.ts` (`u32(ratio) / 2u` truncated approximate division `1.9999999 → 0`, writing `0x7fffffff` across 100% of divergence & pressure for `voxelSize` `0.06/0.12/0.24` with `velocityDivisor: 2`; fixed with `max(u32(ratio + 0.5) / 2u, 1u)`), added regression test, and tuned flame vorticity (`4.5`) + turbulence (`2.8`, scale `4.5`).
+  4. `fa425cb2` — Lazy Curbside integration on **`ultra` WebGPU only** (`?volfire=0` toggle, `DynamicFlashLights` sink, `curbsideFx.dispose()` in `disposeDetail()`).
+  5. `65dcf25e` — Full Step 2–5 benchmark & soak report (`docs/benchmarks/j66_curbside_fire_volume.md`).
+- **Curbside bundle sizes (before → after):** eager `index-*.js` `4,755.57 kB` (`1,659.53 kB` gz) → `4,757.22 kB` (`1,660.12 kB` gz) = **`+1.65 kB` (`+0.59 kB` gz)**; lazy `fireVolume-*.js` = `325.14 kB` (`90.14 kB` gz), **never downloaded** on `phone`, `high`, `?volfire=0`, or WebGL 2.
+- **`phone` WebGPU budget:** `fvDownloaded: false`, `errs: 0`, **`84` draws** (`≤ 165`), **`134,123` tris** (`≤ 310,000`), **`0` compiled in play**.
+- **`ultra` WebGPU side-by-side (`1280×720`, `loadavg 9.97`, `errs: 0` all 8):** Day `48 → 36 fps` (`347` draws, `51.7k` vox, slice rect `33.1%`); Night `43 → 34 fps` (`371` draws, `52.7k` vox, `38.5%`); Rain `43 → 29 fps` (`342 → 337` draws, `56.8k` vox, `32.3%`); Blast `46 → 35 fps` (`16.4k` vox, `13.7%`). `0` extra draws.
+- **10-min soak (`606.6 s`, `60` samples, `loadavg 9.83 → 10.74`):** **`errs: 0`**, FPS min `19` / **med `38`** / max `54`, volumetric VRAM flat `29.99 MiB` in `city` (dropped immediately to `6.36 MiB` on `city → lowkey`, peak `63,488` vox, `gridLimited: false`), JS heap GC'd back cleanly (`280 → 403 → 270–274 MB` in `city`, `368–559 MB` in `lowkey`, `511–662 → 524 MB` back in `city`). Note: `oldDisposedOnSwitch1` probed `false` at `2 s` post-loader (deferred during transition fade while VRAM had already fallen to `6.36 MiB`) and `oldDisposedOnSwitch2` probed `true`.
+- **Checks:** `vitest` `tests/fireVolume.test.ts` **`9/9`**, `npm run typecheck` pass, `npm run build` pass, `node scripts/api/build.mjs --check` (`api.json is up to date`), `npm run build:learn` pass.
+- **Queue state:** Jobs 60–66 all complete and pushed. Entering 20-minute idle poll of `origin/wip/tether-notes` (up to 8 h).
+
 ## 2026-12-26 — Job 66 Step 1 trial pushed (`feat/fire-volume` @ `2fe27ac0`, proceeding to Steps 2–5)
 
 Branched `feat/fire-volume` from `origin/main` (`6f48ae2e`, `9.0.0-rc.79`). Tested `dgreenheck/threejs-fire-pro` (`c284f0b`, MIT) directly on our `three@0.186.1` outside the engine (zero install scripts, zero assets copied, no `GpuProfiler` encoder patch). Full table: `docs/benchmarks/j66_trial_fire_pro.md` on `feat/fire-volume`.
