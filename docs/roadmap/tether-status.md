@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 82 complete (`feat/baked-light` @ `6b2fb058`, not merged)
+
+1. **No black unbaked meshes (`src/webgpu/lighting/bakedLight.ts`, `examples/features/baked-light/main.ts`):** added 2D-packed GPU 3D probe-grid sampling (`createBakedProbeTexture`, `createBakedProbeIrradianceNode`, `applyBakedProbeLight`) with `normalOffset` + `minSkyFloor` on **every non-lightmapped mesh** (bridge piers, rug, table sides, window/door lintels, car body/roof, person body/head). Noon luminance jumped across every previously black region (`1280×720` WebGPU, P1000, `0` errors): bridge pier `26.1 → 51.4`, red rug `18.4 → 40.3`, table side `27.6 → 46.1`, head `43.0 → 93.7`. `1080p` `high` GPU `2.457 → 2.471 ms` (`+0.014 ms`), `phone` `0.999 ms`. Blackout drops cleanly to moonlight.
+2. **Seams & `2 px` atlas gutters:** added `dilateAtlasGutters()` (`radius=2` atlas, `radius=1` tint) + `insetUvRect(..., 0.5)` + `eps=0.002`/`polygonOffset`; `vitest run tests/bakedLight.test.ts` **`5/5`** (asserts 1–2 px dilated non-zero, 3 px zero). Re-baked `j79_trial.fblt` SHA-256 `ef4cc6f9376cb66e6fd1e287e315e64f6c9d4966c96756fc2b6b0d37cba14588`. (Honest leftover: 1-px bright line at back-right room corner appears in both OFF and ON — directional shadow `normalBias` on thin `0.3 m` walls, not UV border bleeding.)
+3. **All 15 real Palmera spans in Curbside (`?map=palmera&bakedLight=1`):** `scripts/bake-palmera-spans.mjs` baked all 15 spans (`skyway-1..6`, `bridge-2..5`, `bay-north/middle/south`, `pier-neck`, `pier-head`; `148` boxes; `92` real+soffit lamps) into `palmera_spans.fblt`, SHA-256 **`6014861af95cfe34042bd6e6a6037798f429e9858f38bf3d9ef32234cb79bc5c`**.
+   - **REAL measured file size:** **`674,754 B` raw (`0.643 MiB`)**, **`138,481 B` gzip-9 (`0.132 MiB`)**, **`89,918 B` brotli-11 (`0.086 MiB`)** (`23×–35×` under `3 MB`).
+   - **REAL measured GPU VRAM:** **`585,056 B` (`0.558 MiB`)** (`524,288 B` atlas + `60,768 B` across `skyway` `59` solid-masked, `canals` `42` solid-masked, `pier` `0` solid-masked).
+   - **Live P1000 (`1280×720` `high`, WebGPU, `0` errors, `0` extra draws):** `skyway` `34→60.6 fps` noon, `65.2→65.7` dusk, `58.2→60.2` night, `55.8` blackout; `bridge-3` `43.7→60.4` noon, `51.5` dusk, `50.0` night, `49.1` blackout; `pier-neck` `43.1` dusk, `51.6` night.
+   - **Honest caveats:** (1) `skyway` probe upper bound (`y=14.5 m`) creates a horizontal cutoff on the tall pylon tower at night with `lampScale=1.75` too hot atop un-dimmed direct light; (2) adding sky bounce atop Curbside's un-reduced `hemi` slightly brightens `bridge-3` at noon/dusk; (3) `0.7 m` pier deck fell between `ny=6` slices (`0` masked).
+- **Proofs:** `docs/benchmarks/j82_baked_light.md` + `docs/benchmarks/j82_proof/{j82_room_compare,j82_bridge_compare,j82_palmera_skyway,j82_palmera_bridges}.webp`.
+- Jobs **80, 81, and 82** are all complete and pushed; checking `origin/wip/tether-notes` on 20-minute poll next.
+
 ## 2026-12-26 — Job 81 complete (`feat/reacting-ground` @ `2c735d19`, `feat/reacting-ground-trial` @ `002345c3` — neither merged)
 
 - **`feat/reacting-ground` @ `2c735d19`** (`vitest` `4/4`, `0` errors):
