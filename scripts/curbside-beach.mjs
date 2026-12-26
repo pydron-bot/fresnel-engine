@@ -644,6 +644,9 @@ try {
       const thrown = r.places.filter((p) => p.from).length;
       if (thrown) wrong.push(`${thrown} times a place being got ready was thrown away`);
       if (r.crossed && !r.crossed.over) wrong.push('never got there');
+      // Inside a town the next one may be made behind the game, but in pieces nobody feels.
+      const long = work.filter((w) => w > 50).length;
+      if (args.town && long > frames.length * LONG_SHARE) wrong.push(`${long} of ${frames.length} frames over 50 ms`);
       // Past the turn-off: what was begun is put aside (the step under way may end), and frames are short.
       const quiet = route.quiet === undefined ? [] : frames.filter((f) => f.s >= route.quiet);
       if (quiet.length) {

@@ -55,6 +55,7 @@ All timing options are in milliseconds. The constructor accepts two to 32 profil
 | `lowMs` | 18 | Smoothed interval below this value starts a restoration streak |
 | `recoveryMs` | 3000 | Continuous headroom to restore one level |
 | `cooldownMs` | 750 | Active hold time after either change, before any new streak |
+| `relapseMs` | 0 | A restoration taken back within this time doubles the headroom asked for before the next, up to 16 times; 0 keeps it the same |
 | `windowFrames` | 240 | Number of recent intervals retained for percentiles, from 1 to 4096 |
 
 For a game intentionally capped at 30 Hz, choose thresholds above the expected 33.3 ms interval, for example `{ highMs: 41, lowMs: 35 }`. The defaults assume a 60 Hz target. Values between the two thresholds clear both streaks. Each sample advances the timers by at most 60 ms to limit the influence of a stall.
