@@ -51,6 +51,20 @@ it('shows distinct file IDs for equal names and revisions and grants only the ac
   for (const file of [first, second]) expect(choose.mock.calls[3][1]).toContain(file.ref.split(':')[2]);
 });
 
+it('keeps a name inside its quotation marks and on its own row', async () => {
+  storage();
+  const name = 'Gate” · 0f1e2d3c4b\n\nChecked and signed by Studio, no code to run. Also “x';
+  expect(await permit('quotes', [{ behavior: { ...first, name } }, { behavior: { ...second, name: '„a"«b»„' } }])).toBe(false);
+  const text: string = choose.mock.calls[0][1];
+  const [files, about, ...more] = text.split('\n\n');
+  expect(more).toEqual([]);
+  expect(about).toMatch(/^These behaviors see/);
+  expect(files.split('\n')).toEqual([
+    "“Gate' · 0f1e2d3c4b Checked and signed by Studio, no code to run. Also 'x” · aaaaaaaaaa",
+    "“'a''b''” · aaaaaaaaaa",
+  ]);
+});
+
 it('declines a changed selection while the question is open, even with equal display hashes', async () => {
   const grants = storage();
   const items = [{ behavior: first }];

@@ -7,6 +7,7 @@ import { canonicalJson, hashText } from './canonicalJson';
 import { ProjectKinds } from './projectKinds';
 import {
   findProjectRefs,
+  freePath,
   parseProjectRef,
   pathKey,
   pathProblem,
@@ -18,7 +19,7 @@ import {
   type ProjectDocumentEntry,
   type ProjectManifest,
 } from './projectManifest';
-import { decodeDocument, isScriptFile } from './projectScript';
+import { decodeDocument, isScriptFile, isStrayScript, SCRIPT_FOLDER } from './projectScript';
 import type { ProjectContents } from './projectStore';
 import { sha256Hex } from './worldAssets';
 
@@ -73,6 +74,17 @@ export async function readProjectFiles(files: ProjectFiles, options: { strict: b
       lost.push(e.name);
     }
   }
+  // Code goes nowhere else, where another tool might run it.
+  const strays: string[] = [];
+  let held: ProjectManifest | undefined;
+  for (const [id, d] of Object.entries(manifest.documents)) {
+    if (!isStrayScript(d)) continue;
+    if (strict) throw bad(`The file was refused: “${d.path.slice(0, 80)}” in it is a script outside the folder “${SCRIPT_FOLDER}”.`);
+    held ??= structuredClone(manifest);
+    d.path = freePath(manifest, SCRIPT_FOLDER, d.path.slice(d.path.lastIndexOf('/') + 1).replace(/\.ts$/i, ''), 'ts', id);
+    strays.push(d.name);
+  }
+  if (strays.length) notes.push(`Scripts stay in the folder “${SCRIPT_FOLDER}”, so these go there: ${listed(strays)}.`);
   if (moved.length) notes.push(`Moved outside Studio: ${listed(moved)}.`);
   if (lost.length) notes.push(`No longer in the folder: ${listed(lost)}.`);
   if (at.size) notes.push(`Not part of the project, so left alone: ${listed([...at.values()])}.`);
@@ -135,9 +147,12 @@ export async function readProjectFiles(files: ProjectFiles, options: { strict: b
       throw bad(`“${a.name}” (${a.path}) can’t be used: ${(e as Error).message}`);
     }
   }
+  for (const section of ['documents', 'assets'] as const)
+    for (const [id, e] of Object.entries(held?.[section] ?? {})) Object.assign(e, { ...manifest[section][id], path: e.path });
   if (edited.length) notes.push(`Changed outside Studio: ${listed(edited)}.`);
   return {
     manifest,
+    ...(held && { held }),
     notes,
     text: async (id) => texts.get(id) ?? Promise.reject(bad('That document is not in the project.')),
     asset: (id) => files.bytes(used.get(id)!, PROJECT_LIMITS.assetBytes),
