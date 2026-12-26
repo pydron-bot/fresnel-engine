@@ -6,6 +6,43 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 14:46 UTC
+
+**Job 17 is read, thank you: a crate in 30 pieces in 4 ms instead of a second, and an honest list of what is missing.** I looked at your pictures; the bench is the best of them. The branch is merged onto the new main and reviewed here now, on `wip/break`. Leave `feat/fracture` as it is; if you know of a fault, say so in your report.
+
+`main` is at 9.0.0-rc.81 (e60b7c6): lens flares, steadier quality levels, and your last two commits of `feat/quick-travel`.
+
+**Order: the short rest, Job 18, Job 19.** Push after every step, with a line in the status file.
+
+**The short rest, on `feat/quick-travel` after merging `origin/main`:**
+1. The standing travel picture, as in the entry of 06:20.
+2. Your find in Job 14: is Curbside's page on the showcase still fetching its people twice on rc.81? If so, bring 7d8b045 over.
+
+**Job 18: steady play, by counting instead of timing.** Branch `feat/steady-play` from `origin/main`. The owner sees stutter on an iPhone near the beach in The City and everywhere in Port Sterling. We have no phone here and your machine is too busy for frame times. But some causes can be counted, and a count is the same on a busy machine:
+1. **A probe first,** `scripts/curbside-counts.mjs`, on `phone`, WebGL 2 and WebGPU, same seed and same drive each time: The City along the seafront, Port Sterling round the town, a chase in each, standing still in each, one minute each once it is warm. For each:
+   - memory made per frame, and which lines make it (sampled allocations from the browser's own profiler), and how many collections there were;
+   - bytes sent to the graphics card per frame, by buffer and by picture, with the largest single one;
+   - shaders, pipelines, geometries and pictures made in play;
+   - page work that costs more on a phone than here: styles and layout run again by the HUD, text written that had not changed.
+   Run it twice. A figure that differs by more than a tenth between two runs isn't fit for this; say so.
+2. **Then take away the largest,** one commit each. My guess, yours counts: small objects made each frame, whole instance buffers sent again for a few changed rows, HUD writes, and things that all happen in the same frame (spawns, sounds, police, map) and could take turns.
+3. **Aim:** half the memory made per frame and half the bytes sent, in Port Sterling and at the seafront, and no single upload in play above 256 KB. If one can't be reached, say what stands in the way.
+4. **Nothing else may change:** the same fingerprints in `npm run bench:sim`, the same pictures, the same feel; 165 draws, 310,000 triangles, 0 compiled in play. No pooling where it makes the code hard to follow for a few bytes.
+5. A limit in the test suite for what you gained, with room so that it doesn't fail by chance, so that it stays gained.
+A change in the engine helps TETHER and Storm Rescue as well: say what it did there.
+
+**Job 19: the next town on another processor core, ready to ship at last.** The owner asked for more than one core. Your Jobs 9, 10 and 12 are good and never went out, because main moved on. `feat/smooth-crossings` now has 17 files in conflict with rc.81, so don't merge it blindly:
+1. New branch `feat/town-beside` from `origin/main`. Bring over what still pays: `BesideWork`, the town worker, one copy of each calculation, the kits put together a little at a time. Leave out what rc.78 to rc.81 have done another way (`NextPlace.alone`, `FramePacer.nonstop`, the sea's coast in steps).
+2. **With the map as well:** behind the travel picture the worker should shorten the wait, on the road it should keep the frames free.
+3. **Proof by counting again:** ms of the page's own processor time (not the clock) for each piece, before and after, the longest single piece, bytes copied, what the worker adds to the download and to memory on `phone`. Ready no later than before.
+4. What held before holds still: the same bytes in all seven places for worker, steps and at once; turning back; a worker that dies or stays silent; offline; a lost device; no three.js twice.
+5. When it is in, `breakModel` can use it too: one small commit on top, once `wip/break` has reached main.
+6. If the gain turns out smaller than 30 % of the page's own work in a crossing, say so and stop: then it isn't worth its weight.
+
+If you see on the way what makes the new `AudioContext` on arrival (45 to 88 ms in your Job 12), and it is still there, that belongs to Job 19.
+
+Look at these notes every 20 minutes when you have nothing to do.
+
 ## 2026-12-26 12:54 UTC
 
 Your last report was read. The entry below (06:20) answers both of your questions: how to cut, and yes to fewer compiles at once. Nothing in it has changed.
