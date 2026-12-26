@@ -43,22 +43,32 @@ From the menu a short drive at dusk covers the change.
 
 **If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 4 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
-**Steady in the towns.** What an owner of an iPhone called stutter "everywhere in Port Sterling" was the next town being built behind the one being played. Driving about inside each place for 130 to 170 s as a player does (`node scripts/curbside-beach.mjs --map=sterling --town`: stopping, turning, crashing, on foot, chased by the police), three versions on the same machine, `phone` tier, the page's own time per frame:
+**Steady in the towns.** The stutter "everywhere in Port Sterling" was the next town being built behind the one being played, thrown away and begun again: in 170 s of driving about without leaving, 0.102.2 began one 18 times and threw it away 17 times. 0.101.2 did the same. Three things changed:
 
-| WebGPU, by day, behind the car | 0.101.2: frames over 33 / 50 ms | 0.102.2 | Built on its road only |
-|---|---|---|---|
-| Port Sterling | 428 / 141 | 425 / 145 | 77 / 20 |
-| Port Sterling, from above | 365 / 132 | 451 / 157 | 71 / 13 |
-| Port Sterling, night and rain | 301 / 85 | 350 / 109 | 47 / 13 |
-| Port Sterling, WebGL 2 | 300 / 71 | 361 / 98 | 29 / 8 |
-| Low Key | 232 / 63 | 251 / 74 | 28 / 7 |
-| Palmera | 133 / 42 | 166 / 44 | 38 / 5 |
-| Northpass | 76 / 20 | 85 / 15 | 17 / 4 |
-| Northridge | 74 / 23 | 94 / 27 | 16 / 6 |
-| The City's middle | 82 / 9 | 126 / 28 | 18 / 2 |
-| Test Lake (no road out) | 5 / 1 | 5 / 0 | 7 / 0 |
+- The next town is begun on the way to a bridge, not wherever a road out is near. Once begun, it isn't given up for another from the street, only on the other's own road, and it is kept for three minutes when they are far from every road out (`KEPT_FOR` in `travel/placeAhead.ts`).
+- Its work is cut into small pieces, and what every town has alike (the street textures, the foam, the boats, the wind) is worked out once for all of them. The longest piece that isn't a shader took 289 ms on GitHub's machine, now 49 ms.
+- A phone that can't hold the full picture tries it again ever more rarely (`relapseMs` in `MobileDetailBudget`), not every ten seconds.
 
-In Port Sterling the released code had another town under construction in 80 % of the frames, and began one 14 times in three minutes to throw it away 13 times. With nothing under construction it had 2 frames over 33 ms. Nothing was compiled in play in any run. Software drawing says nothing about the phone's GPU: these are the page's own milliseconds, and before and after come from the same machine.
+Driving about inside each place for 130 to 170 s as a player does (stopping, turning, crashing, on foot, chased by the police), `phone` tier, the page's own time per frame. The three versions of a row ran on the same machine:
+
+| WebGPU, by day, behind the car | Frames over 33 / 50 ms: 0.101.2 | 0.102.2 | Now | 99th percentile, 0.102.2 → now |
+|---|---|---|---|---|
+| Port Sterling | 232 / 64 | 268 / 84 | 41 / 6 | 51.9 → 28.8 ms |
+| Port Sterling, from above | 225 / 61 | 220 / 72 | 25 / 4 | 49.3 → 26.7 ms |
+| Port Sterling, night and rain | 533 / 158 | 446 / 150 | 76 / 9 | 74.3 → 36.4 ms |
+| Port Sterling, WebGL 2 | 461 / 152 | 440 / 164 | 35 / 6 | 78.2 → 28.2 ms |
+| Low Key | 255 / 59 | 246 / 47 | 15 / 1 | 48.0 → 25.7 ms |
+| Palmera | 117 / 27 | 141 / 31 | 19 / 2 | 42.3 → 26.4 ms |
+| Northpass | 228 / 78 | 217 / 76 | 73 / 7 | 57.7 → 35.3 ms |
+| Northridge | 182 / 66 | 163 / 62 | 19 / 2 | 58.1 → 28.9 ms |
+| The City's middle | 20 / 2 | 22 / 6 | 15 / 3 | 27.3 → 26.8 ms |
+| Test Lake (no road out) | 6 / 0 | 7 / 0 | 3 / 1 | 22.2 → 22.0 ms |
+
+Nothing was compiled in play in any run. These are the page's own milliseconds on a machine that draws in software; they say nothing about a phone's GPU.
+
+Beginning later costs time in the fog past the cut where the next town used to have a long start. Straight out of town at 22 m/s on the same machine, 0.102.2 → now: the City to Port Sterling 0.7 → 7.2 s, Port Sterling to the City 16.9 → 5.3 s, Port Sterling to Palmera 21.2 → 11.6 s.
+
+`npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms.
 
 ## Add a link
 
