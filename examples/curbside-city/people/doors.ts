@@ -156,7 +156,7 @@ export function wayOut(p: DoorPlace, t: number, s: Spot): number {
 }
 
 /** Keep somebody at `s`, in the car's space, away from a door that stands this far open. True when it is in their way. */
-export function offLeaf(p: DoorPlace, angle: number, s: { x: number; z: number }): boolean {
+function offLeaf(p: DoorPlace, angle: number, s: { x: number; z: number }): boolean {
   const far = (p.front - p.rear + CLEAR - 0.02) * Math.min(1, angle / 0.8), x = s.x * p.side - p.out, z = s.z - p.front, d = Math.hypot(x, z);
   if (d >= far) return false;
   s.x = p.side * (p.out + (d > 1e-3 ? (x * far) / d : far));

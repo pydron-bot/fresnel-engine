@@ -408,9 +408,26 @@ describe('the police', () => {
     expect(root.children[0].children.length + root.children.length).toBe(1);
   });
 
+  it('go round the open door to a place just ahead of it, not through it', () => {
+    for (const side of [1, -1]) {
+      const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers, leaf = new LeafWatch();
+      root.updateMatrixWorld(true);
+      const at = root.localToWorld(new THREE.Vector3(side * 1.4, 0, 1.1));
+      sim[0] = { x: at.x, z: at.z, yaw: 0 };
+      ways.getsOut(o, { root, mesh }, at.x, at.z);
+      const { door } = o.way!;
+      for (let f = 0; f < 120; f++) {
+        frame(s, sim, null);
+        for (const [k, b] of bones(o.model).entries()) leaf.see(door, root, BONES[k], b.p, `at ${(f * DT).toFixed(2)} s`);
+      }
+      expect(leaf.near, `${side}: ${leaf.where}`).toBeGreaterThan(0.1);
+      expect(Math.hypot(o.x - at.x, o.z - at.z)).toBeLessThan(0.05);
+    }
+  });
+
   it('stand apart from walls, and only on the side of him where there is room', () => {
     const s = street(), { crew, him } = s, free = (x: number, z: number): boolean => x < him.x + 0.35 && z > him.z - 3.2;
-    const sim = [[-1.5, 11.4], [-1.2, 10.6], [-1.4, 12.9], [-0.4, 9.8], [-3, 14]].map(([x, z]) => ({ x, z, yaw: Math.atan2(him.x - x, him.z - z) }));
+    const sim = [[-1.5, 11.4], [-1.2, 10.6], [-1.4, 12.9], [0.3, 11.1], [-3, 14]].map(([x, z]) => ({ x, z, yaw: Math.atan2(him.x - x, him.z - z) }));
     for (let f = 0; f < 40; f++) frame(s, sim, null, free);
     for (let f = 0; f < 200; f++) frame(s, sim, him, free);
     const parts = crew.officers.map((o) => o.part);
@@ -466,6 +483,25 @@ describe('the police', () => {
   });
 
   it('throw a driver out: by the door, and with a stumble', () => {
+    // How far sideways from the car they lean once they are out.
+    const leans = (thrown: boolean): number[] => {
+      const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers, way = new THREE.Vector3(-1, 0, 0);
+      root.updateMatrixWorld(true);
+      way.transformDirection(root.matrixWorld);
+      const at = root.localToWorld(new THREE.Vector3(-1.65, 0, 0));
+      sim[0] = { x: at.x, z: at.z, yaw: 0 };
+      ways.getsOut(o, { root, mesh }, at.x, at.z, thrown);
+      const lean: number[] = [];
+      for (let f = 0; f < 90; f++) {
+        frame(s, sim, null);
+        if (o.way || !o.near) continue;
+        const { tipAhead, tipLeft } = o.near.character, sn = Math.sin(o.yaw), cs = Math.cos(o.yaw);
+        lean.push((tipAhead * sn + tipLeft * cs) * way.x + (tipAhead * cs - tipLeft * sn) * way.z);
+      }
+      return lean;
+    };
+    const walks = leans(false);
+    expect(Math.max(...leans(true).map((v, i) => v - walks[i]))).toBeGreaterThan(0.2);
     const s = street(), { crew, ways, root, mesh } = s, sim = crew.officers.map((_, i) => ({ x: 30 + i * 2, z: 30, yaw: 0 })), [o] = crew.officers;
     root.updateMatrixWorld(true);
     const at = root.localToWorld(new THREE.Vector3(-1.65, 0, 0));
@@ -476,18 +512,13 @@ describe('the police', () => {
     const seat = root.worldToLocal(new THREE.Vector3(o.x, 0, o.z));
     expect(seat.x).toBeLessThan(-0.2);
     expect(seat.x).toBeGreaterThan(-0.7);
-    let open = 0, lean = 0;
+    let open = 0;
     const { door } = o.way!;
     for (let f = 0; f < 90; f++) {
       frame(s, sim, null);
       open = Math.max(open, door.angle);
-      if (!o.way) {
-        const b = bones(o.model);
-        lean = Math.max(lean, Math.hypot(b[2].p.x - b[0].p.x, b[2].p.z - b[0].p.z) / (b[2].p.y - b[0].p.y));
-      }
     }
     expect(open).toBeGreaterThan(1);
-    expect(lean).toBeGreaterThan(0.15);
     expect(Math.hypot(o.x - at.x, o.z - at.z)).toBeLessThan(0.05);
     expect(door.mesh.visible).toBe(false);
   });

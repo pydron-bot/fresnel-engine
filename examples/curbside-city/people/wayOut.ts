@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { QualityTier } from '../../../src/index';
 import { CarDoor, cutDoor, doorOf, type DoorPlace, type Side } from './carDoor';
-import { groundIn, hasRoom, LANDS, offLeaf, OPEN, OUT, PUSHES, STANDS, SWINGS, wayOut, type Car } from './doors';
+import { groundIn, hasRoom, LANDS, OPEN, OUT, PUSHES, STANDS, SWINGS, wayOut, type Car } from './doors';
 import { limit, type Somebody } from './somebody';
 
 /** Seconds from the seat until they stand in the doorway. */
@@ -196,41 +196,19 @@ export class WaysOut {
     const vx = who.vx + ((x - last.x) * goes + dx * close - who.vx) * k, vz = who.vz + ((z - last.z) * goes + dz * close - who.vz) * k;
     last.x = x;
     last.z = z;
-    const runs = Math.hypot(vx, vz) > 0.9 && gap > 0.35, { pace } = who, held = this.clears(who, who.x + vx * dt, who.z + vz * dt);
-    who.at(this.spot.x, this.spot.z, runs ? Math.atan2(vx, vz) : post ? post.yaw : yaw, dt);
+    const runs = Math.hypot(vx, vz) > 0.9 && gap > 0.35, { pace } = who;
+    who.at(who.x + vx * dt, who.z + vz * dt, runs ? Math.atan2(vx, vz) : post ? post.yaw : yaw, dt);
     who.vx = vx;
     who.vz = vz;
     who.pace = pace;
     who.hurry(Math.hypot(vx, vz), dt);
-    if (gap < THERE && !post && !held) who.behind = false;
-  }
-
-  /** `x`, `z` into `spot`, clear of the door they got out by while it stands open. True when that is in the way. */
-  private clears(who: Somebody, x: number, z: number): boolean {
-    const s = this.spot;
-    s.x = x;
-    s.z = z;
-    const w = this.doorBy(who);
-    if (!w) return false;
-    w.car!.root.worldToLocal(V.set(x, 0, z));
-    s.x = V.x;
-    s.z = V.z;
-    const held = offLeaf(w.place!, w.door.angle, s);
-    V.set(s.x, 0, s.z).applyMatrix4(w.car!.root.matrixWorld);
-    s.x = held ? V.x : x;
-    s.z = held ? V.z : z;
-    return held;
-  }
-
-  private doorBy(who: Somebody): Way | null {
-    for (const w of this.ways) if (w.last === who && w.car && w.door.angle > 0) return w;
-    return null;
+    if (gap < THERE && !post) who.behind = false;
   }
 
   /** Whether they are still getting out, or so near the open door that an arm held out would go through it. */
   busy(who: Somebody): boolean {
     if (who.way) return true;
-    const w = this.doorBy(who);
+    const w = this.ways.find((v) => v.last === who && v.car && v.door.angle > 0);
     if (!w) return false;
     w.car!.root.worldToLocal(V.set(who.x, 0, who.z));
     const { side, out, front, rear } = w.place!;

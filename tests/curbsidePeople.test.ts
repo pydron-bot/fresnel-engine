@@ -834,6 +834,20 @@ describe('a car door', () => {
     }
   });
 
+  it('is gone round to a place just ahead of it, not through', () => {
+    for (const name of ['coachwork sedan', 'coachwork van', 'coachwork sports']) for (const side of [1, -1] as const) {
+      const c = car(name), s = new Seen(), leaf = new LeafWatch(), place = doorOf(c.mesh.geometry, side)!, x = (place.out + 0.5) * side, z = place.front + 0.5;
+      s.actor.position.set(x, 0, z);
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, x, z, () => true);
+      expect(s.body.cars.step).toBe('out');
+      s.go(1.3, () => { for (const b of ['hips', 'chest', 'neck', 'head', 'lowerArmL', 'handL', 'lowerArmR', 'handR', 'shinL', 'footL', 'shinR', 'footR']) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${s.t.toFixed(2)} s`); });
+      expect(leaf.near, `${name} ${side}: ${leaf.where}`).toBeGreaterThan(0.03);
+      expect(Math.hypot(s.body.character.x - x, s.body.character.z - z)).toBeLessThan(0.01);
+    }
+  });
+
   it('lets them out onto their feet, wherever the stick takes them', () => {
     for (const side of [1, -1]) for (const push of [0, 1, -1]) for (const fps of [60, 20]) {
       const c = car('coachwork sedan'), s = new Seen(() => 0, fps), at = new THREE.Vector3(2.5 * side, 0, 0);
