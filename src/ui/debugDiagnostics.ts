@@ -67,8 +67,9 @@ export interface DebugDiagnosticsOptions {
   /** Where the time went until play could start, from a game that times it. */
   loading?: SessionRecorder['loading'];
   /**
-   * Calls `fn` once this game is on screen (left out: it is). A game that is built behind another sees the frames of
-   * the one being played, so its own session starts only then, and one that is let go before never has any.
+   * Calls `fn` once this game is played (left out: it counts from the start, loading too). A game that is built behind
+   * another sees the frames of the one being played, so its own session starts only then, and one that is let go before
+   * never has any.
    */
   whenLive?: (fn: () => void) => void;
   /** Kept by a page that shows one game after another: their play is one session, which goes on from each to the next. */
