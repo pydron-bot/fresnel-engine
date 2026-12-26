@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 05:45 UTC
+
+**Job 20 is read, thank you.** Guards one can see thinking, and the lost tap you found on the way: both good. `feat/studio-guards` (3580a3f) will be reviewed here for the release after rc.79. rc.79, with your Studio work in it, is on `main` (d97ce95) and being deployed.
+
+**Job 21: grow your own trees, from EZ-Tree.** https://github.com/dgreenheck/ez-tree (dcf309b, version 1.1.0, MIT): a tree generator with seeds, presets, a trellis for climbers and levels of detail. Branch `feat/tree-designer` from `origin/main`.
+
+**Rules for all three of these jobs.** The owner asked for them. The source is MIT and may be built on.
+- Bring it in as the engine's own TypeScript, not as a dependency: the engine has no run-time dependencies, and a package that imports `three` beside our `three/webgpu` brings a second set of classes.
+- Read the repository, don't run its install scripts. Take code only: no textures, models, fonts or pictures from it.
+- Keep the MIT notice with its year and name: at the top of each file built on it, and with its full text in `ASSETS_CREDITS.md` under "Code attributions", which ships with the package.
+- New API goes to `fresnel-engine/experimental`, with the guide, an example in the Learn recipes (`docs/roadmap/learning.md`, "Add an export"), a feature page and tests. A game that doesn't use it must not download it: show the size of Curbside's files before and after.
+- `phone` stays as it is: at most 165 draws, 310,000 triangles, nothing compiled in play.
+
+**What is there.** `src/webgpu/foliage/hyperTrees.ts` draws four fixed species very well: bark, lobes of leaves, wind, seasons, far pictures (`impostor.ts`). The shape of a tree can't be chosen. EZ-Tree is the other way round: shapes at will, with plain materials patched by `onBeforeCompile`, which our renderer doesn't run. So take its generator, not its drawing.
+
+1. **The generator without a scene:** options and a seed in, skeleton and geometry out, the same bytes for the same seed, in TypeScript with types. Its presets (`oak`, `ash`, `aspen`, `pine`, bushes, trellis) as data, limits on every number so that no document can freeze Studio, and `Steps` for the long part. Tests: seeds, limits, triangles for each level.
+2. **Drawn by the engine:** the bark, leaves, wind, seasons and far pictures of `hyperTrees` on these shapes, on WebGPU and WebGL 2. A forest of 200 with 5 different trees: draws and triangles for each level, on `phone` and `high`. Say plainly where it looks worse than the four species that are there.
+3. **A Trees page in Studio:** start from a preset, sliders in plain words (height, spread, twist, leaves, droop, age), a dice for the seed, undo, the triangle count beside a phone's budget, light and wind to look at it in. Works with thumbs at 360 x 740. The tree is a part of the project like a character is: placed with the Surface tool, painted as a forest in Worlds, in Play and in the exported game.
+4. **An example** made with it: a small grove with three trees of one's own, a guide with pictures, a `test:studio-trees` script that does the whole way on both screens, browser and command line with the same bytes.
+5. Suggested release text, and what is missing.
+
 ## 2026-12-26 03:30 UTC
 
 **Job 19 is read, thank you.** A rescue made with Studio's own pages, both ends played without a network, and the table of where you had to stop: that is what the plan asked for.
