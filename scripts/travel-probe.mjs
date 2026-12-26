@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone|--quality=high] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--throttle=4] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--first=1] [--bar=0.25] [--picked=0.3] [--settings=low] [--throttle=4] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--midnight] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html] [--shaky] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -31,6 +31,9 @@
  * moved, and fail with `--first=1` when a place took longer than that many first starts, and with `--bar=0.25` when the
  * bar stood still for more than that part of the wait. `--menu --picked=0.3`: the place is begun by road first, and
  * picked on the map when it is that far along (`--picked=0.3@lowkey`: that one is begun, and the route's is picked).
+ * `--menu --settings=low`: before the first leg that picture quality is chosen in Settings and the place picked at once,
+ * before the change has got far; the place must come up on it, and the one left must stand still all the way.
+ * (`--settings=low,high`: one after the other, and the last is what counts.)
  * `--throttle=4`: the page's main thread that many times slower, first start and all. `--shaky`, with `--menu` or
  * `--old`: first the car drives out towards the next place while the server fails or doesn't answer; it turns back in
  * the middle of that, the server is well again, and the place is picked from the menu. Every model must arrive.
@@ -381,7 +384,8 @@ try {
     closeSync(out);
   };
   let onRoute = 0;
-  const begun = await state(page), { look } = begun;
+  const begun = await state(page);
+  let { look } = begun, chosen = args.settings?.split(',');
   let inPlay = begun.inPlay ?? 0;
   console.log(`  the picture: ${look}`);
   for (let lap = 0; lap < laps; lap++) {
@@ -409,6 +413,16 @@ try {
           await page.evaluate(() => (window.curbsidePage.letGo(), (window.__travel.drive = null)));
           say(`${leg}: turned back with ${weak.failed} requests failed and ${weak.silent} not answered`);
         }
+        if (chosen) await page.evaluate((levels) => {
+          const old = window.curbsideDemo, { root } = old.frontDoorSettingsSheet;
+          for (const level of levels) {
+            [...root.querySelectorAll('[data-setting="quality"] button')].find((b) => b.textContent.trim().toLowerCase() === level).click();
+            [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done').click();
+          }
+          // (Once the way there covers the town, it stops.)
+          window.__ranOn = 0;
+          setTimeout(() => setInterval(() => (window.__ranOn += old.loop.isRunning ? 1 : 0), 50), 1500);
+        }, chosen);
         await page.evaluate(([m, old]) => void (old ? window.curbsidePage.replace(m) : window.curbsidePage.switchMap(m)), [to, !!args.old]);
         await sleep(700);
         await snap(`${from}-${to}-way`);
@@ -476,6 +490,15 @@ try {
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
+      if (chosen) {
+        const level = chosen.at(-1), tier = JSON.parse(now.look).tier, ranOn = await page.evaluate(() => window.__ranOn);
+        say(`${leg}: ${chosen.join(', then ')} chosen just before; came up on ${tier}`);
+        if (tier !== level) problems.push(`${leg}: ${level} was chosen before it, and it came up on ${tier}`);
+        if (ranOn) problems.push(`${leg}: the town left ran on behind the way there (${ranOn} looks of 50 ms)`);
+        // From here on every place has this one's picture.
+        if (tier !== JSON.parse(look).tier) look = now.look;
+        chosen = null;
+      }
       if (now.look !== look) problems.push(`${leg}: another picture there than ${route[0]} began with (${look} to ${now.look})`);
       if (args.save) {
         const earned = await Promise.race([earning, sleep(1000)]);

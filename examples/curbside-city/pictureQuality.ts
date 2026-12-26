@@ -5,7 +5,8 @@
  *
  * Automatic only goes by what it has seen here: whole frames in play, at this window's size. It starts a level it
  * hasn't tried, and at the next start goes a step down if that was too slow. A level is tried again once the window has
- * become smaller or some weeks have passed. It never picks Ultra, and leaves a phone on the phone's level.
+ * become smaller or some weeks have passed. It never picks Ultra, and leaves a phone on the phone's level: there how the
+ * game ran is only for Settings to tell, so it is written down once, when the page is hidden, and never in play.
  *
  * Within a session the frame-time governor (`GpuBudgetGovernor`, `effectsFirst`) holds the picture smooth.
  */
@@ -24,6 +25,8 @@ export interface Ran {
   pixels: number;
   /** When, ms since 1970. */
   at: number;
+  /** It ran well, and stays the level until it clearly doesn't. */
+  good?: true;
 }
 type Runs = Partial<Record<QualityTier, Ran>>;
 
@@ -31,8 +34,12 @@ type Runs = Partial<Record<QualityTier, Ran>>;
 export const SMOOTH_MS = 18;
 /** Slower than this on average is not smooth: under 54 pictures a second. */
 const SLOW_MS = 18.5;
-/** Nor is a level worth it that has to be drawn smaller than this. */
-const LEAST_SCALE = 0.75;
+/**
+ * Nor is a level worth it that has to be drawn smaller than this; one that was may go down to the second. (With one
+ * limit for both, a card between two levels had another one from evening to evening.)
+ */
+const LEAST_SCALE = 0.8;
+const LEAST_SCALE_GOOD = 0.7;
 /** A level below has to save at least this share of a frame, or it isn't the level that is slow. */
 const FASTER = 0.92;
 /** What was found out is trusted for this long, ms. */
@@ -50,17 +57,23 @@ const BLOCK_MS = 20_000;
 
 const KEY = 'curbside.quality';
 const NAMES: Readonly<Record<QualityTier, string>> = { phone: 'Phone', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
-/** What each level is, in a line. */
+/** What each level is, in a line: on a computer or a tablet, and on a phone, whose own level is far lighter than Low. */
 const LINES: Readonly<Record<Exclude<QualityChoice, 'auto'>, string>> = {
   low: 'The lightest: hard shadows and fewer details.',
   medium: 'Soft shadows, more trees and livelier water.',
   high: 'Adds glow, blur at speed and shadows further out.',
   ultra: 'High with calmer edges and more trees. The heaviest.',
 };
+const PHONE_LINES: typeof LINES = {
+  low: 'More trees and detail than Automatic. Heavier: it may stutter.',
+  medium: 'Soft shadows and livelier water. Much heavier: it may stutter.',
+  high: 'Adds glow and blur at speed. Too heavy for most phones.',
+  ultra: 'The heaviest, for strong computers. Too heavy for phones.',
+};
 
 /** The levels Automatic may use on a machine that starts on `home`, best first. */
 const ladderOf = (home: QualityTier): readonly QualityTier[] => (home === 'phone' ? ['phone'] : home === 'medium' ? ['medium', 'low'] : ['high', 'medium', 'low']);
-const smooth = (r: Ran): boolean => r.ms <= SLOW_MS && r.scale >= LEAST_SCALE;
+const smooth = (r: Ran): boolean => r.ms <= SLOW_MS && r.scale >= (r.good ? LEAST_SCALE_GOOD : LEAST_SCALE);
 
 /** What was found out at another size: a slow level says nothing of a smaller window, a smooth one nothing of a bigger. */
 function known(r: Ran | undefined, pixels: number, now: number): Ran | null {
@@ -109,7 +122,7 @@ function keptIn(text: string | null): Kept {
     if (Number.isInteger(raw?.starts) && raw!.starts! > 0) out.starts = raw!.starts!;
     for (const t of Object.keys(NAMES) as QualityTier[]) {
       const r = raw?.ran?.[t];
-      if (r && [r.ms, r.scale, r.pixels, r.at].every((v) => Number.isFinite(v) && v > 0)) out.ran[t] = { ms: r.ms, scale: r.scale, pixels: r.pixels, at: r.at };
+      if (r && [r.ms, r.scale, r.pixels, r.at].every((v) => Number.isFinite(v) && v > 0)) out.ran[t] = { ms: r.ms, scale: r.scale, pixels: r.pixels, at: r.at, ...(r.good === true ? { good: true } : {}) };
       const rt = raw?.retry?.[t];
       if (rt && Number.isFinite(rt.smoothMs) && rt.smoothMs >= 0 && Number.isInteger(rt.fails) && rt.fails >= 0) {
         (out.retry ??= {})[t] = { smoothMs: rt.smoothMs, fails: rt.fails, armed: rt.armed === true };
@@ -150,6 +163,8 @@ export class PictureQuality {
   private smoothBlockMs = 0;
   private retrying: QualityTier | null = null;
   private last: Ran | null = null;
+  /** How a phone ran, not yet written down. */
+  private unwritten: Runs | null = null;
 
   constructor(private readonly o: PictureQualityOptions) {
     const q = new URLSearchParams(o.search), asked = (q.get('tier') ?? q.get('preset') ?? '').toLowerCase();
@@ -164,7 +179,9 @@ export class PictureQuality {
     const storage = (() => {
       try { return localStorage; } catch { return null; }
     })();
-    return new PictureQuality({ search: location.search, home, pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2, storage });
+    const picture = new PictureQuality({ search: location.search, home, pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2, storage });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) picture.hidden(); });
+    return picture;
   }
 
   get choice(): QualityChoice {
@@ -223,6 +240,13 @@ export class PictureQuality {
     this.write();
   }
 
+  /** The page is out of sight, perhaps for good: time to write. */
+  hidden(): void {
+    if (!this.unwritten) return;
+    this.kept = this.read();
+    this.write();
+  }
+
   /**
    * Once a frame: how long the last one took, on which level, and at which share of its resolution. `counts`: a frame of
    * play that ran as fast as it could.
@@ -255,7 +279,16 @@ export class PictureQuality {
     this.last = { ms: last ? (last.ms + ms) / 2 : ms, scale: last ? (last.scale + scale) / 2 : scale, pixels: this.o.pixels(), at: this.now() };
     this.sum = this.frames = this.scales = this.smoothBlockMs = 0;
     if (this.asked) return;
+    if (ladderOf(this.o.home).length === 1) {
+      // Nothing to choose from: writing blocks the frame, and stutter is what a phone can least afford.
+      this.unwritten = { ...this.unwritten, [tier]: this.last };
+      this.kept = { ...this.kept, ran: { ...this.kept.ran, [tier]: this.last } };
+      return;
+    }
     const kept = this.read();
+    if (kept.ran[tier]?.good) this.last.good = true;
+    if (smooth(this.last)) this.last.good = true;
+    else delete this.last.good;
     const retry: Retries = { ...kept.retry };
     if (this.retrying === tier) {
       const prev = retry[tier] ?? { smoothMs: 0, fails: 0, armed: false };
@@ -284,7 +317,7 @@ export class PictureQuality {
   /** What the choice means, for Settings: a line, and how it ran here if it has. `now`: the level on screen. */
   line(now: QualityTier): string {
     const { choice } = this.kept, { level } = this, { home } = this.o;
-    const about = choice !== 'auto' ? LINES[choice] : home === 'phone' ? 'The phone’s own level.' : 'Goes by how smoothly the game ran here.';
+    const about = choice !== 'auto' ? (home === 'phone' ? PHONE_LINES : LINES)[choice] : home === 'phone' ? 'Made for phones: the lightest and smoothest.' : 'Goes by how smoothly the game ran here.';
     if (this.asked) return `${about} This page’s address asks for ${NAMES[this.asked]} at each start.`;
     if (this.pending && level !== now) return `${about} Changes${choice === 'auto' ? ` to ${NAMES[level]}` : ''} when you close Settings.`;
     if (this.gaveUp) return `${about} ${NAMES[this.gaveUp]} didn’t finish loading twice, so this is ${NAMES[now]}.`;
@@ -294,14 +327,17 @@ export class PictureQuality {
   }
 
   private read(): Kept {
+    let kept: Kept;
     try {
-      return keptIn(this.o.storage?.getItem(KEY) ?? null);
+      kept = keptIn(this.o.storage?.getItem(KEY) ?? null);
     } catch {
       return this.kept ?? keptIn(null);
     }
+    return this.unwritten ? { ...kept, ran: { ...kept.ran, ...this.unwritten } } : kept;
   }
 
   private write(): void {
+    this.unwritten = null;
     try {
       this.o.storage?.setItem(KEY, JSON.stringify(this.kept));
     } catch { /* full, or private: it holds until the page is closed */ }

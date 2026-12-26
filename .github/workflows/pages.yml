@@ -231,6 +231,8 @@ jobs:
           # What the player chose in Settings has to reach a town got ready ahead.
           - name: towns from the map, on High
             run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --timeout=600 --route=city,lowkey,northridge
+          - name: a town picked right after another quality
+            run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --settings=low --timeout=600 --route=city,lowkey,city
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour

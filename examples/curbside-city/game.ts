@@ -504,6 +504,7 @@ import { CarHeadlights, lampsWorking, type HeadlightCar } from './carHeadlights'
 import { PowerGridController } from './powerGrid';
 import { LightsOutController, LIGHTS_OUT_ID, LIGHTS_OUT_REWARD, LIGHTS_OUT_TITLE } from './lightsOut';
 import { CrewVan } from './crewVan';
+import { LevelChange } from './levelChange';
 import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
@@ -561,6 +562,10 @@ export interface CurbsideHost {
 export interface CurbsideSession {
   readonly loop: EngineLoop;
   readonly scene: THREE.Scene;
+  /** This place is being left: its time stops for good, whatever of it is still under way (a change of picture quality). */
+  halt(): void;
+  /** Resolves once its pipeline, from which the next place's is made, has the picture quality chosen last. */
+  levelSet(): Promise<void>;
   /** Resolves once the first prewarm is done (the map is playable). */
   readonly ready: Promise<void>;
   disposeDetail?: () => void;
@@ -1252,8 +1257,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.save({ settings });
   }
   if (settings.crtFilter) document.body.classList.add('crt-on');
-  let tierApplying = false;
-  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
+  const levelChange = new LevelChange(() => pipeline.tier);
+  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy);
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
@@ -6696,7 +6701,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       frontDoor.closePanel(frontDoorSettingsSheet);
       // Once, on what they left it at: a press at a time goes past levels nobody wants loaded.
       const level = host.picture.settle();
-      if (level && level !== pipeline.tier) void applyTier(level);
+      if (level && level !== levelChange.level) void applyTier(level);
     },
   });
 
@@ -6911,8 +6916,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * pipeline's background apply. Done in one go on the click it froze the page for 3.2–3.7 s with no notice (Quadro
    * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
    */
-  let tierApplyGen = 0;
-
   const tierStepMs: Record<string, number> = {};
   let tierNoticeEl: HTMLDivElement | null = null;
   function showTierNotice(on: boolean): void {
@@ -6972,17 +6975,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     tierHoldCanvas = null;
   }
   async function applyTier(t: QualityTier): Promise<void> {
-    const changed = t !== pipeline.tier;
     tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-    if (!changed) {
-      pipeline.setQuality(t, tierLook(t));
+    if (t === levelChange.level) {
+      if (!levelChange.busy) pipeline.setQuality(t, tierLook(t));
       return;
     }
     // The next place was being got ready for the old tier.
     host.road.forget();
-    const gen = ++tierApplyGen;
+    const turn = levelChange.begin(t);
     captureTierHold();
-    tierApplying = true;
     sound.sync();
     showTierNotice(true);
     try {
@@ -7000,29 +7001,32 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
       ];
       for (const [name, run] of steps) {
-        if (gen !== tierApplyGen) return; // a newer pill press took over
+        if (!levelChange.current(turn)) return; // a newer choice took over
         const t0 = performance.now();
         run();
         tierStepMs[name] = performance.now() - t0;
         await afterPaint();
       }
-      if (gen !== tierApplyGen) return;
+      if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
       if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       const applying = pipeline.setQualityAsync(t, tierLook(t));
+      // (What the road ahead has begun since is of the old level too.)
+      host.road.forget();
+      levelChange.reached();
       showTierNotice(false);
       await applying;
-      if (gen === tierApplyGen) await prewarmCurbside();
+      // (A town being left needs no warm-up: another was picked on the map meanwhile.)
+      if (levelChange.current(turn) && !halted) await prewarmCurbside();
     } finally {
-      if (gen === tierApplyGen) {
-        tierApplying = false;
+      if (levelChange.end(turn)) {
         showTierNotice(false);
         sound.sync();
         // Wait until the first real frame of the new tier has rendered before uncovering the canvas.
-        void afterPaint().then(() => { if (gen === tierApplyGen && !tierApplying) releaseTierHold(); });
+        void afterPaint().then(() => { if (levelChange.current(turn)) releaseTierHold(); });
       }
     }
   }
@@ -7196,7 +7200,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       car.capturePrevious();
       player.capturePrevious();
       if (ended && nightRun?.active)leaveNight();
-      if (director?.blocked || ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
+      if (director?.blocked || ended || paused || broadcast?.open || levelChange.busy || pipeline.isApplying) return;
       if (observeMode && observeSandbox.simScale === 0) return;
       const dt = observeMode ? rawDt * observeSandbox.simScale : rawDt;
       simTime += dt;
@@ -9414,7 +9418,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onRender(dt, alpha, emaMs) {
       // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
       // (matches original Curbside pausing sim + audio + rendering while in Settings).
-      if (tierApplying || pipeline.isApplying) return;
+      if (levelChange.busy || pipeline.isApplying) return;
       // Before anything of this frame is put where it is drawn: moved half-way through, the car would be missing from it.
       if (moveAhead) movePlay(moveAhead);
       const cut = moveAhead !== null || firstFrame;
@@ -9661,7 +9665,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // (A place got ready behind the one being played steps too: those are no frames of play.)
       if (!pipeline.isWaiting) host.picture.frame(
         pipeline.perf.lastIntervalMs, pipeline.tier, governor.enabled ? governor.budget.renderScale / Number(drawn.renderScale || 1) : 1,
-        !(paused || ended || pacing.frameCap || firstFrame || tierApplying || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
+        !(paused || ended || pacing.frameCap || firstFrame || levelChange.busy || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
       );
       const previousBudget = phoneWeather?.current;
       const budget = phoneWeather?.update(
@@ -11202,6 +11206,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const bootDone = (t: BootTimer): void => void (host.timer ? undefined : t.finish());
   let weaponsPrewarm: THREE.Group | null = null;
   let firstPrewarm = true;
+  /** This place is being left ({@link CurbsideSession.halt}). */
+  let halted = false;
   /** How much of a warm-up is over once its shaders are built, and only their compiles are waited for. */
   const BUILT = 0.8;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
@@ -11304,7 +11310,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
         host.whenLive(() => {
           for (const fn of atStart.splice(0)) fn();
-          loop.start();
+          if (!halted) loop.start();
         });
       }
     });
@@ -11325,5 +11331,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { releaseTierHold(); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: () => { releaseTierHold(); headlights.dispose(); boats?.dispose(); causeways.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

@@ -146,7 +146,7 @@ function go(to: string, at: Gate, d: number): boolean {
 function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: number; dz: number } | null): void {
   const t0 = performance.now();
   const old = now!;
-  old.session.loop.stop();
+  old.session.halt();
   const carry = move ? old.session.carry(place.map, move.dx, move.dz) : null;
   if (!carry) old.session.store();
   const cuts = [old.session.gate(place.map, 0), place.session!.gate(old.map, 0)];
@@ -215,13 +215,19 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
       passage.open(to);
       setTimeout(() => {
         if (!switching) return;
-        session.loop.stop();
+        session.halt();
         covered = true;
         ahead.place?.alone();
       }, COVERED_MS);
     });
   }
-  if (how === 'switch') await ahead.cleared();
+  if (how === 'switch') {
+    // A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from. What
+    // was begun by road before that is of the old one.
+    await now.session.levelSet();
+    if (ahead.place?.pipeline && ahead.place.pipeline.tier !== now.pipeline.tier) ahead.letGo(true);
+    await ahead.cleared();
+  }
   if (how === 'switch' && (ahead.place || ahead.can(to))) {
     const place = ahead.place ?? ahead.begin(to, false);
     if (covered) place.alone();
@@ -243,7 +249,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
 async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   const old = now!;
   const timer = new BootTimer(to, how);
-  old.session.loop.stop();
+  old.session.halt();
   old.session.store();
   old.session.hush();
   // The page is about to be too busy to write the music as it goes.

@@ -4,6 +4,7 @@ import type { QualityTier } from '../src/index';
 import { GamePipeline } from '../src/webgpu/game/gamePipeline';
 import { curbsideLookSettings } from '../examples/curbside-city/curbsideLook';
 import { PictureQuality, automaticLevel, type QualityChoice } from '../examples/curbside-city/pictureQuality';
+import { LevelChange } from '../examples/curbside-city/levelChange';
 import { exportProfile } from '../examples/curbside-city/workshop/profile';
 
 const DAY = 24 * 3600 * 1000, FULL_HD = 1920 * 1080;
@@ -80,6 +81,14 @@ describe('Automatic', () => {
     expect(playMins(1, 16, 1)).toBe('high');
   });
 
+  it('keeps a level that ran well until it clearly does not: between two levels, no other one each evening', () => {
+    const m = machine();
+    expect([m.play(16.7, 0.82), m.play(16.7, 0.74), m.play(16.7, 0.76), m.play(16.7, 0.72)]).toEqual(['high', 'high', 'high', 'high']);
+    expect([m.play(16.7, 0.6), m.play(16.7, 0.76)]).toEqual(['high', 'medium']);
+    // Nor is it back at once for the same reason: 0.76 is not what a level starts to run well at.
+    expect(m.play(16.7, 0.76)).toBe('low');
+  });
+
   it('keeps the better picture where a level less is no quicker: a display of 50 a second, a slow processor', () => {
     const m = machine();
     expect([m.play(20), m.play(20), m.play(20), m.play(20)]).toEqual(['high', 'medium', 'high', 'high']);
@@ -91,6 +100,25 @@ describe('Automatic', () => {
     expect([pad.play(30), pad.play(30)]).toEqual(['medium', 'low']);
     const phone = machine('phone');
     expect([phone.play(40), phone.play(40), phone.play(8)]).toEqual(['phone', 'phone', 'phone']);
+  });
+
+  it('writes nothing in play on a phone, and how it ran once the page is hidden', () => {
+    const m = machine('phone'), q = m.open();
+    q.start();
+    q.playing();
+    let writes = 0;
+    const { setItem } = m.storage;
+    m.storage.setItem = (k, v) => { writes++; setItem(k, v); };
+    for (let i = 0; i < 12_000; i++) q.frame(20, 'phone', 1, true);
+    expect(writes).toBe(0);
+    expect(q.line('phone')).toMatch(/Phone ran here at 50 pictures a second\./);
+    // Another tab's choice is not written over.
+    m.open().choose('low');
+    writes = 0;
+    q.hidden();
+    q.hidden();
+    expect(writes).toBe(1);
+    expect(JSON.parse(m.kept.get('curbside.quality')!)).toMatchObject({ choice: 'low', ran: { phone: { ms: 20 } } });
   });
 
   it('leaves out the first frames, pauses and hitches', () => {
@@ -143,6 +171,19 @@ describe('a choice', () => {
     expect(machine('phone').open().start()).toBe('phone');
   });
 
+  it('says on a phone that its own level is the lightest, and that every other one is heavier', () => {
+    const q = machine('phone').open(), said = (c: QualityChoice) => { q.choose(c); return q.line('phone'); };
+    expect(said('auto')).toMatch(/lightest/);
+    for (const c of ['low', 'medium', 'high', 'ultra'] as QualityChoice[]) {
+      expect(said(c)).toMatch(/[Hh]eav/);
+      expect(said(c)).not.toMatch(/lightest/);
+      expect(said(c).length).toBeLessThan(100);
+    }
+    const computer = machine().open();
+    computer.choose('low');
+    expect(computer.line('high')).toMatch(/lightest/);
+  });
+
   it('speaks of speed only where it was measured, in a short line', () => {
     const m = machine(), fresh = m.open();
     for (const c of ['auto', 'low', 'medium', 'high', 'ultra'] as QualityChoice[]) {
@@ -166,6 +207,45 @@ describe('a choice', () => {
 });
 
 describe('a change of level in play', () => {
+  it('goes to the choice made last, also when that is the level still on screen', () => {
+    let onScreen: QualityTier = 'high';
+    const change = new LevelChange(() => onScreen);
+    expect([change.level, change.busy]).toEqual(['high', false]);
+    const low = change.begin('low');
+    expect([change.level, change.busy, change.current(low)]).toEqual(['low', true, true]);
+    // High again before the pipeline has heard of Low: that is a change too.
+    const high = change.begin('high');
+    expect([change.level, change.current(low), change.current(high)]).toEqual(['high', false, true]);
+    expect([change.end(low), change.busy]).toEqual([false, true]);
+    expect([change.end(high), change.busy, change.level]).toEqual([true, false, 'high']);
+    // One that failed on the way leaves what is on screen.
+    change.end(change.begin('medium'));
+    expect(change.level).toBe('high');
+    onScreen = 'low';
+    expect(change.level).toBe('low');
+  });
+
+  it('is waited for by a town picked on the map, until the pipeline has the level and no longer', async () => {
+    let onScreen: QualityTier = 'high', there = false;
+    const change = new LevelChange(() => onScreen);
+    await change.atPipeline();
+    change.begin('medium');
+    const turn = change.begin('low');
+    void change.atPipeline().then(() => (there = true));
+    await Promise.resolve();
+    expect(there).toBe(false);
+    onScreen = 'low';
+    change.reached();
+    await Promise.resolve();
+    expect([there, change.busy]).toEqual([true, true]);
+    await change.atPipeline();
+    change.end(turn);
+    // Nor for ever, should the change fail.
+    const failed = change.begin('ultra'), wait = change.atPipeline();
+    change.end(failed);
+    await wait;
+  });
+
   it('ends with the settings of a fresh start on that level, whatever was played before', () => {
     const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
     const look = (t: QualityTier) => ({ ...curbsideLookSettings(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' });
