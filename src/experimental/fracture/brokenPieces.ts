@@ -14,7 +14,7 @@ export interface BrokenPiecesOptions {
   objects?: number;
   /** Most pieces of one of them, up to 64 (default 24). Of a model with more, the largest are taken. */
   pieces?: number;
-  /** Most triangles of one of them (default 1500). */
+  /** Most triangles of one of them (default 1500). Pieces beyond that are left out, the smallest first: give `breakModel` the same `triangles`, and it breaks into as many pieces as fit. */
   triangles?: number;
   /**
    * What the pieces are made of: a standard material (default: matte white). Its colour, map and roughness are the old
@@ -25,6 +25,8 @@ export interface BrokenPiecesOptions {
   insideColor?: Node<'vec3'>;
   /** The height of the ground, metres (default 0). */
   ground?: number | ((x: number, z: number) => number);
+  /** How fast they fall, m/s² (default 9.81). */
+  gravity?: number;
   /** Seconds they stay (default 12), and how far from the viewer, metres (default 60). */
   stay?: number;
   far?: number;
@@ -38,7 +40,10 @@ export interface BreakInto {
   push?: number;
   /** How fast it moved, or the thing that hit it, m/s: all pieces go along. */
   velocity?: Triple;
-  /** Times the material's colour (default white), and the colour of its inside (default: the same as outside). */
+  /**
+   * Times the material's colour and the model's own colours (default white): leave it out where `meshArrays` took the
+   * material's colour along. And the colour of its inside (default: the same as outside).
+   */
   color?: ColorRepresentation;
   inside?: ColorRepresentation | null;
   /** Kilograms a cubic metre (default 700, wood). Only counts between pieces. */
@@ -60,9 +65,9 @@ export interface PieceHit {
   index: number;
 }
 
-/** Sensible limits for a tier: pass them to {@link BrokenPieces}, and `pieces` to `breakModel`. */
+/** Sensible limits for a tier: pass them to {@link BrokenPieces}, and `pieces` and `triangles` to `breakModel` too. */
 export function brokenPiecesFor(tier: QualityTier): Required<Pick<BrokenPiecesOptions, 'objects' | 'pieces' | 'triangles' | 'stay' | 'far'>> {
-  const [objects, pieces, triangles, stay, far] = { phone: [3, 12, 700, 6, 35], low: [3, 16, 1000, 8, 45], medium: [4, 24, 2000, 12, 60], high: [6, 36, 4000, 16, 80], ultra: [8, 48, 8000, 20, 100] }[tier];
+  const [objects, pieces, triangles, stay, far] = { phone: [3, 12, 3000, 6, 35], low: [3, 16, 3000, 8, 45], medium: [4, 24, 4000, 12, 60], high: [6, 36, 6000, 16, 80], ultra: [8, 48, 8000, 20, 100] }[tier];
   return { objects, pieces, triangles, stay, far };
 }
 
@@ -87,7 +92,6 @@ interface Slot {
   moved: boolean;
 }
 
-const WHITE = new Color(1, 1, 1);
 /** Seconds in which pieces shrink away at the end. */
 const LEAVE = 0.6;
 /** Slower than this, m/s, for so many seconds: a heap that only trembles is done. */
@@ -96,6 +100,10 @@ const STILL = 0.4;
 /** RigidFragments' own limits. */
 const SMALLEST = 0.04;
 const LARGEST = 10;
+/** Colours are linear; the bytes keep their square root, which is finer where it is dark. */
+const byte = (v: number): number => Math.round(Math.sqrt(Math.min(1, v)) * 255);
+/** Less of a thing than this part of it, and what is missing is seen. */
+const ENOUGH = 0.9;
 
 /**
  * All that is broken and lies about, drawn in one go: the points of every piece in one buffer, and a place and a turn for
@@ -121,6 +129,8 @@ export class BrokenPieces {
   private readonly stay: number;
   private readonly far: number;
   private readonly ground: number | ((x: number, z: number) => number);
+  private readonly gravity: number;
+  private told = false;
   /** The inside has a colour of its own (`insideColor`). */
   private readonly inner: boolean;
   private readonly random = new SeededRandom(1);
@@ -130,7 +140,7 @@ export class BrokenPieces {
   private readonly away = new Vector3();
 
   constructor(o: BrokenPiecesOptions = {}) {
-    const { objects = 4, pieces = 24, triangles = 1500, stay = 12, far = 60, ground = 0 } = o;
+    const { objects = 4, pieces = 24, triangles = 1500, stay = 12, far = 60, ground = 0, gravity = 9.81 } = o;
     for (const [name, n, most] of [['objects', objects, 64], ['pieces', pieces, 64], ['triangles', triangles, 1e6]] as const) if (!Number.isInteger(n) || n < 1 || n > most) throw RangeError(`${name}: 1 to ${most}`);
     // Two rows of four numbers for each: 16 KB, the smallest limit there is for a uniform buffer.
     if (objects * pieces > 512) throw RangeError('objects × pieces: at most 512');
@@ -138,6 +148,7 @@ export class BrokenPieces {
     this.stay = stay;
     this.far = far;
     this.ground = ground;
+    this.gravity = gravity;
     this.inner = !!o.insideColor;
     this.slots = Array(objects).fill(null);
     this.places = Array.from({ length: objects * pieces * 2 }, (_, i) => new Vector4(0, 0, 0, i % 2));
@@ -161,40 +172,59 @@ export class BrokenPieces {
     return { objects: on.length, pieces: sum((s) => s.there.filter(Boolean).length), awake: sum((s) => (s.still < STILL ? s.bodies.awake : 0)), triangles: this.mesh.visible ? this.mesh.geometry.drawRange.count / 3 : 0 };
   }
 
+  /** How long, in seconds, the thing has lain there that would go for one more; Infinity while there is a free place. */
+  get room(): number {
+    return this.slots.reduce((most, s) => Math.max(most, s ? s.age : Infinity), 0);
+  }
+
   /** Puts the pieces of `model` where the whole stood (`matrix`: its matrixWorld) and lets them go. How many there are. */
   add(model: BrokenModel, matrix: Matrix4, o: BreakInto = {}): number {
     const { limits, q, at, size, away, random } = this;
     let left = limits.triangles;
     const taken = model.pieces.map((p) => p).sort((a, b) => b.volume - a.volume).filter((p) => p.count <= left && (left -= p.count) >= 0).slice(0, limits.pieces);
     if (!taken.length) return 0;
+    const sum = (pieces: readonly { volume: number }[]): number => pieces.reduce((n, p) => n + p.volume, 0);
+    if (!this.told && sum(taken) < ENOUGH * sum(model.pieces)) {
+      this.told = true;
+      console.warn(`BrokenPieces: only ${taken.length} of ${model.pieces.length} pieces fit into ${limits.pieces} pieces and ${limits.triangles} triangles, the rest is missing. Give breakModel the same limits.`);
+    }
     const slot = this.free(), turn = new Quaternion(), move = new Vector3();
     matrix.decompose(move, turn, size);
     const middle = taken.reduce((v, p) => v.add(at.fromArray(p.center)), new Vector3()).divideScalar(taken.length).applyMatrix4(matrix);
     const from = o.impact ? new Vector3(...o.impact) : middle, reach = Math.max(0.2, ...taken.map((p) => at.fromArray(p.center).applyMatrix4(matrix).distanceTo(from)));
     random.setState(o.seed ?? 1);
-    const s: Slot = { model, taken: taken.map((p) => model.pieces.indexOf(p)), there: taken.map(() => true), scale: size.clone(), bodies: new RigidFragments(limits.pieces, this.ground), back: [], mass: [], first: [], still: 0, count: taken.length, triangles: limits.triangles - left, age: 0, moved: true };
+    const s: Slot = { model, taken: taken.map((p) => model.pieces.indexOf(p)), there: taken.map(() => true), scale: size.clone(), bodies: new RigidFragments(limits.pieces, this.ground, this.gravity), back: [], mass: [], first: [], still: 0, count: taken.length, triangles: limits.triangles - left, age: 0, moved: true };
     this.slots[slot] = s;
-    const { position, normal, uv, paint, piece } = this.mesh.geometry.attributes as Record<string, BufferAttribute>, first = slot * limits.triangles * 3;
-    const tint = new Color(o.color ?? 0xffffff), own = this.inner, inner = o.inside === undefined || o.inside === null ? null : new Color(o.inside), scale = Math.cbrt(Math.abs(size.x * size.y * size.z));
+    const attributes = this.mesh.geometry.attributes as Record<string, BufferAttribute>, [position, normal, uv, paint, piece] = ['position', 'normal', 'uv', 'paint', 'piece'].map((name) => attributes[name].array);
+    const first = slot * limits.triangles * 3, tint = new Color(o.color ?? 0xffffff), inner = o.inside === undefined || o.inside === null ? null : new Color(o.inside), scale = Math.cbrt(Math.abs(size.x * size.y * size.z));
+    // Mirrored: the triangles run the other way round, and the boxes lie the other way.
+    const mirrored = matrix.determinant() < 0, order = mirrored ? [0, 2, 1] : [0, 1, 2], { x: sx, y: sy, z: sz } = size, c = model.color;
     let v = first, triangles = 0;
     for (const [i, p] of taken.entries()) {
       s.first.push(v);
       for (let t = p.first; t < p.first + p.count; t++) {
-        const inside = !!model.inside[t] && (!!inner || own), c = model.color;
-        for (let k = t * 3; k < t * 3 + 3; k++, v++) {
-          position.setXYZ(v, model.position[k * 3] * size.x, model.position[k * 3 + 1] * size.y, model.position[k * 3 + 2] * size.z);
-          at.set(model.normal[k * 3] / size.x, model.normal[k * 3 + 1] / size.y, model.normal[k * 3 + 2] / size.z).normalize();
-          normal.setXYZ(v, at.x, at.y, at.z);
-          uv.setXY(v, model.uv[k * 2], model.uv[k * 2 + 1]);
-          // (Colours are linear; the bytes keep their square root, which is finer where it is dark.)
-          const of = (part: number, j: number): number => Math.sqrt(Math.min(1, inside ? part : part * (c ? c[t * 3 + j] / 255 : 1)));
-          const paints = inside ? (inner ?? WHITE) : tint;
-          paint.setXYZW(v, of(paints.r, 0), of(paints.g, 1), of(paints.b, 2), inside ? 1 : 0);
-          piece.setX(v, slot * limits.pieces + i);
+        const inside = !!model.inside[t] && (!!inner || this.inner);
+        const own = !inside && c, r = byte(inside ? (inner ? inner.r : 1) : own ? (tint.r * own[t * 3]) / 255 : tint.r), g = byte(inside ? (inner ? inner.g : 1) : own ? (tint.g * own[t * 3 + 1]) / 255 : tint.g), b = byte(inside ? (inner ? inner.b : 1) : own ? (tint.b * own[t * 3 + 2]) / 255 : tint.b);
+        for (let j = 0; j < 3; j++, v++) {
+          const k = t * 3 + order[j], x = model.normal[k * 3] / sx, y = model.normal[k * 3 + 1] / sy, z = model.normal[k * 3 + 2] / sz, l = Math.sqrt(x * x + y * y + z * z) || 1;
+          position[v * 3] = model.position[k * 3] * sx;
+          position[v * 3 + 1] = model.position[k * 3 + 1] * sy;
+          position[v * 3 + 2] = model.position[k * 3 + 2] * sz;
+          normal[v * 3] = x / l;
+          normal[v * 3 + 1] = y / l;
+          normal[v * 3 + 2] = z / l;
+          uv[v * 2] = model.uv[k * 2];
+          uv[v * 2 + 1] = model.uv[k * 2 + 1];
+          paint[v * 4] = r;
+          paint[v * 4 + 1] = g;
+          paint[v * 4 + 2] = b;
+          paint[v * 4 + 3] = inside ? 255 : 0;
+          piece[v] = slot * limits.pieces + i;
         }
       }
       triangles += p.count;
       q.fromArray(p.turn);
+      if (mirrored) q.set(q.x, -q.y, -q.z, q.w);
       s.back.push(q.clone().invert());
       const box = this.box(p.size, p.volume, scale);
       at.fromArray(p.center).applyMatrix4(matrix);
@@ -215,7 +245,7 @@ export class BrokenPieces {
       (s.bodies.bodies[i].rotation as Quaternion).copy(turn).multiply(q).normalize();
     }
     s.first.push(v);
-    for (const a of [position, normal, uv, paint, piece]) {
+    for (const a of Object.values(attributes)) {
       a.addUpdateRange(first * a.itemSize, triangles * 3 * a.itemSize);
       a.needsUpdate = true;
     }

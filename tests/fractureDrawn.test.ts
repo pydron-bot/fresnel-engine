@@ -1,9 +1,10 @@
 /** Pieces drawn, falling, asleep and gone (`src/experimental/fracture/brokenPieces.ts`). */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { allAtOnce } from '../src/core/steps';
 import { breakModel, pieceMesh } from '../src/experimental/fracture/broken';
 import { BrokenPieces, brokenPiecesFor } from '../src/experimental/fracture/brokenPieces';
+import { RigidFragments } from '../src/experimental/rigidFragments';
 import { compileNodeMaterial, wgslVertexInputs } from './fixtures/nodeShaders';
 
 const box = new THREE.BoxGeometry(1, 1, 1);
@@ -114,5 +115,65 @@ describe('broken pieces', () => {
       expect(shader.fragment).not.toMatch(/NaN|Infinity/);
       if (backend === 'wgsl') expect(wgslVertexInputs(shader.vertex)).toBeLessThanOrEqual(8);
     }
+  });
+
+  it('mirrored they are as solid as before, and face outwards', () => {
+    const p = new BrokenPieces({ pieces: 30, triangles: 3000 }), m = new THREE.Matrix4().makeScale(-1, 1, 1).setPosition(0, 0.5, 0);
+    p.add(crate(12), m);
+    const { normal, piece } = p.mesh.geometry.attributes, places = (p as unknown as { places: THREE.Vector4[] }).places, at = drawn(p), t = new THREE.Triangle(), n = new THREE.Vector3();
+    let volume = 0;
+    for (let i = 0; i < at.length; i += 3) {
+      t.set(at[i], at[i + 1], at[i + 2]);
+      volume += at[i].dot(at[i + 1].clone().cross(at[i + 2])) / 6;
+      if (t.getArea() < 1e-5) continue;
+      const q = places[piece.getX(i) * 2 + 1], own = n.fromBufferAttribute(normal as THREE.BufferAttribute, i).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+      expect(own.dot(t.getNormal(new THREE.Vector3()))).toBeGreaterThan(0.99);
+    }
+    expect(volume).toBeCloseTo(1, 4);
+    expect(p.hit({ x: 0.1, y: 5, z: 0.1 }, { x: 0, y: -1, z: 0 })!.point.y).toBeCloseTo(1, 4);
+  });
+
+  it('of a round thing nothing is missing on any tier, and what is missing is told once', () => {
+    const lathe = new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.26, 0.2], [0.12, 0.55], [0.15, 0.7], [0.12, 0.69], [0.09, 0.55], [0.22, 0.2], [0, 0.03]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
+    const mesh = { position: lathe.attributes.position.array, index: lathe.index!.array }, sum = (l: { volume: number }[]) => l.reduce((n, p) => n + p.volume, 0);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const tier of ['phone', 'low', 'medium', 'high', 'ultra'] as const) for (const seed of [1, 2]) {
+      const { objects, pieces, triangles } = brokenPiecesFor(tier), p = new BrokenPieces({ objects, pieces, triangles }), b = allAtOnce(breakModel(mesh, { pieces, triangles, seed, apart: false }));
+      p.add(b, stand());
+      const { taken } = (p as unknown as { slots: { taken: number[] }[] }).slots[0];
+      expect(sum(taken.map((i) => b.pieces[i])) / sum(b.pieces), tier).toBeGreaterThan(0.999);
+      expect(b.pieces.length, tier).toBeGreaterThan(5);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    const small = new BrokenPieces({ triangles: 300 }), all = allAtOnce(breakModel(mesh, { pieces: 20 }));
+    small.add(all, stand());
+    small.add(all, stand());
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('tell how long the oldest has lain there', () => {
+    const p = new BrokenPieces({ objects: 2 });
+    p.add(crate(4), stand());
+    p.update(1);
+    expect(p.room).toBe(Infinity);
+    p.add(crate(4), stand(5));
+    p.update(0.5);
+    expect(p.room).toBeCloseTo(1.5);
+    p.add(crate(4), stand(9));
+    expect(p.room).toBeCloseTo(0.5);
+  });
+
+  it('fall as fast as told, and still come to rest', () => {
+    const p = new BrokenPieces({ gravity: 22, stay: 99 }), slow = new BrokenPieces({ stay: 99 });
+    for (const x of [p, slow]) {
+      x.add(crate(8), stand(0, 6), { push: 0 });
+      for (let t = 0; t < 30; t++) x.update(1 / 60);
+    }
+    const y = (x: BrokenPieces) => Math.min(...drawn(x).map((v) => v.y));
+    expect(5.5 - y(p)).toBeGreaterThan(1.9 * (5.5 - y(slow)));
+    for (let t = 0; t < 10 * 60; t++) p.update(1 / 60);
+    expect(p.stats).toMatchObject({ pieces: 8, awake: 0 });
+    for (const g of [-1, 26, NaN]) expect(() => new RigidFragments(4, 0, g)).toThrow(RangeError);
   });
 });

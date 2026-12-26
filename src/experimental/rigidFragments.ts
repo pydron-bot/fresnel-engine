@@ -115,10 +115,13 @@ export class RigidFragments {
   constructor(
     readonly capacity = 30,
     private readonly floor: number | ((x: number, z: number) => number) = 0,
+    /** m/s², up to 25: a game whose cars and props fall faster than on Earth can have its debris do so too. */
+    private readonly gravity = 9.81,
   ) {
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 64)
       throw RangeError('Invalid fragment capacity');
     if (typeof floor !== 'function' && !Number.isFinite(floor)) throw RangeError('Invalid floor');
+    if (!(gravity >= 0 && gravity <= 25)) throw RangeError('Invalid gravity');
   }
   get bodies(): readonly RigidFragment[] {
     return this.boxes;
@@ -172,7 +175,7 @@ export class RigidFragments {
       if (b.asleep) continue;
       b.supported = false;
       b.restingOn = null;
-      b.velocity.y -= 9.81 * H;
+      b.velocity.y -= this.gravity * H;
       this.limit(b);
       b.position.addScaledVector(b.velocity, H);
       const speed = b.spin.length();
