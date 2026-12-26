@@ -35,6 +35,7 @@ import { buildTouchControls } from './touchControls';
 import { buildMud } from '../../src/webgpu/water/mud';
 import { buildWorldOcclusion } from '../../src/webgpu/post/topdown';
 import { buildFxPanel } from '../../src/webgpu/tools/fxPanel';
+import { mountDenseScenery, parseDenseConfig, type DenseSceneryHandle, type DenseView } from './exhibits/denseScenery';
 
 const STORE = 'techdemo.settings.v1';
 
@@ -1262,7 +1263,7 @@ function frame(): void {
 
   if (!waoBaked) {
     waoBaked = true;
-    wao.bake(renderer, scene, [grass.group, world.particles, mud.wheel], world.groundMeshes);
+    wao.bake(renderer, scene, waoHide(), world.groundMeshes);
   }
 
   const cpuLogicEnd = performance.now();
@@ -1365,7 +1366,7 @@ function frame(): void {
       else if (mode.startsWith('scene, live')) probe.bake(renderer, camera.position);
       else world.captureEnv(renderer);
     }
-    wao.refreshFallback(renderer, scene, [grass.group, world.particles, mud.wheel]);
+    wao.refreshFallback(renderer, scene, waoHide());
     gpu.end();
   }
 
@@ -1411,10 +1412,31 @@ function frame(): void {
   const cpuNow = performance.now() - cpuStart;
   cpuMs = cpuMs * 0.9 + cpuNow * 0.1;
   diag?.frame(realDt * 1000, cpuNow, cpuLogicEnd - cpuStart);
+  denseScenery?.update(renderer, camera, gpu, cpuNow, lastDraws, lastTris);
   if (frameNo === 2) loading.remove();
   if (autoBench && !autoBenchStarted && frameNo >= 5) {
     autoBenchStarted = true;
     void runBenchmark();
+  }
+}
+
+let denseScenery: DenseSceneryHandle | null = null;
+const denseConfig = parseDenseConfig(params, urlPreset, isWebGPU);
+const denseHideWao = params.get('denseHideWao') === '1';
+const waoHide = (): THREE.Object3D[] => [
+  grass.group, world.particles, mud.wheel,
+  ...(denseHideWao && denseScenery ? [denseScenery.group] : []),
+];
+if (denseConfig.scene !== 'none') {
+  loading.textContent = `Building dense scenery (${denseConfig.scene}, ${denseConfig.mode})…`;
+  denseScenery = await mountDenseScenery(denseConfig, scene, renderer, occlusion, gpu);
+  if (denseScenery) {
+    denseScenery.setView(denseConfig.view, camera, controls.target);
+    s.autoRotate = false;
+    controls.autoRotate = false;
+    controls.update();
+    if (denseConfig.mode === 'occlusion') s.occlusion = true;
+    if (denseConfig.scene === 'forest') forest.group.visible = false;
   }
 }
 
@@ -1437,4 +1459,15 @@ try {
 renderer.setAnimationLoop(frame);
 
 // A handle for poking from the console.
-Object.assign(window, { td: { s, world, camera, controls, renderer, apply, probe, gpu, wao, mud, forest, occlusion, grass, tour, soundscape, computeGpu, character, carShowcase, backend: backendName, bench: runBenchmark, get post() { return post; }, get csm() { return csm; }, get diag() { return diag; } } });
+Object.assign(window, { td: { s, world, camera, controls, renderer, apply, probe, gpu, wao, mud, forest, occlusion, grass, tour, soundscape, computeGpu, character, carShowcase, denseScenery, backend: backendName, bench: runBenchmark, get post() { return post; }, get csm() { return csm; }, get diag() { return diag; } } });
+if (denseScenery) {
+  Object.assign(window, {
+    __denseLab: {
+      config: denseScenery.config,
+      snapshot: () => denseScenery!.snapshot(),
+      setView: (v: DenseView) => { denseScenery!.setView(v, camera, controls.target); controls.update(); },
+      poseFlight: (u: number) => { denseScenery!.poseFlight(u, camera, controls.target); controls.update(); },
+      copyReadout: () => JSON.stringify(denseScenery!.snapshot(), null, 2),
+    },
+  });
+}
