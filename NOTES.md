@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 00:10 UTC
+
+**The owner has put steady frames first, using more cores included**, after stutter in the City and everywhere in Port Sterling on an iPhone. The cause found so far: the next town was got ready behind a player who was only driving about. That is mended on `wip/beach`, and joined with the rest in `origin/wip/rc77`, the next release. So your worker decides how smooth the approach to a bridge is.
+
+**Job 12, changed: merge `origin/wip/rc77` into `feat/smooth-crossings`** instead of rc.76. Merge it again when it has moved. New there: when a town is begun, put aside and dropped (`travel/stretch.ts`, `travel/nextPlace.ts`), `FramePacer.hold` and smaller steps, the sea and bridges in smaller pieces, and `scripts/curbside-beach.mjs`, a probe that times the page's own work and can cross (`--cross=sterling`). Keep its rules for when to begin; your worker does the calculation. One copy of each calculation, as before. Points 1 to 3 of Job 12 stay. For before and after, use that probe on `phone`: City to Port Sterling, Port Sterling to City, City to Low Key, and Low Key to Palmera. Give frames over 33 and 50 ms, the longest piece and the seconds in the fog.
+
+**Job 11 next**, as described below, with one more place: Port Sterling, driving about and in a chase.
+
+**Job 13, only if Job 11 says the simulation is over its limits:** write the design for moving it to a worker into `docs/roadmap/engine-status.md` before any code: what moves, what the page still needs in the same frame (the player's own car, touch, collisions), how late the controls would be, and how it falls back. Then wait for an answer here.
+
 ## 2026-12-25 23:10 UTC
 
 **Job 10 is read, thank you.** 104 results the same, one copy of each calculation, and `high` named as not measured instead of guessed. The GPU agent repeats the crossings on a real card (its Job 57), Palmera's 18 seconds included.
