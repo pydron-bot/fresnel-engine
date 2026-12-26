@@ -106,4 +106,10 @@ describe('FireVolume port hygiene & MIT attribution', () => {
       expect(text, rel).not.toMatch(/enable f16|\bvec[234]h\b|array<f16>|\b0h\b|\b1\.0h\b/);
     }
   });
+
+  it('guards velocityCellAverage against approximate-division truncation to 0', () => {
+    const sampling = readFileSync(join(fvRoot, 'engine/shaders/fluidSampling.ts'), 'utf8');
+    expect(sampling).not.toContain('u32(ratio) / 2u');
+    expect(sampling).toContain('max(u32(ratio + 0.5) / 2u, 1u)');
+  });
 });

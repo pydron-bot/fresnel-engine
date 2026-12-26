@@ -267,8 +267,8 @@ export class FireVolume {
   private rng = 0x71fe42;
   private nextBurstId = 1;
   private readonly smokeOut = new THREE.Color();
-  private readonly baseBrightness = 1.45;
-  private readonly baseSmokeDensity = 5.4;
+  private readonly baseBrightness = 0.82;
+  private readonly baseSmokeDensity = 6.2;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -298,29 +298,29 @@ export class FireVolume {
         ground: true,
       },
       flame: {
-        lifespan: 0.95,
-        heatRate: 3.1,
-        smokeRate: 1.9,
-        expansionRate: 0.55,
-        cooling: 0.56,
+        lifespan: 0.85,
+        heatRate: 2.9,
+        smokeRate: 1.65,
+        expansionRate: 0.35,
+        cooling: 0.60,
         color: '#ffffff',
         brightness: this.baseBrightness,
         opacity: 1.0,
-        temperature: 2950,
-        sootGlow: 1.35,
+        temperature: 2450,
+        sootGlow: 0.75,
       },
       smoke: {
         dissipation: 0.95,
-        color: '#24272c',
+        color: '#22252a',
         density: this.baseSmokeDensity,
-        scattering: 0.38,
-        shadowDensity: 3.6,
+        scattering: 0.36,
+        shadowDensity: 3.8,
       },
       motion: {
-        buoyancy: 5.0,
-        smokeWeight: 0.16,
-        damping: 0.1,
-        vorticity: 2.6,
+        buoyancy: 5.4,
+        smokeWeight: 0.14,
+        damping: 0.08,
+        vorticity: 4.5,
       },
       fuel: {
         enabled: options.fuelEnabled !== false,
@@ -353,11 +353,11 @@ export class FireVolume {
     await this.sim.initialize(this.renderer);
     if (this.disposed) return;
     this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.15 });
-    this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 1.35, scale: 3.2 });
+    this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 2.8, scale: 4.5 });
     this.explosionHandle = this.sim.addExplosion({
-      radius: 0.75,
-      charge: { flame: 0.25, heat: 3.8, smoke: 0.15, fuel: 0.65 },
-      outwardSpeed: 7.5,
+      radius: 0.7,
+      charge: { flame: 0.15, heat: 3.3, smoke: 0.25, fuel: 0.60 },
+      outwardSpeed: 7.2,
       variation: { period: 0.45, strength: 0.55 },
     });
     this.initialized = true;
@@ -628,7 +628,7 @@ export class FireVolume {
     if (dt > 0 && this.active) {
       // Subtle wind turbulence keeps flames lively even on calm days.
       const wSpeed = Math.hypot(this.windX, this.windZ);
-      this.turbForce?.configure({ strength: 1.15 + Math.min(2.2, wSpeed * 0.18), scale: 3.2 });
+      this.turbForce?.configure({ strength: 2.6 + Math.min(2.6, wSpeed * 0.22), scale: 4.5 });
       this.sim.update(dt);
     }
   }

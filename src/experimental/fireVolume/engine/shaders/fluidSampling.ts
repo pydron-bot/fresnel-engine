@@ -277,7 +277,7 @@ fn velocityCellAverage(t: texture_3d<f32>, id: vec3i) -> vec4f {
   if ratio < 1.5 {
     return loadCell(t, id, u.fieldGrid.xyz);
   }
-  let blocks = u32(ratio) / 2u;
+  let blocks = max(u32(ratio + 0.5) / 2u, 1u);
   var sum = vec4f(0);
   for (var z = 0u; z < blocks; z++) {
     for (var y = 0u; y < blocks; y++) {
