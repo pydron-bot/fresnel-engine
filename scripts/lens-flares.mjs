@@ -213,10 +213,18 @@ try {
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
         // The nearest car with nothing in front of its lamps.
-        for (const a of agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b)).slice(0, 8)) {
+        const clear = (x, z, r, but) => agents.every((b) => b === but || Math.hypot(b.x - x, b.z - z) > r);
+        const open = (a) => {
+          const p = a.sim ?? a, s = Math.sin(p.yaw ?? p.heading), c = Math.cos(p.yaw ?? p.heading), out = view.car, k = view.side / Math.abs(out);
+          for (let m = 3; m <= Math.abs(out) + 3; m += 2) if (!clear(p.x + Math.sign(out) * s * m + c * m * k, p.z + Math.sign(out) * c * m - s * m * k, 3.5, a)) return false;
+          return true;
+        };
+        const cars = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b));
+        for (const a of [...cars.filter(open), ...cars.filter((a) => !open(a))].slice(0, 8)) {
           w.car = a;
-          // The player beside it: the lights of cars far from them are not worked out.
-          d.teleport(a.x + 7, a.z + 7, 0);
+          // The player near it, in nobody's way: the lights of cars far from them are not worked out.
+          const spot = [[7, 7], [-7, 7], [7, -7], [-7, -7], [12, 0], [-12, 0], [0, 12], [0, -12]].find(([x, z]) => clear(a.x + x, a.z + z, 5)) ?? [7, 7];
+          d.teleport(a.x + spot[0], a.z + spot[1], 0);
           await w.frames(view.dark ? 60 : 24);
           if (!view.need) break;
           // (Held first: the traffic drives on, and through where the camera stands.)
