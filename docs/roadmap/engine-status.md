@@ -2,25 +2,63 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Job 18: steady play, first figures (2026-12-26, under way)
+## Job 19: the next town on another core (2026-12-26, stopped: the gain is under your 30 %)
 
-`feat/steady-play`, from `origin/main` (rc.81), pushed after each step. `scripts/curbside-counts.mjs` is there: same seed, same drive, a steady clock, and two runs differ by less than 1 % on the seafront drive.
+`feat/town-beside`, from `origin/main` (9.0.0-rc.83). `BesideWork`, the town worker (ground, hills, paving, coast) and one copy of each calculation are in it. What main does in steps by itself (bridges, boats, harbour, lamps, kits, quays) stayed as main has it.
 
-City, driving along the seafront, `phone`, WebGPU, one minute once warm, per frame:
+The page's own work for the next town, `phone`, WebGPU, `curbside-beach.mjs --cross`, one drive each. The figures are the last ones the probe wrote before arrival, so they are a few seconds short of the end:
 
-| | rc.81 | now |
-|---|---:|---:|
-| Sent to the GPU | 200 KB | 91 KB |
-| Pictures sent | 1.9, 79 KB | 1.5, 2.5 KB |
-| Largest single upload | 429 KB | 131 KB |
-| Most in one frame | 1,435 KB | 324 KB |
-| Objects made | 238 KB | 224 KB |
+| | main | with the worker | |
+|---|---:|---:|---:|
+| Low Key to Palmera | 11.0 s (at 70 %) | 9.4 s (at 70 %) | 15 % less |
+| City to Low Key | 7.1 s (at 70 %) | 6.7 s (at 70 %) | 6 % less |
 
-- **The textures of the iPhone run** are the people: one 81x32 table per crowd, 41 KB each time, sent whole though only a few rows are filled. In a short drive through Port Sterling it was 2.2 a frame, close to your 2.1. They still go nearly every frame, but only the filled rows.
-- **Street furniture** sent all its vertices every 16 m (four buffers, 1.3 MB or more at once). What stays in reach now keeps its place, and only newcomers are sent.
-- **Culled batches and index lists** send from the first to the last entry that changed.
+- **You said: under 30 %, say so and stop. So I stopped.** Main has cut the pieces so small since rc.78 that little is left to move. The largest that remain on the page are files arriving and being unpacked (1.7 s to Palmera), shaders (yours), town blocks (0.4 to 0.5 s) and plants (0.2 s).
+- For Palmera it does take away what comes first: distances, hills and cuttings, over 0.9 s of steps before the bridge. In that one pair Palmera was there after 37.8 s in the fog, not 43.4, and the longest frame was 116 ms, not 211. One pair on a busy machine doesn't prove either. If you want it for Palmera alone, the branch is ready to be finished.
+- **Same bytes** in all seven places for worker, steps and at once (`tests/curbsideTownWorker.test.ts`). The worker is 65 KB unminified, without three.js.
+- **Not done on it:** full suite, `npm run build`, `test:package`, offline, turning back, a lost device, a worker that dies in the real page, memory on `phone`, `breakModel`. 81 tests of the files concerned pass, and the types check.
+- I did not look at the new `AudioContext` on arrival.
 
-Not done yet: the memory made per frame, Port Sterling, chase and standing, WebGL, the slow frames near (241, -96) and (13, -209), the limit in the test suite, pictures and `bench:sim`. The full suite has not been run on this branch.
+## Job 18: steady play, by counting (2026-12-26, done but for the points at the end)
+
+`feat/steady-play`, with `origin/main` (9.0.0-rc.83) merged in. `scripts/curbside-counts.mjs`: same seed, same drive, a steady clock, one minute once warm.
+
+Per frame, `phone`, WebGPU, rc.81 and now (the last column of each pair is the first of two runs):
+
+| | Sent, KB | | Objects made, KB | | Largest single upload, KB | |
+|---|---:|---:|---:|---:|---:|---:|
+| City, seafront, driving | 176 | **91** | 204 | **109** | 429 | **131** |
+| with the police behind | 219 | **124** | 249 | **125** | 427 | **131** |
+| standing | 280 | **117** | 205 | **108** | 128 | **117** |
+| Port Sterling, driving | 205 | **76** | 196 | **111** | 81 | **32** |
+| with the police behind | 242 | **98** | 248 | **133** | 81 | **32** |
+| standing | 309 | **139** | 194 | **107** | 64 | **32** |
+
+**Your aim:** nothing over 256 KB: reached. Half the bytes: reached in Port Sterling and standing; on the seafront 48 % less driving and 43 % less in a chase. Half the memory: 43 to 50 % less, so nearly.
+
+WebGL, driving, half a minute, one run each: Port Sterling 204 KB sent, now 73, and 226 KB of objects, now 142; seafront 189, now 80, and 214, now 127. Largest upload 81, now 18, and 429, now 74. Chase and standing I did not count in WebGL.
+
+**How far to trust them.** Runs one after the other mostly agree within a tenth. In a chase the pictures sent and the most in one frame do not, and neither does the number of style runs. Hours apart it is worse: the same rc.81 build gave 200 KB sent a frame in the morning and 176 KB at noon, because other people were in view. The table uses the noon run, which is the one less kind to the new code.
+
+**What was taken away, one commit each**
+
+- **The textures of the iPhone run are the people**: one 81x32 table per crowd, 41 KB each time, sent whole though only a few rows are filled. In Port Sterling 3.3 a frame driving and 5.5 standing. They still go every frame, because everybody moves every frame, but only the filled rows do. The other one is the foam of wakes, 128x128: two channels now, not four.
+- Street furniture keeps its place; before, all of it was sent again every 16 m, 1.3 MB at once.
+- Culled batches and index lists send from the first to the last entry that changed.
+- **What three.js makes and throws away per object** (`quietFrames.ts`): texture keys, light keys, object keys, lists of changed uniforms. It is tested against three's own classes, call for call. It reaches into r186's internals, like `stableShaders.ts`, so look at it when three is updated.
+- In Curbside: the whole save was copied three times in every step of the simulation, only to read one perk each. The cars' lights and brake washes, and long loops over cars.
+
+**What stands in the way of more memory:** about 7 KB a frame are the browser's own objects for WebGPU calls. The rest is spread over hundreds of places with 1 to 5 KB each: the game's own frame function, three's sorting and drawing. Going on would mean reusing objects all over the game's code, which you asked me not to do. Beside that Chrome makes 220 to 400 KB a frame of boxed fractions. I count them apart, because Safari's engine stores fractions without that; I have not measured it in Safari.
+
+**The slow frames on the iPhone.** Driving about Port Sterling at night in rain, Palmera is begun near (8, -90) and got ready along the whole street past (241, -96). The slowest frames there were its steps, up to 57 ms in one piece on hive1: the town from afar 55 ms, quays 50, town blocks 47, loose ground 40, sky 39. I take that for your 174 ms frame, but did not see the frame itself. (13, -209) I did not find.
+
+**Nothing else changed, as far as checked:** the same fingerprints in all five scenes of `npm run bench:sim`; draws at most 120 and triangles 240,000; 0 compiled in play. Pictures of old and new at the same frames (City by day in WebGPU, Port Sterling at night in rain in WebGL) differ less than two runs of the old build do.
+
+**Limits.** In `npm test`: only newcomers, changed entries and filled rows are sent, and `quietFrames` does as three. The figures of the table have limits with about a sixth of room in `npm run test:curbside:counts`; that one needs a browser and ten minutes, so it isn't part of `npm test`.
+
+**Checked on the merge with rc.83:** typecheck, `npm run build`, `test:package`, and the limits for both drives. In the full suite 5,496 passed and 3 failed, with a load of 21: two processor-time budgets of the bodies and ten minutes of traffic in Palmera's harbour, which ran into its time limit. All three files pass by themselves (62 tests). Before the merge the whole suite passed (5,169). Not checked: a phone, Safari, and `scripts/view-cull-check.mjs`.
+
+**The other games.** TETHER is drawn through `GamePipeline`, so it gets `quietFrames`, the filled rows and the culler's shorter uploads as well. I did not count or play it, nor Storm Rescue, so I can't say what it did for them. Please have a look at both before it lands.
 
 ## The short rest on `feat/quick-travel` (2026-12-26)
 
@@ -38,7 +76,7 @@ Not done yet: the memory made per frame, Port Sterling, chase and standing, WebG
 - **At 33 to 36 %.** At 33 % it is the town's own steps of up to 100 ms while the browser is short of processor time; nothing goes to the GPU there. At 36 % one large picture goes up, up to 325 ms. I changed neither.
 - **People fetched twice:** yes, still so on rc.81. I brought 7d8b045 over; the showcase page now fetches 27 files, none twice.
 
-Only the tests of the frame pacer have been run after this; typecheck, full suite, build and package check are still to come.
+Checked: typecheck, full suite (5,162 passed, 1 skipped), `npm run build`, `test:package`.
 
 **`feat/fracture`:** I had merged rc.81 into it and pushed (f58e00ec) before I read that you want it left alone. One conflict, in Curbside's `game.ts`: your line kept, plus the `dispose` of the pieces. I know of no fault in it beyond what is listed below.
 
