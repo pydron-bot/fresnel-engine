@@ -13,13 +13,14 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
-import { addWorldLight, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { addWorldLight, interiorRoom, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, atan, attribute, cross, dFdx, dFdy, float, floor, fract, If, length, max, min, mix, normalize, positionWorld, select, sign, sin, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
+const { abs, atan, attribute, cameraPosition, clamp, cross, dFdx, dFdy, dot, float, floor, fract, If, length, max, min, mix, normalWorldGeometry, normalize, positionWorld, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
+const uRoomsOn = uniform(typeof location === 'undefined' || new URLSearchParams(location.search).get('rooms') !== '0' ? 1 : 0);
 
 /** Facade kinds (aBox.x). */
 const KIND = { house: 0, shop: 1, motel: 2, trailer: 3, boathouse: 4, lighthouse: 5, wood: 6, police: 7, fire: 8, hospital: 9, unit: 10, skylight: 11, front: 12, stone: 13 } as const;
@@ -578,8 +579,35 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
         c.assign(mix(c, slats.mul(mix(1, 0.25, night)), blind));
         const lamp = select(winHash(vec2(idx, kind.add(7))).greaterThan(0.82), vec3(0.45, 0.62, 1), mix(vec3(1, 0.68, 0.34), vec3(1, 0.85, 0.6), winHash(vec2(idx, 11))));
         const curtain = step(winHash(vec2(idx, 13)), 0.6).mul(step(0.55, abs(gLocal.x)));
-        glowOut.addAssign(gGlass.mul(lit).mul(lamp).mul(night).mul(port ? 0.42 : 0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind)));
-        glowOut.addAssign(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
+        const anyGlass = max(gGlass, glass).toVar();
+        const flatGlow = gGlass.mul(lit).mul(lamp).mul(night).mul(port ? 0.42 : 0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind))
+          .add(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
+        If(anyGlass.greaterThan(0.01).and(uRoomsOn.greaterThan(0.5)), () => {
+          const shopLit = glass.mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)).mul(night.mul(0.85).add(0.15));
+          const rmLit = max(gGlass.mul(lit).mul(night), shopLit).toVar();
+          const ray = normalize(I.world.sub(cameraPosition)).toVar();
+          const ng = normalize(normalWorldGeometry).toVar();
+          const rx = dot(ray, vec3(ng.z, 0, ng.x.negate())).toVar();
+          const ry = ray.y;
+          const rz = max(dot(ray, ng).negate(), 0.08).toVar();
+          const shopU = fract(u.div(3.2).add(0.5)).sub(0.5).mul(2.8);
+          const roomX = select(glass.greaterThan(0.5), shopU, gLocal.x.mul(1.05));
+          const roomY = select(glass.greaterThan(0.5), clamp(v.sub(0.35), 0, 2.45), upv.mul(2.2).add(0.25));
+          const h1 = winHash(vec2(idx, kind.add(17)));
+          const h2 = winHash(vec2(idx, kind.add(29)));
+          const h3 = winHash(vec2(idx, kind.add(43)));
+          const rm = interiorRoom({
+            gx: roomX, gy: roomY, width: float(2.8), height: float(2.7), depth: 3.1,
+            rx, ry, rz, h1, h2, h3, above: select(glass.greaterThan(0.5), float(0), float(1)),
+            night, time: worldLight.time, lit: rmLit, dayGain: 0.16, lampGain: port ? 0.9 : 1.35, lampOrb: true,
+          });
+          // By day keep a light sky reflection over the recessed room; at night lamps & flickering TVs carry through emissive.
+          const skyMix = float(0.18).mul(float(1).sub(night));
+          c.assign(mix(c, mix(rm.radiance.mul(2.3), paneC, skyMix), anyGlass.mul(float(1).sub(blind.mul(0.85)))));
+          glowOut.addAssign(rm.radiance.mul(anyGlass).mul(night.mul(port ? 0.72 : 1.25).add(glass.mul(0.22))).mul(float(1).sub(blind.mul(0.55))));
+        }).Else(() => {
+          glowOut.addAssign(flatGlow);
+        });
         out.assign(c);
       });
     });
