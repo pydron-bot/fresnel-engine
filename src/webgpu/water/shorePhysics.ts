@@ -259,14 +259,15 @@ export class CurlingShoreBreakers {
       const distFade = float(1).sub(smoothstep(54.0, 86.0, dCam));
       const vLip = clamp(positionWorld.y.div(max(mix(float(0.45), float(1.15), this.uState), float(0.15))), 0, 1);
       const ndl = clamp(dot(normalWorld, this.uSunDir), 0, 1);
-      const sunEnergy = clamp(this.uSunColor.r.mul(0.35).add(this.uSunColor.g.mul(0.45)).add(this.uSunColor.b.mul(0.20)), 0.05, 1.0);
-      // Translucent backlit emerald/turquoise crest face + frothy white plunging lip (strictly dark at night!).
+      const sunEnergy = clamp(this.uSunColor.r.mul(0.35).add(this.uSunColor.g.mul(0.45)).add(this.uSunColor.b.mul(0.20)), 0.0, 1.0).toVar();
+      const dayMask = smoothstep(0.18, 0.55, sunEnergy).toVar();
+      // Translucent backlit emerald/turquoise crest face + frothy white plunging lip (zero night glow!).
       const breakTex = sin(uvP.x.mul(2.1).add(this.uTime.mul(1.8))).mul(0.5).add(0.5)
         .mul(sin(uvP.y.mul(2.7).sub(this.uTime.mul(1.4))).mul(0.5).add(0.5));
       const lipFoam = smoothstep(0.56, 0.90, vLip.add(breakTex.mul(0.22))).toVar();
-      const sss = this.uScatter.mul(sunEnergy.mul(ndl.mul(0.65).add(0.55))).mul(vLip.mul(0.6).add(0.4));
-      const faceCol = mix(this.uDeep.mul(sunEnergy.mul(0.65).add(0.06)), sss, smoothstep(0.15, 0.72, vLip));
-      const foamCol = vec3(0.92, 0.95, 0.98).mul(this.uSunColor.mul(ndl.mul(0.85).add(0.15))).mul(sunEnergy.mul(0.92).add(0.04));
+      const sss = this.uScatter.mul(dayMask.mul(ndl.mul(0.65).add(0.45))).mul(vLip.mul(0.6).add(0.4));
+      const faceCol = mix(this.uDeep.mul(sunEnergy.mul(0.65).add(0.05)), sss, smoothstep(0.15, 0.72, vLip).mul(dayMask));
+      const foamCol = vec3(0.92, 0.95, 0.98).mul(this.uSunColor.mul(ndl.mul(0.85).add(0.15))).mul(sunEnergy.mul(0.88).add(0.04));
       const col = mix(faceCol, foamCol, lipFoam);
       const alpha = smoothstep(0.03, 0.25, vLip).mul(mix(float(0.62), float(0.92), lipFoam)).mul(distFade);
       return vec4(col as N, alpha as N);

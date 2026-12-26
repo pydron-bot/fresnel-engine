@@ -346,6 +346,7 @@ export class OpenWaterPro {
     camera: THREE.PerspectiveCamera,
     sunDir: THREE.Vector3,
     boat?: KelvinBoatInput | null,
+    sunColor?: THREE.Color | null,
   ): void {
     if (this.disposed) return;
     this.sea.update(dt, camera.position);
@@ -364,7 +365,7 @@ export class OpenWaterPro {
     }
     if (this.curling) {
       const p = WATER_TYPES[this.waterType];
-      const sunCol = new THREE.Color(1, 0.96, 0.88).multiplyScalar(Math.max(0.05, Math.min(1.0, sunDir.y * 2.2)));
+      const sunCol = sunColor ? sunColor.clone() : new THREE.Color(1, 0.96, 0.88).multiplyScalar(Math.max(0.05, Math.min(1.0, sunDir.y * 2.2)));
       this.curling.update(this.sea.time, this.sea.state, sunDir, sunCol, new THREE.Color(p.deep), new THREE.Color(p.scatter));
     }
     if (this.floaters) {

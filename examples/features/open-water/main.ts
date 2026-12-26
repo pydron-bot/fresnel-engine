@@ -301,10 +301,10 @@ const skyReflectOverride = modeNew
       if (!reflRT) return cloudSky;
       const rNode = texture(reflRT.texture, vec2(0));
       if (reflMode === 'planar') {
-        // 1/3-res true mirrored planar reflection perturbed softly by wave normal (calm water gate via uReflActive!).
-        const pUv = clamp(vec2(screenUV.x, float(1.0).sub(screenUV.y)).add(vec2(ctx.Nn.x, ctx.Nn.z).mul(0.042)), vec2(0.004, 0.004), vec2(0.996, 0.996));
+        // 1/3-res true mirrored planar reflection perturbed softly by wave normal, fading cleanly to cloud sky at range (no seabed horizon seam).
+        const pUv = clamp(vec2(screenUV.x, float(1.0).sub(screenUV.y)).add(vec2(ctx.Nn.x, ctx.Nn.z).mul(0.036)), vec2(0.004, 0.004), vec2(0.996, 0.996));
         const pCol = rNode.sample(pUv).level(float(0)).rgb;
-        return mix(cloudSky, pCol, uReflActive.mul(float(1).sub(smoothstep(180, 460, ctx.eyeDist))).mul(0.88));
+        return mix(cloudSky, pCol, uReflActive.mul(float(1).sub(smoothstep(52, 130, ctx.eyeDist))).mul(0.92));
       }
       // Lightweight 6-step screen-space raymarch fallback to sky with clouds on misses/screen edges!
       const sUvBase = vec2(screenUV.x, max(float(0.02), float(1.0).sub(screenUV.y))).toVar();
@@ -1051,7 +1051,7 @@ function renderOnce(dt: number): void {
   water.sea.time = simTime;
   uWaterTime.value = simTime;
   syncBoatAndBuoys(frozen ? 0 : dt);
-  water.update(renderer, frozen ? 0 : dt, camera, uSunDir.value, SCENE_KIND === 'boat' ? boatPose : null);
+  water.update(renderer, frozen ? 0 : dt, camera, uSunDir.value, SCENE_KIND === 'boat' ? boatPose : null, tod === 'night' ? new THREE.Color(0.02, 0.03, 0.06) : uSunColor.value);
   controls.update();
 
   // Optional 1/3-res scene reflection pass (`ssr` or calm-gated `planar` mirror!).

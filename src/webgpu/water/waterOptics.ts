@@ -266,12 +266,12 @@ export function applySideBounceCaustics(
   // Downward-facing undersides (quay soffit, hull flare) & vertical sea-facing walls catch upward-bounced caustics.
   const faceMask = clamp(float(1.0).sub(max(worldNormal.y, float(0))).mul(1.15), 0, 1).toVar();
   const sunUp = smoothstep(0.08, 0.38, sunDir.y);
-  // Dual-wave upward shimmer using horizontal + elevation coords so light dances across hulls/quay walls with the swell.
-  const u = worldPos.x.mul(0.62).add(worldPos.z.mul(0.38)).add(elev.mul(0.45));
-  const v = worldPos.z.mul(0.58).sub(worldPos.x.mul(0.34)).sub(elev.mul(0.32));
-  const w1 = sin(u.mul(1.48).add(time.mul(1.15)).add(cos(v.mul(1.22).sub(time.mul(0.84)))));
-  const w2 = sin(v.mul(1.72).sub(time.mul(0.95)).add(cos(u.mul(1.36).add(time.mul(0.72)))));
-  const net = pow(clamp(float(1.0).sub(abs(w1.add(w2)).mul(0.54)), 0, 1), float(4.2));
-  const shimmer = net.mul(vec3(0.78, 0.98, 1.0)).mul(sunColor).mul(hMask).mul(faceMask).mul(sunUp).mul(strength);
-  return baseCol.add(shimmer.mul(baseCol.mul(0.55).add(vec3(0.45))));
+  // Crisp upward-bounced caustic light net dancing along quay walls/soffits, lower hulls & coastal rock faces.
+  const u = worldPos.x.mul(0.85).add(worldPos.z.mul(0.45)).add(elev.mul(0.65));
+  const v = worldPos.z.mul(0.80).sub(worldPos.x.mul(0.42)).sub(elev.mul(0.48));
+  const w1 = sin(u.mul(1.62).add(time.mul(1.15)).add(cos(v.mul(1.38).sub(time.mul(0.84)))));
+  const w2 = sin(v.mul(1.88).sub(time.mul(0.95)).add(cos(u.mul(1.51).add(time.mul(0.72)))));
+  const net = pow(clamp(float(1.0).sub(abs(w1.add(w2)).mul(0.56)), 0, 1), float(3.0));
+  const shimmer = net.mul(vec3(0.68, 0.98, 1.0)).mul(sunColor).mul(hMask).mul(faceMask).mul(sunUp).mul(strength * 1.45);
+  return baseCol.add(shimmer.mul(baseCol.mul(0.45).add(vec3(0.55))));
 }
