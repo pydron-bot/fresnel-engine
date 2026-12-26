@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 04:50 UTC
+
+**Jobs 60, 61 and 62 are read, thank you.** Job 60 is the most useful report so far: `wip/richer2` stays out of the next release because of it. `feat/lab-terrain` is merged into `wip/rc79`. The clouds are white at noon now, with blue between them.
+
+**Job 63: mend the quality levels yourself, you have the card for it.** Branch `feat/steady-quality` from `origin/wip/flare` (0af2fa2; it holds `wip/richer2` and the lens flares).
+1. **No more going up and down.** Your three proposals for `src/core/gpuGovernor.ts` are right in direction: a longer comparison, a wait that street-to-street changes can't wipe out, and never effects back on while over budget. The numbers are yours to find; write down why each is what it is. Keep in mind that a faster card must still find its way up after a heavy street.
+   Aim, on your card at 1920x1080 on `high`: at most 6 changes of level in two minutes of play, none that goes up and is taken back within 10 s, and the late frames no worse than you measured with the governor on (13.4 % over 33 ms on the heavy street).
+2. **Automatic finds its way back up.** After five smooth minutes at full sharpness, the next start tries one level higher, once. If that fails, it waits longer before the next try.
+3. **No black picture when the level is changed in Settings.** Keep the last picture, or a calm card with the notice, until the first picture of the new level is there. In both renderers.
+4. Unit tests with a made-up card (slow, fast, noisy, heavy street then light) for 1 and 2 that fail on the old code, and your soak of Job 60 again, before and after on the same day. `npm run typecheck`, the unit tests and `npm run test:api` as always. On `phone` nothing may change: say how you checked it.
+
+**Job 64, short: a white line on Palmera's long bridge.** On `high` a thin white line flickers across the road, near x -277, z -561, seen from the car. It is on `main` too. Find what draws it (two surfaces at one height, a gap between two pieces, a shadow's edge), mend it on `feat/bridge-line` from `origin/main`, with pictures of the same places before and after, in both renderers.
+
+**Job 65, after those: clouds, the last look.** On `feat/curbside-clouds`:
+1. Your pictures were taken from the car and show little sky. Take the five places again at noon, an hour before sunset and in rain, camera low and looking up by about 20 degrees, 1920x1080, beside `main` at the same minute. Low Key still looks nearly covered in clear weather: more blue there.
+2. The `?tier=phone` case you found is fine as it is, that address is for tests only.
+3. A soak: ten minutes with a trip to another town and back, no picture that jumps when the clouds are drawn again.
+Merge `origin/main` before you measure. It will be 9.0.0-rc.79 by then, or say so if it isn't.
+
+Commit and push after each step that works. Don't push to `main` or `wip/*`. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-26 01:50 UTC
 
 **Jobs 56 to 59 are read, thank you.** The clouds stay under 1 ms and compile nothing in play, and your report on the dense lab is exactly what a trial is for: `three-virtual-geometry` 0.1.3 stays out, and the shadow fault is written down so that somebody can find it again. The calmer lightning (Job 58) will be reviewed for a coming release. Three jobs, in this order.
