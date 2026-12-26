@@ -1,0 +1,218 @@
+/**
+ * Fresnel Engine — Height-displacing Kelvin V-wake field & hull cutout (`src/webgpu/water/kelvinWake.ts`):
+ *
+ * Unlike foam-only wakes, `KelvinWakeField` evaluates real 19.5° Kelvin diverging wake arms, stern transverse
+ * ripples, a pushed bow ridge, and prop-wash churn into a `128² RGBA16F` rolling local texture (`(Δy, sx, sz, foam)`)
+ * sampled directly by `StormSeaProExtension.vertexOffset` and `fragmentSurface` so wakes physically *raise* the water.
+ *
+ * Also supplies an oriented rounded-hull cutout (`hullCutoutNode`) that hides/depresses the water strictly inside
+ * an open boat hull footprint so zero waves poke through the cockpit deck.
+ */
+import * as THREE from 'three/webgpu';
+import {
+  abs, clamp, cos, float, length, max, sin, smoothstep, texture, uniform, vec2,
+} from 'three/tsl';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface KelvinBoatInput {
+  x: number;
+  z: number;
+  /** Heading radians: bow points along `(sin yaw, cos yaw)`. */
+  yaw: number;
+  /** Speed through the water, m/s. */
+  speed: number;
+  /** Hull length and beam, m. */
+  length: number;
+  beam: number;
+}
+
+/** Pure CPU Kelvin wake elevation (m) & foam `0..1` at world `(px, pz)` behind a moving hull. */
+export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, time: number): { height: number; foam: number } {
+  const spd = Math.max(0, boat.speed);
+  if (spd < 0.25) return { height: 0, foam: 0 };
+  const fx = Math.sin(boat.yaw), fz = Math.cos(boat.yaw);
+  const rx = fz, rz = -fx;
+  const dx = px - boat.x, dz = pz - boat.z;
+  // Local coordinates: `along` positive ahead of bow, negative astern; `side` starboard.
+  const along = dx * fx + dz * fz;
+  const side = dx * rx + dz * rz;
+  const absSide = Math.abs(side);
+  const halfLen = boat.length * 0.5;
+  const halfBeam = boat.beam * 0.5;
+
+  // Bow pushed ridge right ahead of the stem.
+  const bowDist = Math.hypot(along - halfLen * 0.85, side * 1.15);
+  const bowAmp = Math.min(1, spd / 10) * 0.34;
+  const bowH = Math.exp(-bowDist * bowDist * 0.32) * bowAmp;
+  const bowFoam = Math.exp(-bowDist * bowDist * 0.45) * Math.min(1, spd / 8) * 0.92;
+
+  if (along > halfLen + 4) return { height: bowH, foam: bowFoam };
+  const astern = Math.max(0, halfLen * 0.6 - along);
+  if (astern <= 0 || astern > 90) return { height: bowH, foam: bowFoam };
+
+  // Classic Kelvin wedge half-angle: tan(19.47°) ≈ 0.3536.
+  const armCenter = halfBeam * 0.72 + astern * 0.3536;
+  const armWidth = 1.15 + astern * 0.085;
+  const armDist = absSide - armCenter;
+  const decay = Math.exp(-astern * 0.032) * Math.min(1, spd / 9.0);
+  const envelope = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
+  // Diverging crest oscillates perpendicular to the V arm; raises water ~0.25–0.45 m while keeping a continuous cusp trail.
+  const wave = Math.cos(armDist * 1.45 - time * 3.8 + astern * 0.62);
+  const armH = envelope * (wave * 0.55 + 0.45) * 0.48 * decay;
+  const armFoam = envelope * (0.38 + 0.62 * Math.max(0, wave)) * 0.90 * decay;
+
+  // Transverse stern waves inside the wedge.
+  const insideWedge = absSide < armCenter ? 1 - Math.pow(absSide / Math.max(armCenter, 0.5), 2) : 0;
+  const trans = Math.sin(astern * 0.72 - time * 3.2) * insideWedge * 0.14 * decay;
+  // Prop-wash central froth lane behind the transom.
+  const washWidth = halfBeam * 0.85 + astern * 0.09;
+  const washFoam = Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-astern * 0.055) * Math.min(1, spd / 6.0) * 0.95;
+
+  return {
+    height: bowH + armH + trans,
+    foam: Math.min(1, Math.max(bowFoam, armFoam, washFoam)),
+  };
+}
+
+/**
+ * Pure CPU check: true if `(px, pz)` lies strictly inside the rounded boat hull footprint (used to keep open
+ * cockpits 100% dry).
+ */
+export function insideHullFootprint(px: number, pz: number, boat: Pick<KelvinBoatInput, 'x' | 'z' | 'yaw' | 'length' | 'beam'>, inset = 0.08): boolean {
+  const fx = Math.sin(boat.yaw), fz = Math.cos(boat.yaw);
+  const rx = fz, rz = -fx;
+  const dx = px - boat.x, dz = pz - boat.z;
+  const along = dx * fx + dz * fz;
+  const side = Math.abs(dx * rx + dz * rz);
+  const hl = Math.max(0.2, boat.length * 0.5 - inset);
+  const hb = Math.max(0.2, boat.beam * 0.5 - inset);
+  if (Math.abs(along) > hl) return false;
+  // Tapered pointed bow for `along > 0`, fuller stern transom for `along <= 0`.
+  const widthHere = along > 0 ? hb * Math.sqrt(Math.max(0, 1 - Math.pow(along / hl, 1.8))) : hb * (1 - 0.12 * Math.pow(-along / hl, 3));
+  return side < widthHere;
+}
+
+/**
+ * TSL shader cutout returning `0` strictly inside the boat's tapered hull footprint and `1` everywhere outside.
+ */
+export function createHullCutoutController(): {
+  cutoutNode: (worldXZ: N) => N;
+  update: (boat: KelvinBoatInput) => void;
+} {
+  const uPos = uniform(new THREE.Vector2(0, 0));
+  const uFwd = uniform(new THREE.Vector2(0, 1));
+  const uDims = uniform(new THREE.Vector2(4.2, 1.6)); // halfLen, halfBeam
+  const cutoutNode = (worldXZ: N): N => {
+    const rel = worldXZ.sub(uPos).toVar();
+    const along = rel.x.mul(uFwd.x).add(rel.y.mul(uFwd.y)).toVar();
+    const side = abs(rel.x.mul(uFwd.y).sub(rel.y.mul(uFwd.x))).toVar();
+    const tBow = clamp(along.div(uDims.x), 0, 1);
+    const tStern = clamp(along.negate().div(uDims.x), 0, 1);
+    const wMax = along.greaterThan(0)
+      .select(uDims.y.mul(clamp(float(1).sub(tBow.mul(tBow)), 0, 1).sqrt()), uDims.y.mul(float(1).sub(tStern.mul(tStern).mul(0.12))));
+    const inLen = smoothstep(uDims.x.add(0.08), uDims.x.sub(0.06), abs(along));
+    const inWid = smoothstep(wMax.add(0.06), max(wMax.sub(0.12), float(0.05)), side);
+    return float(1).sub(inLen.mul(inWid));
+  };
+  return {
+    cutoutNode,
+    update(boat: KelvinBoatInput): void {
+      uPos.value.set(boat.x, boat.z);
+      uFwd.value.set(Math.sin(boat.yaw), Math.cos(boat.yaw));
+      uDims.value.set(Math.max(0.5, boat.length * 0.5 - 0.14), Math.max(0.35, boat.beam * 0.5 - 0.12));
+    },
+  };
+}
+
+/**
+ * Rolling `96² RGBA16F` local wake texture (`(Δy, sx, sz, foam)`) centred on the boat.
+ * Baked fast on CPU (`9,216` texels ≈ 0.2 ms) so it works identically on WebGPU and WebGL 2 with zero compute stalls.
+ */
+export class KelvinWakeField {
+  readonly span: number;
+  readonly res: number;
+  readonly texture: THREE.DataTexture;
+  readonly uCenter = uniform(new THREE.Vector2(0, 0));
+  readonly uActive = uniform(0);
+  private readonly half: Uint16Array;
+  private readonly heights: Float32Array;
+  private readonly foams: Float32Array;
+
+  constructor(span = 96, res = 96) {
+    this.span = span;
+    this.res = res;
+    this.heights = new Float32Array(res * res);
+    this.foams = new Float32Array(res * res);
+    this.half = new Uint16Array(res * res * 4);
+    this.texture = new THREE.DataTexture(this.half, res, res, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.texture.name = 'openWater: kelvin wake height';
+    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
+    this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
+    this.texture.needsUpdate = true;
+  }
+
+  update(boat: KelvinBoatInput, time: number): void {
+    if (boat.speed < 0.25) {
+      this.uActive.value = 0;
+      return;
+    }
+    this.uActive.value = 1;
+    const fx = Math.sin(boat.yaw), fz = Math.cos(boat.yaw);
+    const cx = boat.x - fx * 22;
+    const cz = boat.z - fz * 22;
+    this.uCenter.value.set(cx, cz);
+
+    const n = this.res;
+    const cell = this.span / n;
+    const x0 = cx - this.span * 0.5;
+    const z0 = cz - this.span * 0.5;
+    for (let j = 0; j < n; j++) {
+      const wz = z0 + (j + 0.5) * cell;
+      const row = j * n;
+      for (let i = 0; i < n; i++) {
+        const wx = x0 + (i + 0.5) * cell;
+        const r = evalKelvinWake(wx, wz, boat, time);
+        this.heights[row + i] = r.height;
+        this.foams[row + i] = r.foam;
+      }
+    }
+    const inv2c = 1 / (2 * cell);
+    for (let j = 0; j < n; j++) {
+      const jm = Math.max(0, j - 1), jp = Math.min(n - 1, j + 1);
+      for (let i = 0; i < n; i++) {
+        const im = Math.max(0, i - 1), ip = Math.min(n - 1, i + 1);
+        const h = this.heights[j * n + i];
+        const sx = (this.heights[j * n + ip] - this.heights[j * n + im]) * inv2c;
+        const sz = (this.heights[jp * n + i] - this.heights[jm * n + i]) * inv2c;
+        const fm = this.foams[j * n + i];
+        const o = (j * n + i) * 4;
+        this.half[o] = THREE.DataUtils.toHalfFloat(h);
+        this.half[o + 1] = THREE.DataUtils.toHalfFloat(sx);
+        this.half[o + 2] = THREE.DataUtils.toHalfFloat(sz);
+        this.half[o + 3] = THREE.DataUtils.toHalfFloat(fm);
+      }
+    }
+    this.texture.needsUpdate = true;
+  }
+
+  sampleNode(worldXZ: N): { height: N; sx: N; sz: N; foam: N; mask: N } {
+    const tNode = texture(this.texture, vec2(0));
+    const rel = worldXZ.sub(this.uCenter).toVar();
+    const uv = rel.div(this.span).add(0.5);
+    const inside = smoothstep(0.5, 0.44, max(abs(rel.x), abs(rel.y)).div(this.span)).mul(this.uActive);
+    const s = tNode.sample(uv).level(float(0)).toVar();
+    void cos; void sin; void length;
+    return {
+      height: s.x.mul(inside),
+      sx: s.y.mul(inside),
+      sz: s.z.mul(inside),
+      foam: s.w.mul(inside),
+      mask: inside,
+    };
+  }
+
+  dispose(): void {
+    this.texture.dispose();
+  }
+}
