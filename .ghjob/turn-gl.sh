@@ -1,0 +1,2 @@
+. /tmp/scratch/still-review/b.sh
+timeout 1700 node scripts/review-probe.mjs --route=city,sterling --backend=webgl --review=0.42,0.48,0.55,0.62 --only > /tmp/t.out 2>&1; show /tmp/t.out; exit 0
