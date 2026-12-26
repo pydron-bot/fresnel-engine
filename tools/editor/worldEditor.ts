@@ -1,3 +1,4 @@
+import { EditorRaycaster } from './picking';
 import { pierWorld, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
 import { placeAcrossTiles } from './surfacePlacement';
@@ -496,7 +497,7 @@ export async function startWorlds() {
     notify('One finger edits · two fingers pan and zoom');
   }
   const radius = el<HTMLInputElement>('radius');
-  const raycaster = new T.Raycaster();
+  const raycaster = new EditorRaycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
   function aim(e: PointerEvent) {
     aimAt(raycaster, canvas, camera, e);

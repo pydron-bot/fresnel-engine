@@ -5,7 +5,7 @@
  * {@link NextPlace.ready}, the page can put it on screen between two frames (`main.ts`); should they turn back,
  * {@link NextPlace.drop} lets it go.
  */
-import { FramePacer } from '../../../src/index';
+import { FramePacer, yieldToPaint } from '../../../src/index';
 import type { FreedWorld, GamePipeline } from '../../../src/webgpu';
 import { endMapAssets } from '../pageAssets';
 import { BootTimer } from '../bootTimings';
@@ -59,6 +59,7 @@ export class NextPlace {
   state: 'preparing' | 'ready' | 'failed' | 'dropped' = 'preparing';
   /** Settles when it is ready or never will be. */
   readonly done: Promise<void>;
+  private readonly host: CurbsideHost;
   private readonly atLive: (() => void)[] = [];
   /** What a boot that is let go half done leaves outside its own page and world. */
   private readonly undo: (() => void)[] = [];
@@ -90,7 +91,7 @@ export class NextPlace {
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
     // place, whose host kept the one before it, and so on for every place they have been to.
     let source: GamePipeline | null = playing;
-    const host: CurbsideHost = {
+    const host: CurbsideHost = (this.host = {
       ...services,
       radio: this.whileLive(services.radio),
       road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), rest: () => this.live && services.road.rest(), forget: (far) => this.live && services.road.forget(far) },
@@ -116,7 +117,7 @@ export class NextPlace {
         page.world = () => p.enterWorld();
         return Promise.resolve(p);
       },
-    };
+    });
     this.done = this.run(host, boot, timer);
   }
 
@@ -404,6 +405,8 @@ export class NextPlace {
   goLive(): void {
     this.live = true;
     this.pacer.stop();
+    // No more steps to wait for: a warm-up from now on (another picture level) goes as the page's first session's.
+    Object.assign(this.host, { rest: undefined, pace: undefined, breathe: yieldToPaint });
     const rest = this.turns.slice(this.turnHead);
     this.turns.length = 0;
     this.turnHead = 0;
@@ -430,8 +433,7 @@ export class NextPlace {
     if (session) {
       this.page.run(() => {
         session.loop.stop();
-        session.disposeStorm?.();
-        session.disposeDetail?.();
+        void session.disposeDetail?.();
       });
     } else if (this.undo.length) this.page.run(() => this.undo.splice(0).forEach((fn) => fn()));
     this.atLive.length = 0;

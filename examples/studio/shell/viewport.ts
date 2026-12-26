@@ -1,3 +1,6 @@
+import { stops } from '../guards/simulation';
+import { watch } from '../guards/play';
+import { weather } from './weather';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
@@ -32,7 +35,7 @@ export interface Direction {
 }
 
 /** Whole numbers for a display, and the exact place and time beside them. */
-export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number; respawned?: boolean }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
@@ -53,6 +56,8 @@ export async function viewport(
   select: (id: string, multi: boolean) => void,
   move: (x: number, z: number) => void,
   cast?: typeof import('../motion/runtime').cast,
+  plant?: typeof import('../trees/stand').stand,
+  ray = new T.Raycaster(),
 ) {
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -84,7 +89,6 @@ export async function viewport(
   const selection = new T.Box3Helper(new T.Box3(), 0x61ffda);
   scene.add(selection);
   const objects = new Map<string, T.Object3D>();
-  const ray = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
   let doc: Layout,
     selected = new Set<string>(),
@@ -106,6 +110,8 @@ export async function viewport(
     acc = 0,
     overlay: ReturnType<typeof inspectFrame> | undefined;
   const keys = new Set<string>();
+  /** A brush has the first finger and the left button. */
+  let brushing = false;
   let gesture: { pointer: number; id?: string; origin: T.Vector3; client: T.Vector2; moving: boolean } | undefined;
   const listeners = new AbortController();
   const signal = listeners.signal;
@@ -115,7 +121,63 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
+  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement } | undefined;
+  const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
+  const pins = new T.Group();
+  const pinShape = new T.SphereGeometry(0.14, 8, 6);
+  const pinPaint = new T.MeshBasicMaterial({ color: 0xffd65c, depthTest: false });
+  scene.add(pins);
+  route.renderOrder = 100;
+  route.frustumCulled = false;
+  route.visible = false;
+  scene.add(route);
+  function endPatrol() {
+    drawing?.bar.remove();
+    drawing = undefined;
+    controls.enabled = activeScene === scene;
+  }
+  function drawPatrol(id: string, add: (x: number, z: number) => void) {
+    endPatrol();
+    const bar = document.createElement('div'),
+      done = document.createElement('button'),
+      hint = document.createElement('output');
+    bar.className = 'surfacePanel';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Draw patrol');
+    done.type = 'button';
+    done.textContent = 'Done';
+    done.onclick = endPatrol;
+    hint.textContent = 'Tap the ground to add a stop · drag or pinch to look around';
+    bar.append(done, hint);
+    canvas.parentElement!.append(bar);
+    drawing = { id, add, bar };
+    // A tap adds a stop. Drag and pinch still navigate the view.
+    const guard = nodes(doc).find(n => n.id === id)!;
+    controls.target.set(guard.position[0], -.5, guard.position[2]);
+    camera.position.copy(controls.target).add(new T.Vector3(0, 24, 9));
+    controls.update();
+    invalidate();
+  }
   function highlight() {
+    const guard = nodes(doc).find(n => n.guard && selected.has(n.id));
+    if (drawing && drawing.id !== guard?.id) endPatrol();
+    pins.visible = route.visible = !!guard;
+    if (guard) {
+      const points = stops(guard);
+      while (pins.children.length < points.length) {
+        const pin = new T.Mesh(pinShape, pinPaint);
+        pin.renderOrder = 101;
+        pins.add(pin);
+      }
+      pins.children.forEach((pin, i) => {
+        pin.visible = i < points.length;
+        if (pin.visible) pin.position.set(points[i].x, -.4, points[i].z);
+      });
+      route.geometry.dispose();
+      route.geometry = new T.BufferGeometry().setFromPoints([...points, points[0]].flatMap(p => [
+        new T.Vector3(p.x, -.4, p.z), new T.Vector3(p.x, .15, p.z), new T.Vector3(p.x, -.4, p.z),
+      ]));
+    }
     selection.box.copy(boundsOf(view.root, [...selected].flatMap((id) => objects.get(id) ?? [])));
     selection.visible = !selection.box.isEmpty();
     if (selection.visible) selection.box.expandByScalar(0.06);
@@ -124,7 +186,10 @@ export async function viewport(
   function focus(opening = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
-    if (selection.visible) {
+    if (opening && 'tiles' in doc && doc.sea === true) {
+      r = 38;
+      center.z -= 13;
+    } else if (selection.visible) {
       let box = selection.box;
       // On first open a post alone says little about the gate it belongs to.
       // Include the whole arrangement for small scenes. Frame still isolates the selection.
@@ -147,11 +212,15 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
+  let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
+    editWeather?.dispose();
+    editWeather = weather(scene, data);
     doc = data;
     selected = ids;
     clearPoses();
@@ -193,7 +262,7 @@ export async function viewport(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (activeScene !== scene || e.button !== 0) return;
+      if (activeScene !== scene || brushing || e.button !== 0) return;
       if (!e.isPrimary) {
         cancel();
         return;
@@ -202,7 +271,7 @@ export async function viewport(
       if (!origin) return;
       const hit = view.pick(ray);
       const id = hit ? (nodes(doc).find((n) => n.id === hit)?.visualOf ?? hit) : hit;
-      const moving = !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      const moving = !drawing && !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
       gesture = { pointer: e.pointerId, id, origin, client: new T.Vector2(e.clientX, e.clientY), moving };
       if (moving) {
         controls.enabled = false;
@@ -230,6 +299,7 @@ export async function viewport(
       const g = gesture;
       cancel();
       if (g.client.distanceTo(new T.Vector2(e.clientX, e.clientY)) < 5) {
+        if (drawing) return drawing.add(g.origin.x, g.origin.z);
         if (g.id) select(g.id, e.shiftKey || e.ctrlKey || e.metaKey);
       } else if (g.moving) {
         const delta = ground(e)?.sub(g.origin);
@@ -271,13 +341,22 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    if (value) guards?.refresh();
     actors?.pause(value);
     direction?.pause(value);
     if (play) play.sim.paused = value || !!direction?.blocked();
     clear();
     last = performance.now();
   }
-  function start(
+  let trees:ReturnType<typeof import('../trees/stand').stand>, planting=false;
+  /** Covers the view while a forest grows, which takes some seconds on a phone. */
+  let growing: HTMLElement | undefined;
+  function grown() {
+    growing?.remove();
+    growing = undefined;
+  }
+  /** Whether there is a car to drive. Nothing when Play was stopped while its trees grew. */
+  async function start(
     score?: import('../../../src/audio/musicTypes').MusicDef,
     update?: Report,
     game?: Layout,
@@ -301,10 +380,21 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
+    const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
+    if (stand) {
+      growing = document.createElement('div');
+      growing.setAttribute('role', 'status');
+      growing.textContent = 'Growing the trees…';
+      growing.style.cssText =
+        'position:absolute;inset:0;z-index:4;display:grid;place-content:center;background:#102424;color:#91ebc3;font:600 18px system-ui';
+      canvas.parentElement!.append(growing);
+    }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
       activeScene = sky();
+      weatherTime = 0;
+      playWeather = weather(activeScene, copy);
       activeCamera = new T.PerspectiveCamera(65, 1, 0.04, 400);
       const world = (worldView = new WorldView(models, { animate: true }));
       activeScene.add(world.root);
@@ -318,7 +408,8 @@ export async function viewport(
       }
       const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
       walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
-        onMount: (t) => world.show(t),
+        // Keep all physics nodes, but submit static trees once through the grove.
+        onMount: (t) => world.show(stand?{...t,nodes:t.nodes.filter(n=>!stand.ids.has(n.id))}:t),
         onUnmount: (t) => world.hide(tileKey(t.x, t.z)),
         onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
       });
@@ -330,6 +421,11 @@ export async function viewport(
       begin = { ...play.sim.player };
       activeScene = play.scene;
       activeCamera = play.camera;
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
+      if(stand)for(const id of stand.ids){
+        const object=play.object(id);
+        if(object)object.visible=false;
+      }
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
@@ -363,6 +459,13 @@ export async function viewport(
       if (actors && !('heading' in pawn)) actors.body.place(pawn);
       if (play) play.sim.paused = direction.blocked();
     }
+    if(stand){
+      planting=true;
+      try{await stand.mount(renderer,activeScene,activeCamera)}
+      finally{if(stand===trees){planting=false;grown()}}
+      if(stand!==trees)return;
+      last=performance.now();
+    }
     canvas.focus();
     invalidate();
     return !!driver;
@@ -390,6 +493,11 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    trees?.dispose();
+    trees=undefined;
+    planting=false;
+    grown();
+    delete canvas.dataset.forest;
     direction?.dispose();
     direction = undefined;
     report = undefined;
@@ -399,10 +507,14 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    guards?.dispose();
+    guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
+    playWeather?.dispose();
+    playWeather = undefined;
     worldView?.dispose();
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
@@ -431,7 +543,11 @@ export async function viewport(
   }
   function tick() {
     if (walk) {
+      const { x, z } = walk.player;
       walk.step();
+      // Keep a walker on the bank. An existing underwater spawn can still climb out.
+      if (doc.sea === true && !drive && (walk.ground(x, z) ?? -1) >= 0 &&
+          (walk.ground(walk.player.x, walk.player.z) ?? 0) < 0) walk.teleport(x, z);
       worldView!.update(1 / 60);
       if (!drive || !walk.ready) return;
       for (const mixer of mounted!.mixers) mixer.update(1 / 60);
@@ -443,6 +559,7 @@ export async function viewport(
       drive.step(
         test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
       );
+      trees?.drive(drive.state);
       if (walk) {
         if (walk.ground(drive.state.x, drive.state.z) === undefined) Object.assign(drive.state, { x, z, vx: 0, vz: 0 });
         walk.teleport(drive.state.x, drive.state.z);
@@ -458,7 +575,11 @@ export async function viewport(
     actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
+  let windTime=0;
   function render(time: number) {
+    if(planting)return;
+    const windDt=Math.max(0,Math.min(.06,(time-windTime)/1000));
+    windTime=time;
     const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
     // A phone turned round while the game is paused still gets its picture in the new shape.
     if (paused ? !resized : !dirty && activeScene === scene) return;
@@ -476,7 +597,9 @@ export async function viewport(
     if (activeScene !== scene && !paused) {
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
+      let respawned = false;
       while (acc >= 1 / 60) {
+        if (playWeather) weatherTime += 1 / 60;
         if (direction && play) play.sim.paused = direction.blocked();
         if (direction?.blocked()) {
           clear();
@@ -484,7 +607,8 @@ export async function viewport(
         }
         else {
           tick();
-          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined);
+          if (guards?.step()) respawned = true;
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined, guards?.sees);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
           if (!waitingForWalk) elapsed += 1 / 60;
         }
@@ -506,7 +630,7 @@ export async function viewport(
           z: Math.round(position.z),
           seconds: Math.floor(seconds),
         };
-        report(readings, { x: position.x, z: position.z, seconds });
+        report(readings, { x: position.x, z: position.z, seconds, respawned });
       }
       if (drive && body && driver) {
         const s = drive.state,
@@ -540,10 +664,14 @@ export async function viewport(
       }
     }
     direction?.render();
+    if (activeScene === scene) editWeather?.update(activeCamera, 0);
+    else playWeather?.update(activeCamera, weatherTime);
+    trees?.update(activeCamera,paused?0:windDt);
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
   return {
+    drawPatrol, endPatrol,
     surface: {
       canvas,
       camera,
@@ -551,6 +679,12 @@ export async function viewport(
       terrain: () => view.terrainMeshes(),
       show: highlight,
       toggle: cancel,
+      brush(on: boolean) {
+        cancel();
+        brushing = on;
+        controls.touches.ONE = on ? null : T.TOUCH.ROTATE;
+        controls.mouseButtons.LEFT = on ? null : T.MOUSE.ROTATE;
+      },
     },
     show,
     focus,
@@ -585,6 +719,12 @@ export async function viewport(
       stop();
       clearPoses();
       view.dispose();
+      endPatrol();
+      route.geometry.dispose();
+      route.material.dispose();
+      pinShape.dispose();
+      pinPaint.dispose();
+      editWeather?.dispose();
       selection.dispose();
       grid.dispose();
       models.dispose();

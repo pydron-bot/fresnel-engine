@@ -96,6 +96,7 @@ Studio supports a subset of TypeScript. Use a plain fields object with numeric, 
 
 | Expression | Meaning |
 | --- | --- |
+| `game.seesPlayer` | Read-only. True when this object’s [Guard](studio-guards.md) sees the player. Hearing alone and other objects return false. |
 | `game.standing` | Whether the walking player is supported by this block’s top face |
 | `game.distance` | Horizontal metres between the object and the player |
 | `game.dt`, `game.time` | Seconds per step and since Play started |

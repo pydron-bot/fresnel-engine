@@ -192,3 +192,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.routeMap {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.routeMap canvas {
+  width: 100%;
+  border-radius: 12px;
+  cursor: crosshair;
+}
+.routeMap div {
+  display: grid;
+  gap: 10px;
+  color: #b5c8dd;
+  font-size: 14px;
+}
+.routeMap strong { color: #ffbf70; }
+@media (max-width: 600px) {
+  .routeMap { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .routeMap canvas { max-width: 245px; justify-self: center; }
+}

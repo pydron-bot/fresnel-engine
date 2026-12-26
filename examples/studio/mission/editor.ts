@@ -15,8 +15,10 @@ import { soundPanel, stopSoundPreview } from '../director/sound';
 import { storyPanel } from '../director/story';
 import { moveDirectorGoal } from '../director/release';
 import { prepareGame } from '../publish/game';
+import { playerFor } from '../publish/players';
 import { buildSite, presets } from '../publish/site';
 import { missionKind, checkRoute, sampleMission, packMission, readMission, type MissionData } from './document';
+import { routeMap } from './routeMap';
 import { ridge } from './sample';
 import '../director/sound.css';
 import './editor.css';
@@ -71,12 +73,11 @@ export async function preview(project: GameProject, id: string, seconds: number)
   game.mission.previewAt = seconds;
   const story = !!game.mission.story;
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
-  const { default: player } = await import('virtual:studio-mission');
   const site = await buildSite(
     { id: source.manifest.id, name: story ? project.manifest.documents[id].name : game.mission.mission.title },
     json,
     presets.find((p) => p.id === 'single')!,
-    player,
+    await playerFor(compiled),
   );
   const dialog = tag('dialog', '', 'missionPreview'),
     frame = tag('iframe');
@@ -226,9 +227,13 @@ async function editMission(project: GameProject, id: string) {
       dialog.inert = false;
     }
   }
+  let plotted = 0;
   function route(m: DirectorMission) {
     body.append(
       tag('h2', 'Route · ' + project.manifest.documents[sceneId]?.name),
+      ...('tiles' in scene ? [routeMap(scene, m.goals, plotted = Math.min(plotted, m.goals.length - 1),
+        index => { plotted = index; draw(); },
+        (x, z) => edit(a => Object.assign(a.goals[plotted], {x, z})))] : []),
       input('Mission title', m.title, (v) => edit((a) => (a.title = v))),
       row(
         input('Seconds · 0 for no limit', m.seconds, (v) => edit((a) => (a.seconds = v))),
@@ -326,6 +331,7 @@ async function editMission(project: GameProject, id: string) {
           seek,
           m.goals[0],
           clock,
+          m.goals,
         );
         body.append(
           button(

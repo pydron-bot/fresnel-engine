@@ -27,6 +27,20 @@ export const builtins = new ComponentTypes([
       guard: field.boolean(true, { label: 'Front guard' }),
     },
   }),
+  component('guard', {
+    label: 'Guard',
+    fields: {
+      patrol: field.list(field.vector2([0, 0], { min: -40, max: 40 }), [], { label: 'Patrol', max: 16 }),
+      sight: field.number(9, { label: 'Sight', min: 0, max: 60, unit: 'm' }),
+      angle: field.number(100, { label: 'View angle', min: 10, max: 360, unit: '°' }),
+      hearing: field.number(4, { label: 'Hear steps', min: 0, max: 60, unit: 'm' }),
+      memory: field.number(3, { label: 'Memory', min: 0.25, max: 60, unit: 's' }),
+      speed: field.number(2, { label: 'Patrol speed', min: 0.2, max: 6, unit: 'm/s' }),
+      notice: field.choice(['chase', 'watch'], 'chase', { label: 'On notice' }),
+      lost: field.choice(['search', 'return'], 'search', { label: 'On loss' }),
+      catch: field.choice(['reset', 'signal'], 'reset', { label: 'On catch' }),
+    },
+  }),
   component('behavior', {
     label: 'Behavior',
     fields: {
@@ -60,7 +74,9 @@ export const builtins = new ComponentTypes([
   }),
   component('block', {
     label: 'Block',
-    fields: { size: field.vector3([1, 1, 1], { label: 'Size', min: 0.01, max: 1000, unit: 'm' }) },
+    fields: {
+      solid: field.boolean(false, { label: 'Solid cover', hint: 'Static wall for walking, patrols and sight.' }),
+      size: field.vector3([1, 1, 1], { label: 'Size', min: 0.01, max: 1000, unit: 'm' }) },
   }),
   component('transform', {
     label: 'Transform',

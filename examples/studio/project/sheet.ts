@@ -19,7 +19,7 @@ export interface Choice<T> {
   /** Takes something away. */
   danger?: boolean;
 }
-export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, done: (value: T) => void) => void): Promise<T | undefined> {
+export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, done: (value: T) => void) => void, cancel = 'Cancel'): Promise<T | undefined> {
   return new Promise((resolve) => {
     const dialog = make('dialog', '', 'sheet');
     const heading = make('h2', title);
@@ -32,7 +32,7 @@ export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, d
       answer = value;
       dialog.close();
     });
-    dialog.append(button('Cancel', () => dialog.close(), '', 'quiet'));
+    dialog.append(button(cancel, () => dialog.close(), '', 'quiet'));
     // A tap beside the sheet closes it too. Its own edges are not beside it, nor is a drag that only ends there.
     let beside = false;
     dialog.onpointerdown = (e) => {
@@ -51,7 +51,7 @@ export function sheet<T>(title: string, text: string, fill: (box: HTMLElement, d
   });
 }
 /** Undefined when it was closed without choosing. */
-export const choose = <T>(title: string, text: string, choices: readonly Choice<T>[]) =>
+export const choose = <T>(title: string, text: string, choices: readonly Choice<T>[], cancel?: string) =>
   sheet<T>(title, text, (box, done) => {
     const list = make('div', '', 'choices');
     for (const c of choices) {
@@ -61,7 +61,7 @@ export const choose = <T>(title: string, text: string, choices: readonly Choice<
       list.append(b);
     }
     box.append(list);
-  });
+  }, cancel);
 export const ask = (title: string, label: string, value: string, action: string, optional = false) =>
   sheet<string>(title, '', (box, done) => {
     const form = make('form');

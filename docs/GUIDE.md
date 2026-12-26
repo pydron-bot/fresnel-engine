@@ -1670,6 +1670,8 @@ world.pose(crate, mesh.position, mesh.quaternion);
 The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'))`.
 [Physics world](roadmap/physics-world.md) compares the two and says when to pick which.
 
+To break a crate, a pane or a statue into its own pieces where it is hit, see [Things that break](roadmap/fracture.md).
+
 ---
 
 ## 6. AI
@@ -2280,6 +2282,10 @@ so a compile stalls the next frame or the one after), with the `material@object`
 `perf.markWarm()` (called by `prewarm`, else after 120 frames) starts the "after warm-up" counters: `perf.sinceWarm()`
 is what play compiled. Pass it to `EngineLoop({ probe: pipeline.perf })` to split hitch frames into JS time and
 waiting. `DebugDiagnostics` shows these counts, so a normal diagnostics report already reveals mid-game compiles.
+A hitch also says what was given to the GPU in it (`behindGpu` for a world got ready beside the game, `uploadBytes`),
+which pipelines were being compiled beside the game and the longest of them (`compiling`), and how long the main thread
+answered nothing at all (`heldMs`): `page held` is the browser or the system at work in the page, not a wait for the GPU.
+Work of your own between two frames counts as built behind them once you say so: `perf.noteBehind(ms, 'what')`.
 
 **`pipeline.prewarm()`.** Renders the real post chain with frustum culling off, objects registered with
 `registerPrewarm()` (and with `includeHidden`, every hidden object in the scene) visible and in the scene, and
@@ -2352,6 +2358,12 @@ engine's own cars and crowds are the exception.) On WebGL 2 the matrices are the
 vectors 8 of the 16 many devices have; a shader with no room left is built once per mesh again. The normals pre-pass is
 built without lights.
 `?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
+
+A world got ready behind another (`fork()`, `prewarm({ pace })`) has each of its shaders built in pieces, a few to a
+turn, instead of one shader however long it takes. `?buildPieces=0` turns that off, and `=check` builds each once more
+in one go and logs any difference (`MOVED`: the same lines, some elsewhere; three's own later builds do that to a few
+materials, such as one that reads a shadow inside an `If`). Numbers that differ from world to world belong in uniforms: written into the code, they make every
+pipeline that reads them a new one to compile.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
 when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
