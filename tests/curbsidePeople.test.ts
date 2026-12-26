@@ -494,6 +494,7 @@ describe('a car door', () => {
       expect(s.body.cars.step).toBe('out');
       expect(s.body.cars.door.place?.side).toBe(side);
       s.stick.moveY = push;
+      s.now.hold = 'aim';
       let last: THREE.Vector3 | null = null, fast = 0, t = 0, met = 0;
       s.go(1.4, () => {
         t += 1 / fps;
@@ -502,6 +503,7 @@ describe('a car door', () => {
         last = hips;
         // Out of the seat they began in.
         if (t < 1.5 / fps) expect(Math.abs(c.root.worldToLocal(hips.clone()).x)).toBeLessThan(0.9);
+        expect(s.body.animator.state('arms'), 'a gun nobody uses').toBe('none');
         if (!met && Math.hypot(s.body.character.x - s.actor.renderPosition.x, s.body.character.z - s.actor.renderPosition.z) < 0.01) met = t;
       });
       expect(met, `stick ${push} at ${fps}`).toBeGreaterThan(0);

@@ -177,7 +177,7 @@ export class PlayerBody {
   private state: 'ground' | 'air' | 'water' | 'seat' | 'kneel' | 'led' | 'door' = 'ground';
   /** What the arms do, and what the game last gave them to hold. */
   private hold: Hold | null = null;
-  private holds: Hold | null = null;
+  private holds: Hold | null | undefined = null;
   /** Where the game had them, and where they were drawn. */
   private readonly was = { x: 0, z: 0 };
   private readonly at = { x: 0, z: 0 };
@@ -227,7 +227,7 @@ export class PlayerBody {
     if (this.fresh || this.character.driven || this.state === 'water') return;
     const c = this.character, { tipAhead, tipLeft, twist } = c;
     if (!this.cars.enter(this, car, free, this.vx, this.vz)) return;
-    this.quiet();
+    this.quiet(0.2);
     // It straightens up on the way.
     c.tipAhead = tipAhead;
     c.tipLeft = tipLeft;
@@ -247,10 +247,15 @@ export class PlayerBody {
     if (!this.cars.leave(this, car, x, z, free)) return;
     this.quiet();
     c.look(null);
-    // What they hold stays down until they use it.
-    this.idle = LOWERS;
+    this.rests();
     this.fresh = false;
     this.state = 'door';
+  }
+
+  /** What they hold stays down until they use it, also when it is the first they see of it. */
+  private rests(): void {
+    this.idle = LOWERS;
+    this.holds = undefined;
   }
 
   /** Not in yet, and out again: from where they are. */
@@ -373,14 +378,14 @@ export class PlayerBody {
   }
 
   /** Nothing of what it did goes on while something else has it. */
-  private quiet(): void {
+  private quiet(fade = 0): void {
     const c = this.character;
     c.tipAhead = c.tipLeft = c.twist = 0;
     this.aimed = this.lead = this.side = this.vx = this.vz = 0;
     this.shove.fill(0);
-    if (this.hold) this.animator.go('none', { layer: 'arms', fade: 0 });
+    if (this.hold) this.animator.go('none', { layer: 'arms', fade });
     this.hold = null;
-    if (this.animator.state('act') !== 'none') this.animator.go('none', { layer: 'act', fade: 0 });
+    if (this.animator.state('act') !== 'none') this.animator.go('none', { layer: 'act', fade });
   }
 
   // ---- In a seat
@@ -396,7 +401,7 @@ export class PlayerBody {
     // From here they get off, however far it has taken them.
     this.was.x = q.position.x;
     this.was.z = q.position.z;
-    this.idle = LOWERS;
+    this.rests();
     s.x = at.x;
     s.y = at.y;
     s.z = at.z;
@@ -424,7 +429,7 @@ export class PlayerBody {
     const c = this.character, s = this.spot, dx = to.x - c.x, dz = to.z - c.z, far = Math.hypot(dx, dz);
     if (this.fresh || c.driven || this.state === 'water' || far < MOUNTS || far > COMES || Math.abs(to.y - c.y) > 1) return false;
     if (this.coming === 0) {
-      this.quiet();
+      this.quiet(0.2);
       c.look(null);
       c.ride(null, 0);
       c.feet = true;
@@ -535,7 +540,7 @@ export class PlayerBody {
     this.vx += ((this.at.x - this.drawn.x) / dt - this.vx) * k;
     this.vz += ((this.at.z - this.drawn.z) / dt - this.vz) * k;
     const speed = Math.hypot(this.vx, this.vz), goes = speed > STILL && on !== 'kneel', way = goes ? Math.atan2(this.vx, this.vz) : now.yaw;
-    const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', used = now.aims || acting || now.hold !== this.holds;
+    const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', used = now.aims || acting || (this.holds !== undefined && now.hold !== this.holds);
     this.idle = used ? 0 : this.idle + dt;
     this.holds = now.hold;
     const hold = this.idle < LOWERS ? now.hold : null, aims = (now.aims || hold !== null || acting) && on !== 'kneel' && this.rising <= 0;
