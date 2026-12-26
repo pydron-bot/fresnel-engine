@@ -96,32 +96,36 @@ export function applyShorePhysics(ctx: {
   // Only active inside the baked coast band within 10 m depth.
   const shoreMask = coastInside.mul(float(1).sub(smoothstep(3.5, 11.5, depth))).mul(smoothstep(-0.8, 0.05, depth)).mul(open.mul(0.65).add(0.35)).toVar();
 
-  // Snell refraction: wave crest lines bend parallel to depth contours, steepening shoreward faces.
+  // Strong organic multi-frequency warp + azimuthal crest breakup so breakers form natural rolling arcs, never a geometric ring.
   const bend = shoreMask.mul(float(1).sub(smoothstep(0.6, 7.5, depth))).mul(mix(float(0.35), float(0.85), state)).toVar();
-  const warp = sin(world.x.mul(0.045).add(world.z.mul(0.032))).mul(0.35)
-    .add(sin(world.x.mul(-0.085).add(world.z.mul(0.064)).add(time.mul(0.25))).mul(0.22));
+  const warp = sin(world.x.mul(0.09).add(world.z.mul(0.07))).mul(0.62)
+    .add(sin(world.x.mul(-0.17).add(world.z.mul(0.13)).add(time.mul(0.22))).mul(0.42))
+    .add(sin(world.x.mul(0.31).sub(world.z.mul(0.27)).sub(time.mul(0.16))).mul(0.22)).toVar();
+  const arcBreak1 = smoothstep(-0.35, 0.45, sin(world.x.mul(0.11).sub(world.z.mul(0.08)).add(time.mul(0.14)))).mul(0.75).add(0.25);
+  const arcBreak2 = smoothstep(-0.30, 0.50, sin(world.x.mul(-0.14).add(world.z.mul(0.12)).sub(time.mul(0.18)))).mul(0.75).add(0.25);
   const speed = mix(float(1.18), float(1.72), state);
-  // Multi-line incoming rollers: 3 distinct non-overlapping breaker lines separated by clear turquoise troughs.
-  const ph1 = fract(depth.mul(0.18).add(time.mul(0.17).mul(speed)).add(warp.mul(0.14))).toVar();
-  const ph2 = fract(depth.mul(0.24).add(time.mul(0.19).mul(speed)).add(warp.mul(0.16)).add(0.36)).toVar();
-  const ph3 = fract(depth.mul(0.32).add(time.mul(0.22).mul(speed)).add(warp.mul(0.18)).add(0.71)).toVar();
-  const outerZone = smoothstep(3.6, 4.3, depth).mul(float(1).sub(smoothstep(5.8, 6.7, depth))).toVar();
-  const midZone = smoothstep(1.85, 2.35, depth).mul(float(1).sub(smoothstep(3.4, 4.0, depth))).toVar();
-  const innerZone = smoothstep(0.20, 0.55, depth).mul(float(1).sub(smoothstep(1.45, 1.95, depth))).toVar();
+  const dWarp = depth.add(warp.mul(0.85)).toVar();
+  // Multi-line incoming rollers: 3 distinct broken breaker arcs separated by clear turquoise troughs.
+  const ph1 = fract(dWarp.mul(0.19).add(time.mul(0.17).mul(speed))).toVar();
+  const ph2 = fract(dWarp.mul(0.25).add(time.mul(0.19).mul(speed)).add(0.36)).toVar();
+  const ph3 = fract(dWarp.mul(0.33).add(time.mul(0.22).mul(speed)).add(0.71)).toVar();
+  const outerZone = smoothstep(3.5, 4.3, depth).mul(float(1).sub(smoothstep(5.7, 6.7, depth))).mul(arcBreak1).toVar();
+  const midZone = smoothstep(1.85, 2.35, depth).mul(float(1).sub(smoothstep(3.4, 4.0, depth))).mul(arcBreak2).toVar();
+  const innerZone = smoothstep(0.20, 0.55, depth).mul(float(1).sub(smoothstep(1.45, 1.95, depth))).mul(arcBreak1.mul(0.6).add(0.4)).toVar();
   const waveGrad = cos(ph1.mul(6.28318)).mul(outerZone)
     .add(cos(ph2.mul(6.28318)).mul(midZone).mul(0.95))
     .add(cos(ph3.mul(6.28318)).mul(innerZone).mul(1.1))
     .mul(mix(float(0.22), float(0.54), state)).mul(bend);
   ctx.slope.addAssign(vec2(snx, snz).mul(waveGrad));
 
-  // Crisp narrow foaming breaker lips separated by clear emerald troughs (caustics shine cleanly in between!).
-  const lip1 = smoothstep(0.70, 0.82, ph1).mul(float(1).sub(smoothstep(0.84, 0.93, ph1))).mul(outerZone).toVar();
-  const lip2 = smoothstep(0.70, 0.82, ph2).mul(float(1).sub(smoothstep(0.84, 0.93, ph2))).mul(midZone).mul(0.95).toVar();
-  const lip3 = smoothstep(0.68, 0.81, ph3).mul(float(1).sub(smoothstep(0.83, 0.93, ph3))).mul(innerZone).mul(1.08).toVar();
-  const trail = smoothstep(0.45, 0.70, ph1).mul(outerZone)
-    .add(smoothstep(0.45, 0.70, ph2).mul(midZone).mul(0.85))
-    .add(smoothstep(0.42, 0.68, ph3).mul(innerZone).mul(0.95))
-    .mul(0.14);
+  // Crisp narrow foaming breaker lips with lacy receding tails separated by clear emerald troughs.
+  const lip1 = smoothstep(0.68, 0.82, ph1).mul(float(1).sub(smoothstep(0.84, 0.94, ph1))).mul(outerZone).toVar();
+  const lip2 = smoothstep(0.68, 0.82, ph2).mul(float(1).sub(smoothstep(0.84, 0.94, ph2))).mul(midZone).mul(0.95).toVar();
+  const lip3 = smoothstep(0.66, 0.80, ph3).mul(float(1).sub(smoothstep(0.82, 0.94, ph3))).mul(innerZone).mul(1.08).toVar();
+  const trail = smoothstep(0.42, 0.68, ph1).mul(outerZone)
+    .add(smoothstep(0.42, 0.68, ph2).mul(midZone).mul(0.85))
+    .add(smoothstep(0.40, 0.66, ph3).mul(innerZone).mul(0.95))
+    .mul(0.18);
   const roll = lip1.add(lip2).add(lip3).add(trail).mul(mix(float(0.88), float(1.32), state)).mul(open.mul(0.68).add(0.32)).mul(coastInside);
 
   // Moving swash sheet rushing up the wet sand and draining back into a thin lacy receding line.

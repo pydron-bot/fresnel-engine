@@ -39,11 +39,11 @@ export function applyBreakerFoam(ctx: {
   const sUv = vec2(along.div(68.0).add(time.mul(-0.024)), across.div(6.2).add(warp));
   const sTap = fNode.sample(sUv).toVar();
   const lace = fNode.sample(vec2(along.div(8.4).add(time.mul(-0.02)), across.div(5.6))).toVar();
-  const streakMask = smoothstep(0.56, 0.88, sTap.r.mul(0.62).add(sTap.b.mul(0.38)));
-  const tornVein = pow(clamp(lace.r.mul(0.58).add(lace.g.mul(0.42)), 0, 1), 1.25);
-  const storm = smoothstep(0.34, 0.94, state).mul(open);
-  // Separated wind-aligned lanes in gale seas (dark stormy troughs remain clearly open between lanes).
-  foamOut.addAssign(streakMask.mul(tornVein.mul(0.65).add(0.35)).mul(storm).mul(0.54));
+  const streakMask = smoothstep(0.49, 0.83, sTap.r.mul(0.62).add(sTap.b.mul(0.38)));
+  const tornVein = pow(clamp(lace.r.mul(0.58).add(lace.g.mul(0.42)), 0, 1), 1.16);
+  const storm = smoothstep(0.30, 0.90, state).mul(open);
+  // Crisp wind-aligned gale lanes separated by dark stormy wave troughs.
+  foamOut.addAssign(streakMask.mul(tornVein.mul(0.62).add(0.38)).mul(storm).mul(0.86));
 }
 
 export interface SprayBarrier {

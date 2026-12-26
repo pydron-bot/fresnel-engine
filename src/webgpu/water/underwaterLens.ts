@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld, pow, screenUV, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
+  abs, cameraPosition, clamp, dot, exp, float, floor, fract, If, length, max, mix, normalWorld, normalize, positionWorld, pow, screenUV, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -256,27 +256,36 @@ export class UnderwaterLensRig {
       const off = vec2(lox.mul(ca).add(loy.mul(sa)), lox.mul(-sa).add(loy.mul(ca))).add(vec2(rx.negate().mul(0.014), float(0)).mul(tr));
       return { mask, rim, glint, tr, off };
     };
-    const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.84, 0.055, 0.145, 0.032);
-    const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.78, 0.068, 0.180, 0.040);
-    const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.78, 0.090, 0.210, 0.046);
-    const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.62, 0.120, 0.235, 0.058);
-    const dRim = max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim));
-    const dGlint = max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint));
-    const dMask = max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask));
-    const dTrail = dRun.tr;
-    const refractOff = dTiny.off.add(dSmall.off).add(dMed.off).add(dRun.off).toVar();
+    const dRim = float(0).toVar();
+    const dGlint = float(0).toVar();
+    const dMask = float(0).toVar();
+    const dTrail = float(0).toVar();
+    const refractOff = vec2(0).toVar();
+    If(this.uDrops.greaterThan(0.01), () => {
+      const dTiny = dropLayer(17.5, 9.8, 0.47, 0.0, 1.3, 0.84, 0.055, 0.145, 0.032);
+      const dSmall = dropLayer(11.8, 6.6, -0.71, 0.0, 5.9, 0.78, 0.068, 0.180, 0.040);
+      const dMed = dropLayer(7.6, 4.3, 0.23, 0.0, 11.4, 0.78, 0.090, 0.210, 0.046);
+      const dRun = dropLayer(6.4, 3.6, -0.06, 0.28, 3.7, 0.62, 0.120, 0.235, 0.058);
+      dRim.assign(max(max(dTiny.rim, dSmall.rim), max(dMed.rim, dRun.rim)));
+      dGlint.assign(max(max(dTiny.glint, dSmall.glint), max(dMed.glint, dRun.glint)));
+      dMask.assign(max(max(dTiny.mask, dSmall.mask), max(dMed.mask, dRun.mask)));
+      dTrail.assign(dRun.tr);
+      refractOff.assign(dTiny.off.add(dSmall.off).add(dMed.off).add(dRun.off));
+    });
 
     const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
     const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
     if (opts.lensBgTex) {
       const bgNode = texture(opts.lensBgTex, vec2(0));
-      const uvR = clamp(screenUV.add(refractOff.mul(1.09)), vec2(0.002, 0.002), vec2(0.998, 0.998));
-      const uvG = clamp(screenUV.add(refractOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
-      const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
-      const refrRgb = vec3(bgNode.sample(uvR).r, bgNode.sample(uvG).g, bgNode.sample(uvB).b).toVar();
-      // Real refracted bead: magnified inverted scene + subtle dark total-internal-reflection rim + bright top glint.
-      const dropRefract = refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75)));
+      const dropRefract = vec3(0).toVar();
       const dropCover = clamp(max(dMask, dTrail.mul(0.55)), 0, 1).toVar();
+      If(dropCover.greaterThan(0.005), () => {
+        const uvR = clamp(screenUV.add(refractOff.mul(1.09)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+        const uvG = clamp(screenUV.add(refractOff), vec2(0.002, 0.002), vec2(0.998, 0.998));
+        const uvB = clamp(screenUV.add(refractOff.mul(0.91)), vec2(0.002, 0.002), vec2(0.998, 0.998));
+        const refrRgb = vec3(bgNode.sample(uvR).r, bgNode.sample(uvG).g, bgNode.sample(uvB).b);
+        dropRefract.assign(refrRgb.mul(mix(float(1.0), float(0.58), dRim)).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.75))));
+      });
       const baseOverlay = underTint.add(meniCol);
       const baseAlpha = max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38));
       oMat.colorNode = vec4(mix(baseOverlay, dropRefract, dropCover), 1);
@@ -335,7 +344,9 @@ export class UnderwaterLensRig {
 
     const under = THREE.MathUtils.clamp((localY + 0.35 - eye.y) / 0.7, 0, 1);
     this.uUnderAmount.value = under;
-    this.overlayMesh.visible = this.uSplitV.value > -0.05 || dropWet > 0.01;
+    // Skip the full-screen overlay quad completely when fully dry above water OR fully submerged (underFog tints deep).
+    const nearSurface = this.uSplitV.value > -0.05 && this.uSplitV.value < 1.08;
+    this.overlayMesh.visible = nearSurface || dropWet > 0.01;
     this.shaftsMesh.visible = under > 0.02 && sunDir.y > 0.04;
     this.specksPoints.visible = under > 0.02;
 
