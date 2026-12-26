@@ -38,6 +38,7 @@ import { forestMaterial, settleCliffs, shapeForestModel } from './mountainRock';
 import { setIslandEnv } from './ubTsl';
 import { placeFor } from '../places/index';
 import { standsIn } from '../foliage/plan';
+import { LaidGround } from '../people/ground';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
 const DISTRICTS = ['downtown', 'oldtown', 'arts', 'industrial', 'residential'] as const;
@@ -68,6 +69,8 @@ export interface IslandLook {
   readonly ground: THREE.Mesh;
   /** The ground field (its coast distance: where the sea and lakes are). */
   readonly field: IslandField;
+  /** How high its streets, pavements and kerbs are drawn, for whoever stands on them. */
+  readonly laid: LaidGround;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's north road). */
   readonly barrierSolids: readonly BarrierSolid[];
   /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
@@ -125,6 +128,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const painted = !!opts.lift || !!placeFor(map.id).ground.roadsOverlap;
   const flat = yield* b.steps(painted);
   b.splitGroups(flat, painted);
+  const laid = new LaidGround();
+  yield* laid.lay(flat);
   // On hills a straight is no longer one long quad: it would cut through the rises and hang over the dips.
   const geo = opts.lift ? yield* opts.lift.drapeSteps(flat) : flat;
   yield 'the paving: its mesh';
@@ -152,7 +157,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   // Kerb stones over the paving, painted red where a hydrant must stay clear.
   const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
   const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
-  const kerbs = yield* kerbSteps(yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell), {
+  const kerbLines = yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell);
+  yield* laid.layKerbs(kerbLines);
+  const kerbs = yield* kerbSteps(kerbLines, {
     paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
   });
   group.add(kerbs.group);
@@ -176,6 +183,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     const cityZonesMesh = buildCityZones(map, ao);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
+      yield* laid.lay(cityZonesMesh.geometry);
       const zm = cityZonesMesh.material;
       disposables.push(cityZonesMesh.geometry, ...(Array.isArray(zm) ? zm : [zm]));
     }
@@ -250,6 +258,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     if (highway.roads.length) {
       const roadside = yield* highwayDressingSteps(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low', map.terrain?.spans);
       group.add(roadside.group);
+      yield* laid.lay((roadside.group.getObjectByName('highway-verge') as THREE.Mesh).geometry);
       disposables.push(roadside);
     }
     yield 'highways: cuts';
@@ -283,6 +292,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     ready,
     ground: ground.mesh,
     field: ground.field,
+    laid,
     barrierSolids: barriers.solids,
     forestSolids: solids,
     forest,

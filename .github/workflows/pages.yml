@@ -195,6 +195,8 @@ jobs:
           # What a house hides, a lamp that lies and the view from above have no glare.
           - name: lens flares
             run: npm run test:curbside:flares
+          - name: Curbside's player and police, on foot and at car doors
+            run: npm run test:curbside:player
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL

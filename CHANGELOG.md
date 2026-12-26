@@ -1,5 +1,24 @@
 # Changelog
 
+## 9.0.0-rc.80
+
+### Characters that move by the animation system, and Curbside 0.104.0
+
+**Engine**
+
+- `AnimCharacter.carry(to)`: the game decides where a character is, and the animation system finds the steps for it, with standing feet held on the ground. `docs/roadmap/animation.md` explains how a crowd's nearest people get a body of their own.
+- `AnimCharacter` takes any `AnimSource`, not only an `Animator`. `renew` lends one body to one person after another, and `tipAhead`, `tipLeft` and `twist` lean and turn it. `moveRoot` can take its time.
+- `CharacterActor.triggerRagdoll` poses the body at once, where it falls.
+- `CharacterModel.enterCar` is gone. The `EnterCar` motion stays in the people's files, and `CharacterModel.perform` plays it.
+
+**Curbside**
+
+- The player, up to four people nearby on a phone (sixteen on Ultra) and the police move by the animation system. Everybody else stays in the cheaper crowd.
+
+**Checks**
+
+- `npm run test:curbside:player` checks doors, feet, falls, a whole arrest and the police in every town.
+
 ## 9.0.0-rc.79
 
 ### 3D sound, Studio's second hour, and Curbside 0.103.0

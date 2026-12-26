@@ -2,7 +2,7 @@
 
 Motions for people and anything else with bones: a state machine, blends, the way over the ground, hands and feet that hold on, motions of other skeletons, and a way into physics and back. A change never jumps, everything runs without a renderer, and the same calls give the same poses to the last bit.
 
-It is in `fresnel-engine/experimental`, and what is only for the engine's standard person (`AnimPhysics`, `HUMANOID_BODY`, `humanoidSkeleton`, `humanoidRetarget`) in `fresnel-engine/characters`. All of it is experimental: names may still change between releases. The games don't use it: Curbside, TETHER and Bay keep their own characters. [See it](https://deeek.org/fresnel-engine/features/animation/index.html): somebody walks to a car, gets in and out, and is pushed.
+It is in `fresnel-engine/experimental`, and what is only for the engine's standard person (`AnimPhysics`, `HUMANOID_BODY`, `humanoidSkeleton`, `humanoidRetarget`) in `fresnel-engine/characters`. All of it is experimental: names may still change between releases. Curbside's player moves on it, and so do the people and police officers near the camera (`examples/curbside-city/people`); TETHER and Bay keep their own characters. [See it](https://deeek.org/fresnel-engine/features/animation/index.html): somebody walks to a car, gets in and out, and is pushed.
 
 For an editable graph, a character and a replaceable seat, try [Park walk in Studio](studio-motion.md).
 
@@ -78,11 +78,56 @@ A clip that walks on the spot has a `speed`. A captured one that moves gets `tra
 
 `glide(spot, seconds)` ends exactly on a spot and bends the motion's own way for it: the last steps to a door, into a seat. `ride(frame)` carries the character with a car or a boat, also a tilting one, and `ride(null)` lets it off with the speed it had.
 
+## Over a crowd
+
+A crowd is posed from a few clips by `CharacterModel` (`fresnel-engine/characters`), for 2.7 µs a person. An `AnimCharacter` can go over that pose for the few who are near:
+
+```ts
+import type { Object3D } from 'three';
+import { type CharacterModel, type CharacterPoser, HUMANOID_BODY, type Pose } from 'fresnel-engine/characters';
+import { AnimCharacter, type AnimSkeleton, type AnimSource } from 'fresnel-engine/experimental';
+
+export class Near implements CharacterPoser {
+  private readonly source: AnimSource;
+  private readonly body: AnimCharacter<AnimSource>;
+
+  constructor(readonly who: CharacterModel, private readonly skeleton: AnimSkeleton) {
+    const still = { x: 0, z: 0, yaw: 0 };
+    this.source = { skeleton, pose: skeleton.pose(), travel: still, update: () => {}, timeLeft: () => Infinity, travelLeft: (out) => Object.assign(out, still) };
+    this.body = new AnimCharacter(this.source, { body: HUMANOID_BODY });
+    who.poser = this;
+  }
+
+  /** The clips have posed them; what is in `clips` afterwards is drawn. */
+  pose(dt: number, clips: Pose, _rig: Object3D): void {
+    const { root, clips: bank } = this.who, { x, z } = root.position, { pose } = this.source;
+    const bones = bank!.bones.map((name) => this.skeleton.indexOf(name) * 7 + 3);
+    bones.forEach((o, i) => { for (let k = 0; k < 4; k++) pose[o + k] = clips.q[i * 4 + k]; });
+    this.body.carry({ x, z, yaw: root.rotation.y });
+    this.body.update(dt);
+    bones.forEach((o, i) => { for (let k = 0; k < 4; k++) clips.q[i * 4 + k] = this.body.pose[o + k]; });
+  }
+}
+```
+
+This is the idea. `people/near.ts` in Curbside also moves the hips, leans, and makes no garbage.
+
+- `AnimSource` is what a character needs of its motion. An `Animator` is one. Yours can be a pose you copy from somewhere else every update.
+- `CharacterModel.poser` gets the clips' pose in every update, before it is drawn, and may change it. `null` gives the clips the body back.
+- `renew(spot)` hands an `AnimCharacter` to the next person: nothing of the one before is left. With `feet` off at that moment, and on afterwards, the feet come in from the clips' own pose, so nobody jumps.
+- `CharacterModel.perform('Bow', { rate: -1 })` plays one motion once, also backwards. `moreClips` of `CharacterBodies` adds motions that are not in the model's file.
+
+How Curbside uses it: the nearest people in view, from 12 m, until 14 m away. At most 4 on a phone, 6, 8, 12 and 16 on the tiers above, besides the player. They hold their feet, look where they turn before the body follows, and catch themselves when pushed. Everybody else keeps the clips. When somebody changes over, a knee is up to 1° and everything else less than 2 mm off, in the test of it. Bodies are made while the game loads and lent to one person after another.
+
+Curbside's police climb out of the front doors of their cars (`people/wayOut.ts`), go round the open door and not through it, and two of them hold whom they arrest (`people/crew.ts`). All of this is only the picture. The game has an officer running from the first moment, and the picture catches up within 1.6 s of the car.
+
 ## Hands, feet and eyes
 
 `reach('right', target)` brings a hand to a place, on something that moves if `on` says what, with the body bowing as far as it must. The place is that of the wrist. `reachError` says by how much it falls short. `look` turns chest, neck and head.
 
-Feet hold on to the ground and to uneven `groundAt`, and step when the body turns or glides on without them. Set `feet = false` in a seat, in water and in the air.
+`carry(spot)` is for a game that moves the body by its own rules: call it before every `update`, and the root is exactly there. Give the graph the speed that is, and feet that stand still hold their spot. `tipAhead` and `tipLeft` lean the body over its feet, `twist` turns the chest away from the legs, for somebody who aims one way and goes another. Curbside's player is moved like this.
+
+Feet hold on to the ground and to uneven `groundAt`, lift over an edge just before they get to it, and step when the body turns or glides on without them. Set `feet = false` in a seat, in water and in the air. With `shoe` in `body`, how far a shoe goes behind and ahead of its ankle, neither end sinks into the ground where two motions mix.
 
 For a planned walk over stairs with every step on its tread, `createRouteLocomotion` in `fresnel-engine/characters` is still the better tool.
 
@@ -131,6 +176,15 @@ A save fits only a graph and skeleton with the same names. One that doesn't, or 
 | Walking, with feet, eyes and a hand on something | 10.9 µs | 10.8 µs | 11.7 µs | 71 B |
 | Under forces (DMS) | 156 µs | 152 µs | – | 8.6 KB |
 
+On a 2.3 GHz Xeon, where the row with feet, eyes and a hand takes 8.5 µs, somebody moved by the game over uneven ground takes 8.6 µs.
+
+And over a crowd, measured on that Xeon with Node 22, per person and update:
+
+| | 1 | 20 | 100 |
+|---|---|---|---|
+| Curbside: somebody in the crowd | 3.6 µs | 2.7 µs | 5.6 µs |
+| Curbside: the same near the camera | 7.7 µs | 8.7 µs | 16.0 µs |
+
 So 100 people with everything take about 1.2 ms. The bytes are single numbers V8 puts on the heap, not objects. DMS makes its own garbage. Not measured on a phone.
 
 ## Limits
@@ -139,7 +193,7 @@ So 100 people with everything take about 1.2 ms. The bytes are single numbers V8
 - One hand doesn't know of the other, and neither knows of the body: an arm may pass through a chest.
 - A hand keeps hold of what you gave it, also when the body has run past. Let go (`reach(side, null)`) before it is behind the back: the elbow may flip there.
 - `place` ends physics. `ride` throws while physics moves the body: call `AnimPhysics.release` first.
-- Feet know the ground's height, not its slope, and don't look ahead for edges.
+- Feet know the ground's height, not its slope. They look ahead for an edge 0.09 s, at most half a metre.
 - Stepping onto something that moves takes its speed at once. Stepping off keeps it for half a second.
 - Several characters don't share an action. Two people shaking hands are two `reach` calls.
 - The page and the numbers were checked in software rendering and on one processor. Two kinds of processor have not been compared bit by bit.
