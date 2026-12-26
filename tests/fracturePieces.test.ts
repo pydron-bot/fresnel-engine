@@ -1,0 +1,84 @@
+/** A mesh broken into pieces (`src/experimental/fracture/pieces.ts`). */
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { allAtOnce } from '../src/core/steps';
+import { breakSolid, type BreakOptions } from '../src/experimental/fracture/pieces';
+import { openEdges, sizeOf, solidOf, volumeOf, type Solid } from '../src/experimental/fracture/solid';
+
+const solid = (g: THREE.BufferGeometry): Solid => solidOf(g.attributes.position.array, g.attributes.normal.array, g.attributes.uv?.array, g.index?.array);
+const crate = () => solid(new THREE.BoxGeometry(1, 1, 1));
+const broken = (s: Solid, o: BreakOptions) => allAtOnce(breakSolid(s, o));
+const sum = (pieces: Solid[]) => pieces.reduce((n, p) => n + volumeOf(p), 0);
+
+describe('a mesh broken into pieces', () => {
+  for (const [name, make] of Object.entries({ crate, ball: () => solid(new THREE.SphereGeometry(0.5, 20, 14)), ring: () => solid(new THREE.TorusGeometry(0.5, 0.2, 10, 20)) })) {
+    it(`${name}: every piece is closed, none is empty, and together they are the whole`, () => {
+      const s = make();
+      for (const seed of [1, 2, 3]) {
+        const pieces = broken(s, { pieces: 20, seed });
+        expect(pieces.length).toBeGreaterThanOrEqual(15);
+        for (const p of pieces) {
+          expect(openEdges(p)).toBe(0);
+          expect(volumeOf(p)).toBeGreaterThan(0);
+          expect([...p.points, ...p.normals, ...p.uvs].every(Number.isFinite)).toBe(true);
+        }
+        expect(sum(pieces) / volumeOf(s)).toBeCloseTo(1, 4);
+      }
+    });
+  }
+
+  it('the same seed gives the same pieces, another one others', () => {
+    expect(broken(crate(), { pieces: 12, seed: 7 })).toEqual(broken(crate(), { pieces: 12, seed: 7 }));
+    expect(broken(crate(), { pieces: 12, seed: 7 })).not.toEqual(broken(crate(), { pieces: 12, seed: 8 }));
+  });
+
+  it('is smaller where it was hit', () => {
+    const pieces = broken(crate(), { pieces: 40, impact: [0.5, 0.5, 0.5], radius: 0.4 });
+    const near: number[] = [], far: number[] = [];
+    for (const p of pieces) {
+      const c = [0, 1, 2].map((k) => p.points.filter((_, i) => i % 3 === k).reduce((a, b) => a + b, 0) / (p.points.length / 3));
+      (Math.hypot(...c.map((v) => v - 0.5)) < 0.45 ? near : far).push(volumeOf(p));
+    }
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(near.length).toBeGreaterThan(far.length);
+    expect(mean(near)).toBeLessThan(mean(far) / 4);
+  });
+
+  it('a pane breaks straight through', () => {
+    const pane = solid(new THREE.BoxGeometry(1, 1.5, 0.02));
+    const pieces = broken(pane, { pieces: 25, through: 'thin', impact: [0.1, 0.2, 0] });
+    expect(sum(pieces)).toBeCloseTo(0.03, 6);
+    for (const p of pieces) {
+      const z = p.points.filter((_, i) => i % 3 === 2);
+      expect(Math.max(...z) - Math.min(...z)).toBeCloseTo(0.02, 6);
+    }
+  });
+
+  it('a piece breaks again', () => {
+    const piece = broken(crate(), { pieces: 5 })[0], again = broken(piece, { pieces: 6, seed: 3 });
+    expect(again.length).toBeGreaterThan(3);
+    for (const p of again) expect(openEdges(p)).toBe(0);
+    expect(sum(again)).toBeCloseTo(volumeOf(piece), 6);
+    expect(sizeOf(again[0].points)).toBeLessThan(sizeOf(piece.points));
+  });
+
+  it('knows its new faces: they are flat, face outwards and have a place in the texture', () => {
+    for (const p of broken(crate(), { pieces: 8 })) {
+      expect(p.inside).toHaveLength(p.corners.length / 3);
+      expect(p.inside.includes(1)).toBe(true);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p.corners.flatMap((c) => p.points.slice(c * 3, c * 3 + 3)), 3));
+      const t = new THREE.Triangle(), n = new THREE.Vector3();
+      for (let i = 0; i < p.inside.length; i++) {
+        if (!p.inside[i]) continue;
+        t.setFromAttributeAndIndices(g.attributes.position, i * 3, i * 3 + 1, i * 3 + 2);
+        if (t.getArea() < 1e-6) continue;
+        expect(t.getNormal(n).dot(new THREE.Vector3(...p.normals.slice(i * 9, i * 9 + 3)))).toBeCloseTo(1, 3);
+      }
+    }
+  });
+
+  it('refuses a number of pieces that makes no sense', () => {
+    for (const pieces of [0, 1.5, 501, NaN]) expect(() => broken(crate(), { pieces })).toThrow(RangeError);
+  });
+});

@@ -1,0 +1,84 @@
+/**
+ * A closed mesh broken into pieces: the same pieces for the same seed. Each piece is what lies nearer to its own seed
+ * point than to any other (a Voronoi cell), so pieces fit each other, and where the seeds stand close, by the point of
+ * impact, they are small.
+ *
+ * After three-pinata (`solid.ts` has the notice). Different here: a cell is only cut by the seeds near enough to reach
+ * it, which changes nothing but the time.
+ */
+import { SeededRandom } from '../../core/random';
+import type { Steps } from '../../core/steps';
+import { behind, partsOf, sizeOf, volumeOf, type Solid } from './solid';
+
+export interface BreakOptions {
+  /** Seed points: about as many pieces come out (a hollow shape can give more), 1 to 500. */
+  pieces: number;
+  seed?: number;
+  /** Where it was hit: most pieces lie round it, within about `radius` (default: a third of the smallest side). */
+  impact?: readonly [number, number, number];
+  radius?: number;
+  /**
+   * For a pane: the pattern lies across this axis (0 x, 1 y, 2 z) and goes straight through (2.5D). `'thin'`: across the
+   * shortest side.
+   */
+  through?: 0 | 1 | 2 | 'thin';
+  /** How far across the inside one repeat of its texture is (default 1). */
+  uvScale?: number;
+}
+
+/** Of the seeds, this part round the point of impact; the rest anywhere. */
+const ROUND_IMPACT = 0.7;
+/** Pieces with less than this part of the whole's volume are dust, and left out. */
+const DUST = 1e-7;
+
+function seedPoints(lo: readonly number[], hi: readonly number[], o: BreakOptions, flat: number): number[][] {
+  const from = new SeededRandom(o.seed ?? 1), random = () => from.next(), side = hi.map((h, k) => h - lo[k]);
+  const radius = o.radius ?? Math.min(...side.filter((_, k) => k !== flat)) / 3;
+  return Array.from({ length: o.pieces }, (_, i) => {
+    const p = [0, 1, 2].map((k) => lo[k] + side[k] * random());
+    if (o.impact && i < o.pieces * ROUND_IMPACT) {
+      // Evenly by distance: the nearer, the denser.
+      const far = radius * random(), y = flat < 0 ? 2 * random() - 1 : 0, r = Math.sqrt(1 - y * y), a = 2 * Math.PI * random();
+      const way = [Math.cos(a) * r, Math.sin(a) * r, y];
+      const [u, v, w] = flat < 0 ? [0, 1, 2] : [(flat + 1) % 3, (flat + 2) % 3, flat];
+      for (const [j, k] of [u, v, w].entries()) p[k] = Math.max(lo[k], Math.min(hi[k], o.impact[k] + way[j] * far));
+    }
+    if (flat >= 0) p[flat] = (lo[flat] + hi[flat]) / 2;
+    return p;
+  });
+}
+
+/** `whole` (closed: see `openEdges`) in pieces, one or more a step. Also breaks a piece of it again. */
+export function* breakSolid(whole: Solid, o: BreakOptions): Steps<Solid[]> {
+  if (!Number.isInteger(o.pieces) || o.pieces < 1 || o.pieces > 500) throw RangeError('pieces: 1 to 500');
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const [i, v] of whole.points.entries()) {
+    lo[i % 3] = Math.min(lo[i % 3], v);
+    hi[i % 3] = Math.max(hi[i % 3], v);
+  }
+  const side = hi.map((h, k) => h - lo[k]);
+  const flat = o.through === undefined ? -1 : o.through === 'thin' ? side.indexOf(Math.min(...side)) : o.through;
+  const seeds = seedPoints(lo, hi, o, flat), near = sizeOf(whole.points) * 1e-6, dust = volumeOf(whole) * DUST;
+  const pieces: Solid[] = [];
+  for (const s of seeds) {
+    const others = seeds.map((q) => ({ q, far: Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]) })).filter((n) => n.far > near).sort((a, b) => a.far - b.far);
+    let cell = whole;
+    for (const { q, far } of others) {
+      // The nearest seeds first: once half the way to the next one is past all of the cell, none can cut it any more.
+      if (!cell.corners.length || far / 2 > reach(cell, s)) break;
+      const n = q.map((v, k) => (v - s[k]) / far);
+      cell = behind(cell, n[0], n[1], n[2], n.reduce((sum, v, k) => sum + (v * (q[k] + s[k])) / 2, 0), near, o.uvScale);
+      yield 'a cut';
+    }
+    if (cell.corners.length) for (const part of partsOf(cell)) if (volumeOf(part) > dust) pieces.push(part);
+    yield 'a piece';
+  }
+  return pieces;
+}
+
+function reach({ points }: Solid, [x, y, z]: readonly number[]): number {
+  let most = 0;
+  for (let i = 0; i < points.length; i += 3) most = Math.max(most, (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2);
+  return Math.sqrt(most);
+}
+
