@@ -33,10 +33,10 @@ const groundEnabled = params.get('ground') !== 'off';
 const driveMode = params.get('drive') === 'scroll' || params.get('cam') === 'scroll' ? 'scroll' : 'cross';
 const sunPreset = params.get('sun') === 'noon' ? 'noon' : 'low';
 
-type CamPreset = 'stand' | 'chase' | 'overview' | 'closeup' | 'scroll';
+type CamPreset = 'stand' | 'chase' | 'overview' | 'closeup' | 'scroll' | 'boots';
 const rawCam = params.get('cam');
 const initialCam: CamPreset =
-  rawCam === 'chase' || rawCam === 'overview' || rawCam === 'closeup' || rawCam === 'scroll'
+  rawCam === 'chase' || rawCam === 'overview' || rawCam === 'closeup' || rawCam === 'scroll' || rawCam === 'boots'
     ? rawCam
     : 'stand';
 
@@ -132,6 +132,7 @@ const ground = groundEnabled
   ? gpu.buildReactingGround(renderer, scene, {
     windowSize: 60,
     laneWidth: 12,
+    maxStamps: 256,
     phone,
   })
   : null;
@@ -446,6 +447,24 @@ function seedShowcaseMarks(): void {
       carPrev[wi] = [wx, wz];
     });
   }
+  // Flush the pre-rolled S-curve tire batch FIRST so the dedicated bootprints never hit `maxStamps` queue cap!
+  ground.update(0, controls.target.x, controls.target.z, { wetness, snowRate, waveFrontZ: 8.5, waveActive: false });
+  // Dedicated clear line of crisp left/right bootprints in pristine snow (z = 6.5, away from the tire S-curve!).
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const fx = -5.4 + i * 0.62;
+    const fz = 6.5 + side * 0.17;
+    ground.stamp({
+      shape: 'foot',
+      ax: fx, az: fz,
+      bx: fx + 0.25, bz: fz + side * 0.04,
+      width: 0.12,
+      depth: 1.0,
+      rim: 1.12,
+      expose: 0.72,
+      phase: side,
+    });
+  }
   // Pre-stamp crisp left/right bootprints walking across all 5 lanes
   for (let i = 0; i < 36; i++) {
     const wx = -24 + i * 1.35;
@@ -494,6 +513,9 @@ const applyCamPreset = (preset: CamPreset) => {
   } else if (preset === 'closeup') {
     camera.position.set(-8.6, 1.12, 4.4);
     controls.target.set(-11.8, 0.0, -1.8);
+  } else if (preset === 'boots') {
+    camera.position.set(-2.6, 1.35, 8.9);
+    controls.target.set(-2.1, 0.0, 6.4);
   }
   controls.update();
 };
@@ -644,6 +666,7 @@ const lab = createLab('reacting-ground', [
       { id: 'chase', label: 'Behind car', onClick: () => applyCamPreset('chase') },
       { id: 'overview', label: 'Overview', onClick: () => applyCamPreset('overview') },
       { id: 'closeup', label: 'Close-up', onClick: () => applyCamPreset('closeup') },
+      { id: 'boots', label: 'Bootprints', onClick: () => applyCamPreset('boots') },
     ],
   },
   { kind: 'section', label: 'Ground & Weather' },
@@ -669,6 +692,8 @@ await load.step('shaders');
 
 let frameCount = 0;
 let lastMs = performance.now();
+let lastFrameDraws = 0;
+let lastFrameTris = 0;
 const animate = () => {
   const now = performance.now();
   const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) * 0.001));
@@ -676,14 +701,22 @@ const animate = () => {
   seedShowcaseMarks();
   stepActors(dt);
   controls.update();
+  // Explicitly reset render info right before main render; in r186 WebGPURenderer, `info.render.calls`
+  // sums EVERY render-pass draw call since the last `reset()`, including shadows if `autoReset=false`.
+  const prevAutoReset = renderer.info.autoReset;
+  renderer.info.autoReset = false;
+  renderer.info.reset();
   gpuTimer.begin('main');
   renderer.render(scene, camera);
   gpuTimer.end();
   gpuTimer.poll();
+  lastFrameDraws = renderer.info.render.drawCalls ?? renderer.info.render.calls;
+  lastFrameTris = renderer.info.render.triangles;
+  renderer.info.autoReset = prevAutoReset;
   frameCount++;
   lab.setStats(
     `${info.backendName} · ${ground ? `${ground.resolution}² ${(ground.stats.rtBytes / 1048576).toFixed(0)} MB` : 'OFF'} · ` +
-    `draws ${renderer.info.render.calls} · gpu ${gpuTimer.total.toFixed(2)} ms · stamps ${ground?.stats.stampsThisFrame ?? 0}`,
+    `draws ${lastFrameDraws} · tris ${(lastFrameTris / 1000).toFixed(1)}k · gpu ${gpuTimer.total.toFixed(2)} ms · stamps ${ground?.stats.stampsThisFrame ?? 0}`,
   );
   requestAnimationFrame(animate);
 };
@@ -711,8 +744,9 @@ Object.assign(window, {
       const s = [...gpuSamples].sort((a, b) => a - b);
       return s[Math.floor(s.length * 0.5)];
     },
-    get draws() { return renderer.info.render.calls; },
-    get tris() { return renderer.info.render.triangles; },
+    get draws() { return lastFrameDraws; },
+    get tris() { return lastFrameTris; },
+    get rawInfoCalls() { return renderer.info.render.calls; },
     clearSamples() { gpuSamples.length = 0; },
     setCam(preset: CamPreset) { applyCamPreset(preset); },
     setWetness(v: number) { wetness = v; },

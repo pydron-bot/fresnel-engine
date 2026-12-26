@@ -440,15 +440,41 @@ export function buildReactingGround(
     const perp = vec2(dir.y.negate(), dir.x);
     const lateral = p.sub(proj).dot(perp);
 
-    // 0: Treaded tire track (with slip widening & heavier displaced shoulder rim)
-    const wTire = w.mul(float(1).add(slip.mul(0.32)));
-    const tirePressBase = smoothstep(wTire.mul(1.04), wTire.mul(0.55), dSeg);
+    // 0: Staggered 4-rib multi-block off-road tire tread (less regular, softer in sand/snow, slip smears it!).
+    const wTire = w.mul(float(1).add(slip.mul(0.36)));
+    const tirePressBase = smoothstep(wTire.mul(1.06), wTire.mul(0.58), dSeg);
     const along = tSeg.mul(segLen).add(phase);
-    const lug = float(0.76).add(sin(along.mul(44.0)).mul(0.24)).mul(float(0.88).add(sin(lateral.mul(36.0)).mul(0.12)));
-    const tread = mix(lug, float(0.96), slip.mul(0.65)); // high slip smears tread grooves flat
-    const tireRim = smoothstep(wTire.mul(2.15), wTire.mul(1.22), dSeg)
-      .mul(float(1).sub(smoothstep(wTire.mul(1.12), wTire.mul(0.88), dSeg)))
-      .mul(float(0.82).add(slip.mul(0.45)));
+    const uLat = clamp(lateral.div(max(wTire, 0.04)), -1.1, 1.1); // [-1..1] across tread width
+    const absLat = abs(uLat);
+    // 3 longitudinal circumferential grooves dividing 2 center ribs + 2 outer shoulder block rows
+    const gCenter = smoothstep(0.03, 0.11, absLat);
+    const gOuter = smoothstep(0.03, 0.10, abs(absLat.sub(0.52)));
+    const sideMask = select(uLat.lessThan(0), float(0.0), float(1.0));
+    const isShoulder = smoothstep(0.46, 0.56, absLat);
+    // Chevron angled lug phase: center ribs & outer shoulders stagger independently (no equal teeth!)
+    const angBias = absLat.mul(0.095).add(sideMask.mul(0.042)).add(isShoulder.mul(0.058));
+    const pitch = mix(float(0.165), float(0.135), isShoulder);
+    const cellCoord = along.add(angBias).div(pitch);
+    const cellId = cellCoord.floor();
+    const cellF = cellCoord.fract();
+    const rowJitter = fxHash(vec2(cellId, sideMask.mul(3.1).add(isShoulder.mul(7.3)))).sub(0.5).mul(0.14);
+    const blockMask = smoothstep(0.10, 0.24, cellF.add(rowJitter)).mul(float(1).sub(smoothstep(0.76, 0.90, cellF.add(rowJitter))));
+    // Per-block depth jitter so neighboring tread blocks never look stamped identically
+    const blkHeight = float(0.84).add(fxHash(vec2(cellId.mul(1.3), uLat.mul(3.0).floor().add(4.7))).mul(0.16));
+    const treadSharp = clamp(blockMask.mul(gCenter).mul(gOuter).mul(blkHeight).mul(0.62).add(0.38), 0.32, 1.0);
+    // Softer slumped blocks in loose sand & powder snow; sharp lugged bite in mud/grass/gravel
+    // Exact toroidal UV -> world XZ so loose sand/snow softness tracks lanes accurately even after scrolling!
+    const fracOrigS = fract(uOriginWorld.div(uWinSize));
+    const relUvS = fract(vStampUv.sub(fracOrigS));
+    const worldApprox = uOriginWorld.add(relUvS.mul(uWinSize));
+    const lwS = buildLaneWeightsWarped(worldApprox, laneWidth);
+    const looseSoft = clamp(lwS.wSand.add(lwS.wSnow), 0, 1);
+    const treadSoft = mix(treadSharp, mix(float(0.72), treadSharp, 0.42), looseSoft);
+    // High lateral slip smears tread blocks flat into a sheared rut with heavier side shoulder berms
+    const tread = mix(treadSoft, float(0.95), smoothstep(0.08, 0.65, slip));
+    const tireRim = smoothstep(wTire.mul(2.18), wTire.mul(1.22), dSeg)
+      .mul(float(1).sub(smoothstep(wTire.mul(1.12), wTire.mul(0.86), dSeg)))
+      .mul(float(0.84).add(slip.mul(0.48)));
     const isTire = smoothstep(0.5, 0.1, abs(shape));
     press.assign(mix(press, tirePressBase.mul(tread), isTire));
     rim.assign(mix(rim, tireRim, isTire));
@@ -467,9 +493,9 @@ export function buildReactingGround(
     const heelD = length(vec2(fxLat.div(max(w.mul(0.76), 0.03)), fy.add(w.mul(1.05)).div(max(w.mul(0.78), 0.03))));
     const archD = length(vec2(fxLat.add(w.mul(0.18)).div(max(w.mul(0.62), 0.03)), fy.mul(0.95).div(max(w.mul(0.9), 0.04))));
     const bootD = min(min(soleD, heelD), archD.add(0.16));
-    const lugF = float(0.84).add(sin(fy.mul(110.0)).mul(0.16));
-    const footPress = smoothstep(1.05, 0.62, bootD).mul(lugF);
-    const footRim = smoothstep(1.75, 1.15, bootD).mul(float(1).sub(smoothstep(1.12, 0.88, bootD))).mul(0.9);
+    const lugF = float(0.78).add(sin(fy.mul(95.0)).mul(0.22));
+    const footPress = smoothstep(1.08, 0.56, bootD).mul(lugF);
+    const footRim = smoothstep(1.88, 1.12, bootD).mul(float(1).sub(smoothstep(1.10, 0.84, bootD))).mul(1.05);
     press.assign(mix(press, footPress, isFoot));
     rim.assign(mix(rim, footRim, isFoot));
     expose.assign(mix(expose, footPress.mul(exposeIn), isFoot));
