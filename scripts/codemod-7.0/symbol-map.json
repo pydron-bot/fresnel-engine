@@ -2313,6 +2313,7 @@
       "sampleHexTiled": "fresnel-engine/webgpu",
       "saveBaseline": "fresnel-engine/webgpu",
       "seaFoamTexture": "fresnel-engine/webgpu",
+      "seaTextureSteps": "fresnel-engine/webgpu",
       "selectLodIndex": "fresnel-engine/webgpu",
       "selectTreeLod": "fresnel-engine/webgpu",
       "setAppInfo": "fresnel-engine/webgpu",
