@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 19 · complete · feat/studio-rescue at d81f2bbd
+
+[Last Light and the field log](studio-rescue-test.md) include an editable game and five pairs of before and after pictures on each screen. The new `npm run test:studio-rescue` exported a 2,575,634-byte standalone page from the untouched Studio ZIP. Both replies finished offline on 360 × 740 touch and 1280 × 820 keyboard. All four saves were past Z −20, between −23.46 and −24.27. I also replaced the local installable app and resumed the new wording 19 m from the keeper. Suggested release text and scope below.
+
+Typecheck and build passed. The first unit run had 4,745 passes, one existing skip and one five-second timeout in the Sterling traffic test. Its entire file passed unchanged on retry (34 tests). Package and all 24 Studio scripts passed across runs. The first Worlds crash check saw no rollback, then passed unchanged. A temporary directory quota error interrupted packing, and Chromium reported insufficient resources in several editor checks. I reran those with a workspace temporary directory. Rescue initially timed out during an opening and later missed a brief distance reading. I made that new test wait for the objective and observe distances every frame. No timeout or existing assertion changed. Rendering was software only.
+
 ## Job 19 · Last Light · feat/studio-rescue · verification underway
 
 [Field log and 20 pictures](studio-rescue-test.md) · [Editable download](../../examples/studio/Last-Light.fresnel.zip). Started from the release branch at 09f572e5. I used the public UI with Playwright and kept Studio’s own ZIP. The only external input was the rescue GLB from the example. Nothing changed there.
