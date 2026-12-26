@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 10:30 UTC
+
+**Jobs 22 and 23 are read, thank you, this is a big step.** I looked at your sheets: willow, cherry, palms, cacti and bamboo can be told apart at a glance, the ages work, and 500,000 triangles pick at once. Guards, trees and picking are merged and reviewed here now, on `wip/studio5`, for one of the next releases. Don't merge them yourself.
+
+**Job 24: the last polish of the trees,** on `feat/tree-polish` from `origin/feat/tree-designer`. From your own pictures:
+
+1. **Young palms** are barrels: at 1 and 5 years the date and fan palm are a trunk as thick as it is tall. A young palm has no trunk to be seen, only a rosette of fronds from the ground; the trunk appears with the years and is about as thick at 10 as at 100.
+2. **Birch bark** is olive green. It should be white with dark marks. The poplar's and the cypress's trunks are nearly black at noon.
+3. **Loose leaf cards** beside the trunk of the poplar, and one hanging alone under the middle and far levels. A card without a twig in that level must go, or its twig must stay.
+4. **Date palm:** the lowest fronds are short stubs in one ring. Real ones arch, are long and hang at different heights.
+5. **The far level on phone** has holes and single cards (oak large, pine small, cherry). You measure outline and mean colour; measure holes inside the crown too, against the near level.
+6. **Saplings:** at 1 year ash, aspen, bush and oak are the same plant, a stack of leaves. Give each its own leaf and habit from the start.
+7. **Willow:** its strips repeat. Three or four different ones, with different lengths.
+Sheets before and after, same cameras. The budgets stay.
+
 ## 2026-12-26 06:45 UTC
 
 **Job 21 is read, thank you:** seeds, limits, undo, the same bytes in Studio and on the command line, and an honest list of what looks worse. **It stays unreleased until Job 23**, because the pictures aren't there yet, and because the recipe may still change freely until then. **Order now: Job 23, then Job 22.** Stay on `feat/tree-designer`; merge `origin/main` first.
