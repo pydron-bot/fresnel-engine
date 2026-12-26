@@ -127,6 +127,7 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 | 10.8 · [built for one mission in a scene](studio-missions.md) | Shared actors, story branches, mission state, cameras, cinematics, spatial audio, mixer and adaptive music. Not yet: several missions in a row, missions in tiled worlds or component scenes, and actors that act, collide or fight. Curbside's campaigns keep their own editor. | Continue from a cutscene into play and restore actors, objectives and score state from a checkpoint. `npm run test:studio-missions` does this in an exported game. |
 | 10.9 · [built for scenes and worlds](studio-publishing.md) | Studio export presets, CLI builds, [extensions](studio-extensions.md), templates and [guides](studio-first-game.md). Not yet: games with code of their own, Curbside and TETHER maps, and extensions that bring more than settings, a component and a preset. | Publish the same game from Studio and CI. Install a separately maintained extension through the documented API. `npm run test:studio-export` compares the bytes and plays the results. |
 | Later 10.x · proposed | [Surface snapping](#surface-snapping) for one object or a whole selection, by mouse and by touch | Stand five crates on a sloping pier, a lamp on a wall and a sign on a roof in one minute, without typing a number. |
+| Later 10.x · proposed | [Road and landscape tools](#road-and-landscape-tools) in Studio | Make a hilly town block with a crossing, a bridge and a beach on a phone in ten minutes, and drive through it. |
 | Later 10.x | Fresnel Graph over the same typed events: variables, conditions, loops, timers, reusable functions and breakpoints | Decided after Storm Rescue shows which rules creators can't write. Build a witnessed-offense rule, inspect severity, dispatch police and step through the search cooldown. |
 
 ### Surface snapping
@@ -139,6 +140,20 @@ Proposed on December 25, 2026, after comparing Studio with Godot 4.9 dev 1, whic
 4. **Corners and edges.** Faces, edges and corners of two objects meet when they come close, for walls, fences and roads.
 
 It works in scenes and in tiled worlds, across tile borders, together with the grid and with fingers on a phone. An object keeps its ID, its place in the tree and its prefab link. The surface search is one engine function with tests, which both editors call. It needs a limit on search time in the 256-tile stress world.
+
+### Road and landscape tools
+
+Proposed on December 26, 2026, and chosen by the owner. Worlds already raises, lowers, smooths, flattens and paints across tile borders with one finger. What it lacks is anything longer than a brush stroke: a road, a river, a coast, a range of hills. Curbside's towns are written in code.
+
+1. **Draw a road.** Tap points or draw with a finger, and a smooth road follows, with width, lanes, sidewalks, markings, curbs and guard rails from a style. The ground is cut and filled to meet it, so that the road never hangs in the air or drowns in a hill. Points can be dragged, added and removed later; the ground under the old road comes back.
+2. **Crossings and bridges.** Two roads that meet make a crossing with its corners, stop lines and signals. Where a road leaves the ground by more than a set height it becomes a bridge, under it a tunnel. Barriers get colliders, and no car can leave through the side of a bridge.
+3. **Traffic for free.** The roads fill the engine's `RoadGraph`, sidewalks and [navigation tiles](navigation.md), so cars, people and routes work in Play without another step.
+4. **Shape the land.** Larger tools beside the brushes: hill, ridge, valley, terrace, river and coast as shapes that stay editable, a noise and an erosion brush, and ramps between two heights. Paint follows slope and height by rules, and a hand-painted spot wins over the rule.
+5. **Fill it.** Houses along a road from the [building rules](#buildings-made-from-rules), trees and grass by area, lamps and signs at a spacing.
+
+A road and a landform are objects with IDs, not a finished stroke. They work across tile borders, with undo in one step, and give the same bytes in Studio, in a game and on the command line. Existing worlds open unchanged.
+
+**Done when** the test in the table above is passed by touch and by mouse, the result stays within the phone tier's 165 draws and 310,000 triangles, and a car drives every road without a bump at a tile border. Steps 1 and 2 come first, as a trial on the 3 × 3 sample.
 
 ### Independent game test · Storm Rescue
 
@@ -159,11 +174,12 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 
 | Area | Work |
 |---|---|
-| Lighting and materials | Dynamic shadows, light baking, probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
+| Lighting and materials | Dynamic shadows, [light baking](#baked-light), probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
 | Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
-| Water and weather | Shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
+| Water and weather | [Ground that reacts](#ground-that-reacts), shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
 | Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
-| Characters | Skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
+| Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
+| Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
@@ -255,6 +271,85 @@ Today the engine fills city blocks with `MapCityBuilder`, and Curbside's houses 
 **Done when** a street of 40 different houses from three eras is made in Studio in five minutes and stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play, on WebGPU and WebGL 2, and a walk from the end of the street to a doorstep shows no jump between levels. First comes step 1 with one timber cottage at all distances. If that can't look good within 15,000 triangles close by and 300 far away, stop and write down why.
 
 Curbside's towns keep their houses until a new one, seen side by side, is clearly better.
+
+#### More types and more control
+
+Chosen by the owner on December 26, 2026, once the first cottage stood. A second and third style show whether the shared code really is shared, so they come before more settings.
+
+| Step | Types | What is new for the rules |
+|---|---|---|
+| 1 | Key West house, corner shop with flat above | Porches and balconies, a shop front, signs, houses that touch |
+| 2 | Row house, apartment block, small hotel | Repeated floors, stair towers, fire escapes, roofs with machines and tanks, corners of a block |
+| 3 | Warehouse, garage, gas station, boathouse | Wide spans, roller doors, canopies, a building over water |
+| 4 | Mountain cabin, church or town hall, office tower | Steep roofs with snow, one landmark per town, glass fronts |
+
+**Controls for all of them:** footprint (straight, L, U, corner), width, depth, floors and their heights, roof shape and pitch, window rhythm and style, door and porch, materials and a palette, wealth, wear, year, lights in the evening, signs and awnings, and a seed. Any one can be locked while the dice change the rest. Handles sit on the building itself. A setting that a type doesn't have is hidden, not ignored.
+
+Every type keeps the cottage's limits: 15,000 triangles close by, 3,000, 300, and a picture on the horizon. A mixed street of 40 from at least five types stays within 165 draws and 310,000 triangles.
+
+### Livelier people
+
+Chosen by the owner on December 26, 2026. People are on the screen all the time in Curbside, and they are its plainest part. The engine has modelled faces, fingers, a state machine, IK, feet that stay put and eyes on somebody by turning the head. It has no eyelids that close, no mouth that moves, and clothes are stiff surfaces on the bones.
+
+1. **Faces.** Blinking, eyes that move before the head does, a mouth that opens while its owner speaks, and a few moods: calm, happy, angry, afraid, hurt. Small shapes on the head that already exists, driven by numbers, for the player and the people nearest. Speech opens the mouth by its loudness; no lip reading.
+2. **Behavior you can read.** People look at a siren, step back from a car, shield their eyes from rain, talk with their hands, wait with their weight on one leg, check a phone, carry a bag. Two who meet nod. No two neighbors move in time.
+3. **Cloth and hair that follow.** Coats, skirts, ties and longer hair swing after the body and lean with the wind, on a few extra bones or in the shader. Real cloth from [soft things](#soft-things) only for the player and only on High and Ultra.
+4. **More kinds of people.** Age, build, height, skin, hair and clothes drawn by rules per town and weather: beachwear in Low Key, coats in Northpass, umbrellas in rain.
+5. **Skin and fabric that take light.** Render Lab's bust has skin with light under it and four ways to shade cloth. The cheap ones (pre-integrated skin, a soft sheen) go to High, the full one to Ultra and close pictures, with a glint in the eye.
+
+On a phone the full face is for the player and the four people nearest within about 12 m; everyone else keeps today's cost. No new draw per person, nothing compiled in play, and the simulation's fingerprints stay the same.
+
+**Done when** clips of the same street before and after are told apart at once by somebody who isn't told what changed, and the phone tier's frame gets no more than 0.5 ms longer on the bench. Step 1 first, with a page that shows one face and a crowd of 40.
+
+### Baked light
+
+Chosen by the owner on December 26, 2026. Light that has bounced is what makes a room, an arcade or the underside of a bridge look real. Render Lab works it out live for one plaza (`gi.ts`), which a phone can't afford. Worked out ahead, it costs a lookup.
+
+1. **Bake ahead.** A tool on the command line and in Studio traces sun, sky and lamps through a scene with its real shapes and materials, in workers and resumable. It stores two things: a small light picture for still surfaces, and a grid of light probes for cars, people and anything that moves.
+2. **A day that passes.** Curbside's sun moves and its lamps switch on, so one picture isn't enough. Bake how much sky each spot sees and how sunlight bounces from a few directions, and mix them by the hour. Lamps have a layer of their own, for blackouts.
+3. **No leaks.** Light doesn't come through a wall or a floor. Probes inside solid things are ignored, and a bridge has its own above and below.
+4. **Doors and damage.** A wall that breaks or a shutter that opens falls back to the probes near it instead of keeping its old shadow.
+
+**Limits per town on the phone tier:** 3 MB to download, 8 MB on the chip, no extra draw, at most one more texture read per surface. The same scene and seed bake to the same bytes. Without the file a game looks as it does now.
+
+**Done when** the underside of a bridge, an arcade and a furnished room, at noon, at dusk and at night, look clearly better side by side on phone and Ultra, with no light through walls. First a lab room and one bridge of Palmera; stop if the file for one town can't stay under 3 MB.
+
+### Ground that reacts
+
+Chosen by the owner on December 26, 2026. Render Lab has the heart of it: a patch of mud beside the plaza keeps every track pressed into it, with heaped edges, lit walls and rain standing in the deep parts, drawn on the graphics chip for one tiny draw a frame. It also lays snow on what faces up. But the patch stays where it is and knows one kind of ground. `DeformableMudField` does the same on the processor and sends its whole picture again for every stamp. No game uses either.
+
+1. **Render Lab's mud, set free.** Its map becomes a window of about 60 m round the camera that moves along, on the graphics chip, holding depth, wetness and what was pushed aside. Stamps go in as a short list each frame. WebGL 2 and phones get a coarser one.
+2. **Five kinds of ground.** Sand, mud, snow, grass and gravel differ in how deep a tire sinks, how the edge heaps up, how long it lasts and how it looks inside. Sand by the sea is smoothed by the next wave, snow fills up while it snows, mud dries.
+3. **Everybody leaves marks.** Tires with their width, slip and turning, feet left and right in step, falling bodies, crates, boats pulled ashore, blasts.
+4. **It answers.** Deep snow and mud slow a car and pull at the wheel, dust or slush flies, and steps and tires sound like the ground they are on. This part is a setting of the game and off by default, so existing handling stays.
+5. **Far tracks.** Beyond the window tracks stay as flat marks for a while, so a chase can be read from the road above.
+
+**Done when** a drive over the beach at Low Key and through Northpass in snow leaves believable tracks up close and from behind the car, for at most 0.4 ms on a phone and 1 ms at 1080p on a Quadro P1000, with nothing compiled in play. First a page with all five grounds, a car and a walker.
+
+### Soft things
+
+Chosen by the owner on December 26, 2026. `ClothSimulation` has a sheet with pins, wind and one ball to hit, built on the processor. Curbside's awnings sway in the shader. Nothing hangs from a rope.
+
+1. **Ropes and cables.** A chain of points with length and weight between two ends that may move: mooring lines, power lines, lights on a string, a tow rope that pulls. Many share one draw.
+2. **Sheets.** Flags, awnings, washing, tarps, sails and curtains with wind from the engine's weather, gravity, collision with a few simple shapes and the ground, and folds that don't pass through each other where it shows.
+3. **They come loose.** A pin gives way above a set pull: a car tears an awning off, a storm takes a tarp, a line snaps. Sheets can rip along their mesh.
+4. **Two ways to run it.** Near things are simulated, on a worker or on the graphics chip, whichever measures better. Everything further off sways in the shader, and the change can't be seen. At rest it sleeps and costs nothing.
+5. **Balloons and cushions** that dent and spring back, last and only if the rest is light enough.
+
+**Done when** a harbour with 12 flags, 20 lines, 6 awnings and a tarp in a rising storm runs on the phone tier for at most 0.7 ms of processor time, gives the same result from the same seed, and nothing jitters or falls through the ground. Ropes first, because Storm Rescue and the harbours need them.
+
+### Who does what, and in which order
+
+Water, trees, cottages and the unloading of the main core are finished first. Each first step below is a trial on a branch with a page of its own; it is reviewed before the next one begins.
+
+| Order | Work | Needs |
+|---|---|---|
+| 1 | Buildings, types of step 1 | The cottage, reviewed |
+| 2 | Livelier people, faces | Nothing |
+| 3 | Ground that reacts, the page | A real graphics card for timing |
+| 4 | Road and landscape tools, roads and crossings | Surface snapping's search |
+| 5 | Soft things, ropes | Nothing |
+| 6 | Baked light, a room and a bridge | A real graphics card, and buildings with rooms to profit |
 
 ### Proposed quality profiles
 
