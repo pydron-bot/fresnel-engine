@@ -1,5 +1,19 @@
 # Curbside
 
+## [0.102.3] - 2026-12-25 — Lights over calm water
+
+**The City's lights from the water.** At night its street lamps are separate small lights again. They ran together into one blinding bar along the horizon. Lamps behind houses are hidden.
+
+**Storms at sea.** The haze has the grey of the clouds, so the far sea passes evenly into the sky at every hour, and in lightning too. Port Sterling had a bright blue band there.
+
+**A car that ends up in the sea** goes on sinking after you get out, and waits for you where the map starts. It used to stand on the water.
+
+**Driving to another town** should stutter less. The next town's land and roads are built in smaller pieces while you drive, and more shaders are used again instead of being built twice.
+
+## [0.102.2] - 2026-12-25 — Buttons where you press them
+
+**Buttons on an iPhone's Home Screen.** After the phone was turned upright and back, a press could land about one button's height below the button you touched. The game now lines its touches up again several times after every turn and every return to it. It waits while you are holding a stick or a pedal.
+
 ## [0.102.1] - 2026-12-25 — Neon in wet streets
 
 **Neon in wet streets.** In the City at night, signs shine in the wet road again. Since December 24 the paving had covered their light. High and Ultra now show it as strongly as a phone does.

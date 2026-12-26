@@ -850,8 +850,8 @@ export class GamePipeline {
   setQuality(tier: QualityTier, keep: Settings = {}): void {
     if (tier === this._tier && Object.keys(keep).length === 0) return;
     // Another tier starts from the defaults, as `create` does: a preset that says nothing of motion blur (Medium's)
-    // left on what High had latched.
-    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS);
+    // left on what High had latched. The exposure is the game's (`create({ exposure })`): no preset speaks of it.
+    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS, { exposure: this.settings.exposure });
     this._tier = tier;
     Object.assign(this.userOverrides, keep);
     Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
@@ -1252,42 +1252,48 @@ export class GamePipeline {
         }
         if (opts.pace) await yieldNow();
         if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
-        // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
+        // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
+        const { matrixWorldAutoUpdate } = this.scene;
         const promises: Promise<unknown>[] = [];
         let counted = 0;
         let finished = 0;
-        for (let b = 0; b < batches && !this.disposed; b++) {
-          // What is ready is passed over: each slice goes on where the last one stopped. Only within a batch, for a pass
-          // that is ready with this batch's objects still has the next one's to prepare.
-          const settled = new WeakSet<object>();
-          // A batch records until a frame gets through within the slice budget, yielding between slices.
-          for (let done = false; !done && !this.disposed; ) {
-            const tb = performanceNow();
-            const restore = shown ? null : this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
-            setPostPrewarming(true);
-            try {
-              done = this.recordFrame(promises, sliceMs, settled);
-            } catch (e) {
-              shown?.();
-              throw e;
-            } finally {
-              setPostPrewarming(false);
-              restore?.();
-            }
-            buildMs += performanceNow() - tb;
-            for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
-            // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
-            await yieldNow(`shaders: ${this.longestBuild}`);
-            // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-            while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
-              this.links.check(1);
-              await yieldNow('shaders: checking on them');
-            }
+        try {
+          if (shown) {
+            this.scene.updateMatrixWorld();
+            this.scene.matrixWorldAutoUpdate = false;
           }
-          opts.onProgress?.(b + 1, batches, 'build');
+          for (let b = 0; b < batches && !this.disposed; b++) {
+            // What is ready is passed over: each slice goes on where the last one stopped. Only within a batch, for a pass
+            // that is ready with this batch's objects still has the next one's to prepare.
+            const settled = new WeakSet<object>();
+            // A batch records until a frame gets through within the slice budget, yielding between slices.
+            for (let done = false; !done && !this.disposed; ) {
+              const tb = performanceNow();
+              const restore = shown ? null : this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+              setPostPrewarming(true);
+              try {
+                done = this.recordFrame(promises, sliceMs, settled);
+              } finally {
+                setPostPrewarming(false);
+                restore?.();
+              }
+              buildMs += performanceNow() - tb;
+              for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
+              // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
+              await yieldNow(`shaders: ${this.longestBuild}`);
+              // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
+              while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
+                this.links.check(1);
+                await yieldNow('shaders: checking on them');
+              }
+            }
+            opts.onProgress?.(b + 1, batches, 'build');
+          }
+        } finally {
+          if (shown) this.scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
+          shown?.();
         }
-        shown?.();
         compiledDuringBuild = finished;
         const tw = performanceNow();
         let ready = 0;
@@ -1576,7 +1582,7 @@ export class GamePipeline {
     this.longestBuild = 'none';
     const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
-      if (completed > 0 && performanceNow() > deadline) {
+      if (skipped || (completed > 0 && performanceNow() > deadline)) {
         skipped = true;
         return;
       }

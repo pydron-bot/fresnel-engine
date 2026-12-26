@@ -89,6 +89,8 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
     if (spanAt(x, z, 2)) return 0.5;
     return spans.some((s) => Math.min(Math.hypot(x - s.from[0], z - s.from[1]), Math.hypot(x - s.to[0], z - s.to[1])) < 40) ? 0.002 : HOLD;
   }));
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const h = land.map((a) => a.slice());
   for (let pass = 0; pass < 240; pass++) {
     const sum = new Float64Array(nodeH.length), count = new Float64Array(nodeH.length);
@@ -113,7 +115,7 @@ export function* roadProfileSteps(t: MapTerrain, graph: RoadGraph): Steps<RoadPr
     graph.nodes.forEach((n, i) => {
       if (count[i]) nodeH[i] += (sum[i] / count[i] + (roughHeight(t, n.x, n.z) - sum[i] / count[i]) * HOLD - nodeH[i]) * 0.8;
     });
-    if ((pass + 1) % 30 === 0) yield 'hills: roads';
+    if ((pass + 1) % 30 === 0 || now() - since >= 4) { yield 'hills: roads'; since = now(); }
   }
   // No steeper than a truck climbs: halfway between the lowest roads that clear every hump at that grade and the
   // highest that dip into every hollow. Both keep to it everywhere, so their middle does.
@@ -167,10 +169,12 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
   const sea = t.sea && field ? field : null;
   const cell = sea ? COAST_CELL : TERRAIN_CELL, minX = t.minX, minZ = t.minZ;
   const cols = Math.floor(((t.cols - 1) * t.cell) / cell) + 1, rows = Math.floor(((t.rows - 1) * t.cell) / cell) + 1;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const base = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) base[r * cols + c] = roughHeight(t, minX + c * cell, minZ + r * cell);
-    if ((r + 1) % 48 === 0) yield 'hills: base';
+    if ((r + 1) % 48 === 0 || now() - since >= 4) { yield 'hills: base'; since = now(); }
   }
   yield 'hills: base';
   /** Cells of the box round (x, z), `reach` m each way. */
@@ -182,6 +186,7 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
   // Lots and yards: at the middle of the land under them, together where they touch.
   const flat = new Float32Array(cols * rows), hold = new Float32Array(cols * rows);
   const pads = [...map.lots, ...(map.pads ?? []), ...(t.yards ?? [])];
+  since = now();
   for (let li = 0; li < pads.length; li++) {
     const l = pads[li];
     const s = Math.sin(l.rot), k = Math.cos(l.rot);
@@ -200,18 +205,20 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
         hold[i] += strong;
       }
     }
-    if ((li + 1) % 12 === 0) yield 'hills: yards';
+    if ((li + 1) % 12 === 0 || now() - since >= 4) { yield 'hills: yards'; since = now(); }
   }
   const eased = new Float32Array(cols * rows);
   for (let i = 0; i < base.length; i++) {
     const w = Math.min(1, Math.cbrt(hold[i]));
     eased[i] = w > 0 ? base[i] + (flat[i] / hold[i] - base[i]) * w : base[i];
+    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'hills: yards'; since = now(); }
   }
   yield 'hills: yards';
 
   // Roads: level across, and a bank down (or up) to the land.
   const roads = yield* roadProfileSteps(t, graph);
   const near = new Float32Array(cols * rows).fill(Infinity), roadSum = new Float32Array(cols * rows), roadW = new Float32Array(cols * rows);
+  since = now();
   for (let e = 0; e < graph.edges.length; e++) {
     const E = graph.edges[e];
     const half = E.width / 2, reach = half + SHOULDER + BANK, H = roads[e];
@@ -230,11 +237,15 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
           roadW[j] += w;
         }
       }
+      if ((i & 7) === 7 && now() - since >= 4) { yield 'hills: cuttings'; since = now(); }
     }
-    if ((e + 1) % 3 === 0) yield 'hills: cuttings';
+    if ((e + 1) % 3 === 0 || now() - since >= 4) { yield 'hills: cuttings'; since = now(); }
   }
   const heights = new Float32Array(cols * rows);
-  for (let i = 0; i < heights.length; i++) heights[i] = near[i] < BANK ? roadSum[i] / roadW[i] + (eased[i] - roadSum[i] / roadW[i]) * ease(near[i] / BANK) : eased[i];
+  for (let i = 0; i < heights.length; i++) {
+    heights[i] = near[i] < BANK ? roadSum[i] / roadW[i] + (eased[i] - roadSum[i] / roadW[i]) * ease(near[i] / BANK) : eased[i];
+    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'hills: cuttings'; since = now(); }
+  }
   yield 'hills: cuttings';
 
   // Spans: what crosses stands on the road's line; the ground keeps the gorge below, or the hill above.
@@ -267,6 +278,8 @@ export function* terrainSteps(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'
  * behind it, under the paving. A pier stands level from where it leaves the shore, a road over water on its own height.
  */
 function* meetSeaSteps(map: Pick<CityMapFile, 'piers'>, t: MapTerrain, field: IslandField, g: { cell: number; cols: number; rows: number; base: Float32Array; near: Float32Array; heights: Float32Array; ground: Float32Array }): Steps<void> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const decks = (map.piers ?? []).map((p) => ({ x: p.x, z: p.z, s: Math.sin(p.rot), c: Math.cos(p.rot), half: p.width / 2 + 1, length: p.length + 1, h: roughHeight(t, p.x, p.z) }));
   for (let r = 0; r < g.rows; r++) {
     for (let c = 0; c < g.cols; c++) {
@@ -279,7 +292,7 @@ function* meetSeaSteps(map: Pick<CityMapFile, 'piers'>, t: MapTerrain, field: Is
       const rest = deck ? deck.h : quay && d > -g.cell * 1.3 ? top : 0;
       g.heights[i] = g.near[i] < 4 ? top + (rest - top) * ease(g.near[i] / 4) : rest;
     }
-    if ((r + 1) % 48 === 0) yield 'hills: coast';
+    if ((r + 1) % 48 === 0 || now() - since >= 4) { yield 'hills: coast'; since = now(); }
   }
   yield 'hills: coast';
 }

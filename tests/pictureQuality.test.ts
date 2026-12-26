@@ -159,4 +159,21 @@ describe('a change of level in play', () => {
       expect(p.settings, `${from} to ${to}`).toEqual(fresh[to]);
     }
   });
+
+  it('keeps the exposure a game gave its pipeline, or set in play, and so does a fork of it', () => {
+    const renderer = new THREE.WebGPURenderer({ canvas: { style: {}, addEventListener() {}, removeEventListener() {}, remove() {} } as never });
+    const Pipeline = GamePipeline as unknown as new (...a: unknown[]) => GamePipeline;
+    const world = () => [new THREE.Scene(), new THREE.PerspectiveCamera()] as const;
+    const p = new Pipeline({ renderer, backendName: 'WebGPU', isWebGPU: true }, ...world(), { tier: 'high', exposure: 1.4, container: null, autoResize: false }, () => {}, { live: null, early: null });
+    const other = p.fork(...world(), { exposure: 0.8 });
+    for (const tier of ['medium', 'phone', 'ultra', 'high'] as QualityTier[]) {
+      p.setQuality(tier);
+      other.setQuality(tier);
+      expect([p.settings.exposure, other.settings.exposure, renderer.toneMappingExposure]).toEqual([1.4, 0.8, 1.4]); // (The waiting world is not on the renderer.)
+    }
+    p.setExposure(1.1);
+    p.clearOverrides();
+    p.setQuality('low');
+    expect(p.settings.exposure).toBe(1.1);
+  });
 });

@@ -203,31 +203,41 @@ export const signedDistance = (mask: Uint8Array, cols: number, rows: number, cel
 
 /** Signed distance (m) from a mask, in small steps: + inside (to the nearest outside cell), − outside. */
 export function* distanceSteps(mask: Uint8Array, cols: number, rows: number, cell: number): Steps<Float32Array> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   const toOut = yield* edt(mask, cols, rows, 0);
   const toIn = yield* edt(mask, cols, rows, 1);
   const out = new Float32Array(cols * rows);
-  for (let i = 0; i < out.length; i++) out[i] = mask[i] ? (Math.sqrt(toOut[i]) - 0.5) * cell : -(Math.sqrt(toIn[i]) - 0.5) * cell;
+  let since = now();
+  for (let i = 0; i < out.length; i++) {
+    out[i] = mask[i] ? (Math.sqrt(toOut[i]) - 0.5) * cell : -(Math.sqrt(toIn[i]) - 0.5) * cell;
+    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
+  }
   yield 'the ground field: distances';
   return out;
 }
 
 /** Squared distance (in cells) from every cell to the nearest cell whose mask is `target` (Felzenszwalb & Huttenlocher). */
 function* edt(mask: Uint8Array, cols: number, rows: number, target: number): Steps<Float64Array> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const g = new Float64Array(cols * rows);
-  for (let i = 0; i < g.length; i++) g[i] = mask[i] === target ? 0 : INF;
+  for (let i = 0; i < g.length; i++) {
+    g[i] = mask[i] === target ? 0 : INF;
+    if ((i & 32767) === 32767 && now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
+  }
   const n = Math.max(cols, rows);
   const f = new Float64Array(n);
   const d = new Float64Array(n);
   const v = new Int32Array(n);
   const zz = new Float64Array(n + 1);
   for (let c = 0; c < cols; c++) {
-    if (c % 64 === 0) yield 'the ground field: distances';
+    if (now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
     for (let r = 0; r < rows; r++) f[r] = g[r * cols + c];
     edt1(f, rows, d, v, zz);
     for (let r = 0; r < rows; r++) g[r * cols + c] = d[r];
   }
   for (let r = 0; r < rows; r++) {
-    if (r % 64 === 0) yield 'the ground field: distances';
+    if (now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
     for (let c = 0; c < cols; c++) f[c] = g[r * cols + c];
     edt1(f, cols, d, v, zz);
     for (let c = 0; c < cols; c++) g[r * cols + c] = d[c];

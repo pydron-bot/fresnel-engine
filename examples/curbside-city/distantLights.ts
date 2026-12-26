@@ -1,8 +1,11 @@
 /**
  * The lights of the world past the fog. At night Curbside's fog and far plane end about 150 m out, so a street ran on
  * into black. Every lamp, a share of the windows and signs, the traffic and what stands beyond the map's edge is also
- * a small additive quad here: it fades in where the real thing fades out, shines through the fog, and is drawn just
- * inside the far plane however far off it is, along the same line of sight, so near buildings still hide it.
+ * a small glow here: it fades in where the real thing fades out, shines through the fog, and is drawn just
+ * inside the far plane however far off it is, along the same line of sight, so near buildings still hide it. The
+ * buildings farther off are not drawn and could not: which lights stand behind them is worked out here (`Rooftops`), a
+ * share of them each frame. Without it all of the City's three thousand lamps lay on its shore, one on another, and
+ * bloom made one blinding bar of them.
  *
  * Past the edge of the map stand the places its roads lead to: their outline against the glow the sky keeps along the
  * horizon (`island/sky.ts`), and their lights. By day only the outlines show, in the haze.
@@ -172,6 +175,67 @@ export function planDistantLights(input: DistantInput): DistantPlan {
   return { lights, outlines };
 }
 
+/** A cell of `Rooftops`, m: a street is a few of them wide. */
+const ROOF_CELL = 4;
+/** A light shines past the wall it is on for this far, m. */
+const OFF_THE_WALL = 5;
+
+/** How high the buildings of a map stand, on a grid: what lies behind them from somewhere. */
+export class Rooftops {
+  private readonly minX: number = 0;
+  private readonly minZ: number = 0;
+  private readonly cols: number = 0;
+  private readonly rows: number = 0;
+  private highest = 0;
+  /** Metres. */
+  private readonly high: Uint8Array;
+
+  constructor(lots: readonly LotLike[], heightOf: (lot: number) => number = (i) => lots[i].h) {
+    let maxX = -Infinity, maxZ = -Infinity, minX = Infinity, minZ = Infinity;
+    for (const l of lots) {
+      const r = Math.hypot(l.w, l.d) / 2;
+      minX = Math.min(minX, l.x - r); maxX = Math.max(maxX, l.x + r);
+      minZ = Math.min(minZ, l.z - r); maxZ = Math.max(maxZ, l.z + r);
+    }
+    if (lots.length) {
+      this.minX = minX;
+      this.minZ = minZ;
+      this.cols = Math.ceil((maxX - minX) / ROOF_CELL);
+      this.rows = Math.ceil((maxZ - minZ) / ROOF_CELL);
+    }
+    this.high = new Uint8Array(this.cols * this.rows);
+    lots.forEach((l, i) => {
+      const h = Math.min(255, Math.round(heightOf(i))), r = Math.hypot(l.w, l.d) / 2, c = Math.cos(l.rot ?? 0), s = Math.sin(l.rot ?? 0);
+      this.highest = Math.max(this.highest, h);
+      for (let row = Math.max(0, Math.floor((l.z - r - minZ) / ROOF_CELL)); row < Math.min(this.rows, (l.z + r - minZ) / ROOF_CELL); row++) {
+        for (let col = Math.max(0, Math.floor((l.x - r - minX) / ROOF_CELL)); col < Math.min(this.cols, (l.x + r - minX) / ROOF_CELL); col++) {
+          const dx = minX + (col + 0.5) * ROOF_CELL - l.x, dz = minZ + (row + 0.5) * ROOF_CELL - l.z, at = row * this.cols + col;
+          if (Math.abs(dx * c - dz * s) <= l.w / 2 && Math.abs(dx * s + dz * c) <= l.d / 2 && this.high[at] < h) this.high[at] = h;
+        }
+      }
+    });
+  }
+
+  /** Is (x, y, z) to be seen from the eye, over the roofs and between them? */
+  sees(eye: THREE.Vector3Like, x: number, y: number, z: number): boolean {
+    const dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, dist = Math.hypot(dx, dz);
+    const { minX, minZ, cols, rows, high, highest } = this;
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    for (let s = OFF_THE_WALL; s < dist; s += ROOF_CELL) {
+      const h = y + uy * s;
+      if (h > highest && uy >= 0) return true;
+      const col = Math.floor((x + ux * s - minX) / ROOF_CELL), row = Math.floor((z + uz * s - minZ) / ROOF_CELL);
+      if (col < 0 || row < 0 || col >= cols || row >= rows) {
+        // Out of the town, on the way to somebody outside it.
+        if ((col < 0 && ux <= 0) || (row < 0 && uz <= 0) || (col >= cols && ux >= 0) || (row >= rows && uz >= 0)) return true;
+        continue;
+      }
+      if (high[row * cols + col] > h) return false;
+    }
+    return true;
+  }
+}
+
 interface Driver { edge: number; back: 0 | 1; s: number; speed: number }
 
 /** Lights of cars nobody is near: they drive the map's roads, turning wherever they can. */
@@ -231,6 +295,11 @@ export class DistantTraffic {
 const REACH = 0.9;
 /** The lights come in between these shares of the fog's end, as the real ones go. */
 const FADE_IN = [0.5, 0.8] as const;
+/** Every light is looked for behind the roofs once in this many seconds, and goes or comes over the next so many. */
+const LOOK_ROUND = 1.2;
+const COMES = 0.8;
+/** The eye went this far in one frame, m: it is somewhere else, and all of them are looked for at once. */
+const LEAP = 40;
 
 export class DistantLights {
   readonly group = new THREE.Group();
@@ -238,6 +307,11 @@ export class DistantLights {
   readonly traffic: DistantTraffic;
   private readonly place: THREE.InstancedBufferAttribute;
   private readonly look: THREE.InstancedBufferAttribute;
+  /** How much of each light is seen past the roofs: from, to, and since when. */
+  private readonly seen: THREE.InstancedBufferAttribute;
+  private readonly roofs: Rooftops;
+  private next = 0;
+  private readonly was = new THREE.Vector3(Infinity, 0, 0);
   private readonly u = {
     reach: uniform(140), from: uniform(70), to: uniform(120), night: uniform(0), time: uniform(0), pixel: uniform(0.002), clear: uniform(1),
     cityGlow: uniform(1),
@@ -248,6 +322,7 @@ export class DistantLights {
   constructor(input: DistantInput, graph: RoadGraph, handheld: boolean) {
     this.group.name = 'curbside-distant-lights';
     this.plan = planDistantLights({ ...input, few: handheld });
+    this.roofs = new Rooftops(input.map.lots, input.heightOf);
     this.traffic = new DistantTraffic(graph, handheld ? 48 : 90, input.map.seed ?? 1);
     // The cars first: only their part is uploaded each frame.
     const cars = this.traffic.cars.length;
@@ -260,6 +335,7 @@ export class DistantLights {
     });
     this.place = new THREE.InstancedBufferAttribute(place, 4).setUsage(THREE.DynamicDrawUsage);
     this.look = new THREE.InstancedBufferAttribute(look, 4).setUsage(THREE.DynamicDrawUsage);
+    this.seen = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
     // One triangle round each glow, half what a quad costs.
     const geo = new THREE.InstancedBufferGeometry();
     const w = Math.sqrt(3);
@@ -267,6 +343,7 @@ export class DistantLights {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute([(1 - w) / 2, 0, (1 + w) / 2, 0, 0.5, 1.5], 2));
     geo.setAttribute('aPlace', this.place);
     geo.setAttribute('aLook', this.look);
+    geo.setAttribute('aSeen', this.seen);
     geo.instanceCount = n;
     const lights = new THREE.Mesh(geo, this.lightMaterial());
     lights.name = 'distant-lights';
@@ -296,20 +373,25 @@ export class DistantLights {
 
   private lightMaterial(): THREE.Material {
     const { u } = this;
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    // The brightest wins where several lie on one another: looking down a street, sixty lamps come together in a few
+    // pixels, and their sum would be a searchlight.
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     mat.name = 'curbside-distant-lights';
     mat.fog = false;
     mat.lights = false;
     keepSceneVelocity(mat);
     const place = attribute('aPlace', 'vec4');
     const look = attribute('aLook', 'vec4');
+    const seen = attribute('aSeen', 'vec3');
     const vLight = varying(vec3(0), 'vDistant');
     mat.positionNode = TSL.Fn(() => {
       const { at, dist, ray, near } = this.drawn(place.xyz);
       const right = normalize(cross(ray, vec3(0, 1, 0))).toVar();
       const up = cross(right, ray);
-      // Its true size as seen, but never less than a pixel and a half: a point that small would crawl.
-      const radius = max(place.w.div(dist), u.pixel.mul(1.6)).mul(near).toVar();
+      // Its true size as seen, but never less than a pixel and a half: a point that small would crawl. So much larger
+      // than it is, it is that much dimmer.
+      const seenAs = place.w.div(dist).toVar(), drawn = max(seenAs, u.pixel.mul(1.6)).toVar();
+      const radius = drawn.mul(near).toVar();
       const seed = place.x.mul(0.37).add(place.z.mul(0.73)).toVar();
       const shimmer = sin(u.time.mul(2.3).add(seed)).mul(0.09).add(0.91);
       const blink = smoothstep(0.2, 0.75, sin(u.time.mul(2.4).add(seed)));
@@ -317,7 +399,7 @@ export class DistantLights {
       const beat = mix(mix(shimmer, blink, step(0.5, look.w)), sweep, step(1.5, look.w));
       // Fixed city lamps/windows (`look.w >= 0`) dim with `cityGlow`; moving traffic (`look.w == -1`) keeps shining.
       const powMask = mix(float(1), u.cityGlow, step(float(-0.5), look.w));
-      const shown = smoothstep(u.from, u.to, dist).mul(exp(dist.div(-2600))).mul(u.night).mul(u.clear).mul(beat).mul(powMask).toVar();
+      const shown = smoothstep(u.from, u.to, dist).mul(exp(dist.div(-2600))).mul(u.night).mul(u.clear).mul(beat).mul(powMask).mul(seenAs.div(drawn)).mul(mix(seen.x, seen.y, u.time.sub(seen.z).div(COMES).clamp(0, 1))).toVar();
       vLight.assign(look.xyz.mul(shown));
       // Nothing to show: no triangle.
       return at.add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(radius).mul(step(0.004, shown)));
@@ -373,9 +455,10 @@ export class DistantLights {
     // Rain, snow and mist close in; the fog's end says how much.
     const clear = THREE.MathUtils.smoothstep(fog.far, 75, 140);
     this.group.visible = low && clear > 0.01;
-    if (!this.group.visible) return;
     const [lights] = this.group.children;
-    lights.visible = night > 0.02;
+    const shone = lights.visible;
+    lights.visible = this.group.visible && night > 0.02;
+    if (!this.group.visible) return;
     u.reach.value = camera.far * REACH;
     u.from.value = fog.far * FADE_IN[0];
     u.to.value = fog.far * FADE_IN[1];
@@ -411,6 +494,29 @@ export class DistantLights {
       a.addUpdateRange(0, cars * 4);
       a.needsUpdate = true;
     }
+    this.lookRound(eye, dt, !shone || this.was.distanceTo(eye) > LEAP);
+    this.was.copy(eye);
+  }
+
+  /** Which lights the roofs hide from `eye`: the next few of them, or all at once. */
+  private lookRound(eye: THREE.Vector3, dt: number, all: boolean): void {
+    const place = this.place.array as Float32Array, seen = this.seen.array as Float32Array;
+    const n = this.seen.count, now = this.u.time.value;
+    const some = all ? n : Math.min(n - this.next, Math.ceil((n * Math.max(dt, 1 / 120)) / LOOK_ROUND));
+    const first = all ? 0 : this.next;
+    for (let i = first; i < first + some; i++) {
+      const p = i * 4, o = i * 3;
+      const to = this.roofs.sees(eye, place[p], place[p + 1], place[p + 2]) ? 1 : 0;
+      const share = THREE.MathUtils.clamp((now - seen[o + 2]) / COMES, 0, 1);
+      // With the time standing still nothing would come or go.
+      seen[o] = all || dt === 0 ? to : seen[o] + (seen[o + 1] - seen[o]) * share;
+      seen[o + 1] = to;
+      seen[o + 2] = now;
+    }
+    this.next = (first + some) % n || 0;
+    this.seen.clearUpdateRanges();
+    this.seen.addUpdateRange(first * 3, some * 3);
+    this.seen.needsUpdate = true;
   }
 
   dispose(): void {
