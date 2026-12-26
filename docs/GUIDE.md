@@ -2361,8 +2361,9 @@ built without lights.
 
 A world got ready behind another (`fork()`, `prewarm({ pace })`) has each of its shaders built in pieces, a few to a
 turn, instead of one shader however long it takes. `?buildPieces=0` turns that off, and `=check` builds each once more
-in one go and logs any difference (`renumbered` is none: only its variables and uniforms are counted another way). Numbers that differ from world to world belong in uniforms: written into the code,
-they make every pipeline that reads them a new one to compile.
+in one go and logs any difference (`MOVED`: the same lines, some elsewhere; three's own later builds do that to a shadow
+read inside an `If`). Numbers that differ from world to world belong in uniforms: written into the code, they make every
+pipeline that reads them a new one to compile.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
 when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
