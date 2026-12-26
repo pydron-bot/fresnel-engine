@@ -16,7 +16,9 @@
  * so a shader that would need more than there are is built three's own way.
  */
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { STABLE, stabilizeInstances } from './stableShaders';
+import { hasTwinShape, idOf, materialShape, twinSlotsOf } from './twinShape';
 
 interface Range { start: number; count: number }
 interface Attribute {
@@ -217,10 +219,79 @@ function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<
   return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes } : null;
 }
 
+interface UniformEntry {
+  name?: string;
+  nodeUniform?: ValueNode & { node?: object };
+}
+interface GroupBinding extends Binding {
+  isNodeUniformsGroup?: boolean;
+  uniforms?: UniformEntry[];
+  textureNode?: { value?: unknown };
+  isNodeSampler?: boolean;
+}
+
+interface TextureNode {
+  isTextureNode?: boolean; value: THREE.Texture; referenceNode: TextureNode | null; updateType: string;
+  _matrixUniform: object | null; _flipYUniform: object | null;
+}
+/**
+ * A node that reads a picture sets two uniforms of its own before each draw: how the picture lies on the surface, and
+ * which way up it is. three makes them while it builds, so a material that is given a build has none yet. Here the other
+ * picture gets its own, or it would lie as the first one does.
+ */
+function exchangePicture(node: TextureNode, nodeSwap: Map<object, object>, texSwap: Map<object, object>): void {
+  let other = nodeSwap.get(node) as TextureNode | undefined;
+  if (!other) {
+    // Read through a copy of the slot's node (`texture(t).sample(uv)`), or by a node that isn't at hand.
+    const reference = node.referenceNode && nodeSwap.get(node.referenceNode);
+    const picture = texSwap.get(node.value);
+    if (!reference && !picture) return;
+    const own = { referenceNode: reference ?? null, _value: picture ?? null, _matrixUniform: null, _flipYUniform: null };
+    other = Object.assign(Object.create(node) as TextureNode, own);
+    nodeSwap.set(node, other);
+  }
+  // (Never built itself, it isn't due for updates either.)
+  other.updateType = node.updateType;
+  if (node._matrixUniform) nodeSwap.set(node._matrixUniform, other._matrixUniform ??= uniform(other.value.matrix));
+  if (node._flipYUniform) nodeSwap.set(node._flipYUniform, other._flipYUniform ??= uniform(false, 'bool'));
+}
+
+/** What a reference node (`reference()`, `materialReference()`) reads from, where that is always the same object. */
+function refersTo(node: object): object | null {
+  return 'reference' in node ? (node as { object?: object | null }).object ?? null : null;
+}
+
 /** `state`, built for `from`, for `to`; null where it can't be. */
-export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THREE.InstancedMesh): BuiltState | null {
+export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THREE.InstancedMesh, fromMat?: THREE.Material, toMat?: THREE.Material): BuiltState | null {
   const parts = partsOf(state, from);
   if (!parts || (from.instanceColor && !to.instanceColor)) return null;
+  const fm = fromMat ?? (Array.isArray(from.material) ? undefined : from.material);
+  const tm = toMat ?? (Array.isArray(to.material) ? undefined : to.material);
+  const diffMat = fm !== undefined && tm !== undefined && fm !== tm;
+  const nodeSwap = new Map<object, object>();
+  const texSwap = new Map<object, object>();
+  if (diffMat) {
+    const { nodes: fn, textures: ft } = twinSlotsOf(fm);
+    const { nodes: tn, textures: tt } = twinSlotsOf(tm);
+    if (fn.length !== tn.length || ft.length !== tt.length) return null;
+    for (let i = 0; i < fn.length; i++) {
+      if (fn[i] === tn[i]) continue;
+      nodeSwap.set(fn[i], tn[i]);
+    }
+    for (let i = 0; i < ft.length; i++) if (ft[i] !== tt[i]) texSwap.set(ft[i], tt[i]);
+    for (const node of state.updateNodes as TextureNode[]) if (node.isTextureNode) exchangePicture(node, nodeSwap, texSwap);
+    // A group all shaders have in common (`uniform.setGroup(renderGroup)`) stays as it is: nothing in it can be exchanged.
+    for (const group of state.bindings) {
+      if (own(group)) continue;
+      for (const b of group.bindings as GroupBinding[]) {
+        if (b.uniforms?.some((u) => u.nodeUniform?.node && nodeSwap.has(u.nodeUniform.node))) return null;
+        const tex = b.textureNode as { value?: object; referenceNode?: object } | undefined;
+        if (tex && (nodeSwap.has(tex) || (tex.referenceNode && nodeSwap.has(tex.referenceNode)) || (tex.value && texSwap.has(tex.value)))) return null;
+      }
+    }
+    // A reference to the first material itself (three's own look up the material being drawn).
+    if ([...state.updateNodes, ...state.updateBeforeNodes].some((n) => refersTo(n) === fm)) return null;
+  }
   const now = matricesOf(to);
   const last = afterDraw(state).own.length ? lastOf(now) : null;
   const bindings = state.bindings.map((group) => {
@@ -228,13 +299,55 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
     const copy = Object.assign(Object.create(Object.getPrototypeOf(group)), group) as Group;
     copy.bindings = group.bindings.map((b) => {
       const which = parts.bindings.get(b);
-      if (!which) return b;
-      const value = which === 'now' ? now : last!;
-      return Object.assign(b.clone(), {
-        nodeUniform: Object.create(b.nodeUniform!, { value: { value, writable: true, enumerable: true } }),
-        _attribute: value,
-        _buffer: value.array,
-      });
+      if (which) {
+        const value = which === 'now' ? now : last!;
+        return Object.assign(b.clone(), {
+          nodeUniform: Object.create(b.nodeUniform!, { value: { value, writable: true, enumerable: true } }),
+          _attribute: value,
+          _buffer: value.array,
+        });
+      }
+      if (!diffMat || (!nodeSwap.size && !texSwap.size)) return b;
+      const gb = b as GroupBinding;
+      if (gb.isNodeUniformsGroup && Array.isArray(gb.uniforms)) {
+        let changed = false;
+        const uniforms = gb.uniforms.map((u) => {
+          const origNode = u.nodeUniform?.node;
+          const nextNode = origNode ? nodeSwap.get(origNode) : undefined;
+          if (!nextNode) return u;
+          changed = true;
+          const target = nextNode as ValueNode;
+          return Object.assign(Object.create(Object.getPrototypeOf(u)), u, {
+            nodeUniform: Object.create(u.nodeUniform!, {
+              node: { value: target, writable: true, enumerable: true },
+              value: { get: () => target.value, set: (v: unknown) => { target.value = v; }, enumerable: true },
+            }),
+          });
+        });
+        if (!changed) return b;
+        return Object.assign(Object.create(Object.getPrototypeOf(gb)), gb, { uniforms });
+      }
+      if (gb.textureNode) {
+        const tnObj = gb.textureNode as { value?: unknown; referenceNode?: object };
+        let nextNode = nodeSwap.get(gb.textureNode) as { value?: unknown } | undefined;
+        if (!nextNode && tnObj.referenceNode) {
+          const nextRef = nodeSwap.get(tnObj.referenceNode) as { value?: unknown } | undefined;
+          if (nextRef) {
+            nextNode = Object.create(gb.textureNode, {
+              referenceNode: { value: nextRef, writable: true, enumerable: true },
+              value: { get: () => nextRef.value, set: (v: unknown) => { nextRef.value = v; }, enumerable: true },
+            });
+          }
+        }
+        if (nextNode) return Object.assign(gb.clone(), { textureNode: nextNode, _texture: nextNode.value });
+        const curTex = tnObj.value as object | undefined;
+        const nextTex = curTex ? texSwap.get(curTex) : undefined;
+        if (nextTex) {
+          const tn = Object.create(gb.textureNode, { value: { value: nextTex, writable: true, enumerable: true }, _value: { value: nextTex, writable: true, enumerable: true } });
+          return Object.assign(gb.clone(), { textureNode: tn, _texture: nextTex });
+        }
+      }
+      return b;
     });
     return copy;
   });
@@ -246,21 +359,33 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
   const nodeAttributes = state.nodeAttributes.map((a) => (parts.attributes.has(a)
     ? Object.assign(Object.create(Object.getPrototypeOf(a)), a, { node: Object.create(a.node!, { attribute: { value: viewFor(a.node!.attribute!), writable: true, enumerable: true } }) }) as NodeAttribute
     : a));
+  const swapList = (list: object[]) => (!nodeSwap.size ? list : list.map((n) => nodeSwap.get(n) ?? n));
   const State = state.constructor as new (...a: unknown[]) => BuiltState;
-  const twin = new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, state.updateNodes,
-    state.updateBeforeNodes, keepingLast(state, now), state.observer, state.hardwareClipping, state.transforms);
-  twin.updateBeforeNodes = [...keepUpEvents(twin, to), ...state.updateBeforeNodes];
+  const twin = new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, swapList(state.updateNodes),
+    swapList(state.updateBeforeNodes), keepingLast(state, now), state.observer, state.hardwareClipping, state.transforms);
+  twin.updateBeforeNodes = [...keepUpEvents(twin, to), ...swapList(state.updateBeforeNodes)];
   return twin;
 }
 
 /** Everything three goes by, but for which mesh it is; and what that covered for: the parts a mesh may lack. */
-function twinKey(r: RenderObject): string {
+function twinKey(r: RenderObject, isWebGPU: boolean): string {
   const { object, material } = r;
   const { uuid, instanceColor: c, instanceMatrix: m } = object;
+  const shape = Array.isArray(material) ? null : materialShape(material);
+  // The nodes of a material that says its shape are left to that. (three keys them by what they are, not what they write.)
+  const swapped = shape !== null && hasTwinShape(material) ? (material as { customProgramCacheKey?: () => string }) : null;
   let key: number;
   object.uuid = '';
-  try { key = r.getCacheKey(); } finally { object.uuid = uuid; }
-  return `${key}|${material.uuid}|${material.version}|${object.type}|${m.usage}|${c ? `${c.usage},${c.itemSize}` : '-'}`;
+  if (swapped) swapped.customProgramCacheKey = () => '';
+  try { key = r.getCacheKey(); } finally {
+    object.uuid = uuid;
+    // (Its own would have been a reason not to share: `materialShape`.)
+    if (swapped) delete swapped.customProgramCacheKey;
+  }
+  const matKey = shape !== null ? `shape:${shape}` : `${material.uuid}|${material.version}`;
+  // Buffer usage (Static vs Dynamic) does not change WGSL storage-buffer bindings on WebGPU.
+  const bufKey = isWebGPU ? (c ? `-,${c.itemSize}` : '-') : `${m.usage}|${c ? `${c.usage},${c.itemSize}` : '-'}`;
+  return `${key}|${matKey}|${object.type}|${bufKey}`;
 }
 
 const eligible = ({ object: o }: RenderObject) =>
@@ -362,7 +487,7 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
   const freeWithMesh = isWebGPUBackend ? null : goWith(renderer as unknown as Freeing);
 
   // Weakly: a build lasts as long as three keeps it, and the mesh it was made for.
-  const first = new Map<string, { state: WeakRef<BuiltState>; mesh: WeakRef<THREE.InstancedMesh> }>();
+  const first = new Map<string, { state: WeakRef<BuiltState>; mesh: WeakRef<THREE.InstancedMesh>; mat: WeakRef<THREE.Material> }>();
   /** Shaders with no vertex inputs to spare for the matrices. */
   const full = new Set<string>();
   const original = nodes.getForRender;
@@ -396,15 +521,16 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     freeWithMesh?.(r.object);
     const cacheKey = this.getForRenderCacheKey(r);
     if (this.nodeBuilderCache.has(cacheKey)) return original.call(this, r, useAsync);
-    const key = twinKey(r);
+    if (isWebGPUBackend) stabilizeInstances(r.object);
+    const key = twinKey(r, !!isWebGPUBackend);
     const known = first.get(key);
     const state = known?.state.deref();
     const mesh = known?.mesh.deref();
+    const mat = known?.mat.deref();
     let twin: BuiltState | null = null;
     // (One no mesh uses any more: three has let go of what it holds.)
-    if (state && mesh && state.usedTimes > 0) {
-      if (isWebGPUBackend) stabilizeInstances(r.object);
-      twin = twinState(state, mesh, r.object);
+    if (state && mesh && mat && state.usedTimes > 0) {
+      twin = twinState(state, mesh, r.object, mat, r.material);
       if (twin) {
         saved++;
         if (!check) {
@@ -415,7 +541,7 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     }
     const remember = (s: BuiltState) => {
       if (twin) check!(twin, s, r.object);
-      else first.set(key, { state: new WeakRef(s), mesh: new WeakRef(r.object) });
+      else first.set(key, { state: new WeakRef(s), mesh: new WeakRef(r.object), mat: new WeakRef(r.material) });
       return s;
     };
     const built = buildFor(r, key, useAsync);
@@ -481,6 +607,8 @@ export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   });
   const kinds = (list: object[]) => list.map((n) => (n as { type?: string }).type).sort().join();
   same('update nodes', kinds(ours.updateNodes), kinds(built.updateNodes));
+  const readFrom = (list: object[]) => list.filter(refersTo).map((n) => `${(n as { property?: string }).property} of ${idOf(refersTo(n)!)}`).sort().join();
+  same('references', readFrom(ours.updateNodes), readFrom(built.updateNodes));
   same('after nodes', kinds(ours.updateAfterNodes), kinds(built.updateAfterNodes));
   return out;
 }

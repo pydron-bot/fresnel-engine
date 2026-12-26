@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, floor, Fn, min, modelWorldMatrix, modelWorldMatrixInverse, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { allAtOnce } from '../core/steps';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,6 +54,9 @@ const _dir = new THREE.Vector3(), _aim = new THREE.Vector3();
 interface NodeManagerLike { getCacheKey(scene: THREE.Scene, lights: unknown): number; liftKeys?: true }
 interface BuilderLike { scene?: THREE.Scene | null; renderer: { getMRT(): { has(name: string): boolean } | null } }
 
+/** The grid as the shaders read it, and the lowest and highest land of each block. */
+interface Encoded { texture: THREE.DataTexture; low: Float32Array; high: Float32Array; blockCols: number }
+
 export class WorldLift {
   readonly grid: LiftGrid;
   readonly texture: THREE.DataTexture;
@@ -70,9 +74,26 @@ export class WorldLift {
   private scene: THREE.Scene | null = null;
   private carried: { from: THREE.Vector3; facing: THREE.Quaternion; to: THREE.Vector3 } | null = null;
 
-  constructor(grid: LiftGrid) {
-    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+  constructor(grid: LiftGrid);
+  constructor(grid: LiftGrid, encoded?: Encoded) {
     this.grid = grid;
+    const { texture, low, high, blockCols } = encoded ?? allAtOnce(WorldLift.encode(grid, Infinity));
+    this.texture = texture;
+    this.low = low;
+    this.high = high;
+    this.blockCols = blockCols;
+  }
+
+  /** The constructor in steps of about `sliceMs` ms, so that a large grid doesn't hold up a running frame. */
+  static *buildSteps(grid: LiftGrid, sliceMs = 4): Generator<string, WorldLift, void> {
+    const encoded = yield* WorldLift.encode(grid, sliceMs);
+    return new (WorldLift as unknown as new (grid: LiftGrid, encoded: Encoded) => WorldLift)(grid, encoded);
+  }
+
+  private static *encode(grid: LiftGrid, sliceMs: number): Generator<string, Encoded, void> {
+    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
     const { cols, rows, heights, ground = heights } = grid;
     // Two halves of each height, whole metres and the rest: a half float alone steps 6 cm at 100 m.
     const data = new Uint16Array(cols * rows * 4);
@@ -84,31 +105,34 @@ export class WorldLift {
     for (let i = 0; i < heights.length; i++) {
       put(i * 4, heights[i]);
       put(i * 4 + 2, ground[i]);
+      if ((i & 4095) === 4095 && now() - since >= sliceMs) { yield 'hills: lift'; since = now(); }
     }
-    this.texture = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
-    this.texture.name = 'world-lift';
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
-    this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
-    this.texture.generateMipmaps = false;
-    this.texture.needsUpdate = true;
-    this.blockCols = Math.ceil((cols - 1) / BLOCK);
+    const texture = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+    texture.name = 'world-lift';
+    texture.minFilter = texture.magFilter = THREE.LinearFilter;
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    const blockCols = Math.ceil((cols - 1) / BLOCK);
     const blockRows = Math.ceil((rows - 1) / BLOCK);
-    this.low = new Float32Array(this.blockCols * blockRows).fill(Infinity);
-    this.high = new Float32Array(this.blockCols * blockRows).fill(-Infinity);
+    const low = new Float32Array(blockCols * blockRows).fill(Infinity);
+    const high = new Float32Array(blockCols * blockRows).fill(-Infinity);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const h = heights[r * cols + c];
         // A sample on a block's edge belongs to both sides.
         for (const br of r % BLOCK === 0 ? [r / BLOCK - 1, r / BLOCK] : [Math.floor(r / BLOCK)]) {
           for (const bc of c % BLOCK === 0 ? [c / BLOCK - 1, c / BLOCK] : [Math.floor(c / BLOCK)]) {
-            if (br < 0 || bc < 0 || br >= blockRows || bc >= this.blockCols) continue;
-            const b = br * this.blockCols + bc;
-            this.low[b] = Math.min(this.low[b], h, ground[r * cols + c]);
-            this.high[b] = Math.max(this.high[b], h, ground[r * cols + c]);
+            if (br < 0 || bc < 0 || br >= blockRows || bc >= blockCols) continue;
+            const b = br * blockCols + bc;
+            low[b] = Math.min(low[b], h, ground[r * cols + c]);
+            high[b] = Math.max(high[b], h, ground[r * cols + c]);
           }
         }
       }
+      if ((r & 15) === 15 && now() - since >= sliceMs) { yield 'hills: lift'; since = now(); }
     }
+    return { texture, low, high, blockCols };
   }
 
   /** The land's height at (x, z), m, as the shaders read it: between the samples in straight lines. */
@@ -147,8 +171,26 @@ export class WorldLift {
    * corners are raised, so a long one would cut through rises and hang over dips. Order, groups and attributes stay.
    */
   drape(geometry: THREE.BufferGeometry, off = 0.03): THREE.BufferGeometry {
+    return allAtOnce(this.drapeSteps(geometry, off, Infinity));
+  }
+
+  /**
+   * Sliced version of {@link drape}, yielding between chunks once `sliceMs` elapses so large coastal/mountain paving
+   * meshes build smoothly beside a running frame.
+   */
+  *drapeSteps(geometry: THREE.BufferGeometry, off = 0.03, sliceMs = 4): Generator<string, THREE.BufferGeometry, void> {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
     const names = Object.keys(geometry.attributes), sources = names.map((n) => geometry.attributes[n]);
-    const data = sources.map((a) => Array.from({ length: a.count * a.itemSize }, (_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)));
+    const data: number[][] = [];
+    for (let s = 0; s < sources.length; s++) {
+      const a = sources[s], len = a.count * a.itemSize, out = new Array<number>(len);
+      for (let i = 0; i < len; i++) {
+        out[i] = a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize);
+        if ((i & 4095) === 4095 && now() - since >= sliceMs) { yield 'the paving: its mesh'; since = now(); }
+      }
+      data.push(out);
+    }
     const p = data[names.indexOf('position')], size = sources.map((a) => a.itemSize), { cell } = this.grid;
     const key = (a: number, b: number) => Math.min(a, b) * 0x4000000 + Math.max(a, b);
     const across = (a: number, b: number) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 2] - p[b * 3 + 2]);
@@ -180,16 +222,20 @@ export class WorldLift {
       return ab >= bc && ab >= ca ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
     };
     // In rounds: a triangle with an edge to cut is cut across its longest first, which keeps the pieces well shaped.
-    const follow = (from: number[]): number[] => {
+    const follow = function* (from: number[]): Generator<string, number[], void> {
       for (let t = from; ;) {
         const cuts = new Set<number>();
-        for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const u = t[i + k], v = t[i + ((k + 1) % 3)]; if (strays(u, v)) cuts.add(key(u, v)); }
+        for (let i = 0; i < t.length; i += 3) {
+          for (let k = 0; k < 3; k++) { const u = t[i + k], v = t[i + ((k + 1) % 3)]; if (strays(u, v)) cuts.add(key(u, v)); }
+          if ((i & 1023) === 0 && i > 0 && now() - since >= sliceMs) { yield 'the paving: its mesh'; since = now(); }
+        }
         if (!cuts.size) return t;
         for (let was = -1; was !== cuts.size;) {
           was = cuts.size;
           for (let i = 0; i < t.length; i += 3) {
             const [a, b, c] = turned(t, i);
             if (cuts.has(key(b, c)) || cuts.has(key(c, a))) cuts.add(key(a, b));
+            if ((i & 2047) === 0 && i > 0 && now() - since >= sliceMs) { yield 'the paving: its mesh'; since = now(); }
           }
         }
         const next: number[] = [];
@@ -200,20 +246,24 @@ export class WorldLift {
           for (const [u, v, w] of [[b, c, m], [c, a, m]]) {
             if (cuts.has(key(u, v))) { const n = middle(u, v); next.push(u, n, w, n, v, w); } else next.push(u, v, w);
           }
+          if ((i & 1023) === 0 && i > 0 && now() - since >= sliceMs) { yield 'the paving: its mesh'; since = now(); }
         }
         t = next;
       }
     };
     const from = Array.from(geometry.index!.array), out: number[] = [];
     const g = new THREE.BufferGeometry();
-    if (!geometry.groups.length) for (const i of follow(from)) out.push(i);
+    if (!geometry.groups.length) for (const i of yield* follow(from)) out.push(i);
     // Group by group, in the order they paint over each other.
     for (const { start, count, materialIndex } of geometry.groups) {
-      const part = follow(from.slice(start, start + count));
+      const part = yield* follow(from.slice(start, start + count));
       g.addGroup(out.length, part.length, materialIndex);
       for (const i of part) out.push(i);
     }
-    names.forEach((n, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(data[k]), size[k])));
+    for (let k = 0; k < names.length; k++) {
+      g.setAttribute(names[k], new THREE.BufferAttribute(new Float32Array(data[k]), size[k]));
+      if (now() - since >= sliceMs) { yield 'the paving: its mesh'; since = now(); }
+    }
     g.setIndex(p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1));
     g.computeBoundingSphere();
     return g;

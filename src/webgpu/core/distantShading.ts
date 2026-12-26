@@ -16,6 +16,7 @@
  *    and pure-CPU rate classifier ({@link classifyVrsRateCpu}) for deterministic tests.
  */
 import * as THREE from 'three/webgpu';
+import { NO_CUT, setShadowCut } from './shadowCut';
 import {
   abs, cameraPosition, clamp, context, dot, float, floor, Fn, length, max, min, mix,
   positionWorld, screenUV, select, smoothstep, texture, uniform, vec2, vec3, vec4,
@@ -75,6 +76,7 @@ export function createDistantMaterial(
       fog: src.fog !== false,
     });
     mat.name = `${src.name || 'material'}${suffix}`;
+    if (!mat.transparent && !(mat.alphaTest > 0)) setShadowCut(mat, NO_CUT);
     return mat;
   }
 
@@ -91,6 +93,7 @@ export function createDistantMaterial(
     fog: src.fog !== false,
   });
   mat.name = `${src.name || 'material'}${suffix}`;
+  if (!mat.transparent && !(mat.alphaTest > 0)) setShadowCut(mat, NO_CUT);
   return mat;
 }
 

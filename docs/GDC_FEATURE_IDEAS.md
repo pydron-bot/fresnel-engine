@@ -431,7 +431,7 @@ Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi
 
 | GDC Technique | Why Deferred for Fresnel |
 | :--- | :--- |
-| **GPU Work Graphs / Mesh Shaders / Nanite** | Not exposed in WebGPU 1.0 or WebGL 2; Fresnel's instanced + LOD + frustum/occlusion pipeline is the right fit for current browser APIs. |
+| **GPU Work Graphs / Mesh Shaders / Nanite** | Not exposed in WebGPU 1.0 or WebGL 2; Fresnel's instanced + LOD + frustum/occlusion pipeline is the right fit for current browser APIs. Clusters of triangles without mesh shaders are possible since three.js 0.187: see the [dense scenery trial](roadmap/production-plan.md#dense-scenery-trial). |
 | **Hardware Ray-Traced GI & Audio** | No WebGPU ray-tracing extension in browsers; probe volumes (§2.3) and 2.5D raycast audio (§3.4) deliver 80% of the visual/aural benefit on all hardware. |
 | **RL / Neural Active Ragdolls** (*Ragdoll Motion Matching*, Ubisoft) | Model weights and per-agent inference overhead don't fit browser downloads or Phone CPU budgets; Fresnel's PD-driven `ActiveRagdollController` already delivers strong physical reactions. |
 | **Full Motion Matching Databases** (*TLOU2* / EA) | Requires large multi-megabyte mocap pose databases; Inertialization (§1.1) + Procedural Pose Layering (§1.2) fit Fresnel's lightweight procedural rig much better. |
