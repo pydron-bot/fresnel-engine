@@ -76,3 +76,22 @@ The origin is the middle of the ground floor. Y is up and the entrance faces pos
 | Horizon | 2 | 2 | 2 |
 
 The three handovers centre on 21, 58 and 138 m. Within 12% of a boundary, complementary screen patterns split coverage between neighbours. A group of 1–40 sites shares three batches for solids, room glass and distant pictures. A single 2048² RGBA sheet costs 16 MiB before mipmaps. It holds hand-coded material patterns, four elevations per house and 16 views around each roof. The two closest azimuths blend. These views assume a low camera. At high angles a horizon picture cannot show more of the roof. At long zoom the 48-pixel village pictures are softer than the 168-pixel pictures used for one to four houses. The sheet is baked on the CPU during setup. Rest points allow loading to yield between houses, but a single bake can still take more than a frame.
+
+## Pictures and reproduction
+
+Compare the [original from its front left](https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500) with [our seed 7 at noon and in the evening](studio-proof/cottage-light.jpg). The reference has a thicker ridge and more garden clutter. Our silhouette uses a bound ridge and an irregular cut edge. The deep blue shutters and flower boxes frame a real opening. The first rectangle that looks like a brown door from above is the plank floor beyond it. See the [doorstep](studio-proof/cottage-doorstep.jpg).
+
+- [Seeds 1–8 in reading order](studio-proof/cottage-seeds.jpg) keep the same dimensions. Check the stack, plaster, shutters and planting.
+- [6 × 4.8 m and 12 × 9 m](studio-proof/cottage-sizes.jpg) show one and two storeys.
+- [Four distances side by side](studio-proof/cottage-compare.jpg) forces each mesh. [The approach](studio-proof/cottage-distances.jpg) uses the real switch distances. The orbit radii in reading order are 5, 25, 80 and 300 metres. Optical zoom is `max(1, radius / 18)` for inspection. The counter includes the meadow.
+- [Touch layouts](studio-proof/cottage-phone.jpg) show the portrait preview and controls above landscape and comparison.
+- [Forty terraces](studio-proof/cottage-village.jpg) shows WebGL 2 above WebGPU, before loss on the left and after recovery on the right.
+
+```sh
+npm test -- tests/cottage.test.ts tests/cottageView.test.ts
+export ROADMAP_SHOTS="$(mktemp -d)"
+xvfb-run -a node scripts/cottage-smoke.mjs
+node scripts/cottage-sheets.mjs
+```
+
+The last command lays out the captures in `docs/roadmap/studio-proof`. The browser check uses a phone profile. It sweeps 26 camera positions, destroys the WebGPU device or loses the WebGL 2 context, waits for frames from a new renderer and repeats. Both software backends reached **6 draws, 123,386 triangles and zero new render pipelines** on both passes. The limits are 165 draws and 310,000 triangles. These are submissions after warm-up. Frame rates, thermal load and physical phone recovery remain unmeasured.
