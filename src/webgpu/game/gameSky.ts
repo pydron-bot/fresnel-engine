@@ -952,6 +952,14 @@ export class GameSky implements PipelineSkySource {
     }
   }
 
+  /**
+   * Have ready what the environment's next bake is drawn into (9 MB), before play: else it is made and cleared in the
+   * frame in which the sun has first moved far enough. For a sky whose sun moves, at the end of its loading.
+   */
+  prepareRebake(): void {
+    this.env.makeSpare(() => (this.envBake ??= new EnvironmentBake(this.pipeline.renderer)).allocate());
+  }
+
   /** Force the IBL environment to re-bake on the next update (the texture stays the same, so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
