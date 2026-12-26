@@ -486,6 +486,7 @@ pipeline. It consists of:
   removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
   `envRefreshDegrees`** (default 2°), spread over some 15 frames: a face of the cube or a part of the filtering in each. When
   the clock is set (more than 20° at once) or `invalidateEnvironment()` asks for it, it is baked in one frame.
+  `prepareRebake()` at the end of loading makes the target of the first re-bake there instead of in play.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
   It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
   froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half
@@ -2282,6 +2283,10 @@ so a compile stalls the next frame or the one after), with the `material@object`
 `perf.markWarm()` (called by `prewarm`, else after 120 frames) starts the "after warm-up" counters: `perf.sinceWarm()`
 is what play compiled. Pass it to `EngineLoop({ probe: pipeline.perf })` to split hitch frames into JS time and
 waiting. `DebugDiagnostics` shows these counts, so a normal diagnostics report already reveals mid-game compiles.
+A hitch also says what was given to the GPU in it (`behindGpu` for a world got ready beside the game, `uploadBytes`),
+which pipelines were being compiled beside the game and the longest of them (`compiling`), and how long the main thread
+answered nothing at all (`heldMs`): `page held` is the browser or the system at work in the page, not a wait for the GPU.
+Work of your own between two frames counts as built behind them once you say so: `perf.noteBehind(ms, 'what')`.
 
 **`pipeline.prewarm()`.** Renders the real post chain with frustum culling off, objects registered with
 `registerPrewarm()` (and with `includeHidden`, every hidden object in the scene) visible and in the scene, and
@@ -2354,6 +2359,11 @@ engine's own cars and crowds are the exception.) On WebGL 2 the matrices are the
 vectors 8 of the 16 many devices have; a shader with no room left is built once per mesh again. The normals pre-pass is
 built without lights.
 `?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
+
+A world got ready behind another (`fork()`, `prewarm({ pace })`) has each of its shaders built in pieces, a few to a
+turn, instead of one shader however long it takes. `?buildPieces=0` turns that off, and `=check` builds each once more
+in one go and logs any difference. Numbers that differ from world to world belong in uniforms: written into the code,
+they make every pipeline that reads them a new one to compile.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
 when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
