@@ -36,7 +36,7 @@ export function patch(key: Paint, house = 0, tile = 0, large = false): Patch {
   }
   if (key === 'portrait') {
     const slot = house * turns + tile,
-      size = large ? 192 : 48,
+      size = large ? 168 : 48,
       columns = Math.floor(atlasSide / size);
     return { x: (slot % columns) * size, y: (large ? 640 : 1280) + Math.floor(slot / columns) * size, size };
   }
@@ -56,8 +56,8 @@ export function materialPixels() {
           const strand = Math.floor(x + 1.1 * Math.sin(y * 0.043 + x * 0.18));
           const fiber = sample(77, strand + Math.floor(y / 52) * 283);
           light *= 0.74 + 0.19 * sample(41, strand) + 0.26 * fiber + 0.09 * Math.sin(0.097 * x + 0.041 * y);
-          const row = y + 2 * sample(150, strand);
-          light *= row % 52 < 3 ? 0.75 : 0.88 + 0.18 * ((row % 52) / 52);
+          const row = y + 6 * sample(150, strand) + 2 * Math.sin(x * 0.25) + 1.8 * Math.sin(x * 0.05);
+          light *= row % 52 < 3 ? 0.82 : 0.88 + 0.18 * ((row % 52) / 52);
         } else if (key === 'stone' || key === 'brick') {
           const brick = key === 'brick',
             rows = brick ? 15 : 5,
@@ -71,7 +71,7 @@ export function materialPixels() {
           else if (y % h < 3 || a % w < 3) light *= 1.22;
         } else if (['shutter', 'oak', 'floor'].includes(key)) {
           const ring = x + 5 * Math.sin(y / 69) + Math.sin(x / 8 + y / 30) * 2;
-          light *= 0.84 + 0.15 * Math.sin(ring * 0.33) + 0.26 * sample(137, Math.floor(ring / 3));
+          light *= 0.84 + 0.09 * Math.sin(ring * 0.33) + 0.17 * sample(137, Math.floor(ring / 3));
           if (key === 'shutter' && x % 85 < 5) light *= 0.48;
           if (key === 'floor' && x % 23 < 2) light *= 0.48;
         } else if (key === 'lime') {
@@ -105,6 +105,7 @@ export function tint(r: CottageRecipe, p: Panel, night: boolean): Point {
   const base = sample(r.seed, 1);
   if (k === 'facade' || k === 'portrait') return [1, 1, 1];
   if (k === 'lamp') return [1.4, 1.3, 1.25];
+  if (k === 'floor') return [0.48, 0.43, 0.4];
   if (k === 'glass') return night ? [4.7, 2.6, 1.26] : [1.27, 1.21, 1.24];
   const chroma: Point =
     k === 'shutter'
@@ -121,7 +122,7 @@ export function tint(r: CottageRecipe, p: Panel, night: boolean): Point {
           : k === 'reed'
             ? [1, 0.89 + 0.19 * base, 0.88 + 0.3 * base]
             : [1, 1, 1];
-  const light = (0.73 + face * 0.38) * Math.sqrt(p.tone) * (1 - r.wear * (k === 'reed' ? 0.21 : 0.09));
+  const light = (0.69 + face * 0.45) * Math.sqrt(p.tone) * (1 - r.wear * (k === 'reed' ? 0.21 : 0.09));
   const warm = night && k === 'lime' && Math.abs(a[2] - r.depth / 2) < 0.01;
   const sun = night ? (warm ? [0.82, 0.61, 0.53] : [0.52, 0.56, 0.72]) : [1.04, 1, 0.97];
   return chroma.map((num, i) => num * light * sun[i]) as Point;

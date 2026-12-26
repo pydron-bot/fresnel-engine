@@ -5,12 +5,12 @@ import { buildCottage } from '../src/experimental/buildings/cottage';
 import { houseWeights, villageSteps } from '../src/experimental/buildings/village';
 import { patch, atlasSide, turns } from '../src/experimental/buildings/paint';
 it('reserves distinct atlas slots with gutters even for the last plot', () => {
-  for (const count of [1, 3, 40]) {
+  for (const count of [1, 4, 40]) {
     const used = new Uint8Array(atlasSide * atlasSide);
     for (let i = 0; i < count; i++)
       for (const key of ['facade', 'portrait'] as const)
         for (let n = 0; n < (key === 'facade' ? 4 : turns); n++) {
-          const p = patch(key, i, n, count <= 3);
+          const p = patch(key, i, n, count <= 4);
           expect(p.y).toBeGreaterThanOrEqual(512);
           expect(p.x + p.size).toBeLessThanOrEqual(atlasSide);
           expect(p.y + p.size).toBeLessThanOrEqual(atlasSide);

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Timber cottage · Fresnel Engine</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./page.css" />
+  </head>
+  <body>
+    <header>
+      <a href="../index.html" aria-label="Back to engine features">‹</a>
+      <div>
+        <small>FRESNEL &nbsp; / &nbsp; 1500</small>
+        <h1>Timber cottage</h1>
+      </div>
+    </header>
+    <aside>
+      <button id="day">Evening</button
+      ><button id="edit" aria-expanded="false" aria-controls="panel">Edit house</button>
+    </aside>
+    <section id="panel" hidden>
+      <div class="row">
+        <b>House rules</b><button id="reset">Reset</button
+        ><button id="close" aria-label="Close settings">×</button>
+      </div>
+      <div class="row">
+        <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" value="7" /><button
+          id="roll"
+        >
+          Roll
+        </button>
+      </div>
+      <div id="fields"></div>
+      <label class="row"
+        >Timber<select id="pattern">
+          <option value="plain">Plain</option>
+          <option value="braces" selected>Braced</option>
+          <option value="cross">Crossed</option>
+        </select></label
+      >
+      <label class="row">Stone chimney<input type="checkbox" id="stack" checked /></label>
+    </section>
+    <div id="tags" hidden></div>
+    <div id="busy" role="status">Raising the frame…</div>
+    <footer>
+      <output id="stats"></output>
+      <nav>
+        <button id="house">House</button><button id="compare">Compare</button><button id="village">Village</button
+        ><button id="home" aria-label="Reset view" title="Reset view">↺</button>
+      </nav>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

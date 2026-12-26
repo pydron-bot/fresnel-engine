@@ -4,6 +4,7 @@ import {
   cameraPosition,
   dot,
   float,
+  Fn,
   mix,
   positionWorld,
   screenCoordinate,
@@ -58,28 +59,30 @@ function finish(kind: Batch, sheet: T.DataTexture, night: boolean) {
   if (kind === 'glass') {
     const ray = positionWorld.sub(cameraPosition).normalize();
     const pane = attribute<'vec4'>('pane', 'vec4');
-    const room = interiorRoom({
-      gx: uv().x.sub(0.5).mul(pane.z),
-      gy: uv().y.mul(pane.w).add(0.87),
-      width: pane.z.add(1.7),
-      height: float(2.7),
-      depth: 3.3,
-      rx: dot(ray, vec3(pane.x, 0, pane.y)),
-      ry: ray.y,
-      rz: dot(ray, vec3(pane.y, 0, pane.x.negate())),
-      h1: color.x,
-      h2: color.y,
-      h3: color.z,
-      night: float(night ? 1 : 0),
-      time: float(0),
-      lit: float(night ? 1 : 0.09),
-      dayGain: 0.26,
-      lampGain: 1.35,
-      half: pane.z.mul(0.5),
-      lo: float(0.87),
-      hi: pane.w.add(0.87),
-    });
-    mat.colorNode = room.radiance.add(vec3(0.032, 0.047, 0.065).mul(uv().y));
+    mat.colorNode = Fn(() => {
+      const room = interiorRoom({
+        gx: uv().x.sub(0.5).mul(pane.z),
+        gy: uv().y.mul(pane.w).add(0.87),
+        width: pane.z.add(1.7),
+        height: float(2.7),
+        depth: 3.3,
+        rx: dot(ray, vec3(pane.x, 0, pane.y)),
+        ry: ray.y,
+        rz: dot(ray, vec3(pane.y, 0, pane.x.negate())),
+        h1: color.x,
+        h2: color.y,
+        h3: color.z,
+        night: float(night ? 1 : 0),
+        time: float(0),
+        lit: float(night ? 1 : 0.09),
+        dayGain: 0.26,
+        lampGain: 1.35,
+        half: pane.z.mul(0.5),
+        lo: float(0.87),
+        hi: pane.w.add(0.87),
+      });
+      return room.radiance.add(vec3(0.032, 0.047, 0.065).mul(uv().y));
+    })();
     mat.opacityNode = select(keep, 1, 0);
   } else if (kind === 'picture') {
     const other = texture(sheet, attribute<'vec2'>('nextView', 'vec2'));
@@ -102,7 +105,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
     panes: number[] = [],
     indices: number[] = [];
   const ranges: Range[] = [];
-  const large = sites.length <= 3;
+  const large = sites.length <= 4;
   function add(f: Panel, i: number) {
     const { house, x, y, z, turn = 0 } = sites[i],
       cs = Math.cos(turn),
@@ -253,7 +256,7 @@ export function* villageSteps(sites: CottageSite[], night = false): Steps<Return
   const data = materialPixels();
   yield 'paint';
   for (const [i, site] of sites.entries()) {
-    bakeHouse(data, site.house, i, night, sites.length <= 3);
+    bakeHouse(data, site.house, i, night, sites.length <= 4);
     yield 'elevations and horizon pictures';
   }
   return village(sites, data, night);
@@ -261,7 +264,9 @@ export function* villageSteps(sites: CottageSite[], night = false): Steps<Return
 function village(sites: CottageSite[], data: Uint8Array, night: boolean) {
   const sheet = new T.DataTexture(data, atlasSide, atlasSide);
   sheet.colorSpace = T.SRGBColorSpace;
-  sheet.minFilter = T.LinearFilter;
+  sheet.minFilter = T.LinearMipMapLinearFilter;
+  sheet.generateMipmaps = true;
+  sheet.anisotropy = 4;
   sheet.magFilter = T.LinearFilter;
   sheet.needsUpdate = true;
   const group = new T.Group();

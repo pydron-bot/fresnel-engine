@@ -294,6 +294,18 @@ wind.triggerGust(x, z);`,
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
   },
   {
+    slug: 'buildings',
+    title: 'Timber cottage · 1500',
+    area: 'Weather & World', layer: 'core', icon: '🏡', tint: 'linear-gradient(145deg,#193e37,#c98748)',
+    summary: 'Shape a thatched house, compare four distances and visit a village of forty cottages.',
+    about: ['Drag to orbit, pinch to zoom. Edit the roof, proportions, timber and age. Each seed has the same door and windows at every distance.'],
+    cost: [['Close', 'Up to 15,000 triangles'],['Horizon','Two triangles']],
+    snippet: `const cottage = buildCottage({seed: 7, floors: 2});
+console.log(cottage.plan.openings);`,
+    docs: [{label:'Buildings from rules',href:GH+'docs/roadmap/buildings.md'}],
+    keywords:['timber','buildings','houses','cottage','village','LOD'],
+  },
+  {
     slug: 'tree-designer',
     title: 'Tree designer · The orchard',
     area: 'Nature', layer: 'core', icon: '🌳', tint: 'linear-gradient(145deg,#30473e,#866638)',
