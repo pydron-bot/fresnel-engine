@@ -3,7 +3,7 @@ import { attribute, uv, vec2, vec3, uniform, texture, normalMap, mix, positionLo
 import { blend, send, type Plant, type treeMaps } from './grove';
 import type { DesignedTree } from './grow';
 import type { WindField } from '../../webgpu/foliage/wind';
-import { raster } from './raster';
+import { cut, picture } from './raster';
 
 export function atlasSize(count: number, high: boolean) {
   const budget = (high ? 48 : 8) * 1024 ** 2,
@@ -125,7 +125,7 @@ export function pictures(
       ready = false;
       for (let row = 0; row < rows; row++)
         for (let col = 0; col < columns; col++) {
-          const { depth, rgb, surface } = raster(
+          const { cover, rgb, surface } = picture(
             cell,
             g,
             (col * 2 * Math.PI) / columns,
@@ -144,16 +144,16 @@ export function pictures(
                 p = 4 * ((row * cell + y) * columns * cell + col * cell + x);
               let sample = i;
               // Bleed the closest silhouette colour into the first transparent pixel.
-              if (depth[i] === -Infinity) {
+              if (!cover[i]) {
                 for (const j of [i - 1, i + 1, i - cell, i + cell])
-                  if (depth[j] > -Infinity) {
+                  if (cover[j]) {
                     sample = j;
                     break;
                   }
               }
               for (let k = 0; k < 3; k++) rgba[p + k] = rgb[sample * 3 + k];
-              rgba[p + 3] = depth[i] > -Infinity ? 255 : 0;
-              if (depth[i] > -Infinity) {
+              rgba[p + 3] = cover[i];
+              if (cover[i] >= cut) {
                 first = Math.min(first, y);
                 end = y + 1;
               }

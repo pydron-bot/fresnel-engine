@@ -105,7 +105,8 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
         .sub(path[Math.max(0, Math.round(v * (path.length - 1)) - 1)])
         .normalize();
       const normal = tangent.cross(right).normalize();
-      if (normal.y < 0) normal.negate();
+      const turned = normal.y < 0;
+      if (turned) normal.negate();
       const base = positions.length / 3;
       for (let k = 0; k <= cols; k++) {
         const u = k / cols;
@@ -138,7 +139,9 @@ export function* mesh(shape: TreeShape, budget: number): Steps<BufferGeometry> {
         for (let k = 0; k < cols; k++) {
           const a = base + k,
             b = a - cols - 1;
-          indices.push(b, b + 1, a, a, b + 1, a + 1);
+          // The front is the side that the normal points to. The other side is lit from below.
+          if (turned) indices.push(b, b + 1, a, a, b + 1, a + 1);
+          else indices.push(b, a, b + 1, a, a + 1, b + 1);
         }
     }
     if (i % 30 === 0) yield 'shoots';

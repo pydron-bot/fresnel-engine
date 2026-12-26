@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import * as T from 'three/webgpu';
 import { DesignedTree } from '../src/experimental/trees/grow';
 import { grove, treeMaps, type Plant } from '../src/experimental/trees/grove';
-import { raster } from '../src/experimental/trees/raster';
+import { cut, picture } from '../src/experimental/trees/raster';
 import { inSteps } from '../src/core/steps';
 
 type Forest = ReturnType<typeof grove>;
@@ -172,8 +172,8 @@ it('keeps the height and the foot of a distant tree while the camera rises over 
     forest.update(camera, 1, 0, 1, 3);
     const extent = cards(forest).instanceMatrix.array[0];
     const spans = [0, 0.92].map((pitch) => {
-      const { depth } = raster(64, tree.lod[0], 0, extent, middle, maps.get(tree.shape), pitch);
-      const lines = Array.from(depth.keys()).filter((i) => depth[i] > -Infinity).map((i) => Math.floor(i / 64));
+      const { cover } = picture(64, tree.lod[0], 0, extent, middle, maps.get(tree.shape), pitch);
+      const lines = Array.from(cover.keys()).filter((i) => cover[i] >= cut).map((i) => Math.floor(i / 64));
       return [Math.min(...lines) / 64 - 0.5, (Math.max(...lines) + 1) / 64 - 0.5];
     });
     let last: number | undefined;

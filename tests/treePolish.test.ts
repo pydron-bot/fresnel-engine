@@ -1,8 +1,8 @@
 import { it, expect, describe, afterAll } from 'vitest';
-import { Vector3 as V } from 'three/webgpu';
+import { BufferGeometry, Float32BufferAttribute, Vector3 as V } from 'three/webgpu';
 import { DesignedTree } from '../src/experimental/trees/grow';
 import { treeMaps } from '../src/experimental/trees/grove';
-import { raster } from '../src/experimental/trees/raster';
+import { cut, picture, raster } from '../src/experimental/trees/raster';
 import { sectionAt, woodPlan } from '../src/experimental/trees/detail';
 
 it('starts palms at the ground, then raises a stem of nearly constant diameter', () => {
@@ -200,4 +200,136 @@ it('varies both willow strand silhouettes and their modelled lengths', () => {
   }
   maps.dispose();
   tree.dispose();
+});
+
+it('hides the open foot of every trunk on a slope of 20 degrees, whichever way it faces', () => {
+  // A cactus stands on a round base instead.
+  for (const preset of DesignedTree.kinds.filter((k) => !/cactus|pear/.test(k)))
+    for (const years of [1, 7, 60, 100]) {
+      const tree = DesignedTree.build({ preset, years });
+      tree.dispose();
+      const { limbs, height } = tree.shape;
+      for (const { point, rotation, radius } of limbs
+        .filter((l) => l.order === 0 && l.id >= 0)
+        .map((l) => l.sections[0]))
+        for (let i = 0; i < 24; i++) {
+          const a = (i * Math.PI) / 12;
+          const edge = new V(Math.cos(a), 0, Math.sin(a))
+            .multiplyScalar(radius)
+            .applyQuaternion(rotation)
+            .add(point);
+          const ground = -Math.tan(Math.PI / 9) * Math.hypot(edge.x, edge.z);
+          expect((edge.y - ground) / height, preset + ' at ' + years).toBeLessThan(0.002);
+        }
+    }
+});
+
+it('keeps the base of a palm without a trunk under its leaves on such a slope', () => {
+  for (const preset of ['coconut_palm', 'date_palm', 'fan_palm'] as const)
+    for (const years of [1, 4]) {
+      const tree = DesignedTree.build({ preset, years });
+      const { position, aFoliage } = tree.lod[0].attributes;
+      let bare = 0;
+      for (let i = 0; i < position.count; i++)
+        if (!aFoliage.getX(i)) {
+          const r = Math.hypot(position.getX(i), position.getZ(i));
+          bare = Math.max(bare, position.getY(i) + Math.tan(Math.PI / 9) * r);
+        }
+      expect(bare / tree.shape.height, preset + ' at ' + years).toBeLessThan(0.02);
+      tree.dispose();
+    }
+});
+
+it('lights palm fronds and willow strands from the side that their normals point to', () => {
+  const [a, b, c, n] = [new V(), new V(), new V(), new V()];
+  for (const preset of ['coconut_palm', 'date_palm', 'fan_palm', 'weeping_willow'] as const) {
+    const tree = DesignedTree.build({ preset });
+    for (const g of tree.lod) {
+      const { position, normal, aFoliage } = g.attributes,
+        index = g.index!.array;
+      let front = 0,
+        total = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        if (!aFoliage.getX(index[i])) continue;
+        a.fromBufferAttribute(position, index[i]);
+        b.fromBufferAttribute(position, index[i + 1]).sub(a);
+        c.fromBufferAttribute(position, index[i + 2]).sub(a);
+        const area = b.cross(c);
+        n.set(0, 0, 0);
+        for (let k = 0; k < 3; k++) n.add(c.fromBufferAttribute(normal, index[i + k]));
+        total += area.length();
+        if (area.dot(n) > 0) front += area.length();
+      }
+      expect(front / total, preset).toBeGreaterThan(preset === 'weeping_willow' ? 0.8 : 0.99);
+    }
+    tree.dispose();
+  }
+});
+
+it('turns the normal of a face seen from behind in the distant picture', () => {
+  const g = new BufferGeometry();
+  const leaf = [0, 1, 2].flatMap(() => [1, 0, 0, 1]);
+  g.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 0, 1, 0], 3));
+  // It points up and towards a camera in front.
+  g.setAttribute('normal', new Float32BufferAttribute([0, 0.6, 0.8, 0, 0.6, 0.8, 0, 0.6, 0.8], 3));
+  g.setAttribute('color', new Float32BufferAttribute(new Array(9).fill(1), 3));
+  g.setAttribute('uv', new Float32BufferAttribute(new Array(6).fill(0), 2));
+  g.setAttribute('aFoliage', new Float32BufferAttribute(leaf, 4));
+  g.setIndex([0, 1, 2]);
+  const image = { width: 1, height: 1, data: new Uint8Array([90, 120, 50, 255]) };
+  const maps = { wood: { image }, leaves: { image } } as unknown as Parameters<typeof raster>[5];
+  const middle = 8 * 16 + 8;
+  const up = (angle: number) => raster(16, g, angle, 3, 0, maps).surface[4 * middle + 1];
+  expect(up(0)).toBeGreaterThan(190);
+  expect(up(Math.PI)).toBeLessThan(66);
+});
+
+describe.each(['phone', 'high'] as const)('averages the distant pictures of %s', (tier) => {
+  it.each(['coconut_palm', 'weeping_willow', 'oak_medium', 'birch'] as const)('%s', (preset) => {
+    const maps = treeMaps(tier === 'high'),
+      tree = DesignedTree.build({ preset }, tier),
+      { min, max } = tree.lod[0].boundingBox!,
+      n = tier === 'high' ? 128 : 64;
+    const view = [
+      tree.lod[0],
+      0.7,
+      1.14 * Math.max(max.y - min.y, 2 * Math.hypot(Math.max(-min.x, max.x), Math.max(-min.z, max.z))),
+      (min.y + max.y) / 2,
+      maps.get(tree.shape),
+    ] as const;
+    const one = raster(n, ...view),
+      fine = raster(2 * n, ...view),
+      many = picture(n, ...view);
+    /** The mean colour, how far leaves beside each other differ in it, and how much is drawn. */
+    const look = (rgb: ArrayLike<number>, drawn: (p: number) => boolean, leaf: ArrayLike<number>) => {
+      const n = Math.sqrt(leaf.length / 4);
+      const sum = [0, 0, 0];
+      let area = 0,
+        wood = 0,
+        steps = 0,
+        pairs = 0;
+      for (let p = 0; p < n * n; p++) {
+        if (!drawn(p)) continue;
+        area++;
+        if (!leaf[4 * p + 3]) wood++;
+        for (let k = 0; k < 3; k++) sum[k] += rgb[3 * p + k];
+        if ((p + 1) % n && drawn(p + 1) && leaf[4 * p + 3] && leaf[4 * p + 7]) {
+          pairs++;
+          steps += Math.abs(rgb[3 * p + 1] - rgb[3 * p + 4]);
+        }
+      }
+      return { mean: sum.map((v) => v / area), rough: steps / pairs, area: area / n ** 2, wood: wood / n ** 2 };
+    };
+    const before = look(one.rgb, (p) => one.depth[p] > -Infinity, one.surface),
+      after = look(many.rgb, (p) => many.cover[p] >= cut, many.surface);
+    for (let k = 0; k < 3; k++) expect(Math.abs(after.mean[k] - before.mean[k])).toBeLessThan(8);
+    // As large as the tree is, and with all its wood, because twigs are what winter shows.
+    const real = look(fine.rgb, (p) => fine.depth[p] > -Infinity, fine.surface);
+    expect(after.area / real.area).toBeGreaterThan(0.95);
+    expect(after.area / real.area).toBeLessThan(1.25);
+    expect(after.wood / real.wood).toBeGreaterThan(0.98);
+    expect(after.rough / before.rough).toBeLessThan(0.8);
+    tree.dispose();
+    maps.dispose();
+  });
 });
