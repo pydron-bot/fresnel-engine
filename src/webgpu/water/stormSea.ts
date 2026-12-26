@@ -317,6 +317,7 @@ export class StormSea {
   private readonly uLevelOffset = uniform(0);
   private readonly uSkyReflect = uniform(1);
   private readonly uFoamBright = uniform(1);
+  private readonly uDiagLayer = uniform(0); // 0=all, 1=foam only, 2=glitter only
   private readonly uStormSurge = uniform(0);
   private readonly uLampsOn = uniform(0);
   private readonly uSwell = uniform(0);
@@ -513,6 +514,11 @@ export class StormSea {
   setSurfaceTone(skyReflect = 1, foamBright = 1): void {
     this.uSkyReflect.value = Math.max(0, skyReflect);
     this.uFoamBright.value = Math.max(0, foamBright);
+  }
+
+  /** Diagnostic isolation layer (`all` normal, `foam` only, or `glitter` only) to tell foam from sun glitter. */
+  setDebugLayer(mode: 'all' | 'foam' | 'glitter'): void {
+    this.uDiagLayer.value = mode === 'foam' ? 1 : mode === 'glitter' ? 2 : 0;
   }
 
   /** Swap the live wake foam field (for tier resizes) without recompiling the sea shader. */
@@ -841,17 +847,24 @@ export class StormSea {
         amount.addAssign(wake.r.mul(0.85).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
-      // Organic froth: thick prop wash stays frothy only right astern; thinning wake tears quickly so water shows through.
-      const fineUv: N = world.xz.mul(1 / 4.2).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      // Organic 3-scale torn foam: thick bubbly core only where waves break, lacy translucent filaments behind.
+      const fineUv: N = world.xz.mul(1 / 3.6).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      const microUv: N = world.xz.mul(1 / 1.05).add(vec2(windX, windZ).mul(uTime.mul(-0.022)));
       const tearTap: N = foamTex.sample(fineUv).toVar();
-      const midTap: N = foamTex.sample(world.xz.mul(1 / 8.8).add(tearTap.rg.sub(0.5).mul(0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
-      const wisp: N = pow(clamp(midTap.r.mul(0.56).add(tearTap.g.mul(0.44)), 0, 1), 1.48).toVar();
-      const cover: N = clamp(amount, 0, 1.35).toVar();
-      const core: N = smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
-      const torn: N = smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover));
-      const foam: N = max(max(core, torn.mul(0.84)), shoreLipFoam).toVar();
+      const midTap: N = foamTex.sample(world.xz.mul(1 / 10.5).add(tearTap.rg.sub(0.5).mul(0.24)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
+      const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
+      const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
+      const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.62)).toVar();
+      const cover: N = clamp(amount, 0, 1.45).toVar();
+      const core: N = this.proExt?.fragmentSurface
+        ? smoothstep(0.62, 1.25, cover).mul(mix(float(0.45), float(0.95), tearTap.r.mul(0.65).add(microTap.g.mul(0.35)))).mul(wisp.mul(0.55).add(0.45))
+        : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
+      const torn: N = this.proExt?.fragmentSurface
+        ? wisp.mul(smoothstep(0.04, 0.72, cover)).mul(0.68)
+        : smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover)).mul(0.84);
+      const foam: N = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
       // Too far to see individual wisps: smooth average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.50), smoothstep(140, 440, eyeDist)));
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.46), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
       If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
         const ringFade: N = float(1).sub(smoothstep(16, 42, eyeDist)).mul(uRain);
@@ -914,14 +927,15 @@ export class StormSea {
       const ndh: N = clamp(dot(Nn, H), 0, 1);
       let glint: N;
       if (this.proExt?.replaceRipples) {
-        // Dupuy & Bruneton / Toksvig roughness-filtered GGX glint: crisp broken glints close up, calm path to horizon.
-        const a0 = mix(float(0.032), float(0.095), uState);
-        const alpha2 = clamp(a0.mul(a0).add(roughVar.mul(0.32)), float(0.0009), float(0.38)).toVar();
+        // Dupuy & Bruneton / Toksvig roughness-filtered GGX glitter: tight sparkling golden path vs cool-white foam.
+        const a0 = mix(float(0.016), float(0.052), uState);
+        const alpha2 = clamp(a0.mul(a0).add(roughVar.mul(0.20)), float(0.0004), float(0.28)).toVar();
         const denom = ndh.mul(ndh).mul(alpha2.sub(1.0)).add(1.0);
-        const D = alpha2.div(max(denom.mul(denom).mul(3.14159), float(0.0008)));
+        const D = alpha2.div(max(denom.mul(denom).mul(3.14159), float(0.0005)));
         const kVis = float(1.0).div(max(ndv.mul(1.0 - 0.15).add(0.15), float(0.08)));
-        const ggx = D.mul(kVis).mul(0.055);
-        glint = ggx.div(ggx.mul(0.28).add(1.0)).mul(clamp(L.y.mul(8), 0, 1));
+        const ggx = D.mul(kVis).mul(0.068);
+        const microSpark = pow(ndh, float(420)).mul(smoothstep(220, 12, eyeDist)).mul(1.65);
+        glint = ggx.div(ggx.mul(0.22).add(1.0)).add(microSpark).mul(clamp(L.y.mul(8), 0, 1));
       } else {
         const sharp: N = mix(float(this.facetScale > 1 ? 150 : 240), float(this.facetScale > 1 ? 46 : 70), uState);
         const glintBase: N = pow(ndh, sharp).mul(sharp.mul(this.facetScale > 1 ? 0.036 : 0.02));
@@ -930,8 +944,14 @@ export class StormSea {
         // Close-up facets spread a low sun wide: rolled off, so that it stays a path of light and not one white patch.
         glint = (this.facetScale > 1 ? mirror.div(mirror.mul(0.55).add(1)) : mirror).mul(clamp(L.y.mul(8), 0, 1));
       }
-      const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add(this.uSunColor.mul(glint)).toVar();
-      const foamLight: N = ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
+      const lit: N = mix(body, sky, clamp(fresnel.mul(this.uSkyReflect), 0, 0.95)).add((this.uSunColor as N).mul(vec3(1.08, 1.01, 0.88)).mul(glint)).toVar();
+      // Lit foam: cool sky-blue in trough shade, warm sunlit ivory on crest faces; thin veil bleeds aerated sea cyan.
+      const foamAmbient: N = ambient.mul(vec3(0.76, 0.88, 0.96)).mul(0.88);
+      const foamSun: N = this.uSunColor.mul(ndl.mul(0.92).add(0.06));
+      const foamSolid: N = foamAmbient.add(foamSun).mul(this.uFoamBright).toVar();
+      const foamLight: N = this.proExt?.fragmentSurface
+        ? mix(this.uScatter.mul(ambient.mul(0.9).add(this.uSunColor.mul(0.45))).mul(0.95), foamSolid, smoothstep(0.14, 0.72, foam)).toVar()
+        : ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
 
       for (const s of this.spots) {
         const toSpot: N = s.pos.sub(world).toVar();
@@ -962,7 +982,13 @@ export class StormSea {
         }
       });
 
-      const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
+      const col: N = mix(lit, foamLight.mul(0.95), clamp(foam, 0, 1)).toVar();
+      If(this.uDiagLayer.greaterThan(0.5), () => {
+        const darkSea: N = vec3(0.015, 0.04, 0.08);
+        const fOnly: N = mix(darkSea, vec3(0.35, 0.92, 1.0).mul(clamp(foam, 0, 1).mul(1.15)), clamp(foam, 0, 1));
+        const gOnly: N = darkSea.add(vec3(1.0, 0.82, 0.30).mul(clamp(glint, 0, 2.5)));
+        col.assign(select(this.uDiagLayer.lessThan(1.5), fOnly, gOnly));
+      });
       if (this.clipLand) {
         if (this.proExt?.snellWindow) {
           // Physical Snell's window (critical angle 48.6°, cos ≈ 0.661) + luminous turquoise TIR ceiling & horizon haze.
