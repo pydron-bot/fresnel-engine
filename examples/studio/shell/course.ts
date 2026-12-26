@@ -10,7 +10,8 @@ export function course(layout: Layout) {
   const all = nodes(layout);
   const gate = all.find((n) => !n.parent && n.name === 'Finish');
   const car = all.some((n) => !n.parent && n.drive);
-  if (!gate || !(car || all.some((n) => n.rule?.action.do === 'open'))) return;
+  const guarded = all.some((n) => n.guard);
+  if (!gate || !(car || guarded || all.some((n) => n.rule?.action.do === 'open'))) return;
   let edge = Infinity;
   if (!('tiles' in layout)) {
     edge = span / 2;
@@ -20,6 +21,7 @@ export function course(layout: Layout) {
   let from: Spot | undefined;
   return {
     car,
+    guarded,
     /** The player was put somewhere else. The way there is no way through the gate. */
     restart() {
       from = undefined;

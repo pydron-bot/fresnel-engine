@@ -3,8 +3,8 @@ import { chmod } from 'node:fs/promises';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { player, settings } from './studio-player.mjs';
 
-// The three players are nearly the same text. Packed together, the second and third hardly take any room.
-const players = { player: await player(), mission: await player(true), motion: await player(false, true) };
+// The players are nearly the same text. Packed together, the variants hardly take any room.
+const players = { forest:await player(true,true,true), player: await player(), mission: await player(true), motion: await player(false, true) };
 const text = JSON.stringify(players);
 const packed = brotliCompressSync(text, {
   params: { [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(text) },
@@ -22,7 +22,7 @@ await build({
     {
       name: 'studio-runtime',
       setup(api) {
-        api.onResolve({ filter: /^virtual:studio-(player|mission|motion|packed)$/ }, ({ path }) => ({ path, namespace: 'studio' }));
+        api.onResolve({ filter: /^virtual:studio-(player|mission|motion|forest|packed)$/ }, ({ path }) => ({ path, namespace: 'studio' }));
         api.onLoad({ filter: /.*/, namespace: 'studio' }, ({ path }) => {
           const name = path.slice('virtual:studio-'.length);
           return {

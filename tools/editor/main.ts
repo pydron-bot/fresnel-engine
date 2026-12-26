@@ -1,6 +1,7 @@
 import { pierScene, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
 import { applyPoses } from './surfacePlacement';
+import { EditorRaycaster } from './picking';
 import { aimAt, sceneRows } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
@@ -1193,7 +1194,7 @@ async function boot() {
       }
     },
   });
-  const ray = new T.Raycaster();
+  const ray = new EditorRaycaster();
   let down = new T.Vector2();
   canvas.addEventListener(
     'pointerdown',

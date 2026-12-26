@@ -1,5 +1,176 @@
 # Studio work log
 
+## Tree review mended · wip/studio5
+
+Another review looked at the merged trees. These points are mended.
+
+- **Shade in the designer.** It was a second layer just above the ground, and flickered when the view turned. It is now part of the ground's material. `test:studio-trees` turns the view of an oak of 5 years and counts the pixels of the shade.
+- **Steady size.** The middle and far meshes size their leaves to cover the same area as the near mesh. Before, crowns swelled by up to a quarter as they came nearer. A test compares all three meshes and the distant picture of oak, birch, cherry, ash, pine and bush at 5, 40 and 100 years on both tiers. Each step stays within 10%. The price is more sky between the leaves of the far mesh, still under the limit of the crown test.
+- **Light far away.** Distant pictures let as much light through the leaves as the meshes do. `test:trees` compares a poplar and a coconut palm in the browser.
+- **Willow.** Cards and strands that hung on nothing now move to the nearest twig, and the highest boughs close the crown above the trunk. The strands end above the ground.
+- **Young trees.** Leaves of an oak at 5 years no longer end in a straight cut. Willows and birches have leaves at the tip.
+- **Palms.** The trunk narrows under the crown and closes there. The white slits along the ribs of date palm fronds are filled.
+- **Saguaro.** The top is round in every mesh. It has no flower before it is well grown.
+
+Growing a tree takes about twice as long as before, because the lighter meshes are fitted. Here that is 11 ms on phone and 20 ms on high on average, in steps of at most 10 ms.
+
+Open, palms first:
+
+- In phone pictures a leaning palm trunk steps sideways by one pixel, and the tips of fronds break into dots. Other thin trunks step too.
+- A coconut palm's far mesh has fronds thinner than a pixel. Its light depends on whether the game smooths edges. The picture is 6 to 17% lighter than the mesh without smoothing, and 10 to 25% darker with it.
+- From middle height palm pictures are still 11 to 16% darker than the near mesh and cover up to 19% less. Most likely that is because pictures are taken from two heights only.
+- The leaves of a 1-year oak float a little apart from the stem in its distant picture, because the stem is thinner than a pixel. Some leaf cards of old willows and bushes still only just touch the next one.
+- Oak, birch, willow and cherry at 5 years look like two lumps on a stick. The job for young trees should include them.
+- A saguaro without arms is still a plain post. The far mesh of a prickly pear on phone has square pads, and covers a fifth less than its picture.
+- The tip of a small pine stands apart in its far mesh, on a stem that is hardly visible.
+
+## Tree polish merged · wip/studio5
+
+Job 24 is merged with the mended tree designer. Textures are still painted in small steps, and saved trees still carry the generator's number. It stays 1, because no release has had it yet.
+
+- **Foot.** Trunks and canes begin below the ground, in the direction they lean. A test looks at every kind except the cacti at four ages on a slope of 20 degrees. The trellis posts stand as before.
+- **Young palms** are leaves only. They get no collider until the trunk is 0.4 m high, and a painted palm made young again loses its box.
+- **Coconut palm.** Its picture was lighter than its mesh for two reasons. The fronds were wound against their normals, so palms seen from above were lit from below. And the picture did not turn the normals of faces seen from behind. Both are mended.
+- **Willow.** Its picture was blotchy because each pixel took one point of the leaves. A pixel is now the average of four. The wood of thin trunks no longer takes two pixels.
+- **Cost.** Taking the pictures of a design takes about 0.8 s on high and 0.2 s on phone here, in steps, while a game loads. On high that is about twice as long as before. The memory is the same.
+- **Play** hides a notice about editing.
+- **Proof pictures** of trees and guards are new. The sheets now hide what is below the ground.
+
+Not proven: real phones. All pictures and counts are from software rendering.
+
+## After the reviews · wip/studio5
+
+Three reviews read the merged branches. What they found is mended. Job 24 and the section above did what was left for the trees.
+
+- **Memory.** A grove that is stopped while it warms gives everything back once compiling ends. `test:trees` stops one 24 times on both renderers and compares the renderer's own count.
+- **Many designs.** On phone, meshes may take up to 60 draws. With 20 designs mixed 5 m apart, no picture in view is taller than a quarter of the screen while triangles are left.
+- **Pictures.** They keep the height of the tree from above, and turn with a 160 ms fade.
+- **Work per frame.** Nothing is sorted or sent while the camera is still. Trees out of view are not drawn.
+- **Saved trees** carry the number of the generator that grew them, and keep their mesh when it changes. **Whoever changes a shape raises `DesignedTree.generation`.** `tests/studioStand.test.ts` fails until that is done.
+- **Designer.** Scrolling over a slider changes nothing. Closing asks when something is not saved. Taps during growth wait instead of getting lost.
+- **Brush.** Two fingers move the view. From a scene without ground the brush offers a world.
+- **Guards** go on when they cannot reach a stop. A tap on solid cover adds no stop.
+- **Picking.** The worker ends three seconds after its last model. Boxes reach as far as the rounding of a turned and stretched model does.
+
+## Jobs 19 to 23 together · wip/studio5
+
+Guards, trees and quick picking are merged, in that order, on 5ecc03f2.
+
+- The shared viewport takes both the forest and the editor's raycaster. Published games use neither the raycaster nor its library: `npm run test:studio-picking` now builds all four players with their real options and looks.
+- A mission's preview used the mission player, so its trees stood still as plain models. One function now chooses the player for publishing, a trial run and the preview.
+- Play waits while a forest grows. Stopping and starting again in that time left the first start to add its buttons and interface later. It now ends quietly.
+- A new check, part of `npm run test:studio-trees`, paints palms on the coastal island in a storm and opens a mission there: in Play, in the preview and offline in the published game.
+- The new checks run on Studio machines CI already had. The tree page is in the smoke test on both renderers.
+- Curbside, TETHER and Storm Rescue come out byte for byte as on main, built with the same build number.
+
+## Job 22 · verified · feat/studio-picking
+
+Ready for review at 80a0fee1. [Before and after, fixtures, reproducible commands and sizes](studio-picking.md). After the first query of a detailed rigid mesh, a worker builds a shared index. Three still performs the exact triangle hits. On the 500,000-triangle relief the median repeat click dropped from 51.9 to 0.1 ms. Warm Surface placements took 1.8 ms median with zero refusals out of 60. The baseline refused all 60. The deterministic work limit is unchanged.
+
+- Typecheck, all 493 files in eight Vitest groups (5,004 passed and one existing skip), library build, package, Studio and demo builds, Learn, and all 24 Studio scripts passed locally. The ray checks include 680 indexed and unindexed comparisons across mirrored and turned meshes, plus tests for native fallbacks, geometry invalidation and Surface limits. Snapping passed seven placements, undo, redo and cancel on both layouts in both editors. Reviewed all 48 first-hour shots. There is no visual change to illustrate.
+- The exact 0.10.1 MIT dependency is for development. Confirmed no picker or dependency in the three exported players or the CLI input graphs. Only the packed CLI changed in dist (+340 bytes). The offline mission held at 1,779,402 bytes with a different hash. When integrating the tree work, keep both the raycaster and grove arguments in the shared viewport and check the additional forest player too.
+- The first click remains native (59.1 ms on the largest import). A drag can still hit the cap during the 317 ms background build. Small, skinned, instanced and morphing meshes stay on the native path, as does changing ground. Brush timings did not improve. Measurements are Chromium on the test machine, with no real phone timing.
+
+Suggested release text — Studio speeds up repeat selection and Surface placement on detailed imported meshes. A background worker prepares each eligible geometry once, without adding the indexing library to published games.
+
+## Job 22 · implementation and measured trial · feat/studio-picking
+
+The [second table and method](studio-picking.md) are up. Baseline ab6a8fc5 came first. The inspected 0.10.1 archive is pinned in efd29ed2. Implementation 2695a1c8 and tests a5cdab5f follow. On the 500k GLB the warm click went from 51.9 to 0.1 ms median. Lean Surface went from 60 refusals to 60 placements in 1.8 ms median. First tap is still native (59.1 ms on that asset), then 317 ms of background preparation with a maximum 6 ms gap on a 4 ms foreground timer. Brush time showed no improvement. See the table for all four scenes.
+
+The first shared-import trial added 51 KB to an exported game, caught locally. The committed editor injects a dedicated raycaster. Production Studio booted a single same-origin worker only on the first pick of a 17,684-triangle GLB. Player and CLI input graphs exclude both editor picking and the package. Typecheck, picking and Surface unit tests, snapping browser checks and the site Vite build passed. Full verification is running.
+
+## Job 22 · baseline before any implementation · feat/studio-picking
+
+[Reproduce the measurements](studio-picking.md). On the starter, picking took 0.1 ms median. Adding a single 100,000-triangle relief imported from a 2.2 MB GLB changed that to 10.4 ms. A first Lean drag took 25.5 ms. At 500,000 triangles, all 60 drags reached the existing search limit. A four-dab stroke took 8.7–11.7 ms on terrain, including mesh updates. This warrants the scoped trial on detailed static geometry. The benchmark, table and build sizes are being pushed before touching the editor or installing anything.
+
+## Job 24 · verified · feat/tree-polish
+
+Ready for review on top of c9e9a813. Code through 3b706802. Compare the crowns [before](studio-proof/trees-before.jpg) and [after](studio-proof/trees-after.jpg) and the six ages [before](studio-proof/trees-beforeyoung.jpg) and [after](studio-proof/trees-afteryoung.jpg). Each after sheet reads the original camera frames. [How to reproduce and measure](studio-trees.md#compare-the-crowns-and-young-plants).
+
+- Through year five palms grow as ground rosettes. The trunk reaches mature thickness by ten. The lower date fronds arch to different heights. Birch has white bark with dark marks. Poplar and cypress trunks are lighter at noon. Poplar leaf groups attach to retained wood at every level. Willows mix four different sprays. Ash, aspen, bushes and oak start with distinct first-year leaves and branching.
+- The new eight-view test bounds extra holes inside the near crown at both lower levels for all 27 leafy kinds and both tiers. The three cacti have flowers and solid pads or stems. Empty area in the far phone mesh fell from 23.6% to 9.0% on large oak, 40.3% to 14.8% on small pine, 33.2% to 9.4% on cherry and 32.0% to 4.9% on poplar. Existing outline, colour and triangle limits stand.
+- All 191 focused tests passed. The full local suite covered all 497 files once in eight groups, 5,192 passed and one existing skip. Reran the interrupted first group. Typecheck, library, package validation, Studio and demo builds, Learn and all 25 Studio scripts passed. Reviewed all 48 first-hour screenshots and the tree captures. With six trees, Studio and CLI exports matched within each project (3,297,166 bytes on phone and 3,297,167 on desktop).
+- Controls, orchard, 200 trees and 2,000 trees passed. Forcing all 200 trees near took 8 draws and 282,003 triangles on phone. Across 16 views of 2,000 trees after a second bake, both WebGL 2 and WebGPU peaked at 20 draws and 59,999 triangles including ground and output, with 2.5 MiB of picture textures and zero new pipelines in play.
+- Limits. Software Chromium only. Phone frame time, hardware memory and graphics loss remain unverified. The first-year leaf pattern changes in a step at two. Far oaks can look fuller than near ones, small pines still have some gaps and the four willow sprays can repeat. The gap check samples unlit default recipes.
+
+**Suggested release text** — Palms start as rosettes, seedlings have distinct leaves, and birch bark shows dark markings. Willow branches and date fronds vary in length. Distant trees keep more of their crown within the existing phone budgets.
+
+## Job 23 · verified · feat/tree-designer
+
+Ready for review at c6999370 on top of the requested main merge. [Guide, controls, code and costs](studio-trees.md). Compare the [30 kinds and four Hyper references](studio-proof/trees-field.jpg), [five-metre views](studio-proof/trees-close.jpg), [age series](studio-proof/trees-years.jpg), [dense forest](studio-proof/trees-forest.png) and [published game](studio-proof/trees-stand-desktop-published.png). The orchard opens on cherry blossom. Choose Visit → Weeping willow and change Age. On touch the view now reframes the sapling above the drawer.
+
+- All 496 files covered once in eight Vitest groups, 5,133 passed and one existing skip. Typecheck, library, package, standalone Studio, production demo, Learn (3,573 exports) and all 25 Studio scripts passed locally. Earlier interrupted terminals were rerun. The classic boot in portability passed on its own with the original timeout. Home and music passed on their required built sites. Reviewed all 48 first-hour shots and the tree captures.
+- On the production preview and in development, painted and played six trees on 360 × 740 and 1280 × 820. The games opened offline with a live grove. Studio and CLI bytes matched within each project (3,293,958 phone and 3,293,959 desktop). Checked the five separate seeds and matching controls inside the downloaded ZIP. Walker and vehicle contacts tested in code. No changes to Curbside, with the same 45,942,544 bytes and all 112 hashes matching at a fixed source stamp.
+- All 30 kinds at both tiers passed the eight-view outline and mean-colour checks. Those use CPU projections. The sheets show the lit renderer. Both software backends passed the 200-tree level test and the 2,000-tree budget run without creating pipelines during play. Measured peak 20 draws and 59,999 triangles including the base scene. Shared pictures used 2.5 MiB plus a CPU copy for five designs. The 8 MiB phone and 48 MiB high atlas caps exclude other textures and meshes. A forced rebake was tested. Actual device loss, frame times and memory headroom on hardware still need field testing.
+- DesignedFoliageField extends the stock class. Both kinds share a wind field but have separate budgets. Ground cover, snow and wetness stay on stock kinds. In Studio, nested, moving and nonuniform instances stay on the GLB path. Colliders approximate the base at planting. Winter pictures can miss occluded branches, the willow repeats strips, and Hyper's lobes still hide the planes and scatter light more naturally. No changes to release numbers or approved pictures.
+
+Suggested release text — Grow 30 kinds of tree from saplings to 100 years, set mesh budgets and plant five variations at a time. Painted forests move in the wind, change with the season and share distant views in Studio Play and exported games. Turn on solid trunks to block walkers and vehicles.
+
+## Job 23 · orchard and runtime ready for review, regression checks running · feat/tree-designer
+
+Step 8 implementation at 58380b78. [Five metres from the trunk](studio-proof/trees-close.jpg), [full crowns and Hyper reference](studio-proof/trees-field.jpg), [ages](studio-proof/trees-years.jpg), [phone at one year](studio-proof/trees-phone-year-1.png) and [at 100](studio-proof/trees-phone-year-100.png). Visit `features/tree-designer/index.html`, choose a kind and move Age, or try `?forest=2000&tier=phone`. In Studio use New → Three trees, edit an asset or paint with Solid trunks, then play or publish.
+
+135 focused tests passed, including all eight views at both tiers, growth, mixed plants, walking and two lengths of car. Both software backends hit 20 draws, 59,999 triangles at peak across 16 views of 2,000 trees using five recipes, 2.5 MiB of picture textures and zero new pipelines in play. Same Curbside build, 112 matching hashes. The field API is a subclass so it can accept a tree as a plant kind without changing the shared renderer. Studio batches static, upright, uniformly scaled roots. The full regression run is still in progress after interrupted terminals and a timeout booting the classic page during portability. Job 22 follows.
+
+## Job 21 · verified · feat/tree-designer
+
+Ready for review at f56ad58c. [Guide, phone and desktop pictures, API example and cost table](studio-trees.md). Start in **New → Three trees**, **Assets → Summer oak → Edit tree**. The separate **Trees** page downloads a GLB. The orchard is at `features/tree-designer/index.html`.
+
+- Typecheck, all 493 test files (5,003 passed, one existing skip), library build, package test, Learn and all 25 Studio scripts passed locally. Production Vite build and the tree smoke against preview passed. Inspected the Learn page, standalone download (141,856 bytes with its recipe), both layouts and the first-hour screenshots.
+- On touch 360 × 740 and desktop 1280 × 820, edited a seed, undid and redid a height change, used the light, wind, season and detail controls, saved and reopened the recipe, added a bush, used Surface and painted a stroke, undid and restored it, reloaded six plants and walked the grove. Browser and CLI outputs matched byte for byte per project, 2,539,962 bytes on touch and 2,539,942 on desktop. Opened offline and checked the rendered foliage. The built-site pass reproduced both sizes.
+- Software WebGPU and WebGL 2 agreed. On phone, 200 trees of five designs cost 8 draws at any locked level, 282,403 / 98,403 / 33,603 / 2,803 triangles. High used 8 draws and 1,185,283 / 362,323 / 102,403 / 2,803 triangles. Automatic used 17 draws with 28,381 phone or 94,701 high. Zero new render pipelines in the measured level changes on either backend. The first screenshot timed out and two runs were interrupted. A fresh headless pass completed all four cases with the placement fix and unchanged limits. Curbside sizes and file hashes matched as recorded below.
+- The editable project asset is a regular GLB with a static near mesh and summer atlas. Live seasons, wind and automatic batching are in the engine grove and orchard. Individual GLBs in the world use normal model draws. Painting targets terrain in the Studio project, with 48 placements per stroke. The original four species still have better fine branch connections, leaf lighting and close silhouettes. The new cards show at grazing angles and detail switches can pop. No physical phone timing.
+
+Suggested release text — Grow a tree from sixteen presets, change its shape and seed, and paint a grove in Studio. Try Three trees, export a GLB or walk your own world offline. The experimental grove renderer draws wind and seasons on WebGPU and WebGL 2.
+
+## Job 21 · trees in progress · feat/tree-designer
+
+The seeded generator and orchard are on this branch. The five tree tests pass, covering seeds, limits, all sixteen presets at both budgets, stepping, the trellis and distance batching. The renderer is available through `fresnel-engine/experimental`. With the same source stamp the standalone Curbside build matched all 112 hashes before and after adding the API (45,942,544 bytes total, including 5,060,627 bytes across eleven scripts).
+
+New → Three trees and New → Tree designer share editable GLBs. On 360 × 740 touch and 1280 × 820 desktop I reshaped the oak, made a bush, placed and painted it, undid and restored a stroke, reopened, played and published. The first Studio and CLI outputs matched per project, 2,539,935 and 2,539,952 bytes with different dice rolls. The pictures caught two problems. The initial instancing shader lost the placement of nearby trees when applying wind, and placing a bush at spawn hid much of the camera. Both are corrected. Running fresh checks including a walk and an offline pixel check. Full suite, pictures, guide and final numbers to follow.
+
+I am writing here on the active job branch under the branch restrictions. Job 22 is queued after this.
+
+## Job 20 · complete on reviewed Studio · feat/studio-guards at 0c2b24e9
+
+The reviewed rescue tip 9a850d70 is an ancestor through merge 873c438e. I kept the barrier work limit and the stricter script checks. [Night watch](studio-guards.md) now ends at the gold gate in Studio too. [Finish and replay on a phone](studio-proof/guards/phone-finish.png). A reset after a catch cannot score a crossing. The final browser and CLI files matched at 1,735,147 bytes. Both phone and desktop passed in Play, restarted and finished the export offline. The 10-guard CPU figures and release suggestion below still apply.
+
+Typecheck, build and package passed. The full unit run had 4,849 passes, one existing skip and a shader test timeout (5.47 s). All three tests in `branchBuilds.test.ts` passed unchanged on retry. All 26 Studio scripts passed across runs, including First Hour and Last Light. I checked the phone and desktop screenshots. Some interrupted checks were restarted. The first finish assertion saw both the console and the result, so the new smoke now checks the result in the controls.
+
+The existing Behaviors walkthrough exposed an early phone tap being lost. I held back the sample load and reproduced Inspect closing after a tap. The latest drawer choice now wins. After that fix I reran typecheck, Guards with the delayed load, Behaviors, Components, Lift and Shell. The unchanged Behaviors test passed on both screens. All browser figures are from software rendering.
+
+## Job 20 · Night watch · feat/studio-guards · verification underway
+
+Built on Job 19 at b63ab070. The [design and guide](studio-guards.md) began in d363bbfa before implementation. [Draw a route](studio-proof/guards/desktop-drawing.png) · [Hear footsteps](studio-proof/guards/phone-alert.png) · [Play the export](studio-proof/guards/desktop-published.png).
+
+All eight focused tests passed. `npm run test:studio-guards` drew a patrol, undid a stop, increased hearing, inspected an investigation, chose the other guard and restored the original patrols after reload. Both 360 × 740 touch and 1280 × 820 keyboard passed the two guards in Play and finished offline. Browser and CLI exports matched byte for byte at 1,726,306 bytes. The first phone run reached Inspect while the new scene was still opening. The new smoke now waits for its first patrol field. Wider checks are running locally.
+
+Ten guards together averaged 0.096 ms per simulated tick with a 0.149 ms 95th percentile and 117 ms synchronous setup (median results of three Node runs). Rendering and mobile hardware remain unmeasured. I chose flat walking scenes, static block cover, offsets from home and fresh AI state at the start of Play. Moving cover, tiled navigation and saved AI state remain outside this first version.
+
+**Suggested release text.** Draw guard patrols in Studio, set their sight and hearing, then see why they chase, investigate or head home. Try Night watch, slip between two patrols and export the game for offline play. A guard’s script can read `game.seesPlayer`.
+
+## Job 19 · reviewed Studio merge · feat/studio-rescue at 2ba7485f
+
+Merged the fetched `origin/wip/studio4` tip 76cf158f. [Last Light](../../examples/studio/Last-Light.fresnel.zip) is byte-for-byte unchanged from b63ab070. The project uses Studio's mission tools and contains no script that needs conversion. The updated player exported a 2,584,404-byte standalone game. Both paths saved past the border (Z −23.27 to −24.53), reopened offline and finished for +250 on both screen sizes.
+
+Typecheck, unit tests (4,842 passed and one existing skip), build, package check, Rescue, Behaviors, Snapping, Lift and First Hour all passed. I checked the 48 First Hour screenshots. Software rendering only. The guards change was already pushed when this request arrived, so the next step is a forward merge into that branch to preserve its published history.
+
+## Job 19 · complete · feat/studio-rescue at d81f2bbd
+
+[Last Light and the field log](studio-rescue-test.md) include an editable game and five pairs of before and after pictures on each screen. The new `npm run test:studio-rescue` exported a 2,575,634-byte standalone page from the untouched Studio ZIP. Both replies finished offline on 360 × 740 touch and 1280 × 820 keyboard. All four saves were past Z −20, between −23.46 and −24.27. I also replaced the local installable app and resumed the new wording 19 m from the keeper. Suggested release text and scope below.
+
+Typecheck and build passed. The first unit run had 4,745 passes, one existing skip and one five-second timeout in the Sterling traffic test. Its entire file passed unchanged on retry (34 tests). Package and all 24 Studio scripts passed across runs. The first Worlds crash check saw no rollback, then passed unchanged. A temporary directory quota error interrupted packing, and Chromium reported insufficient resources in several editor checks. I reran those with a workspace temporary directory. Rescue initially timed out during an opening and later missed a brief distance reading. I made that new test wait for the objective and observe distances every frame. No timeout or existing assertion changed. Rendering was software only.
+
+## Job 19 · Last Light · feat/studio-rescue · verification underway
+
+[Field log and 20 pictures](studio-rescue-test.md) · [Editable download](../../examples/studio/Last-Light.fresnel.zip). Started from the release branch at 09f572e5. I used the public UI with Playwright and kept Studio’s own ZIP. The only external input was the rescue GLB from the example. Nothing changed there.
+
+Both initial routes finished for +250, including a browser close across the seam. A single wording fix lost the checkpoint. After the five fixes I rebuilt the game from blank, saved past the seam and updated the app locally. It reopened offline with the new objective 19 m away and finished for +250. All 16 focused tests passed including the old release saves and incompatible goal changes. Full local checks and the automated replay are underway.
+
+This is a short on-foot proof. The launch is moored and the rescue is a timed hold. The five-minute game and independent creator trial in the long-term plan remain open. I kept distribution local and pushed the editable project here as requested.
+
+Suggested release text — Make a coastal island, bring in rain and mist, place objectives on a map and move a character’s path to the rescue point. Try both routes in Last Light. Standalone world and component missions now keep progress through objective wording changes.
+
 ## Jobs 17 and 18 · verified together · feat/studio-release
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.

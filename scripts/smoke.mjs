@@ -87,6 +87,36 @@ async function rapierSmoke(page, _vp, errors) {
   if (s.solver !== 'rapier' || !s.bodies || !s.contacts) errors.push(`Rapier did not take over: ${JSON.stringify(s)}`);
 }
 
+/**
+ * Things that break, on a phone's limits: a shot at the crate, one at a piece of it, a cut through the vase and a shot at the
+ * cat. Every piece made is drawn, and nothing is made for it in play.
+ */
+async function fractureSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 60_000, polling: 100 }).then(() => true, async () => { errors.push(`${what}: ${JSON.stringify(await stats())}`); return false; });
+  await page.evaluate(() => globalThis.__fresnel.putBack());
+  if (!(await till('not whole again', () => globalThis.__fresnel.stats().whole === 4))) return;
+  const act = async (what, id, cut) => {
+    const { made } = await stats(), at = await page.evaluate((id) => globalThis.__fresnel.spot(id), id);
+    if (!at) return void errors.push(`${what}: the ${id} is nowhere on the screen`);
+    if (cut) {
+      await page.evaluate(() => globalThis.__fresnel.lab.set('tool', 'cut'));
+      await page.mouse.move(at[0] - 90, at[1] - 8);
+      await page.mouse.down();
+      await page.mouse.move(at[0] + 90, at[1] + 8, { steps: 4 });
+      await page.mouse.up();
+      await page.evaluate(() => globalThis.__fresnel.lab.set('tool', 'shoot'));
+    } else await page.mouse.click(at[0], at[1]);
+    if (!(await till(`${what}: nothing broke`, (was) => { const s = globalThis.__fresnel.stats(); return s.made > was && !s.waiting; }, made))) return;
+    const s = await stats();
+    if (s.pieces !== s.made) errors.push(`${what}: ${s.made} pieces made, ${s.pieces} drawn`);
+  };
+  await act('a shot', 'crate');
+  await act('a shot at a piece', 'crate');
+  await act('a cut', 'vase', true);
+  await act('a shot at a round thing', 'cat');
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -203,6 +233,8 @@ const PAGES = [
   { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-hyper-foliage', path: 'features/hyper-foliage/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
+  // Things that break: everything, all put back, everything again; then single shots and a cut.
+  { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
@@ -217,6 +249,8 @@ const PAGES = [
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
+  // The orchard: 30 kinds grown and their distance pictures taken while it loads.
+  { name: 'feature-tree-designer', path: 'features/tree-designer/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));

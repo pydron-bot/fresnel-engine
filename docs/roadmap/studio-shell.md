@@ -10,6 +10,8 @@ For motion graphs, a walking character and model replacement, try [Park walk](st
 
 For a TypeScript component with inspector fields, a key pickup and an editable gate prefab, try [Key walk](studio-behaviors.md).
 
+For patrols, static cover and a live view of what each guard knows, try [Night watch](studio-guards.md#slip-past-the-watch).
+
 ## Try the handling loop
 
 1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.

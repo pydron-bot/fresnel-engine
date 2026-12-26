@@ -6,6 +6,7 @@ import { nodes } from '../shell/document';
 import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
 import { cast } from '../motion/runtime';
+declare const __STUDIO_TREES__: boolean;
 declare const __STUDIO_MOTION__: boolean;
 declare const __STUDIO_MISSION__: boolean;
 import { installable } from './app';
@@ -53,6 +54,7 @@ async function boot() {
     () => {},
     () => {},
     __STUDIO_MOTION__ ? cast : undefined,
+    __STUDIO_TREES__ ? (await import('../trees/stand')).stand : undefined,
   );
   for (const [id, model] of Object.entries(game.models)) {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
@@ -65,6 +67,7 @@ async function boot() {
   if (mission && Number.isFinite(limit)) {
     mission.mission.seconds = limit;
     mission.revision += ':' + limit;
+    if (mission.legacyRevision) mission.legacyRevision += ':' + limit;
     if(mission.story&&presetLimit){
       mission.revision+='/'+presetLimit;
       for(const c of mission.story.chapters)c.script.seconds=Math.min(c.script.seconds||Infinity,presetLimit);
@@ -171,10 +174,11 @@ async function boot() {
     failed(e);
   };
   let from: Spot | undefined;
-  const update: Report = (values, { x, z, seconds }) => {
+  const update: Report = (values, { x, z, seconds, respawned }) => {
     if (director && blocked) return;
     overlay?.update(values);
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
+    if (respawned) from = undefined;
     const there = finish && reached(finish, (from ??= { x, z }), { x, z });
     from = { x, z };
     if (there) queueMicrotask(() => end('FINISH · ' + seconds.toFixed(1) + ' S'));
@@ -203,7 +207,7 @@ async function boot() {
     if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
   }
   start.onclick = () => begin();
-  function begin(save?: string) {
+  async function begin(save?: string) {
     try {
       playing = true;
       menu = false;
@@ -224,7 +228,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      view.start(score, update, game.layout, director, !!game.behaviors);
+      if ((await view.start(score, update, game.layout, director, !!game.behaviors)) === undefined) return;
       director?.music(music);
       controls();
       if (game.hud)
@@ -257,7 +261,7 @@ async function boot() {
     if (!playing) return;
     if (menu) overlay!.navigate('back');
     else if (director) director.toggle();
-    else if (hasMenu) overlay!.show('menu', true);
+    else if (hasMenu) overlay?.show('menu', true);
   }
   const hasMenu = !!game.hud?.widgets.some((w) => w.page === 'menu');
   gamepad({ car, steering: () => playing && !menu && !blocked, key: view.key, pause });
