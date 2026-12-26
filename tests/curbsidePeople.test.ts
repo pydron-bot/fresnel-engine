@@ -319,6 +319,17 @@ describe('the player as they are seen', () => {
     does('into the saddle', 0.8);
     s.now.seat = null;
     does('and off it', 0.8);
+    // From a few steps away, and off again half way there.
+    const on = { on: seat, x: 0, y: 0.2, z: 0 };
+    seat.position.x = s.actor.renderPosition.x + 3.5;
+    s.now.seat = on;
+    does('up to it', 0.3);
+    expect(s.at('hips').x).toBeLessThan(seat.position.x - 1.2);
+    s.now.seat = null;
+    does('and not', 0.8);
+    s.now.seat = on;
+    does('up to it and on', 1.4);
+    expect(Math.abs(s.at('hips').x - seat.position.x)).toBeLessThan(0.1);
   });
 });
 

@@ -37,7 +37,11 @@ try {
       P.draws = Math.max(P.draws, s.draws);
       P.tris = Math.max(P.tris, s.triangles);
     };
-    P.pipelines = () => d.pipeline.renderer._pipelines.caches.size;
+    P.made = 0;
+    P.count = () => {
+      const { caches } = d.pipeline.renderer._pipelines, set = caches.set;
+      caches.set = function (key, value) { P.made += this.has(key) ? 0 : 1; return set.call(this, key, value); };
+    };
     P.run = (seconds) => {
       for (let n = Math.round(seconds * P.fps); n > 0; n--) {
         d.loop.step((P.t += 1000 / P.fps));
@@ -72,7 +76,7 @@ try {
 
   await play('begin', 1);
   if (!(await page.evaluate(() => window.curbsideDemo.onFoot))) { await key('KeyE'); await play('out', 1.5); }
-  const before = await page.evaluate(() => window.P.pipelines());
+  await page.evaluate(() => window.P.count());
   for (const fps of [60, 20]) {
     await page.evaluate((fps) => { window.P.fps = fps; window.P.last = null; }, fps);
     await hold('KeyW', `walk at ${fps}`, 1.5);
@@ -91,7 +95,7 @@ try {
   const all = await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); return ['compact', 'sedan', 'taxi', 'sports', 'muscle', 'limo', 'police', 'police_suv', 'wagon', 'van', 'pickup', 'ambulance', 'swat', 'firetruck', 'garbage_truck', 'tow_truck', 'ice_cream_van', 'logging_truck', 'snowplough', 'rv', 'bus', 'scooter', 'cop_bike', 'atv', 'snowmobile']; });
   const used = [];
   for (const [i, arch] of all.entries()) {
-    await page.evaluate(([arch, fps]) => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle(arch); window.P.fps = fps; }, [arch, i % 4 === 3 ? 20 : 60]);
+    await page.evaluate(([arch, fps]) => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle(arch); window.P.fps = fps; window.P.last = null; d.playerBody.elsewhere(); }, [arch, i % 4 === 3 ? 20 : 60]);
     await play(`${arch}: sit`, 0.3);
     await key('KeyE');
     await play(`${arch}: out`, 1.6);
@@ -106,12 +110,12 @@ try {
     await settled(`${arch}: in`);
     if (i % 5 === 0) { await key('KeyE'); await hold('KeyW', `${arch}: out and away`, 1.2); await settled(`${arch}: out and away`); }
   }
-  const r = await page.evaluate(() => { const { most, where, draws, tris, pipelines } = window.P; return { most, where, draws, tris, now: pipelines() }; });
-  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}); doors used: ${used.join(', ') || 'none'}; pipelines ${before} -> ${r.now}; at most ${r.draws} draws, ${r.tris} triangles`);
+  const r = await page.evaluate(() => { const { most, where, draws, tris, made } = window.P; return { most, where, draws, tris, made }; });
+  console.log(`${map} ${backend} ${tier}: fastest ${r.most.toFixed(1)} m/s (${r.where}); doors used: ${used.join(', ') || 'none'}; ${r.made} pipelines compiled; at most ${r.draws} draws, ${r.tris} triangles`);
   assert.deepEqual(errors, []);
   assert.ok(r.most < 16, `the body jumps: ${r.most.toFixed(1)} m/s at "${r.where}"`);
   assert.ok(used.length >= 10, 'cars are got into by their doors');
-  assert.equal(r.now, before, 'something was compiled in play');
+  assert.equal(r.made, 0, 'something was compiled in play');
 } finally {
   await browser.close();
   await server.close();

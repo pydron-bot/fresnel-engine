@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, AnimSkeleton, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { HUMANOID_BODY } from '../../../src/kits/characters/index';
-import { boardClips, InAndOut, type Car } from './doors';
+import { AT_REST, boardClips, InAndOut, type Car } from './doors';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
 
 /** Fastest turn on the feet, rad/s, and how eagerly the body follows the way. */
@@ -25,6 +25,10 @@ const LOWERS = 3;
 const STILL = 0.3;
 /** Further than this in one frame is somewhere else, not a step, m. */
 const ELSEWHERE = 2.5;
+/** To something with a saddle they run from this far, m, at this speed, m/s, and get on from here, m. */
+const COMES = 6;
+const RUNS_UP = 6;
+const MOUNTS = 0.9;
 /** Leaning: rad for a m/s² ahead and to the side, and at most. */
 const LEAN = 0.011;
 const MOST_LEAN = 0.15;
@@ -196,6 +200,8 @@ export class PlayerBody {
   /** What is left of a push: how far it leans, and how fast that changes, in the world. */
   private readonly shove = new Float64Array(4);
   private rising = 0;
+  /** How long they have been running to a saddle, s. */
+  private coming = 0;
   private readonly spot = { x: 0, y: 0, z: 0, yaw: 0 };
   private readonly seat = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly gaze = { x: 0, y: 0, z: 0 };
@@ -241,6 +247,8 @@ export class PlayerBody {
     if (!this.cars.leave(this, car, x, z, free)) return;
     this.quiet();
     c.look(null);
+    // What they hold stays down until they use it.
+    this.idle = LOWERS;
     this.fresh = false;
     this.state = 'door';
   }
@@ -380,7 +388,10 @@ export class PlayerBody {
   private sit(dt: number, now: PlayerNow): void {
     const c = this.character, at = now.seat!, q = this.seat, s = this.spot;
     at.on.updateWorldMatrix(true, false);
+    const e = at.on.matrixWorld.elements, moves = this.coming > 0 ? Math.hypot(e[12] - q.position.x, e[14] - q.position.z) / dt : 0;
     at.on.matrixWorld.decompose(q.position, q.quaternion, V);
+    if (this.state !== 'seat' && moves < AT_REST && this.runUp(dt, q.position)) return;
+    this.coming = 0;
     s.x = at.x;
     s.y = at.y;
     s.z = at.z;
@@ -394,7 +405,7 @@ export class PlayerBody {
       if (far) c.place(s, q);
       else {
         c.ride(q, 0.25);
-        c.glide(s, 0.3);
+        c.glide(s, 0.36);
       }
       c.look(null);
       this.state = 'seat';
@@ -403,10 +414,36 @@ export class PlayerBody {
     c.update(dt);
   }
 
+  /** To the saddle first, from a few steps away. False when they are there, or it is not worth it. */
+  private runUp(dt: number, to: THREE.Vector3): boolean {
+    const c = this.character, s = this.spot, dx = to.x - c.x, dz = to.z - c.z, far = Math.hypot(dx, dz);
+    if (this.fresh || c.driven || this.state === 'water' || far < MOUNTS || far > COMES || Math.abs(to.y - c.y) > 1) return false;
+    if (this.coming === 0) {
+      this.quiet();
+      c.look(null);
+      c.ride(null, 0);
+      c.feet = true;
+    }
+    this.coming += dt;
+    const way = Math.atan2(dx, dz), v = Math.min(RUNS_UP, 2 + 24 * this.coming, 2.5 + 5 * (far - MOUNTS));
+    s.x = c.x + Math.sin(way) * v * dt;
+    s.z = c.z + Math.cos(way) * v * dt;
+    s.y = this.height(s.x, s.z, dt);
+    s.yaw = c.yaw + wrap(way - c.yaw) * (1 - Math.exp(-TURN_EASE * dt));
+    this.feet(v);
+    this.state = 'door';
+    c.carry(s);
+    c.update(dt);
+    return true;
+  }
+
   // ---- On its feet
 
   private stand(dt: number, now: PlayerNow): void {
     const c = this.character, a = this.animator, s = this.spot;
+    // Off again before they were on it.
+    if (this.coming > 0 && !this.fresh) this.behind(now.x, now.z);
+    this.coming = 0;
     const on = now.kneels ? 'kneel' : now.on, was = this.state, at = this.at, late = this.late;
     at.x = now.x;
     at.z = now.z;
