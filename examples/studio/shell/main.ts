@@ -18,6 +18,7 @@ import {
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
+import { checkGuards } from '../guards/simulation';
 import { islandWorld } from './island';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
@@ -364,7 +365,22 @@ async function boot() {
       fields.append(make('p', unread || 'Choose a scene or world.'));
       return;
     }
-    if (components.active) return components.inspect(fields, selected.values().next().value);
+    if (components.active) {
+      const id = selected.values().next().value;
+      const guard = nodes(layout).find(n => n.id === id && n.guard);
+      if (guard) {
+        fields.append(button('Draw patrol', () => {
+          surface.off();
+          drawer();
+          view.drawPatrol(guard.id, (x, z) => {
+            if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
+            const offset = (v: number) => Math.round(v * 10) / 10;
+            components.patrolStop(guard.id, offset(x - guard.position[0]), offset(z - guard.position[2]));
+          });
+        }, 'Draw patrol', 'primary'));
+      }
+      return components.inspect(fields, id);
+    }
     const ids = new Set(selected);
     if (!ids.size) {
       fields.append(
@@ -598,6 +614,7 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
+    if (changed || !next) view.endPatrol();
     if (changed || !next) surface.off();
     else surface.cancel();
     layout = next;
@@ -727,6 +744,8 @@ async function boot() {
     if (!layout && !designer.active) return;
     try {
       const approvedLayout=layout;
+      view.endPatrol();
+      if (components.active && layout) checkGuards(nodes(layout));
       if(components.active&&components.codeIssue)throw Error(components.codeIssue);
       if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
         // A second tap on Play must not put a second question on top of the first.
@@ -870,6 +889,7 @@ async function boot() {
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Night watch', value: 'watch', note: 'Slip past two guards to the gold gate' },
       { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
@@ -882,6 +902,7 @@ async function boot() {
       return;
     }
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'watch') return components.watch();
     if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
     if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));

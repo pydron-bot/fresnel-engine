@@ -128,6 +128,20 @@ export class Components {
   private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>, id = this.id) {
     this.step(title, (edit, target) => change(edit.open(id), target));
   }
+  patrolStop(id: string, x: number, z: number) {
+    this.edit('Draw patrol', d => {
+      const points = d.field(id, 'guard.patrol').value as number[][];
+      if (points.length >= 16) throw Error('Use up to 16 stops. Remove one to add another.');
+      d.set(id, 'guard.patrol', [...points, [x, z]]);
+    });
+  }
+  watch() {
+    this.step('Create Night watch', async (edit, target) => {
+      const sample = await (await import('../guards/sample')).nightWatch(edit);
+      target.document = sample.scene;
+      target.select = sample.guard;
+    });
+  }
   lift() {
     this.step('Create lift ride', async (edit, target) => {
       const sample = await (await import('../behavior/lift')).liftRide(edit);

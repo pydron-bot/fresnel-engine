@@ -27,6 +27,18 @@ const sixDigits = (hex: string) => '#' + hex.replace('#', '').toLowerCase().repl
 
 /** The control and the limits beside it come from the same schema as the file check. */
 function control(f: Field, label: string, value: Json, manifest: ProjectManifest, write: (next: Next) => void) {
+  if (f.kind === 'list' && f.item?.kind === 'vector') {
+    const group = make('div'), points = value as number[][];
+    group.append(make('span', label + ' · offsets from home in metres'));
+    points.forEach((pair, i) => group.append(line(
+      ...pair.map((v, axis) => numberField('Stop ' + (i + 1) + ' ' + 'XZ'[axis], v,
+        next => write(now => (now as number[][]).map((p, j) => j === i ? p.map((a, k) => k === axis ? next : a) : p)),
+        0.1, f.item!.min, f.item!.max, (i + 1) + ' ' + 'XZ'[axis])),
+      button('−', () => write(now => (now as number[][]).filter((_, j) => j !== i)), 'Remove stop ' + (i + 1)),
+    )));
+    if (points.length < f.max!) group.append(button('Add stop', () => write(now => [...now as number[][], [0, 1]])));
+    return group;
+  }
   if (f.kind === 'ref') {
     const options: [string,string][] = [['','None']];
     for(const [id,doc] of Object.entries({...manifest.documents,...manifest.assets}))

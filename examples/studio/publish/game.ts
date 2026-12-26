@@ -1,3 +1,4 @@
+import { checkGuards } from '../guards/simulation';
 import { bind } from '../behavior/bind';
 import type { BehaviorFile } from '../behavior/document';
 import { behaviorKind } from '../behavior/document';
@@ -160,6 +161,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     }
     layout = entityLayout(resolved, documents);
     try{
+      checkGuards(nodes(layout));
       await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
     }catch(error){throw new PublishError((error as Error).message,start.id);}
   } else layout = saved(documents.get(setting) as Layout);

@@ -1,0 +1,102 @@
+import type { PlaySession } from '../../../tools/editor/play';
+import type { Item } from '../shell/document';
+import { simulation } from './simulation';
+
+export function watch(
+  items: Item[],
+  play: PlaySession,
+  canvas: HTMLCanvasElement,
+  editing: boolean,
+  focus?: string,
+) {
+  if (!items.some((n) => n.guard)) return;
+  const { player, collision } = play.sim;
+  const spawn = { ...player };
+  const sim = simulation(items, collision);
+  const rigs = sim.guards.map(({ state }) => {
+    const root = play.object(state.item.id)!;
+    const limbs = items
+      .filter((n) => n.parent === state.item.id && n.visualOf && (n.name === 'Boot' || n.name === 'Sleeve'))
+      .map((n) => ({
+        part: play.object(n.id)!,
+        z: n.position[2],
+        sign: Math.sign(n.position[0]) * (n.name === 'Boot' ? 1 : -1),
+      }));
+    return { state, root, limbs, phase: 0 };
+  });
+  const panel = document.createElement('section');
+  panel.setAttribute('aria-label', editing ? 'Guard inspector' : 'Watch');
+  panel.style.cssText =
+    'position:absolute;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:4;max-width:min(310px,90%);max-height:42%;overflow:auto;display:grid;gap:5px;padding:9px 12px;color:#e1f2fa;background:#0b1b2eef;border:1px solid #415369;border-radius:12px;font:13px/1.45 system-ui;overflow-wrap:anywhere';
+  const position = document.createElement('div');
+  const pick = document.createElement('select');
+  pick.setAttribute('aria-label', 'Inspect guard');
+  const info = document.createElement('strong'),
+    route = document.createElement('div'),
+    why = document.createElement('div');
+  info.style.color = '#77eac8';
+  why.style.color = '#b9cde3';
+  if (editing) {
+    sim.guards.forEach(({ state: { item } }, i) =>
+      pick.add(new Option(item.name || 'Guard ' + (i + 1), item.id, false, item.id === focus)),
+    );
+    panel.append(pick, info, route, why, position);
+  } else {
+    panel.style.pointerEvents = 'none';
+    panel.append(info);
+  }
+  canvas.parentElement!.append(panel);
+  let clock = 0,
+    alarm = '',
+    until = 0;
+  function refresh() {
+    const g = sim.guards[Math.max(0, pick.selectedIndex)];
+    const { decision, target, reason, route: path, why: checks } = g.inspect();
+    const alert = sim.guards.some((g) => g.state.seen);
+    info.textContent =
+      clock < until
+        ? alarm
+        : editing
+          ? decision + ' · Target ' + target
+          : alert
+            ? 'Spotted · break sight'
+            : sim.guards.some((g) => g.state.returning)
+              ? 'Searching'
+              : 'Unseen';
+    info.style.color = clock < until || alert ? '#ffb88e' : '#77eac8';
+    if (!editing) return;
+    const pos = (p: { x: number; z: number }) => p.x.toFixed(1) + ', ' + p.z.toFixed(1);
+    position.textContent = 'Player · ' + pos(player);
+    route.textContent = 'Route · ' + [pos(g.state.agent), ...path.map(pos)].join(' → ') + ' · ' + reason;
+    why.textContent = 'Why · ' + checks.join(' · ');
+  }
+  pick.onchange = refresh;
+  return {
+    sees: sim.sees,
+    step() {
+      clock++;
+      const caught = sim.step(player);
+      if (caught) {
+        if (caught === 'reset') Object.assign(player, spawn);
+        alarm = caught === 'reset' ? 'Caught · back at start' : 'Caught · alarm raised';
+        until = clock + 100;
+      }
+      for (const rig of rigs) {
+        const { agent, angle } = rig.state;
+        rig.root.position.set(agent.x, agent.y, agent.z);
+        rig.root.rotation.set(0, angle, 0);
+        const speed = Math.hypot(agent.vx, agent.vz);
+        rig.phase += speed * 0.08;
+        for (const l of rig.limbs) {
+          const swing = Math.sin(rig.phase) * Math.min(1, speed) * l.sign;
+          l.part.rotation.x = swing * 0.45;
+          l.part.position.z = l.z - swing * 0.14;
+        }
+      }
+      if (clock === 1 || clock % 8 === 0 || caught) refresh();
+    },
+    dispose() {
+      panel.remove();
+    },
+  };
+}

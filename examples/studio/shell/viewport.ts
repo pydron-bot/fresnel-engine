@@ -1,3 +1,5 @@
+import { stops } from '../guards/simulation';
+import { watch } from '../guards/play';
 import { weather } from './weather';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
@@ -114,7 +116,42 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
+  let drawing: { id: string; add: (x: number, z: number) => void; done: HTMLButtonElement } | undefined;
+  const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
+  route.renderOrder = 100;
+  route.frustumCulled = false;
+  route.visible = false;
+  scene.add(route);
+  function endPatrol() {
+    drawing?.done.remove();
+    drawing = undefined;
+    controls.enabled = activeScene === scene;
+  }
+  function drawPatrol(id: string, add: (x: number, z: number) => void) {
+    endPatrol();
+    const done = document.createElement('button');
+    done.textContent = 'Tap ground to add stops · Done';
+    done.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;z-index:5';
+    done.onclick = endPatrol;
+    canvas.parentElement!.append(done);
+    drawing = { id, add, done };
+    controls.enabled = false;
+    controls.target.set(0, -.5, 0);
+    camera.position.set(0, 24, 9);
+    controls.update();
+    invalidate();
+  }
   function highlight() {
+    const guard = nodes(doc).find(n => n.guard && selected.has(n.id));
+    if (drawing && drawing.id !== guard?.id) endPatrol();
+    route.visible = !!guard;
+    if (guard) {
+      const points = stops(guard);
+      route.geometry.dispose();
+      route.geometry = new T.BufferGeometry().setFromPoints([...points, points[0]].flatMap(p => [
+        new T.Vector3(p.x, -.4, p.z), new T.Vector3(p.x, .15, p.z), new T.Vector3(p.x, -.4, p.z),
+      ]));
+    }
     selection.box.copy(boundsOf(view.root, [...selected].flatMap((id) => objects.get(id) ?? [])));
     selection.visible = !selection.box.isEmpty();
     if (selection.visible) selection.box.expandByScalar(0.06);
@@ -149,6 +186,7 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
@@ -193,7 +231,7 @@ export async function viewport(
       highlight();
     }
     gesture = undefined;
-    controls.enabled = activeScene === scene;
+    controls.enabled = !drawing && activeScene === scene;
   }
   canvas.addEventListener(
     'pointerdown',
@@ -207,7 +245,7 @@ export async function viewport(
       if (!origin) return;
       const hit = view.pick(ray);
       const id = hit ? (nodes(doc).find((n) => n.id === hit)?.visualOf ?? hit) : hit;
-      const moving = !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      const moving = !drawing && !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
       gesture = { pointer: e.pointerId, id, origin, client: new T.Vector2(e.clientX, e.clientY), moving };
       if (moving) {
         controls.enabled = false;
@@ -235,6 +273,7 @@ export async function viewport(
       const g = gesture;
       cancel();
       if (g.client.distanceTo(new T.Vector2(e.clientX, e.clientY)) < 5) {
+        if (drawing) return drawing.add(g.origin.x, g.origin.z);
         if (g.id) select(g.id, e.shiftKey || e.ctrlKey || e.metaKey);
       } else if (g.moving) {
         const delta = ground(e)?.sub(g.origin);
@@ -336,6 +375,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
@@ -397,6 +437,8 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    guards?.dispose();
+    guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
     play?.dispose();
@@ -489,7 +531,8 @@ export async function viewport(
         }
         else {
           tick();
-          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined);
+          guards?.step();
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined, guards?.sees);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
           if (!waitingForWalk) elapsed += 1 / 60;
         }
@@ -551,6 +594,7 @@ export async function viewport(
   }
   await renderer.setAnimationLoop(render);
   return {
+    drawPatrol, endPatrol,
     surface: {
       canvas,
       camera,
@@ -591,6 +635,9 @@ export async function viewport(
       stop();
       clearPoses();
       view.dispose();
+      endPatrol();
+      route.geometry.dispose();
+      route.material.dispose();
       editWeather?.dispose();
       selection.dispose();
       grid.dispose();
