@@ -177,6 +177,14 @@ describe('voices', () => {
     expect(swaps).toBe(0);
   });
 
+  it('a recording that passes by itself is heard from where it began; others are left behind', () => {
+    const { audio, s, run } = space({}, { vz: 30 });
+    const by = chain(s.place({ x: 4, z: 0, fixed: true })!), other = chain(s.place({ x: 4, z: 0 })!);
+    run(0.7, (t) => { s.ear.z = 30 * t; });
+    expect(by.gain.at(audio.currentTime)).toBe(1);
+    expect(other.gain.at(audio.currentTime)).toBeLessThan(0.5);
+  });
+
   it('nothing under the level of hearing takes a voice, and a used voice is used again', () => {
     const { audio, s, run } = space();
     expect(s.place({ x: 400, z: 0 })).toBeNull();

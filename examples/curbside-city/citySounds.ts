@@ -39,7 +39,7 @@ const SPECS: Readonly<Record<string, SoundSpec>> = {
   siren_yelp: { gain: 0.85, near: 14, far: 230 },
   siren_ambulance: { gain: 0.8, near: 14, far: 230 },
   siren_fire: { gain: 0.95, near: 16, far: 260 },
-  heli: { gain: 1.3, near: 20, far: 210 },
+  heli: { gain: 1.3, near: 25, far: 210 },
   fire: { gain: 1.2, near: 5, far: 50 },
   hose: { gain: 1.1, near: 6, far: 50 },
   scream: { gain: 1.1, near: 7, far: 70, max: 3, vary: 0.1, every: 0.25 },
@@ -52,7 +52,7 @@ const SPECS: Readonly<Record<string, SoundSpec>> = {
   // Places (`ambient.pack`).
   murmur: { gain: 1, near: 5, far: 26 },
   bar_music: { gain: 1.1, near: 7, far: 48 },
-  passby: { gain: 1.1, near: 5, far: 40, max: 2, vary: 0.12, every: 0.35 },
+  passby: { gain: 1.1, near: 5, far: 40, max: 2, vary: 0.12, every: 0.35, fixed: true },
   step_grass: { gain: 1.2, max: 3, vary: 0.12 },
   step_loose: { gain: 1.1, max: 3, vary: 0.12 },
   step_sand: { gain: 1.2, max: 3, vary: 0.12 },

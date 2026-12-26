@@ -49,6 +49,8 @@ export interface SoundSpec {
   every?: number;
   /** How much walls dull it, 0 … 1. Default 1. */
   muffle?: number;
+  /** Heard to its end from where it began, however the listener moves on: a recording that already passes by. */
+  fixed?: boolean;
   /** Its weight when there are too many sounds: the least heard goes. Default 1. */
   rank?: number;
 }
@@ -152,7 +154,7 @@ export class SoundKit {
   private readonly loopOf = new Map<string, Loop>();
   private readonly wides: Wide[] = [];
   private readonly lastAt = new Map<string, number>();
-  private readonly asked: PlaceOptions = { x: undefined, y: undefined, z: undefined, vx: undefined, vz: undefined, gain: 1, near: 8, far: 90, muffle: 1, rank: 1, loop: false };
+  private readonly asked: PlaceOptions = { x: undefined, y: undefined, z: undefined, vx: undefined, vz: undefined, gain: 1, near: 8, far: 90, muffle: 1, rank: 1, fixed: false, loop: false };
   private ctx: BaseAudioContext | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private clock = 0;
@@ -283,6 +285,7 @@ export class SoundKit {
     a.far = spec.far ?? 90;
     a.muffle = o.muffle ?? spec.muffle ?? 1;
     a.rank = spec.rank ?? 1;
+    a.fixed = !loop && spec.fixed === true;
     a.loop = loop;
     return a;
   }

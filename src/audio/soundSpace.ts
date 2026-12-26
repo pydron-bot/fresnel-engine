@@ -66,6 +66,8 @@ export interface PlaceOptions {
   muffle?: number;
   /** Its weight when voices run out. Default 1. */
   rank?: number;
+  /** Heard to its end from where it began, however the ear moves on: a recording that already passes by. */
+  fixed?: boolean;
   /** It goes on until it is released: it starts from silence, and counts against `loops`. */
   loop?: boolean;
 }
@@ -164,6 +166,7 @@ export class PlacedSound {
   /** @internal */ far = 90;
   /** @internal */ muffle = 1;
   /** @internal */ rank = 1;
+  /** @internal */ fixed = false;
   /** @internal */ until = Infinity;
   /** Which of the three points at it are behind a wall, a bit each. @internal */ hidden = 0;
   /** @internal */ turn = 0;
@@ -332,7 +335,7 @@ export class SoundSpace {
     for (let i = list.length - 1; i >= 0; i--) {
       const v = list[i];
       if (now >= v.until) this.end(v);
-      else if (now >= v.next && (v.loop || v.until - now > 0.3)) this.update(v, now, false);
+      else if (now >= v.next && !v.fixed && (v.loop || v.until - now > 0.3)) this.update(v, now, false);
     }
   }
 
@@ -459,6 +462,7 @@ export class SoundSpace {
       if (loop) this.loops++;
     }
     v.rank = rank;
+    v.fixed = o.fixed === true;
     list.push(v);
     this.update(v, this.context.currentTime, true);
     // Not all at once.
