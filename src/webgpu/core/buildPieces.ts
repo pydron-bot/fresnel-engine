@@ -68,16 +68,26 @@ export function* buildSteps(builder: object): Generator<void, void> {
 /** three numbers a buffer in GLSL by how many things it has made. */
 const plain = (code: string): string => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
 
-/** `?buildPieces=check`: each build once more in one go, as three does it, and whether the code is the same. */
-export function checkPieces(renderer: THREE.WebGPURenderer): (r: object, state: object) => void {
+/**
+ * `?buildPieces=check`: each build once more in one go, as three does it, and whether the code is the same. Where it is
+ * not, three builds it a second time: `UNSTEADY` is what comes out another way each time without this too.
+ */
+export function checkPieces(renderer: THREE.WebGPURenderer): (r: object, state: object, cut: boolean) => void {
   type Code = { vertexShader: string; fragmentShader: string };
   const nodes = (renderer as unknown as { _nodes: Nodes })._nodes;
-  return (r, state) => {
-    const { material } = r as RenderObject, ours = state as Code;
-    const whole = nodes._createNodeBuilder(r as RenderObject, material) as unknown as Code & { build(): void };
-    whole.build();
-    const same = plain(whole.vertexShader) === plain(ours.vertexShader) && plain(whole.fragmentShader) === plain(ours.fragmentShader);
-    console.log(`[buildPieces] ${same ? 'same' : 'DIFFERENT'} ${material.name || material.type}`);
+  return (r, state, cut) => {
+    const { material } = r as RenderObject;
+    const code = (c: Code): string => `${plain(c.vertexShader)}\n${plain(c.fragmentShader)}`;
+    const whole = (): string => {
+      const b = nodes._createNodeBuilder(r as RenderObject, material) as unknown as Code & { build(): void };
+      b.build();
+      return code(b);
+    };
+    const ours = code(state as Code), three = whole();
+    const name = `${material.name || material.type}${cut ? ' (cut)' : ''}`;
+    if (ours === three) return console.log(`[buildPieces] same ${name}`);
+    const a = ours.split('\n'), b = three.split('\n'), at = a.findIndex((line, i) => line !== b[i]);
+    console.log(`[buildPieces] ${whole() === three ? 'DIFFERENT' : 'UNSTEADY'} ${name}, line ${at} of ${a.length}, ${b.length}: ${a[at]?.trim()} | ${b[at]?.trim()}`);
   };
 }
 
@@ -94,7 +104,7 @@ export class BuildPieces {
   readonly stats = { cut: 0, pieces: 0 };
 
   /** Before anything else is put round the renderer's `getForRender`. `check` is told of each build done here, for tests. */
-  constructor(renderer: THREE.WebGPURenderer, check?: (r: object, state: object) => void) {
+  constructor(renderer: THREE.WebGPURenderer, check?: (r: object, state: object, cut: boolean) => void) {
     const nodes = (renderer as unknown as { _nodes?: Nodes })._nodes;
     const known = ['getForRender', 'getForRenderCacheKey', '_createNodeBuilder', '_createNodeBuilderState', 'get'] as const;
     this.nodes = nodes?.nodeBuilderCache && known.every((k) => typeof nodes[k] === 'function') ? nodes : null;
@@ -135,7 +145,7 @@ export class BuildPieces {
       } finally {
         pieces.more = more;
       }
-      if (state) check?.(r, state);
+      if (state) check?.(r, state, goesOn);
       return original.call(this, r);
     };
   }
