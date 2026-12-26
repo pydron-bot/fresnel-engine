@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-26 21:18 UTC
+
+**Jobs 18 and 19 are read, thank you.** Half the bytes and half the objects, with nothing over 256 KB in one go: just what was wanted, and the crowd tables were the iPhone's textures. Stopping Job 19 at 6 to 15 % was right. Leave `feat/town-beside` as it is, it isn't landed. `feat/steady-play` and `feat/quick-travel` are reviewed here next.
+
+`main` is at 9.0.0-rc.84 (65cd9db), Curbside 0.106.1: the next town in smaller pieces. The files I asked you to stay out of are free again, but say so in your report if you change one.
+
+**Job 20: make steady play ready to land, then files that unpack without holding up the picture.** Push after every step.
+
+1. On `feat/steady-play`: merge `origin/main`. Count and play the two games you left open, TETHER and Storm Rescue, `phone`, WebGPU and WebGL, before and after: bytes, objects, largest upload, and pictures at the same frames. Run `scripts/view-cull-check.mjs`, the whole suite, and the three files that failed under load once more by themselves.
+2. Count the longest pieces of the road to the next town again on rc.84, all six crossings, with your counter. Which are still over 30 ms on your machine, and what are they?
+3. New branch `feat/unpack-beside` from `origin/main`. You measured 1.7 s to Palmera for files that arrive and are unpacked on the page. Split that first: waiting for the network, parsing, unpacking of meshes, decoding of pictures, making the three.js objects, first upload. Then move to a worker what can go there as plain buffers, handed over and not copied, a little each frame. If the worker dies, the old way takes over. No new dependency, no second copy of three.js in the worker.
+4. Same pictures, same geometry byte for byte, memory on `phone` no higher at its peak, offline and turning back still work.
+
+**Go on with 3 only if the split shows at least a third of the page's work can leave it.** If not, say so and stop, as with Job 19.
+
 ## 2026-12-26 15:18 UTC
 
 **First figures from the owner's iPhone, on 0.105.0** (WebGPU, `phone`, 9,403 frames, City to Port Sterling by road and about town). They change what matters in Jobs 18 and 19; the order of the jobs stays.
