@@ -803,11 +803,12 @@ export class StormSea {
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
       const streakUv: N = vec2(world.x.mul(windX).add(world.z.mul(windZ)).mul(1 / 95), world.z.mul(windX).sub(world.x.mul(windZ)).mul(1 / 12));
       const streak: N = foamTex.sample(streakUv.add(vec2(uTime.mul(-0.006), 0))).toVar();
-      const crestLo: N = this.softShore ? mix(float(0.22), float(0.06), uState) : float(0.18);
-      const crestHi: N = this.softShore ? mix(float(0.60), float(0.36), uState) : float(0.56);
-      const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.16)));
-      const amount: N = crest.mul(this.softShore ? mix(float(0.82), float(1.18), uState) : float(1.15)).add(proFoamAdd).add(proBreaker).toVar();
-      amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.35, 1, uState)).mul(open).mul(this.softShore ? 0.52 : 0.42));
+      const crestLo: N = this.softShore ? mix(float(0.24), float(0.05), uState) : mix(float(0.24), float(0.045), uState);
+      const crestHi: N = this.softShore ? mix(float(0.56), float(0.32), uState) : mix(float(0.54), float(0.28), uState);
+      const waveWindGate: N = smoothstep(0.06, 0.28, uState);
+      const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.16))).mul(waveWindGate);
+      const amount: N = crest.mul(this.softShore ? mix(float(0.85), float(1.38), uState) : mix(float(0.45), float(1.55), uState)).add(proFoamAdd).add(proBreaker).toVar();
+      amount.addAssign(smoothstep(0.44, 0.80, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.34, 0.92, uState)).mul(open).mul(this.softShore ? 0.56 : 0.68));
       // Shoreline swash & rock/stack collar: when pro shore physics is active, halve baseline surf to prevent double-whiteout.
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
@@ -854,17 +855,17 @@ export class StormSea {
       const midTap: N = foamTex.sample(world.xz.mul(1 / 10.5).add(tearTap.rg.sub(0.5).mul(0.24)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
       const microTap: N = detail ? foamTex.sample(microUv).toVar() : tearTap;
       const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
-      const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.62)).toVar();
-      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(1.65), smoothstep(0.45, 0.95, uState)) : float(1.0)), 0, 1.55).toVar();
+      const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.05)).toVar();
+      const cover: N = clamp(amount.mul(this.proExt?.fragmentSurface ? mix(float(1.0), float(2.05), smoothstep(0.35, 0.95, uState)) : float(1.0)), 0, 1.85).toVar();
       const core: N = this.proExt?.fragmentSurface
-        ? smoothstep(0.62, 1.25, cover).mul(mix(float(0.45), float(0.95), tearTap.r.mul(0.65).add(microTap.g.mul(0.35)))).mul(wisp.mul(0.55).add(0.45))
+        ? smoothstep(0.42, 0.96, cover).mul(mix(float(0.62), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp))
         : smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
       const torn: N = this.proExt?.fragmentSurface
-        ? wisp.mul(smoothstep(0.04, 0.72, cover)).mul(0.68)
+        ? smoothstep(0.18, 0.74, wisp).mul(smoothstep(0.06, 0.50, cover)).mul(0.88)
         : smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover)).mul(0.84);
       const foam: N = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
       // Too far to see individual wisps: smooth average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.46), smoothstep(140, 440, eyeDist)));
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.62), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
       If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
         const ringFade: N = float(1).sub(smoothstep(16, 42, eyeDist)).mul(uRain);

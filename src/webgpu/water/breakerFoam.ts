@@ -39,11 +39,11 @@ export function applyBreakerFoam(ctx: {
   const sUv = vec2(along.div(68.0).add(time.mul(-0.024)), across.div(6.2).add(warp));
   const sTap = fNode.sample(sUv).toVar();
   const lace = fNode.sample(vec2(along.div(8.4).add(time.mul(-0.02)), across.div(5.6))).toVar();
-  const streakMask = smoothstep(0.52, 0.86, sTap.r.mul(0.62).add(sTap.b.mul(0.38)));
-  const tornVein = pow(clamp(lace.r.mul(0.58).add(lace.g.mul(0.42)), 0, 1), 1.32);
-  const storm = smoothstep(0.28, 0.96, state).mul(open);
-  // Subtle long streaks even at moderate wind; dramatic torn white lanes in full gale.
-  foamOut.addAssign(streakMask.mul(tornVein.mul(0.65).add(0.35)).mul(storm).mul(0.76));
+  const streakMask = smoothstep(0.42, 0.78, sTap.r.mul(0.62).add(sTap.b.mul(0.38)));
+  const tornVein = pow(clamp(lace.r.mul(0.58).add(lace.g.mul(0.42)), 0, 1), 1.08);
+  const storm = smoothstep(0.28, 0.88, state).mul(open);
+  // Subtle wind-aligned lanes at strong breeze; prominent torn white streaks across gale seas.
+  foamOut.addAssign(streakMask.mul(tornVein.mul(0.60).add(0.40)).mul(storm).mul(1.18));
 }
 
 export interface SprayBarrier {
