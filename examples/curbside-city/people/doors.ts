@@ -12,6 +12,8 @@ import { CarDoor, doorOf, type DoorPlace, type Side } from './carDoor';
 /** Nobody runs to a door faster than this, m/s, or longer than this, s. */
 const RUN = 5;
 const LONGEST = 1.05;
+/** Nor to one further away than this, m: round a long lorry in that time nobody runs. */
+const FARTHEST = 8.5;
 /** At the door: when the hand is on it, it opens, they go in, sit, s. */
 const PULL = 0.07;
 const STEP_IN = 0.17;
@@ -131,11 +133,12 @@ export class InAndOut {
     const place = this.choose(car, free, this.local(car, body.character.x, body.character.y, body.character.z).x);
     if (!place) return false;
     const c = body.character, at = this.local(car, c.x, c.y, c.z);
+    this.route(car, place, at.x, at.z);
+    if (this.long > FARTHEST) return false;
     this.take(car, place);
     this.step = 'run';
     this.from.x = at.x;
     this.from.z = at.z;
-    this.route(at.x, at.z);
     this.lasts = Math.max(0.12, Math.min(LONGEST, this.long / RUN));
     // Whoever runs that way already goes on at that speed.
     this.along(0);
@@ -222,7 +225,7 @@ export class InAndOut {
     const t = this.time;
     if (t > PULL && this.hurry < 0) this.wants = t < SITS ? OPEN : 0;
     if (t < STEP_IN && this.hurry < 0) {
-      this.stand();
+      this.stand(p);
       s.yaw = this.facing(-side * (Math.PI / 2 - 0.2));
       this.world(s);
       s.y = body.height(s.x, s.z, dt);
@@ -352,17 +355,16 @@ export class InAndOut {
   }
 
   /** Before the door, out of its way. */
-  private stand(): void {
-    const p = this.place!;
+  private stand(p: DoorPlace): void {
     this.spot.x = p.side * (p.out + 0.38);
     this.spot.z = p.rear - 0.14;
   }
 
   /** Round the car's corners, not through it. */
-  private route(x: number, z: number): void {
-    const p = this.place!, { way } = this, box = this.car!.mesh.geometry.boundingBox ?? (this.car!.mesh.geometry.computeBoundingBox(), this.car!.mesh.geometry.boundingBox!);
+  private route(car: Car, p: DoorPlace, x: number, z: number): void {
+    const { way } = this, g = car.mesh.geometry, box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!);
     const wide = p.out + 0.5, front = box.max.z + 0.45, back = box.min.z - 0.45;
-    this.stand();
+    this.stand(p);
     const tx = this.spot.x, tz = this.spot.z;
     let n = 0;
     const add = (ax: number, az: number): void => { way[n++] = ax; way[n++] = az; };

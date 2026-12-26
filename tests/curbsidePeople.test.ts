@@ -449,6 +449,33 @@ describe('a car door', () => {
     expect(goIn('coachwork sedan', 0.6, 3, 60, () => {}, () => false).t).toBe(0);
   });
 
+  it('is not one that is too far to run to: round any car they go no faster than a sprint', () => {
+    let used = 0, not = 0;
+    for (const [name, g] of cars) {
+      const d = doorOf(g, 1);
+      if (!d) continue;
+      const frame = car(name).root;
+      frame.position.set(-30, 0, 45);
+      frame.rotation.y = -0.7;
+      frame.updateWorldMatrix(true, false);
+      const back = g.boundingBox!.min.z;
+      // Something stands at the left door: from beside it, and from behind the car.
+      for (const [x, z] of [[d.out + 0.9, (d.front + d.rear) / 2], [d.out + 0.9, back - 1]]) {
+        let fast = 0, last: THREE.Vector3 | null = null;
+        const { t } = goIn(name, x, z, 60, (_t, s) => {
+          const hips = s.at('hips');
+          if (last && s.body.cars.step === 'run') fast = Math.max(fast, hips.distanceTo(last) * 60);
+          last = hips;
+        }, (wx, wz) => frame.worldToLocal(new THREE.Vector3(wx, 0, wz)).x < 0);
+        if (t > 0) used++;
+        else not++;
+        expect(fast, `${name} from ${z.toFixed(1)}`).toBeLessThan(13.5);
+      }
+    }
+    expect(used).toBeGreaterThan(20);
+    expect(not).toBeGreaterThan(5);
+  });
+
   it('holds nobody up: at the pedals they are in, and out again from any moment', () => {
     for (let at = 0; at < 1.2; at += 0.07) {
       let wants = -1;
