@@ -10,6 +10,7 @@ import {
 } from '../../../src/experimental/buildings/layout';
 import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
 import { observeLoss, restoreView } from '../restoreView';
+import { lot } from './lane';
 import { hill, meadow } from './meadow';
 
 const params = new URLSearchParams(location.search);
@@ -64,8 +65,7 @@ function layout() {
       force,
     }));
   return Array.from({ length: 40 }, (_, i) => {
-    const x = ((i % 8) - 3.5) * 16,
-      z = (Math.floor(i / 8) - 2) * 15;
+    const { x, z, turn } = lot(i);
     const seed = (recipe.seed + i * 701) >>> 0;
     const house = buildCottage(
       i === 0
@@ -73,7 +73,7 @@ function layout() {
         : {
             ...recipe,
             seed,
-            wear: Math.min(1,recipe.wear*0.45+sample(seed,13)*0.86),
+            wear: Math.min(1, recipe.wear * 0.45 + sample(seed, 13) * 0.86),
             width: 6 + sample(seed, 2) * 5,
             depth: 5 + sample(seed, 7) * 3.5,
             rise: 1.9 + sample(seed, 8) * 2.1,
@@ -81,7 +81,7 @@ function layout() {
             bays: 3 + Math.floor(sample(seed, 10) * 3),
           },
     );
-    return { house, x, y: hill(x, z), z };
+    return { house, x, y: hill(x, z), z, turn };
   });
 }
 function look(distance: number, yaw = -0.48, pitch = 0.31, zoom = 1) {
@@ -99,8 +99,13 @@ function fit() {
   const aspect = innerWidth / innerHeight;
   const height = recipe.floorHeight * recipe.floors + recipe.rise + 1;
   if (mode === 'compare') look(Math.max(29, (5.7 * (recipe.width + 2.5)) / aspect), 0, 0.105);
-  else if (mode === 'village') look(Math.max(113, 148 / Math.sqrt(aspect)), -0.36, 0.52);
-  else {
+  else if (mode === 'village') {
+    orbit.target.set(-6, 1, -77);
+    camera.position.set(24, aspect > 1 ? 11 : 15, -78);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    orbit.update();
+  } else {
     const size = Math.max(2.88 * height, (1.53 * (recipe.width + 0.46 * recipe.depth + 1)) / aspect);
     const distance = Math.min(17.9, Math.max(15, size));
     look(distance, -0.52, 0.305, distance / size);

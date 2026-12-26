@@ -72,10 +72,16 @@ try {
           return create.apply(this, args);
         };
         try {
-          for (let i = 0; i < 26; i++) {
+          for (let i = 0; i < 30; i++) {
             const z = 270 - i * 10.6;
             a.orbit.target.set(0, 1, 0);
             a.camera.position.set(3 * Math.sin(i), Math.max(2, z * 0.23), z);
+            if (i >= 26) {
+              const { x, y, z, turn } = a.sites[i - 26];
+              a.orbit.target.set(x, y + 1.5, z);
+              a.camera.position.set(x + 7 * Math.sin(turn), y + 1.6, z + 7 * Math.cos(turn));
+              a.orbit.update();
+            }
             a.draw();
             triangles = Math.max(triangles, r.info.render.triangles);
             draws = Math.max(draws, r.info.render.drawCalls);

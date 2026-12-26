@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import type { CottageSite } from '../../../src/experimental/buildings/village';
+import { plot, vergeDistance } from './lane';
 import { sample } from '../../../src/experimental/buildings/layout';
 
 export const hill = (x: number, z: number) =>
@@ -8,8 +9,15 @@ export const hill = (x: number, z: number) =>
 // A level terrace under each house blends back into a continuous hillside.
 export function meadow(sites: CottageSite[], night: boolean) {
   const many = sites.length > 4;
-  const area = many ? 172 : sites.length > 1 ? 96 : 48;
-  const plane = new T.PlaneGeometry(area, area, 144, 144).rotateX(-Math.PI / 2);
+  const area = many ? 240 : sites.length > 1 ? 96 : 48;
+  const plots = sites.map((site) => ({
+    site,
+    ...plot(site),
+    shadowOffset: plot(site).local(1.85, -1.38),
+    door: site.house.plan.openings.find((o) => o.door)!,
+  }));
+  const segments = many ? 200 : 144;
+  const plane = new T.PlaneGeometry(area, area, segments, segments).rotateX(-Math.PI / 2);
   const p = plane.attributes.position,
     colors: number[] = [];
   const dark = night ? new T.Color(0x6b7598) : new T.Color(0xffffff);
@@ -23,11 +31,14 @@ export function meadow(sites: CottageSite[], night: boolean) {
       level = height,
       path = 0,
       shade = 1;
-    for (const s of sites) {
+    if (many) {
+      const edge = vergeDistance(x, z);
+      path = (1 - T.MathUtils.smoothstep(edge, 2.28, 3.54)) * (0.84 + 0.16 * Math.cos((edge - 1) * 3));
+    }
+    for (const { site: s, local, door, shadowOffset } of plots) {
       const r = s.house.recipe;
-      const a = x - s.x,
-        b = z - s.z;
-      if (Math.abs(a) > 17 || Math.abs(b) > 16) continue;
+      if (Math.abs(x - s.x) > 19 || Math.abs(z - s.z) > 19) continue;
+      const { a, b } = local(x - s.x, z - s.z);
       const dx = Math.max(0, Math.abs(a) - r.width / 2),
         dz = Math.max(0, Math.abs(b) - r.depth / 2);
       const distance = Math.hypot(dx, dz);
@@ -36,17 +47,20 @@ export function meadow(sites: CottageSite[], night: boolean) {
         level = s.y;
         weight = k;
       }
-      const door = s.house.plan.openings.find((o) => o.door)!;
       const off = Math.abs(a - (door.left + door.right) / 2 - 0.42 * Math.sin(dz * 0.76));
       if (b > 0)
         path = Math.max(
           path,
           (1 - T.MathUtils.smoothstep(off, 0.65, 1.27)) *
-            (1 - T.MathUtils.smoothstep(dz, many ? 3 : 9, many ? 6 : 15)),
+            (1 - T.MathUtils.smoothstep(dz, many ? 9.5 : 9, many ? 11.6 : 15)),
         );
+      if (many && b > 0 && dx < 1.3 && off > 1) {
+        const bed = Math.max(Math.abs(dz - 2.38), dx, 2 - off);
+        shade = Math.min(shade, 0.44 + 0.56 * T.MathUtils.smoothstep(bed, 0.4, 1.33));
+      }
       const shadow = Math.hypot(
-        Math.max(0, Math.abs(a - 1.85) - r.width * 0.5),
-        Math.max(0, Math.abs(b + 1.38) - r.depth * 0.5),
+        Math.max(0, Math.abs(a - shadowOffset.a) - r.width * 0.5),
+        Math.max(0, Math.abs(b - shadowOffset.b) - r.depth * 0.5),
       );
       shade = Math.min(
         shade,
@@ -85,11 +99,13 @@ export function meadow(sites: CottageSite[], night: boolean) {
     for (let i = 0; i < 3; i++) inks.push(...color.toArray());
   }
   // Wildflower tufts. Leave the path through each doorway clear.
-  for (const site of sites) {
+  for (const { site, here } of plots) {
     const { width, depth, seed } = site.house.recipe;
     for (let i = 0; i < (many ? 70 : 320); i++) {
-      const x = site.x + (sample(seed, i * 9) - 0.5) * (width + 6),
-        z = site.z + depth / 2 + 0.16 + sample(seed, 1 + i * 9) ** 2 * 3;
+      const { x, z } = here(
+        (sample(seed, i * 9) - 0.5) * (width + 6),
+        depth / 2 + 0.16 + sample(seed, 1 + i * 9) ** 2 * 3,
+      );
       const { path, y } = ground(x, z);
       if (path > 0.03) continue;
       const height = 0.14 + sample(seed, 9 * i + 2) * 0.34;
@@ -112,15 +128,17 @@ export function meadow(sites: CottageSite[], night: boolean) {
     }
   }
   // At the threshold, an irregular sequence of broad worn flagstones.
-  for (const s of sites) {
-    const r = s.house.recipe,
-      door = s.house.plan.openings.find((o) => o.door)!;
-    const cx = s.x + (door.left + door.right) / 2;
+  for (const { site: s, here, door } of plots) {
+    const r = s.house.recipe;
+    const cx = (door.left + door.right) / 2;
     for (let j = 0; j < 6; j++) {
-      const z = s.z + r.depth / 2 + 0.31 + j * 0.46,
+      const z = r.depth / 2 + 0.31 + j * 0.46,
         x = cx + Math.sin(j * 0.46) * 0.39,
         w = 0.45 + sample(r.seed, j + 157) * 0.18;
-      const point = (dx: number, dz: number) => [x + dx, ground(x + dx, z + dz).y + 0.029, z + dz];
+      const point = (dx: number, dz: number) => {
+        const p = here(x + dx, z + dz);
+        return [p.x, ground(p.x, p.z).y + 0.029, p.z];
+      };
       const a = point(-w, -0.19),
         b = point(-w + 0.08, 0.19),
         c = point(w - 0.047, 0.205),
@@ -129,15 +147,87 @@ export function meadow(sites: CottageSite[], night: boolean) {
       tri(a, b, c, 0xc9b9a1, tint);
       tri(a, c, d, 0xc9b9a1, tint);
     }
+    if (!many) continue;
+    const seed = r.seed,
+      front = r.depth / 2 + 3.38,
+      gate = cx + 0.24;
+    const paint = [0x81583c, 0x916c49, 0xa08466, 0x785943][seed % 4];
+    const at = (u: number, w: number) => {
+      const { x, z } = here(u, w);
+      return [x, ground(x, z).y, z];
+    };
+    // A square post and two rails per span, following the slope. Hide
+    // rail ends inside the posts so they do not need caps.
+    const plank = (a: number[], b: number[], post = false) => {
+      const size = post ? 0.085 : 0.052;
+      const yaw = post ? (s.turn ?? 0) : Math.atan2(b[0] - a[0], b[2] - a[2]);
+      const edge = (p: number[], i: number) => {
+        const x = i === 0 || i === 3 ? -size : size,
+          z = i < 2 ? -size : size;
+        return [
+          p[0] + x * Math.cos(yaw) + (post ? z * Math.sin(yaw) : 0),
+          p[1] + (post ? 0 : z),
+          p[2] - x * Math.sin(yaw) + (post ? z * Math.cos(yaw) : 0),
+        ];
+      };
+      for (let j = 0; j < 4; j++) {
+        const k = (j + 1) % 4,
+          gain = [0.63, 0.81, 1.28, 1][j];
+        tri(edge(a, j), edge(a, k), edge(b, j), paint, gain);
+        tri(edge(b, j), edge(a, k), edge(b, k), paint, gain);
+      }
+      if (post) {
+        tri(edge(b, 0), edge(b, 1), edge(b, 2), 0xba9870);
+        tri(edge(b, 0), edge(b, 2), edge(b, 3), 0xba9870);
+      }
+    };
+    const lift = ([x, y, z]: number[], h: number) => [x, y + h, z];
+    for (const side of [-1, 1]) {
+      const end = side * (r.width / 2 + 1.13),
+        start = gate + side * 1.21;
+      const spans = Math.ceil(Math.abs(end - start) / 2);
+      let last = at(start, front);
+      for (let j = 0; j <= spans + 4; j++) {
+        const pt = at(start + (end - start) * Math.min(1, j / spans), front - Math.max(0, j - spans) * 1.96);
+        plank(lift(pt, -0.26), lift(pt, 0.87 + 0.1 * sample(seed, j)), true);
+        if (j) for (const level of [0.33, 0.7]) plank(lift(last, level), lift(pt, level));
+        last = pt;
+      }
+      // Low beds inside the rails, in drifts of one colour per side.
+      const bloom = [0xffbf42, 0xfff7ce, 0xd479a2, 0xcc5b45, 0xa992db][Math.floor(sample(seed, 70 + side) * 5)];
+      for (let j = 0; j < 26; j++) {
+        const u = start + (end - start) * (0.04 + 0.88 * sample(seed, j + 180)),
+          w = front - 0.46 - 1.24 * sample(seed, j + 140);
+        const root = at(u, w);
+        const h = 0.34 + 0.28 * sample(seed, j + 210);
+        const top = lift(root, h);
+        for (let k = 0; k < 4; k++) {
+          const leaf = (n: number) => [
+            root[0] + 0.32 * Math.cos((n * Math.PI) / 2),
+            root[1] - 0.06,
+            root[2] + 0.32 * Math.sin((n * Math.PI) / 2),
+          ];
+          tri(leaf(k), leaf(k + 1), top, k % 2 ? 0x658031 : 0x497243, 0.8 + h * 0.6);
+        }
+        if (j % 3 !== 0) {
+          const [x, y, z] = top;
+          tri([x - 0.126, y, z], [x, y + 0.16, z + 0.04], [x + 0.126, y, z - 0.07], bloom);
+          tri([x, y, z - 0.115], [x - 0.03, y + 0.14, z], [x, y, z + 0.115], bloom);
+        }
+      }
+    }
   }
   // A broken line of woodland frames the valley and gives the lot some scale.
   for (let i = 0; i < 114; i++) {
     const a = i * 2.39996,
-      r = area * (0.38 + sample(431, i) * 0.16);
+      r = many
+        ? i % 3 === 0
+          ? 26 + sample(432, i) * 17
+          : 108 + sample(431, i) * 12
+        : area * (0.38 + sample(431, i) * 0.16);
     const x = Math.sin(a) * r,
       z = Math.cos(a) * r;
-    if (z > 0 && Math.abs(x) < area * 0.36) continue;
-    if (many && Math.abs(x) < 63 && Math.abs(z) < 42) continue;
+    if (!many && z > 0 && Math.abs(x) < area * 0.36) continue;
     const h = (0.8 + sample(680, i) * 0.7) * (many ? 7 : 5),
       y = ground(x, z).y - 0.1;
     const paint = [0x638242, 0x92a94f, 0x587754, 0x93a849][i % 4];

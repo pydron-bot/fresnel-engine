@@ -93,7 +93,13 @@ try {
   save('wear', wear);
   await p.evaluate(() => window.__cottages.set({}, false, 'village'));
   save('bend', await snap());
-  await p.evaluate(() => window.__cottages.look(75, -0.25, 0.57, 1));
+  await p.evaluate(() => {
+    const { camera, orbit, sites } = window.__cottages;
+    const { x, y, z, turn } = sites[0];
+    orbit.target.set(x, y + 1.7, z);
+    camera.position.set(x + Math.sin(turn - 0.4) * 16, y + 4.6, z + Math.cos(turn - 0.4) * 16);
+    orbit.update();
+  });
   save('garden', await snap());
   assert.deepEqual(errors, []);
 } finally {
