@@ -88,6 +88,13 @@ export function checkPieces(renderer: THREE.WebGPURenderer): (r: object, state: 
     if (ours === three) return console.log(`[buildPieces] same ${name}`);
     const a = ours.split('\n'), b = three.split('\n'), at = a.findIndex((line, i) => line !== b[i]);
     console.log(`[buildPieces] ${whole() === three ? 'DIFFERENT' : 'UNSTEADY'} ${name}, line ${at} of ${a.length}, ${b.length}: ${a[at]?.trim()} | ${b[at]?.trim()}`);
+    const bare = (l: string[]) => l.map((x) => x.replace(/nodeUniform\d+|nodeVar\d+|nodeVarying\d+|nodeConst\d+/g, '#').trim());
+    const minus = (x: string[], y: string[]) => { const n = new Map<string, number>(); for (const l of y) n.set(l, (n.get(l) ?? 0) + 1); return x.filter((l) => { const c = n.get(l) ?? 0; n.set(l, c - 1); return c <= 0; }); };
+    console.log(`[buildPieces] ZZ only ours: ${minus(bare(a), bare(b)).slice(0, 12).join(' ## ')} ||| only three's: ${minus(bare(b), bare(a)).slice(0, 12).join(' ## ')}`);
+    console.log(`[buildPieces] ZZ ours: ${a.slice(Math.max(0, at - 12), at + 30).map((x) => x.trim()).join(' / ')}`);
+    console.log(`[buildPieces] ZZ three: ${b.slice(Math.max(0, at - 12), at + 30).map((x) => x.trim()).join(' / ')}`);
+    const { object } = r as unknown as { object: THREE.Mesh };
+    console.log(`[buildPieces] ZZ object ${object.type} ${object.name} parent ${object.parent?.name} receive ${object.receiveShadow} env ${String((material as THREE.MeshStandardMaterial).envMap)}`);
   };
 }
 
