@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-26 — Job 70 complete (`feat/small-lights`, 5 independent commits from `origin/wip/rc80` @ `5721b1f1`)
+
+- **Commits (each self-contained and independently droppable):**
+  1. `81a7cf2e` — **Rooms behind windows** (`src/world/interiorRoom.ts`, re-exported from `fresnel-engine/urban`, reused by `src/world/facadeRooms.ts`, wired into `examples/curbside-city/island/islandBuildings.ts` inside `If(anyGlass > 0.01)`). Day/night parallax boxes, lamp orbs, ~14% flickering TVs. Zero extra geometry/draws/texture reads.
+  2. `e3d7d102` — **Smooth dark skies** (`src/webgpu/post/dither.ts`, re-exported from `fresnel-engine/webgpu`, wired into `post.ts` & `gamePipeline.ts` on all tiers). TPDF IGN `±1/255` dithering after output encoding, before `UnsignedByteType` AA/swapchain write. Zero extra passes/texture reads.
+  3. `289614ed` — **Rainbow opposite a low sun when rain ends, seldom** (`src/webgpu/sky/rainbow.ts`, re-exported from `fresnel-engine/webgpu`, reused in `atmosphere.ts`, wired into `island/sky.ts` & `game.ts`). Physical 42°/51° double bow + Alexander's band guarded by `If(strength > 0.002)`; `RainbowChance` (`chance = 0.32`).
+  4. `62e71d64` — **Halos round lamps in mist and rain** (`src/vfx/lampHalos.ts`, re-exported from `fresnel-engine`, wired into `game.ts` `carFxFrame.extraGlows`). Soft Mie halos emitted into existing `GlowSprites` batch (`phone`: 1 sprite, max 28; `high`: 2 sprites, max 64). Zero extra draws/texture reads/compiles.
+  5. `0dfdecb8` — **Snow that sparkles in Northridge and Northpass** (`src/world/snowSparkle.ts`, re-exported from `fresnel-engine/urban`, wired into `grassTsl.ts`, `mountainLand.ts`, `islandPaving.ts`). Pure integer PCG jittered circular diamond pinpoints (`16` + `31` cells/m, refined from initial `7.5` squares) shifting with camera view direction. Zero extra texture reads/draws/geometry.
+  6. Docs + proof sheet on `feat/small-lights`: `docs/benchmarks/j70_small_lights.md` · `docs/benchmarks/j70_proof/j70_small_lights.webp`.
+- **Isolated GPU ms (`p50`, Quadro P1000, Chrome 153 Vulkan WebGPU, steady-state `0` compiles in play, `0` errors across all 26 runs):**
+  - Rooms behind windows (day / night, Low Key): `phone` **`+0.010 / +0.003 ms`**, `high` **`-0.016 / -0.004 ms`**.
+  - Sky dithering (night, Low Key): `phone` **`+0.001 ms`**, `high` **`+0.007 ms`**.
+  - Rainbow (`?rainbow=1` forced on, Low Key sunset; `0 ms` when inactive): `phone` **`+0.051 ms`** (`1.678 → 1.729 ms`, after re-checking a one-off `4.29 ms` base clock-dip), `high` **`+0.110 ms`**.
+  - Lamp halos (City rain night): `phone` **`+0.026 ms`**, `high` **`-0.029 ms`**.
+  - Snow sparkle (Northridge snow): `phone` **`+0.079 ms`**, `high` **`+0.286 ms`**.
+- **`phone` budget check (all 5 ON):** City day `86d / 133.2k tris`, City rain night `98d / 160.3k tris`, Northridge snow `70d / 132.9k tris` (all far below `165` draws / `310,000` tris), **`0` compiles in play**, **`0` extra texture reads anywhere** (`git diff` checked).
+- **Honest notes:** Northpass sets `hasSnow: false`/`snowShare: 0`, so `?rain=snow` falls as rain there (permanent peak snow on `mountainLand.ts` still sparkles); moving-camera capture script sampled during load, so sparkle shift with camera motion is verified by `tests/snowSparkle.test.ts` + static Northridge shots.
+- **Next:** Polling `origin/wip/tether-notes` every 20 minutes (up to 8 h) for new notes.
+
 ## 2026-12-26 — Job 69 complete: `origin/feat/tree-designer` (`c9e9a813`) report
 
 Full 12-config table, walk-back LOD log, and lost-device details: [j69_tree_designer.md](../benchmarks/j69_tree_designer.md) · proof sheet: [j69_forest_walk_and_loss.webp](../benchmarks/j69_proof/j69_forest_walk_and_loss.webp).
