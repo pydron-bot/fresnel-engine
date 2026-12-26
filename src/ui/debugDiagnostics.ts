@@ -11,7 +11,7 @@
 import { describeHitch, summarizeFrames, type HitchRecord } from '../core/frameStats';
 import type { PerfProbe } from '../webgpu/core/perfProbe';
 import { describeLighting, lightingNotes } from '../core/lightingHealth';
-import { SessionRecorder, describeSpot, type SessionPlace } from '../core/sessionReport';
+import { SessionRecorder, describeSpot, type PageView, type SessionPlace } from '../core/sessionReport';
 import { safeInsets } from '../input/safeArea';
 import { homeScreenReport } from '../offline/homeScreen';
 import type { GpuTimer } from '../webgpu/core/timing';
@@ -64,6 +64,16 @@ export interface DebugDiagnosticsOptions {
   getState?: () => Record<string, unknown>;
   /** Where the player is, for the report's slow moments and slow places. Asked once a second and on each long frame. */
   where?: () => SessionPlace;
+  /** Where the time went until play could start, from a game that times it. */
+  loading?: SessionRecorder['loading'];
+  /**
+   * Calls `fn` once this game is played (left out: it counts from the start, loading too). A game that is built behind
+   * another sees the frames of the one being played, so its own session starts only then, and one that is let go before
+   * never has any.
+   */
+  whenLive?: (fn: () => void) => void;
+  /** Kept by a page that shows one game after another: their play is one session, which goes on from each to the next. */
+  page?: { session: SessionRecorder | null };
   onErrorCountChange?: (errorCount: number, warnCount: number) => void;
 }
 
@@ -200,6 +210,22 @@ export function pressLines(counts: readonly TapCount[]): string[] {
     }),
   ];
 }
+/** The page against the glass, now. */
+function pageView(): PageView {
+  const s = safeInsets();
+  const v = window.visualViewport;
+  const homeScreen = homeScreenReport();
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    margins: [s.top, s.right, s.bottom, s.left],
+    scrolled: [Math.round(window.scrollX), Math.round(window.scrollY)],
+    seenFrom: [Math.round(v?.offsetLeft ?? 0), Math.round(v?.offsetTop ?? 0)],
+    scale: v?.scale ?? 1,
+    fromHomeScreen: (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    ...(homeScreen ? { homeScreen } : {}),
+  };
+}
 const f1 = (v: number) => (Number.isFinite(v) ? v.toFixed(0) : '–');
 
 function formatArgs(args: unknown[]): string {
@@ -217,7 +243,11 @@ function formatArgs(args: unknown[]): string {
 export class DebugDiagnostics {
   readonly entries: DebugLogEntry[] = [];
   /** The whole session, from the first frame on, for `Save session` (null without a full `pipeline.perf`). */
-  readonly session: SessionRecorder | null;
+  get session(): SessionRecorder | null { return this._session; }
+  private _session: SessionRecorder | null = null;
+  /** Errors from before there was a session. */
+  private early: { detail: string; at: number }[] = [];
+  private disposed = false;
   private readonly maxEntries: number;
   private readonly frameSamples: number[] = [];
   private readonly gpuInfo: GpuInfo;
@@ -237,11 +267,9 @@ export class DebugDiagnostics {
   constructor(private readonly opts: DebugDiagnosticsOptions) {
     this.maxEntries = opts.maxEntries ?? 80;
     this.gpuInfo = queryGpuInfo(opts.pipeline.renderer);
-    this.session = SessionRecorder.start(opts.appName, opts.version, opts.pipeline, this.gpuInfo);
-    if (this.session) {
-      this.session.where = opts.where ?? null;
-      this.cleanups.push(() => this.session?.dispose());
-    }
+    if (opts.whenLive) opts.whenLive(() => this.startSession());
+    else this.startSession();
+    this.cleanups.push(() => this._session?.leave(opts.pipeline));
 
     this.installHooks();
 
@@ -255,7 +283,7 @@ export class DebugDiagnostics {
           <div class="fe-dbg-actions">
             <button type="button" class="fe-dbg-btn primary" data-act="copy">📋 Copy Report</button>
             <button type="button" class="fe-dbg-btn" data-act="dl">💾 Save .txt</button>
-            ${this.session ? '<button type="button" class="fe-dbg-btn" data-act="session">📈 Save session</button>' : ''}
+            ${opts.pipeline.perf?.onFrame ? '<button type="button" class="fe-dbg-btn" data-act="session">📈 Save session</button>' : ''}
             <button type="button" class="fe-dbg-btn" data-act="clear">🗑️ Clear</button>
             <button type="button" class="fe-dbg-btn" data-act="close">✕</button>
           </div>
@@ -285,6 +313,23 @@ export class DebugDiagnostics {
     this.log('info', 'init', `Debug diagnostics active (${this.gpuInfo.renderer})`);
     // Later ones arrive through `console.warn`.
     for (const n of lightingNotes()) this.log('warn', 'lighting', `${n.detail} (at ${n.at} s)`);
+  }
+
+  private startSession(): void {
+    const { opts } = this;
+    if (this.disposed) return;
+    const { page, where = null, loading = null } = opts;
+    if (page?.session && opts.pipeline.perf?.onFrame) {
+      this._session = page.session;
+      this._session.follow(opts.pipeline, where, loading);
+    } else {
+      this._session = SessionRecorder.start(opts.appName, opts.version, opts.pipeline, this.gpuInfo);
+      if (!this._session) return;
+      this._session.where = where;
+      this._session.loading = loading;
+      if (page) page.session = this._session;
+    }
+    for (const { detail, at } of this.early.splice(0)) this._session.event('error', detail, at);
   }
 
   get open(): boolean { return this._open; }
@@ -317,7 +362,9 @@ export class DebugDiagnostics {
     if (this.entries.length > this.maxEntries) this.entries.shift();
     if (level === 'error') {
       this._errorCount++;
-      this.session?.event('error', `${source}: ${message}`);
+      const detail = `${source}: ${message}`;
+      if (this._session) this._session.event('error', detail);
+      else if (this.early.length < 20) this.early.push({ detail, at: Math.round(performance.now() / 100) / 10 });
     }
     else if (level === 'warn') this._warnCount++;
     this.logsDirty = true;
@@ -386,14 +433,12 @@ export class DebugDiagnostics {
   /** What fingers did: the page against the glass, and each control's presses, those that did nothing by why. */
   private touchLines(): string[] {
     if (typeof window === 'undefined' || !(navigator.maxTouchPoints > 0)) return [];
-    const s = safeInsets();
-    const v = window.visualViewport;
-    const lines = [
-      `page: ${window.innerWidth}×${window.innerHeight}, margins ${s.top} ${s.right} ${s.bottom} ${s.left}, scrolled ${Math.round(window.scrollX)},${Math.round(window.scrollY)}, seen from ${Math.round(v?.offsetLeft ?? 0)},${Math.round(v?.offsetTop ?? 0)} at ${(v?.scale ?? 1).toFixed(2)}×${(navigator as Navigator & { standalone?: boolean }).standalone ? ', from the Home Screen' : ''}`,
+    const v = pageView();
+    return [
+      `page: ${v.width}×${v.height}, margins ${v.margins.join(' ')}, scrolled ${v.scrolled}, seen from ${v.seenFrom} at ${v.scale.toFixed(2)}×${v.fromHomeScreen ? ', from the Home Screen' : ''}`,
+      ...(v.homeScreen ? [v.homeScreen] : []),
+      ...pressLines(tapCounts()),
     ];
-    const home = homeScreenReport();
-    if (home) lines.push(home);
-    return [...lines, ...pressLines(tapCounts())];
   }
 
   /** Build a complete copy-pasteable diagnostics report (plaintext summary + JSON snapshot). */
@@ -460,8 +505,8 @@ export class DebugDiagnostics {
    */
   async saveSession(): Promise<'shared' | 'saved' | 'closed' | 'nothing'> {
     if (!this.session) return 'nothing';
-    // The presses are kept in memory only, so they are in this file and never in the copy a lost session leaves behind.
-    const session = { ...this.session.report(), presses: tapCounts() };
+    // These two are asked for only now, so they are in this file and never in the copy a lost session leaves behind.
+    const session = { ...this.session.report(), view: pageView(), presses: tapCounts() };
     return shareFile(`fresnel-session-${Date.now()}.json`, JSON.stringify(session, null, 1), 'application/json');
   }
 
@@ -550,21 +595,23 @@ export class DebugDiagnostics {
 
     const origError = console.error;
     const origWarn = console.warn;
-    console.error = (...args: unknown[]) => {
+    const error = (console.error = (...args: unknown[]) => {
       this.log('error', 'console.error', formatArgs(args));
       origError.apply(console, args);
-    };
-    console.warn = (...args: unknown[]) => {
+    });
+    const warn = (console.warn = (...args: unknown[]) => {
       this.log('warn', 'console.warn', formatArgs(args));
       origWarn.apply(console, args);
-    };
+    });
     this.cleanups.push(() => {
-      console.error = origError;
-      console.warn = origWarn;
+      // (Another game's by now, if it took over before this one went.)
+      if (console.error === error) console.error = origError;
+      if (console.warn === warn) console.warn = origWarn;
     });
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const fn of this.cleanups) fn();
     this.cleanups.length = 0;
     this.panel?.remove();

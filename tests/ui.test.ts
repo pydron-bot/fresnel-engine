@@ -5,6 +5,7 @@ import {
   DebugDiagnostics,
 } from '../src/index';
 import { fillHomeScreen } from '../src/offline';
+import { review } from '../scripts/session-report.mjs';
 import {
   MinimapRadar,
   RoadGraph,
@@ -164,6 +165,26 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
       touch(false);
       expect(dbg.buildReport()).toContain('page: 852×393');
       expect(dbg.buildReport()).not.toContain('Home Screen');
+      dbg.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the session file says how the page sits on the glass, and whether it was opened from the Home Screen', async () => {
+    let file: File | null = null;
+    const nav = { maxTouchPoints: 5, standalone: true, userAgent: 'test', canShare: () => true, share: async (d: { files: File[] }) => void (file = d.files[0]) };
+    const listen = () => {};
+    vi.stubGlobal('window', { navigator: nav, innerWidth: 852, innerHeight: 334, scrollX: 0, scrollY: 59, addEventListener: listen, removeEventListener: listen });
+    vi.stubGlobal('navigator', nav);
+    const probe = { totals: {}, warm: true, hitches: [], intervals: { count: 0 }, onFrame: () => listen };
+    const pipeline = { tier: 'phone', stats: { draws: 1, triangles: 1 }, renderer: { info: { memory: { geometries: 0, textures: 0 } }, getContext: () => null }, perf: probe } as unknown as DiagnosticsPipeline;
+    try {
+      const dbg = new DebugDiagnostics({ appName: 'Test', version: '1.0.0', pipeline });
+      expect(await dbg.saveSession()).toBe('shared');
+      const saved = JSON.parse(await file!.text());
+      expect(saved.view).toMatchObject({ width: 852, height: 334, margins: [0, 0, 0, 0], scrolled: [0, 59], scale: 1, fromHomeScreen: true });
+      expect(review(saved).lines).toContainEqual(expect.stringMatching(/^page 852×334, from the Home Screen · margins 0 0 0 0 · scrolled 0,59/));
       dbg.dispose();
     } finally {
       vi.unstubAllGlobals();

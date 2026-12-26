@@ -265,6 +265,7 @@ import {
   bakeInstancedModel,
   CollisionWorld,
   DebugDiagnostics,
+  type SessionRecorder,
   DebrisSystem,
   DecalSystem,
   EngineLoop,
@@ -533,6 +534,13 @@ export interface CurbsideHost {
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
   whenLive(fn: () => void): void;
+  /**
+   * `undo` runs if this place is let go before its boot has returned: what it attached outside its own page and world,
+   * which nothing else would take off by then. (After that, `disposeDetail` does.)
+   */
+  ifLetGo?(undo: () => void): void;
+  /** The play of every place in this page as one session report. */
+  readonly record: { session: SessionRecorder | null };
   /** The page's audio context, kept from session to session (null where there is none). */
   audio(): AudioContext | null;
   /** Is the player hearing it (they have touched the page since it opened)? */
@@ -4897,6 +4905,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const padBtn = document.getElementById('pad-btn')!;
   const debugBtn = document.getElementById('debug-btn')!;
   await rest('the town map');
+  /** Once its loop starts. */
+  const atStart: (() => void)[] = [];
   const debugDiag = new DebugDiagnostics({
     appName: 'Curbside City',
     version: CURBSIDE_VERSION,
@@ -4941,8 +4951,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       debugBtn.classList.toggle('err', errs > 0);
       debugBtn.textContent = errs > 0 ? `Debug (${errs})` : 'Debug';
     },
+    loading: () => ({ steps: timer.record.steps, notes: { map: timer.record.map, how: timer.record.how, ...timer.record.notes } }),
+    // The page's first place counts from here, its loading too. One that takes over from another counts once it plays:
+    // what lies between the two is a loading screen, or the last place's frames.
+    whenLive: (fn) => (host.skipTitle ? void atStart.push(fn) : fn()),
+    page: host.record,
   });
-  if (debugDiag.session) debugDiag.session.loading = () => timer.record;
+  host.ifLetGo?.(() => debugDiag.dispose());
   onTap(debugBtn, () => {
     const open = debugDiag.toggle();
     debugBtn.classList.toggle('on', open);
@@ -11145,7 +11160,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           frontDoor.rotate.check();
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
-        host.whenLive(() => loop.start());
+        host.whenLive(() => {
+          for (const fn of atStart.splice(0)) fn();
+          loop.start();
+        });
       }
     });
     return curbsidePrewarmed;

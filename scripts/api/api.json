@@ -335,6 +335,7 @@
     "POINT_STEER_DEFAULTS": "value",
     "PadButtonBinding": "type",
     "PadTone": "type",
+    "PageView": "type",
     "Panel": "type",
     "ParticleBurstOptions": "type",
     "ParticleEmitOptions": "type",
