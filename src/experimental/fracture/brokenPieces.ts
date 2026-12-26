@@ -1,0 +1,314 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Matrix4, Mesh, MeshStandardNodeMaterial, Quaternion, Vector3, Vector4, type ColorRepresentation, type Node,
+} from 'three/webgpu';
+import { attribute, cross, float, materialColor, mix, normalGeometry, normalize, positionGeometry, transformNormalToView, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { SeededRandom } from '../../core/random';
+import type { QualityTier } from '../../core/quality';
+import { RigidFragments } from '../rigidFragments';
+import type { BrokenModel } from './broken';
+
+type Triple = readonly [number, number, number];
+
+export interface BrokenPiecesOptions {
+  /** Broken things that lie about at once (default 4): one more, and the oldest goes. */
+  objects?: number;
+  /** Most pieces of one of them, up to 64 (default 24). Of a model with more, the largest are taken. */
+  pieces?: number;
+  /** Most triangles of one of them (default 1500). */
+  triangles?: number;
+  /**
+   * What the pieces are made of: a standard material (default: matte white). Its colour, map and roughness are the old
+   * surface's. It gets a position and a normal of its own, so it can't be shared with other meshes.
+   */
+  material?: MeshStandardNodeMaterial;
+  /** The height of the ground, metres (default 0). */
+  ground?: number | ((x: number, z: number) => number);
+  /** Seconds they stay (default 12), and how far from the viewer, metres (default 60). */
+  stay?: number;
+  far?: number;
+}
+
+/** What to do with one broken thing. */
+export interface BreakInto {
+  /** Where it was hit, in the world: pieces fly away from there. Default its middle. */
+  impact?: Triple;
+  /** How fast the nearest fly off, m/s (default 3). */
+  push?: number;
+  /** How fast it moved, or the thing that hit it, m/s: all pieces go along. */
+  velocity?: Triple;
+  /** Times the material's colour (default white), and the colour of its inside (default: the same as outside). */
+  color?: ColorRepresentation;
+  inside?: ColorRepresentation | null;
+  /** Kilograms a cubic metre (default 700, wood). Only counts between pieces. */
+  density?: number;
+  seed?: number;
+}
+
+/** Sensible limits for a tier: pass them to {@link BrokenPieces}, and `pieces` to `breakModel`. */
+export function brokenPiecesFor(tier: QualityTier): Required<Pick<BrokenPiecesOptions, 'objects' | 'pieces' | 'triangles' | 'stay' | 'far'>> {
+  const [objects, pieces, triangles, stay, far] = { phone: [3, 12, 700, 6, 35], low: [3, 16, 1000, 8, 45], medium: [4, 24, 2000, 12, 60], high: [6, 36, 4000, 16, 80], ultra: [8, 48, 8000, 20, 100] }[tier];
+  return { objects, pieces, triangles, stay, far };
+}
+
+interface Slot {
+  bodies: RigidFragments;
+  /** Of each piece: takes its points from the model's axes to its box's. */
+  back: Quaternion[];
+  mass: number[];
+  count: number;
+  triangles: number;
+  /** Where the points of each piece begin in the buffer, and where the last ends. */
+  first: number[];
+  age: number;
+  /** Seconds in which nothing moved to speak of; at `STILL` it is left as it lies. */
+  still: number;
+  /** Its pieces have to be written (they moved, or shrink). */
+  moved: boolean;
+}
+
+/** Seconds in which pieces shrink away at the end. */
+const LEAVE = 0.6;
+/** Slower than this, m/s, for so many seconds: a heap that only trembles is done. */
+const SLOW = 0.35;
+const STILL = 0.4;
+/** RigidFragments' own limits. */
+const SMALLEST = 0.04;
+const LARGEST = 10;
+
+/**
+ * All that is broken and lies about, drawn in one go: the points of every piece in one buffer, and a place and a turn for
+ * each. Nothing is made or compiled once this is, so make it while loading and warm it up with the scene.
+ *
+ *   const pieces = new BrokenPieces(brokenPiecesFor(tier));
+ *   scene.add(pieces.mesh);
+ *   // it breaks:
+ *   crate.visible = false;
+ *   pieces.add(broken, crate.matrixWorld, { impact: [x, y, z] });
+ *   // each frame:
+ *   pieces.update(dt, camera.position);
+ *
+ * The pieces are boxes to the physics ({@link RigidFragments}), which knows the ground and the other pieces of the same
+ * thing. They fall asleep, and then cost nothing but the draw; they go after `stay` seconds, or when far.
+ */
+export class BrokenPieces {
+  readonly mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
+  readonly limits: { readonly objects: number; readonly pieces: number; readonly triangles: number };
+  private readonly slots: (Slot | null)[];
+  /** Two for each piece: its place and size (0: gone), and its turn. */
+  private readonly places: Vector4[];
+  private readonly stay: number;
+  private readonly far: number;
+  private readonly ground: number | ((x: number, z: number) => number);
+  private readonly random = new SeededRandom(1);
+  private readonly q = new Quaternion();
+  private readonly at = new Vector3();
+  private readonly size = new Vector3();
+  private readonly away = new Vector3();
+
+  constructor(o: BrokenPiecesOptions = {}) {
+    const { objects = 4, pieces = 24, triangles = 1500, stay = 12, far = 60, ground = 0 } = o;
+    for (const [name, n, most] of [['objects', objects, 64], ['pieces', pieces, 64], ['triangles', triangles, 1e6]] as const) if (!Number.isInteger(n) || n < 1 || n > most) throw RangeError(`${name}: 1 to ${most}`);
+    // Two rows of four numbers for each: 16 KB, the smallest limit there is for a uniform buffer.
+    if (objects * pieces > 512) throw RangeError('objects × pieces: at most 512');
+    this.limits = { objects, pieces, triangles };
+    this.stay = stay;
+    this.far = far;
+    this.ground = ground;
+    this.slots = Array(objects).fill(null);
+    this.places = Array.from({ length: objects * pieces * 2 }, (_, i) => new Vector4(0, 0, 0, i % 2));
+    const n = objects * triangles * 3, g = new BufferGeometry();
+    for (const [name, wide] of [['position', 3], ['normal', 3], ['uv', 2], ['paint', 4], ['piece', 1]] as const) {
+      const a = name === 'paint' ? new BufferAttribute(new Uint8Array(n * wide), wide, true) : new BufferAttribute(new Float32Array(n * wide), wide);
+      g.setAttribute(name, a.setUsage(DynamicDrawUsage));
+    }
+    g.setDrawRange(0, 0);
+    this.mesh = new Mesh(g, this.dress(o.material ?? new MeshStandardNodeMaterial({ roughness: 0.85 })));
+    this.mesh.name = 'broken-pieces';
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+  }
+
+  /** Things lying about, how many of their pieces still move, and the triangles drawn. */
+  get stats(): { objects: number; pieces: number; awake: number; triangles: number } {
+    const on = this.slots.filter((s) => !!s) as Slot[], sum = (f: (s: Slot) => number): number => on.reduce((n, s) => n + f(s), 0);
+    return { objects: on.length, pieces: sum((s) => s.count), awake: sum((s) => (s.still < STILL ? s.bodies.awake : 0)), triangles: this.mesh.visible ? this.mesh.geometry.drawRange.count / 3 : 0 };
+  }
+
+  /** Puts the pieces of `model` where the whole stood (`matrix`: its matrixWorld) and lets them go. How many there are. */
+  add(model: BrokenModel, matrix: Matrix4, o: BreakInto = {}): number {
+    const { limits, q, at, size, away, random } = this;
+    let left = limits.triangles;
+    const taken = model.pieces.map((p) => p).sort((a, b) => b.volume - a.volume).filter((p) => p.count <= left && (left -= p.count) >= 0).slice(0, limits.pieces);
+    if (!taken.length) return 0;
+    const slot = this.free(), turn = new Quaternion(), move = new Vector3();
+    matrix.decompose(move, turn, size);
+    const middle = taken.reduce((v, p) => v.add(at.fromArray(p.center)), new Vector3()).divideScalar(taken.length).applyMatrix4(matrix);
+    const from = o.impact ? new Vector3(...o.impact) : middle, reach = Math.max(0.2, ...taken.map((p) => at.fromArray(p.center).applyMatrix4(matrix).distanceTo(from)));
+    random.setState(o.seed ?? 1);
+    const s: Slot = { bodies: new RigidFragments(limits.pieces, this.ground), back: [], mass: [], first: [], still: 0, count: taken.length, triangles: limits.triangles - left, age: 0, moved: true };
+    this.slots[slot] = s;
+    const { position, normal, uv, paint, piece } = this.mesh.geometry.attributes as Record<string, BufferAttribute>, first = slot * limits.triangles * 3;
+    const tint = new Color(o.color ?? 0xffffff), inner = o.inside === undefined || o.inside === null ? null : new Color(o.inside), scale = Math.cbrt(Math.abs(size.x * size.y * size.z));
+    let v = first, triangles = 0;
+    for (const [i, p] of taken.entries()) {
+      s.first.push(v);
+      for (let t = p.first; t < p.first + p.count; t++) {
+        const inside = model.inside[t] && inner, c = model.color;
+        for (let k = t * 3; k < t * 3 + 3; k++, v++) {
+          position.setXYZ(v, model.position[k * 3] * size.x, model.position[k * 3 + 1] * size.y, model.position[k * 3 + 2] * size.z);
+          at.set(model.normal[k * 3] / size.x, model.normal[k * 3 + 1] / size.y, model.normal[k * 3 + 2] / size.z).normalize();
+          normal.setXYZ(v, at.x, at.y, at.z);
+          uv.setXY(v, model.uv[k * 2], model.uv[k * 2 + 1]);
+          // (Colours are linear; the bytes keep their square root, which is finer where it is dark.)
+          const of = (part: number, j: number): number => Math.sqrt(Math.min(1, inside ? part : part * (c ? c[t * 3 + j] / 255 : 1)));
+          const paints = inside ? inner : tint;
+          paint.setXYZW(v, of(paints.r, 0), of(paints.g, 1), of(paints.b, 2), inside ? 1 : 0);
+          piece.setX(v, slot * limits.pieces + i);
+        }
+      }
+      triangles += p.count;
+      q.fromArray(p.turn);
+      s.back.push(q.clone().invert());
+      const box = this.box(p.size, p.volume, scale);
+      at.fromArray(p.center).applyMatrix4(matrix);
+      away.copy(at).sub(from);
+      const far = away.length(), push = (o.push ?? 3) * (1 - (0.7 * far) / reach) * random.range(0.7, 1.3);
+      if (far > 1e-6) away.multiplyScalar(push / far);
+      else away.set(0, push, 0);
+      const way = o.velocity ?? [0, 0, 0], spin = push / Math.max(0.15, Math.max(...box));
+      const mass = Math.min(1000, Math.max(0.01, p.volume * scale ** 3 * (o.density ?? 700)));
+      s.mass.push(mass);
+      s.bodies.add({
+        position: at.toArray(),
+        size: box,
+        mass,
+        velocity: [0, 1, 2].map((k) => Math.max(-50, Math.min(50, away.getComponent(k) + way[k] * random.range(0.8, 1.1)))) as [number, number, number],
+        spin: [0, 1, 2].map(() => Math.max(-20, Math.min(20, random.range(-spin, spin)))) as [number, number, number],
+      });
+      (s.bodies.bodies[i].rotation as Quaternion).copy(turn).multiply(q).normalize();
+    }
+    s.first.push(v);
+    for (const a of [position, normal, uv, paint, piece]) {
+      a.addUpdateRange(first * a.itemSize, triangles * 3 * a.itemSize);
+      a.needsUpdate = true;
+    }
+    this.write(slot, s, 1);
+    this.show();
+    return taken.length;
+  }
+
+  /** The whole box is wider than the piece: boxes that fill as much as the pieces do lie beside each other from the start. */
+  private box(size: readonly number[], volume: number, scale: number): [number, number, number] {
+    const thin = size.indexOf(Math.min(...size)), fill = Math.sqrt(Math.min(1, volume / (size[0] * size[1] * size[2] * 0.95)));
+    return size.map((s, k) => Math.min(LARGEST, Math.max(SMALLEST, s * scale * (k === thin ? 0.95 : Math.max(0.5, fill))))) as [number, number, number];
+  }
+
+  /** Pushes what lies within `radius` of a point away from it, at up to `speed` m/s: a second hit, a blast. */
+  push(point: Triple, radius: number, speed: number): void {
+    const { away } = this, from = this.at.fromArray(point);
+    for (const s of this.slots) {
+      s?.bodies.bodies.forEach((b, i) => {
+        const far = away.copy(b.position).sub(from).length();
+        if (far >= radius) return;
+        // Up as well: what lies on the ground can't go down. (Given as momentum: speed times mass.)
+        away.y += radius * 0.3;
+        away.setLength(speed * (1 - far / radius) * s.mass[i]);
+        s.bodies.impulse(i, away.toArray(), [0, 0.02, 0]);
+        s.moved = true;
+        s.still = 0;
+      });
+    }
+  }
+
+  /** Each frame, `dt` seconds of the game (0 while paused). `viewer`: where from it is seen. */
+  update(dt: number, viewer?: { x: number; y: number; z: number }): void {
+    let gone = false;
+    for (const [i, s] of this.slots.entries()) {
+      if (!s) continue;
+      s.age += dt;
+      const b = s.bodies.bodies[0].position, left = this.stay - s.age;
+      if (left <= 0 || (viewer && Math.hypot(b.x - viewer.x, b.y - viewer.y, b.z - viewer.z) > this.far)) {
+        this.drop(i);
+        gone = true;
+        continue;
+      }
+      if (dt > 0 && s.still < STILL && s.bodies.awake) {
+        s.bodies.step(dt);
+        s.moved = true;
+        s.still = s.bodies.bodies.some((b) => b.velocity.lengthSq() > SLOW ** 2) ? 0 : s.still + dt;
+      }
+      if (s.moved || left < LEAVE) this.write(i, s, Math.min(1, left / LEAVE));
+      s.moved = false;
+    }
+    if (gone) this.show();
+  }
+
+  /** All of it away. */
+  clear(): void {
+    for (const i of this.slots.keys()) this.drop(i);
+    this.show();
+  }
+
+  dispose(): void {
+    this.clear();
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+
+  private free(): number {
+    const empty = this.slots.indexOf(null);
+    if (empty >= 0) return empty;
+    const oldest = this.slots.reduce((best, s, i) => (s!.age > this.slots[best]!.age ? i : best), 0);
+    this.drop(oldest);
+    return oldest;
+  }
+
+  private drop(slot: number): void {
+    this.slots[slot] = null;
+    for (let i = slot * this.limits.pieces * 2, k = 0; k < this.limits.pieces; k++) this.places[i + k * 2].w = 0;
+  }
+
+  private write(slot: number, s: Slot, size: number): void {
+    const first = slot * this.limits.pieces * 2, points = this.mesh.geometry.attributes.position.array;
+    for (let i = 0; i < s.count; i++) {
+      const { position: p, rotation } = s.bodies.bodies[i];
+      this.q.copy(rotation).multiply(s.back[i]);
+      this.places[first + i * 2].set(p.x, p.y + this.above(points, s.first[i], s.first[i + 1], p, size), p.z, size);
+      this.places[first + i * 2 + 1].set(this.q.x, this.q.y, this.q.z, this.q.w);
+    }
+  }
+
+  /** How far a piece turned by `q` has to be lifted so that no corner of it is in the ground: its box is smaller than it. */
+  private above(points: ArrayLike<number>, from: number, to: number, p: Vector3, size: number): number {
+    // Of the turned point only its height is wanted: the middle row of the matrix.
+    const { x, y, z, w } = this.q, a = 2 * (x * y + w * z), b = 1 - 2 * (x * x + z * z), c = 2 * (y * z - w * x);
+    let low = 0;
+    for (let i = from * 3; i < to * 3; i += 3) low = Math.min(low, points[i] * a + points[i + 1] * b + points[i + 2] * c);
+    return Math.max(0, (typeof this.ground === 'number' ? this.ground : this.ground(p.x, p.z)) - p.y - low * size);
+  }
+
+  /** Draws as far as the last one in use reaches; what is empty before it has no size. */
+  private show(): void {
+    let last = -1;
+    this.slots.forEach((s, i) => { if (s) last = i; });
+    this.mesh.visible = last >= 0;
+    this.mesh.geometry.setDrawRange(0, last < 0 ? 0 : (last * this.limits.triangles + this.slots[last]!.triangles) * 3);
+  }
+
+  private dress(m: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
+    const places = uniformArray<'vec4'>(this.places, 'vec4'), row = attribute<'float'>('piece', 'float').mul(2).add(0.5).toInt();
+    const place = places.element(row), turn = places.element(row.add(1)), paint = attribute<'vec4'>('paint', 'vec4');
+    const turned = (v: Node<'vec3'>): Node<'vec3'> => {
+      const t = cross(turn.xyz, v).mul(2);
+      return v.add(t.mul(turn.w)).add(cross(turn.xyz, t));
+    };
+    m.positionNode = turned(positionGeometry.mul(place.w)).add(place.xyz);
+    m.normalNode = normalize(transformNormalToView(varying(turned(normalGeometry))));
+    const base = vec3((m.colorNode ?? materialColor) as Node<'vec3'>), colour = paint.xyz.mul(paint.xyz);
+    m.colorNode = vec4(mix(base.mul(colour), colour, paint.w), float(1));
+    return m;
+  }
+}
