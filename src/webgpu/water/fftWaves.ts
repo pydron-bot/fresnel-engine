@@ -499,11 +499,12 @@ export class FftWaveCascades {
         const dzz = v1.z.mul(uChopC);
         const dxz = v1.w.mul(uChopC);
 
-        // Jacobian determinant `< 0.55` marks wave folding / whitecap crest breaking.
+        // Jacobian determinant `< 0.88` marks wave folding / whitecap crest breaking (tuned for lively realistic whitecaps).
         const jac = float(1).add(dxx).mul(float(1).add(dzz)).sub(dxz.mul(dxz)).toVar();
         const prevFoam = foamBuf.element(i).toVar();
-        const instFoam = clamp(float(0.68).sub(jac).mul(1.85), 0, 1);
-        const nextFoam = clamp(max(prevFoam.mul(0.965), instFoam), 0, 1).toVar();
+        const steepFoam = clamp(sx.mul(sx).add(sz.mul(sz)).sub(0.08).mul(2.1), 0, 1);
+        const instFoam = clamp(max(float(0.86).sub(jac).mul(2.9), steepFoam.mul(0.85)), 0, 1);
+        const nextFoam = clamp(max(prevFoam.mul(0.95), instFoam), 0, 1).toVar();
         foamBuf.element(i).assign(nextFoam);
 
         const uvPx = uvec2(x, y);

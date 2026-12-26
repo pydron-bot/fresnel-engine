@@ -222,9 +222,9 @@ export class GpuFloaters {
     ringGeom.rotateX(Math.PI * 0.5);
 
     const specs = [
-      { name: 'barrels', geom: barrelGeom, mat: makeMat(0xc84b31, 0.55, 0.18, 0.04), share: 0.36, sMin: 0.78, sMax: 1.25 },
-      { name: 'crates', geom: crateGeom, mat: makeMat(0x8e6238, 0.86, 0.02, 0.02), share: 0.34, sMin: 0.82, sMax: 1.38 },
-      { name: 'rings', geom: ringGeom, mat: makeMat(0xf26419, 0.46, 0.05, 0.03), share: 0.30, sMin: 0.85, sMax: 1.30 },
+      { name: 'barrels', geom: barrelGeom, mat: makeMat(0xc84b31, 0.55, 0.18, 0.04), share: 0.36, sMin: 0.62, sMax: 0.94 },
+      { name: 'crates', geom: crateGeom, mat: makeMat(0x8e6238, 0.86, 0.02, 0.02), share: 0.34, sMin: 0.62, sMax: 0.96 },
+      { name: 'rings', geom: ringGeom, mat: makeMat(0xf26419, 0.46, 0.05, 0.03), share: 0.30, sMin: 0.68, sMax: 0.98 },
     ];
 
     const allow = opts.allowAt;

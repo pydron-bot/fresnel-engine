@@ -107,21 +107,21 @@ export function applyShorePhysics(ctx: {
   const waveGrad = cos(ph1.mul(6.28318)).mul(mix(float(0.14), float(0.42), state)).mul(bend);
   ctx.slope.addAssign(vec2(snx, snz).mul(waveGrad));
 
-  // Asymmetric rolling breaker crests: bright sharp foaming front lip + aerated whitewater sheet behind.
-  const lip1 = smoothstep(0.56, 0.80, ph1).mul(float(1).sub(smoothstep(0.81, 0.96, ph1))).toVar();
-  const lip2 = smoothstep(0.62, 0.83, ph2).mul(float(1).sub(smoothstep(0.84, 0.97, ph2))).mul(0.62);
-  const trail1 = smoothstep(0.16, 0.56, ph1).mul(float(1).sub(smoothstep(0.56, 0.78, ph1))).mul(0.40);
-  const breakerZone = smoothstep(-0.15, 0.55, depth).mul(float(1).sub(smoothstep(mix(float(1.8), float(4.2), state), mix(float(4.0), float(7.2), state), depth)));
-  const roll = lip1.add(lip2).add(trail1).mul(breakerZone).mul(mix(float(0.68), float(1.38), state)).mul(open.mul(0.72).add(0.28)).mul(coastInside);
+  // Asymmetric rolling breaker crests: 2 crisp foaming front lips separated by clear emerald troughs (never solid whiteout).
+  const lip1 = smoothstep(0.68, 0.84, ph1).mul(float(1).sub(smoothstep(0.85, 0.96, ph1))).toVar();
+  const lip2 = smoothstep(0.72, 0.86, ph2).mul(float(1).sub(smoothstep(0.87, 0.97, ph2))).mul(0.58);
+  const trail1 = smoothstep(0.34, 0.68, ph1).mul(float(1).sub(smoothstep(0.68, 0.82, ph1))).mul(0.20);
+  const breakerZone = smoothstep(0.05, 0.65, depth).mul(float(1).sub(smoothstep(mix(float(1.6), float(3.8), state), mix(float(3.6), float(6.8), state), depth)));
+  const roll = lip1.add(lip2).add(trail1).mul(breakerZone).mul(mix(float(0.52), float(0.98), state)).mul(open.mul(0.72).add(0.28)).mul(coastInside);
 
   // Thin moving swash sheet right at the shoreline edge.
   const pSw = fract(time.div(mix(float(6.2), float(4.8), state)).add(warp.mul(0.08))).toVar();
   const up = pSw.lessThan(0.28).select(sin(pSw.div(0.28).mul(1.5708)), float(1).sub(smoothstep(0.28, 0.96, pSw))).toVar();
   const wetEnv = max(up, float(1).sub(pSw.mul(0.72)));
-  const swLine = float(1).sub(smoothstep(0.0, mix(float(0.18), float(0.42), state), abs(depth.add(up.mul(mix(float(0.18), float(0.44), state))).sub(0.02))));
+  const swLine = float(1).sub(smoothstep(0.0, mix(float(0.14), float(0.32), state), abs(depth.add(up.mul(mix(float(0.18), float(0.44), state))).sub(0.02))));
   ctx.wetFadeOut.assign(wetEnv.mul(coastInside));
-  ctx.pinch.addAssign(lip1.mul(0.55).mul(breakerZone).mul(coastInside));
-  ctx.breakerOut.addAssign(clamp(roll.add(swLine.mul(0.75).mul(coastInside)), 0, 1.35));
+  ctx.pinch.addAssign(lip1.mul(0.42).mul(breakerZone).mul(coastInside));
+  ctx.breakerOut.addAssign(clamp(roll.add(swLine.mul(0.52).mul(coastInside)), 0, 0.92));
 }
 
 /**
@@ -143,12 +143,12 @@ export function applyWetShoreAlbedo(
   const pSw = fract(time.div(mix(float(6.2), float(4.8), state)).add(jitter.mul(0.4)));
   const up = pSw.lessThan(0.28).select(sin(pSw.div(0.28).mul(1.5708)), float(1).sub(smoothstep(0.28, 0.96, pSw)));
   const wetEnv = max(up, float(1).sub(pSw.mul(0.72)));
-  const top = max(up, wetEnv.mul(mix(float(0.32), float(0.88), state))).add(jitter);
-  const wet = float(1).sub(smoothstep(max(top.sub(0.12), float(0)), top.add(0.30), elev)).toVar();
-  // Wet sand darkens strongly (internal total reflection in water film) & becomes mirror-glossy (`roughness → 0.14`).
+  const top = max(up.mul(0.55), wetEnv.mul(mix(float(0.18), float(0.46), state))).add(jitter.mul(0.45));
+  const wet = float(1).sub(smoothstep(max(top.sub(0.08), float(0)), top.add(0.18), elev)).toVar();
+  // Wet sand darkens naturally right beside the receding swash with gentle sheen (roughness → 0.34, no plastic glare).
   return {
-    color: baseCol.mul(mix(float(1.0), float(0.48), wet)),
-    roughness: mix(baseRough, float(0.14), wet),
+    color: baseCol.mul(mix(float(1.0), float(0.58), wet)),
+    roughness: mix(baseRough, float(0.34), wet),
     wetness: wet,
   };
 }

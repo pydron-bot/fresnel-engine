@@ -797,24 +797,25 @@ export class StormSea {
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
       const streakUv: N = vec2(world.x.mul(windX).add(world.z.mul(windZ)).mul(1 / 95), world.z.mul(windX).sub(world.x.mul(windZ)).mul(1 / 12));
       const streak: N = foamTex.sample(streakUv.add(vec2(uTime.mul(-0.006), 0))).toVar();
-      const crestLo: N = this.softShore ? mix(float(0.22), float(0.06), uState) : float(0.2);
-      const crestHi: N = this.softShore ? mix(float(0.60), float(0.36), uState) : float(0.62);
+      const crestLo: N = this.softShore ? mix(float(0.22), float(0.06), uState) : float(0.18);
+      const crestHi: N = this.softShore ? mix(float(0.60), float(0.36), uState) : float(0.56);
       const crest: N = smoothstep(crestLo, crestHi, pinch.add(lace.b.sub(0.5).mul(0.16)));
-      const amount: N = crest.mul(this.softShore ? mix(float(1.05), float(1.48), uState) : float(1.05)).add(proFoamAdd).add(proBreaker).toVar();
-      amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.4, 1, uState)).mul(open).mul(this.softShore ? 0.68 : 0.42));
-      // Shoreline swash & rock/stack collar: clinging white foam right at the waterline plus rolling shoreward breakers.
+      const amount: N = crest.mul(this.softShore ? mix(float(0.82), float(1.18), uState) : float(1.15)).add(proFoamAdd).add(proBreaker).toVar();
+      amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.35, 1, uState)).mul(open).mul(this.softShore ? 0.52 : 0.42));
+      // Shoreline swash & rock/stack collar: when pro shore physics is active, halve baseline surf to prevent double-whiteout.
       const surfD: number = this.surfScale;
       const surge: N = this.uStormSurge;
       const effDepth: N = depth.add(surge.mul(open.mul(0.7).add(0.3))).toVar();
       const wavePhase: N = fract(effDepth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
-      const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
+      const breakerLip: N = smoothstep(0.62, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
       const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
-      const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.75));
-      const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
+      const collar: N = smoothstep(0.35 + 1.15 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.55));
+      const surfGain: number = this.proExt?.fragmentSurface ? 0.38 : 1.0;
+      const surf: N = collar.mul(0.95).add(breakerLip.mul(this.softShore ? mix(float(0.62), float(1.25), uState) : float(0.88))).mul(mix(float(0.68), float(1.28), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * surfGain);
       // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
-      amount.addAssign(this.softShore ? min(surf, float(0.92)) : surf);
+      amount.addAssign(this.softShore ? min(surf, float(0.72)) : surf);
       // Piling/rock collar foam read from coast.b so pilings foam cleanly without raising the sandy seabed under deep piers.
-      amount.addAssign(pileCollar.mul(mix(float(0.95), float(1.65), uState)).mul(wash.mul(0.4).add(0.75)));
+      amount.addAssign(pileCollar.mul(mix(float(0.52), float(0.98), uState)).mul(wash.mul(0.45).add(0.45)));
       const swashAlpha: N = float(1).toVar();
       const shoreLipFoam: N = float(0).toVar();
       if (this.softShore) {
@@ -846,9 +847,9 @@ export class StormSea {
       const midTap: N = foamTex.sample(world.xz.mul(1 / 8.8).add(tearTap.rg.sub(0.5).mul(0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
       const wisp: N = pow(clamp(midTap.r.mul(0.56).add(tearTap.g.mul(0.44)), 0, 1), 1.48).toVar();
       const cover: N = clamp(amount, 0, 1.35).toVar();
-      const core: N = smoothstep(1.02, 1.44, cover).mul(mix(float(0.42), float(0.86), tearTap.g));
-      const torn: N = smoothstep(float(0.95).sub(cover.mul(0.95)), float(1.13).sub(cover.mul(0.68)), wisp).mul(smoothstep(0.04, 0.26, cover));
-      const foam: N = max(max(core, torn.mul(0.90)), shoreLipFoam).toVar();
+      const core: N = smoothstep(0.96, 1.52, cover).mul(mix(float(0.32), float(0.82), tearTap.g));
+      const torn: N = smoothstep(float(0.92).sub(cover.mul(0.82)), float(1.32).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.05, 0.34, cover));
+      const foam: N = max(max(core, torn.mul(0.84)), shoreLipFoam).toVar();
       // Too far to see individual wisps: smooth average.
       foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.50), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
@@ -964,15 +965,19 @@ export class StormSea {
       const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
       if (this.clipLand) {
         if (this.proExt?.snellWindow) {
-          // Physical Snell's window (critical angle 48.6°, cos ≈ 0.661) + total internal reflection looking up from underwater.
+          // Physical Snell's window (critical angle 48.6°, cos ≈ 0.661) + luminous turquoise TIR ceiling & horizon haze.
           const upCos: N = clamp(dot(Nn, V.negate()), 0, 1);
-          const winMask: N = smoothstep(0.58, 0.72, upCos);
-          const skyAbove: N = mix(horizon.mul(1.25), zenith.mul(1.85), clamp(V.y.negate().mul(1.4), 0, 1))
-            .add(this.uSunColor.mul(pow(clamp(dot(V.negate(), L), 0, 1), 24).mul(2.4)));
-          const tirCol: N = mix(this.uDeep.mul(0.85), this.uScatter.mul(0.95), smoothstep(0.25, 0.65, upCos))
-            .mul(ambient.mul(1.35).add(0.14));
-          const underPro: N = mix(tirCol, skyAbove, winMask).add(foamLight.mul(clamp(foam, 0, 1).mul(0.35)));
-          col.assign(select(frontFacing, col, underPro));
+          const winMask: N = smoothstep(0.52, 0.70, upCos);
+          const ringGlow: N = exp(upCos.sub(0.65).mul(upCos.sub(0.65)).negate().mul(85.0)).mul(0.85);
+          const skyAbove: N = mix(horizon.mul(1.45), zenith.mul(2.15), clamp(V.y.negate().mul(1.35), 0, 1))
+            .add(this.uSunColor.mul(pow(clamp(dot(V.negate(), L), 0, 1), 16).mul(2.8)));
+          const tirCol: N = mix(this.uDeep.mul(1.05), this.uScatter.mul(1.15), smoothstep(0.12, 0.62, upCos))
+            .mul(ambient.mul(1.35).add(0.22));
+          const underPro: N = mix(tirCol, skyAbove, winMask)
+            .add(this.uScatter.mul(ringGlow))
+            .add(foamLight.mul(clamp(foam, 0, 1).mul(0.28)));
+          const underFog: N = float(1).sub(exp(eyeDist.mul(-0.022)));
+          col.assign(select(frontFacing, col, mix(underPro, vec3(0.03, 0.28, 0.38), underFog.mul(0.78))));
         } else {
           // Underwater camera looking up at the surface: tint cleanly into deep scatter with zero black cutouts.
           const underCol: N = mix(this.uDeep, this.uScatter, 0.35).mul(ambient.mul(1.6).add(0.08));

@@ -225,10 +225,10 @@ export function applyWetRockAlbedo(
   state: N,
   waterLevel = 0,
 ): { color: N; roughness: N } {
-  const splashTop = mix(float(0.65), float(2.35), state);
+  const splashTop = mix(float(0.65), float(2.15), state);
   const wet = float(1).sub(smoothstep(float(0.0), splashTop, worldY.sub(waterLevel)));
   return {
-    color: baseCol.mul(mix(float(1.0), float(0.42), wet)),
-    roughness: mix(baseRough, float(0.18), wet),
+    color: baseCol.mul(mix(float(1.0), float(0.56), wet)),
+    roughness: mix(baseRough, float(0.36), wet),
   };
 }

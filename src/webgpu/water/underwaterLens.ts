@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, exp, float, floor, fract, length, max, mix, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4,
+  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -101,17 +101,18 @@ export class UnderwaterLensRig {
 
     // 1. Volumetric god-ray sun shafts descending from surface.
     const shaftCount = opts.shaftCount ?? 14;
-    const coneGeom = new THREE.CylinderGeometry(0.45, 2.8, 18, 10, 1, true);
-    coneGeom.translate(0, -9, 0);
+    const coneGeom = new THREE.CylinderGeometry(0.65, 3.8, 22, 14, 1, true);
+    coneGeom.translate(0, -10.5, 0);
     const shaftMat = new THREE.MeshBasicNodeMaterial();
     shaftMat.transparent = true;
     shaftMat.depthWrite = false;
     shaftMat.blending = THREE.AdditiveBlending;
     shaftMat.side = THREE.DoubleSide;
     const suv = uv();
-    const fadeY = smoothstep(0.0, 0.35, suv.y).mul(smoothstep(1.0, 0.72, suv.y));
-    const flicker = sin(this.uTime.mul(0.8).add(suv.x.mul(18.0))).mul(0.22).add(0.78);
-    shaftMat.colorNode = vec4(this.uSunTint.mul(fadeY).mul(flicker).mul(0.11).mul(this.uUnderAmount), 1);
+    const fadeY = smoothstep(0.0, 0.45, suv.y).mul(float(1).sub(smoothstep(0.50, 0.98, suv.y)));
+    const edgeSoft = pow(abs(dot(normalWorld, normalize(cameraPosition.sub(vec3(0))))), float(1.8));
+    const flicker = sin(this.uTime.mul(0.8).add(suv.x.mul(18.0))).mul(0.24).add(0.76);
+    shaftMat.colorNode = vec4(this.uSunTint.mul(fadeY).mul(edgeSoft.mul(0.75).add(0.25)).mul(flicker).mul(0.068).mul(this.uUnderAmount), 1);
     shaftMat.opacityNode = float(1);
     this.shaftsMesh = new THREE.InstancedMesh(coneGeom, shaftMat, shaftCount);
     this.shaftsMesh.name = 'openWater: light shafts';
@@ -141,8 +142,8 @@ export class UnderwaterLensRig {
     const pMat = new THREE.PointsNodeMaterial();
     pMat.transparent = true;
     pMat.depthWrite = false;
-    pMat.sizeNode = float(2.5);
-    pMat.colorNode = vec4(vec3(0.75, 0.94, 0.98), this.uUnderAmount.mul(0.55));
+    pMat.sizeNode = float(3.8);
+    pMat.colorNode = vec4(vec3(0.82, 0.96, 1.0), this.uUnderAmount.mul(0.72));
     this.specksPoints = new THREE.Points(pGeom, pMat);
     this.specksPoints.name = 'openWater: marine snow';
     this.specksPoints.frustumCulled = false;
@@ -163,24 +164,41 @@ export class UnderwaterLensRig {
       .add(sin(p.x.mul(19.0).sub(t.mul(1.7))).mul(this.uWaveAmp.mul(0.45))).toVar();
     const below = smoothstep(waveLine.add(0.012), waveLine.sub(0.012), p.y).toVar();
     const meniscusDist = abs(p.y.sub(waveLine));
-    const meniscus = float(1).sub(smoothstep(0.0, 0.018, meniscusDist)).mul(stepRange(this.uSplitV, -0.04, 1.04));
+    const meniscus = float(1).sub(smoothstep(0.0, 0.0055, meniscusDist)).mul(stepRange(this.uSplitV, -0.02, 1.02));
 
-    // Gravity-running lens beads + trailing streaks after surfacing (`uDrops: 1 → 0`).
-    const dCols = vec2(p.x.mul(16.0), p.y.mul(8.5).add(t.mul(0.55)));
-    const cid = floor(dCols);
-    const cf = fract(dCols).sub(0.5);
-    const h = fract(sin(cid.x.mul(127.1).add(cid.y.mul(311.7))).mul(43758.5453));
-    const beadPos = vec2(h.sub(0.5).mul(0.48), fract(t.mul(0.18 + 0.0).add(h.mul(4.1))).sub(0.5).mul(0.65));
-    const dBead = length(vec2(cf.x.sub(beadPos.x).mul(1.2), cf.y.sub(beadPos.y)));
-    const hasDrop = smoothstep(0.58, 0.72, h);
-    const dropMask = float(1).sub(smoothstep(0.06, 0.14, dBead)).mul(hasDrop).mul(this.uDrops);
-    const trail = smoothstep(0.05, 0.0, abs(cf.x.sub(beadPos.x))).mul(smoothstep(beadPos.y, beadPos.y.add(0.42), cf.y)).mul(smoothstep(0.65, 0.0, cf.y.sub(beadPos.y))).mul(hasDrop).mul(this.uDrops).mul(0.35);
-    const dropHighlight = pow(clamp(float(1).sub(dBead.mul(9.0)), 0, 1), float(2.0)).mul(dropMask).mul(0.85);
+    // Organic translucent lens droplets at two mismatched scales (strong jitter, glass Fresnel rim, crisp glint).
+    const dropLayer = (sx: number, sy: number, speed: number, seedAdd: number, thresh: number) => {
+      const grid = vec2(p.x.mul(sx).add(seedAdd), p.y.mul(sy).add(t.mul(speed)));
+      const cid = floor(grid);
+      const cf = fract(grid).sub(0.5);
+      const h1 = fract(sin(cid.x.mul(127.1 + seedAdd).add(cid.y.mul(311.7))).mul(43758.5453)).toVar();
+      const h2 = fract(sin(cid.x.mul(269.5).add(cid.y.mul(183.3 + seedAdd))).mul(43758.5453)).toVar();
+      const jx = h1.sub(0.5).mul(0.68);
+      const jy = fract(t.mul(speed * 0.45).add(h2.mul(7.3))).sub(0.5).mul(0.64);
+      const rx = cf.x.sub(jx).mul(1.25);
+      const ry = cf.y.sub(jy);
+      // Slight teardrop elongation vertically
+      const d = length(vec2(rx.mul(mix(float(1.18), float(0.86), smoothstep(-0.12, 0.14, ry))), ry)).toVar();
+      const rad = mix(float(0.055), float(0.145), h2).toVar();
+      const has = smoothstep(thresh, thresh + 0.14, h1);
+      const mask = float(1).sub(smoothstep(rad.mul(0.82), rad, d)).mul(has).mul(this.uDrops).toVar();
+      const rim = smoothstep(rad.mul(0.52), rad.mul(0.92), d).mul(mask).toVar();
+      const glint = pow(clamp(float(1).sub(length(vec2(rx.add(rad.mul(0.30)), ry.sub(rad.mul(0.32)))).div(max(rad.mul(0.55), float(0.01)))), 0, 1), float(3.0)).mul(mask);
+      const tr = smoothstep(rad.mul(0.45), 0.0, abs(rx)).mul(smoothstep(jy, jy.add(0.42), cf.y)).mul(smoothstep(0.58, 0.0, cf.y.sub(jy))).mul(has).mul(this.uDrops).mul(0.26);
+      return { mask, rim, glint, tr };
+    };
+    const dA = dropLayer(11.3, 5.7, 0.34, 0.0, 0.62);
+    const dB = dropLayer(19.7, 11.1, 0.22, 4.7, 0.66);
+    const dRim = max(dA.rim, dB.rim);
+    const dGlint = max(dA.glint, dB.glint);
+    const dMask = max(dA.mask, dB.mask);
+    const dTrail = max(dA.tr, dB.tr);
 
-    const underTint = this.uWaterTint.mul(below.mul(0.34).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.14)));
-    const meniCol = vec3(0.76, 0.94, 0.96).mul(meniscus.mul(0.62));
-    const dropCol = mix(vec3(0.78, 0.92, 0.98), vec3(1.0, 1.0, 1.0), dropHighlight).mul(max(dropMask.mul(0.38), trail));
-    const alpha = clamp(max(max(below.mul(0.30).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.70)), max(dropMask.mul(0.48), trail.mul(0.65))), 0, 0.85);
+    const underTint = this.uWaterTint.mul(below.mul(0.24).add(pow(clamp(float(1).sub(p.y), 0, 1), float(1.8)).mul(0.10)));
+    const meniCol = vec3(0.76, 0.90, 0.94).mul(meniscus.mul(0.42));
+    // Clear dark-refractive glass bead body + subtle rim + pinpoint white glint (zero opaque milky polka dots).
+    const dropCol = vec3(0.06, 0.14, 0.18).mul(dMask.mul(0.18)).add(vec3(0.72, 0.88, 0.95).mul(dRim.mul(0.32).add(dTrail.mul(0.55)))).add(vec3(1.0, 1.0, 1.0).mul(dGlint.mul(1.15)));
+    const alpha = clamp(max(max(below.mul(0.20).mul(clamp(this.uSplitV.mul(3.0), 0, 1)), meniscus.mul(0.38)), max(dMask.mul(0.22).add(dRim.mul(0.24)).add(dGlint.mul(0.65)), dTrail.mul(0.22))), 0, 0.82);
 
     oMat.colorNode = vec4(underTint.add(meniCol).add(dropCol), 1);
     oMat.opacityNode = alpha;

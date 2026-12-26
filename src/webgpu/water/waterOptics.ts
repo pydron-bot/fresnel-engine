@@ -108,8 +108,9 @@ export function shadeWaterOptics(ctx: {
   const body = deep.mul(ambient.mul(1.55).add(sunColor.mul(ndl).mul(0.48))).add(sss)
     .add(scatter.mul(ambient.add(sunColor.mul(ndl).mul(0.4))).mul(churn).mul(0.72)).toVar();
 
-  // Caustics lit seabed colour (either bent prepass texture sample or procedural sunlit bottom).
-  const caustics = causticWebNode(world.xz, depth, time, L, 1.0);
+  // Caustics lit seabed colour (gated off at dim night so moonlight never casts neon daylight caustic webs).
+  const sunStrength = smoothstep(float(0.38), float(0.68), sunColor.g).toVar();
+  const caustics = causticWebNode(world.xz, depth, time, L, 1.0).mul(sunStrength);
   const refrUv = vec2(world.x, world.z).add(vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.42), 0, 0.85)));
   const bedLight = ambient.mul(0.85).add(sunColor.mul(max(L.y, float(0.05)).mul(0.85).add(caustics)));
   let bedCol: N = bottom.mul(bedLight);
@@ -117,7 +118,8 @@ export function shadeWaterOptics(ctx: {
     const rNode = texture(ctx.refractTex, vec2(0));
     const offset = vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.014), 0, 0.045));
     const rUv = clamp(ctx.screenUv.add(offset), vec2(0.002, 0.002), vec2(0.998, 0.998));
-    bedCol = rNode.sample(rUv).rgb.add(bottom.mul(caustics.mul(0.55)));
+    // Prepass scene already receives caustics when wired; add only a subtle refracted caustic glint scaled by sun colour.
+    bedCol = rNode.sample(rUv).rgb.add(bottom.mul(sunColor).mul(caustics.mul(0.18)));
   }
   void refrUv;
 

@@ -20,6 +20,7 @@ import {
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import {
   OpenWaterPro,
+  ShoreSprayEmitter,
   applySubmergedCaustics,
   applyWetRockAlbedo,
   applyWetShoreAlbedo,
@@ -84,9 +85,12 @@ if (isWebGPU) {
   } catch { /* unsupported browser */ }
 }
 document.body.appendChild(renderer.domElement);
+renderer.setSize(innerWidth, innerHeight, false);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.15, 2200);
+scene.add(camera); // required so camera-attached waterline split & surfacing lens drops render
+const underFog = new THREE.FogExp2(0x094d5c, 0.044);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -96,6 +100,7 @@ controls.minDistance = 1.2;
 // ---- Shared uniforms driving seabed/sand/rock wet darkening & caustics
 const uWaterTime = uniform(startSimTime);
 const uWaterState = uniform(seaState);
+const uCausticGain = uniform(1.0);
 const uSunDir = uniform(new THREE.Vector3(-0.48, 0.68, -0.55).normalize());
 const uSunColor = uniform(new THREE.Color(1.0, 0.96, 0.88));
 const uSkyZenith = uniform(new THREE.Color(0x1e60a8));
@@ -111,15 +116,17 @@ skyMat.colorNode = Fn(() => {
   const d = normalize(positionLocal);
   const h = clamp(d.y, 0.0, 1.0);
   const sky = mix(uSkyHorizon, uSkyZenith, pow(h, 0.52)).toVar();
-  // Soft sunlit cumulus deck
-  const uvC = d.xz.div(max(d.y, float(0.14))).mul(0.85);
-  const n1 = sin(uvC.x.mul(1.8).add(sin(uvC.y.mul(1.3)).mul(1.1)))
-    .add(sin(uvC.y.mul(2.0).sub(uvC.x.mul(0.8))))
-    .mul(0.25).add(0.5);
-  const n2 = sin(uvC.x.mul(4.5).add(uvC.y.mul(3.4))).mul(0.18);
-  const cd = smoothstep(float(0.95).sub(uCloudAmt.mul(0.7)), float(0.95), n1.add(n2)).mul(smoothstep(0.03, 0.25, d.y));
-  const cloudLit = mix(uSkyHorizon.mul(0.65), mix(uSunGlow, vec3(0.98, 0.98, 1.0), 0.55), smoothstep(0.2, 0.8, n1));
-  sky.assign(mix(sky, cloudLit, cd.mul(0.75)));
+  // Multi-octave organic cumulus cloud wisps (no oval blobs)
+  const uvC = d.xz.div(max(d.y, float(0.12))).mul(0.62);
+  const w1 = sin(uvC.x.mul(1.3).add(uvC.y.mul(0.9))).mul(0.55);
+  const w2 = sin(uvC.y.mul(2.1).sub(uvC.x.mul(1.4))).mul(0.45);
+  const px = uvC.x.add(w2.mul(0.55));
+  const py = uvC.y.add(w1.mul(0.55));
+  const n1 = sin(px.mul(1.7).add(w1)).add(sin(py.mul(2.3).sub(w2))).mul(0.24).add(0.46);
+  const n2 = sin(px.mul(4.1).add(py.mul(3.3))).mul(0.16).add(sin(px.mul(8.2).sub(py.mul(6.7))).mul(0.08));
+  const cd = smoothstep(float(0.92).sub(uCloudAmt.mul(0.68)), float(0.96), n1.add(n2)).mul(smoothstep(0.04, 0.24, d.y));
+  const cloudLit = mix(uSkyHorizon.mul(0.70), mix(uSunGlow, vec3(0.98, 0.99, 1.0), 0.62), smoothstep(0.18, 0.78, n1.add(n2.mul(0.5))));
+  sky.assign(mix(sky, cloudLit, cd.mul(0.68)));
   const mu = max(dot(d, uSunDir), 0.0);
   const disc = pow(mu, 420.0).mul(3.6).add(pow(mu, 14.0).mul(0.32));
   return sky.add(uSunGlow.mul(disc));
@@ -260,7 +267,7 @@ const makeTerrainMat = (isReef = false): THREE.MeshStandardNodeMaterial => {
     rgh = wet.roughness;
   }
   if (modeNew) {
-    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, isReef ? 1.35 : 1.0);
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, isReef ? 1.35 : 1.0).mul(1).sub(col).mul(uCausticGain).add(col);
   }
   m.colorNode = col;
   m.roughnessNode = rgh;
@@ -268,15 +275,57 @@ const makeTerrainMat = (isReef = false): THREE.MeshStandardNodeMaterial => {
   return m;
 };
 
-const makeBoulderMat = (): THREE.MeshStandardNodeMaterial => {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.04 });
-  let col = vec3(0.41, 0.40, 0.38);
-  let rgh = float(0.84);
-  if (modeNew) {
+const makeRockGeo = (seed = 0): THREE.BufferGeometry => {
+  const g = new THREE.SphereGeometry(1, 20, 14);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const n1 = Math.sin(x * 3.1 + seed) * Math.cos(y * 2.9 - seed * 0.7) * Math.sin(z * 3.3 + seed * 0.4);
+    const n2 = Math.cos(x * 6.7 - z * 5.2 + seed * 1.3) * 0.45;
+    const flatBottom = y < -0.25 ? 0.72 : 1.0;
+    const r = 1.0 + (n1 * 0.20 + n2 * 0.08);
+    pos.setXYZ(i, x * r, y * r * flatBottom * 0.80, z * r);
+  }
+  g.computeVertexNormals();
+  return g;
+};
+
+const makeKelpGeo = (height = 2.4): THREE.BufferGeometry => {
+  const g = new THREE.PlaneGeometry(0.46, height, 1, 7);
+  g.translate(0, height * 0.5, 0);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / height;
+    const taper = 1.0 - t * 0.78;
+    const waveX = Math.sin(t * 4.5) * 0.14 * t;
+    const waveZ = Math.cos(t * 5.5) * 0.10 * t;
+    pos.setXYZ(i, pos.getX(i) * taper + waveX, pos.getY(i), waveZ);
+  }
+  g.computeVertexNormals();
+  return g;
+};
+
+const makeKelpMat = (): THREE.MeshStandardNodeMaterial => {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide });
+  m.colorNode = mix(vec3(0.11, 0.28, 0.17), vec3(0.22, 0.50, 0.26), smoothstep(0.0, 2.5, positionLocal.y));
+  m.positionNode = positionLocal.add(vec3(sin(uWaterTime.mul(1.15).add(positionWorld.x.mul(0.35)).add(positionLocal.y.mul(0.9))).mul(0.16).mul(smoothstep(0.0, 2.2, positionLocal.y)), float(0), float(0)));
+  return m;
+};
+
+const makeBoulderMat = (submerged = false): THREE.MeshStandardNodeMaterial => {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.90, metalness: 0.0 });
+  const grain = sin(positionWorld.x.mul(2.3).add(positionWorld.z.mul(1.9))).mul(0.05)
+    .add(sin(positionWorld.y.mul(4.1).sub(positionWorld.x.mul(1.7))).mul(0.04));
+  let col = vec3(0.38, 0.36, 0.33).add(vec3(grain, grain, grain.mul(0.9)));
+  let rgh = float(0.88);
+  if (modeNew && !submerged) {
     const wet = applyWetRockAlbedo(col, rgh, positionWorld.y, uWaterState, 0);
     col = wet.color;
     rgh = wet.roughness;
-    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.9);
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 0.85).sub(col).mul(uCausticGain).add(col);
+  } else if (modeNew && submerged) {
+    col = mix(col, vec3(0.20, 0.32, 0.24), smoothstep(-0.2, 1.0, sin(positionWorld.x.mul(0.9).add(positionWorld.z.mul(0.7)))));
+    col = applySubmergedCaustics(col, positionWorld, 0, uWaterTime, uSunDir, uSunColor, 1.25).sub(col).mul(uCausticGain).add(col);
   }
   m.colorNode = col;
   m.roughnessNode = rgh;
@@ -285,6 +334,7 @@ const makeBoulderMat = (): THREE.MeshStandardNodeMaterial => {
 };
 
 const quayLampPositions: THREE.Vector3[] = [];
+const quayPointLights: THREE.PointLight[] = [];
 if (SCENE_KIND === 'island') {
   const gGeo = new THREE.PlaneGeometry(180, 180, 112, 112);
   gGeo.rotateX(-Math.PI / 2);
@@ -296,12 +346,14 @@ if (SCENE_KIND === 'island') {
   terrain.castShadow = !phone;
   worldGroup.add(terrain);
 
-  // Coastal granite boulders
-  const bMat = makeBoulderMat();
-  const bGeo = new THREE.IcosahedronGeometry(1, 2);
-  for (const b of BOULDERS) {
-    const mesh = new THREE.Mesh(bGeo, bMat);
-    mesh.position.set(b.x, Math.max(-0.5, islandElev(b.x, b.z)) + b.ry * 0.25, b.z);
+  // Coastal craggy granite boulders
+  const bMat = makeBoulderMat(false);
+  const bGeoA = makeRockGeo(1.1);
+  const bGeoB = makeRockGeo(4.7);
+  for (let i = 0; i < BOULDERS.length; i++) {
+    const b = BOULDERS[i];
+    const mesh = new THREE.Mesh(i % 2 === 0 ? bGeoA : bGeoB, bMat);
+    mesh.position.set(b.x, Math.max(-0.5, islandElev(b.x, b.z)) + b.ry * 0.22, b.z);
     mesh.scale.set(b.rx, b.ry, b.rz);
     mesh.rotation.set(b.rot * 0.2, b.rot, 0);
     mesh.castShadow = !phone;
@@ -309,12 +361,23 @@ if (SCENE_KIND === 'island') {
     worldGroup.add(mesh);
   }
 
-  // Stone harbour quay + wooden pilings + warm lanterns
+  // Stone harbour quay + cap coping + mooring bollards + wooden pilings + warm lanterns
   const quay = new THREE.Mesh(new THREE.BoxGeometry(18, 2.8, 7), bMat);
   quay.position.set(-21, 0.6, -16);
   quay.castShadow = !phone;
   quay.receiveShadow = true;
   worldGroup.add(quay);
+  const deckCap = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.28, 7.5), new THREE.MeshStandardMaterial({ color: 0x6f675b, roughness: 0.9 }));
+  deckCap.position.set(-21, 2.08, -16);
+  deckCap.receiveShadow = true;
+  worldGroup.add(deckCap);
+  const bollardGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.55, 8);
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.55, metalness: 0.55 });
+  for (const bx of [-27.5, -21, -14.5]) {
+    const bol = new THREE.Mesh(bollardGeo, bollardMat);
+    bol.position.set(bx, 2.45, -18.8);
+    worldGroup.add(bol);
+  }
 
   const pileMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.92 });
   const pileGeo = new THREE.CylinderGeometry(0.28, 0.31, 4.4, 8);
@@ -334,12 +397,15 @@ if (SCENE_KIND === 'island') {
     bulb.position.set(lx, 5.2, -18.5);
     worldGroup.add(post, bulb);
     quayLampPositions.push(new THREE.Vector3(lx, 5.2, -18.5));
+    const pl = new THREE.PointLight(0xffb85f, 0, 22, 1.5);
+    pl.position.set(lx, 5.1, -18.5);
+    worldGroup.add(pl);
+    quayPointLights.push(pl);
   }
 
-  // Seabed pebbles & swaying kelp blades visible through clear turquoise water
-  const kelpGeo = new THREE.PlaneGeometry(0.45, 2.2, 1, 4);
-  kelpGeo.translate(0, 1.1, 0);
-  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x2b6e3f, roughness: 0.8, side: THREE.DoubleSide });
+  // Seabed swaying kelp ribbons visible through clear turquoise water
+  const kelpGeo = makeKelpGeo(2.0);
+  const kelpMat = makeKelpMat();
   const kelp = new THREE.InstancedMesh(kelpGeo, kelpMat, 90);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 90; i++) {
@@ -355,20 +421,23 @@ if (SCENE_KIND === 'island') {
   kelp.instanceMatrix.needsUpdate = true;
   worldGroup.add(kelp);
 
-  // Stylised coastal pines on top of the island
+  // Multi-tier coastal pines on top of the island
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.95 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5a34, roughness: 0.86 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5a34, roughness: 0.88 });
   for (let i = 0; i < 7; i++) {
     const tx = Math.cos(i * 1.1) * (4 + (i % 3) * 2.5);
     const tz = Math.sin(i * 1.3) * (4 + (i % 2) * 3.0);
     const ty = islandElev(tx, tz);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 3.8, 7), trunkMat);
-    t.position.set(tx, ty + 1.8, tz);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.30, 4.2, 7), trunkMat);
+    t.position.set(tx, ty + 2.0, tz);
     t.castShadow = !phone;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9 + (i % 2) * 0.4, 5.2, 8), leafMat);
-    crown.position.set(tx, ty + 5.2, tz);
-    crown.castShadow = !phone;
-    worldGroup.add(t, crown);
+    worldGroup.add(t);
+    for (let k = 0; k < 3; k++) {
+      const tierCone = new THREE.Mesh(new THREE.ConeGeometry((2.1 - k * 0.45) + (i % 2) * 0.25, 2.6, 8), leafMat);
+      tierCone.position.set(tx, ty + 3.4 + k * 1.45, tz);
+      tierCone.castShadow = !phone;
+      worldGroup.add(tierCone);
+    }
   }
 }
 
@@ -382,22 +451,23 @@ if (SCENE_KIND === 'underwater') {
   floor.receiveShadow = true;
   worldGroup.add(floor);
 
-  const bMat = makeBoulderMat();
-  const bGeo = new THREE.IcosahedronGeometry(1, 2);
+  const bMat = makeBoulderMat(true);
+  const bGeoA = makeRockGeo(2.3);
+  const bGeoB = makeRockGeo(7.1);
   for (let i = 0; i < 18; i++) {
     const ang = (i / 18) * Math.PI * 2;
     const dist = 6 + (i % 4) * 5.2;
     const bx = Math.cos(ang) * dist, bz = Math.sin(ang) * dist;
-    const rock = new THREE.Mesh(bGeo, bMat);
-    rock.position.set(bx, reefElev(bx, bz) + 0.6, bz);
+    const rock = new THREE.Mesh(i % 2 === 0 ? bGeoA : bGeoB, bMat);
+    rock.position.set(bx, reefElev(bx, bz) + 0.55, bz);
     rock.scale.set(1.4 + (i % 3) * 0.7, 1.0 + (i % 4) * 0.45, 1.3 + (i % 2) * 0.8);
+    rock.rotation.y = i * 0.7;
     worldGroup.add(rock);
   }
 
-  // Tall swaying kelp forest & coral accents
-  const kelpGeo = new THREE.PlaneGeometry(0.55, 3.6, 1, 5);
-  kelpGeo.translate(0, 1.8, 0);
-  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x26794f, roughness: 0.75, side: THREE.DoubleSide });
+  // Tall swaying kelp ribbons & coral accents
+  const kelpGeo = makeKelpGeo(3.6);
+  const kelpMat = makeKelpMat();
   const kelp = new THREE.InstancedMesh(kelpGeo, kelpMat, 120);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 120; i++) {
@@ -428,6 +498,8 @@ const boatGroup = new THREE.Group();
 const buoys: { mesh: THREE.Group; x: number; z: number }[] = [];
 const boatPose: KelvinBoatInput = { x: 0, z: 0, yaw: 0, speed: 11.5, length: 9.6, beam: 3.5 };
 const boatSample = { height: 0, normal: new THREE.Vector3(0, 1, 0), foam: 0 };
+const bowSpray = modeNew && SCENE_KIND === 'boat' ? new ShoreSprayEmitter([], 120) : null;
+if (bowSpray) worldGroup.add(bowSpray.mesh);
 
 if (SCENE_KIND === 'boat') {
   // Tapered open-cockpit launch built from hull walls + dry inner deck + wheelhouse
@@ -555,6 +627,8 @@ function applyTimeOfDay(next: TimeOfDay): void {
   sun.intensity = next === 'night' ? 0.55 : next === 'storm' ? 1.45 : next === 'lowsun' ? 2.6 : 2.95;
   hemi.color.copy(horizon).lerp(zenith, 0.35);
   hemi.intensity = next === 'night' ? 0.32 : next === 'storm' ? 0.85 : 1.08;
+  uCausticGain.value = next === 'night' ? 0.0 : next === 'storm' ? 0.20 : next === 'lowsun' ? 0.65 : 1.0;
+  for (const pl of quayPointLights) pl.intensity = next === 'night' ? 24 : 0;
 
   water.sea.setLighting({ sunDir: dir, sunColor: sunCol, horizon, zenith });
   water.sea.setColors(deep, scatter, bottom);
@@ -580,21 +654,26 @@ function applyCameraPreset(preset: CamPreset): void {
     else if (preset === 'split') { camera.position.set(31, 0.25, 18); controls.target.set(16, 0.1, 10); }
     else { camera.position.set(-40, 11.5, -36); controls.target.set(2, 0.5, 4); }
   } else if (SCENE_KIND === 'boat') {
-    if (preset === 'top') { camera.position.set(boatPose.x, 42, boatPose.z + 24); controls.target.set(boatPose.x, 0, boatPose.z); }
-    else if (preset === 'low') { camera.position.set(boatPose.x - 10, 3.2, boatPose.z - 14); controls.target.set(boatPose.x, 1.0, boatPose.z); }
-    else if (preset === 'hero') { camera.position.set(boatPose.x + 11, 5.2, boatPose.z - 11); controls.target.set(boatPose.x, 1.2, boatPose.z); }
-    else { camera.position.set(boatPose.x - 15, 7.8, boatPose.z - 22); controls.target.set(boatPose.x, 1.0, boatPose.z); }
+    const fx = Math.sin(boatPose.yaw), fz = Math.cos(boatPose.yaw);
+    const rx = fz, rz = -fx;
+    if (preset === 'top') { camera.position.set(boatPose.x - fx * 18, 42, boatPose.z - fz * 18); controls.target.set(boatPose.x - fx * 12, 0, boatPose.z - fz * 12); }
+    else if (preset === 'low') { camera.position.set(boatPose.x - fx * 16 + rx * 9, 3.6, boatPose.z - fz * 16 + rz * 9); controls.target.set(boatPose.x, 1.0, boatPose.z); }
+    else if (preset === 'hero') { camera.position.set(boatPose.x + fx * 10 + rx * 11, 5.2, boatPose.z + fz * 10 + rz * 11); controls.target.set(boatPose.x - fx * 3, 1.0, boatPose.z - fz * 3); }
+    else { camera.position.set(boatPose.x - fx * 26 + rx * 14, 10.5, boatPose.z - fz * 26 + rz * 14); controls.target.set(boatPose.x - fx * 4, 0.6, boatPose.z - fz * 4); }
   } else {
-    // Underwater presets
+    // Underwater presets — default looks up squarely inside the 48.6° Snell's window + god rays + reef floor!
     if (preset === 'split') { camera.position.set(0, 0.08, 12); controls.target.set(-4, 0.0, -14); }
     else if (preset === 'drops') { camera.position.set(0, 1.9, 14); controls.target.set(-4, 0.4, -14); water.underwater?.drops.trigger(); }
-    else { camera.position.set(2, -2.6, 12); controls.target.set(-3, 2.2, -12); }
+    else { camera.position.set(2.0, -3.2, 16.5); controls.target.set(-0.8, 2.2, -4.0); }
   }
   controls.update();
 }
 
 // ---- Update boat pose & buoys strictly from StormSea.sample()
 let simTime = startSimTime;
+let hasPrevBoat = false;
+let prevBoatX = 0;
+let prevBoatZ = 0;
 function syncBoatAndBuoys(): void {
   if (SCENE_KIND !== 'boat') return;
   const r = 46;
@@ -603,6 +682,18 @@ function syncBoatAndBuoys(): void {
   boatPose.x = Math.cos(ang) * r;
   boatPose.z = Math.sin(ang) * r;
   boatPose.yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+
+  if (hasPrevBoat) {
+    const dx = boatPose.x - prevBoatX;
+    const dz = boatPose.z - prevBoatZ;
+    camera.position.x += dx;
+    camera.position.z += dz;
+    controls.target.x += dx;
+    controls.target.z += dz;
+  }
+  prevBoatX = boatPose.x;
+  prevBoatZ = boatPose.z;
+  hasPrevBoat = true;
 
   water.sea.sample(boatPose.x, boatPose.z, boatSample, simTime);
   boatGroup.position.set(boatPose.x, boatSample.height - 0.14, boatPose.z);
@@ -624,6 +715,19 @@ function syncBoatAndBuoys(): void {
     });
   }
 
+  if (bowSpray) {
+    const bowX = boatPose.x + Math.sin(boatPose.yaw) * 4.2;
+    const bowZ = boatPose.z + Math.cos(boatPose.yaw) * 4.2;
+    const sideX = Math.cos(boatPose.yaw), sideZ = -Math.sin(boatPose.yaw);
+    const fx = Math.sin(boatPose.yaw), fz = Math.cos(boatPose.yaw);
+    (bowSpray.mesh.material as THREE.MeshBasicMaterial).opacity = 0.26;
+    if ((Math.floor(simTime * 30) % 2) === 0) {
+      bowSpray.burst(bowX + sideX * 1.15, boatSample.height + 0.08, bowZ + sideZ * 1.15, sideX * 0.72 - fx * 0.45, sideZ * 0.72 - fz * 0.45, 1, 0.42);
+      bowSpray.burst(bowX - sideX * 1.15, boatSample.height + 0.08, bowZ - sideZ * 1.15, -sideX * 0.72 - fx * 0.45, -sideZ * 0.72 - fz * 0.45, 1, 0.42);
+    }
+    bowSpray.update(0.016, simTime, seaState, camera, Math.max(0.35, uSunDir.value.y * 1.2 + 0.35));
+  }
+
   for (const b of buoys) {
     water.sea.sample(b.x, b.z, boatSample, simTime);
     b.mesh.position.set(b.x, boatSample.height - 0.15, b.z);
@@ -639,7 +743,7 @@ syncBoatAndBuoys();
 applyCameraPreset(initCam);
 
 // ---- Shared Lab shell HUD
-const lab = createLab([
+const lab = createLab('open-water', [
   { kind: 'section', label: 'Benchmark' },
   {
     kind: 'select',
@@ -704,11 +808,20 @@ const lab = createLab([
     ],
   },
 ], { tier });
-lab.setBackend(info.backend);
+lab.setBackend(info.backendName);
 
 await load.step('shaders');
 try {
   await renderer.compileAsync(scene, camera);
+  if (refractRT) {
+    const prev = renderer.getRenderTarget();
+    water.group.visible = false;
+    renderer.setRenderTarget(refractRT);
+    await renderer.compileAsync(scene, camera);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prev);
+    water.group.visible = true;
+  }
 } catch { /* fallback seamlessly */ }
 load.done();
 
@@ -727,6 +840,9 @@ function renderOnce(dt: number): void {
   syncBoatAndBuoys();
   water.update(renderer, frozen ? 0 : dt, camera, uSunDir.value, SCENE_KIND === 'boat' ? boatPose : null);
   controls.update();
+
+  // Underwater Beer-Lambert teal distance fog when submerged (zero pale horizon seam).
+  scene.fog = camera.position.y < water.sea.heightAt(camera.position.x, camera.position.z) - 0.12 ? underFog : null;
 
   // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`).
   if (refractRT) {
@@ -772,7 +888,7 @@ const p95 = (arr: number[]): number => {
   mode: modeNew ? 'new' : 'old',
   scene: SCENE_KIND,
   tier,
-  backend: info.backend,
+  backend: info.backendName,
   setCamera(pos: [number, number, number], target: [number, number, number]) {
     camera.position.set(pos[0], pos[1], pos[2]);
     controls.target.set(target[0], target[1], target[2]);
@@ -787,12 +903,12 @@ const p95 = (arr: number[]): number => {
   stats() {
     const ri = renderer.info;
     return {
-      backend: info.backend,
+      backend: info.backendName,
       tier,
       mode: modeNew ? 'new' : 'old',
       scene: SCENE_KIND,
       size: [renderer.domElement.width, renderer.domElement.height],
-      calls: ri.render.calls,
+      calls: ri.render.drawCalls,
       triangles: ri.render.triangles,
       textures: ri.memory.textures,
       geometries: ri.memory.geometries,
@@ -818,23 +934,31 @@ function tick(now: number): void {
   if (frameTimes.length > 120) frameTimes.shift();
   if (frameTimes.length > 10 && ms > maxFrameMs) maxFrameMs = ms;
 
+  renderer.info.reset();
   renderOnce(dt);
 
   if (now - lastStatsUpdate > 400) {
     lastStatsUpdate = now;
     const gStr = gpuTimes.length ? ` · GPU ${med(gpuTimes).toFixed(2)}ms` : '';
-    statsText = `${modeNew ? 'PRO' : 'OLD'} · ${renderer.info.render.calls}d · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tri · ${med(frameTimes).toFixed(1)}ms${gStr}`;
+    statsText = `${modeNew ? 'PRO' : 'OLD'} · ${renderer.info.render.drawCalls}d · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tri · ${med(frameTimes).toFixed(1)}ms${gStr}`;
     lab.setStats(statsText);
   }
   requestAnimationFrame(tick);
 }
 
-bindViewportResize(renderer, camera, () => {
+bindViewportResize(renderer.domElement, (w, h) => {
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
   refractRT?.setSize(
-    Math.max(320, Math.round(innerWidth * (tier === 'ultra' ? 1.0 : 0.5))),
-    Math.max(180, Math.round(innerHeight * (tier === 'ultra' ? 1.0 : 0.5))),
+    Math.max(320, Math.round(w * (tier === 'ultra' ? 1.0 : 0.5))),
+    Math.max(180, Math.round(h * (tier === 'ultra' ? 1.0 : 0.5))),
   );
 });
 void rockMats;
 lab.apply();
+if (params.get('panel') === '0') {
+  (document.querySelector('.lab-panel') as HTMLElement | null)?.classList.remove('open');
+  (document.querySelector('button[aria-label="Panel"], .lab-toggle') as HTMLButtonElement | null)?.click?.();
+}
 requestAnimationFrame(tick);

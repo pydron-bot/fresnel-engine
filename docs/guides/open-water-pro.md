@@ -31,6 +31,7 @@ const water = new OpenWaterPro(renderer, {
   kelvinWake: true,
 });
 
+scene.add(camera);       // required so camera-locked waterline & lens-drop overlay renders
 scene.add(water.group);
 water.attachCamera(camera); // waterline split + surfacing lens runoff drops
 

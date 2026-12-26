@@ -43,31 +43,31 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
 
   // Bow pushed ridge right ahead of the stem.
   const bowDist = Math.hypot(along - halfLen * 0.85, side * 1.15);
-  const bowAmp = Math.min(1, spd / 10) * 0.34;
-  const bowH = Math.exp(-bowDist * bowDist * 0.32) * bowAmp;
-  const bowFoam = Math.exp(-bowDist * bowDist * 0.45) * Math.min(1, spd / 8) * 0.92;
+  const bowAmp = Math.min(1, spd / 9) * 0.56;
+  const bowH = Math.exp(-bowDist * bowDist * 0.28) * bowAmp;
+  const bowFoam = Math.exp(-bowDist * bowDist * 0.36) * Math.min(1, spd / 7) * 1.15;
 
-  if (along > halfLen + 4) return { height: bowH, foam: bowFoam };
+  if (along > halfLen + 4) return { height: bowH, foam: Math.min(1, bowFoam) };
   const astern = Math.max(0, halfLen * 0.6 - along);
-  if (astern <= 0 || astern > 90) return { height: bowH, foam: bowFoam };
+  if (astern <= 0 || astern > 90) return { height: bowH, foam: Math.min(1, bowFoam) };
 
   // Classic Kelvin wedge half-angle: tan(19.47°) ≈ 0.3536.
   const armCenter = halfBeam * 0.72 + astern * 0.3536;
-  const armWidth = 1.15 + astern * 0.085;
+  const armWidth = 1.45 + astern * 0.095;
   const armDist = absSide - armCenter;
-  const decay = Math.exp(-astern * 0.032) * Math.min(1, spd / 9.0);
+  const decay = Math.exp(-astern * 0.024) * Math.min(1, spd / 8.5);
   const envelope = Math.exp(-(armDist * armDist) / (armWidth * armWidth));
-  // Diverging crest oscillates perpendicular to the V arm; raises water ~0.25–0.45 m while keeping a continuous cusp trail.
+  // Diverging crest oscillates perpendicular to the V arm; raises water ~0.35–0.65 m while keeping a crisp cusp foam trail.
   const wave = Math.cos(armDist * 1.45 - time * 3.8 + astern * 0.62);
-  const armH = envelope * (wave * 0.55 + 0.45) * 0.48 * decay;
-  const armFoam = envelope * (0.38 + 0.62 * Math.max(0, wave)) * 0.90 * decay;
+  const armH = envelope * (wave * 0.55 + 0.45) * 0.68 * decay;
+  const armFoam = envelope * (0.55 + 0.45 * Math.max(0, wave)) * 1.15 * decay;
 
   // Transverse stern waves inside the wedge.
   const insideWedge = absSide < armCenter ? 1 - Math.pow(absSide / Math.max(armCenter, 0.5), 2) : 0;
-  const trans = Math.sin(astern * 0.72 - time * 3.2) * insideWedge * 0.14 * decay;
+  const trans = Math.sin(astern * 0.72 - time * 3.2) * insideWedge * 0.20 * decay;
   // Prop-wash central froth lane behind the transom.
-  const washWidth = halfBeam * 0.85 + astern * 0.09;
-  const washFoam = Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-astern * 0.055) * Math.min(1, spd / 6.0) * 0.95;
+  const washWidth = halfBeam * 0.92 + astern * 0.11;
+  const washFoam = Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-astern * 0.042) * Math.min(1, spd / 5.5) * 1.18;
 
   return {
     height: bowH + armH + trans,
