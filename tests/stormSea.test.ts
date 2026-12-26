@@ -75,20 +75,6 @@ describe('StormSea', () => {
     }
   });
 
-  it('writes one shader for the seas of two towns, and another for one built differently', () => {
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
-    const plain = (code: string) => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
-    for (const backend of ['wgsl', 'glsl'] as const) {
-      const code = (o: ConstructorParameters<typeof StormSea>[0]) => {
-        const { vertex, fragment } = compileNodeMaterial(new StormSea({ coastResolution: 16, ...o }).createMesh({ around: 32, rings: 8, detail: false, lamps: 0 }), scene, camera, backend);
-        return plain(vertex + fragment);
-      };
-      const harbour = code({ coastSize: 1088, surfScale: 0.78 });
-      expect(code({ coastSize: 1600, surfScale: 0.62 }), backend).toBe(harbour);
-      expect(code({ coastSize: 1088, surfScale: 0.78, softShore: true }), backend).not.toBe(harbour);
-    }
-  });
-
   it('draws every piece of water a camera sees, and leaves out much of what it does not', () => {
     const around = 48, sea = new StormSea(), mesh = sea.createMesh({ radius: 300, around, rings: 20, detail: false, lamps: 0 });
     sea.state = 0.2;

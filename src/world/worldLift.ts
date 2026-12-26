@@ -70,9 +70,6 @@ export class WorldLift {
   private readonly uBase = uniform(0);
   private readonly uBefore = uniform(0);
   private readonly uFocus = uniform(new THREE.Vector2());
-  /** The grid, for the shaders: its first corner; a cell's side, columns and rows. Uniforms, so that two towns' land is one shader. */
-  private readonly uFrom = uniform(new THREE.Vector2());
-  private readonly uGrid = uniform(new THREE.Vector3());
   private readonly low: Float32Array;
   private readonly high: Float32Array;
   private readonly blockCols: number;
@@ -82,8 +79,6 @@ export class WorldLift {
   constructor(grid: LiftGrid);
   constructor(grid: LiftGrid, encoded?: Encoded) {
     this.grid = grid;
-    this.uFrom.value.set(grid.minX, grid.minZ);
-    this.uGrid.value.set(grid.cell, grid.cols, grid.rows);
     const { texture, low, high, blockCols } = encoded ?? allAtOnce(WorldLift.encode(grid, Infinity));
     this.texture = texture;
     this.low = low;
@@ -363,8 +358,8 @@ export class WorldLift {
 
   /** The land's own height at a node's x and z, m: what things stand on, or the bare ground. */
   heightNode(xz: N, bare = false): N {
-    const grid: N = this.uGrid;
-    const at = xz.sub(this.uFrom).div(grid.x).add(0.5).div(grid.yz);
+    const { minX, minZ, cell, cols, rows } = this.grid;
+    const at = xz.sub(vec2(minX, minZ)).div(cell).add(0.5).div(vec2(cols, rows));
     const h = (texture(this.texture, at) as N).level(0);
     return bare ? h.b.add(h.a) : h.r.add(h.g);
   }
@@ -376,9 +371,9 @@ export class WorldLift {
 
   /** The way the land faces at `xz`, world space, even across the grid's cells. For the ground and what lies on it. */
   normalNode(xz: N, bare = false): N {
-    const d: N = (this.uGrid as N).x.mul(0.75), far = d.mul(2);
-    const gx = this.heightNode(xz.add(vec2(d, 0)), bare).sub(this.heightNode(xz.sub(vec2(d, 0)), bare)).div(far);
-    const gz = this.heightNode(xz.add(vec2(0, d)), bare).sub(this.heightNode(xz.sub(vec2(0, d)), bare)).div(far);
+    const d = this.grid.cell * 0.75;
+    const gx = this.heightNode(xz.add(vec2(d, 0)), bare).sub(this.heightNode(xz.sub(vec2(d, 0)), bare)).div(2 * d);
+    const gz = this.heightNode(xz.add(vec2(0, d)), bare).sub(this.heightNode(xz.sub(vec2(0, d)), bare)).div(2 * d);
     return normalize(vec3(gx.negate(), 1, gz.negate()));
   }
 
@@ -394,12 +389,12 @@ export class WorldLift {
    * below what is laid on it, m.
    */
   asGround(material: THREE.NodeMaterial, under = 0.05): void {
-    const side: N = attribute('aCell', 'float'), cell: N = (this.uGrid as N).x;
+    const side: N = attribute('aCell', 'float');
     const here = floor((this.uFocus as N).div(side)).mul(side).add(positionGeometry.xz);
     const h = (o: N): N => this.heightNode(here.add(o), true), reach = side.mul(0.3);
     const least = min(min(h(vec2(reach, 0)), h(vec2(reach.negate(), 0))), min(h(vec2(0, reach)), h(vec2(0, reach.negate()))));
     const land = h(vec2(0));
-    const sunk = land.sub(min(land, least)).mul(step(cell.mul(1.5), side)).add(float(under).mul(side.div(cell)));
+    const sunk = land.sub(min(land, least)).mul(step(this.grid.cell * 1.5, side)).add(float(under).mul(side.div(this.grid.cell)));
     material.positionNode = vec3(here.x, sunk.negate(), here.y);
     material.userData.onGround = true;
     this.layOn(material);

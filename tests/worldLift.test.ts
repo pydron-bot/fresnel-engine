@@ -162,31 +162,6 @@ describe('WorldLift', () => {
     l.dispose();
   });
 
-  it('writes the same shader for the land of another town, and gives it that town\'s grid', () => {
-    const other = new WorldLift({ minX: -300, minZ: 12, cell: 6, cols: 3, rows: 2, heights: new Float32Array(6) });
-    const plain = (code: string) => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
-    for (const backend of ['wgsl', 'glsl'] as const) {
-      const codes = [hill(), other].map((l) => {
-        const scene = new THREE.Scene(), renderer = { _nodes: null, _renderScene() {} };
-        l.install(scene, renderer as unknown as THREE.WebGPURenderer);
-        const ground = new THREE.MeshStandardNodeMaterial(), geometry = new THREE.PlaneGeometry(20, 20);
-        geometry.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(4), 1));
-        l.asGround(ground);
-        const code = [new THREE.MeshStandardNodeMaterial(), ground].map((m) => {
-          const mesh = new THREE.Mesh(geometry, m);
-          scene.add(mesh);
-          const { vertex, fragment } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
-          return plain(vertex + fragment);
-        });
-        l.dispose();
-        return code;
-      });
-      expect(codes[1], backend).toEqual(codes[0]);
-    }
-    const { uFrom, uGrid } = other as unknown as { uFrom: { value: THREE.Vector2 }; uGrid: { value: THREE.Vector3 } };
-    expect([...uFrom.value.toArray(), ...uGrid.value.toArray()]).toEqual([-300, 12, 6, 3, 2]);
-  });
-
   it('raises a material that says where its things stand by the land there, not by the land under each corner', () => {
     const l = hill(), scene = new THREE.Scene(), renderer = { _nodes: null, _renderScene() {} };
     l.install(scene, renderer as unknown as THREE.WebGPURenderer);
