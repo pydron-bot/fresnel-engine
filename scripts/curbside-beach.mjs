@@ -30,7 +30,7 @@
  * that downloads and workers have the time they'd have; what the GPU is waited for is still software's.
  * --after drives through these points first, and then to the road out from the junction at the last of them. Down the
  * main street and up it, another town is begun before they turn off to this one's bridge:
- *   --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city
+ *   --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city (`npm run test:curbside:leave`)
  *
  * --town drives about inside one place (`TOURS`), on its own roads and by day or night, as somebody playing would: fast
  * down a street and slowly round its corners, up to a bridge and away from it again, turning round, stopping, off the
@@ -668,8 +668,10 @@ try {
       if (r.inPlay) wrong.push(`${r.inPlay} pipelines compiled in play`);
       if (tier === 'phone' && peak('draws').draws > 165) wrong.push(`${peak('draws').draws} draws`);
       if (tier === 'phone' && peak('tris').tris > 310_000) wrong.push(`${peak('tris').tris} triangles`);
-      const thrown = r.places.filter((p) => p.from).length;
-      if (thrown) wrong.push(`${thrown} times a place being got ready was thrown away`);
+      // Gone over to is not thrown away. After a drive about the town (--after) the one begun there may go, once.
+      const gone = r.places.filter((p) => p.from), there = !!r.crossed?.over && gone.at(-1)?.from === args.cross;
+      const thrown = gone.length - (there ? 1 : 0);
+      if (thrown > (args.after ? 1 : 0)) wrong.push(`${thrown} times a place being got ready was thrown away`);
       if (r.crossed && !r.crossed.over) wrong.push('never got there');
       // Inside a town the next one may be made behind the game, but in pieces nobody feels.
       const long = work.filter((w) => w > 50).length;

@@ -78,11 +78,7 @@ Beginning later costs time in the fog past the cut where the next town used to h
 
 The last two are the price of keeping what was begun: Palmera is, on the main street, and the City only once they are on the bridge's own road, 4.5 s and 100 m later than with "First". Up and down that street and to the bridge's mouth twice before leaving, "First" threw away four towns on the way and had 25 and 32 frames over 50 ms before the cut; now none is thrown away, and it is 10 and 11 (in the fog then: 15.0 and 16.3 s against 20.8 s). Letting the other town take over after 3 s in its street instead was tried: again four thrown away, 16 and 20 frames over 50 ms, and no less time in the fog (19.0 and 22.4 s).
 
-`npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms. The way out after the main street:
-
-```bash
-node scripts/curbside-beach.mjs --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city
-```
+`npm run test:curbside:town` (after `npm run build:demo`) drives that way in Port Sterling, `--map=` in another place, and fails when a place is begun and thrown away, when anything is compiled in play, past 165 draws or 310,000 triangles, or when more than one frame in 200 takes over 50 ms. `npm run test:curbside:leave` drives Port Sterling's main street and then out to the City, says how long the player was in the fog, and fails when more than the one town begun on the main street is thrown away.
 
 ## Add a link
 
