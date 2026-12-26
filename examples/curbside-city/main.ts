@@ -173,19 +173,24 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   window.dispatchEvent(new Event('resize'));
   held.press();
   switching = false;
-  crossings.push({ from: old.map, to: place.map, how, taskMs: performance.now() - t0, readyInMs: place.readyInMs, longestStepMs: place.pacer.stats.longestMs });
+  const taskMs = performance.now() - t0;
+  now.pipeline.perf.noteBehind(taskMs, 'arrival: taking over');
+  crossings.push({ from: old.map, to: place.map, how, taskMs, readyInMs: place.readyInMs, longestStepMs: place.pacer.stats.longestMs });
   if (crossings.length > 32) crossings.shift();
   first = {};
   void retire(old);
 }
 
+/** The old map is let go this long after the arrival: the first frames over there have enough to do, ms. */
+const RETIRE_AFTER_MS = 1000;
+
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
   // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
-  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 }));
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+  await new Promise<void>((r) => scope.outside(() => setTimeout(r, RETIRE_AFTER_MS)));
   await pacer.next();
-  old.session.disposeStorm?.();
-  old.session.disposeDetail?.();
+  await old.session.disposeDetail?.(() => pacer.next());
   endMapAssets(old.pipeline);
   const freed = await old.pipeline.retireSlowly([old.session.scene], () => pacer.next());
   pacer.settle();
@@ -259,8 +264,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   endMapAssets(old.pipeline);
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
-  old.session.disposeStorm?.();
-  old.session.disposeDetail?.();
+  void old.session.disposeDetail?.();
   timer.lap('teardown: loop, listeners');
 
   // The page: everything the session put in it goes (but the canvas and what covers the change); the markup comes

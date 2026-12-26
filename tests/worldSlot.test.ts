@@ -158,4 +158,24 @@ describe('WorldSlot', () => {
     expect(rests).toBeGreaterThan(4);
     expect(gone).not.toContain('late');
   });
+
+  it('rests after a couple of megabytes too, however few things they were in', () => {
+    const { renderer, draw } = fake();
+    const first = WorldSlot.current(renderer);
+    const MB = 1024 * 1024;
+    for (let i = 0; i < 4; i++) draw(thing(`big${i}`, { attributes: { position: { array: { byteLength: 3 * MB } } } }));
+    for (let i = 0; i < 4; i++) first.noteTexture(thing(`picture${i}`, { image: { width: 1024, height: 1024 } }) as never);
+    first.noteTarget(thing('target', { width: 1024, height: 1024, depthBuffer: true }) as never);
+    WorldSlot.open(renderer).adopt();
+    const went: number[] = [];
+    let n = 0;
+    for (const steps = first.freeing(); ; ) {
+      const s = steps.next();
+      if (s.done) break;
+      went.push(s.value / MB, gone.length - n);
+      n = gone.length;
+    }
+    // A big buffer at a time, then the target, then each picture (bytes, things).
+    expect(went).toEqual([3, 1, 3, 1, 3, 1, 3, 1, 12, 1, 4, 1, 4, 1, 4, 1, 4, 1]);
+  });
 });

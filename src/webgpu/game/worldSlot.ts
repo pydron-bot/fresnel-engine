@@ -59,8 +59,16 @@ class Noted<T extends object> {
 
 /** Render objects, geometries or textures let go between two rests ({@link WorldSlot.freeing}). */
 const FREE_AT_ONCE = 48;
+/** Or as many bytes: a few large pictures are as much for the GPU as thousands of small buffers. */
+export const FREE_BYTES_AT_ONCE = 2 * 1024 * 1024;
 /** three's `AttributeType`: from here on the kinds a shader reads or writes as storage (STORAGE, INDIRECT). */
 const STORAGE = 3;
+
+/** What a picture takes on the GPU, roughly (its mipmaps and samples left out). */
+function bytesOfPicture(t: { image?: unknown; width?: number; height?: number }): number {
+  const { width = 0, height = 0, depth = 1, data } = (t.image ?? t) as { width?: number; height?: number; depth?: number; data?: ArrayBufferView | null };
+  return data?.byteLength ?? width * height * depth * 4;
+}
 
 /** The slot in use on each renderer, and every slot alive on it. */
 const slotsOf = new WeakMap<object, { current: WorldSlot; all: Set<WorldSlot> }>();
@@ -193,8 +201,11 @@ export class WorldSlot {
     }
   }
 
-  /** {@link free} a few things at a time: it can rest at each `yield`, for as long as wanted, while others draw. */
-  *freeing(roots: readonly THREE.Object3D[] = []): Generator<void, FreedWorld> {
+  /**
+   * {@link free} a few things at a time: it can rest at each `yield`, for as long as wanted, while others draw. It
+   * yields how many bytes went since the last one, roughly.
+   */
+  *freeing(roots: readonly THREE.Object3D[] = []): Generator<number, FreedWorld> {
     const out: FreedWorld = { renderObjects: 0, geometries: 0, textures: 0, renderTargets: 0 };
     if (this.freed) return out;
     this.freed = true;
@@ -217,10 +228,18 @@ export class WorldSlot {
     const ros = [...this.books.objects._renderObjects];
     for (let i = 0; i < ros.length; i++) {
       ros[i].dispose();
-      if (i % FREE_AT_ONCE === FREE_AT_ONCE - 1) yield;
+      if (i % FREE_AT_ONCE === FREE_AT_ONCE - 1) yield 0;
     }
     out.renderObjects = ros.length;
     let elsewhere = others();
+    let bytes = 0;
+    /** `more` bytes went: is it time to rest? */
+    const enough = (more: number): boolean => (bytes += more, ++n % FREE_AT_ONCE === 0 || bytes >= FREE_BYTES_AT_ONCE);
+    const freed = (): number => {
+      const b = bytes;
+      bytes = 0;
+      return b;
+    };
     // Every geometry the renderer holds that no other world draws: this one's, and any whose last object went before.
     let n = 0;
     for (const g of new Set([...mine.geometries, ...(r._geometries?._geometryDisposeListeners?.keys() ?? [])])) {
@@ -235,8 +254,8 @@ export class WorldSlot {
         r._geometries?.attributeCall?.delete(a);
         r._geometries?.attributeCall?.delete(a.data);
       }
-      if (++n % FREE_AT_ONCE === 0) {
-        yield;
+      if (enough([...Object.values(g.attributes), g.index].reduce((sum, a) => sum + (a?.array?.byteLength ?? 0), 0))) {
+        yield freed();
         elsewhere = others();
       }
     }
@@ -245,13 +264,18 @@ export class WorldSlot {
       if (elsewhere.targets.has(rt) || own.has(rt) || (rt as { isCanvasTarget?: boolean }).isCanvasTarget) continue;
       rt.dispose();
       out.renderTargets++;
+      // (Half floats, most of them, and a depth.)
+      if (enough(bytesOfPicture(rt) * (rt.depthBuffer ? 3 : 2))) {
+        yield freed();
+        elsewhere = others();
+      }
     }
     for (const t of mine.textures) {
       if (elsewhere.textures.has(t)) continue;
       t.dispose();
       out.textures++;
-      if (++n % FREE_AT_ONCE === 0) {
-        yield;
+      if (enough(bytesOfPicture(t as { image?: unknown }))) {
+        yield freed();
         elsewhere = others();
       }
     }
@@ -260,8 +284,8 @@ export class WorldSlot {
     for (const a of mine.storage) {
       if (elsewhere.storage.has(a)) continue;
       r._attributes?.delete?.(a);
-      if (++n % FREE_AT_ONCE === 0) {
-        yield;
+      if (enough(a.array?.byteLength ?? 0)) {
+        yield freed();
         elsewhere = others();
       }
     }

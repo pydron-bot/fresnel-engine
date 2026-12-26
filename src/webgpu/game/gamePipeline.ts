@@ -47,7 +47,7 @@ import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import type { ClusteredLightManager } from '../lighting/clusteredLights';
 import { FrameOverrides } from './frameOverrides';
-import { WorldSlot } from './worldSlot';
+import { FREE_BYTES_AT_ONCE, WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
@@ -378,7 +378,7 @@ export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'b
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
 /** For a renderer that holds one world only. */
-const NOTHING_FREED = function* (): Generator<void, FreedWorld> {
+const NOTHING_FREED = function* (): Generator<number, FreedWorld> {
   return { renderObjects: 0, geometries: 0, textures: 0, renderTargets: 0 };
 };
 
@@ -627,16 +627,18 @@ export class GamePipeline {
     return this.end(roots, async (steps) => {
       for (;;) {
         const until = performance.now() + RETIRE_SLICE_MS;
+        let bytes = 0;
         do {
           const s = steps.next();
           if (s.done) return s.value;
-        } while (performance.now() < until);
+          bytes += s.value;
+        } while (performance.now() < until && bytes < FREE_BYTES_AT_ONCE);
         await rest();
       }
     });
   }
 
-  private end<T>(roots: readonly THREE.Object3D[], free: (steps: Generator<void, FreedWorld>) => T): T {
+  private end<T>(roots: readonly THREE.Object3D[], free: (steps: Generator<number, FreedWorld>) => T): T {
     if (this.disposed) return free(NOTHING_FREED());
     this.disposed = true;
     if (this.waiting) dropSpareCanvas(this.renderer);
@@ -648,7 +650,8 @@ export class GamePipeline {
     this.applyOverlayEl = null;
     this.unbindResize();
     const registered = [...this.prewarmObjects];
-    const steps = this.slot?.freeing([this.scene, ...registered, ...roots]) ?? NOTHING_FREED();
+    const { slot } = this;
+    const freeing = slot?.freeing([this.scene, ...registered, ...roots]) ?? NOTHING_FREED();
     const end = (): void => {
       this.disposeEffects();
       this.post?.dispose();
@@ -659,8 +662,14 @@ export class GamePipeline {
       this.deps = null;
       this.lateLayer = null;
     };
-    if (this.slot && !this.slot.active) this.slot.run(end);
-    else end();
+    // The world a few things at a time first, then the chain it was drawn through: the other way round, the chain takes
+    // every render object with it in one go.
+    const steps = (function* (): Generator<number, FreedWorld> {
+      const freed = yield* freeing;
+      if (slot && !slot.active) slot.run(end);
+      else end();
+      return freed;
+    })();
     if (this.shared.live === this) this.shared.live = null;
     const g = globalThis as { __fresnelPipeline?: GamePipeline };
     if (g.__fresnelPipeline === this) delete g.__fresnelPipeline;
