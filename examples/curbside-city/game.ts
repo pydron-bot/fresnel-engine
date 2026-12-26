@@ -3338,7 +3338,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })(), rest))).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
-    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
+    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION).then(() => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
