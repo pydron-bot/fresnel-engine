@@ -18,11 +18,17 @@ Try an existing scene by choosing **Missions → New mission** and selecting its
 
 [Publishing](studio-publishing.md) works for the web, offline installation and one HTML file. Project and CLI use the same scene, actor tracks, reply graph, HUD, scores and recordings. Missing dependencies stop export. Choose **Repair link** in Project files. Older tools without this optional mission kind may only preserve the file.
 
-The game saves at every objective, when you choose **Save checkpoint**, when it goes out of sight and when the browser stops the graphics, so a closed browser loses nothing. The opening and a conversation hold no progress: leave there and the mission starts again, or from its last checkpoint. There is one checkpoint for each mission. It belongs to a browser and an address. When the mission or anything it is made of has changed since, the game says so and starts from the beginning. Preview uses a separate slot.
+The game saves at every objective, when you choose **Save checkpoint**, when it goes out of sight and when the browser stops the graphics, so a closed browser loses nothing. The opening and a conversation hold no progress: leave there and the mission starts again, or from its last checkpoint. There is one checkpoint for each mission. It belongs to a browser and an address. For a standalone mission in a tiled world or component scene, changing only objective labels preserves checkpoints made with this version. Earlier checkpoints need an unchanged first export and a new save before you edit the labels. Other changes to mission files or dependencies, including a moved objective, invalidate the checkpoint. Stories and classic scene missions still require an exact match. Preview uses a separate slot.
 
 A checkpoint includes the route and hold clocks, replies, player pose and velocity, performers, music phase and bar, and mixer levels. Music resumes at a bar boundary. The scene starts fresh, so independent rule triggers, props and dynamic objects outside that state reset. Saves are local. Storage restrictions, clearing site data or changing browsers can remove access. Use a hosted page to keep the same origin across visits.
 
 Choose a scene, component scene or tiled world when you create a mission. [Stories](studio-stories.md) links several missions in the same setting and adds a guide who walks by navigation. Opening performers hold their last pose and have no AI or collision. For a police escape or vehicle destruction, use the separate Curbside Mission Studio.
+
+## Rescue on a tiled island
+
+[Last Light](studio-rescue-test.md) is an editable project made through these pages. On a tiled route choose **Place objective**, then tap the map to move that goal. The map shows spawn, tile edges and goal order. It does not test obstacles. In **Shots** on an actor track, **End track at objective** moves all the keys together so the last pose lands on that goal. The move is a snapshot. Reapply it after moving the goal.
+
+Run `npm run test:studio-rescue` to export the example and play both routes offline by keyboard and touch.
 
 ## Local checks
 
