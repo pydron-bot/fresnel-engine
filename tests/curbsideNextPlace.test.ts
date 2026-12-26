@@ -85,6 +85,19 @@ describe('a map got ready behind the running one', () => {
     expect(b.done).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('on screen, it no longer waits for steps that never come: a new picture level can be warmed up there', async () => {
+    let host!: CurbsideHost;
+    const p = place(async (h) => { host = h; });
+    await frame();
+    expect(host.rest && host.pace).toBeTruthy();
+    p.next.goLive();
+    expect([host.rest, host.pace]).toEqual([undefined, undefined]);
+    let on = false;
+    void host.breathe().then(() => (on = true));
+    for (let i = 0; i < 4; i++) await frame();
+    expect(on).toBe(true);
+  });
+
   it('let go in the middle of its boot, what the boot attached outside its own page is undone, once', async () => {
     const undone: string[] = [];
     const p = place(async (h) => {
