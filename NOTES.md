@@ -12,7 +12,11 @@ The owner likes where buildings are going and wants more types and more controls
 
 **Job 29: a second and a third style.** Section "Buildings made from rules", "More types and more control", step 1: a Key West house (porch, balcony, shutters, painted boards) and a corner shop with a flat above (shop front, sign, awning, a house that touches its neighbor). Branch `feat/buildings` goes on. This is the test whether the shared code really is shared: write down what in it knew too much about the cottage. Footprints straight, L and corner. Any control can be locked while the dice change the rest. Same limits per house, a mixed street of 40 in the page.
 
+**Keep in mind for Job 29:** the owner also wants city and industrial buildings (steps 2 to 4 of the same table on `wip/plans`): walk-ups, apartment blocks, towers of up to 60 floors, and factories that are several buildings on one yard with pipes and docks. So the shared code must not assume one house on one plot, few floors, or a pitched roof.
+
 **Job 30: roads, first part.** Section "Road and landscape tools", steps 1 and 2 as a trial on the 3 × 3 sample. Branch `feat/studio-roads` from `origin/main`. Draw with a finger or a mouse, points that can be moved later, the ground cut and filled and given back, two roads that make a crossing, a bridge with barriers that hold a car. Undo in one step, across tile borders. Traffic comes later.
+
+**Job 31: the first city block and the first factory.** After Job 30, `feat/buildings`. From step 2 a brick walk-up with fire escapes and an apartment block, from step 3 one glass tower, from step 4 a factory with a sawtooth roof, chimney, loading docks and a yard. Show them as a city block and as an industrial site, by day, in the evening and from 300 m, with the limits of the plan. Report what each type costs at every distance.
 
 ## 2026-12-26 19:23 UTC
 
