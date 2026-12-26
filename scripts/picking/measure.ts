@@ -1,3 +1,4 @@
+import { pickIndex, EditorRaycaster } from '../../tools/editor/picking';
 import * as T from 'three/webgpu';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { sampleWorld } from '../../tools/editor/worldSamples';
@@ -62,7 +63,7 @@ export async function measure(triangles: number) {
   }
   for (const t of tiles) view.show(t);
   view.root.updateMatrixWorld(true);
-  const ray = new T.Raycaster();
+  const ray = new EditorRaycaster();
   function aimRay(i: number) {
     const x = triangles ? 10 * Math.sin(i * 0.4) : aim.position[0] + Math.sin(i) * 0.08;
     const z = triangles ? 9 * Math.cos(i * 0.31) : aim.position[2] + Math.cos(i) * 0.08;
@@ -95,7 +96,28 @@ export async function measure(triangles: number) {
   const first = performance.now();
   click(0);
   const firstClick = performance.now() - first;
+  const start = performance.now();
+  let tick = performance.now(),
+    pause = 0;
+  const probe = setInterval(() => {
+    const t = performance.now();
+    pause = Math.max(pause, t - tick);
+    tick = t;
+  }, 4);
+  await pickIndex().ready();
+  clearInterval(probe);
+  pause = Math.max(pause, performance.now() - tick);
+  if (triangles) {
+    const item = view.object('relief')!;
+    let built = 0;
+    item.traverse((o) => {
+      if ((o as T.Mesh).isMesh && pickIndex().get((o as T.Mesh).geometry)) built++;
+    });
+    if (built !== 1) throw Error('No worker index for the imported GLB.');
+  }
   const result = {
+    backgroundMs: Math.round(performance.now() - start),
+    maxInterval: +pause.toFixed(2),
     triangles,
     bytes,
     samples,
@@ -104,6 +126,7 @@ export async function measure(triangles: number) {
     drag: measureCalls(drag),
     brush: measureCalls(brush),
   };
+  if (result.drag.limits) throw Error('Surface refused the indexed relief.');
   view.dispose();
   ground.dispose();
   models.dispose();
