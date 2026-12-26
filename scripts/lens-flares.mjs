@@ -210,6 +210,8 @@ try {
       const here = (w.home ??= d.car.position.clone());
       if (!view.car && !view.eye) d.teleport(...(view.road?.slice(0, 2) ?? [here.x, here.z]), 0);
       w.view = view;
+      // (Before a car is looked for: seen from above, as the view before may have been, nothing glares.)
+      d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
         // The nearest car with nothing in front of its lamps.
@@ -219,15 +221,14 @@ try {
           for (let m = 3; m <= Math.abs(out) + 3; m += 2) if (!clear(p.x + Math.sign(out) * s * m + c * m * k, p.z + Math.sign(out) * c * m - s * m * k, 3.5, a)) return false;
           return true;
         };
-        const pick = () => agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b));
-        // (None of them in clear sight, behind each other in a queue say: the traffic drives on a while, and once more.)
-        looking: for (let round = 0; round < 5; round++, await w.frames(90)) for (const a of ((cars) => [...cars.filter(open), ...cars.filter((a) => !open(a))].slice(0, 8))(pick())) {
+        const cars = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b));
+        for (const a of [...cars.filter(open), ...cars.filter((a) => !open(a))].slice(0, 8)) {
           w.car = a;
           // The player near it, in nobody's way: the lights of cars far from them are not worked out.
           const spot = [[7, 7], [-7, 7], [7, -7], [-7, -7], [12, 0], [-12, 0], [0, 12], [0, -12]].find(([x, z]) => clear(a.x + x, a.z + z, 5)) ?? [7, 7];
           d.teleport(a.x + spot[0], a.z + spot[1], 0);
           await w.frames(view.dark ? 60 : 24);
-          if (!view.need) break looking;
+          if (!view.need) break;
           // (Held first: the traffic drives on, and through where the camera stands.)
           slow();
           await w.frames(4);
@@ -249,7 +250,6 @@ try {
         return slow();
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
-      d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
       if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(...(view.road ?? [here.x, here.z, Math.atan2(l[0], l[2])])); d.camRig.snap(); }
       await w.frames(view.dark ? 60 : 24);
       slow();

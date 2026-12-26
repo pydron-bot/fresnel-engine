@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AnimationClip, AnimationMixer, Bone, Euler, Group, type Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
 import {
-  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose,
+  AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose, type AnimSource,
 } from '../src/animation/index';
 import { AnimLimb } from '../src/animation/ik';
 import { AnimOffset, quatFromVector } from '../src/animation/pose';
@@ -656,6 +656,100 @@ describe('hands, feet and eyes', () => {
   });
 });
 
+describe('a game that moves the body itself', () => {
+  /** Carried at a speed that changes, as a game with a stick has it: how far feet that are down slide, m a second. */
+  function slide(want: (t: number) => number, seconds: number, hold = true): { slide: number; at: number; want: number } {
+    // Steps that follow the speed at once: it is the game that lets it rise and fall.
+    const c = new AnimCharacter(new Animator(library, { params: { speed: 0 }, layers: [{ name: 'body', start: 'ground', states: { ground: { motion: { by: 'speed', at: [[0, 'Idle'], [WALK, 'Walk'], [RUN, 'Run']], follow: 0.05 } } } }] }), { body: HUMANOID_BODY });
+    const last = new Float64Array(S * 2), now = c.worldPose(), feet = ['footL', 'footR'].map((n) => library.skeleton.bone(n) * S);
+    c.feet = hold;
+    c.place({ x: 0, z: 0, yaw: 0 });
+    let v = 0, z = 0, slid = 0, down = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      v += (want(i * DT) - v) * (1 - Math.exp(-15 * DT));
+      z += v * DT;
+      c.animator.set('speed', Math.abs(v));
+      c.carry({ x: 0, z, yaw: 0 });
+      c.update(DT);
+      c.worldPose(now);
+      feet.forEach((o, f) => {
+        if (i > 60 && now[o + 1] - dims.ankle < 0.02 && last[f * S + 1] - dims.ankle < 0.02) {
+          slid += Math.hypot(now[o] - last[f * S], now[o + 2] - last[f * S + 2]);
+          down += DT;
+        }
+        for (let k = 0; k < 3; k++) last[f * S + k] = now[o + k];
+      });
+    }
+    return { slide: slid / down, at: c.z, want: z };
+  }
+
+  it('is exactly where the game says, and its feet hold their spot at any pace, also when it starts and stops', () => {
+    for (const [name, want, most] of [['1.6', () => 1.6, 0.36], ['3', () => 3, 0.38], ['4.2', () => 4.2, 0.31], ['5.5', () => 5.5, 0.34], ['on and off', (t: number) => (Math.floor(t / 0.6) % 2 ? 0 : 4.2), 0.54]] as const) {
+      const held = slide(want, 6);
+      expect(held.at, name).toBe(held.want);
+      expect(held.slide, name).toBeLessThan(most);
+    }
+    expect(slide(() => 2.4, 6).slide).toBeLessThan(slide(() => 2.4, 6, false).slide);
+  });
+
+  it('goes by its motions again without it, follows the ground without a height, and takes one', () => {
+    const c = person({ groundAt: (x) => (x > 1 ? 0.3 : 0) });
+    c.place({ x: 0, z: 0, yaw: 0 });
+    c.animator.set('speed', WALK);
+    let worst = 0;
+    for (let i = 1; i <= 90; i++) {
+      const y = c.y;
+      c.carry({ x: i * 0.03, z: 0, yaw: Math.PI / 2 });
+      c.update(DT);
+      worst = Math.max(worst, c.y - y);
+    }
+    // Up a step of 30 cm in one stride, not in one frame.
+    expect(c.y).toBeCloseTo(0.3, 3);
+    expect(worst).toBeLessThan(0.06);
+    c.carry({ x: 2.7, y: 1.1, z: 0, yaw: 0 });
+    c.update(DT);
+    expect([c.x, c.y, c.yaw]).toEqual([2.7, 1.1, 0]);
+    const z = c.z;
+    for (let i = 0; i < 60; i++) c.update(DT);
+    expect(c.z - z).toBeGreaterThan(0.8);
+    expect(() => c.carry({ x: NaN, z: 0, yaw: 0 })).toThrow(/numbers/);
+  });
+
+  it('lifts a swinging foot over a kerb before it gets there', () => {
+    const kerb = (_x: number, z: number): number => (z > 3 ? 0.14 : 0), c = person({ groundAt: kerb }), foot = new Vector3();
+    c.place({ x: 0, z: 0, yaw: 0 });
+    let through = 0;
+    for (let i = 1; i < 240; i++) {
+      c.animator.set('speed', WALK);
+      c.carry({ x: 0, z: i * DT * WALK, yaw: 0 });
+      c.update(DT);
+      for (const f of ['footL', 'footR']) {
+        c.boneAt(f, foot);
+        through = Math.max(through, kerb(0, foot.z) + dims.ankle - foot.y);
+      }
+    }
+    expect(through).toBeLessThan(0.035);
+  });
+
+  it('tips over its feet and turns above its hips, at once and without moving a foot', () => {
+    const c = person(), at = (n: string): Vector3 => c.boneAt(n, new Vector3());
+    c.place({ x: 0, z: 0, yaw: 0 });
+    for (let i = 0; i < 30; i++) c.update(DT);
+    const foot = at('footL'), head = at('head'), hand = at('handR');
+    c.tipAhead = 0.2;
+    c.twist = 0.5;
+    c.update(0);
+    expect(at('footL').distanceTo(foot)).toBeLessThan(0.004);
+    expect(at('head').z - head.z).toBeGreaterThan(0.25);
+    expect(at('handR').z - hand.z).toBeGreaterThan(0.1);
+    c.tipAhead = c.twist = 0;
+    c.tipLeft = 0.2;
+    c.update(0);
+    expect(at('footL').distanceTo(foot)).toBeLessThan(0.004);
+    expect(at('head').x - head.x).toBeGreaterThan(0.2);
+  });
+});
+
 describe('places', () => {
   it('put somebody down who is under forces, and say no to what cannot be', () => {
     const c = person(), body = new AnimPhysics(c, { standing: 'ground', proportions: { height: dims.h } }), car = { position: new Vector3(), quaternion: new Quaternion() }, hips = new Vector3();
@@ -707,6 +801,40 @@ describe('places', () => {
     expect(c.frame).toBeNull();
     expect(Math.abs(c.worldPose()[3]) + Math.abs(c.worldPose()[5])).toBeLessThan(1e-9);
     expect(w.change, w.where).toBeLessThan(1);
+  });
+});
+
+describe('a pose from outside', () => {
+  it('drives a character without an animator, and one body serves one person after another', () => {
+    const library = makeLibrary(humanoidDims()), theirs = new Animator(library, GRAPH), way = { x: 0, z: 0, yaw: 0 };
+    const source: AnimSource = { skeleton: library.skeleton, pose: library.skeleton.pose(), travel: way, update: () => {}, timeLeft: () => Infinity, travelLeft: (out) => Object.assign(out, way) };
+    const c = new AnimCharacter(source, { body: HUMANOID_BODY }), spot = { x: 0, z: 0, yaw: 0 };
+    const frames = (n: number, speed: number): void => {
+      theirs.set('speed', speed);
+      for (let i = 0; i < n; i++) {
+        theirs.update(1 / 60);
+        source.pose.set(theirs.pose);
+        spot.z += speed / 60;
+        c.carry(spot);
+        c.update(1 / 60);
+      }
+    };
+    const apart = (): number => Math.max(...Array.from(c.pose, (v, i) => Math.abs(v - source.pose[i])));
+    c.place(spot);
+    c.look({ x: 5, y: 1.5, z: 3 });
+    c.tipAhead = 0.1;
+    frames(40, 1.3);
+    expect(apart()).toBeGreaterThan(0.05);
+    // Somebody else, elsewhere: nothing of the one before is left, and the feet come in from the clips' own places.
+    c.feet = false;
+    c.renew({ x: 40, z: -7, yaw: 1 });
+    expect(apart()).toBe(0);
+    Object.assign(spot, { x: 40, z: -7, yaw: 1 });
+    frames(1, 0);
+    expect(apart()).toBeLessThan(1e-9);
+    expect([c.x, c.z, c.yaw]).toEqual([40, -7, 1]);
+    // It has no state of its own to write down.
+    expect(() => c.save()).toThrow(RangeError);
   });
 });
 

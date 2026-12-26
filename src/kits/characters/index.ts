@@ -48,6 +48,7 @@ export {
   type CharacterTemplate,
   type CharacterTemplateInput,
   type CharacterLodOptions,
+  type CharacterPoser,
 } from '../../assets/characterBatch';
 export {
   ArticulatedHumanoid,
