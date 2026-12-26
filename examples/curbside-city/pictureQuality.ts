@@ -227,7 +227,7 @@ export class PictureQuality {
     const { choice } = this.kept, { level } = this, { home } = this.o;
     const about = choice !== 'auto' ? LINES[choice] : home === 'phone' ? 'The phone’s own level.' : 'Goes by how smoothly the game ran here.';
     if (this.asked) return `${about} This page’s address asks for ${NAMES[this.asked]} at each start.`;
-    if (this.pending && level !== now) return `${about} ${choice === 'auto' ? `${NAMES[level]}, when` : 'When'} you close Settings.`;
+    if (this.pending && level !== now) return `${about} Changes${choice === 'auto' ? ` to ${NAMES[level]}` : ''} when you close Settings.`;
     if (this.gaveUp) return `${about} ${NAMES[this.gaveUp]} didn’t finish loading twice, so this is ${NAMES[now]}.`;
     const ran = this.kept.ran[now], bit = ran && ran.scale < 0.97 ? `, ${Math.round(ran.scale * 100)}% sharp` : '';
     const here = ran ? ` ${choice === 'auto' ? `${NAMES[now]} ran` : 'Ran'} here at ${Math.min(999, Math.round(1000 / ran.ms))} pictures a second${bit}.` : choice === 'auto' && home !== 'phone' ? ` Now ${NAMES[now]}.` : '';

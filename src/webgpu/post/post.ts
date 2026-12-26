@@ -142,6 +142,8 @@ export interface PostOutputOptions {
    * the whole scene writes its motion on every frame. (With TAA or TAAU it always does: they need it.)
    */
   movers?: (() => readonly THREE.Object3D[]) | null;
+  /** What of the movers is left out all the same (`InstanceCuller.spare`). */
+  spareMover?: (object: THREE.Object3D) => boolean;
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -1680,7 +1682,7 @@ export function buildPost(
 
   /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
-  const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); })) : null;
+  const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
   let taauNode: TaauNode | null = null;

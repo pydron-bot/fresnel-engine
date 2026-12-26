@@ -94,7 +94,7 @@ describe('a choice', () => {
     q.start();
     expect(q.settle()).toBeNull();
     for (const c of ['low', 'medium', 'high', 'ultra'] as QualityChoice[]) q.choose(c);
-    expect(q.line('high')).toMatch(/When you close Settings/);
+    expect(q.line('high')).toMatch(/Changes when you close Settings/);
     expect(q.settle()).toBe('ultra');
     expect(q.settle()).toBeNull();
   });
