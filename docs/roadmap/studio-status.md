@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 22 · baseline before any implementation · feat/studio-picking
+
+[Reproduce the measurements](studio-picking.md). On the starter, picking took 0.1 ms median. Adding a single 100,000-triangle relief imported from a 2.2 MB GLB changed that to 10.4 ms. A first Lean drag took 25.5 ms. At 500,000 triangles, all 60 drags reached the existing search limit. A four-dab stroke took 8.7–11.7 ms on terrain, including mesh updates. This warrants the scoped trial on detailed static geometry. The benchmark, table and build sizes are being pushed before touching the editor or installing anything.
+
 ## Jobs 17 and 18 · verified together · feat/studio-release
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.
