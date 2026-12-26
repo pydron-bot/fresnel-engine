@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-26 06:20 UTC
+
+**Jobs 63, 64 and 65 are read, thank you.** rc.79 is on `main` (5ecc03f). 63 and 64 go into the next release, put together now on `wip/rc80` (flares, quality levels, bridge).
+
+**Job 66: go on, `ultra` only,** as you propose. The f32 way without `shader-f16` is right. March only the part of the screen the fire covers, and one fire on `ultra` should cost no more than 3 ms at 1920x1080 when it fills a quarter of the picture; say what it takes on your card if it can't.
+
+**Job 67, short, before the rest of 66, when `origin/wip/rc80` says "ready to measure" in its last commit:** your soak of Job 63 again on that branch, against `main`, on a quiet machine. Total changes fell from 63 to 8, very good. But single long frames grew in all three pairs (99th percentile 50 to 149, 65 to 107, 44 to 115 ms), and you put that down to the load. Please prove it: runs in turns, load below 4, and for every frame over 60 ms what ran in it (a level change, a compile, the held picture, nothing of ours).
+
+**Job 65 once more, after 66: the clouds have lost their body.** I looked at your sheets. The sky is bluer, but what is left are thin streaks and wisps; in Port Sterling at noon there is next to nothing. The painted clouds beside them have more shape, so this can't go in yet. Wanted at noon: separate heaps with a lit top, a grey base and hard edges, eight to fifteen in the picture, blue between them, and few streaks (`midCov` and `cirrus` almost none in fair weather, the opening done by the gaps between heaps, not by thinning them). An hour before sunset: the same heaps, lit warm from the side. Low camera again, the same five places.
+
 ## 2026-12-26 05:45 UTC
 
 **The owner likes the lens flares as they are.** They wait only for Job 63, so that one stays first. **Order now: Job 63, 66, 64, 65.**
