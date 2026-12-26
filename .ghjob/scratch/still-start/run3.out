@@ -1,0 +1,45 @@
+remote: 
+remote: Create a pull request for 'wip/still-job-start3' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/still-job-start3        
+remote: 
+ghjob: wip/still-job-start3 91e3f30 https://github.com/pydron-bot/fresnel-engine/actions/runs/51968348561
+result: completed success
+---- early: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start3-early.log
+THE REPORT: {"seconds":8.1,"paused":0,"frames":50,"p50":158,"p95":230.5,"p99":517.75,"over50":49,"over250":2,"over1000":0}
+    517.5ms @32.2s [wait (gpu/os)] js 15.3 / wait 502.2 — uploads 5 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    300.9ms @38.7s [wait (gpu/os)] js 18.1 / wait 282.8 — uploads 5 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:20
+    230.4ms @35.2s [wait (gpu/os)] js 54.2 / wait 176.2 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    198.7ms @35.4s [wait (gpu/os)] js 33.1 / wait 165.6 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    182.1ms @34.6s [wait (gpu/os)] js 25 / wait 157.1 — uploads 5 tex / 0 buf 1.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:15
+    177.1ms @32.5s [wait (gpu/os)] js 42.1 / wait 135 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    spot {"map":"city","x":-32,"z":-32,"seconds":7.9,"frames":49,"slow":48,"slowMs":7885,"max":517.5,"draws":102,"triangles":181416,"causes":{"js":5,"wait (gpu/os)":44}}
+frames 48, median interval 158; with a step of the sky's light 0, median 0: 
+audio: 69 calls, over 1 ms or first 12: new AudioContext 34450 64.2 | createBuffer 1x88200 34514 0 | createBuffer 1x44100 34526 0 | createBuffer 1x88200 34528 0 | createBuffer 1x88200 34649 0 | createBuffer 1x88200 34649 0 | createBuffer 1x88200 34649 0 | createBuffer 1x88200 34649 0 | createConvolv
+profile: 0 ms busy; self: 
+with what they call: 
+---- late: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start3-late.log
+THE REPORT: {"seconds":13.1,"paused":0,"frames":74,"p50":176.75,"p95":226,"p99":453.25,"over50":73,"over250":1,"over1000":0}
+    453.2ms @43.6s [wait (gpu/os)] js 56.6 / wait 396.6 — uploads 5 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:21
+    235.6ms @37s [wait (gpu/os)] js 47 / wait 188.6 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:13
+    232.8ms @36.1s [wait (gpu/os)] js 62.2 / wait 170.6 — uploads 6 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    225.9ms @35.6s [js] js 123.4 / wait 102.5 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    213.1ms @45.4s [wait (gpu/os)] js 31.5 / wait 181.6 — uploads 7 tex / 0 buf 0.5ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:23
+    210.6ms @43.8s [wait (gpu/os)] js 33.1 / wait 177.5 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:21
+    spot {"map":"city","x":-32,"z":-32,"seconds":12.9,"frames":73,"slow":72,"slowMs":12903,"max":453.2,"draws":103,"triangles":184075,"causes":{"js":2,"wait (gpu/os)":71}}
+frames 72, median interval 177; with a step of the sky's light 6, median 199: #113 h15.384 +213 js32 [PMREM.cubeUv 768x1024,? 164x76] | #116 h15.394 +192 js34 [PMREM.cubeUv 768x1024,? 164x76] | #119 h15.404 +210 js43 [PMREM.cubeUv 768x1024,? 164x76] | #122 h15.414 +187 js28 [PMREM.cubeUv 768x1024,? 
+audio: 69 calls, over 1 ms or first 12: new AudioContext 42540 63.1 | createBuffer 1x88200 42604 0.1 | createBuffer 1x44100 42619 0 | createBuffer 1x88200 42621 0.1 | createBuffer 1x88200 42728 0.1 | createBuffer 1x88200 42728 0 | createBuffer 1x88200 42728 0 | createBuffer 1x88200 42728 0 | createC
+profile: 0 ms busy; self: 
+with what they call: 
+---- early-premade: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-still-start3-early-premade.log
+THE REPORT: {"seconds":6.3,"paused":0,"frames":49,"p50":123.75,"p95":194.25,"p99":318.75,"over50":47,"over250":2,"over1000":0}
+    318.5ms @28.6s [wait (gpu/os)] js 38 / wait 280.5 — uploads 5 tex / 0 buf 0.3ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    284.6ms @26.1s [wait (gpu/os)] js 26.2 / wait 258.4 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:12
+    194.2ms @27.6s [wait (gpu/os)] js 15 / wait 179.2 — uploads 6 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:14
+    163.5ms @28.7s [wait (gpu/os)] js 41 / wait 122.5 — uploads 5 tex / 0 buf 0ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:16
+    143.2ms @30.9s [wait (gpu/os)] js 34.1 / wait 109.1 — uploads 5 tex / 0 buf 0.2ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:19
+    143ms @30.8s [wait (gpu/os)] js 34.7 / wait 108.3 — uploads 5 tex / 0 buf 0.1ms · city -4,-14 · driving · km/h 0 · view chase · dry · 15:19
+    spot {"map":"city","x":-32,"z":-32,"seconds":6.2,"frames":48,"slow":46,"slowMs":6110,"max":318.5,"draws":102,"triangles":180754,"causes":{"js":2,"wait (gpu/os)":45}}
+frames 47, median interval 124; with a step of the sky's light 0, median 0: 
+audio: 69 calls, over 1 ms or first 12: new AudioContext 28 45.4 | createBuffer 1x88200 27892 0.2 | createBuffer 1x44100 27898 0.1 | createBuffer 1x88200 27900 0 | createBuffer 1x88200 28016 0 | createBuffer 1x88200 28016 0 | createBuffer 1x88200 28016 0 | createBuffer 1x88200 28016 0 | createConvol
+profile: 0 ms busy; self: 
+with what they call: 
