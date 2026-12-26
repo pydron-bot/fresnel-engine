@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { build } from 'esbuild';
 import { buildCottage, houseSteps, timberCottage } from '../src/experimental/buildings/cottage';
 import { buildingBudgets } from '../src/experimental/buildings/surface';
 import { it, expect } from 'vitest';
@@ -160,3 +162,35 @@ it('matches whole and incremental output exactly and never closes the entrance',
       }
   }
 }, 30000);
+
+it('keeps the generation 1 recipe, colliders and panels byte stable', () => {
+  const h = buildCottage();
+  expect(h.generation).toBe(1);
+  expect(createHash('sha256').update(JSON.stringify(h)).digest('hex')).toBe(
+    '3aa0bc5ffcb2e4463a5ac62a283ecb86065cf22653d34e1db2eed22722e39882',
+  );
+});
+
+it('keeps cottage code out of other games and graphics out of a plan-only build', async () => {
+  const modules = async (name: string) => {
+    const { metafile } = await build({
+      stdin: { contents: 'export {' + name + "} from './src/experimental/index.ts'", resolveDir: process.cwd() },
+      bundle: true,
+      write: false,
+      metafile: true,
+      format: 'esm',
+      packages: 'external',
+      logLevel: 'silent',
+    });
+    return Object.keys(Object.values(metafile.outputs)[0].inputs)
+      .filter((path) => path.includes('/buildings/') || path.endsWith('/interiorRoom.ts'))
+      .map((p) => p.split('/').pop());
+  };
+  expect(await modules('GhostTrack')).toEqual([]);
+  const plan = await modules('buildCottage');
+  expect(plan).toContain('cottage.ts');
+  for (const path of ['interiorRoom.ts', 'village.ts', 'paint.ts']) expect(plan).not.toContain(path);
+  expect(await modules('villageSteps')).toEqual(
+    expect.arrayContaining(['village.ts', 'paint.ts', 'interiorRoom.ts']),
+  );
+});
