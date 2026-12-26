@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4,
+  abs, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -99,28 +99,58 @@ export class UnderwaterLensRig {
     this.uWaterTint.value.set(opts.tintColor ?? 0x0b5868);
     this.group.name = 'openWater: underwater rig';
 
-    // 1. Volumetric god-ray sun shafts descending from surface.
-    const shaftCount = opts.shaftCount ?? 14;
-    const coneGeom = new THREE.CylinderGeometry(0.65, 3.8, 22, 14, 1, true);
-    coneGeom.translate(0, -10.5, 0);
+    // 1. Volumetric god-ray sun shafts: crossed soft Gaussian ribbons (zero flat cylinder top edges or hard wedges).
+    const shaftCount = opts.shaftCount ?? 18;
+    const beamPos: number[] = [];
+    const beamNorm: number[] = [];
+    const beamUv: number[] = [];
+    const beamIdx: number[] = [];
+    const pushPlane = (ang: number, wTop: number, wBot: number, h: number, baseIdx: number) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const pts = [
+        [-wTop * 0.5 * ca, 0, -wTop * 0.5 * sa, 0, 1],
+        [wTop * 0.5 * ca, 0, wTop * 0.5 * sa, 1, 1],
+        [-wBot * 0.5 * ca, -h, -wBot * 0.5 * sa, 0, 0],
+        [wBot * 0.5 * ca, -h, wBot * 0.5 * sa, 1, 0],
+      ];
+      for (const p of pts) {
+        beamPos.push(p[0], p[1], p[2]);
+        beamNorm.push(-sa, 0, ca);
+        beamUv.push(p[3], p[4]);
+      }
+      beamIdx.push(baseIdx, baseIdx + 2, baseIdx + 1, baseIdx + 1, baseIdx + 2, baseIdx + 3);
+    };
+    pushPlane(0, 2.2, 7.6, 24, 0);
+    pushPlane(Math.PI * 0.5, 2.2, 7.6, 24, 4);
+    const beamGeom = new THREE.BufferGeometry();
+    beamGeom.setAttribute('position', new THREE.Float32BufferAttribute(beamPos, 3));
+    beamGeom.setAttribute('normal', new THREE.Float32BufferAttribute(beamNorm, 3));
+    beamGeom.setAttribute('uv', new THREE.Float32BufferAttribute(beamUv, 2));
+    beamGeom.setIndex(beamIdx);
     const shaftMat = new THREE.MeshBasicNodeMaterial();
     shaftMat.transparent = true;
     shaftMat.depthWrite = false;
     shaftMat.blending = THREE.AdditiveBlending;
     shaftMat.side = THREE.DoubleSide;
     const suv = uv();
-    const fadeY = smoothstep(0.0, 0.45, suv.y).mul(float(1).sub(smoothstep(0.50, 0.98, suv.y)));
-    const edgeSoft = pow(abs(dot(normalWorld, normalize(cameraPosition.sub(vec3(0))))), float(1.8));
-    const flicker = sin(this.uTime.mul(0.8).add(suv.x.mul(18.0))).mul(0.24).add(0.76);
-    shaftMat.colorNode = vec4(this.uSunTint.mul(fadeY).mul(edgeSoft.mul(0.75).add(0.25)).mul(flicker).mul(0.068).mul(this.uUnderAmount), 1);
+    // Exact Gaussian falloff reaches 0 well inside quad edges (zero hard silhouette line anywhere).
+    const dxBeam = suv.x.sub(0.5).mul(4.5);
+    const radial = exp(dxBeam.mul(dxBeam).negate()).toVar();
+    // Soft bell fade at BOTH top (inside surface ceiling) and bottom (fading deep into teal abyss).
+    const fadeY = smoothstep(0.0, 0.48, suv.y).mul(float(1).sub(smoothstep(0.62, 0.99, suv.y))).toVar();
+    const viewDirB = normalize(cameraPosition.sub(positionWorld));
+    const faceSoft = pow(abs(dot(normalWorld, viewDirB)), float(1.4));
+    const streaks = sin(suv.x.mul(16.0).add(this.uTime.mul(0.75))).mul(0.28).add(0.72)
+      .mul(sin(suv.x.mul(29.0).sub(this.uTime.mul(0.52))).mul(0.18).add(0.82));
+    shaftMat.colorNode = vec4(this.uSunTint.mul(radial).mul(fadeY).mul(faceSoft).mul(streaks).mul(0.085).mul(this.uUnderAmount), 1);
     shaftMat.opacityNode = float(1);
-    this.shaftsMesh = new THREE.InstancedMesh(coneGeom, shaftMat, shaftCount);
+    this.shaftsMesh = new THREE.InstancedMesh(beamGeom, shaftMat, shaftCount);
     this.shaftsMesh.name = 'openWater: light shafts';
     this.shaftsMesh.frustumCulled = false;
     for (let i = 0; i < shaftCount; i++) {
       const ang = (i / shaftCount) * Math.PI * 2 + (i % 3) * 0.4;
-      const dist = 4 + (i % 5) * 4.5;
-      this.shaftBase.push({ x: Math.cos(ang) * dist, z: Math.sin(ang) * dist, scale: 0.8 + (i % 4) * 0.35, phase: i * 1.7 });
+      const dist = 3.5 + (i % 5) * 4.8;
+      this.shaftBase.push({ x: Math.cos(ang) * dist, z: Math.sin(ang) * dist, scale: 0.75 + (i % 4) * 0.35, phase: i * 1.7 });
     }
     this.group.add(this.shaftsMesh);
 
@@ -256,7 +286,7 @@ export class UnderwaterLensRig {
       const sunQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sunDir.clone().normalize());
       for (let i = 0; i < this.shaftBase.length; i++) {
         const b = this.shaftBase[i];
-        this.dummy.position.set(eye.x + b.x + Math.sin(time * 0.35 + b.phase) * 1.2, this.waterLevel, eye.z + b.z + Math.cos(time * 0.28 + b.phase) * 1.2);
+        this.dummy.position.set(eye.x + b.x + Math.sin(time * 0.35 + b.phase) * 1.2, this.waterLevel + 1.2, eye.z + b.z + Math.cos(time * 0.28 + b.phase) * 1.2);
         this.dummy.quaternion.copy(sunQ);
         this.dummy.scale.set(b.scale, 1.0, b.scale);
         this.dummy.updateMatrix();
