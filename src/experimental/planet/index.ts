@@ -1,3 +1,5 @@
-export { makePlanet, Planet, planetFor, planetSteps, type PlanetBudget, type PlanetFrame } from './planet';
-export { heightAt, landAt, newPlace, PLANET_RADIUS, type Place } from './shape';
-export { direction, hourFor, localHour, PlanetJourney, sunAt, tangent, type PlanetPlace } from './journey';
+export { Planet, planetFor, planetSteps, type PlanetBudget, type PlanetFrame } from './planet';
+export { heightAt as planetHeight, PLANET_RADIUS } from './shape';
+export {
+  direction as planetDirection, hourFor as planetHour, latitude as planetLatitude, localHour as planetLocalHour, longitude as planetLongitude, PlanetJourney, sunAt as planetSun, type PlanetPlace,
+} from './journey';

@@ -5,6 +5,7 @@ import {
 } from 'three/tsl';
 import { skyUv, throughAir, type AirNodes } from './air';
 import type { Square, SquarePicker } from './quadtree';
+import type { SunMap } from './standing';
 import { read } from './read';
 import { FREQUENCY, latticeIndex, PLANET_RADIUS, type LatticeName } from './shape';
 import { Bases, landNodes, noiseAt } from './shapeNodes';
@@ -22,6 +23,7 @@ export interface SurfaceParts {
   /** The clouds of the last picture, and the sea's waves. */
   clouds: THREE.Texture;
   waves: PlanetWaves;
+  sunMap: SunMap;
   /** Share of the sun that clouds let through at a place (`rel` from the point under the camera, m). */
   shade: (rel: N, unit: N) => N;
   steps: number;
@@ -139,9 +141,12 @@ export class PlanetSurface {
       const dist = length(rel.add(rel.mul(view.ground.div(PLANET_RADIUS))).sub(up.mul(lift))).toVar();
       const land = landNodes(rel, unit, dist.mul(1.4 / grid).div(view.spread), bases);
       // The swell, lower towards the beach, and the line of water that runs up it.
-      const swell = parts.waves.lift(rel, dist.mul(2 / grid).div(view.spread)).mul(smoothstep(-0.2, -7, land.height));
+      const swell = parts.waves.lift(rel, dist.mul(2 / grid).div(view.spread), lattice('tide', rel).w).mul(smoothstep(-0.2, -7, land.height));
       const height = max(land.height, swell.add(run(rel, land.height, dist).level)).toVar();
-      const from = rel.add(unit.mul(height)).sub(up.mul(view.altitude)).toVar(), far = length(from).toVar();
+      // The outer corners reach a hair over the next square and under it: rounding must not leave a gap to see the sky through.
+      const middle = g.mul(2 / grid).sub(1), rim = max(middle.x.abs(), middle.y.abs()).greaterThan(0.999), cell = s0.w.mul(PLANET_RADIUS * 2 / grid);
+      const out = normalize(rel.sub(s0.xyz).add(vec3(0, 1e-6, 0))).sub(unit.mul(0.6)).mul(rim.select(cell.mul(0.025), 0));
+      const from = rel.add(unit.mul(height)).add(out).sub(up.mul(view.altitude)).toVar(), far = length(from).toVar();
       vRel.assign(rel);
       vAt.assign(from);
       vUv.assign(at.div(grid));
@@ -150,8 +155,10 @@ export class PlanetSurface {
       // The air between here and the camera, summed at the corners: the mesh is finest where it changes quickly.
       const dir = from.div(max(far, 1e-3)).toVar(), km = throughAir(view, dir).toVar(), end = far.mul(0.001).toVar();
       const sum = air.along(view.alt, dot(dir, up), dot(view.sun, up), dot(dir, view.sun), min(km.x, end), end, steps, smoothstep(1, 12, view.alt.sub(height.mul(0.001))));
-      vLight.assign(sum.light);
-      vLeft.assign(sum.left);
+      // Thinner than it is where one can see through it, or the land would drown in blue from a few kilometres up.
+      const lost = sum.left.oneMinus().toVar(), share = mix(view.haze, 1, lost.y.mul(lost.y));
+      vLight.assign(sum.light.mul(share));
+      vLeft.assign(lost.mul(share).oneMinus());
       return view.clip(from);
     })();
 
@@ -164,7 +171,7 @@ export class PlanetSurface {
       const height = shape.w.toVar(), normal = normalize(shape.xyz).toVar(), albedo = paint.xyz.mul(paint.xyz).toVar();
       const sunUp = dot(unit, view.sun).toVar(), alt = max(height, 0).mul(0.001);
       const pixel = far.mul(view.pixel).toVar(), cos = max(dot(dir, unit).negate(), 0.015).toVar(), wide = pixel.div(sqrt(cos)).toVar();
-      const sunlight = air.sun(alt, sunUp).mul(shade(vRel, unit)).toVar(), skylight = air.sky(alt, sunUp).toVar();
+      const sunlight = air.sun(alt, sunUp).mul(shade(vRel, unit)).mul(parts.sunMap.share(vAt)).toVar(), skylight = air.sky(alt, sunUp).toVar();
       const colour = vec3(0).toVar(), tide = run(vRel, height, far), level = tide.level;
       const sea = smoothstep(wide.mul(0.02).add(0.012), wide.mul(-0.02).sub(0.012), height.sub(level)).toVar();
       const mirror = (n: N, blur: N): N => {
@@ -205,7 +212,15 @@ export class PlanetSurface {
 
       If(sea.greaterThan(0), () => {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
-        const w = parts.waves.normal(vRel, unit, wide, calm), n = w.normal.toVar();
+        const w = parts.waves.normal(vRel, unit, wide, calm, lattice('tide', vRel).w), n = w.normal.toVar();
+        // Ripples of a hand's width, blown over the waves.
+        If(wide.lessThan(0.12), () => {
+          const i = latticeIndex('froth'), q = bases.parts.element(i).xyz.add(vRel.mul(FREQUENCY[i * 3])), ripple = (k: number, x: number, y: number): N => {
+            const p = q.mul(k).add(vec3(view.time.mul(x), view.time.mul(y), view.time.mul(-x))).toVar(), whole = floor(p);
+            return noiseAt(whole.add(512), p.sub(whole)).xyz;
+          };
+          n.assign(normalize(n.add(ripple(1, 0.5, 0.3).mul(0.045).add(ripple(3, -0.7, 0.9).mul(0.04)).mul(smoothstep(0.12, 0.02, wide)).mul(calm))));
+        });
         const face = max(dot(dir, n).negate(), 0.02).toVar(), fresnel = float(0.02).add(pow(face.oneMinus(), 5).mul(0.98).div(w.rough.mul(14).add(1))).toVar();
         // The bottom seen through the water, and what the water itself sends back.
         const lost = exp(vec3(0.42, 0.075, 0.06).mul(depth).mul(1.9).negate()).toVar();

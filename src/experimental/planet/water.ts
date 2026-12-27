@@ -40,24 +40,25 @@ export class PlanetWaves {
     }
   }
 
-  private wave(i: number, rel: N): { rise: N; run: N; k: N } {
-    const w = this.node.element(i), p = dot(w.xyz, rel).add(w.w), s = exp(sin(p).sub(1));
+  private wave(i: number, rel: N, uneven: N): { rise: N; run: N; k: N } {
+    const w = this.node.element(i), p = dot(w.xyz, rel).add(w.w).add(uneven.mul(i % 2 ? 2.6 : -2.2)), s = exp(sin(p).sub(1));
     // Sharper at the crest than in the trough.
     return { rise: s.sub(0.46), run: s.mul(p.cos()), k: w.xyz };
   }
 
-  /** Metres the swell lifts the sea at `rel`; `fine` is the way between two corners of the mesh there. */
-  lift(rel: N, fine: N): N {
+  /** `uneven`, a slow noise of about -1 to 1, bends the crests, so that they do not cross in a pattern.
+   * Metres the swell lifts the sea at `rel`; `fine` is the way between two corners of the mesh there. */
+  lift(rel: N, fine: N, uneven: N): N {
     let sum: N = float(0);
-    for (let i = 0; i < SWELL; i++) sum = sum.add(this.wave(i, rel).rise.mul(this.high[i] * 2).mul(smoothstep(this.long[i] * 0.28, this.long[i] * 0.12, fine)));
+    for (let i = 0; i < SWELL; i++) sum = sum.add(this.wave(i, rel, uneven).rise.mul(this.high[i] * 2).mul(smoothstep(this.long[i] * 0.28, this.long[i] * 0.12, fine)));
     return sum;
   }
 
   /** The way out of the water, and how uneven it is below what a pixel holds. */
-  normal(rel: N, unit: N, pixel: N, calm: N): { normal: N; rough: N } {
+  normal(rel: N, unit: N, pixel: N, calm: N, uneven: N): { normal: N; rough: N } {
     const slope = vec3(0).toVar(), rest = float(0.0022).toVar();
     for (let i = 0; i < WAVES; i++) {
-      const { run, k } = this.wave(i, rel), seen = smoothstep(this.long[i] * 0.42, this.long[i] * 0.1, pixel), steep = this.high[i] * 2;
+      const { run, k } = this.wave(i, rel, uneven), seen = smoothstep(this.long[i] * 0.42, this.long[i] * 0.1, pixel), steep = this.high[i] * 2;
       slope.addAssign(k.mul(run.mul(seen).mul(steep)));
       rest.addAssign(seen.oneMinus().mul((((2 * Math.PI) / this.long[i]) * steep) ** 2 * 0.1));
     }

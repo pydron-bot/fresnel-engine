@@ -4,7 +4,7 @@
  * streets and single lamps on the way down. The numbers of a town are to be had on the CPU, too (`townNear`).
  */
 import { abs, clamp, cross, dot, exp, float, floor, Fn, fract, int, length, max, min, mix, normalize, smoothstep, sqrt, uint, vec2, vec3, vec4 } from 'three/tsl';
-import { FREQUENCY, latticeBases, latticeIndex, LATTICES, PLANET_RADIUS, type LatticeName } from './shape';
+import { FREQUENCY, latticeBases, latticeIndex, LATTICES, PLANET_RADIUS, smooth, type LatticeName, type Place } from './shape';
 import { noiseAt, type Bases, type LandNodes } from './shapeNodes';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -35,7 +35,11 @@ export interface Town {
   y: number;
   z: number;
   radius: number;
+  /** How far its streets are turned from east, radians. */
+  turn: number;
 }
+/** Streets lie this far apart, the lots along them half as far, metres; every sixth street is wide. */
+export const BLOCK = 130;
 const cells = new Float32Array(LATTICES * 4), parts = new Float32Array(LATTICES * 4);
 /** The nearest city or town to a place, whether or not the land there would have it. */
 export function townNear(ux: number, uy: number, uz: number, kind: 'cities' | 'towns'): Town | null {
@@ -50,10 +54,18 @@ export function townNear(ux: number, uy: number, uz: number, kind: 'cities' | 't
     if (far / radius >= near) continue;
     near = far / radius;
     const x = ux * PLANET_RADIUS + d[0], y = uy * PLANET_RADIUS + d[1], z = uz * PLANET_RADIUS + d[2], l = 1 / Math.hypot(x, y, z);
-    best = { x: x * l, y: y * l, z: z * l, radius };
+    best = { x: x * l, y: y * l, z: z * l, radius, turn: (h[0] + h[1]) * 9.4 };
   }
   return best;
 }
+
+/** How much people want to live there (0 to about 1.2), and how closely they have built `d` radii from a town's middle. */
+export function peopleAt(land: Place): number {
+  const lean = Math.hypot(...land.slope), shore = smooth(0.09, 0.01, land.inland) * 0.5 + 0.6;
+  const good = smooth(1.5, 6, land.height) * smooth(1100, 300, land.height) * smooth(0.3, 0.12, lean) * smooth(1, 9, land.warmth) * smooth(0.1, 0.34, land.wet) * smooth(1.05, 0.7, land.wet);
+  return good * Math.min(1.2, Math.max(0.12, land.hilly * -0.9 + shore));
+}
+export const builtUp = (d: number): number => Math.exp(-5 * d * d) * 0.75 + smooth(1, 0.25, d) * 0.5;
 
 /** How bright towns are at a place, and how much of it is built on, 0 to 1. `texel` is what the picture can hold, m. */
 export function townNodes(rel: N, unit: N, texel: N, land: LandNodes, lean: N, bases: Bases, place: N): { lights: N; built: N } {
@@ -85,12 +97,12 @@ export function townNodes(rel: N, unit: N, texel: N, land: LandNodes, lean: N, b
     // Its streets: one square net, turned as its own number says, with a wide road every sixth.
     const turn = own.mul(9.4), east = normalize(cross(vec3(0, 1, 0), unit)), north = cross(unit, east), a = east.mul(turn.cos()).add(north.mul(turn.sin())), b = cross(unit, a);
     const p = vec2(dot(way, a), dot(way, b)).toVar();
-    const net = (step: number, wide: number): N => {
-      const away = abs(fract(p.div(step)).sub(0.5)).mul(step), w = max(texel.mul(0.8), wide), line = smoothstep(w, w.mul(0.4), away);
+    const net = (step: number, wide: number, shift: number): N => {
+      const away = abs(fract(p.div(step).add(shift)).sub(0.5)).mul(step), w = max(texel.mul(0.8), wide), line = smoothstep(w, w.mul(0.4), away);
       // Finer than the picture: its mean instead.
       return mix(max(line.x, line.y).mul(min(float(wide).mul(1.6).div(w), 1).mul(0.6).add(0.4)), float((2.2 * wide) / step), smoothstep(step * 0.22, step * 0.5, texel));
     };
-    const streets = net(130, 7).mul(0.75).add(net(780, 16)).toVar();
+    const streets = net(BLOCK, 7, 0).mul(0.75).add(net(BLOCK * 6, 14, 5 / 12)).toVar();
     // Lamps along them, once a picture can hold one.
     const lamps = smoothstep(0.35, 0.1, length(fract(p.div(32.5)).sub(0.5))).mul(2.6);
     streets.mulAssign(mix(lamps.add(0.12), 1, smoothstep(5, 12, texel)));

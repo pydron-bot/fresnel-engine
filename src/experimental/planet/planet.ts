@@ -6,13 +6,14 @@
 import * as THREE from 'three/webgpu';
 import { dot, Fn, max, mix, renderOutput, texture, uv, vec3, vec4 } from 'three/tsl';
 import type { QualityTier } from '../../core/quality';
-import { allAtOnce, type Steps } from '../../core/steps';
+import type { Steps } from '../../core/steps';
 import { AirNodes, airTables, type AirTables } from './air';
 import { cloudVolume, PlanetClouds, type CloudSettings } from './clouds';
 import { SquarePicker } from './quadtree';
-import { heightAt, smooth } from './shape';
+import { heightAt, PLANET_RADIUS, smooth } from './shape';
 import { PlanetSky } from './sky';
 import { PlanetSurface } from './surface';
+import { PlanetStanding, type StandingBudget } from './standing';
 import { GroundPictures } from './tiles';
 import { PlanetView } from './view';
 import { PlanetWaves } from './water';
@@ -36,15 +37,18 @@ export interface PlanetBudget {
   stars: number;
   samples: number;
   clouds: CloudSettings;
+  standing: StandingBudget;
 }
 
 /** What each tier is given. */
 export function planetFor(tier: QualityTier): PlanetBudget {
   const small = tier === 'phone' || tier === 'low';
-  if (small) return { grid: 24, squares: 160, spread: 5.6, texels: 112, across: 14, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 } };
+  if (small) return { grid: 24, squares: 160, spread: 5.6, texels: 112, across: 14, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 45, houses: 700, town: 900, shadow: 512, cells: 40 } };
   const ultra = tier === 'ultra';
-  return { grid: 32, squares: 400, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 136, across: ultra ? 22 : 21, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 } };
+  return { grid: 32, squares: 400, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 136, across: ultra ? 22 : 21, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 }, standing: { trees: 620, reach: 460, near: 75, houses: 2400, town: 1700, shadow: 1024, cells: 90 } };
 }
+
+type PlanetPlants = ConstructorParameters<typeof PlanetStanding> extends [unknown, unknown, infer P, infer M, unknown] ? { plants: P; maps: M } : never;
 
 export interface PlanetFrame {
   /** Where the camera stands: a unit direction from the planet's middle, and metres above the sea. */
@@ -54,8 +58,8 @@ export interface PlanetFrame {
   sun: THREE.Vector3;
   /** Metres above the sea of the ground under the camera; worked out when left out. */
   ground?: number;
-  /** What the picture's brightness is multiplied by. */
-  exposure: number;
+  /** What the picture's brightness is multiplied by; `Planet.brightness` when left out. */
+  exposure?: number;
   dt: number;
 }
 
@@ -69,15 +73,20 @@ export class Planet {
   readonly air: AirNodes;
   readonly clouds: PlanetClouds;
   readonly waves = new PlanetWaves();
+  readonly standing: PlanetStanding;
   /** The camera's picture before tone mapping: light, and how far away in km. */
   readonly target: THREE.RenderTarget;
   private readonly eye = { x: 0, y: 1, z: 0, altitude: 2, ground: 0 };
   private readonly out: THREE.QuadMesh;
   private readonly matrix = new THREE.Matrix4();
   private readonly turn = new THREE.Matrix4();
+  private readonly lightA = new Float64Array(3);
+  private readonly lightB = new Float64Array(3);
   private frame = 1;
+  /** Metres: the planet's radius. */
+  readonly radius = PLANET_RADIUS;
 
-  constructor(readonly budget: PlanetBudget, readonly tables: AirTables, volume: THREE.Data3DTexture, webgl: boolean) {
+  constructor(readonly budget: PlanetBudget, readonly tables: AirTables, volume: THREE.Data3DTexture, plants: PlanetPlants, webgl: boolean) {
     this.view.webgl = webgl;
     this.air = new AirNodes(tables);
     this.picker = new SquarePicker(budget.spread, budget.squares);
@@ -86,9 +95,11 @@ export class Planet {
     this.target.texture.name = 'planet: picture';
     this.clouds = new PlanetClouds(this.view, this.air, volume, budget.clouds, this.target.texture);
     this.sky = new PlanetSky(this.view, this.air, { steps: budget.skySteps, stars: budget.stars, size: 1.6 });
-    this.surface = new PlanetSurface(budget.grid, budget.squares, { view: this.view, air: this.air, pictures: this.pictures, sky: this.sky.target.texture, clouds: this.clouds.target.texture, waves: this.waves, shade: (rel, unit) => this.clouds.shade(rel, unit), steps: budget.airSteps });
+    const shade = (rel: N, unit: N): N => this.clouds.shade(rel, unit);
+    this.standing = new PlanetStanding(budget.standing, { view: this.view, air: this.air, shade }, plants.plants, plants.maps, budget.grid > 24);
+    this.surface = new PlanetSurface(budget.grid, budget.squares, { sunMap: this.standing.sunMap, view: this.view, air: this.air, pictures: this.pictures, sky: this.sky.target.texture, clouds: this.clouds.target.texture, waves: this.waves, shade, steps: budget.airSteps });
     this.view.spread.value = budget.spread;
-    this.scene.add(this.surface.mesh, this.sky.dome, this.sky.stars);
+    this.scene.add(this.standing.group, this.surface.mesh, this.sky.dome, this.sky.stars);
     this.scene.matrixWorldAutoUpdate = false;
     const m = new THREE.NodeMaterial();
     m.name = 'planet: to the screen';
@@ -120,7 +131,10 @@ export class Planet {
     eye.ground = f.ground ?? Math.max(0, heightAt(eye.x, eye.y, eye.z));
     view.set(eye, f.altitude, eye.ground, f.sun);
     view.time.value = (view.time.value + f.dt) % 3600;
-    view.exposure.value = f.exposure;
+    view.exposure.value = f.exposure ?? this.brightness(f.place, f.altitude, f.sun);
+    view.haze.value = 0.9 - 0.42 * smooth(1500, 25_000, f.altitude);
+    // Lamps are to be seen beside a lit half of the planet, too.
+    view.lamps.value = 2.1 / view.exposure.value;
     view.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, this.target.height);
     camera.position.set(0, 0, 0);
     camera.updateMatrixWorld();
@@ -140,6 +154,15 @@ export class Planet {
     this.pictures.wish(picker, this.frame, f.dt);
   }
 
+  /** How far to open the eye: by the light under the camera low down, by that of the whole lit side far out. */
+  brightness(place: THREE.Vector3, altitude: number, sun: THREE.Vector3): number {
+    const up = place.dot(sun), a = this.lightA, b = this.lightB;
+    this.tables.sun(0, up, a);
+    this.tables.sky(up, b);
+    const light = 0.2 * ((a[1] * Math.max(up, 0.03)) / Math.PI + b[1]), near = Math.min(42, 0.285 / Math.max(1e-5, light) ** 0.75), k = smooth(5, 6.6, Math.log10(Math.max(altitude, 1)));
+    return Math.exp(Math.log(near) * (1 - k) + Math.log(2.6) * k);
+  }
+
   /** Draws the ground pictures still missing (all of them with `all`, behind a loading screen), then the planet. */
   render(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, all = false): void {
     const { pictures, picker, eye } = this, target = renderer.getRenderTarget(), space = renderer.outputColorSpace, tone = renderer.toneMapping, clear = renderer.autoClear;
@@ -149,7 +172,9 @@ export class Planet {
     if (picker.roots.some((r) => r.slot < 0)) pictures.drawFirst(renderer, picker.roots, this.frame);
     pictures.draw(renderer, all ? 1e4 : this.budget.pictures, this.frame, all);
     this.surface.fill(picker, eye.x, eye.y, eye.z);
+    this.standing.update(this.view.up.value, eye.altitude, eye.altitude - eye.ground, picker.planes, picker.roots, all);
     this.sky.draw(renderer);
+    this.standing.draw(renderer);
     this.clouds.drawWeather(renderer);
     renderer.setRenderTarget(this.target);
     renderer.render(this.scene, camera);
@@ -162,7 +187,43 @@ export class Planet {
     if (this.frame % 256 === 0) picker.prune(this.frame - 600, (s) => pictures.forget(s));
   }
 
+  /** Frames so far. */
+  get frames(): number {
+    return this.frame;
+  }
+  /** What the last frame drew. */
+  get stats(): { squares: number; ground: number; standing: number; triangles: number; waiting: number; pictures: number } {
+    const ground = this.surface.triangles, standing = this.standing.triangles;
+    return { squares: this.picker.count, ground, standing, triangles: ground + standing, waiting: this.pictures.waiting, pictures: this.pictures.drawn };
+  }
+
+  /**
+   * Compiles all there is behind a loading screen, also what is not in view yet, and draws it once: nothing is
+   * compiled afterwards. Needed again with a new renderer.
+   */
+  async warm(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, frame: PlanetFrame): Promise<void> {
+    this.standing.showAll = true;
+    const before = renderer.getRenderTarget();
+    this.update(camera, frame);
+    this.standing.update(this.view.up.value, frame.altitude, 0, this.picker.planes, this.picker.roots);
+    this.sky.draw(renderer);
+    renderer.setRenderTarget(this.target);
+    try {
+      await renderer.compileAsync(this.scene, camera);
+    } finally {
+      renderer.setRenderTarget(before);
+    }
+    this.render(renderer, camera, true);
+    this.standing.showAll = false;
+  }
+  /** After a lost device: what was drawn into pictures is gone, and has to be drawn again. */
+  forget(): void {
+    this.pictures.forgetAll();
+    this.clouds.forget();
+  }
+
   dispose(): void {
+    this.standing.dispose();
     this.surface.dispose();
     this.pictures.dispose();
     this.sky.dispose();
@@ -175,6 +236,6 @@ export class Planet {
 /** Makes a planet, a few milliseconds a piece. */
 export function* planetSteps(budget: PlanetBudget, webgl: boolean): Steps<Planet> {
   const tables = yield* airTables();
-  return new Planet(budget, tables, yield* cloudVolume(), webgl);
+  const volume = yield* cloudVolume();
+  return new Planet(budget, tables, volume, yield* PlanetStanding.steps(budget.grid > 24), webgl);
 }
-export const makePlanet = (budget: PlanetBudget, webgl: boolean): Planet => allAtOnce(planetSteps(budget, webgl));

@@ -260,9 +260,9 @@ export class PlanetClouds {
       If(ice.z.greaterThan(0).and(t.greaterThan(0)).and(t.lessThan(here)), () => {
         const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), w = this.sky(unit).toVar();
         const coarse = t.mul(view.pixel).div(this.settings.scale), east: N = normalize((cross(vec3(0, 1, 0), unit as N) as N).add(1e-5)), along = dot(rel, east), comb = rel.sub(east.mul(along.mul(0.8)));
-        const threads = mix(this.noise(comb.mul(1.7), 0).w.mul(0.6).add(this.noise(comb.mul(0.9), 1).w.mul(0.4)), 0.5, smoothstep(6, 40, coarse));
+        const fine = this.noise(comb.mul(vec3(2.3)), 1).w, threads = this.noise(comb.mul(1.1), 0).w.mul(0.5).add(mix(this.noise(comb.mul(0.8), 1).w, 0.5, smoothstep(3, 14, coarse)).mul(0.3)).add(mix(fine, 0.5, smoothstep(1.2, 6, coarse)).mul(0.2));
         const graze = min(float(1).div(max(abs(dot(dir, unit)), 0.12)), 4);
-        const a = exp(clamp(w.z.mul(this.amount).add(threads.sub(0.62).mul(1.3)).sub(0.12), 0, 1).mul(-0.42).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
+        const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(-0.3).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
         const sheet = lit(t, a.mul(phase.mul(0.9).add(0.08)).mul(Math.PI), a.mul(0.9), a).toVar();
         If(above, () => {
           light.assign(light.mul(a.oneMinus()).add(sheet));
@@ -275,13 +275,15 @@ export class PlanetClouds {
     })();
   }
 
-  /** The clouds over a picture of the scene, at full size: read between the four nearest that lie as far away. */
+  /** The clouds over a picture of the scene, at full size: smoothed over the nine nearest that lie as far away, which
+   * also takes the grain of the march out (its pattern evens out over three by three). */
   over(scene: N, sceneTexture: THREE.Texture, st: N): N {
     const { size } = this;
-    const at = st.mul(size).sub(0.5), base = floor(at), f = at.sub(base).toVar(), sum = vec4(0).toVar(), total = float(0).toVar(), here = scene.w;
-    for (let i = 0; i < 4; i++) {
-      const o = vec2(i & 1, i >> 1), p = base.add(o).add(0.5).div(size), there = read(sceneTexture, p).w;
-      const k = (i & 1 ? f.x : f.x.oneMinus()).mul(i >> 1 ? f.y : f.y.oneMinus()).mul(select(abs(there.sub(here)).lessThan(min(there, here).mul(0.15).add(0.01)).or(min(there, here).greaterThan(150)), 1, 0.002)).add(1e-5).toVar();
+    const side = (f: N, i: number): N => (i === 0 ? f.oneMinus().mul(f.oneMinus()).mul(0.5) : i === 1 ? f.sub(0.5).mul(f.sub(0.5)).negate().add(0.75) : f.mul(f).mul(0.5));
+    const at = st.mul(size).sub(1), base = floor(at), f = at.sub(base).toVar(), sum = vec4(0).toVar(), total = float(0).toVar(), here = scene.w;
+    for (let i = 0; i < 9; i++) {
+      const x = i % 3, y = (i / 3) | 0, p = base.add(vec2(x, y)).add(0.5).div(size), there = read(sceneTexture, p).w;
+      const k = side(f.x, x).mul(side(f.y, y)).mul(select(abs(there.sub(here)).lessThan(min(there, here).mul(0.15).add(0.01)).or(min(there, here).greaterThan(150)), 1, 0.002)).add(1e-5).toVar();
       sum.addAssign((texture(this.target.texture, p) as N).level(0).mul(k));
       total.addAssign(k);
     }

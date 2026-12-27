@@ -14,6 +14,8 @@ export interface PlanetPlace {
   lat: number;
   lon: number;
   heading: number;
+  /** Metres above the ground to look from, when that is more than one's own height: a roof, a tower. */
+  up?: number;
 }
 
 const D = Math.PI / 180;
@@ -58,10 +60,11 @@ export class PlanetJourney {
   private dive: { from: THREE.Vector3; to: THREE.Vector3; heading: THREE.Vector3; start: number; peak: number; end: number; angle: number; time: number; length: number } | null = null;
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
+  private readonly c = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
 
   /** Stands at a place at once. */
-  stand(at: PlanetPlace, climb = 0): void {
+  stand(at: PlanetPlace, climb = this.climbTo(at.up ?? 0)): void {
     direction(at.lat, at.lon, this.place);
     tangent(this.place, at.heading, this.along);
     this.climb = climb;
@@ -106,7 +109,7 @@ export class PlanetJourney {
   }
 
   /** Sets off for a place: down to it from high up, or over and down again from the ground. */
-  goTo(at: PlanetPlace, seconds = 9, end = 0): void {
+  goTo(at: PlanetPlace, seconds = 9, end = this.climbTo(at.up ?? 0)): void {
     const to = direction(at.lat, at.lon), heading = tangent(to, at.heading), angle = this.place.angleTo(to);
     // Far enough up to see where one is going.
     const peak = Math.max(this.climb, this.climbTo(angle * PLANET_RADIUS * 0.9));
@@ -121,9 +124,7 @@ export class PlanetJourney {
     if (d) {
       d.time = Math.min(d.length, d.time + dt);
       const t = d.time / d.length, rise = d.peak > d.start + 0.02 ? 0.36 : 0, up = rise ? ease(clamp01(t / rise)) : 1, down = ease(clamp01((t - rise * 0.8) / (1 - rise * 0.8)));
-      const was = this.climb;
       this.climb = (d.start + (d.peak - d.start) * up) * (1 - down) + d.end * down;
-      void was;
       // Over the ball mostly while high: the ground does not race past.
       const s = ease(clamp01((t - rise * 0.35) / (0.72 - rise * 0.35)));
       if (d.angle > 1e-9) {
@@ -172,7 +173,7 @@ export class PlanetJourney {
     const down = dip + lean + (90 - dip - lean) * smooth(0.84, 0.985, c), pitch = Math.max(-90, Math.min(85, this.tilt * (1 - smooth(0.7, 0.95, c)) - down)) * D;
     const look = this.a.copy(this.along).multiplyScalar(Math.cos(pitch)).addScaledVector(this.place, Math.sin(pitch));
     const up = this.b.copy(this.place).multiplyScalar(Math.cos(pitch)).addScaledVector(this.along, -Math.sin(pitch));
-    const right = new THREE.Vector3().crossVectors(look, up);
+    const right = this.c.crossVectors(look, up);
     camera.quaternion.setFromRotationMatrix(this.m.makeBasis(right, up, look.negate()));
   }
 }

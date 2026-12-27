@@ -151,6 +151,8 @@ export interface Place {
   inland: number;
   /** 0 flat land to 1 high mountains. */
   rugged: number;
+  /** -1 to 1: gentle to hilly country. */
+  hilly: number;
   /** Degrees Celsius at the ground. */
   warmth: number;
   /** 0 desert to 1 rain forest. */
@@ -158,7 +160,7 @@ export interface Place {
   /** 0 to 1: sand dunes. */
   dunes: number;
 }
-export const newPlace = (): Place => ({ height: 0, slope: [0, 0, 0], inland: 0, rugged: 0, warmth: 0, wet: 0, dunes: 0 });
+export const newPlace = (): Place => ({ height: 0, slope: [0, 0, 0], inland: 0, rugged: 0, hilly: 0, warmth: 0, wet: 0, dunes: 0 });
 
 const W = NAMES.reduce((o, n) => Object.assign(o, { [n]: latticeIndex(n) }), {} as Record<LatticeName, number>);
 
@@ -250,6 +252,7 @@ export function landAt(ux: number, uy: number, uz: number, finest = 0, out: Plac
   out.slope[2] = gz * run;
   out.inland = c;
   out.rugged = rugged;
+  out.hilly = hilly;
   out.warmth = 29 - 46 * Math.pow(far / 90, 1.7) - 0.0062 * Math.max(0, out.height) + hilly * 3 + wetness * 3;
   out.wet = wet;
   out.dunes = dunes;

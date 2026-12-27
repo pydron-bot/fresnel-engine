@@ -25,6 +25,8 @@ export class PlanetView implements SkyView {
   readonly depthEnd: N = uniform(1 / 40);
   /** What tone mapping multiplies by; shaders that glow by themselves divide by it. */
   readonly exposure: N = uniform(1);
+  /** How much of the air in front of the ground is shown where one can see through it. */
+  readonly haze: N = uniform(1);
   /** How bright a town's lamps are, before exposure. */
   readonly lamps: N = uniform(0.03);
   /** The middle of the picture as a direction, and what a step to its right and its top edge adds. */
