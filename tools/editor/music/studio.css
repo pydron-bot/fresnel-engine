@@ -585,3 +585,38 @@ summary {
 .bad[aria-invalid='true'] {
   border-color: #ffbf76;
 }
+
+.se-seq-l {
+  align-items: end;
+  width: min(100%, 240px);
+}
+.se-seq-l label {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--dim);
+  width: 64px;
+}
+.se-seq-l :is(select, input),
+.score-editor button,
+.score-editor button.se-chip {
+  min-height: 40px;
+  min-width: 40px;
+}
+.se-seq-r button {
+  padding-inline: 5px;
+}
+.se-seq-r .danger {
+  margin-left: 14px;
+}
+.se-block .se-x {
+  min-width: 40px;
+  height: 40px;
+}
+.se-block b {
+  margin-right: 36px;
+}
+:is(.part, .se-seq-row):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
