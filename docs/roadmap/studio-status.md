@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 41 · Take a town with you · feat/studio-town-play
+
+Built on Job 40. [Guide with twelve views of the editor and the published game](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-town-play/docs/roadmap/studio-town-play.md) at 02a482b9.
+
+- Changelog — Play → Walk starts on foot. Drive traffic and parked cars with the stick and pedals or keys. Stop, leave the car and pick it up later. Town → Town files → Export playable town makes a web folder using Studio’s existing player build settings and site writer.
+- Uses the Studio SceneRuntime character and engine sedan simulation. House footprints and posts block motion. Pedestrians and cars wait. The route trial remains separate. Play sessions reset on Stop. No interiors, swimming or damage. Garden decorations and boats are scenery.
+- Eleven focused tests passed. I exercised the editor and exported folder with both touch and desktop controls on software WebGPU and WebGL 2. After seeing a missed exit on WebGPU I added a half-second pause between braking to a stop and reversing and reran both paths. All four complete runs passed and all 24 screenshots were reviewed. Phone peak across the samples was 56 draws and 152,603 triangles. Zero new pipelines. No physical phone run.
+- Exported Harbour with nine people at 19:00. Unpacked it on a second local server at a nested path. Only index.html (3,650 bytes) and player.js (2,117,803 bytes) were requested. Terrain generation travels in the player, with literal custom terrain when needed.
+- Full local regression checks are in progress. Job 40 type checks, library, package, Studio, site, road and land smoke tests passed. One portability example timed out under load. I will report the isolated rerun and remaining checks.
+
 ## Job 40 · Towns by touch · feat/studio-towns-2
 
 From 3ff183e8 with main df14a949 merged. [Guide, twelve WebGPU views, recordings and Dockside](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-towns-2/docs/roadmap/studio-towns-2.md) at 9a0c8bd8.
