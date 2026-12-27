@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 114 (Part 2: `features/scans`) complete (`origin/wip/planet-land` @ `87024f3e`)
+
+- **Measured `examples/features/scans/` (`garden.spz`, `633,640` splats) on Quadro P1000 (`0` console errors, `0` in-play compiles: `28→28` High, `32→32` Ultra, `22→22` WebGL 2):**
+  - **Keep `splats.solid.visible = true` ON:** visually identical and **11–13% faster** on High (`15.5` vs `17.6 ms` evening, `15.4` vs `17.3 ms` night) and Ultra (`56.1` vs `64.5 ms` evening, `54.9` vs `60.0 ms` night); wash on Phone (`5.6–5.7` vs `5.4–5.7 ms`).
+  - **30 s live tour (`high_gpu`, `3,640` frames, `380` sorts):** `dtMed 2.7 ms`, `dtP95 22.1 ms`, `dtMax 339 ms`, `sortMed 11.8 ms`, `sortMax 45.8 ms`, `0` compiles.
+  - **Visual faults flagged:** fast-turn `90°` snap causes visible brown smearing/wrong sort ordering across foreground flagstones until the worker sort finishes; stale night interior glow during instant jump to `17.5 h`; fine stipple/moiré on lit wallpaper at phone `390×844`; Ultra runs `3.6×` slower than High (`55–65 ms` vs `15.4 ms`, `32` vs `28` pipelines) at the same splat count and resolution.
+- **Report & proofs:** `docs/benchmarks/j114_scans.md` + 10 WebPs in `docs/benchmarks/j114_scans_proof/`. Next: `features/flocks` on `wip/planet-land` (running now).
+
 ## 2026-12-27 — Job 114 (Part 1: `features/planet`) complete (`origin/wip/planet-land` @ `87024f3e`)
 
 - **Measured `examples/features/planet/` on Quadro P1000 (`0` console/page errors across all 24 views, `phone`/`high`/`ultra` WebGPU + `high` WebGL 2):**
