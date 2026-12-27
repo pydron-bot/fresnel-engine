@@ -58,3 +58,14 @@ npm run build:studio
 ROADMAP_SHOTS=/tmp/land-gl node tools/editor/land-smoke.mjs
 ROADMAP_SHOTS=/tmp/land-gpu node tools/editor/land-smoke.mjs --webgpu
 ```
+
+## Browser checks
+
+| Screen | Edit the ridge | Map with a new channel | Play |
+| --- | --- | --- | --- |
+| 390 × 780 touch | [Settings](studio-proof/land-phone-settings.jpg) | [Map](studio-proof/land-phone-map.jpg) | [Play](studio-proof/land-phone-play.jpg) |
+| 1120 × 740 mouse | [Settings](studio-proof/land-desktop-settings.jpg) | [Map](studio-proof/land-desktop-map.jpg) | [Play](studio-proof/land-desktop-play.jpg) |
+
+Chromium with software WebGPU (pictured) and WebGL 2 completed both profiles. Each run cancelled a gesture, moved a ridge point, undid and redid the move, changed the rise, cut a river under Quay, hand-painted a strip, applied a height rule, roughened and eroded the hillside, reloaded, exported, restored the sample, undid the restore and deleted the ridge. The captured phone views used at most 32 draws and 131,591 triangles. No hardware timing is implied.
+
+For each saved sketch the Studio build and command-line build matched byte for byte. The two phone builds were 636,433 bytes each. Mouse strokes sampled in separate browser runs produced 636,468 and 636,467 bytes. The reproducible input is the saved sketch, including the actual points along the stroke.

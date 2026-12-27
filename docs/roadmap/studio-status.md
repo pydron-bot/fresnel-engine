@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 39 · shapes of land · feat/studio-land
+
+Based on feat/studio-towns, including its traffic adapter and map repair. [How to use the tools, screenshots and limits](studio-land.md). Both road trials have **Land**. Each feature retains its ID and supports reshape, redraw, reverse and delete. Road grading follows the new ground. Slope rules use the final heights and explicit paint wins. Dry trials only gain a water surface while a coast or river exists.
+
+Nine land tests passed, including four-way seams, conservation in the erosion brush, stable noise, curved ramps, paint priority and a river turning a road into a bridge and back. Browser edits by finger and mouse passed on software WebGPU and WebGL 2. The same sketch produced identical game bytes on both sides of the Studio / CLI comparison in each run. I inspected all twelve frames. No physical phone testing.
+
+Full suite in eight shards — 5,672 passed, one skipped, one inherited Curbside failure described below. Typecheck, build, package check and Studio build passed. Site build passed with Node's heap raised to 4 GiB for that invocation after the default 2 GiB ran out. Larger Studio browser checks are still in progress.
+
+**Suggested release text** — Sculpt hills, ridges, valleys, terraces, channels and coasts across tiles. Draw a ramp between levels, roughen a slope or move soil downhill. Paint by height and slope and keep the places you coloured by hand.
+
 ## Job 38 · regression update · feat/studio-towns at bc48860d
 
 Both control-only redraws passed on WebGL 2 (28 homes each), as did the existing Trail Valley editor and drive test after a fix for idle map presentation. The engine dependency check caught a direct reference to the urban kit. Studio now supplies RoadGraph. The API manifest, town and dependency tests passed together on rerun. Typecheck, library, package, Studio and site builds passed before that last wiring change. Studio typecheck passed again after it.
