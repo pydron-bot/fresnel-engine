@@ -1,10 +1,13 @@
 /** What every shader of the planet shares: where the camera stands, the sun, and the depth all of them write. */
 import * as THREE from 'three/webgpu';
-import { cameraProjectionMatrix as projection, cameraViewMatrix as looking, log2, max, step, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraProjectionMatrix as projection, cameraViewMatrix as looking, exp, float, log2, max, step, uniform, vec3, vec4 } from 'three/tsl';
 import type { SkyView } from './air';
 import { GROUND_KM } from './air';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Lamplight in the air of a town, over a stretch of so many metres. */
+export const townHaze = (view: PlanetView, far: N): N => vec3(1, 0.62, 0.42).mul(float(1).sub(exp(far.div(-6500)))).mul(view.town.mul(view.lamps).mul(0.05));
 
 export class PlanetView implements SkyView {
   /** The point under the camera (unit), and the camera's height above the sea, m and km. */
@@ -27,6 +30,8 @@ export class PlanetView implements SkyView {
   readonly exposure: N = uniform(1);
   /** How much of the air in front of the ground is shown where one can see through it. */
   readonly haze: N = uniform(1);
+  /** 0 to 1: how far the camera is in a town at night, under its haze. */
+  readonly town: N = uniform(0);
   /** How bright a town's lamps are, before exposure. */
   readonly lamps: N = uniform(0.03);
   /** The middle of the picture as a direction, and what a step to its right and its top edge adds. */

@@ -37,12 +37,12 @@ export function groundColour(land: LandNodes, lean: N): { colour: N; ice: N } {
   // Bare: pale sand to red rock, by the patches; grey where it is cold.
   const sand = mix(vec3(0.46, 0.31, 0.175), vec3(0.34, 0.185, 0.09), smoothstep(-0.25, 0.35, hilly.add(spots.mul(0.35))));
   const bare = mix(vec3(0.17, 0.145, 0.115), mix(sand, vec3(0.5, 0.35, 0.2), dunes), smoothstep(2, 16, t));
-  const steppe = mix(vec3(0.155, 0.13, 0.06), vec3(0.085, 0.1, 0.034), smoothstep(0.24, 0.48, w));
-  const wood = mix(vec3(0.026, 0.045, 0.018), vec3(0.016, 0.043, 0.0115), smoothstep(14, 24, t));
+  const steppe = mix(vec3(0.19, 0.155, 0.07), vec3(0.075, 0.112, 0.03), smoothstep(0.24, 0.48, w));
+  const wood = mix(vec3(0.03, 0.052, 0.02), vec3(0.021, 0.052, 0.014), smoothstep(14, 24, t));
   const colour = mix(bare, steppe, smoothstep(0.17, 0.33, w).mul(smoothstep(-3, 6, t))).toVar();
   colour.assign(mix(colour, wood, smoothstep(0.42, 0.62, w).mul(smoothstep(0, 7, t))));
   // Tundra, then rock where nothing holds on.
-  colour.assign(mix(colour, vec3(0.1, 0.092, 0.055), smoothstep(-4, 2, t).mul(smoothstep(8, 2, t)).mul(0.8)));
+  colour.assign(mix(colour, vec3(0.12, 0.115, 0.058), smoothstep(-4, 2, t).mul(smoothstep(8, 2, t)).mul(0.8)));
   const rock = mix(vec3(0.15, 0.135, 0.12), vec3(0.24, 0.15, 0.09), smoothstep(0.35, 0.1, wet)).mul(spots.mul(0.35).add(1));
   colour.assign(mix(colour, rock, smoothstep(0.42, 0.85, lean.add(rugged.mul(0.1)))));
   colour.mulAssign(spots.mul(0.22).add(1));

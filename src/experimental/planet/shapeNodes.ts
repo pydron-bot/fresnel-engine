@@ -136,9 +136,14 @@ export function landNodes(rel: N, unit: N, finest: N, bases: Bases, place: N = i
 
   If(dunes.greaterThan(0).and(finest.lessThan(700)), () => {
     const seen = dunes.mul(smoothstep(350, 700, finest).oneMinus()).mul(LAND.dune).toVar(), i = latticeIndex('dunes');
-    const n4 = named('dunes').toVar(), v = n4.w, r = sqrt(v.mul(v).add(0.002)).toVar();
-    height.addAssign(seen.mul(r.mul(1.6).oneMinus()));
-    g.addAssign(n4.xyz.mul(vec3(FREQUENCY[i * 3], FREQUENCY[i * 3 + 1], FREQUENCY[i * 3 + 2])).mul(seen.mul(-1.6).mul(v).div(r)));
+    const n4 = named('dunes').toVar(), v = n4.w, r = sqrt(v.mul(v).add(0.0008)).toVar(), k = r.mul(1.6).oneMinus().toVar();
+    height.addAssign(seen.mul(k).mul(abs(k)));
+    g.addAssign(n4.xyz.mul(vec3(FREQUENCY[i * 3], FREQUENCY[i * 3 + 1], FREQUENCY[i * 3 + 2])).mul(seen.mul(abs(k)).mul(-3.2).mul(v).div(r)));
+    If(finest.lessThan(200), () => {
+      const small = dunes.mul(smoothstep(100, 200, finest).oneMinus()).mul(LAND.dune * 0.13).toVar(), j = latticeIndex('dunelets'), m4 = named('dunelets').toVar(), q = sqrt(m4.w.mul(m4.w).add(0.0008)).toVar();
+      height.addAssign(small.mul(q.mul(1.6).oneMinus()));
+      g.addAssign(m4.xyz.mul(vec3(FREQUENCY[j * 3], FREQUENCY[j * 3 + 1], FREQUENCY[j * 3 + 2])).mul(small.mul(-1.6).mul(m4.w).div(q)));
+    });
   });
 
   const e = min(abs(height).div(14), 1).toVar();

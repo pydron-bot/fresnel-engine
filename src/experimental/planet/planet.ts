@@ -45,9 +45,9 @@ export interface PlanetBudget {
 /** What each tier is given. */
 export function planetFor(tier: QualityTier): PlanetBudget {
   const small = tier === 'phone' || tier === 'low';
-  if (small) return { grid: 16, squares: 420, spread: 4.8, texels: 112, across: 20, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 38, close: 10, houses: 700, town: 900, shadow: 512, cells: 40 } };
+  if (small) return { grid: 16, squares: 420, spread: 4.8, texels: 96, across: 21, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 38, close: 10, houses: 700, town: 900, shadow: 512, cells: 40 } };
   const ultra = tier === 'ultra';
-  return { grid: 28, squares: 520, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 136, across: ultra ? 22 : 21, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 }, standing: { trees: 620, reach: 460, near: 75, close: 40, houses: 2400, town: 1700, shadow: 1024, cells: 90 } };
+  return { grid: 28, squares: 520, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 128, across: ultra ? 22 : 23, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 }, standing: { trees: 620, reach: 460, near: 75, close: 40, houses: 2400, town: 1700, shadow: 1024, cells: 90 } };
 }
 
 type PlanetPlants = ConstructorParameters<typeof PlanetStanding> extends [unknown, unknown, infer P, infer M, unknown] ? { plants: P; maps: M } : never;
@@ -114,10 +114,10 @@ export class Planet {
     m.fragmentNode = Fn(() => {
       const st = uv(), c: N = texture(this.target.texture, st), all: N = this.clouds.over(c, this.target.texture, st);
       const lit: N = (max(all, 0) as N).mul(this.view.exposure).add(this.glow.at(st).mul(0.09)).toVar(), grey: N = dot(lit, vec3(0.2126, 0.7152, 0.0722));
-      const shown: N = renderOutput(vec4(max(mix(vec3(grey), lit, 1.22) as N, 0) as N, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace);
+      const shown: N = renderOutput(vec4(max(mix(vec3(grey), lit, 1.2) as N, 0) as N, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace);
       // AgX is flat by design: some of its contrast given back.
       const s = shown.rgb.mul(shown.rgb).mul(shown.rgb.mul(-2).add(3));
-      return vec4(mix(shown.rgb, s, 0.5) as N, 1);
+      return vec4(mix(shown.rgb, s, 0.36) as N, 1);
     })();
     this.out = new THREE.QuadMesh(m);
   }
@@ -140,7 +140,7 @@ export class Planet {
     view.set(eye, f.altitude, eye.ground, f.sun);
     view.time.value = (view.time.value + f.dt) % 3600;
     view.exposure.value = f.exposure ?? this.brightness(f.place, f.altitude, f.sun);
-    view.haze.value = 0.9 - 0.42 * smooth(1500, 25_000, f.altitude);
+    view.haze.value = 0.9 - 0.52 * smooth(1200, 16_000, f.altitude);
     // Lamps are to be seen beside a lit half of the planet, too.
     view.lamps.value = 2.1 / view.exposure.value;
     view.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, this.target.height);
@@ -167,8 +167,8 @@ export class Planet {
     const up = place.dot(sun), a = this.lightA, b = this.lightB;
     this.tables.sun(0, up, a);
     this.tables.sky(up, b);
-    const light = 0.2 * ((a[1] * Math.max(up, 0.03)) / Math.PI + b[1]), near = Math.min(42, 0.285 / Math.max(1e-5, light) ** 0.75), k = smooth(5, 6.6, Math.log10(Math.max(altitude, 1)));
-    return Math.exp(Math.log(near) * (1 - k) + Math.log(2.6) * k);
+    const light = 0.2 * ((a[1] * Math.max(up, 0.03)) / Math.PI + b[1]), near = Math.min(42, 1.33 / Math.max(1e-5, light) ** 0.393), k = smooth(5, 6.6, Math.log10(Math.max(altitude, 1)));
+    return Math.exp(Math.log(near) * (1 - k) + Math.log(3) * k);
   }
 
   /** Draws the ground pictures still missing (all of them with `all`, behind a loading screen), then the planet. */

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, clamp, dot, float, floor, Fn, fract, length, max, min, mix, normalize, positionGeometry, screenCoordinate, select, sin, smoothstep, step, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
+  abs, attribute, clamp, dot, exp, float, floor, Fn, fract, length, max, min, mix, normalize, positionGeometry, screenCoordinate, select, sin, smoothstep, step, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { treeMaps } from '../trees/grove';
@@ -15,7 +15,7 @@ import { BLOCK, builtUp, peopleAt, townNear, type Town } from './cities';
 import { FACES, squareAt, type Square } from './quadtree';
 import { read } from './read';
 import { landAt, newPlace, PLANET_RADIUS, smooth, type Place } from './shape';
-import type { PlanetView } from './view';
+import { townHaze, type PlanetView } from './view';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -419,6 +419,9 @@ export class PlanetStanding {
         this.cullHouses(ex, ey, ez, eye, planes, sunUp && height < 260);
       }
     }
+    // Under a town's haze: its middle, low down, at night.
+    const land = this.town ? builtUp(away(eye, this.town)) : 0, dark = smooth(0.06, -0.1, eye.dot(this.parts.view.sun.value));
+    this.parts.view.town.value = Math.min(1, land * 1.2) * dark * (1 - smooth(600, 3000, height)) * (low ? 1 : 0);
     this.sunMap.on.value = low && sunUp && height < 260 ? 1 - smooth(150, 260, height) : 0;
     if (this.sunMap.on.value > 0) this.sunMap.look(this.parts.view.sun.value, eye, ex, ey, ez);
     if (this.showAll) for (const c of [...this.copies, ...this.shadows]) c.add(0, 0, 0, 0, 0, 0, 0, 0);
@@ -443,7 +446,8 @@ export class PlanetStanding {
       if (k < 0) continue;
       const o = i * 6, x = data[o] - ex, y = data[o + 1] - ey, z = data[o + 2] - ez, d = Math.sqrt(x * x + y * y + z * z);
       if (d > high) continue;
-      const size = data[o + 4] * smooth(high, high * 0.7, d), tall = size * 14, mid = tall * 0.5, yaw = data[o + 3], s = Math.sin(yaw), c = Math.cos(yaw);
+      // It grows as one comes near, and makes room where one stands.
+      const size = data[o + 4] * smooth(high, high * 0.7, d) * smooth(5, 11, d), tall = size * 14, mid = tall * 0.5, yaw = data[o + 3], s = Math.sin(yaw), c = Math.cos(yaw);
       if (sun && d < SUN_MAP * 1.35 && shadows.length) shadows[k].add(x, y, z, size, s, c, data[o + 5], d);
       if (!inside(planes, x + up.x * mid, y + up.y * mid, z + up.z * mid, tall * 0.62)) continue;
       if (d < budget.near * 1.12) near[k].add(x, y, z, size, s, c, data[o + 5], d);
@@ -457,7 +461,7 @@ export class PlanetStanding {
       const o = i * 6, x = data[o] - ex, y = data[o + 1] - ey, z = data[o + 2] - ez, d = Math.sqrt(x * x + y * y + z * z);
       if (d > reach) continue;
       const r = data[o + 3], r2 = data[o + 5], grown = smooth(reach, reach * 0.75, d), tall = data[o + 4] * grown, mid = tall / 2, small = data[o + 4] < 16;
-      const wide = small ? 8 + 7 * r : 15 + 8 * r2, deep = small ? 7 + 6 * r2 : 14 + 9 * r;
+      const wide = small ? 8 + 7 * r : 12 + 7 * r2, deep = small ? 7 + 6 * r2 : 12 + 7 * r;
       if (sun && d < SUN_MAP * 2 && houseShadows) houseShadows.add(x, y, z, tall, wide, deep, r, d);
       if (!inside(planes, x + up.x * mid, y + up.y * mid, z + up.z * mid, mid + 28)) continue;
       // The high ones step back once on their way up.
@@ -509,12 +513,13 @@ export class PlanetStanding {
       const f: N = attribute('aFoliage', 'vec4'), tint: N = attribute('color', 'vec3'), bark: N = texture(map.wood, uv()), leaf: N = texture(map.leaves, uv());
       const far = length(vAt).toVar(), px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), shown = near ? grain.greaterThan(vFade) : grain.lessThan(vFade);
       mix(bark.a, leaf.a, f.x).lessThan(0.38).or((shown as N).not()).discard();
-      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.82, 0.92, 0.7)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
+      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.62, 0.6, 0.5)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
       const lit = this.sunMap.share(vAt, float(0.9));
       // Leaves let the sun through: brightest seen against it.
-      const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.55).add(0.22).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
-      const light = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.5, 0.42, 0.12)).mul(0.6))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.7).add(0.3)));
-      return vec4(albedo.mul(light).mul(vLeft).add(vLight), far.mul(0.001));
+      const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.5).add(0.1).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
+      const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.62, 0.5, 0.16)).mul(0.6))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.7).add(0.3))).toVar();
+      light.addAssign(vec3(1, 0.62, 0.34).mul(view.town.mul(view.lamps).mul(0.12)));
+      return vec4(albedo.mul(light).mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();
     return m;
   }
@@ -574,11 +579,14 @@ export class PlanetStanding {
       // Who is at home: some windows warm, some cold, whole floors of offices, and a lamp-lit foot.
       const night = smoothstep(0.08, -0.05, dot(view.sun, view.up)), r = h2(cell.add(own.mul(1.7)).add(select(side, float(31), float(0)))), floorOn = step(0.72, h2(vec2(cell.y, own))), share = mix(0.3, 0.62, fract(own.mul(0.71))).mul(floorOn.mul(0.5).add(0.75));
       const on = mix(step(r.oneMinus(), share).mul(fract(r.mul(37)).mul(0.8).add(0.35)), share.mul(0.6), smoothstep(0.35, 0.9, px)), hue = mix(vec3(1, 0.6, 0.27), vec3(0.86, 0.9, 1), step(0.74, fract(r.mul(91)).mul(0.5).add(tone.mul(0.5))));
-      colour.addAssign(hue.mul(glass).mul(on).mul(night).mul(view.lamps).mul(0.62));
+      colour.addAssign(hue.mul(glass).mul(on).mul(night).mul(view.lamps).mul(0.95));
       const foot = clamp(vP.y.div(-9).exp(), 0, 1);
       colour.addAssign(paint.mul(vec3(1, 0.62, 0.32)).mul(foot).mul(night).mul(view.lamps).mul(select(wall, 0.42, 0)));
-      // A red light on the highest roofs.
-      return vec4(colour.mul(vLeft).add(vLight), far.mul(0.001));
+      // What the lamps below and the lit sky make of a wall, less the higher up; and a red light on the highest roofs.
+      colour.addAssign(paint.mul(vec3(1, 0.62, 0.36)).mul(view.town.mul(view.lamps)).mul(exp(vP.y.div(-45)).mul(0.1).add(0.018)));
+      const mast = smoothstep(1.6, 0.6, length(vP.xz)).mul(step(0.5, vN.y)).mul(step(110, vP.w)).mul(sin(view.time.mul(2.4).add(own)).mul(0.5).add(0.6));
+      colour.addAssign(vec3(3, 0.12, 0.05).mul(mast).mul(view.lamps));
+      return vec4(colour.mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();
     return m;
   }

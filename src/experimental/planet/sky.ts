@@ -1,12 +1,13 @@
 /** The sky round the planet: air, sun and stars, from a beach as from orbit. */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraProjectionMatrixInverse, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, Fn, length, max, mix, normalize, positionGeometry, pow, screenSize, select, smoothstep, sqrt, uv, varying, varyingProperty, vec3, vec4,
+  abs, attribute, cameraProjectionMatrixInverse, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, Fn, If, length, max, mix, normalize, positionGeometry, pow, screenSize, select, smoothstep, sqrt, uv, varying, varyingProperty, vec3, vec4,
 } from 'three/tsl';
 import { decodeStarCatalog } from '../../webgpu/sky/starCatalog';
 import { AIR_KM, GROUND_KM, SKY_H, SKY_W, skyPicture, skyUv, type AirNodes } from './air';
 import { read } from './read';
-import type { PlanetView } from './view';
+import { noiseAt } from './shapeNodes';
+import { townHaze, type PlanetView } from './view';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -54,6 +55,22 @@ export class PlanetSky {
       // Drawn half as large again as it is; its brightness is kept where a half float still holds it.
       const disc = smoothstep(0.0078, 0.0068, away).mul(sqrt(max(float(1).sub(away.div(0.0079).mul(away.div(0.0079))), 0)).mul(0.5).add(0.5));
       light.addAssign(through.mul(disc.mul(900).add(exp(away.mul(-46)).mul(0.6))));
+      // The Milky Way, where the sky is dark enough: a band of far stars with dust in front of it.
+      const behind = dot(light, vec3(0.3, 0.6, 0.1)).mul(view.exposure).toVar();
+      If(behind.lessThan(0.05), () => {
+        const pole = vec3(-0.868, 0.456, 0.198), off = dot(dir, pole).toVar(), cloud = (k: number): N => {
+          const q = dir.mul(k).add(40).toVar(), whole = floor(q);
+          return noiseAt(whole, q.sub(whole)).w;
+        };
+        If(abs(off).lessThan(0.42), () => {
+          const a = cloud(5), b = cloud(13), c = cloud(37), rough = a.mul(0.6).add(b.mul(0.35)).add(c.mul(0.2)).toVar();
+          const band = exp(off.add(a.mul(0.05)).div(0.13).pow(2).negate()).mul(rough.add(0.75)), dust = smoothstep(0.1, 0.0, abs(off.add(b.mul(0.07)).add(0.012))).mul(smoothstep(-0.35, 0.35, rough)).mul(0.75).oneMinus();
+          const core = exp(dot(dir, vec3(-0.055, -0.484, 0.873)).oneMinus().mul(-2.2)).mul(1.1).add(0.45);
+          light.addAssign(mix(vec3(0.62, 0.72, 1), vec3(1, 0.84, 0.66), clamp(core.sub(0.5), 0, 1)).mul(max(band, 0).mul(dust).mul(core).mul(through).mul(smoothstep(0.05, 0.002, behind)).mul(0.055).div(view.exposure)));
+        });
+      });
+      // Over a town: brightest low down, gone overhead.
+      light.addAssign(townHaze(view, float(7000).mul(exp(max(dot(dir, view.up).add(view.dip), 0).mul(-5.5)))));
       return vec4(light as N, SKY_FAR);
     })();
     this.dome = new THREE.Mesh(triangle, dome);
@@ -93,7 +110,7 @@ export class PlanetSky {
       const behind = dot(read(this.target.texture, skyUv(to, view)).rgb, vec3(0.3, 0.6, 0.1)).mul(view.exposure);
       const seen = smoothstep(0.075, 0.004, behind).mul(pow(max(starlight(air, view, to).y, 0), 0.6));
       const twinkle = mix(cos(view.time.mul(t.x.mul(13).add(7)).add(to.x.mul(900))).mul(0.22).add(1), 1, clamp(view.alt.div(30), 0, 1));
-      light.assign(t.xyz.mul(seen).mul(twinkle).mul(0.55).div(view.exposure));
+      light.assign(t.xyz.mul(seen).mul(twinkle).mul(1.1).div(view.exposure));
       return (select as N)(seen.lessThan(0.002), vec4(0, 0, 2, 1), vec4(c.xy.add(positionGeometry.xy.mul(radius).div(screenSize).mul(2).mul(c.w)), c.w, c.w));
     })();
     const across: N = varying(positionGeometry.xy, 'vStarAt');

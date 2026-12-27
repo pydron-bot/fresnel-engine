@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, atan, clamp, cross, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, normalize, pow, screenCoordinate, select, smoothstep, sqrt, texture, texture3D, uniform, uniformArray, uv, vec2, vec3, vec4, Break,
+  abs, asin, atan, clamp, cross, dot, exp, float, floor, Fn, fract, If, length, log2, Loop, max, min, mix, normalize, pow, screenCoordinate, select, smoothstep, sqrt, texture, texture3D, uniform, uniformArray, uv, vec2, vec3, vec4, Break,
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { GROUND_KM, throughAir, type AirNodes } from './air';
@@ -118,7 +118,7 @@ export class PlanetClouds {
   private fresh = false;
 
   constructor(private readonly view: PlanetView, private readonly air: AirNodes, private readonly volume: THREE.Data3DTexture, readonly settings: CloudSettings, scene: THREE.Texture) {
-    this.weather = new THREE.RenderTarget(settings.weather, settings.weather / 2, { depthBuffer: false, generateMipmaps: false });
+    this.weather = new THREE.RenderTarget(settings.weather, settings.weather / 2, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const w = this.weather.texture;
     w.name = 'planet: weather';
     w.wrapS = THREE.RepeatWrapping;
@@ -155,8 +155,10 @@ export class PlanetClouds {
   private noise(rel: N, size: 0 | 1 | 2): N {
     return (texture3D(this.volume, fract(this.partsNode.element(size).add(rel.div(PERIODS[size])))) as N).level(0);
   }
-  private sky(unit: N): N {
-    return read(this.weather.texture, onMap(unit, this.drift));
+  /** The weather there; `wide` is a pixel's width, km. */
+  private sky(unit: N, wide: N): N {
+    const texel = (2 * Math.PI * GROUND_KM) / this.settings.weather;
+    return (texture(this.weather.texture, onMap(unit, this.drift)) as N).level(log2(max(wide.div(texel), 1)));
   }
 
   /** How thick the cloud is at `rel` (km from the ground point under the camera), 0 to 1; `coarse` is a pixel there, km. */
@@ -179,7 +181,7 @@ export class PlanetClouds {
   /** Share of the sun that reaches the ground at a place under the clouds. */
   shade(relM: N, unit: N): N {
     const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
-    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), w = this.sky(u), far = length(relM).mul(this.view.pixel).mul(0.001);
+    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(relM).mul(this.view.pixel).mul(0.001).toVar(), w = this.sky(u, far);
     const patches = mix(this.noise(at, 0).x, 0.5, smoothstep(12, 60, far)), body = mix(this.noise(at, 1).x, 0.5, smoothstep(2.5, 11, far));
     const d = clamp(w.x.mul(this.amount).add(patches.sub(0.5).mul(0.34)).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
     return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));
@@ -220,7 +222,7 @@ export class PlanetClouds {
           const next = from.add(pow(float(i).add(1).div(steps), bend).mul(span)), dt = next.sub(before).toVar(), t = before.add(dt.mul(grain)).toVar();
           before.assign(next);
           const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), c = c0.add(t.mul(t)).add(b.mul(t).mul(2)), high0 = c.div(sqrt(c.add(GROUND_KM * GROUND_KM)).add(GROUND_KM)).toVar();
-          const unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), w = this.sky(unit).toVar(), coarse = max(t.mul(view.pixel).div(this.settings.scale), dt.mul(0.35)).toVar();
+          const unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), coarse = max(t.mul(view.pixel).div(this.settings.scale), dt.mul(0.35)).toVar(), w = this.sky(unit, t.mul(view.pixel).div(this.settings.scale)).toVar();
           If(w.x.mul(this.amount).greaterThan(0.12), () => {
             const d = this.thick(rel, high0, w, coarse, true).toVar();
             If(d.greaterThan(0.004), () => {
@@ -231,7 +233,7 @@ export class PlanetClouds {
                 const at = rel.add(view.sun.mul(off));
                 above.addAssign(this.thick(at, high0.add(sunUp.mul(off)), w, max(coarse, off * 0.6), false).mul(len));
               }
-              const side = normalize(view.sun.sub(unit.mul(sunUp)).add(1e-5)), ahead = this.sky(normalize(unit.add((side as N).mul(0.006)))).x;
+              const side = normalize(view.sun.sub(unit.mul(sunUp)).add(1e-5)), ahead = this.sky(normalize(unit.add((side as N).mul(0.006))), coarse).x;
               above.addAssign(max(ahead.sub(w.x).mul(this.amount), 0).mul(2.4).mul(smoothstep(1.5, 8, coarse)));
               const sigma = d.mul(9), step = exp(sigma.mul(dt).negate()).toVar(), od = above.mul(9);
               const reach = exp(od.negate()).mul(phase).add(exp(od.mul(-0.28)).mul(wide).mul(0.62)).add(exp(od.mul(-0.08)).mul(0.012)).mul(Math.PI);
@@ -258,8 +260,8 @@ export class PlanetClouds {
       // Ice clouds: one thin sheet, combed out by the wind.
       const above = alt.greaterThan(ICE_CLOUDS), t = select(above, ice.x, ice.y).toVar();
       If(ice.z.greaterThan(0).and(t.greaterThan(0)).and(t.lessThan(here)), () => {
-        const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), w = this.sky(unit).toVar();
-        const coarse = t.mul(view.pixel).div(this.settings.scale), east: N = normalize((cross(vec3(0, 1, 0), unit as N) as N).add(1e-5)), along = dot(rel, east), comb = rel.sub(east.mul(along.mul(0.8)));
+        const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), coarse = t.mul(view.pixel).div(this.settings.scale).toVar(), w = this.sky(unit, coarse).toVar();
+        const east: N = normalize((cross(vec3(0, 1, 0), unit as N) as N).add(1e-5)), along = dot(rel, east), comb = rel.sub(east.mul(along.mul(0.8)));
         const fine = this.noise(comb.mul(vec3(2.3)), 1).w, threads = this.noise(comb.mul(1.1), 0).w.mul(0.5).add(mix(this.noise(comb.mul(0.8), 1).w, 0.5, smoothstep(3, 14, coarse)).mul(0.3)).add(mix(fine, 0.5, smoothstep(1.2, 6, coarse)).mul(0.2));
         const graze = min(float(1).div(max(abs(dot(dir, unit)), 0.12)), 4);
         const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(-0.3).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();

@@ -28,6 +28,7 @@ const OTHERS = {
   hilly: [420_000, 420_000, 420_000],
   isles: [900_000, 900_000, 900_000],
   dunes: [1100, 520, 700],
+  dunelets: [190, 95, 130],
   cover: [9000, 9000, 9000],
   cities: [190_000, 190_000, 190_000],
   towns: [34_000, 34_000, 34_000],
@@ -36,6 +37,7 @@ const OTHERS = {
   tide: [38, 38, 38],
   grain: [0.8, 0.8, 0.8],
   grit: [0.17, 0.17, 0.17],
+  dust: [0.045, 0.045, 0.045],
 } as const;
 export type LatticeName = keyof typeof OTHERS;
 const NAMES = Object.keys(OTHERS) as LatticeName[];
@@ -88,7 +90,7 @@ export const LAND = {
   /** Valleys are filled up to about this share of the relief, with a round edge this wide. */
   floor: -0.2,
   round: 0.09,
-  dune: 34,
+  dune: 62,
 } as const;
 
 /** Share of each octave in the relief: most of it in ridges 6 to 30 km apart, as in real ranges; below that it falls evenly. */
@@ -236,12 +238,24 @@ export function landAt(ux: number, uy: number, uz: number, finest = 0, out: Plac
   if (dunes > 0 && finest < 700) {
     const seen = dunes * smooth(700, 350, finest) * LAND.dune;
     lattice(W.dunes, x, y, z);
-    const r = Math.sqrt(v * v + 0.002), k = 1 - r * 1.6;
-    h += seen * k;
-    const s = (seen * -1.6 * v) / r;
+    let r = Math.sqrt(v * v + 0.0008), k = 1 - r * 1.6;
+    h += seen * k * Math.abs(k);
+    let s = (seen * 2 * Math.abs(k) * -1.6 * v) / r;
     gx += s * dx;
     gy += s * dy;
     gz += s * dz;
+    if (finest < 200) {
+      // Smaller ones ride on them.
+      const small = dunes * smooth(200, 100, finest) * LAND.dune * 0.13;
+      lattice(W.dunelets, x, y, z);
+      r = Math.sqrt(v * v + 0.0008);
+      k = 1 - r * 1.6;
+      h += small * k;
+      s = (small * -1.6 * v) / r;
+      gx += s * dx;
+      gy += s * dy;
+      gz += s * dz;
+    }
   }
 
   // Beaches: near the water's edge the ground runs flat.

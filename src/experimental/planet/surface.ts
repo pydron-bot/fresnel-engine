@@ -10,7 +10,7 @@ import { read } from './read';
 import { FREQUENCY, latticeIndex, PLANET_RADIUS, type LatticeName } from './shape';
 import { Bases, landNodes, noiseAt } from './shapeNodes';
 import { faceArrays, overBall, type GroundPictures } from './tiles';
-import type { PlanetView } from './view';
+import { townHaze, type PlanetView } from './view';
 import { froth, type PlanetWaves } from './water';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -165,12 +165,13 @@ export class PlanetSurface {
     material.fragmentNode = Fn(() => {
       const far = length(vAt).toVar(), dir = vAt.div(far).toVar(), unit = normalize(view.up.mul(PLANET_RADIUS).add(vRel)).toVar();
       const blend = own.w.mul(smoothstep(0.35, 1, vMorph).oneMinus()).toVar();
-      const uvO = own.xy.add(vUv.mul(own.z)), uvW = wider.xy.add(vUv.mul(wider.z));
+      // At a square's rim a pixel's middle can lie outside of it: held in, or it would read the picture next to its own.
+      const st = clamp(vUv, 0, 1).toVar(), uvO = own.xy.add(st.mul(own.z)), uvW = wider.xy.add(st.mul(wider.z));
       const shape: N = mix(read(pictures.shape, uvW), read(pictures.shape, uvO), blend).toVar();
       const paint: N = mix(read(pictures.colour, uvW), read(pictures.colour, uvO), blend).toVar();
       const height = shape.w.toVar(), normal = normalize(shape.xyz).toVar(), albedo = paint.xyz.mul(paint.xyz).toVar();
       const sunUp = dot(unit, view.sun).toVar(), alt = max(height, 0).mul(0.001);
-      const pixel = far.mul(view.pixel).toVar(), cos = max(dot(dir, unit).negate(), 0.015).toVar(), wide = pixel.div(sqrt(cos)).toVar();
+      const pixel = far.mul(view.pixel).toVar(), cos = max(dot(dir, unit).negate(), 0.015).toVar(), wide = pixel.div(sqrt(sqrt(cos))).toVar();
       const sunlight = air.sun(alt, sunUp).mul(shade(vRel, unit)).mul(parts.sunMap.share(vAt)).toVar(), skylight = air.sky(alt, sunUp).toVar();
       const colour = vec3(0).toVar(), tide = run(vRel, height, far), level = tide.level;
       const sea = smoothstep(wide.mul(0.02).add(0.012), wide.mul(-0.02).sub(0.012), height.sub(level)).toVar();
@@ -195,10 +196,12 @@ export class PlanetSurface {
         const n = normal.toVar(), snow = smoothstep(0.55, 0.7, albedo.y).toVar(), wet = smoothstep(0.42, 0.02, height.sub(level.mul(0.4))).mul(smoothstep(400, 60, far)).toVar();
         If(far.lessThan(420), () => {
           const lean = dot(n, unit).oneMinus().toVar(), hard = mix(0.35, 1.3, smoothstep(0.03, 0.2, lean)).mul(wet.mul(0.85).oneMinus()).mul(snow.mul(0.6).oneMinus()).toVar();
-          const a = lattice('grain', vRel).mul(smoothstep(0.3, 0.08, wide)).toVar(), b = lattice('grit', vRel).mul(smoothstep(0.07, 0.02, wide)).toVar();
-          n.subAssign(a.xyz.mul(0.2).add(b.xyz.mul(0.16)).mul(hard));
+          const a = lattice('grain', vRel).mul(smoothstep(0.4, 0.1, wide)).toVar(), b = lattice('grit', vRel).mul(smoothstep(0.085, 0.025, wide)).toVar(), c = lattice('dust', vRel).mul(smoothstep(0.02, 0.006, wide)).toVar();
+          // Blades and stalks where something grows: darker between them, and their tips catch the light.
+          const green = smoothstep(0.02, 0.09, albedo.y.sub(albedo.z.mul(1.3))).mul(smoothstep(0.02, -0.02, albedo.x.sub(albedo.y))).toVar();
+          n.subAssign(a.xyz.mul(0.22).add(b.xyz.mul(0.2)).add(c.xyz.mul(0.22)).mul(mix(hard, 1.5, green)));
           n.assign(normalize(n));
-          albedo.mulAssign(a.w.mul(0.22).add(b.w.mul(0.3)).mul(hard.min(1)).add(1));
+          albedo.mulAssign(a.w.mul(0.3).add(b.w.mul(0.34)).add(c.w.mul(0.4)).mul(mix(hard.max(0.55).min(1), 1.9, green)).add(1).max(0.25));
         });
         albedo.mulAssign(wet.mul(-0.55).add(1));
         const facing = max(dot(n, view.sun), 0), open = dot(n, unit).mul(0.5).add(0.5);
@@ -221,7 +224,7 @@ export class PlanetSurface {
           };
           n.assign(normalize(n.add(ripple(1, 0.5, 0.3).mul(0.045).add(ripple(3, -0.7, 0.9).mul(0.04)).mul(smoothstep(0.12, 0.02, wide)).mul(calm))));
         });
-        const face = max(dot(dir, n).negate(), 0.02).toVar(), fresnel = float(0.02).add(pow(face.oneMinus(), 5).mul(0.98).div(w.rough.mul(14).add(1))).toVar();
+        const face = max(dot(dir, n).negate(), 0.02).toVar(), fresnel = float(0.02).add(pow(face.oneMinus(), 5).mul(0.98).div(w.rough.mul(55).add(1))).toVar();
         // The bottom seen through the water, and what the water itself sends back.
         const lost = exp(vec3(0.42, 0.075, 0.06).mul(depth).mul(1.9).negate()).toVar();
         const light = sunlight.mul(max(sunUp, 0)).div(Math.PI).add(skylight).toVar();
@@ -238,10 +241,12 @@ export class PlanetSurface {
         });
         colour.assign(mix(colour, water, sea));
       });
+      // In a town at night the light of its lamps hangs in the air.
+      colour.addAssign(albedo.mul(vec3(1, 0.62, 0.34)).mul(view.town.mul(view.lamps).mul(0.12)));
       // Lamps come on as the sun goes: warm, some of them white.
       const lamps = paint.w.mul(paint.w).mul(smoothstep(0.06, -0.06, sunUp)).toVar(), tone = fract(paint.x.mul(37).add(paint.y.mul(91)));
       colour.addAssign(mix(vec3(1, 0.52, 0.2), vec3(1, 0.8, 0.58), tone).mul(lamps).mul(view.lamps));
-      return vec4(colour.mul(vLeft).add(vLight), far.mul(0.001));
+      return vec4(colour.mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();
   }
 

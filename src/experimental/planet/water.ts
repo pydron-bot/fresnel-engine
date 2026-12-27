@@ -4,7 +4,7 @@
  * there. What is too fine for a pixel is left out and makes the sun's path wider instead.
  */
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, exp, float, sin, smoothstep, uniformArray, vec3 } from 'three/tsl';
+import { abs, clamp, dot, exp, float, max, sin, smoothstep, uniformArray, vec3 } from 'three/tsl';
 import { PLANET_RADIUS } from './shape';
 import { noiseAt } from './shapeNodes';
 
@@ -73,7 +73,8 @@ export function froth(cell: N, part: N, rel: N, amount: N, time: N): N {
     const q = part.add(rel.div(size)).add(shift).toVar(), whole = q.floor();
     return noiseAt(cell.add(whole), q.sub(whole)).w;
   };
-  const a = at(0.62, vec3(time.mul(0.05), 0, 0)), b = at(0.62 / 3.1, vec3(0, time.mul(0.09), 0));
-  const net = abs(a.mul(0.65).add(b.mul(0.5))).mul(2.4).oneMinus();
-  return smoothstep(amount.oneMinus(), amount.oneMinus().add(0.35), clamp(net, 0, 1)).mul(clamp(amount.mul(1.6), 0, 1));
+  // Two nets of thin threads, wide and fine, and bubbles between them.
+  const a = at(0.62, vec3(time.mul(0.05), 0, 0)), b = at(0.62 / 2.7, vec3(0, time.mul(0.09), 0)), c = at(0.62 / 9, vec3(time.mul(0.06), 0, 0));
+  const threads = max(abs(a.add(b.mul(0.35))).mul(-5.5).add(1), abs(b.add(c.mul(0.4))).mul(-4.5).add(0.85)), net = clamp(threads.mul(0.75).add(c.mul(0.35)).add(0.18), 0, 1);
+  return smoothstep(amount.oneMinus(), amount.oneMinus().add(0.45), net).mul(clamp(amount.mul(1.7), 0, 1)).mul(c.mul(0.4).add(0.85));
 }
