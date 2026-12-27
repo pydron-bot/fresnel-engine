@@ -267,7 +267,7 @@ describe('a page getting ready behind the one on screen', () => {
   describe('while a slice takes in what has arrived', () => {
     let now: number, frames: ((t: number) => void)[], place: NextPlace;
     const seen: string[] = [];
-    const where = (what: string) => seen.push(`${what}: ${p.win.curbsideDemo as string}, ${doc().body === p.body ? 'their body' : 'its own body'}`);
+    const where = (what: string) => seen.push(`${what}: ${p.win.curbsideDemo as string}, ${(doc().body as unknown) === p.body ? 'their body' : 'its own body'}`);
     const settle = () => new Promise((r) => setTimeout(r, 2));
     /** Frames of the played game until `done`. */
     const play = async (done: () => boolean) => {
@@ -291,6 +291,8 @@ describe('a page getting ready behind the one on screen', () => {
       let begun = false;
       void Promise.resolve().then(() => (begun = true));
       await play(() => begun && next.entered === false && !!next.inTurn && (next.run(() => p.win.curbsideDemo) === 'second'));
+      // (The step under way has used up its time: what arrives from here on waits for a slice.)
+      next.run(() => (now += 100));
     });
     afterEach(() => {
       vi.unstubAllGlobals();
@@ -317,8 +319,8 @@ describe('a page getting ready behind the one on screen', () => {
       await settle();
       expect(seen.filter((x) => x.startsWith('turn'))).toEqual([0, 1, 2, 3, 4, 5].map((i) => `turn ${i}: second, its own body`));
       expect(seen.filter((x) => x.startsWith('played'))).toEqual(['played, then: first, their body', 'played, awaited: first, their body']);
-      // (In the slice itself, and not after it.)
-      expect(seen.findIndex((x) => x.startsWith('played'))).toBeLessThan(seen.length - 1);
+      // (In the slice itself: turns came after it.)
+      expect(seen.at(-1)).toBe('turn 5: second, its own body');
       expect(p.win.curbsideDemo).toBe('first, later');
       expect(next.run(() => p.win.curbsideDemo)).toBe('second');
       place.drop();
@@ -334,7 +336,7 @@ describe('a page getting ready behind the one on screen', () => {
       await play(() => after > 0 && told.length > 0);
       expect(told).toEqual(['a broken model']);
       expect(seen).toEqual(['after it: second, its own body']);
-      expect([next.entered, p.win.curbsideDemo, doc().body === p.body]).toEqual([false, 'first', true]);
+      expect([next.entered, p.win.curbsideDemo, (doc().body as unknown) === p.body]).toEqual([false, 'first', true]);
       place.drop();
     });
 
@@ -351,7 +353,7 @@ describe('a page getting ready behind the one on screen', () => {
       });
       await play(() => left === 0);
       expect(seen.sort()).toEqual([0, 1, 2, 3].map((i) => `turn ${i}: second`));
-      expect([next.entered, p.win.curbsideDemo, doc().body === next.body]).toEqual([false, 'second', true]);
+      expect([next.entered, p.win.curbsideDemo, (doc().body as unknown) === next.body]).toEqual([false, 'second', true]);
       p.win.curbsideDemo = 'second, later';
       expect(p.win.curbsideDemo).toBe('second, later');
       scope.close();
