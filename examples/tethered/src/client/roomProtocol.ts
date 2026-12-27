@@ -14,7 +14,7 @@ export type RoomFrame = {
 export type RoomNotice =
   | { type: 'pilot'; profile: import('./quick.ts').Pilot; key?: string }
   | { type: 'waiting' }
-  | { type: 'start'; team: 0 | 1; map: string; seed: number }
+  | { type: 'start'; team: 0 | 1; map: string; arenaCheck: string; seed: number }
   | RoomFrame;
 
 export function roomOptions(team: number, map: string, seed: number): MatchOptions {

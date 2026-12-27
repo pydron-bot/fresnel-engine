@@ -1,6 +1,8 @@
 // Exercise a hosted arena from disk through two independent room replicas.
 // Each pilot builds its simulation from the received file alone.
 import assert from 'node:assert/strict';
+import { connectTetherRoom } from '../examples/tethered/src/client/room.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,6 +36,9 @@ const server = spawn(
   { stdio: ['ignore', 'pipe', 'inherit'] },
 );
 const sockets = [];
+const clients = [];
+const nativeSocket = globalThis.WebSocket;
+globalThis.__TETHER_RULES__ = tetherRoomVersion();
 const timed = AbortSignal.timeout(30000);
 try {
   const [line] = await once(server.stdout, 'data', { signal: timed });
@@ -100,7 +105,53 @@ try {
   const [a, b] = await Promise.all([pilot(), pilot()]);
   assert.equal(a, b);
   console.log('Hosted JSON · 2 replicas · 120 ticks · one shot per pilot · both server checkpoints match');
+  // The regular browser client compares its own file before it creates either replica.
+  globalThis.WebSocket = class extends WebSocket {
+    constructor(url) {
+      super(url, { origin });
+    }
+  };
+  const local = publishedArena(JSON.stringify(source));
+  function joinGame(name) {
+    const game = {};
+    game.client = connectTetherRoom({
+      url: base,
+      name,
+      map,
+      status: () => {},
+      start: (opts) => (game.match = new Match(opts)),
+      end: (reason) => (game.failure = reason),
+    });
+    clients.push(game.client);
+    return game;
+  }
+  async function until(check) {
+    while (!check()) await delay(5, null, { signal: timed });
+  }
+  registerMap(map, () => ({ ...structuredClone(local), scoreLimit: local.scoreLimit + 1 }));
+  forgetMap(map);
+  const wrong = [joinGame('different'), joinGame('different')];
+  await until(() => wrong.every((g) => g.failure));
+  for (const g of wrong) {
+    assert.match(g.failure, /Arena files differ/);
+    assert.equal(g.match, undefined);
+  }
+  registerMap(map, () => structuredClone(local));
+  forgetMap(map);
+  const same = [joinGame('matching'), joinGame('matching')];
+  await until(() => {
+    for (const g of same) {
+      assert.equal(g.failure, undefined);
+      if (g.match && g.match.world.tick < 120)
+        g.client.step(g.match, { ...idleInput(g.match.world.players[g.match.human].yaw), fire: true });
+    }
+    return same.every((g) => g.client.report().tick === 120);
+  });
+  assert.equal(roomCheck(same[0].match), roomCheck(same[1].match));
+  console.log('Browser room clients · altered file rejected before start · identical files in sync at 120 ticks');
 } finally {
+  globalThis.WebSocket = nativeSocket;
+  for (const client of clients) client.close();
   for (const socket of sockets) socket.close();
   if (server.exitCode === null) {
     const done = once(server, 'exit');

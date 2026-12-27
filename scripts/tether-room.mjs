@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Match } from '../examples/tethered/src/sim/match.ts';
+import { arenaChecksum } from '../examples/tethered/src/sim/arenaChecksum.ts';
 import { publishedArena } from '../examples/studio/arenas/publish.ts';
 import { arenaBytes } from '../examples/studio/arenas/file.ts';
 import { arsenalScope } from '../examples/studio/arenas/rules.ts';
@@ -202,7 +203,10 @@ function join(client, name, map, id) {
   room.match = room.withRules(() => new Match(roomOptions(0, room.map, room.seed)));
   room.progress = performance.now();
   room.next = room.progress;
-  room.peers.forEach((p, team) => send(p.socket, { type: 'start', team, map: room.map, seed: room.seed, arena }));
+  const arenaCheck = arenaChecksum(room.match.world.map);
+  room.peers.forEach((p, team) =>
+    send(p.socket, { type: 'start', team, map: room.map, arenaCheck, seed: room.seed, arena }),
+  );
 }
 
 function findPilot(client, map) {
