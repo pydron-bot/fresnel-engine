@@ -1,7 +1,7 @@
 /** Smooth edges for a picture with one sample a pixel. */
 import type { Texture } from 'three/webgpu';
 import { abs, clamp, dot, If, max, min, vec2, vec3 } from 'three/tsl';
-import { read } from './read';
+import { read, square } from './read';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -26,12 +26,15 @@ export function smoothEdges(picture: Texture, st: N, texel: N, exposure: N): N {
   If(most.sub(least).greaterThan(max(most.mul(0.125), 0.03)), () => {
     const way: N = vec2(c.add(d).sub(a).sub(b), a.add(c).sub(b).sub(d)).toVar(), little = max(a.add(b).add(c).add(d).mul(0.03125), 1 / 128);
     way.assign(clamp(way.div(min(abs(way.x), abs(way.y)).add(little)), -8, 8).mul(texel));
-    const near: N = drawn(st.add(way.mul(-1 / 6))).add(drawn(st.add(way.mul(1 / 6)))).mul(0.5).toVar();
-    const wide: N = near.mul(0.5).add(drawn(st.add(way.mul(-0.5))).add(drawn(st.add(way.mul(0.5)))).mul(0.25)).toVar();
-    const bright: N = dot(wide, grey).mul(exposure).toVar();
-    // The wider look only where it has not run over onto something else.
-    If(bright.lessThan(least).or(bright.greaterThan(most)), () => { wide.assign(near); });
-    out.rgb.assign(wide.div(max((dot(wide, grey) as N).mul(exposure).oneMinus(), 1e-4)));
+    const back: N = drawn(st.sub(way.mul(0.5))).toVar(), ahead: N = drawn(st.add(way.mul(0.5))).toVar();
+    // Another thing at both ends: a window or a star no longer than the look. That would fray, so it stays as it is.
+    const light = (c: N): N => dot(c, grey).mul(exposure), off = light(back).sub(here).mul(light(ahead).sub(here));
+    If(off.lessThan(square(most.sub(least).mul(0.25))), () => {
+      const near: N = drawn(st.sub(way.mul(1 / 6))).add(drawn(st.add(way.mul(1 / 6)))).mul(0.5).toVar(), wide: N = near.add(back.add(ahead).mul(0.5)).mul(0.5).toVar(), bright: N = light(wide).toVar();
+      // The wider look only where it has not run over onto something else.
+      If(bright.lessThan(least).or(bright.greaterThan(most)), () => { wide.assign(near); });
+      out.rgb.assign(wide.div(max(light(wide).oneMinus(), 1e-4)));
+    });
   });
   return out;
 }
