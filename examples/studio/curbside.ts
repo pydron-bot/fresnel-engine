@@ -5,11 +5,12 @@ const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
 import type { CurbsideMapId } from '../curbside-city/places/ids';
-import { listWorlds } from './projects';
+import {newCurbsideTown} from './curbsideMaker';
+import { listWorlds,localTowns } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
 import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
-import { CUSTOM_MAP_KEY, editRoad } from '../curbside-city/workshop/roads';
+import { CUSTOM_MAP_KEY, editRoad, encodeMap } from '../curbside-city/workshop/roads';
 import { DISTRICTS } from '../curbside-city/workshop/mapContent';
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>('map'),
@@ -239,7 +240,7 @@ function showActivities() {
   for (const id of ['assets', 'details']) el(id).setAttribute('aria-pressed', 'false');
   el('jobs').setAttribute('aria-pressed', 'true');
   el('activities').hidden = false;
-  el('director').hidden = source === 'import';
+  el('director').hidden = source === 'import'||source.startsWith('town-');
   activities.render(el('activities'), doc.map.content, {
     edit: change,
     locate: (p) => {
@@ -534,8 +535,9 @@ canvas.onwheel = (e) => {
 new ResizeObserver(draw).observe(canvas);
 function load(text: string, id: string, saved?: string | null) {
   const next = new CurbsideDocument(saved ?? text);
-  el('reset').hidden = id === 'import';
+  el('reset').hidden = id === 'import'||id.startsWith('town-');
   doc = next;
+  unsaved=false;
   original = text;
   source = id;
   selected = undefined;
@@ -552,11 +554,11 @@ async function open() {
     id = world.value;
   document.querySelector('main')!.inert = true;
   try {
-    if (id === 'import') {
-      const draft = localStorage.getItem('studio:curbside:1:import');
+    if (id === 'import'||id.startsWith('town-')) {
+      const draft = localStorage.getItem('studio:curbside:1:'+id);
       if (!draft) throw Error('Use Import to open a map first');
       load(draft, id, draft);
-      history.replaceState(null, '', '?map=import');
+      history.replaceState(null, '', '?map='+id);
       return;
     }
     const res = await fetch('../assets/curbside/maps/' + id + '.json');
@@ -672,10 +674,32 @@ el('drive').onclick = () => {
     status('Cannot store test map · ' + e);
   }
 };
+const sheet=el<HTMLDialogElement>('newSheet');
+el('newTown').onclick=()=>{
+ if(unsaved&&!confirm('Leave unsaved changes?'))return;
+ sheet.returnValue='';
+ sheet.showModal();
+};
+sheet.onclose=()=>{
+ if(sheet.returnValue!=='create')return;
+ try{
+  const town = newCurbsideTown(el<HTMLInputElement>('townName').value,id=>localStorage.getItem('studio:curbside:1:'+id)!==null);
+  const text=encodeMap(town);
+  new CurbsideDocument(text);
+  localStorage.setItem('studio:curbside:1:'+town.id,text);
+  ticket++;
+  world.add(new Option(town.name,town.id));
+  world.value=town.id;
+  load(text,town.id);
+  history.replaceState(null,'','?map='+town.id);
+  status('Town created · tap to build');
+ }catch(error){status(String(error))}
+};
 function addImport() {
   if (!world.querySelector('option[value=import]')) world.add(new Option('Imported map', 'import'));
 }
 try {
+  for(const [id,name] of localTowns(localStorage))world.add(new Option(name,id));
   if (localStorage.getItem('studio:curbside:1:import')) addImport();
 } catch {}
 const id = new URLSearchParams(location.search).get('map');

@@ -12,10 +12,17 @@
       ><strong>CURBSIDE <small>STUDIO</small></strong>
       <select id="world" aria-label="World">
       </select>
+      <button id="newTown">New town</button>
       <button id="open">Import</button
       ><input hidden type="file" accept=".json,application/json" id="file" /><button id="export">Export</button
       ><button id="drive" class="accent">▶ Test drive</button>
     </header>
+    <dialog id="newSheet"><form method="dialog">
+      <h2>New coastal town</h2>
+      <label>Town name <input id="townName" type="text" maxlength="30" required autofocus></label>
+      <p>Start with one street and a district. Your other drafts stay on this device.</p>
+      <button class="accent" value="create">Create town</button> <button formnovalidate value="cancel">Cancel</button>
+    </form></dialog>
     <main>
       <section id="view">
         <canvas id="map" aria-label="Map. Drag to pan and tap a feature to inspect it."></canvas>
