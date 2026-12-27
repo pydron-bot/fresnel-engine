@@ -6,6 +6,8 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 
 ## Use it
 
+What comes after `declare` is yours. The planet needs a renderer of its own, from `createGpuRenderer` in `fresnel-engine/webgpu`. `webgl` is true when that runs on WebGL 2.
+
 ```ts
 import {
   PerspectiveCamera, Vector3, type WebGPURenderer,
@@ -39,7 +41,7 @@ export function frame(dt: number): void {
 
 Call `await planet.warm(renderer, camera, frame)` behind the loading screen: it compiles all there is, also trees and houses that are not in view yet. After a lost device call `planet.forget()` and `warm` again with the new renderer. `journey.goTo({ lat, lon, heading }, seconds)` flies to a place and stands on it.
 
-The planet draws itself and tone-maps itself (AgX, like the rest of the engine). It is not an object to add to a scene of your own yet.
+The planet draws the whole picture itself, so there is no `GamePipeline`, and you cannot put it into a scene of your own yet.
 
 ## How it works
 
@@ -49,7 +51,7 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 **One land.** `planetHeight` on the CPU and the vertex shader compute the same formula from the same numbers: continents, belts of mountains with ridges and filled valleys, dunes, islands, beaches. Nothing is sent when new ground comes into view.
 
-**Few draws.** The planet is a cube blown up into a ball. Each face splits into squares where the camera is near, and all squares are one instanced draw of the same small grid. A square slides into the shape of the next wider one before it is swapped, by distance alone, so neighbors always agree on their shared edge (after Strugar's CDLOD). A test walks along all edges and checks that.
+**Few draws.** The planet is a cube blown up into a ball. Each face splits into squares where the camera is near, and all squares are one instanced draw of the same small grid. A square slides into the shape of the next wider one before it is swapped, by distance alone, so neighbors always agree on their shared edge (after Strugar's CDLOD).
 
 **Detail between the corners.** Each square wears a picture with slope, height, color and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive, first where the ground looks coarsest. Until it is there the wider square's picture stands in, and the new one fades in.
 
@@ -74,15 +76,13 @@ These are counted on the page's own tour (up from the beach, a look at the ball,
 | Sent to the GPU in a frame | 44 KB | 61 KB | 72 KB |
 | Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 | 0 |
 
-The most triangles of any view we stood in on high was 577,000, in the mountain valley. The phone's tour in landscape ran on WebGPU, too, with 23 draws and 117,000 triangles. On high only the first three seconds of it did, as the software renderer is slow there. WebGL 2 makes 20 programs while loading, WebGPU 24 pipelines.
+The most triangles of any view on high was 577,000, in the mountain valley.
 
 **Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
-**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. The page stands still while its tab is hidden and goes on from there, and nonsense in its address falls back to the beach or the nearest sensible value. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away.
-
 ## Limits
 
-- **Not measured: time.** All of this was looked at with a software renderer, which says nothing about a graphics chip. The counts above are real; frame rates on a phone or a computer are not known yet.
+- Frame rates on a real phone or graphics card have not been measured.
 - The planet looks as it does from one seed built into the code. Coasts, climates and towns cannot be edited.
 - Trees stand up to 520 m from the camera on a phone and 950 m on high and ultra, houses up to 900 m and 1.7 km, grass up to 17 m and 30 m. Further out a forest is a color with a grain. There is nothing to collide with but `planetHeight`.
 - The spruces' boughs are flat cards: close up it shows.
@@ -90,5 +90,5 @@ The most triangles of any view we stood in on high was 577,000, in the mountain 
 - There are no rivers. Lakes are where the land dips under the sea.
 - The weather moves as one piece round the planet. Only the finest wisps change shape; no storm grows or fades.
 - One planet, one sun, no moon.
-- On a fast dive into a city the houses rise from the ground within the last kilometer, in well under a second.
+- On a fast dive into a city the houses rise from the ground within the last kilometer.
 - Small far clouds shimmer a little in a slow climb.

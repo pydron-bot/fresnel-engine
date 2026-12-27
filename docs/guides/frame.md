@@ -102,7 +102,7 @@ Three things go wrong here:
 4. **The sky, wind and particles.** `sky.update(camera.position, dt)` comes after the camera: shadows are drawn round the place you give it.
 5. **`pipeline.render(dt)`**, last.
 
-The pipeline then draws shadows, the scene, and the effects over it. Weak tiers leave some out: Phone and Low have no shade in corners and no sunrays. Your own effects from `addPostEffect` run at the very end.
+The pipeline then draws shadows, the scene, and the effects over it. Weak tiers leave some out: only High and Ultra shade the corners, and Phone and Low have no sunrays. Your own effects from `addPostEffect` run at the very end.
 
 ## Pause and slow motion
 

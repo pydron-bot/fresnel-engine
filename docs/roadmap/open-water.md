@@ -105,6 +105,6 @@ If the wind can turn, call `waves.setWindAngle(sea.windAngle, sea.windShift)` ea
 - Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
 - The surface mirrors the sky, not the boats and hills on it.
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the foam (`FoamField`) does stay.
-- On high and ultra the sea is drawn after everything solid and copies the picture once a frame. Things you can see through are drawn after it, so they do not show under water.
+- From medium up the sea is drawn after everything solid and copies the picture once a frame. Things you can see through are drawn after it, so they do not show under water.
 - The wake sends 128 KB to the graphics card a frame while the boat moves (72 KB on phone and low).
 - Time on a real graphics card or phone has not been measured yet; only draws, triangles and bytes have been counted.

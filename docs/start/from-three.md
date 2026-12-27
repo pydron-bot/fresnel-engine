@@ -196,7 +196,7 @@ const loop = new EngineLoop({
 loop.start();
 ```
 
-`EngineLoop` moves the game in steps of one length and draws in between. [How a frame is made](../guides/frame.md) explains it. `QualityManager` goes down a tier when pictures take too long, and up again when there is room. A new tier forgets what you `set`, so hand it over again: `pipeline.setQuality(tier, { lens: false })`.
+`EngineLoop` moves the game in steps of one length and draws in between. [How a frame is made](../guides/frame.md) explains it. `QualityManager` goes down a tier when pictures take too long, and up again when there is room. What you chose with `pipeline.set` stays.
 
 An effect of your own runs over the finished picture. Take `screenUV`, `select` and `vec4` from `three/tsl`:
 

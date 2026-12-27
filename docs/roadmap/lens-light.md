@@ -4,6 +4,8 @@ What strong light does to a camera and to the air: flares, glare, bloom, halos r
 
 ## Flares
 
+What comes after `declare` is your game's own. `toSun` points from the camera to the sun, `sky.sunDir` for instance.
+
 ```ts
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { FLARES, LensFlares, type QualityTier } from 'fresnel-engine';

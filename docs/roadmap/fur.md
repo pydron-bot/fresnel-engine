@@ -6,6 +6,8 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 
 ## Use it
 
+What comes after `declare` is your game's own. With a `GamePipeline`, `renderer` is `pipeline.renderer` and `tier` is `pipeline.tier`.
+
 ```ts
 import {
   PerspectiveCamera, Raycaster, SkinnedMesh, Vector3,

@@ -6,6 +6,8 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 
 ## Use it
 
+What comes after `declare` is your game's own. With a `GamePipeline`, `renderer` is `pipeline.renderer`.
+
 ```ts
 import type { Scene, WebGPURenderer } from 'three/webgpu';
 import { positionWorld } from 'three/tsl';
@@ -57,6 +59,8 @@ The page draws its own ground: one grid that is even in the middle and wide outs
 | One point of the map | 2.9 cm | 5.9 cm |
 | The page, whole frame, draws | 43 (snow) to 60 (grass) | 40 to 57 |
 | The page, whole frame, triangles | 135,000 to 286,000 | 69,000 to 120,000 |
+
+The page asks for these maps with `resolution`. If you don't, you get 1024², or 512² on WebGL 2 and with `phone: true`.
 
 Counted in Chromium with a software GPU. Frame times on a real phone or graphics card have not been measured for this page.
 

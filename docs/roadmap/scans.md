@@ -82,21 +82,21 @@ Solid things are drawn first. Splats behind them fail the depth test; splats in 
 
 ## Closed surfaces
 
-A scan has many layers behind each other: walls behind walls, the ground under the grass. In the garden 27 to 46 of them lie over each pixel, and only the front ones can be seen. So the splats on closed surfaces are drawn once more before all others, into the depth buffer only, a little smaller, and further back the more a surface leans away. The graphics card then leaves out what lies behind them.
+A scan has many layers behind each other: walls behind walls, the ground under the grass. Only the front ones can be seen. So the splats on closed surfaces are first drawn into the depth buffer alone, and the graphics card leaves out what lies behind them. `solidSplats` finds them when the scan is opened.
 
-`solidSplats` finds them when the scan is opened. It divides the scan into small blocks. Where the splats of a block that face the same way let less than a fiftieth of the light through together, the dense ones among them count, if the surface goes on in the blocks to all four sides. At most 30 % of all splats are taken. Splats that move in the wind are not.
-
-Worked out on the CPU for four views of the garden, 20 to 31 of the 27 to 46 layers are left. Fewer than one pixel in a thousand changes by more than 6 steps of 255. With a phone's 300,000 splats it is 20 to 30 of 26 to 44. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
+In four views of the garden, 27 to 46 splats lie over each pixel, and 20 to 31 are left. Fewer than one pixel in a thousand changes by more than 6 steps of 255. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
 
 ## Order
 
-Splats must be drawn from far to near. They are sorted by their distance from the eye, not by their depth in the picture. Turning the head changes no distance, so it never needs a new order, and nothing pops while you turn. A move of more than 1.2 cm asks for one. A worker does it on every tier and on both backends, with a counting sort in 65,536 steps: 20 to 45 ms for 720,000 splats on the busy four-core test machine. The new order is 4 bytes for each splat, 2.5 MB for the garden, sent to the graphics card once per sort. While you move, the order is a few frames old. If a page does not allow such a worker, the sorting is done on the page's own thread, with a hitch each time.
+Splats must be drawn from far to near. They are sorted by their distance from the eye, so turning the head never needs a new order, and nothing pops. A move of more than 1.2 cm asks for one.
+
+A worker does the sorting: 20 to 45 ms for 720,000 splats on a busy four-core test machine. While you move, the order is a few frames old. If a page does not allow a worker, the page's own thread sorts, with a hitch each time.
 
 ## The floor
 
-`findGround` fills a grid of blocks with how much the splats in them cover, starts at a free spot near the middle, and walks outward over steps of up to 9 cm. It uses all splats of the file, also those that are thinned away afterward. Stray splats in the air cover too little to count. `SplatGround` answers `heightAt`, `fits`, `nearestFit`, `hit` for a ray, and `lightFrom`, which says how much sun gets through the splats to a point. `standBack` says how far from a point a camera can stand on each side before a wall is in the way; the page's tour of your scan uses it to stay inside a room.
+`findGround` fills a grid of blocks with how much the splats in them cover, starts at a free spot near the middle, and walks outward over steps of up to 9 cm. It uses all splats of the file, also those that are thinned away afterward. Stray splats in the air cover too little to count. `SplatGround` answers `heightAt`, `fits`, `nearestFit`, `hit` for a ray, and `lightFrom`, which says how much sun gets through the splats to a point. `standBack` says how far a camera can go back from a point before a wall is in the way.
 
-`guessPose` looks for a large flat thing with most of the scan on one side of it and takes that for the floor. It is right for rooms, gardens and things on a table. A scan of a façade has no floor to find. Sizes between 0.9 and 60 m across are left as they are; others are scaled to about eight meters. The page has buttons to turn a scan and a slider for its size.
+`guessPose` looks for a large flat thing with most of the scan on one side of it and takes that for the floor. It is right for rooms, gardens and things on a table. A scan of a façade has no floor to find. Scans between about 2 and 120 m across keep their size; others are scaled to about eight meters. The page has buttons to turn a scan and a slider for its size.
 
 ## Limits
 
@@ -112,7 +112,9 @@ A larger scan is thinned: each splat stays with a chance that grows with its opa
 
 ## The garden
 
-The page opens with a garden that nobody photographed. `scripts/splats/bake.ts` paints it out of the engine's own cottage, trees and flowers as soft spots, traces light from the sun and the sky with one bounce, and writes `garden.spz`: 634,000 splats in 5.6 MB. Spots that fill less than a fifth of a pixel from each of 59 places in the garden are left out (`scripts/splats/seen.ts`), so a camera behind the house or on the roof finds holes. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
+Nobody photographed the garden the page opens with. `scripts/splats/bake.ts` paints it out of the engine's own cottage, trees and flowers, traces light through it, and writes `garden.spz`: 634,000 splats in 5.6 MB. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
+
+In the engine's repository, this makes it again:
 
 ```sh
 npx vite-node scripts/splats/bake.ts --rays=32
@@ -120,13 +122,10 @@ npx vite-node scripts/splats/bake.ts --rays=32
 
 ## Open points
 
-- Frame times on real graphics cards and phones have not been measured. The page lowers its resolution when frames take too long.
+- Frame times on real graphics cards and phones have not been measured.
 - Baked shadows stay where they are. Another hour of the day changes colors and adds lamps; it does not move the sun.
 - Light from the lamps passes through walls: nothing in the splats blocks it.
 - See-through parts of solid things, such as the car's windscreen, are drawn before the splats, so splats behind them cover them.
 - A phone's browser gives a page little memory. Very large files, above all text and `.spz`, may not open there. This has not been tried on a phone.
-- Closed surfaces are found by a rule of thumb. In a very thin or noisy scan it finds few, and drawing costs more.
 - After a jump of the camera the first pictures still use the old order, and far splats then show through near ones. Call `splats.update(camera, -1)` and wait until `splats.sorter.sorts` has gone up before you show the new place. The page does so when it opens a scan.
-- On all tiers but ultra the page draws without multisampling and smooths edges afterward. Thin parts, such as the handle of the lamp, can still look broken.
-- During the tour the evening comes by itself, while the slider for the time of day stays where it was.
 - There is no level of detail and no streaming. One scan is drawn as a whole.
