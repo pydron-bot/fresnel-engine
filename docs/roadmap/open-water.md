@@ -58,6 +58,20 @@ export function frame(dt: number): void {
 - `floaterCount` adds crates, buoys and rings that ride the waves in three draws.
 - Leave out `waterline` and `WaterOnLens` if the camera never goes under.
 
+## Only some of it, on a `StormSea` you already have
+
+`createMesh({ pro })` takes a `StormSeaProExtension`: places in the sea's shader for your own nodes. The parts of
+`OpenWaterPro` fit there one by one, and Storm Rescue (`external/storm-rescue/src/world.ts`) shows them at work.
+
+| Place in the extension | Part that fits there |
+| --- | --- |
+| `vertexOffset`, `fragmentSurface` | `FftWaveCascades`: short waves from the graphics card. Hand it `DEFAULT_FFT_HIGH_CASCADES` or `DEFAULT_FFT_ULTRA_CASCADES`, and call its `update` each frame. WebGPU only |
+| `fragmentSurface` | `applyShorePhysics`: waves that bend and break toward a shore, from the coast map |
+| `fragmentSurface` | `applyBreakerFoam`: foam torn into streaks by the wind |
+| `waterBody` | `shadeWaterOptics`: the colour that comes out of the water, with a kind of water from `WATER_TYPES` |
+
+Without `pro` the sea's shader stays exactly as it was.
+
 ## What each quality level gets
 
 | | phone, low | medium, high | ultra |

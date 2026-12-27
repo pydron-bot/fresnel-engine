@@ -5,10 +5,9 @@ import { TerrainSystem } from 'fresnel-engine';
 import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
-import { DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades } from '../../../src/webgpu/water/fftWaves';
-import { applyShorePhysics } from '../../../src/webgpu/water/shorePhysics';
-import { applyBreakerFoam } from '../../../src/webgpu/water/breakerFoam';
-import { shadeWaterOptics, WATER_TYPES } from '../../../src/webgpu/water/waterOptics';
+import {
+  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, WATER_TYPES,
+} from 'fresnel-engine/experimental';
 import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';

@@ -28,7 +28,7 @@ import {
   FftWaveCascades,
   type FftCascadeConfig,
 } from '../webgpu/water/fftWaves';
-import { applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
+import { applyShorePhysics, applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
 import { applyShoreRollers, shoreRollerAt, shoreRollerNode } from '../webgpu/water/shoreRollers';
 import { applyBreakerFoam, applyWetRockAlbedo, ShoreSprayEmitter, type SprayBarrier } from '../webgpu/water/breakerFoam';
 import { applySideBounceCaustics, applySubmergedCaustics, causticWebNode, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
@@ -37,6 +37,8 @@ import { createHullCutoutController, KelvinWakeField, type KelvinBoatInput } fro
 import { GpuFloaters } from '../webgpu/water/gpuFloaters';
 
 export {
+  applyBreakerFoam,
+  applyShorePhysics,
   applyWetShoreAlbedo,
   shoreRollerAt,
   applyWetRockAlbedo,
@@ -50,6 +52,9 @@ export {
   KelvinWakeField,
   GpuFloaters,
   FftWaveCascades,
+  DEFAULT_FFT_HIGH_CASCADES,
+  DEFAULT_FFT_ULTRA_CASCADES,
+  shadeWaterOptics,
 };
 export type { KelvinBoatInput, SprayBarrier, FftCascadeConfig, WaterTypeName };
 
