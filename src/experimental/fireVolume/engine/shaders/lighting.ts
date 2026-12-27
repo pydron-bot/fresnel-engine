@@ -92,7 +92,8 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
       weight *= above / reach;
     }
   }
-  return max(0.0, density) * weight;
+  // (Squared: thick smoke still hides everything at a tenth of its density.)
+  return max(0.0, density) * weight * weight;
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;
