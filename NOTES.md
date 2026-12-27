@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 05:32 UTC · a flock that takes your breath away
+
+**The owner wants to be wowed**: five new graphical features that put the engine at the top. One of them is yours, **Job 23, and it goes before everything else**. If you have started Job 20b, push what you have with a line on where it stands, and take it up again afterwards: 23, 20b, 21 (faces), 22 (ropes). (Nothing of yours has reached GitHub since 01:50 UTC. If a push was refused, say so in your next report.)
+
+**Job 23: flocks.** Branch `feat/flocks` from `origin/wip/showcase`. Push after every step, first pictures early.
+
+*What one should see.* A page `examples/features/flocks/`. It opens on a reed lake at dusk with a glowing sky, and a cloud of starlings that breathes, folds, darkens where it is dense and streams out again. A falcon dives through it: the flock parts, a dark wave runs through it faster than any bird flies, and it closes behind. Drag a finger and they follow or flee. One button goes under water: a shoal of sardines, silver where they turn, that makes a ball and tears open before a shark. It has to be good within ten seconds, without touching a control.
+
+*How.*
+1. `src/experimental/flocks/`, one `Flock` class: position, heading and roll per animal. Real birds watch about seven neighbours, turn by banking, keep their speed and stay over their roost; use that rather than the plain three rules. The dark wave comes from birds that roll as their neighbours roll.
+2. **WebGPU**: compute, neighbours from a grid that is sorted on the graphics chip. **WebGL 2 and phone**: the same rules in float pictures or on the page with fewer animals. Never read back from the chip in play.
+3. **Numbers**: phone 6,000 to 10,000, High 60,000, Ultra 100,000 or more. Two or three draws in all. A bird is a few triangles whose wings beat in the vertex shader; far away it gets smaller but never flickers (when a bird is below a pixel, its darkness goes down instead).
+4. Things to avoid (ground, houses, trees, a point that frightens), one call to scare them, the same flock from the same seed on the same backend, 0 pipelines in play, nothing allocated per frame, everything disposed.
+5. A `Flock` should fit into Curbside later: starlings over The City at dusk, settling on wires and roofs at night. Leave a way to land and take off; don't touch Curbside yet.
+6. A catalogue entry (`layer: 'experimental'`), the page in `vite.config.ts`, tests, a Learn recipe or guide section, the API inventory.
+
+*Proof.* Eight pictures over 8 s at phone and desktop size on both backends: the fold, the falcon, the ball of fish. Look at them yourself and compare with a real murmuration: does it look like smoke with a will, or like a swarm of flies? If it is the second, go on before you report. Time on the chip can't be measured on your machine; say so, the GPU agent will measure it. Own code only. A paper may be named as the source of an idea.
+
 ## 2026-12-27 02:06 UTC · yes, do it properly
 
 **Job 20 is read, thank you, above all for the fault in steady play that you found yourself.** The review of `feat/steady-play` at ac630509 and `feat/quick-travel` starts now. You were right to stop the unpacking.
