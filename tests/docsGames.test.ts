@@ -1,9 +1,12 @@
-/** What the pages "Change a Curbside town" and "Make a TETHER arena" tell the reader to do, done here. */
+/** What the pages "Change a Curbside town", "Make a town of your own" and "Make a TETHER arena" tell the reader to do, done here. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MapFile } from '../examples/curbside-city/workshop/mapFile';
-import { readMap } from '../examples/curbside-city/workshop/roads';
+import { encodeMap, readMap } from '../examples/curbside-city/workshop/roads';
+import { checkTown } from '../examples/studio/curbsideChecks';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
+import { applyStreet, newCurbsideTown, placeLot, setLotKind } from '../examples/studio/curbsideMaker';
+import { addActivity, jobStep } from '../examples/studio/curbsideTasks';
 import { mapToTS } from '../examples/tethered/src/editor/codegen';
 import { blankMap, buildMap, docFromMap, KIND_HEIGHTS, PICKUP_RESPAWN, setMirror, setMode, type EBox, type EPickup } from '../examples/tethered/src/editor/doc';
 import { runPlaytest } from '../examples/tethered/src/editor/playtest';
@@ -43,6 +46,33 @@ describe('docs/games/change-a-town.md', () => {
     // "Original" is the file as it was; undo gets there too.
     while (doc.canUndo) doc.history(false);
     expect(doc.exportForGame()).toBe(source);
+  });
+});
+
+describe('docs/games/make-a-town.md', () => {
+  const page = readFileSync('docs/games/make-a-town.md', 'utf8');
+
+  it('makes the town of the page, and the check finds nothing to say', () => {
+    const doc = new CurbsideDocument(encodeMap(newCurbsideTown('Gull Point', () => false)));
+    expect(page).toContain(`\`${doc.map.id}.json\``);
+    expect(doc.map.roads.edges).toHaveLength(1);
+    expect(doc.map.places!.spawn!.heading, 'the car points to the right').toBeCloseTo(Math.PI / 2);
+    const corners = [[-40, 0], [-40, -60], [50, -60], [50, 0]].map(([x, z]) => ({ x, z }));
+    doc.edit((m) => void applyStreet(m, corners, { ...m.roads.edges[0], id: '' }, 3));
+    doc.edit((m) => {
+      placeLot(m, { x: 5, z: -76 });
+      setLotKind(m.lots.at(-1)!, 'shop');
+    });
+    expect(doc.map.content?.payphones ?? []).toHaveLength(0);
+    doc.edit((m) => {
+      addActivity(m, 'jobs', [5, -60]);
+      m.content.jobs[0].steps.push(jobStep('goto', [80, 3]));
+    });
+    const town = readMap(doc.exportForGame());
+    expect(town.roads.edges, 'joined to the street at both ends').toHaveLength(4);
+    expect(town.content.payphones, 'the page says the phone comes by itself').toHaveLength(1);
+    expect(town.content.jobs[0].steps).toHaveLength(2);
+    expect(checkTown(town)).toEqual([]);
   });
 });
 
