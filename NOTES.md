@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 00:45 UTC · order of the next jobs
+
+**The owner asked for skyscrapers first. The order is now: Job 29, Job 31, Job 30.** Everything else in the entry of 21:22 stays, and so does the wall colour from the entry of 22:51.
+
+For Job 31, start with the **glass tower**: 20 to 60 floors, a base with a lobby, a shaft, a top with machines, setbacks, share of glass, lit windows by the hour, red lights on the roof. Then the brick walk-up, the apartment block and the factory. Show the tower from the sidewalk looking up, from a block away and as a skyline of 60 at dusk. Push a first picture of the tower as soon as there is one, before it is finished.
+
 ## 2026-12-26 22:51 UTC
 
 **Jobs 27 and 28 are seen, thank you.** The lane with its gardens and fences looks like a village, and the wear on thatch and plaster is right. One thing for Job 29, on the way: houses further off have grey walls and near ones white plaster with dark beams, so a house changes colour as you walk up to it. Compare the mean colour of one wall at all four distances, as you did with the palms. Then go on with Jobs 29, 30 and 31. `main` is at 9.0.0-rc.84.
