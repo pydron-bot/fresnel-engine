@@ -45,6 +45,8 @@ import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
 import { MissionCast } from './missionCast';
 import { carryClassicProgress } from './workshop/upgrade';
 import { profileStore, exportProfile, importProfile, showcaseSaves } from './workshop/profile';
+import { customSaves } from './workshop/saves';
+import { jobAtPhone } from './phoneJobs';
 import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
@@ -283,7 +285,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -836,7 +838,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
   const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : showcaseSaves;
-  const savePrefix = namespace + (custom ? 'workshop:' + custom.id + ':' : '');
+  const savePrefix = namespace + (custom ? customSaves(custom.id, urlParams.get('testdrive') === '1') : '');
   const profile = (() => {
     try { return profileStore(localStorage, savePrefix); } catch { return null; }
   })();
@@ -5914,7 +5916,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const lightsOutRings = (): boolean =>
     lightsOut !== null && !storySave.missions.includes(LIGHTS_OUT_ID) && storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK) && sky.night > 0.5;
 
-  function openPayphoneBriefing(jobId?: string): boolean {
+  /** `phone`: the payphone answered. On a map of somebody's own it rings with the jobs that map gives it. */
+  function openPayphoneBriefing(jobId?: string, phone?: string): boolean {
     if (dialogueCard.isOpen) return false;
     if (!jobId && lightsOutRings()) {
       frontDoor.openPanel(dialogueCard);
@@ -5935,6 +5938,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       );
       return true;
+    }
+    if (custom && !jobId && phone !== undefined) {
+      jobId = jobAtPhone(missionEngine.allJobs, phone, storySave.missions, storySave.stats.jobsReplayed, (a) => curbsideArcRings(a === 'night' ? 'night' : 'main', clock.hour))?.id;
+      if (!jobId) return false;
     }
     const arc = curbsideArcRings('night', clock.hour) && !curbsideArcRings('main', clock.hour) ? 'night' : 'main';
     const nextMeta = jobId
@@ -6745,6 +6752,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       u.searchParams.set('map', 'custom');
       u.searchParams.set('play', '1');
       u.searchParams.delete('afterhours');
+      // Another map than the one Studio sent here: no way back to that draft, and progress of its own.
+      u.searchParams.delete('studio');
+      u.searchParams.delete('testdrive');
       location.assign(u.href);
     },
     onBuyItem: (item: ShopItem) => {
@@ -7266,6 +7276,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk(), hudTap);
 
   const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
+  const roadMetres = graph.edges.reduce((sum, e) => sum + e.length, 0);
   /**
    * v6.6.2: size the load-sized pools to tier `t` (`LOAD_SIZES`): traffic and parked cars, the crowd, rain and snow,
    * the blasts' effects, and the phone tier's sun-shadow casters (traffic, people, police, civic fleets). Idempotent.
@@ -7274,8 +7285,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const z = loadSizesOf(t);
     isPhoneTier = t === 'phone';
     const at = onFoot ? player.position : car.position;
-    traffic.setDensity(z.moving, z.parked, at.x, at.z);
-    crowd.setDensity(z.crowd);
+    const room = streetLoad(z, roadMetres);
+    traffic.setDensity(z.moving, room.parked, at.x, at.z);
+    crowd.setDensity(room.crowd);
     phoneWeather?.update(false, 0, 0);
     weather.setDensity(z.weather);
     carDamageDeps.fxScale = z.fx;
@@ -9230,7 +9242,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
             phoneCooldown = 25;
             audio.playChime(4);
-            if (!openPayphoneBriefing()) {
+            if (!openPayphoneBriefing(undefined, ph.id)) {
               pickNextObjective();
               routeTimer = 0;
               showToast('Payphone job: the drop is on your route');

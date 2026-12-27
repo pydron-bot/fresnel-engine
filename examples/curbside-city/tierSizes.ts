@@ -25,6 +25,15 @@ export const LOAD_SIZES = {
   full: { moving: 96, parked: 54, crowd: 120, weather: 1, fx: 1 },
 } as const;
 
+/**
+ * How many people and parked cars `metres` of road have room for, up to a tier's: a town of one short street would
+ * have the whole crowd round the player. The published places have road enough for the full sizes.
+ */
+export const streetLoad = (size: { crowd: number; parked: number }, metres: number): { crowd: number; parked: number } => ({
+  crowd: Math.min(size.crowd, Math.ceil(metres / 8)),
+  parked: Math.min(size.parked, Math.ceil(metres / 12)),
+});
+
 /** The sizes for tier `t`. */
 export const loadSizesOf = (t: QualityTier): (typeof LOAD_SIZES)['phone'] | (typeof LOAD_SIZES)['full'] => (t === 'phone' ? LOAD_SIZES.phone : LOAD_SIZES.full);
 
