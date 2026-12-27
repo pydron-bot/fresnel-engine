@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 110 complete (`feat/curbside-lighter` @ `24de944d`, 3 zero-look-change commits)
+
+- **Three commits pushed to `feat/curbside-lighter`** (identical pixels at `1920×1080`, same cars/people/trees/lamps/resolution, `0` errors on WebGPU & WebGL 2, `0` in-play pipeline compiles):
+  1. `57e50b3c` (`examples/curbside-city/island/sky.ts`): defer opaque `curbside-sky` dome (`renderOrder = -10 → 10`) behind scene geometry for early-Z (**`−0.60` to `−1.43 ms` `scenePass`**).
+  2. `bd61d5e0` (`src/world/worldLight.ts`): evaluate `worldMist()` once per fragment in `addMorningMist` behind `If(mist >= 0.01)` (kills 6 unconditional `worldNoise` fetches/px outside dawn mist) and early-return `feSirenWash` when `s0.z <= 0` (**`−0.03` to `−0.27 ms` `scenePass`**).
+  3. `98270800` (`examples/curbside-city/streetMaterials.ts`, `island/ubTsl.ts`, `island/grassTsl.ts`): branch-gate dry-day `street-aggregate` `wetPool` fBm/sheen/rain ripples, night/flyer `ubCloudShade` work, and snow/mud/gust noise (**`−0.08` to `−0.36 ms` `scenePass`**).
+- **High (`1920×1080`, WebGPU) totals (Base → Win 3):**
+  - `scenePass` (`r:4`): Low Key `8.71 → 7.72 (−0.98)`, Test Lake `8.81 → 7.61 (−1.19)`, Northridge `9.10 → 7.78 (−1.32)`, Northpass `10.69 → 9.34 (−1.35)`, Palmera `9.86 → 8.91 (−0.95)`, City day `12.27 → 11.13 (−1.14)`, City wet night `14.26 → 12.71 (−1.55 ms)`.
+  - `gpuMed`: Low Key `21.12 → 19.63 (−1.49)`, Test Lake `23.72 → 21.71 (−2.01)`, Northridge `20.22 → 18.98 (−1.24)`, Northpass `24.78 → 23.13 (−1.65)`, Palmera `23.88 → 21.51 (−2.37)`, City day `26.87 → 25.46 (−1.41)`, City wet night `30.62 → 28.53 (−2.09 ms)`.
+- **Non-regression (`phone` `390×844`, `low`/`medium` `1280×720`, 0 errors):** 6/6 faster — City `phone 3.01 → 2.84`, `low 6.02 → 5.75`, `med 7.46 → 7.11`; Northridge `phone 1.62 → 1.51`, `low 4.29 → 3.91`, `med 6.03 → 5.41 ms`.
+- **WebGL 2 smoke (`city`, `city_wet_night`, `northridge`, `high`):** `0` errors.
+- **Honest verdict vs `16.6 ms` day target:** Still `18.98–25.46 ms` on GP107 without look changes. Documented the remaining look-changing/architectural options (City building `facadeRooms` simplification `~−2.9 ms`, hardware bilinear/baked paving & ground noise `~−4.1 ms`, `FXAA`/`0.85×` renderScale/lighter day bloom `~−3 to −5 ms`) in `docs/benchmarks/j110_results.md` + 11 WebPs in `docs/benchmarks/j110_proof/` instead of applying them. Also checked `origin/wip/wow-planet` (`1b426cd4`, still in work) and `origin/wip/wow-splats` (`3cc32cf2`, awaiting `"ready"` notice in `NOTES.md`).
+
 ## 2026-12-27 — Job 110 Step 1 reported (`feat/curbside-lighter`, baseline before changes)
 
 - Branched `feat/curbside-lighter` from `origin/main` (`a411da35`). Profiled all 6 Curbside towns by day + wet night City on Quadro P1000 (`1920×1080`, High, WebGPU, `?gputime=1`, `governor=0`, **`0` console errors**, **`0` in-play compiles**):
