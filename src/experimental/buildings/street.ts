@@ -1,3 +1,4 @@
+import { buildTower } from './tower';
 import { type Point, sample } from './layout';
 import { box, design, outline, parcel, Parts, tone, xyz, type Design, type Parcel } from './parcel';
 
@@ -197,5 +198,6 @@ function street(m: Parts, site: Parcel) {
   }
 }
 export function buildStreetHouse(input: Partial<Design> = {}) {
+  if (input.kind === 'tower') return buildTower(input);
   return parcel(design(input), street);
 }

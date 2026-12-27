@@ -1,3 +1,4 @@
+import { towerGlass } from './tower';
 import * as T from 'three/webgpu';
 import { hex, streetFront } from './fronts';
 import { tone, type Face, type Parcel } from './parcel';
@@ -24,10 +25,11 @@ function atlas(
     size / n - 4,
     h - 4,
   ];
-  const rows = Math.ceil(site.facades.length / 3);
+  const columns = site.recipe.kind === 'tower' ? 4 : 3;
+  const rows = Math.ceil(site.facades.length / columns);
   scratch.clearRect(0, 0, size, size);
   const walls = site.facades.map((w, i) => {
-    const rect = cell(i, 3, 0, (size * 0.6) / rows),
+    const rect = cell(i, columns, 0, (size * 0.6) / rows),
       [a, b, width, height] = rect;
     scratch.save();
     scratch.translate(a - x, b - y);
@@ -35,7 +37,8 @@ function atlas(
     scratch.beginPath();
     scratch.rect(0, 0, w.width, w.height);
     scratch.clip();
-    streetFront(scratch, site, w, hour);
+    if (site.recipe.kind === 'tower') towerGlass(scratch, site.recipe, w.width, w.height, hour);
+    else streetFront(scratch, site, w, hour);
     scratch.restore();
     return rect;
   });
@@ -112,7 +115,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
         const base = positions.length / 3;
         const [l, b, r, t] = f.uv ?? [0, 0, 1, 1];
         const tile = f.tile === undefined ? undefined : walls[f.tile];
-        ink.setHex(dusk && !tile ? tone(f.color, 0.54) : f.color);
+        ink.setHex(dusk && !tile && f.color !== 0xff3526 ? tone(f.color, 0.54) : f.color);
         for (const [k, [a, h, d]] of f.p.entries()) {
           positions.push(x + cs * a + sn * d, h + y, z + cs * d - sn * a);
           colors.push(ink.r, ink.g, ink.b);

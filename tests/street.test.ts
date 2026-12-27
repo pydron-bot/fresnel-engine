@@ -25,3 +25,26 @@ it('keeps footprint edges closed and both new styles under all four budgets', ()
           expect(JSON.stringify(buildStreetHouse(h.recipe))).toBe(JSON.stringify(h));
         }
 });
+it('fits the lobby, setbacks and roof plant inside each tower budget', () => {
+  for (const floors of [20, 42, 60])
+    for (const setbacks of [0, 1, 2, 3])
+      for (const base of [1, 4]) {
+        const lot = buildStreetHouse({
+          kind: 'tower',
+          floors,
+          base,
+          setbacks,
+          width: 22,
+          depth: 22,
+          bays: 16,
+          machines: 4,
+          storey: 3,
+        });
+        expect(lot.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
+        expect(lot.height).toBeCloseTo(floors * 3 + 4.8);
+        expect(lot.walls[2].min[1]).toBeGreaterThan(2);
+        expect(lot.walls[2].max[1]).toBe(base * 3);
+        expect(lot.levels[2].some((f) => f.color === 0xff3526)).toBe(true);
+      }
+  for (const floors of [19, 61]) expect(() => buildStreetHouse({ kind: 'tower', floors })).toThrow();
+});

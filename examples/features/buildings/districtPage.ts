@@ -4,6 +4,8 @@ import { inSteps } from '../../../src/core/steps';
 import { buildCottage } from '../../../src/experimental/buildings/cottage';
 import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
 import { design, ranges, footprints, rollDesign, type Design } from '../../../src/experimental/buildings/parcel';
+
+import { limits } from '../../../src/experimental/buildings/parcel';
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps, type Lot } from '../../../src/experimental/buildings/district';
 import { observeLoss, restoreView } from '../restoreView';
@@ -42,7 +44,7 @@ orbit.minDistance = 1;
 orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
-  kind: style === 'shop' ? 'shop' : 'keys',
+  kind: style === 'tower' ? 'tower' : style === 'shop' ? 'shop' : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
 let hour = query.has('evening') ? 19 : 13,
@@ -117,7 +119,11 @@ function fit() {
   camera.updateProjectionMatrix();
   const aspect = camera.aspect,
     z = -8 - recipe.depth * 0.5;
-  if (mixed) {
+  if (recipe.kind === 'tower') {
+    const H = recipe.storey * recipe.floors;
+    orbit.target.set(0, H * 0.41, z);
+    camera.position.set(-0.76 * H, 5, z + 1.61 * H);
+  } else if (mixed) {
     orbit.target.set(18, 2, 0);
     camera.position.set(-23, 8, 3);
   } else {
@@ -178,7 +184,7 @@ const shape = handles(
   camera,
   () => ({ ...recipe, z: -8 - recipe.depth / 2 }),
   (key, delta, base) => {
-    const [a, b, step] = ranges[key];
+    const [a, b, step] = limits(recipe.kind)[key];
     const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 12))));
     if (value === recipe[key]) return;
     recipe = design({ ...recipe, [key]: value });
@@ -275,7 +281,15 @@ function sync() {
     wear: 'Wear',
     ...(recipe.kind === 'keys' ? { porch: 'Porch', pitch: 'Roof rise' } : { awning: 'Awning', sign: 'Shop sign' }),
   };
+  if (recipe.kind === 'tower')
+    Object.assign(labels, {
+      base: 'Lobby floors',
+      glass: 'Glass share',
+      setbacks: 'Setbacks',
+      machines: 'Roof machines',
+    });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
+    if (recipe.kind === 'tower' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
     if (mixed && key !== 'seed') continue;
     const row = document.createElement('div');
     row.className = 'row rule';
@@ -288,7 +302,7 @@ function sync() {
     else if (key === 'sign') input.maxLength = 24;
     else if (key === 'seed') Object.assign(input, { type: 'number', min: 0, max: 4294967295 });
     else {
-      const [min, max, step] = ranges[key as keyof typeof ranges];
+      const [min, max, step] = limits(recipe.kind)[key as keyof typeof ranges];
       Object.assign(input, { type: 'range', min, max, step });
       value.textContent = String(recipe[key]);
     }

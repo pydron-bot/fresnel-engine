@@ -1,7 +1,7 @@
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 
-export const kinds = ['keys', 'shop'] as const;
+export const kinds = ['keys', 'shop', 'tower'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
 export interface Design {
@@ -19,6 +19,10 @@ export interface Design {
   pitch: number;
   awning: number;
   sign: string;
+  setbacks: number;
+  glass: number;
+  machines: number;
+  base: number;
 }
 export const ranges = {
   seed: [0, 4294967295, 1],
@@ -32,7 +36,16 @@ export const ranges = {
   porch: [1.2, 2.5, 0.1],
   pitch: [1, 2.5, 0.1],
   awning: [0.6, 1.8, 0.1],
+  setbacks: [0, 3, 1],
+  glass: [0.35, 0.95, 0.05],
+  machines: [0, 4, 1],
+  base: [1, 4, 1],
 } as const;
+export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number, number, number]> {
+  if (kind === 'tower')
+    return { ...ranges, width: [22, 40, 0.5], depth: [22, 40, 0.5], floors: [20, 60, 1], bays: [8, 16, 1] };
+  return ranges;
+}
 export function design(input: Partial<Design> = {}): Design {
   const r: Design = {
     kind: 'keys',
@@ -49,6 +62,11 @@ export function design(input: Partial<Design> = {}): Design {
     pitch: 1.8,
     awning: 1.3,
     sign: 'SALT & PINE',
+    setbacks: 2,
+    glass: 0.8,
+    machines: 2,
+    base: 2,
+    ...(input.kind === 'tower' ? { floors: 42, width: 32, depth: 26, bays: 12 } : {}),
     ...input,
   };
   if (
@@ -59,7 +77,7 @@ export function design(input: Partial<Design> = {}): Design {
     r.sign.length > 24
   )
     throw Error('Invalid design');
-  for (const [name, [lo, hi, step]] of Object.entries(ranges)) {
+  for (const [name, [lo, hi, step]] of Object.entries(limits(r.kind))) {
     const value = r[name as keyof typeof ranges];
     if (!Number.isFinite(value) || value < lo || value > hi || (step === 1 && !Number.isInteger(value)))
       throw Error('Invalid ' + name);
@@ -70,7 +88,7 @@ export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: nu
   const next = { ...r };
   for (const [i, key] of (Object.keys(ranges) as (keyof typeof ranges)[]).entries()) {
     if (locks.has(key)) continue;
-    const [a, b, step] = ranges[key];
+    const [a, b, step] = limits(r.kind)[key];
     next[key] = Number((a + step * Math.floor(sample(dice, i) * (1 + Math.round((b - a) / step)))).toFixed(2));
   }
   if (!locks.has('footprint')) next.footprint = footprints[Math.floor(sample(dice, 777) * 3)];
