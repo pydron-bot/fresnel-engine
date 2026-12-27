@@ -185,6 +185,7 @@ describe('documentation: the checks themselves', () => {
     const synced = syncBlocks(page, 'page.md', (path: string) => files[path]);
     expect(synced).toBe('Text\n\n```ts file=game.ts#walk\nwalk(a);\n  run();\n```\n\nMore\n');
     expect(syncBlocks(synced, 'page.md', (path: string) => files[path])).toBe(synced);
+    for (const empty of ['', '\n']) expect(syncBlocks(page.replace('walk(1);\n', empty), 'page.md', (path: string) => files[path])).toBe(synced);
     expect(() => excerpt('game.ts#swim', (path: string) => files[path])).toThrow(/#region swim/);
   });
 

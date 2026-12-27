@@ -170,7 +170,7 @@ const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5; // west too: a camera's angle runs the other way
+rig.yaw = 1.5; // west too: for a camera 0 is north
 rig.pitch = 0.16;
 
 // #region game

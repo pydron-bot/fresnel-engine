@@ -213,7 +213,7 @@ input.attach(pipeline.renderer.domElement);
 let keys = input.poll();
 const getIn = 'E: get in the car';
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5; // west too: a camera's angle runs the other way
+rig.yaw = 1.5; // west too: for a camera 0 is north
 rig.pitch = 0.16;
 // The camera feels the car speed up, turn and hit things.
 rig.feel = { surge: 1, speed: 1, lean: 1, shake: 1 };

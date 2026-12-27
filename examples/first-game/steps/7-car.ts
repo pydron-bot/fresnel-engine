@@ -195,7 +195,7 @@ let keys = input.poll();
 const getIn = 'E: get in the car';
 // #endregion hint
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5; // west too: a camera's angle runs the other way
+rig.yaw = 1.5; // west too: for a camera 0 is north
 rig.pitch = 0.16;
 // #region feel
 // The camera feels the car speed up, turn and hit things.
