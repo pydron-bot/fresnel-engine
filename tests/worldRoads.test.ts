@@ -1,0 +1,66 @@
+import { describe, it, expect } from 'vitest';
+import { sampleWorld } from '../tools/editor/worldSamples';
+import {
+  roadStyles,
+  layoutRoads,
+  gradeRoads,
+  roadStation,
+  roadGround,
+  type RoadDesign,
+} from '../src/experimental/worldRoads';
+const { tiles } = sampleWorld();
+const straight = (y = 0): RoadDesign => ({
+  id: 'a',
+  style: roadStyles.Street,
+  points: [
+    { x: -50, z: 0, y },
+    { x: 50, z: 0, y },
+  ],
+});
+const cross = (y = 0) => ({
+  ...straight(),
+  id: 'b',
+  points: [
+    { x: 0, y, z: -42 },
+    { x: 0, y, z: 42 },
+  ],
+});
+describe('Trail valley roads', () => {
+  it('grades both copies of seams, removes the old bed and leaves the source intact', () => {
+    const before = JSON.stringify(tiles);
+    const { roads } = layoutRoads(tiles, [straight()]);
+    const cut = gradeRoads(tiles, roads);
+    for (const x of [-20, 20]) {
+      const both = cut.filter((t) => t.z === 0 && Math.abs(t.x * 40 - x) === 20);
+      expect(both.map((t) => roadGround([t], x, 0))).toEqual([-0.09, -0.09]);
+    }
+    expect(roadGround(cut, -10, 0)).toBeCloseTo(-0.09);
+    expect(roadGround(cut, 10, 0)).toBeCloseTo(-0.09);
+    const moved = gradeRoads(tiles, layoutRoads(tiles, [cross()]).roads);
+    expect(roadGround(moved, 20, 0)).toBe(roadGround(tiles, 20, 0));
+    expect(gradeRoads(tiles, [])).toEqual(tiles);
+    expect(JSON.stringify(tiles)).toBe(before);
+  });
+  it('joins once on a shared vertex, flattens both approaches and excludes overpasses', () => {
+    const { roads, crossings } = layoutRoads(tiles, [straight(), cross(1)]);
+    expect(crossings).toHaveLength(1);
+    for (const [i, a] of crossings[0].arms.entries()) expect(roadStation(roads[i], a.s + 2).y).toBeCloseTo(0.5);
+    expect(layoutRoads(tiles, [straight(), cross(6)]).crossings).toHaveLength(0);
+  });
+  it('keeps the ground under a bridge and on top of a deep tunnel', () => {
+    for (const y of [7, -7]) {
+      const { roads } = layoutRoads(tiles, [straight(y)]);
+      expect(roads[0].line.every((p) => p.section === (y > 0 ? 'bridge' : 'tunnel'))).toBe(true);
+      expect(gradeRoads(tiles, roads)).toEqual(tiles);
+    }
+  });
+  it('keeps IDs, interpolation and station queries deterministic', () => {
+    const d = straight();
+    d.points.splice(1, 0, { x: 0, y: 2, z: 10 });
+    const a = layoutRoads(tiles, [d]);
+    expect(a).toEqual(layoutRoads(tiles, JSON.parse(JSON.stringify([d]))));
+    const r = a.roads[0];
+    expect(roadStation(r, r.line.at(-1)!.s / 2)).toMatchObject({ y: 2, z: 10 });
+    expect(() => layoutRoads(tiles, [d, d])).toThrow();
+  });
+});
