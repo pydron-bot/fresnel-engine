@@ -11,6 +11,6 @@ export const PLACES: readonly Stop[] = [
   { id: 'valley', name: 'Mountain valley', lat: 44.7108, lon: -138.5522, heading: 235, hour: 7.6, up: 20 },
   { id: 'desert', name: 'Desert', lat: 30.621, lon: -49.32, heading: 250, hour: 17.5, up: 9 },
   { id: 'isles', name: 'Islands', lat: 0.2654, lon: -107.4957, heading: 140, hour: 15.5, up: 90 },
-  { id: 'ice', name: 'Ice shelf', lat: 83.7348, lon: 0.0951, heading: 160, hour: 12 },
+  { id: 'ice', name: 'Ice shelf', lat: 80.838, lon: -47.6427, heading: 12, hour: 4.4, up: 40 },
   { id: 'city', name: 'City at night', lat: -4.986608, lon: -150.845235, heading: -42.7, hour: 18.75, up: 120 },
 ];
