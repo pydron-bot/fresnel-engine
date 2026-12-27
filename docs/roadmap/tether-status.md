@@ -2,6 +2,58 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 90 complete (`feat/curbside-fire` @ `6f63ccc1`, ready for review)
+
+- Branched from `origin/main` (`65cd9db9`), merged `origin/feat/fire-volume` (`71a57ad5`). *(No `wip/` fire-review branch or fire-review note appeared on `origin` as of `03:22 UTC`.)*
+- Audited existing Curbside fire/explosion moments (used **only** existing moments; proposed gas pumps / fuel barrels / dumpsters / brushfires as owner decisions without building them).
+- **Changes:** Set `maxVolumetricFires: 1` (nearest active fire only; overflow stays on `FireFx` flames + smoke) and `smoke: true` so curling volumetric smoke drifts with `setWind` and damps to steam under `setRain`. Kept direct march (`halfResolution: false`), prewarm behind loader, disposal on travel / tier switch (`swapFxTier`) / `device.lost`, and `volFireLightSink` → `DynamicFlashLights`. `tests/fireVolume.test.ts`: **9/9 passed**.
+- **Measured on Quadro P1000 (`1280×720`, WebGPU `ultra`, `f32` fallback `useF16: false`, `ERRS []`):**
+  - Day (~20 m, 1 burning car): `OFF` `11.72 / 11.51 ms` → **`ON` `12.69 ms` (`+1.07 ms`, `7.59 MiB`, `48,640` voxels)** — PASS `<= 4.0 ms`.
+  - Night (~20 m): `OFF` `12.82 ms` → **`ON` `14.33 ms` (`+1.51 ms`, `11.76 MiB`, `55,808` voxels)**.
+  - Rain (`0.85`): **`13.12 ms` (`15.92 MiB`)**.
+  - **4 concurrent fires:** **`13.26 ms` (`+1.65 ms`, `activeFires: 4`, `volumetricFires: 1`, `fallbackFires: 3`)**.
+  - **Camera inside smoke plume:** **`18.99 ms` (`+7.4 ms`)** — soft translucent haze, street readable ahead, zero clipping/black screen/errors.
+  - Guards (`high` WebGPU `11.77 ms`, `phone` WebGPU `4.36 ms` `98` draws, `high` WebGL 2 `19.22 ms`): all `fvDownloaded: false`, `volStats: null`.
+- **Report & proof:** `docs/benchmarks/j90_curbside_fire.md` + `j90_proof/j90_fire_proofs.webp` on `feat/curbside-fire`.
+
+## 2026-12-27 — Job 91 complete (`feat/baked-light` @ `5b384936`, **YES verdict** for garages & rooms)
+
+- **Honest verdict: YES.** Multi-floor parking garages and furnished rooms turn from pitch-black caves into warm, readable spaces for **`+0.002` to `+0.006 ms`** and **`131 KB` brotli** combined (`~85 KB` br garage + `~43 KB` br room).
+- Upgraded `createBakedProbeIrradianceNode` (`src/webgpu/lighting/bakedLight.ts`) to sample painted-wall/floor RGB color bleed (`mask.gba`) onto moving cars & people, plus `fadeMargin` smooth perimeter ramp and `outsideSky` exterior blend (fixes both hard cutoff at ramps/doors and dark outdoor car silhouette).
+- Added 3-floor open-sided parking garage with sloped central ramp matching Studio's `origin/feat/buildings:src/experimental/buildings/garage.ts` geometry & palette (`feat/buildings` untouched!) alongside the furnished room with west dusk window, south doorway, red rug, timber table, and teal accent wall.
+- **Deterministic CLI bake (`scripts/bake-light.mjs`):** double-run matched (`sha256: e89e6f91...`, `18.4–19.3 s` CPU), **`629,190 B` raw / `195,696 B` gzip / `130,919 B` brotli** (`810` probes, `180` solid-masked).
+- **GPU ms (`1280×720`, Quadro P1000, `ERRS []`):** WebGPU `high` garage night `1.822 → 1.828 ms` (`+0.006`), dusk `1.826 → 1.793 ms`, room night `1.586 → 1.585 ms`; `phone` WebGPU garage night `1.500 ms`; WebGL 2 `high` garage noon `1.223 → 1.225 ms` (`+0.002`), room dusk `0.956 ms`.
+- **Report & proofs:** `docs/benchmarks/j91_baked_light_garage_room.md` + `j91_proof/{j91_garage_pairs,j91_ramp_guards,j91_room_pairs}.webp` on `feat/baked-light`.
+
+## 2026-12-27 — Job 89 complete (`feat/wet-streets` @ `ca33a811`, **WebGPU Ultra only**)
+
+- Implemented Step 12 (`evalPuddleMaskNode` shared across colour/glow/SSR/roughness, node-graph `userData.ssrRoughness` + `userData.ssrReplace` attenuating painted streets & neon streaks smoothly as `sr.a → 0`, Lagarde rain rings reusing `ubHash`, prewarmed via `curbsideRuntimeEffects`). **`APP_ERRORS []`, `COMPILE_WARNS []`**, tests **21/21 passed** (`wetGround`, `curbsideDryRoads`, updated `curbsideGradeWiring`).
+- **Why Ultra only (measured on Quadro P1000, `1280×720`, `?governor=0&gputime=1`):**
+  - **Ultra (`renderScale: 0.9`, budget `<= 3.0 ms`):** City **`+1.45 ms`** (`12.60/12.90 → 14.20`), Low Key **`+1.78 ms`**, Palmera **`+1.81 ms`**, Sterling **`+1.49 ms`**, Northridge **`+1.51 ms`** — **ALL PASS**.
+  - **High (`renderScale: 1.0`, budget `<= 1.5 ms`):** City night rain **`+2.58 ms`**, dusk rain **`+2.24 ms`**, day wet **`+2.28 ms`** — **OVER budget, left OFF**.
+  - **Dry streets:** Added `If(islandEnv.wetness.greaterThan(0.005))` early-out cutting `+0.49 ms` → **`0.00 ms`** (`8.85 ms OFF → 8.31 ms ON`, `208 == 208` draws).
+  - Guards: `phone` WebGPU (`5.75 ms`, `104` draws) and `high` WebGL 2 (`21.39 ms`) keep `ssr: false` unchanged.
+- **Report & proofs:** `docs/benchmarks/j89_wet_streets.md` + `j89_proof/{j89_5towns_ultra,j89_high_moods_and_guards,j89_moving_sequence}.webp` on `feat/wet-streets`.
+
+## 2026-12-27 — Jobs 94 & 93 complete (`feat/curbside-tracks` @ `68327899`)
+
+- Completed all **12 Job 94 review mends** (and fixed a boot TDZ on `weather` caught on the real browser check):
+  1. WebGL 2 Y-flip fixed (`cy = 1 - 2v` on both backends, no `uYFlip`). Pixel-identical browser probe (`512×512` ortho, red marker `(358, 170)`): WebGPU & WebGL 2 both frame 1 `(358.4, 170.9)`, after 7 decays `(359.5, 170.9)`, after 15 m scroll away & back `(359.5, 170.9)`.
+  2. `prepareSteps()` / `prepare()` compiles `clear`, `stamp`, `decay` via `compileAhead` inside `prewarmCurbside` — **`playShaders: 0`, `playPipes: 0`** on both WebGPU & WebGL 2.
+  3. Overlay `256²` noise, geometry, and material skipped completely when `attachOverlay: false`.
+  4. Uniform per-town kind (`fiveLane: false` + `setUniformKind`) for fade & loose-ground softness (`lowkey`/`palmera` = `sand`).
+  5. Zero-alloc emitter & stamp pools with distance-first culling: **`248.79 bytes/frame`** (`0.24 KB/frame`, down from ~90 KB/frame; `origin/main` is still `9.0.0-rc.84`, so `rc.85`'s `scripts/curbside-counts.mjs` is not yet on `main` to run directly).
+  6. Slow motion `< 13 km/h` accumulates until `MIN_SEG = 0.06 m` (tires + hulls).
+  7. Shared `soft * (1 - water)` gate across `islandGround` (`colour` + `mountainColour`), `coastGround`, `islandPaving`, and `city-zones` park material; `playerFoot` skips stamping when `boats?.aboard`.
+  8. Stamp boxes clipped to window before toroidal wrap (`wrapLeakCount: 0`).
+  9. Idle decay rests when empty (`idleDecays: 0` over 20 ticks).
+  10. Contact gate `<= 0.3 m` above bare land (skips airborne, skyway, bridges, piers, swimming).
+  11. Forgets `pc` on foot, `pf` driving, and resets on vehicle archetype swap.
+  12. Removed `export * from './terrain/reactingGround'` from `src/webgpu/index.ts`; `apiSurface` (12/12) + `curbsideTracks` (4/4) + `reactingGround` (4/4) = **20/20 passed**.
+- **Job 93 rear-bumper proofs (`camDotFwd = -8.62 m`, `ERRORS []`):** Northridge snow (`high` day `216` draws, `phone` day **`64`** draws, `high` night headlights), Northridge dirt, **dry Low Key beach sand (`high` day, `phone` day `87` draws, `high` night, WebGL 2 pixel-identical to WebGPU)**, Port Sterling grassy verge & harbour quay, Northpass autumn meadow *(note: `northpass.ts` sets `snowShare: 0`, so it never snows naturally)*, and City street/park.
+- Did **not** merge `origin/main` yet because it is still `9.0.0-rc.84` (waiting for `rc.85`).
+- **Report & proofs:** `docs/benchmarks/j94_j93_tracks_mends.md` + `j93_proof/{j93_snow_dirt_rear,j93_beach_sterling_city,j93_sand_park_meadow}.webp` on `feat/curbside-tracks`.
+
 ## 2026-12-27 — Job 92 complete (`feat/storm-water`, fused 1-pass workgroup FFT + same-camera proofs)
 
 - Replaced `FftWaveCascades.update()`'s `32` (`high`) / `50` (`ultra`) per-node TSL compute loop with **one fused native `GPUComputePass`** (`specAndRowFft` + `colFftAndPack`, `var<workgroup>` shared memory: `4 KB` SRAM for `128`, `8 KB` for `256` — **`4` dispatches on `high`, `6` on `ultra`**, 1 `queue.submit`, zero per-frame Three.js `nodeFrame` overhead, device-loss rebuild, buffer cleanup in `dispose()`). `vitest`: `fftWaves` + `openWaterPro` **`6/6` passed** (`swell_max_diff = 0.0000cm`).
