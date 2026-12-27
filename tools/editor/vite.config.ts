@@ -1,6 +1,8 @@
+import { townPlayer } from '../../scripts/town-player.mjs';
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 export default defineConfig({
+  plugins: [townPlayer()],
   root: fileURLToPath(new URL('.', import.meta.url)),
   server: { fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] } },
   build: {

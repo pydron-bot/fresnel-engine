@@ -2,7 +2,6 @@ import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
 import {
-  gradeRoads,
   driveRoad,
   roadBarriers,
   roadStation,
@@ -11,7 +10,9 @@ import {
 } from '../../src/experimental/worldRoads';
 import { WorldView, forget } from './worldView';
 import { ModelCatalog } from './models';
-import { roadMesh, trialCar } from './roadMesh';
+import { townPad } from './townPad';
+import { townView } from './townView';
+import { roadMesh, trialCar, type SignalLamp } from './roadMesh';
 import { tunnelOpening, type RoadProject } from './roadProject';
 
 export async function roadView(viewport: HTMLElement, project: RoadProject, notify: (s: string) => void) {
@@ -20,7 +21,8 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   scene.background = new T.Color(0xa3cce6);
   const sun = new T.DirectionalLight(0xffebc7, 2.15);
   sun.position.set(-35, 60, 20);
-  scene.add(sun, new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6));
+  const skyLight = new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6);
+  scene.add(sun, skyLight);
   const pipe = await GamePipeline.create(scene, camera, {
     tier: 'phone',
     settings: { fog: false, froxelFog: false, farFog: false, bloom: 'off' },
@@ -47,8 +49,25 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   let kit: ReturnType<typeof roadMesh> | undefined,
     dirty = true;
   const original = new WeakMap<T.BufferGeometry, T.BufferAttribute>();
+  let town: ReturnType<typeof townView> | undefined,
+    hour = 13,
+    night = 0;
+  const sunDay = new T.Color(0xffebc7),
+    sunEvening = new T.Color(0xff9465),
+    skyDay = new T.Color(0xa3cce6),
+    skyEvening = new T.Color(0x756489);
+  let controls: ReturnType<typeof townPad> | undefined;
+  function resetPlayer() {
+    controls?.dispose();
+    controls = undefined;
+    town?.session.stop();
+  }
   function rebuild() {
-    const graded = gradeRoads(project.source, project.layout.roads);
+    resetPlayer();
+    const graded = project.plan.tiles;
+    town?.dispose();
+    warming = true;
+    scene.fog = project.town.water !== null ? new T.Fog(skyDay, 122, 260) : null;
     for (const t of graded) tiles.show({ ...t, nodes: [] }, true);
     // Remove only the near-vertical transition faces across tunnel mouths. A
     // heightfield by itself would stretch a curtain from the roof to the road.
@@ -83,11 +102,51 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       kit.geometry.dispose();
       kit.material.dispose();
     }
-    kit = roadMesh(project);
+    const lamps: SignalLamp[] = [];
+    kit = roadMesh(project, lamps);
+    town = townView(project, scene, kit, lamps);
     scene.add(kit);
     dirty = true;
   }
-  let mode: 'edit' | 'orbit' | 'drive' = 'edit';
+  let mode: 'edit' | 'orbit' | 'drive' | 'play' = 'edit';
+  let eye: 'above' | 'street' | 'car' = 'above';
+  const pipelineCount = () => {
+    const d = pipe.perf.snapshot();
+    return d.pipelines + d.computePipelines;
+  };
+  let baseline = 0,
+    warming = true,
+    sized = false,
+    loading = false;
+  function look() {
+    const r = project.layout.roads[0];
+    if (town?.session.active) {
+      const game = town.session,
+        p = game.player;
+      const dx = Math.sin(game.heading),
+        dz = Math.cos(game.heading);
+      const range = game.driving ? 7.4 : 4.5;
+      const hit = game.walk.collision.raycast(p.x, p.z, -dx, -dz, range);
+      const back = hit ? Math.max(0.15, hit.dist - 0.35) : range;
+      const lift = game.driving ? 3.65 : 2.55;
+      camera.position.set(p.x - dx * back, p.y + lift, p.z - dz * back);
+      camera.lookAt(p.x + dx * 2, p.y + 1.2, p.z + dz * 2);
+    } else if (eye === 'above' || !r) {
+      const zoom = Math.max(1, 1.05 / camera.aspect);
+      camera.position.set(-38 * zoom, 42 * zoom, 9 + 61 * zoom);
+      camera.lookAt(0, 1, 4);
+    } else if (eye === 'car' && town?.traffic.cars.length) {
+      const p = town.traffic.pose(town.traffic.cars[0], false);
+      camera.position.set(p.x + p.dx * 1.13, p.y + 1.32, p.z + p.dz * 1.13);
+      camera.lookAt(p.x + 12 * p.dx, p.y + 1.18, p.z + 12 * p.dz);
+    } else {
+      const p = roadStation(r, Math.min(22, r.line.at(-1)!.s * 0.28));
+      const lateral = -r.style.width / 2 - 0.45;
+      camera.position.set(p.x - p.dz * lateral, p.y + 1.72, p.z + p.dx * lateral);
+      camera.lookAt(p.x + 14 * p.dx + p.dz * 3, p.y + 3.1, p.z + 14 * p.dz - p.dx * 3);
+    }
+    camera.updateMatrixWorld();
+  }
   let active: RoadAlignment | undefined,
     barriers: ReturnType<typeof roadBarriers> = [];
   let pos = { s: 0, offset: 0 },
@@ -102,6 +161,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     dirty = true;
   }
   function change(next: typeof mode, road?: RoadAlignment) {
+    if (controls) resetPlayer();
     mode = next;
     camera.near = next === 'edit' ? 5 : 0.1;
     camera.fov = next === 'edit' ? 72 : next === 'drive' ? 65 : 48;
@@ -116,6 +176,12 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     steer = 0;
     hits = 0;
     ended = false;
+    if (mode === 'play') {
+      town?.navigate();
+      camera.fov = eye === 'above' ? 48 : 72;
+      camera.updateProjectionMatrix();
+      look();
+    }
     if (mode === 'edit') map();
     if (mode === 'orbit') {
       const p = road
@@ -175,6 +241,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     pipe.resize(w, h);
+    sized = true;
     if (mode === 'edit') map();
     dirty = true;
   });
@@ -210,17 +277,71 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     const now = performance.now(),
       dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    const live = mode === 'play' || mode === 'drive' || mode === 'orbit';
+    // The camera and the car must see the same fixed-step pose, even at 10 fps.
+    if (!sized || loading) return;
+    if (live && !warming) {
+      controls?.update(dt);
+      town?.session.advance(dt);
+    }
+    if (mode === 'play') look();
+    const target = T.MathUtils.smoothstep(hour, 16, 20);
+    if (Math.abs(night - target) > 0) {
+      night += Math.sign(target - night) * Math.min(dt * 1.5, Math.abs(target - night));
+      dirty = true;
+    }
+    if (live) dirty = true;
     if (!ended) advance(dt);
     if (dirty) {
       dirty = false;
-      pipe.render(dt);
+      if (scene.fog instanceof T.Fog) {
+        // Portrait views pull the camera back. Keep the town in front of the haze.
+        const extra = Math.max(0, camera.position.length() - 100);
+        scene.fog.near = 122 + extra;
+        scene.fog.far = 260 + extra;
+      }
+      skyLight.intensity = 1.6 - 0.92 * night;
+      sun.intensity = 2.15 - 1.5 * night;
+      sun.color.copy(sunDay).lerp(sunEvening, night);
+      const bg = scene.background as T.Color;
+      bg.copy(skyDay).lerp(skyEvening, night);
+      scene.fog?.color.copy(bg);
+      sun.position.set(-35, 60 - night * 49, 20);
+      town?.update(camera, night);
+      if (warming) {
+        // Warm even the meshes outside the current view before time starts. With
+        // no parallel record, yield or fence the whole draw runs in this task.
+        void pipe
+          .prewarm({ parallel: false, frames: 1, awaitGpu: false, includeHidden: true, settleFrames: 0 })
+          .catch((e) => notify(String(e)));
+      }
+      pipe.render(warming ? 0 : dt);
+      if (warming) {
+        // Standard materials schedule the DFG check in two tasks (watchDfgTable,
+        // checkTexture). Let that draw submit before starting the simulation.
+        warming = false;
+        loading = true;
+        setTimeout(
+          () =>
+            setTimeout(() => {
+              baseline = pipelineCount();
+              // Three may reuse a pass already rendered in the warm-up task.
+              // Draw the ordinary view next frame, even for an idle map.
+              dirty = true;
+              loading = false;
+            }, 0),
+          0,
+        );
+      }
     }
   });
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) {
+      controls?.dispose();
       resize.disconnect();
       orbit.dispose();
       pipe.renderer.setAnimationLoop(null);
+      town?.dispose();
       pipe.dispose();
     }
   });
@@ -230,11 +351,51 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     rebuild,
     pick,
     screen,
+    walk(stop?: () => void) {
+      if (!town || !town.session.start()) return false;
+      mode = 'play';
+      orbit.enabled = false;
+      car.visible = grid.visible = false;
+      pad.hidden = true;
+      camera.near = 0.1;
+      camera.fov = 65;
+      camera.updateProjectionMatrix();
+      controls = townPad(viewport, town.session, stop);
+      look();
+      dirty = true;
+      return true;
+    },
+    get session() {
+      return town?.session;
+    },
+    play(view: typeof eye) {
+      eye = view;
+      change('play');
+    },
+    setHour(value: number) {
+      hour = value;
+      dirty = true;
+    },
     get mode() {
       return mode;
     },
     get metrics() {
-      return { ...pipe.stats, ...pos, hits, ended, backend: pipe.backendName, failed: pipe.failed };
+      return {
+        ...pipe.stats,
+        ready: sized && !warming && !loading,
+        time: town?.traffic.time,
+        cars: town?.traffic.cars.length,
+        walkers: town?.traffic.people.length,
+        dusk: hour >= 18,
+        night,
+        hour,
+        pipelines: pipelineCount() - baseline,
+        ...pos,
+        hits,
+        ended,
+        backend: pipe.backendName,
+        failed: pipe.failed,
+      };
     },
   };
 }

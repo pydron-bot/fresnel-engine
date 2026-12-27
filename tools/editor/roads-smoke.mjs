@@ -9,7 +9,7 @@ if (proof) mkdirSync(proof, { recursive: true });
 const gpu = process.argv.includes('--webgpu');
 const server = await createServer({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  configFile: false,
+  configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
   logLevel: 'error',
   server: { hmr: false, host: '127.0.0.1', port: 0, fs: { allow: [process.cwd()] } },
 });

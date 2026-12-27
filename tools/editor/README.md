@@ -2,6 +2,10 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Towns
+
+In Worlds, choose Harbour town, Dockside or New town. [Draw streets and lots](../../docs/roadmap/studio-towns-2.md), then [walk, drive and export a web game](../../docs/roadmap/studio-town-play.md).
+
 ## Director
 
 Open [Director](https://deeek.org/fresnel-engine/studio/director.html) from the showcase or run `npm run dev` and select **Direct a mission**. This workspace uses the showcase's four Curbside maps and game build. The [Director guide](../../docs/roadmap/director.md) walks through a playable campaign, branching dialogue, cinematics, sound, checkpoints and publishing.

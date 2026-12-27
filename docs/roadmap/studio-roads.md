@@ -1,5 +1,7 @@
 # Trail Valley roads
 
+For traffic, roadside buildings, woodland and export, see [Harbour town](studio-towns.md).
+
 Run `npm run studio`. In Worlds, choose **Trail valley · Roads** or open `/world.html?world=roads`. This trial starts from the nine original Trail Valley tiles. It has a separate local road sketch so you can experiment without changing any saved world.
 
 [Draw by touch](studio-proof/roads-draft.jpg) · [Road profile](studio-proof/roads-profile.jpg) · [Junction](studio-proof/roads-junction.jpg) · [Bridge](studio-proof/roads-bridge.jpg) · [Tunnel](studio-proof/roads-tunnel.jpg)
