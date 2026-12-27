@@ -629,7 +629,7 @@ export class ScoreEditor {
         this.d.score!.some((other) => other !== s && other.name.toLowerCase() === nu.toLowerCase())
       ) {
         name.value = s.name ?? '';
-        badName('Use one word that no other section has.');
+        badName('Name a section with one word that no other has.');
         return;
       }
       badName('');
