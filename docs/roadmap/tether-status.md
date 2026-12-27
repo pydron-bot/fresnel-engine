@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 107 update (`wip/wow-fur` @ `72ad640c` measured; `wip/wow-splats` & `wip/wow-planet` pending)
+
+- Measured untouched `origin/wip/wow-fur` (`72ad640c`, *"Fur: brighter drops in the air (ready to measure)"*) on Quadro P1000 (`1920×1080`, WebGPU, **`0` console or page errors**):
+  - `high` (`158,000` strands): `fox` `16.7 ms` (`p95 16.8`, `61 fps` HUD, `33` draws, `1,467,253` tris), `winter` `16.7 ms` (`p95 16.8`, `60 fps` HUD, `33` draws), `shake` (`wet 0.85`) `52 fps` HUD (`34` draws, `1,470,453` tris).
+  - `ultra` (`324,000` strands): `fox` `16.7 ms` (`p95 16.8`, `60 fps` HUD, `33` draws, `2,821,253` tris), `winter` `33.3 ms` (`p95 33.4`, `38 fps` HUD, `33` draws), `shake` (`wet 0.85`) `34 fps` HUD (`34` draws, `2,826,453` tris).
+- All 6 full-size frames visually approved (sharp sunlit strands, frosted white `winter` coat keeps depth without blowout, crisp bright droplets thrown mid-shake on both High and Ultra).
+- `wip/wow-splats` (`44a4e49b`) and `wip/wow-planet` (`8034f8fd`) are not yet marked `"ready to measure"` — left untouched.
+- **Report & proofs:** `docs/benchmarks/j107_timings.md` + `docs/benchmarks/j107_proof/j107_fur_{high,ultra}_{fox,winter,shake}.webp` on `feat/tether-aaa`.
+
 ## 2026-12-27 — Job 107 partial (`wip/streets` @ `c40aeabe` measured; `wip/wow-*` not yet ready)
 
 - Measured read-only `origin/wip/streets` (`c40aeabe`) in wet City at night (`?map=city&hour=22&rain=1&wetSsr=1`, WebGPU, `?gputime=1`, **`0` console errors across all 5 tiers & live transitions**):

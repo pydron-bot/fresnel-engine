@@ -32,10 +32,29 @@ Zero console or page errors across all 5 tiers and both live tier switches.
 
 Visually, neon signage (`LUNA`), headlights, tail lights, and shop windows reflect crisply across the rain-slicked asphalt and crosswalks with rain streaks, puddle ripples, and umbrellas active.
 
-## `wip/wow-*` Readiness Status
+## `wip/wow-fur` @ `72ad640c` — Fur Showcase (`examples/features/fur/`, WebGPU `1920×1080`)
 
-None of the three `wip/wow-*` branches say `"ready to measure"` in their latest commit yet (left untouched; will be measured automatically once marked ready):
+Measured read-only on Quadro P1000 (Vulkan / ANGLE), headless Chromium WebGPU. Commit message: *"Fur: brighter drops in the air (ready to measure)"*. Zero console or page errors. Frame timings are rAF frame delta (`dtMed` / `dtP95`, vsync-quantized at 60 Hz / 16.7 ms steps); `shake` is a transient snapshot captured `320 ms` after triggering `shake()` on a soaked fox (`wet ≈ 0.85`), so only the live HUD FPS is recorded for it.
+
+| Tier | Shot | Frame Med (ms) | Frame p95 (ms) | HUD FPS | Draws | Tris | Strands | Wet | Errors |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `high` | `fox` | **16.7** | 16.8 | 61 | 33 | 1,467,253 | 158,000 | 0.00 | 0 |
+| `high` | `winter` | **16.7** | 16.8 | 60 | 33 | 1,467,253 | 158,000 | 0.00 | 0 |
+| `high` | `shake` | — | — | 52 | 34 | 1,470,453 | 158,000 | 0.85 | 0 |
+| `ultra` | `fox` | **16.7** | 16.8 | 60 | 33 | 2,821,253 | 324,000 | 0.00 | 0 |
+| `ultra` | `winter` | **33.3** | 33.4 | 38 | 33 | 2,821,253 | 324,000 | 0.00 | 0 |
+| `ultra` | `shake` | — | — | 34 | 34 | 2,826,453 | 324,000 | 0.85 | 0 |
+
+### Proof Images (`wip/wow-fur` @ `72ad640c`)
+
+- High (`1920×1080`): [fox](./j107_proof/j107_fur_high_fox.webp) · [winter](./j107_proof/j107_fur_high_winter.webp) · [shake](./j107_proof/j107_fur_high_shake.webp)
+- Ultra (`1920×1080`): [fox](./j107_proof/j107_fur_ultra_fox.webp) · [winter](./j107_proof/j107_fur_ultra_winter.webp) · [shake](./j107_proof/j107_fur_ultra_shake.webp)
+
+Visually, all six shots are sharp with individual sunlit rim-lit strands, rich shading depth retained on the frosted white `winter` coat against backlight (no blowout), and soaked clumped fur throwing crisp bright droplets into the air mid-shake on both High and Ultra (`ultra_shake` caught the fox mid-blink with a raised forepaw).
+
+## Remaining `wip/wow-*` Readiness Status
+
+The other two `wip/wow-*` branches do not say `"ready to measure"` in their latest commit yet (left untouched; will be measured automatically once marked ready):
 
 - `origin/wip/wow-splats` @ `44a4e49b` — *"Scans page: a graphics device lost while a scan is put up no longer leaves two jobs at work and a raw error text"*
 - `origin/wip/wow-planet` @ `8034f8fd` — *"Planet: the ice shelf by day"*
-- `origin/wip/wow-fur` @ `3f249f91` — *"Fur: white coats keep their detail against the light; a phone comes no closer than its layers bear; the guide's counts"*
