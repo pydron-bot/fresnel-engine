@@ -141,6 +141,14 @@ export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number, 
 /** An sRGB colour as linear (the original's `srgb(r, g, b)`: `pow(c, 2.2)`), folded at build. */
 export const srgb = (r: number, g: number, b: number): N => vec3(r ** 2.2, g ** 2.2, b ** 2.2);
 
+/**
+ * How high in its picture a row of a sheet of names lies: a canvas with `rows` equal rows, the first at the top, `up`
+ * from the row's foot (0) to its head (1). A canvas texture is turned over on its way to the GPU (`flipY`), on WebGL 2
+ * and on WebGPU, so v runs up the canvas and the first row ends at 1. Without that a sheet reads upside down, and from
+ * its last row.
+ */
+export const sheetV = (row: N, up: N, rows: number): N => row.add(1).sub(up).div(rows).oneMinus();
+
 /** `ubHash`: a floored lattice point through one PCG round, 0..1. */
 export const ubHash = Fn(([p]: [N]) => {
   const q = uvec2(ivec2(p).add(ivec2(1048576, 1048576))).toVar();
