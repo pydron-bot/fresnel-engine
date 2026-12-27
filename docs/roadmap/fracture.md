@@ -11,7 +11,9 @@ The way to break a mesh is [three-pinata](https://github.com/dgreenheck/three-pi
 ```ts
 import { Mesh, Scene, Vector3 } from 'three/webgpu';
 import type { QualityTier } from 'fresnel-engine';
-import { breakModel, BrokenPieces, brokenPiecesFor, InFrames, meshArrays } from 'fresnel-engine/experimental';
+import {
+  breakModel, BrokenPieces, brokenPiecesFor, InFrames, meshArrays,
+} from 'fresnel-engine/experimental';
 
 declare const scene: Scene, crate: Mesh, camera: { position: Vector3 }, tier: QualityTier;
 
@@ -23,9 +25,13 @@ scene.add(pieces.mesh);
 // It is hit at `point`, in the world, by something that moves along `velocity`.
 export async function hit(point: Vector3, velocity: Vector3): Promise<void> {
   const impact = crate.worldToLocal(point.clone()).toArray();
-  const model = await work.add(breakModel(mesh, { pieces: limits.pieces, triangles: limits.triangles, impact }));
+  const model = await work.add(
+    breakModel(mesh, { pieces: limits.pieces, triangles: limits.triangles, impact }),
+  );
   crate.visible = false;
-  pieces.add(model, crate.matrixWorld, { impact: point.toArray(), velocity: velocity.toArray() });
+  pieces.add(
+    model, crate.matrixWorld, { impact: point.toArray(), velocity: velocity.toArray() },
+  );
 }
 
 export function frame(dt: number): void {

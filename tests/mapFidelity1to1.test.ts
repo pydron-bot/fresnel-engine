@@ -24,7 +24,7 @@ const fixture = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/curbsideMa
 const lowkey = JSON.parse(readFileSync(resolve(ROOT, 'examples/public/assets/curbside/maps/lowkey.json'), 'utf8')) as CityMapFile;
 const northridge = JSON.parse(readFileSync(resolve(ROOT, 'examples/public/assets/curbside/maps/northridge.json'), 'utf8')) as CityMapFile;
 const testlake = JSON.parse(readFileSync(resolve(ROOT, 'examples/public/assets/curbside/maps/testlake.json'), 'utf8')) as CityMapFile;
-const city = JSON.parse(readFileSync(resolve(ROOT, 'examples/curbside-city/maps/city.json'), 'utf8')) as CityMapFile;
+const city = JSON.parse(readFileSync(resolve(ROOT, 'examples/public/assets/curbside/maps/city.json'), 'utf8')) as CityMapFile;
 
 describe('Task 17 — 1:1 Map Fidelity vs Original Curbside fixtures', () => {
   it('Low Key: exact counts, Key West cottage traits, 23 neon sign palettes & USED CARS bunting', () => {

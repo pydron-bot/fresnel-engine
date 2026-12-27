@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 716" font-family="system-ui, sans-serif" font-size="14">
+  <style>
+    .flow-box { fill: var(--panel, #f3f6f8); stroke: var(--edge, #8fa3af); stroke-width: 1 }
+    .flow-main { fill: var(--lit, #e1f3ef); stroke: var(--link, #0a6b60) }
+    .flow-title { fill: var(--text, #17232c); stroke: none; font-weight: 650; font-size: 15px }
+    .flow-text { fill: var(--quiet, #536673); stroke: none }
+    .flow-line { fill: none; stroke: var(--link, #0a8a7a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <rect class="flow-box" x="1" y="1" width="358" height="60" rx="9" />
+  <text class="flow-title" x="16" y="26">Input</text>
+  <text class="flow-text" x="16" y="47">InputManager, TouchControls</text>
+  <path class="flow-line" d="M180 64v22m-6-7 6 7 6-7" />
+  <rect class="flow-box flow-main" x="1" y="90" width="358" height="262" rx="9" />
+  <text class="flow-title" x="16" y="116">Fixed steps, 60 a second</text>
+  <text class="flow-text" x="16" y="137">EngineLoop runs as many as are due</text>
+  <rect class="flow-box" x="14" y="152" width="332" height="56" rx="7" />
+  <text class="flow-title" x="28" y="175">Simulation</text>
+  <text class="flow-text" x="28" y="196">GameWorld, SceneManager</text>
+  <path class="flow-line" d="M97 211v13m-5-6 5 6 5-6M263 211v13m-5-6 5 6 5-6" />
+  <rect class="flow-box" x="14" y="228" width="160" height="110" rx="7" />
+  <text class="flow-title" x="28" y="251">Physics</text>
+  <text class="flow-text" x="28" y="272">CollisionWorld</text>
+  <text class="flow-text" x="28" y="291">vehicles, boats</text>
+  <text class="flow-text" x="28" y="310">characters</text>
+  <text class="flow-text" x="28" y="329">combat</text>
+  <rect class="flow-box" x="186" y="228" width="160" height="110" rx="7" />
+  <text class="flow-title" x="200" y="251">AI and sound</text>
+  <text class="flow-text" x="200" y="272">traffic, crowds</text>
+  <text class="flow-text" x="200" y="291">wildlife, autopilot</text>
+  <text class="flow-text" x="200" y="310">AudioBus</text>
+  <text class="flow-text" x="200" y="329">MusicDirector</text>
+  <path class="flow-line" d="M180 355v22m-6-7 6 7 6-7" />
+  <text class="flow-text" x="196" y="372">alpha, 0 to 1</text>
+  <rect class="flow-box" x="1" y="381" width="358" height="60" rx="9" />
+  <text class="flow-title" x="16" y="406">Between two steps</text>
+  <text class="flow-text" x="16" y="427">actors.interpolate(alpha)</text>
+  <path class="flow-line" d="M180 444v22m-6-7 6 7 6-7" />
+  <rect class="flow-box" x="1" y="470" width="358" height="79" rx="9" />
+  <text class="flow-title" x="16" y="495">GameSky.update</text>
+  <text class="flow-text" x="16" y="516">sun and moon, light from the sky, clouds,</text>
+  <text class="flow-text" x="16" y="535">and the shadow box round the view</text>
+  <path class="flow-line" d="M180 552v22m-6-7 6 7 6-7" />
+  <rect class="flow-box flow-main" x="1" y="578" width="358" height="136" rx="9" />
+  <text class="flow-title" x="16" y="603">GamePipeline.render</text>
+  <text class="flow-text" x="16" y="624">WebGPU, or WebGL 2 where there is none.</text>
+  <text class="flow-text" x="16" y="643">Then the post effects: ambient occlusion,</text>
+  <text class="flow-text" x="16" y="662">reflections, fog, clouds, depth of field,</text>
+  <text class="flow-text" x="16" y="681">bloom, tone mapping, anti-aliasing,</text>
+  <text class="flow-text" x="16" y="700">and effects of your own</text>
+</svg>

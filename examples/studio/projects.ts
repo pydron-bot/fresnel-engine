@@ -4,6 +4,7 @@
  */
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 import { placeFor, placeList } from '../curbside-city/places/index';
+import { fileForGame } from './curbsidePlants';
 import { mapToData, parseMap } from '../tethered/src/sim/mapio.ts';
 
 export type Game = 'curbside' | 'tether';
@@ -17,7 +18,7 @@ export interface StudioProject {
   play?: string;
   handoff?: [key: string, value: string];
   /** File to download as a backup. */
-  file?: { name: string; text: string };
+  file?: { name: string; text: string; /** The file to give for `text`, when it isn't kept as the game reads it, and what to ask first. */ forGame?: () => { text: string; ask?: string } };
 }
 type Reads = Pick<Storage, 'getItem'>;
 type Writes = Pick<Storage, 'getItem' | 'setItem'>;
@@ -34,7 +35,8 @@ const CURBSIDE_SLOT = 'fresnel-curbside-map-slot-';
 const DIRECTOR_DRAFT = 'studio:director:1:';
 const TETHER_MAPS = 'tethered.maps';
 const TETHER_AUTOSAVE = 'tethered.editor.autosave';
-const CURBSIDE_PLAY = '../curbside-city/index.html?map=custom&play=1&view=chase&studio=1';
+/** `studio`: the draft the game's "Edit town" button opens (`driveReturn.ts`). */
+const CURBSIDE_PLAY = '../curbside-city/index.html?map=custom&play=1&view=chase&studio=';
 
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -61,9 +63,19 @@ export function keptCopies(s: Reads, key: string, name: string): StudioProject[]
   }
 }
 
+export function localTowns(s: Reads & Partial<Pick<Storage, 'length' | 'key'>>) {
+  const towns: [string, string][] = [];
+  for (let i = 0; i < (s.length ?? 0); i++) {
+    const key = s.key?.(i);
+    if (!key?.startsWith(CURBSIDE_DRAFT + 'town-')) continue;
+    const id = key.slice(CURBSIDE_DRAFT.length);
+    if (/^town-[a-z0-9-]+$/.test(id)) towns.push([id, nameOf(parsed(s.getItem(key) ?? ''), id)]);
+  }
+  return towns.sort(([a], [b]) => a.localeCompare(b));
+}
 export function curbsideProjects(s: Reads): StudioProject[] {
   const out: StudioProject[] = [];
-  for (const [id, title] of [...CURBSIDE_WORLDS, ['import', 'Imported map'] as const]) {
+  for (const [id, title] of [...CURBSIDE_WORLDS, ...localTowns(s), ['import', 'Imported map'] as const]) {
     out.push(...keptCopies(s, CURBSIDE_DRAFT + id, title));
     const text = s.getItem(CURBSIDE_DRAFT + id);
     if (!text) continue;
@@ -74,8 +86,8 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       name,
       detail: map ? `${id === 'import' ? title : 'Edited ' + title} · ${count(map.props)} props` : 'Unreadable draft · export it to keep it',
       edit: './curbside.html?map=' + id,
-      ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
-      file: { name: fileName(name), text },
+      ...(map && { play: CURBSIDE_PLAY + id, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
+      file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }
   for (let i = 1; i <= 3; i++) {
@@ -87,8 +99,8 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       id: CURBSIDE_SLOT + i,
       name,
       detail: map ? `My Maps, slot ${i} · edited in the game's Workshop` : 'Unreadable map · export it to keep it',
-      ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
-      file: { name: fileName(name), text },
+      ...(map && { play: CURBSIDE_PLAY + '1', handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
+      file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }
   return out;

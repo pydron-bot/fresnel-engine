@@ -1,15 +1,19 @@
+import { newWarnings } from './curbsideChecks';
+import { clearTestDrive } from '../curbside-city/workshop/saves';
+import { StreetPlan } from './curbsidePlan';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
-import { plantedDistrict } from '../curbside-city/districtPlanting';
-import type { CurbsideMapId } from '../curbside-city/places/ids';
-import { listWorlds } from './projects';
+import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
+import { isPlaceId, type CurbsideMapId } from '../curbside-city/places/ids';
+import { newCurbsideTown, lotKinds, placeLot, setLotKind } from './curbsideMaker';
+import { listWorlds, localTowns } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
 import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
-import { CUSTOM_MAP_KEY, editRoad } from '../curbside-city/workshop/roads';
+import { CUSTOM_MAP_KEY, editRoad, encodeMap, readMap } from '../curbside-city/workshop/roads';
 import { DISTRICTS } from '../curbside-city/workshop/mapContent';
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>('map'),
@@ -22,7 +26,9 @@ world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
 type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
-let doc: CurbsideDocument, selected: Selection | undefined, mode: Kind | 'spawn' | 'move' | 'extend' | undefined;
+let doc: CurbsideDocument,
+  selected: Selection | undefined,
+  mode: Kind | 'lot' | 'copyLot' | 'spawn' | 'move' | 'extend' | undefined;
 let cx = 0,
   cz = 0,
   zoom = 1,
@@ -32,6 +38,7 @@ let cx = 0,
   original = '',
   source = '',
   ticket = 0;
+const backTo = history.state?.curbside;
 const key = () => 'studio:curbside:1:' + source;
 const title = (name: string) => name.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase());
 const color = (name: string) =>
@@ -44,6 +51,33 @@ const position = (p: { x: number; z: number }) => ({
   x: side / 2 + (p.x - cx) * unit,
   y: high / 2 + (p.z - cz) * unit,
 });
+const plan = new StreetPlan(el('blueprint'), {
+  building: () => {
+    tab(true);
+    inspect();
+    action('lot', 'Place a house');
+  },
+  map: () => doc.map,
+  unit: () => unit,
+  screen: position,
+  draw,
+  say: status,
+  edit: (fn) => change(fn),
+});
+function build(id = '') {
+  tab(false);
+  mode = undefined;
+  selected = undefined;
+  el('assets').setAttribute('aria-pressed', 'false');
+  el('build').setAttribute('aria-pressed', 'true');
+  el('library').hidden = true;
+  plan.show(id);
+}
+el('build').onclick = () => build();
+function closePlan() {
+  plan.close();
+  el('build').setAttribute('aria-pressed', 'false');
+}
 function fit() {
   const b = mapExtent(doc.map);
   cx = (b.minX + b.maxX) / 2;
@@ -138,12 +172,19 @@ function draw() {
       ctx.fill();
     });
   }
+  plan.draw(ctx);
   const spawn = position(m.places.spawn);
   ctx.fillStyle = '#65ffe0';
   ctx.beginPath();
   ctx.arc(spawn.x, spawn.y, 6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillText('START', spawn.x + 9, spawn.y + 3);
+  // Above the dot and outlined: a race starts here, and its markers and route lie round it.
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0b151e';
+  ctx.strokeText('START', spawn.x, spawn.y - 13);
+  ctx.fillText('START', spawn.x, spawn.y - 13);
   if (selected) {
     const { x, y } = position(item(selected));
     ctx.beginPath();
@@ -157,7 +198,9 @@ function item(s: Selection) {
   return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
 }
 function tab(details: boolean) {
+  closePlan();
   el('activities').hidden = true;
+  mode = undefined;
   el('director').hidden = true;
   el('jobs').setAttribute('aria-pressed', 'false');
   placement = undefined;
@@ -214,11 +257,47 @@ function action(next: typeof mode, label: string) {
 let unread: { key: string; text: string } | undefined;
 /** The last save failed: these edits exist only in this page. */
 let unsaved = false;
+/** The draft as storage last had it, as far as this tab knows. */
+let stored: string | null = null;
+/**
+ * Another tab changed this draft since: take its version, so that neither tab's work goes. Undo leads back to this
+ * tab's. True when there was one: whatever was about to change the old version must not.
+ */
+function catchUp() {
+  let text: string | null = null;
+  try {
+    text = localStorage.getItem(key());
+  } catch {}
+  if (!doc || text === null || text === stored) return false;
+  try {
+    const theirs = new CurbsideDocument(text).map;
+    doc.edit((m) => {
+      for (const k of Object.keys(m)) Reflect.deleteProperty(m, k);
+      Object.assign(m, theirs);
+    });
+  } catch {
+    // Nothing this tab can open: kept under a name of its own when this tab saves.
+    unread = { key: key(), text };
+    stored = text;
+    return false;
+  }
+  stored = text;
+  selected = undefined;
+  placement = undefined;
+  // (A sketch stays: it goes onto the new version with the next Finish.)
+  refresh();
+  status('Changed in another tab · Its version is shown now');
+  return true;
+}
+window.addEventListener('storage', (e) => {
+  if (e.key === key()) catchUp();
+});
 function persist() {
   try {
     if (unread?.key === key()) keepOriginal(localStorage, unread.key, unread.text);
     unread = undefined;
     localStorage.setItem(key(), doc.export());
+    stored = doc.export();
     unsaved = false;
     return 'Draft saved on this device';
   } catch {
@@ -232,6 +311,7 @@ window.addEventListener('beforeunload', (e) => {
   e.returnValue = true;
 });
 function showActivities() {
+  closePlan();
   mode = undefined;
   selected = undefined;
   placement = undefined;
@@ -239,7 +319,7 @@ function showActivities() {
   for (const id of ['assets', 'details']) el(id).setAttribute('aria-pressed', 'false');
   el('jobs').setAttribute('aria-pressed', 'true');
   el('activities').hidden = false;
-  el('director').hidden = source === 'import';
+  el('director').hidden = source === 'import' || source.startsWith('town-');
   activities.render(el('activities'), doc.map.content, {
     edit: change,
     locate: (p) => {
@@ -251,10 +331,10 @@ function showActivities() {
       }
       draw();
     },
-    place: (update) => {
+    place: (update, hint) => {
       mode = undefined;
       placement = update;
-      status('Tap a new location · Assets cancels');
+      status(hint ?? 'Tap a new location · Assets cancels');
     },
   });
   draw();
@@ -274,15 +354,18 @@ function refresh() {
   draw();
 }
 function change(update: (m: MapFile) => void, next = selected) {
+  if (catchUp()) return false;
   try {
     doc.edit(update);
     selected = next;
     refresh();
     status(persist());
+    return true;
   } catch (e) {
     status(String(e));
     if (!el('activities').hidden) showActivities();
     inspect();
+    return false;
   }
 }
 function focus(s: Selection, center = false) {
@@ -395,6 +478,7 @@ function inspect() {
             'Replace all ' + uses.length + ' copies of ' + title(kind) + ' with ' + title(target.value) + '?',
           )
         ) {
+          if (catchUp()) return;
           try {
             doc.replace(kind, target.value as Kind);
             refresh();
@@ -407,7 +491,12 @@ function inspect() {
     }
   } else if (group === 'lots') {
     const l = m.lots[i];
-    line(inspector, l.id + ' · ' + l.kind);
+    button(tools, 'Copy', () => action('copyLot', 'Place copy'));
+    button(tools, 'Remove', () => {
+      selected = undefined;
+      change((n) => n.lots.splice(i, 1));
+    });
+    field('Kind', l.kind, (v) => change((n) => setLotKind(n.lots[i], v as typeof l.kind)), lotKinds);
     for (const [label, k] of [
       ['Height', 'h'],
       ['Width', 'w'],
@@ -419,7 +508,45 @@ function inspect() {
     );
     if (l.style)
       field('District', l.style, (v) => change((n) => (n.lots[i].style = v as typeof l.style)), DISTRICTS);
-    else field('Sign', l.sign ?? '', (v) => change((n) => (n.lots[i].sign = v)), undefined, 'text');
+    else {
+      const paints = line(inspector, 'Loading finishes…', 'div');
+      void import('../curbside-city/island/islandBuildings')
+        .then(({ WALLS, ROOFS, SIGNS }) => {
+          if (!paints.isConnected) return;
+          paints.remove();
+          for (const [k, palette] of [
+            ['wall', WALLS],
+            ['roof', ROOFS],
+          ] as const) {
+            const input = field(
+              title(k),
+              l[k] ?? 0,
+              (v) => change((n) => (n.lots[i][k] = Number(v))),
+              palette.map((_, j) => String(j)),
+            ) as HTMLSelectElement;
+            Array.from(input.options).forEach((opt, j) => {
+              opt.text = String(j + 1) + ' · ' + palette[j];
+              opt.style.background = palette[j];
+              opt.style.color = '#111';
+            });
+            input.style.borderLeft = '18px solid ' + palette[l[k] ?? 0];
+          }
+          const signs = ['', ...SIGNS.map((s) => s.name)];
+          if (l.sign && !signs.includes(l.sign)) signs.push(l.sign);
+          const input = field(
+            'Sign',
+            l.sign ?? '',
+            (v) =>
+              change((n) => {
+                if (v) n.lots[i].sign = v;
+                else delete n.lots[i].sign;
+              }),
+            signs,
+          ) as HTMLSelectElement;
+          input.options[0].text = 'No sign';
+        })
+        .catch(() => (paints.textContent = 'Finish palette unavailable. Reopen the inspector to retry.'));
+    }
   } else {
     const node = m.roads.nodes[i];
     button(row(), 'Control · ' + (node.control ?? 'clear'), () =>
@@ -427,7 +554,7 @@ function inspect() {
     );
     button(row(), 'Extend road', () => action('extend', 'New road'));
     for (const edge of m.roads.edges.filter((e) => e.a === node.id || e.b === node.id)) {
-      line(inspector, edge.id + ' · ' + edge.style);
+      button(inspector, edge.id + ' · ' + edge.style, () => build(edge.id));
       field('Speed · m/s', edge.speed ?? '', (v) =>
         change((n) => {
           if (+v < 1 || +v > 60) throw Error('Use 1 to 60 m/s');
@@ -452,6 +579,11 @@ function tap(px: number, py: number) {
     return change((n) => set(n, [x, z]));
   }
   if (!tool && !el('activities').hidden) return;
+  if (tool === 'lot' || tool === 'copyLot') {
+    const copy = tool === 'copyLot' ? doc.map.lots[selected!.index] : undefined;
+    if (change((m) => placeLot(m, { x, z }, copy), { group: 'lots', index: doc.map.lots.length })) tab(true);
+    return;
+  }
   if (tool === 'spawn') return change((n) => Object.assign(n.places.spawn, { x, z }));
   if (tool === 'move') return change((n) => moveItem(n, selected!, x, z));
   if (tool === 'extend')
@@ -500,12 +632,22 @@ function tap(px: number, py: number) {
   }
 }
 let drag: { x: number; y: number; id: number; a: number; b: number; moved: boolean } | undefined;
+const worldPoint = (e: PointerEvent) => ({
+  x: cx + (e.offsetX - side / 2) / unit,
+  z: cz + (e.offsetY - high / 2) / unit,
+});
 canvas.onpointerdown = (e) => {
+  if (plan.open) {
+    canvas.setPointerCapture(e.pointerId);
+    plan.down(e.pointerId, worldPoint(e));
+    return;
+  }
   if (!doc || drag) return;
   canvas.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId, a: cx, b: cz, moved: false };
 };
 canvas.onpointermove = (e) => {
+  if (plan.open) return plan.move(e.pointerId, worldPoint(e));
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -517,12 +659,16 @@ canvas.onpointermove = (e) => {
   }
 };
 canvas.onpointerup = (e) => {
+  if (plan.open) return plan.move(e.pointerId, worldPoint(e), true);
   if (drag?.id !== e.pointerId) return;
   const click = !drag.moved;
   drag = undefined;
   if (click) tap(e.offsetX, e.offsetY);
 };
-canvas.onpointercancel = () => (drag = undefined);
+canvas.onpointercancel = () => {
+  drag = undefined;
+  if (plan.open) plan.cancel();
+};
 function magnify(f: number) {
   zoom = Math.max(0.5, Math.min(80, zoom * f));
   draw();
@@ -534,10 +680,14 @@ canvas.onwheel = (e) => {
 new ResizeObserver(draw).observe(canvas);
 function load(text: string, id: string, saved?: string | null) {
   const next = new CurbsideDocument(saved ?? text);
-  el('reset').hidden = id === 'import';
+  el('reset').hidden = id === 'import' || id.startsWith('town-');
   doc = next;
+  unsaved = false;
   original = text;
   source = id;
+  try {
+    stored = localStorage.getItem(key());
+  } catch {}
   selected = undefined;
   tab(false);
   search.value = '';
@@ -552,22 +702,18 @@ async function open() {
     id = world.value;
   document.querySelector('main')!.inert = true;
   try {
-    if (id === 'import') {
-      const draft = localStorage.getItem('studio:curbside:1:import');
+    if (id === 'import' || id.startsWith('town-')) {
+      const draft = localStorage.getItem('studio:curbside:1:' + id);
       if (!draft) throw Error('Use Import to open a map first');
       load(draft, id, draft);
-      history.replaceState(null, '', '?map=import');
+      history.replaceState(null, '', '?map=' + id);
       return;
     }
     const res = await fetch('../assets/curbside/maps/' + id + '.json');
     if (!res.ok) throw Error('Map download failed');
     let text = await res.text();
-    const planting = plantedDistrict(id as CurbsideMapId);
-    if (planting.length) {
-      const raw = JSON.parse(text);
-      raw.props.push(...planting);
-      text = JSON.stringify(raw);
-    }
+    const planted = withPlants(JSON.parse(text), id as CurbsideMapId);
+    if (planted) text = JSON.stringify(planted);
     if (n !== ticket) return;
     let saved: string | null = null;
     try {
@@ -579,7 +725,11 @@ async function open() {
       if (!saved) throw e;
       load(text, id);
       unread = { key: key(), text: saved };
-      status('Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept, and this is the original map.');
+      status(
+        'Draft not opened. ' +
+          (e as Error).message.replace(/\.?$/, '. ') +
+          'It is kept, and this is the original map.',
+      );
     }
     history.replaceState(null, '', '?map=' + id);
   } catch (e) {
@@ -605,12 +755,16 @@ el('assets').onclick = () => {
   status('Choose a prop to locate it or place a new one');
 };
 el('details').onclick = () => tab(true);
-el('spawn').onclick = () => action('spawn', 'Set start');
+el('spawn').onclick = () => {
+  tab(false);
+  action('spawn', 'Set start');
+};
 el('plus').onclick = () => magnify(1.5);
 el('minus').onclick = () => magnify(1 / 1.5);
 el('fit').onclick = fit;
 window.onkeydown = (e) => {
   if (e.key === 'Escape') {
+    if (plan.open) tab(false);
     placement = undefined;
     mode = undefined;
     status('Placement cancelled');
@@ -618,6 +772,8 @@ window.onkeydown = (e) => {
 };
 for (const name of ['undo', 'redo'])
   el(name).onclick = () => {
+    if (catchUp()) return;
+    if (plan.open) tab(false);
     doc.history(name === 'redo');
     selected = undefined;
     refresh();
@@ -631,11 +787,16 @@ el('reset').onclick = () => {
 };
 el('export').onclick = () => {
   if (!doc) return;
+  const plants = plantsKnown(doc.map),
+    ask = plantsQuestion(doc.map);
+  if (ask && !confirm(ask)) return status('Not exported');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([doc.export()], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([doc.exportForGame()], { type: 'application/json' }));
   a.download = doc.map.id + '.json';
   a.click();
   unsaved = false;
+  if (plants && !doc.map.planting)
+    status(`Exported. This map has no street plants: the game adds its own ${plants}`);
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 el('open').onclick = () => el('file').click();
@@ -660,24 +821,156 @@ el<HTMLInputElement>('file').onchange = async () => {
     status(String(e));
   }
 };
-el('drive').onclick = () => {
+function review(play: boolean) {
   if (!doc) return;
+  const list = newWarnings(doc.map, isPlaceId(source) ? (JSON.parse(original) as MapFile) : undefined);
+  if (!list.length) return play ? drive() : status('No route or density warnings');
+  const panel = el<HTMLDialogElement>('issues'),
+    root = el('findings');
+  root.replaceChildren();
+  for (const w of list.slice(0, 6))
+    button(root, w.text + ' ↗', () => {
+      panel.close();
+      selected = undefined;
+      cx = w.point.x;
+      cz = w.point.z;
+      zoom = 4;
+      if (w.activity) {
+        Object.assign(activities, w.activity);
+        showActivities();
+      } else if (w.road) build(w.road);
+      else tab(false);
+      status(w.text);
+      draw();
+    });
+  if (list.length > 6) line(root, list.length - 6 + ' more · check again after fixes');
+  el('anyway').hidden = !play;
+  el('anyway').onclick = () => {
+    panel.close();
+    drive();
+  };
+  el('keep').onclick = () => panel.close();
+  panel.showModal();
+}
+el('check').onclick = () => review(false);
+el('drive').onclick = () => review(true);
+function drive() {
+  if (!doc || catchUp()) return;
   try {
     sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());
     if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
       return;
-    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1');
+    const { group, index, gate } = activities;
+    history.replaceState(
+      {
+        curbside: {
+          source,
+          cx,
+          cz,
+          zoom,
+          selected,
+          group,
+          index,
+          gate,
+          panel: plan.open
+            ? 'plan'
+            : !el('activities').hidden
+              ? 'tasks'
+              : !inspector.hidden
+                ? 'inspector'
+                : 'assets',
+          plan: plan.location(),
+          scroll: inspector.parentElement!.scrollTop,
+        },
+      },
+      '',
+    );
+    try {
+      clearTestDrive(localStorage);
+    } catch {
+      // Storage full or blocked: the last drive's progress stays.
+    }
+    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&testdrive=1&studio=' + source);
   } catch (e) {
     status('Cannot store test map · ' + e);
+  }
+}
+const sheet = el<HTMLDialogElement>('newSheet');
+el('newTown').onclick = () => {
+  if (unsaved && !confirm('Leave unsaved changes?')) return;
+  sheet.returnValue = '';
+  sheet.showModal();
+};
+sheet.onclose = () => {
+  if (sheet.returnValue !== 'create') return;
+  try {
+    const town = newCurbsideTown(
+      el<HTMLInputElement>('townName').value,
+      (id) => localStorage.getItem('studio:curbside:1:' + id) !== null,
+    );
+    const text = encodeMap(town);
+    new CurbsideDocument(text);
+    localStorage.setItem('studio:curbside:1:' + town.id, text);
+    ticket++;
+    world.add(new Option(town.name, town.id));
+    world.value = town.id;
+    load(text, town.id);
+    history.replaceState(null, '', '?map=' + town.id);
+    status('Town created · tap to build');
+  } catch (error) {
+    status(String(error));
   }
 };
 function addImport() {
   if (!world.querySelector('option[value=import]')) world.add(new Option('Imported map', 'import'));
 }
 try {
+  for (const [id, name] of localTowns(localStorage)) world.add(new Option(name, id));
   if (localStorage.getItem('studio:curbside:1:import')) addImport();
 } catch {}
 const id = new URLSearchParams(location.search).get('map');
 if (id && Array.from(world.options).some((o) => o.value === id)) world.value = id;
-void open();
+async function launch() {
+  const file = new URLSearchParams(location.search).get('play');
+  if (file !== null) {
+    try {
+      if (!/^[a-z0-9_-][a-z0-9_.-]{0,39}$/i.test(file)) throw Error('Choose a town id.');
+      status('Opening town…');
+      const res = await fetch('../assets/curbside/maps/' + file + '.json');
+      if (!res.ok) throw Error('Cannot find this town.');
+      const text = await res.text();
+      if (readMap(text).id !== file) throw Error('Town id does not match the file name.');
+      sessionStorage.setItem(CUSTOM_MAP_KEY, text);
+      location.replace('../curbside-city/index.html?map=custom&play=1&view=chase');
+    } catch (err) {
+      await open();
+      status(String(err));
+    }
+    return;
+  }
+  await open();
+  if (!doc || !backTo || backTo.source !== source) return;
+  // History traversal restores controls by their position after pageshow.
+  // The form at that position may now describe a race instead of a district.
+  if (document.readyState !== 'complete')
+    await new Promise<void>((resolve) => window.addEventListener('pageshow', () => resolve(), { once: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  if (backTo.source !== source) return;
+  world.value = source;
+  cx = backTo.cx;
+  cz = backTo.cz;
+  zoom = backTo.zoom;
+  if (backTo.panel === 'tasks') {
+    const { group, index, gate } = backTo;
+    Object.assign(activities, { group, index, gate });
+    showActivities();
+  } else if (backTo.panel === 'plan') {
+    build(backTo.plan.road);
+    if (backTo.plan.area) plan.boundary(backTo.plan.area, backTo.plan.outline);
+  } else if (backTo.panel === 'inspector' && backTo.selected && item(backTo.selected)) focus(backTo.selected);
+  inspector.parentElement!.scrollTop = backTo.scroll;
+  draw();
+  status('Back from test drive');
+}
+void launch();
 el('director').onclick = () => location.assign('./director.html?map=' + source);

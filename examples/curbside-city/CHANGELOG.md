@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.110.0] - 2026-12-27 — The road ahead
+
+**Shorter pauses on the road.** While you drive towards the next town, it gets ready in smaller steps. The game should stop less on the way, most of all towards Palmera and Northpass. The towns look the same as before.
+
+**A town of your own.** In [Curbside Studio](https://deeek.org/fresnel-engine/studio/curbside.html), **New town** starts from an empty sheet: draw streets, land and districts, place houses, add jobs and races, and drive through it in the real game. A small town gets a crowd that fits its streets.
+
+On every quality level. Not timed on a real phone.
+
 ## [0.109.0] - 2026-12-27 — Wet streets
 
 **Wet streets mirror what stands on them.** After rain, tail lights, cars, people, lamp posts and lit shop windows show in the road. This is on Ultra, in a browser with WebGPU, in the chase and first-person views. The top-down view stays as it was. If your machine gets too slow, the reflections fade out by themselves.

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { playerModule } from './scripts/studio-player.mjs';
+import { docsDev } from './scripts/docs/dev.mjs';
 
 // Single version source for HTML badges (`%VITE_APP_VERSION%`) and `import.meta.env.VITE_APP_VERSION`.
 process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
@@ -10,7 +11,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [{
+  plugins: [docsDev(), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
@@ -41,6 +42,8 @@ export default defineConfig({
         }
         const specialist = (source: string) =>
           source.replace('</body>', '<script type="module" src="../studio/shell/return.ts"></script></body>');
+        if (ctx.filename === resolve(__dirname, 'examples/curbside-city/index.html'))
+          return html.replace('</body>', '<script type="module" src="../studio/driveReturn.ts"></script></body>');
         if (['studio/curbside', 'studio/director', 'tethered/editor'].some(page => ctx.filename === resolve(__dirname, 'examples/' + page + '.html')))
           return specialist(html);
         if (ctx.filename === resolve(__dirname, 'examples/studio/music.html'))
@@ -92,6 +95,7 @@ export default defineConfig({
       },
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
+        firstGame: resolve(__dirname, 'examples/first-game/index.html'),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
@@ -130,13 +134,17 @@ export default defineConfig({
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
         clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
         features: resolve(__dirname, 'examples/features/index.html'),
+        featBuildings: resolve(__dirname, 'examples/features/buildings/index.html'),
         featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
+        featFur: resolve(__dirname, 'examples/features/fur/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),
         featFireVolume: resolve(__dirname, 'examples/features/fire-volume/index.html'),
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
+        featOpenWater: resolve(__dirname, 'examples/features/open-water/index.html'),
+        featLiquids: resolve(__dirname, 'examples/features/liquids/index.html'),
         featNight: resolve(__dirname, 'examples/features/night-streets/index.html'),
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
@@ -146,7 +154,12 @@ export default defineConfig({
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
+        featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
+        featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
+        featScans: resolve(__dirname, 'examples/features/scans/index.html'),
+        featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
+        featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
       },

@@ -1,5 +1,4 @@
-import { startWorlds } from '../../tools/editor/worldEditor';
-void startWorlds().catch((error) => {
-  console.error(error);
-  document.getElementById('msg')!.textContent = String(error);
-});
+// The page is tools/editor/world.html itself (vite.config.ts), so it starts the same way.
+import { openWorlds } from '../../tools/editor/openWorlds';
+
+openWorlds();

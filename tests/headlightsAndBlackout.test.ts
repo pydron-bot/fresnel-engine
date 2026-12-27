@@ -251,7 +251,7 @@ describe('LightsOutController', () => {
   });
 
   it('has every substation on a road of its own district', () => {
-    const map = JSON.parse(readFileSync(new URL('../examples/curbside-city/maps/city.json', import.meta.url), 'utf8')) as {
+    const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/city.json', import.meta.url), 'utf8')) as {
       areas: { style: string; name: string; poly: [number, number][] }[];
       roads: { nodes: { id: string; x: number; z: number }[]; edges: { a: string; b: string; width: number }[] };
     };

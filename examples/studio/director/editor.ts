@@ -9,7 +9,7 @@ import {
   type DirectorGoal,
 } from '../../../src/experimental/director';
 import { readMap, CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
-import { plantedDistrict } from '../../curbside-city/districtPlanting';
+import { withPlants } from '../curbsidePlants';
 import type { CurbsideMapId } from '../../curbside-city/places/ids';
 import { listWorlds } from '../projects';
 import { button, tag, row, input, pick } from './ui';
@@ -308,8 +308,7 @@ async function open() {
       const r = await fetch('../assets/curbside/maps/' + id + '.json');
       if (!r.ok) throw Error('Map unavailable');
       const raw = await r.json();
-      raw.props.push(...plantedDistrict(id as CurbsideMapId));
-      worldText = JSON.stringify(raw);
+      worldText = JSON.stringify(withPlants(raw, id as CurbsideMapId) ?? raw);
     }
     map = new RouteMap(canvas, readMap(worldText));
     const saved = id === 'import' ? JSON.stringify(imported!.project) : localStorage.getItem(key());

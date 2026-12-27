@@ -1,3 +1,4 @@
+import { strokePoint } from './streetStroke';
 import { roadGround, roadStyles, type RoadPoint, type RoadStyle } from '../../src/experimental/worldRoads';
 import { sampleWorld } from './worldSamples';
 import { RoadProject, valleyRoads } from './roadProject';
@@ -415,7 +416,7 @@ export async function startRoads() {
     }
     canvas.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, start: p, before: draft?.length ?? 0, points: draft ?? structuredClone(d.points) };
-    if (draft && draft.length < 128 && (!draft.length || d2(draft.at(-1)!, p) >= 1)) draft.push(p);
+    if (draft) strokePoint(draft,p,'down');
     handles();
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -423,7 +424,7 @@ export async function startRoads() {
     const p = pick(e);
     if (!p) return;
     if (draft) {
-      if (draft.length < 128 && d2(draft.at(-1)!, p) > 7) draft.push(p);
+      strokePoint(draft,p,'move');
     } else {
       const q = current().points[point];
       drag.points[point] = { x: q.x + p.x - drag.start.x, z: q.z + p.z - drag.start.z, y: q.y };
@@ -436,7 +437,7 @@ export async function startRoads() {
     drag = undefined;
     const p = pick(e);
     if (draft) {
-      if (p && draft.length < 128 && d2(draft.at(-1)!, p) > 3) draft.push(p);
+      if (p) strokePoint(draft,p,'up');
       if (draft.length > before) strokes.push(before);
       handles();
       return;

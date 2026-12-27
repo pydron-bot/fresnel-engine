@@ -40,7 +40,7 @@ How people feel about the player, who is in hospital, and which day it is are sa
 
 A place's own events go in its definition, and are paced, listed and cleaned up like the rest:
 
-```ts
+```ts in=examples/curbside-city/places
 import { between, type CurbsideEvent } from '../events/types';
 
 const REGATTA: CurbsideEvent = {
@@ -61,7 +61,7 @@ const REGATTA: CurbsideEvent = {
   },
 };
 
-export const PALMERA: CurbsidePlace = { /* … */ life: { /* … */ events: [REGATTA] } };
+// and in the place's definition: life: { …, events: [REGATTA] }
 ```
 
 What `Stage` offers, in short:
@@ -93,7 +93,7 @@ It counts as being busy, like any job: no event starts, and the roads out of tow
 
 The score already listens: it tightens with `events.intensity`, and has a short figure for the moment the player first sees a big one (`Stage.hint`).
 
-```ts
+```ts in=examples/curbside-city with=curbside
 events.intensity;                                    // 0..1, how much is going on now
 events.listen(({ kind, id }) => { /* 'started' | 'ended' */ });
 events.noise('blast', x, z, byPlayer);               // 'horn' | 'shot' | 'blast' | 'crash'

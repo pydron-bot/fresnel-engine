@@ -17,7 +17,7 @@ const fixture = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/curbsideSea
   sweepTimes: number[];
   sweep: number[][];
 };
-const map = JSON.parse(readFileSync(resolve(__dirname, '../examples/curbside-city/maps/city.json'), 'utf8'));
+const map = JSON.parse(readFileSync(resolve(__dirname, '../examples/public/assets/curbside/maps/city.json'), 'utf8'));
 const plan = planCity(map as PlanMap);
 const SHAPES = { disc: 0, search: 6 };
 

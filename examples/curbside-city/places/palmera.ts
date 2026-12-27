@@ -183,7 +183,7 @@ export const palmera: CurbsidePlace = {
     hospitalSteps: { x: -76.4, z: 118, heading: -1.5708 },
   },
   // Start on Ocean Parade itself rather than tucked under the motel portico (5.6 m from the wall, blocking chase cam).
-  start: { x: -174, z: -30, heading: Math.PI },
+  start: { x: -174, z: -30, heading: Math.PI, insteadOf: { x: -165.6, z: -30, heading: -1.5708 } },
   exportBay: { x: -160, z: -550 },
   // The rails along the hill roads, SOL GAS and the rocks.
   forestProps: true,

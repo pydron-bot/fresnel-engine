@@ -8,6 +8,7 @@
 #  4. `studio`: the editors, from source. `play`: the games and the built Studio, by touch and key, offline and through
 #     an update. `smoke`: every page on both renderers. `bench`: Curbside's phone budgets, and what `high` builds while loading.
 #  5. `external-game`: installs the packed library outside this repository and plays Storm Rescue built on it.
+#     `first-game`: the same for every step of `examples/first-game`.
 #  6. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
 # The browsers draw in software (scripts/headless-gpu.mjs): they say whether something works, never how fast it is or
 # how it sounds. docs/roadmap/support.md lists what each check covers and what still needs a person with a device.
@@ -101,7 +102,7 @@ jobs:
       - run: npm ci
       # `npm run build:demo` without its typecheck, which `check` runs.
       - run: npm run build:site
-      - run: npm run build && npm run build:storm-rescue
+      - run: npm run build && npm run build:storm-rescue && npm run build:starter
       - uses: actions/upload-artifact@v4
         with:
           name: dist-demo
@@ -129,11 +130,13 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
-          - name: learning and trees
+          - name: documentation
             run: |
               npm run build
               npm run test:learning
-              npm run test:trees
+              npm run test:docs
+          - name: trees
+            run: npm run test:trees
           - name: projects
             run: npm run test:studio-project
           - name: workspace
@@ -262,9 +265,9 @@ jobs:
           - name: roads from Port Sterling to the Parade
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling
           - name: turning back, and the save
-            run: |
-              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
-              npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
+            run: npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
+          - name: the save, from the map
+            run: npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
           # What the player chose in Settings has to reach a town got ready ahead.
           - name: towns from the map, on High
             run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --timeout=600 --route=city,lowkey,northridge
@@ -428,6 +431,28 @@ jobs:
           path: external-shots
           if-no-files-found: ignore
 
+  # Every step of the first game, as a beginner gets it: installed from the packed library, built and played.
+  first-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [webgl, webgpu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser
+        with:
+          site: 'false'
+      - run: npm run build
+      - run: npm run test:first-game -- --backend=${{ matrix.backend }} --out=first-game-shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-game-screenshots-${{ matrix.backend }}
+          path: first-game-shots
+          if-no-files-found: ignore
+
   pictures:
     needs: build
     runs-on: ubuntu-latest
@@ -477,7 +502,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [check, test, build, studio, play, upgrade, smoke, bench, pictures, external-game]
+    needs: [check, test, build, studio, play, upgrade, smoke, bench, pictures, external-game, first-game]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

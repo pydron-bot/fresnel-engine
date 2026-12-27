@@ -39,14 +39,28 @@ Run `npm test -- tests/studioComponents.test.ts` and `npm run test:studio-compon
 ## Use it
 
 ```ts
-import { component, ComponentTypes, entitiesKind, EntityEditor, EntityScene, field, MemoryProjectBackend, ProjectKinds, ProjectStore } from 'fresnel-engine/experimental';
+import {
+  component, ComponentTypes, entitiesKind, EntityEditor, EntityScene, field,
+  MemoryProjectBackend, ProjectKinds, ProjectStore,
+} from 'fresnel-engine/experimental';
 
-const Car = component('car', { fields: { speed: field.number(40, { min: 0, unit: 'm/s' }), handling: field.group({ grip: field.number(1) }) } });
-const Paint = component('paint', { fields: { color: field.color('#c03020'), finish: field.choice(['gloss', 'matt']) } });
-const Siren = component('siren', { fields: { pattern: field.text('wail'), aims: field.entity() } });
+const Car = component('car', {
+  fields: {
+    speed: field.number(40, { min: 0, unit: 'm/s' }),
+    handling: field.group({ grip: field.number(1) }),
+  },
+});
+const Paint = component('paint', {
+  fields: { color: field.color('#c03020'), finish: field.choice(['gloss', 'matt']) },
+});
+const Siren = component('siren', {
+  fields: { pattern: field.text('wail'), aims: field.entity() },
+});
 const types = new ComponentTypes([Car, Paint, Siren]);
 
-const store = new ProjectStore(new MemoryProjectBackend(), { kinds: new ProjectKinds().with(entitiesKind(types)) });
+const store = new ProjectStore(new MemoryProjectBackend(), {
+  kinds: new ProjectKinds().with(entitiesKind(types)),
+});
 const project = await store.create('Harbour Nights');
 const editor = new EntityEditor(project, types);
 
@@ -94,7 +108,10 @@ import { component, field, migration } from 'fresnel-engine/experimental';
 
 component('car', {
   version: 2,
-  fields: { topSpeed: field.number(20), lights: field.map(field.group({ watts: field.number(50) })) },
+  fields: {
+    topSpeed: field.number(20),
+    lights: field.map(field.group({ watts: field.number(50) })),
+  },
   migrate: {
     1: [
       migration.rename('speed', 'topSpeed'),

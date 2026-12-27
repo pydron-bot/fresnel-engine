@@ -1,12 +1,13 @@
 import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
-const sections = ['jobs', 'races', 'frenzies', 'payphones', 'packages'] as const;
-type Group = (typeof sections)[number];
+import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
+import { emptyContent } from '../curbside-city/workshop/mapContent';
+const singular = { jobs: 'job', races: 'race', frenzies: 'frenzy', payphones: 'payphone', packages: 'package' };
 interface Host {
   edit(update: (m: MapFile) => void): void;
   locate(p: Pt | undefined): void;
-  place(update: (m: MapFile, p: Pt) => void): void;
+  place(update: (m: MapFile, p: Pt) => void, hint?: string): void;
 }
 export class Activities {
   group: Group = 'jobs';
@@ -15,24 +16,29 @@ export class Activities {
   getPoints(c: MapContent | undefined): Pt[] {
     if (!c) return [];
     if (this.group === 'races') return c.races?.[this.index]?.points ?? [];
-    if (this.group === 'jobs') return [];
+    if (this.group === 'jobs') {
+      const s = c.jobs?.[this.index]?.steps[this.gate];
+      if (!s) return [];
+      const p = stepPoint(c, s);
+      return p ? [p] : Array.isArray(s.points) ? s.points : [];
+    }
     const p = c[this.group]?.[this.index];
     return p ? [[p.x, p.z]] : [];
   }
-  render(root: HTMLElement, c: MapContent | undefined, host: Host) {
+  render(root: HTMLElement, raw: MapContent | undefined, host: Host) {
     root.replaceChildren();
-    const groups = sections.filter((key) => c?.[key]?.length);
-    if (!c || !groups.length) {
-      root.textContent = 'Free roam. Choose City, Low Key or Northridge to edit activities.';
-      return;
-    }
-    if (!groups.includes(this.group)) {
-      this.group = groups[0];
-      this.index = this.gate = 0;
-    }
+    const groups = sections,
+      c = { ...emptyContent(), ...raw };
+    const button = (label: string, fn: () => void) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = fn;
+      root.append(b);
+      return b;
+    };
     const g = this.group;
     const items = c[g];
-    this.index = Math.min(this.index, items.length - 1);
+    this.index = Math.max(0, Math.min(this.index, items.length - 1));
     const i = this.index;
     const picker = (label: string, names: readonly string[], value: number, set: (n: number) => void) => {
       const s = document.createElement('select');
@@ -41,7 +47,8 @@ export class Activities {
       s.selectedIndex = value;
       s.onchange = () => {
         set(s.selectedIndex);
-        this.render(root, c, host);
+        if (!s.isConnected) return;
+        this.render(root, raw, host);
         locate();
       };
       root.append(s);
@@ -77,6 +84,21 @@ export class Activities {
         this.index = this.gate = 0;
       },
     );
+    button('Add ' + singular[g], () =>
+      host.place(
+        (m, p) => {
+          this.index = addActivity(m, g, p);
+          this.gate = 0;
+        },
+        g === 'races'
+          ? 'Tap the finish · starts at town start'
+          : g === 'jobs'
+            ? 'Tap the destination · calls from the first phone'
+            : 'Tap the map to place it',
+      ),
+    ).className = 'accent';
+    if (!items.length) return;
+    button('Delete ' + singular[g], () => host.edit((m) => removeActivity(m.content, g, i)));
     picker(
       'Activity',
       items.map((item, j) =>
@@ -92,6 +114,57 @@ export class Activities {
       const job = c.jobs[i];
       field('Title', job.title, (d, v) => (d.jobs[i].title = v));
       field('Reward', job.reward, (d, v) => (d.jobs[i].reward = +v));
+      if (!job.direct && c.payphones.length)
+        picker(
+          'Phone',
+          c.payphones.map((p) => p.id),
+          Math.max(
+            0,
+            c.payphones.findIndex(
+              (p) => p.id === (job.phone ?? c.arcs.find((a) => a.id === (job.arc ?? 'main'))?.phone),
+            ),
+          ),
+          (n) => host.edit((m) => (m.content.jobs[i].phone = c.payphones[n].id)),
+        );
+      const steps = job.steps;
+      const k = (this.gate = Math.min(this.gate, steps.length - 1));
+      picker(
+        'Step',
+        steps.map((s, j) => j + 1 + ' · ' + s.kind),
+        k,
+        (j) => (this.gate = j),
+      );
+      const step = steps[k];
+      const point = stepPoint(c, step);
+      const types: string[] = [...stepTypes];
+      if (!types.includes(step.kind)) types.push(step.kind);
+      picker('Step type', types, types.indexOf(step.kind), (j) =>
+        host.edit((m) => {
+          const p = m.places.spawn;
+          m.content.jobs[i].steps[k] = jobStep(stepTypes[j], point ?? [p.x, p.z]);
+        }),
+      );
+      field('Instruction', step.text ?? '', (d, v) => (d.jobs[i].steps[k].text = v));
+      if (step.seconds !== undefined) field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = +v));
+      if (point) {
+        button('Locate', locate);
+        button('Move on map', () =>
+          host.place((m, [x, z]) => {
+            const s = m.content.jobs[i].steps[k];
+            delete s.at;
+            Reflect.deleteProperty(s, 'off');
+            Object.assign(s, { x, z });
+          }),
+        );
+      }
+      button('Add step', () =>
+        host.place((m, p) => {
+          m.content.jobs[i].steps.splice(k + 1, 0, jobStep('goto', p));
+          this.gate = k + 1;
+        }),
+      );
+      button('Delete step', () => host.edit((m) => m.content.jobs[i].steps.splice(k, 1))).disabled =
+        steps.length === 1;
       for (const phase of ['intro', 'outro'] as const)
         job[phase]?.forEach((line, j) => {
           const who = document.createElement('p');
@@ -116,8 +189,21 @@ export class Activities {
         this.gate,
         (n) => (this.gate = n),
       );
+      const k = this.gate;
+      button('Add checkpoint', () =>
+        host.place((m, p) => {
+          m.content.races[i].points.splice(k + 1, 0, p);
+          this.gate = k + 1;
+        }),
+      );
+      button('Delete checkpoint', () => host.edit((m) => m.content.races[i].points.splice(k, 1))).disabled =
+        race.points.length <= 3;
     }
     if (g === 'frenzies') {
+      const goals = ['knockdown', 'wreck', 'drift', 'nearMiss', 'carjack', 'hitAndRun', 'smash', 'combo'] as const;
+      picker('Goal', goals, goals.indexOf(c.frenzies[i].goal), (j) =>
+        host.edit((m) => (m.content.frenzies[i].goal = goals[j])),
+      );
       field('Target', c.frenzies[i].target, (d, v) => (d.frenzies[i].target = +v));
       field('Seconds', c.frenzies[i].seconds, (d, v) => (d.frenzies[i].seconds = +v));
     }

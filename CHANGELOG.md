@@ -1,5 +1,87 @@
 # Changelog
 
+## 9.0.0-rc.92
+
+### Liquids to play with, and a town of your own in Studio (Curbside 0.110.0)
+
+**New page** (experimental)
+
+- [Liquids to play with](https://deeek.org/fresnel-engine/features/liquids/index.html): water, honey, slime, snow and sand in a glass tank. Stir, tilt, and drop in a ball, a duck or a crate, also by touch and by tilting a phone. Without WebGPU it shows a simpler version with fewer particles and says so.
+
+**Studio**
+
+- Curbside Studio can start a new town from an empty sheet: draw streets, blocks, land and districts, place houses, add jobs and races, check them, test drive in the real game and export one file.
+- Each payphone rings with the jobs you give it, every test drive starts the town afresh, and **‹ Edit town** brings you back to the same town.
+- In a town that is open in two tabs, one tab takes over what the other saved and says so.
+
+**Curbside**
+
+- The next town gets ready in smaller steps while you drive towards it.
+
+**Engine** (experimental)
+
+- `WebGpuLiquids` and `WebGlLiquids`, with a guide in `docs/roadmap/liquids.md`.
+- A waiting world makes its instances for the distance one batch a turn, before it lists its pictures.
+
+**Limits**
+
+- The liquids were last timed on a graphics card before the final repairs, and never on a phone.
+- In an edited copy of the City each payphone rings with its own story jobs, so they can be played out of order. The City in the game is unchanged.
+
+## 9.0.0-rc.91
+
+### Documentation to read on a phone, and a first game to build
+
+**Documentation**
+
+- [The documentation](https://deeek.org/fresnel-engine/docs/index.html) has a home on the site: 31 guides with a menu, a search that knows other engines' words and forgives typing mistakes, code to copy, light and dark. It works without a network and prints well.
+- Every code sample on its pages is compiled, every link is followed and every page is opened at phone size before a release.
+- Mistakes corrected in the migration guide, the architecture overview, the module list and the guide to Curbside's places.
+
+**Night Round**
+
+- [A small game](https://deeek.org/fresnel-engine/first-game/index.html) to learn the engine with: walk or drive over the hills and light six beacons before dark. Ten steps of about 20 to 45 lines each, from bare ground to a finished game with sound and touch. `?step=1` to `?step=10` plays each one.
+- [The starter project](https://deeek.org/fresnel-engine/get/first-game.zip) holds the engine, so it needs no account and no checkout. The lessons that go with it follow in the next release.
+
+**Studio**
+
+- A Curbside town exported from Studio keeps its street plants as a list of their own, so the game no longer plants the City, Low Key or Northridge twice.
+- A start point that you move now counts in the City and Palmera too.
+
+**Limits**
+
+- Nobody has played Night Round on a real phone yet, and the documentation has only been checked in Chromium.
+
+## 9.0.0-rc.90
+
+### Eight new pages: a planet, a garden of splats, flocks, fur, open water, buildings, tracks and light
+
+**New pages** (experimental)
+
+- [From the street to space](https://deeek.org/fresnel-engine/features/planet/index.html): one planet, from the sand under your feet to the whole ball in the dark, without a cut. Beach, city, fjord, islands, desert and ice, clouds to fly through, and dusk that travels round. Tap a spot from above to dive down to it.
+- [Your own places](https://deeek.org/fresnel-engine/features/scans/index.html): a cottage garden of 630,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a 3D scan of your own (.ply, .splat or .spz). It stays on your device.
+- [Flocks](https://deeek.org/fresnel-engine/features/flocks/index.html): up to 100,000 starlings at dusk that turn as one and part before a falcon, and sardines that open round a shark.
+- [Fur you can brush](https://deeek.org/fresnel-engine/features/fur/index.html): a fox whose strands bend under your finger, clump when wet and fly when it shakes itself. Six coats.
+- [Open water](https://deeek.org/fresnel-engine/features/open-water/index.html): one bay seen from above, from a boat, from the beach and from below. Short waves run with the wind, foam tears off the crests, shallows are clear, and a wake lifts the water behind the boat.
+- [Buildings from rules](https://deeek.org/fresnel-engine/features/buildings/index.html): cottages, shops, factories, garages and towers, and whole streets of them. Roll another one.
+- [Ground that remembers](https://deeek.org/fresnel-engine/features/ground-tracks/index.html) and [Light in the lens](https://deeek.org/fresnel-engine/features/lens-light/index.html).
+- The front page shows the new features with pictures, and reads well on a phone.
+
+**Storm Rescue 1.5.0**
+
+- On High and Ultra, in a browser with WebGPU, the sea has ripples that run with the wind, green light through the crests, torn whitecaps, clear shallows and white water round the rocks. `?waterPro=0` gives the old sea.
+
+**Engine** (experimental)
+
+- `planetFor`, `planetSteps` and `PlanetJourney`; reading, writing, sorting and lighting Gaussian splats, with a floor to drive on; and flocks on the graphics chip, or on the page where there is no WebGPU. Each has a guide in `docs/roadmap`.
+- `OpenWaterPro` and its parts for a `StormSea` of your own, `FurCoat`, and the building generator, each with a guide in `docs/roadmap`.
+- The sea turns with the wind about the camera, so far waves no longer race past while it turns.
+
+**Limits**
+
+- Frame rates of the planet and the garden have not been measured on a real phone or graphics card yet. Both lower their detail by quality level, and the garden also lowers its resolution when it gets slow.
+- The new sea costs Storm Rescue about 0.8 ms a frame on High on a Quadro P1000. Nothing here was timed on a real phone.
+
 ## 9.0.0-rc.89
 
 ### Wet streets that mirror in Curbside 0.109.0

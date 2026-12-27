@@ -117,6 +117,57 @@ async function fractureSmoke(page, _vp, errors) {
   await act('a shot at a round thing', 'cat');
 }
 
+/** Flocks: both places are drawn in a few draws, and the shark comes when it is sent. */
+async function flocksSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  const lake = await stats();
+  if (lake.place !== 'lake' || lake.draws > 10) errors.push(`the lake: ${JSON.stringify(lake)}`);
+  await page.evaluate(() => { globalThis.__fresnel.lab.set('scene', 'sea'); globalThis.__fresnel.hunt(); });
+  await page.waitForFunction((was) => globalThis.__fresnel.stats().frames > was + 3, lake.frames, { timeout: 60_000, polling: 100 }).catch(() => {});
+  const sea = await stats();
+  if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
+}
+
+/** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
+async function furSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  // Time runs without drawing, or a software renderer would need minutes; then a frame is drawn as it is by then.
+  const after = async (seconds, what, good) => {
+    const { frames } = await stats();
+    await page.evaluate((s) => globalThis.__fresnel.skip(s), seconds);
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames > n + 1, frames, { timeout: 60_000, polling: 100 }).catch(() => errors.push(`${what}: nothing is drawn any more`));
+    const s = await stats();
+    if (!good(s)) errors.push(`${what}: ${JSON.stringify(s)}`);
+  };
+  await page.evaluate(() => { const f = globalThis.__fresnel; f.touch(); f.lab.set('wet', 0); f.coat.field.clear(); });
+  await after(4, 'not at rest', (s) => s.lying === 0 && s.shakes === -1);
+  const [x, y] = await page.evaluate(() => globalThis.__fresnel.spot(0.02, 0.27, 0.11));
+  await page.mouse.move(x, y - 20);
+  await page.mouse.down();
+  await page.mouse.move(x + 4, y + 50, { steps: 6 });
+  await page.mouse.up();
+  if (!(await stats()).lying) errors.push('a stroke left nothing');
+  await after(9, 'it never rose again', (s) => s.lying === 0);
+  await page.evaluate(() => globalThis.__fresnel.soak());
+  await after(3, 'it did not get wet', (s) => s.wet > 0.9);
+  await page.evaluate(() => globalThis.__fresnel.shake());
+  await after(4, 'it did not get dry', (s) => s.wet < 0.05 && s.shakes === -1);
+}
+
+/** Liquids: every material runs with an object in it, and nothing is compiled for it. */
+async function liquidsSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  for (const mat of ['honey', 'slime', 'snow', 'sand', 'water']) {
+    await page.click(`[data-mat=${mat}]`);
+    await page.click('#dropCrate');
+    const { frames } = await stats();
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames >= n, frames + 3, { timeout: 120_000, polling: 250 }).catch(() => errors.push(`${mat}: no new pictures`));
+    const s = await stats();
+    if (s.material !== mat || s.floaters < 1) errors.push(`${mat}: ${JSON.stringify(s)}`);
+    if (s.pipelinesCreatedOnSwitch) errors.push(`${mat}: ${s.pipelinesCreatedOnSwitch} pipelines made in play`);
+  }
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -213,6 +264,7 @@ const PAGES = [
   { name: 'curbside-front-door', path: 'curbside-front-door/index.html', keys: ['ArrowDown', 'ArrowUp'], vulkan: true, waitFrames: 2 },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
+  { name: 'first-game', path: 'first-game/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyE'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
   { name: 'cloud-lab', path: 'cloud-lab/index.html', query: 'tier=medium&at=below', keys: ['KeyW', 'Space'], vulkan: true, waitFrames: 3 },
   // Explosions, fire and smoke (EffectsSystem in the late layer): the car explosion, the chain, the burning wreck and
@@ -221,6 +273,8 @@ const PAGES = [
   // SFX Lab 3-way VFX comparison (legacy vs procedural EffectsSystem vs SFX Lab flipbooks + volumetric hero).
   { name: 'vfx-sfxlab', path: 'vfx-sfxlab/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:900', 'Digit3:900', 'Digit4:900'], vulkan: true, waitFrames: 2 },
   { name: 'feature-water', path: 'features/water-interaction/index.html', keys: ['Space', 'Space'], vulkan: true, waitFrames: 2 },
+  // A bay: from the sea to the boat, the beach and under water.
+  { name: 'feature-open-water', path: 'features/open-water/index.html', query: 'tier=phone', keys: ['Digit2:900', 'Digit3:900', 'Digit4:1500', 'Digit1:600'], vulkan: true, waitFrames: 2 },
   { name: 'feature-night-streets', path: 'features/night-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-weather', path: 'features/weather-wet-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },
@@ -235,10 +289,20 @@ const PAGES = [
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   // Things that break: everything, all put back, everything again; then single shots and a cut.
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
+  // A planet: up from the beach, down in the valley, up again.
+  { name: 'feature-planet', path: 'features/planet/index.html', query: 'tier=phone&auto=0', keys: ['KeyT:2500', 'Digit2:2500', 'KeyT:1500'], vulkan: true, waitFrames: 2 },
+  // A garden of splats: it gathers, then the car is driven through it.
+  { name: 'feature-scans', path: 'features/scans/index.html', query: 'tier=phone', keys: ['KeyW:900', 'KeyA:500'], vulkan: true, waitFrames: 2 },
+  // Flocks: a falcon, a bang, to roost; then under water with the shark.
+  { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
+  // Fur: every coat, wind, water, then a stroke, wet and dry again.
+  { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
+  // Liquids on a phone's limits: all five, each with a crate dropped in.
+  { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },

@@ -24,8 +24,9 @@ export class Shelf {
     private act: (fn: () => Promise<unknown>) => void,
     private visit: (id: string, at?: string) => void,
     private place: (id: string, tree: boolean) => void,
+    private building: (id: string, vary: boolean) => void,
     private paint: (ref: string) => void,
-    private design: (id: string) => void,
+    private design: (id: string, building?: boolean) => void,
     private commit: Commit,
     private inspect: () => void,
     private warn: (s: string) => void,
@@ -172,6 +173,11 @@ export class Shelf {
       preview.alt = 'Preview of ' + name;
       f.prepend(preview);
       const asset = parseGlb(this.models.assets.get(ref)!.data).doc.asset as { generator?: string };
+      const building = asset?.generator === 'Fresnel Buildings';
+      if (building) f.append(
+        button('Edit building', () => this.design(id, true)),
+        button('Place with seed', () => this.building(id, true)),
+      );
       if (asset?.generator === 'Fresnel Trees') {
         f.append(
           button('Edit tree', () => this.design(id)),
@@ -192,7 +198,7 @@ export class Shelf {
         );
       }
       f.append(
-        button('Place in scene', () => this.place(ref, asset?.generator === 'Fresnel Trees'), '', 'primary'),
+        button('Place in scene', () => building ? this.building(id, false) : this.place(ref, asset?.generator === 'Fresnel Trees'), '', 'primary'),
         button('Parts and points', () =>
           this.act(async () => {
             await (await import('../motion/setup')).editSetup(this.p, id);

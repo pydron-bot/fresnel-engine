@@ -20,7 +20,7 @@ import { bakeRelief } from '../examples/curbside-city/island/relief';
 
 const ROOT = resolve(__dirname, '..');
 const fixture = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/curbsideIslandLook1to1.json'), 'utf8'));
-const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(ROOT, id === 'city' ? 'examples/curbside-city/maps/city.json' : `examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
+const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(ROOT, `examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = ['lowkey', 'testlake', 'northridge', 'city'] as const;
 const sum = (a: ArrayLike<number>, stride = 1, k = 0) => { let s = 0; for (let i = k; i < a.length; i += stride) s += a[i]; return s; };
 const close = (got: number, exp: number, rel = 1e-5) => expect(Math.abs(got - exp)).toBeLessThanOrEqual(Math.max(1e-3, Math.abs(exp) * rel));

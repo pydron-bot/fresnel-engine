@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { preview } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const base = server.resolvedUrls.local[0];
+const browser = await launchGpuBrowser();
+const context = await browser.newContext({
+  viewport: { width: 390, height: 780 },
+  hasTouch: true,
+  isMobile: true,
+  deviceScaleFactor: 1,
+});
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => {
+  console.log(e.stack);
+  errors.push(e.message);
+});
+page.on('console', (m) => {
+  if (m.type() === 'error') console.log(m.text().slice(0, 240));
+});
+const dir = process.env.ROADMAP_SHOTS;
+let taps = 0,
+  seq = 0;
+const shot = async (name) => {
+  console.log(name, taps);
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: dir + '/' + String(++seq).padStart(2, '0') + '-' + name + '.png' });
+};
+async function tap(s) {
+  await (typeof s === 'string' ? page.locator(s) : s).tap({ timeout: 12000 });
+  taps++;
+}
+const text = (s) => page.getByText(s, { exact: true });
+const data = () => page.evaluate(() => JSON.parse(localStorage.getItem('studio:curbside:1:town-quay')));
+const plan = async (x, z) => {
+  const b = await page.locator('#map').boundingBox();
+  const u = 0.8 * Math.min(b.width / 270, b.height / 171);
+  await page.touchscreen.tap(b.x + b.width / 2 + u * x, b.y + b.height / 2 + u * (z + 9.5));
+  taps++;
+};
+await page.addInitScript(() => {
+  if (!location.pathname.endsWith('/curbside-city/index.html')) return;
+  window.cost = { draws: 0, triangles: 0, pipelines: 0 };
+  for (const method of [
+    'createRenderPipeline',
+    'createRenderPipelineAsync',
+    'createComputePipeline',
+    'createComputePipelineAsync',
+  ]) {
+    const proto = window.GPUDevice?.prototype;
+    const original = proto?.[method];
+    if (original)
+      proto[method] = function (...args) {
+        if (window.__fresnel?.stats?.().frames >= 2) window.cost.pipelines++;
+        return original.apply(this, args);
+      };
+  }
+  function frame() {
+    const s = window.__fresnel?.stats?.();
+    if (s?.frames >= 2)
+      for (const key of ['draws', 'triangles']) window.cost[key] = Math.max(window.cost[key], s[key]);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+});
+try {
+  await page.goto(base + 'studio/curbside.html?map=testlake');
+  await page.waitForSelector('#catalog button');
+  const started = performance.now();
+  await tap('#newTown');
+  await page.fill('#townName', 'Quay');
+  await tap(text('Create town'));
+  await tap('#build');
+  await shot('coast');
+  await plan(0, 0);
+  await plan(0, -72);
+  await tap('#applyPlan');
+  assert.equal((await data()).roads.edges.length, 3);
+  await shot('junction');
+  await tap(text('Land'));
+  await page.selectOption('#ground', 'park');
+  await plan(18, -22);
+  await plan(65, -22);
+  await plan(61, -67);
+  await plan(22, -67);
+  await tap('#applyPlan');
+  assert.equal((await data()).surfaces.at(-1).kind, 'park');
+  await shot('park');
+  await tap(text('+ Building'));
+  await plan(-40, -25);
+  await page.locator('#inspector select[aria-label="Wall"]').selectOption('1', { timeout: 12000 });
+  await page.locator('#inspector select[aria-label="Roof"]').selectOption('2', { timeout: 12000 });
+  await shot('house');
+  await tap('#jobs');
+  await tap(text('Add job'));
+  await plan(-56, 5);
+  await shot('job');
+  await page.getByLabel('Category').selectOption({ label: 'Races · 0' });
+  await tap(text('Add race'));
+  await plan(-33, 5);
+  await shot('race');
+  await tap('#check');
+  console.log('checks', await page.innerText('#status'), await page.innerText('#findings'));
+  assert.equal(await page.locator('#issues').isVisible(), false);
+  const download = page.waitForEvent('download');
+  await tap('#export');
+  const file = await download;
+  const bytes = readFileSync(await file.path(), 'utf8');
+  assert.equal(file.suggestedFilename(), 'town-quay.json');
+  assert.deepEqual(JSON.parse(bytes), await data());
+  console.log(
+    'made',
+    taps,
+    'taps, 4 picker selections and one name',
+    ((performance.now() - started) / 1000).toFixed(2),
+    's',
+  );
+  await page.setViewportSize({ width: 852, height: 393 });
+  await shot('ready');
+  await tap('#drive');
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 3, null, { timeout: 240000 });
+  const report = () =>
+    page.evaluate(() => ({
+      cost: window.cost,
+      stats: window.__fresnel.stats(),
+      position: window.curbsideDemo.carPosition,
+      job: window.curbsideDemo.getColdOpenState(),
+      text: document.body.innerText.slice(-640),
+    }));
+  console.log(await report());
+  await shot('start');
+  // 262 m of road: a person to 15 m, and the few a scene may hold on to.
+  const people = await page.evaluate(() => window.curbsideDemo.crowd.density);
+  console.log('people', people);
+  assert(people > 0 && people <= 24, 'people in a small town ' + people);
+  const cdp = await context.newCDPSession(page);
+  const gas = async (condition, label) => {
+    const r = await page.locator('.pedal-gas').boundingBox();
+    assert(r, 'Gas pedal');
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
+    });
+    try {
+      await page.waitForFunction(condition, null, { timeout: 180000 });
+    } finally {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      console.log(label, await report());
+    }
+    await shot(label);
+  };
+  await tap('.dlg-ok');
+  await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.id === 'job1');
+  await shot('destination');
+  await gas(() => window.curbsideDemo.storySave.missions.includes('job1'), 'job-done');
+  await tap('.dlg-ok');
+  await tap('.hud-pause');
+  await tap(text('Story & Modes').filter({ visible: true }));
+  await tap(page.locator('button.pm-btn').filter({ hasText: /^Watch$/ }));
+  await tap(page.locator('button.obs-chip').filter({ hasText: /^Race$/ }));
+  await shot('race-start');
+  await gas(() => window.curbsideDemo.storySave.raceTimes.race1 > 0, 'race-won');
+  const result = await report();
+  assert.equal(result.stats.tier, 'phone');
+  assert.equal(result.stats.backend, 'WebGPU');
+  assert(result.cost.draws > 0 && result.cost.draws <= 165);
+  assert(result.cost.triangles > 0 && result.cost.triangles <= 310000);
+  assert.equal(result.cost.pipelines, 0);
+  await tap(text('‹ Edit town'));
+  await page.waitForURL('**/studio/curbside.html?map=town-quay');
+  await page.waitForSelector('#activities select');
+  assert.equal(await page.getByLabel('Category').inputValue(), '1');
+  assert.equal(await page.getByLabel('Checkpoint').inputValue(), '0');
+  assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Seafront sprint');
+  await shot('return');
+  // The drive kept its progress apart, and the next one starts from the beginning.
+  const saves = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((k) => /testdrive:|workshop:/.test(k)).map((k) => [k, localStorage.getItem(k)]));
+  assert((await saves()).some(([k, v]) => k.includes(':testdrive:') && v.includes('job1')));
+  assert(!(await saves()).some(([k]) => k.includes('workshop:')));
+  const edit = text('‹ Edit town');
+  await page.locator('#drive').tap();
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  assert(!(await saves()).some(([, v]) => v.includes('job1')));
+  // The way back finds the town after the game loaded itself again, and after Play in Studio home.
+  await edit.waitFor();
+  await page.evaluate(() => location.replace(location.href + '&tier=phone&backend=webgl'));
+  await page.waitForURL('**backend=webgl');
+  await edit.tap();
+  await page.waitForURL('**/studio/curbside.html?map=town-quay');
+  await page.goto(base + 'studio/home.html');
+  await page.getByLabel('Play Quay').tap();
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  await edit.tap();
+  await page.waitForURL('**/studio/curbside.html?map=town-quay');
+  // Two tabs on one town: neither loses what the other saved.
+  await page.waitForSelector('#catalog button');
+  await page.setViewportSize({ width: 390, height: 780 });
+  const other = await context.newPage();
+  await other.goto(base + 'studio/curbside.html?map=town-quay');
+  await other.waitForSelector('#catalog button');
+  const start = async (p, x) => {
+    await p.bringToFront();
+    await p.locator('#spawn').tap();
+    const b = await p.locator('#map').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2 + x, b.y + b.height / 2 + 5);
+  };
+  const props = async (p, kind) => {
+    await p.bringToFront();
+    await p.fill('#search', kind);
+    await p.locator('#catalog button').first().tap();
+    const b = await p.locator('#map').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30);
+  };
+  await props(other, 'bench');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('another tab'));
+  await start(page, 20);
+  assert.equal((await data()).props.length, 1);
+  assert.notEqual((await data()).places.spawn.x, -75);
+  await other.close();
+  // Every row of the activity panel has room for a thumb.
+  await page.locator('#jobs').tap();
+  await page.getByLabel('Category').selectOption('0');
+  const rows = await page.evaluate(() => {
+    const at = (e) => e.getBoundingClientRect();
+    const all = [...document.querySelectorAll('#activities > *')].map(at);
+    return Math.min(...all.flatMap((a) => all.filter((b) => b.top > a.top + 4).map((b) => b.top - a.bottom)));
+  });
+  assert(rows >= 5, 'gap between rows ' + rows);
+  await shot('rows');
+  // Serve the actual download without putting a test town in the public tree.
+  await page.route('**/assets/curbside/maps/town-quay.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: bytes }),
+  );
+  await page.evaluate(() => sessionStorage.removeItem('fresnel-curbside-custom-map'));
+  await page.goto(base + 'studio/curbside.html?play=town-quay');
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('fresnel-curbside-custom-map')), bytes);
+  assert.deepEqual(errors, []);
+} catch (e) {
+  await shot('error');
+  console.log(await page.evaluate(() => document.body.innerText.slice(-680)));
+  throw e;
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

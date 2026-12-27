@@ -209,7 +209,7 @@ describe('CharacterBatch crowd growth on the velocity (motion blur) path', () =>
 });
 
 describe('city builders on node materials', () => {
-  const map = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../examples/curbside-city/maps/city.json'), 'utf8')) as CityMapFile;
+  const map = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../examples/public/assets/curbside/maps/city.json'), 'utf8')) as CityMapFile;
 
   it('MapCityBuilder: wet asphalt / facade AO / tinted neon are shader features; every object compiles', () => {
     const { scene, camera } = litScene();

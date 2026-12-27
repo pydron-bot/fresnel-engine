@@ -20,7 +20,7 @@ import { PLACES } from '../examples/curbside-city/places/index';
 
 type Id = 'city' | 'sterling' | 'lowkey' | 'northridge';
 type Tier = 'phone' | 'high';
-const load = (id: Id): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, id === 'city' ? '../examples/curbside-city/maps/city.json' : `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
+const load = (id: Id): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 
 /** Everything of a value that a build can get wrong: numbers, arrays, names, in order. */
 function digest(...values: unknown[]): string {

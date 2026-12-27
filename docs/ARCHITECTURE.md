@@ -4,18 +4,7 @@ Hands-on usage: [GUIDE.md](./GUIDE.md). The TSL rendering library module by modu
 
 ## Frame flow
 
-```mermaid
-flowchart LR
-  Loop["EngineLoop<br/>fixed 60 Hz sim + interpolated render"] --> Sim["Simulation<br/>GameWorld / SceneManager"]
-  Input["InputManager · TouchControls"] --> Sim
-  Sim --> Physics["CollisionWorld · Vehicle · Boat · Character · Combat"]
-  Sim --> AI["RoadGraph · Traffic · SidewalkCrowdSim · Wildlife · Autopilot"]
-  Sim <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
-  Physics & AI --> Interp["actors.interpolate(alpha)"]
-  Interp --> Sky["GameSky.update<br/>atmosphere · sun/moon (or the 12 time-of-day keys) · IBL · clouds · shadow fit"]
-  Sky --> Pipe["GamePipeline.render<br/>WebGPURenderer (WebGL 2 fallback)"]
-  Pipe --> Post["buildPost chain<br/>pre-pass · AO/GI · SSR · fog/froxels · clouds · DoF · bloom · tonemap · AA · custom effects"]
-```
+![A frame, from top to bottom. Input goes into fixed steps, 60 a second: simulation, then physics and AI, with sound beside them. The actors are drawn between the last two steps. Then the sky, and last GamePipeline.render with its post effects.](diagrams/frame-flow.svg)
 
 `EngineLoop` advances the simulation in fixed steps and renders once per display frame with an interpolation factor
 `alpha`; actors keep previous and current poses and draw between them, so motion is smooth at any refresh rate.
@@ -69,7 +58,7 @@ flowchart LR
 
 | Directory | Responsibility |
 | --- | --- |
-| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras (`chase`, `thirdPerson`, `firstPerson`, `hood`), persistence with migrations, quality tiers + `QualityManager` (tier-sized pool budgets), `BenchScenarioRunner` / `FrameRing`, story state machines (`storyState`: WASTED/BUSTED lifecycle, cold open, job arcs), `SeededRandom`, procedural SFX bus |
+| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras (`chase`, `thirdPerson`, `firstPerson`, `orbit`), persistence with migrations, quality tiers + `QualityManager` (tier-sized pool budgets), `BenchScenarioRunner` / `FrameRing`, story state machines (`storyState`: WASTED/BUSTED lifecycle, cold open, job arcs), `SeededRandom`, procedural SFX bus |
 | `webgpu/game/` | `GamePipeline` (with `toneMapNode`, `bloomThreshold`, `applySettingsAsync`) and `GameSky`: the game-facing renderer |
 | `webgpu/grade/` | `agxGrade` (`core`: custom AgX tone curve + 7-uniform colour grade) and `neonReflect` (`kit:urban`: 1-draw wet-road neon reflections) |
 | `webgpu/core/` | Renderer bootstrap, `shaderfx` feature layer, settings/presets schema, `WorldQuery`, GPU timing, leak workarounds, blue noise, procedural textures |
@@ -80,6 +69,12 @@ flowchart LR
 | `physics/world/` | The common 3D physics interface (`PhysicsWorld`, `fresnel-engine/experimental`): bodies, joints, casts, sensors, water, characters, snapshots and a debug view, on the engine's own solver (`createPhysicsWorld`) or on Rapier, which the game hands over (`createRapierWorld`). See [physics-world.md](roadmap/physics-world.md). |
 | `ai/` | Road graph with A* (binary heap) and junction arbitration, traffic with driver profiles (lane cars never step into another vehicle's body: bucketed body checks, length-aware headway; a recovery driver that backs out, gives up, never circles; turning round in the road, `roadTurn.ts`, where it is shut or ends), sidewalk crowds with profiles and separation, steering, autopilot, flow fields, wildlife herds, spatial hash |
 | `experimental/fracture/` | A mesh broken into its own pieces or cut along a plane, in steps (`breakModel`, `sliceModel`, `fresnel-engine/experimental`), and those pieces drawn in one go with their physics (`BrokenPieces`). See [fracture.md](roadmap/fracture.md). |
+| `experimental/flocks/` | Starlings and shoals (`Flock`, `fresnel-engine/experimental`): each animal goes by its nearest neighbours, in compute passes on WebGPU and on the page with WebGL 2. See [flocks.md](roadmap/flocks.md). |
+| `experimental/planet/` | A whole planet from the ground to space (`Planet`, `PlanetJourney`, `fresnel-engine/experimental`): one height formula on the processor and in the shader, squares that are finer near the eye, computed air, clouds with depth, towns. See [planet.md](roadmap/planet.md). |
+| `experimental/splats/` | Gaussian splats (`fresnel-engine/experimental`): reading and writing `.ply`, `.splat` and `.spz`, sorting in a worker, the engine's light and shadows on them, and a floor to drive on. See [scans.md](roadmap/scans.md). |
+| `experimental/openWaterPro.ts` | `StormSea` with short waves from the graphics card, a clear, bending view of what lies in the water, beach waves, a wake and a camera that goes under (`OpenWaterPro`, `WaterOnLens`). See [open-water.md](roadmap/open-water.md). |
+| `experimental/fur/` | Fur on a mesh or a skinned mesh (`FurCoat`, `fresnel-engine/experimental`): where strands grow (`roots.ts`), what a coat is like (`coat.ts`), brushing (`brush.ts`), the shape of a strand (`strand.ts`), light on it (`light.ts`) and what is drawn: strands, layers, skin and drops (`materials.ts`). See [fur.md](roadmap/fur.md). |
+| `experimental/liquids/` | Water, honey, slime, snow and sand in a tank (`WebGpuLiquids`, and `WebGlLiquids` on the processor, `fresnel-engine/experimental`). They draw their whole picture without three.js. See [liquids.md](roadmap/liquids.md). |
 | `ai/navigation/` | A navigation mesh in tiles (`NavMesh`, `fresnel-engine/experimental`), agents, sight and hearing with memory, cover and behaviour trees. See [navigation.md](roadmap/navigation.md). |
 | `experimental/net/` | A game's components over the network (`ReplicationServer`, `ReplicationClient`, `fresnel-engine/experimental`): differences, prediction, interpolation, lag compensation, interest. See [replication.md](roadmap/replication.md). |
 | `animation/` | The mixer-based state machine, baked tracks, and pose-based animation for `fresnel-engine/experimental`: motions with travel and marks, graphs of states and blends (`Animator`), IK, characters tied to their surroundings (`AnimCharacter`) and retargeting. The handover to DMS and back (`AnimPhysics`) is in `kits/characters/animatedPerson.ts`. See [animation.md](roadmap/animation.md). |

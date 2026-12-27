@@ -3,6 +3,10 @@
  * them. Everything Palmera's kit makes at load goes through this into a few meshes with one material
  * (`material.ts`). Pure: no three.js.
  */
+import { allAtOnce, type Steps } from '../../../src/core/steps';
+
+/** So many corners or triangles are gone through in one piece, where a town is built beside a running game (`core/steps.ts`). */
+export const AT_ONCE = 4000;
 
 /** What a surface is, in its colour's alpha. `scripts/blender/curbside_palmera.py` writes the same numbers. */
 export const FINISH = {
@@ -112,9 +116,13 @@ export class Mesher {
   quad(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
 
   /** What is made, cut into squares `side` m wide by where each triangle's middle is, so that what is behind the camera costs nothing. */
-  split(side: number): Mesher[] {
+  split(side: number): Mesher[] { return allAtOnce(this.splitSteps(side)); }
+
+  /** The same, so many triangles at a time (`core/steps.ts`). */
+  *splitSteps(side: number): Steps<Mesher[]> {
     const cells = new Map<string, { m: Mesher; own: Map<number, number> }>(), { position: p, normal, color, face, index } = this;
     for (let t = 0; t < index.length; t += 3) {
+      if (t && t % (AT_ONCE * 3) === 0) yield 'split';
       const [a, b, c] = [index[t], index[t + 1], index[t + 2]], key = `${Math.floor((p[a * 3] + p[b * 3] + p[c * 3]) / 3 / side)},${Math.floor((p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 / side)}`;
       let cell = cells.get(key);
       if (!cell) cells.set(key, cell = { m: new Mesher(), own: new Map() });

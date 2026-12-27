@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Night Round</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <p id="loading">Night is coming…</p>
+    <!-- The game draws over the line above and behind these. Each stays hidden until a step puts something in it. -->
+    <div id="hud"></div>
+    <div id="hint"></div>
+    <section id="card" hidden>
+      <h1 id="title"></h1>
+      <p id="text"></p>
+      <button id="go"></button>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

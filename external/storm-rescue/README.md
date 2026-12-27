@@ -30,7 +30,9 @@ npm run dev
 
 Come alongside slowly to take someone aboard. Rocks cost hull, and a bare hull costs speed. The lifeboat never sinks: at the worst you go back to the last checkpoint.
 
-Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to keep full resolution however slow it gets, `?pilot` to watch it sail itself.
+Address options: `?tier=phone|medium|high|ultra`, `?backend=webgl`, `?governor=0` to keep full resolution however slow it gets, `?pilot` to watch it sail itself, `?waterPro=0` for the plain sea.
+
+On high and ultra with WebGPU the sea has short waves from a wind spectrum, whitecaps and clear shallows ([Open water](../../docs/roadmap/open-water.md), still experimental). All other levels, and WebGL 2, have the plain `StormSea`. The boat rides the same swell on both.
 
 ## Where things are
 
