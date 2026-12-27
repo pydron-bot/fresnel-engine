@@ -86,6 +86,7 @@ let keys = input.poll();
 let goal: { x: number; z: number } | null = null;
 const canvas = pipeline.renderer.domElement;
 const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0)), at = new THREE.Vector3();
+input.attach(canvas);
 canvas.addEventListener('pointerdown', (event) => {
   const box = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);

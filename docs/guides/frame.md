@@ -92,7 +92,7 @@ Three things go wrong here:
 
 - **The camera shakes.** It follows `position`, which moves in steps. Let it follow `renderPosition`.
 - **Something slides across the map after a jump.** Forget the old place: `resetInterpolation()` for the engine's actors, `commit()` and then `snap()` for a pose, and `rig.snap()` for the camera.
-- **A key press gets lost.** `input.poll()` reports a press once. Call it in `onRender` and act on presses there. A picture may have no step at all, and the next `poll()` has forgotten the press.
+- **Keys do nothing, or a press gets lost.** An `InputManager` hears nothing until you call `input.attach(canvas)`. Then `input.poll()` reports a press once. Call it in `onRender` and act on presses there. A picture may have no step at all, and the next `poll()` has forgotten the press.
 
 ## The order inside a picture
 

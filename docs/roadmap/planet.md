@@ -77,14 +77,13 @@ The planet draws the whole picture itself, so there is no `GamePipeline`, and yo
 
 These are counted on the page's own tour (up from the beach, a look at the ball, down into the city at dusk, up again), in Chromium with a software renderer and WebGL 2. The highest frame counts:
 
-| | phone | high | ultra |
-|---|---|---|---|
-| Draws, all passes together | 23 | 25 | 26 |
-| Triangles | 130,000 (landscape), 66,000 (upright) | 473,000 | 514,000 |
-| Sent to the GPU in a frame | 44 KB | 61 KB | 72 KB |
-| Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 | 0 |
+| Tier | Draws, all passes together | Triangles |
+|---|---:|---:|
+| Phone | 23 | 130,000 |
+| High | 25 | 473,000 |
+| Ultra | 26 | 514,000 |
 
-The most triangles of any view on high was 577,000, in the mountain valley.
+An upright phone sees fewer: 66,000 triangles. The most in any view on High was 577,000, in the mountain valley. A frame sends 44 KB to the GPU on a phone, 61 KB on High and 72 KB on Ultra. Nothing is compiled after loading.
 
 **Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
