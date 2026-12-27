@@ -106,12 +106,17 @@ function meadow(w: N, px: N, g0: N): N {
   const gold = smoothstep(0.35, 0.75, ubFbm(w.mul(0.03).add(7)));
   const g = mix(g0.mul(vec3(0.85, 0.95, 0.75)), g0.mul(vec3(1.15, 1, 0.55)), gold).mul(vec3(0.86, 0.92, 0.84)).toVar();
   if (_softStreaks()) {
-    // Match Round 2's warm golden-olive meadow & drifting straw patches (in sRGB so distant ground isn't pale cream!).
-    const straw = smoothstep(0.36, 0.76, ubFbm(w.mul(0.065).add(19.1)));
+    // Match Round 2's warm golden-olive meadow & drifting light/dark grass + straw patches across the whole plain.
+    const straw = smoothstep(0.34, 0.74, ubFbm(w.mul(0.058).add(19.1)));
+    const macroPatch = ubFbm(w.mul(0.032).add(7.3));
+    const darkMoss = smoothstep(0.30, 0.68, ubFbm(w.mul(0.11).add(41.7)));
     const tone = ubNoise(w.mul(0.36).add(3.1)).mul(0.55).add(ubNoise(w.mul(1.15).add(11.7)).mul(0.45));
-    const warmMeadow = mix(g0.mul(vec3(0.95, 1.00, 0.58)), srgb(0.62, 0.58, 0.28), straw.mul(0.68).add(0.16));
-    g.assign(mix(g, warmMeadow, float(0.74)));
-    g.mulAssign(mix(float(0.84), float(1.12), tone));
+    const warmMeadow = mix(g0.mul(vec3(0.92, 0.98, 0.56)), srgb(0.62, 0.58, 0.28), straw.mul(0.68).add(0.16));
+    g.assign(mix(g, warmMeadow, float(0.76)));
+    // Carry matching light & dark patches far beyond the standing grass ring so no round island reads.
+    g.mulAssign(mix(float(0.74), float(1.16), macroPatch));
+    g.mulAssign(mix(float(0.78), float(1.06), darkMoss));
+    g.mulAssign(mix(float(0.86), float(1.12), tone));
   }
   const fine = float(1).sub(smoothstep(0.03, 0.12, px)).toVar();
   If(fine.greaterThan(0.001), () => {

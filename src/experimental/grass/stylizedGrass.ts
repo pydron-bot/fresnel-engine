@@ -67,7 +67,7 @@ export const GRASS_TIER_BUDGETS: Record<GrassTier, GrassTierBudget> = {
   phone:  { reach: 8,  nearSpan: 11, nearGrid: 86,  nearSegs: 1, farGrid: 0,   farSpan: 0,  maxFlowers: 0,   maxDraws: 2,  maxTris: 45_000,  gpuBudgetMs: 0.6 },
   low:    { reach: 10, nearSpan: 12, nearGrid: 90,  nearSegs: 1, farGrid: 0,   farSpan: 0,  maxFlowers: 0,   maxDraws: 2,  maxTris: 45_000,  gpuBudgetMs: 0.8 },
   medium: { reach: 30, nearSpan: 15, nearGrid: 84,  nearSegs: 2, farGrid: 72,  farSpan: 44, maxFlowers: 256, maxDraws: 4,  maxTris: 180_000, gpuBudgetMs: 1.2 },
-  high:   { reach: 45, nearSpan: 16, nearGrid: 118, nearSegs: 2, farGrid: 110, farSpan: 56, maxFlowers: 361, maxDraws: 6,  maxTris: 400_000, gpuBudgetMs: 1.5 },
+  high:   { reach: 45, nearSpan: 16, nearGrid: 118, nearSegs: 2, farGrid: 110, farSpan: 68, maxFlowers: 361, maxDraws: 6,  maxTris: 400_000, gpuBudgetMs: 1.5 },
   ultra:  { reach: 80, nearSpan: 20, nearGrid: 146, nearSegs: 2, farGrid: 150, farSpan: 86, maxFlowers: 441, maxDraws: 10, maxTris: 900_000, gpuBudgetMs: 2.5 },
 };
 
@@ -162,13 +162,13 @@ export function buildFoldedBladeGeometry(segments: 1 | 2 | 3): THREE.BufferGeome
   const yawArr: number[] = [];
   const idx: number[] = [];
 
-  // [oxM, ozM, yawRad, hMul, leanMul, wMul] — delicate varied silhouettes, outer blades gracefully bent over.
+  // [oxM, ozM, yawRad, hMul, leanMul, wMul] — delicate varied silhouettes with gentle arch (no flat shingle sprawl).
   const blades: readonly [number, number, number, number, number, number][] = [
-    [0.00,  0.00,  0.00, 1.00, 0.42, 0.92],
-    [-0.12, 0.08,  0.92, 0.90, 0.98, 0.84],
-    [0.13,  0.06, -0.84, 0.80, 1.38, 0.80],
-    [-0.08, -0.12, 2.28, 0.68, 1.62, 0.78],
-    [0.10, -0.10, -2.14, 0.56, 1.85, 0.72],
+    [0.00,  0.00,  0.00, 1.00, 0.38, 0.92],
+    [-0.12, 0.08,  1.22, 0.90, 0.72, 0.84],
+    [0.13,  0.06, -1.14, 0.80, 0.96, 0.80],
+    [-0.08, -0.12, 2.48, 0.68, 1.14, 0.76],
+    [0.10, -0.10, -2.32, 0.56, 1.28, 0.72],
   ];
 
   for (const [ox, oz, yaw, hMul, leanMul, wMul] of blades) {
@@ -215,6 +215,45 @@ export function buildFoldedBladeGeometry(segments: 1 | 2 | 3): THREE.BufferGeome
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
   g.setAttribute('aBladeOff', new THREE.Float32BufferAttribute(offArr, 2));
   g.setAttribute('aBladeYaw', new THREE.Float32BufferAttribute(yawArr, 1));
+  g.setIndex(idx);
+  return g;
+}
+
+/**
+ * Distant feathered tuft card: 2 crossed quads (4 tris/clump — 20% fewer than 5 blades),
+ * painted procedurally with 5 slender arched blades in `opacityNode` so distant grass reads
+ * as soft fringed tufts instead of broad cut-paper triangles.
+ */
+function buildFarTuftGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uvs: number[] = [];
+  const off: number[] = [];
+  const idx: number[] = [];
+  const planes: readonly [number, number, number][] = [
+    [0, 0, 0],
+    [0.08, -0.05, Math.PI * 0.48],
+  ];
+  for (const [ox, oz, yaw] of planes) {
+    const base = pos.length / 3;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const hw = 0.46;
+    const corners: readonly [number, number, number, number][] = [
+      [-hw, 0, 0, 0], [hw, 0, 1, 0], [-hw, 1, 0, 1], [hw, 1, 1, 1],
+    ];
+    for (const [lx, y, u, v] of corners) {
+      pos.push(lx * cy, y, lx * sy);
+      nrm.push(0, 0.96, 0.28);
+      uvs.push(u, v);
+      off.push(ox, oz);
+    }
+    idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('aBladeOff', new THREE.Float32BufferAttribute(off, 2));
   g.setIndex(idx);
   return g;
 }
@@ -378,6 +417,9 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const cRandC = noise2Tsl(rootXZ.mul(0.38).add(vec2(11.3, 73.1)));
     const bRandA = hash2Tsl(rootXZ.mul(3.13).add(vec2(7.7, 21.1)));
     const bRandB = hash2Tsl(rootXZ.mul(2.41).add(vec2(53.3, 12.9)));
+    // Independent per-clump yaw & fade hashes so clumps never align into coherent shingle mats or radial walls.
+    const bRandYaw = hash2Tsl(wrappedXZ.mul(1.91).add(vec2(31.7, 61.3)));
+    const bRandDens = hash2Tsl(wrappedXZ.mul(3.71).add(vec2(67.1, 19.3)));
 
     // 2. Sample ground mask & optional exact path/gravel exclusion node.
     const mUv = rootXZ.sub(uMaskBounds.xy).mul(uMaskBounds.zw);
@@ -387,7 +429,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const allow = select(inBounds.and(inFront), maskSample.r.mul(exactOk), float(0));
     const kindCode = maskSample.g;
     const edgeFade = maskSample.b;
-    const hVarMask = maskSample.a.mul(0.42).add(0.79);
+    const hVarMask = maskSample.a.mul(0.08).add(0.96);
 
     const wLawn = float(1).sub(smoothstep(0.08, 0.19, kindCode));
     const wVerge = smoothstep(0.10, 0.20, kindCode).mul(float(1).sub(smoothstep(0.32, 0.42, kindCode)));
@@ -395,25 +437,32 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const wBeach = smoothstep(0.60, 0.70, kindCode).mul(float(1).sub(smoothstep(0.82, 0.92, kindCode)));
     const wSnow = smoothstep(0.84, 0.94, kindCode);
 
-    // Ragged organic outer third: both height AND density taper smoothly along a broken noise contour.
+    // Long domain-warped organic outer fade: breaks the circle into irregular meadow tongues & drifting tufts.
     const ringDist = vec2(rootXZ.x.sub(ringCenter.x), rootXZ.y.sub(ringCenter.y)).length();
-    const edgeNoise = noise2Tsl(rootXZ.mul(0.075).add(vec2(13.7, 7.3))).mul(0.65)
-      .add(noise2Tsl(rootXZ.mul(0.21).add(vec2(41.1, 19.5))).mul(0.35));
-    const raggedOuter = float(outerR * 0.64).add(edgeNoise.mul(outerR * 0.36));
-    const fadeOut = float(1).sub(smoothstep(raggedOuter.sub(outerR * 0.33), raggedOuter, ringDist));
-    const innerEdge = float(innerSkipR - 2.6).add(edgeNoise.sub(0.5).mul(3.4));
-    const keepFar = isFar ? smoothstep(innerEdge, innerEdge.add(4.0), camDist) : float(1);
-    const densProb = smoothstep(0.04, 0.92, fadeOut);
-    const densKeep = step(bRandA, densProb).mul(step(float(0.05), keepFar));
+    const edgeWarp = vec2(
+      noise2Tsl(rootXZ.mul(0.022).add(vec2(3.7, 19.3))).sub(0.5),
+      noise2Tsl(rootXZ.mul(0.025).add(vec2(29.1, 7.4))).sub(0.5),
+    ).mul(20.0);
+    const edgeMacro = noise2Tsl(rootXZ.add(edgeWarp).mul(0.028).add(vec2(13.7, 7.3)));
+    const edgeMid = noise2Tsl(rootXZ.mul(0.085).add(vec2(41.1, 19.5)));
+    const edgeFine = noise2Tsl(rootXZ.mul(0.22).add(vec2(71.3, 5.9)));
+    const edgeNoise = edgeMacro.mul(0.58).add(edgeMid.mul(0.28)).add(edgeFine.mul(0.14));
+    const raggedOuter = float(outerR * 0.30).add(edgeNoise.mul(outerR * 0.70));
+    const fadeOut = float(1).sub(smoothstep(raggedOuter.sub(outerR * 0.62), raggedOuter, ringDist));
+    const innerEdge = float(innerSkipR - 2.6).add(edgeMid.sub(0.5).mul(4.2));
+    const keepFar = isFar ? smoothstep(innerEdge, innerEdge.add(4.5), camDist) : float(1);
+    const densProb = pow(clamp(fadeOut, 0.0, 1.0), 1.35);
+    const densKeep = step(bRandDens, densProb).mul(step(float(0.05), keepFar));
 
     const snowEff = max(uSnowCover, wSnow);
+    // Pure per-clump height variation so coherent noise never creates stepped ~1.5 m roof-shingle mats.
     const baseH = wLawn.mul(mix(0.036, 0.062, bRandA))
-      .add(wVerge.mul(mix(0.16, 0.31, cRandB.mul(0.55).add(bRandA.mul(0.45)))))
-      .add(wMeadow.mul(mix(0.40, 0.68, cRandB.mul(0.60).add(bRandA.mul(0.40)))))
-      .add(wBeach.mul(mix(0.24, 0.44, cRandB).mul(step(0.52, cRandA.mul(0.7).add(noise2Tsl(rootXZ.mul(0.9)).mul(0.3))))))
+      .add(wVerge.mul(mix(0.16, 0.31, bRandA.mul(0.84).add(bRandB.mul(0.16)))))
+      .add(wMeadow.mul(mix(0.40, 0.68, bRandA.mul(0.85).add(bRandB.mul(0.15)))))
+      .add(wBeach.mul(mix(0.24, 0.44, bRandA).mul(step(0.52, cRandA.mul(0.7).add(noise2Tsl(rootXZ.mul(0.9)).mul(0.3))))))
       .add(wSnow.mul(mix(0.13, 0.28, bRandA).mul(step(0.68, bRandB))));
     const snowKeep = select(snowEff.greaterThan(0.25), step(0.45, bRandB.mul(0.7).add(cRandA.mul(0.3))), float(1));
-    const bladeH = baseH.mul(uHeightScale).mul(hVarMask).mul(edgeFade.mul(0.68).add(0.32)).mul(mix(0.26, 1.0, fadeOut)).mul(allow).mul(keepFar).mul(densKeep).mul(snowKeep);
+    const bladeH = baseH.mul(uHeightScale).mul(hVarMask).mul(edgeFade.mul(0.68).add(0.32)).mul(mix(0.30, 1.0, fadeOut)).mul(allow).mul(keepFar).mul(densKeep).mul(snowKeep);
 
     const gy = opts.liftNode
       ? uBaseY.add(opts.liftNode(rootXZ))
@@ -421,12 +470,13 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
         ? heightNode.sample(clamp(mUv, 0.0, 1.0)).level(0).r.add(uBaseY)
         : uBaseY;
 
-    const yaw = cRandA.mul(Math.PI * 2).add(bRandB.sub(0.5).mul(0.95));
+    // Uncorrelated per-clump yaw eliminates coherent ~1.9 m leaning curtains exposing dark t=0 root rows.
+    const yaw = bRandYaw.mul(Math.PI * 2);
     const cy = cos(yaw), sy = sin(yaw);
 
-    // Soft painterly blades: fine on mown lawns, fuller & velvety in open meadows so zero bare-earth confetti shows.
+    // Slender painterly blades: keep far ring slender (~3x narrower than before) so distant blades never look like cut paper.
     const widthBoost = isFar
-      ? clamp(camDist.mul(0.038).add(1.32), 1.32, 2.55)
+      ? clamp(camDist.mul(0.012).add(0.72), 0.72, 1.18)
       : clamp(camDist.mul(0.015).add(0.92), 0.92, 1.42);
     const baseBladeW = wLawn.mul(0.0110).add(wVerge.mul(0.0168)).add(wMeadow.mul(0.0202)).add(wBeach.mul(0.0190)).add(wSnow.mul(0.0140));
     const bladeW = max(baseBladeW, float(0.0105)).mul(mix(0.78, 1.24, bRandB)).mul(widthBoost);
@@ -457,8 +507,8 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const windDrop = vec2(wDx, wDz).length().mul(0.32);
     const droopY = max(float(0.014).mul(t).mul(step(0.001, bladeH)), standH.mul(t).sub(windDrop));
 
-    // Tighter tuft spread on mown lawns (`0.54x`), lush interlocking canopy on meadows (`1.46x`).
-    const spreadScale = mix(0.54, 1.46, wMeadow.add(wVerge.mul(0.65)).add(wBeach.mul(0.85))).mul(isFar ? float(1.45) : float(1));
+    // Tighter tuft spread on mown lawns (`0.54x`), interlocking canopy on meadows (`1.46x`), crisp far tufts (`1.18x`).
+    const spreadScale = mix(0.54, 1.46, wMeadow.add(wVerge.mul(0.65)).add(wBeach.mul(0.85))).mul(isFar ? float(0.88) : float(1));
     const oxW = bladeOff.x.mul(spreadScale);
     const ozW = bladeOff.y.mul(spreadScale);
     const fOffX = oxW.mul(cy).sub(ozW.mul(sy));
@@ -468,12 +518,18 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const isSeedPlume = bRandB.greaterThan(0.54);
     const flowerCluster = smoothstep(0.48, 0.64, noise2Tsl(rootXZ.mul(0.36).add(vec2(29.4, 8.7))));
     const isPetal = isFlower
-      ? step(0.20, kindCode).mul(step(0.30, wMeadow.add(wVerge.mul(0.36)))).mul(step(0.46, flowerCluster.mul(0.75).add(bRandA.mul(0.25)))).mul(float(1).sub(smoothstep(0.2, 0.5, snowEff)))
+      ? step(0.20, kindCode).mul(step(0.30, wMeadow.add(wVerge.mul(0.36)))).mul(step(0.46, flowerCluster.mul(0.75).add(bRandA.mul(0.25)))).mul(step(bRandDens, fadeOut.mul(0.95))).mul(float(1).sub(smoothstep(0.2, 0.5, snowEff)))
       : float(1);
     const active = allow.greaterThan(allowGate).and(bladeH.greaterThan(0.010)).and(isPetal.greaterThan(0.5));
     const activeMul = select(active, float(1), float(0));
 
-    const lx = positionGeometry.x.mul(isFlower ? select(isSeedPlume, float(0.044), float(0.056)).mul(widthBoost) : isFar ? bladeW.mul(1.36) : bladeW);
+    const lx = positionGeometry.x.mul(
+      isFlower
+        ? select(isSeedPlume, float(0.044), float(0.056)).mul(widthBoost)
+        : isFar
+          ? bladeH.mul(1.18).add(0.02).mul(mix(0.85, 1.18, bRandB))
+          : bladeW,
+    );
     const lz = positionGeometry.z.mul(isFlower ? float(0.044) : bladeH.mul(0.36).add(0.015));
     const rx = lx.mul(cy).sub(lz.mul(sy));
     const rz = lx.mul(sy).add(lz.mul(cy));
@@ -490,7 +546,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const gCol = groundColorFn(rootXZ);
     const stripe = sin(dot(rootXZ, vec2(0.75, 0.66)).mul(0.72)).mul(0.5).add(0.5);
     const lawnStripe = mix(float(0.86), float(1.14), stripe).mul(wLawn).add(float(1).sub(wLawn));
-    const isDry = smoothstep(0.44, 0.78, cRandC.mul(0.62).add(bRandA.mul(0.38)));
+    const isDry = smoothstep(0.36, 0.84, cRandC.mul(0.50).add(bRandA.mul(0.50)));
     const strawCol = vec3(0.68, 0.54, 0.22);
     const sunlitTip = mix(gCol.mul(opts.painterly !== false ? 1.56 : 1.34), vec3(0.50, 0.60, 0.19), float(0.32));
     const lawnTip = mix(gCol.mul(1.18), vec3(0.42, 0.54, 0.18), float(0.14));
@@ -558,6 +614,25 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
       );
     }
 
+    if (isFar && !isFlower) {
+      // Procedural 5-blade fringed arched tuft silhouette (0 texture fetches, reads soft & slender at distance!).
+      const gUv = (TSL as any).uv();
+      const u = gUv.x;
+      const v = gUv.y;
+      const bend = v.mul(v);
+      const bladeMask = (cx: number, lean: number, h: number, w: number) => {
+        const dx = abs(u.sub(float(cx).add(bend.mul(lean))));
+        const taper = max(float(0.002), float(w).mul(float(1).sub(v.div(h).clamp(0, 1)).pow(0.7)));
+        return smoothstep(taper.add(0.015), taper.sub(0.005), dx).mul(step(v, float(h)));
+      };
+      const tuft = max(
+        max(bladeMask(0.14, -0.10, 0.78, 0.055), bladeMask(0.32, -0.05, 0.94, 0.058)),
+        max(bladeMask(0.50, 0.02, 1.00, 0.060), max(bladeMask(0.68, 0.06, 0.90, 0.058), bladeMask(0.86, 0.11, 0.72, 0.052))),
+      );
+      mat.opacityNode = tuft;
+      mat.alphaTest = 0.36;
+    }
+
     mat.emissiveNode = uSunCol.mul(baseAlbedo.mul(backLight.add(skyBounce)).add(vec3(gustSheen))).mul(sunUp).add(headLight);
     if (!isFlower) mat.userData.prePassSkipColor = true;
     if (opts.liftNode) mat.userData.unlifted = true;
@@ -605,7 +680,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
 
   if (budget.farGrid > 0) {
     const farSpacing = budget.farSpan / budget.farGrid;
-    const farGeo = buildFoldedBladeGeometry(1);
+    const farGeo = buildFarTuftGeometry();
     farGeo.setAttribute('aSlot', new THREE.InstancedBufferAttribute(makeGridSlots(budget.farGrid), 2));
     const farMat = makeRingMaterial(
       'stylized-grass-far',
@@ -613,7 +688,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
       budget.farGrid,
       true,
       nearSpan * 0.58,
-      budget.farSpan * 0.52,
+      budget.farSpan * 0.56,
       budget.farSpan * 0.30,
     );
     const farMesh = new THREE.InstancedMesh(farGeo, farMat, budget.farGrid * budget.farGrid);
@@ -626,7 +701,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     geos.push(farGeo); mats.push(farMat);
     drawCount++;
     instanceCount += budget.farGrid * budget.farGrid;
-    triangleCount += budget.farGrid * budget.farGrid * GRASS_BLADES_PER_CLUMP;
+    triangleCount += budget.farGrid * budget.farGrid * 4;
   }
 
   if (budget.maxFlowers > 0) {

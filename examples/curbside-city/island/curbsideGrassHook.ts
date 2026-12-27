@@ -225,9 +225,9 @@ export function buildCurbsideGrassMask(
           const patch = Math.sin(wx * 0.055 + wz * 0.041) * 0.5 + 0.5;
           const sub = Math.sin(wx * 0.13 - wz * 0.09 + 1.7) * 0.5 + 0.5;
           const fieldScore = patch * 0.65 + sub * 0.35;
-          kind[idx] = Math.round(
-            (fieldScore > 0.62 ? GRASS_KIND_CODE.meadow : fieldScore > 0.34 ? GRASS_KIND_CODE.verge : GRASS_KIND_CODE.lawn) * 255,
-          );
+          // Continuous lawn→verge→meadow gradient (eliminates 0.3 m cliff steps showing dark roots as shingle flaps).
+          const smoothKind = Math.max(0, Math.min(1, (fieldScore - 0.18) / 0.68)) * GRASS_KIND_CODE.meadow;
+          kind[idx] = Math.round(smoothKind * 255);
         }
       }
     }

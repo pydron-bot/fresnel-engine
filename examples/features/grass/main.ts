@@ -176,9 +176,9 @@ async function boot(): Promise<void> {
 
   const scene = new THREE.Scene();
 
-  // Low golden-hour sky & haze inspired by `examples/features/buildings/air.ts` and `lens-light/main.ts`
-  // Sun peeks low between the hazy pines behind the meadow for backlit golden blades!
-  const skySunDir = new THREE.Vector3(-0.30, 0.145, -0.94).normalize();
+  // Warm golden-hour side-raking sun from front-left so `DesignedTree` crowns show lush lit/shaded volume
+  // instead of flat backlit khaki shards!
+  const skySunDir = new THREE.Vector3(-0.76, 0.30, 0.58).normalize();
   const uSkyTime = uniform(0);
   const skyNoise = (() => {
     const s = 256, bytes = new Uint8Array(s * s * 4);
@@ -237,11 +237,11 @@ async function boot(): Promise<void> {
   skyDome.frustumCulled = false;
   scene.add(skyDome);
 
-  // Soft warm peach-slate atmospheric haze matching the horizon (gives the grove rich aerial depth).
-  scene.fog = new THREE.FogExp2(0xd9baa0, 0.0115);
+  // Soft warm atmospheric haze matching the horizon without washing foreground tree crowns into flat khaki.
+  scene.fog = new THREE.FogExp2(0xd8c8b6, 0.0082);
 
-  // Balanced golden-hour lighting so `DesignedTree` canopies feel soft & dimensional (not hard two-tone cardboard!).
-  const sun = new THREE.DirectionalLight(0xffd29a, 2.35);
+  // Golden side-raking key + restrained sky bounce so tree crowns read lush & dimensional!
+  const sun = new THREE.DirectionalLight(0xffe1b5, 2.55);
   sun.position.copy(skySunDir).multiplyScalar(48);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -255,10 +255,10 @@ async function boot(): Promise<void> {
   scene.add(sun);
 
   // Soft cool-blue sky + warm meadow bounce light wraps gently around tree cards & fence posts!
-  const hemi = new THREE.HemisphereLight(0xa6c4e8, 0x7c6f46, 1.48);
+  const hemi = new THREE.HemisphereLight(0x9fc2ea, 0x6b6440, 1.15);
   scene.add(hemi);
-  const fill = new THREE.DirectionalLight(0xbfd4ee, 0.48);
-  fill.position.set(18, 22, 24);
+  const fill = new THREE.DirectionalLight(0xbfd4ee, 0.40);
+  fill.position.set(20, 18, -14);
   scene.add(fill);
 
   // Live drag-to-press grass deformation field (128x128 RGBA8, recovers softly over ~8 s)
