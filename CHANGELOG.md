@@ -1,5 +1,41 @@
 # Changelog
 
+## 9.0.0-rc.93
+
+### Towns that grow along your roads, living faces, baked light (Curbside 0.111.0)
+
+**Studio**
+
+- [Worlds](https://deeek.org/fresnel-engine/studio/world.html): draw roads and houses settle along them, with walls and gardens. Shape hills, rivers and coasts by hand. Visit Harbour town or Dockside, walk and drive through the streets, and take the town along as a small web page.
+- A town has room for 32 roads with 2,000 m between them, 40 buildings and 16 woods. Studio says so in words when one of these is full.
+
+**New pages** (experimental)
+
+- [Lively faces](https://deeek.org/fresnel-engine/features/faces/index.html): people near the camera blink, look with their eyes before they turn their head, open their mouth when they speak, and are calm, happy, angry, afraid or hurt.
+- [Baked light](https://deeek.org/fresnel-engine/features/baked-light/index.html): a parking garage and a furnished room at noon, dusk and night and in a blackout, with a switch to compare it with ordinary lamps.
+
+**Planet**
+
+- [The planet](https://deeek.org/fresnel-engine/features/planet/index.html) ran two to three times faster on High when its author timed it on a Quadro P1000, before the last corrections. Clouds have more shape, the city is seen in the blue hour, and spruces are fuller.
+
+**Curbside**
+
+- The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none.
+- A day that ends just as one leaves a town is counted.
+
+**Engine**
+
+- `CharacterBodies` takes a `faces` option. Without it a crowd looks exactly as before.
+- An experimental light baker, with a lightmap and probes for things that move, and a guide.
+- `samples` in the planet's budget is 1 on every tier, and edges are smoothed in the last pass. Set it to 4 for multisampling.
+- On WebGL 2 the engine gives back the graphics memory of geometry that is no longer used.
+
+**Limits**
+
+- No game uses the faces or the baked light yet. The hair is still a plain cap.
+- A town with everything in it comes close to the budget of a phone: 159 of 165 draws.
+- Nothing here was timed on a phone, and the planet and Curbside were not timed again after the last corrections.
+
 ## 9.0.0-rc.92
 
 ### Liquids to play with, and a town of your own in Studio (Curbside 0.110.0)

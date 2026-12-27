@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.111.0] - 2026-12-27 — Lighter to draw
+
+**The same picture for less work.** The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none. It should help most on High and Ultra. The gain was not measured again after the last corrections.
+
+**Fixed.** A day that ended at the very moment you drove into the next town was not counted.
+
+On every quality level. Not timed on a real phone.
+
 ## [0.110.0] - 2026-12-27 — The road ahead
 
 **Shorter pauses on the road.** While you drive towards the next town, it gets ready in smaller steps. The game should stop less on the way, most of all towards Palmera and Northpass. The towns look the same as before.
