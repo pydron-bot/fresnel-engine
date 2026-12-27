@@ -12,9 +12,9 @@ Serve the hub and open **Studio → TETHER → New**, or open `tethered/editor.h
 
 ## What carries through
 
-The hub and standalone game register eight bundled JSON layouts. A designer file contains one full map with a unique `custom:` ID. Studio home accepts the JSON and lists it under TETHER. The game's ordinary reader handles geometry, spawns, shutters, vehicles and relay positions. Use the **Arena tools** buttons for saving and exporting. The original designer's separate file commands can drop extended data.
+The hub, standalone game and room host use the same registry of eight bundled JSON layouts. The original designer import and export commands keep the new fields too. A designer file contains one full map with a unique `custom:` ID. Studio home accepts the JSON and lists it under TETHER. On a broken stored file the game explains the problem, preserves the original and continues on a working arena.
 
-The current integration stops at the existing TETHER client boundary. The file preserves Look and Weapons, and the firing range applies Weapons. The normal game still selects its lighting, dressing and lane effects by built-in ID, uses standard weapon values, and ignores custom pad radii and relay angles. The server and test replicas understand custom weapons. The standard browser room client still needs to handle the incoming arena and show the rules before joining. Avoid using custom weapon settings in a browser room until both clients can apply them.
+**Current limits.** The game reads the extended fields. The range and private rooms use the file's weapon settings. Solo play still uses standard weapon values. The renderer still chooses lighting, dressing and lanes by built-in ID. Pad and relay dimensions and relay heading are for the plan. They do not change the capture rules. There is no separate pre-match weapon summary yet.
 
 ## Private host
 
@@ -24,19 +24,23 @@ Use Node 24. Pass an exported file at startup. Repeat `--arena` for more private
 node scripts/tether-room.mjs --arena slipway.json
 ```
 
+Have both players import the host's exact file through **Studio home**, then reload TETHER. Choose the imported map before joining the same private room. The first pilot picks the arena. The host includes its ID and a CRC-32 of the parsed arena in the start notice. Clients compare their own copy before creating a match. Even a small position change fails this check. Formatting and the order of fields are ignored. Missing and different files get separate messages. The check detects accidental differences and does not authenticate a host.
+
 The host registers a fresh copy for each factory call and supplies the arena with its start notice. Each room applies the weapon changes for its own simulation step and restores the previous values even on an exception. The host and designer play checks share `publishedArena`. The format permits up to 2 MiB of JSON. Weapon values use seconds, metres and radians. Shots per second and degrees are converted for display.
 
 ## Reproduce the checks
 
 ```sh
 npm test -- tests/tethered/arenaFiles.test.ts
-node scripts/tether-arena-check.mjs
+baseline=$(mktemp -d)
+git archive a2c98d7e examples/tethered/src/sim package.json | tar -x -C "$baseline"
+node scripts/tether-arena-check.mjs "$baseline"
 node scripts/tether-arena-room.mjs
 npm run build:tether
 ROADMAP_SHOTS=/tmp/arena-proof node scripts/tether-arena-touch.mjs
 ```
 
-The comparison uses seed 43, normal difficulty and bots on both teams. It checks the layout before starting, then hashes each tick's room check, positions, velocities, health and ammunition. The reference factories on this branch match the pre-file game. An optional path to a checkout of the earlier release selects a separate baseline. Signed zeroes in the built-in layouts are preserved. All eight final scores, tick counts and full digests matched.
+The comparison uses seed 43, normal difficulty and bots on both teams. It checks the layout before starting, then hashes each tick's room check, positions, velocities, health and ammunition. The command uses the actual pre-file game at a2c98d7e. Signed zeroes in the built-in layouts are preserved. All eight final scores, tick counts and full digests matched.
 
 Arena | Ticks | Score | SHA-256 prefix
 ---|---:|---:|---
@@ -49,11 +53,11 @@ Basin | 36,001 | 88–99 | `0280187119b0`
 Nightfall | 16,929 | 90–66 | `844064a01bb0`
 Rift | 15,711 | 76–90 | `3d2c93783a3a`
 
-The WebSocket test takes a hosted copy of Yard with a three-second Scatter Cannon interval. Two test clients load the file from the server, fire once each in 120 ticks and agree with both server checks. This also passed with a separately packaged host.
+The WebSocket test takes a hosted copy of Yard with a three-second Scatter Cannon interval. Two test clients load the file from the server, fire once each in 120 ticks and agree with both server checks. Two regular room clients then try a mismatched copy with the same ID. Both refuse to start. With identical copies both stay in sync for 120 ticks.
 
 ## Touch proof
 
-Chromium with software rendering, 390 × 780 and 844 × 390. The script creates Slipway, moves, turns and resizes the bike pad, changes the lighting choice and carbine, tests the range, exports, imports, saves, reopens and watches eight bots play on the resulting geometry. These images demonstrate the authoring and play flow. They do not measure phone performance.
+Chromium with software rendering, 390 × 780 and 844 × 390. The script creates Slipway, moves, turns and resizes the bike pad, changes the lighting choice and carbine, tests the range, exports, imports, saves, reopens and watches eight bots play on the resulting geometry. Finally it corrupts one spawn, checks the warning and waits for the fallback match to advance. These images demonstrate the authoring and play flow. They do not measure phone performance.
 
 New | Plan | Look
 ---|---|---
