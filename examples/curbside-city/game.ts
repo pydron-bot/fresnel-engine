@@ -1060,6 +1060,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
+  const grassHlPos = new THREE.Vector3();
+  const grassHlDir = new THREE.Vector3();
   const skySun = { dir: sky.sunDir, hidden: 0 };
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
@@ -8382,6 +8384,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         wetness: weather.wetness,
         snow: weather.snowCover,
       });
+      if (visualParity.island.grass) {
+        const hlPos = car.position;
+        const hlDirX = -Math.sin(car.yaw), hlDirZ = -Math.cos(car.yaw);
+        visualParity.island.grass.update(camera, {
+          time: settings.reduceMotion ? 0 : simTime,
+          windX: 2.4,
+          windZ: 0.9,
+          rain: weather.rainIntensity,
+          dew: weather.wetness * 0.65 + (sky.night > 0.3 ? 0.25 : 0.1),
+          snowCover: weather.snowCover,
+          night: sky.night,
+          sunDir: sky.sunDir,
+          sunColor: sky.sunColor,
+          headlightPos: grassHlPos.set(hlPos.x + hlDirX * 1.8, hlPos.y + 0.65, hlPos.z + hlDirZ * 1.8),
+          headlightDir: grassHlDir.set(hlDirX, -0.08, hlDirZ),
+          headlightPower: sky.night > 0.15 && !onFoot ? 2.6 * sky.night : 0,
+        });
+      }
 
       // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
       if (onFoot && !playerPhys.airborne && playerPhys.y <= 0) {
@@ -10881,6 +10901,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         fpLookState.idle = 0;
       },
       /** v6.6.2 (benchmark): rockets on the `n` nearest cars (they burn, blow up and set off their neighbours). */
+      grassStats: () => {
+        const g = visualParity.island.grass;
+        return g ? { tier: g.tier, draws: g.drawCount, tris: g.triangleCount, instances: g.instanceCount, reach: g.budget.reach, maxDraws: g.budget.maxDraws, maxTris: g.budget.maxTris } : null;
+      },
       blastNearestCars: (n: number) => {
         const at = onFoot ? player.position : car.position;
         const near = traffic.agents

@@ -17,6 +17,8 @@ import { kerbSteps } from '../../../src/kits/urban/index';
 import { buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pavingSteps, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
+import { createCurbsideGrass } from './curbsideGrassHook';
+import type { StylizedGrass } from '../../../src/experimental/grass/stylizedGrass';
 import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
 import { islandBuildingSteps } from './islandBuildings';
@@ -85,6 +87,8 @@ export interface IslandLook {
   readonly floaters: ReturnType<typeof floatersOf>;
   /** The town's kerb stones, one draw, for the pipeline's culler to follow. */
   readonly kerbs: ViewFollower;
+  /** Optional standing stylized grass (`?grass=1` only; `null` when off). */
+  readonly grass: StylizedGrass | null;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
@@ -198,6 +202,11 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   }
 
   yield 'park flowers';
+  const standingGrass = createCurbsideGrass(map, ground.field, graph, opts.tier ?? 'high', opts.lift, city);
+  if (standingGrass) {
+    group.add(standingGrass.grass.group);
+    disposables.push(standingGrass);
+  }
   // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
@@ -300,6 +309,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     floaters: floatersOf(placements),
     canopy: ground.canopy,
     kerbs: kerbs.batch,
+    grass: standingGrass?.grass ?? null,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) {

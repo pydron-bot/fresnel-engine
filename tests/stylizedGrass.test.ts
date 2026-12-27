@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFoldedBladeGeometry,
+  GRASS_BLADES_PER_CLUMP,
   GRASS_HEIGHT_RANGE,
   GRASS_KIND_CODE,
   GRASS_TIER_BUDGETS,
@@ -23,19 +24,18 @@ describe('stylizedGrass (Job 99)', () => {
     expect(GRASS_TIER_BUDGETS.ultra.reach).toBe(80);
   });
 
-  it('builds folded curved blades with 1, 2, and 3 vertical segments and tilted ridge normals', () => {
+  it('builds 3-blade organic clumps with 1, 2, and 3 vertical segments and upward-biased painterly normals', () => {
     for (const segs of [1, 2, 3] as const) {
       const geo = buildFoldedBladeGeometry(segs);
       const pos = geo.getAttribute('position');
       const nrm = geo.getAttribute('normal');
       const idx = geo.getIndex()!;
-      expect(pos.count).toBe(segs * 2 + 1);
-      expect(idx.count).toBe((1 + (segs - 1) * 2) * 3);
-      // Left and right edge normals tilt oppositely across X for a soft central fold highlight.
-      expect(nrm.getX(0)).toBeLessThan(-0.4);
-      expect(nrm.getX(1)).toBeGreaterThan(0.4);
-      // Tip reaches normalized y = 1.
-      expect(pos.getY(pos.count - 1)).toBeCloseTo(1, 5);
+      expect(pos.count).toBe(GRASS_BLADES_PER_CLUMP * (segs * 2 + 1));
+      expect(idx.count).toBe(GRASS_BLADES_PER_CLUMP * (1 + (segs - 1) * 2) * 3);
+      // Upward-biased painterly normals prevent dark flipped back-faces in shade.
+      expect(nrm.getY(0)).toBeGreaterThan(0.9);
+      // Tallest blade tip reaches normalized y = 1.
+      expect(pos.getY(segs * 2)).toBeCloseTo(1, 5);
       geo.dispose();
     }
   });
