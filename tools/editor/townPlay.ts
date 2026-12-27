@@ -100,10 +100,12 @@ export class TownPlay {
     for (const d of body.offsets)
       into.push({ x: p.x + d * p.dx, y: p.y, z: p.z + d * p.dz, r: body.radius, slot: i });
   }
-  private refresh() {
+  private obstaclesNow() {
     this.obstacles.length = 0;
     for (let i = 0; i < this.count; i++) if (i !== this.slot) this.circles(i, this.obstacles);
     for (const m of this.traffic.people) this.obstacles.push({ ...this.traffic.pose(m, true), r: 0.29, slot: -2 });
+  }
+  private hazardsNow() {
     this.hazards.length = 0;
     if (this.active && this.slot < 0) this.hazards.push({ ...this.walk.player, r: 0.35, slot: -1 });
     for (const i of this.claimed.keys()) this.circles(i, this.hazards);
@@ -137,7 +139,7 @@ export class TownPlay {
   }
   start() {
     if (this.active) return true;
-    this.refresh();
+    this.obstaclesNow();
     let placed = false;
     // Offer an immediately usable car even when a town has only parked cars.
     for (let i = 0; i < this.count && !placed; i++) {
@@ -162,7 +164,7 @@ export class TownPlay {
     }
     if (!placed) return false;
     this.active = true;
-    this.refresh();
+    this.hazardsNow();
     this.traffic.yieldDistance = this.room;
     return true;
   }
@@ -195,7 +197,7 @@ export class TownPlay {
     } else {
       const car = this.driving;
       if (speed(car) > 1) return false;
-      this.refresh();
+      this.obstaclesNow();
       const safe = [1.65, -1.65, 2.2, -2.2].some((d) => {
         const q = driverDoorPosition(car, d);
         return this.stand(q.x, q.z, car.floor!, car.heading);
@@ -205,7 +207,7 @@ export class TownPlay {
       this.slot = -1;
     }
     this.resetInput();
-    this.refresh();
+    this.hazardsNow();
     return true;
   }
   resetInput() {
@@ -243,7 +245,7 @@ export class TownPlay {
     this.carry += Math.min(0.25, dt);
     while (this.carry >= 1 / 60) {
       this.carry -= 1 / 60;
-      this.refresh();
+      this.obstaclesNow();
       if (this.driving) this.drive(this.driving);
       else {
         const p = this.walk.player,
@@ -255,12 +257,13 @@ export class TownPlay {
         const d = Math.hypot(p.x - x, p.z - z);
         this.stride = d > 0 ? this.stride + d * 2.8 : 0;
       }
-      this.refresh();
+      this.hazardsNow();
       this.traffic.advance(1 / 60);
     }
   }
   stop() {
     this.active = false;
+    this.stride = this.carry = 0;
     this.slot = -1;
     this.driving = undefined;
     this.claimed.clear();

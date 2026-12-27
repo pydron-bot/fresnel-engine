@@ -1,4 +1,4 @@
-import { readTown } from '../../src/experimental/townFile';
+import { unpackTown } from './townSite';
 import { RoadProject } from './roadProject';
 import { roadView } from './roadView';
 
@@ -13,8 +13,8 @@ function fail(reason: string) {
   hint.textContent = reason;
 }
 async function boot() {
-  const { file, hour } = JSON.parse(document.getElementById('data')!.textContent!);
-  const { source, document: doc } = readTown(JSON.stringify(file));
+  const { file, hour } = unpackTown(document.getElementById('data')!.textContent!);
+  const { source, document: doc } = file;
   const project = new RoadProject(source, doc.roads, doc.town);
   const viewport = document.createElement('main');
   viewport.style.cssText = 'position:absolute;inset:0;overflow:hidden';

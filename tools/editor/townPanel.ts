@@ -11,6 +11,7 @@ export function townPanel(
   notify: (s: string) => void,
   hour: number,
   title: string,
+  site: import('./townSite').TownSite,
 ) {
   const panel = document.createElement('dialog');
   panel.className = 'town-sheet';
@@ -249,8 +250,9 @@ export function townPanel(
     publish.disabled = true;
     message('Packing town and player…');
     try {
+      const snapshot = townFile(project.source, project.document);
       const { exportTown } = await import('./townExport');
-      await exportTown(project, hour, title);
+      await exportTown(snapshot, site, hour, title);
       message('Unzip town.zip and serve index.html with player.js.');
     } catch (e) {
       message((e as Error).message);
@@ -278,7 +280,7 @@ export function townPanel(
       const data = readTown(await file.text());
       if (!panel.open) return;
       if (JSON.stringify(data.source) !== JSON.stringify(project.source))
-        throw Error('Open this sketch on its original terrain, Harbour town or Trail Valley.');
+        throw Error('Open this sketch on its original terrain.');
       if (
         update(() =>
           project.edit((roads, town) => {

@@ -5,14 +5,13 @@ import {
   type RoadPoint,
   type RoadStyle,
 } from '../../src/experimental/worldRoads';
-import { sampleWorld } from './worldSamples';
+import { townSource } from './townSite';
 import { RoadProject, valleyRoads } from './roadProject';
 import { roadView } from './roadView';
 
 import {
   streetFrontage,
   docksideTown,
-  harbourTerrain,
   harbourTown,
   emptyTown,
   type TownDocument,
@@ -114,13 +113,8 @@ export async function startRoads() {
     settings = get<HTMLDialogElement>('settings'),
     overlay = document.querySelector<SVGElement>('#overlay')!;
   const notify = (s: string) => (get('msg').textContent = s);
-  const source = harbour ? harbourTerrain() : sampleWorld().tiles;
-  if (blank)
-    for (const t of source) {
-      t.terrain.heights.fill(-0.12);
-      t.terrain.paint.fill(0x87a968);
-      t.nodes = [];
-    }
+  const site = harbour ? 'coast' : blank ? 'flat' : 'valley';
+  const source = townSource(site);
   const original: TownDocument = blank
     ? { roads: [], town: emptyTown() }
     : harbour
@@ -408,7 +402,7 @@ export async function startRoads() {
   hour.oninput = () => setHour(hour.valueAsNumber);
   get('light').onclick = () => setHour(hour.valueAsNumber >= 18 ? 13 : 20);
   get('land').onclick = landPanel(project, v, update, map, notify);
-  get('town').onclick = () => townPanel(project, current()?.id, update, notify, hour.valueAsNumber, title);
+  get('town').onclick = () => townPanel(project, current()?.id, update, notify, hour.valueAsNumber, title, site);
 
   for (const mode of ['orbit', 'drive'] as const)
     get(mode).onclick = () => {

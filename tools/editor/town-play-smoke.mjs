@@ -1,6 +1,10 @@
 import { preview } from 'vite';
 import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { jpegjs } from 'playwright-core/lib/utilsBundle';
 const server = await preview({
@@ -118,6 +122,65 @@ try {
     await tap('#leaveTown');
     assert.deepEqual(await sketch(), saved);
     assert.equal(await page.locator('.townPad').count(), 0);
+    if (phone) await page.setViewportSize({ width: 844, height: 390 });
+    await page.fill('#hour', '19');
+    await tap('#town');
+    await page.fill('#people', '9');
+    await tap('#saveTown');
+    await ready();
+    const published = await sketch();
+    assert.equal(published.town.people, 9);
+    await tap('#town');
+    await tap('summary:text-is("Town files")');
+    const pending = page.waitForEvent('download', { timeout: 60000 });
+    await tap('#exportTown');
+    const download = await pending;
+    const path = await download.path();
+    const extracted = mkdtempSync(join(tmpdir(), 'town-game-'));
+    execFileSync('python3', [
+      '-c',
+      `import zipfile,sys
+with zipfile.ZipFile(sys.argv[1]) as z:
+ assert sorted(z.namelist())==['index.html','player.js']
+ z.extractall(sys.argv[2])`,
+      path,
+      extracted,
+    ]);
+    const requests = [];
+    const site = createServer((req, res) => {
+      const name = req.url.split('?')[0].slice('/games/harbour/'.length);
+      if (!['index.html', 'player.js'].includes(name)) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : 'text/html');
+      res.end(readFileSync(join(extracted, name)));
+    });
+    await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+    try {
+      const url = 'http://127.0.0.1:' + site.address().port + '/games/harbour/';
+      await page.route('**/*', (route) => {
+        const address = route.request().url();
+        requests.push(address.split('?')[0]);
+        return address.startsWith(url) ? route.continue() : route.abort();
+      });
+      console.log(
+        'published bytes',
+        readFileSync(join(extracted, 'index.html')).length,
+        readFileSync(join(extracted, 'player.js')).length,
+      );
+      assert.ok(readFileSync(join(extracted, 'index.html')).length < 16000);
+      await page.goto(url + 'index.html?standalone' + query);
+      await page.waitForSelector('#start', { timeout: 90000 });
+      await tap('#start');
+      await ready();
+      assert.deepEqual(await sketch(), published);
+      assert.equal(await page.evaluate(() => window.__roads.view.metrics.hour), 19);
+      await play('web-');
+      assert.deepEqual(requests, [url + 'index.html', url + 'player.js']);
+    } finally {
+      site.close();
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

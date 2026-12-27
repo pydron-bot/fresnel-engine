@@ -1,11 +1,10 @@
 import { buildSite } from '../../examples/studio/publish/site';
-import { townFile, readTown } from '../../src/experimental/townFile';
-import type { RoadProject } from './roadProject';
+import type { TownFile } from '../../src/experimental/townFile';
+import { packTown, type TownSite } from './townSite';
 import script from 'virtual:studio-town';
 
-export async function exportTown(project: RoadProject, hour: number, name: string) {
-  const file = readTown(JSON.stringify(townFile(project.source, project.document)));
-  const json = JSON.stringify({ file, hour }).replaceAll('<', '\\u003c');
+export async function exportTown(file: TownFile, site: TownSite, hour: number, name: string) {
+  const json = packTown(file, site, hour);
   const { blob } = await buildSite(
     { id: 'town', name },
     json,
