@@ -1,0 +1,227 @@
+import * as T from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
+import {
+  gradeRoads,
+  driveRoad,
+  roadBarriers,
+  roadStation,
+  type RoadPoint,
+  type RoadAlignment,
+} from '../../src/experimental/worldRoads';
+import { WorldView, forget } from './worldView';
+import { ModelCatalog } from './models';
+import { roadMesh, trialCar } from './roadMesh';
+import type { RoadProject } from './roadProject';
+
+export async function roadView(viewport: HTMLElement, project: RoadProject, notify: (s: string) => void) {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(46, 1, 0.1, 500);
+  scene.background = new T.Color(0xa3cce6);
+  const sun = new T.DirectionalLight(0xffebc7, 2.15);
+  sun.position.set(-35, 60, 20);
+  scene.add(sun, new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6));
+  const pipe = await GamePipeline.create(scene, camera, {
+    tier: 'phone',
+    container: null,
+    autoResize: false,
+    backend: new URLSearchParams(location.search).has('webgl') ? 'webgl' : 'auto',
+    onFatal: (e) => notify(String(e)),
+  });
+  const canvas = pipe.renderer.domElement;
+  viewport.prepend(canvas);
+  const orbit = new OrbitControls(camera, canvas);
+  orbit.enabled = false;
+  orbit.maxPolarAngle = 1.54;
+  orbit.maxDistance = 215;
+  const tiles = new WorldView(new ModelCatalog()),
+    car = trialCar();
+  const grid = new T.GridHelper(120, 3, 0xecd794, 0xfaf6ba);
+  grid.position.y = 8;
+  const gm = grid.material as T.LineBasicMaterial;
+  gm.transparent = true;
+  gm.opacity = 0.52;
+  scene.add(tiles.root, car, grid);
+  car.visible = false;
+  let kit: ReturnType<typeof roadMesh> | undefined,
+    dirty = true;
+  const original = new WeakMap<T.BufferGeometry, T.BufferAttribute>();
+  function rebuild() {
+    const graded = gradeRoads(project.source, project.layout.roads);
+    for (const t of graded) tiles.show({ ...t, nodes: [] }, true);
+    // Remove only the near-vertical transition faces across tunnel mouths. A
+    // heightfield by itself would stretch a curtain from the roof to the road.
+    for (const mesh of tiles.terrainMeshes()) {
+      const g = mesh.geometry,
+        p = g.getAttribute('position'),
+        indices = original.get(g) ?? g.index!;
+      if (!original.has(g)) original.set(g, indices);
+      else if (g.index !== indices) g.dispose();
+      const out: number[] = [];
+      for (let i = 0; i < indices.count; i += 3) {
+        const a = indices.getX(i),
+          b = indices.getX(i + 1),
+          c = indices.getX(i + 2);
+        const y = [p.getY(a), p.getY(b), p.getY(c)];
+        if (Math.max(...y) - Math.min(...y) < 2.8) out.push(a, b, c);
+      }
+      g.setIndex(out.length === indices.count ? indices : out);
+    }
+    if (kit) {
+      scene.remove(kit);
+      forget(kit);
+      kit.geometry.dispose();
+      kit.material.dispose();
+    }
+    kit = roadMesh(project);
+    scene.add(kit);
+    dirty = true;
+  }
+  let mode: 'edit' | 'orbit' | 'drive' = 'edit';
+  let active: RoadAlignment | undefined,
+    barriers: ReturnType<typeof roadBarriers> = [];
+  let pos = { s: 0, offset: 0 },
+    steer = 0,
+    hits = 0,
+    ended = false;
+  const pad = viewport.querySelector<HTMLElement>('#wheel')!;
+  function map() {
+    camera.position.set(0, 65 / (Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect)), 0.0001);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    dirty = true;
+  }
+  function change(next: typeof mode, road?: RoadAlignment) {
+    mode = next;
+    camera.near = next === 'edit' ? 5 : 0.1;
+    camera.fov = next === 'edit' ? 72 : 48;
+    camera.updateProjectionMatrix();
+    active = road;
+    car.visible = mode === 'drive';
+    pad.hidden = !car.visible;
+    grid.visible = mode === 'edit';
+    orbit.enabled = mode === 'orbit';
+    dirty = true;
+    pos = { s: 0, offset: 0 };
+    steer = 0;
+    hits = 0;
+    ended = false;
+    if (mode === 'edit') map();
+    if (mode === 'orbit') {
+      const p = road ? roadStation(road, road.line.at(-1)!.s * 0.6) : { x: 0, y: 0, z: 0 };
+      orbit.target.set(p.x, p.y, p.z);
+      camera.position.set(p.x + 23, 27, p.z + 38);
+      orbit.update();
+    }
+    if (car.visible && road) barriers = roadBarriers(road, project.layout.crossings);
+  }
+  function advance(dt: number) {
+    if (!active || !car.visible) return;
+    const r = active,
+      limit = r.style.width / 2 + r.style.sidewalk + 1.4;
+    const lateral = Math.max(-limit - pos.offset, Math.min(limit - pos.offset, steer * dt * 9));
+    const q = driveRoad(r, barriers, pos, dt * 10, lateral);
+    pos = { s: q.s, offset: q.offset };
+    if (q.hit) hits++;
+    const front = roadStation(r, q.s + 1.9),
+      rear = roadStation(r, q.s - 1.9);
+    car.position.set(q.x, q.y + 0.02, q.z);
+    car.rotation.set(-Math.atan2(front.y - rear.y, front.s - rear.s), Math.atan2(q.dx, q.dz), 0, 'YXZ');
+    const behind = roadStation(r, q.s - 8);
+    const low = q.section === 'tunnel' || behind.section === 'tunnel' || front.section === 'tunnel';
+    const back = low ? 4.8 : 8;
+    camera.position.set(
+      q.x - q.dx * back,
+      q.y + (low ? 2.1 : 4) - ((q.y - behind.y) * back) / 8,
+      q.z - q.dz * back,
+    );
+    camera.lookAt(q.x + q.dx * 2, q.y + 1, q.z + q.dz * 2);
+    ended = q.s >= r.line.at(-1)!.s;
+    notify(
+      ended
+        ? 'End of ' + r.id + ' · Tap Edit to return'
+        : r.id +
+            ' · ' +
+            Math.round(q.s) +
+            ' m · ' +
+            (q.hit
+              ? 'Barrier contact'
+              : q.section === 'cut'
+                ? 'Road'
+                : q.section === 'bridge'
+                  ? 'Bridge'
+                  : 'Tunnel'),
+    );
+    dirty = true;
+  }
+  orbit.addEventListener('change', () => (dirty = true));
+  const resize = new ResizeObserver(() => {
+    const w = viewport.clientWidth,
+      h = viewport.clientHeight;
+    if (w < 1 || h < 1) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    pipe.resize(w, h);
+    if (mode === 'edit') map();
+    dirty = true;
+  });
+  resize.observe(viewport);
+  const ray = new T.Raycaster();
+  function pick(x: number, y: number) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new T.Vector2((2 * (x - r.left)) / r.width - 1, 1 - (2 * (y - r.top)) / r.height), camera);
+    const v = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0)), new T.Vector3())!;
+    return { x: v.x, z: v.z };
+  }
+  function screen(p: RoadPoint) {
+    const v = new T.Vector3(p.x, p.y, p.z).project(camera);
+    return [((1 + v.x) * canvas.clientWidth) / 2, ((1 - v.y) * canvas.clientHeight) / 2];
+  }
+  for (const b of pad.querySelectorAll('button')) {
+    b.onpointerdown = (e) => {
+      b.setPointerCapture(e.pointerId);
+      steer = Number(b.value);
+    };
+    b.onlostpointercapture = () => (steer = 0);
+  }
+  window.addEventListener('blur', () => (steer = 0));
+  window.addEventListener('keydown', (e) => {
+    if (car.visible && e.key.startsWith('Arrow'))
+      steer = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key.startsWith('Arrow')) steer = 0;
+  });
+  let last = performance.now();
+  pipe.renderer.setAnimationLoop(() => {
+    const now = performance.now(),
+      dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (!ended) advance(dt);
+    if (dirty) {
+      dirty = false;
+      pipe.render(dt);
+    }
+  });
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) {
+      resize.disconnect();
+      orbit.dispose();
+      pipe.renderer.setAnimationLoop(null);
+      pipe.dispose();
+    }
+  });
+  return {
+    canvas,
+    change,
+    rebuild,
+    pick,
+    screen,
+    get mode() {
+      return mode;
+    },
+    get metrics() {
+      return { ...pipe.stats, ...pos, hits, ended, backend: pipe.backendName, failed: pipe.failed };
+    },
+  };
+}
