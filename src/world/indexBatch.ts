@@ -80,19 +80,33 @@ export class IndexBatch {
     const index = geometry.index!;
     const out = index.array as Uint32Array;
     let k = 0;
+    // The first and the last that are not what was there: only what lies between goes to the GPU.
+    let first = Infinity;
+    let last = -1;
+    const { source } = this;
     for (let j = 0; j < n; j++) {
       const o = (shown[j] >> 1) * 4 + (shown[j] & 1) * 2;
       const start = ranges[o];
       const count = Math.min(ranges[o + 1], out.length - k);
-      if (this.source) out.set(this.source.subarray(start, start + count), k);
-      else for (let v = 0; v < count; v++) out[k + v] = start + v;
-      k += count;
+      for (let v = 0; v < count; v++, k++) {
+        const at = source ? source[start + v] : start + v;
+        if (out[k] === at) continue;
+        out[k] = at;
+        if (k < first) first = k;
+        last = k;
+      }
     }
     this.mesh.visible = k > 0;
     if (k === 0) return;
     geometry.setDrawRange(0, k);
+    if (last < 0) return;
+    // (What an earlier call changed may not have gone yet: nobody drew the mesh since.)
+    for (const r of index.updateRanges) {
+      first = Math.min(first, r.start);
+      last = Math.max(last, r.start + r.count - 1);
+    }
     index.clearUpdateRanges();
-    index.addUpdateRange(0, k);
+    index.addUpdateRange(first, last - first + 1);
     index.needsUpdate = true;
   }
 

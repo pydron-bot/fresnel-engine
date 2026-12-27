@@ -76,25 +76,23 @@ export function brakePoolParams(
   rearOffset = 2.45,
   halfWidth = 0.95,
   floorY = 0,
+  out: BrakePoolParams = { backX: 0, backZ: 0, width: 0, length: 0, floorY: 0, r: 0, g: 0, b: 0 },
 ): BrakePoolParams | null {
   if (brakeIntensity < 0.12) return null;
   const width = Math.max(1.85, halfWidth * 2.75);
   const length = 2.0 + wetness * 0.8 + night * 0.55;
   // GLOW.tailWash runs from uv.y = 0 (starts right behind bumper) toward uv.y = 1 (widens & fades quickly astern).
   const dist = rearOffset + length * 0.5 - 0.15;
-  const backX = x - Math.sin(yaw) * dist;
-  const backZ = z - Math.cos(yaw) * dist;
   const gain = brakeIntensity * (0.04 + night * 0.08 + wetness * 0.14);
-  return {
-    backX,
-    backZ,
-    width,
-    length,
-    floorY,
-    r: 1.05 * gain,
-    g: 0.08 * gain,
-    b: 0.06 * gain,
-  };
+  out.backX = x - Math.sin(yaw) * dist;
+  out.backZ = z - Math.cos(yaw) * dist;
+  out.width = width;
+  out.length = length;
+  out.floorY = floorY;
+  out.r = 1.05 * gain;
+  out.g = 0.08 * gain;
+  out.b = 0.06 * gain;
+  return out;
 }
 
 /** Pure helper: advance shell casings with gravity, ground bounce, spin, and fade. */
@@ -543,6 +541,8 @@ export class CurbsideFlourishes {
     fx.puff(x + (Math.random() - 0.5) * 0.28, y + 0.08, z + (Math.random() - 0.5) * 0.28, size, darkness, 0.38);
   }
 
+  private readonly brakePool: BrakePoolParams = { backX: 0.5, backZ: 0.5, width: 0.5, length: 0.5, floorY: 0.5, r: 0.5, g: 0.5, b: 0.5 };
+
   /** Add soft twin-lamp red brake-light ground/water washes to existing `FlatGlows` batch (0 new draws). */
   addBrakeGlows(
     g: FlatGlows,
@@ -555,7 +555,7 @@ export class CurbsideFlourishes {
   ): void {
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
-      const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night, v.rear, v.halfWidth, v.y);
+      const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night, v.rear, v.halfWidth, v.y, this.brakePool);
       if (!p) continue;
       const inWater = this.waterAt?.(v.x, v.z) ?? false;
       if (inWater) {

@@ -15,6 +15,7 @@ import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from
 import { POST_HALF } from './poles';
 import { addPowerCut } from './worldLight';
 import type { KnockProps } from '../vfx/knockFx';
+import { FreeRanges } from './freeRanges';
 import { IndexBatch } from './indexBatch';
 
 const FOLIAGE_PROP_KINDS = new Set([
@@ -130,6 +131,8 @@ interface GlbBatch {
   lastDyn: number;
   /** The culling rewrote the whole buffer this frame (no update range for the dynamic tail). */
   fullDirty: boolean;
+  /** Where each placed instance's vertices stand in the merged mesh ({@link PropInstancer.setMerged}), -1: they don't. */
+  slots: Int32Array;
 }
 interface CylSpec { rt: number; rb: number; h: number; y: number; hex: number; }
 
@@ -202,6 +205,8 @@ export class PropInstancer implements KnockProps {
   private mergedSpheres: Float32Array = new Float32Array(0);
   private mergedRanges: Uint32Array = new Uint32Array(0);
   private mergedReach = 0;
+  /** The vertices of {@link merged} nobody stands in. */
+  private mergedFree = new FreeRanges(0);
   /** The radius {@link merged} has room for. */
   private mergedRadius = 0;
 
@@ -632,7 +637,7 @@ export class PropInstancer implements KnockProps {
       this.glbGroup.add(mesh);
       const batch: GlbBatch = {
         kind: child.name, mesh, data: packed, total: list.length, defaultCastShadow,
-        hidden: new Uint8Array(list.length), vis: list.length, dyn: 0, lastDyn: 0, fullDirty: true,
+        hidden: new Uint8Array(list.length), vis: list.length, dyn: 0, lastDyn: 0, fullDirty: true, slots: new Int32Array(list.length).fill(-1),
       };
       this.glbBatches.push(batch);
       this.batchByKind.set(child.name, batch);
@@ -717,20 +722,24 @@ export class PropInstancer implements KnockProps {
         } else cells.set(`${cx},${cz}`, [cx, cz, vertices, 1]);
       }
     }
-    // The most there can be round any centre: whole cells, a cell's diagonal further than the radius.
+    // The most there can be round any centre, also one with nothing beside it: whole cells, a cell's diagonal further
+    // than the radius.
     const reach = radius / CELL + Math.SQRT2;
+    const span = Math.floor(reach);
+    const round = new Map<string, [vertices: number, items: number]>();
     let vertices = 0;
     let items = 0;
-    for (const [ax, az] of cells.values()) {
-      let v = 0;
-      let n = 0;
-      for (const [cx, cz, cv, cn] of cells.values()) {
-        if (Math.hypot(cx - ax, cz - az) > reach) continue;
-        v += cv;
-        n += cn;
+    for (const [cx, cz, cv, cn] of cells.values()) {
+      for (let x = -span; x <= span; x++) {
+        for (let z = -span; z <= span; z++) {
+          if (Math.hypot(x, z) > reach) continue;
+          const key = `${cx + x},${cz + z}`;
+          let sum = round.get(key);
+          if (!sum) round.set(key, (sum = [0, 0]));
+          vertices = Math.max(vertices, (sum[0] += cv));
+          items = Math.max(items, (sum[1] += cn));
+        }
       }
-      vertices = Math.max(vertices, v);
-      items = Math.max(items, n);
     }
     if (vertices === 0) return null;
     this.merged?.dispose();
@@ -744,62 +753,104 @@ export class PropInstancer implements KnockProps {
     this.mergedSpheres = new Float32Array(items * 4);
     this.mergedRanges = new Uint32Array(items * 4);
     this.mergedRadius = radius;
+    this.mergedFree = new FreeRanges(vertices);
+    for (const b of this.glbBatches) b.slots.fill(-1);
     this.glbGroup.add(this.merged.mesh);
     return this.merged;
   }
 
-  /** Stand the furniture of every mergeable kind within the radius in the merged mesh, where its batch would. */
+  /**
+   * Stand the furniture of every mergeable kind within the radius in the merged mesh, where its batch would. What stands
+   * there already keeps its place, so only what has come within reach is worked out and sent.
+   */
   private fillMerged(into: IndexBatch, cx: number, cz: number, r2: number): void {
-    const geometry = into.mesh.geometry;
-    const [pos, nrm, tex, col] = ['position', 'normal', 'uv', 'color'].map((n) => geometry.getAttribute(n).array as Float32Array);
-    const spheres = this.mergedSpheres;
-    const ranges = this.mergedRanges;
-    let v = 0;
-    let n = 0;
-    for (const b of this.glbBatches) {
-      if (!this.mergeable(b)) continue;
-      const src = b.mesh.geometry;
-      if (!src.boundingSphere) src.computeBoundingSphere();
-      const { center, radius } = src.boundingSphere!;
-      const count = src.getAttribute('position').count;
-      const [sPos, sNrm, sTex, sCol] = ['position', 'normal', 'uv', 'color'].map((a) => src.getAttribute(a).array as Float32Array);
-      const d = b.data;
+    const { geometry } = into.mesh, { mergedSpheres: spheres, mergedRanges: ranges, mergedFree: free } = this;
+    const within = (b: GlbBatch, i: number) => !b.hidden[i] && (b.data[i * 5] - cx) ** 2 + (b.data[i * 5 + 2] - cz) ** 2 <= r2;
+    const all = this.glbBatches.filter((b) => this.mergeable(b));
+    // First whoever leaves, then whoever comes.
+    for (const b of all) {
+      const count = b.mesh.geometry.getAttribute('position').count;
       for (let i = 0; i < b.total; i++) {
-        const o = i * 5;
-        const x = d[o], z = d[o + 2];
-        if (b.hidden[i] || (x - cx) ** 2 + (z - cz) ** 2 > r2) continue;
-        if (n * 4 >= spheres.length || (v + count) * 3 > pos.length) break;
-        const y = d[o + 1], s = d[o + 4];
-        const cos = Math.cos(d[o + 3]), sin = Math.sin(d[o + 3]);
-        for (let k = 0; k < count; k++) {
-          const a = k * 3, t = (v + k) * 3;
-          pos[t] = x + s * (cos * sPos[a] + sin * sPos[a + 2]);
-          pos[t + 1] = y + s * sPos[a + 1];
-          pos[t + 2] = z + s * (cos * sPos[a + 2] - sin * sPos[a]);
-          nrm[t] = cos * sNrm[a] + sin * sNrm[a + 2];
-          nrm[t + 1] = sNrm[a + 1];
-          nrm[t + 2] = cos * sNrm[a + 2] - sin * sNrm[a];
-        }
-        tex.set(sTex, v * 2);
-        col.set(sCol, v * 3);
-        const q = n * 4;
-        spheres[q] = x + s * (cos * center.x + sin * center.z);
-        spheres[q + 1] = y + s * center.y;
-        spheres[q + 2] = z + s * (cos * center.z - sin * center.x);
-        spheres[q + 3] = s * radius;
-        ranges[q] = v;
-        ranges[q + 1] = count;
-        v += count;
-        n++;
+        if (b.slots[i] < 0 || within(b, i)) continue;
+        free.give(b.slots[i], count);
+        b.slots[i] = -1;
       }
     }
-    for (const name of ['position', 'normal', 'uv', 'color']) {
-      const attr = geometry.getAttribute(name) as THREE.BufferAttribute;
-      attr.clearUpdateRanges();
-      if (v > 0) attr.addUpdateRange(0, v * attr.itemSize);
-      attr.needsUpdate = v > 0;
+    const added: [start: number, count: number][] = [];
+    let n = 0;
+    for (let round = 0; round < 2; round++) {
+      let full = false;
+      n = 0;
+      for (const b of all) {
+        const src = b.mesh.geometry;
+        if (!src.boundingSphere) src.computeBoundingSphere();
+        const { center, radius } = src.boundingSphere!;
+        const count = src.getAttribute('position').count;
+        const d = b.data;
+        for (let i = 0; i < b.total; i++) {
+          if (!within(b, i) || n * 4 >= spheres.length) continue;
+          if (b.slots[i] < 0) {
+            const at = free.take(count);
+            if (at < 0) {
+              full = true;
+              continue;
+            }
+            this.standAt(geometry, b, i, at);
+            b.slots[i] = at;
+            added.push([at, count]);
+          }
+          const o = i * 5, s = d[o + 4], cos = Math.cos(d[o + 3]), sin = Math.sin(d[o + 3]);
+          const q = n * 4;
+          spheres[q] = d[o] + s * (cos * center.x + sin * center.z);
+          spheres[q + 1] = d[o + 1] + s * center.y;
+          spheres[q + 2] = d[o + 2] + s * (cos * center.z - sin * center.x);
+          spheres[q + 3] = s * radius;
+          ranges[q] = b.slots[i];
+          ranges[q + 1] = count;
+          n++;
+        }
+      }
+      if (!full || round) break;
+      // Room enough, but in pieces: everybody closes up. (There is room for all that can ever be within the radius.)
+      free.clear();
+      added.length = 0;
+      for (const b of all) b.slots.fill(-1);
+    }
+    if (added.length) {
+      added.sort((a, b) => a[0] - b[0]);
+      for (const name of ['position', 'normal', 'uv', 'color']) {
+        const attr = geometry.getAttribute(name) as THREE.BufferAttribute;
+        let from = added[0][0], to = from;
+        for (const [start, count] of added) {
+          if (start !== to) {
+            attr.addUpdateRange(from * attr.itemSize, (to - from) * attr.itemSize);
+            from = start;
+          }
+          to = start + count;
+        }
+        attr.addUpdateRange(from * attr.itemSize, (to - from) * attr.itemSize);
+        attr.needsUpdate = true;
+      }
     }
     into.setItems(n, spheres, ranges);
+  }
+
+  /** Write placed instance `i` of `b` into the merged mesh's vertices from `at` on. */
+  private standAt(geometry: THREE.BufferGeometry, b: GlbBatch, i: number, at: number): void {
+    const src = b.mesh.geometry, d = b.data, o = i * 5;
+    const [pos, nrm, tex, col] = ['position', 'normal', 'uv', 'color'].map((n) => geometry.getAttribute(n).array as Float32Array);
+    const [sPos, sNrm, sTex, sCol] = ['position', 'normal', 'uv', 'color'].map((n) => src.getAttribute(n).array as Float32Array);
+    const x = d[o], y = d[o + 1], z = d[o + 2], s = d[o + 4], cos = Math.cos(d[o + 3]), sin = Math.sin(d[o + 3]);
+    for (let a = 0, t = at * 3; a < sPos.length; a += 3, t += 3) {
+      pos[t] = x + s * (cos * sPos[a] + sin * sPos[a + 2]);
+      pos[t + 1] = y + s * sPos[a + 1];
+      pos[t + 2] = z + s * (cos * sPos[a + 2] - sin * sPos[a]);
+      nrm[t] = cos * sNrm[a] + sin * sNrm[a + 2];
+      nrm[t + 1] = sNrm[a + 1];
+      nrm[t + 2] = cos * sNrm[a + 2] - sin * sNrm[a];
+    }
+    tex.set(sTex, at * 2);
+    col.set(sCol, at * 3);
   }
 
   /** Toggle shadow casting on GLB props (disable on `phone` tier to cut shadow-pass draws & tris in half!). */

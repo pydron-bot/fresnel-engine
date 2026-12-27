@@ -222,6 +222,16 @@ function buildTwinSlot(
   };
 }
 
+/** The one stretch of `o` to send next. (three empties the list after sending, and an emptied list makes room for 17 again.) */
+function sendOnly(o: { updateRanges: { start: number; count: number }[] }, start: number, count: number): void {
+  if (o.updateRanges.length !== 1) {
+    o.updateRanges = [{ start, count }];
+    return;
+  }
+  o.updateRanges[0].start = start;
+  o.updateRanges[0].count = count;
+}
+
 class CullBatch {
   readonly twin: THREE.InstancedMesh;
   readonly slots: TwinSlot[] = [];
@@ -333,7 +343,9 @@ class CullBatch {
     const names = this.attrs;
     let count = 0;
     for (const k in attrs) { count++; if (attrs[k] !== names.get(k)) return true; }
-    return count !== names.size || this.slots[0].streams.some((st) => (st.srcOwner as unknown as { array: Arr }).array !== st.src);
+    if (count !== names.size) return true;
+    for (const st of this.slots[0].streams) if ((st.srcOwner as unknown as { array: Arr }).array !== st.src) return true;
+    return false;
   }
 
   /** Compact one slot's visible indices into its twin's GPU buffers. Returns true if uploaded. */
@@ -355,20 +367,32 @@ class CullBatch {
     for (const st of slot.streams) {
       st.seen = st.srcOwner.version;
       const { src, dst, stride } = st;
-      if (stride === 16) {
-        for (let j = 0; j < k; j++) {
-          const a = idx[j] * 16, b = j * 16;
-          for (let c = 0; c < 16; c++) dst[b + c] = src[a + c];
+      // Only from the first to the last instance that is not what stood there before goes to the GPU.
+      let first = Infinity;
+      let last = -1;
+      for (let j = 0; j < k; j++) {
+        const a = idx[j] * stride, b = j * stride;
+        let same = true;
+        for (let c = 0; c < stride; c++) {
+          const v = src[a + c];
+          if (dst[b + c] !== v) same = false;
+          dst[b + c] = v;
         }
-      } else {
-        for (let j = 0; j < k; j++) {
-          const a = idx[j] * stride, b = j * stride;
-          for (let c = 0; c < stride; c++) dst[b + c] = src[a + c];
-        }
+        if (same) continue;
+        if (last < 0) first = j;
+        last = j;
       }
       const o = st.dstOwner;
-      o.clearUpdateRanges();
-      o.addUpdateRange(0, Math.max(1, k) * stride);
+      // (The matrices always say so, with one instance at least: last frame's go with them, `prevMat` below.)
+      if (last < 0 && o !== slot.twinMat) continue;
+      let from = last < 0 ? 0 : first * stride;
+      let to = last < 0 ? stride : (last + 1) * stride;
+      // (What an earlier frame changed may not have gone yet: the twin wasn't drawn since.)
+      for (const r of o.updateRanges) {
+        from = Math.min(from, r.start);
+        to = Math.max(to, r.start + r.count);
+      }
+      sendOnly(o, from, to - from);
       o.needsUpdate = true;
     }
     const prev = slot.prevMat.array as Float32Array;
@@ -377,8 +401,7 @@ class CullBatch {
       const a = idx[j] * 16, b = j * 16;
       for (let c = 0; c < 16; c++) prev[b + c] = last[a + c];
     }
-    slot.prevMat.clearUpdateRanges();
-    slot.prevMat.addUpdateRange(0, Math.max(1, k) * 16);
+    sendOnly(slot.prevMat, 0, Math.max(1, k) * 16);
     slot.prevMat.version = slot.twinMat.version;
     const tmp = slot.lastIdx;
     slot.lastIdx = slot.idx;
@@ -571,7 +594,7 @@ export class InstanceCuller {
     batches: 0, instances: 0, drawn: 0, culled: 0, trianglesCulled: 0,
     lodSwapped: 0, lodTrianglesSaved: 0, uploads: 0, cpuMs: 0,
   };
-  private readonly batches = new Map<THREE.InstancedMesh, { batch: CullBatch | null; opts: InstanceCullOptions; failed: boolean; watch: Watch | null }>();
+  private readonly batches = new Map<THREE.InstancedMesh, { mesh: THREE.InstancedMesh; batch: CullBatch | null; opts: InstanceCullOptions; failed: boolean; watch: Watch | null }>();
   private readonly watches: Watch[] = [];
   private readonly followers = new Set<ViewFollower>();
   private frames = 0;
@@ -635,7 +658,7 @@ export class InstanceCuller {
     if (!mesh.isInstancedMesh || this.batches.has(mesh)) return this.batches.has(mesh);
     if ((mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh || Object.keys(mesh.geometry.morphAttributes ?? {}).length) return false;
     if (occlusionRole(mesh)) return false;
-    const entry = { batch: null as CullBatch | null, opts, failed: false, watch: null as Watch | null };
+    const entry = { mesh, batch: null as CullBatch | null, opts, failed: false, watch: null as Watch | null };
     this.batches.set(mesh, entry);
     this.roles.set(mesh, { role: 'orig', batch: () => entry.batch });
     return true;
@@ -757,8 +780,8 @@ export class InstanceCuller {
     const focalY = cameraFocalY(camera, vpH) / Math.max(0.5, this.lodBias);
     const s = this.stats;
     s.batches = s.instances = s.drawn = s.culled = s.trianglesCulled = s.lodSwapped = s.lodTrianglesSaved = s.uploads = 0;
-    for (const [mesh, e] of this.batches) {
-      const b = this.batchOf(mesh, e);
+    for (const e of this.batches.values()) {
+      const { mesh } = e, b = this.batchOf(mesh, e);
       if (!b) continue;
       b.ready = false;
       if (!visibleInScene(mesh)) continue;

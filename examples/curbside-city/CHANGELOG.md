@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.106.2] - 2026-12-26 — Less work in every frame
+
+**Less work in every frame.** The game hands the graphics chip about half as much while you drive through The City and Port Sterling, and makes and throws away about half as much in memory. Crowds, street furniture and the police behind you were the largest parts. The aim is fewer small hitches on a phone. The picture and the handling stay the same.
+
+**The travel picture stands still for less time.** When the graphics chip falls behind while a town loads, the game waits for it before it hands over more. On a slow device the whole wait can grow a little.
+
 ## [0.106.1] - 2026-12-26 — Smoother between towns
 
 **Shorter hitches on the way to the next town.** The game gets the next town ready in smaller pieces while you drive, and clears away the one you left little by little. Turning back on the road gives all of that memory back.

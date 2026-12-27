@@ -2277,7 +2277,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const pol = policeUnits[u];
       if (!pol.husk) continue;
       const s = policeForce.slots[u].phys;
-      for (const ta of traffic.agents) {
+      for (let t = 0; t < traffic.agents.length; t++) {
+        const ta = traffic.agents[t];
         if (ta.away) continue;
         if (ta.sceneLocked) {
           hitSceneCar(s, ta);
@@ -3700,7 +3701,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })(), rest))).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
-    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
+    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION).then(() => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
@@ -4092,7 +4093,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     waterAt: visualParity.waterAt,
   });
   await rest('flourishes');
-  const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
+  /** The braking car whose wash is being drawn, one after the other. */
+  const brakingCar = [{ x: 0, z: 0, yaw: 0, brake: 0, rear: 0, halfWidth: 0, y: 0 }];
+  function brakeGlow(g: Parameters<typeof flourishes.addBrakeGlows>[0], x: number, z: number, yaw: number, brake: number, archetype: string): void {
+    if (brake <= 0.12) return;
+    const [b] = brakingCar, d = carFx.dimsOf(archetype);
+    b.x = x;
+    b.z = z;
+    b.yaw = yaw;
+    b.brake = brake;
+    b.rear = d.rear;
+    b.halfWidth = d.halfWidth;
+    b.y = citySurfaceHeight(x, z);
+    flourishes.addBrakeGlows(g, GLOW.tailWash, brakingCar, weather.wetness, sky.night, GLOW.disc, simTime);
+  }
   const pedShadowScratch: PedShadowInput[] = [];
   const pedShadowPool: { x: number; y: number; z: number; scale: number }[] = [];
   let pedShadowCount = 0;
@@ -4150,50 +4164,32 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     }
     // Soft elongated red brake-light ground washes for every vehicle class (0 new draws via FlatGlows)
-    brakeScratch.length = 0;
-    if (!onFoot) {
-      const pb = carFx.lamps(playerPhys, ownCar.wrecked, true).brake;
-      if (pb > 0.12) {
-        const d = carFx.dimsOf(currentCarArch);
-        brakeScratch.push({ x: playerPhys.x, z: playerPhys.z, yaw: playerPhys.heading, brake: pb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(playerPhys.x, playerPhys.z) });
-      }
-    }
+    if (!onFoot) brakeGlow(g, playerPhys.x, playerPhys.z, playerPhys.heading, carFx.lamps(playerPhys, ownCar.wrecked, true).brake, currentCarArch);
     for (let i = 0; i < traffic.agents.length; i++) {
       const a = traffic.agents[i];
-      if (!a.away && a.sim && a.occupied && !a.parked) {
-        const tb = carFx.lamps(a, a.wrecked, true).brake;
-        if (tb > 0.12) {
-          const d = carFx.dimsOf(a.archetype);
-          brakeScratch.push({ x: a.x, z: a.z, yaw: a.yaw, brake: tb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(a.x, a.z) });
-        }
-      }
+      if (!a.away && a.sim && a.occupied && !a.parked) brakeGlow(g, a.x, a.z, a.yaw, carFx.lamps(a, a.wrecked, true).brake, a.archetype);
     }
     for (let i = 0; i < policeUnits.length; i++) {
       const pol = policeUnits[i];
       if (!pol.active) continue;
       const pSim = policeForce.slots[pol.slotIndex].phys;
-      const pb = carFx.lamps(pSim, pol.husk, true).brake;
-      if (pb > 0.12) {
-        const d = carFx.dimsOf(pol.archetype);
-        brakeScratch.push({ x: pSim.x, z: pSim.z, yaw: pSim.heading, brake: pb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(pSim.x, pSim.z) });
-      }
+      brakeGlow(g, pSim.x, pSim.z, pSim.heading, carFx.lamps(pSim, pol.husk, true).brake, pol.archetype);
     }
-    flourishes.addBrakeGlows(g, GLOW.tailWash, brakeScratch, weather.wetness, sky.night, GLOW.disc, simTime);
   };
   const sprayRgb = { r: 1, g: 1, b: 1 };
   /** A car near the view, if it is in the water: by its own size and wheels. */
-  function floatCar(id: string, s: VehicleState, archetype: string, focus: { x: number; z: number }, sunk = 0): void {
+  function floatCar(kind: string, id: number | null, s: VehicleState, archetype: string, focus: { x: number; z: number }, sunk = 0): void {
     if (Math.abs(s.x - focus.x) > 30 || Math.abs(s.z - focus.z) > 30 || s.airborne || s.y > 0.3) return;
     const d = carFx.dimsOf(archetype), w = WHEELS[archetype as VehicleArchetype] ?? WHEELS.sedan;
-    phase6.addCar(id, s.x, s.z, s.heading, s.vx, s.vz, d.front + d.rear, d.halfWidth * 2, w.rear, w.track, sunk);
+    phase6.addCar(id === null ? kind : kind + id, s.x, s.z, s.heading, s.vx, s.vz, d.front + d.rear, d.halfWidth * 2, w.rear, w.track, sunk);
   }
   function stepPhase6(dt: number): void {
     phase6.beginBodies();
     const focus = onFoot ? player.position : car.position;
     if (onFoot) phase6.addSwimmer('player', player.position.x, player.position.z, player.yaw, Math.abs(player.speed));
-    floatCar('car', playerPhys, currentCarArch, focus, playerSinking ? playerSinking.depth(playerSinkBody) / SINK_DEPTH : 0);
-    for (const a of traffic.agents) if (!a.away) floatCar(`t${a.id}`, a.sim, a.archetype, focus);
-    for (const pol of policeUnits) if (pol.active) floatCar(`p${pol.slotIndex}`, policeForce.slots[pol.slotIndex].phys, pol.archetype, focus);
+    floatCar('car', null, playerPhys, currentCarArch, focus, playerSinking ? playerSinking.depth(playerSinkBody) / SINK_DEPTH : 0);
+    for (const a of traffic.agents) if (!a.away) floatCar('t', a.id, a.sim, a.archetype, focus);
+    for (const pol of policeUnits) if (pol.active) floatCar('p', pol.slotIndex, policeForce.slots[pol.slotIndex].phys, pol.archetype, focus);
     // The see-through (tilt and chase views), and a forest's crowns between the overhead camera and the player.
     const lowView = firstPerson || hoodView;
     aimSeeThrough({
@@ -4780,7 +4776,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let radioIdx = 0;
 
   function credMultiplier(): number {
-    return 1 + (save.data.perks?.hustler ?? 0) * 0.25;
+    return 1 + (save.peek().perks?.hustler ?? 0) * 0.25;
   }
 
   function pickNextObjective(): void {
@@ -5600,9 +5596,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       heatEl.style.opacity = blinkOpacity;
       miniHeatEl.style.opacity = blinkOpacity;
       pkgsEl.textContent = `PKGS: ${foundPkgSet.size}/${packageDefs.length}`;
-      bestEl.textContent = `BEST: ${save.data.bestCred}`;
+      bestEl.textContent = `BEST: ${save.peek().bestCred}`;
     }
-    scoreHud.update(scoreKeeper.score, save.data.bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
+    scoreHud.update(scoreKeeper.score, save.peek().bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
   }
   syncScoreHud();
 
@@ -7653,7 +7649,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // Nitro (1:1 original): burns only while held, lit and in the tank; the NITRO JUNKIE perk scales the refills.
       // Not in the auto demo (the original's attract mode drives without it).
-      nitro.fill = 1 + PER_RANK.nitro * (save.data.perks?.nitro ?? 0);
+      nitro.fill = 1 + PER_RANK.nitro * (save.peek().perks?.nitro ?? 0);
       const usingNitro = nitro.step(dt, !onFoot && driveBoost && !autoDemo, onFoot ? null : playerPhys);
 
       let hitWall = false;
@@ -8407,7 +8403,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Player car vs AI traffic (1:1 `collideVehicles` on each car's persistent sim; a touched car wakes onto physics).
       // 6.6.1: the car the player left standing (on foot) too: traffic shoves it (nobody's doing) instead of passing through.
       if (playerPhys.y <= 0.8 || !onFoot) {
-        for (const a of traffic.agents) {
+        for (let i = 0; i < traffic.agents.length; i++) {
+          const a = traffic.agents[i];
           if (a.away) continue;
           if (a.sceneLocked) {
             const hit = hitSceneCar(playerPhys, a);
@@ -8530,7 +8527,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!inSpray) sprayTimer = Math.max(0, sprayTimer - dt * 2);
 
       // Floating Pickups & Curbside Weapon Crates ($ Cash, ⚡ Nitro, 🛡️ Repair/Armor, 🔫 Weapons & Ammo!)
-      for (const pk of pickups) {
+      for (let i = 0; i < pickups.length; i++) {
+        const pk = pickups[i];
         if (pk.respawn > 0) {
           pk.respawn -= dt;
           pk.group.visible = pk.respawn <= 0;
@@ -8639,7 +8637,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const cars = gatherDamageCars();
         for (const o of policeForce.officers) {
           if (!o.active) continue;
-          for (const dc of cars) if (dc.sim.y <= 0.8) collidePedVehicle(o, dc.sim);
+          for (let c = 0; c < cars.length; c++) if (cars[c].sim.y <= 0.8) collidePedVehicle(o, cars[c].sim);
         }
       }
 
@@ -8782,7 +8780,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (policeForce.slots[v].kind === 'bike' && bikeThrows(hit)) policeForce.tipBike(v, collision);
         }
         // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
-        for (const ta of traffic.agents) {
+        for (let t = 0; t < traffic.agents.length; t++) {
+          const ta = traffic.agents[t];
           if (ta.away) continue;
           if (ta.sceneLocked) {
             copBikeCrash = Math.max(copBikeCrash, hitSceneCar(slot.phys, ta));
@@ -9109,7 +9108,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           stunned: player.ragdoll,
           copCarTouching,
           nearestOfficerDist,
-          slipperyRank: save.data.perks?.slippery ?? 0,
+          slipperyRank: save.peek().perks?.slippery ?? 0,
         });
         bustProgress = curbsideBustMeter.progress;
         if (bustedNow) startArrest();
@@ -9148,7 +9147,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
       phoneCooldown = Math.max(0, phoneCooldown - dt);
       if (!nightRun?.active && !lightsOut?.active && phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
-        for (const ph of payphoneDefs) {
+        for (let i = 0; i < payphoneDefs.length; i++) {
+          const ph = payphoneDefs[i];
           if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
             phoneCooldown = 25;
             audio.playChime(4);
@@ -9209,7 +9209,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const pPos = onFoot ? player.position : car.position;
 
       // 1. Score Combo Banking
-      const banked = scoreKeeper.step(dt, wantedDirector.stars, save.data.perks?.banker ?? 0);
+      const banked = scoreKeeper.step(dt, wantedDirector.stars, save.peek().perks?.banker ?? 0);
       if (banked.bankedCash > 0) {
         earnCash(banked.bankedCash, `chain banked for ${banked.bankedPts.toLocaleString('en-US')} points`);
         if (scoreKeeper.peakMult >= 8) awardStamp('chain-reaction');
@@ -9219,7 +9219,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const distName = city.areaMap.lookup(pPos.x, pPos.z).name || currentMapMeta.name;
       const carLabel = boats?.aboard ? BOAT_NAMES[boats.aboard.kind] : `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
       const prevWantedState = wantedDirector.state;
-      const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen || !!boats?.sees(pPos.x, pPos.z), inSmokeNow, save.data.perks?.ghost ?? 0, distName, carLabel);
+      const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen || !!boats?.sees(pPos.x, pPos.z), inSmokeNow, save.peek().perks?.ghost ?? 0, distName, carLabel);
       if (wStep.scannerLine) {
         hud.scanner(wStep.scannerLine);
         radioAudio.playScannerPip();
@@ -10011,7 +10011,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         spray: 0,
       });
       const losingPolice = wantedDirector.state === 'searching' && wantedDirector.evading && bustProgress <= 0;
-      escapeMeter.hidden = !losingPolice;
+      if (escapeMeter.hidden === losingPolice) escapeMeter.hidden = !losingPolice;
       if (losingPolice) escapeMeter.style.setProperty('--escape', Math.round(wantedDirector.evadeProgress * 100) + '%');
       progressHud?.update(dt);
       hud.showScore(`${cash}|${Math.floor(scoreKeeper.score)}`);

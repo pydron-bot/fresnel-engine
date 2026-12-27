@@ -463,7 +463,10 @@ export class CurbsidePhase6World {
   private wetNear(x: number, z: number, reach: number): boolean {
     const wet = this.o.waterAt;
     if (!wet) return false;
-    return wet(x, z) || (!!this.o.depthAt && [[reach, 0], [-reach, 0], [0, reach], [0, -reach], [0, 0]].some(([dx, dz]) => this.o.depthAt!(x + dx, z + dz) > 0));
+    if (wet(x, z)) return true;
+    const { depthAt } = this.o;
+    if (!depthAt) return false;
+    return depthAt(x + reach, z) > 0 || depthAt(x - reach, z) > 0 || depthAt(x, z + reach) > 0 || depthAt(x, z - reach) > 0 || depthAt(x, z) > 0;
   }
 
   /** A car on its wheels, `axle` m from the middle to each, half a `track` wide; `sunk` 0 … 1 as it goes down. */

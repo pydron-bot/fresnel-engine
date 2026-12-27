@@ -9,6 +9,7 @@ data/dms-workbench/
 dist-tether/
 dist-tether-host/
 dist-curbside/
+dist-counts/
 .takes/
 visual-diffs/
 visual-self/
