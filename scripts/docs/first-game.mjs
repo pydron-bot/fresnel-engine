@@ -2,7 +2,7 @@
  * Does every step of the first game run for a beginner? The project is written outside this repository with the packed
  * engine in `vendor/`, installed, type-checked and built step by step, and played from a subfolder:
  *
- *   forward goes where the camera looks · trees and the hut stop you · a beacon counts · win, lose, play again ·
+ *   forward goes where the camera looks · trees, the hut and the world's edge stop you · a beacon counts · win, lose, play again ·
  *   the car drives · sound runs after Start · touch works at 390x844 and 844x390 · a whole round can be driven before
  *   dark, within the phone budget · nothing in the console
  *
@@ -185,6 +185,11 @@ const CHECKS = {
       return near;
     });
     assert.ok(near > 0.4 && near < 1.6, `the walker came ${near.toFixed(2)} m from the middle of a trunk`);
+    // West, where no mountains are: the world must not end under your feet.
+    await page.evaluate(() => (put(game.walker, -222, 20, 0), (game.rig.yaw = Math.PI / 2)));
+    await hold(page, 'KeyW', 3);
+    const west = await page.evaluate(() => game.walker.position.x);
+    assert.ok(west < -224 && west > -230, `the walker left the world: ${west.toFixed(0)} m`);
   },
   4: async (page) => {
     assert.match(await text(page, 'hud'), /0 of 6/);
@@ -328,6 +333,18 @@ async function onAPhone(browser, url, step, backend, width, height) {
   const yaw = await page.evaluate(() => game.rig.yaw);
   await drag(width * 0.62, height * 0.4, 70, 0, 0.1);
   assert.ok(Math.abs((await page.evaluate(() => game.rig.yaw)) - yaw) > 0.1, 'a drag does not look round');
+  // Both thumbs at once.
+  const thumb = [(stick.l + stick.r) / 2, (stick.t + stick.b) / 2], other = [width * 0.62, height * 0.4];
+  const both = () => page.evaluate(() => ({ yaw: game.rig.yaw, x: game.walker.position.x, z: game.walker.position.z }));
+  const first = await both();
+  await finger('touchStart', thumb);
+  await finger('touchMove', [thumb[0], thumb[1] - 60]);
+  await finger('touchStart', [thumb[0], thumb[1] - 60], other);
+  for (let i = 1; i <= 4; i++) await finger('touchMove', [thumb[0], thumb[1] - 60], [other[0] - 20 * i, other[1]]);
+  await page.evaluate(() => advance(0.5));
+  await finger('touchEnd');
+  const then = await both();
+  assert.ok(then.yaw - first.yaw > 0.1 && Math.hypot(then.x - first.x, then.z - first.z) > 1, 'walking and looking at once does not work');
   await picture(page, name + '-walk');
 
   await page.evaluate(() => (put(game.walker, game.car.position.x + 3, game.car.position.z, 0), advance(0.2)));

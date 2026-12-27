@@ -87,12 +87,14 @@ const walker = new CharacterActor(scene, heightAt, start);
 const model = await new GLTFLoader().loadAsync('walker.glb');
 mergeRigidParts(model.scene); // drawn a colour at a time, not a part at a time
 walker.attachSkinnedModel(model.scene, model.animations);
-walker.yaw = -1.5;
+walker.yaw = -1.5; // an angle in radians: 0 is south, -1.5 nearly west
 const lantern = new THREE.PointLight(0xffb060, 6, 22);
 scene.add(lantern);
 
 // Six beacons beside the trail. Each is a stone bowl on a foot, with a beam of light over it.
-const outline = [[0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7]];
+const outline = [ // how wide, and how high
+  [0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7],
+];
 const bowl = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 12);
 const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478, roughness: 0.9 });
 const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true).translate(0, 32, 0);
@@ -136,7 +138,7 @@ const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5;
+rig.yaw = 1.5; // west, like the walker's -1.5: a camera looks the other way along its angle
 rig.pitch = 0.16;
 
 // The game: light all six before dark.
