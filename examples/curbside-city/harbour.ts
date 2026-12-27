@@ -63,6 +63,9 @@ const HIGH = 0.8;
 /** Two boats at least within this of where people start, m, where there is water. */
 const NEAR_START = 350;
 
+/** So many lengths of road are looked at in one piece: on a map in relief each asks for its height some hundred times. */
+const WALLED = 24;
+
 /** The shortest way worth sailing up and down, m. */
 const SHORTEST = 120;
 
@@ -78,16 +81,29 @@ export class Harbour {
   /** The same, a piece at a time (`core/steps.ts`), beside a running game. */
   static *steps(input: HarbourInput): Steps<Harbour> {
     const h = new Harbour(input, true);
-    yield 'boats: the piers and bridges';
+    yield* h.wall();
     yield* h.findWater();
     h.moor();
     yield 'boats: their moorings';
     return h;
   }
 
-  /** `bare`: its walls only, the rest follows ({@link steps}). */
+  /** `bare`: nothing of it is worked out yet, that follows ({@link steps}). */
   constructor(readonly input: HarbourInput, bare = false) {
-    const { map, graph, sea, bounds: b } = input;
+    const { bounds: b } = input;
+    this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
+    this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
+    this.water = new Uint16Array(this.cols * this.rows);
+    this.from = new Int32Array(this.water.length);
+    if (bare) return;
+    allAtOnce(this.wall());
+    allAtOnce(this.findWater());
+    this.moor();
+  }
+
+  /** What boats bump into: the piers, what else lies in the water, and the roads over it, a few lengths of road at a time. */
+  private *wall(): Steps<void> {
+    const { input } = this, { map, graph, sea } = input;
     /** How far from its middle a thing `half` m wide keeps boats off, that runs `long` m along (dx, dz) about (x, z). */
     const keeps = (x: number, z: number, dx: number, dz: number, long: number, half: number): number => {
       const { raised } = input;
@@ -109,23 +125,20 @@ export class Harbour {
       this.walls.addOrientedBox(`pier-${i}`, x, z, half * 2, p.length + 1 + (half * 2 - p.width), p.rot, 'solid', 3, 0);
     });
     input.solids?.forEach((o, i) => this.walls.addOrientedBox(`thing-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
+    yield 'boats: the piers and bridges';
     // Roads on the water lie low: nobody sails under them.
-    graph.edges.forEach((e, k) => {
+    let since = 0;
+    for (const [k, e] of graph.edges.entries()) {
       for (let i = 1; i < e.xs.length; i++) {
         const ax = e.xs[i - 1], az = e.zs[i - 1], dx = e.xs[i] - ax, dz = e.zs[i] - az, l = Math.hypot(dx, dz);
         if (l < 0.01) continue;
+        if (++since > WALLED) { since = 1; yield 'boats: the piers and bridges'; }
         const half = keeps(ax + dx / 2, az + dz / 2, dx / l, dz / l, l, e.width / 2);
         if (half === e.width / 2 && Math.max(sea.depthAt(ax, az), sea.depthAt(ax + dx / 2, az + dz / 2), sea.depthAt(ax + dx, az + dz)) <= 0) continue;
         this.walls.addOrientedBox(`road-${k}-${i}`, ax + dx / 2, az + dz / 2, 2 * half, l + 1, Math.atan2(dx, dz), 'solid', 3, 0);
       }
-    });
-    this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
-    this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
-    this.water = new Uint16Array(this.cols * this.rows);
-    this.from = new Int32Array(this.water.length);
-    if (bare) return;
-    allAtOnce(this.findWater());
-    this.moor();
+    }
+    yield 'boats: the piers and bridges';
   }
 
   /** For the fleet: solid things and the edge of the map. */

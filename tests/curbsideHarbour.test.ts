@@ -30,11 +30,21 @@ const load = (id: string, relief = false) => {
   return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field, ground };
 };
 
-it('a harbour is found a piece at a time beside a running game, and is the same one', () => {
-  const { harbour } = load('sterling'), steps = Harbour.steps(harbour.input);
-  let pauses = 0, s = steps.next();
-  for (; !s.done; s = steps.next()) pauses++;
-  expect(pauses).toBeGreaterThan(3);
+it.each([['sterling', false], ['palmera', true]] as const)('the harbour of %s is found a piece at a time beside a running game, and is the same one', (id, relief) => {
+  const { harbour } = load(id, relief), { raised } = harbour.input;
+  // How often a piece asks for the height of what stands over the water: most of what the walls cost.
+  let asked = 0, most = 0, pauses = 0;
+  const steps = Harbour.steps(raised ? { ...harbour.input, raised: (x, z) => { asked++; return raised(x, z); } } : harbour.input);
+  let s = steps.next();
+  for (; !s.done; s = steps.next()) {
+    pauses++;
+    if (s.value === 'boats: the piers and bridges') most = Math.max(most, asked);
+    asked = 0;
+  }
+  expect(pauses).toBeGreaterThan(8);
+  expect(most).toBeLessThan(12000);
+  if (relief) expect(most).toBeGreaterThan(0);
+  expect(s.value.walls).toEqual(harbour.walls);
   expect(s.value.moorings).toEqual(harbour.moorings);
   expect(s.value.water).toEqual(harbour.water);
 });
