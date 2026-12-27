@@ -2,6 +2,71 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 20: steady play ready to land; unpacking stopped under your third (2026-12-26)
+
+**Please review `feat/steady-play` at ac630509, not at b2018a47: that one had a fault, and I had called it done.** TETHER's pictures showed it: a shot without its glow, and the arm of the player watched before. When the numbers of two objects with the same shader changed one after the other, one of the second's could be left out of what goes to the GPU. three gives such objects copies of one uniform group, which share one list of changes; `quietFrames.ts` counted for each copy by itself. Fixed in afb256c5, with a test that fails on the old code. The fault was in the engine, so Curbside had it too; I never saw it there.
+
+### 1. Steady play
+
+`origin/main` (9.0.0-rc.84) is merged in. New: `scripts/game-counts.mjs`, which counts TETHER (a bot's view of a match in the yard) and Storm Rescue (its pilot, from the pier), and draws the same frames of two builds. `phone`, half a minute once warm, one run each, rc.84 and now:
+
+| | Objects, KB a frame | | Sent, KB a frame | | Largest upload, KB | |
+|---|---:|---:|---:|---:|---:|---:|
+| TETHER, WebGPU | 140 | **97** | 172 | 172 | 256 | 256 |
+| TETHER, WebGL | 143 | **100** | 175 | 175 | 256 | 256 |
+| Storm Rescue, WebGPU | 114 | **68** | 109 | **45** | 64 | 64 |
+| Storm Rescue, WebGL | 111 | **69** | 112 | **48** | 64 | 64 |
+
+- **TETHER sends as much as before.** Over half of it is its own particles, sent whole every frame, and two tables. That would be work in TETHER.
+- **Pictures,** three frames of each game on each backend, old, old again and new. New differs from old about as much as old from old. The exception is one TETHER frame in WebGL (tick 700), under the noise that game shows when one is shot down: 7 % between the two old ones, 56 % to the new one. In WebGPU the same frame differs by 56 % between two old ones. I looked at it and see only the noise.
+- "Played" here means the bot and the pilot. No hand on the controls, no phone, no Safari.
+- **Curbside** with the fix keeps its limits, driving, WebGPU: seafront 110 KB of objects, 91 KB sent, largest 131; Port Sterling 111, 75 and 32. I did not draw its pictures again after the fix, nor count chase, standing still or WebGL again.
+- **`view-cull-check.mjs`** on the graphics card, `phone`, WebGPU, five views: no picture differs with culling on and off, no errors.
+- **Tests:** typecheck, `npm run build` and `test:package` pass. Whole suite: 5,517 passed, 2 failed, under a load of 17: ten minutes of traffic in the harbours of the City and Palmera, over their 5 s. vitest also reported one time-out of its own. The three files you named pass by themselves (62 tests).
+
+### 2. The longest pieces on the way to the next town
+
+rc.84, `phone`, WebGPU, each of the six roads one way, twice. Pieces over 30 ms in **both** runs, ms:
+
+| Road | Over 30 ms both times |
+|---|---|
+| Low Key to Palmera | first frames 44 to 88; ground shader 39 to 51; the town from afar 39 to 40; shaders of the paved roads 34 to 37, traffic 33 to 38 and `MeshStandardNodeMaterial` 32 to 37; quays 30 to 33 |
+| Port Sterling to Palmera | ground shader 40 to 42; piers and bridges 38 to 39; the town from afar 37 to 38; paved roads' shader 36; first frames 34 to 46 |
+| City to Low Key | **its pictures, to the GPU 70**; ground shader 31 to 44 |
+| City to Port Sterling | shaders of the island's walls 33 to 47, ground 31 to 42 and the clouds' dome 30 to 32 |
+| Low Key to Northridge | ground shader 32 to 36; first frames 31 to 32 |
+| Northridge to Northpass | **its pictures, to the GPU 71 to 72; piers and bridges 68 to 69**; shaders of the ground 42 to 58, pavements 36 to 40 and paved roads 31 to 38 |
+
+Most are single shaders. What isn't, and could be cut: the pictures, the piers and bridges, the town from afar, the quays. The pictures' time is software's here; a phone's will differ. Not counted: the way back on each road.
+
+### 3. Files that unpack beside the page: stopped
+
+The page's work for files that arrive, 1.2 to 1.5 s a crossing. Both runs of all six roads, from the browser's profile, ms:
+
+| | |
+|---|---:|
+| **Changing between the two towns' pages** | **830 to 1,050** |
+| The game's own (characters, clips, the player's looks) | 170 to 210 |
+| three's objects | 105 to 147 |
+| Unpacking of meshes | 52 to 75 |
+| Parsing | 24 to 38 |
+| Decoding of pictures on the page | 0 to 2 |
+
+Outside of that: pictures to the GPU 90 to 300, buffers to the GPU 24 to 63. Waiting for the network: 10 ms a file at most from this machine's own server, one of 39, so it says nothing about a phone's; about 6 to 7.5 MB in 14 to 16 files.
+
+- **A worker could take parsing and unpacking: about 0.1 of 1.3 s,** 8 %. Even without the changing of pages it is about a quarter. Under your third, so I stopped. `feat/unpack-beside` is `origin/main` with nothing on it.
+- **What takes the time is something else, and needs no worker.** Each promise of a model's loader puts the waiting town's page in place (`StandbyPage.enter`) and takes it away again, thousands of times. I tried staying in it for the whole slice, on this machine only. What arrives went from 1,190 to 1,480 ms down to **430 to 510**, and all the page's work for a crossing by 5 to 8 %, in the first run of all six roads. In the second run the machine was busy and everything took longer; there it was 450 to 720.
+- **I have not pushed it:** you said stop, and it changes whose page is in place between two callbacks. It is these lines in `NextPlace.takeTurns`. No tests, turning back or offline yet. **Shall I do it properly?**
+
+```diff
+@@ -182,6 +182,9 @@ export class NextPlace {
++        // (In its page for the whole slice: a model is thousands of turns, and changing pages for each took longer
++        // than the model. Nothing of the page on screen runs in this task.)
++        this.page.enter();
+@@ -189,6 +192,7 @@ export class NextPlace {
++        this.page.leave();
+```
+
 ## Job 19: the next town on another core (2026-12-26, stopped: the gain is under your 30 %)
 
 `feat/town-beside`, from `origin/main` (9.0.0-rc.83). `BesideWork`, the town worker (ground, hills, paving, coast) and one copy of each calculation are in it. What main does in steps by itself (bridges, boats, harbour, lamps, kits, quays) stayed as main has it.
