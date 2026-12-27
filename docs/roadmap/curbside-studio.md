@@ -23,8 +23,9 @@ The original map layouts are preserved. Test Lake has new placements in its JSON
 The game adds 132 street plants to the City, 131 to Low Key and 96 to Northridge, after everything else, because a tree's model goes by its place in the list. Studio shows them among the props with a mark, `planted`. **Export** writes the marked ones to a list of their own, `planting`, and the rest to `props`. The game uses `planting` in place of its own list, so an unedited export gives the same town, and a plant you moved or removed stays moved or removed.
 
 - Test drives, My Maps, Director and Import read both lists as one.
-- A draft, project or campaign from before the marks is compared with the known plants. If all are where Studio put them, nothing changes for you. If only some are, Export asks first and then writes the plants as the draft shows them.
+- A draft, project or campaign from before the marks is compared with the known plants. If all are where Studio put them, nothing changes for you. If only some are, Export asks first and then writes the plants as the draft shows them. One you had moved stays a plant if it stands between two known ones in the list.
 - A map with none of them is exported without the list, and the game adds its own.
+- **Export** in Studio's list of projects writes the same file. A file from a project's folder is a draft, with the marks still in it: open it in Studio and export it.
 
 A start point you set is where the car starts. The City and Palmera have a start of their own in `places/<id>.ts`, which counts only until the map's start point is moved.
 
