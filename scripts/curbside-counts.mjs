@@ -116,18 +116,21 @@ const limit = (made, sent, most) => ({ 'objects made, KB a frame': made, 'sent, 
 const LIMITS = tier !== 'phone' || backend !== 'webgpu' ? {} : {
   'beach drive': limit(130, 110, 180), 'beach chase': limit(155, 160, 200), 'beach still': limit(130, 140, 180),
   'sterling drive': limit(130, 95, 64), 'sterling chase': limit(155, 125, 200), 'sterling still': limit(130, 165, 64),
+  'night drive': limit(150, 205, 180),
 };
 
 const scenes = (args.scenes ?? 'beach,sterling').split(','), ways = (args.ways ?? 'drive,chase,still').split(',');
+const runs = scenes.flatMap((s) => ways.map((w) => [s, w]));
+if (!args.scenes && !args.ways) runs.push(['night', 'drive']);
 // A check without limits would find everything in order.
-const without = args.budget ? scenes.flatMap((s) => ways.map((w) => `${s} ${w}`)).filter((name) => !LIMITS[name]) : [];
+const without = args.budget ? runs.map((r) => r.join(' ')).filter((name) => !LIMITS[name]) : [];
 if (without.length) { console.error(`--budget: there are no limits for ${without.join(', ')} on ${tier}/${backend}`); process.exit(2); }
 
 const { server, origin } = await serve(args.dir ?? 'dist-counts');
 const result = { backend, tier, seconds, scenes: {} };
 let failed = 0;
 try {
-  for (const scene of scenes) for (const way of ways) {
+  for (const [scene, way] of runs) {
     const name = `${scene} ${way}`, r = await run(origin, scene, way), again = args.twice ? await run(origin, scene, way) : null;
     result.scenes[name] = args.json ? { ...r, again: again?.figures } : undefined;
     console.log(`\n== ${name} · ${tier}/${backend}: ${r.frames} frames`);
