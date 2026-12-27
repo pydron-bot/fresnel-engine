@@ -408,7 +408,7 @@ export async function startRoads() {
   hour.oninput = () => setHour(hour.valueAsNumber);
   get('light').onclick = () => setHour(hour.valueAsNumber >= 18 ? 13 : 20);
   get('land').onclick = landPanel(project, v, update, map, notify);
-  get('town').onclick = () => townPanel(project, current()?.id, update, notify);
+  get('town').onclick = () => townPanel(project, current()?.id, update, notify, hour.valueAsNumber, title);
 
   for (const mode of ['orbit', 'drive'] as const)
     get(mode).onclick = () => {

@@ -9,6 +9,8 @@ export function townPanel(
   road: string | undefined,
   update: (fn: () => void) => boolean,
   notify: (s: string) => void,
+  hour: number,
+  title: string,
 ) {
   const panel = document.createElement('dialog');
   panel.className = 'town-sheet';
@@ -20,6 +22,8 @@ export function townPanel(
  <p id="townError" role="status"></p>
  <details><summary>Town files</summary>
  <p>Save the editable sketch or build it for a game. Open a sketch on its original terrain.</p>
+ <button id="exportTown">Export playable town</button>
+ <p>Unzip and serve the folder on any web server. Uses the last applied changes and current hour.</p>
  <button id="sketch">Save sketch</button><button id="gameFile">Build for game</button>
  <button id="openTown">Open sketch</button><input type="file" id="townFile" accept=".json" hidden>
  </details>
@@ -240,6 +244,20 @@ export function townPanel(
   };
   el('closeTown').onclick = () => panel.close();
   el('saveTown').onclick = () => commit();
+  const publish = el('exportTown') as HTMLButtonElement;
+  publish.onclick = async () => {
+    publish.disabled = true;
+    message('Packing town and player…');
+    try {
+      const { exportTown } = await import('./townExport');
+      await exportTown(project, hour, title);
+      message('Unzip town.zip and serve index.html with player.js.');
+    } catch (e) {
+      message((e as Error).message);
+    } finally {
+      publish.disabled = false;
+    }
+  };
   function download(game: boolean) {
     const file = townFile(project.source, project.document);
     const blob = new Blob([game ? townBytes(file) : JSON.stringify(file)], { type: 'application/json' });
