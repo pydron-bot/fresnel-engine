@@ -60,6 +60,11 @@ export class LensDropsController {
     return this.wetness;
   }
 
+  dry(): void {
+    this.wasUnder = false;
+    this.wetness = this.sheet = 0;
+  }
+
   /** Wet it as if it had just come up. */
   trigger(): void {
     this.wasUnder = false;
@@ -167,6 +172,11 @@ export class WaterOnLens {
       return out;
     })();
   };
+
+  /** Wipe the glass: the camera is somewhere else. */
+  dry(): void {
+    this.drops.dry();
+  }
 
   /** `heightAt` is the sea's surface now, m; `day` 0 … 1 how bright a highlight may be. */
   update(dt: number, time: number, camera: THREE.PerspectiveCamera, heightAt: (x: number, z: number) => number, day = 1): void {

@@ -138,6 +138,11 @@ export interface StormSeaProExtension {
   behind?: ((offset: N) => N) | null;
   /** Set `true` to enable physical 48.6° Snell's window + total internal reflection on underwater backfaces. */
   snellWindow?: boolean;
+  /**
+   * With `softShore` and no `behind`: the sea is in the depth picture all the same, so that a wave hides the one behind
+   * it and the view from below knows where the surface is. Nothing see-through may lie under it then.
+   */
+  writeDepth?: boolean;
 }
 
 export interface SeaSample {
@@ -791,7 +796,7 @@ export class StormSea {
       if (!pro.hullCutout) material.userData.prePassSkipColor = true;
     } else if (this.softShore) {
       material.transparent = true;
-      material.depthWrite = false;
+      material.depthWrite = pro?.writeDepth === true;
     }
     if (this.clipLand) {
       material.side = THREE.DoubleSide;
@@ -941,7 +946,7 @@ export class StormSea {
         const span: N = max(this.uFoamSpan, 1);
         const inField: N = smoothstep(span.mul(0.5), span.mul(0.42), length(world.xz.sub(this.uFoamCentre))).mul(this.uFoamOn);
         const wake: N = this.foamTexNode.sample(world.xz.div(span)).level(float(0)).toVar();
-        amount.addAssign(wake.r.mul(0.85).mul(inField));
+        amount.addAssign(wake.r.mul(pro ? mix(float(0.5), float(1.02), smoothstep(0.25, 0.7, lace.r)) : 0.85).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
       // Organic froth: thick prop wash stays frothy only right astern; thinning wake tears quickly so water shows through.
@@ -996,7 +1001,8 @@ export class StormSea {
       const ndv: N = clamp(dot(Nn, V), 0.02, 1).toVar();
       // Far off, only the near faces of the waves show: they mirror less, and higher sky, than flat water would.
       const faces: N = smoothstep(30, 420, eyeDist).mul(mix(float(0.42), float(0.62), uState)).mul(open.mul(0.6).add(0.4)).toVar();
-      const fresnel: N = pow(float(1).sub(ndv), 5).mul(0.96).add(0.022).mul(float(1).sub(faces)).toVar();
+      // (With `pro` a face turned from the eye is no mirror to the brim: from low down the next crest hides most of it.)
+      const fresnel: N = pow(float(1).sub(pro ? max(ndv, clamp(V.y.mul(0.85).add(0.04), 0, 0.5)) : ndv), 5).mul(0.96).add(0.022).mul(float(1).sub(faces)).toVar();
 
       const L: N = this.uSunDir;
       const horizon: N = this.uHorizon, zenith: N = this.uZenith;
@@ -1102,8 +1108,8 @@ export class StormSea {
           const upCos: N = clamp(dot(Nn, V.negate()), 0, 1).toVar();
           const open48: N = smoothstep(0.60, 0.72, upCos);
           const above: N = pro.behind(vec2(Nn.x, Nn.z).mul(0.16)).mul(1.15).add(this.uSunColor.mul(pow(clamp(dot(V.negate(), L), 0, 1), 60).mul(2)));
-          const mirror: N = mix(this.uDeep, this.uScatter, smoothstep(0.05, 0.6, upCos).mul(0.55)).mul(ambient.mul(1.5).add(this.uSunColor.mul(0.16)));
-          const rim: N = exp(upCos.sub(0.64).mul(upCos.sub(0.64)).negate().mul(160)).mul(0.4);
+          const mirror: N = mix(this.uDeep, this.uScatter, smoothstep(0.05, 0.6, upCos).mul(0.4)).mul(ambient.mul(1.05).add(this.uSunColor.mul(0.14)));
+          const rim: N = exp(upCos.sub(0.64).mul(upCos.sub(0.64)).negate().mul(160)).mul(0.2);
           const under: N = mix(mirror, above, open48).add(this.uScatter.mul(rim).mul(ambient)).add(foamLight.mul(clamp(foam, 0, 1)).mul(0.16));
           col.assign(select(frontFacing, col, under));
         } else if (pro?.snellWindow) {
@@ -1119,7 +1125,8 @@ export class StormSea {
             .add(this.uScatter.mul(ringGlow))
             .add(foamLight.mul(clamp(foam, 0, 1).mul(0.28)));
           const underFog: N = float(1).sub(exp(eyeDist.mul(-0.022)));
-          col.assign(select(frontFacing, col, mix(underPro, vec3(0.03, 0.28, 0.38), underFog.mul(0.78))));
+          // (In the depth picture, `writeDepth`, the post chain's haze lies over it already.)
+          col.assign(select(frontFacing, col, pro.writeDepth ? underPro.mul(0.55) : mix(underPro, vec3(0.03, 0.28, 0.38), underFog.mul(0.78))));
         } else {
           // Underwater camera looking up at the surface: tint cleanly into deep scatter with zero black cutouts.
           const underCol: N = mix(this.uDeep, this.uScatter, 0.35).mul(ambient.mul(1.6).add(0.08));

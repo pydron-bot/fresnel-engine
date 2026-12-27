@@ -75,5 +75,5 @@ export function frame(dt: number): void {
   foam (`FoamField`) does stay.
 - On high and ultra the sea is drawn after everything solid and copies the picture once a frame. Things you can see
   through are drawn after it, so they do not show under water.
-- The wake sends 128 KB to the graphics card a frame while the boat moves.
+- The wake sends 128 KB to the graphics card a frame while the boat moves (72 KB on phone and low).
 - Time on a real graphics card or phone has not been measured yet; only draws, triangles and bytes have been counted.

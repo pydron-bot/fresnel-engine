@@ -4,6 +4,7 @@
  * URL: `?place=sea|boat|beach|below`, `?water=plain`, `?hour=`, `?sea=`, `?kind=`, `?wind=`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { WaterTypeName } from 'fresnel-engine/experimental';
 import { WaterOnLens, WaterSpecks } from 'fresnel-engine/experimental';
 import { BuoyantHull } from 'fresnel-engine/vehicles';
@@ -43,11 +44,13 @@ const lost = (why: string): void => {
 
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1750);
-const grade = createAgxGradeUniforms({ exposure: 0.3, contrast: 1.12, saturation: 1.12, darkSaturation: 1.1, violetShadows: 0, roseHighlights: 0.15, pinkMids: 0 });
+const grade = createAgxGradeUniforms({ exposure: 0.3, contrast: 1.16, saturation: 1.18, darkSaturation: 1.1, violetShadows: 0, roseHighlights: 0.15, pinkMids: 0 });
+/** Clear daylight is a little cooler than the eye expects from a screen; a low sun stays as it is. */
+const balance = uniform(new THREE.Vector4(1, 1, 1, 1));
 const lens = new WaterOnLens({ glass: camera.near, bend: n.clouds });
 const pipeline = await GamePipeline.create(scene, camera, {
-  tier, backend: backendFromUrl(), maxPixelRatioByTier: { [tier]: n.pixelRatio }, bloomStrength: 0.3, toneMapNode: (hdr) => agxGradeNode(hdr, grade), waterline: lens.line,
-  world: createWorldQuery({ waterY: 0 }), settings: { lens: false, contactShadows: false }, governor: { enabled: !still, targetMs: n.clouds ? 1000 / 60 : 1000 / 30 }, onFatal: lost, onLost: lost,
+  tier, backend: backendFromUrl(), maxPixelRatioByTier: { [tier]: n.pixelRatio }, bloomStrength: 0.07, toneMapNode: (hdr) => agxGradeNode(hdr.mul(balance), grade), waterline: lens.line,
+  world: createWorldQuery({ waterY: 0 }), settings: { lens: false, contactShadows: false, horizonHaze: true }, governor: { enabled: !still, targetMs: n.clouds ? 1000 / 60 : 1000 / 30 }, onFatal: lost, onLost: lost,
 });
 pipeline.addPostEffect('water on the lens', lens.effect);
 const canvas = pipeline.renderer.domElement;
@@ -61,9 +64,10 @@ counted();
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: PLACES[0].hour, clouds: n.clouds, cloudCoverage: 0.4, shadowMapSize: n.shadow, shadowHalfSpan: n.shadowSpan, envSource: 'atmosphere', latitude: 46, date: '2026-09-18' });
 // Sun and sky as far apart as on a clear day.
-sky.sunIntensity = 2.6;
+sky.sunIntensity = 3;
+sky.horizonHaze = 0.4;
 if (sky.cloudSystem) sky.cloudSystem.quality.block = 2;
-const sheet = n.clouds ? null : new CloudSheet();
+const sheet = n.clouds ? null : new CloudSheet({ radius: 1550 });
 if (sheet) {
   scene.add(sheet.mesh);
   pipeline.hideFromPrePass(sheet.mesh);
@@ -142,6 +146,7 @@ function arrive(): void {
   place = next ?? place;
   next = null;
   since = 0;
+  lens.dry();
   turn = tilt = turnTo = tiltTo = 0;
   zoom = zoomTo = 1;
   settle();
@@ -184,6 +189,10 @@ const tour = button('Tour', () => {
   touring = !touring;
   if (touring) go(PLACES[(PLACES.indexOf(place) + 1) % PLACES.length]);
   mark();
+});
+addEventListener('keydown', (ev) => {
+  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyT'].indexOf(ev.code);
+  if (i >= 0 && !ev.repeat && !(ev.target as HTMLElement | null)?.closest?.('input,select')) (buttons[i] ?? tour).click();
 });
 bar.append(says, row);
 document.head.append(css);
@@ -241,9 +250,9 @@ bindViewportResize(canvas, (w, h) => {
 });
 const smooth = THREE.MathUtils.smoothstep, offset = new THREE.Vector3(), ball = new THREE.Spherical(), key = new THREE.Color(), light = { sunDir: sky.lightDir, sunColor: key, horizon: sky.skyHorizon, zenith: sky.skyZenith }, speckLight = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 const wake = { x: 0, z: 0, yaw: 0, speed: 0, length: hull.spec.length, beam: hull.spec.beam }, churn = { ...wake, thrust: 0 }, look = { season: 'Summer' as const, sunDir: sky.lightDir, sunColor: sky.sunColor, windAnim: true, snow: 0, wetness: 0, sssStrength: 0.7, gameBudget: true, lodBias: n.clouds ? 1.2 : 0.7 }, NOBODY = new THREE.Vector4(), under = { underwater: 0, underwaterDepth: 0 };
-/** How far the eye is open in full daylight. */
-const eye = { open: 0.6 };
+const eye = { open: 1 };
 let treesWait = 0;
+const treesTurn = new THREE.Quaternion(0, 0, 0, 0);
 
 function aim(dt: number): void {
   place.look(since, movers, view);
@@ -342,14 +351,16 @@ function frame(dt: number, alpha: number): void {
   sky.update(camera.position, dt);
   const h = sky.skyHorizon, night = smooth(sky.night, 0.1, 0.9);
   // (Under water it opens further.)
-  grade.setExposure((eye.open * (1 + 0.5 * smooth(lens.depth, 0.5, 2.5))) / (1 + 1.1 * (h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722)));
-  key.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.17);
+  const day = smooth(sky.sunDir.y, 0.15, 0.5);
+  balance.value.set(1 - day * 0.07, 1, 1 + day * 0.05, 1);
+  grade.setExposure((place.open * eye.open * (1 + 0.35 * smooth(lens.depth, 0.5, 2.5))) / (1 + 1.1 * (h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722)));
+  key.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.155);
   for (const w of [water, plain]) {
     w.setLighting(light);
     w.sea.setFog(h);
   }
   if (sheet) {
-    sheet.coverage = sky.cloudCoverage;
+    sheet.coverage = sky.cloudCoverage + 0.14;
     sheet.setLighting(light);
     sheet.update(dt, camera.position, 0, -6 - s * 10);
   }
@@ -369,7 +380,9 @@ function frame(dt: number, alpha: number): void {
 
   treesWait -= dt;
   wood.wind.update(dt, uTime.value, 0.6 + s, camera, NOBODY);
-  if (treesWait <= 0) {
+  // (At once when the view has turned or jumped: what stood outside the picture is not in the lists.)
+  if (treesWait <= 0 || Math.abs(camera.quaternion.dot(treesTurn)) < 0.9998) {
+    treesTurn.copy(camera.quaternion);
     treesWait = 0.15;
     wood.system.update(camera, look);
   }
@@ -417,7 +430,7 @@ void load.done();
 // For scripts that look at the page.
 Object.assign(window, {
   openWater: {
-    ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, sky, grade, eye, SIZE,
+    ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
     stats: () => ({ backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, failed: pipeline.failed }),
     /** Go to a place and a moment in it, a little of the sea before it. */
     at: (id: PlaceId, t = 0) => {

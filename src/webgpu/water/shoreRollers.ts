@@ -61,9 +61,9 @@ export function applyShoreRollers(ctx: { coastTex: N; coastUv: N; coastInside: N
     const fall: N = vec2(at(1, 0).sub(at(-1, 0)), at(0, 1).sub(at(0, -1))).div(reach * 2).toVar();
     ctx.shoreNormal.assign(fall.div(max(length(fall), 0.0005)));
     const here: N = shoreRollerNode(ctx.g, depth, time, state), out: N = shoreRollerNode(ctx.g, depth.add(0.05), time, state);
-    const shown: N = ctx.coastInside.mul(ctx.open.mul(0.8).add(0.2)).mul(smoothstep(500, 160, ctx.eyeDist));
+    const shown: N = ctx.coastInside.mul(ctx.open.mul(0.5).add(0.5)).mul(smoothstep(500, 160, ctx.eyeDist));
     const steep: N = clamp(out.height.sub(here.height).div(0.05), -14, 14);
     ctx.slope.addAssign(fall.mul(steep).mul(shown).clamp(-1.1, 1.1));
-    ctx.foam.addAssign(here.foam.mul(mix(float(0.95), float(1.25), state)).mul(shown));
+    ctx.foam.addAssign(here.foam.mul(mix(float(1.35), float(1.7), state)).mul(shown));
   });
 }

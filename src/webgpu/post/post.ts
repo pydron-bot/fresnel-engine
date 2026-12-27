@@ -1551,8 +1551,8 @@ export function buildPost(
 
         // Pelagic colour gradient (matching real clear sunlit water: bright aqua-cyan above → cerulean horizon → deep sapphire below).
         const dayBoost = float(0.24).add(sunUp.mul(0.86));
-        const topScatter = (waterline ? vec3(0.035, 0.29, 0.36) : vec3(0.020, 0.38, 0.50)).mul(depthDim).mul(dayBoost);
-        const midScatter = (waterline ? vec3(0.012, 0.125, 0.19) : vec3(0.008, 0.15, 0.27)).mul(depthDim).mul(dayBoost);
+        const topScatter = (waterline ? vec3(0.03, 0.2, 0.26) : vec3(0.020, 0.38, 0.50)).mul(depthDim).mul(dayBoost);
+        const midScatter = (waterline ? vec3(0.012, 0.11, 0.165) : vec3(0.008, 0.15, 0.27)).mul(depthDim).mul(dayBoost);
         const botScatter = vec3(0.002, 0.032, 0.088).mul(dayBoost);
         const upGrad = clamp(dir.y.mul(0.5).add(0.5), 0.0, 1.0).toVar();
         const baseFog = mix(mix(botScatter, midScatter, smoothstep(0.0, 0.55, upGrad)), topScatter, smoothstep(0.45, 1.0, upGrad));

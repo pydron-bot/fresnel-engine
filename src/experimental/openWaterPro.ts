@@ -11,7 +11,7 @@
  * - phone and low: `StormSea`'s own ripples, and a bed of one colour.
  */
 import * as THREE from 'three/webgpu';
-import { cameraPosition, length, screenUV, smoothstep, uniform, viewportTexture } from 'three/tsl';
+import { cameraPosition, length, screenUV, smoothstep, vec2, uniform, viewportTexture } from 'three/tsl';
 import {
   DEFAULT_SEA_WAVES,
   StormSea,
@@ -147,7 +147,7 @@ export class OpenWaterPro {
     }
 
     if (!baseline && opts.kelvinWake !== false) {
-      this.wake = new KelvinWakeField(120, 128);
+      this.wake = large ? new KelvinWakeField(120, 128) : new KelvinWakeField(108, 96);
     }
 
     if (!baseline && opts.hullCutout) {
@@ -177,6 +177,7 @@ export class OpenWaterPro {
     if (!baseline) {
       proExt = {
         behind,
+        writeDepth: true,
         replaceRipples: Boolean(fftNodes),
         snellWindow: usePro || opts.underwater !== false,
         vertexOffset: (worldXZ, cellSize, depth, damp, time, state) => {
@@ -184,7 +185,8 @@ export class OpenWaterPro {
           let oy: any = 0;
           let oz: any = 0;
           if (fftNodes) {
-            const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
+            // None right at the eye: there the surface has to lie where `heightAt` says, for the waterline on the lens.
+            const d = fftNodes.sampleDisp(worldXZ, cellSize, damp.mul(smoothstep(1, 5, length(worldXZ.sub(cameraPosition.xz)))));
             ox = d.offset.x;
             oy = d.offset.y;
             oz = d.offset.z;
@@ -224,8 +226,9 @@ export class OpenWaterPro {
           }
           if (wakeField) {
             const w = wakeField.sampleNode(ctx.world.xz);
-            ctx.slope.x.addAssign(w.sx.negate());
-            ctx.slope.y.addAssign(w.sz.negate());
+            // (Its map is coarse: a slope as steep as its cells make it would be one flat mirror.)
+            const s = vec2(w.sx, w.sz).toVar();
+            ctx.slope.subAssign(s.div(length(s).mul(1.7).add(1)));
             ctx.foam.addAssign(w.foam);
           }
         },

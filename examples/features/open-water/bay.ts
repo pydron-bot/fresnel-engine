@@ -43,7 +43,7 @@ export function heightAt(x: number, z: number): number {
   const beach = Math.hypot(x - BAY.x, Math.min(0, z - BAY.z)) - BAY.r - Math.max(0, z - BAY.z) * 0.8;
   const sand = sandAt(x, z);
   const rock = land < 0 ? Math.max(-24, land * 0.5) : smooth(0, 13, land) * 9 + smooth(5, 90, land) * 15 + fbm(x / 26, z / 26) * 4 * smooth(6, 40, land);
-  const slope = beach < 0 ? Math.max(-26, beach * (0.048 + 0.03 * smooth(-70, -160, beach))) + noise(x / 9, z / 9) * 0.07 * smooth(-4, -24, beach) : beach * 0.062 + smooth(20, 52, beach) * 3.5;
+  const slope = beach < 0 ? Math.max(-26, beach * (0.052 + 0.026 * smooth(-4, -40, beach)) + 2.3 * smooth(-38, -88, beach)) + noise(x / 9, z / 9) * 0.07 * smooth(-4, -24, beach) : beach * 0.062 + smooth(20, 52, beach) * 3.5;
   const h = lerp(rock, land > -8 || beach < 40 ? slope : rock, sand);
   // The sea bed far out: a gentle floor, so that it can be looked at and is not endless.
   return Math.max(-22 + fbm(x / 60, z / 60) * 2, h);

@@ -1,10 +1,10 @@
 /** Everything in the bay that stands still, and the things that float in it. */
 import * as THREE from 'three/webgpu';
-import { positionWorld, uniform, vec4 } from 'three/tsl';
+import { attribute, clamp, float, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { causticWebNode, OpenWaterPro, type OpenWaterProOptions, type SprayBarrier } from 'fresnel-engine/experimental';
 import { TerrainSystem, type QualityTier } from '../../../src/index';
 import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, type BiomeLayout, type BiomeSystem } from '../../../src/webgpu';
-import { fx } from '../../../src/webgpu/core/shaderfx';
+import { fx, fxNoise } from '../../../src/webgpu/core/shaderfx';
 import * as B from './bay';
 import { Dolphins, fish, uSkyLight, uSunLight, uTime, weed } from './life';
 import { at, Models, type Spot } from './models';
@@ -55,11 +55,10 @@ export const uSun = uniform(new THREE.Vector3(0, 1, 0));
 export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
   const terrain = new TerrainSystem(scene, {
     size: B.SIZE, segments: n.ground, waterLevel: 0, heightAt: B.heightAt, rockAt: B.rockAt, floor: -19, snowLine: null,
-    palette: { bed: 0xd9cba4, shore: 0xe6d3a8, grass: 0x59692f, meadow: 0x7d7d42, rock: 0x6a6259 },
+    palette: { bed: 0xd9cba4, shore: 0xe6d3a8, grass: 0x46552a, meadow: 0x666a38, rock: 0x6a6259 },
   });
-  // Dry sand up to the grass, whatever its height.
-  const place = terrain.mesh.geometry.getAttribute('position'), colour = terrain.mesh.geometry.getAttribute('color'), sand = new THREE.Color(0xf0dfb6), c = new THREE.Color();
-  const normal = terrain.mesh.geometry.getAttribute('normal'), grass = new THREE.Color(0x66742f);
+  const place = terrain.mesh.geometry.getAttribute('position'), colour = terrain.mesh.geometry.getAttribute('color'), c = new THREE.Color();
+  const normal = terrain.mesh.geometry.getAttribute('normal'), grass = new THREE.Color(0x4f5f2a), sandy = new Float32Array(place.count);
   for (let i = 0; i < place.count; i++) {
     const x = place.getX(i), z = place.getZ(i), s = B.sandAt(x, z), y = place.getY(i);
     // Grass holds on slopes that are not the bare edge of the heads.
@@ -68,13 +67,21 @@ export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
       c.fromBufferAttribute(colour, i).lerp(grass, green * 0.85);
       colour.setXYZ(i, c.r, c.g, c.b);
     }
-    if (s <= 0 || y < -0.5) continue;
-    c.fromBufferAttribute(colour, i).lerp(sand, Math.min(1, s * 1.6) * Math.min(1, Math.max(0, (5.2 - y) / 2.4)));
-    colour.setXYZ(i, c.r, c.g, c.b);
+    sandy[i] = Math.min(1, s * 2);
   }
+  terrain.mesh.geometry.setAttribute('aSand', new THREE.BufferAttribute(sandy, 1));
   fx(terrain.material).add({
     id: 'sunlight under water',
-    slots: { color: (prev: N) => vec4(prev.rgb.mul(causticWebNode(positionWorld.xz, positionWorld.y.negate(), uTime, uSun).mul(5).mul(uBelow).add(1)), prev.a) },
+    slots: {
+      color: (prev: N) => {
+        // Dry sand runs up into the grass, darker where the last wave has been.
+        const p: N = positionWorld, edge: N = fxNoise(p.xz.mul(0.09)).mul(2.4).add(fxNoise(p.xz.mul(0.63)).mul(0.9)).add(1.7).toVar();
+        const grain: N = fxNoise(p.xz.mul(2.3)).mul(0.1).add(fxNoise(p.xz.mul(vec3(0.31, 0, 0.9).xz)).mul(0.1)).add(0.88);
+        const sand: N = vec3(0.7, 0.57, 0.37).mul(grain).mul(smoothstep(0.12, 0.62, p.y).mul(0.42).add(0.58));
+        const on: N = clamp(attribute('aSand', 'float') as N, 0, 1).mul(smoothstep(edge.add(0.9), edge.sub(0.9), p.y)).mul(smoothstep(-0.9, -0.1, p.y));
+        return vec4(mix(prev.rgb, sand, on).mul(causticWebNode(positionWorld.xz, positionWorld.y.negate(), uTime, uSun).mul(5).mul(uBelow).add(float(1))), prev.a);
+      },
+    },
   });
   return terrain;
 }

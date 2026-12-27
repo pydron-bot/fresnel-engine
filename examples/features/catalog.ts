@@ -210,7 +210,7 @@ scene.add(water.group);
 water.setLighting({ sunDir, sunColor, horizon, zenith });
 water.update(renderer, dt, camera, boat);
 buoy.position.y = water.heightAt(buoy.position.x, buoy.position.z);`,
-    docs: [{ label: 'Open water guide', href: GH + 'docs/guides/open-water-pro.md' }],
+    docs: [{ label: 'Open water guide', href: GH + 'docs/roadmap/open-water.md' }],
     keywords: ['ocean', 'sea', 'waves', 'beach', 'surf', 'breakers', 'caustics', 'underwater', 'waterline', 'wake', 'boat', 'foam', 'refraction'],
   },
   {
