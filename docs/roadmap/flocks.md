@@ -49,7 +49,7 @@ export function frame(dt: number): void {
 
 - 30 steps a second. In each, half of them look at their neighbours. They are drawn between two steps, so they move smoothly at any frame rate.
 - **WebGPU**: all of it runs in compute passes on the graphics chip. They are sorted into squares by counting, and within a square by number, so the same seed gives the same flock on the same chip. Only `where` comes back, 16 bytes about four times a second. The page does not know where each of them is, so `hunt` and `beside` exist.
-- **WebGL 2**: the same rules on the page, with 6,000 to 12,000 animals. The work of a step is spread over the frames until it is due, and after a long frame at most two steps are made up for. The same seed gives the same flock there too, but not the same one as on the chip.
+- **WebGL 2**, and phones whose WebGPU runs on OpenGL ES (`flocksOnChip` tells): the same rules on the page, with 6,000 to 12,000 animals. The work of a step is spread over the frames until it is due, and after a long frame at most two steps are made up for. The same seed gives the same flock there too, but not the same one as on the chip.
 - A bird smaller than a pixel is drawn a little over a pixel wide and fainter by as much, so a far flock is smoke and does not flicker.
 - Fewer animals keep closer together and make a smaller cloud (`rulesFor`), as a few hundred spread over the space of a hundred thousand look like flies.
 
