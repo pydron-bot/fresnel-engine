@@ -92,25 +92,32 @@ describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbou
     for (const g of [...plan!.gates.slice(1), plan!.start, ...plan!.people]) expect(harbour.route(plan!.home.x, plan!.home.z, g.x, g.z).length).toBeGreaterThan(0);
   });
 
-  it('keeps ten minutes of traffic moving, whole and on the map', () => {
+  // Ten minutes of traffic, a minute a test: the whole of it at once takes a slow machine longer than one test may.
+  describe('keeps ten minutes of traffic moving, whole and on the map', () => {
     let worst = 0;
     const fleet = new BoatFleet(harbour.world(), { hit: (_, v) => { worst = Math.max(worst, v); } });
     for (const m of harbour.moorings) fleet.add(m.kind, m.x, m.z, m.yaw, { tied: true });
     const crew = harbour.lanes(3).map((way, i) => new Helmsman(fleet.add((['fishing', 'speedboat', 'rescue'] as const)[i], way[0].x, way[0].z, 0), way, [0.8, 0.5, 0.6][i])), gone = crew.map(() => 0), last = crew.map((c) => c.boat.hull.position.clone());
-    for (let f = 0; f < 600 * 30; f++) {
-      clock.t += 1 / 30;
-      for (const c of crew) c.update(1 / 30, fleet);
-      fleet.update(1 / 30);
-      if (f % 300 === 0) crew.forEach((c, i) => {
-        gone[i] += c.boat.hull.position.distanceTo(last[i]);
-        last[i].copy(c.boat.hull.position);
-        expect(sea.depthAt(last[i].x, last[i].z)).toBeGreaterThan(0.3);
-      });
-    }
-    for (const g of gone) expect(g).toBeGreaterThan(500);
-    expect(fleet.boats).toHaveLength(harbour.moorings.length + crew.length);
-    for (const b of fleet.boats) expect(b.health, b.kind).toBeGreaterThan(b.spec.health * 0.5);
-    harbour.moorings.forEach((m, i) => expect(Math.hypot(fleet.boats[i].hull.position.x - m.x, fleet.boats[i].hull.position.z - m.z), m.kind).toBeLessThan(4));
+    let f = 0;
+    for (let minute = 1; minute <= 10; minute++) it(`minute ${minute}`, () => {
+      for (; f < minute * 60 * 30; f++) {
+        clock.t += 1 / 30;
+        for (const c of crew) c.update(1 / 30, fleet);
+        fleet.update(1 / 30);
+        if (f % 300 === 0) crew.forEach((c, i) => {
+          gone[i] += c.boat.hull.position.distanceTo(last[i]);
+          last[i].copy(c.boat.hull.position);
+          expect(sea.depthAt(last[i].x, last[i].z)).toBeGreaterThan(0.3);
+        });
+      }
+    });
+    it('and all of them are well afterwards', () => {
+      expect(f).toBe(600 * 30);
+      for (const g of gone) expect(g).toBeGreaterThan(500);
+      expect(fleet.boats).toHaveLength(harbour.moorings.length + crew.length);
+      for (const b of fleet.boats) expect(b.health, b.kind).toBeGreaterThan(b.spec.health * 0.5);
+      harbour.moorings.forEach((m, i) => expect(Math.hypot(fleet.boats[i].hull.position.x - m.x, fleet.boats[i].hull.position.z - m.z), m.kind).toBeLessThan(4));
+    });
   });
 });
 

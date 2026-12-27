@@ -1,4 +1,5 @@
-import { observeLoss, restoreView } from '../../features/restoreView';
+import { restoreView } from '../../features/restoreView';
+import { studio } from '../designerRenderer';
 import * as T from 'three/webgpu';
 import { color, fwidth, mix, positionLocal, smoothstep, uniform } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -33,25 +34,6 @@ function download(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
-let shared: Promise<T.WebGPURenderer> | undefined;
-/** Three keeps every renderer that ever lit a glossy surface, through a table that they all read. So every visit
- * to the designer uses the same one. */
-function studio() {
-  return (shared ??= (async () => {
-    const renderer = new T.WebGPURenderer({
-      antialias: true,
-      forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
-    });
-    await renderer.init();
-    observeLoss(renderer, () => {
-      shared = undefined;
-    });
-    return renderer;
-  })().catch((e) => {
-    shared = undefined;
-    throw e;
-  }));
 }
 /** Grow a new tree or reshape the one with this ID. Resolves to the model that was saved, if one was. */
 export async function editTree(p?: GameProject, id?: string, commit?: Commit) {

@@ -163,6 +163,15 @@ export function seaDepthAt(x: number, z: number): number {
   return d;
 }
 
+/** 0 … 1: white water round rock that stands steep in the open sea, where no wave has a beach to run out on. */
+export function surfAt(x: number, z: number): number {
+  const depth = seaDepthAt(x, z);
+  if (depth < -1.5 || depth > 4.5) return 0;
+  let rock = rockAt(x, z);
+  for (const s of STACKS) rock = Math.max(rock, smooth(s.r + 9, s.r + 3, Math.hypot(x - s.x, z - s.z)));
+  return rock * smooth(4.5, 1, depth) * smooth(-1.5, -0.3, depth) * shelterAt(x, z);
+}
+
 /** 1 on the open sea, nearly 0 behind the breakwaters; the island's own lee is a little calmer. */
 export function shelterAt(x: number, z: number): number {
   const basin = smooth(-4, 26, Math.min(96 - Math.abs(x), 254 - z, z - 100));

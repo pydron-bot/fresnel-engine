@@ -4,6 +4,7 @@
  * URL: `?tier=`, `?size=`, `?orbit=`, `?orbiters=0`, `?extra=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
+import { mix, normalWorldGeometry, pow, smoothstep, vec3 } from 'three/tsl';
 import {
   backendFromUrl, gpu, tierFromUrlOrDevice, WaterDisturbers, WATER_DISTURBER_CAPS, type WaterBodyInput,
 } from '../../../src/index';
@@ -28,12 +29,15 @@ const CX = 12;
 const CZ = -2;
 await load.step('scene');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a1220);
+// An open sky: pale at the horizon, where the water ends in the same colour.
+const HORIZON = new THREE.Color(0x92c8ec), up = normalWorldGeometry.y;
+scene.backgroundNode = mix(vec3(HORIZON.r, HORIZON.g, HORIZON.b), vec3(0.035, 0.17, 0.55), pow(smoothstep(-0.02, 0.38, up), 0.7));
+scene.fog = new THREE.Fog(HORIZON, 40, 130);
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.4, 240);
-camera.position.set(CX + 2, 11, 21);
-camera.lookAt(CX, 0, CZ);
-scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x141c2c, 0.9));
-const sun = new THREE.DirectionalLight(0xffe4c4, 2.0);
+camera.position.set(CX + 2, 6.4, 19);
+camera.lookAt(CX, 0.4, CZ);
+scene.add(new THREE.HemisphereLight(0xbfdcff, 0x2b6a78, 1.5));
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.2);
 sun.position.set(16, 26, 12);
 scene.add(sun);
 
@@ -41,11 +45,12 @@ scene.add(sun);
 const WATER_SPAN = 28;
 const disturbers = new WaterDisturbers({ tier, span: WATER_SPAN, waterY: 0 });
 const wake = disturbers.asOceanWakeSource();
-const ocean = new gpu.CrestOcean({ waterLevel: 0, chopScale: 0.35 });
-const { mesh: waterMesh, uniforms: oceanU } = ocean.createMesh({ size: WATER_SPAN, segments: 72, wake });
+const ocean = new gpu.CrestOcean({ waterLevel: 0, chopScale: 0.35 }), far = tier === 'phone' || tier === 'low' ? 150 : 260;
+const { mesh: waterMesh, uniforms: oceanU, material: waterMaterial } = ocean.createMesh({ size: 150, segments: far, wake, freeRipples: true, sunDir: sun.position, skyColor: 0xa9d6f4, deepColor: 0x05506e, shallowColor: 0x1cb0b0 });
 waterMesh.position.set(CX, 0, CZ);
+waterMaterial.fog = true;
 scene.add(waterMesh);
-const seabed = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardNodeMaterial({ color: 0x1b2a3a, roughness: 0.95 }));
+const seabed = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: 0x2c7f8c, roughness: 0.95 }));
 seabed.rotation.x = -Math.PI / 2;
 seabed.position.set(CX, -3, CZ);
 scene.add(seabed);

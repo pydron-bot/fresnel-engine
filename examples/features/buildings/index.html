@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Buildings from rules · Fresnel Engine</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./page.css" />
+  </head>
+  <body>
+    <div id="cover"></div>
+    <header>
+      <a href="../index.html" aria-label="Back to engine features">‹</a>
+      <div>
+        <small>Buildings from rules</small>
+        <h1 id="place">Harbour town</h1>
+      </div>
+    </header>
+    <aside>
+      <button id="day">Evening</button
+      ><button id="edit" aria-expanded="false" aria-controls="panel">Settings</button>
+    </aside>
+    <section id="panel" hidden>
+      <div class="row">
+        <b>Settings</b><button id="reset">Reset</button
+        ><button id="close" aria-label="Close settings">×</button>
+      </div>
+      <div class="row">
+        <label for="seed">Seed</label
+        ><input id="seed" type="number" inputmode="numeric" min="0" max="4294967295" value="7" /><button id="roll">
+          Next
+        </button>
+      </div>
+      <div id="fields"></div>
+      <label class="row"
+        >Timber<select id="pattern">
+          <option value="plain">Plain</option>
+          <option value="braces" selected>Braced</option>
+          <option value="cross">Crossed</option>
+        </select></label
+      >
+      <label class="row">Stone chimney<input type="checkbox" id="stack" checked /></label>
+      <output id="stats"></output>
+      <p>
+        Every building comes out of a few numbers. Use them in your game with <code>districtSteps</code>, or shape one
+        in <a href="../../studio/index.html">Studio</a>'s building designer.
+        <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/buildings.md">How it works</a>
+      </p>
+    </section>
+    <div id="tags" hidden></div>
+    <div id="busy" role="status">Building…</div>
+    <footer>
+      <nav id="actions" aria-label="What to do"></nav>
+      <nav id="kinds" aria-label="Kinds of building"></nav>
+    </footer>
+    <script type="module" src="./entry.ts"></script>
+  </body>
+</html>

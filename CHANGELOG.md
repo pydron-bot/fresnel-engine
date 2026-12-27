@@ -1,5 +1,35 @@
 # Changelog
 
+## 9.0.0-rc.90
+
+### Eight new pages: a planet, a garden of splats, flocks, fur, open water, buildings, tracks and light
+
+**New pages** (experimental)
+
+- [From the street to space](https://deeek.org/fresnel-engine/features/planet/index.html): one planet, from the sand under your feet to the whole ball in the dark, without a cut. Beach, city, fjord, islands, desert and ice, clouds to fly through, and dusk that travels round. Tap a spot from above to dive down to it.
+- [Your own places](https://deeek.org/fresnel-engine/features/scans/index.html): a cottage garden of 630,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a 3D scan of your own (.ply, .splat or .spz). It stays on your device.
+- [Flocks](https://deeek.org/fresnel-engine/features/flocks/index.html): up to 100,000 starlings at dusk that turn as one and part before a falcon, and sardines that open round a shark.
+- [Fur you can brush](https://deeek.org/fresnel-engine/features/fur/index.html): a fox whose strands bend under your finger, clump when wet and fly when it shakes itself. Six coats.
+- [Open water](https://deeek.org/fresnel-engine/features/open-water/index.html): one bay seen from above, from a boat, from the beach and from below. Short waves run with the wind, foam tears off the crests, shallows are clear, and a wake lifts the water behind the boat.
+- [Buildings from rules](https://deeek.org/fresnel-engine/features/buildings/index.html): cottages, shops, factories, garages and towers, and whole streets of them. Roll another one.
+- [Ground that remembers](https://deeek.org/fresnel-engine/features/ground-tracks/index.html) and [Light in the lens](https://deeek.org/fresnel-engine/features/lens-light/index.html).
+- The front page shows the new features with pictures, and reads well on a phone.
+
+**Storm Rescue 1.5.0**
+
+- On High and Ultra, in a browser with WebGPU, the sea has ripples that run with the wind, green light through the crests, torn whitecaps, clear shallows and white water round the rocks. `?waterPro=0` gives the old sea.
+
+**Engine** (experimental)
+
+- `planetFor`, `planetSteps` and `PlanetJourney`; reading, writing, sorting and lighting Gaussian splats, with a floor to drive on; and flocks on the graphics chip, or on the page where there is no WebGPU. Each has a guide in `docs/roadmap`.
+- `OpenWaterPro` and its parts for a `StormSea` of your own, `FurCoat`, and the building generator, each with a guide in `docs/roadmap`.
+- The sea turns with the wind about the camera, so far waves no longer race past while it turns.
+
+**Limits**
+
+- Frame rates of the planet and the garden have not been measured on a real phone or graphics card yet. Both lower their detail by quality level, and the garden also lowers its resolution when it gets slow.
+- The new sea costs Storm Rescue about 0.8 ms a frame on High on a Quadro P1000. Nothing here was timed on a real phone.
+
 ## 9.0.0-rc.89
 
 ### Wet streets that mirror in Curbside 0.109.0

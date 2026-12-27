@@ -154,20 +154,56 @@ async function boot() {
       n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
       add([n], tree);
     },
+    placeBuilding,
     (ref) => void paint(ref).catch(error),
     design,
     (...change) => commit(...change),
     () => drawer('inspector'),
     (s) => log(s, undefined, 'error'),
   );
+  function placeBuilding(id: string, vary: boolean) {
+    if (!layout || components.active) return warn('Open a scene or world first.');
+    const at = current;
+    run(async () => {
+      const { buildingGlb, readBuilding } = await import('../buildings/asset');
+      const { lot, footing } = await import('../buildings/place');
+      const plan = readBuilding(await p.asset(id));
+      const seed = vary
+        ? await ask('Place a variation', 'Seed', String(crypto.getRandomValues(new Uint32Array(1))[0]), 'Place')
+        : String(plan.recipe.seed);
+      if (seed === undefined) return;
+      if (!/^\d+$/.test(seed) || Number(seed) > 4294967295) return warn('Choose a seed from 0 to 4294967295.');
+      const n = box(uid());
+      const name = p.manifest.assets[id].name;
+      const other = Number(seed) !== plan.recipe.seed;
+      n.name = other ? name.slice(0, 46) + ' · ' + Number(seed) : name;
+      const bytes = other ? await buildingGlb({
+        ...plan, source: plan.source ?? id, recipe: { ...plan.recipe, seed: Number(seed) },
+      }) : undefined;
+      await commit('Place ' + n.name, async (draft) => {
+        const doc = await draft.read(at) as Layout;
+        const asset = bytes ? await draft.addAsset('model', n.name!, bytes, 'glb') : id;
+        n.model = projectRef('model', asset);
+        n.position = 'tiles' in doc ? lot(doc, plan.recipe) : view.modelPosition(projectRef('model', id)) ?? n.position;
+        const base = 'tiles' in doc ? footing(doc, n, plan.recipe, uid()) : [];
+        setNodes(doc, [...nodes(doc), n, ...base]);
+        await draft.write(at, doc);
+      });
+      selected = new Set([n.id]);
+      jump = n.id;
+      drawer();
+    });
+  }
   let designing = false;
   /** One designer at a time, however often its button is pressed. */
-  function design(id?: string) {
+  function design(id?: string, building=false) {
     if (designing || playing) return;
     designing = true;
     run(async () => {
       try {
-        const saved = await (await import('../trees/editor')).editTree(p, id, commit);
+        const saved = building
+          ? await (await import('../buildings/editor')).editBuilding(p, id, commit)
+          : await (await import('../trees/editor')).editTree(p, id, commit);
         shelf.request(saved ?? id);
       } finally {
         designing = false;
@@ -1020,6 +1056,7 @@ async function boot() {
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
       { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
+      { label: 'Building designer', value: 'building', note: 'Shape and save a house, shop or tower' },
       { label: 'Tree designer', value: 'trees', note: 'Grow an editable model from a seed' },
       { label: 'Three trees', value: 'grove', note: 'Walk through a grove and paint more trees' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
@@ -1037,6 +1074,7 @@ async function boot() {
       if (name) create('world', name, islandWorld(name));
       return;
     }
+    if (kind === 'building') return design(undefined, true);
     if (kind === 'trees') return design();
     if (kind === 'grove') return run(async () => {
       const { threeTrees } = await import('../trees/sample');

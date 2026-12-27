@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { TerrainSystem, WeatherSystem } from 'fresnel-engine';
 import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
-import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, seaDamping, StormSea } from 'fresnel-engine/webgpu';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { hash2, tileFbm } from '../src/webgpu/core/tex';
 import { CHAIN_KEYS } from '../src/webgpu/post/post';
@@ -46,6 +46,15 @@ describe('StormSea', () => {
     expect(heights(sea, 100, 0).max).toBeGreaterThan(1);
     // Beyond the coast map it is open sea.
     expect(heights(sea, 2000, 0).max).toBeGreaterThan(1);
+  });
+
+  it('says how much of the swell shallow and sheltered water leave', () => {
+    expect(seaDamping({ depth: 0, shelter: 1 })).toBe(0);
+    expect(seaDamping({ depth: 24, shelter: 1 })).toBe(1);
+    expect(seaDamping({ depth: 24, shelter: 0.4 })).toBeCloseTo(0.4);
+    const half = seaDamping({ depth: 3, shelter: 1 });
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(seaDamping({ depth: 5, shelter: 1 }));
   });
 
   it('gives a normal that matches the surface it reports', () => {
@@ -427,5 +436,44 @@ describe('CloudSheet', () => {
     }
     // Far more grids than are kept, so that it starts over, and lattices no grid fits.
     for (let seed = -50; seed < 50; seed++) for (const base of [32, 2.5, 200]) expect(tileFbm(0.31, 0.77, base, 3, seed)).toBe(refFbm(0.31, 0.77, base, 3, seed));
+  });
+});
+
+describe('a wind that turns', () => {
+  /** How fast the surface rises at most, m/s, at a place near an eye far from the world's origin. */
+  const fastest = (sea: StormSea, x: number, z: number, seconds: number): number => {
+    const eye = new THREE.Vector3(x - 8, 3, z + 5), dt = 1 / 60;
+    let most = 0, was = NaN;
+    for (let t = 0; t < seconds; t += dt) {
+      sea.update(dt, eye);
+      const now = sea.heightAt(x, z);
+      if (was === was) most = Math.max(most, Math.abs(now - was) / dt);
+      was = now;
+    }
+    return most;
+  };
+
+  it('turns the waves about the camera, wherever it is', () => {
+    for (const [x, z] of [[0, 0], [300, 0], [-600, 800]]) {
+      const sea = new StormSea({ windAngle: 20 });
+      sea.state = 0.5;
+      const steady = fastest(sea, x, z, 40);
+      sea.setEnvironment({ windAngle: 80 }, 10);
+      expect(fastest(sea, x, z, 25)).toBeLessThan(steady * 1.8 + 0.6);
+      expect(sea.windAngle).toBeCloseTo(80, 0);
+      sea.dispose();
+    }
+  });
+
+  it('keeps the wave under the eye when it turns at once', () => {
+    const sea = new StormSea({ windAngle: 20 }), eye = new THREE.Vector3(420, 3, -310);
+    sea.state = 0.7;
+    for (let i = 0; i < 60; i++) sea.update(1 / 60, eye);
+    // Its crests lean elsewhere now, so what is compared is the grid's point under the eye, a metre or so off.
+    const phase = (): number[] => sea.waves.map((w) => (w.k * (w.dx * (eye.x + sea.windShift.x) + w.dz * (eye.z + sea.windShift.y))) % (2 * Math.PI)), before = phase();
+    sea.setEnvironment({ windAngle: 140 });
+    expect(sea.windAngle).toBe(140);
+    phase().forEach((p, i) => expect(Math.cos(p - before[i])).toBeCloseTo(1, 6));
+    sea.dispose();
   });
 });

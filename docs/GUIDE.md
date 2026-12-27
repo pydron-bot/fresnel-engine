@@ -1349,6 +1349,9 @@ speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a se
 colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
 and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
+For short waves worked out on the graphics card, waves that break on a beach, a wake that lifts the water, and a camera
+that goes under, see [Open water](roadmap/open-water.md) (experimental, built on `StormSea`).
+
 For a town by the sea, where people stand at the water's edge, `StormSea` takes these options as well. Left out, the
 sea looks and costs as before.
 
@@ -1672,6 +1675,8 @@ The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rap
 
 To break a crate, a pane or a statue into its own pieces where it is hit, see [Things that break](roadmap/fracture.md).
 
+For an animal with fur that bends under a finger, blows in the wind and gets wet, see [Fur](roadmap/fur.md).
+
 ---
 
 ## 6. AI
@@ -1855,6 +1860,12 @@ and hand the body to DMS and back, all without a jump. Start with [Animation](ro
 `ReplicationServer` and `ReplicationClient` (`fresnel-engine/experimental`) keep a game's components in step over any
 connection: the own entity answers at once, the others move evenly, and the server believes nobody. Start with
 [Replication](roadmap/replication.md).
+
+### 6.6 Flocks of birds and shoals of fish
+
+`Flock` (`fresnel-engine/experimental`) keeps up to a hundred thousand starlings in one draw, worked out on the graphics chip;
+with WebGL 2 it is up to 12,000 on the page. They part before what frightens them, come when called and settle where they can sit. See
+[Flocks](roadmap/flocks.md).
 
 ## 7. Assets and animation
 

@@ -1,0 +1,62 @@
+.buildShop[open] {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.buildShop .styles {
+  display: flex;
+  gap: 6px;
+  grid-column: 1/-1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 6px max(12px, env(safe-area-inset-left));
+}
+.buildShop .styles button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.buildShop button[aria-pressed='true'] {
+  background: var(--mint);
+  color: #10362b;
+}
+.buildShop .handles button {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  color: #123737;
+  background: #ffcd8b;
+  border: 2px solid #123737;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  font-size: 24px;
+  padding: 0;
+  box-shadow: 0 2px 5px #14292944;
+}
+.buildShop .params .twigRow {
+  margin: 12px 0;
+  align-items: end;
+}
+.buildShop .params button {
+  width: 68px;
+}
+.buildShop footer [role='status'] {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .buildShop[open] {
+    grid-template-rows: auto auto minmax(165px, 34dvh) minmax(0, 1fr) auto;
+  }
+  .buildShop header {
+    gap: 4px;
+  }
+  .buildShop header button {
+    padding: 0 7px;
+  }
+}
+.buildShop button[data-dice] {
+  align-self: auto;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
