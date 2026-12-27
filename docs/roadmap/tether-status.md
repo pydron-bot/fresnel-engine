@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 88 complete (`origin/feat/buildings` @ `e9617ef3`, report only — untouched)
+
+- Tested `skyline` (60 towers) and `city` (32 lots + 8 cottages) on **Quadro P1000** (Chrome 153, WebGPU + WebGL 2, **28 runs, `0` errors**). Note: `districtPage.ts` ignores `?tier=` (fixed `dpr <= 1.3`); measured across 5 viewport/DPR presets (`844×390@1` through `1920×1080@1`).
+- **Cost & draws:**
+  - `skyline`: **`4` draws**, **`16.9k–21.0k` tris**, **`0.8–1.9 ms`** med (`p95 1.1–4.6 ms`) on BOTH WebGPU and WebGL 2.
+  - `city`: **`7` draws**, **`44.3k` tris**, **`0.7–2.2 ms`** med (`p95 1.7–4.0 ms`) on BOTH WebGPU and WebGL 2.
+- **Flicker, LOD & parity:** WebGPU and WebGL 2 match identically. Close/mid facades are rock-solid (**no z-fighting**). Far `skyline` dusk (`380 m` / `844×390`) shows **mild subpixel aliasing/speckle** on the narrowest 1–2 px lit window bands. `skyline` dolly (`380 → 125 m`) holds **`4` draws** with smooth triangle ramp (`22.0k → 24.7k`, zero pop); `city` dolly (`36 → 140 m`) steps `44.3k → 30.6k` (`7 → 8 → 6` draws, ~7.4k step between `f1`–`f2`).
+- **Minor demo UI note:** `<` button slightly overlaps header text at `844×390`; `city` road ends squarely against flat ground beyond the avenue.
+- **Proofs:** `docs/benchmarks/j88_buildings.md` + `docs/benchmarks/j88_proof/{j88_noon_dusk_compare,j88_motion_strips,j88_phone_compare}.webp`.
+- **Jobs 86, 87, and 88 are all complete and pushed.**
+
 ## 2026-12-27 — Job 87 complete (`feat/storm-water` @ `bced64fd`, ready to land; **Curbside waits!**)
 
 - Branched cleanly from `origin/main` (`65cd9db9`), merged `origin/feat/water-pro` (`44b7f0b6`), enabled by default on **Storm Rescue `high` & `ultra` WebGPU only** (`phone`, `medium`, WebGL 2 untouched; `?waterPro=0` dev opt-out for A/B timing; added `ultra` entry in `tiers.ts`).
