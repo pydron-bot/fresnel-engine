@@ -561,6 +561,7 @@ export class CurbsideSky3d {
       const t0 = performance.now();
       if (!slot.cached) {
         const { CachedSkyClouds: Clouds } = await import('../../src/webgpu/sky/cachedSkyClouds');
+        await breathe(); // (Back in this town's own page and world.)
         slot.cached ??= new Clouds(cs, SKY3D_CONFIG);
       }
       const { cached } = slot;
