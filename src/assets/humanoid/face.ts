@@ -7,7 +7,7 @@
  * working it out with that number at 0 and at 1. Metres, about the skull's centre, for a head of {@link FACE_HEAD}.
  */
 import * as THREE from 'three';
-import { skullAt } from './head';
+import { faceSurface, skullAt } from './head';
 
 /** Half width, height and depth of the head the face is made for; scale it to any other. */
 export const FACE_HEAD = { ax: 0.088, ay: 0.118, az: 0.105 } as const;
@@ -106,7 +106,7 @@ const ballDeep = skullAt(EYE.y / AY).front * AZ * Math.cos(Math.asin(EYE.x / (sk
 
 /** How much of the jaw's turn a spot takes: all below the mouth, none above, blending beside it. */
 function withJaw(x: number, y: number, z: number, low: boolean): number {
-  const beside = Math.max(0, Math.abs(x) - MOUTH.half * 0.86), soft = 1.5 + beside * 1.5;
+  const beside = Math.max(0, Math.abs(x) - MOUTH.half * 0.86), soft = 2 + beside * 2.1;
   const t = beside === 0 ? (low ? 1 : 0) : ramp(-soft, soft, MOUTH.y - y + (low ? 1.5 : -1.5));
   return t * ramp(-25, 45, z);
 }
@@ -133,7 +133,7 @@ function place(col: number, side: number, row: number, n: Required<FaceNumbers>)
   // ---- Lids: each row between the eye and the brow (below: the cheek) makes room for the opening.
   const e = (x - EYE.x) / EYE.half, blink = side > 0 ? n.blinkL : n.blinkR;
   let ball = 0;
-  if (Math.abs(e) < 1.35 && row > EYE_ROW - 9 && row < EYE_ROW + 9) {
+  if (cos > 0 && Math.abs(e) < 1.35 && row > EYE_ROW - 9 && row < EYE_ROW + 9) {
     const inside = Math.max(-1, Math.min(1, e)), closed = -2.6 * lidLow(inside);
     const up = mix(EYE.up * (1 + 0.24 * n.wide) * lidUp(inside) - 1.2 * n.browDown * ramp(0.6, -1, inside) * lidUp(inside), closed, blink);
     const down = mix(-EYE.down * (1 + 0.1 * n.wide - 0.62 * n.squint) * lidLow(inside), closed, blink);
@@ -147,10 +147,10 @@ function place(col: number, side: number, row: number, n: Required<FaceNumbers>)
   const m = x / MOUTH.half, near = bell(0, y - MOUTH.y, 1, 15), corner = bell(Math.abs(m) - 1, 0, 0.42, 1), between = Math.max(0, 1 - m * m);
   if (front > 0) {
     const lip = near * ramp(2.1, 1, m);
-    x += lip * m * (3.8 * n.smile + 5 * n.stretch - 1 * n.frown - 9 * n.round * ramp(0, 0.6, m) * ramp(1.7, 0.9, m));
-    y += near * corner * (6.4 * n.smile - 5.4 * n.frown - 1.8 * n.stretch);
+    x += lip * m * (4.6 * n.smile + 5 * n.stretch - 1 * n.frown - 9 * n.round * ramp(0, 0.6, m) * ramp(1.7, 0.9, m));
+    y += near * corner * (7.4 * n.smile - 5.4 * n.frown - 1.8 * n.stretch);
     const lipsApart = bell(0, y - MOUTH.y, 1, 8) * between;
-    y += low ? -lipsApart * (3.4 * n.stretch + 1.6 * n.round * n.open + 0.4 * n.smile) : lipsApart * (2.8 * n.stretch + 1.1 * n.smile * 0.5 + 1.4 * n.open);
+    y += low ? -lipsApart * (3.4 * n.stretch + 1.6 * n.round * n.open) : lipsApart * (2.8 * n.stretch + 1.4 * n.open);
   }
 
   let z = skullZ(x, y);
@@ -239,8 +239,6 @@ function build(numbers: FaceNumbers): Build {
     // Lashes: the upper edge stands out a little and is dark.
     strip(EYE_ROW + 1, EYE_IN, EYE_OUT, side, (s) => [s.p[0], s.p[1] - 1.5, s.p[2] + 0.7], LASH, 0.16, side > 0);
     strip(EYE_ROW, EYE_IN, EYE_OUT, side, (s) => [s.p[0], s.p[1] + 0.5, s.p[2] - 2.4], RIM, 0.9, side < 0);
-    strip(MOUTH_ROW + 1, 0, MOUTH_END, side, (s) => [s.p[0] * 0.97, s.p[1] + 0.6, s.p[2] - 5], INSIDE, 0.9, side > 0);
-    strip(MOUTH_ROW, 0, MOUTH_END, side, (s) => [s.p[0] * 0.97, s.p[1] - 0.6, s.p[2] - 5], INSIDE, 0.9, side < 0);
   }
 
   // ---- Eyeballs: the front of a sphere. The iris is painted, where the eye looks.
@@ -257,26 +255,45 @@ function build(numbers: FaceNumbers): Build {
     }
   }
 
-  // ---- Inside the mouth: dark, with a row of teeth above and one that goes with the jaw.
+  // ---- Inside the mouth: a dark bag that hangs on the edges of the lips, so nobody sees past it, with a row of teeth
+  // above and one that goes with the jaw.
   const lipZ = place(0, 1, MOUTH_ROW + 1, { ...n, open: 0, stretch: 0, round: 0, smile: 0 }).p[2];
   const jaw = (p: [number, number, number], take: number): [number, number, number] => {
     const t = take * 13 * deg * n.open, dy = p[1] + 18, dz = p[2] - 2;
     return [p[0], -18 + dy * Math.cos(t) - dz * Math.sin(t), 2 + dy * Math.sin(t) + dz * Math.cos(t)];
   };
-  const band = (y0: number, y1: number, half: number, deep: number, bend: number, part: number, shade: number, take: number, rows = 1): void => {
-    const across = 12, first = b.part.length;
-    for (let r = 0; r <= rows; r++) for (let i = 0; i <= across; i++) {
-      const u = (i / across) * 2 - 1, y = mix(y0, y1, r / rows), belly = part === INSIDE ? -10 * Math.sin((Math.PI * r) / rows) : 0;
-      vertex(b, jaw([u * half, y, lipZ - deep - bend * u * u + belly], rows === 1 ? take : 1 - r / rows), [u * half, y], part, shade);
+  const loop: { s: Spot; u: number; up: number }[] = [];
+  for (let k = -MOUTH_END; k <= MOUTH_END; k++) loop.push({ s: spots[(MOUTH_ROW + 1) * w + ((k + w) % w)], u: k / MOUTH_END, up: 1 });
+  for (let k = MOUTH_END - 1; k > -MOUTH_END; k--) loop.push({ s: spots[MOUTH_ROW * w + ((k + w) % w)], u: k / MOUTH_END, up: -1 });
+  const bag = b.part.length, round = loop.length;
+  for (let r = 0; r < 4; r++) for (const { s, u, up } of loop) {
+    const tall = up * Math.sqrt(1 - u * u), take = tall === 0 ? 0.5 : up > 0 ? 0 : 1, narrow = 1 - 0.3 * n.round;
+    const p = r === 0 ? s.p : r === 1 ? [s.p[0] * 0.98, s.p[1] + tall * 0.6, s.p[2] - 3.5] as const
+      : r === 2 ? jaw([u * 26 * narrow, MOUTH.y + tall * (up > 0 ? 12 : 9.5), lipZ - (up > 0 ? 5.5 : 8.5) - 17 * u * u], take) : jaw([u * 24, MOUTH.y + tall * 14, lipZ - 32 - 8 * u * u], take);
+    vertex(b, p, s.at, INSIDE, [1.6, 1.25, 0.8, 0.3][r]);
+  }
+  const deepest = vertex(b, [0, MOUTH.y - 4, lipZ - 44], [0, MOUTH.y], INSIDE, 0.12);
+  for (let i = 0; i < round; i++) {
+    const i1 = (i + 1) % round;
+    for (let r = 0; r < 3; r++) {
+      const a = bag + r * round, c = a + round;
+      b.index.push(a + i, a + i1, c + i, a + i1, c + i1, c + i);
     }
-    for (let r = 0; r < rows; r++) for (let i = 0; i < across; i++) {
-      const a = first + r * (across + 1) + i, c = a + across + 1;
+    b.index.push(bag + 3 * round + i, bag + 3 * round + i1, deepest);
+  }
+  const band = (y0: number, y1: number, half: number, deep: number, bend: number, shade: number, take: number): void => {
+    const across = 12, first = b.part.length;
+    for (let r = 0; r <= 1; r++) for (let i = 0; i <= across; i++) {
+      const u = (i / across) * 2 - 1, y = r ? y1 : y0;
+      vertex(b, jaw([u * half, y, lipZ - deep - bend * u * u], take), [u * half, y], TEETH, shade);
+    }
+    for (let i = 0; i < across; i++) {
+      const a = first + i, c = a + across + 1;
       b.index.push(a, a + 1, c, a + 1, c + 1, c);
     }
   };
-  band(MOUTH.y - 0.6, MOUTH.y + 9, 21, 7, 13, TEETH, 1, 0);
-  band(MOUTH.y - 10, MOUTH.y - 1.6, 19, 9.5, 12, TEETH, 0.86, 1);
-  band(MOUTH.y - 14, MOUTH.y + 12, 25, 14, 11, INSIDE, 0.35, 1, 4);
+  band(MOUTH.y - 0.6, MOUTH.y + 9, 20, 7.5, 15, 1, 0);
+  band(MOUTH.y - 9, MOUTH.y - 1.6, 18, 10.5, 14, 0.86, 1);
 
   // ---- Ears: a dish with a rolled edge, a hollow and a lobe.
   for (const side of [1, -1]) {
@@ -284,9 +301,9 @@ function build(numbers: FaceNumbers): Build {
     for (let r = 0; r < rings.length; r++) for (let i = 0; i < round; i++) {
       const t = (i / round) * 2 * Math.PI, up = Math.cos(t), back = Math.sin(t), lobe = ramp(-0.5, -1, up);
       const wide = (back > 0 ? 17 : 11) * (1 - 0.35 * lobe) * (1 + 0.12 * up), k = rings[r];
-      const y = up * 31 * k - 5, z = -back * wide * k - 10 - up * 3;
+      const y = up * 28 * k - 7, z = -back * wide * k - 10 - up * 3;
       const lift = out[r] * (r > 0 && r < 5 ? mix(back > 0 ? 1 : 0.35, 0.75, lobe) : 1) + (r === 5 ? -3 : 0);
-      vertex(b, [side * (skullAt(y / AY).w * AX * 0.965 + lift + Math.max(0, -z - 8) * 0.28), y, z], [side * 90, y], EAR, shades[r]);
+      vertex(b, [side * (skullAt(y / AY).w * AX * 0.965 + lift + Math.max(0, -z - 8) * 0.16), y, z], [side * 90, y], EAR, shades[r]);
     }
     for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < round; i++) {
       const a = first + r * round + i, c = first + r * round + ((i + 1) % round);
@@ -335,4 +352,33 @@ export function faceGeometry(): FaceGeometry {
   geometry.setAttribute('aPart', new THREE.BufferAttribute(part, 2));
   geometry.setIndex(rest.index);
   return { geometry, count, shapes };
+}
+
+const HEAD_PART = /(^|_)(head|ear[LR]|white[LR]|eye[LR]|lid[LR]|brow[LR]|mouth)$/;
+/** Is this one of the parts of a near body (by its mesh's name) that a lively face stands in for? */
+export function isHeadPart(name: string): boolean {
+  return HEAD_PART.test(name);
+}
+
+/** Take away the still head, for a face that moves in its place (`LivelyFaces`). Returns how many parts went. */
+export function dropHeadParts(root: THREE.Object3D): number {
+  const drop: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && isHeadPart(o.name)) drop.push(o);
+  });
+  for (const o of drop) o.removeFromParent();
+  return drop.length;
+}
+
+let still: THREE.Box3 | null = null;
+/** From the face's frame to a body's, read off that body's own head part: the same skull, whatever its size. */
+export function faceFitOf(head: THREE.Box3, out: THREE.Matrix4): THREE.Matrix4 {
+  if (!still) {
+    const g = faceSurface({ c: new THREE.Vector3(), ax: FACE_HEAD.ax, ay: FACE_HEAD.ay, az: FACE_HEAD.az });
+    g.computeBoundingBox();
+    still = g.boundingBox!;
+    g.dispose();
+  }
+  const a = still.getSize(new THREE.Vector3()), b = head.getSize(new THREE.Vector3()).divide(a);
+  return out.makeScale(b.x, b.y, b.z).setPosition(head.min.x - still.min.x * b.x, head.min.y - still.min.y * b.y, head.min.z - still.min.z * b.z);
 }

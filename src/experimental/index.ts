@@ -96,3 +96,7 @@ export { districtSteps, type Lot as BuildingLot } from './buildings/district';
 // Ground that keeps what pressed into it (tire tracks, footprints, drag marks, craters)
 export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKind, type GroundKindParams, type GroundStamp, type ReactingGround, type ReactingGroundOptions, type ReactingGroundStats, type StampShape } from '../webgpu/terrain/reactingGround';
 export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
+export { LivelyFace, LivelyFaces, uGlint as livelyFaceGlint, type FaceLook } from '../assets/livelyFaces';
+export { FaceMotion, FACE_MOODS, type FaceMood, type FaceTarget } from '../assets/humanoid/faceMotion';
+export { dropHeadParts, FACE_SHAPES, type FaceShape } from '../assets/humanoid/face';
+export { SpeechMeter, speechLike } from '../audio/speechMeter';

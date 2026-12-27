@@ -5,11 +5,13 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, instanceIndex, int, ivec2, length, max, mix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
+  abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
   positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
+import { crowdRim } from './crowdLight';
 import { FACE_AT, FACE_HEAD, FACE_PART, FACE_SHAPES, faceGeometry, type FaceShape } from './humanoid/face';
-import { humanoidHead, type HumanoidDims } from './humanoid/index';
+import { humanoidHead } from './humanoid/body';
+import type { HumanoidDims } from './humanoid/rig';
 
 /** TSL graphs mix many node types; checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -39,12 +41,15 @@ export class LivelyFace {
   /** Where the eyes look, from straight ahead: to the head's left and up, radians. */
   lookX = 0;
   lookY = 0;
+  /** How far each eye turns in, radians. */
+  cross = 0;
   /** White flash of a hit, as `CharacterModel` has it. */
   flash = 0;
   visible = true;
   readonly matrix = new THREE.Matrix4();
   readonly paint = new Float32Array(12);
-  private readonly fit = new THREE.Matrix4();
+  /** From the face's own frame to the body's. */
+  readonly fit = new THREE.Matrix4();
 
   constructor(look: FaceLook, dims?: HumanoidDims) {
     this.setLook(look);
@@ -100,7 +105,9 @@ function sharedFace(): { geometry: THREE.BufferGeometry; shapes: THREE.DataTextu
   return (shared = { geometry, shapes: tex });
 }
 
-class FaceMaterial extends THREE.MeshStandardNodeMaterial {
+type Built = THREE.MeshStandardNodeMaterial & { faceNormal: N };
+/** The normals of a face are the shapes' too. */
+const withNormals = <T extends new (...args: N[]) => THREE.NodeMaterial>(Base: T): N => class extends Base {
   faceNormal: N = null;
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
     const p = super.setupPosition(builder);
@@ -109,16 +116,19 @@ class FaceMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
-function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roughness: N; emissive: N } {
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges are the wrong way round means nothing in WGSL. */
+const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v));
+
+function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
   const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
   const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
   const moved: N = Fn(() => {
-    const p: N = vec3(positionGeometry).toVar();
+    const p: N = positionGeometry.toVar();
     for (let s = 0; s < FACE_SHAPES.length; s++) p.addAssign(shapes.load(at0.add(ivec2(s * 2, 0))).xyz.mul(texel(SHAPES + (s >> 2)).element(int(s & 3))));
     return p;
   })();
   const turned: N = Fn(() => {
-    const n: N = vec3(normalGeometry).toVar();
+    const n: N = normalGeometry.toVar();
     for (let s = 0; s < FACE_SHAPES.length; s++) n.addAssign(shapes.load(at0.add(ivec2(s * 2 + 1, 0))).xyz.mul(texel(SHAPES + (s >> 2)).element(int(s & 3))));
     return normalize(n);
   })();
@@ -128,7 +138,7 @@ function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roug
   // ---- Paint, by the spot on the still face, so it moves with the skin.
   const at: N = varying(attribute('aAt', 'vec2')), part: N = varying(attribute('aPart', 'vec2'));
   const skinIn: N = varying(texel(PAINT)), hairIn: N = varying(texel(PAINT + 1)), eyeIn: N = varying(texel(PAINT + 2)), gaze: N = varying(texel(LOOK));
-  const is = (k: number): N => smoothstep(0.5, 0.4, abs(part.x.sub(k)));
+  const is = (k: number): N => fall(0.5, 0.4, abs(part.x.sub(k)));
   const x = at.x, y = at.y, u = abs(x), shade = part.y;
   const bell = (dx: N, dy: N, sx: number, sy: number): N => exp(float(dx).div(sx).pow2().add(float(dy).div(sy).pow2()).mul(-0.5));
   const skin = skinIn.rgb, grain: N = mx_noise_float(vec3(at.mul(0.16), 3));
@@ -137,36 +147,36 @@ function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roug
   const warm = bell(u.sub(38), y.add(20), 15, 12).mul(0.55).add(bell(u, y.add(27), 11, 7).mul(0.5)).add(is(FACE_PART.EAR).mul(0.6)).add(bell(u.sub(31), y.sub(13), 17, 9).mul(0.3)).clamp(0, 1);
   let face: N = skin.mul(mix(vec3(1), vec3(1.08, 0.83, 0.78), warm)).mul(grain.mul(0.035).add(1));
   // Stubble.
-  const beard = smoothstep(-34, -56, y).mul(smoothstep(92, 60, u)).mul(smoothstep(-122, -96, y)).mul(float(1).sub(bell(u, y.add(48), 5, 4).mul(0.3)));
+  const beard = fall(-34, -56, y).mul(fall(92, 60, u)).mul(smoothstep(-122, -96, y)).mul(float(1).sub(bell(u, y.add(48), 5, 4).mul(0.3)));
   face = mix(face, mix(hairIn.rgb, skin, 0.45), beard.mul(skinIn.a).mul(mx_noise_float(vec3(at.mul(1.3), 9)).mul(0.25).add(0.6)));
   // Lips: a bow above, a bowl below.
   const m = u.div(FACE_AT.mouth.half), wide = max(float(1).sub(m.mul(m)), 0), dy = y.sub(FACE_AT.mouth.y);
   const top = sqrt(wide).mul(5.4).add(bell(u.sub(6), 0, 4.5, 1).mul(1.7)).sub(bell(u, 0, 2.4, 1).mul(0.6)), low = sqrt(wide).mul(8.6);
-  const lip = smoothstep(top.add(0.5), top.sub(0.7), dy).mul(smoothstep(low.negate().sub(0.6), low.negate().add(1), dy)).mul(smoothstep(1.02, 0.95, m));
+  const lip = fall(top.add(0.5), top.sub(0.7), dy).mul(smoothstep(low.negate().sub(0.6), low.negate().add(1), dy)).mul(fall(1.02, 0.95, m));
   const lipColour = mix(skin.mul(vec3(0.93, 0.62, 0.58)), vec3(0.5, 0.075, 0.085).mul(skin.g.add(0.5)), eyeIn.a.sub(0.35).max(0).mul(1.3));
   face = mix(face, lipColour.mul(select(dy.greaterThan(0), 0.84, 1)), lip.mul(eyeIn.a.mul(0.6).add(0.45).min(1)));
-  face = face.mul(float(1).sub(smoothstep(1.3, 0, abs(dy)).mul(smoothstep(1.1, 0.98, m)).mul(0.5)));
+  face = face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(0.5)));
   // Nostrils and the crease over the lid.
-  face = face.mul(float(1).sub(smoothstep(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8)));
+  face = face.mul(float(1).sub(fall(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8)));
   const e = x.abs().sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
-  face = face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(smoothstep(1.15, 0.8, abs(e))).mul(0.34)));
+  face = face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(fall(1.15, 0.8, abs(e))).mul(0.34)));
   // Brows: strokes that lean outward, thin at the ends.
-  const b = u.sub(30).div(21), middle = float(38).add(b.mul(0.9)).sub(b.mul(b).mul(3.4)).sub(max(b, 0).pow(3).mul(4.5));
-  const thick = hairIn.a.mul(3.3).mul(smoothstep(1.02, 0.1, b)).mul(smoothstep(-1.12, -0.7, b)), stroke = mx_noise_float(vec3(u.mul(0.85).sub(y.mul(0.55)), y.mul(0.16), 5));
-  const brow = smoothstep(thick.add(0.5), thick.sub(0.9), abs(y.sub(middle)).add(stroke.mul(1.7))).mul(smoothstep(0.1, 0.8, thick));
+  const b = u.sub(30).div(21), bow = b.sub(0.3), middle = float(37.8).sub(bow.mul(bow).mul(select(bow.greaterThan(0), 9, 1)));
+  const thick = hairIn.a.mul(3.1).mul(fall(1.04, 0.05, b)).mul(smoothstep(-1.15, -0.6, b)), stroke = mx_noise_float(vec3(u.mul(1.9).sub(y.mul(1.05)), y.mul(0.2), 5));
+  const brow = fall(thick.add(0.9), thick.sub(1.1), abs(y.sub(middle)).add(stroke.mul(1.1))).mul(smoothstep(0.1, 1, thick)).mul(stroke.mul(0.28).add(0.86));
   face = mix(face, hairIn.rgb.mul(0.62).add(skin.mul(0.03)), brow.mul(0.88));
   face = face.mul(mix(vec3(1), vec3(0.93, 0.66, 0.6), float(1).sub(shade).mul(1.1).clamp(0, 1))).mul(mix(1, shade, 0.62));
 
   // Eyes: the ball's own direction against where it looks.
-  const d2 = vec2(u.sub(FACE_AT.eye.x).mul(select(x.lessThan(0), -1, 1)), y.sub(FACE_AT.eye.y)).div(FACE_AT.eye.ball), dir = vec3(d2, sqrt(max(float(1).sub(dot(d2, d2)), 0.0001)));
-  const way = vec3(sin(gaze.x), sin(gaze.y), 1), off = acos(clamp(dot(dir, normalize(way)), -1, 1)), iris = off.div(0.415);
-  const rays = mx_noise_float(vec3(normalize(dir.sub(normalize(way)).add(1e-5)).mul(5.5))).mul(0.22).add(1);
+  const d2: N = vec2(u.sub(FACE_AT.eye.x).mul(select(x.lessThan(0), -1, 1)), y.sub(FACE_AT.eye.y)).div(FACE_AT.eye.ball), dir = vec3(d2, sqrt(max(float(1).sub(dot(d2, d2)), 0.0001)));
+  const turn: N = gaze.x.sub(select(x.lessThan(0), gaze.w.negate(), gaze.w)), ahead: N = vec3(turn.sin().mul(gaze.y.cos()), gaze.y.sin(), turn.cos().mul(gaze.y.cos())), off = acos(clamp(dot(dir, ahead), -1, 1)), iris = off.div(0.415);
+  const round: N = normalize(dir.xy.sub(ahead.xy).add(1e-5)), rays = mx_noise_float(vec3(round.mul(4.3).add(0.41), 2.5)).mul(0.2).add(1);
   const inIris = mix(eyeIn.rgb.mul(1.5), eyeIn.rgb.mul(0.7), smoothstep(0.35, 0.95, iris)).mul(rays).mul(mix(1, 0.3, smoothstep(0.78, 1, iris)));
   const white = mix(vec3(0.8, 0.765, 0.73), vec3(0.72, 0.5, 0.45), smoothstep(0.55, 0.98, abs(d2.x)).mul(0.7));
-  const lidShadow = mix(0.42, 1, smoothstep(7.6, 1.5, y.sub(FACE_AT.eye.y)));
+  const lidShadow = mix(0.42, 1, fall(7.6, 1.5, y.sub(FACE_AT.eye.y)));
   const eye = mix(inIris.mul(smoothstep(0.4, 0.46, iris)), white, smoothstep(0.95, 1.04, iris)).mul(lidShadow);
 
-  const teeth = vec3(0.78, 0.74, 0.66).mul(mix(0.55, 1, smoothstep(0, 0.12, abs(sin(x.mul(0.42)))))).mul(shade).mul(mix(0.35, 1, smoothstep(20, 8, u)));
+  const teeth = vec3(0.78, 0.74, 0.66).mul(mix(0.55, 1, smoothstep(0, 0.12, abs(sin(x.mul(0.42)))))).mul(shade).mul(mix(0.35, 1, fall(20, 8, u)));
   const inside = vec3(0.2, 0.035, 0.035).mul(shade);
   const rim = skin.mul(vec3(1.0, 0.68, 0.62)), lash = mix(hairIn.rgb.mul(0.2), vec3(0.012), 0.5);
   const eyeK = is(FACE_PART.EYE), teethK = is(FACE_PART.TEETH), insideK = is(FACE_PART.MOUTH);
@@ -180,8 +190,8 @@ function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roug
   // The sky in a wet eye, wherever the light is.
   const up = cameraViewMatrix.transformDirection(vec3(0, 1, 0)), bounce = reflect(positionViewDirection.negate(), normalView);
   const glint = smoothstep(0.972, 0.985, dot(bounce, normalize(up.mul(0.62).add(vec3(-0.34, 0, 0.72))))).mul(eyeK).mul(uGlint);
-  const emissive = vec3(gaze.z).add(glint);
-  return { position, normal, color, roughness, emissive };
+  const emissive = vec3(gaze.z).add(glint), worldNormal = varying(normalize(modelWorldMatrix.mul(vec4(normal, 0)).xyz));
+  return { position, normal, color, roughness, emissive, rim: crowdRim(worldNormal).mul(float(1).sub(eyeK).sub(teethK).sub(insideK).max(0)) };
 }
 
 /** How bright the sky's reflection in the eyes is (0 at night). */
@@ -194,20 +204,21 @@ export class LivelyFaces {
   private readonly data: Float32Array;
   private readonly table: THREE.DataTexture;
 
-  constructor(readonly capacity = 8) {
+  /** `like`: shaded as a `CharacterBatch` is (the default), or as a body with a standard material. */
+  constructor(readonly capacity = 8, like: 'crowd' | 'standard' = 'crowd') {
     const { geometry, shapes } = sharedFace();
     this.data = new Float32Array(ROW * capacity * 4);
     this.table = new THREE.DataTexture(this.data, ROW, capacity, THREE.RGBAFormat, THREE.FloatType);
     this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
     this.table.generateMipmaps = false;
     this.table.needsUpdate = true;
-    const nodes = faceNodes(texture(this.table), texture(shapes)), material = new FaceMaterial();
+    const nodes = faceNodes(texture(this.table), texture(shapes)), material: Built = new (withNormals<N>(like === 'crowd' ? THREE.MeshLambertNodeMaterial : THREE.MeshStandardNodeMaterial))();
     material.name = 'lively-faces';
     material.positionNode = nodes.position;
     material.faceNormal = nodes.normal;
     material.colorNode = vec4(nodes.color, 1);
-    material.roughnessNode = nodes.roughness;
-    material.emissiveNode = nodes.emissive;
+    if (like === 'standard') material.roughnessNode = nodes.roughness;
+    material.emissiveNode = like === 'crowd' ? nodes.emissive.add(nodes.rim) : nodes.emissive;
     material.side = THREE.DoubleSide;
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.name = 'lively-faces';
@@ -238,6 +249,7 @@ export class LivelyFaces {
       d[o + LOOK * 4] = f.lookX;
       d[o + LOOK * 4 + 1] = f.lookY;
       d[o + LOOK * 4 + 2] = f.flash;
+      d[o + LOOK * 4 + 3] = f.cross;
       d.set(f.shapes, o + SHAPES * 4);
       this.mesh.setMatrixAt(row++, f.matrix);
     }
