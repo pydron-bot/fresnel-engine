@@ -209,6 +209,7 @@ export class Splats {
       const seed: N = fract(float(id.bitAnd(uint(0xffff))).mul(0.61803399)).toVar(), seed2: N = fract(seed.mul(71.7));
       const late: N = min(length(place.sub(this.from)).div(this.reach), 1).mul(0.55).add(seed.mul(0.18));
       const here: N = clamp((this.reveal as N).mul(1.001).sub(late).div(0.27), 0, 1).toVar(), set: N = here.mul(here).mul(float(3).sub(here.mul(2))).toVar(), away: N = float(1).sub(set).toVar();
+      If(away.greaterThan(0), () => {
       const drift: N = vec3(
         sin((this.time as N).mul(0.31).add(seed.mul(40)).add(place.z.div(this.reach).mul(5))),
         sin((this.time as N).mul(0.23).add(seed2.mul(40))).mul(0.6).add(0.45),
@@ -217,9 +218,12 @@ export class Splats {
       const angle: N = away.mul(away).mul(0.7), px: N = place.x.sub((this.from as N).x), pz: N = place.z.sub((this.from as N).z);
       const turned: N = vec3(px.mul(cos(angle)).sub(pz.mul(sin(angle))).add((this.from as N).x), place.y, px.mul(sin(angle)).add(pz.mul(cos(angle))).add((this.from as N).z));
       place.assign(turned.add(drift));
+      });
       // ---- Wind.
+      If(sway.greaterThan(0), () => {
       const gust: N = sin((this.time as N).mul(1.7).add(place.x.mul(0.9)).add(place.z.mul(0.7))).mul(0.6).add(sin((this.time as N).mul(4.3).add(place.x.mul(3.1)).add(place.y.mul(2.3)).add(seed.mul(3))).mul(0.3)).add(0.35);
       place.addAssign(vec3(1, -0.18, 0.55).mul(gust).mul(sway).mul(this.wind).mul(0.045));
+      });
 
       const view: N = modelViewMatrix.mul(vec4(place, 1)).toVar(), world: N = modelWorldMatrix.mul(vec4(place, 1)).xyz.toVar(), clip: N = cameraProjectionMatrix.mul(view).toVar(), far: N = view.z.negate().toVar();
       const result: N = vec4(0, 0, 2, 1).toVar();

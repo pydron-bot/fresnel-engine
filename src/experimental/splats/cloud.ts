@@ -65,35 +65,48 @@ export function visibleSplats(cloud: SplatCloud): Uint32Array {
 }
 
 /**
- * At most `limit` splats, the ones that matter most to the picture: how much of it each can cover, times its opacity.
- * The size counts for less than its full area, or a few huge blurs of the far distance would cost all of the detail near by.
+ * At most `limit` splats. The more a splat can cover of the picture, the surer it stays; of the small ones a part goes, evenly
+ * over the place, and those that stay grow to cover what the others did. So detail is lost, but no holes appear.
  */
 export function thinSplats(cloud: SplatCloud, limit: number): SplatCloud {
   const seen = visibleSplats(cloud);
   if (seen.length <= limit) return seen.length === cloud.count ? cloud : pickSplats(cloud, seen);
-  // Counted into fine steps of worth, so millions need no sorting.
-  const STEPS = 4096, worth = new Uint16Array(seen.length), steps = new Uint32Array(STEPS);
+  const worth = new Float32Array(seen.length);
   for (let j = 0; j < seen.length; j++) {
-    const i = seen[j], [a, b, c] = [cloud.scale[i * 3], cloud.scale[i * 3 + 1], cloud.scale[i * 3 + 2]];
-    const area = Math.max(a * b, b * c, a * c), w = Math.log2(Math.max(1e-30, (cloud.color[i * 4 + 3] / 255) * Math.pow(area, 0.35)));
-    const step = Math.min(STEPS - 1, Math.max(0, Math.floor((w + 36) * 64)));
-    worth[j] = step;
-    steps[step]++;
+    const i = seen[j], a = cloud.scale[i * 3], b = cloud.scale[i * 3 + 1], c = cloud.scale[i * 3 + 2];
+    worth[j] = (cloud.color[i * 4 + 3] / 255) * Math.pow(Math.max(a * b, b * c, a * c), 0.25);
   }
-  let room = limit, least = STEPS;
-  while (least > 0 && steps[least - 1] <= room) room -= steps[--least];
-  // Of the step that fits only in part, take some spread over all of them.
-  const partly = least - 1, share = partly >= 0 && steps[partly] ? room / steps[partly] : 0, keep = new Uint32Array(limit);
-  let n = 0, owed = 0;
-  for (let j = 0; j < seen.length; j++) {
-    if (worth[j] === partly) {
-      owed += share;
-      if (owed < 1) continue;
-      owed -= 1;
-    } else if (worth[j] < least) continue;
-    if (n < limit) keep[n++] = seen[j];
+  // The chance to stay is min(1, k × worth); k is found so that as many stay as there is room for.
+  let lo = 0, hi = 1;
+  const stay = (k: number): number => {
+    let sum = 0;
+    for (let j = 0; j < worth.length; j++) sum += Math.min(1, k * worth[j]);
+    return sum;
+  };
+  while (stay(hi) < limit && hi < 1e30) hi *= 4;
+  for (let step = 0; step < 40; step++) {
+    const k = (lo + hi) / 2;
+    if (stay(k) > limit) hi = k;
+    else lo = k;
   }
-  return pickSplats(cloud, keep.subarray(0, n));
+  const keep = new Uint32Array(limit), grow = new Float32Array(limit);
+  let n = 0, owed = 0.5;
+  for (let j = 0; j < seen.length && n < limit; j++) {
+    const chance = Math.min(1, lo * worth[j]);
+    owed += chance;
+    if (owed < 1) continue;
+    owed -= 1;
+    keep[n] = seen[j];
+    grow[n++] = Math.min(2.2, 1 / Math.sqrt(Math.max(1e-6, chance)));
+  }
+  const out = pickSplats(cloud, keep.subarray(0, n));
+  for (let i = 0; i < n; i++) if (grow[i] > 1.001) {
+    // Wider, not thicker: the shortest axis is what makes it a surface.
+    let thin = 0;
+    for (let a = 1; a < 3; a++) if (out.scale[i * 3 + a] < out.scale[i * 3 + thin]) thin = a;
+    for (let a = 0; a < 3; a++) if (a !== thin) out.scale[i * 3 + a] *= grow[i];
+  }
+  return out;
 }
 
 /** The middle of the place and how far most of it reaches: single stray splats far away hardly count. */
