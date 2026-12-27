@@ -160,7 +160,10 @@ export async function startRoads() {
                 : 'Tap + Road to begin.'),
     );
   }
+  const strokes: number[] = [];
   function map() {
+    drag = undefined;
+    strokes.length = 0;
     draft = null;
     adding = false;
     v.change('edit');
@@ -229,8 +232,15 @@ export async function startRoads() {
       ui();
     };
   get('undo').onclick = () => {
-    if (draft) map();
-    else update(() => project.undo());
+    if (draft) {
+      if (drag) cancel();
+      else draft.length = strokes.pop() ?? 0;
+      if (!draft.length) map();
+      else ui();
+      return;
+    }
+    cancel();
+    update(() => project.undo());
   };
   get('redo').onclick = () => update(() => project.redo());
   get('new').onclick = () => {
@@ -397,11 +407,12 @@ export async function startRoads() {
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
-    const { points, start } = drag;
+    const { points, start, before } = drag;
     drag = undefined;
     const p = pick(e);
     if (draft) {
       if (p && draft.length < 128 && d2(draft.at(-1)!, p) > 3) draft.push(p);
+      if (draft.length > before) strokes.push(before);
       handles();
       return;
     }

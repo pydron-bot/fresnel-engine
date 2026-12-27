@@ -84,6 +84,28 @@ try {
     await ready();
     await snap('plan');
     const initial = await src();
+    await click('#new');
+    const start = await at(-40, 32),
+      stop = await at(20, 30);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(stop.x, stop.y, { steps: 6 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await src(), initial, 'cancelled stroke must not replace R1');
+    assert.equal(await page.locator('#undo').isDisabled(), true);
+    await click('#new');
+    await tap(-37, 32);
+    await tap(-27, 32);
+    await drag(await at(-15, 30), await at(40, 32));
+    await click('#undo');
+    assert.equal(await page.locator('#overlay circle').count(), 2);
+    await click('#undo');
+    assert.equal(await page.locator('#overlay circle').count(), 1);
+    assert.equal(await page.locator('#new').textContent(), 'Finish');
+    await click('#undo');
+    assert.equal(await page.locator('#new').textContent(), '+ Road');
+    assert.equal(await src(), initial);
     await drag(await at(-32, 1), await at(-15, 12));
     const moved = await src();
     assert.ok(JSON.parse(moved)[0].points[1].x > -20, 'crossed border');
