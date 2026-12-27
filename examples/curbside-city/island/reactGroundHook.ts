@@ -7,6 +7,7 @@
  * zero play-time compiles.
  */
 import * as TSL from 'three/tsl';
+import type { PlaceGround } from '../places/types';
 import type { GroundKind, ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,16 +20,9 @@ export function reactingGroundResolutionForTier(tier: string): number {
   return tier === 'phone' || tier === 'low' || tier === 'medium' ? 512 : 1024;
 }
 
-/**
- * Dominant ground surface kind per town for decay fade rates & stamp loose-ground softness (Job 94 #4).
- * Low Key and Palmera count as `sand` so coastal tracks stay soft and persist like sand; Northpass and Northridge
- * use `snow` when cover > 0.14 and `gravel` otherwise; City/Sterling/Test Lake use `grass`.
- */
-export function classifyCurbsideGroundKind(mapId: string, snowCover: number, onBeachSand = false): GroundKind {
-  if (snowCover > 0.14) return 'snow';
-  if (mapId === 'lowkey' || mapId === 'palmera' || onBeachSand) return 'sand';
-  if (mapId === 'northpass' || mapId === 'northridge') return 'gravel';
-  return 'grass';
+/** What the bare ground of a place is for tracks: how soft it is and how long they stay. Under snow it is the snow. */
+export function groundKindFor(tracks: PlaceGround['tracks'], snowCover: number): GroundKind {
+  return snowCover > 0.14 ? 'snow' : (tracks?.kind ?? 'grass');
 }
 
 /**

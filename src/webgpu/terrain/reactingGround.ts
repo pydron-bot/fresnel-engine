@@ -419,7 +419,8 @@ export function buildReactingGround(
   const aParamsAttr = new THREE.InstancedBufferAttribute(aParamsArr, 4);
   const aMetaAttr = new THREE.InstancedBufferAttribute(aMetaArr, 4);
   const aShiftAttr = new THREE.InstancedBufferAttribute(aShiftArr, 4);
-  for (const attr of [aBoxAttr, aEndAAttr, aParamsAttr, aMetaAttr, aShiftAttr]) attr.setUsage(THREE.DynamicDrawUsage);
+  const stampAttrs = [aBoxAttr, aEndAAttr, aParamsAttr, aMetaAttr, aShiftAttr];
+  for (const attr of stampAttrs) attr.setUsage(THREE.DynamicDrawUsage);
   stampGeo.setAttribute('aBox', aBoxAttr);
   stampGeo.setAttribute('aEndA', aEndAAttr);
   stampGeo.setAttribute('aParams', aParamsAttr);
@@ -1207,11 +1208,12 @@ export function buildReactingGround(
         }
         queueLen = 0;
         if (instCount > 0) {
-          aBoxAttr.needsUpdate = true;
-          aEndAAttr.needsUpdate = true;
-          aParamsAttr.needsUpdate = true;
-          aMetaAttr.needsUpdate = true;
-          aShiftAttr.needsUpdate = true;
+          // Only the stamps of this frame are sent, not the whole pool.
+          for (const a of stampAttrs) {
+            a.clearUpdateRanges();
+            a.addUpdateRange(0, instCount * 4);
+            a.needsUpdate = true;
+          }
           stampGeo.instanceCount = instCount;
           renderer.setRenderTarget(activeRt);
           renderer.render(stampScene, decayCam);

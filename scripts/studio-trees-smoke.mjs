@@ -63,6 +63,25 @@ async function visit(phone) {
     await (await pending).saveAs(join(work, filename));
   };
   try {
+    if (!prod && phone) {
+      // Exercise the actual pre-upgrade GLB and the editor commit boundary.
+      await page.route('**/legacy-tree.html',route=>route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><body></body>'}));
+      await page.goto(host.resolvedUrls.local[0]+'legacy-tree.html');
+      await page.evaluate(async data=>{
+        const {editTree}=await import('/studio/trees/editor.ts');
+        const original=Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer;
+        window.renamed=editTree({manifest:{assets:{tree:{name:'Oak'}}},asset:async()=>original},'tree',async (label,edit)=>{
+          await edit({replaceAsset:async(id,bytes,ext,metadata)=>{
+            window.sameTree=bytes===original && metadata.name==='Young oak' && id==='tree';
+          }});
+        });
+      },readFileSync('tests/fixtures/oak-rc83.glb').toString('base64'));
+      await grown();
+      await page.getByText(/Renaming alone keeps it/).waitFor();
+      await field('Tree name').fill('Young oak');
+      await act(btn('Save tree'));
+      assert.equal(await page.evaluate(async()=>{await window.renamed;return window.sameTree;}),true);
+    }
     await page.goto(host.resolvedUrls.local[0] + 'studio/home.html');
     await act('#project-new');
     await field('Name').fill('Overlook');

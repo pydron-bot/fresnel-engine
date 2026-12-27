@@ -98,6 +98,8 @@ interface VehicleSlotState {
   has: Uint8Array;
   phase: number;
   tag: number;
+  /** The step it was last seen in: one that was away or in the air starts a new track. */
+  seen: number;
 }
 
 interface FootSlotState {
@@ -118,6 +120,7 @@ export function createCurbsideTrackEmitter(): CurbsideTrackEmitter {
   const vehicles = new Map<number, VehicleSlotState>();
   const feet = new Map<number, FootSlotState>();
   const hulls = new Map<number, HullSlotState>();
+  let stepNo = 0;
   const scratchStamp: GroundStamp = {
     shape: 'tire', ax: 0, az: 0, bx: 0, bz: 0, width: 0.16, depth: 1, rim: 0.95, expose: 0.85, phase: 0, slip: 0, wet: 0,
   };
@@ -125,7 +128,7 @@ export function createCurbsideTrackEmitter(): CurbsideTrackEmitter {
   const getVehicleState = (slot: number, tag: number): VehicleSlotState => {
     let st = vehicles.get(slot);
     if (!st) {
-      st = { wx: new Float64Array(4), wz: new Float64Array(4), has: new Uint8Array(4), phase: 0, tag };
+      st = { wx: new Float64Array(4), wz: new Float64Array(4), has: new Uint8Array(4), phase: 0, tag, seen: stepNo };
       vehicles.set(slot, st);
     } else if (st.tag !== tag) {
       st.has[0] = 0; st.has[1] = 0; st.has[2] = 0; st.has[3] = 0;
@@ -206,6 +209,8 @@ export function createCurbsideTrackEmitter(): CurbsideTrackEmitter {
     const slip = v.slip ?? 0;
     const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
     const st = getVehicleState(v.slot, v.tag ?? 0);
+    if (st.seen !== stepNo - 1) st.has.fill(0);
+    st.seen = stepNo;
     if (v.wheels === 2) {
       const wb2 = wb * 0.72;
       return stampOneWheel(rg, st, 0, v.x + wb2 * sy, v.z + wb2 * cy, w, dMax, slip)
@@ -326,6 +331,7 @@ export function createCurbsideTrackEmitter(): CurbsideTrackEmitter {
     },
     step(dt, rg, snap) {
       let count = 0;
+      stepNo++;
       if (snap.playerCar) count += stampVehicle(rg, snap.focusX, snap.focusZ, snap.playerCar);
       else forgetVehicle(TRACK_SLOT_PLAYER_CAR);
       if (snap.playerFoot) count += stampFoot(rg, snap.focusX, snap.focusZ, snap.playerFoot);

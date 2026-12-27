@@ -256,10 +256,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const time = worldLight.time;
   const skyTint = worldLight.skyTint;
 
+  const phone = tier === 'phone' || tier === 'low';
   const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
     if (shore) return shore.land(w, sand, wpx, glow, soft);
     if (rural) {
-      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
+      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell, phone);
       const m = ubMist(w, float(0), 0.9);
       glow.addAssign(ubMistColour().mul(m).mul(0.08));
       return mix(c, ubMistColour(), m.mul(0.55));
@@ -507,14 +508,15 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
     if (reactGround) {
       // Single shared softness gate: 0 on concrete yards, tiles, wave mosaic, boardwalk & car parks; * (1 - water).
-      const softLand = soft.mul(float(1).sub(water));
+      // (Under StormSea `water` is 0, so there the tracks end at the waterline.)
+      const dry = hasStormSea ? select(isInland, float(1), smoothstep(-0.35, 0.2, coast)) : float(1);
+      const softLand = soft.mul(float(1).sub(water)).mul(dry);
       out.assign(applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow), softLand));
     }
     isSea.assign(water);
     return vec4(out, 1);
   });
   // In relief: land to the horizon, no beaches, and mountain water.
-  const phone = tier === 'phone' || tier === 'low';
   const canopy = lift && !shore ? new Canopy(lift) : null;
   const mountainColour = lift && canopy ? TSL.Fn(() => {
     const w = positionWorld.xz.toVar();

@@ -7,7 +7,7 @@
  *   node scripts/curbside-counts.mjs --dir=dist-counts [--scenes=beach,sterling] [--ways=drive,chase,still]
  *     [--backend=webgpu|webgl] [--tier=phone] [--seconds=60] [--warm=20] [--list=14] [--json=FILE] [--budget]
  *
- * For a minute along the City's seafront (`beach`) and round Port Sterling (`sterling`), driving, with the police behind
+ * For a minute along the City's seafront (`beach`) and round Port Sterling (`sterling`), and along the seafront at night in rain (`night`), driving, with the police behind
  * the car, and standing still, each after 20 s of the same to warm up:
  *
  *   memory      made per frame, from the browser's own sampling of allocations, what was collected again included; by
@@ -34,7 +34,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v.length ? v.join('=') : 'true'];
 }));
 const tier = args.tier ?? 'phone', backend = args.backend ?? 'webgpu', seconds = Number(args.seconds ?? 60), warm = Number(args.warm ?? 20), LIST = Number(args.list ?? 14);
-const SCENES = { beach: { map: 'city', tour: ROUTES.beach.pts }, sterling: { map: 'sterling', tour: TOURS.sterling } };
+const SCENES = { beach: { map: 'city', tour: ROUTES.beach.pts }, sterling: { map: 'sterling', tour: TOURS.sterling }, night: { map: 'city', tour: ROUTES.beach.pts, hour: '22', rain: '1' } };
 const WAYS = { drive: [], chase: [{ at: 0, for: 1e9, what: 'police' }], still: [{ at: 0, for: 1e9, what: 'stop' }] };
 async function run(origin, sceneName, way) {
   const scene = SCENES[sceneName];
@@ -48,7 +48,7 @@ async function run(origin, sceneName, way) {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }));
     // From the first frame of the game on: otherwise the town has lived for as long as the machine took.
     await page.addInitScript(() => (window.__holdWhen = () => !!window.curbsideDemo?.loop?.isRunning && !!window.curbsidePage?.map));
-    const params = new URLSearchParams({ map: scene.map, play: '1', tier, hour: '14', rain: args.rain ? '1' : '0', view: 'chase', seed: '7', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
+    const params = new URLSearchParams({ map: scene.map, play: '1', tier, hour: scene.hour ?? '14', rain: args.rain ? '1' : scene.rain ?? '0', view: 'chase', seed: '7', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
     await page.goto(`${origin}${args.page ?? '/index.html'}?${params}`, { waitUntil: 'load', timeout: 120_000 });
     await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
@@ -116,18 +116,21 @@ const limit = (made, sent, most) => ({ 'objects made, KB a frame': made, 'sent, 
 const LIMITS = tier !== 'phone' || backend !== 'webgpu' ? {} : {
   'beach drive': limit(130, 110, 180), 'beach chase': limit(155, 160, 200), 'beach still': limit(130, 140, 180),
   'sterling drive': limit(130, 95, 64), 'sterling chase': limit(155, 125, 200), 'sterling still': limit(130, 165, 64),
+  'night drive': limit(150, 205, 180),
 };
 
 const scenes = (args.scenes ?? 'beach,sterling').split(','), ways = (args.ways ?? 'drive,chase,still').split(',');
+const runs = scenes.flatMap((s) => ways.map((w) => [s, w]));
+if (!args.scenes && !args.ways) runs.push(['night', 'drive']);
 // A check without limits would find everything in order.
-const without = args.budget ? scenes.flatMap((s) => ways.map((w) => `${s} ${w}`)).filter((name) => !LIMITS[name]) : [];
+const without = args.budget ? runs.map((r) => r.join(' ')).filter((name) => !LIMITS[name]) : [];
 if (without.length) { console.error(`--budget: there are no limits for ${without.join(', ')} on ${tier}/${backend}`); process.exit(2); }
 
 const { server, origin } = await serve(args.dir ?? 'dist-counts');
 const result = { backend, tier, seconds, scenes: {} };
 let failed = 0;
 try {
-  for (const scene of scenes) for (const way of ways) {
+  for (const [scene, way] of runs) {
     const name = `${scene} ${way}`, r = await run(origin, scene, way), again = args.twice ? await run(origin, scene, way) : null;
     result.scenes[name] = args.json ? { ...r, again: again?.figures } : undefined;
     console.log(`\n== ${name} · ${tier}/${backend}: ${r.frames} frames`);

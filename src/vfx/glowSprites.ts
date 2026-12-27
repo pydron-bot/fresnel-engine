@@ -238,7 +238,7 @@ export class GlowSprites {
     const dx = this.eye.x - x;
     const dy = this.eye.y - y;
     const dz = this.eye.z - z;
-    const d = Math.hypot(dx, dy, dz);
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < 1e-4) return 1;
     const t = Math.min(1, Math.max(0, (FACE_FLAT_FROM - dy / d) / (FACE_FLAT_FROM - FACE_FULL_BELOW)));
     return t * t * (3 - 2 * t);
@@ -284,7 +284,7 @@ export class GlowSprites {
     let vx = this.eye.x - x;
     let vy = this.eye.y - y;
     let vz = this.eye.z - z;
-    const dist = Math.hypot(vx, vy, vz);
+    const dist = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (dist < 1e-4) return;
     vx /= dist;
     vy /= dist;
@@ -303,7 +303,7 @@ export class GlowSprites {
       nx -= d * lx;
       nz -= d * lz;
     }
-    const nl = Math.hypot(nx, ny, nz);
+    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
     if (facing !== 'both') {
       // Edge-on about its axis: fade it out (a tail-light bar seen from the side).
       const e = Math.min(1, Math.max(0, (nl - 0.12) / 0.3));
@@ -319,7 +319,7 @@ export class GlowSprites {
       ny = 1;
       nz = 0;
     }
-    const n2 = Math.hypot(nx, ny, nz);
+    const n2 = Math.sqrt(nx * nx + ny * ny + nz * nz);
     nx /= n2;
     ny /= n2;
     nz /= n2;
@@ -335,7 +335,7 @@ export class GlowSprites {
         ax = 0 * nz - lz * ny;
         ay = lz * nx - lx * nz;
         az = lx * ny - 0 * nx;
-        const al = Math.hypot(ax, ay, az);
+        const al = Math.sqrt(ax * ax + ay * ay + az * az);
         if (al < 1e-4) {
           ax = wx; ay = 0; az = wz;
         } else {

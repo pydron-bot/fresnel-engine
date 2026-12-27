@@ -10,7 +10,8 @@ import {
   TRACK_SLOT_TRAFFIC_BASE,
   createCurbsideTrackEmitter,
 } from '../examples/curbside-city/island/trackEmitter';
-import { classifyCurbsideGroundKind, reactingGroundResolutionForTier } from '../examples/curbside-city/island/reactGroundHook';
+import { placeFor } from '../examples/curbside-city/places/index';
+import { groundKindFor, reactingGroundResolutionForTier } from '../examples/curbside-city/island/reactGroundHook';
 
 function fakeRg() {
   const stamps: GroundStamp[] = [];
@@ -32,15 +33,16 @@ describe('Curbside reacting tracks (Job 86 + Job 94)', () => {
     expect(reactingGroundResolutionForTier('high')).toBe(1024);
     expect(reactingGroundResolutionForTier('ultra')).toBe(1024);
 
-    // Low Key & Palmera count as sand everywhere (Job 94 #4)
-    expect(classifyCurbsideGroundKind('lowkey', 0)).toBe('sand');
-    expect(classifyCurbsideGroundKind('palmera', 0)).toBe('sand');
-    expect(classifyCurbsideGroundKind('northpass', 0.6)).toBe('snow');
-    expect(classifyCurbsideGroundKind('northridge', 0.6)).toBe('snow');
-    expect(classifyCurbsideGroundKind('northpass', 0)).toBe('gravel');
-    expect(classifyCurbsideGroundKind('city', 0)).toBe('grass');
-    expect(classifyCurbsideGroundKind('sterling', 0)).toBe('grass');
-    expect(classifyCurbsideGroundKind('testlake', 0)).toBe('grass');
+    // Low Key and Palmera count as sand everywhere.
+    const kind = (id: string, snow: number) => groundKindFor(placeFor(id).ground.tracks, snow);
+    expect(kind('lowkey', 0)).toBe('sand');
+    expect(kind('palmera', 0)).toBe('sand');
+    expect(kind('northpass', 0.6)).toBe('snow');
+    expect(kind('northridge', 0.6)).toBe('snow');
+    expect(kind('northpass', 0)).toBe('gravel');
+    expect(kind('city', 0)).toBe('grass');
+    expect(kind('sterling', 0)).toBe('grass');
+    expect(kind('testlake', 0)).toBe('grass');
   });
 
   it('stamps player, police, traffic (4 & 2 wheels), officers, nearby pedestrians and only beached boats', () => {
@@ -148,5 +150,18 @@ describe('Curbside reacting tracks (Job 86 + Job 94)', () => {
       playerCar: { slot: TRACK_SLOT_PLAYER_CAR, x: 4, z: 2, yaw: 0, tag: 2 },
     });
     expect(f.stamps.length).toBe(0);
+  });
+
+  it('draws no track under a hop: a vehicle that was not on the ground in the last step starts anew', () => {
+    const f = fakeRg(), em = createCurbsideTrackEmitter();
+    const at = (z: number | null) => em.step(1 / 60, f.rg, {
+      focusX: 0, focusZ: 0, wetness: 0, snowRate: 0,
+      trafficCars: z === null ? [] : [{ slot: TRACK_SLOT_TRAFFIC_BASE, x: 0, z, yaw: 0 }],
+    });
+    at(0); expect(at(0.2)).toBe(4);
+    at(null); at(null);
+    expect(at(3.2)).toBe(0);
+    expect(at(3.4)).toBe(4);
+    for (const s of f.stamps) expect(Math.hypot(s.bx - s.ax, s.bz - s.az)).toBeLessThan(0.3);
   });
 });

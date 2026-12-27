@@ -85,7 +85,7 @@ try {
       ['End', 100],
     ]) {
       await age.press(key);
-      await page.waitForFunction((y) => window.__orchard.age === y, years, {
+      await page.waitForFunction((y) => window.__orchard.age === y && !window.__orchard.baking, years, {
         timeout: 125000,
       });
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));

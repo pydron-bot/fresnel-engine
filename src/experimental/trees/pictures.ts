@@ -1,8 +1,20 @@
 import * as T from 'three/webgpu';
-import { attribute, uv, vec2, vec3, uniform, texture, normalMap, mix, positionLocal, type normalView } from 'three/tsl';
+import {
+  attribute,
+  uv,
+  vec2,
+  vec3,
+  uniform,
+  texture,
+  normalMap,
+  mix,
+  positionLocal,
+  type normalView,
+} from 'three/tsl';
 import { blend, glow, send, type Plant, type treeMaps } from './grove';
 import type { DesignedTree } from './grow';
 import type { WindField } from '../../webgpu/foliage/wind';
+import { family } from './kinds';
 import { cut, picture } from './raster';
 
 export function atlasSize(count: number, high: boolean) {
@@ -16,10 +28,21 @@ export function atlasSize(count: number, high: boolean) {
   return { columns, rows, cell, bytes: columns * rows * cell * cell * 8 };
 }
 
-/** How far down the camera of the second ring looks, in radians. */
+/** How far down the camera of the steepest ring looks, in radians. */
 const steep = 0.92;
 
-// Two pitched rings of azimuths. Retain CPU pixels for device recovery.
+// Palms need a view halfway up. Three narrow portraits occupy the same
+// two-cell strip, one strip per bearing. Fit the horizontal field to the
+// projected crown and trunk so empty sky pays for the extra pitch.
+function palmWidth(g: T.BufferGeometry, angle: number, w: number) {
+  const pos = g.attributes.position,
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  let radius = 0;
+  for (let i = 0; i < pos.count; i++) radius = Math.max(radius, Math.abs(pos.getX(i) * c - pos.getZ(i) * s));
+  return (2 * radius * w) / (w - 2);
+}
+// Retain CPU pixels for device recovery.
 // The second image stores the local normal and a leaf mask for winter.
 export function pictures(
   tree: DesignedTree,
@@ -36,8 +59,16 @@ export function pictures(
       box.max.y - box.min.y,
       2 * Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z)),
     ) * 1.14;
+  const palm = family(tree.shape.recipe.preset) === 'frond';
+  const rings = palm ? 3 : rows,
+    step = steep / (rings - 1);
+  const width = palm ? 2 * Math.floor(cell / 3) : cell;
+  const stride = palm ? cell * rows : cell * columns;
+  const widths = Array.from({ length: columns }, (_, i) =>
+    palm ? palmWidth(g, (i * 2 * Math.PI) / columns, width) : extent,
+  );
   function image(srgb: boolean) {
-    const t = new T.DataTexture(new Uint8Array(bytes / 2), cell * columns, cell * rows);
+    const t = new T.DataTexture(new Uint8Array(bytes / 2), stride, bytes / (8 * stride));
     t.magFilter = t.minFilter = T.LinearFilter;
     if (srgb) t.colorSpace = T.SRGBColorSpace;
     return t;
@@ -56,13 +87,20 @@ export function pictures(
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const at = attribute<'vec2'>('aDesignCell', 'vec2')
-    .add(
-      uv()
-        .mul((cell - 1) / cell)
-        .add(0.5 / cell),
-    )
-    .div(vec2(columns, rows));
+  const slot = attribute<'vec2'>('aDesignCell', 'vec2');
+  const at = palm
+    ? slot.yx
+        .mul(vec2(width, cell))
+        .add(uv().mul(vec2(width - 1, cell - 1)))
+        .add(0.5)
+        .div(vec2(stride, columns * cell))
+    : slot
+        .add(
+          uv()
+            .mul((cell - 1) / cell)
+            .add(0.5 / cell),
+        )
+        .div(vec2(columns, rows));
   const col = texture(paint, at),
     n = texture(normal, at),
     tint = uniform(new T.Color()),
@@ -88,14 +126,21 @@ export function pictures(
   let ready = false;
   // The lowest and highest painted line of each view, in metres from its middle. Until it is painted, the box's.
   const tall = box.max.y - box.min.y;
-  const low = new Float32Array(rows * columns).map((_, i) => (tall / -2) * (i < columns ? 1 : Math.cos(steep)));
+  const low = new Float32Array(rings * columns).map(
+    (_, i) => (tall / -2) * Math.cos(Math.floor(i / columns) * step),
+  );
   const high = low.map((v) => -v);
   const view = new Int16Array(capacity).fill(-1),
     last = new Int16Array(capacity),
     turned = new Float32Array(capacity).fill(1);
   /** A line of the crown, known from the side (a) and from the steep ring (b), as seen from another pitch. */
-  const line = (a: number, b: number, pitch: number) =>
-    a * Math.cos(pitch) + (pitch > 0 ? ((b - a * Math.cos(steep)) / Math.sin(steep)) * Math.sin(pitch) : 0);
+  function line(span: Float32Array, col: number, pitch: number) {
+    const ring = Math.min(rings - 2, Math.max(0, Math.floor(pitch / step)));
+    const a = span[ring * columns + col],
+      b = span[(ring + 1) * columns + col],
+      local = pitch - ring * step;
+    return a * Math.cos(local) + (local > 0 ? ((b - a * Math.cos(step)) / Math.sin(step)) * Math.sin(local) : 0);
+  }
   function card(p: Plant, yaw: number, pitch: number, at: number, weight: number) {
     const i = mesh.count++,
       col = at % columns;
@@ -103,8 +148,8 @@ export function pictures(
     fade.setX(i, weight);
     // The card faces the camera, which makes the picture as tall as from its own ring. Give it the height that the
     // crown has from here, with its foot where the trunk stands.
-    const bottom = line(low[col], low[columns + col], pitch),
-      top = line(high[col], high[columns + col], pitch);
+    const bottom = line(low, col, pitch),
+      top = line(high, col, pitch);
     const stretch = Math.max(0.2, (top - bottom) / Math.max(1e-3, high[at] - low[at]));
     const rise = p.scale * (bottom - low[at] * stretch);
     position.set(
@@ -112,7 +157,7 @@ export function pictures(
       p.y + p.scale * mid + Math.cos(pitch) * rise,
       p.z - Math.sin(pitch) * Math.cos(yaw) * rise,
     );
-    size.set(p.scale * extent, p.scale * extent * stretch, p.scale * extent);
+    size.set(p.scale * widths[col], p.scale * extent * stretch, p.scale * extent);
     q.setFromEuler(rot.set(-pitch, yaw, 0, 'YXZ'));
     mesh.setMatrixAt(i, matrix.compose(position, q, size));
   }
@@ -125,7 +170,7 @@ export function pictures(
     *bake(force: boolean) {
       if (ready && !force) return;
       ready = false;
-      for (let row = 0; row < rows; row++)
+      for (let row = 0; row < rings; row++)
         for (let col = 0; col < columns; col++) {
           const { cover, rgb, surface } = picture(
             cell,
@@ -134,16 +179,17 @@ export function pictures(
             extent,
             mid,
             maps.get(tree.shape),
-            row * steep,
+            row * step,
+            palm ? (widths[col] * cell) / width : undefined,
           );
           const rgba = paint.image.data!,
             norm = normal.image.data!;
           let first = cell,
             end = 0;
           for (let y = 0; y < cell; y++)
-            for (let x = 0; x < cell; x++) {
-              const i = y * cell + x,
-                p = 4 * ((row * cell + y) * columns * cell + col * cell + x);
+            for (let x = 0; x < width; x++) {
+              const i = y * cell + x + (cell - width) / 2,
+                p = 4 * (((palm ? col : row) * cell + y) * stride + (palm ? row : col) * width + x);
               let sample = i;
               // Bleed the closest silhouette colour into the first transparent pixel.
               if (!cover[i]) {
@@ -182,7 +228,11 @@ export function pictures(
       // A little further than half way, so that nobody stands where it flickers.
       const off = now < 0 ? Infinity : (now % columns) - turn;
       const beside = Math.abs(off - columns * Math.round(off / columns)) <= 0.56;
-      const ring = Number(pitch > 0.46 + (now < 0 ? 0 : now < columns ? 0.03 : -0.03));
+      const previous = Math.floor(now / columns);
+      const ring =
+        now >= 0 && Math.abs(pitch - previous * step) <= step / 2 + 0.03
+          ? previous
+          : Math.max(0, Math.min(rings - 1, Math.round(pitch / step)));
       if (now < 0 || (weight === 1 && turned[i] === 1 && (!beside || ring !== Math.floor(now / columns)))) {
         const col = beside ? now % columns : ((Math.round(turn) % columns) + columns) % columns;
         view[i] = ring * columns + col;
