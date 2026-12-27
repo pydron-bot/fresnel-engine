@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 101 complete (`feat/better-grass` @ `dc156ac6`, Round 2)
+
+- High-density forward-biased stylized grass (`src/experimental/grass/stylizedGrass.ts`): 5 slender curved blades/clump with metre-scale `aBladeOff` tuft spread (`±0.14 m`), sweeping `leanMul 0.58–1.15`, behind-camera culling (`dot < -0.25`), continuous `noise2Tsl` clumps, procedural daisy/buttercup/seed-plume rosettes (`TSL.atan`), deeper root AO (`0.30`), restrained `skyBounce` (`0.025`), `prePassSkipColor = true` on opaque blade rings, `userData.noViewCull = true`, `liftNode` (`unlifted = true`), and exact caps (`phone 40,500 tris / 8 m`, `high 398,885 tris`, `ultra 888,216 tris`). Removed `j99_target_look.jpg`.
+- Standalone showcase page `examples/features/grass/` (`layer: 'experimental'`, `catalog.ts`, `vite.config.ts`) verified at full size (`1920×1080` standing `1.3 ms`, chase `1.4 ms`, phone `0.9 ms`), matching target style.
+- **Root cause found for the 5 bare Curbside towns:** Curbside's `InstanceCuller` created `(view culled)` proxy meshes for `grass-near`/`grass-far`/`grass-flowers` and hid them whenever `(0, 0)` was outside the camera frustum (only Test Lake looked toward origin). Fixed with `userData.noViewCull = true` + `!m.userData?.noViewCull` filter in `game.ts` (`culledProxy: 0`). Also fixed 1-element `field.coast`/`field.sand` indexing in `curbsideGrassHook.ts`, dropped old `forest.glb` tufts (`islandLook.ts`) AND stripped `'grass'`/`'tallGrass'` from `CurbsideFoliage` ground cover (`game.ts`), and softened `grassTsl.ts` streaks.
+- `tests/stylizedGrass.test.ts` (`3/3`), `tests/curbsideFoliage.test.ts` (`15/15`), `ERRS []`.
+- **Quadro P1000 (`1920×1080` High WebGPU OFF→ON):** Low Key `17.41 → 20.94 (+3.53 ms)`, Test Lake `18.53 → 21.14 (+2.61 ms)`, Northridge `17.35 → 20.30 (+2.95 ms)`, Northpass `21.52 → 22.34 (+0.82 ms)`, Palmera `19.27 → 24.16 (+4.89 ms)`, City `19.71 → 21.77 (+2.06 ms)`. Phone `390×844`: Test Lake `+0.15 ms`, Northpass `+0.36 ms`, City `+0.67 ms`. Ultra `1280×720`: `+3.62..+4.57 ms`. WebGL 2 High `1280×720`: Test Lake `+3.15`, Northpass `-1.17`, City `+0.43 ms`.
+- **Honest verdict & blemishes:** All 6 towns now render lush standing grass matching the showcase page at full `1920×1080` (no stitched sheets). High/Ultra exceed 1.5/2.5 ms because `src/webgpu/post/post.ts` normals prepass still rasterizes grass geometry **2×** (`prePassSkipColor` skips color only, not vertex work — skipping grass in `post.ts` prepass will roughly halve cost). Minor visible path-fringe overlap on City's narrow diagonal gravel path (`~2.8 m` mask texels) and a visible `farSpan` fade on wide flat open meadows (Northridge/Northpass).
+- **Report & proofs:** `docs/benchmarks/j101_grass.md` + 3 full-size grass-page PNGs + 12 full-size town OFF/ON WEBPs on `feat/better-grass`.
+
 ## 2026-12-27 — Job 97 complete (`feat/rt-trial`, Step 1 Render Lab trial only)
 
 - Built `examples/features/rt-trial/index.html` + `src/experimental/rtTrial/streetBvhRt.ts` (half-res dual-BVH `ssr+rt` strictly guarded to WebGPU Ultra; never touches Curbside).
