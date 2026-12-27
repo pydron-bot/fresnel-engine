@@ -67,7 +67,7 @@ A test drive begins from nothing every time. To keep your progress and money, op
 
 1. In **Activities**, set the list at the top to **Races** and choose **Add race**.
 2. Tap the finish on a road, at least 16 meters from START. Studio puts one gate halfway, in a straight line.
-3. If that gate is not on a road, pick **Gate 1** in the list below the name, choose **Move on map** and tap the road. **Add checkpoint** puts one more gate after the one you picked.
+3. If that gate is not on a road, pick **Gate 1** in the list below the name. The map comes closer. Choose **Move on map** and tap the road. **Add checkpoint** puts one more gate after the one you picked.
 
 In the game, open **Pause**, then **Story & Modes**, **Watch** and **Race**.
 

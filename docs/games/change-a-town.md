@@ -11,7 +11,7 @@ To change a town and drive it, you need only [the editor](../../examples/studio/
 ## Make the change
 
 1. Open [the editor](../../examples/studio/curbside.html). The list at the top says **Port Sterling**. Drag the map to move it. **+** and **−** zoom, and **Fit** shows the whole town again. Closer in, street props show as small dots.
-2. Find **START** and tap the orange block just above it. **Inspector** now says Shop, and below it `unit15`. Choose **Center** to come closer. Change **Height** from 6 to 9, then tap outside the field.
+2. Find **START** and tap the orange block just above it. On a phone, come closer first with **+** and a drag. **Inspector** now says Shop, with -240 for **East** and -128 for **South**. Choose **Center** to come closer. Change **Height** from 6 to 9, then tap outside the field.
 3. Open **Assets** and type `bench`. A + means the town has none yet. Tap the bench, then tap the map in front of the shop.
 4. Choose **Place another** and tap again for the second bench.
 5. Tap the first dot to the right of the shop. **Inspector** says Hydrant. Choose **Remove**.
@@ -89,7 +89,7 @@ Your draft is still in the browser, and the editor goes on opening it. Choose **
 - Move what stands at fixed places in the game's code: shop fronts, docks, cranes and the roads to other towns. Keep the streets beside them where they are.
 - Give people new lines. **Activities** changes the talk a job has, and cannot add any.
 - Make a step that spawns people or cars. If you change the type of such a step, they are gone. ↶ brings them back.
-- Write any name on a building. The game knows a fixed list, `SIGNS` in `examples/curbside-city/island/islandBuildings.ts`. With another name in **Sign**, the board disappears. Only Palmera writes any name. In this version the boards on the roofs are also upside down and show a wrong name: NIGHT BAIT reads USED CARS. That is a fault in the game, not in your map.
+- Write any name on a building. **Sign** is a list of the names the game can paint, `SIGNS` in `examples/curbside-city/island/islandBuildings.ts`. Write another name into the file, and the board disappears. Only Palmera shows any name. In this version the boards on the roofs are also upside down and show a wrong name: NIGHT BAIT reads USED CARS. That is a fault in the game, not in your map.
 - Turn the start. Change `heading` under `places.spawn` in the file. It is in radians.
 
 To add an eighth town that everyone finds in the game's menu, see [Add a place](../curbside-places.md#add-a-place).

@@ -2,11 +2,11 @@
 
 Water, honey, slime, snow and sand in a glass tank, from one solver of moving particles (MLS-MPM). You can stir them, tilt the tank, and drop a duck in.
 
-It is in `fresnel-engine/experimental`. [Try it](../../examples/features/liquids/index.html): drag to stir and tap for a duck. Two fingers, or a drag with the right mouse button, turn the view. On a phone, the button beside the slider lets the tank follow the phone.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/liquids/index.html): drag to stir and tap for a duck. Two fingers, or a drag with the right mouse button, turn the view. On a phone, **Tilt the phone** lets the tank lean with it.
 
 ## Use it
 
-`WebGpuLiquids` draws the whole picture, tank and room included, into a canvas of its own. You cannot put it into a three.js scene.
+`WebGpuLiquids` draws the whole picture, tank and room included, into a canvas of its own. You cannot put it into a three.js scene. The page needs a canvas with its size in pixels, for example `<canvas width="960" height="600"></canvas>`.
 
 ```ts
 import { WebGlLiquids, WebGpuLiquids } from 'fresnel-engine/experimental';
@@ -36,8 +36,6 @@ requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame);
 });
 ```
-
-Give the canvas its size in pixels before `init()`.
 
 | Call | What it does |
 | --- | --- |
