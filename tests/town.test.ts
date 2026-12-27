@@ -124,3 +124,22 @@ it('rejects fractional palette indices and invalid pins before a bad edit can be
     expect(project.canUndo).toBe(false);
   }
 });
+
+it('keeps hand drawn woodland inside its outline and preserves older round woods', () => {
+  const d = harbourTown(),
+    source = harbourTerrain();
+  d.roads = [];
+  d.town.fronts = [];
+  const [wood] = d.town.woods;
+  const original = planTown(source, d).props;
+  wood.boundary = [
+    { x: 11, z: -58 },
+    { x: 45, z: -58 },
+    { x: 11, z: -24 },
+  ];
+  const drawn = planTown(source, d).props;
+  expect(drawn.length).toBeGreaterThan(8);
+  expect(drawn.length).toBeLessThan(original.length);
+  for (const p of drawn) expect(p.x + p.z).toBeLessThan(-13 + 1e-6);
+  expect(planTown(source, readTown(JSON.stringify(townFile(source, d))).document).props).toEqual(drawn);
+});

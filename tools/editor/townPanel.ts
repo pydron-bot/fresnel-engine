@@ -163,7 +163,13 @@ export function townPanel(
   };
   el('plant').onclick = () => {
     const i = Number(area.value);
+    const old = t.woods[i];
+    const boundary = old?.boundary?.map((p) => ({
+      x: num('cx') + ((p.x - old.x) * num('radius')) / old.radius,
+      z: num('cz') + ((p.z - old.z) * num('radius')) / old.radius,
+    }));
     t.woods[i < 0 ? t.woods.length : i] = {
+      ...(boundary ? { boundary } : {}),
       x: num('cx'),
       z: num('cz'),
       radius: num('radius'),

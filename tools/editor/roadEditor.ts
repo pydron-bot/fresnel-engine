@@ -5,6 +5,7 @@ import { roadView } from './roadView';
 
 import { harbourTerrain, harbourTown, emptyTown, type TownDocument } from '../../src/experimental/town';
 import { landPanel } from './landPanel';
+import { townGestures } from './townGestures';
 import { townPanel } from './townPanel';
 
 const harbour = new URLSearchParams(location.search).get('world') === 'town';
@@ -55,7 +56,7 @@ export async function startRoads() {
  <b>${harbour ? 'HARBOUR TOWN' : 'ROADS'}</b>
  <select aria-label="Road" id="which"></select>
  <div class="tools-group"><button id="new">+ Road</button>
- <button id="style">Style</button><button id="town">Town</button><button id="land">Land</button></div>
+ <button id="style">Style</button><button id="town">Town</button><button id="land">Land</button><button id="wood">Wood</button></div>
  <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button>
  </nav>
  <div id="viewport"><svg id="overlay"></svg>
@@ -173,6 +174,7 @@ export async function startRoads() {
       });
   }
   function ui() {
+    clearTownSelection();
     road = Math.max(0, Math.min(road, project.designs.length - 1));
     point = Math.max(0, Math.min(point, (current()?.points.length ?? 1) - 1));
     which.replaceChildren(...project.designs.map((d, i) => new Option(d.id, String(i))));
@@ -188,7 +190,7 @@ export async function startRoads() {
     for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
     get('insert').setAttribute('aria-pressed', String(adding));
     get('eye').hidden = v.mode !== 'play';
-    get('town').disabled = get('land').disabled = !!draft;
+    get('town').disabled = get('land').disabled = get('wood').disabled = !!draft;
     document.body.toggleAttribute('data-live', v.mode === 'play');
     get('play').setAttribute('aria-pressed', String(v.mode === 'play'));
     handles();
@@ -412,6 +414,14 @@ export async function startRoads() {
     restoreSample();
   };
 
+  const clearTownSelection = townGestures(
+    project,
+    v,
+    update,
+    map,
+    notify,
+    () => v.mode === 'edit' && !draft && !adding && !drag && !document.body.hasAttribute('data-land'),
+  );
   const canvas = v.canvas;
   let drag: { id: number; start: RoadPoint; before: number; points: RoadPoint[] } | undefined;
   function pick(e: PointerEvent) {

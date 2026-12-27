@@ -39,7 +39,7 @@ export interface TownSettings {
   people: number;
   fronts: RoadFront[];
   pinned: TownHouse[];
-  woods: { x: number; z: number; radius: number; spacing: number }[];
+  woods: { x: number; z: number; radius: number; spacing: number; boundary?: { x: number; z: number }[] }[];
   water: number | null;
   land?: TownLand;
 }
@@ -175,6 +175,14 @@ function validateTown(t: TownSettings) {
     if (p.width !== w || p.depth !== d) throw Error('House size does not match kind');
   }
   for (const a of t.woods) {
+    if (a.boundary) {
+      if (!Array.isArray(a.boundary) || a.boundary.length < 3 || a.boundary.length > 128)
+        throw Error('Draw a closed area for the wood.');
+      for (const p of a.boundary) {
+        within(p.x, -60, 60);
+        within(p.z, -60, 60);
+      }
+    }
     within(a.spacing, 3, 20);
     within(a.radius, 1, 60);
     within(a.x, -60, 60);
@@ -204,6 +212,15 @@ export function housesOverlap(a: TownHouse, b: TownHouse) {
 export function resizeTownHouse(h: TownHouse, kind: TownKind) {
   const [width, depth] = sizes(kind);
   return { ...h, kind, width, depth };
+}
+function insideWood(points: { x: number; z: number }[], x: number, z: number) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i],
+      b = points[j];
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
 }
 /** Recompute from source, reserving manual lots before filling in road order. */
 export function planTown(source: StudioTile[], doc: TownDocument) {
@@ -321,7 +338,11 @@ export function planTown(source: StudioTile[], doc: TownDocument) {
         const seed = (i + n) * 97 + j + n,
           x = (i + sample(seed, 1) * 0.6) * a.spacing,
           z = (j + sample(seed, 2) * 0.6) * a.spacing;
-        if (Math.hypot(x, z) <= a.radius && props.length < 500) prop('tree', x + a.x, z + a.z, 0, seed);
+        if (
+          (a.boundary ? insideWood(a.boundary, x + a.x, z + a.z) : Math.hypot(x, z) <= a.radius) &&
+          props.length < 500
+        )
+          prop('tree', x + a.x, z + a.z, 0, seed);
       }
   }
   return { tiles, layout, houses, props };
