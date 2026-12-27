@@ -52,11 +52,10 @@ export function islandGrass(w: N, sand: N): N {
     weight.assign(max(coarse.mul(0.6), fine));
   });
   const night = worldLight.night;
-  const gust = select(
-    night.lessThan(0.99),
-    smoothstep(0.55, 0.85, ubNoise(w.mul(0.07).sub(worldLight.time.mul(vec2(0.55, 0.22))))).mul(float(1).sub(night)),
-    float(0),
-  );
+  const gust = float(0).toVar();
+  If(night.lessThan(0.99), () => {
+    gust.assign(smoothstep(0.55, 0.85, ubNoise(w.mul(0.07).sub(worldLight.time.mul(vec2(0.55, 0.22))))).mul(float(1).sub(night)));
+  });
   const tips = mix(grass.mul(1.25), srgb(0.7, 0.78, 0.45), gust.mul(0.35).add(0.25));
   grass.assign(mix(grass.mul(0.72), tips, mix(0.42, smoothstep(0.25, 0.8, blades), weight.mul(float(1).sub(bare.mul(0.7))))));
   If(px.lessThan(0.3), () => {
@@ -122,9 +121,11 @@ export function dirt(w: N): N {
   const wet = islandEnv.wetness;
   const c = mix(srgb(0.4, 0.3, 0.2), srgb(0.5, 0.38, 0.25), ubNoise(w.mul(0.35))).toVar();
   c.mulAssign(ubNoise(w.mul(3.3).add(7)).mul(0.24).add(0.88));
-  const mud = wet.mul(smoothstep(0.45, 0.7, ubFbm(w.mul(0.15).add(3))));
-  c.assign(mix(c, srgb(0.22, 0.16, 0.1), wet.mul(0.5)));
-  c.assign(mix(c, srgb(0.16, 0.14, 0.12), mud.mul(0.7)));
+  If(wet.greaterThan(0.001), () => {
+    const mud = wet.mul(smoothstep(0.45, 0.7, ubFbm(w.mul(0.15).add(3))));
+    c.assign(mix(c, srgb(0.22, 0.16, 0.1), wet.mul(0.5)));
+    c.assign(mix(c, srgb(0.16, 0.14, 0.12), mud.mul(0.7)));
+  });
   return c;
 }
 
@@ -158,21 +159,24 @@ export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell
   });
   c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.2)));
   const under = select(kind.lessThan(0.5).or(kind.greaterThan(5.5)), float(0.8), select(kind.lessThan(1.5), float(0.9), float(1)));
-  const s = ubFbm(w.mul(0.09).add(9)).mul(0.9).add(0.55).mul(islandEnv.snow).mul(1.4).sub(0.25).clamp(0, 0.95).mul(under).mul(ubNoise(w.mul(2.9)).mul(0.2).add(0.8));
-  const mask = s.mul(step(0.0001, islandEnv.snow)).toVar();
-  const snowCol = srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(1.7)).mul(0.08).add(0.94));
-  const sparkle = snowSparkle({
-    worldXZ: w,
-    toCamera: cameraPosition.sub(positionWorld),
-    lightDir: islandEnv.lightDir,
-    snowMask: mask,
-    night: worldLight.night,
-    enabled: snowSparkleOn,
-    intensity: 1.35,
-    maxDist: 58,
-    compact: phone,
+  If(islandEnv.snow.greaterThan(0.0001), () => {
+    const s = ubFbm(w.mul(0.09).add(9)).mul(0.9).add(0.55).mul(islandEnv.snow).mul(1.4).sub(0.25).clamp(0, 0.95).mul(under).mul(ubNoise(w.mul(2.9)).mul(0.2).add(0.8));
+    const mask = s.toVar();
+    const snowCol = srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(1.7)).mul(0.08).add(0.94));
+    const sparkle = snowSparkle({
+      worldXZ: w,
+      toCamera: cameraPosition.sub(positionWorld),
+      lightDir: islandEnv.lightDir,
+      snowMask: mask,
+      night: worldLight.night,
+      enabled: snowSparkleOn,
+      intensity: 1.35,
+      maxDist: 58,
+      compact: phone,
+    });
+    c.assign(mix(c, snowCol, mask).add(sparkle));
   });
-  return mix(c, snowCol, mask).add(sparkle);
+  return c;
 }
 
 /** `cityLawn(w, u, mown)`: the City's park lawns (mown stripes along u) and its verges (mown 0). */

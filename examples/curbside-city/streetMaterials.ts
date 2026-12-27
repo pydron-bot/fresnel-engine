@@ -7,6 +7,8 @@ import {
   dFdy,
   dot,
   float,
+  Fn,
+  If,
   mix,
   normalWorldGeometry,
   normalize,
@@ -121,10 +123,17 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
 
   // Low-frequency wet puddle variation so soaked streets show slick mirror patches beside damp aggregate.
   // Phone tier uses a cheaper single-octave noise check to preserve mobile frame budget.
-  const wetNoise: N = isPhone
-    ? worldNoise(positionWorld.xz.mul(0.14).add(vec2(7.3, 19.1)))
-    : worldFbm(positionWorld.xz.mul(0.12).add(vec2(7.3, 19.1)));
-  const wetPool: N = smoothstep(0.34, 0.72, wetNoise).mul(wet);
+  // Guarded behind `wet > 0.001` so sunny dry frames (and normals pre-pass) skip the 3-octave fBm completely.
+  const makeWetPool = (): N => Fn(() => {
+    const out = float(0).toVar();
+    If(wet.greaterThan(0.001), () => {
+      const n: N = isPhone
+        ? worldNoise(positionWorld.xz.mul(0.14).add(vec2(7.3, 19.1)))
+        : worldFbm(positionWorld.xz.mul(0.12).add(vec2(7.3, 19.1)));
+      out.assign(smoothstep(0.34, 0.72, n).mul(wet));
+    });
+    return out;
+  })().toVar();
 
   const apply = (m: T.Material) => {
     if (seen.has(m) || !(m instanceof T.MeshStandardNodeMaterial)) return;
@@ -138,30 +147,42 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         : proceduralGrain(coords, walks ? 0.42 : 0.58);
       const strength: N = snowFree.mul(walks ? 0.67 : 0.52);
       // Standing water pools darken stone/asphalt, lower roughness toward slick sheen, and flatten micro-normals.
+      const wetPool: N = makeWetPool();
       const poolStrength: N = walks ? wetPool.mul(0.45) : wetPool;
       const wetDark: N = float(1).sub(wet.mul(walks ? 0.08 : 0.14)).sub(poolStrength.mul(walks ? 0.08 : 0.16));
-      const wetSheen: N = grazing
-        .mul(wet.mul(walks ? 0.12 : 0.22).add(poolStrength.mul(walks ? 0.16 : 0.34)))
-        .mul(float(isPhone ? 0.68 : 1));
       const normalAmt: N = strength
         .mul(float(walks ? 0.55 : 0.75))
         .mul(float(1).sub(poolStrength.mul(0.78)))
         .mul(float(isPhone ? 0.65 : 1));
-      // Subtle rain-ripple normal variation on standing water for non-phone tiers.
+      // Subtle rain-ripple normal variation on standing water for non-phone tiers (skipped when dry/no rain).
       const ripple: N = isPhone
         ? float(0)
-        : sin(positionWorld.x.mul(17).add(worldLight.time.mul(9.5)))
-            .mul(sin(positionWorld.z.mul(19).sub(worldLight.time.mul(8.2))))
-            .mul(rain)
-            .mul(poolStrength)
-            .mul(0.08);
+        : Fn(() => {
+            const out = float(0).toVar();
+            If(rain.greaterThan(0.001).and(wet.greaterThan(0.001)), () => {
+              out.assign(
+                sin(positionWorld.x.mul(17).add(worldLight.time.mul(9.5)))
+                  .mul(sin(positionWorld.z.mul(19).sub(worldLight.time.mul(8.2))))
+                  .mul(rain)
+                  .mul(poolStrength)
+                  .mul(0.08),
+              );
+            });
+            return out;
+          })();
       fx(m).add({
         id: 'street-aggregate',
         slots: {
-          color: (p: N) => {
-            const grained: N = p.rgb.mul(mix(float(1), g, strength)).mul(wetDark);
-            return vec4(mix(grained, atmosTint, clamp(wetSheen, 0, 0.55)), p.a);
-          },
+          color: (p: N) => Fn(() => {
+            const grained: N = p.rgb.mul(mix(float(1), g, strength)).mul(wetDark).toVar();
+            If(wet.greaterThan(0.001), () => {
+              const wetSheen: N = grazing
+                .mul(wet.mul(walks ? 0.12 : 0.22).add(poolStrength.mul(walks ? 0.16 : 0.34)))
+                .mul(float(isPhone ? 0.68 : 1));
+              grained.assign(mix(grained, atmosTint, clamp(wetSheen, 0, 0.55)));
+            });
+            return vec4(grained, p.a);
+          })(),
           roughness: (p: N) => {
             const wetDrop: N = wet.mul(walks ? 0.31 : 0.58).add(poolStrength.mul(walks ? 0.14 : 0.24));
             const minRough: N = walks ? float(0.24) : mix(float(0.28), float(0.1), poolStrength);
