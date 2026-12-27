@@ -605,10 +605,33 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     layer: 'experimental',
     icon: '🌍',
     tint: 'linear-gradient(135deg,#0b1d3a,#d9813f)',
-    about: ['x'],
-    cost: [['Backends', 'WebGPU and WebGL 2 from the same code']],
-    snippet: ``,
-    keywords: ['planet'],
+    about: [
+      'It starts by itself. To take over: <b>scroll</b> or <b>pinch</b> to climb and come down, <b>drag</b> to look round, or from higher up to turn the planet. <b>Tap</b> a spot from above to dive down and stand on it. The bar below sets the time of day: drag it and watch dusk travel round.',
+      'Nothing is loaded on the way. One formula gives the height of the ground anywhere, on the CPU and in the shader. The planet is cut into squares that are finer near you, all drawn in one go; a square slides into the shape of the next wider one before it is swapped, so nothing jumps.',
+      'The air is computed, not painted: blue by day, orange at the edge of the shadow, a thin bright rim from outside. The clouds are a layer with depth that one flies through. Towns are glows from far away and come apart into streets, lamps and houses on the way down.',
+      'The planet has half the radius of the Earth, so the horizon bends sooner. Mountains, clouds and air are as high as on the Earth.',
+    ],
+    cost: [
+      ['Draws', 'DRAWS'],
+      ['Triangles', 'TRIS'],
+      ['Sent to the GPU', 'BYTES'],
+      ['Memory', 'MEMORY'],
+      ['Not measured', 'frame rates on a real phone or computer: so far only a software renderer has drawn it'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+    ],
+    snippet: `const planet = await inSteps(planetSteps(planetFor(tier), webgl));
+const journey = new PlanetJourney();
+journey.stand({ lat: 16.94, lon: 148.22, heading: 95 });
+
+function frame(dt) {
+  journey.climb += dt / 15;      // 0 standing on it, 1 far out
+  journey.update(dt);
+  journey.aim(camera);
+  planet.update(camera, { place: journey.place, altitude: journey.altitude, sun, dt });
+  planet.render(renderer, camera);
+}`,
+    docs: [{ label: 'From the street to space: the guide', href: GH + 'docs/roadmap/planet.md' }],
+    keywords: ['planet', 'globe', 'earth', 'space', 'orbit', 'atmosphere', 'clouds', 'terrain', 'horizon', 'city lights', 'stars', 'cdlod', 'quadtree', 'zoom'],
   },
   {
     slug: 'fracture',

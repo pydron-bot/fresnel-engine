@@ -19,21 +19,33 @@ export const FACES: readonly (readonly [readonly number[], readonly number[], re
 ];
 /** Coarsest squares that are drawn: sixteen a face. The sums in the shader hold from here on. */
 export const FIRST_LEVEL = 2;
-export const LAST_LEVEL = 19;
+export const LAST_LEVEL = 17;
 
 export class Square {
+  face = 0;
+  level = 0;
+  ix = 0;
+  iy = 0;
+  parent: Square | null = null;
   /** Middle of the square: across the face as angles, and as a unit direction. */
-  readonly u: number;
-  readonly v: number;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
+  u = 0;
+  v = 0;
+  x = 0;
+  y = 0;
+  z = 0;
   /** Half its side as an angle, and the radius of a ball round it, metres (without relief). */
-  readonly half: number;
-  readonly reach: number;
+  half = 0;
+  reach = 0;
+  /** A level box round it: a side of it (unit), how far it goes along that, across it, and down from the middle, metres. */
+  tx = 0;
+  ty = 0;
+  tz = 0;
+  long = 0;
+  wide = 0;
+  sag = 0;
   /** Middle of its heights above the sea, and how far the ground may lie above or below that, metres. */
-  readonly high: number;
-  readonly rough: number;
+  high = 0;
+  rough = 0;
   children: Square[] | null = null;
   /** Where its picture lies in the atlas (-1: nowhere yet), and how far that has faded in. */
   slot = -1;
@@ -44,36 +56,71 @@ export class Square {
   asked = -1;
   want = 0;
 
-  constructor(readonly face: number, readonly level: number, readonly ix: number, readonly iy: number, readonly parent: Square | null) {
-    const n = 2 ** level;
-    this.half = Math.PI / 4 / n;
-    this.u = ((ix + 0.5) / n) * (Math.PI / 2) - Math.PI / 4;
-    this.v = ((iy + 0.5) / n) * (Math.PI / 2) - Math.PI / 4;
-    const [f, a, b] = FACES[face], ta = Math.tan(this.u), tb = Math.tan(this.v), l = 1 / Math.sqrt(1 + ta * ta + tb * tb);
-    this.x = (f[0] + a[0] * ta + b[0] * tb) * l;
-    this.y = (f[1] + a[1] * ta + b[1] * tb) * l;
-    this.z = (f[2] + a[2] * ta + b[2] * tb) * l;
+  constructor(face: number, level: number, ix: number, iy: number, parent: Square | null) {
+    this.become(face, level, ix, iy, parent);
+  }
+
+  private become(face: number, level: number, ix: number, iy: number, parent: Square | null): void {
+    this.face = face;
+    this.level = level;
+    this.ix = ix;
+    this.iy = iy;
+    this.parent = parent;
+    this.children = null;
+    this.slot = this.seen = this.asked = -1;
+    this.fade = this.want = 0;
+    const n = 2 ** level, R = PLANET_RADIUS;
+    const half = (this.half = Math.PI / 4 / n), u = (this.u = ((ix + 0.5) / n) * (Math.PI / 2) - Math.PI / 4), w = (this.v = ((iy + 0.5) / n) * (Math.PI / 2) - Math.PI / 4);
+    const [f, a, b] = FACES[face], ta = Math.tan(u), tb = Math.tan(w), l = 1 / Math.sqrt(1 + ta * ta + tb * tb);
+    const x = (this.x = (f[0] + a[0] * ta + b[0] * tb) * l), y = (this.y = (f[1] + a[1] * ta + b[1] * tb) * l), z = (this.z = (f[2] + a[2] * ta + b[2] * tb) * l);
     // Along a face's middle lines a step of angle is that angle on the ball; nowhere is it more.
-    this.reach = Math.SQRT2 * this.half * PLANET_RADIUS * 1.02;
-    let most = 0, least = 9000;
+    this.reach = Math.SQRT2 * half * R * 1.02;
+    const along = a[0] * x + a[1] * y + a[2] * z;
+    let tx = a[0] - x * along, ty = a[1] - y * along, tz = a[2] - z * along;
+    const m = 1 / Math.hypot(tx, ty, tz);
+    tx *= m;
+    ty *= m;
+    tz *= m;
+    this.tx = tx;
+    this.ty = ty;
+    this.tz = tz;
+    let most = 0, least = 9000, long = 0, wide = 0, sag = 0;
     for (let i = 0; i < 9; i++) {
-      const p = Math.tan(this.u + ((i % 3) - 1) * this.half * 0.8), q = Math.tan(this.v + (Math.floor(i / 3) - 1) * this.half * 0.8), k = 1 / Math.sqrt(1 + p * p + q * q);
-      const h = Math.max(0, heightAt((f[0] + a[0] * p + b[0] * q) * k, (f[1] + a[1] * p + b[1] * q) * k, (f[2] + a[2] * p + b[2] * q) * k, this.reach / 12));
-      most = Math.max(most, h);
-      least = Math.min(least, h);
+      const di = (i % 3) - 1, dj = Math.floor(i / 3) - 1;
+      for (let k = di && dj ? 0 : 1; k < 2; k++) {
+        // The corners themselves, then the ground somewhat inside of them.
+        const s = k ? 0.8 : 1, p = Math.tan(u + di * half * s), q = Math.tan(w + dj * half * s), r = 1 / Math.sqrt(1 + p * p + q * q), cx = (f[0] + a[0] * p + b[0] * q) * r, cy = (f[1] + a[1] * p + b[1] * q) * r, cz = (f[2] + a[2] * p + b[2] * q) * r;
+        if (k) {
+          const h = Math.max(0, heightAt(cx, cy, cz, this.reach / 12));
+          most = Math.max(most, h);
+          least = Math.min(least, h);
+        } else {
+          const ex = (cx - x) * R, ey = (cy - y) * R, ez = (cz - z) * R;
+          long = Math.max(long, Math.abs(ex * tx + ey * ty + ez * tz));
+          wide = Math.max(wide, Math.abs(ex * (y * tz - z * ty) + ey * (z * tx - x * tz) + ez * (x * ty - y * tx)));
+          sag = Math.max(sag, -(ex * x + ey * y + ez * z));
+        }
+      }
     }
+    // A side bulges out between its corners, by no more than the ball does.
+    this.long = long + sag * 0.6;
+    this.wide = wide + sag * 0.6;
+    this.sag = sag * 1.05;
     this.high = (most + least) / 2;
     this.rough = Math.min(5000, (most - least) * 0.8 + this.reach * 0.04 + 2);
   }
 
   split(): Square[] {
     if (!this.children) {
-      const { face, level, ix, iy } = this;
-      this.children = [0, 1, 2, 3].map((i) => new Square(face, level + 1, ix * 2 + (i & 1), iy * 2 + (i >> 1), this));
+      const { face, level, ix, iy } = this, four = spare.pop();
+      if (four) for (let i = 0; i < 4; i++) four[i].become(face, level + 1, ix * 2 + (i & 1), iy * 2 + (i >> 1), this);
+      this.children = four ?? [0, 1, 2, 3].map((i) => new Square(face, level + 1, ix * 2 + (i & 1), iy * 2 + (i >> 1), this));
     }
     return this.children;
   }
 }
+/** Squares let go of, four at a time, to be used again: a long journey makes no rubbish. */
+const spare: Square[][] = [];
 
 /** Side of a square of a level, metres (at a face's middle). */
 export const sideOf = (level: number): number => ((Math.PI / 2) * PLANET_RADIUS) / 2 ** level;
@@ -101,7 +148,7 @@ export interface Eye {
 
 /**
  * Picks the squares to draw. `spread` is how many of its own sides away a square is swapped for a wider one; under
- * about 5.5 the slide of one level would run into that of the next and leave cracks.
+ * about 4.7 the slide of one level would run into that of the next and leave cracks.
  */
 export class SquarePicker {
   readonly roots = FACES.map((_, i) => new Square(i, 0, 0, 0, null));
@@ -110,7 +157,7 @@ export class SquarePicker {
   /** Side planes of the view, six times four numbers (normal and offset, camera at the origin). */
   readonly planes = new Float64Array(16);
 
-  constructor(public spread: number, readonly most: number) {}
+  constructor(public spread: number, readonly most: number, readonly last = LAST_LEVEL) {}
 
   /** Out to where squares of a level are used. */
   range(level: number): number {
@@ -129,10 +176,10 @@ export class SquarePicker {
     const wide = s.half * Math.SQRT2 * 1.02;
     if (s.level >= 1 && Math.acos(up > 1 ? 1 : up < -1 ? -1 : up) - wide > horizon + Math.sqrt((2 * (s.high + s.rough)) / PLANET_RADIUS)) return;
     const R = PLANET_RADIUS, h = R + ground, c = R + altitude;
-    const x = s.x * h - eye.x * c, y = s.y * h - eye.y * c, z = s.z * h - eye.z * c, d = Math.sqrt(x * x + y * y + z * z);
+    const x = s.x * h - eye.x * c, y = s.y * h - eye.y * c, z = s.z * h - eye.z * c;
     const lift = s.high - ground;
-    if (s.level >= FIRST_LEVEL && !this.inView(x + s.x * lift, y + s.y * lift, z + s.z * lift, s.reach + s.rough)) return;
-    const near = d - s.reach, more = s.level < FIRST_LEVEL || (s.level < LAST_LEVEL && near < this.range(s.level + 1));
+    if (s.level >= FIRST_LEVEL && !this.inView(s, x + s.x * lift, y + s.y * lift, z + s.z * lift)) return;
+    const more = s.level < FIRST_LEVEL || (s.level < this.last && this.away(s, x, y, z) < this.range(s.level + 1));
     s.seen = frame;
     if (more) {
       const four = s.split();
@@ -140,13 +187,25 @@ export class SquarePicker {
       return;
     }
     if (this.count >= this.most) return;
-    s.want = d / s.reach;
+    s.want = Math.sqrt(x * x + y * y + z * z) / s.reach;
     this.picked[this.count++] = s;
   }
 
-  private inView(x: number, y: number, z: number, reach: number): boolean {
-    const p = this.planes;
-    for (let i = 0; i < 16; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z < -reach) return false;
+  /** From the camera to the nearest that a square can be, its middle at (x, y, z). */
+  private away(s: Square, x: number, y: number, z: number): number {
+    const { tx, ty, tz } = s, a = Math.abs(x * tx + y * ty + z * tz) - s.long, b = Math.abs(x * (s.y * tz - s.z * ty) + y * (s.z * tx - s.x * tz) + z * (s.x * ty - s.y * tx)) - s.wide;
+    // Seen from the square the camera is over its middle by this much; its rim hangs lower.
+    const over = -(x * s.x + y * s.y + z * s.z), c = over > 0 ? over : -over - s.sag;
+    return Math.sqrt((a > 0 ? a * a : 0) + (b > 0 ? b * b : 0) + (c > 0 ? c * c : 0));
+  }
+
+  private inView(s: Square, x: number, y: number, z: number): boolean {
+    const p = this.planes, { tx, ty, tz } = s, wx = s.y * tz - s.z * ty, wy = s.z * tx - s.x * tz, wz = s.x * ty - s.y * tx;
+    for (let i = 0; i < 16; i += 4) {
+      const a = p[i], b = p[i + 1], c = p[i + 2], up = a * s.x + b * s.y + c * s.z;
+      const reach = Math.abs(a * tx + b * ty + c * tz) * s.long + Math.abs(a * wx + b * wy + c * wz) * s.wide + (up > 0 ? up * s.rough : -up * (s.rough + s.sag));
+      if (a * x + b * y + c * z < -reach) return false;
+    }
     return true;
   }
 
@@ -158,6 +217,7 @@ export class SquarePicker {
       for (const c of s.children) idle = walk(c) && idle;
       if (idle) {
         s.children.forEach(gone);
+        spare.push(s.children);
         s.children = null;
       }
       return idle && s.seen < before && s.slot < 0;

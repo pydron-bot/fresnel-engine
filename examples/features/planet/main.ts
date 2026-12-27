@@ -253,7 +253,7 @@ function draw(dt: number, all = false): void {
 function look(dt: number): void {
   journey.aim(camera);
   // A longer lens far out, wide enough for all of the ball whichever way the screen is held.
-  const tall = 2 * Math.atan(Math.tan((22.5 * Math.PI) / 360) / Math.min(1, camera.aspect)), low = 54 + 10 * smooth((0.8 - camera.aspect) / 0.4);
+  const tall = 2 * Math.atan(Math.tan((22.5 * Math.PI) / 360) / Math.min(1, camera.aspect)), low = 54 + 10 * smooth((0.8 - camera.aspect) / 0.4) - 11 * smooth((camera.aspect - 1.7) / 0.4);
   camera.fov = low + ((tall * 180) / Math.PI - low) * smooth((journey.climb - 0.72) / 0.28);
   const { left, right } = lab.insets(), away = smooth((journey.climb - 0.6) / 0.3);
   if (Math.abs(right - left) > 8 && view.w > 720) camera.setViewOffset(view.w, view.h, ((right - left) / 2) * away, 0, view.w, view.h);

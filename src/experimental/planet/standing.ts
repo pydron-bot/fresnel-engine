@@ -24,6 +24,8 @@ export interface StandingBudget {
   trees: number;
   reach: number;
   near: number;
+  /** Of those at most. */
+  close: number;
   /** Houses drawn at most, and in how wide a round (m). */
   houses: number;
   town: number;
@@ -248,7 +250,7 @@ export class PlanetStanding {
     this.lots = new Ring(Math.ceil((budget.town * 2) / (BLOCK / 2)) + 1);
     plants.forEach((tree, i) => {
       const map = maps.get(tree.shape), seen = [this.treeMaterial(map, true), this.treeMaterial(map, false)];
-      const near = new Copies(tree.lod[high ? 0 : 1], Math.min(64, budget.trees), seen[0]), far = new Copies(tree.lod[2], budget.trees, seen[1]);
+      const near = new Copies(tree.lod[high ? 0 : 1], budget.close, seen[0]), far = new Copies(tree.lod[2], budget.trees, seen[1]);
       near.mesh.name = 'planet: ' + KINDS[i] + ', near';
       far.mesh.name = 'planet: ' + KINDS[i];
       this.near.push(near);
@@ -339,8 +341,7 @@ export class PlanetStanding {
   };
   /** How closely a town is built at a place. */
   private crowd(p: THREE.Vector3): number {
-    const t = this.town!, d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z) * PLANET_RADIUS;
-    return builtUp(d / t.radius) * peopleAt(this.spot as Place);
+    return builtUp(away(p, this.town!)) * peopleAt(this.spot as Place);
   }
 
   /** The ways a town's streets run at a place. */
@@ -371,7 +372,7 @@ export class PlanetStanding {
     if (spot.height < 2.2) return;
     const crowd = this.crowd(dir), r = hash(ix, iy, 5), r2 = hash(ix, iy, 6);
     if (crowd < 0.08 + r * 0.22) return;
-    const d = (Math.hypot(t.x - dir.x, t.y - dir.y, t.z - dir.z) * PLANET_RADIUS) / t.radius, big = smooth(2500, 9000, t.radius), core = smooth(0.42, 0.06, d) * big;
+    const d = away(dir, t), big = smooth(2500, 9000, t.radius), core = smooth(0.42, 0.06, d) * big;
     const o = slot * 6, h = PLANET_RADIUS + spot.height - 1.5, q = lots.data;
     q[o] = dir.x * h;
     q[o + 1] = dir.y * h;
@@ -397,8 +398,7 @@ export class PlanetStanding {
       if (all || this.checked.distanceToSquared(eye) * PLANET_RADIUS ** 2 > 400 ** 2) {
         this.checked.copy(eye);
         const city = townNear(eye.x, eye.y, eye.z, 'cities'), small = townNear(eye.x, eye.y, eye.z, 'towns');
-        const away = (t: Town | null): number => (t ? (Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) * PLANET_RADIUS) / t.radius : 9);
-        const t = away(city) < 1.15 ? city : away(small) < 1.6 ? small : null;
+        const t = city && away(eye, city) < 1.15 ? city : small && away(eye, small) < 1.6 ? small : null;
         if (t?.x !== this.town?.x) {
           this.town = t;
           lots.clear();
@@ -606,6 +606,8 @@ export class PlanetStanding {
   }
 }
 const FAR_OFF = /* @__PURE__ */ new THREE.Color(-5000, 0, 0);
+/** From the middle of a town, in its radii. */
+const away = (p: THREE.Vector3, t: Town): number => (Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z) * PLANET_RADIUS) / t.radius;
 const pow5 = (x: N): N => x.mul(x).mul(x).mul(x).mul(x);
 function inside(p: Float64Array, x: number, y: number, z: number, reach: number): boolean {
   for (let i = 0; i < 16; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z < -reach) return false;

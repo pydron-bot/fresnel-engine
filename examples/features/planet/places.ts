@@ -7,10 +7,10 @@ export interface Stop extends PlanetPlace {
   hour: number;
 }
 export const PLACES: readonly Stop[] = [
-  { id: 'beach', name: 'Beach', lat: 16.9392, lon: 148.2157, heading: 0, hour: 17.4 },
-  { id: 'valley', name: 'Mountain valley', lat: 44.5581, lon: -46.5842, heading: 0, hour: 8.2 },
-  { id: 'desert', name: 'Desert', lat: 30.621, lon: -49.32, heading: 0, hour: 17.2 },
-  { id: 'isles', name: 'Islands', lat: 1.1839, lon: 103.8176, heading: 0, hour: 15.5 },
-  { id: 'ice', name: 'Ice shelf', lat: 83.7348, lon: 0.0951, heading: 0, hour: 12 },
-  { id: 'city', name: 'City at night', lat: 36.2256, lon: -14.727, heading: -90, hour: 20.2, up: 130 },
+  { id: 'beach', name: 'Beach', lat: 16.9392, lon: 148.2157, heading: 95, hour: 6.75 },
+  { id: 'valley', name: 'Mountain valley', lat: 43.3334, lon: -162.9553, heading: -15, hour: 8.5 },
+  { id: 'desert', name: 'Desert', lat: 30.621, lon: -49.32, heading: 250, hour: 17.2 },
+  { id: 'isles', name: 'Islands', lat: 0.2654, lon: -107.4957, heading: 140, hour: 15.5 },
+  { id: 'ice', name: 'Ice shelf', lat: 83.7348, lon: 0.0951, heading: 160, hour: 12 },
+  { id: 'city', name: 'City at night', lat: 25.310268, lon: 19.840218, heading: -3, hour: 20.2, up: 110 },
 ];

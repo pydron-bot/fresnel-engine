@@ -50,10 +50,13 @@ export function townNear(ux: number, uy: number, uz: number, kind: 'cities' | 't
   for (let k = 0; k < 8; k++) {
     const o = [k & 1, (k >> 1) & 1, k >> 2].map((b, c) => (b ? (f[c] > 0.5 ? 1 : -1) : 0)), h = hash4(at[0] + o[0], at[1] + o[1], at[2] + o[2]);
     if (h[3] < none) continue;
-    const d = o.map((v, c) => (v + 0.2 + 0.6 * h[c] - f[c]) * size), far = Math.hypot(d[0], d[1], d[2]), radius = least + (most - least) * ((h[3] - none) / (1 - none)) ** 3;
+    // The pattern is one in space: a middle within half a cell of the ground is moved straight down, or up, to it.
+    const x = ux * PLANET_RADIUS + (o[0] + 0.2 + 0.6 * h[0] - f[0]) * size, y = uy * PLANET_RADIUS + (o[1] + 0.2 + 0.6 * h[1] - f[1]) * size, z = uz * PLANET_RADIUS + (o[2] + 0.2 + 0.6 * h[2] - f[2]) * size;
+    const from = Math.hypot(x, y, z), l = 1 / from;
+    if (Math.abs(from - PLANET_RADIUS) > size / 2) continue;
+    const far = Math.hypot(x * l - ux, y * l - uy, z * l - uz) * PLANET_RADIUS, radius = least + (most - least) * ((h[3] - none) / (1 - none)) ** 3;
     if (far / radius >= near) continue;
     near = far / radius;
-    const x = ux * PLANET_RADIUS + d[0], y = uy * PLANET_RADIUS + d[1], z = uz * PLANET_RADIUS + d[2], l = 1 / Math.hypot(x, y, z);
     best = { x: x * l, y: y * l, z: z * l, radius, turn: (h[0] + h[1]) * 9.4 };
   }
   return best;
@@ -84,7 +87,7 @@ export function townNodes(rel: N, unit: N, texel: N, land: LandNodes, lean: N, b
     const near = float(9).toVar(), way = vec3(0).toVar(), radius = float(1).toVar(), own = float(0).toVar();
     for (let k = 0; k < 8; k++) {
       const pick = vec3(k & 1, (k >> 1) & 1, k >> 2), o = pick.mul((part as N).greaterThan(0.5).select(vec3(1), vec3(-1))).toVar(), h = cellHash(cell.add(o)).toVar();
-      const d = o.add(0.2).add(h.xyz.mul(0.6)).sub(part).mul(size), r = mix(least, most, max(h.w.sub(none), 0).div(1 - none).pow(3)), n = length(d).div(r).add(h.w.lessThan(none).select(9, 0)).toVar();
+      const q = o.add(0.2).add(h.xyz.mul(0.6)).sub(part).mul(size).toVar(), over = dot(unit, q).add(dot(q, q).div(2 * PLANET_RADIUS)).toVar(), d = q.sub(unit.mul(PLANET_RADIUS).add(q).mul(over.div(over.add(PLANET_RADIUS)))).toVar(), r = mix(least, most, max(h.w.sub(none), 0).div(1 - none).pow(3)), n = length(d).div(r).add(h.w.lessThan(none).or(abs(over).greaterThan(size / 2)).select(9, 0)).toVar();
       const closer = n.lessThan(near);
       way.assign(closer.select(d, way));
       radius.assign(closer.select(r, radius));

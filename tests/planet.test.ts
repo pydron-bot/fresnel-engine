@@ -69,7 +69,7 @@ describe('the squares', () => {
 
   it('meet their neighbours at most one level apart, and only where both have slid together', () => {
     for (const altitude of [1.7, 300, 12_000, 400_000, 20_000_000]) {
-      const picker = new SquarePicker(5.6, 5000), eye: Eye = { x: beach.x, y: beach.y, z: beach.z, altitude, ground: 0 };
+      const picker = new SquarePicker(4.8, 5000), eye: Eye = { x: beach.x, y: beach.y, z: beach.z, altitude, ground: 0 };
       looking(picker, eye);
       expect(picker.count).toBeGreaterThan(10);
       const picked = new Set(picker.picked.slice(0, picker.count));
@@ -94,7 +94,7 @@ describe('the squares', () => {
   });
 
   it('are few enough from everywhere on the way up', () => {
-    const picker = new SquarePicker(5.6, 5000);
+    const picker = new SquarePicker(4.8, 5000);
     for (let h = 2; h < 2e7; h *= 2.2) {
       looking(picker, { x: beach.x, y: beach.y, z: beach.z, altitude: h, ground: 0 });
       expect(picker.count).toBeLessThan(1800);
@@ -110,7 +110,7 @@ describe('the squares', () => {
   });
 
   it('let go of what has not been seen for long', () => {
-    const picker = new SquarePicker(5.6, 5000), eye: Eye = { x: beach.x, y: beach.y, z: beach.z, altitude: 2, ground: 0 };
+    const picker = new SquarePicker(4.8, 5000), eye: Eye = { x: beach.x, y: beach.y, z: beach.z, altitude: 2, ground: 0 };
     looking(picker, eye);
     let gone = 0;
     picker.prune(100, () => gone++);
@@ -218,6 +218,6 @@ describe('the towns', () => {
       const land = landAt(p.x, p.y, p.z);
       if (land.height < 0 || land.warmth < 0) expect(peopleAt(land)).toBe(0);
     }
-    expect(found).toBeGreaterThan(40);
+    expect(found).toBeGreaterThan(20);
   });
 });
