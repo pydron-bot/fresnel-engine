@@ -6,7 +6,7 @@ You give a shop in Port Sterling a third floor, put two benches in front of it, 
 
 For a town that is all yours, begin with [Make a town of your own](make-a-town.md). To change one of the seven in the game, read on. Port Sterling is the easiest of them. Its map is one small file with 77 buildings, 88 street props and 20 junctions.
 
-To change a town and drive it, you need only the link above. It works on a phone. To put the town in the game you need [a copy of the repository](../start/get-the-engine.md#work-in-the-repository) on a computer. Run `npm run dev` there, and add `/studio/curbside.html?map=sterling` to the address it prints.
+To change a town and drive it, you need only [the editor](../../examples/studio/curbside.html). It works on a phone. To put the town in the game you need [a copy of the repository](../start/get-the-engine.md#work-in-the-repository) on a computer. Run `npm run dev` there, and add `/studio/curbside.html?map=sterling` to the address it prints.
 
 ## Make the change
 

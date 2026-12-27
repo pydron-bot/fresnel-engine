@@ -20,9 +20,11 @@ Every change is saved in this browser at once. ↶ and ↷ go back and forward t
 3. Tap twice on the open land above the street, to go up and then to the right. Then tap the street again, farther right.
 4. Choose **Finish**.
 
-The road is now joined to the street at both ends, and you can drive around the block. Did a tap go wrong? Drag its dot, or choose **− Point**. Keep junctions at least 8 meters apart.
+The road is now joined to the street at both ends, and you can drive around the block. Did a tap go wrong? Before **Finish**, drag its dot, or choose **− Point**. Keep junctions at least 8 meters apart.
 
-To change a road later, tap it. You can bend it, make it wider, turn it into a bridge with **Bridge**, or remove it with **Delete road**.
+While **Build** is open, a drag on the map draws. To move the map instead, choose **Assets** first.
+
+To change a road later, choose **Build** and pick the road in the **Road** list. The map shows which one it is. Drag its dots or tap it for a new bend, make it wider, or turn it into a bridge with **Bridge**. Then choose **Finish**. **Delete road** removes it, and **+ Road** begins a new one.
 
 ## Lay out a park
 
@@ -30,7 +32,7 @@ To change a road later, tap it. You can bend it, make it wider, turn it into a b
 2. Tap the four corners inside the block, one after the other around the edge.
 3. Choose **Finish**.
 
-A beach and water work the same way. To reshape the coast, tap the land's edge and drag its dots.
+For a beach or water, choose **+ Outline**, set another **Kind** and tap the corners. To reshape the coast, pick **shore · land** in the **Outline** list, drag its dots and choose **Finish**.
 
 ## Put up a shop
 
@@ -38,14 +40,14 @@ A beach and water work the same way. To reshape the coast, tap the land's edge a
 2. **Inspector** opens. Set **Kind** to shop.
 3. Set its height, walls, roof and sign, if you like. **Angle** turns it to face the road.
 
-Trees, benches and lamps are under **Assets**: tap one, then tap the map.
+Trees, benches and lamps are under **Assets**. A **+** means the town has none yet: tap the name, then tap the map. **Place another** puts up the next one.
 
 ## Give the town a job
 
 1. Choose **Activities**. The list at the top says **Jobs**. On a phone, scroll the panel below the map to see all of it.
 2. Choose **Add job**, then tap the road in front of the shop. That is where the job sends you first. A town without a phone gets one beside START.
 3. Write a **Title** and a **Reward**. Write in **Instruction** what the player should do.
-4. Choose **Add step**, then tap the right end of the street. The new step is a place to drive to: the list below it says **goto**. The same list offers **deliver**, **enter** (get into a car), **loseHeat** (lose the police) and **survive** (stay alive for some seconds).
+4. Choose **Add step**, then tap the right end of the street. One list now says **2 · goto**: the second step, a place to drive to. The list below it changes what the step is: **deliver** (bring the car), **enter** (get into a car), **loseHeat** (lose the police) or **survive** (stay alive for some seconds).
 
 ![Activities on a phone: the list with one job, Add job, and the job's title and reward](../../examples/docs/pictures/make-town-job.jpg)
 
@@ -64,8 +66,8 @@ A test drive begins from nothing every time. To keep your progress and money, op
 ## Add a race
 
 1. In **Activities**, set the list at the top to **Races** and choose **Add race**.
-2. Tap the finish, at least 16 meters from START. Studio puts one gate halfway.
-3. Drag the gates onto the road. **Add checkpoint** puts one more after the gate you picked.
+2. Tap the finish on a road, at least 16 meters from START. Studio puts one gate halfway, in a straight line.
+3. If that gate is not on a road, pick **Gate 1** in the list below the name, choose **Move on map** and tap the road. **Add checkpoint** puts one more gate after the one you picked.
 
 In the game, open **Pause**, then **Story & Modes**, **Watch** and **Race**.
 

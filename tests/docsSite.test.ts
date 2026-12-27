@@ -181,6 +181,14 @@ describe('documentation: the checks themselves', () => {
     expect(html).toContain('Open <a href="../features/physics/index.html">the playground</a>.');
   });
 
+  it('link a name to the export, unless the page’s code calls it on an object of its own', () => {
+    const one = { ...site, sections: [{ id: 'x', title: 'X', groups: [{ pages: [pages[0]] }] }] };
+    const linked = (code: string) => readPages(one, () => `# Title\n\nCall \`setMaterial(id)\`.\n\n\`\`\`ts\n${code}\n\`\`\`\n`).pages[0].html.includes('#experimental/setMaterial"');
+    expect(linked('1;')).toBe(true);
+    expect(linked("tank.setMaterial('honey');")).toBe(false);
+    expect(linked("import { setMaterial } from 'fresnel-engine/experimental';\nmesh.setMaterial(setMaterial);")).toBe(true);
+  });
+
   it('copy a named part of a file into its block, and see when it has changed', () => {
     const files: Record<string, string> = { 'game.ts': 'const a = 1;\n// #region walk\n  walk(a);\n    run();\n// #endregion walk\n' };
     const page = 'Text\n\n```ts file=game.ts#walk\nwalk(1);\n```\n\nMore\n';
