@@ -16,7 +16,7 @@
 
 **Checks**
 
-- Every song is rendered and must sound on both channels without clipping. A download that hangs on GitHub's machines is tried again after a minute.
+- Every song is rendered and must sound on both channels without clipping. A download that hangs on GitHub's machines is stopped after two minutes and started again.
 
 **Limits**
 
