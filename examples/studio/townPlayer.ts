@@ -1,7 +1,8 @@
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 import { densityForTown } from './curbsideDrive';
 
-interface TownPlayer {
+import type { TownScene } from './townScenery';
+interface TownPlayer extends TownScene {
   traffic: { density: { moving: number; parked: number }; setDensity(moving: number, parked: number): void };
   crowd: { density: number; setDensity(n: number): void };
   startRace(index: number): void;
@@ -20,6 +21,26 @@ export function startTown(query: URLSearchParams) {
   const cap = densityForTown(town);
   const race = town.content?.races?.[0];
   const host = window as unknown as { curbsideDemo?: TownPlayer; __fresnel?: { stats(): { frames: number } } };
+  const raw = JSON.parse(text);
+  if (raw.townModels?.length) {
+    void import('./townScenery')
+      .then(({ scenery }) => scenery(raw))
+      .then((attach) => {
+        let tries = 0;
+        function mount() {
+          if (host.curbsideDemo) attach(host.curbsideDemo);
+          else if (++tries < 3600) requestAnimationFrame(mount);
+        }
+        mount();
+      })
+      .catch((e) => {
+        const alert = document.createElement('button');
+        alert.textContent = 'Model unavailable · ' + String(e);
+        alert.style.cssText = 'position:fixed;z-index:10001;bottom:20%;left:10%;max-width:80%;padding:12px';
+        alert.onclick = () => alert.remove();
+        document.body.append(alert);
+      });
+  }
   let attempts = 0;
   const wait = () => {
     const game = host.curbsideDemo;
