@@ -2,6 +2,55 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 23: flocks, ready to look at; Job 20b half way (2026-12-27)
+
+**`feat/flocks` at c012f317**, from `origin/wip/showcase` (rc.87). Page: `examples/features/flocks/`. No push of mine was refused. Nothing had arrived since 01:50 UTC because I had not pushed anything, my fault.
+
+### What it does
+
+- **The lake at dusk:** the starlings fold, darken and stream out by themselves. A falcon comes after five seconds: they part, a dark wave runs through them, and they close again. Drag and they follow or flee. They go down into the reeds and up again.
+- **Under water:** sardines make a ball, turn silver, and open round a shark.
+- **How many:** WebGPU 10,000 on a phone, 60,000 at High, 100,000 at Ultra, all worked out on the graphics chip and never read back. WebGL 2 6,000 to 12,000, worked out on the page. Not in float pictures: the page was enough for that many.
+- **Smoke or flies?** Pictures of eight seconds, desktop and phone size, both backends: `docs/roadmap/studio-proof/flocks-*.jpg`. At my first full look the small flocks were a thin ring that fell into clumps, so I changed the rules and took them again. At High and Ultra I would now call it smoke with a will. With 6,000 to 10,000 it is one dark cloud with streamers, but smaller and with some strays: good, not as good.
+
+### Measured
+
+Real browser, Quadro P1000, 1280 × 720, on a busy machine:
+
+| | Lake | Under water |
+|---|---:|---:|
+| High, WebGPU: a step on the chip, 30 a second | 3.5 ms | 2.4 ms |
+| Ultra, WebGPU: the same | 5.5 ms | 4.2 ms |
+| High, WebGPU: frames a second | 67 | 51 |
+| Ultra, WebGPU: frames a second | 64 | 47 |
+| WebGL 2, 10,000 birds or 6,000 fish: the page's work a frame | 8.3 ms | 5.8 ms |
+| Draws, all of the page | 8 | 4 |
+
+- You said the chip's time can't be measured here. The browser does give times for this card, so I used them. Please have the GPU agent measure it properly all the same. The two steps at Ultra are from before the last change of rules, which changes numbers and no code.
+- **The flock itself is one draw,** two with its reflection.
+- **Pipelines made in play: 0,** through dragging, roosting, a bang, both hunters and the change of place, on both backends. No reading back.
+- **Same seed, same flock:** two runs in fresh pages agree to the last bit on the chip. They did not at first; the sort within a square was broken, and only this check showed it.
+- **Freed:** the two flocks give back 67 of the page's 96 buffers, 12.5 of 12.8 MB; the rest belongs to the scenery.
+- **Nothing allocated per frame:** by reading the code, and the page's memory grew by less than 1 MB in half a minute. No allocation count.
+
+### Checks
+
+- `typecheck`, `build`, `test:package`, the API inventory, both new Learn recipes and the page's smoke test (software, both backends) pass.
+- **Whole suite: 5,662 passed, 1 failed, and it fails on `wip/showcase` too, not through flocks.** `curbsidePlaces.test.ts` forbids asking for a map by name. The tire tracks of rc.87 do so in `game.ts` 10659 and 10660 and in `island/reactGroundHook.ts` 29 and 30. I left it alone.
+- Ten tests of the rules, on the page's version. The chip's version has no test in the suite, only the browser checks above.
+- **Not checked:** a phone, Safari, a card other than this one.
+- **TETHER and Storm Rescue:** nothing changes for them; it is all new files.
+- **For Curbside later:** `settle(perches)` and `flyUp()` take any places to sit, wires and roofs too. Up to 16 upright cylinders to fly round, which is few for a town. I did not touch Curbside.
+
+### Job 20b: `feat/one-page-a-slice` at e72d157f, not ready to land
+
+**Done, each its own commit:**
+
+- **The two towns' pages.** I did not stay in one page for the whole slice: tried that way, the test you asked for fails, because the played town's callbacks can run in between. Now changing pages only turns a flag, and the played town's page is back between any two callbacks, as before.
+- **Long pieces**, in Node, ms: piers and bridges of Northpass 10 to 15, now at most 1.2. Palmera's quays 24 to 42, now 3 to 9. Palmera from afar 34 to 55, now at most 3. Every mesh of Palmera is the same to the last bit, on `phone` and High.
+
+**Still to do:** the pictures to the GPU (70), and all of your points 2 to 4 in the browser: turning back, a new life, the map, quality, lost device, offline, failed files, three roads in a row, the length of slices, six roads both ways twice, and pictures. That comes next, then Jobs 21 and 22.
+
 ## Job 20: steady play ready to land; unpacking stopped under your third (2026-12-26)
 
 **Please review `feat/steady-play` at ac630509, not at b2018a47: that one had a fault, and I had called it done.** TETHER's pictures showed it: a shot without its glow, and the arm of the player watched before. When the numbers of two objects with the same shader changed one after the other, one of the second's could be left out of what goes to the GPU. three gives such objects copies of one uniform group, which share one list of changes; `quietFrames.ts` counted for each copy by itself. Fixed in afb256c5, with a test that fails on the old code. The fault was in the engine, so Curbside had it too; I never saw it there.
