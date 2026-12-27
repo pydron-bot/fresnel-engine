@@ -78,7 +78,9 @@ export class MusicPanel {
           return;
         }
         const data = renderKitDrum(kit);
-        const source = new AudioBufferSourceNode(c, { buffer: new AudioBuffer({ length: data.length, sampleRate: KIT_RATE }) });
+        const source = new AudioBufferSourceNode(c, {
+          buffer: new AudioBuffer({ length: data.length, sampleRate: KIT_RATE }),
+        });
         source.buffer!.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
         source.connect(new GainNode(c, { gain: soft ? 0.25 : 0.5 })).connect(out!);
         source.start();
@@ -126,9 +128,19 @@ export class MusicPanel {
     };
   };
 
-  private play() {
+  private layers = false;
+  previewLayers(enabled: boolean) {
+    if (this.layers === enabled) return;
+    this.layers = enabled;
+    if (this.music && this.draft().overlays) this.soundChanged('overlays');
+  }
+  /** The bar it was started at, until the first one sounds. */
+  private from = 0;
+  private play(startBar = 0) {
     const c = this.ctx();
-    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15);
+    const layers = this.layers ? { drive: 1, ostinato: 1, pulse: 1 } : undefined;
+    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15, true, { layers, startBar });
+    this.from = startBar;
     this.btn.textContent = '■ Stop';
     this.skip.disabled = false;
     this.timer = window.setInterval(() => this.refresh(), 250);
@@ -239,9 +251,44 @@ export class MusicPanel {
     this.editor.sync();
   }
 
-  reset() {
+  private restartIfNeeded(changed: string[]) {
+    const player = this.music;
+    if (!player) return;
+    const p = player.played;
+    if (!changed.some((k) => ['room', 'seed', 'sends', 'overlays'].includes(k) || (k === 'scoreThen' && p.drift)))
+      return;
+    const bar = !p.drift && this.draft().score?.length ? (p.chord < 0 ? this.from : p.chord) : 0;
+    const mode = this.mode;
+    this.stop();
+    this.mode = mode;
+    this.play(bar);
+  }
+
+  restore(before: MusicDef) {
+    const now = this.draft();
+    const keys = new Set([...Object.keys(before), ...Object.keys(now)] as (keyof MusicDef)[]);
+    this.editor.clearGesture();
+    // From a score to a free mood or back nothing goes on at the same bar.
+    if (this.music && !before.score?.length !== !now.score?.length) {
+      this.stop();
+      this.play();
+    } else
+      this.restartIfNeeded([...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(now[k])));
+    this.sync();
+  }
+
+  soundChanged(key: keyof MusicDef) {
+    this.restartIfNeeded([key]);
+    this.refresh();
+    if (['leadStep', 'bellStep', 'scoreThen', 'drums', 'pulseRate', 'barSteps'].includes(key))
+      this.editor.afterTap();
+  }
+
+  reset(resume = false) {
+    const playing = resume && !!this.music;
     this.stop();
     this.editor.reset();
+    if (playing) this.play();
   }
 
   dispose() {

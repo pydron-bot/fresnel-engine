@@ -1,5 +1,48 @@
 # Changelog
 
+## 9.0.0-rc.89
+
+### Wet streets that mirror in Curbside 0.109.0
+
+**Engine**
+
+- Screen-space reflections can be limited to ground that is wet, and `GamePipeline` switches them on and off without compiling anything in play. When the adaptive governor drops them, they fade out over a quarter of a second instead of vanishing.
+- `ReactingGround` no longer reads and writes the same map when the picture quality changes while tracks fade.
+
+**Curbside**
+
+- On Ultra with WebGPU, wet streets mirror cars, tail lights, people, lamp posts and shop windows in the chase and first-person views. Every other quality level draws exactly what it did: the shaders were compared one by one.
+
+**License**
+
+- The engine and its tools are now under the MIT License. The full games and the Exo Genesis songs aren't covered.
+
+**Limits**
+
+- On a Quadro P1000 a wet night in The City takes about 28 ms a frame on Ultra at 1920 × 1080. Fast cars can show slightly ragged reflections.
+
+## 9.0.0-rc.88
+
+### Studio's music editor with every sound setting, and 42 songs
+
+**Studio**
+
+- The [music editor](https://deeek.org/fresnel-engine/studio/music.html) has every sound setting the engine knows, grouped by instrument, with a slider beside the number and help one tap away. Drag a slider while the music plays to hear the difference. Undo keeps your place and your loop.
+- 42 songs from Exo Genesis to search, play and change.
+- A value the music can't use gets its reason beside the field and no longer stops the music.
+
+**Engine**
+
+- Music no longer starts with a short burst of hiss. It came from the background air opening at full level, and was heard in Studio, TETHER and Storm Rescue. Curbside's music is unchanged.
+
+**Checks**
+
+- Every song is rendered and must sound on both channels without clipping. A download that hangs on GitHub's machines is stopped after two minutes and started again.
+
+**Limits**
+
+- All of it was measured, and nobody has listened to it yet. Touch was tried in Chromium's phone emulation, not on a real phone.
+
 ## 9.0.0-rc.87
 
 ### Tire tracks and footprints in Curbside 0.108.0

@@ -21,7 +21,7 @@
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
-import { classifyCurbsideGroundKind, reactingGroundResolutionForTier } from './island/reactGroundHook';
+import { groundKindFor, reactingGroundResolutionForTier } from './island/reactGroundHook';
 import {
   TRACK_SLOT_BOAT_BASE,
   TRACK_SLOT_OFFICER_BASE,
@@ -521,7 +521,7 @@ import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
-import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
+import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, curbsideRuntimeEffects } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { cliffWallSteps, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
@@ -779,12 +779,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('renderer');
   headlights.setTier(pipeline.tier);
   /**
+   * Real reflections in the wet streets: Ultra on WebGPU only (`?wetSsr=0`: off). They cost a Quadro P1000 1.5 to 2 ms a
+   * frame there while the streets are wet, and too much on High (`docs/benchmarks/j89_wet_streets.md`). Every other
+   * level keeps the painted puddles and the neon's streaks, which lie under the reflections here too.
+   */
+  const wetSsr = pipeline.isWebGPU && urlParams.get('wetSsr') !== '0';
+  const wetSsrForTier = (t: QualityTier): boolean => wetSsr && t === 'ultra';
+  /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
    */
   function tierLook(t: QualityTier): Record<string, string | boolean | number> {
     // Every key for every tier: an override stays through a change, and nothing of one level's may.
-    return { ...curbsideLookSettings(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' };
+    return { ...curbsideLookSettings(t), ssr: wetSsrForTier(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' };
   }
   for (const [k, v] of Object.entries(tierLook(pipeline.tier))) pipeline.set(k, v);
   {
@@ -1066,10 +1073,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     windowSize: 60,
     resolution: reactingGroundResolutionForTier(pipeline.tier),
     phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
-    kindAt: () => classifyCurbsideGroundKind(currentMapId, weather.snowCover),
+    kindAt: () => groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover),
     attachOverlay: false,
     fiveLane: false,
-    uniformKind: classifyCurbsideGroundKind(currentMapId, 0),
+    uniformKind: groundKindFor(placeFor(currentMapId).ground.tracks, 0),
     maxStamps: 256,
   });
   reactGround.mesh.name = 'curbside-react-ground';
@@ -1104,7 +1111,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const j86NoGov = urlParams.get('governor') === '0';
   if (j86NoGov) pipeline.governor.enabled = false;
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest, reactGround), rest);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest, reactGround, wetSsr), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -10450,6 +10457,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, ...(ownNeon ? null : CITY_STREAKS) });
+      // The real reflections follow the wet; at 0 (dry, snowed over, seen from above) they trace nothing. Below 3 % of
+      // it (rain on lying snow stays there for long) nobody would see what they cost.
+      const wetStreet = weather.wetness * (1 - weather.snowCover);
+      const wetSsrStrength = wetSsrForTier(pipeline.tier) && !isOverheadNow && wetStreet > 0.03 ? Math.min(1, wetStreet * 1.15) : 0;
+      pipeline.setSsr(wetSsrStrength);
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;
@@ -10569,7 +10581,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
           return true;
         };
-        reactGround.setUniformKind(classifyCurbsideGroundKind(currentMapId, weather.snowCover));
+        reactGround.setUniformKind(groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover));
 
         let polN = 0;
         for (let i = 0; i < policeUnits.length; i++) {
@@ -10656,8 +10668,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
         trackSnap.focusX = fx;
         trackSnap.focusZ = fz;
-        trackSnap.wetness = currentMapId === 'lowkey' || currentMapId === 'palmera' ? Math.max(0.25, weather.wetness) : weather.wetness;
-        trackSnap.snowRate = currentMapId === 'northpass' || currentMapId === 'northridge' ? Math.max(weather.snowIntensity * 0.35, 0) : 0;
+        trackSnap.wetness = Math.max(placeFor(currentMapId).ground.tracks?.damp ?? 0, weather.wetness);
+        trackSnap.snowRate = Math.max(weather.snowIntensity * 0.35, 0);
         if (playerCarOnGround) {
           trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
           trackPlayerCar.slip = Math.min(1, Math.abs(lastDriveSteer) * 0.35);
@@ -11783,7 +11795,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : undefined,
           includeHidden: true,
-          runtimeEffects: CURBSIDE_RUNTIME_EFFECTS,
+          runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier)),
           batches: 8,
           sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
           onProgress: (done, total, phase) => {

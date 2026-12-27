@@ -1435,6 +1435,7 @@
       "evalLampTermCpu": "fresnel-engine/urban",
       "evalNightDampCpu": "fresnel-engine/urban",
       "evalPuddleMaskCpu": "fresnel-engine",
+      "evalPuddleMaskNode": "fresnel-engine",
       "evalSeeThroughKCpu": "fresnel-engine",
       "eventTime": "fresnel-engine",
       "faceWalkAlong": "fresnel-engine/urban",

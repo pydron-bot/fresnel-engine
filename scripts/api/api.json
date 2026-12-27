@@ -676,6 +676,7 @@
     "evalGerstner": "function",
     "evalLagardeRippleCpu": "function",
     "evalPuddleMaskCpu": "function",
+    "evalPuddleMaskNode": "function",
     "evalSeeThroughKCpu": "function",
     "eventTime": "function",
     "findNextEclipse": "function",
