@@ -83,6 +83,19 @@ export function storyFields(
     (wanted?.stars ?? -1) + 1,
     (n) => update((s) => police(s, n - 1)),
   );
+  const voices = [
+    ...new Set([
+      'Dispatch',
+      'Driver',
+      ...content.jobs.flatMap((job) =>
+        [
+          ...(job.intro ?? []),
+          ...(job.outro ?? []),
+          ...job.steps.flatMap((s) => [...(s.start ?? []), ...(s.done ?? [])].flatMap((a) => a.lines ?? [])),
+        ].map((l) => l.who),
+      ),
+    ]),
+  ];
   for (const phase of ['call', 'intro', 'outro'] as const) {
     const lines =
       phase === 'call'
@@ -98,6 +111,9 @@ export function storyFields(
         else list.splice(j, 1);
       });
     lines?.forEach((line, j) => {
+      picker(phase + ' voice ' + (j + 1), voices, voices.indexOf(line.who), (n) =>
+        set(j, { ...line, who: voices[n] }),
+      );
       field(phase + ' speaker ' + (j + 1), line.who, (c, v) => {
         const job = c.jobs[i];
         if (phase === 'call') call(job.steps[k], j, { ...line, who: v });
@@ -111,7 +127,10 @@ export function storyFields(
       t.onchange = () => {
         const value = t.value.trim();
         if (value) set(j, { ...line, text: value });
-        else t.value = line.text;
+        else
+          edit(() => {
+            throw Error('Write a line or tap Remove to delete it.');
+          });
       };
       root.append(t);
       button('Remove ' + phase + ' ' + (j + 1), () => set(j));
