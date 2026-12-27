@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 92 complete (`feat/storm-water`, fused 1-pass workgroup FFT + same-camera proofs)
+
+- Replaced `FftWaveCascades.update()`'s `32` (`high`) / `50` (`ultra`) per-node TSL compute loop with **one fused native `GPUComputePass`** (`specAndRowFft` + `colFftAndPack`, `var<workgroup>` shared memory: `4 KB` SRAM for `128`, `8 KB` for `256` — **`4` dispatches on `high`, `6` on `ultra`**, 1 `queue.submit`, zero per-frame Three.js `nodeFrame` overhead, device-loss rebuild, buffer cleanup in `dispose()`). `vitest`: `fftWaves` + `openWaterPro` **`6/6` passed** (`swell_max_diff = 0.0000cm`).
+- **60 s continuous driving (`pilot=1`, Quadro P1000, `1280×720`, `governor=0`, `0` errors):**
+  - **Before (`bced64fd`):** `HIGH` `p95` `24.8 ms → 26.3 ms` (`+1.5 ms`), **`ULTRA` `p95` `26.35 ms → 31.0 ms` (`+4.65 ms`, FAIL)**.
+  - **After (fused WGSL FFT):** **`HIGH` `p95` `25.4 ms → 26.4 ms` (`+1.0 ms`, `med` `11.15 → 11.3 ms`, `p99` `52.9 ms`)**; **`ULTRA` `p95` `27.1 ms → 28.3 ms` (`+1.2 ms`, `med` `12.85 → 13.1 ms`, cut `Δ p95` by `3.45 ms`!)** — **both PASS `≤ +2.0 ms`!**
+- **Exact same-camera `OLD` vs `PRO` proof (`docs/benchmarks/j92_proof/j92_sr_same_camera.webp`, `0` errors, `0` WGSL warnings):** harbour, **`19.2 kn` wake** (`boatY` `0.01 vs 0.02 m`), **storm @ Teeth** (`-1.34 vs -1.32 m`), and **night + rain + lamps** (long warm golden streaks beneath every harbour lamp fully preserved!).
+- Starting **Job 93** (missing Curbside track proofs from behind the car, day & night headlights) next.
+
 ## 2026-12-27 — Job 88 complete (`origin/feat/buildings` @ `e9617ef3`, report only — untouched)
 
 - Tested `skyline` (60 towers) and `city` (32 lots + 8 cottages) on **Quadro P1000** (Chrome 153, WebGPU + WebGL 2, **28 runs, `0` errors**). Note: `districtPage.ts` ignores `?tier=` (fixed `dpr <= 1.3`); measured across 5 viewport/DPR presets (`844×390@1` through `1920×1080@1`).
