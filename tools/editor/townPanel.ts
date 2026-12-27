@@ -1,5 +1,6 @@
 import { resizeTownHouse, streetFrontage, townKinds, type TownKind } from '../../src/experimental/town';
 import type { RoadProject } from './roadProject';
+import { townBytes, townFile, readTown } from '../../src/experimental/townFile';
 import './town.css';
 
 export function townPanel(
@@ -16,6 +17,11 @@ export function townPanel(
   panel.innerHTML = `
  <header><h2>Town</h2><button id="closeTown">Cancel</button><button id="saveTown">Apply</button></header>
  <p id="townError" role="status"></p>
+ <details><summary>Town files</summary>
+ <p>Save the editable sketch or build it for a game. Open a sketch on its original terrain.</p>
+ <button id="sketch">Save sketch</button><button id="gameFile">Build for game</button>
+ <button id="openTown">Open sketch</button><input type="file" id="townFile" accept=".json" hidden>
+ </details>
  <h3>In Play</h3>
  <label>Cars <output></output><input id="cars" type="range" min="0" max="32"></label>
  <label>People <output></output><input id="people" type="range" min="0" max="48"></label>
@@ -166,6 +172,41 @@ export function townPanel(
       if (!t.fronts.includes(f)) t.fronts.push(f);
     }
     commit();
+  };
+  function download(game: boolean) {
+    const file = townFile(project.source, project.document);
+    const blob = new Blob([game ? townBytes(file) : JSON.stringify(file)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = game ? 'town.play.json' : 'sketch.town.json';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  el('sketch').onclick = () => download(false);
+  el('gameFile').onclick = () => download(true);
+  el('openTown').onclick = () => input('townFile').click();
+  input('townFile').onchange = async () => {
+    const file = input('townFile').files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 8 * 1024 * 1024) throw Error('Maximum file size is 8 MiB');
+      const data = readTown(await file.text());
+      if (!panel.open) return;
+      if (JSON.stringify(data.source) !== JSON.stringify(project.source))
+        throw Error('Open this sketch on its original terrain, Harbour town or Trail Valley.');
+      if (
+        update(() =>
+          project.edit((roads, town) => {
+            roads.splice(0, roads.length, ...data.document.roads);
+            Object.assign(town, data.document.town);
+          }),
+        )
+      )
+        panel.close();
+      else message(document.getElementById('msg')!.textContent ?? 'Check the town file.');
+    } catch (e) {
+      message((e as Error).message);
+    }
   };
   panel.onclose = () => panel.remove();
   panel.showModal();

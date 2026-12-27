@@ -1,3 +1,6 @@
+.town-sheet [hidden] {
+  display: none;
+}
 .town-sheet {
   width: min(440px, 96%);
   max-height: 94dvh;

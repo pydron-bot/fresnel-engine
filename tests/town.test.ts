@@ -83,3 +83,27 @@ it('moves a whole street across tiles but reserves a hand-edited lot until relea
   d.town.pinned[0].z = 54;
   expect(() => planTown(source, d)).toThrow(/pinned/);
 });
+
+import { readTown, townBytes, townFile } from '../src/experimental/townFile';
+import { RoadProject } from '../tools/editor/roadProject';
+it('undoes a multi-tile move and exports the exact same game bytes from a saved sketch', () => {
+  const original = harbourTown(),
+    source = harbourTerrain(),
+    project = new RoadProject(source, original.roads, original.town);
+  const bytes = () => Buffer.from(townBytes(townFile(source, project.document)));
+  const before = bytes();
+  project.edit((roads, town) => {
+    roads[0].points[1].x = -17;
+    town.fronts[0].kinds = ['cottage', 'shop'];
+    town.cars = 0;
+  });
+  const after = bytes();
+  expect(after.equals(before)).toBe(false);
+  project.undo();
+  expect(before.equals(bytes())).toBe(true);
+  project.redo();
+  expect(after.equals(bytes())).toBe(true);
+  const fromDisk = readTown(JSON.stringify(townFile(source, project.document)));
+  expect(Buffer.from(townBytes(fromDisk)).equals(after)).toBe(true);
+  expect(() => readTown('{"format":"fresnel-town","version":2}')).toThrow();
+});

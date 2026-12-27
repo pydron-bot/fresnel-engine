@@ -1,6 +1,9 @@
 import { preview } from 'vite';
 import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 const server = await preview({
   configFile: 'tools/editor/vite.config.ts',
@@ -60,6 +63,40 @@ try {
       }
     }
     await click('edit');
+    await click('town');
+    const tap = (s) => (phone ? page.tap(s) : page.click(s));
+    await tap('.town-sheet details:first-of-type summary');
+    const download = async (id) => {
+      const done = page.waitForEvent('download');
+      await click(id);
+      return (await done).path();
+    };
+    const source = await download('sketch'),
+      file = await download('gameFile');
+    const built = join(mkdtempSync(join(tmpdir(), 'town-')), 'town.play.json');
+    execFileSync(process.execPath, ['scripts/build-town.mjs', source, built]);
+    const bytes = readFileSync(file);
+    assert.ok(bytes.equals(readFileSync(built)));
+    console.log('Identical game file', bytes.length);
+    await click('closeTown');
+    await click('town');
+    await tap('#front summary');
+    await page.selectOption('#side', '1');
+    await page.fill('#lamps', '10');
+    await click('saveTown');
+    const document = () => page.evaluate(() => window.__roads.project.document);
+    assert.equal((await document()).town.fronts[0].side, 1);
+    await click('town');
+    await page.setInputFiles('#townFile', source);
+    await page.waitForSelector('.town-sheet', { state: 'detached' });
+    assert.equal((await document()).town.fronts[0].side, -1);
+    await click('town');
+    await tap('.town-sheet summary:text-is("Individual houses")');
+    await page.fill('#paint', '3');
+    await click('pin');
+    assert.equal((await document()).town.pinned[0].palette, 3);
+    await click('undo');
+    assert.equal((await document()).town.pinned.length, 0);
     await click('town');
     await page.locator('#cars').fill('0');
     await page.locator('#people').fill('0');
