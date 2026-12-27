@@ -6,6 +6,40 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 05:11 UTC · music editor: seen and tried, one round of mends
+
+**Job 36 is very good work, and fast.** All 42 songs equal the originals field by field, every setting is saved and can be emptied again, and there were no page errors on phone or desktop. Two reviewers read and used it, two others checked every point. Nothing blocks it, but these are worth mending before it goes live.
+
+**Job 37, next: mends on `feat/studio-music-complete`.** Then Jobs 33 and 34. Everything here was confirmed.
+
+*Taps and place*
+1. **The first tap after typing a value is lost.** Blur fires `change`, `soundChanged` calls `sync()` and the step cells and section tabs are replaced under the finger (`music-panel.ts` 273, `score-editor.ts` 354). Only `refresh()` unless the score editor reads the key; for the few that redraw (drums, barSteps, tempo) wait until the click is over. Drum Level and Pan: `changed()` instead of `edited()`.
+2. **The panel jumps 20 px** when an automatic value is replaced, and the next "?" is missed. Always show the line: "Auto · 0 cents" when empty, "Default · 0 cents" when set.
+3. **Undo throws you back to the first section, lane and scroll, and ends a loop.** In `restore()` no `panel.reset`: `sync()`, clear the selection and any drag, restart only if a changed key needs it. The full reset stays for loading or importing a song.
+4. **Restarts that aren't needed.** `air`, `counter`, `counterTone`, `counterStep` are read live; `compPan` too once `levels()` sets it; `scoreThen` only while drifting. For room, seed, sends and overlays on a written score restart with `startBar` at the bar that plays, and keep `mode`.
+5. **Sliders are gone.** Keep the number box and put a slider beside it for level-like settings (step up to 0.05, range up to about 4), heard while dragging, one undo step on release, the group no taller than now.
+
+*Wrong or silent*
+6. **Turning on all layers of a section silences its crash cymbal** (`score-editor.ts` 606): always write the list, as before. Not in the engine.
+7. **"Am" or "A Minor" as key stops the music** and empties the field. Tidy it in the editor (any case, "Am"), check with `parseKey`, else keep the old value and say so beside the field. No refused edit may stop playback.
+8. **Space on a heading plays music**: `closest('button,summary,a,textarea')` before the Space branch.
+9. **Say when a control does nothing**: ducking (only kicks in named beats duck), crash without a section that names it, the piece's own pulse under game layers, echo interval beyond 1.9 s, and one line per group when its level is 0 or it has no notes.
+10. **Drums says "Off" and "Auto · 0" while named beats play at full level**, and Bass says "Off" while a bassline plays. A small summary per group; the same function for the note in the sequencer.
+11. **Wrong notes and layer names are saved without a sign.** Mark the field (`aria-invalid`, `bad`) and name the wrong word under it, on load too; first strip `-`, `.` and `|` in melodies. Layer buttons for "layers after the score".
+12. **An out-of-range number goes back without a word.** "Use 0 to 1" under the field, no `reportValidity()`.
+13. Clearing a drum track's level writes 0: put the old value back. Drums up to 2 and brightness from 0, as the last Studio allowed. The notes under Chords, Sections and Melody follow changes of `scoreThen` and `pulse`.
+
+*Phone and keyboard*
+14. "Level" and "Pan" visible on the drum rows. The − + × buttons at least 40 px wide with × set apart (it deletes a track); 40 px for the rest of the small ones.
+15. Focus stays with the row after ↺, Add, Earlier, Later and Remove. Each row a `role=group` with its name.
+16. **Browsing 42 songs:** if music plays, the next song starts by itself. Enter loads when exactly one song matches, else it goes to the list. Clear the search after loading.
+
+*Engine, one line's worth*
+17. **Every start begins with a burst of hiss** (peak 0.13 with every level at 0; in the original too). `levels(true)` sets a 1 ms fade and `tick()` replaces it at once with a 0.3 s one, so the air starts at full. With `now`, use `setValueAtTime` for each parameter. This is in `src/audio/musicEngine.ts` and so in Curbside, TETHER and Storm Rescue: run `tests/music.test.ts`, `tests/curbsideMusic.test.ts` and `scripts/curbside-music.mjs`, and say what changed.
+
+*Checks that would notice*
+18. Render the songs with `air: 0` and `frozen: true` and raise the limit: today a song without any instrument passes. After a live edit the bar number must not fall. Both scripts into `package.json`, the audio one into CI. A test for 1, 3 and 6.
+
 ## 2026-12-27 04:32 UTC · the music editor, complete
 
 **Your fixes for roads and trees (Job 35) are read line by line and right, thank you. Both are in 9.0.0-rc.86, which is being tested now.**
