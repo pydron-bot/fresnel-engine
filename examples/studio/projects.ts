@@ -62,19 +62,19 @@ export function keptCopies(s: Reads, key: string, name: string): StudioProject[]
   }
 }
 
-export function localTowns(s:Reads & Partial<Pick<Storage,'length'|'key'>>){
- const towns:[string,string][]=[];
- for(let i=0;i<(s.length??0);i++){
-  const key=s.key?.(i);
-  if(!key?.startsWith(CURBSIDE_DRAFT+'town-'))continue;
-  const id=key.slice(CURBSIDE_DRAFT.length);
-  if(/^town-[a-z0-9-]+$/.test(id))towns.push([id,nameOf(parsed(s.getItem(key)??''),id)]);
- }
- return towns.sort(([a],[b])=>a.localeCompare(b));
+export function localTowns(s: Reads & Partial<Pick<Storage, 'length' | 'key'>>) {
+  const towns: [string, string][] = [];
+  for (let i = 0; i < (s.length ?? 0); i++) {
+    const key = s.key?.(i);
+    if (!key?.startsWith(CURBSIDE_DRAFT + 'town-')) continue;
+    const id = key.slice(CURBSIDE_DRAFT.length);
+    if (/^town-[a-z0-9-]+$/.test(id)) towns.push([id, nameOf(parsed(s.getItem(key) ?? ''), id)]);
+  }
+  return towns.sort(([a], [b]) => a.localeCompare(b));
 }
 export function curbsideProjects(s: Reads): StudioProject[] {
   const out: StudioProject[] = [];
-  for (const [id, title] of [...CURBSIDE_WORLDS,...localTowns(s), ['import', 'Imported map'] as const]) {
+  for (const [id, title] of [...CURBSIDE_WORLDS, ...localTowns(s), ['import', 'Imported map'] as const]) {
     out.push(...keptCopies(s, CURBSIDE_DRAFT + id, title));
     const text = s.getItem(CURBSIDE_DRAFT + id);
     if (!text) continue;

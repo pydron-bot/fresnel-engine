@@ -896,6 +896,13 @@ async function launch() {
   }
   await open();
   if (!doc || !backTo || backTo.source !== source) return;
+  // History traversal restores controls by their position after pageshow.
+  // The form at that position may now describe a race instead of a district.
+  if (document.readyState !== 'complete')
+    await new Promise<void>((resolve) => window.addEventListener('pageshow', () => resolve(), { once: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  if (backTo.source !== source) return;
+  world.value = source;
   cx = backTo.cx;
   cz = backTo.cz;
   zoom = backTo.zoom;
