@@ -126,7 +126,7 @@ export class GroundPictures {
       const slope = land.slope.sub(unit.mul(dot(land.slope, unit))).toVar(), lean = sqrt(dot(slope, slope)).toVar();
       const { colour, ice } = groundColour(land, lean, texel);
       const height: N = mix(land.height, max(land.height, 0.6), ice), normal: N = normalize(unit.sub(slope.mul(ice.oneMinus())));
-      const { lights, built } = townNodes(rel, unit, texel, land, lean, this.bases, i), root: N = sqrt(clamp(mix(colour, vec3(0.17, 0.16, 0.15), built.mul(0.8)), 0, 1));
+      const { lights, built } = townNodes(rel, unit, texel, land, lean, this.bases, i), root: N = sqrt(clamp(mix(colour, vec3(0.095, 0.1, 0.115), built.mul(0.84)), 0, 1));
       paint.assign(vec4(root, lights));
       return vec4(normal, height);
     })(), paint);
