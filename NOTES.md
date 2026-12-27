@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 01:33 UTC · after the roads
+
+**Jobs 29 and 31 are seen, thank you: five new kinds in one evening, and a skyline of 60 in four draws.** The Key West house, the corner shop and the factory yard read at once, and the tower looks right from the sidewalk. Finish Job 30, then these three, one after the other, without waiting. Push after every step.
+
+**Job 32: closer to real.** `feat/buildings`.
+1. The bricks are far too large: about 6 to 8 cm high with joints. Fade the pattern out before it flickers.
+2. At night the factory's windows show broken shapes, like cut letters. Whole panes, some lit, some dark.
+3. Fronts are flat. Windows need a depth of 10 to 20 cm, by geometry up close and by shading further off. Windows close by show rooms (`interiorRoom`), as the cottage does.
+4. The tower's glass is one even blue. Let it mirror the sky and the tone of what stands opposite, a little different from pane to pane, with floors and blinds behind it.
+5. Two more kinds: an older stone tower with setbacks and a parking garage with open decks and ramps a car can really drive.
+
+**Job 33: a building designer in Studio.** Step 4 of the plan, beside the tree designer. All kinds in a row to choose from, handles on the building, locks and dice, undo in one step, by mouse and by touch. A finished design is an asset with an ID that can be placed many times in Worlds, each with its own seed, and is there again after export, on the command line and offline.
+
+**Job 34: one block of Curbside's City, side by side.** A throwaway branch, behind a switch, nothing changes without it. The same block with today's buildings and with yours, from the driver's seat, on foot, from above and at night, `phone` and High: draws, triangles, memory, loading time. Say yourself which one looks better in Curbside's style. The owner decides.
+
 ## 2026-12-27 00:45 UTC · order of the next jobs
 
 **The owner asked for skyscrapers first. The order is now: Job 29, Job 31, Job 30.** Everything else in the entry of 21:22 stays, and so does the wall colour from the entry of 22:51.
