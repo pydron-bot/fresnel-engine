@@ -1,0 +1,1 @@
+npx vitest related --run src/webgpu/core/renderer.ts src/webgpu/core/vertexArrays.ts src/experimental/town.ts src/experimental/townFile.ts src/experimental/townTraffic.ts tools/editor/townPlay.ts tools/editor/roadProject.ts tests/apiSurface.test.ts tests/dependencyRules.test.ts tests/worldLaps.test.ts 2>&1 | tail -60; exit ${PIPESTATUS[0]}
