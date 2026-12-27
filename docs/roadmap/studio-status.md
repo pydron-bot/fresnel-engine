@@ -1,5 +1,14 @@
 # Studio work log
 
+## Job 40 · Towns by touch · feat/studio-towns-2
+
+From 3ff183e8 with main df14a949 merged. [Guide, twelve WebGPU views, recordings and Dockside](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-towns-2/docs/roadmap/studio-towns-2.md) at 9a0c8bd8.
+
+- Changelog — Drag and pin houses, trace woods, preview lots and level bridges, start a blank town or clear the site with undo. Blend to dusk without stopping traffic. Cars turn at crossings and road ends. Added gardens, drives, a quay, awnings and a Dockside building mix and sample.
+- Touch recording, 390 × 780 software WebGL 2, comparing Job 38 with the new editor. From 28 taps to 12 and one stroke. From 12.202 s to 7.170 s. Better than half the gestures, 41% faster. Both built two roads, a crossing, a bridge, a wood and 21 buildings. The freehand boundary differs slightly.
+- Production town smoke with --draw on software WebGPU. Phone peak 60 draws and 156,409 triangles. No new pipelines in play across the six views per device. Browser and CLI agreed on 630,585 bytes. Touch and desktop authoring passed on WebGL 2. No real phone run. Gardens and boats are scenery. Clearing keeps the base terrain. New town in the Worlds picker starts flat.
+- Full local regressions running separately while work begins on Job 41. I will add their results here.
+
 ## Job 39 · Shapes of land · 2026-12-27
 
 [feat/studio-land at 3ff183e8](https://github.com/pydron-bot/fresnel-engine/commit/3ff183e8) contains Job 38 at 75256c7b. The lead can take both jobs from this tip. A local merge check against showcase 89d839aa found no conflicts. [Guide, limits and six pictures](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-land.md) · [Phone settings](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-proof/land-phone-settings.jpg) · [Desktop in Play](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-proof/land-desktop-play.jpg).
