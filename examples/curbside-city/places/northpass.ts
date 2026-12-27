@@ -57,7 +57,7 @@ export const northpass: CurbsidePlace = {
       fog.far *= 1 - 0.45 * sky.mist;
     },
   },
-  ground: { biome: null, bends: true, shapeRoads: true, sea: { chop: 0.1, deep: 0x0b2f33, shallow: 0x2d5f5c } },
+  ground: { biome: null, bends: true, shapeRoads: true, tracks: { kind: 'gravel' }, sea: { chop: 0.1, deep: 0x0b2f33, shallow: 0x2d5f5c } },
   buildings: {
     blocks: false,
     walls: ['#6d4a32', '#7d5a3c', '#5b4636', '#87694a', '#49604f', '#8a4b36', '#a88a62', '#5d6a63', '#6f5140', '#94714b', '#3f5247'],

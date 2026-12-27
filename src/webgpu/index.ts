@@ -31,6 +31,7 @@ export * from './core/perfProbe';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';
+export { dither8Bit } from './post/dither';
 export * from './post/lateLayer';
 export * from './post/history';
 export * from './post/bloom';
@@ -44,6 +45,7 @@ export * from './post/vrs';
 
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
+export { applyRainbow, RainbowChance, rainbowSunFactor, type RainbowChanceOptions, type RainbowStepInput } from './sky/rainbow';
 export * from './sky/clouds';
 export { Tornado } from './sky/tornado';
 export { StormBudget } from './sky/stormBudget';

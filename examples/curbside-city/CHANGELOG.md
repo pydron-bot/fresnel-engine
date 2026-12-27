@@ -1,5 +1,25 @@
 # Curbside
 
+## [0.108.0] - 2026-12-27 — Tracks
+
+**Tire tracks and footprints.** Sand, snow, grass and dirt keep the marks of whoever passes: your car, the police, traffic, people on foot, and a boat pulled up on the beach. Tracks fade by themselves, and fresh snow fills them up. Streets, sidewalks and tiles stay clean, and nothing marks the ground under water.
+
+**Every vehicle leaves its own.** Cars leave two tracks, scooters and police motorbikes one, the snowmobile a wide trail.
+
+On every quality level.
+
+## [0.107.0] - 2026-12-26 — Small lights
+
+**Rooms behind the windows.** Shops and houses in Low Key, Northridge and Port Sterling have real depth behind the glass, by day and at night, with shelves, lamps and here and there a television. By day the glass still mirrors the sky. In a power cut they go dark.
+
+**Lamps glow in rain and mist.** At night a soft halo stands round the street lamps when it rains or the mist rolls in.
+
+**Rainbows.** Now and then, when a shower clears under a low sun, look the other way.
+
+**Snow glitters** in the light of the sun, and at night in the moon's.
+
+**Night skies without steps.** Dark skies fade smoothly instead of in bands.
+
 ## [0.106.2] - 2026-12-26 — Less work in every frame
 
 **Less work in every frame.** The game hands the graphics chip about half as much while you drive through The City and Port Sterling, and makes and throws away about half as much in memory. Crowds, street furniture and the police behind you were the largest parts. The aim is fewer small hitches on a phone. The picture and the handling stay the same.

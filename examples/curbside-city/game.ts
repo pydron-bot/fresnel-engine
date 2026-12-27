@@ -20,6 +20,22 @@
  * `?demo=auto`.
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
+import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
+import { groundKindFor, reactingGroundResolutionForTier } from './island/reactGroundHook';
+import {
+  TRACK_SLOT_BOAT_BASE,
+  TRACK_SLOT_OFFICER_BASE,
+  TRACK_SLOT_PED_BASE,
+  TRACK_SLOT_PLAYER_CAR,
+  TRACK_SLOT_PLAYER_FOOT,
+  TRACK_SLOT_POLICE_BASE,
+  TRACK_SLOT_TRAFFIC_BASE,
+  createCurbsideTrackEmitter,
+  type CurbsideTrackSnapshot,
+  type TrackActorPose,
+  type TrackFootPose,
+  type TrackHullPose,
+} from './island/trackEmitter';
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
@@ -436,7 +452,7 @@ import {
 import {
   DynamicFlashLights,
 } from '../../src/kits/stylized/index';
-import { GameSky, LOADING_SLICE_MS, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
+import { GameSky, LOADING_SLICE_MS, RainbowChance, rainbowSunFactor, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
@@ -460,7 +476,7 @@ import {
 } from '../../src/index';
 import { homeScreenReport } from '../../src/offline';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
-import { GLOW, SeededRandom } from '../../src/index';
+import { emitLampHalos, GLOW, lampHaloAmount, SeededRandom } from '../../src/index';
 import {
   atlasPlace,
   properName,
@@ -522,7 +538,7 @@ import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'skyDither' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -751,6 +767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomStrength: curbsideBloomForNight(0).strength,
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
+    skyDither: urlParams.get('skydither') !== '0',
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
     movers,
@@ -1044,8 +1061,50 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.35);
   await host.breathe();
   timer.lap('(paint)');
+  // Every town, every tier, no URL switch: single toroidal RGBA8 map read directly inside terrain & snow-covered road shaders.
+  const reactGround: ReactingGround = buildReactingGround(pipeline.renderer, scene, {
+    windowSize: 60,
+    resolution: reactingGroundResolutionForTier(pipeline.tier),
+    phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
+    kindAt: () => groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover),
+    attachOverlay: false,
+    fiveLane: false,
+    uniformKind: groundKindFor(placeFor(currentMapId).ground.tracks, 0),
+    maxStamps: 256,
+  });
+  reactGround.mesh.name = 'curbside-react-ground';
+  const trackEmitter = createCurbsideTrackEmitter();
+  /** The wheels of this kind of vehicle: two in line under a bike, one wide trail under a snowmobile. */
+  const trackWheels = (rec: TrackActorPose, arch: string): void => {
+    const { rear, track } = WHEELS[arch as VehicleArchetype] ?? WHEELS.sedan;
+    rec.wheels = track === 0 ? 2 : 4;
+    rec.halfWidth = track;
+    rec.wheelBase = rear;
+    rec.width = arch === 'snowmobile' ? 0.4 : track === 0 ? 0.11 : 0.16;
+  };
+  const trackTrafficBuf: TrackActorPose[] = [];
+  const trackPoliceBuf: TrackActorPose[] = [];
+  const trackOfficerBuf: TrackFootPose[] = [];
+  const trackPedBuf: TrackFootPose[] = [];
+  const trackHullBuf: TrackHullPose[] = [];
+  const trackPlayerCar: TrackActorPose = { slot: TRACK_SLOT_PLAYER_CAR, x: 0, z: 0, yaw: 0, slip: 0, tag: 0 };
+  const trackPlayerFoot: TrackFootPose = { slot: TRACK_SLOT_PLAYER_FOOT, x: 0, z: 0 };
+  const trackSnap: CurbsideTrackSnapshot = {
+    focusX: 0, focusZ: 0, wetness: 0, snowRate: 0,
+    playerCar: null, playerFoot: null,
+    policeCars: trackPoliceBuf, policeCount: 0,
+    beachedBoats: trackHullBuf, boatCount: 0,
+    trafficCars: trackTrafficBuf, trafficCount: 0,
+    officers: trackOfficerBuf, officerCount: 0,
+    peds: trackPedBuf, pedCount: 0,
+  };
+  let trackPlayerCarTag = 0;
+  let trackWasOnFoot = false;
+  let trackLastCarArch: VehicleArchetype = 'sports';
+  const j86NoGov = urlParams.get('governor') === '0';
+  if (j86NoGov) pipeline.governor.enabled = false;
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest), rest);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest, reactGround), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -1063,6 +1122,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const grassHlPos = new THREE.Vector3();
   const grassHlDir = new THREE.Vector3();
   const skySun = { dir: sky.sunDir, hidden: 0 };
+  const rainbowMode = urlParams.get('rainbow');
+  const rainbowChance = new RainbowChance();
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
@@ -4127,10 +4188,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // on Northridge 40% of them water bombers (the original's WATER_BOMBERS; its engine drone isn't ported).
   const flyovers = new Flyovers(islandFlyer.value);
   if (place.life.bombers) flyovers.bombers = place.life.bombers;
+  const halosOn = urlParams.get('halos') !== '0';
+  const lampHalos = { air: 0, strength: 0, reach: 0, maxHalos: 0, compact: false };
   carFxFrame.extraGlows = (g, view) => {
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity, hasPower);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
+    // Atmospheric Mie halos round street lamps in mist and rain (0 extra draws via GlowSprites; `?halos=0` off).
+    if (halosOn) {
+      const air = Math.max(weather.rainIntensity, worldLight.mist.value);
+      const overheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !inTitleView();
+      const strength = lampHaloAmount(sky.night, weather.rainIntensity, worldLight.mist.value) * (overheadNow ? 0.5 : 1) * (1 - 0.85 * (powerGrid?.isBlackout ? 1 : 0));
+      const small = pipeline.tier === 'phone';
+      lampHalos.air = air;
+      lampHalos.strength = strength;
+      lampHalos.reach = small ? 65 : 115;
+      lampHalos.maxHalos = small ? 28 : 64;
+      lampHalos.compact = small;
+      emitLampHalos(g, farLamps, camera.position, citySurfaceHeight, lampLit, lampHalos);
+    }
     // Blackout details (0 extra draws via GlowSprites): pedestrian phone torches in dark blocks + dark crew van reflectors!
     if (sky.night > 0.35 && (powerGrid?.isBlackout || lastPowerCutRadius > 0)) {
       const fx = onFoot ? player.position.x : car.position.x;
@@ -6237,6 +6313,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     stunts.cancel();
     // 6.7.2 (1:1 original `Player.respawn`, "always on foot"): out of any car, ON FOOT on the police station's steps
     // (BUSTED, `releasePlayer`) or the hospital's (WASTED). The car stays where it was left (the original's `exit()`).
+    // Respawn starts a new life with pristine ground (no leftover tracks from the previous life).
+    trackEmitter.reset();
+    reactGround.clear();
     const pose = life.respawnPose(kind);
     life.reset();
     // Respawn can be the last step before a render. Discard the sea offset immediately.
@@ -7305,6 +7384,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
         ['foliage', () => foliage?.setTier(t)],
+        ['ground tracks', () => { trackEmitter.reset(); reactGround.setResolution(reactingGroundResolutionForTier(t)); }],
         ['shadows', () => {
           const { size, ahead } = sunShadowOf(t);
           sky.setShadowMapSize(size);
@@ -7331,7 +7411,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
-      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
+      if (host.picture.adapts) pipeline.governor.enabled = !j86NoGov && t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
@@ -8388,6 +8468,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const visualFocus = garden && shopSeconds < 8 ? garden : activePos;
       visualParity.update(dt, simTime, visualFocus.x, visualFocus.z, {
         sunDir: sky.sunDir,
+        lightDir: sky.lightDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
         still: !!settings.reduceMotion,
@@ -10441,7 +10522,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
+        // (The road's thick air between two towns hides the bow, so none vanishes where the next town takes over.)
+        const rainbowVal = rainbowMode === '0'
+          ? 0
+          : rainbowMode === '1'
+            ? Math.max(0.18, rainbowSunFactor(sky.sunDir.y, sky.night)) * 0.9
+            : rainbowChance.step(paused || ended ? 0 : dt, { rain: weather.rainIntensity, wetness: weather.wetness, sunDirY: sky.sunDir.y, night: sky.night });
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun, rainbowVal * (1 - (air?.level ?? 0)));
         curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
@@ -10492,6 +10579,137 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
+      }
+      // Tracks in sand, snow, grass & dirt (read-only, zero-alloc pools, contact <= 0.3 m above bare land).
+      if (!paused && !ended) {
+        const focus = onFoot ? player.position : car.position;
+        const fx = focus.x, fz = focus.z;
+        const vehDist2 = 30 * 30;
+        const footDist2 = 26 * 26;
+        const bareOk = (x: number, z: number, y: number): boolean => {
+          if (y > 0.3) return false;
+          if (citySurfaceHeight(x, z) > 0.3) return false;
+          if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
+          return true;
+        };
+        // (Officers and people walk on what is there: only the player has a height of their own.)
+        const footBareOk = (x: number, z: number, y = 0): boolean => {
+          if (y > 0.3) return false;
+          if (citySurfaceHeight(x, z) > 0.3) return false;
+          if (pierHeight(piers, x, z) > 0.3) return false;
+          if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
+          return true;
+        };
+        reactGround.setUniformKind(groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover));
+
+        let polN = 0;
+        for (let i = 0; i < policeUnits.length; i++) {
+          const pol = policeUnits[i];
+          if (!pol.group.visible) continue;
+          const dx = pol.pos.x - fx, dz = pol.pos.z - fz;
+          if (dx * dx + dz * dz > vehDist2) continue;
+          if (!bareOk(pol.pos.x, pol.pos.z, pol.pos.y)) continue;
+          let rec = trackPoliceBuf[polN];
+          if (!rec) trackPoliceBuf[polN] = rec = { slot: 0, x: 0, z: 0, yaw: 0 };
+          rec.slot = TRACK_SLOT_POLICE_BASE + pol.slotIndex;
+          rec.x = pol.pos.x; rec.z = pol.pos.z; rec.yaw = pol.yaw;
+          trackWheels(rec, pol.archetype);
+          polN++;
+        }
+        let offN = 0;
+        for (let oi = 0; oi < policeForce.officers.length; oi++) {
+          const off = policeForce.officers[oi];
+          if (!off.active || off.mode === 'down') continue;
+          const dx = off.x - fx, dz = off.z - fz;
+          if (dx * dx + dz * dz > footDist2) continue;
+          if (!footBareOk(off.x, off.z)) continue;
+          let rec = trackOfficerBuf[offN];
+          if (!rec) trackOfficerBuf[offN] = rec = { slot: 0, x: 0, z: 0 };
+          rec.slot = TRACK_SLOT_OFFICER_BASE + oi;
+          rec.x = off.x; rec.z = off.z;
+          offN++;
+        }
+        let trN = 0;
+        for (let ti = 0; ti < traffic.agents.length; ti++) {
+          const ag = traffic.agents[ti];
+          if (ag.away || ag.wrecked) continue;
+          const dx = ag.x - fx, dz = ag.z - fz;
+          if (dx * dx + dz * dz > vehDist2) continue;
+          if (ag.loose && ag.sim.airborne) continue;
+          if (!bareOk(ag.x, ag.z, ag.loose ? ag.sim.y : 0)) continue;
+          let rec = trackTrafficBuf[trN];
+          if (!rec) trackTrafficBuf[trN] = rec = { slot: 0, x: 0, z: 0, yaw: 0 };
+          rec.slot = TRACK_SLOT_TRAFFIC_BASE + ti;
+          rec.x = ag.x; rec.z = ag.z; rec.yaw = ag.yaw;
+          trackWheels(rec, ag.archetype);
+          trN++;
+        }
+        let pedN = 0;
+        for (let pi = 0; pi < crowd.pedestrians.length; pi++) {
+          const pd = crowd.pedestrians[pi];
+          if (pd.mode === 'down') continue;
+          const dx = pd.x - fx, dz = pd.z - fz;
+          if (dx * dx + dz * dz > footDist2) continue;
+          if (!footBareOk(pd.x, pd.z)) continue;
+          let rec = trackPedBuf[pedN];
+          if (!rec) trackPedBuf[pedN] = rec = { slot: 0, x: 0, z: 0 };
+          rec.slot = TRACK_SLOT_PED_BASE + pi;
+          rec.x = pd.x; rec.z = pd.z;
+          pedN++;
+        }
+        let boatN = 0;
+        if (boats) {
+          const list = boats.fleet.boats;
+          for (let bi = 0; bi < list.length; bi++) {
+            const b = list[bi];
+            const p = b.hull.position;
+            const dx = p.x - fx, dz = p.z - fz;
+            if (dx * dx + dz * dz > vehDist2) continue;
+            const d = seaField ? seaField.depthAt(p.x, p.z) : 10;
+            if (d > 0.55) continue;
+            let rec = trackHullBuf[boatN];
+            if (!rec) trackHullBuf[boatN] = rec = { slot: 0, x: 0, z: 0, yaw: 0, depth: 0, halfBeam: 1 };
+            rec.slot = TRACK_SLOT_BOAT_BASE + b.id;
+            rec.x = p.x; rec.z = p.z; rec.yaw = b.hull.yaw; rec.depth = d; rec.halfBeam = b.radius;
+            boatN++;
+          }
+        }
+
+        if (onFoot !== trackWasOnFoot || currentCarArch !== trackLastCarArch) {
+          if (onFoot) trackEmitter.forgetPlayerCar();
+          else trackEmitter.forgetPlayerFoot();
+          if (currentCarArch !== trackLastCarArch) trackPlayerCarTag++;
+          trackWasOnFoot = onFoot;
+          trackLastCarArch = currentCarArch;
+        }
+        const playerCarOnGround = !onFoot && !boats?.aboard && !playerPhys.airborne && bareOk(car.position.x, car.position.z, Math.max(playerPhys.y, car.position.y));
+        const playerFootOnGround = onFoot && !boats?.aboard && player.isGrounded && !playerSwimming && footBareOk(player.position.x, player.position.z, player.position.y);
+
+        trackSnap.focusX = fx;
+        trackSnap.focusZ = fz;
+        trackSnap.wetness = Math.max(placeFor(currentMapId).ground.tracks?.damp ?? 0, weather.wetness);
+        trackSnap.snowRate = Math.max(weather.snowIntensity * 0.35, 0);
+        if (playerCarOnGround) {
+          trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
+          trackPlayerCar.slip = Math.min(1, Math.abs(lastDriveSteer) * 0.35);
+          trackPlayerCar.tag = trackPlayerCarTag;
+          trackWheels(trackPlayerCar, currentCarArch);
+          trackSnap.playerCar = trackPlayerCar;
+        } else {
+          trackSnap.playerCar = null;
+        }
+        if (playerFootOnGround) {
+          trackPlayerFoot.x = player.position.x; trackPlayerFoot.z = player.position.z;
+          trackSnap.playerFoot = trackPlayerFoot;
+        } else {
+          trackSnap.playerFoot = null;
+        }
+        trackSnap.policeCount = polN;
+        trackSnap.boatCount = boatN;
+        trackSnap.trafficCount = trN;
+        trackSnap.officerCount = offN;
+        trackSnap.pedCount = pedN;
+        trackEmitter.step(dt, reactGround, trackSnap);
       }
       crossing.update(paused ? 0 : dt);
       if (!paused && !ended) {
@@ -11577,6 +11795,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (ready) await host.wait(ready);
           await rest('tree pictures');
         }
+        for (const step of reactGround.prepareSteps(pipeline.renderer)) {
+          const ready = step();
+          if (ready) await host.wait(ready);
+          await rest('ground tracks');
+        }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
         await rest('see-through cuts');
@@ -11663,7 +11886,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   throughBoot();
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
-    () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); },
+    () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
     () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
