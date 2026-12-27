@@ -67,6 +67,7 @@ export async function count(name: string, width: number, height: number, fps: nu
     blast = (x) => { if (volume.trigger(x, 0.4, 1, {}) > 0) out.blasts++; };
     ready = () => volume.canTrigger;
     frame = () => effects.update(dt, camera);
+    frame(); // (Now it knows the camera.)
   } else {
     const fx = new CurbsideFx('ultra');
     if (!await fx.loadFireVolume(renderer, null, camera)) throw new Error('no volume in Curbside');
