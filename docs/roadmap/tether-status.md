@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 108 complete (`origin/wip/pages-land` @ `319d4774`, read-only release timings)
+
+- **Storm Rescue (`waterPro=1` vs `waterPro=0`, locked camera `[188.6–188.7, 4.7, 427.7]`, `stage = 'teeth'`, `1920×1080`, WebGPU):**
+  - High (`renderScale 1.0`, `82` draws, `221.5k` tris): `waterPro=1` **`25.91 ms` GPU** (`16.7 ms` frame med) vs `waterPro=0` **`25.15 ms` GPU** (`+0.76 ms`).
+  - Ultra (`renderScale 0.9`): `waterPro=1` **`28.38 ms` GPU** (`89` draws, `221.5k` tris) vs `waterPro=0` **`29.97 ms` GPU** (`109` draws, `354.7k` tris).
+  - **Verdict:** **Ship `waterPro=1` live in Storm Rescue.** Dramatic upgrade from blurry swells to sharp directional FFT wavelets and coastal foam for `< 1 ms` GPU cost on High. Pre-existing thin bright horizon haze strip noted in both modes.
+- **`open-water` (27/27 runs, `0` errors):** All 4 places × dusk/noon + storm, High & Ultra `1920×1080` (`16.7 ms` med except Ultra `sea` noon `33.3 ms`; `58–98` draws, `858k–1.36M` tris) and Phone `390×844` (all `16.7 ms` / `59–60 fps`, `34–50` draws).
+- **Feature pages (10/10 runs, `0` errors):** `ground-tracks` (`16.7 ms` all 3 tiers; **bug noted: hollow/culled buggy tire side-walls**), `lens-light` (`16.7 ms` all 3 tiers), `buildings` (`16.7 ms` all 3 tiers; `ultra` displays `High`), `fur` phone (`16.7 ms`, `20` draws, `217k` tris, `8,500` strands).
+- **Console errors:** `0` runtime/shader/asset errors across all 41 runs (only expected standalone-build `/sw.js` `404` on Storm Rescue).
+- **Report & proofs:** `docs/benchmarks/j108_timings.md` + 15 WebPs in `docs/benchmarks/j108_proof/` on `feat/tether-aaa`. Next: **Job 109** (`feat/better-grass`).
+
 ## 2026-12-27 — Job 107 update (`wip/wow-fur` @ `72ad640c` measured; `wip/wow-splats` & `wip/wow-planet` pending)
 
 - Measured untouched `origin/wip/wow-fur` (`72ad640c`, *"Fur: brighter drops in the air (ready to measure)"*) on Quadro P1000 (`1920×1080`, WebGPU, **`0` console or page errors**):
