@@ -64,17 +64,25 @@ export function visibleSplats(cloud: SplatCloud): Uint32Array {
   return keep.slice(0, n);
 }
 
+/** Where a place is mostly seen from: what is farther away than `reach` counts ever less. */
+export interface SplatFocus {
+  at: [number, number, number];
+  reach: number;
+}
+
 /**
  * At most `limit` splats. The more a splat can cover of the picture, the surer it stays; of the small ones a part goes, evenly
  * over the place, and those that stay grow to cover what the others did. So detail is lost, but no holes appear.
+ * With a `focus` more of it is lost far from there.
  */
-export function thinSplats(cloud: SplatCloud, limit: number): SplatCloud {
+export function thinSplats(cloud: SplatCloud, limit: number, focus?: SplatFocus): SplatCloud {
   const seen = visibleSplats(cloud);
   if (seen.length <= limit) return seen.length === cloud.count ? cloud : pickSplats(cloud, seen);
   const worth = new Float32Array(seen.length);
   for (let j = 0; j < seen.length; j++) {
     const i = seen[j], a = cloud.scale[i * 3], b = cloud.scale[i * 3 + 1], c = cloud.scale[i * 3 + 2];
     worth[j] = (cloud.color[i * 4 + 3] / 255) * Math.pow(Math.max(a * b, b * c, a * c), 0.25);
+    if (focus) worth[j] /= 1 + Math.hypot(cloud.position[i * 3] - focus.at[0], cloud.position[i * 3 + 1] - focus.at[1], cloud.position[i * 3 + 2] - focus.at[2]) / focus.reach;
   }
   // The chance to stay is min(1, k × worth); k is found so that as many stay as there is room for.
   let lo = 0, hi = 1;

@@ -6,6 +6,7 @@ import { splatsFromMeshes } from '../src/experimental/splats/fromMeshes';
 import { findGround, guessPose, SplatGround, turnBy, turnUp, type ScanPose } from '../src/experimental/splats/ground';
 import { ORDER_STEPS, orderSplats, SplatSorter } from '../src/experimental/splats/order';
 import { half, packSplats } from '../src/experimental/splats/pack';
+import { solidSplats } from '../src/experimental/splats/solid';
 import { openScan, ScanOpener, serveScans, type WorkerScope } from '../src/experimental/splats/scan';
 
 function dice(seed: number): () => number {
@@ -53,6 +54,12 @@ const turned = (a: Float32Array, b: Float32Array): number => {
   let most = 0;
   for (let i = 0; i < a.length; i += 4) most = Math.max(most, 1 - Math.abs(a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3]));
   return most;
+};
+
+/** The harmonics of a cloud up to a lower degree. */
+const pickFirst = (c: SplatCloud, degree: SplatDegree): Int8Array => {
+  const all = shCoefficients(c.degree) * 3, k = shCoefficients(degree) * 3;
+  return Int8Array.from({ length: c.count * k }, (_, i) => c.sh[Math.floor(i / k) * all + (i % k)]);
 };
 
 describe('splat files', () => {
@@ -119,6 +126,31 @@ describe('splat files', () => {
     expect(short.cloud.count).toBeGreaterThan(35);
     expect(short.cloud.count).toBeLessThan(50);
   });
+  it('reads a file from the disk in pieces, with the same result', async () => {
+    for (const degree of [0, 2, 3] as SplatDegree[]) {
+      // Some 170 bytes and more each: over the 8 MB that are read at once.
+      const data = writePly(some(degree ? 40_000 : 3000, degree)), told: number[] = [], [a, b] = [readPly(data), await readSplats(new Blob([data]), 'a.ply', (p) => told.push(p))];
+      expect(b.format).toBe('ply');
+      expect(b.cut).toBe(false);
+      for (const k of ['position', 'scale', 'rotation', 'color', 'sh'] as const) expect(spread(b.cloud[k], a.cloud[k])).toBe(0);
+      if (degree === 3) expect(told.length).toBeGreaterThan(1);
+    }
+    const all = writePly(some(50)), short = await readSplats(new Blob([all.slice(0, all.byteLength - 400)]), 'a.ply');
+    expect(short.cut).toBe(true);
+    expect((await readSplats(new Blob([await packSpz(some(5))]), 'a.spz')).format).toBe('spz');
+    expect((await readSplats(new Blob([writePoints(some(500), true)]), 'a.ply')).cloud.count).toBe(500);
+    // A header and nothing behind it.
+    expect((await readSplats(new Blob([all.slice(0, all.byteLength - 50 * 17 * 4)]), 'a.ply')).cloud.count).toBe(0);
+  });
+  it('leaves out harmonics that the device will not use', async () => {
+    const c = some(100, 3);
+    for (const file of [writePly(c), new Blob([writePly(c)]), await packSpz(c, { shBits: 8 })]) {
+      const { cloud } = await readSplats(file, 'a', undefined, 1);
+      expect(cloud.degree).toBe(1);
+      expect(spread(cloud.sh, pickFirst(c, 1))).toBeLessThanOrEqual(1);
+      expect((await readSplats(file instanceof ArrayBuffer ? file.slice(0) : file, 'a', undefined, 0)).cloud.sh.length).toBe(0);
+    }
+  });
   it('drops splats that are not numbers and still draws the rest', async () => {
     const c = some(20);
     c.position[3] = NaN;
@@ -136,6 +168,17 @@ describe('thinning', () => {
     expect(few.sh.length).toBe(few.count * 9);
     const mean = (x: SplatCloud): number => x.color.reduce((s, v, i) => s + (i % 4 === 3 ? v : 0), 0) / x.count;
     expect(mean(few)).toBeGreaterThan(mean(c));
+  });
+  it('keeps more where the place is seen from', () => {
+    const c = some(6000), near = (x: SplatCloud): number => {
+      let n = 0;
+      for (let i = 0; i < x.count; i++) if (Math.hypot(x.position[i * 3] - 3, x.position[i * 3 + 1] - 1, x.position[i * 3 + 2] - 3) < 1.5) n++;
+      return n;
+    };
+    const plain = thinSplats(c, 1500), focused = thinSplats(c, 1500, { at: [3, 1, 3], reach: 1 });
+    expect(focused.count).toBeGreaterThan(1450);
+    expect(focused.count).toBeLessThanOrEqual(1500);
+    expect(near(focused)).toBeGreaterThan(near(plain) * 1.3);
   });
   it('leaves a small cloud alone, and an empty one', () => {
     const c = some(10);
@@ -173,6 +216,43 @@ describe('order', () => {
     expect(orders).toBe(2);
     expect(s.inWorker).toBe(false);
     s.dispose();
+  });
+  it('goes on by itself when the worker is not allowed to start', () => {
+    const made: { onerror?: (e: object) => void; terminate(): void }[] = [], real = globalThis.Worker;
+    globalThis.Worker = class { onerror?: (e: object) => void; constructor() { made.push(this); } postMessage(): void {} terminate(): void {} } as never;
+    try {
+      const orders: number[][] = [], s = new SplatSorter(new Float32Array([0, 0, 1, 0, 0, 3, 0, 0, 2]), 1, (o) => orders.push([...o]), true);
+      expect(s.look(0, 0, 0, 0.01)).toBe(true);
+      expect(s.inWorker).toBe(true);
+      made[0].onerror!({});
+      expect(s.inWorker).toBe(false);
+      expect(s.look(0, 0, 0, 0.01)).toBe(true);
+      expect(orders).toEqual([[1, 2, 0]]);
+      s.dispose();
+    } finally {
+      globalThis.Worker = real;
+    }
+  });
+});
+
+describe('closed surfaces', () => {
+  it('are found in floors and walls, not in strays or in what moves', () => {
+    const c = room(), solid = solidSplats(c), at = { floor: 0, wall: 0, stray: 0 };
+    for (const i of solid) at[i < 22000 ? 'floor' : i < 31000 ? 'wall' : i >= 36000 ? 'stray' : 'floor']++;
+    expect(at.floor + at.wall).toBeGreaterThan(5000);
+    expect(at.wall).toBeGreaterThan(500);
+    expect(at.stray).toBeLessThan(solid.length * 0.01);
+    c.sway = new Uint8Array(c.count).fill(1);
+    expect(solidSplats(c).length).toBe(0);
+  });
+  it('do not come out of a thin veil, of nothing, or in too great a number', () => {
+    const veil = room();
+    for (let i = 3; i < veil.color.length; i += 4) veil.color[i] = 90;
+    expect(solidSplats(veil).length).toBe(0);
+    expect(solidSplats(emptyCloud(0)).length).toBe(0);
+    expect(solidSplats(room(), { most: 100 }).length).toBeCloseTo(100, -1);
+    // Any size of place gives the same ones.
+    expect(solidSplats(room(null, 50)).length / solidSplats(room()).length).toBeCloseTo(1, 1);
   });
 });
 

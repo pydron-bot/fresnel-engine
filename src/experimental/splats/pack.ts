@@ -1,5 +1,6 @@
 /** A cloud packed for the graphics chip: 32 bytes a splat, and 16 more for each lot of harmonics. */
 import { shCoefficients, type SplatCloud, type SplatDegree } from './cloud';
+import { solidSplats } from './solid';
 
 /** Texels across the textures that hold the splats. Every phone takes 4096. */
 export const PACK_WIDTH = 4096;
@@ -14,6 +15,8 @@ export interface PackedSplats {
   /** Harmonics, `shTexels` texels each. */
   sh: Uint32Array | null;
   shRows: number;
+  /** The splats in closed surfaces, that hide what is behind them: see `solidSplats`. */
+  solid: Uint32Array;
 }
 /** Texels of 16 bytes that hold a splat's harmonics: 9, 24 or 45 of the bytes are used. */
 export const shTexels = (degree: SplatDegree): number => [0, 1, 2, 3][degree];
@@ -52,9 +55,9 @@ export function packSplats(cloud: SplatCloud, degree: SplatDegree = cloud.degree
     data[at + 6] = (half(m10 * m20 * a + m11 * m21 * b + m12 * m22 * d) | (half(m20 * m20 * a + m21 * m21 * b + m22 * m22 * d) << 16)) >>> 0;
     data[at + 7] = (half(size) | ((cloud.sway?.[i] ?? 0) << 16)) >>> 0;
   }
-  const texels = shTexels(used);
-  if (!texels) return { count: n, data, rows, degree: used, sh: null, shRows: 0 };
+  const texels = shTexels(used), solid = solidSplats(cloud);
+  if (!texels) return { count: n, data, rows, degree: used, sh: null, shRows: 0, solid };
   const shRows = Math.max(1, Math.ceil((n * texels) / PACK_WIDTH)), sh = new Uint32Array(shRows * PACK_WIDTH * 4), bytes = new Uint8Array(sh.buffer), k = shCoefficients(used) * 3, full = shCoefficients(cloud.degree) * 3;
   for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) bytes[i * texels * 16 + j] = cloud.sh[i * full + j] + 128;
-  return { count: n, data, rows, degree: used, sh, shRows };
+  return { count: n, data, rows, degree: used, sh, shRows, solid };
 }

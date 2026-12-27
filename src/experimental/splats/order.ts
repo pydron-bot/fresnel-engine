@@ -55,13 +55,11 @@ export class SplatSorter {
   /** Milliseconds the last sort took, and how many there were. */
   took = 0;
   sorts = 0;
-  /** Whether a worker does the work. */
-  readonly inWorker: boolean;
-  private readonly worker: Worker | null;
+  private worker: Worker | null;
   private readonly count: number;
   private spare: Uint32Array | null;
-  private readonly step: Uint16Array;
-  private readonly starts: Uint32Array;
+  private step = new Uint16Array(0);
+  private starts = new Uint32Array(0);
   private at = [Infinity, Infinity, Infinity];
   private busy = false;
   private readonly message: Asked = { id: 0, x: 0, y: 0, z: 0, out: null! };
@@ -71,9 +69,6 @@ export class SplatSorter {
     this.count = position.length / 3;
     this.spare = new Uint32Array(this.count);
     this.worker = worker ? start() : null;
-    this.inWorker = this.worker !== null;
-    this.step = new Uint16Array(this.worker ? 0 : this.count);
-    this.starts = new Uint32Array(this.worker ? 0 : ORDER_STEPS);
     if (!this.worker) return;
     this.worker.onmessage = ({ data }: MessageEvent<{ out: Uint32Array; ms: number }>) => {
       this.busy = false;
@@ -82,7 +77,20 @@ export class SplatSorter {
       this.spare = data.out;
       this.done(data.out);
     };
+    // Rules of the page may forbid workers of this kind, and that only shows now: go on without.
+    this.worker.onerror = (e) => {
+      e.preventDefault?.();
+      this.worker?.terminate();
+      this.worker = null;
+      this.spare = new Uint32Array(this.count);
+      this.busy = false;
+      this.at.fill(Infinity);
+    };
     this.worker.postMessage({ position, near });
+  }
+  /** Whether a worker does the work. */
+  get inWorker(): boolean {
+    return this.worker !== null;
   }
 
   /**
@@ -96,6 +104,10 @@ export class SplatSorter {
     this.at[2] = z;
     const out = this.spare!;
     if (!this.worker) {
+      if (this.starts.length === 0) {
+        this.step = new Uint16Array(this.count);
+        this.starts = new Uint32Array(ORDER_STEPS);
+      }
       const t = performance.now();
       orderSplats(this.position, this.count, x, y, z, this.near, out, this.step, this.starts);
       this.took = performance.now() - t;

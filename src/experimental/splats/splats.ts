@@ -97,6 +97,13 @@ function table(data: Uint32Array, rows: number): THREE.DataTexture {
   return t;
 }
 
+/** Where a splat ends, in standard deviations, and how much is left of it there. */
+const EDGE = 2.6, RIM = Math.exp(-EDGE * EDGE * 0.5);
+
+/** Parts of a vertex program: a splat as it is stored, and as it is seen. */
+interface Splat { id: N; bits: N; place: N; size: N; shape: N; sway: N; seed: N; here: N }
+interface Ellipse { fainter: N; long: N; short: N; offset: (corner: N) => N }
+
 export class Splats {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.NodeMaterial>;
   readonly look: SplatLook;
@@ -119,6 +126,9 @@ export class Splats {
   readonly asLight = uniform(0);
   /** Splats smaller than this many pixels are drawn this big, and as much fainter. */
   readonly smallest = uniform(0.45);
+  /** A lens: what is not `focus` metres away gets blurred, by up to `blur` thousandths of the picture's height. 0 is all sharp. */
+  readonly focus = uniform(3);
+  readonly blur = uniform(0);
   readonly lamps: SplatLamp[] = Array.from({ length: SPLAT_LAMPS }, () => ({ position: new THREE.Vector3(), color: new THREE.Color(), reach: 0, direction: new THREE.Vector3(0, -1, 0), cone: -1 }));
   /** Middle and radius of the solid things that darken the floor right under them; radius 0 is none. */
   readonly contacts: THREE.Vector4[] = Array.from({ length: SPLAT_CONTACTS }, () => new THREE.Vector4());
@@ -128,6 +138,8 @@ export class Splats {
   readonly shadowColor = uniform(new THREE.Color(0.3, 0.34, 0.46));
   readonly sorter: SplatSorter;
   readonly cloud: SplatCloud;
+  /** The middles of splats in closed surfaces, drawn as depths first: what is behind them costs nothing then. */
+  readonly solid: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.NodeMaterial>;
   private readonly order: THREE.InstancedBufferAttribute;
   private readonly tables: THREE.DataTexture[] = [];
   private readonly lampAt = uniformArray(Array.from({ length: SPLAT_LAMPS }, () => new THREE.Vector4()));
@@ -151,13 +163,24 @@ export class Splats {
     this.from.value.copy(this.center);
     this.reach.value = bounds.radius * 1.6;
     const geometry = quad();
-    this.order = new THREE.InstancedBufferAttribute(new Uint32Array(Math.max(1, cloud.count)), 1);
+    // Until the first order has come they stand as in the file.
+    this.order = new THREE.InstancedBufferAttribute(Uint32Array.from({ length: Math.max(1, cloud.count) }, (_, i) => i), 1);
     this.order.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('order', this.order);
     geometry.instanceCount = cloud.count;
-    this.mesh = new THREE.Mesh(geometry, this.material(pack, shadows));
+    const data = table(pack.data, pack.rows);
+    this.tables.push(data);
+    this.mesh = new THREE.Mesh(geometry, this.material(pack, data, shadows));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10;
+    const cores = quad(), some = pack.solid.length ? pack.solid : new Uint32Array(1);
+    cores.setAttribute('order', new THREE.InstancedBufferAttribute(some, 1));
+    cores.instanceCount = pack.solid.length;
+    this.solid = new THREE.Mesh(cores, this.solidMaterial(data));
+    this.solid.frustumCulled = false;
+    this.solid.renderOrder = 9;
+    this.solid.visible = pack.solid.length > 0;
+    this.mesh.add(this.solid);
     this.sorter = new SplatSorter(cloud.position, bounds.radius * 0.5, (order) => {
       (this.order.array as Uint32Array).set(order);
       this.order.needsUpdate = true;
@@ -182,12 +205,73 @@ export class Splats {
     this.sorter.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    this.solid.geometry.dispose();
+    this.solid.material.dispose();
     for (const t of this.tables) t.dispose();
   }
 
-  private material(pack: PackedSplats, shadows: THREE.DepthTexture | null): THREE.NodeMaterial {
-    const data = table(pack.data, pack.rows), harmonics = pack.sh ? table(pack.sh, pack.shRows) : null, texels = shTexels(pack.degree);
-    this.tables.push(data);
+  /** One splat out of the tables. */
+  private read(data: THREE.DataTexture): Splat {
+    const id: N = (attribute('order', 'uint') as N).toVar(), at = ivec2(int(id.bitAnd(uint(PACK_WIDTH / 2 - 1)).mul(uint(2))), int(id.div(uint(PACK_WIDTH / 2))));
+    const a: N = (textureLoad(data, at) as N).toVar(), b: N = (textureLoad(data, at.add(ivec2(1, 0))) as N).toVar();
+    const place: N = vec3(uintBitsToFloat(a.x) as N, uintBitsToFloat(a.y) as N, uintBitsToFloat(a.z) as N).toVar();
+    const s0: N = unpackHalf2x16(b.x), s1: N = unpackHalf2x16(b.y), s2: N = unpackHalf2x16(b.z), size: N = (unpackHalf2x16(b.w.bitAnd(uint(0xffff))) as N).x.toVar();
+    const shape: N = mat3(s0.x, s0.y, s1.x, s0.y, s1.y, s2.x, s1.x, s2.x, s2.y).toVar(), sway: N = float(b.w.shiftRight(uint(16)).bitAnd(uint(255))).div(255);
+    // Its turn while the place gathers: from the middle outwards.
+    const seed: N = fract(float(id.bitAnd(uint(0xffff))).mul(0.61803399)).toVar(), late: N = min(length(place.sub(this.from)).div(this.reach), 1).mul(0.55).add(seed.mul(0.18));
+    const here: N = clamp((this.reveal as N).mul(1.001).sub(late).div(0.27), 0, 1).toVar();
+    return { id, bits: a.w, place, size, shape, sway, seed, here };
+  }
+  /** The ellipsoid seen on the screen, in pixels: J (M Σ Mᵀ) Jᵀ. `wide` is its size squared, `dot` adds a round one of that size squared, `aa` so many pixels squared. */
+  private ellipse(view: N, far: N, shape: N, wide: N, dot2: N, aa: N): Ellipse {
+    const V: N = modelViewMatrix, M: N = mat3(V[0].xyz, V[1].xyz, V[2].xyz).toVar();
+    const P: N = cameraProjectionMatrix, half: N = (this.pixels as N).mul(0.5);
+    const fx: N = P[0].x.mul(half.x).div(far).toVar(), fy: N = P[1].y.mul(half.y).div(far).toVar();
+    const jx: N = vec3(fx, 0, fx.mul(view.x).div(far)), jy: N = vec3(0, fy, fy.mul(view.y).div(far));
+    // Rows of J M; the quadratic form with Σ gives the three numbers of the ellipse.
+    const u: N = vec3(dot(jx, M[0]), dot(jx, M[1]), dot(jx, M[2])).toVar(), v: N = vec3(dot(jy, M[0]), dot(jy, M[1]), dot(jy, M[2])).toVar();
+    const su: N = shape.mul(u).toVar(), sv: N = shape.mul(v).toVar();
+    const xx: N = dot(u, su).mul(wide).add(dot(u, u).mul(dot2)).toVar(), xy: N = dot(u, sv).mul(wide).add(dot(u, v).mul(dot2)).toVar(), yy: N = dot(v, sv).mul(wide).add(dot(v, v).mul(dot2)).toVar();
+    // Below a pixel: as wide as one, and as much fainter, so nothing sparkles.
+    const was: N = max(xx.mul(yy).sub(xy.mul(xy)), 1e-8).toVar();
+    xx.addAssign(aa);
+    yy.addAssign(aa);
+    const now: N = max(xx.mul(yy).sub(xy.mul(xy)), 1e-8);
+    const mean: N = xx.add(yy).mul(0.5), spread: N = sqrt(max(pow(xx.sub(yy).mul(0.5), 2).add(xy.mul(xy)), 0)).toVar();
+    const long: N = sqrt(mean.add(spread)).min(900), short: N = sqrt(max(mean.sub(spread), 0.01)).min(900);
+    const way: N = select(xy.abs().greaterThan(1e-5), normalize(vec2(xy, mean.add(spread).sub(xx))), select(xx.greaterThanEqual(yy), vec2(1, 0), vec2(0, 1))).toVar();
+    return { fainter: sqrt(was.div(now)).min(1), long, short, offset: (corner: N): N => way.mul(corner.x.mul(long)).add(vec2(way.y.negate(), way.x).mul(corner.y.mul(short))).div(half) };
+  }
+  /** Pixels that the lens blurs something at this distance by, squared. */
+  private circle(far: N): N {
+    const c: N = far.sub(this.focus).abs().div(far).mul(this.blur).min(12).mul((this.pixels as N).y).mul(0.001);
+    return c.mul(c);
+  }
+
+  private solidMaterial(data: THREE.DataTexture): THREE.NodeMaterial {
+    const m = new THREE.NodeMaterial();
+    m.colorWrite = false;
+    m.side = THREE.DoubleSide;
+    m.fog = m.lights = m.toneMapped = false;
+    m.vertexNode = Fn(() => {
+      const s = this.read(data), view: N = modelViewMatrix.mul(vec4(s.place, 1)).toVar(), clip: N = cameraProjectionMatrix.mul(view).toVar(), far: N = view.z.negate().toVar(), result: N = vec4(0, 0, 2, 1).toVar(), edge: N = clip.w.mul(1.1);
+      If(s.here.greaterThanEqual(1).and(far.greaterThan(0.4)).and(clip.x.abs().lessThan(edge)).and(clip.y.abs().lessThan(edge)), () => {
+        const blur: N = this.circle(far).toVar(), e = this.ellipse(view, far, s.shape, s.size.mul(s.size), float(0), float(0));
+        // A blurred surface is no longer closed near its rim, so only sharp ones count.
+        If(blur.lessThan(e.short.mul(e.short).mul(0.6).add(0.4)), () => {
+          // A square that lies well inside, a little behind: what overlaps in the same surface still mixes.
+          const size: N = length((modelViewMatrix as N)[0].xyz).mul(s.size), back: N = cameraProjectionMatrix.mul(vec4(view.xy, view.z.sub(size.mul(1.5)), 1)).toVar();
+          result.assign(vec4(clip.xy.div(clip.w).add(e.offset((positionGeometry as N).xy)), back.z.div(back.w), 1));
+        });
+      });
+      return result;
+    })();
+    m.fragmentNode = vec4(0, 0, 0, 1);
+    return m;
+  }
+
+  private material(pack: PackedSplats, data: THREE.DataTexture, shadows: THREE.DepthTexture | null): THREE.NodeMaterial {
+    const harmonics = pack.sh ? table(pack.sh, pack.shRows) : null, texels = shTexels(pack.degree);
     if (harmonics) this.tables.push(harmonics);
     // Where on the ellipse, and how much it covers: a drifting one only adds its light.
     const vColor: N = varying(vec4(), 'vSplat'), vAt: N = varying(vec3(), 'vSplatAt');
@@ -196,6 +280,8 @@ export class Splats {
     m.depthWrite = false;
     m.depthTest = true;
     m.side = THREE.DoubleSide;
+    // Or three draws see-through things with two sides twice, back sides first.
+    m.forceSinglePass = true;
     m.blending = THREE.CustomBlending;
     m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
     m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
@@ -205,18 +291,12 @@ export class Splats {
     // The more there are, the less each one glows while it drifts, or together they would be plain white.
     const share = Math.min(1, 52_000 / Math.max(1, this.count));
     m.vertexNode = Fn(() => {
-      const id: N = (attribute('order', 'uint') as N).toVar(), at = ivec2(int(id.bitAnd(uint(PACK_WIDTH / 2 - 1)).mul(uint(2))), int(id.div(uint(PACK_WIDTH / 2))));
-      const a: N = (textureLoad(data, at) as N).toVar(), b: N = (textureLoad(data, at.add(ivec2(1, 0))) as N).toVar();
-      const place: N = vec3(uintBitsToFloat(a.x) as N, uintBitsToFloat(a.y) as N, uintBitsToFloat(a.z) as N).toVar();
-      const c8 = (shift: number): N => float(a.w.shiftRight(uint(shift)).bitAnd(uint(255))).div(255);
+      const { id, bits, place, size, shape, sway, seed, here } = this.read(data);
+      const c8 = (shift: number): N => float(bits.shiftRight(uint(shift)).bitAnd(uint(255))).div(255);
       const color: N = vec4(c8(0), c8(8), c8(16), c8(24)).toVar();
-      const s0: N = unpackHalf2x16(b.x), s1: N = unpackHalf2x16(b.y), s2: N = unpackHalf2x16(b.z), size: N = (unpackHalf2x16(b.w.bitAnd(uint(0xffff))) as N).x.toVar();
-      const shape: N = mat3(s0.x, s0.y, s1.x, s0.y, s1.y, s2.x, s1.x, s2.x, s2.y).toVar(), sway: N = float(b.w.shiftRight(uint(16)).bitAnd(uint(255))).div(255);
 
-      // ---- Gathering: each drifts as a small dot until its turn comes, from the middle outwards.
-      const seed: N = fract(float(id.bitAnd(uint(0xffff))).mul(0.61803399)).toVar(), seed2: N = fract(seed.mul(71.7));
-      const late: N = min(length(place.sub(this.from)).div(this.reach), 1).mul(0.55).add(seed.mul(0.18));
-      const here: N = clamp((this.reveal as N).mul(1.001).sub(late).div(0.27), 0, 1).toVar(), set: N = here.mul(here).mul(float(3).sub(here.mul(2))).toVar(), away: N = float(1).sub(set).toVar();
+      // ---- Gathering: each drifts as a small dot until its turn comes.
+      const seed2: N = fract(seed.mul(71.7)), set: N = here.mul(here).mul(float(3).sub(here.mul(2))).toVar(), away: N = float(1).sub(set).toVar();
       If(away.greaterThan(0), () => {
         const drift: N = vec3(
           sin((this.time as N).mul(0.31).add(seed.mul(40)).add(place.z.div(this.reach).mul(5))),
@@ -241,29 +321,13 @@ export class Splats {
       // Close to the eye they fade, or one leaf would fill the picture.
       const near: N = smoothstep(0.06, 0.3, far);
       If(far.greaterThan(0.05).and(clip.x.abs().lessThan(edge)).and(clip.y.abs().lessThan(edge)), () => {
-        // ---- The ellipsoid seen on the screen, in pixels: J (M Σ Mᵀ) Jᵀ.
-        const V: N = modelViewMatrix, M: N = mat3(V[0].xyz, V[1].xyz, V[2].xyz).toVar();
-        const P: N = cameraProjectionMatrix, half: N = (this.pixels as N).mul(0.5);
-        const fx: N = P[0].x.mul(half.x).div(far).toVar(), fy: N = P[1].y.mul(half.y).div(far).toVar();
-        const jx: N = vec3(fx, 0, fx.mul(view.x).div(far)), jy: N = vec3(0, fy, fy.mul(view.y).div(far));
-        // Rows of J M; the quadratic form with Σ gives the three numbers of the ellipse.
-        const u: N = vec3(dot(jx, M[0]), dot(jx, M[1]), dot(jx, M[2])).toVar(), v: N = vec3(dot(jy, M[0]), dot(jy, M[1]), dot(jy, M[2])).toVar();
-        const wide: N = size.mul(size).mul(set).toVar(), dotSize: N = (this.reach as N).mul(0.00075).mul(seed2.mul(0.9).add(0.4)), extra: N = dotSize.mul(dotSize).mul(away).toVar();
-        const su: N = shape.mul(u).toVar(), sv: N = shape.mul(v).toVar();
-        const xx: N = dot(u, su).mul(wide).add(dot(u, u).mul(extra)).toVar(), xy: N = dot(u, sv).mul(wide).add(dot(u, v).mul(extra)).toVar(), yy: N = dot(v, sv).mul(wide).add(dot(v, v).mul(extra)).toVar();
-        // Below a pixel: as wide as one, and as much fainter, so nothing sparkles.
-        const was: N = max(xx.mul(yy).sub(xy.mul(xy)), 1e-8), aa: N = (this.smallest as N).mul(this.smallest);
-        xx.addAssign(aa);
-        yy.addAssign(aa);
-        const now: N = max(xx.mul(yy).sub(xy.mul(xy)), 1e-8), alpha: N = color.a.mul(sqrt(was.div(now)).min(1)).mul(near).mul(mix(0.75, 1, set)).toVar();
-        const mean: N = xx.add(yy).mul(0.5), spread: N = sqrt(max(pow(xx.sub(yy).mul(0.5), 2).add(xy.mul(xy)), 0)).toVar();
-        const long: N = sqrt(mean.add(spread)).min(900), short: N = sqrt(max(mean.sub(spread), 0.01)).min(900);
-        const way: N = select(xy.abs().greaterThan(1e-5), normalize(vec2(xy, mean.add(spread).sub(xx))), select(xx.greaterThanEqual(yy), vec2(1, 0), vec2(0, 1))).toVar();
+        const dotSize: N = (this.reach as N).mul(0.00075).mul(seed2.mul(0.9).add(0.4));
+        const e = this.ellipse(view, far, shape, size.mul(size).mul(set).toVar(), dotSize.mul(dotSize).mul(away).toVar(), (this.smallest as N).mul(this.smallest).add(this.circle(far)).toVar());
+        const alpha: N = color.a.mul(e.fainter).mul(near).mul(mix(0.75, 1, set)).toVar();
         // Faint ones end sooner: no pixels for what cannot be seen.
-        const cut: N = sqrt(max((alpha.mul(255).max(1.01)).log().mul(2), 0)).min(2.8284).toVar();
-        const corner: N = (positionGeometry as N).xy.mul(cut);
-        const offset: N = way.mul(corner.x.mul(long)).add(vec2(way.y.negate(), way.x).mul(corner.y.mul(short)));
-        result.assign(vec4(clip.xy.add(offset.div(half).mul(clip.w)), clip.zw));
+        const cut: N = sqrt(max((alpha.mul(255).max(1.01)).log().mul(2), 0)).min(EDGE).toVar();
+        const corner: N = (positionGeometry as N).xy.mul(cut).toVar();
+        result.assign(vec4(clip.xy.add(e.offset(corner).mul(clip.w)), clip.zw));
         vAt.assign(vec3(corner, mix(1, 0.06, smoothstep(0.02, 0.6, away))));
 
         // ---- Colour.
@@ -290,7 +354,7 @@ export class Splats {
     m.fragmentNode = Fn(() => {
       const r: N = dot(vAt.xy, vAt.xy);
       // Down to exactly nothing at the rim, so that no edge shows.
-      const alpha: N = max(exp(r.mul(-0.5)).sub(0.0183), 0).mul(1.0187).mul(vColor.a);
+      const alpha: N = max(exp(r.mul(-0.5)).sub(RIM), 0).mul(1 / (1 - RIM)).mul(vColor.a);
       return vec4(vColor.rgb.mul(alpha), alpha.mul(vAt.z));
     })();
     return m;

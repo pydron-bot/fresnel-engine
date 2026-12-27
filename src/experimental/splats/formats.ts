@@ -18,9 +18,13 @@ const byte = (v: number): number => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v)
 const signed = (v: number): number => Math.max(-128, Math.min(127, Math.round(v * 128)));
 const sigmoid = (v: number): number => 1 / (1 + Math.exp(-v));
 
-/** Any of them, told apart by what is in the file; `name` only helps with `.splat`, which has no mark of its own. */
-export async function readSplats(data: ArrayBuffer, name = '', progress?: SplatProgress): Promise<SplatFile> {
-  const file = await readAny(data, name, progress), sound = soundSplats(file.cloud);
+/**
+ * Any of them, told apart by what is in the file; `name` only helps with `.splat`, which has no mark of its own.
+ * Give it the `File` itself where you have one: a trained `.ply` of hundreds of megabytes is then read in pieces, and never
+ * lies in the memory as a whole. Harmonics above `most` are left out while reading.
+ */
+export async function readSplats(data: ArrayBuffer | Blob, name = '', progress?: SplatProgress, most: SplatDegree = 3): Promise<SplatFile> {
+  const file = await readAny(data, name, progress, most), sound = soundSplats(file.cloud);
   return sound ? { ...file, cloud: pickSplats(file.cloud, sound) } : file;
 }
 /** Which splats have a place and a size that are numbers; null if all do, as in nearly every file. */
@@ -37,17 +41,32 @@ function soundSplats({ count, position, scale }: SplatCloud): number[] | null {
   for (let i = 0; i < count; i++) if (ok(i)) keep.push(i);
   return keep;
 }
-async function readAny(data: ArrayBuffer, name: string, progress?: SplatProgress): Promise<SplatFile> {
-  const b = new Uint8Array(data, 0, Math.min(4, data.byteLength));
-  if (b[0] === 0x70 && b[1] === 0x6c && b[2] === 0x79) return readPly(data, progress);
-  if (b[0] === 0x1f && b[1] === 0x8b) return { cloud: readSpz(await gunzip(data), progress), format: 'spz' };
-  if (b[0] === 0x4e && b[1] === 0x47 && b[2] === 0x53 && b[3] === 0x50) return { cloud: readSpz(data, progress), format: 'spz' };
+async function readAny(given: ArrayBuffer | Blob, name: string, progress: SplatProgress | undefined, most: SplatDegree): Promise<SplatFile> {
+  if (given instanceof Blob) {
+    const start = await given.slice(0, 65536).arrayBuffer();
+    if (startsWith(start, 'ply')) {
+      const head = plyHeader(new Uint8Array(start));
+      if (!head.ascii) return readPlyFile(given, head, progress, most);
+    }
+  }
+  const data = given instanceof Blob ? await given.arrayBuffer() : given;
+  if (startsWith(data, 'ply')) return readPly(data, progress, most);
+  if (startsWith(data, '\x1f\x8b')) return { cloud: readSpz(await gunzip(data), progress, most), format: 'spz' };
+  if (startsWith(data, 'NGSP')) return { cloud: readSpz(data, progress, most), format: 'spz' };
   if (data.byteLength > 0 && data.byteLength % 32 === 0 && !/\.(?!splat$)\w+$/i.test(name)) return { cloud: readSplat(data, progress), format: 'splat' };
   throw new Error('This is not a scan the page can read. It takes .ply, .splat and .spz files.');
 }
+function startsWith(data: ArrayBuffer, mark: string): boolean {
+  const b = new Uint8Array(data, 0, Math.min(mark.length, data.byteLength));
+  return b.length === mark.length && b.every((v, i) => v === mark.charCodeAt(i));
+}
 
 async function gunzip(data: ArrayBuffer): Promise<ArrayBuffer> {
-  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  try {
+    return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  } catch {
+    throw new Error('This packed file is damaged or ends too early.');
+  }
 }
 async function gzip(data: ArrayBuffer): Promise<ArrayBuffer> {
   return new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
@@ -104,63 +123,110 @@ function plyHeader(bytes: Uint8Array): PlyHeader {
   return { count, stride, fields, start: end + before, ascii: format === 'ascii' };
 }
 
-function reader(view: DataView, type: string): Read {
+/** Reads a type out of what `source` shows just now. */
+function reader(source: DataView | { view: DataView }, type: string): Read {
+  const s = source instanceof DataView ? { view: source } : source;
   switch (type) {
-    case 'char': case 'int8': return (at) => view.getInt8(at);
-    case 'uchar': case 'uint8': return (at) => view.getUint8(at);
-    case 'short': case 'int16': return (at) => view.getInt16(at, true);
-    case 'ushort': case 'uint16': return (at) => view.getUint16(at, true);
-    case 'int': case 'int32': return (at) => view.getInt32(at, true);
-    case 'uint': case 'uint32': return (at) => view.getUint32(at, true);
-    case 'double': case 'float64': return (at) => view.getFloat64(at, true);
-    default: return (at) => view.getFloat32(at, true);
+    case 'char': case 'int8': return (at) => s.view.getInt8(at);
+    case 'uchar': case 'uint8': return (at) => s.view.getUint8(at);
+    case 'short': case 'int16': return (at) => s.view.getInt16(at, true);
+    case 'ushort': case 'uint16': return (at) => s.view.getUint16(at, true);
+    case 'int': case 'int32': return (at) => s.view.getInt32(at, true);
+    case 'uint': case 'uint32': return (at) => s.view.getUint32(at, true);
+    case 'double': case 'float64': return (at) => s.view.getFloat64(at, true);
+    default: return (at) => s.view.getFloat32(at, true);
   }
 }
 
-export function readPly(data: ArrayBuffer, progress?: SplatProgress): SplatFile {
+/** Numbers of one field, by the number of the point. */
+type Field = (i: number) => number;
+/** Takes points in runs, from wherever `field` finds them. */
+function plyTaker(head: PlyHeader, count: number, field: (name: string) => Field, most: SplatDegree): { take: (from: number, to: number) => void; done: () => SplatFile } {
+  const { fields } = head, cut = count < head.count, color = colors(fields), place = ['x', 'y', 'z'].map(field);
+  if (!['scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity'].every((n) => fields.has(n))) {
+    // Points without a size: each becomes a round spot as wide as it is far to its neighbours.
+    const cloud = emptyCloud(count), paint = color?.names.map(field), gain = color?.gain ?? 1;
+    return {
+      take(from, to) {
+        for (let i = from; i < to; i++) {
+          for (let a = 0; a < 3; a++) {
+            cloud.position[i * 3 + a] = place[a](i);
+            cloud.color[i * 4 + a] = paint ? byte(paint[a](i) * gain) : 200;
+          }
+          cloud.color[i * 4 + 3] = 242;
+        }
+      },
+      done() {
+        cloud.scale.set(pointSizes(cloud.position, count));
+        return { cloud, format: 'points', cut };
+      },
+    };
+  }
+  let rest = 0;
+  while (fields.has(`f_rest_${rest}`)) rest++;
+  const degree = Math.min(most, rest >= 45 ? 3 : rest >= 24 ? 2 : rest >= 9 ? 1 : 0) as SplatDegree, k = shCoefficients(degree) * 3, each = Math.floor(rest / 3), cloud = emptyCloud(count, degree);
+  // The file has all of red first, then green, then blue.
+  const sh = Array.from({ length: k }, (_, i) => field(`f_rest_${Math.floor(i / 3) + (i % 3) * each}`)), dc = ['f_dc_0', 'f_dc_1', 'f_dc_2'], paint = dc.every((n) => fields.has(n)) ? dc.map(field) : null, plain = color?.names.map(field), gain = color?.gain ?? 1;
+  const scale = [0, 1, 2].map((a) => field(`scale_${a}`)), rot = [0, 1, 2, 3].map((a) => field(`rot_${a}`)), opacity = field('opacity');
+  return {
+    take(from, to) {
+      for (let i = from; i < to; i++) {
+        for (let a = 0; a < 3; a++) {
+          cloud.position[i * 3 + a] = place[a](i);
+          cloud.scale[i * 3 + a] = Math.exp(scale[a](i));
+          cloud.color[i * 4 + a] = paint ? byte((0.5 + SH0 * paint[a](i)) * 255) : plain ? byte(plain[a](i) * gain) : 255;
+        }
+        cloud.color[i * 4 + 3] = byte(sigmoid(opacity(i)) * 255);
+        turn(cloud.rotation, i, rot[1](i), rot[2](i), rot[3](i), rot[0](i));
+        for (let a = 0; a < k; a++) cloud.sh[i * k + a] = signed(sh[a](i));
+      }
+    },
+    done: () => ({ cloud, format: 'ply', cut }),
+  };
+}
+
+export function readPly(data: ArrayBuffer, progress?: SplatProgress, most: SplatDegree = 3): SplatFile {
   const head = plyHeader(new Uint8Array(data)), { fields, stride } = head;
-  let { count } = head, value: (i: number, name: string) => number;
+  let { count } = head, field: (name: string) => Field;
   if (head.ascii) {
     const words = new TextDecoder().decode(new Uint8Array(data, head.start)).trim().split(/\s+/), names = [...fields.keys()];
     count = Math.min(count, Math.floor(words.length / names.length));
-    const at = new Map(names.map((n, i) => [n, i]));
-    value = (i, name) => Number(words[i * names.length + at.get(name)!]);
+    field = (name) => {
+      const at = names.indexOf(name);
+      return (i) => Number(words[i * names.length + at]);
+    };
   } else {
-    const view = new DataView(data, head.start), reads = new Map([...fields].map(([n, f]) => [n, { read: reader(view, f.type), at: f.at }]));
+    const view = new DataView(data, Math.min(head.start, data.byteLength));
     // A download that broke off still shows what there is of it.
     count = Math.min(count, Math.floor(view.byteLength / stride));
-    value = (i, name) => {
-      const f = reads.get(name)!;
-      return f.read(i * stride + f.at);
+    field = (name) => {
+      const { type, at } = fields.get(name)!, read = reader(view, type);
+      return (i) => read(i * stride + at);
     };
   }
-  const has = (...names: string[]): boolean => names.every((n) => fields.has(n));
-  const tick = (i: number): void => {
-    if (progress && i % 65536 === 0) progress(i / count);
-  };
-  if (!has('scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity')) return { cloud: points(count, value, fields, tick), format: 'points', cut: count < head.count };
-
-  let rest = 0;
-  while (fields.has(`f_rest_${rest}`)) rest++;
-  const degree = (rest >= 45 ? 3 : rest >= 24 ? 2 : rest >= 9 ? 1 : 0) as SplatDegree, k = shCoefficients(degree), each = rest / 3;
-  const cut = count < head.count;
-  const cloud = emptyCloud(count, degree), dc = has('f_dc_0', 'f_dc_1', 'f_dc_2'), names = Array.from({ length: k * 3 }, (_, i) => `f_rest_${Math.floor(i / 3) + (i % 3) * each}`);
-  const color = colors(fields);
-  for (let i = 0; i < count; i++) {
-    tick(i);
-    cloud.position[i * 3] = value(i, 'x');
-    cloud.position[i * 3 + 1] = value(i, 'y');
-    cloud.position[i * 3 + 2] = value(i, 'z');
-    for (let a = 0; a < 3; a++) {
-      cloud.scale[i * 3 + a] = Math.exp(value(i, `scale_${a}`));
-      cloud.color[i * 4 + a] = dc ? byte((0.5 + SH0 * value(i, `f_dc_${a}`)) * 255) : color ? byte(value(i, color.names[a]) * color.gain) : 255;
-    }
-    cloud.color[i * 4 + 3] = byte(sigmoid(value(i, 'opacity')) * 255);
-    turn(cloud.rotation, i, value(i, 'rot_1'), value(i, 'rot_2'), value(i, 'rot_3'), value(i, 'rot_0'));
-    // The file has all of red first, then green, then blue.
-    for (let a = 0; a < k * 3; a++) cloud.sh[i * k * 3 + a] = signed(value(i, names[a]));
+  const { take, done } = plyTaker(head, count, field, most);
+  for (let i = 0; i < count; i += 65536) {
+    progress?.(i / count);
+    take(i, Math.min(count, i + 65536));
   }
-  return { cloud, format: 'ply', cut };
+  return done();
+}
+/** The same for a file on the disk: some megabytes at a time. */
+async function readPlyFile(file: Blob, head: PlyHeader, progress: SplatProgress | undefined, most: SplatDegree): Promise<SplatFile> {
+  const { stride, start, fields } = head, count = Math.min(head.count, Math.max(0, Math.floor((file.size - start) / stride))), rows = Math.max(1, Math.floor(8e6 / stride)), window: { view: DataView; from: number } = { view: new DataView(new ArrayBuffer(0)), from: 0 };
+  const field = (name: string): Field => {
+    const { type, at } = fields.get(name)!, read = reader(window, type);
+    return (i) => read((i - window.from) * stride + at);
+  };
+  const { take, done } = plyTaker(head, count, field, most);
+  for (let i = 0; i < count; i += rows) {
+    progress?.(i / count);
+    const to = Math.min(count, i + rows);
+    window.view = new DataView(await file.slice(start + i * stride, start + to * stride).arrayBuffer());
+    window.from = i;
+    take(i, to);
+  }
+  return done();
 }
 
 function colors(fields: PlyHeader['fields']): { names: string[]; gain: number } | null {
@@ -169,21 +235,6 @@ function colors(fields: PlyHeader['fields']): { names: string[]; gain: number } 
     if (type && fields.has(names[1]) && fields.has(names[2])) return { names, gain: /float|double/.test(type) ? 255 : /16|short/.test(type) ? 1 / 257 : 1 };
   }
   return null;
-}
-
-/** Points without a size: each becomes a round spot as wide as it is far to its neighbours. */
-function points(count: number, value: (i: number, name: string) => number, fields: PlyHeader['fields'], tick: (i: number) => void): SplatCloud {
-  const cloud = emptyCloud(count), color = colors(fields);
-  for (let i = 0; i < count; i++) {
-    tick(i);
-    cloud.position[i * 3] = value(i, 'x');
-    cloud.position[i * 3 + 1] = value(i, 'y');
-    cloud.position[i * 3 + 2] = value(i, 'z');
-    for (let a = 0; a < 3; a++) cloud.color[i * 4 + a] = color ? byte(value(i, color.names[a]) * color.gain) : 200;
-    cloud.color[i * 4 + 3] = 242;
-  }
-  cloud.scale.set(pointSizes(cloud.position, count));
-  return cloud;
 }
 
 /** How wide to draw points so that a surface closes: from how many share a cell of a grid, in finer and finer grids. */
@@ -293,7 +344,7 @@ export function writeSplat(cloud: SplatCloud): ArrayBuffer {
 // ---- .spz, unpacked: a header of 16 bytes, then all positions, all opacities, all colours and so on.
 
 const SPZ = 0x5053474e, SPZ_COLOR = 0.15;
-export function readSpz(data: ArrayBuffer, progress?: SplatProgress): SplatCloud {
+export function readSpz(data: ArrayBuffer, progress?: SplatProgress, most: SplatDegree = 3): SplatCloud {
   const view = new DataView(data), b = new Uint8Array(data);
   if (data.byteLength < 16 || view.getUint32(0, true) !== SPZ) throw new Error('This packed file is not an .spz scan.');
   const version = view.getUint32(4, true), count = view.getUint32(8, true), files = b[12], fine = 1 / (1 << b[13]);
@@ -301,7 +352,7 @@ export function readSpz(data: ArrayBuffer, progress?: SplatProgress): SplatCloud
   if (files > 3) throw new Error('This .spz file is damaged.');
   const k = shCoefficients(files as SplatDegree) * 3, turned = version === 3 ? 4 : 3, need = 16 + count * (9 + 1 + 3 + 3 + turned + k);
   if (data.byteLength < need) throw new Error('This .spz file ends too early.');
-  const cloud = emptyCloud(count, files as SplatDegree);
+  const degree = Math.min(files, most) as SplatDegree, used = shCoefficients(degree) * 3, cloud = emptyCloud(count, degree);
   const alpha = 16 + count * 9, color = alpha + count, scale = color + count * 3, rotation = scale + count * 3, sh = rotation + count * turned, q = [0, 0, 0, 0];
   for (let i = 0; i < count; i++) {
     if (progress && i % 65536 === 0) progress(i / count);
@@ -331,7 +382,7 @@ export function readSpz(data: ArrayBuffer, progress?: SplatProgress): SplatCloud
     }
     turn(cloud.rotation, i, q[0], q[1], q[2], q[3]);
   }
-  for (let i = 0; i < count * k; i++) cloud.sh[i] = b[sh + i] - 128;
+  for (let i = 0; i < count; i++) for (let a = 0; a < used; a++) cloud.sh[i * used + a] = b[sh + i * k + a] - 128;
   return cloud;
 }
 
