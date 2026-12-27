@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 112 complete (`origin/wip/flocks-land` @ `7555234c`, read-only)
+
+- **Measured `examples/features/flocks/` on Quadro P1000 (WebGPU, `?timers=1`, `0` console/page errors across all 6 configs):**
+  - **Lake (starlings):** phone `390×844` (`10k`, `8` draws, `280k` tris) **`1.32 ms` GPU** (`0.61 ms` CPU, `16.6 ms` frame); high `1920×1080` (`60k`, `8` draws, `1.53M` tris) **`8.60 ms` GPU** (`0.56 ms` CPU, `16.7 ms` frame); ultra `1920×1080` (`100k`, `8–9` draws, `2.49M` tris) **`10.12 ms` GPU** (`0.53 ms` CPU, `16.8 ms` frame).
+  - **Under water (sardines):** phone `390×844` (`6k`, `3` draws, `133k` tris) **`0.81 ms` GPU** (`0.57 ms` CPU, `16.7 ms` frame); high `1920×1080` (`36k`, `3` draws, `793k` tris) **`6.13 ms` GPU** (`0.55 ms` CPU, `16.7 ms` frame); ultra `1920×1080` (`60k`, `3` draws, `1.32M` tris) **`6.30 ms` GPU** (`0.55 ms` CPU, `16.7 ms` frame).
+- **Visual verdict:** Both hunters look right on real hardware — the full shark in `j112_sea_high`/`ultra` is unmistakable and dramatic, and the enlarged falcon (`max(4.4, FAR * 0.045)`) reads clearly against the dusk sky on entry (`j112_lake_high`) and exit (`j112_lake_ultra`), ~25–35 px long at `1920×1080`. Portrait phone FOV crops the far edge during the exit dive.
+- **Report & proofs:** `docs/benchmarks/j112_flocks.md` + 6 WebPs in `docs/benchmarks/j112_proof/`. Next: **Job 111** (`feat/better-grass`).
+
 ## 2026-12-27 — Job 110 complete (`feat/curbside-lighter` @ `24de944d`, 3 zero-look-change commits)
 
 - **Three commits pushed to `feat/curbside-lighter`** (identical pixels at `1920×1080`, same cars/people/trees/lamps/resolution, `0` errors on WebGPU & WebGL 2, `0` in-play pipeline compiles):
