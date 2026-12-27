@@ -1,0 +1,2 @@
+git checkout f5c51497 -- src examples
+node scripts/fire-volume-counts.mjs --only=city-near-two --trace
