@@ -1,9 +1,3 @@
-import { startWorlds } from './worldEditor';
-const start =
-  new URLSearchParams(location.search).get('world') === 'roads'
-    ? () => import('./roadEditor').then((m) => m.startRoads())
-    : startWorlds;
-void start().catch((error) => {
-  console.error(error);
-  document.getElementById('msg')!.textContent = String(error);
-});
+import { openWorlds } from './openWorlds';
+
+openWorlds();
