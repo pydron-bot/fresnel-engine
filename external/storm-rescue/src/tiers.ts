@@ -3,7 +3,7 @@ import { detectDevice, type QualityTier } from 'fresnel-engine';
 import type { Settings } from './save';
 
 export interface Tier {
-  name: 'phone' | 'medium' | 'high' | 'ultra';
+  name: 'phone' | 'medium' | 'high';
   engine: QualityTier;
   pixelRatio: number;
   terrainSegments: number;
@@ -31,10 +31,6 @@ export const TIERS: Record<Tier['name'], Tier> = {
   },
   high: {
     name: 'high', engine: 'high', pixelRatio: 2, terrainSegments: 380, sea: { around: 272, rings: 136, detail: true, lamps: 8 }, foam: 176, trees: 1080, boulders: 90,
-    bark: 256, leaf: 256, rain: 3600, spray: 780, shadowMap: 2048, shadowSpan: 60, clouds: true,
-  },
-  ultra: {
-    name: 'ultra', engine: 'ultra', pixelRatio: 2, terrainSegments: 380, sea: { around: 272, rings: 136, detail: true, lamps: 8 }, foam: 176, trees: 1080, boulders: 90,
     bark: 256, leaf: 256, rain: 3600, spray: 780, shadowMap: 2048, shadowSpan: 60, clouds: true,
   },
 };

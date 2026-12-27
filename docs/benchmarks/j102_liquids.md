@@ -49,16 +49,16 @@ Verification: `tests/liquids.test.ts` (`4/4`), `tests/apiSurface.test.ts` (`12/1
 
 ## Single Full-Size Proof Images
 
-- [j102_water_wave_1080.png](./j102_proof/j102_water_wave_1080.png)
-- [j102_water_splash_1080.png](./j102_proof/j102_water_splash_1080.png)
-- [j102_water_still_1080.png](./j102_proof/j102_water_still_1080.png)
-- [j102_honey_1080.png](./j102_proof/j102_honey_1080.png)
-- [j102_slime_1080.png](./j102_proof/j102_slime_1080.png)
-- [j102_snow_1080.png](./j102_proof/j102_snow_1080.png)
-- [j102_sand_1080.png](./j102_proof/j102_sand_1080.png)
-- [j102_ultra_1080.png](./j102_proof/j102_ultra_1080.png)
-- [j102_webgl_1080.png](./j102_proof/j102_webgl_1080.png)
-- [j102_phone_390x844.png](./j102_proof/j102_phone_390x844.png)
+- [j102_water_wave_1080.webp](./j102_proof/j102_water_wave_1080.webp)
+- [j102_water_splash_1080.webp](./j102_proof/j102_water_splash_1080.webp)
+- [j102_water_still_1080.webp](./j102_proof/j102_water_still_1080.webp)
+- [j102_honey_1080.webp](./j102_proof/j102_honey_1080.webp)
+- [j102_slime_1080.webp](./j102_proof/j102_slime_1080.webp)
+- [j102_snow_1080.webp](./j102_proof/j102_snow_1080.webp)
+- [j102_sand_1080.webp](./j102_proof/j102_sand_1080.webp)
+- [j102_ultra_1080.webp](./j102_proof/j102_ultra_1080.webp)
+- [j102_webgl_1080.webp](./j102_proof/j102_webgl_1080.webp)
+- [j102_phone_390x844.webp](./j102_proof/j102_phone_390x844.webp)
 
 ## Honest Verdict
 
