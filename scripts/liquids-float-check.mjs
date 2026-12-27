@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * Do a duck and a crate float at the same height on every quality level of the liquids, come to rest, and are never
- * thrown up? Runs the real
- * WebGPU solver (`src/experimental/liquids`) in software, tick by tick, without drawing: slow, but with the numbers of a
- * graphics chip. The liquid's answers come `late` ticks after they were asked for, as they do on a busy chip.
+ * thrown up? Runs the real WebGPU solver (`src/experimental/liquids`) in software, tick by tick, without drawing: slow,
+ * but with the numbers of a graphics chip. The liquid's answers come `late` ticks after they were asked for, as they do on a busy chip.
  *
  *   node scripts/liquids-float-check.mjs [--tiers=phone,high,ultra] [--mats=water,sand] [--late=6] [--drop=2.5]
  *     [--seconds=15] [--src=src/experimental/liquids]
