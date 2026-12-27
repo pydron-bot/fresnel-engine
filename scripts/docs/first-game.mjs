@@ -194,6 +194,7 @@ const CHECKS = {
       assert.equal(await page.evaluate(() => `${game.state} ${document.getElementById('card').hidden}`), 'playing true');
       assert.match(await text(page, 'hud'), /0 of 6/, 'a new round starts with old fires');
     };
+    await page.evaluate(() => document.getElementById('go').onclick()); // a fresh round
     await visit(2);
     await page.evaluate(() => advance(game.EVENING + 1));
     assert.equal(await page.evaluate(() => game.state), 'lost');
@@ -202,8 +203,8 @@ const CHECKS = {
     await again();
     await visit(6);
     assert.equal(await page.evaluate(() => game.state), 'won');
-    await page.evaluate(() => advance(8));
-    assert.equal(await page.evaluate(() => game.sky.hour), 21, 'night never came');
+    await page.evaluate(() => advance(10));
+    assert.equal(await page.evaluate(() => game.sky.hour), 22, 'night never came');
     await picture(page, `${page.where}-won`);
     await again();
   },
