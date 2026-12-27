@@ -2,7 +2,7 @@
   "repository": "https://github.com/pydron-bot/fresnel-engine",
   "home": {
     "title": "Fresnel documentation",
-    "lead": "Fresnel is a game engine on three.js. It draws with WebGPU, and with WebGL 2 where a browser has no WebGPU. Write a game in code, build one in Studio, or change one of ours.",
+    "lead": "Fresnel is a game engine on three.js. It draws with WebGPU, and with WebGL 2 where a browser has no WebGPU. Write a game in code, build one in Studio, or change one of ours.",
     "doors": [
       {
         "title": "Write code",
@@ -67,9 +67,9 @@
     "studio-hud": {
       "path": "examples/studio/home.html",
       "title": "Pine Sprint in Studio",
-      "text": "Choose New project, then Driving game · Pine Sprint. Its dashboard is made on this page.",
+      "text": "Choose New project, then Driving game · Pine Sprint. A car, a clock and a dashboard.",
       "picture": "examples/docs/pictures/studio-hud.jpg",
-      "alt": "An orange car on a test track under a dashboard"
+      "alt": "An orange car on a road between red and white kerbs, with the time above it"
     },
     "studio-fleet": {
       "path": "examples/studio/home.html",
@@ -103,19 +103,19 @@
       "feature": "physics",
       "cost": "Debug view",
       "picture": "examples/docs/pictures/physics.jpg",
-      "alt": "Crates, ramps and a car in the physics playground"
+      "alt": "Two figures walk among crates, ramps and a gate that senses them"
     },
     "fracture": {
       "feature": "fracture",
       "cost": "Draws",
       "picture": "examples/docs/pictures/fracture.jpg",
-      "alt": "A crate, a vase and a pane, one of them in pieces"
+      "alt": "A crate, a vase, a statue and a pane of glass, all still whole"
     },
     "animation": {
       "feature": "animation",
       "cost": "This page",
       "picture": "examples/docs/pictures/animation.jpg",
-      "alt": "Animated people in a hall"
+      "alt": "A person walks up to a red car"
     },
     "trees": {
       "feature": "tree-designer",
@@ -125,10 +125,10 @@
     },
     "sync-lab": {
       "path": "examples/sync-lab/index.html",
-      "title": "Relay lab",
-      "text": "Two players and a bad connection. Turn up the delay and the loss, and watch both sides.",
+      "title": "Relay Lab",
+      "text": "One boat, as its own player sees it and as the others do. Add delay, or make it jump.",
       "picture": "examples/docs/pictures/sync-lab.jpg",
-      "alt": "The relay lab with its controls for delay and loss"
+      "alt": "Two lanes of water: the boat as predicted above, as accepted below"
     },
     "render-lab": {
       "path": "examples/render-lab/index.html",
@@ -140,9 +140,9 @@
     "starter": {
       "path": "examples/gpu-starter/index.html",
       "title": "The smallest scene",
-      "text": "A pipeline, a sky and the ground, in one short file.",
+      "text": "A pipeline, a sky, the ground and four shapes, in one file.",
       "picture": "examples/docs/pictures/starter.jpg",
-      "alt": "Hills under a morning sky"
+      "alt": "A metal ball, a knot, a cube and a cylinder on open ground"
     },
     "music-editor": {
       "path": "examples/studio/music.html",
