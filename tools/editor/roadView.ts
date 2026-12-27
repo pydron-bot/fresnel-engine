@@ -124,7 +124,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       const p = roadStation(r, Math.min(22, r.line.at(-1)!.s * 0.28));
       const lateral = -r.style.width / 2 - 0.45;
       camera.position.set(p.x - p.dz * lateral, p.y + 1.72, p.z + p.dx * lateral);
-      camera.lookAt(p.x + 14 * p.dx, p.y + 3.6, p.z + 14 * p.dz);
+      camera.lookAt(p.x + 14 * p.dx + p.dz * 3, p.y + 3.1, p.z + 14 * p.dz - p.dx * 3);
     }
     camera.updateMatrixWorld();
   }

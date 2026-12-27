@@ -10,6 +10,7 @@ import { villageSteps, type CottageSite } from '../../src/experimental/buildings
 import { buildCottage } from '../../src/experimental/buildings/cottage';
 import { sample } from '../../src/experimental/buildings/layout';
 import type { RoadStation } from '../../src/experimental/worldRoads';
+import { garden } from './townGarden';
 import { Batch, trialCar, type SignalLamp } from './roadMesh';
 import { forget } from './worldView';
 import type { RoadProject } from './roadProject';
@@ -26,6 +27,7 @@ function scenery(project: RoadProject) {
   const lamps: T.Vector3[] = [];
   for (const h of project.plan.houses) {
     const p = standing(h.x, h.y, h.z, h.turn);
+    garden(b, p, h, project);
     b.box(p, 0, -2.7, h.width + 0.04, h.depth + 0.04, 2.7, 0x827669);
     b.box(p, 0, -0.14, h.width + 0.3, h.depth + 0.3, 0.14, 0xb9a88d);
   }
@@ -46,8 +48,21 @@ function scenery(project: RoadProject) {
         0x567e83,
       );
     }
-    for (let i = 0; i < 6; i++) {
-      const p = standing(-34 + i * 14, water, 56 + sample(i, 4) * 20, i * 0.6);
+    // Float, timber fingers, mooring posts and rail below the bridge deck.
+    const dock = standing(44, water, 43);
+    b.box(dock, 0, 0.18, 3.4, 21, 0.42, 0x986f46);
+    for (let j = -10; j <= 10; j++) b.box(dock, 0, 0.6, 3.4, 0.035, 0.025, 0x563a27, j);
+    for (const side of [-1, 1])
+      for (const k of [-6, 2, 10]) {
+        b.box(dock, side * 5, 0.17, 7, 0.9, 0.42, 0xad855b, k);
+        b.box(dock, side * 1.65, -2, 0.3, 0.3, 3.4, 0x63432c, k);
+        b.box(dock, side * 1.65, 1.4, 0.32, 0.32, 0.18, 0xe9e1cc, k);
+      }
+    for (let i = 0; i < 8; i++) {
+      const p =
+        i < 4
+          ? standing(44 + (i % 2 ? 5.3 : -5.3), water, 41 + Math.floor(i / 2) * 8, Math.PI / 2)
+          : standing(-53 + (i - 4) * 16, water, 45 + sample(i, 4) * 12, i * 0.5);
       b.box(p, 0, -0.2, 2.1, 5, 1, 0xfbf0d9);
       b.box(p, 0, 0.8, 1.4, 2, 0.76, 0x417184);
       b.box(p, 0, 0.81, 0.08, 0.08, 6, 0xd3bc98);

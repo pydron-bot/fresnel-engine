@@ -86,7 +86,7 @@ export function harbourTown(): TownDocument {
         [55, 25],
       ]),
       street('Market', [
-        [-16, 49],
+        [-16, 33],
         [-16, 23],
         [-16, -13],
         [-16, -53],
@@ -104,9 +104,9 @@ export function harbourTown(): TownDocument {
       cars: 11,
       people: 16,
       fronts: [
-        { ...streetFrontage('Quay'), side: -1, kinds: ['shop', 'keys', 'brick'] },
-        { ...streetFrontage('Market'), kinds: ['keys', 'shop', 'keys'] },
-        { ...streetFrontage('Orchard'), kinds: ['brick', 'keys', 'shop'] },
+        { ...streetFrontage('Quay'), side: -1, setback: 3.25, kinds: ['shop', 'keys', 'shop', 'shop', 'brick'] },
+        { ...streetFrontage('Market'), setback: 5.5, kinds: ['keys', 'keys', 'shop'] },
+        { ...streetFrontage('Orchard'), setback: 5.25, kinds: ['brick', 'keys', 'keys', 'shop'] },
       ],
       woods: [{ x: 28, z: -41, radius: 17, spacing: 4.1 }],
     },
