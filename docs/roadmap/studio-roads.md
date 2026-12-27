@@ -2,6 +2,8 @@
 
 Run `npm run studio`. In Worlds, choose **Trail valley · Roads** or open `/world.html?world=roads`. This trial starts from the nine original Trail Valley tiles. It has a separate local road sketch so you can experiment without changing any saved world.
 
+[Draw by touch](studio-proof/roads-draft.jpg) · [Road profile](studio-proof/roads-profile.jpg) · [Junction](studio-proof/roads-junction.jpg) · [Bridge](studio-proof/roads-bridge.jpg)
+
 ## A five-minute drive
 
 1. Pick **R1**, then **Orbit**. Drag to look down the street at the corner paving, zebra crossings, stop lines and lights. Pinch or scroll to zoom.
