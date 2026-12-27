@@ -234,13 +234,12 @@ it('starts a test drive afresh with its settings, away from every played save', 
   expect(JSON.parse(held.get(test + 'fresnel-curbside-v5')!)).toEqual({ v: 5, data: { settings: { sound: false } } });
 });
 
-import { LOAD_SIZES, streetLoad } from '../examples/curbside-city/tierSizes';
+import { LOAD_SIZES, roadMetresOf, streetLoad } from '../examples/curbside-city/tierSizes';
+import { RoadGraph } from '../src/ai/roadGraph';
 it('fills a short street with a few people, and the published places as before', () => {
-  const metres = (m: MapFile) =>
-    m.roads.edges.reduce((sum, e) => {
-      const line = centreLine(m, e);
-      return sum + line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.z - line[i].z), 0);
-    }, 0);
+  // As the game measures it: on the graph the cars drive.
+  const metres = (m: MapFile) => roadMetresOf(RoadGraph.fromNetwork(m.roads.nodes, m.roads.edges).edges);
+  expect(metres(fresh().map)).toBeCloseTo(190);
   expect(streetLoad(LOAD_SIZES.full, metres(fresh().map))).toEqual({ crowd: 13, parked: 13 });
   for (const m of shipped)
     for (const { crowd, parked } of [LOAD_SIZES.full, LOAD_SIZES.phone])

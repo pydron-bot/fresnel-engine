@@ -134,6 +134,10 @@ try {
     }));
   console.log(await report());
   await shot('start');
+  // 262 m of road: a person to 15 m, and the few a scene may hold on to.
+  const people = await page.evaluate(() => window.curbsideDemo.crowd.density);
+  console.log('people', people);
+  assert(people > 0 && people <= 24, 'people in a small town ' + people);
   const cdp = await context.newCDPSession(page);
   const gas = async (condition, label) => {
     const r = await page.locator('.pedal-gas').boundingBox();

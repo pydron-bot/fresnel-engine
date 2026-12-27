@@ -285,7 +285,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, FAR_CROWNS, sunShadowOf } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, roadMetresOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -7276,7 +7276,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk(), hudTap);
 
   const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
-  const roadMetres = graph.edges.reduce((sum, e) => sum + e.length, 0);
+  const roadMetres = roadMetresOf(graph.edges);
   /**
    * v6.6.2: size the load-sized pools to tier `t` (`LOAD_SIZES`): traffic and parked cars, the crowd, rain and snow,
    * the blasts' effects, and the phone tier's sun-shadow casters (traffic, people, police, civic fleets). Idempotent.
