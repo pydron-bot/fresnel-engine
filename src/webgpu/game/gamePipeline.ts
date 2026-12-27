@@ -52,6 +52,7 @@ import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
 import { linkLate, type LateLinks } from '../core/lateLinks';
+import { sendFilledRows } from '../core/filledRows';
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -745,6 +746,7 @@ export class GamePipeline {
       } : undefined);
       this.links = linkLate(info.renderer);
       installShadowCuts(info.renderer);
+      sendFilledRows(info.renderer);
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.current(info.renderer) : null;
     }
     this.perf = PerfProbe.attach(info.renderer);

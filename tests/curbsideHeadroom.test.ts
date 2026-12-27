@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { onePart, onePartMaterial } from '../examples/curbside-city/onePart';
 import { VIEW_CULLED, viewFrustum } from '../examples/curbside-city/viewCull';
 import { CharacterBatch, ContactShadows, HeldWeapons } from '../src/assets/characterBatch';
+import { FreeRanges } from '../src/world/freeRanges';
 import { IndexBatch } from '../src/world/indexBatch';
 import { buildKerbBatch, buildKerbGeometry, type KerbLine } from '../src/world/kerbs';
 import { PropInstancer } from '../src/world/propInstancer';
@@ -267,5 +268,75 @@ describe('street furniture in one draw', () => {
     props.restore(0);
     props.view(null, eye);
     expect(merged().geometry.drawRange.count).toBe(72);
+  });
+
+  it('sends only what comes within reach, and draws what a street stood up afresh would', async () => {
+    const scene = new THREE.Group();
+    const sizes: Record<string, number> = { hydrant: 1, bench: 2, mailbox: 3 };
+    for (const [name, segments] of Object.entries(sizes)) {
+      const root = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, segments, 1, 1), new THREE.MeshStandardMaterial({ color: 0x808080 }));
+      root.name = name;
+      root.add(m);
+      scene.add(root);
+    }
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(() => Promise.resolve({ scene: scene.clone() }) as never);
+    const placed = Array.from({ length: 400 }, (_, i) => ({ kind: Object.keys(sizes)[(i * 7) % 3], x: ((i * 37) % 400) - 200, z: ((i * 91) % 160) - 80, heading: i }));
+    const stand = async (x: number) => {
+      const props = new PropInstancer(new THREE.Scene(), placed as never, undefined, () => 0, { modelPaints: true });
+      props.updateCulling(x, 0, 60);
+      await props.upgradeFromGlb('props.glb');
+      props.setMerged(true, 60);
+      return props;
+    };
+    const mesh = (p: PropInstancer) => p.glbGroup.getObjectByName('street-furniture') as THREE.Mesh;
+    const NAMES = ['position', 'normal', 'uv', 'color'] as const;
+    // What the graphics chip has: only what it was sent.
+    const gpu = new Map<THREE.BufferAttribute, Float32Array | Uint32Array>();
+    let sent = 0;
+    const send = (a: THREE.BufferAttribute) => {
+      const has = gpu.get(a), all = a.array as Float32Array;
+      if (!has) return void gpu.set(a, all.slice());
+      for (const { start, count } of a.updateRanges) {
+        has.set(all.subarray(start, start + count), start);
+        sent += count * 4;
+      }
+      a.clearUpdateRanges();
+    };
+    const drawn = (g: THREE.BufferGeometry, of: (a: THREE.BufferAttribute) => ArrayLike<number>) => {
+      const index = of(g.index!);
+      return Array.from({ length: g.drawRange.count }, (_, i) => NAMES.flatMap((n) => { const a = g.getAttribute(n) as THREE.BufferAttribute; return Array.from({ length: a.itemSize }, (_, k) => of(a)[index[i] * a.itemSize + k]); }).join());
+    };
+    const props = await stand(-150);
+    const first = mesh(props), all = [...NAMES.map((n) => first.geometry.getAttribute(n) as THREE.BufferAttribute), first.geometry.index!];
+    const full = all.slice(0, 4).reduce((n, a) => n + a.array.byteLength, 0);
+    for (let step = 0, x = -150; step < 24; step++, x += step < 16 ? 17 : -40) {
+      props.updateCulling(x, 0, 60);
+      if (step === 5) props.knock(200);
+      if (step === 9) props.restore(200);
+      props.view(null, eye);
+      // (Now and then nobody draws it: what has changed goes with the next frame that does.)
+      if (step % 5 === 3) continue;
+      sent = 0;
+      all.forEach(send);
+      if (step > 0 && step % 5 !== 4 && step < 16) expect(sent, `at ${x}`).toBeLessThan(full * 0.7);
+      const fresh = await stand(x);
+      if (step >= 5 && step < 9) fresh.knock(200);
+      fresh.view(null, eye);
+      expect(drawn(first.geometry, (a) => gpu.get(a)!)).toEqual(drawn(mesh(fresh).geometry, (a) => a.array));
+      fresh.dispose();
+    }
+    expect(mesh(props)).toBe(first);
+  });
+});
+
+describe('FreeRanges', () => {
+  it('gives out what is free, once, and grows together again', () => {
+    const free = new FreeRanges(100), a = free.take(30), b = free.take(30), c = free.take(30);
+    expect([a, b, c, free.take(20)]).toEqual([0, 30, 60, -1]);
+    free.give(a, 30);
+    free.give(c, 30);
+    expect(free.take(50)).toBe(-1);
+    free.give(b, 30);
+    expect(free.take(100)).toBe(0);
   });
 });
