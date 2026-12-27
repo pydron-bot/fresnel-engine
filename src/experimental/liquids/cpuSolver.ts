@@ -100,9 +100,9 @@ export class CpuLiquidSolver {
     this.reset(initial);
   }
 
-  /** Total particle mass (invariant across every step!). */
-  get totalMass(): number {
-    return this.count * this.massPerParticle;
+  /** The mass that the last step laid on the grid. It must equal `count * massPerParticle`, or liquid has gone missing. */
+  get gridTotal(): number {
+    return this.gridMass.reduce((sum, m) => sum + m, 0);
   }
 
   /** Reset particles into an attractive initial shape inside the basin bounds. */

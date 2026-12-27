@@ -10,3 +10,4 @@ export * from './types';
 export { CpuLiquidSolver } from './cpuSolver';
 export { WebGpuLiquids } from './gpuLiquids';
 export { WebGlLiquids } from './webglLiquids';
+export type { LiquidInset } from './view';

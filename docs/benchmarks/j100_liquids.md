@@ -2,7 +2,7 @@
 
 Branch: `feat/liquids` (from `origin/wip/showcase` `810d12fd`, `layer: 'experimental'`).
 Page: `examples/features/liquids/index.html` (`?mat=water|honey|slime|snow|sand`, `?tier=phone|low|medium|high|ultra`, `?backend=webgpu|webgl`, `?tilt=-28..28`, `?drop=ball|duck|crate`).
-Guide: [docs/guides/liquids.md](../guides/liquids.md).
+Guide: [docs/roadmap/liquids.md](../roadmap/liquids.md).
 
 ## What Was Built
 

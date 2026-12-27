@@ -4,13 +4,14 @@
  *
  * Uses the exact same `CpuLiquidSolver` (`2,000–3,400` particles calculated on CPU) and
  * renders the 3,000 balls through a REAL screen-space fluid smoothing pipeline (NO compute!):
- *   1. Studio scene + floaters + spout/funnel into `sceneFBO` (linear depth in alpha).
+ *   1. Studio scene + floaters into `sceneFBO` (linear depth in alpha).
  *   2. Instanced/point-sprite curved sphere depth (`depthFBO`, hardware depth-tested) + thickness/foam (`thickFBO`).
  *   3. Separable bilateral depth blur (`H + V`), erasing every ball silhouette cleanly!
  *   4. Screen-space normal reconstruction, clear refraction, dark meniscus edge, Fresnel reflections, DOF.
  *   5. Alpha-blended glass basin walls.
  */
-import { buildFloatersVertices, buildGlassWallsMesh, buildSpoutMesh, buildStaticStudioMesh } from './geometry';
+import { LiquidClock } from './clock';
+import { buildFloatersVertices, buildGlassWallsMesh, buildStaticStudioMesh } from './geometry';
 import { CpuLiquidSolver } from './cpuSolver';
 import {
   BASIN_DIMS,
@@ -18,45 +19,11 @@ import {
   LIQUID_TIER_BUDGETS,
   type FloaterKind,
   type LiquidMaterialId,
+  type LiquidState,
   type LiquidStats,
   type LiquidTier,
 } from './types';
-
-function perspective(fovy: number, aspect: number, near: number, far: number): Float32Array {
-  const f = 1 / Math.tan(fovy * 0.5), nf = 1 / (near - far);
-  const m = new Float32Array(16);
-  m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = 2 * far * near * nf;
-  return m;
-}
-function invPerspective(p: Float32Array, out: Float32Array): void {
-  out.fill(0);
-  out[0] = 1 / p[0];
-  out[5] = 1 / p[5];
-  out[11] = 1 / p[14];
-  out[14] = -1;
-  out[15] = p[10] / p[14];
-}
-function lookAt(eye: [number, number, number], t: [number, number, number]): Float32Array {
-  let zx = eye[0] - t[0], zy = eye[1] - t[1], zz = eye[2] - t[2];
-  const zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
-  let xx = zz, xy = 0, xz = -zx;
-  const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xz /= xl;
-  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-  const m = new Float32Array(16);
-  m[0] = xx; m[1] = yx; m[2] = zx; m[4] = xy; m[5] = yy; m[6] = zy; m[8] = xz; m[9] = yz; m[10] = zz;
-  m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
-  m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
-  m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
-  m[15] = 1;
-  return m;
-}
-function mul(a: Float32Array, b: Float32Array, out: Float32Array): void {
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-    }
-  }
-}
+import { basinView, multiply, pointInBasin, projection, viewMatrix, type LiquidInset, type Vec3 } from './view';
 
 const FS_VERT = `#version 300 es
 out vec2 vUv;
@@ -101,10 +68,6 @@ export class WebGlLiquids {
 
   private vboStatic!: WebGLBuffer;
   private staticCount = 0;
-  private vboFunnel!: WebGLBuffer;
-  private funnelCount = 0;
-  private vboSpout!: WebGLBuffer;
-  private spoutCount = 0;
   private vboFloaters!: WebGLBuffer;
   private vboPts!: WebGLBuffer;
   private vboGlass!: WebGLBuffer;
@@ -128,17 +91,24 @@ export class WebGlLiquids {
   private readonly flScratch: number[] = [];
   private readonly flUpload = new Float32Array(260_000);
   private readonly vp = new Float32Array(16);
+  private readonly view = new Float32Array(16);
+  private readonly proj = new Float32Array(16);
   private readonly invP = new Float32Array(16);
+  private readonly clock = new LiquidClock();
+  private frames = 0;
+  /** True from a lost context until everything is built again. */
+  private lost = false;
   private disposed = false;
 
   camYaw = 0.24;
   camPitch = 0.28;
   camDist = 2.48;
+  inset: LiquidInset = { top: 0, right: 0, bottom: 0, left: 0 };
   private simMs = 0;
   private surfaceMs = 0;
   private compMs = 0;
 
-  constructor(canvas: HTMLCanvasElement, tier: LiquidTier) {
+  constructor(canvas: HTMLCanvasElement, tier: LiquidTier, private readonly onState?: (state: LiquidState) => void) {
     this.canvas = canvas;
     this.tier = tier;
     const budget = LIQUID_TIER_BUDGETS[tier];
@@ -150,12 +120,29 @@ export class WebGlLiquids {
     const gl = this.canvas.getContext('webgl2', { antialias: true });
     if (!gl) throw new Error('WebGL 2 unavailable');
     this.gl = gl;
-    this.hasFloatRT = Boolean(gl.getExtension('EXT_color_buffer_float'));
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
-    this.canvas.addEventListener('webglcontextrestored', () => { if (!this.disposed) { this.build(); this.rebuildTargets(); } });
+    this.canvas.addEventListener('webglcontextlost', this.contextLost);
+    this.canvas.addEventListener('webglcontextrestored', this.contextBack);
     this.build();
     this.rebuildTargets();
   }
+
+  private readonly contextLost = (e: Event): void => {
+    e.preventDefault(); // otherwise it never comes back
+    this.lost = true;
+    this.onState?.('lost');
+  };
+
+  private readonly contextBack = (): void => {
+    try {
+      this.build();
+      this.rebuildTargets();
+    } catch {
+      this.onState?.('gone');
+      return;
+    }
+    this.lost = false;
+    this.onState?.('back');
+  };
 
   private compile(vsSrc: string, fsSrc: string): WebGLProgram {
     const gl = this.gl;
@@ -180,6 +167,8 @@ export class WebGlLiquids {
 
   private build(): void {
     const gl = this.gl;
+    // A restored context forgets its extensions. Some phones can only draw into half floats, which is all we need.
+    this.hasFloatRT = Boolean(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'));
     this.emptyVao = gl.createVertexArray()!;
 
     this.progScene = this.compile(
@@ -199,8 +188,9 @@ export class WebGlLiquids {
        uniform vec3 uCam; uniform vec3 uSun;
        out vec4 o;
        void main(){
-         if (vK > 2.5) { o = vec4(studioSky(vP - uCam), 100.0); return; }
+         if (vK > 2.5 && vK < 3.5) { o = vec4(studioSky(vP - uCam), 100.0); return; }
          vec3 c = vC;
+         if (vK > 3.5) c = mix(vec3(0.68, 0.67, 0.62), vec3(0.88, 0.87, 0.82), noise2(vP.xz * 12.0) * 0.65 + 0.35); // the tank's pale stone floor
          if (vK < 0.5) {
            float plank = floor((vP.z + 2.0) * 4.5);
            float g = noise2(vec2(vP.x * 2.5 + plank * 3.1, vP.z * 28.0)) * 0.55 + 0.45 * (sin(vP.z * 34.0) * 0.5 + 0.5);
@@ -341,7 +331,8 @@ export class WebGlLiquids {
            outCol = uScatter * g * (0.42 + 0.72 * ndl);
          } else {
            vec2 refrUv = clamp(uv + vn.xy * clamp(thick * 0.068, 0.006, 0.045) * uOpt.z, 0.002, 0.998);
-           vec3 bg = texture(uScene, refrUv).rgb;
+           vec4 refr = texture(uScene, refrUv);
+           vec3 bg = refr.a >= d - 0.015 ? refr.rgb : sceneCol; // what stands in front of the liquid is not seen through it
            vec3 trans = exp(-thick * uAbsorb);
            vec3 body = mix(bg * trans + uScatter * (0.28 + 0.62 * ndl) * (1.0 - trans), uScatter * (0.48 + 0.55 * ndl), clamp(1.0 - uOpt.z, 0.0, 0.72));
            vec3 wPos = uCam + invV * pC;
@@ -385,18 +376,6 @@ export class WebGlLiquids {
     this.vboStatic = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vboStatic);
     gl.bufferData(gl.ARRAY_BUFFER, st.vertices, gl.STATIC_DRAW);
-
-    const fn = buildSpoutMesh('funnel');
-    this.funnelCount = fn.vertexCount;
-    this.vboFunnel = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFunnel);
-    gl.bufferData(gl.ARRAY_BUFFER, fn.vertices, gl.STATIC_DRAW);
-
-    const sp = buildSpoutMesh('spout');
-    this.spoutCount = sp.vertexCount;
-    this.vboSpout = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboSpout);
-    gl.bufferData(gl.ARRAY_BUFFER, sp.vertices, gl.STATIC_DRAW);
 
     this.vboFloaters = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFloaters);
@@ -476,36 +455,56 @@ export class WebGlLiquids {
   resize(w: number, h: number): void {
     this.canvas.width = Math.max(2, Math.round(w));
     this.canvas.height = Math.max(2, Math.round(h));
-    if (!this.disposed && this.gl) this.rebuildTargets();
+    if (!this.disposed && !this.lost && this.gl) this.rebuildTargets();
   }
 
-  setMaterial(id: LiquidMaterialId): void {
+  get materialId(): LiquidMaterialId { return this.solver.materialId; }
+  get tiltX(): number { return this.solver.tiltX; }
+  set tiltX(v: number) { this.solver.tiltX = v; }
+  get tiltZ(): number { return this.solver.tiltZ; }
+  set tiltZ(v: number) { this.solver.tiltZ = v; }
+  get stirActive(): boolean { return this.solver.stirActive; }
+  set stirActive(v: boolean) { this.solver.stirActive = v; }
+  set stirPos([x, y, z]: Vec3) { this.solver.stirX = x; this.solver.stirY = y; this.solver.stirZ = z; }
+  set stirVel([x, y, z]: Vec3) { this.solver.stirVx = x; this.solver.stirVy = y; this.solver.stirVz = z; }
+  /** Seconds the liquid has run since it was last poured. */
+  get elapsed(): number { return this.clock.elapsed; }
+
+  /** The point in the tank under a point of the picture (0 to 1, from the top left). */
+  pointAt(x: number, y: number): Vec3 { return pointInBasin(basinView(this, this.canvas.width, this.canvas.height), x, y); }
+
+  setMaterial(id: LiquidMaterialId, reset = true): void {
     this.solver.materialId = id;
-    this.solver.reset(id === 'sand' ? 'cone' : id === 'snow' ? 'block' : 'dam');
+    if (reset) this.resetParticles();
   }
-  dropFloater(kind: FloaterKind): void { this.solver.dropFloater(kind, 0.2, 0.86, 0); }
+  dropFloater(kind: FloaterKind, x = 0.2, y = 0.86, z = 0): void { this.solver.dropFloater(kind, x, y, z); }
   addWave(): void { this.solver.addWave(1.65); }
-  resetParticles(): void { this.solver.reset(this.solver.materialId === 'sand' ? 'cone' : this.solver.materialId === 'snow' ? 'block' : 'dam'); }
+  /** Nothing pours here: honey starts as a wall like water, and slime, snow and sand as a block or a column. */
+  resetParticles(shape?: 'dam' | 'still' | 'cone' | 'block' | 'pour' | 'blob'): void {
+    const own = { water: 'dam', honey: 'dam', slime: 'block', snow: 'block', sand: 'cone' } as const;
+    this.solver.reset(shape === undefined ? own[this.solver.materialId] : shape === 'pour' ? 'dam' : shape === 'blob' ? 'block' : shape);
+    this.clock.restart();
+  }
 
-  stepAndRender(): void {
-    if (this.disposed || !this.gl) return;
-    const t0 = performance.now();
-    this.solver.step(0.0054);
-    this.solver.step(0.0054);
-    this.simMs = +(performance.now() - t0).toFixed(2);
+  /** Move the liquid by the time since the last frame, in whole ticks, and draw it. */
+  stepAndRender(seconds: number): void {
+    if (this.disposed || this.lost || !this.gl) return;
+    this.frames++;
+    const ticks = this.clock.advance(seconds);
+    if (ticks > 0) {
+      const t0 = performance.now();
+      // Two steps a tick: with so few particles the liquid looks better at two thirds of real speed than at one.
+      for (let n = ticks * 2; n > 0; n--) this.solver.step(0.0054);
+      this.simMs = (performance.now() - t0) / ticks;
+    }
 
     const gl = this.gl;
     const w = this.canvas.width, h = this.canvas.height;
-    const aspect = w / h;
-    const effDist = this.camDist * Math.max(1, 0.96 / Math.max(0.45, aspect));
-    const tgt: [number, number, number] = [0, 0.34, 0];
-    const ex = tgt[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effDist;
-    const ey = tgt[1] + Math.sin(this.camPitch) * effDist;
-    const ez = tgt[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effDist;
-    const view = lookAt([ex, ey, ez], tgt);
-    const proj = perspective((40 * Math.PI) / 180, aspect, 0.1, 40);
-    mul(proj, view, this.vp);
-    invPerspective(proj, this.invP);
+    const cam = basinView(this, w, h);
+    const [ex, ey, ez] = cam.eye;
+    const view = viewMatrix(cam, this.view), proj = this.proj;
+    projection(cam, 'webgl', proj, this.invP);
+    multiply(proj, view, this.vp);
     const sl = Math.hypot(0.76, 0.50, 0.42);
     const sunX = 0.76 / sl, sunY = 0.50 / sl, sunZ = 0.42 / sl;
 
@@ -550,8 +549,6 @@ export class WebGlLiquids {
       gl.uniform3f(gl.getUniformLocation(this.progScene, 'uCam'), ex, ey, ez);
       gl.uniform3f(gl.getUniformLocation(this.progScene, 'uSun'), sunX, sunY, sunZ);
       drawMesh(this.vboStatic, this.staticCount);
-      if (s.materialId === 'sand') drawMesh(this.vboFunnel, this.funnelCount);
-      else if (s.materialId === 'honey') drawMesh(this.vboSpout, this.spoutCount);
       if (fCount > 0) drawMesh(this.vboFloaters, fCount);
 
       // 2. Curved sphere depth (surface res)
@@ -598,7 +595,7 @@ export class WebGlLiquids {
       gl.bindTexture(gl.TEXTURE_2D, this.depthTexB);
       gl.uniform2f(gl.getUniformLocation(this.progBlur, 'uDir'), 0, 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      this.surfaceMs = +(performance.now() - t1).toFixed(2);
+      this.surfaceMs = performance.now() - t1;
 
       // 5. Screen-space composite
       const t2 = performance.now();
@@ -621,7 +618,7 @@ export class WebGlLiquids {
       gl.uniform2f(gl.getUniformLocation(this.progComp, 'uFullSize'), w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
-      this.compMs = +(performance.now() - t2).toFixed(2);
+      this.compMs = performance.now() - t2;
     } else {
       // Extreme legacy fallback if EXT_color_buffer_float unavailable
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -632,7 +629,10 @@ export class WebGlLiquids {
       gl.useProgram(this.progScene);
       gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uView'), false, view);
       gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uProj'), false, proj);
+      gl.uniform3f(gl.getUniformLocation(this.progScene, 'uCam'), ex, ey, ez);
+      gl.uniform3f(gl.getUniformLocation(this.progScene, 'uSun'), sunX, sunY, sunZ);
       drawMesh(this.vboStatic, this.staticCount);
+      if (fCount > 0) drawMesh(this.vboFloaters, fCount);
       gl.useProgram(this.progPtsFallback);
       gl.uniformMatrix4fv(gl.getUniformLocation(this.progPtsFallback, 'uVP'), false, this.vp);
       gl.uniform1f(gl.getUniformLocation(this.progPtsFallback, 'uSize'), h * 0.088);
@@ -664,24 +664,28 @@ export class WebGlLiquids {
       particles: this.solver.count,
       grid: [this.solver.nx, this.solver.ny, this.solver.nz],
       substeps: 2,
+      timed: true, // on the processor: the graphics chip's own share is not in it
       simMs: this.simMs,
       surfaceMs: this.surfaceMs,
       compositeMs: this.compMs,
-      totalGpuMs: +(this.simMs + this.surfaceMs + this.compMs).toFixed(2),
+      totalGpuMs: this.simMs + this.surfaceMs + this.compMs,
       pipelinesCreatedOnSwitch: 0,
       floaters: this.solver.floaters.length,
       tiltDeg: [+((this.solver.tiltX * 180) / Math.PI).toFixed(1), +((this.solver.tiltZ * 180) / Math.PI).toFixed(1)],
-      timeScale: 1,
+      timeScale: +this.clock.speed.toFixed(2),
+      frames: this.frames,
     };
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.canvas.removeEventListener('webglcontextlost', this.contextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.contextBack);
     this.freeTargets();
     const gl = this.gl;
     if (gl) {
-      for (const b of [this.vboStatic, this.vboFunnel, this.vboSpout, this.vboFloaters, this.vboPts, this.vboGlass]) if (b) gl.deleteBuffer(b);
+      for (const b of [this.vboStatic, this.vboFloaters, this.vboPts, this.vboGlass]) if (b) gl.deleteBuffer(b);
       for (const p of [this.progScene, this.progDepth, this.progThick, this.progBlur, this.progComp, this.progGlass, this.progPtsFallback]) if (p) gl.deleteProgram(p);
       if (this.emptyVao) gl.deleteVertexArray(this.emptyVao);
     }

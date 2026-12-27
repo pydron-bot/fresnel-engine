@@ -679,29 +679,30 @@ person.write(model, bones);`,
   {
     slug: 'liquids',
     title: 'Liquids to play with',
-    summary: 'Water, honey, slime, snow and sand from one MLS-MPM solver on the GPU — pour, stir, tilt and drop objects in.',
+    summary: 'Water, honey, slime, snow and sand from one solver on the graphics chip: pour, stir, tilt the tank and drop things in.',
     area: 'Water',
     layer: 'experimental',
     icon: '💧',
     tint: 'linear-gradient(135deg,#0f4c5c,#d48c3b)',
     about: [
-      'One unified MLS-MPM particle-and-grid solver runs in WebGPU compute for all five materials — switching between water, honey, slime, snow and sand updates uniforms with zero shader recompiles.',
-      'A bilateral screen-space surface pass reconstructs smooth curvature, Beer-Lambert colour absorption, background refraction, Fresnel sky/lamp reflections, foam crests and overhead caustics on the wooden table beneath. Snow and sand stay matte with grain and directional shadow.',
-      'On WebGL 2 the page falls back cleanly to a CPU solver running 2,000–3,400 particles, labeled honestly in the corner.',
+      'One solver of moving particles (MLS-MPM) runs in WebGPU compute for all five materials. Changing the material changes numbers only, so no shader is compiled for it.',
+      'Water is a smooth surface taken from the solver\'s grid, with foam, spray and light on the floor. Honey and slime are smoothed on the screen and let light through; snow and sand stay matt.',
+      'A ball, a duck and a crate sink or float. Drag to stir, or tilt the tank with a phone.',
+      'Without WebGPU the page shows a simpler version on the processor, with 2,000 to 3,400 particles, in which nothing pours.',
     ],
     cost: [
-      ['Tiers', 'phone 16k · medium 33k · high 65.5k · ultra 164k particles (WebGPU)'],
-      ['WebGL 2 fallback', 'CPU MLS-MPM, 2,000–3,400 particles'],
-      ['Material switch', '0 pipelines compiled during play (single unified WGSL solver)'],
-      ['Readback', 'Non-blocking double-buffered async forces for floating bodies (1–2 frames late)'],
+      ['Particles', 'phone 16k · medium 33k · high 66k · ultra 164k'],
+      ['Without WebGPU', '2,000 to 3,400, on the processor'],
+      ['Quadro P1000, 1080p', '4.5 ms on high, 10.1 ms on ultra'],
+      ['Change of material', 'nothing compiled'],
     ],
     snippet: `const liquids = new WebGpuLiquids(canvas, 'high');
 await liquids.init();
-liquids.setMaterial('water'); // or 'honey' | 'slime' | 'snow' | 'sand'
+liquids.setMaterial('honey');
 liquids.dropFloater('duck');
-// every frame:
-liquids.stepAndRender(dt);`,
-    docs: [{ label: 'Production plan (Five to be wowed by)', href: GH + 'docs/roadmap/production-plan.md' }],
+// every frame, with the real time since the last one:
+liquids.stepAndRender(seconds);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/liquids.md' }],
     keywords: ['liquids', 'fluid', 'water', 'honey', 'slime', 'snow', 'sand', 'mpm', 'mls-mpm', 'webgpu', 'compute', 'caustics'],
   },
 ];

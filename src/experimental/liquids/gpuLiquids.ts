@@ -3,8 +3,15 @@
  *
  * Self-contained core-WebGPU solver + bilateral screen-space fluid surface renderer +
  * overhead caustics/shadow map + dynamic floating objects + async timestamp profiling +
- * device-lost recovery + zero per-frame allocations + zero shader recompiles on material switch.
+ * device-lost recovery. Buffers, textures and pipelines are made at the start and none when the material changes.
  */
+import { LIQUID_TICK, LiquidClock } from './clock';
+import {
+  browserGpu, GPUBufferUsage, GPUMapMode, GPUShaderStage, GPUTextureUsage,
+  type GPUBindGroup, type GPUBlendState, type GPUBuffer, type GPUCanvasContext, type GPUCommandEncoder, type GPUDevice,
+  type GPUPipeline, type GPUQuerySet, type GPUSampler, type GPUTexture, type GPUTextureFormat,
+} from './gpuTypes';
+import { basinView, multiply, pointInBasin, projection, viewMatrix, type LiquidInset, type Vec3 } from './view';
 import { buildFloatersVertices, buildGlassWallsMesh, buildSpoutMesh, buildStaticStudioMesh } from './geometry';
 import {
   BASIN_DIMS,
@@ -14,6 +21,7 @@ import {
   type FloaterBody,
   type FloaterKind,
   type LiquidMaterialId,
+  type LiquidState,
   type LiquidStats,
   type LiquidTier,
   type LiquidTierBudget,
@@ -22,44 +30,6 @@ import { MAX_FLOATERS, MLS_MPM_WGSL, SIM_PARAMS_FLOATS } from './wgslSolver';
 import { RENDER_WGSL } from './wgslRender';
 import { WATER_MESH_WGSL } from './waterMesh';
 
-function mat4Perspective(fovy: number, aspect: number, near: number, far: number): Float32Array {
-  const f = 1 / Math.tan(fovy * 0.5);
-  const nf = 1 / (near - far);
-  const m = new Float32Array(16);
-  m[0] = f / aspect; m[5] = f; m[10] = far * nf; m[11] = -1; m[14] = far * near * nf;
-  return m;
-}
-function mat4LookAt(eye: [number, number, number], target: [number, number, number], up: [number, number, number]): Float32Array {
-  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
-  let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
-  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
-  let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
-  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-  const m = new Float32Array(16);
-  m[0] = xx; m[1] = yx; m[2] = zx; m[4] = xy; m[5] = yy; m[6] = zy; m[8] = xz; m[9] = yz; m[10] = zz;
-  m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
-  m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
-  m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
-  m[15] = 1;
-  return m;
-}
-function mat4Mul(a: Float32Array, b: Float32Array, out: Float32Array): Float32Array {
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-    }
-  }
-  return out;
-}
-function mat4InvPerspective(p: Float32Array, out: Float32Array): Float32Array {
-  out.fill(0);
-  out[0] = 1 / p[0];
-  out[5] = 1 / p[5];
-  out[11] = 1 / p[14];
-  out[14] = -1;
-  out[15] = p[10] / p[14];
-  return out;
-}
 function hash01(i: number): number {
   let x = (Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0);
   x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
@@ -74,9 +44,13 @@ export class WebGpuLiquids {
   private ctx!: GPUCanvasContext;
   private format!: GPUTextureFormat;
   private canTimestamp = false;
-  private lostHandler: ((lost: boolean) => void) | null = null;
+  private onState: ((state: LiquidState) => void) | null = null;
+  /** False until everything is built, and again from a lost device until its successor is built. */
+  private ready = false;
+  private readonly clock = new LiquidClock();
+  private frames = 0;
 
-  // Persistent GPU buffers (ZERO allocations per frame!)
+  // Buffers, made once
   private simParamBuf!: GPUBuffer;
   private frameUniformBuf!: GPUBuffer;
   private blurUniformBufH!: GPUBuffer;
@@ -118,31 +92,31 @@ export class WebGpuLiquids {
   private queryReadBusy = false;
 
   // Pipelines (ALL compiled once at init -> 0 pipelines on material switch!)
-  private pipeClear!: GPUComputePipeline;
-  private pipeP2G!: GPUComputePipeline;
-  private pipeGrid!: GPUComputePipeline;
-  private pipeG2P!: GPUComputePipeline;
+  private pipeClear!: GPUPipeline;
+  private pipeP2G!: GPUPipeline;
+  private pipeGrid!: GPUPipeline;
+  private pipeG2P!: GPUPipeline;
   private bgSim!: GPUBindGroup;
 
-  private pipeTop!: GPURenderPipeline;
-  private pipeOpaque!: GPURenderPipeline;
-  private pipePartDepth!: GPURenderPipeline;
-  private pipePartThick!: GPURenderPipeline;
-  private pipeBilateral!: GPURenderPipeline;
-  private pipeComposite!: GPURenderPipeline;
-  private pipeGlass!: GPURenderPipeline;
-  private pipeBgBlit!: GPURenderPipeline;
+  private pipeTop!: GPUPipeline;
+  private pipeOpaque!: GPUPipeline;
+  private pipePartDepth!: GPUPipeline;
+  private pipePartThick!: GPUPipeline;
+  private pipeBilateral!: GPUPipeline;
+  private pipeComposite!: GPUPipeline;
+  private pipeGlass!: GPUPipeline;
+  private pipeBgBlit!: GPUPipeline;
 
   // Hybrid MLS-MPM height-field water mesh & fine airborne spray (Job 106 Round 3)
   private waterHeightA!: GPUBuffer;
   private waterHeightB!: GPUBuffer;
   private waterFoamA!: GPUBuffer;
   private waterFoamB!: GPUBuffer;
-  private pipeExtractH!: GPUComputePipeline;
-  private pipeSmoothHH!: GPUComputePipeline;
-  private pipeSmoothHV!: GPUComputePipeline;
-  private pipeWaterMesh!: GPURenderPipeline;
-  private pipeWaterSpray!: GPURenderPipeline;
+  private pipeExtractH!: GPUPipeline;
+  private pipeSmoothHH!: GPUPipeline;
+  private pipeSmoothHV!: GPUPipeline;
+  private pipeWaterMesh!: GPUPipeline;
+  private pipeWaterSpray!: GPUPipeline;
   private bgExtractH!: GPUBindGroup;
   private bgSmoothHH!: GPUBindGroup;
   private bgSmoothHV!: GPUBindGroup;
@@ -157,13 +131,15 @@ export class WebGpuLiquids {
   private bgComposite!: GPUBindGroup;
   private bgGlass!: GPUBindGroup;
 
-  // CPU mirror state (zero allocations per frame)
+  // CPU mirror state
   private readonly simData = new Float32Array(SIM_PARAMS_FLOATS);
   private readonly simU32 = new Uint32Array(this.simData.buffer);
   private readonly frameData = new Float32Array(96); // 4×mat4 (64) + 8×vec4 (32) = 96 floats = 384 B
   private readonly blurDataH = new Float32Array(96);
   private readonly blurDataV = new Float32Array(96);
   private readonly floaterData = new Float32Array(MAX_FLOATERS * 8);
+  private readonly viewMat = new Float32Array(16);
+  private readonly projMat = new Float32Array(16);
   private readonly invProj = new Float32Array(16);
   private readonly vpMat = new Float32Array(16);
 
@@ -173,67 +149,94 @@ export class WebGpuLiquids {
   camYaw = 0.20;
   camPitch = 0.24;
   camDist = 2.48;
+  inset: LiquidInset = { top: 0, right: 0, bottom: 0, left: 0 };
   stirActive = false;
-  stirPos: [number, number, number] = [0, 0.28, 0];
-  stirVel: [number, number, number] = [0, 0, 0];
+  stirPos: Vec3 = [0, 0.28, 0];
+  stirVel: Vec3 = [0, 0, 0];
 
   readonly floaters: FloaterBody[] = [];
   private readonly floaterForcesCache = Array.from({ length: MAX_FLOATERS }, () => [0, 0, 0, 0]);
   private nextFloaterId = 1;
   private pendingWave = false;
   private simTime = 0;
-  private matElapsed = 0;
-  private timeScale = 1;
   private width = 1280;
   private height = 720;
   private surfW = 960;
   private surfH = 540;
   private disposed = false;
-  private pipelinesCreatedOnSwitch = 0;
+  private pipelines = 0;
+  private pipelinesAtStart = 0;
+  private timed = false;
   private gpuTimings = { simMs: 0, surfaceMs: 0, compositeMs: 0, totalMs: 0 };
 
-  constructor(canvas: HTMLCanvasElement, tier: LiquidTier, onLost?: (lost: boolean) => void) {
+  constructor(canvas: HTMLCanvasElement, tier: LiquidTier, onState?: (state: LiquidState) => void) {
     this.canvas = canvas;
     this.tier = tier;
     this.budget = LIQUID_TIER_BUDGETS[tier];
-    this.lostHandler = onLost ?? null;
+    this.onState = onState ?? null;
   }
 
   async init(): Promise<void> {
-    if (!navigator.gpu) throw new Error('WebGPU unavailable');
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const gpu = browserGpu();
+    if (!gpu) throw new Error('WebGPU unavailable');
+    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('No WebGPU adapter');
-    const requiredFeatures: GPUFeatureName[] = [];
     this.canTimestamp = adapter.features.has('timestamp-query');
-    if (this.canTimestamp) requiredFeatures.push('timestamp-query');
-
-    this.device = await adapter.requestDevice({ requiredFeatures });
-    this.device.lost.then((info) => {
-      if (this.disposed || info.reason === 'destroyed') return;
-      this.lostHandler?.(true);
-      this.recoverDevice();
+    const device = await adapter.requestDevice({ requiredFeatures: this.canTimestamp ? ['timestamp-query'] : [] });
+    let lost = false;
+    void device.lost.then(({ reason }) => {
+      lost = true;
+      if (this.ready && this.device === device && reason !== 'destroyed') void this.recover();
     });
 
-    this.ctx = this.canvas.getContext('webgpu') as GPUCanvasContext;
-    this.format = navigator.gpu.getPreferredCanvasFormat();
-    this.width = Math.max(2, this.canvas.width);
-    this.height = Math.max(2, this.canvas.height);
-    this.ctx.configure({ device: this.device, format: this.format, alphaMode: 'opaque' });
+    try {
+      if (this.disposed) throw new Error('Disposed while starting');
+      this.device = device;
+      device.pushErrorScope('out-of-memory');
+      device.pushErrorScope('validation');
+      const ctx = this.canvas.getContext('webgpu') as unknown as GPUCanvasContext | null;
+      if (!ctx) throw new Error('No WebGPU canvas');
+      this.ctx = ctx;
+      this.format = gpu.getPreferredCanvasFormat();
+      this.width = Math.max(2, this.canvas.width);
+      this.height = Math.max(2, this.canvas.height);
+      ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
 
-    this.buildResources();
-    this.buildPipelines();
-    this.rebuildSizeTargets();
-    this.resetParticles('dam');
+      this.buildResources();
+      this.buildPipelines();
+      this.rebuildSizeTargets();
+      this.setMaterial(this.materialId);
+      // Faults in a shader or a buffer do not throw: without this the page would stay black.
+      const fault = (await device.popErrorScope()) ?? (await device.popErrorScope());
+      if (fault) throw new Error(fault.message);
+      if (lost || this.disposed) throw new Error('Device lost while starting');
+    } catch (e) {
+      device.destroy();
+      throw e;
+    }
+    this.pipelinesAtStart = this.pipelines;
+    this.ready = true;
   }
 
-  private async recoverDevice(): Promise<void> {
-    try {
-      this.destroyResources();
-      await this.init();
-      this.lostHandler?.(false);
-    } catch {
-      // Caller can display retry banner if adapter remains gone.
+  /** Build everything again on a new device, with the same liquid from its start and the same objects. */
+  private async recover(): Promise<void> {
+    this.ready = false;
+    const kept = this.floaters.slice();
+    this.destroyResources();
+    this.onState?.('lost');
+    for (const wait of [0, 500, 1500, 3000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (this.disposed) return;
+      try {
+        await this.init();
+      } catch {
+        continue;
+      }
+      this.floaters.push(...kept);
+      this.onState?.('back');
+      return;
     }
+    if (!this.disposed) this.onState?.('gone');
   }
 
   private buildResources(): void {
@@ -242,7 +245,7 @@ export class WebGpuLiquids {
     const cells = nx * ny * nz;
     const pBytes = gpuParticles * 16;
 
-    const mkBuf = (size: number, usage: GPUBufferUsageFlags) => dev.createBuffer({ size, usage });
+    const mkBuf = (size: number, usage: number) => dev.createBuffer({ size, usage });
     this.simParamBuf = mkBuf(SIM_PARAMS_FLOATS * 4, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.frameUniformBuf = mkBuf(96 * 4, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.blurUniformBufH = mkBuf(96 * 4, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
@@ -262,6 +265,8 @@ export class WebGpuLiquids {
     this.waterFoamB = mkBuf(hfBytes, stor);
     this.waterZeroBuf = new Float32Array(nx * nz);
     this.forceZeroBuf = mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+    this.forceMapBusy = [false, false];
+    this.queryReadBusy = false;
     this.forceStage = [
       mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
       mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
@@ -297,14 +302,16 @@ export class WebGpuLiquids {
     this.linearSamp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 
     if (this.canTimestamp) {
-      this.querySet = dev.createQuerySet({ type: 'timestamp', count: 6 });
-      this.queryResolveBuf = mkBuf(6 * 8, GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC);
-      this.queryReadBuf = mkBuf(6 * 8, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+      this.querySet = dev.createQuerySet({ type: 'timestamp', count: 8 });
+      this.queryResolveBuf = mkBuf(8 * 8, GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC);
+      this.queryReadBuf = mkBuf(8 * 8, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
     }
   }
 
   private buildPipelines(): void {
     const dev = this.device;
+    const compute = (d: object) => { this.pipelines++; return dev.createComputePipeline(d); };
+    const render = (d: object) => { this.pipelines++; return dev.createRenderPipeline(d); };
     const simMod = dev.createShaderModule({ code: MLS_MPM_WGSL });
     const simBgl = dev.createBindGroupLayout({
       entries: [
@@ -318,10 +325,10 @@ export class WebGpuLiquids {
       ],
     });
     const simPl = dev.createPipelineLayout({ bindGroupLayouts: [simBgl] });
-    this.pipeClear = dev.createComputePipeline({ layout: simPl, compute: { module: simMod, entryPoint: 'clearGrid' } });
-    this.pipeP2G = dev.createComputePipeline({ layout: simPl, compute: { module: simMod, entryPoint: 'p2g' } });
-    this.pipeGrid = dev.createComputePipeline({ layout: simPl, compute: { module: simMod, entryPoint: 'gridUpdate' } });
-    this.pipeG2P = dev.createComputePipeline({ layout: simPl, compute: { module: simMod, entryPoint: 'g2p' } });
+    this.pipeClear = compute({ layout: simPl, compute: { module: simMod, entryPoint: 'clearGrid' } });
+    this.pipeP2G = compute({ layout: simPl, compute: { module: simMod, entryPoint: 'p2g' } });
+    this.pipeGrid = compute({ layout: simPl, compute: { module: simMod, entryPoint: 'gridUpdate' } });
+    this.pipeG2P = compute({ layout: simPl, compute: { module: simMod, entryPoint: 'g2p' } });
 
     this.bgSim = dev.createBindGroup({
       layout: simBgl,
@@ -358,7 +365,7 @@ export class WebGpuLiquids {
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
-    this.pipeTop = dev.createRenderPipeline({
+    this.pipeTop = render({
       layout: dev.createPipelineLayout({ bindGroupLayouts: [topBgl] }),
       vertex: { module: renMod, entryPoint: 'topVert' },
       fragment: { module: renMod, entryPoint: 'topFrag', targets: [{ format: 'rgba16float', blend: addBlend }] },
@@ -372,7 +379,7 @@ export class WebGpuLiquids {
       ],
     });
 
-    this.pipeOpaque = dev.createRenderPipeline({
+    this.pipeOpaque = render({
       layout: commonPl,
       vertex: {
         module: renMod,
@@ -392,7 +399,7 @@ export class WebGpuLiquids {
       primitive: { topology: 'triangle-list', cullMode: 'back' },
     });
 
-    this.pipePartDepth = dev.createRenderPipeline({
+    this.pipePartDepth = render({
       layout: commonPl,
       vertex: { module: renMod, entryPoint: 'partVert' },
       fragment: { module: renMod, entryPoint: 'partDepthFrag', targets: [{ format: 'r32float' }] },
@@ -400,7 +407,7 @@ export class WebGpuLiquids {
       primitive: { topology: 'triangle-list' },
     });
 
-    this.pipePartThick = dev.createRenderPipeline({
+    this.pipePartThick = render({
       layout: commonPl,
       vertex: { module: renMod, entryPoint: 'partThickVert' },
       fragment: { module: renMod, entryPoint: 'partThickFrag', targets: [{ format: 'rgba16float', blend: addBlend }] },
@@ -413,7 +420,7 @@ export class WebGpuLiquids {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
       ],
     });
-    this.pipeBilateral = dev.createRenderPipeline({
+    this.pipeBilateral = render({
       layout: dev.createPipelineLayout({ bindGroupLayouts: [blurBgl] }),
       vertex: { module: renMod, entryPoint: 'fsVert' },
       fragment: { module: renMod, entryPoint: 'bilateralFrag', targets: [{ format: 'r32float' }] },
@@ -429,13 +436,13 @@ export class WebGpuLiquids {
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       ],
     });
-    this.pipeComposite = dev.createRenderPipeline({
+    this.pipeComposite = render({
       layout: dev.createPipelineLayout({ bindGroupLayouts: [compBgl] }),
       vertex: { module: renMod, entryPoint: 'fsVert' },
       fragment: { module: renMod, entryPoint: 'compositeFrag', targets: [{ format: this.format }] },
       primitive: { topology: 'triangle-list' },
     });
-    this.pipeBgBlit = dev.createRenderPipeline({
+    this.pipeBgBlit = render({
       layout: dev.createPipelineLayout({ bindGroupLayouts: [compBgl] }),
       vertex: { module: renMod, entryPoint: 'fsVert' },
       fragment: { module: renMod, entryPoint: 'bgBlitFrag', targets: [{ format: this.format }] },
@@ -452,7 +459,7 @@ export class WebGpuLiquids {
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
       ],
     });
-    this.pipeExtractH = dev.createComputePipeline({
+    this.pipeExtractH = compute({
       layout: dev.createPipelineLayout({ bindGroupLayouts: [extBgl] }),
       compute: { module: wmMod, entryPoint: 'extractHeight' },
     });
@@ -475,8 +482,8 @@ export class WebGpuLiquids {
       ],
     });
     const smPl = dev.createPipelineLayout({ bindGroupLayouts: [smBgl] });
-    this.pipeSmoothHH = dev.createComputePipeline({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightH' } });
-    this.pipeSmoothHV = dev.createComputePipeline({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightV' } });
+    this.pipeSmoothHH = compute({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightH' } });
+    this.pipeSmoothHV = compute({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightV' } });
     this.bgSmoothHH = dev.createBindGroup({
       layout: smBgl,
       entries: [
@@ -512,14 +519,14 @@ export class WebGpuLiquids {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
     };
-    this.pipeWaterMesh = dev.createRenderPipeline({
+    this.pipeWaterMesh = render({
       layout: wrPl,
       vertex: { module: wmMod, entryPoint: 'waterMeshVert' },
       fragment: { module: wmMod, entryPoint: 'waterMeshFrag', targets: [{ format: this.format, blend: alphaBlend }] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
       primitive: { topology: 'triangle-list', cullMode: 'back' },
     });
-    this.pipeWaterSpray = dev.createRenderPipeline({
+    this.pipeWaterSpray = render({
       layout: wrPl,
       vertex: { module: wmMod, entryPoint: 'sprayVert' },
       fragment: { module: wmMod, entryPoint: 'sprayFrag', targets: [{ format: this.format, blend: alphaBlend }] },
@@ -527,7 +534,7 @@ export class WebGpuLiquids {
       primitive: { topology: 'triangle-list' },
     });
 
-    this.pipeGlass = dev.createRenderPipeline({
+    this.pipeGlass = render({
       layout: commonPl,
       vertex: {
         module: renMod,
@@ -636,7 +643,7 @@ export class WebGpuLiquids {
     this.height = nh;
     this.canvas.width = nw;
     this.canvas.height = nh;
-    if (!this.disposed && this.device) this.rebuildSizeTargets();
+    if (this.ready) this.rebuildSizeTargets();
   }
 
   setMaterial(id: LiquidMaterialId, reset = true): void {
@@ -733,9 +740,19 @@ export class WebGpuLiquids {
     q.writeBuffer(this.cfBuf, 0, cf);
     q.writeBuffer(this.waterHeightA, 0, this.waterZeroBuf);
     q.writeBuffer(this.waterFoamA, 0, this.waterZeroBuf);
-    this.matElapsed = 0;
+    this.clock.restart();
     this.floaters.length = 0;
     for (const c of this.floaterForcesCache) c.fill(0);
+  }
+
+  /** Seconds the liquid has run since it was last poured. */
+  get elapsed(): number {
+    return this.clock.elapsed;
+  }
+
+  /** The point in the tank under a point of the picture (0 to 1, from the top left). */
+  pointAt(x: number, y: number): Vec3 {
+    return pointInBasin(basinView(this, this.width, this.height), x, y);
   }
 
   dropFloater(kind: FloaterKind, x = 0.24, y = 0.88, z = 0): void {
@@ -839,36 +856,48 @@ export class WebGpuLiquids {
   }
 
   private pollTimestamps(): void {
-    if (!this.queryReadBuf || this.queryReadBusy || this.queryReadBuf.mapState !== 'unmapped') return;
+    const buf = this.queryReadBuf;
+    if (!buf || this.queryReadBusy || buf.mapState !== 'unmapped') return;
     this.queryReadBusy = true;
-    this.queryReadBuf.mapAsync(GPUMapMode.READ).then(() => {
-      if (this.disposed || !this.queryReadBuf) return;
-      const t = new BigInt64Array(this.queryReadBuf.getMappedRange());
-      const ns = (a: number, b: number) => Math.max(0, Number(t[b] - t[a]) / 1e6);
-      this.gpuTimings.simMs = +(ns(0, 1)).toFixed(2);
-      this.gpuTimings.surfaceMs = +(ns(2, 3)).toFixed(2);
-      this.gpuTimings.compositeMs = +(ns(4, 5)).toFixed(2);
-      this.gpuTimings.totalMs = +(ns(0, 5)).toFixed(2);
-      this.queryReadBuf.unmap();
-      this.queryReadBusy = false;
-    }).catch(() => { this.queryReadBusy = false; });
+    buf.mapAsync(GPUMapMode.READ).then(() => {
+      const t = new BigInt64Array(buf.getMappedRange());
+      const ms = (a: number, b: number) => Math.max(0, Number(t[b] - t[a]) / 1e6);
+      this.gpuTimings.simMs = ms(0, 1);
+      this.gpuTimings.surfaceMs = ms(2, 3);
+      this.gpuTimings.compositeMs = ms(4, 5);
+      // One tick of the liquid and one picture of it, from the shadow map to the glass.
+      this.gpuTimings.totalMs = ms(0, 1) + ms(6, 7) + (this.materialId === 'water' ? ms(2, 3) : 0);
+      this.timed = true;
+      buf.unmap();
+    }).catch(() => {}).finally(() => { if (buf === this.queryReadBuf) this.queryReadBusy = false; });
   }
 
-  stepAndRender(rawDt: number): void {
-    if (this.disposed || !this.device) return;
-    this.pollFloaterForces();
+  /** The timestamps a pass writes, where the device can. */
+  private stamps(first?: number, last?: number): object {
+    if (!this.querySet) return {};
+    return { timestampWrites: {
+      querySet: this.querySet,
+      ...(first === undefined ? {} : { beginningOfPassWriteIndex: first }),
+      ...(last === undefined ? {} : { endOfPassWriteIndex: last }),
+    } };
+  }
 
-    // Fixed-timestep safety: if a frame stalls, slow the liquid smoothly — never explode!
-    const clampedDt = Math.min(0.033, Math.max(0.001, rawDt));
-    this.timeScale = rawDt > 0.033 ? Math.max(0.25, 0.033 / rawDt) : 1.0;
-    this.simTime += clampedDt;
-    this.matElapsed += clampedDt;
-    this.integrateFloaters(clampedDt);
+  /** Move the liquid by the time since the last frame, in whole ticks, and draw it. */
+  stepAndRender(seconds: number): void {
+    if (!this.ready || this.disposed) return;
+    this.simTime += Math.min(0.1, Math.max(0, seconds));
+    for (let n = this.clock.advance(seconds); n > 0; n--) this.tick(this.clock.elapsed - (n - 1) * LIQUID_TICK);
+    this.draw();
+    this.frames++;
+  }
+
+  /** One sixtieth of a second in the tank: the objects, then the liquid around them. */
+  private tick(elapsed: number): void {
+    this.pollFloaterForces();
+    this.integrateFloaters(LIQUID_TICK);
+    // The liquid itself runs at about a third of real speed, which suits a tank this small.
     const subDt = 0.0054;
     const { nx, ny, nz, gpuParticles, substeps } = this.budget;
-    const topStride = gpuParticles >= 120_000 ? 12 : gpuParticles >= 40_000 ? 6 : 2;
-    const thickStride = gpuParticles >= 120_000 ? 8 : gpuParticles >= 40_000 ? 4 : 2;
-    const densityNorm = 65536 / gpuParticles;
     const dx = (BASIN_DIMS.halfW * 2) / nx;
     const mat = LIQUID_MATERIALS[this.materialId];
 
@@ -887,7 +916,7 @@ export class WebGpuLiquids {
     sd[24] = this.stirPos[0]; sd[25] = this.stirPos[1]; sd[26] = this.stirPos[2]; sd[27] = this.stirActive ? 1 : 0;
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
-    sd[36] = this.matElapsed;
+    sd[36] = elapsed;
     this.pendingWave = false;
     this.device.queue.writeBuffer(this.simParamBuf, 0, sd);
 
@@ -900,7 +929,61 @@ export class WebGpuLiquids {
     }
     this.device.queue.writeBuffer(this.floaterBuf, 0, this.floaterData);
 
-    // Pack dynamic floater geometry (zero per-frame allocs)
+    const enc = this.device.createCommandEncoder();
+    enc.copyBufferToBuffer(this.forceZeroBuf, 0, this.floaterForceBuf, 0, MAX_FLOATERS * 16);
+
+    const cells = nx * ny * nz;
+    const wgCells = Math.ceil(cells / 256);
+    const wgParts = Math.ceil(gpuParticles / 128);
+
+    // ---- 1. MLS-MPM Compute Substeps ----
+    const cp = enc.beginComputePass(this.stamps(0, 1));
+    for (let s = 0; s < substeps; s++) {
+      cp.setBindGroup(0, this.bgSim);
+      cp.setPipeline(this.pipeClear); cp.dispatchWorkgroups(wgCells);
+      cp.setPipeline(this.pipeP2G);   cp.dispatchWorkgroups(wgParts);
+      cp.setPipeline(this.pipeGrid);  cp.dispatchWorkgroups(wgCells);
+      cp.setPipeline(this.pipeG2P);   cp.dispatchWorkgroups(wgParts);
+    }
+    cp.end();
+
+    // Schedule non-blocking 1–2 frame-late floater force readback
+    const stageIdx = this.forceMapBusy[0] ? (this.forceMapBusy[1] ? -1 : 1) : 0;
+    if (stageIdx >= 0 && this.forceStage[stageIdx].mapState === 'unmapped') {
+      enc.copyBufferToBuffer(this.floaterForceBuf, 0, this.forceStage[stageIdx], 0, MAX_FLOATERS * 16);
+    }
+
+    if (this.materialId === 'water') this.extractSurface(enc);
+    this.device.queue.submit([enc.finish()]);
+
+    if (stageIdx >= 0 && this.forceStage[stageIdx].mapState === 'unmapped') {
+      const busy = this.forceMapBusy;
+      busy[stageIdx] = true;
+      this.forceStage[stageIdx].mapAsync(GPUMapMode.READ).catch(() => {}).finally(() => { busy[stageIdx] = false; });
+    }
+  }
+
+  /** The water's surface as a height field, out of the solver's grid. */
+  private extractSurface(enc: GPUCommandEncoder): void {
+    const groups = Math.ceil((this.budget.nx * this.budget.nz) / 64);
+    const hp = enc.beginComputePass(this.stamps(2, 3));
+    hp.setPipeline(this.pipeExtractH); hp.setBindGroup(0, this.bgExtractH); hp.dispatchWorkgroups(groups);
+    for (let k = 0; k < 2; k++) {
+      hp.setPipeline(this.pipeSmoothHH); hp.setBindGroup(0, this.bgSmoothHH); hp.dispatchWorkgroups(groups);
+      hp.setPipeline(this.pipeSmoothHV); hp.setBindGroup(0, this.bgSmoothHV); hp.dispatchWorkgroups(groups);
+    }
+    hp.end();
+  }
+
+  private draw(): void {
+    const { nx, nz, gpuParticles } = this.budget;
+    const topStride = gpuParticles >= 120_000 ? 12 : gpuParticles >= 40_000 ? 6 : 2;
+    const thickStride = gpuParticles >= 120_000 ? 8 : gpuParticles >= 40_000 ? 4 : 2;
+    const densityNorm = 65536 / gpuParticles;
+    const dx = (BASIN_DIMS.halfW * 2) / nx;
+    const mat = LIQUID_MATERIALS[this.materialId];
+
+    // Pack dynamic floater geometry
     this.floaterVertCount = buildFloatersVertices(this.floaters, this.floaterScratch);
     if (this.floaterVertCount > 0) {
       const nF = this.floaterScratch.length;
@@ -908,17 +991,12 @@ export class WebGpuLiquids {
       this.device.queue.writeBuffer(this.floaterVbo, 0, this.floaterUpload.subarray(0, nF));
     }
 
-    // Camera & FrameU — entire glass basin fits ~2/3 of frame on desktop AND portrait phones!
-    const aspect = this.width / this.height;
-    const effDist = this.camDist * Math.max(1, 1.38 / Math.max(0.38, aspect));
-    const target: [number, number, number] = [0, 0.38, 0];
-    const ex = target[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effDist;
-    const ey = target[1] + Math.sin(this.camPitch) * effDist;
-    const ez = target[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effDist;
-    const view = mat4LookAt([ex, ey, ez], target, [0, 1, 0]);
-    const proj = mat4Perspective((40 * Math.PI) / 180, this.width / this.height, 0.1, 40);
-    mat4Mul(proj, view, this.vpMat);
-    mat4InvPerspective(proj, this.invProj);
+    // Camera & FrameU: the whole tank fits into the free part of the picture, on desktops and upright phones
+    const cam = basinView(this, this.width, this.height);
+    const [ex, ey, ez] = cam.eye;
+    const view = viewMatrix(cam, this.viewMat), proj = this.projMat;
+    projection(cam, 'webgpu', proj, this.invProj);
+    multiply(proj, view, this.vpMat);
 
     const fd = this.frameData;
     fd.set(this.vpMat, 0);
@@ -945,33 +1023,12 @@ export class WebGpuLiquids {
     this.device.queue.writeBuffer(this.blurUniformBufV, 0, this.blurDataV);
 
     const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.forceZeroBuf, 0, this.floaterForceBuf, 0, MAX_FLOATERS * 16);
-
     const useTs = this.querySet && this.queryResolveBuf && this.queryReadBuf && !this.queryReadBusy;
-    const cells = nx * ny * nz;
-    const wgCells = Math.ceil(cells / 256);
-    const wgParts = Math.ceil(gpuParticles / 128);
-
-    // ---- 1. MLS-MPM Compute Substeps ----
-    const cp = enc.beginComputePass(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : undefined);
-    for (let s = 0; s < substeps; s++) {
-      cp.setBindGroup(0, this.bgSim);
-      cp.setPipeline(this.pipeClear); cp.dispatchWorkgroups(wgCells);
-      cp.setPipeline(this.pipeP2G);   cp.dispatchWorkgroups(wgParts);
-      cp.setPipeline(this.pipeGrid);  cp.dispatchWorkgroups(wgCells);
-      cp.setPipeline(this.pipeG2P);   cp.dispatchWorkgroups(wgParts);
-    }
-    cp.end();
-
-    // Schedule non-blocking 1–2 frame-late floater force readback
-    const stageIdx = this.forceMapBusy[0] ? (this.forceMapBusy[1] ? -1 : 1) : 0;
-    if (stageIdx >= 0 && this.forceStage[stageIdx].mapState === 'unmapped') {
-      enc.copyBufferToBuffer(this.floaterForceBuf, 0, this.forceStage[stageIdx], 0, MAX_FLOATERS * 16);
-    }
 
     // ---- 2. Top-Down Shadow & Caustics Map ----
     const tp = enc.beginRenderPass({
       colorAttachments: [{ view: this.topTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+      ...this.stamps(6),
     });
     tp.setPipeline(this.pipeTop);
     tp.setBindGroup(0, this.bgTop);
@@ -1003,19 +1060,10 @@ export class WebGpuLiquids {
     // ---- 4. Liquid Surface Rendering ----
     const outView = this.ctx.getCurrentTexture().createView();
     if (this.materialId === 'water') {
-      // Hybrid MLS-MPM -> smoothed height-field mesh + 4 flush glass cross-sections + fine spray!
-      const wgHf = Math.ceil((nx * nz) / 64);
-      const hp = enc.beginComputePass(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : undefined);
-      hp.setPipeline(this.pipeExtractH); hp.setBindGroup(0, this.bgExtractH); hp.dispatchWorkgroups(wgHf);
-      for (let k = 0; k < 2; k++) {
-        hp.setPipeline(this.pipeSmoothHH); hp.setBindGroup(0, this.bgSmoothHH); hp.dispatchWorkgroups(wgHf);
-        hp.setPipeline(this.pipeSmoothHV); hp.setBindGroup(0, this.bgSmoothHV); hp.dispatchWorkgroups(wgHf);
-      }
-      hp.end();
-
+      // Height-field mesh with four flush cross-sections at the glass, and fine spray
       const bp = enc.beginRenderPass({
         colorAttachments: [{ view: outView, clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } } : {}),
+        ...this.stamps(4),
       });
       bp.setPipeline(this.pipeBgBlit);
       bp.setBindGroup(0, this.bgComposite);
@@ -1027,6 +1075,7 @@ export class WebGpuLiquids {
       const wp = enc.beginRenderPass({
         colorAttachments: [{ view: outView, loadOp: 'load', storeOp: 'store' }],
         depthStencilAttachment: { view: this.sceneDepthTex.createView(), depthLoadOp: 'load', depthStoreOp: 'store' },
+        ...this.stamps(undefined, 5),
       });
       wp.setPipeline(this.pipeWaterMesh);
       wp.setBindGroup(0, this.bgWaterRender);
@@ -1040,7 +1089,7 @@ export class WebGpuLiquids {
       const dp = enc.beginRenderPass({
         colorAttachments: [{ view: this.surfDepthA.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
         depthStencilAttachment: { view: this.surfDepthHw.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
-        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {}),
+        ...this.stamps(2, 3),
       });
       dp.setPipeline(this.pipePartDepth);
       dp.setBindGroup(0, this.bgPart);
@@ -1069,7 +1118,7 @@ export class WebGpuLiquids {
 
       const cpOut = enc.beginRenderPass({
         colorAttachments: [{ view: outView, clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } } : {}),
+        ...this.stamps(4, 5),
       });
       cpOut.setPipeline(this.pipeComposite);
       cpOut.setBindGroup(0, this.bgComposite);
@@ -1080,6 +1129,7 @@ export class WebGpuLiquids {
     const gp = enc.beginRenderPass({
       colorAttachments: [{ view: outView, loadOp: 'load', storeOp: 'store' }],
       depthStencilAttachment: { view: this.sceneDepthTex.createView(), depthLoadOp: 'load', depthStoreOp: 'store' },
+      ...this.stamps(undefined, 7),
     });
     gp.setPipeline(this.pipeGlass);
     gp.setBindGroup(0, this.bgGlass);
@@ -1088,16 +1138,12 @@ export class WebGpuLiquids {
     gp.end();
 
     if (useTs) {
-      enc.resolveQuerySet(this.querySet!, 0, 6, this.queryResolveBuf!, 0);
-      enc.copyBufferToBuffer(this.queryResolveBuf!, 0, this.queryReadBuf!, 0, 48);
+      enc.resolveQuerySet(this.querySet!, 0, 8, this.queryResolveBuf!, 0);
+      enc.copyBufferToBuffer(this.queryResolveBuf!, 0, this.queryReadBuf!, 0, 64);
     }
 
     this.device.queue.submit([enc.finish()]);
 
-    if (stageIdx >= 0 && this.forceStage[stageIdx].mapState === 'unmapped') {
-      this.forceMapBusy[stageIdx] = true;
-      this.forceStage[stageIdx].mapAsync(GPUMapMode.READ).finally(() => { this.forceMapBusy[stageIdx] = false; });
-    }
     if (useTs) this.pollTimestamps();
   }
 
@@ -1109,14 +1155,16 @@ export class WebGpuLiquids {
       particles: this.budget.gpuParticles,
       grid: [this.budget.nx, this.budget.ny, this.budget.nz],
       substeps: this.budget.substeps,
+      timed: this.timed,
       simMs: this.gpuTimings.simMs,
       surfaceMs: this.gpuTimings.surfaceMs,
       compositeMs: this.gpuTimings.compositeMs,
       totalGpuMs: this.gpuTimings.totalMs,
-      pipelinesCreatedOnSwitch: this.pipelinesCreatedOnSwitch,
+      pipelinesCreatedOnSwitch: this.pipelines - this.pipelinesAtStart,
       floaters: this.floaters.length,
       tiltDeg: [+((this.tiltX * 180) / Math.PI).toFixed(1), +((this.tiltZ * 180) / Math.PI).toFixed(1)],
-      timeScale: +this.timeScale.toFixed(2),
+      timeScale: +this.clock.speed.toFixed(2),
+      frames: this.frames,
     };
   }
 
@@ -1158,6 +1206,7 @@ export class WebGpuLiquids {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.ready = false;
     this.destroyResources();
     this.device?.destroy();
   }

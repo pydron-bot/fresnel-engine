@@ -7,6 +7,8 @@
 
 export type LiquidMaterialId = 'water' | 'honey' | 'slime' | 'snow' | 'sand';
 export type LiquidTier = 'phone' | 'low' | 'medium' | 'high' | 'ultra';
+/** `lost`: the graphics chip was reset and the liquid waits. `back`: it runs again. `gone`: it will not come back. */
+export type LiquidState = 'lost' | 'back' | 'gone';
 export type FloaterKind = 'ball' | 'duck' | 'crate';
 
 export interface LiquidMaterialPreset {
@@ -253,12 +255,19 @@ export interface LiquidStats {
   particles: number;
   grid: [number, number, number];
   substeps: number;
+  /** False until there are measured times: many devices do not let a page time their graphics chip. */
+  timed: boolean;
+  /** One tick of the liquid (ms). */
   simMs: number;
   surfaceMs: number;
   compositeMs: number;
   totalGpuMs: number;
+  /** Pipelines made since the start: 0, or a change of material made the picture wait. */
   pipelinesCreatedOnSwitch: number;
   floaters: number;
   tiltDeg: [number, number];
+  /** 1 when the liquid keeps its pace, less on a device that cannot follow. */
   timeScale: number;
+  /** Pictures drawn. */
+  frames: number;
 }
