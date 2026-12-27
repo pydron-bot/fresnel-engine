@@ -69,3 +69,32 @@
   top: 66px;
   background: var(--panel);
 }
+
+#lotPlan {
+  position: sticky;
+  top: 66px;
+  background: #0b1827;
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 0 0 8px;
+  text-align: center;
+  z-index: 1;
+}
+#lotPlan canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 22dvh;
+  object-fit: contain;
+}
+#lotPlan output {
+  display: block;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px;
+}
+.town-sheet #townError,
+.town-sheet header {
+  z-index: 2;
+}

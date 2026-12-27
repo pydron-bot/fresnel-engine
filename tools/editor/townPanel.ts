@@ -2,6 +2,7 @@ import { resizeTownHouse, streetFrontage, townKinds, type TownKind } from '../..
 import type { RoadProject } from './roadProject';
 import { townBytes, townFile, readTown } from '../../src/experimental/townFile';
 import './town.css';
+import { previewFront } from './townPreview';
 
 export function townPanel(
   project: RoadProject,
@@ -27,6 +28,7 @@ export function townPanel(
  <label>People <output></output><input id="people" type="range" min="0" max="48"></label>
  <p>Road length and sidewalk space limit how many can join.</p>
  <details id="front"><summary>Along <span id="frontName"></span></summary>
+ <div id="lotPlan"><canvas aria-label="Preview of the selected street and lots"></canvas><output></output></div>
  <label>Build on<select id="side"><option value="0">Both sides</option><option value="-1">Left</option><option value="1">Right</option></select></label>
  <p>Looking from the first point towards the last. Tap kinds in the order to repeat them. Clear for no houses.</p>
  <div id="kinds"></div>
@@ -78,8 +80,31 @@ export function townPanel(
   let frontageEdited = false;
   el('front').oninput = () => {
     frontageEdited = true;
+    showPlan();
   };
   const chosen = [...f.kinds];
+  function readFront() {
+    return {
+      ...f,
+      side: Number(select('side').value) as typeof f.side,
+      kinds: chosen,
+      setback: num('back'),
+      lamps: num('lamps'),
+      signs: num('signs'),
+      trees: num('trees'),
+    };
+  }
+  function showPlan() {
+    if (!road || !(el('front') as HTMLDetailsElement).open) return;
+    const out = el('lotPlan').querySelector('output')!;
+    try {
+      const count = previewFront(el('lotPlan').querySelector('canvas')!, project, readFront());
+      out.textContent = count + ' lots · ' + road + ' → · highlighted edges build';
+    } catch (e) {
+      out.textContent = (e as Error).message;
+    }
+  }
+  el('front').addEventListener('toggle', showPlan);
   const redraw = () => {
     el('kinds').replaceChildren(
       ...townKinds.map((k) => {
@@ -91,6 +116,7 @@ export function townPanel(
           if (chosen.includes(k)) chosen.splice(0, chosen.length, ...chosen.filter((c) => c !== k));
           else chosen.push(k);
           redraw();
+          showPlan();
         };
         return button;
       }),
@@ -129,10 +155,7 @@ export function townPanel(
     t.cars = num('cars');
     t.people = num('people');
     if (road && !clear && (frontageEdited || (el('front') as HTMLDetailsElement).open)) {
-      f.side = Number(select('side').value) as typeof f.side;
-      f.kinds = chosen;
-      f.setback = num('back');
-      for (const k of ['lamps', 'signs', 'trees'] as const) f[k] = num(k);
+      Object.assign(f, readFront());
       t.fronts = t.fronts.map((a) => (a.road === road ? f : a));
       if (!t.fronts.includes(f)) t.fronts.push(f);
     }
