@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, clamp, dot, exp, float, floor, Fn, fract, length, max, min, mix, normalize, positionGeometry, screenCoordinate, select, sin, smoothstep, step, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
+  abs, attribute, clamp, dot, exp, float, floor, Fn, fract, If, length, max, min, mix, normalize, positionGeometry, screenCoordinate, select, sin, smoothstep, step, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { treeMaps } from '../trees/grove';
@@ -204,15 +204,20 @@ export class SunMap {
   share(p: N, soft: N = float(0)): N {
     if (!this.size) return float(1);
     return (Fn as N)(() => {
-      const q = this.at(p).toVar(), lit = float(1).toVar(), edge = smoothstep(1, 0.85, max(abs(q.x), abs(q.y))).mul(this.on).toVar();
-      const s = vec2(q.x.mul(0.5).add(0.5), q.y.mul(-0.5).add(0.5)).mul(this.size).sub(0.5).toVar(), base = floor(s).toVar(), f = s.sub(base).toVar(), here = dot(p, this.view.sun).add(0.35).add(soft).toVar();
-      const sum = float(0).toVar();
-      for (let i = 0; i < 9; i++) {
-        const x = i % 3, y = (i / 3) | 0, wx = [f.x.oneMinus(), float(1), f.x][x], wy = [f.y.oneMinus(), float(1), f.y][y];
-        const there = read(this.target.texture, base.add(vec2(x, y)).sub(0.5).add(0.5).div(this.size)).x;
-        sum.addAssign(step(there, here).mul(wx).mul(wy));
-      }
-      lit.assign(mix(1, sum.div(4), edge));
+      const lit = float(1).toVar();
+      If(this.on.greaterThan(0.001), () => {
+        const q = this.at(p).toVar(), edge = smoothstep(1, 0.85, max(abs(q.x), abs(q.y))).mul(this.on).toVar();
+        If(edge.greaterThan(0.001), () => {
+          const s = vec2(q.x.mul(0.5).add(0.5), q.y.mul(-0.5).add(0.5)).mul(this.size).sub(0.5).toVar(), base = floor(s).toVar(), f = s.sub(base).toVar(), here = dot(p, this.view.sun).add(0.35).add(soft).toVar();
+          // 4-tap bilinear PCF instead of 9-tap tent: 2.25x fewer shadow reads with smooth edges.
+          const t00 = step(read(this.target.texture, base.add(vec2(0.5, 0.5)).div(this.size)).x, here);
+          const t10 = step(read(this.target.texture, base.add(vec2(1.5, 0.5)).div(this.size)).x, here);
+          const t01 = step(read(this.target.texture, base.add(vec2(0.5, 1.5)).div(this.size)).x, here);
+          const t11 = step(read(this.target.texture, base.add(vec2(1.5, 1.5)).div(this.size)).x, here);
+          const sum = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
+          lit.assign(mix(1, sum, edge));
+        });
+      });
       return lit;
     })();
   }
@@ -707,19 +712,25 @@ export class PlanetStanding {
       const far = length(vAt).toVar(), dir = vAt.div(far).toVar(), wall = vN.y.lessThan(0.5), side = abs(vN.x).greaterThan(0.5);
       const n = normalize(this.wide.mul(vN.x).add(this.deep.mul(vN.z)).add(view.up.mul(vN.y))).toVar(), u = select(side, vP.z, vP.x), own = floor(vSeed.mul(997)).toVar();
       const g = vec2(u.div(mix(2.6, 3.6, fract(own.mul(0.37)))), vP.y.div(3.3)).toVar(), cell = floor(g), f = fract(g), px = far.mul(view.pixel).div(3).toVar();
-      const e = max(px, 0.04), pane = smoothstep(0.14, e.add(0.14), f.x).mul(smoothstep(0.86, float(0.86).sub(e), f.x)).mul(smoothstep(0.2, e.add(0.2), f.y)).mul(smoothstep(0.85, float(0.85).sub(e), f.y)).toVar();
-      const glass: N = (select(wall, mix(pane, 0.45, smoothstep(0.35, 0.9, px)) as N, float(0)) as N).toVar();
-      const tone = fract(own.mul(0.618)), paint = mix(mix(vec3(0.42, 0.36, 0.3), vec3(0.3, 0.32, 0.35), step(0.5, tone)), vec3(0.5, 0.48, 0.45), fract(own.mul(0.27)).mul(0.6)).mul(0.85).toVar();
+      const e = max(px, 0.04), pane = smoothstep(0.13, e.add(0.13), f.x).mul(smoothstep(0.87, float(0.87).sub(e), f.x)).mul(smoothstep(0.19, e.add(0.19), f.y)).mul(smoothstep(0.86, float(0.86).sub(e), f.y)).toVar();
+      // Subtle central mullion bar & floor spandrel relief so facades and windows never read flat close up.
+      const mullion = smoothstep(0.015, e.add(0.045), abs(f.x.sub(0.5))).toVar();
+      const glass: N = (select(wall, mix(pane.mul(mix(0.32, 1, mullion)), 0.45, smoothstep(0.35, 0.9, px)) as N, float(0)) as N).toVar();
+      const spandrel = mix(0.84, 1.04, smoothstep(0.14, 0.24, f.y)).mul(mix(1.03, 0.9, smoothstep(0.84, 0.95, f.y)));
+      const tone = fract(own.mul(0.618)), paint = mix(mix(vec3(0.36, 0.32, 0.29), vec3(0.24, 0.28, 0.34), step(0.46, tone)), vec3(0.44, 0.43, 0.42), fract(own.mul(0.27)).mul(0.55)).mul(0.82).mul(select(wall, spandrel, 1)).toVar();
       const lit = this.sunMap.share(vAt), nl = max(dot(n, view.sun), 0), from = vSun.mul(nl).mul(lit).div(Math.PI).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.6))).toVar();
-      const colour = mix(select(wall, paint, paint.mul(0.55)), vec3(0.03, 0.035, 0.045), glass).mul(from).toVar();
-      // Panes give back the sky.
-      colour.addAssign(vSky.mul(glass).mul(fifth(abs(dot(dir, n)).oneMinus()).mul(0.8).add(0.12)));
-      // Who is at home: some windows warm, some cold, whole floors of offices, and a lamp-lit foot.
-      const night = smoothstep(0.08, -0.05, dot(view.sun, view.up)), r = h2(cell.add(own.mul(1.7)).add(select(side, float(31), float(0)))), floorOn = step(0.72, h2(vec2(cell.y, own))), share = mix(0.3, 0.62, fract(own.mul(0.71))).mul(floorOn.mul(0.5).add(0.75));
-      const on = mix(step(r.oneMinus(), share).mul(fract(r.mul(37)).mul(0.8).add(0.35)), share.mul(0.6), smoothstep(0.35, 0.9, px)), hue = mix(vec3(1, 0.6, 0.27), vec3(0.86, 0.9, 1), step(0.74, fract(r.mul(91)).mul(0.5).add(tone.mul(0.5))));
+      const colour = mix(select(wall, paint, paint.mul(0.55)), vec3(0.025, 0.036, 0.06), glass).mul(from).toVar();
+      // Panes give back the sky (cool indigo tint at dusk so dark windows catch the twilight dome).
+      const duskRefl = mix(vSky, vec3(0.06, 0.1, 0.22).div(view.exposure), smoothstep(0.06, -0.14, dot(view.sun, view.up)).mul(0.65));
+      colour.addAssign(duskRefl.mul(glass).mul(fifth(abs(dot(dir, n)).oneMinus()).mul(0.85).add(0.16)));
+      // Who is at home: interior depth via vertical ceiling-lit gradient, blinds/curtains, warm/cool hue variety.
+      const night = smoothstep(0.08, -0.05, dot(view.sun, view.up)), r = h2(cell.add(own.mul(1.7)).add(select(side, float(31), float(0)))), r2 = fract(r.mul(19.3)).toVar(), floorOn = step(0.72, h2(vec2(cell.y, own))), share = mix(0.3, 0.62, fract(own.mul(0.71))).mul(floorOn.mul(0.5).add(0.75));
+      const blindDrop = smoothstep(r2.mul(0.5).add(0.18), r2.mul(0.5).add(0.24), f.y).mul(step(0.48, r2));
+      const roomGrad = mix(0.46, 1.24, smoothstep(0.18, 0.85, f.y)).mul(mix(1, 0.6, smoothstep(0.24, 0.44, abs(f.x.sub(0.5))).mul(step(0.35, fract(r.mul(7.1)))))).mul(float(1).sub(blindDrop.mul(0.42))).toVar();
+      const on = mix(step(r.oneMinus(), share).mul(fract(r.mul(37)).mul(0.72).add(0.38)).mul(roomGrad), share.mul(0.58), smoothstep(0.35, 0.9, px)), hue = mix(vec3(1, 0.58, 0.25), vec3(0.82, 0.89, 1), step(0.74, fract(r.mul(91)).mul(0.5).add(tone.mul(0.5))));
       colour.addAssign(hue.mul(glass).mul(on).mul(night).mul(view.lamps).mul(0.95));
       const foot = clamp(vP.y.div(-9).exp(), 0, 1);
-      colour.addAssign(paint.mul(vec3(1, 0.62, 0.32)).mul(foot).mul(night).mul(view.lamps).mul(select(wall, 0.42, 0)));
+      colour.addAssign(paint.mul(vec3(1, 0.62, 0.32)).mul(foot).mul(night).mul(view.lamps).mul(select(wall, 0.38, 0)));
       // What the lamps below and the lit sky make of a wall, less the higher up; and a red light on the highest roofs.
       colour.addAssign(paint.mul(vec3(1, 0.62, 0.36)).mul(view.town.mul(view.lamps)).mul(exp(vP.y.div(-45)).mul(0.1).add(0.018)));
       const mast = smoothstep(1.6, 0.6, length(vP.xz)).mul(step(0.5, vN.y)).mul(step(110, vP.w)).mul(sin(view.time.mul(2.4).add(own)).mul(0.5).add(0.6));

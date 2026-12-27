@@ -45,9 +45,9 @@ export interface PlanetBudget {
 /** What each tier is given. */
 export function planetFor(tier: QualityTier): PlanetBudget {
   const small = tier === 'phone' || tier === 'low';
-  if (small) return { grid: 14, squares: 500, spread: 4.8, texels: 88, across: 23, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 2048, looks: 1 }, standing: { trees: 420, reach: 520, near: 36, close: 10, last: 95, stones: 60, tufts: 420, meadow: 17, blades: 18, houses: 700, town: 900, shadow: 512, cells: 48 } };
+  if (small) return { grid: 14, squares: 500, spread: 4.8, texels: 88, across: 23, pictures: 2, airSteps: 6, skySteps: 20, stars: 5.2, samples: 1, clouds: { steps: 20, scale: 0.5, weather: 2048, looks: 1 }, standing: { trees: 420, reach: 520, near: 36, close: 10, last: 95, stones: 60, tufts: 420, meadow: 17, blades: 18, houses: 700, town: 900, shadow: 512, cells: 48 } };
   const ultra = tier === 'ultra';
-  return { grid: 28, squares: 560, spread: ultra ? 8 : 6.5, texels: ultra ? 152 : 124, across: 24, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: ultra ? 4096 : 3072, looks: ultra ? 3 : 2 }, standing: { trees: 1500, reach: 950, near: 62, close: 40, last: 170, stones: 160, tufts: 1400, meadow: 30, blades: 40, houses: 2400, town: 1700, shadow: 1024, cells: 150 } };
+  return { grid: 20, squares: 560, spread: ultra ? 8 : 6.5, texels: ultra ? 152 : 124, across: 24, pictures: ultra ? 6 : 4, airSteps: 6, skySteps: 28, stars: 6.6, samples: 1, clouds: { steps: ultra ? 40 : 32, scale: 0.5, weather: ultra ? 4096 : 3072, looks: ultra ? 3 : 2 }, standing: { trees: 1500, reach: 950, near: 62, close: 40, last: 170, stones: 160, tufts: 1400, meadow: 30, blades: 40, houses: 2400, town: 1700, shadow: 1024, cells: 150 } };
 }
 
 export interface PlanetFrame {

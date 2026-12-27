@@ -8,7 +8,7 @@ import type { Square, SquarePicker } from './quadtree';
 import type { SunMap } from './standing';
 import { fifth, read } from './read';
 import { FREQUENCY, latticeIndex, PLANET_RADIUS, type LatticeName } from './shape';
-import { Bases, landNodes, noiseAt } from './shapeNodes';
+import { Bases, noiseAt } from './shapeNodes';
 import { faceArrays, overBall, type GroundPictures } from './tiles';
 import { townHaze, type PlanetView } from './view';
 import { froth, type PlanetWaves } from './water';
@@ -115,14 +115,6 @@ export class PlanetSurface {
       const i = latticeIndex(name), q = bases.parts.element(i).xyz.add(rel.mul(vec3(FREQUENCY[i * 3], FREQUENCY[i * 3 + 1], FREQUENCY[i * 3 + 2]))).mul(times).toVar(), whole = floor(q);
       return noiseAt(bases.cells.element(i).xyz.mul(times).add(whole), q.sub(whole));
     };
-    /** How high the water stands on the beach just now, and where in its run that is; still water from a few hundred metres off. */
-    const run = (rel: N, height: N, far: N): { level: N; phase: N; near: N } => {
-      const uneven = lattice('tide', rel).w.toVar(), near = smoothstep(900, 250, far).toVar();
-      // It comes in crest by crest, later where the water is shallower.
-      const phase = view.time.mul(0.62).add(uneven.mul(2.6)).add(height.negate().clamp(-0.3, 2.4).mul(-2.6)).toVar();
-      const level = max(phase.sin().mul(0.5).add(0.5), 0).pow(1.6).mul(0.26).add(uneven.mul(0.08)).sub(0.05).mul(near);
-      return { level: level.toVar(), phase, near };
-    };
     const s0: N = attribute('square0', 'vec4'), s1: N = attribute('square1', 'vec4'), s2: N = attribute('square2', 'vec4'), s3: N = attribute('square3', 'vec4');
     const faces = faceArrays();
     const vRel: N = varyingProperty('vec3', 'vRel'), vAt: N = varyingProperty('vec3', 'vAt'), vUv: N = varyingProperty('vec2', 'vUv'), vMorph: N = varyingProperty('float', 'vMorph');
@@ -139,15 +131,36 @@ export class PlanetSurface {
       const odd = fract(g.mul(0.5)).mul(2), at = g.sub(odd.mul(morph)).toVar(), rel = place(at).toVar();
       const unit = normalize(up.mul(PLANET_RADIUS).add(rel)).toVar();
       const dist = length(rel.add(rel.mul(view.ground.div(PLANET_RADIUS))).sub(up.mul(lift))).toVar();
-      const land = landNodes(rel, unit, dist.mul(1.4 / grid).div(view.spread), bases);
-      // The swell, lower towards the beach, and the line of water that runs up it.
-      const swell = parts.waves.lift(rel, dist.mul(2 / grid).div(view.spread), lattice('tide', rel).w).mul(smoothstep(-0.2, -7, land.height));
-      const height = max(land.height, swell.add(run(rel, land.height, dist).level)).toVar();
+      // Read the exact baked land height/normal from `pictures.shape` instead of re-evaluating 16 octaves of 3D noise per vertex.
+      const stV = clamp(at.div(grid), 0, 1).toVar(), uvOV = s2.xy.add(stV.mul(s2.z)), uvWV = s3.xy.add(stV.mul(s3.z));
+      const vBlend = s2.w.mul(smoothstep(0.35, 1, morph).oneMinus()).toVar();
+      const shapeV = vec4(0).toVar();
+      If(vBlend.greaterThan(0.999), () => {
+        shapeV.assign(read(pictures.shape, uvOV));
+      }).ElseIf(vBlend.lessThan(0.001), () => {
+        shapeV.assign(read(pictures.shape, uvWV));
+      }).Else(() => {
+        shapeV.assign(mix(read(pictures.shape, uvWV), read(pictures.shape, uvOV), vBlend));
+      });
+      const landH = shapeV.w.toVar(), landSlope = unit.sub(shapeV.xyz).toVar();
+      // The swell, lower towards the beach, and the line of water that runs up it (skipped inland & far off).
+      const height = landH.toVar();
+      If(landH.lessThan(1.5).and(dist.lessThan(900)), () => {
+        const uneven = lattice('tide', rel).w.toVar();
+        const swell = float(0).toVar();
+        If(landH.lessThan(-0.2), () => {
+          swell.assign(parts.waves.lift(rel, dist.mul(2 / grid).div(view.spread), uneven).mul(smoothstep(-0.2, -7, landH)));
+        });
+        const near = smoothstep(900, 250, dist).toVar();
+        const phase = view.time.mul(0.62).add(uneven.mul(2.6)).add(landH.negate().clamp(-0.3, 2.4).mul(-2.6)).toVar();
+        const level = max(phase.sin().mul(0.5).add(0.5), 0).pow(1.6).mul(0.26).add(uneven.mul(0.08)).sub(0.05).mul(near);
+        height.assign(max(landH, swell.add(level)));
+      });
       // The outer corners reach a hair on, along the slope, over the next square; on the side towards the camera under it.
       // So rounding leaves no gap to see the sky through, from whichever side one looks.
       const middle = g.mul(2 / grid).sub(1), rim = max(middle.x.abs(), middle.y.abs()).greaterThan(0.999), cell = s0.w.mul(PLANET_RADIUS * 2 / grid);
       const flat0 = rel.add(unit.mul(height)).sub(up.mul(view.altitude)).toVar(), out0 = normalize(rel.sub(s0.xyz).add(vec3(0, 1e-6, 0))).toVar();
-      const climbs = (dot(land.slope, out0) as N).mul(step(0.01, land.height)).sub(step(dot(out0, flat0), 0).mul(0.5));
+      const climbs = (dot(landSlope, out0) as N).mul(step(0.01, landH)).sub(step(dot(out0, flat0), 0).mul(0.5));
       const out = out0.add(unit.mul(climbs)).mul(rim.select(cell.mul(0.025), 0)), from = flat0.add(out).toVar(), far = length(from).toVar();
       vRel.assign(rel);
       vAt.assign(from);
@@ -171,13 +184,35 @@ export class PlanetSurface {
       const blend = own.w.mul(smoothstep(0.35, 1, vMorph).oneMinus()).mul(smoothstep(2.2, 1.1, many)).toVar();
       // At a square's rim a pixel's middle can lie outside of it: held in, or it would read the picture next to its own.
       const st = clamp(vUv, 0, 1).toVar(), uvO = own.xy.add(st.mul(own.z)), uvW = wider.xy.add(st.mul(wider.z));
-      const shape: N = mix(read(pictures.shape, uvW), read(pictures.shape, uvO), blend).toVar();
-      const paint: N = mix(read(pictures.colour, uvW), read(pictures.colour, uvO), blend).toVar();
+      const shape: N = vec4(0).toVar(), paint: N = vec4(0).toVar();
+      If(blend.greaterThan(0.999), () => {
+        shape.assign(read(pictures.shape, uvO));
+        paint.assign(read(pictures.colour, uvO));
+      }).ElseIf(blend.lessThan(0.001), () => {
+        shape.assign(read(pictures.shape, uvW));
+        paint.assign(read(pictures.colour, uvW));
+      }).Else(() => {
+        shape.assign(mix(read(pictures.shape, uvW), read(pictures.shape, uvO), blend));
+        paint.assign(mix(read(pictures.colour, uvW), read(pictures.colour, uvO), blend));
+      });
       const height = shape.w.toVar(), normal = normalize(shape.xyz).toVar(), albedo = paint.xyz.mul(paint.xyz).toVar();
       const sunUp = dot(unit, view.sun).toVar(), alt = max(height, 0).mul(0.001);
       const pixel = far.mul(view.pixel).toVar(), cos = max(dot(dir, unit).negate(), 0.015).toVar(), wide = pixel.div(sqrt(sqrt(cos))).toVar();
-      const sunlight = air.sun(alt, sunUp).mul(shade(vRel, unit)).mul(parts.sunMap.share(vAt)).toVar(), skylight = air.sky(alt, sunUp).toVar();
-      const colour = vec3(0).toVar(), tide = run(vRel, height, far), level = tide.level;
+      const cloudLit = float(1).toVar();
+      If(sunUp.greaterThan(-0.02), () => {
+        cloudLit.assign(shade(vRel, unit));
+      });
+      const sunlight = air.sun(alt, sunUp).mul(cloudLit).mul(parts.sunMap.share(vAt)).toVar(), skylight = air.sky(alt, sunUp).toVar();
+      const colour = vec3(0).toVar();
+      const level = float(0).toVar(), tidePhase = float(0).toVar(), tideNear = float(0).toVar(), tideUneven = float(0).toVar();
+      If(far.lessThan(900).and(height.lessThan(1.5)), () => {
+        const uneven = lattice('tide', vRel).w.toVar(), near = smoothstep(900, 250, far).toVar();
+        const phase = view.time.mul(0.62).add(uneven.mul(2.6)).add(height.negate().clamp(-0.3, 2.4).mul(-2.6)).toVar();
+        level.assign(max(phase.sin().mul(0.5).add(0.5), 0).pow(1.6).mul(0.26).add(uneven.mul(0.08)).sub(0.05).mul(near));
+        tidePhase.assign(phase);
+        tideNear.assign(near);
+        tideUneven.assign(uneven);
+      });
       const sea = smoothstep(wide.mul(0.02).add(0.012), wide.mul(-0.02).sub(0.012), height.sub(level)).toVar();
       const mirror = (n: N, blur: N): N => {
         const b = reflect(dir, n).toVar(), low = dot(b, unit);
@@ -208,9 +243,13 @@ export class PlanetSurface {
           // Between the trees that stand here it is dim; further off the picture is of their crowns.
           albedo.mulAssign(trees.mul(smoothstep(700, 250, far)).mul(-0.35).add(1));
         });
-        If(far.lessThan(420), () => {
+        If((far.lessThan(420) as N).and(wide.lessThan(0.4)), () => {
           const lean = dot(n, unit).oneMinus().toVar(), hard = mix(0.35, 1.3, smoothstep(0.03, 0.2, lean)).mul(wet.mul(0.85).oneMinus()).mul(snow.mul(0.6).oneMinus()).toVar();
-          const a = lattice('grain', vRel).mul(smoothstep(0.4, 0.1, wide)).toVar(), b = lattice('grit', vRel).mul(smoothstep(0.085, 0.025, wide)).toVar(), c = lattice('dust', vRel).mul(smoothstep(0.02, 0.006, wide)).toVar();
+          const a = lattice('grain', vRel).mul(smoothstep(0.4, 0.1, wide)).toVar();
+          const b = vec4(0).toVar();
+          If(wide.lessThan(0.085), () => { b.assign(lattice('grit', vRel).mul(smoothstep(0.085, 0.025, wide))); });
+          const c = vec4(0).toVar();
+          If(wide.lessThan(0.02), () => { c.assign(lattice('dust', vRel).mul(smoothstep(0.02, 0.006, wide))); });
           // Blades and stalks where something grows: darker between them, and their tips catch the light.
           n.subAssign(a.xyz.mul(0.22).add(b.xyz.mul(0.2)).add(c.xyz.mul(0.22)).mul(mix(hard, 0.9, green)));
           n.assign(normalize(n));
@@ -229,8 +268,16 @@ export class PlanetSurface {
       If(sea.greaterThan(0), () => {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
         // From high up: breezes ruffle some of it and leave slicks between, so that the sun's path is no even sheet.
-        const gust = lattice('hilly', vRel, 14).w.mul(0.5).mul(smoothstep(12000, 3500, wide)).add(lattice('cover', vRel).w.mul(0.42).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.2).mul(smoothstep(500, 120, wide))).toVar();
-        const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), lattice('tide', vRel).w.add(lattice('tide', vRel, 5).w.mul(smoothstep(2.5, 0.6, wide)).mul(0.4))), n = w.normal.toVar();
+        const gust = float(0).toVar();
+        If(far.greaterThan(150), () => {
+          If(wide.lessThan(12000), () => { gust.addAssign(lattice('hilly', vRel, 14).w.mul(0.5).mul(smoothstep(12000, 3500, wide))); });
+          If(wide.lessThan(6000), () => { gust.addAssign(lattice('cover', vRel).w.mul(0.42).mul(smoothstep(6000, 1500, wide))); });
+          If(wide.lessThan(500), () => { gust.addAssign(lattice('dunes', vRel).w.mul(0.2).mul(smoothstep(500, 120, wide))); });
+        });
+        const uneven = tideUneven.toVar();
+        If(far.greaterThanEqual(900), () => { uneven.assign(lattice('tide', vRel).w); });
+        If(wide.lessThan(2.5), () => { uneven.addAssign(lattice('tide', vRel, 5).w.mul(smoothstep(2.5, 0.6, wide)).mul(0.4)); });
+        const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), uneven), n = w.normal.toVar();
         const rough = w.rough.mul(exp(gust.mul(1.5).mul(smoothstep(300, 5000, far)))).toVar();
         // Ripples of a hand's width, blown over the waves.
         If(wide.lessThan(0.12), () => {
@@ -250,11 +297,12 @@ export class PlanetSurface {
         const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(path)).toVar();
         // Froth: at the edge, along each crest as it breaks, and what it leaves behind. From afar a pale hem.
         If(depth.lessThan(3).and(far.lessThan(30000)), () => {
-          const crest = max(tide.phase.sin().mul(0.5).add(0.5), 0), breaking = pow(crest, 7).mul(smoothstep(1.7, 0.7, depth)).mul(smoothstep(0.05, 0.3, depth));
-          const edge = smoothstep(0.16, 0.01, depth), left = pow(max(tide.phase.add(1.1).sin().mul(0.5).add(0.5), 0), 3).mul(smoothstep(1.1, 0.2, depth)).mul(0.55);
-          const amount = clamp(max(max(breaking.mul(1.1), edge.mul(0.85)), left), 0, 1).mul(tide.near).toVar(), i = latticeIndex('froth');
-          const close = froth(bases.cells.element(i).xyz, bases.parts.element(i).xyz, vRel, amount, view.time);
-          const f = mix(amount.mul(0.55), close, smoothstep(0.5, 0.12, wide)).add(smoothstep(1.6, 0.1, depth).mul(tide.near.oneMinus()).mul(0.3).mul(smoothstep(12000, 3000, far)));
+          const crest = max(tidePhase.sin().mul(0.5).add(0.5), 0), breaking = pow(crest, 7).mul(smoothstep(1.7, 0.7, depth)).mul(smoothstep(0.05, 0.3, depth));
+          const edge = smoothstep(0.16, 0.01, depth), left = pow(max(tidePhase.add(1.1).sin().mul(0.5).add(0.5), 0), 3).mul(smoothstep(1.1, 0.2, depth)).mul(0.55);
+          const amount = clamp(max(max(breaking.mul(1.1), edge.mul(0.85)), left), 0, 1).mul(tideNear).toVar(), i = latticeIndex('froth');
+          const close = float(0).toVar();
+          If(wide.lessThan(0.5), () => { close.assign(froth(bases.cells.element(i).xyz, bases.parts.element(i).xyz, vRel, amount, view.time)); });
+          const f = mix(amount.mul(0.55), close, smoothstep(0.5, 0.12, wide)).add(smoothstep(1.6, 0.1, depth).mul(tideNear.oneMinus()).mul(0.3).mul(smoothstep(12000, 3000, far)));
           water.assign(mix(water, light.mul(0.82), clamp(f, 0, 1)));
         });
         colour.assign(mix(colour, water, sea));

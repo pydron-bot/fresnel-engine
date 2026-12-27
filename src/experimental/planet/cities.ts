@@ -108,17 +108,18 @@ export function townNodes(rel: N, unit: N, texel: N, land: LandNodes, lean: N, b
       return mix(max(line.x, line.y).mul(min(float(wide).mul(1.6).div(w), 1).mul(0.6).add(0.4)), float((2.2 * wide) / step), smoothstep(step * 0.22, step * 0.5, texel));
     };
     const small = net(BLOCK, 7, 0).toVar(), wide = net(BLOCK * 6, 14, 5 / 12).toVar();
-    // Lamps along them, once a picture can hold one.
-    const lamps = smoothstep(0.35, 0.1, length(fract(p.div(32.5)).sub(0.5))).mul(2.6);
-    const lamp = mix(lamps.add(0.12), 1, smoothstep(5, 12, texel)).toVar();
+    // Lamps along them, once a picture can hold one (tighter pools so avenues read as dark asphalt with warm pools).
+    const lamps = smoothstep(0.26, 0.06, length(fract(p.div(32.5)).sub(0.5))).mul(1.55);
+    const lamp = mix(lamps.add(0.04), 1, smoothstep(5, 12, texel)).toVar();
     // Quarters: busy ones, quiet ones and parks.
     const q4 = rag.cell.mul(5), l4 = rag.part.mul(5).toVar(), f4 = floor(l4), busy = smoothstep(-0.42, 0.5, noiseAt(q4.add(f4), l4.sub(f4)).w).mul(1.25).add(0.1).toVar();
-    const streets = small.mul(mix(0.75, busy.mul(0.42), smoothstep(6, 25, texel))).add(wide).mul(lamp).toVar();
-    const blocks = cellHash(floor(vec3(p.div(130), own.mul(50)))).x, windows = mix(blocks.mul(blocks).mul(blocks), 0.25, smoothstep(30, 90, texel));
+    // max() instead of add() stops street/avenue intersections from blowing out into bright cream bands.
+    const streets = max(small.mul(mix(0.42, busy.mul(0.28), smoothstep(6, 25, texel))), wide.mul(0.56)).mul(lamp).toVar();
+    const blocks = cellHash(floor(vec3(p.div(130), own.mul(50)))).x, windows = mix(blocks.mul(blocks).mul(blocks), 0.25, smoothstep(30, 90, texel)).mul(smoothstep(10, 28, texel));
     // Squares, yards and shops: single bright spots.
-    const spots = cellHash(floor(vec3(p.div(37), own.mul(30)))).y.pow(14).mul(2.4).mul(smoothstep(4, 9, texel)).mul(smoothstep(45, 22, texel));
+    const spots = cellHash(floor(vec3(p.div(37), own.mul(30)))).y.pow(14).mul(2.1).mul(smoothstep(4, 9, texel)).mul(smoothstep(45, 22, texel));
     const seen = min(radius.div(texel.mul(1.1)), 1), density = core.add(body).mul(people).mul(seen).toVar();
-    lights.addAssign(density.mul(streets.mul(1.1).add(windows.mul(busy).mul(0.42)).add(spots.mul(busy)).add(busy.mul(smoothstep(8, 40, texel)).mul(0.07))));
+    lights.addAssign(density.mul(streets.mul(0.68).add(windows.mul(busy).mul(0.42)).add(spots.mul(busy)).add(busy.mul(smoothstep(8, 40, texel)).mul(0.07))));
     built.assign(max(built, clamp(density.mul(1.9), 0, 1).mul(mix(blocks.mul(0.5).add(0.6).sub(streets.mul(0.25)), 0.75, smoothstep(30, 90, texel)))));
   }
   // Roads from town to town: thin lines where a wide noise crosses nought.

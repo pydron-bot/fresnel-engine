@@ -55,8 +55,8 @@ export const SPRUCE = 14;
 /** A spruce: whorls of boughs that hang lower the further down they grow. `fine` 0 near, 1 further off, 2 far away. */
 export function spruce(fine: 0 | 1 | 2, seed = 5): THREE.BufferGeometry {
   const m = new Mesher(), rand = random(seed * 977 + 3), H = SPRUCE;
-  const reach = (y: number): number => 0.22 + 2.75 * Math.pow(Math.max(0, 1 - y / H), 0.86);
-  const open = (y: number, far: number): number => Math.min(1, 0.34 + 0.34 * (y / H) + 0.42 * far);
+  const reach = (y: number): number => 0.24 + 2.85 * Math.pow(Math.max(0, 1 - y / H), 0.78);
+  const open = (y: number, far: number): number => Math.min(1, 0.32 + 0.34 * (y / H) + 0.42 * far);
   if (fine < 2) {
     const sides = fine ? 4 : 6;
     for (let k = 0; k < 2; k++) {
@@ -86,18 +86,19 @@ export function spruce(fine: 0 | 1 | 2, seed = 5): THREE.BufferGeometry {
   const whorls = fine ? 9 : 22, each = fine ? 5 : 6;
   let turn = 0;
   for (let w = 0; w < whorls; w++) {
-    const part = w / (whorls - 1), y = H * (0.07 + 0.89 * Math.pow(part, 0.9)), n = w > whorls - 3 ? 4 : each;
-    turn += 2.4;
+    const part = w / (whorls - 1), y = H * (0.045 + 0.915 * Math.pow(part, 0.88)), n = w > whorls - 3 ? 4 : each;
+    turn += 2.39996 + (rand() - 0.5) * 0.35;
     for (let i = 0; i < n; i++) {
-      const a = turn + ((i + 0.55 * (rand() - 0.5)) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = reach(y) * (0.82 + 0.32 * rand());
-      const wide = Math.min(r * 0.6, 0.3 + r * 0.36) * (fine ? 1.5 : 1.05), hang = (w === whorls - 1 ? -1.1 : 0.05 + 0.45 * (1 - part)) * r, up = y + (rand() - 0.5) * 0.3, tone = 0.86 + 0.28 * rand();
+      // Stagger each bough's height and droop organically so no horizontal ladder rungs read from eye level.
+      const a = turn + ((i + 0.65 * (rand() - 0.5)) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = reach(y) * (0.72 + 0.52 * rand());
+      const wide = Math.min(r * 0.92, 0.56 + r * 0.58) * (fine ? 1.55 : 1.15), hang = (w === whorls - 1 ? -0.9 : 0.24 + 0.5 * (1 - part)) * r * (0.78 + 0.44 * rand()), up = y + (rand() - 0.5) * (fine ? 0.55 : 0.68), tone = 0.82 + 0.34 * rand();
       const steps = fine ? 1 : 2, o = m.count;
       for (let k = 0; k <= steps; k++) {
-        // Out and down, and at the tip a little up again; the two halves hang from the stem like a roof.
-        const t = k / steps, far = r * t, h = up - hang * (1.75 * t - 0.75 * t * t) + (steps > 1 && k === steps ? hang * 0.12 : 0), fold = wide * 0.5 * (0.8 - 0.35 * t);
+        // Sweeping downward curve with slight upturned tip and fuller skirt fold.
+        const t = k / steps, far = r * t, h = up - hang * (1.35 * t - 0.35 * t * t) + (steps > 1 && k === steps ? hang * 0.14 : 0), fold = wide * 0.5 * (0.95 - 0.32 * t);
         for (let j = -1; j <= 1; j++) {
-          const x = c * far - s * j * wide * 0.5, z = s * far + c * j * wide * 0.5, tint: [number, number, number] = [tone * (0.8 + 0.3 * t), tone * (0.78 + 0.34 * t), tone * (0.8 + 0.2 * t)];
-          m.corner(x, h - Math.abs(j) * fold, z, c * (0.5 + 0.4 * t) - s * j * 0.45, 0.72, s * (0.5 + 0.4 * t) + c * j * 0.45, 0.5 + j * 0.49, 0.02 + 0.96 * t, tint, [1, h / H, 0.25 + 0.75 * t, open(y, t * (r / 3))]);
+          const x = c * far - s * j * wide * 0.5, z = s * far + c * j * wide * 0.5, tint: [number, number, number] = [tone * (0.76 + 0.32 * t), tone * (0.78 + 0.34 * t), tone * (0.78 + 0.22 * t)];
+          m.corner(x, h - Math.abs(j) * fold, z, c * (0.45 + 0.4 * t) - s * j * 0.48, 0.68, s * (0.45 + 0.4 * t) + c * j * 0.48, 0.5 + j * 0.49, 0.02 + 0.96 * t, tint, [1, h / H, 0.25 + 0.75 * t, open(y, t * (r / 3))]);
         }
       }
       for (let k = 0; k < steps; k++) for (let j = 0; j < 2; j++) {
@@ -109,7 +110,7 @@ export function spruce(fine: 0 | 1 | 2, seed = 5): THREE.BufferGeometry {
   return m.done();
 }
 
-/** A bough seen from above, foot at `v` 0: a stem, twigs to both sides, and needles on all of it. */
+/** A bough seen from above, foot at `v` 0: a stem, twigs to both sides, and dense needles on all of it. */
 export function* boughPicture(size = 256): Steps<THREE.DataTexture> {
   const data = new Uint8Array(size * size * 4), rand = random(4711);
   for (let i = 0; i < data.length; i += 4) data.set([58, 82, 52, 0], i);
@@ -129,29 +130,29 @@ export function* boughPicture(size = 256): Steps<THREE.DataTexture> {
     }
   };
   const needles = (x0: number, y0: number, x1: number, y1: number, long: number): void => {
-    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.0105), a = Math.atan2(y1 - y0, x1 - x0);
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.0085), a = Math.atan2(y1 - y0, x1 - x0);
     for (let i = 0; i <= n; i++) {
       const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, tip = 0.55 + 0.45 * t;
       for (const side of [-1, 1]) {
-        const b = a + side * (0.75 + 0.35 * rand()), l = long * (0.75 + 0.5 * rand()), light = 0.72 + 0.5 * rand() * tip;
-        stroke(x, y, x + Math.cos(b) * l, y + Math.sin(b) * l, 0.0042, 60 * light + 26 * t, 104 * light + 26 * t, 70 * light + 6 * t);
+        const b = a + side * (0.7 + 0.4 * rand()), l = long * (0.72 + 0.58 * rand()), light = 0.72 + 0.5 * rand() * tip;
+        stroke(x, y, x + Math.cos(b) * l, y + Math.sin(b) * l, 0.0056, 56 * light + 26 * t, 100 * light + 26 * t, 66 * light + 6 * t);
       }
     }
   };
-  for (let i = 0; i < 15; i++) {
-    const v = 0.03 + 0.88 * (i / 14), long = Math.min(0.42, 0.12 + v * 1.1) * Math.pow(1 - v, 0.8) * (0.72 + 0.42 * rand()) + 0.03;
+  for (let i = 0; i < 21; i++) {
+    const v = 0.02 + 0.90 * (i / 20), long = Math.min(0.45, 0.14 + v * 1.15) * Math.pow(1 - v, 0.72) * (0.75 + 0.4 * rand()) + 0.035;
     for (const side of [-1, 1]) {
-      const a = Math.PI / 2 - side * (1.02 - 0.32 * v + 0.12 * rand()), y = v + 0.012 * side, x1 = 0.5 + Math.cos(a) * long, y1 = Math.min(0.985, y + Math.sin(a) * long);
-      stroke(0.5, y, x1, y1, 0.005, 74, 58, 40);
-      needles(0.5, y, x1, y1, 0.034);
-      // A twig of the twig.
-      const mx = 0.5 + (x1 - 0.5) * 0.45, my = y + (y1 - y) * 0.45, b = a + side * 0.75;
-      if (long > 0.16) needles(mx, my, mx + Math.cos(b) * long * 0.34, Math.min(0.985, my + Math.sin(b) * long * 0.34), 0.03);
+      const a = Math.PI / 2 - side * (0.98 - 0.30 * v + 0.14 * rand()), y = v + 0.012 * side, x1 = 0.5 + Math.cos(a) * long, y1 = Math.min(0.985, y + Math.sin(a) * long);
+      stroke(0.5, y, x1, y1, 0.0055, 74, 58, 40);
+      needles(0.5, y, x1, y1, 0.044);
+      // Fuller secondary twigs to break up straight ladder combs.
+      const mx = 0.5 + (x1 - 0.5) * 0.42, my = y + (y1 - y) * 0.42, b = a + side * 0.72;
+      if (long > 0.11) needles(mx, my, mx + Math.cos(b) * long * 0.38, Math.min(0.985, my + Math.sin(b) * long * 0.38), 0.038);
     }
     if (i % 2) yield 'a bough';
   }
-  stroke(0.5, 0, 0.5, 0.95, 0.008, 70, 54, 38);
-  needles(0.5, 0.5, 0.5, 0.97, 0.034);
+  stroke(0.5, 0, 0.5, 0.95, 0.0085, 70, 54, 38);
+  needles(0.5, 0.45, 0.5, 0.97, 0.044);
   const t = cutout(data, size);
   t.name = 'planet: bough';
   return t;
