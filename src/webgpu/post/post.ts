@@ -149,6 +149,12 @@ export interface PostOutputOptions {
   spareMover?: (object: THREE.Object3D) => boolean;
   /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
   skyDither?: boolean;
+  /**
+   * For a lens that is half in the water: a uniform `vec3` (a, b, c), and the picture is under water where
+   * `a·u + b·v + c < 0` (`screenUV`, v runs down). `PostFrame.underwater` still says how much. Left out, the whole
+   * picture is, and the shaders are the ones without it (`WaterOnLens.line`).
+   */
+  waterline?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -986,6 +992,9 @@ export function buildPost(
   const uNear = uniform(camera.near), uFar = uniform(camera.far);
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
+  /** The same for a pixel: a lens half in the water has it below its waterline only. */
+  const waterline: N = outputOpts.waterline ?? null;
+  const underHere = (): N => (waterline ? uUnderWater.mul(smoothstep(0.004, -0.004, waterline.x.mul(screenUV.x).add(waterline.y.mul(screenUV.y)).add(waterline.z))) : uUnderWater);
   const uRain = uniform(0.35), uSnow = uniform(0), uWind = uniform(1), uFireIntensity = uniform(1);
   const uSmokeOn = uniform(1), uSmokeMoment = uniform(1), uTerrainShOn = uniform(1), uPurkinje = uniform(0);
   const uFroxelLog = uniform(0.78), uFroxelPhase = uniform(1), uFogMul = uniform(1);
@@ -1220,7 +1229,7 @@ export function buildPost(
       const vp0 = getViewPosition(screenUV, select(isSky, float(0.9999), d0), uProjInv).toVar();
       const wp0 = uCamWorld.mul(vec4(vp0, 1.0)).xyz.toVar();
       const g = giOut.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       const c0 = c.rgb.toVar();
       // Diffuse reflection of the indirect light: irradiance × the surface's own albedo (pre-pass MRT). It used to be
       // × the lit colour's hue, so a shaded surface under a blue sky took its bounce blue and red only bled as red
@@ -1335,17 +1344,17 @@ export function buildPost(
       const vpSky = getViewPosition(screenUV, float(0.9999), uProjInv);
       const dirSky = normalize(uCamWorld.mul(vec4(vpSky, 1.0)).xyz.sub(uCamPos));
       const snellMask = smoothstep(0.60, 0.80, dirSky.y);
-      const uwCloudW = mix(float(1.0), snellMask.mul(0.55), uUnderWater);
+      const uwCloudW = mix(float(1.0), snellMask.mul(0.55), underHere());
       if (formation) {
         const cell = (formation as N).toVar();
         const weight = select(showCloud, uwCloudW, float(0));
         const deck = vec4(cv.rgb.mul(weight), mix(float(1), cv.a, weight)).toVar();
         const layers = compositeCloudLayers(c.rgb, deck, cl.sampleInverseKm(screenUV), cell, formation.sampleMoments(screenUV));
-        const sky = mix(layers, c.rgb.mul(deck.a).add(deck.rgb), uUnderWater);
+        const sky = mix(layers, c.rgb.mul(deck.a).add(deck.rgb), underHere());
         // The front bolt compensates for the deck only. It still passes through the local weather.
         if (!boltTex) return vec4(sky, c.a);
         const restore = boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(deck.a));
-        return vec4(sky.add(restore.mul(mix(cell.a, float(1), uUnderWater))), c.a);
+        return vec4(sky.add(restore.mul(mix(cell.a, float(1), underHere()))), c.a);
       }
       const overClouds: N = c.rgb.mul(cv.a).add(cv.rgb);
       const withBolt: N = boltTex ? overClouds.add(boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(cv.a))) : overClouds;
@@ -1359,7 +1368,7 @@ export function buildPost(
     color = Fn(() => {
       const cell = (formation as N).toVar();
       const over = background.rgb.mul(cell.a).add(cell.rgb);
-      return vec4(mix(over, background.rgb, uUnderWater), background.a);
+      return vec4(mix(over, background.rgb, underHere()), background.a);
     })();
   }
 
@@ -1399,7 +1408,7 @@ export function buildPost(
     const c = color, ff = farFogNode as N;
     color = Fn(() => {
       const fv = ff.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       return vec4(c.rgb.mul(mix(float(1.0), fv.a, dry)).add(fv.rgb.mul(dry)), c.a);
     })();
   }
@@ -1414,7 +1423,7 @@ export function buildPost(
     const c = color, fr = froxelNode as N;
     color = froxelSliceView ? vec4(fr.rgb, 1.0) : Fn(() => {
       const fv = fr.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       const trans = mix(float(1.0), clamp(fv.a, 0.0, 1.0), dry);
       const scat = fv.rgb.mul(dry);
       return vec4(c.rgb.mul(trans).add(scat), c.a);
@@ -1436,7 +1445,7 @@ export function buildPost(
       const mu: N = max(dot(dir, uSunDir), 0);
       const fc = (uFogCol as N).add((uSunCol as N).mul(pow(mu, 8).mul(0.25).add(pow(mu, 48).mul(0.9))));
       // Suppress dry-air height fog while submerged so the underwater Beer-Lambert medium takes over cleanly.
-      const dryF = f.mul(float(1).sub(uUnderWater));
+      const dryF = f.mul(float(1).sub(underHere()));
       return select(d.greaterThanEqual(1), c, vec4(mix(c.rgb, fc, dryF), c.a));
     })();
   }
@@ -1456,7 +1465,7 @@ export function buildPost(
         const dir = ray.div(max(dist, 1e-4));
         const seaMist = select(isSky, float(0), smoothstep(220.0, 960.0, dist));
         const skyBand = select(isSky, pow(smoothstep(0.42, 0.0, max(dir.y, 0.0)), float(2.05)), smoothstep(0.065, -0.005, dir.y).mul(smoothstep(180.0, 560.0, dist)));
-        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(uUnderWater)).clamp(0.0, 1.0);
+        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(underHere())).clamp(0.0, 1.0);
         col.rgb.assign(mix(col.rgb, uHorizonHazeCol, veil));
       });
       return col;
@@ -1496,7 +1505,7 @@ export function buildPost(
       const sm = campfireSmokeMarch({
         camPos: uCamPos, dir, sceneDist, sunDir: uSunDir, sunCol: uSunCol, skyCol: uSkyCol,
         time: uTime, wind: uWind,
-        enabled: fluidVelocityView ? float(1.0) : uSmokeOn.mul(float(1.0).sub(uUnderWater)),
+        enabled: fluidVelocityView ? float(1.0) : uSmokeOn.mul(float(1.0).sub(underHere())),
         momentShadow: uSmokeMoment, fireIntensity: uFireIntensity, screenUv: screenUV,
         fluidAtlas: f3d?.atlasTex ?? null,
         fluidEnabled: f3d ? (fluidVelocityView ? float(1.0) : f3d.uEnabled) : float(0.0),
@@ -1514,8 +1523,8 @@ export function buildPost(
     const c = color;
     color = Fn(() => {
       const out = c.toVar();
-      If(uUnderWater.greaterThan(0.001), () => {
-        const uw = uUnderWater.toVar();
+      If(underHere().greaterThan(0.001), () => {
+        const uw = underHere().toVar();
         const d = depthOf().r.toVar();
         const isSky = d.greaterThanEqual(0.9995);
         const vp = getViewPosition(screenUV, select(isSky, float(0.9999), d), uProjInv).toVar();
@@ -1849,12 +1858,12 @@ export function buildPost(
       const uWobble = vec2(
         sin(screenUV.y.mul(16.0).add(uTime.mul(2.8))),
         sin(screenUV.x.mul(13.0).sub(uTime.mul(2.3))),
-      ).mul(0.0035).mul(uUnderWater);
+      ).mul(0.0035).mul(underHere());
       const baseUv = clamp(screenUV.add(uWobble), 0.002, 0.998);
       // Chromatic aberration: red and blue pulled apart toward the edges (stronger through water). v6.6.2: a third of
       // what it was (0.018: ~3 px of red/blue fringe at a 1280 px screen's sides, 8 px in its corners, which turned
       // every bright window edge and highlight there into a coloured streak); now about 1 px at the sides.
-      const off = cc.mul(dot(cc, cc)).mul(float(0.006).add(uUnderWater.mul(0.026)));
+      const off = cc.mul(dot(cc, cc)).mul(float(0.006).add(underHere().mul(0.026)));
       const c = vec3(src.sample(clamp(baseUv.sub(off), 0.002, 0.998)).r, src.sample(baseUv).g, src.sample(clamp(baseUv.add(off), 0.002, 0.998)).b).toVar();
       const v = smoothstep(0.85, 0.25, length(cc.mul(vec2(uAspect, 1))).mul(0.9));
       c.mulAssign(mix(0.55, 1, v));

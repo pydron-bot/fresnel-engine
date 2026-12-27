@@ -1,13 +1,10 @@
 /**
- * Fresnel Engine — Water optics: Beer-Lambert absorption, chromatic caustics, thin-crest subsurface scatter,
- * and depth-clamped refraction (`src/webgpu/water/waterOptics.ts`).
- *
- * Pure TSL math (zero extra render target required for caustics/SSS/Beer-Lambert; optional prepass texture
- * input for true bent screen-space refraction of submerged rocks, seabed, weed, and hulls).
+ * The colour of the water itself (`shadeWaterOptics`): each metre takes some light, red first (Beer and Lambert), what
+ * lies on the bed shows through and is bent by the waves, sunlight is gathered into a moving net on it, and a thin
+ * crest glows with the light behind it. `WATER_TYPES` are four kinds of water.
  */
-import type * as THREE from 'three/webgpu';
 import {
-  abs, clamp, cos, dot, exp, float, If, max, mix, pow, sin, smoothstep, texture, vec2, vec3,
+  abs, clamp, cos, dot, exp, float, If, max, mix, pow, sin, smoothstep, vec2, vec3,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -25,7 +22,7 @@ export interface WaterTypePreset {
   readonly underFogDensity: number;
 }
 
-/** Live-switchable physical water-type presets (`lagoon`, `openOcean`, `murkyCoast`, `harbour`). */
+/** Four kinds of water; `OpenWaterPro.setWaterType` changes to one without compiling anything. */
 export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
   lagoon: {
     label: 'Lagoon',
@@ -69,7 +66,7 @@ export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
   },
 };
 
-/** Pure CPU Beer-Lambert RGB transmittance `exp(-σ · pathLen)` (clear turquoise coastal defaults). */
+/** Beer-Lambert RGB transmittance `exp(-σ · pathLen)` (clear turquoise coastal defaults). */
 export function beerLambertTransmittance(
   pathLengthM: number,
   extinction: readonly [number, number, number] = [0.46, 0.14, 0.11],
@@ -82,7 +79,7 @@ export function beerLambertTransmittance(
   ];
 }
 
-/** Pure CPU analytic caustic brightness `0..2.2` for testing and seabed fallback. */
+/** analytic caustic brightness `0..2.2` for testing and seabed fallback. */
 export function evalCausticBrightness(x: number, z: number, time: number): number {
   const wave = (u: number, v: number, t: number): number => {
     const a = Math.sin(u * 1.45 + t * 0.95 + Math.cos(v * 1.25 - t * 0.72));
@@ -92,7 +89,7 @@ export function evalCausticBrightness(x: number, z: number, time: number): numbe
   return Math.min(2.2, (wave(x * 0.65, z * 0.65, time) + wave(x * 0.98 + 3.1, z * 0.98 - 2.4, -time * 0.8) * 0.85) * 1.25);
 }
 
-/** Pure CPU caustic focus sharpness & depth attenuation (peaks around `depth ≈ 1.9 m`, fades shallow & deep). */
+/** caustic focus sharpness & depth attenuation (peaks around `depth ≈ 1.9 m`, fades shallow & deep). */
 export function evalCausticFocus(depthM: number): { sharpness: number; attenuation: number } {
   const d = Math.max(0, depthM);
   const defocus = Math.min(1, Math.abs(d - 1.9) / 3.2);
@@ -166,8 +163,9 @@ export function causticWebNode(
 }
 
 /**
- * Compute Beer-Lambert water body colour with thin-crest subsurface sunlight scatter and optional bent seabed
- * refraction (`refractTex` is optional: when supplied, bends UV by wave normal & clamps to safe underwater depths).
+ * The light that comes out of the water at a pixel. Without `behind` the bed is one colour, `bottom`, at the depth from
+ * the coast map; with it, the bed and all that stands on it are the picture itself, taken a little to the side as the
+ * wave bends it.
  */
 export function shadeWaterOptics(ctx: {
   world: N;
@@ -184,13 +182,15 @@ export function shadeWaterOptics(ctx: {
   lift: N;
   churn: N;
   time: N;
-  refractTex?: THREE.Texture | null;
-  screenUv?: N;
+  /** The picture behind the surface at an offset in screen coordinates, linear rgb. */
+  behind?: ((offset: N) => N) | null;
   extinction?: readonly [number, number, number];
   /** Optional live RGB extinction uniform (`vec3`) so water types swap cleanly without recompiling shaders. */
   extinctionNode?: N;
   /** Optional live caustic intensity scalar uniform. */
   causticGainNode?: N;
+  /** Distance from the eye, m: what is far away is bent less. */
+  eyeDist?: N;
   /** Optional `0..1` sunlight visibility mask (0 under quays/rocks/clouds, 1 sunlit). */
   sunLitMask?: (worldXZ: N, depth: N, sunDir: N) => N;
 }): N {
@@ -217,22 +217,19 @@ export function shadeWaterOptics(ctx: {
     const litMask = ctx.sunLitMask ? ctx.sunLitMask(world.xz, depth, L) : float(1);
     caustics.assign(causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength).mul(cGain));
   });
-  const refrUv = vec2(world.x, world.z).add(vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.42), 0, 0.85)));
   const bedLight = ambient.mul(0.85).add(sunColor.mul(max(L.y, float(0.05)).mul(0.85).add(caustics)));
   let bedCol: N = bottom.mul(bedLight);
-  if (ctx.refractTex && ctx.screenUv) {
-    const rNode = texture(ctx.refractTex, vec2(0));
-    const offset = vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.014), 0, 0.045));
-    const rUv = clamp(ctx.screenUv.add(offset), vec2(0.002, 0.002), vec2(0.998, 0.998));
-    // Prepass scene already receives shaded caustics; add only a whisper of refracted chromatic shimmer.
-    bedCol = rNode.sample(rUv).rgb.add(bottom.mul(sunColor).mul(caustics.mul(0.08)));
+  if (ctx.behind) {
+    // Bent more in deeper water and less far away. The picture is lit already: only the net of light is new.
+    const near = clamp(float(14).div(max(ctx.eyeDist ?? float(14), float(6))), 0, 1);
+    const offset = vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.05), 0, 0.09)).mul(near);
+    bedCol = ctx.behind(offset).mul(vec3(0.8).add(caustics.mul(1.35)));
   }
-  void refrUv;
 
   return mix(body, bedCol, clamp(transmittance, vec3(0), vec3(1)).mul(smoothstep(-0.08, 0.08, depth)));
 }
 
-/** Convenience TSL helper to inject animated chromatic caustics directly onto submerged seabed, rocks, or hulls. */
+/** The net of sunlight on what lies under water, for its own material. */
 export function applySubmergedCaustics(
   baseCol: N,
   worldPos: N,

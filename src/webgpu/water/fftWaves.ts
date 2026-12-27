@@ -1,26 +1,20 @@
 /**
- * Fresnel Engine — WebGPU Stockham radix-2 FFT ocean wave cascades (`src/webgpu/water/fftWaves.ts`).
+ * The short waves of the open sea (`FftWaveCascades`): two or three square tiles of waves, each worked out on the
+ * graphics card by a fast Fourier transform from a measured wind spectrum (JONSWAP, Hasselmann et al. 1973, after
+ * Tessendorf 2001) and laid over `StormSea`'s long swell. The tiles have no common multiple, so no pattern repeats.
+ * What is too small for a pixel is handed over as roughness (Dupuy & Bruneton 2012) and does not sparkle.
  *
- * Implements Tessendorf (2001) + JONSWAP / Hasselmann et al. (1973) directional wind spectra with Horvath (2015)
- * short-wave capillary tail and Dupuy & Bruneton (2012) slope-variance tracking so fine ripples stay razor-sharp
- * up close and filter calmly to GGX roughness toward the horizon (zero shimmering, zero visible tile repetition).
+ * Two real fields share one complex transform, `a(x) + i b(x)`:
+ *   mid0.xy  height + i sideways x        mid0.zw  sideways z + i slope x
+ *   mid1.xy  slope z + i dDx/dx           mid1.zw  dDz/dz + i dDx/dz
+ * and each tile ends in two textures (RGBA16F): `dispTex` (x, y, z, folding) and `gradTex` (slope x, slope z, foam,
+ * slope squared).
  *
- * Packing (half the FFT cost):
- *   Because physical displacements/slopes are real-valued, each complex 2D inverse FFT carries two real fields
- *   `a(x) + i·b(x)` simultaneously via `h0(k) + h0*(-k)` Hermitian synthesis:
- *     - `buf0.xy`: `Dy + i·Dx`              `buf0.zw`: `Dz + i·(∂y/∂x)`
- *     - `buf1.xy`: `(∂y/∂z) + i·(∂Dx/∂x)`   `buf1.zw`: `(∂Dz/∂z) + i·(∂Dx/∂z)`
- *   Output per cascade:
- *     - `dispTex` (`RGBA16F` StorageTexture): `(Dx, Dy, Dz, jacobian)`
- *     - `gradTex` (`RGBA16F` StorageTexture): `(∂y/∂x, ∂y/∂z, foamMask, slopeLen²)`
- *
- * Only runs compute shaders on WebGPU; never imported by `stormSea.ts` so games that don't opt in download nothing.
+ * WebGPU only: two compute pipelines for a tile, recorded straight on the device, because three's compute nodes would
+ * take one pipeline for each of the 14 to 16 steps. `stormSea.ts` does not import this file.
  */
 import * as THREE from 'three/webgpu';
-import {
-  abs, clamp, cos, float, Fn, instanceIndex, int, max, sin, smoothstep, sqrt, storage, texture, textureStore, uint, uniform,
-  uvec2, vec2, vec4,
-} from 'three/tsl';
+import { clamp, float, max, texture, uniform, vec2 } from 'three/tsl';
 
 // The browser's own WebGPU objects. The library is built without `@webgpu/types`, so only what is used here is named.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -226,7 +220,7 @@ export function bakeJonswapH0(
   };
 }
 
-/** Pure CPU radix-2 Stockham 2D inverse FFT (used exclusively by unit tests to verify GPU butterfly math & energy). */
+/** Pure CPU radix-2 Stockham 2D inverse FFT (only the tests use it, to check the butterflies). */
 export function cpuInverseFft2D(re: Float32Array, im: Float32Array, N: number): void {
   const tmpRe = new Float32Array(N * N);
   const tmpIm = new Float32Array(N * N);
@@ -296,87 +290,69 @@ export function cpuInverseFft2D(re: Float32Array, im: Float32Array, N: number): 
 interface CascadeGpu {
   cfg: FftCascadeConfig;
   stages: number;
-  h0Attr: THREE.StorageBufferAttribute;
   dispTex: THREE.StorageTexture;
   gradTex: THREE.StorageTexture;
-  kSpec: N;
-  kPass: N[];
-  kPack: N;
-  uStateLerp: THREE.UniformNode<'float', number>;
-  uChop: THREE.UniformNode<'float', number>;
   slopeVarianceCalm: number;
   slopeVarianceStorm: number;
   rmsCalm: number;
   rmsStorm: number;
   h0Calm: Float32Array;
   h0Storm: Float32Array;
-  blendAttr: THREE.StorageBufferAttribute;
-  foamEnergy: THREE.StorageBufferAttribute;
 }
 
-/**
- * Multi-cascade WebGPU FFT ocean simulation producing crisp displacement + normal/Jacobian/foam textures.
- * Zero allocations per frame after construction; zero GPU stall (`renderer.compute(...)` only).
- */
+/** What is on the device: made for one device and one set of textures, made again when either changes. */
+interface OnDevice {
+  device: GPUDevice;
+  params: GPUBuffer;
+  cascades: { n: number; row: GPUComputePipeline; col: GPUComputePipeline; rowBind: GPUBindGroup; colBind: GPUBindGroup; disp: GPUTexture; grad: GPUTexture; buffers: GPUBuffer[] }[];
+}
+
+/** How much foam is left after `dt` seconds: a third after 0.31 s, whatever the frame rate. */
+export const foamKept = (dt: number): number => Math.exp(-3.585 * Math.min(0.25, Math.max(0, dt)));
+
+/** The waves of {@link DEFAULT_FFT_HIGH_CASCADES} (or your own), as textures for `StormSea`'s `pro` hooks. Nothing is made per frame. */
 export class FftWaveCascades {
   readonly cascades: CascadeGpu[] = [];
+  /** Where the wind blew when the spectra were made; `setWindAngle` turns the whole field from there. */
   readonly windAngle: number;
-  readonly uTime = uniform(0);
   readonly uChop = uniform(1.0);
   readonly uState = uniform(0.0);
+  /** (cos, sin) of how far the field has been turned since. */
+  readonly uTurn = uniform(new THREE.Vector2(1, 0));
+  /** Bytes on the graphics card. */
   readonly memoryBytes: number;
   private disposed = false;
-  private fast: {
-    device: GPUDevice;
-    paramsBuf: GPUBuffer;
-    paramsData: Float32Array;
-    cascades: {
-      n: number;
-      rowPipe: GPUComputePipeline;
-      colPipe: GPUComputePipeline;
-      rowBg: GPUBindGroup;
-      colBg: GPUBindGroup;
-      dispRef: GPUTexture;
-      gradRef: GPUTexture;
-      buffers: GPUBuffer[];
-    }[];
-  } | null = null;
+  private last = NaN;
+  private readonly paramsData = new Float32Array(4);
+  private fast: OnDevice | null = null;
 
-  private ensureFast(renderer: THREE.WebGPURenderer): boolean {
+  private ensureFast(renderer: THREE.WebGPURenderer): OnDevice | null {
     const backend = (renderer as N).backend as {
       isWebGPUBackend?: boolean;
       device?: GPUDevice;
-      get?: (obj: unknown) => { texture?: GPUTexture } | undefined;
+      get(obj: unknown): { texture?: GPUTexture };
     } | undefined;
-    if (!backend?.isWebGPUBackend || !backend.device || !backend.get) return false;
+    if (!backend?.isWebGPUBackend || !backend.device) return null;
     const device = backend.device;
-    const texPairs: { disp: GPUTexture; grad: GPUTexture }[] = [];
-    for (const c of this.cascades) {
-      const disp = backend.get(c.dispTex)?.texture;
-      const grad = backend.get(c.gradTex)?.texture;
-      if (!disp || !grad) return false;
-      texPairs.push({ disp, grad });
-    }
-    if (this.fast && this.fast.device === device) {
-      let same = this.fast.cascades.length === texPairs.length;
-      if (same) {
-        for (let i = 0; i < texPairs.length; i++) {
-          if (this.fast.cascades[i].dispRef !== texPairs[i].disp || this.fast.cascades[i].gradRef !== texPairs[i].grad) {
-            same = false;
-            break;
-          }
-        }
+    const have = this.fast;
+    if (have && have.device === device) {
+      let same = true;
+      for (let i = 0; i < this.cascades.length; i++) {
+        const c = have.cascades[i], own = this.cascades[i];
+        same &&= c.disp === backend.get(own.dispTex).texture && c.grad === backend.get(own.gradTex).texture;
       }
-      if (same) return true;
+      if (same) return have;
     }
     this.disposeFast();
 
-    const paramsBuf = device.createBuffer({
-      size: 16,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    // The textures are three's, so that materials can read them; they exist from here on, before anything is drawn.
+    const texPairs = this.cascades.map((c) => {
+      renderer.initTexture(c.dispTex);
+      renderer.initTexture(c.gradTex);
+      return { disp: backend.get(c.dispTex).texture!, grad: backend.get(c.gradTex).texture! };
     });
-    const paramsData = new Float32Array(4);
-    const built: NonNullable<FftWaveCascades['fast']>['cascades'] = [];
+    const paramsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const built: OnDevice['cascades'] = [];
 
     for (let ci = 0; ci < this.cascades.length; ci++) {
       const c = this.cascades[ci];
@@ -574,7 +550,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
   let steepFoam = clamp((slopeSq - 0.115) * 2.4, 0.0, 1.0);
   let jacFoam = clamp((0.83 - jac) * 2.85, 0.0, 1.0);
   let instFoam = clamp(max(jacFoam, steepFoam * 0.82), 0.0, 1.0) * stateGate;
-  let nextFoam = clamp(max(prevFoam * 0.942, instFoam), 0.0, 1.0);
+  let nextFoam = clamp(max(prevFoam * params.w, instFoam), 0.0, 1.0);
   foamBuf[idx] = nextFoam;
 
   let uv = vec2<u32>(x, y);
@@ -622,19 +598,18 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
         ],
       });
       built.push({
-        n: Nsz, rowPipe, colPipe, rowBg, colBg,
-        dispRef: texPairs[ci].disp, gradRef: texPairs[ci].grad,
+        n: Nsz, row: rowPipe, col: colPipe, rowBind: rowBg, colBind: colBg,
+        disp: texPairs[ci].disp, grad: texPairs[ci].grad,
         buffers: [h0CalmBuf, h0StormBuf, mid0Buf, mid1Buf, foamBuf],
       });
     }
 
-    this.fast = { device, paramsBuf, paramsData, cascades: built };
-    return true;
+    return (this.fast = { device, params: paramsBuf, cascades: built });
   }
 
   private disposeFast(): void {
     if (!this.fast) return;
-    this.fast.paramsBuf.destroy();
+    this.fast.params.destroy();
     for (const c of this.fast.cascades) for (const b of c.buffers) b.destroy();
     this.fast = null;
   }
@@ -655,24 +630,6 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       const calm = bakeJonswapH0(cfg, 0.0, this.windAngle, baseSeed + cIdx * 97);
       const storm = bakeJonswapH0(cfg, 1.0, this.windAngle, baseSeed + cIdx * 97);
 
-      const count = N * N;
-      // Static calm & storm spectra blended smoothly in the GPU spectrum kernel so `state` slides with zero stalls/pops!
-      const h0CalmAttr = new THREE.StorageBufferAttribute(calm.h0, 4);
-      const h0StormAttr = new THREE.StorageBufferAttribute(storm.h0, 4);
-      const buf0AAttr = new THREE.StorageBufferAttribute(new Float32Array(count * 4), 4);
-      const buf0BAttr = new THREE.StorageBufferAttribute(new Float32Array(count * 4), 4);
-      const buf1AAttr = new THREE.StorageBufferAttribute(new Float32Array(count * 4), 4);
-      const buf1BAttr = new THREE.StorageBufferAttribute(new Float32Array(count * 4), 4);
-      const foamAttr = new THREE.StorageBufferAttribute(new Float32Array(count), 1);
-
-      const h0Calm = storage(h0CalmAttr, 'vec4', count);
-      const h0Storm = storage(h0StormAttr, 'vec4', count);
-      const buf0A = storage(buf0AAttr, 'vec4', count);
-      const buf0B = storage(buf0BAttr, 'vec4', count);
-      const buf1A = storage(buf1AAttr, 'vec4', count);
-      const buf1B = storage(buf1BAttr, 'vec4', count);
-      const foamBuf = storage(foamAttr, 'float', count);
-
       const dispTex = new THREE.StorageTexture(N, N);
       dispTex.type = THREE.HalfFloatType;
       dispTex.minFilter = dispTex.magFilter = THREE.LinearFilter;
@@ -687,179 +644,24 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       gradTex.generateMipmaps = false;
       gradTex.name = `fftWaves: grad ${cIdx} (${cfg.length}m)`;
 
-      totalBytes += count * (4 * 4 * 6 + 4 + 8 * 2); // buffers + 2 × RGBA16F
-
-      const dk = TAU / cfg.length;
-      const halfN = N / 2;
-      const uChopC = this.uChop;
-      const uStateC = this.uState;
-      const uTimeC = this.uTime;
-
-      // Kernel 1: Time-evolve Hermitian spectrum `h(k, t)` & pack 8 real fields into 4 complex FFT slots (`buf0A`, `buf1A`).
-      const kSpec = Fn(() => {
-        const i = instanceIndex;
-        const x = int(i.mod(uint(N))).toVar();
-        const y = int(i.div(uint(N))).toVar();
-        const mx = x.lessThan(int(halfN)).select(float(x), float(x.sub(int(N)))).toVar();
-        const mz = y.lessThan(int(halfN)).select(float(y), float(y.sub(int(N)))).toVar();
-        const kx = mx.mul(dk).toVar();
-        const kz = mz.mul(dk).toVar();
-        const kLen = sqrt(kx.mul(kx).add(kz.mul(kz))).toVar();
-        const kSafe = max(kLen, float(1e-4)).toVar();
-        const omega = sqrt(kLen.mul(G)).toVar();
-        const ph = omega.mul(uTimeC).toVar();
-        const c = cos(ph).toVar();
-        const s = sin(ph).toVar();
-
-        const hc = h0Calm.element(i).toVar();
-        const hs = h0Storm.element(i).toVar();
-        const sMix = clamp(uStateC, 0, 1);
-        const h0r = hc.x.add(hs.x.sub(hc.x).mul(sMix)).toVar();
-        const h0i = hc.y.add(hs.y.sub(hc.y).mul(sMix)).toVar();
-        const hnr = hc.z.add(hs.z.sub(hc.z).mul(sMix)).toVar();
-        const hni = hc.w.add(hs.w.sub(hc.w).mul(sMix)).toVar();
-
-        // h(k,t) = h0(k)·e^(iωt) + h0*(-k)·e^(-iωt)
-        const hRe = h0r.mul(c).sub(h0i.mul(s)).add(hnr.mul(c).add(hni.mul(s))).toVar();
-        const hIm = h0r.mul(s).add(h0i.mul(c)).add(hni.mul(c).sub(hnr.mul(s))).toVar();
-        const valid = kLen.greaterThan(1e-4).select(float(1), float(0));
-        const nx = kx.div(kSafe).mul(valid).toVar();
-        const nz = kz.div(kSafe).mul(valid).toVar();
-
-        // Derivative `i·k·h`: (-k·hIm, +k·hRe). Displacement `-i·n·h`: (n·hIm, -n·hRe).
-        const dxRe = nx.mul(hIm).toVar();
-        const dxIm = nx.negate().mul(hRe).toVar();
-        const dzRe = nz.mul(hIm).toVar();
-        const dzIm = nz.negate().mul(hRe).toVar();
-        const sxRe = kx.negate().mul(hIm).toVar();
-        const sxIm = kx.mul(hRe).toVar();
-        const szRe = kz.negate().mul(hIm).toVar();
-        const szIm = kz.mul(hRe).toVar();
-        // Horizontal Jacobian terms `i·k_a·(-i·n_b·h) = k_a·n_b·h`.
-        const dxxRe = kx.mul(nx).mul(hRe).toVar();
-        const dxxIm = kx.mul(nx).mul(hIm).toVar();
-        const dzzRe = kz.mul(nz).mul(hRe).toVar();
-        const dzzIm = kz.mul(nz).mul(hIm).toVar();
-        const dxzRe = kx.mul(nz).mul(hRe).toVar();
-        const dxzIm = kx.mul(nz).mul(hIm).toVar();
-
-        // Pack pairs `a + i·b` (real-valued fields → `Re = a`, `Im = b` after inverse FFT!).
-        buf0A.element(i).assign(vec4(
-          hRe.sub(dxIm), hIm.add(dxRe),
-          dzRe.sub(sxIm), dzIm.add(sxRe),
-        ));
-        buf1A.element(i).assign(vec4(
-          szRe.sub(dxxIm), szIm.add(dxxRe),
-          dzzRe.sub(dxzIm), dzzIm.add(dxzRe),
-        ));
-      })().compute(count);
-
-      // Kernel 2: Stockham radix-2 butterfly stages (horizontal, then vertical) — zero bit-reversal pass!
-      const kPass: N[] = [];
-      let readA = true;
-      const pushButterfly = (horizontal: boolean, s: number): void => {
-        const half = 1 << s;
-        const span = half << 1;
-        const s0 = readA ? buf0A : buf0B;
-        const d0 = readA ? buf0B : buf0A;
-        const s1 = readA ? buf1A : buf1B;
-        const d1 = readA ? buf1B : buf1A;
-        readA = !readA;
-        kPass.push(Fn(() => {
-          const i = instanceIndex;
-          const x = int(i.mod(uint(N))).toVar();
-          const y = int(i.div(uint(N))).toVar();
-          const coord = horizontal ? x : y;
-          const block = coord.div(int(span));
-          const k = coord.mod(int(span));
-          const j = k.mod(int(half));
-          const p0 = block.mul(int(half)).add(j).toVar();
-          const p1 = p0.add(int(halfN)).toVar();
-          const idx0 = horizontal ? y.mul(int(N)).add(p0) : p0.mul(int(N)).add(x);
-          const idx1 = horizontal ? y.mul(int(N)).add(p1) : p1.mul(int(N)).add(x);
-          const ang = float(k).mul(TAU / span).toVar();
-          const wr = cos(ang).toVar();
-          const wi = sin(ang).toVar();
-
-          const a0 = s0.element(uint(idx0)).toVar();
-          const b0 = s0.element(uint(idx1)).toVar();
-          d0.element(i).assign(vec4(
-            a0.x.add(wr.mul(b0.x).sub(wi.mul(b0.y))),
-            a0.y.add(wr.mul(b0.y).add(wi.mul(b0.x))),
-            a0.z.add(wr.mul(b0.z).sub(wi.mul(b0.w))),
-            a0.w.add(wr.mul(b0.w).add(wi.mul(b0.z))),
-          ));
-
-          const a1 = s1.element(uint(idx0)).toVar();
-          const b1 = s1.element(uint(idx1)).toVar();
-          d1.element(i).assign(vec4(
-            a1.x.add(wr.mul(b1.x).sub(wi.mul(b1.y))),
-            a1.y.add(wr.mul(b1.y).add(wi.mul(b1.x))),
-            a1.z.add(wr.mul(b1.z).sub(wi.mul(b1.w))),
-            a1.w.add(wr.mul(b1.w).add(wi.mul(b1.z))),
-          ));
-        })().compute(count));
-      };
-      for (let s = 0; s < stages; s++) pushButterfly(true, s);
-      for (let s = 0; s < stages; s++) pushButterfly(false, s);
-
-      const final0 = readA ? buf0A : buf0B;
-      const final1 = readA ? buf1A : buf1B;
-
-      // Kernel 3: Unpack displacement, slopes, Jacobian folding & persistent breaking-crest foam into StorageTextures.
-      const kPack = Fn(() => {
-        const i = instanceIndex;
-        const x = uint(i.mod(uint(N)));
-        const y = uint(i.div(uint(N)));
-        const v0 = final0.element(i).toVar();
-        const v1 = final1.element(i).toVar();
-        const dy = v0.x;
-        const dx = v0.y.mul(uChopC);
-        const dz = v0.z.mul(uChopC);
-        const sx = v0.w;
-        const sz = v1.x;
-        const dxx = v1.y.mul(uChopC);
-        const dzz = v1.z.mul(uChopC);
-        const dxz = v1.w.mul(uChopC);
-
-        // Jacobian determinant `< 0.83` marks active crest breaking; gated smoothly off at rest (`0–4 m/s`).
-        const jac = float(1).add(dxx).mul(float(1).add(dzz)).sub(dxz.mul(dxz)).toVar();
-        const prevFoam = foamBuf.element(i).toVar();
-        const stateGate = smoothstep(0.12, 0.36, uStateC);
-        const steepFoam = clamp(sx.mul(sx).add(sz.mul(sz)).sub(0.115).mul(2.4), 0, 1);
-        const jacFoam = clamp(float(0.83).sub(jac).mul(2.85), 0, 1);
-        const instFoam = clamp(max(jacFoam, steepFoam.mul(0.82)), 0, 1).mul(stateGate);
-        const nextFoam = clamp(max(prevFoam.mul(0.942), instFoam), 0, 1).toVar();
-        foamBuf.element(i).assign(nextFoam);
-
-        const uvPx = uvec2(x, y);
-        textureStore(dispTex, uvPx, vec4(dx, dy, dz, jac)).toWriteOnly();
-        textureStore(gradTex, uvPx, vec4(sx, sz, nextFoam, sx.mul(sx).add(sz.mul(sz)))).toWriteOnly();
-      })().compute(count);
+      // Two spectra, two buffers between the passes, the foam, two textures.
+      totalBytes += N * N * (4 * 16 + 4 + 2 * 8);
 
       this.cascades.push({
-        cfg,
-        stages,
-        h0Attr: h0CalmAttr,
-        blendAttr: h0StormAttr,
-        foamEnergy: foamAttr,
-        dispTex,
-        gradTex,
-        kSpec,
-        kPass,
-        kPack,
-        uStateLerp: uStateC,
-        uChop: uChopC,
-        slopeVarianceCalm: calm.slopeVariance,
-        slopeVarianceStorm: storm.slopeVariance,
-        rmsCalm: calm.rmsHeight,
-        rmsStorm: storm.rmsHeight,
-        h0Calm: calm.h0,
-        h0Storm: storm.h0,
+        cfg, stages, dispTex, gradTex,
+        slopeVarianceCalm: calm.slopeVariance, slopeVarianceStorm: storm.slopeVariance,
+        rmsCalm: calm.rmsHeight, rmsStorm: storm.rmsHeight,
+        h0Calm: calm.h0, h0Storm: storm.h0,
       });
     });
 
     this.memoryBytes = totalBytes;
+  }
+
+  /** Turn the waves with the wind, degrees from +x to +z. The spectra stay as they are. */
+  setWindAngle(degrees: number): void {
+    const a = ((degrees - this.windAngle) * Math.PI) / 180;
+    this.uTurn.value.set(Math.cos(a), Math.sin(a));
   }
 
   /** Total expected RMS height of the short FFT layer (m) at `state`, for CPU/GPU agreement budgeting. */
@@ -881,47 +683,37 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
     return v;
   }
 
-  /** Advance clock & dispatch Stockham FFT compute shaders in one fused WebGPU compute pass (4–6 dispatches total). */
+  /** Work out the waves at `time`, s: two dispatches for each tile. On WebGL 2 it does nothing. */
   update(renderer: THREE.WebGPURenderer, time: number, state: number): void {
     if (this.disposed) return;
-    const clampedState = Math.max(0, Math.min(1, state));
-    this.uTime.value = time;
-    this.uState.value = clampedState;
-    if (this.ensureFast(renderer) && this.fast) {
-      const f = this.fast;
-      f.paramsData[0] = time;
-      f.paramsData[1] = clampedState;
-      f.paramsData[2] = this.uChop.value;
-      f.paramsData[3] = 0;
-      f.device.queue.writeBuffer(f.paramsBuf, 0, f.paramsData as BufferSource);
-      const enc = f.device.createCommandEncoder({ label: 'fftWaves' });
-      const pass = enc.beginComputePass({ label: 'fftWaves: workgroup stockham' });
-      for (const c of f.cascades) {
-        pass.setPipeline(c.rowPipe);
-        pass.setBindGroup(0, c.rowBg);
-        pass.dispatchWorkgroups(c.n);
-        pass.setPipeline(c.colPipe);
-        pass.setBindGroup(0, c.colBg);
-        pass.dispatchWorkgroups(c.n);
-      }
-      pass.end();
-      f.device.queue.submit([enc.finish()]);
-      return;
+    const f = this.ensureFast(renderer);
+    this.uState.value = Math.max(0, Math.min(1, state));
+    if (!f) return;
+    const p = this.paramsData;
+    p[0] = time;
+    p[1] = this.uState.value;
+    p[2] = this.uChop.value;
+    p[3] = foamKept(Number.isNaN(this.last) ? 0 : time - this.last);
+    this.last = time;
+    f.device.queue.writeBuffer(f.params, 0, p as BufferSource);
+    const enc = f.device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    for (const c of f.cascades) {
+      pass.setPipeline(c.row);
+      pass.setBindGroup(0, c.rowBind);
+      pass.dispatchWorkgroups(c.n);
+      pass.setPipeline(c.col);
+      pass.setBindGroup(0, c.colBind);
+      pass.dispatchWorkgroups(c.n);
     }
-    const list: N[] = [];
-    for (const c of this.cascades) {
-      list.push(c.kSpec);
-      for (const p of c.kPass) list.push(p);
-      list.push(c.kPack);
-    }
-    if (list.length) (renderer as N).compute(list);
+    pass.end();
+    f.device.queue.submit([enc.finish()]);
   }
 
-  /** Build TSL sampler nodes for `StormSeaProExtension` (distance-filtered displacement, slope, foam & roughness variance). */
+  /** Shader nodes that read the waves: how far a point of the grid moves; the slope, foam and roughness at a pixel. */
   buildShaderNodes(): {
     sampleDisp: (worldXZ: N, cellSize: N, damp: N) => { offset: { x: N; y: N; z: N }; foam: N };
     sampleSlopeAndFoam: (worldXZ: N, eyeDist: N, vy: N, damp: N) => { slope: N; foam: N; varAdd: N; pinch: N };
-    getSlopeVarUniforms: () => N[];
   } {
     const nodes = this.cascades.map((c) => ({
       cfg: c.cfg,
@@ -930,15 +722,19 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       varC: c.slopeVarianceCalm,
       varS: c.slopeVarianceStorm,
     }));
-    const uState = this.uState;
+    const { uState, uTurn } = this;
+    // Into the frame the spectra were made in, and back.
+    const into = (p: N): N => vec2(p.x.mul(uTurn.x).add(p.y.mul(uTurn.y)), p.y.mul(uTurn.x).sub(p.x.mul(uTurn.y)));
+    const back = (x: N, z: N): { x: N; z: N } => ({ x: x.mul(uTurn.x).sub(z.mul(uTurn.y)), z: z.mul(uTurn.x).add(x.mul(uTurn.y)) });
 
     const sampleDisp = (worldXZ: N, cellSize: N, damp: N): { offset: { x: N; y: N; z: N }; foam: N } => {
       const ox = float(0).toVar();
       const oy = float(0).toVar();
       const oz = float(0).toVar();
       const fm = float(0).toVar();
+      const at = into(worldXZ).toVar();
       for (const n of nodes) {
-        const uv = worldXZ.div(n.cfg.length);
+        const uv = at.div(n.cfg.length);
         // Smoothly fade short FFT waves before the grid cells under-sample them (zero vertex swimming).
         const fade = clamp(float(1).sub(cellSize.sub(n.cfg.minLambda * 0.6).div(n.cfg.minLambda * 1.4)), 0, 1);
         const w = fade.mul(damp).toVar();
@@ -948,7 +744,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
         oz.addAssign(d.z.mul(w));
         fm.assign(max(fm, clamp(float(0.75).sub(d.w).mul(1.2), 0, 1).mul(w)));
       }
-      return { offset: { x: ox, y: oy, z: oz }, foam: fm };
+      const o = back(ox, oz);
+      return { offset: { x: o.x, y: oy, z: o.z }, foam: fm };
     };
 
     const sampleSlopeAndFoam = (worldXZ: N, eyeDist: N, vy: N, damp: N) => {
@@ -958,8 +755,9 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       const varAdd = float(0).toVar();
       const pinch = float(0).toVar();
       const px = eyeDist.mul(0.0017).div(max(vy, 0.06)).toVar();
+      const at = into(worldXZ).toVar();
       for (const n of nodes) {
-        const uv = worldXZ.div(n.cfg.length);
+        const uv = at.div(n.cfg.length);
         const texel = n.cfg.length / n.cfg.size;
         // Dupuy & Bruneton variance handoff: keep crisp slopes up close, move filtered slope energy into GGX roughness!
         const w = clamp(float(1).sub(px.sub(texel * 1.2).div(texel * 4.5)), 0, 1).toVar();
@@ -973,11 +771,11 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
         // Unresolved high-frequency energy converts smoothly to roughness variance (`α² += (1 - w²) · σ²`).
         varAdd.addAssign(float(1).sub(w.mul(w)).mul(sv).mul(damp));
       }
-      return { slope: vec2(sx, sz), foam, varAdd, pinch };
+      const o = back(sx, sz);
+      return { slope: vec2(o.x, o.z), foam, varAdd, pinch };
     };
 
-    void abs;
-    return { sampleDisp, sampleSlopeAndFoam, getSlopeVarUniforms: () => [uState] };
+    return { sampleDisp, sampleSlopeAndFoam };
   }
 
   dispose(): void {

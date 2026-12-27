@@ -130,6 +130,12 @@ export interface StormSeaProExtension {
   hullCutout?: (worldXZ: N) => N;
   /** Set `true` to replace default scrolling normal-sheet ripples with FFT slopes (`phone`/WebGL keep default). */
   replaceRipples?: boolean;
+  /**
+   * The picture behind the surface, linear rgb, at an offset in screen coordinates. With it the sea is drawn last of
+   * all that is solid: it writes depth like the rest, a soft shore runs up the sand itself, and from below the world
+   * above shows in Snell's window. The camera's own fog under water is the post chain's, not this material's.
+   */
+  behind?: ((offset: N) => N) | null;
   /** Set `true` to enable physical 48.6° Snell's window + total internal reflection on underwater backfaces. */
   snellWindow?: boolean;
 }
@@ -761,7 +767,10 @@ export class StormSea {
         const po = pro.vertexOffset(base, cellSize, vDepth, vDamp, uTime, uState);
         o.addAssign(vec3(po.x, po.y, po.z));
       }
-      if (this.softShore) {
+      if (pro && this.softShore) {
+        // The film that runs up the beach lies on it, thinner the further it gets.
+        o.y.assign(max(o.y, min(vDepth.negate().add(0.03), 0.9)));
+      } else if (this.softShore) {
         // Keep shallow wave troughs above the flat y = 0 sand plane so dry ground never pokes Angular triangles through swash.
         o.y.assign(mix(max(o.y, float(0.025)), o.y, smoothstep(0.6, 3.2, vDepth)));
       }
@@ -778,7 +787,9 @@ export class StormSea {
     material.name = 'storm-sea';
     material.lights = false;
     material.fog = false;
-    if (this.softShore) {
+    if (pro?.behind) {
+      if (!pro.hullCutout) material.userData.prePassSkipColor = true;
+    } else if (this.softShore) {
       material.transparent = true;
       material.depthWrite = false;
     }
@@ -1084,7 +1095,16 @@ export class StormSea {
         col.assign(select(this.uDiagLayer.lessThan(1.5), fOnly, gOnly));
       });
       if (this.clipLand) {
-        if (pro?.snellWindow) {
+        if (pro?.snellWindow && pro.behind) {
+          // From below: the world above inside 48.6° of straight up, bent by the waves; outside it the water mirrors itself.
+          const upCos: N = clamp(dot(Nn, V.negate()), 0, 1).toVar();
+          const open48: N = smoothstep(0.60, 0.72, upCos);
+          const above: N = pro.behind(vec2(Nn.x, Nn.z).mul(0.16)).mul(1.15).add(this.uSunColor.mul(pow(clamp(dot(V.negate(), L), 0, 1), 60).mul(2)));
+          const mirror: N = mix(this.uDeep, this.uScatter, smoothstep(0.05, 0.6, upCos).mul(0.55)).mul(ambient.mul(1.5).add(this.uSunColor.mul(0.16)));
+          const rim: N = exp(upCos.sub(0.64).mul(upCos.sub(0.64)).negate().mul(160)).mul(0.4);
+          const under: N = mix(mirror, above, open48).add(this.uScatter.mul(rim).mul(ambient)).add(foamLight.mul(clamp(foam, 0, 1)).mul(0.16));
+          col.assign(select(frontFacing, col, under));
+        } else if (pro?.snellWindow) {
           // Physical Snell's window (critical angle 48.6°, cos ≈ 0.661) + luminous turquoise TIR ceiling & horizon haze.
           const upCos: N = clamp(dot(Nn, V.negate()), 0, 1);
           const winMask: N = smoothstep(0.52, 0.70, upCos);
@@ -1120,8 +1140,14 @@ export class StormSea {
       const linAmount: N = smoothstep(this.uFogNear, this.uFogFar, eyeDist);
       const haze: N = mix(expAmount, linAmount, this.uFogLinear);
       const targetFog: N = mix(fogCol, linCol, this.uFogLinear);
-      const outCol: N = mix(col, targetFog, haze);
+      let outCol: N = mix(col, targetFog, haze);
       if (pro?.hullCutout) If(pro.hullCutout(world.xz).lessThan(0.5), () => { Discard(); });
+      if (pro?.behind) {
+        // From below there is no haze: that is the post chain's.
+        if (this.clipLand) outCol = select(frontFacing, outCol, col);
+        if (this.softShore) outCol = mix(pro.behind(vec2(0)), outCol, swashAlpha);
+        return vec4(max(outCol, vec3(0)), 1);
+      }
       return vec4(max(outCol, vec3(0)), swashAlpha);
     })();
     return material;

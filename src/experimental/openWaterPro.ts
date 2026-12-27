@@ -1,23 +1,22 @@
 /**
- * Fresnel Engine — Open Water Pro (`src/experimental/openWaterPro.ts`).
+ * The open sea in full (`OpenWaterPro`): `StormSea`'s long swell, the same for boats on the processor and for the
+ * picture, with everything the newer water modules add to it. Games that don't import `fresnel-engine/experimental`
+ * don't download it.
  *
- * Opt-in ocean upgrade built directly on top of **`StormSea`** (`src/webgpu/water/stormSea.ts`) — zero fourth sea
- * class, zero download cost for games that do not import `fresnel-engine/experimental`.
- *
- * Tier policy:
- *  - **`phone` or WebGL 2:** keeps classic `StormSea` 6-wave Gerstner + scrolling normal-sheet ripples,
- *    plus optional `ShoreSprayEmitter`, `UnderwaterLensRig`, and `KelvinWakeField` (`<= 165` draws, `<= 310k` tris).
- *  - **`high` WebGPU:** adds 2×128² Stockham FFT cascades (`47 m`, `13.7 m`), Snell shore refraction & multi-line
- *    breakers, Langmuir wind streaks, Beer-Lambert optics, chromatic caustics, thin-crest SSS, Toksvig/Dupuy-Bruneton
- *    GGX glints, height-raising Kelvin V-wake, hull cockpit cutout, and `256` GPU wave-riding floaters.
- *  - **`ultra` WebGPU:** adds 3 cascades (`256² @ 53 m`, `128² @ 14.9 m`, `128² @ 4.3 m`) and `512` GPU floaters.
+ * - high and ultra on WebGPU: short waves from a wind spectrum (two or three tiles, `FftWaveCascades`).
+ * - high and ultra, both backends: water that takes red light first and shows the bed bent by the waves, the
+ *   world above seen from below.
+ * - every tier: the colour of clear or cloudy water with a net of sunlight on its bed, waves that turn towards a beach
+ *   and break there, a wake that raises the water, spray, floating things if asked for.
+ * - phone and low: `StormSea`'s own ripples, and a bed of one colour.
  */
 import * as THREE from 'three/webgpu';
-import { screenUV, uniform } from 'three/tsl';
+import { cameraPosition, length, screenUV, smoothstep, uniform, viewportTexture } from 'three/tsl';
 import {
   DEFAULT_SEA_WAVES,
   StormSea,
   seaFoamTexture,
+  type SeaLighting,
   type SeaWave,
   type StormSeaMeshOptions,
   type StormSeaOptions,
@@ -29,69 +28,69 @@ import {
   FftWaveCascades,
   type FftCascadeConfig,
 } from '../webgpu/water/fftWaves';
-import { applyShorePhysics, applyWetShoreAlbedo, CurlingShoreBreakers, type CurlingWaveArc } from '../webgpu/water/shorePhysics';
+import { applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
+import { applyShoreRollers, shoreRollerAt, shoreRollerNode } from '../webgpu/water/shoreRollers';
 import { applyBreakerFoam, applyWetRockAlbedo, ShoreSprayEmitter, type SprayBarrier } from '../webgpu/water/breakerFoam';
 import { applySideBounceCaustics, applySubmergedCaustics, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
-import { UnderwaterLensRig } from '../webgpu/water/underwaterLens';
+import { WaterOnLens, WaterSpecks } from '../webgpu/water/underwaterLens';
 import { createHullCutoutController, KelvinWakeField, type KelvinBoatInput } from '../webgpu/water/kelvinWake';
 import { GpuFloaters } from '../webgpu/water/gpuFloaters';
 
 export {
   applyWetShoreAlbedo,
+  shoreRollerAt,
   applyWetRockAlbedo,
   applySubmergedCaustics,
   applySideBounceCaustics,
   WATER_TYPES,
-  CurlingShoreBreakers,
   ShoreSprayEmitter,
-  UnderwaterLensRig,
+  WaterOnLens,
+  WaterSpecks,
   KelvinWakeField,
   GpuFloaters,
   FftWaveCascades,
 };
-export type { KelvinBoatInput, SprayBarrier, FftCascadeConfig, CurlingWaveArc, WaterTypeName };
+export type { KelvinBoatInput, SprayBarrier, FftCascadeConfig, WaterTypeName };
 
 export type OpenWaterTier = 'phone' | 'low' | 'medium' | 'high' | 'ultra';
 
 export interface OpenWaterProOptions extends StormSeaOptions {
   tier?: OpenWaterTier;
-  /** Explicitly disable pro extensions to render baseline `StormSea` for exact same-camera comparisons. */
+  /** Plain `StormSea`, to compare with. */
   baselineOnly?: boolean;
   /** Mesh options forwarded to `StormSea.createMesh`. */
   mesh?: Omit<StormSeaMeshOptions, 'pro'>;
-  /** Explicit FFT cascade preset override (WebGPU only). */
+  /** The tiles of short waves (WebGPU only; default by tier). */
   cascades?: readonly FftCascadeConfig[];
-  /** Coastal boulder/quay barriers that generate rhythmic wave-hit spray bursts. */
+  /** Rocks and walls that waves break against: spray flies up where one rises. */
   barriers?: SprayBarrier[];
-  /** Optional near-camera 3D curling breaker wave arcs along the shallow beach. */
-  curlingArcs?: CurlingWaveArc[];
-  /** Optional live water-type preset (`lagoon`, `openOcean`, `murkyCoast`, `harbour`). */
+  /** What kind of water (default: the colours given to `StormSea`). */
   waterType?: WaterTypeName;
-  /** Optional sky/environment reflection override (clouds sky fallback, SSR march, or 1/3 calm planar mirror). */
+  /** What the water mirrors instead of the plain gradient from horizon to zenith. */
   skyReflectOverride?: StormSeaProExtension['skyReflectOverride'];
-  /** Enable height-displacing Kelvin V-wake (default `true`). */
+  /** A wake for the boat given to `update` (default true). */
   kelvinWake?: boolean;
-  /** Enable tapered hull cockpit cutout so open boats stay dry (default `false`). */
+  /** No water inside that boat's hull (default false; for an open boat). */
   hullCutout?: boolean;
-  /** Number of GPU wave-riding floaters (`0` disables; defaults: `0` phone, `256` high, `512` ultra). */
+  /** How many crates, buoys and rings float about, moved in the shader (default 0). */
   floaterCount?: number;
-  /** Placement predicate for floaters (return `false` inside land/quays/boats). */
+  /** False where none may float. */
   allowFloaterAt?: (x: number, z: number) => boolean;
-  /** Optional placement center `[x, z]` for floaters. */
+  /** The middle of where they float. */
   floaterCenter?: readonly [number, number];
-  /** Optional seabed prepass texture for true bent screen-space refraction. */
-  refractTex?: THREE.Texture | null;
-  /** Optional live scene color texture captured only while lens drops are active (enables true bent drops). */
-  lensBgTex?: THREE.Texture | null;
-  /** Optional sunlight visibility mask (`0` under quay/rocks/cloud, `1` open sunlit seabed) for caustics. */
+  /**
+   * Show what lies in the water, bent by the waves (default: high and ultra). The sea is then drawn after all that is
+   * solid and takes one copy of the picture a frame.
+   */
+  refraction?: boolean;
+  /** Where the sun reaches the bed, 0 … 1: no net of light under a jetty. */
   sunLitMask?: (worldXZ: any, depth: any, sunDir: any) => any;
-  /** Beer-Lambert RGB extinction coefficients `[r, g, b]` (default clear coastal turquoise). */
+  /** How much red, green and blue each metre of water takes, 1/m. */
   extinction?: readonly [number, number, number];
-  /** Enable underwater Snell's window + god-ray shafts + marine snow + split waterline + lens drops (default `true`). */
+  /** The camera goes under: the surface is drawn from below too (default true). For the lens, see `WaterOnLens`. */
   underwater?: boolean;
 }
 
-/** Detect whether a Three r186 renderer is using the WebGPU backend (safe in Node tests too). */
 function isWebGPURenderer(renderer: THREE.WebGPURenderer | null | undefined): boolean {
   if (!renderer) return false;
   const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend;
@@ -105,8 +104,6 @@ export class OpenWaterPro {
   readonly fft: FftWaveCascades | null = null;
   readonly wake: KelvinWakeField | null = null;
   readonly spray: ShoreSprayEmitter | null = null;
-  readonly curling: CurlingShoreBreakers | null = null;
-  readonly underwater: UnderwaterLensRig | null = null;
   readonly floaters: GpuFloaters | null = null;
   readonly isProActive: boolean;
   readonly isWebGPU: boolean;
@@ -117,19 +114,18 @@ export class OpenWaterPro {
   private readonly uExtinction = uniform(new THREE.Vector3(0.44, 0.13, 0.10));
   private readonly uCausticScale = uniform(1.0);
   private readonly hullCutoutCtrl: ReturnType<typeof createHullCutoutController> | null = null;
-  private refractTex: THREE.Texture | null;
+  private readonly framebuffer: THREE.FramebufferTexture | null = null;
   private disposed = false;
 
   constructor(renderer: THREE.WebGPURenderer | null, opts: OpenWaterProOptions = {}) {
     this.tier = opts.tier ?? 'high';
     this.isWebGPU = isWebGPURenderer(renderer);
     const baseline = opts.baselineOnly === true;
-    const usePro = !baseline && this.tier !== 'phone' && this.tier !== 'low';
-    const useFft = usePro && this.isWebGPU;
+    const usePro = !baseline, large = this.tier !== 'phone' && this.tier !== 'low';
+    const useFft = usePro && large && this.isWebGPU;
     this.isProActive = usePro;
-    this.refractTex = opts.refractTex ?? null;
 
-    this.group.name = baseline ? 'openWater: baseline StormSea' : `openWater: pro (${this.tier})`;
+    this.group.name = baseline ? 'openWater: plain' : `openWater (${this.tier})`;
     const waves: readonly SeaWave[] = opts.waves ?? DEFAULT_SEA_WAVES;
     const windAngle = opts.windAngle ?? 30;
     const windRad = (windAngle * Math.PI) / 180;
@@ -165,12 +161,24 @@ export class OpenWaterPro {
     this.uExtinction.value.set(extinction[0], extinction[1], extinction[2]);
     if (opts.waterType) this.setWaterType(opts.waterType);
 
+    let behind: ((offset: any) => any) | null = null;
+    if (usePro && (opts.refraction ?? large)) {
+      // Of the picture's own kind: half floats, linear. (Three makes it as large as the target it is copied from.)
+      const picture = (this.framebuffer = new THREE.FramebufferTexture(1, 1));
+      picture.name = 'openWater: behind the surface';
+      picture.type = THREE.HalfFloatType;
+      picture.minFilter = picture.magFilter = THREE.LinearFilter;
+      const node: any = (viewportTexture as any)(screenUV, null, picture);
+      behind = (offset) => node.sample(screenUV.add(offset).clamp(0.001, 0.999)).rgb;
+    }
+
     let proExt: StormSeaProExtension | null = null;
     if (!baseline) {
       proExt = {
+        behind,
         replaceRipples: Boolean(fftNodes),
         snellWindow: usePro || opts.underwater !== false,
-        vertexOffset: (worldXZ, cellSize, _depth, damp) => {
+        vertexOffset: (worldXZ, cellSize, depth, damp, time, state) => {
           let ox: any = 0;
           let oy: any = 0;
           let oz: any = 0;
@@ -179,6 +187,11 @@ export class OpenWaterPro {
             ox = d.offset.x;
             oy = d.offset.y;
             oz = d.offset.z;
+          }
+          if (usePro) {
+            // Rollers up the beach, until the grid is too coarse for them.
+            const h = shoreRollerNode(worldXZ, depth, time, state).height.mul(smoothstep(9, 3, cellSize));
+            oy = typeof oy === 'number' ? h : oy.add(h);
           }
           if (wakeField) {
             const w = wakeField.sampleNode(worldXZ);
@@ -195,22 +208,7 @@ export class OpenWaterPro {
             ctx.pinch.addAssign(f.pinch);
           }
           if (usePro) {
-            applyShorePhysics({
-              coastTex: ctx.coastTex,
-              coastUv: ctx.coastUv,
-              coastInside: ctx.coastInside,
-              coastSize: ctx.coastSize,
-              world: ctx.world,
-              depth: ctx.depth,
-              open: ctx.open,
-              time: ctx.time,
-              state: ctx.state,
-              slope: ctx.slope,
-              pinch: ctx.pinch,
-              breakerOut: ctx.breaker,
-              shoreNormalOut: ctx.shoreNormal,
-              wetFadeOut: ctx.wetFade,
-            });
+            applyShoreRollers(ctx);
             applyBreakerFoam({
               foamTex,
               worldXZ: ctx.world.xz,
@@ -249,8 +247,8 @@ export class OpenWaterPro {
                 lift: ctx.lift,
                 churn: ctx.churn,
                 time: ctx.time,
-                refractTex: this.refractTex,
-                screenUv: screenUV,
+                behind,
+                eyeDist: length(cameraPosition.sub(ctx.world)),
                 extinction,
                 extinctionNode: this.uExtinction,
                 causticGainNode: this.uCausticScale,
@@ -273,28 +271,13 @@ export class OpenWaterPro {
     });
     this.group.add(this.mesh);
 
-    if (!baseline && opts.barriers && opts.barriers.length > 0) {
+    if (!baseline && opts.barriers) {
       this.spray = new ShoreSprayEmitter(opts.barriers, this.tier === 'phone' ? 96 : 220);
-      this.spray.setWaveSampler((x, z, t) => this.sea.heightAt(x, z, t));
+      this.spray.setWaveSampler((x, z) => this.heightAt(x, z));
       this.group.add(this.spray.mesh);
     }
 
-    if (usePro && opts.curlingArcs && opts.curlingArcs.length > 0) {
-      this.curling = new CurlingShoreBreakers(opts.curlingArcs);
-      this.group.add(this.curling.mesh);
-    }
-
-    if (!baseline && opts.underwater !== false) {
-      this.underwater = new UnderwaterLensRig({
-        speckCount: this.tier === 'phone' ? 80 : this.tier === 'ultra' ? 320 : 220,
-        shaftCount: this.tier === 'phone' ? 4 : 6,
-        waterLevel: opts.level ?? 0,
-        lensBgTex: opts.lensBgTex ?? null,
-      });
-      this.group.add(this.underwater.group);
-    }
-
-    const fCount = opts.floaterCount ?? (baseline ? 0 : this.tier === 'ultra' ? 512 : this.tier === 'high' ? 256 : 0);
+    const fCount = opts.floaterCount ?? 0;
     if (fCount > 0) {
       this.floaters = new GpuFloaters({
         count: fCount,
@@ -315,12 +298,7 @@ export class OpenWaterPro {
       (this.wake ? this.wake.res * this.wake.res * 8 : 0);
   }
 
-  /** Attach camera-locked waterline split meniscus & surfacing lens drops. */
-  attachCamera(camera: THREE.PerspectiveCamera): void {
-    this.underwater?.attachToCamera(camera);
-  }
-
-  /** Switch water-type preset (`lagoon`, `openOcean`, `murkyCoast`, `harbour`) live without recompiling shaders. */
+  /** Change the kind of water. Nothing is compiled. */
   setWaterType(name: WaterTypeName): void {
     const p = WATER_TYPES[name];
     this.waterType = name;
@@ -329,58 +307,45 @@ export class OpenWaterPro {
     this.sea.setColors(p.deep, p.scatter, p.bottom);
   }
 
-  /** Eased live wind speed (m/s), wave height (m trough-to-crest up to 10 m), and swell direction (degrees). */
-  setEnvironment(opts: { windSpeed?: number; waveHeight?: number; swellDirection?: number }, easeSec = 0): void {
+  /**
+   * Wind (m/s; it sets the state of the sea), the height of the waves (1 as made) and where the wind blows to (degrees
+   * from +x to +z), reached in `easeSec` seconds. Boats and the picture change together.
+   */
+  setEnvironment(opts: { windSpeed?: number; waveScale?: number; windAngle?: number }, easeSec = 0): void {
     this.sea.setEnvironment(opts, easeSec);
   }
 
-  /** Update optional bent seabed prepass texture at runtime. */
-  setRefractTexture(tex: THREE.Texture | null): void {
-    this.refractTex = tex;
+  /** The light on the water, spray and all: `StormSea.setLighting`. */
+  setLighting(light: SeaLighting): void {
+    this.sea.setLighting(light);
+    this.spray?.setLight(light.sunColor, light.horizon);
   }
 
-  /** Advance waves, FFT compute cascades, Kelvin wake, spray, floaters, and underwater lens rig. */
-  update(
-    renderer: THREE.WebGPURenderer | null,
-    dt: number,
-    camera: THREE.PerspectiveCamera,
-    sunDir: THREE.Vector3,
-    boat?: KelvinBoatInput | null,
-    sunColor?: THREE.Color | null,
-  ): void {
+  private readonly coast = { depth: 0, shelter: 1 };
+  private readonly roller = { height: 0, foam: 0 };
+  /** The surface with the boat's wake and the rollers on it, m. (The short waves, a few centimetres, are only in the picture.) */
+  heightAt(x: number, z: number): number {
+    const { sea } = this;
+    let h = sea.heightAt(x, z) + (this.wake?.sampleHeight(x, z) ?? 0);
+    if (this.isProActive) h += shoreRollerAt(x, z, sea.coastAt(x, z, this.coast).depth, sea.time, sea.state, this.roller).height;
+    return h;
+  }
+
+  /** One frame: the waves, the wake of `boat`, spray and what floats. Makes nothing. */
+  update(renderer: THREE.WebGPURenderer | null, dt: number, camera: THREE.PerspectiveCamera, boat?: KelvinBoatInput | null): void {
     if (this.disposed) return;
-    this.sea.update(dt, camera.position);
-    if (this.fft && renderer && this.isWebGPU) {
-      this.fft.update(renderer, this.sea.time, this.sea.state);
+    const { sea } = this;
+    sea.update(dt, camera.position);
+    if (this.fft && renderer) {
+      this.fft.setWindAngle(sea.windAngle);
+      this.fft.update(renderer, sea.time, sea.state);
     }
-    if (this.wake && boat) {
-      this.wake.update(boat, this.sea.time);
+    if (boat) {
+      this.wake?.update(boat, sea.time);
+      this.hullCutoutCtrl?.update(boat);
     }
-    if (this.hullCutoutCtrl && boat) {
-      this.hullCutoutCtrl.update(boat);
-    }
-    if (this.spray) {
-      const sunTint = Math.min(1.0, Math.max(0.28, sunDir.y * 1.4 + 0.3));
-      this.spray.update(dt, this.sea.time, this.sea.state, camera, sunTint);
-    }
-    if (this.curling) {
-      const p = WATER_TYPES[this.waterType];
-      const sunCol = sunColor ? sunColor.clone() : new THREE.Color(1, 0.96, 0.88).multiplyScalar(Math.max(0.05, Math.min(1.0, sunDir.y * 2.2)));
-      this.curling.update(this.sea.time, this.sea.state, sunDir, sunCol, new THREE.Color(p.deep), new THREE.Color(p.scatter));
-    }
-    if (this.floaters) {
-      this.floaters.update(this.sea.time, this.sea.state);
-    }
-    if (this.underwater) {
-      this.underwater.update(
-        dt,
-        this.sea.time,
-        camera,
-        (x, z) => this.sea.heightAt(x, z),
-        sunDir,
-        this.sea.state,
-      );
-    }
+    this.spray?.update(dt, sea.time, sea.state);
+    this.floaters?.update(sea.time, sea.state, sea.windAngle, sea.waveScale);
   }
 
   dispose(): void {
@@ -390,8 +355,7 @@ export class OpenWaterPro {
     this.fft?.dispose();
     this.wake?.dispose();
     this.spray?.dispose();
-    this.curling?.dispose();
-    this.underwater?.dispose();
+    this.framebuffer?.dispose();
     this.floaters?.dispose();
     this.group.removeFromParent();
   }
