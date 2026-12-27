@@ -99,3 +99,35 @@ it('uses real simulation fire and reload timing without changing the next match'
   );
   expect(tryWeapon({}, 0, 10)).toEqual(before);
 });
+
+import { arenaChecksum } from '../../examples/tethered/src/sim/arenaChecksum';
+import { arenaBytes } from '../../examples/studio/arenas/file';
+
+it('checks exact file identity independently of field order and formatting', () => {
+  const a = sample();
+  const b = Object.fromEntries(Object.entries(a).reverse()) as typeof a;
+  expect(arenaChecksum(b)).toBe(arenaChecksum(a));
+  const c = structuredClone(a);
+  c.boxes[0].min.x += 1e-8;
+  expect(arenaChecksum(c)).not.toBe(arenaChecksum(a));
+});
+it('rejects huge UTF-8, excess items and invalid nested numbers before registration', () => {
+  const a = sample();
+  expect(() => readArena(JSON.stringify({ ...a, notes: '☀'.repeat(arenaBytes / 2) }))).toThrow(/2 MiB/);
+  expect(() => readArena({ ...a, boxes: Array(5001).fill(a.boxes[0]) })).toThrow(/boxes/);
+  expect(() => readArena({ ...a, relays: [{ x: 0, y: 0, z: 0, radius: '3' }] })).toThrow(/radius/);
+  expect(() => readArena({ ...a, relays: [{ x: 0, y: 0, z: 0, yaw: NaN }] })).toThrow(/yaw/);
+  expect(() => readArena({ ...a, boxes: [{ ...a.boxes[0], kind: 'constructor' }] })).toThrow(/kind/);
+});
+it('keeps extension fields when a designer document becomes a native map file', () => {
+  const a = readArena({
+    ...sample(),
+    relays: [{ x: 0, y: 0, z: 0, radius: 5, yaw: 1 }],
+    vehicles: [{ pos: { x: 4, y: 0, z: 2 }, yaw: 1, kind: 'bike', team: -1, radius: 4 }],
+  });
+  const copy = readArena(mapToJSON(buildMap(docFromMap(a, false)).map));
+  expect(copy.look).toEqual(a.look);
+  expect(copy.arsenal).toEqual(a.arsenal);
+  expect(copy.relays).toEqual(a.relays);
+  expect(copy.vehicles).toEqual(a.vehicles);
+});

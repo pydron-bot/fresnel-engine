@@ -105,6 +105,8 @@ try {
       id: w.map.id,
       tick: w.tick,
       players: w.players.length,
+      look: w.map.look,
+      arsenal: w.map.arsenal,
       relays: w.map.relays,
       vehicles: w.map.vehicles,
     };
@@ -112,7 +114,23 @@ try {
   console.log(result);
   assert.equal(result.id, raw.id);
   assert.ok(result.players >= 2);
+  assert.deepEqual(result.look, raw.look);
+  assert.deepEqual(result.arsenal, raw.arsenal);
+  assert.deepEqual(result.vehicles, raw.vehicles);
   await shot('06-match', game);
+  await game.evaluate(() => {
+    const maps = JSON.parse(localStorage['tethered.maps']);
+    maps['custom:slipway'].spawns[0][0].pos.y = 'not a number';
+    localStorage.setItem('tethered.maps', JSON.stringify(maps));
+  });
+  await game.reload();
+  const notice = game.getByRole('alertdialog');
+  await notice.waitFor({ timeout: 40000 });
+  assert.match(await notice.textContent(), /spawns/);
+  await notice.getByRole('button').tap();
+  await game.waitForFunction(() => window.__tether?.match?.world?.tick > 0, null, { timeout: 100000 });
+  assert.notEqual(await game.evaluate(() => window.__tether.match.world.map.id), raw.id);
+  console.log('A bad arena explained the spawn error and the fallback match continued.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
