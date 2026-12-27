@@ -72,7 +72,7 @@ rig.pitch = 0.16;
 
 `InputManager` reads the keyboard, the mouse and a gamepad. The camera rig follows somebody and swings around behind them.
 
-Look at the two angles. The walker faces west at `-1.5`, and the camera looks west at `1.5`. A person's angle counts from the front of the model. A camera's angle counts from where a three.js camera looks, which is its back. So the two are half a turn apart and never the same number.
+Look at the two angles. Both mean west: `-1.5` for the walker, `1.5` for the camera. That is because a walker with the angle 0 faces south, and a camera with the angle 0 looks north. So never give one the angle of the other.
 
 ## Move, then draw
 
