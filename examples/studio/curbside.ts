@@ -3,7 +3,7 @@ import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
-import { plantedDistrict } from '../curbside-city/districtPlanting';
+import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
 import type { CurbsideMapId } from '../curbside-city/places/ids';
 import { listWorlds } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
@@ -562,12 +562,8 @@ async function open() {
     const res = await fetch('../assets/curbside/maps/' + id + '.json');
     if (!res.ok) throw Error('Map download failed');
     let text = await res.text();
-    const planting = plantedDistrict(id as CurbsideMapId);
-    if (planting.length) {
-      const raw = JSON.parse(text);
-      raw.props.push(...planting);
-      text = JSON.stringify(raw);
-    }
+    const planted = withPlants(JSON.parse(text), id as CurbsideMapId);
+    if (planted) text = JSON.stringify(planted);
     if (n !== ticket) return;
     let saved: string | null = null;
     try {
@@ -631,11 +627,16 @@ el('reset').onclick = () => {
 };
 el('export').onclick = () => {
   if (!doc) return;
+  const plants = plantsKnown(doc.map),
+    ask = plantsQuestion(doc.map);
+  if (ask && !confirm(ask)) return status('Not exported');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([doc.export()], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([doc.exportForGame()], { type: 'application/json' }));
   a.download = doc.map.id + '.json';
   a.click();
   unsaved = false;
+  if (plants && !doc.map.planting)
+    status(`Exported. This map has no street plants: the game adds its own ${plants}`);
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 el('open').onclick = () => el('file').click();

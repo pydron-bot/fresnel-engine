@@ -10,13 +10,24 @@
 
 This page edits Curbside map format 1. It preserves story and activity data. Studio Worlds handles separate .fworld projects with imported GLB files. A model placed there will not appear in Curbside. The map editor uses the in-game prop catalog.
 
-After `npm run build:demo`, run `npm run test:curbside:studio` to exercise phone layout, four maps, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.
+After `npm run build:demo`, run `npm run test:curbside:studio` to exercise phone layout, seven maps, the exported file, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.
 
 ### Inspect a placement
 
 Open the inspector, select a streetlamp and drag its model to orbit. The viewer loads the prop pack on demand, shares one canvas and redraws on input. Its neutral studio lighting makes the shape easy to inspect. Paint and daylight should be checked in the game. A procedural prop without a standalone mesh uses the test drive for preview.
 
-The original map layouts are preserved. Test Lake has new placements in its JSON. Fresh City, Low Key and Northridge drafts include the additional vegetation from `districtPlanting.json`. An older local draft keeps its existing plants until you choose Original. Export the old draft first to keep a copy. Street landmarks depend on fixed road coordinates and stay off for custom layouts.
+The original map layouts are preserved. Test Lake has new placements in its JSON. Fresh City, Low Key and Northridge drafts include the additional vegetation from `districtPlanting.json`. Street landmarks depend on fixed road coordinates and stay off for custom layouts.
+
+### Street plants in the exported file
+
+The game adds 132 street plants to the City, 131 to Low Key and 96 to Northridge, after everything else, because a tree's model goes by its place in the list. Studio shows them among the props with a mark, `planted`. **Export** writes the marked ones to a list of their own, `planting`, and the rest to `props`. The game uses `planting` in place of its own list, so an unedited export gives the same town, and a plant you moved or removed stays moved or removed.
+
+- Test drives, My Maps, Director and Import read both lists as one.
+- A draft, project or campaign from before the marks is compared with the known plants. If all are where Studio put them, nothing changes for you. If only some are, Export asks first and then writes the plants as the draft shows them. One you had moved stays a plant if it stands between two known ones in the list.
+- A map with none of them is exported without the list, and the game adds its own.
+- **Export** in Studio's list of projects writes the same file. A file from a project's folder is a draft, with the marks still in it: open it in Studio and export it.
+
+A start point you set is where the car starts. The City and Palmera have a start of their own in `places/<id>.ts`, which counts only until the map's start point is moved.
 
 ### Change a job and a route
 

@@ -167,7 +167,7 @@ export const city: CurbsidePlace = {
     policeSteps: { x: -103.96, z: 118.5, heading: 0 },
     hospitalSteps: { x: 174.67, z: -54.5, heading: 1.5708 },
   },
-  start: { x: -4, z: -14, heading: Math.PI },
+  start: { x: -4, z: -14, heading: Math.PI, insteadOf: { x: 9.5, z: 9.5, heading: 0 } },
   // The City Docks.
   exportBay: { x: 272, z: 224 },
   parks: true,

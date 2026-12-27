@@ -200,6 +200,7 @@ export interface PlaceAfterHours {
   skyline?: boolean;
 }
 
+export interface Spot { x: number; z: number; heading: number }
 /** An arch over a road into a district, and the low planting at its feet. */
 export interface DistrictSite { x: number; z: number; heading: number; label: string; accent: string; base: string }
 export interface PlaceDistricts {
@@ -271,8 +272,8 @@ export interface CurbsidePlace {
   board: { ground: string; roof: number };
   /** Where the player wakes: the safe house, the station steps and the hospital's. */
   spawns: Readonly<LifeCycleSpawns>;
-  /** Where a new game starts, when not at the map file's spawn. */
-  start?: { x: number; z: number; heading: number };
+  /** Where a new game's car starts instead of at the map file's spawn, for as long as that is `insteadOf`: a spawn someone moved wins ({@link startOf}). */
+  start?: Spot & { insteadOf: Spot };
   /** The bay that buys listed cars. */
   exportBay?: { x: number; z: number };
   /** Parks with modelled lawns, paths and fountains, and planted boulevards. */

@@ -4,6 +4,7 @@
  */
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 import { placeFor, placeList } from '../curbside-city/places/index';
+import { fileForGame } from './curbsidePlants';
 import { mapToData, parseMap } from '../tethered/src/sim/mapio.ts';
 
 export type Game = 'curbside' | 'tether';
@@ -17,7 +18,7 @@ export interface StudioProject {
   play?: string;
   handoff?: [key: string, value: string];
   /** File to download as a backup. */
-  file?: { name: string; text: string };
+  file?: { name: string; text: string; /** The file to give for `text`, when it isn't kept as the game reads it, and what to ask first. */ forGame?: () => { text: string; ask?: string } };
 }
 type Reads = Pick<Storage, 'getItem'>;
 type Writes = Pick<Storage, 'getItem' | 'setItem'>;
@@ -75,7 +76,7 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       detail: map ? `${id === 'import' ? title : 'Edited ' + title} · ${count(map.props)} props` : 'Unreadable draft · export it to keep it',
       edit: './curbside.html?map=' + id,
       ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
-      file: { name: fileName(name), text },
+      file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }
   for (let i = 1; i <= 3; i++) {
@@ -88,7 +89,7 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       name,
       detail: map ? `My Maps, slot ${i} · edited in the game's Workshop` : 'Unreadable map · export it to keep it',
       ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
-      file: { name: fileName(name), text },
+      file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }
   return out;

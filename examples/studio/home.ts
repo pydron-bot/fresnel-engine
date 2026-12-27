@@ -72,10 +72,13 @@ function show(id: string, projects: StudioProject[], empty: string) {
       row.append(a);
     }
     if (p.file) {
-      const { name, text: data } = p.file;
+      const { name, text: data, forGame } = p.file;
       const b = make('button', 'Export');
       b.setAttribute('aria-label', 'Export ' + p.name);
-      b.onclick = () => download(name, data);
+      b.onclick = () => {
+        const { text: file, ask } = forGame?.() ?? { text: data, ask: undefined };
+        if (!ask || confirm(ask)) download(name, file);
+      };
       row.append(b);
     }
     li.append(text, row);

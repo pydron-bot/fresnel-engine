@@ -8,7 +8,7 @@ import { AreaMap, MapCityBuilder, type CityMapFile } from '../src/kits/urban/ind
 describe('Fresnel Engine v1.4.0 — Data-Driven 1:1 CityMap Loader & AreaMap', () => {
   it('loads the full 1:1 Curbside city.json (290 road nodes, 545 roads, 1405 buildings, 5 districts)', () => {
     const raw = fs.readFileSync(
-      path.resolve(__dirname, '../examples/curbside-city/maps/city.json'),
+      path.resolve(__dirname, '../examples/public/assets/curbside/maps/city.json'),
       'utf8',
     );
     const map = JSON.parse(raw) as CityMapFile;

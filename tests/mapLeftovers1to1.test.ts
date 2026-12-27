@@ -28,7 +28,7 @@ const fixture = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/curbsideMa
 const load = (id: string): CityMapFile =>
   JSON.parse(
     readFileSync(
-      resolve(ROOT, id === 'city' ? 'examples/curbside-city/maps/city.json' : `examples/public/assets/curbside/maps/${id}.json`),
+      resolve(ROOT, `examples/public/assets/curbside/maps/${id}.json`),
       'utf8',
     ),
   );

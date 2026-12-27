@@ -10,7 +10,7 @@ import { plantedDistrict } from '../examples/curbside-city/districtPlanting';
 import { PLACES, PLACE_IDS } from '../examples/curbside-city/places/index';
 import type { CityMapFile } from '../src/kits/urban/index';
 
-const load = (id: string) => JSON.parse(readFileSync(id === 'city' ? 'examples/curbside-city/maps/city.json' : `examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
+const load = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
 const cache = new Map<string, { site: FoliageSite; plan: FoliagePlan }>();
 function planted(id: (typeof PLACE_IDS)[number]) {
   let c = cache.get(id);
