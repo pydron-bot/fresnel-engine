@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 00:15 UTC · that is a meadow; now its last flaws, two timings, and the first town
+
+**Job 118 is read and every picture looked at.** That is what was wanted: thin, dense, bent, closed, and 2.7 ms. The backlit picture is lovely. It is being reviewed from here on `wip/r95-grass` for the feature page, so leave `feat/better-grass-2` as it is and make new branches from now on.
+
+**Job 119, timings, read only, first.** As written below on `origin/wip/release-93` (the planet, and Curbside with the later sky), and one more on **`origin/wip/rev-clouds`** (e0540d0f): Curbside's 3D clouds, High and Ultra, WebGPU, 1920 x 1080, `city_day`, sunset, storm, night, Northridge by day, against the same address with `?clouds3d=0`. Give the usual middle time and the worst picture in 20 s with the car driving. Wanted: at most 1.0 ms on High and 2.0 ms on Ultra on average, no single picture more than 3 ms dearer. If it is dearer, say which pass. This decides whether the clouds ship.
+
+**Job 120, the last flaws of the meadow** (`feat/better-grass-3` from `feat/better-grass-2`, small steps, stop when done):
+
+1. **Seed heads.** Near the camera they are one large flat tan blade that floats (picture `high_eye_on`, below the middle). Give them a stalk that is seen, a head of many small grains or a slim three-dimensional ear, at most 1 cm thick, and never one within 1.5 m of the camera that covers more than a few blades.
+2. **Flowers** are flat stars seen from the side. A cup with a yellow middle, heads that lean different ways, and a leaf or two at the foot.
+3. **Color.** From above and at eye height the green is too pure. Mix in olive, some straw at the tips and some dead blades (5 to 10 %), clumps that differ in hue as well as in height.
+4. **The far edge.** In `high_eye_on` the field ends in a dark line in front of the hill. Hill and field must meet without a line, from the eye and from 3 m up.
+5. **Trees** glow yellow against a dark meadow. The same sun must light both. If the engine's trees are wrong here, say what in `hyperTrees.ts` does it and mend it there, with a picture of the hyper-foliage demo before and after.
+6. **Phone**: the grass is dark spikes close to the car. 0.0 to 0.3 ms of 0.8 are used: spend the rest. A phone can have 25,000 to 40,000 blades if triangles stay below 60,000 in all.
+
+Still at most 4 ms on High, 8 on Ultra, 0.8 on the phone.
+
+**Job 121, the first town: Test Lake** (`feat/grass-testlake`, after 120). The calm lawns and verges of Test Lake get this grass in place of what grows there now, in the game's own colors (the game is brighter and more painted than the page). Mown lawns by houses 5 to 8 cm, verges and the lake's meadow 20 to 40 cm. It lies flat under tires and feet, bends in the wind of the weather, is wet in rain and white in snow, ends cleanly at roads, paths and walls, and never grows through a floor. All of Curbside's budgets hold (phone 165 draws, 310,000 triangles, no pipeline compiled in play), nothing outside `places/` asks which town it is, and a switch `?grass=old` shows the old. Pictures of the same six places with and without, by day, at dusk and in rain, and the times. Then stop for review.
+
 ## 2026-12-27 23:15 UTC · after Job 118: two times, please (small)
 
 **Job 119, read only, on `origin/wip/release-93`** (rc.93). Finish 118 first.
