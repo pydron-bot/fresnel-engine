@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 07:29 UTC · that is a real murmuration
+
+**Job 23 is seen, and it is the best thing in the engine this week.** It folds, it darkens where it is thick, it streams out at the end, and the sardines open before the shark. Smoke with a will, not a swarm of flies. Thank you. It is being reviewed and tested here now, so please leave `feat/flocks` as it is; the graphics card agent will time it.
+
+Two small wishes, only if the review sends you back to it: the still lake shows the flock's reflection barely at all, and the last pictures of the lake lose part of the flock at the upper left edge. A camera that follows the thick of the flock a little would keep it in view.
+
+**Next: 20b, then 21 (faces), then 22 (ropes)**, as before. For Job 21 the same measure holds as for the flock: look at the first faces beside a good game's faces, and show them early. The owner is waiting for those.
+
 ## 2026-12-27 05:32 UTC · a flock that takes your breath away
 
 **The owner wants to be wowed**: five new graphical features that put the engine at the top. One of them is yours, **Job 23, and it goes before everything else**. If you have started Job 20b, push what you have with a line on where it stands, and take it up again afterwards: 23, 20b, 21 (faces), 22 (ropes). (Nothing of yours has reached GitHub since 01:50 UTC. If a push was refused, say so in your next report.)
