@@ -13,8 +13,8 @@ import { pavedAt, pavingOf } from '../island/coastGround';
 import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
-import { meshOf, meshSteps, resortMaterial } from './material';
-import { Mesher } from './mesher';
+import { meshSteps, resortMaterial } from './material';
+import { AT_ONCE, Mesher } from './mesher';
 import { bridges, decks, onWalk, quaySteps, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
 import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
@@ -33,27 +33,33 @@ const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const
  */
 export class FarTown {
   readonly batch: IndexBatch;
-  private readonly spheres: Float32Array;
-  private readonly ranges: Uint32Array;
   private readonly source: Uint32Array;
   private readonly near = new Set<number>();
   private readonly nowSpheres: Float32Array;
   private readonly nowRanges: Uint32Array;
 
   /** `items`: the first index of each and the block it is in, in the order `m` was made. */
-  constructor(m: Mesher, private readonly items: readonly { from: number; block: number }[], material: THREE.Material) {
-    const whole = meshOf(m, material, 'palmera-far').geometry, n = items.length, box = new THREE.Box3(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
-    this.source = Uint32Array.from(m.index);
-    this.spheres = new Float32Array(n * 4);
-    this.ranges = new Uint32Array(n * 4);
-    items.forEach(({ from }, i) => {
-      const to = items[i + 1]?.from ?? m.index.length;
+  static *steps(m: Mesher, items: readonly { from: number; block: number }[], material: THREE.Material): Steps<FarTown> {
+    const mesh = yield* meshSteps(m, material, 'palmera-far'), n = items.length, box = new THREE.Box3(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
+    yield 'its mesh';
+    const spheres = new Float32Array(n * 4), ranges = new Uint32Array(n * 4);
+    let looked = 0;
+    for (let i = 0; i < n; i++) {
+      const { from } = items[i], to = items[i + 1]?.from ?? m.index.length;
+      if ((looked += to - from) > AT_ONCE * 3) { looked = to - from; yield 'its lots'; }
       box.makeEmpty();
       for (let k = from; k < to; k++) box.expandByPoint(v.fromArray(m.position, m.index[k] * 3));
       box.getBoundingSphere(sphere);
-      this.spheres.set([...sphere.center.toArray(), sphere.radius], i * 4);
-      this.ranges.set([from, to - from], i * 4);
-    });
+      spheres.set([...sphere.center.toArray(), sphere.radius], i * 4);
+      ranges.set([from, to - from], i * 4);
+    }
+    yield 'its lots';
+    return new FarTown(m, items, material, mesh.geometry, spheres, ranges);
+  }
+
+  private constructor(m: Mesher, private readonly items: readonly { from: number; block: number }[], material: THREE.Material, whole: THREE.BufferGeometry, private readonly spheres: Float32Array, private readonly ranges: Uint32Array) {
+    const n = items.length;
+    this.source = Uint32Array.from(m.index);
     this.nowSpheres = this.spheres.slice();
     this.nowRanges = this.ranges.slice();
     this.batch = new IndexBatch(whole, material, m.index.length);
@@ -120,7 +126,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     if (a) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) }); }
     yield 'palmera: town blocks';
   }
-  const town = new FarTown(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material);
+  const town = yield* named('palmera: the town from afar', FarTown.steps(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material));
   group.add(town.batch.mesh);
   yield 'palmera: the town from afar';
 

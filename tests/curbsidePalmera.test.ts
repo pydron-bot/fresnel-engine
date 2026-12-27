@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Frustum, Group, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
+import { allAtOnce } from '../src/core/steps';
 import { CollisionWorld } from '../src/physics/collision';
 import { RoadGraph, WorldLift, buildSidewalkNetwork } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
@@ -118,7 +119,7 @@ describe('Palmera', () => {
 
   it('draws the town far off in one draw: what the camera looks towards, less the blocks that stand near', () => {
     const m = new Mesher(), items = map.lots.map((l, i) => { const from = m.index.length; buildLot(m, l, false); return { from, block: i % 3 }; });
-    const town = new FarTown(m, items, new MeshBasicMaterial()), g = town.batch.mesh.geometry, eye = new Vector3(-88, 6, 144);
+    const town = allAtOnce(FarTown.steps(m, items, new MeshBasicMaterial())), g = town.batch.mesh.geometry, eye = new Vector3(-88, 6, 144);
     const drawn = () => { const at = Array.from(g.index!.array.slice(0, g.drawRange.count)); return new Set(at); };
     const cornersOf = (i: number) => m.index.slice(items[i].from, items[i + 1]?.from);
     town.batch.view(null, eye);
@@ -378,6 +379,7 @@ describe('Palmera', () => {
     const count = new Map<string, number>(), parent = new Group(), steps = buildResortSteps({ parent, map, tier: 'high', lift, graph, field, authored: true } as unknown as PlaceKitContext);
     let step = steps.next();
     for (; !step.done; step = steps.next()) count.set(step.value, (count.get(step.value) ?? 0) + 1);
+    expect(count.get('palmera: the town from afar')).toBeGreaterThan(15);
     for (const name of ['quays', 'bridges', 'skyway', 'decks']) expect(count.get(`palmera: ${name}`), name).toBeGreaterThan(4);
     step.value!.dispose();
     vi.unstubAllGlobals();
