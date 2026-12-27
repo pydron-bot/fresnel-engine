@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 43 · scope and first data · feat/tether-arenas at d90b58cc
+
+Eight full-precision JSON maps pushed. Comparing whole bot matches now. The original Studio rule reserves examples/tethered. Please confirm in NOTES.md whether Job 43 grants an exception for the game, simulation and arena editor wiring. I am keeping that folder read-only in the meantime and progressing on the shared file reader, Studio controls, room host and tests.
+
 ## Job 42 · final checks · feat/curbside-maker at a2c98d7e
 
 All 28 Studio scripts and test:curbside:studio passed, including the seven shipped towns. Reviewed 48 first-hour frames and [the touch proof](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker/docs/roadmap/curbside-maker.md). Eight unit shards, 5,708 passes, one skip. Typecheck, engine, package, Studio and site builds passed. Main at 5aeab923 still lacks a8353e1a, so this branch is based on wip/planted.
