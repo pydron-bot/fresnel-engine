@@ -20,14 +20,16 @@
       <div id="project">
         <input id="name" aria-label="Track name" maxlength="100" />
         <label>Tempo <input id="tempo" type="number" min="20" max="300" /> BPM</label>
+        <input type="search" id="songSearch" aria-label="Search songs" placeholder="Search 42 songs" />
         <select aria-label="Start from a preset" id="preset">
           <option value="">Load preset…</option>
         </select>
+        <button id="sound" type="button">Sound ↓</button>
         <output id="status" role="status"></output>
       </div>
       <div class="desk">
         <section aria-label="Score" id="score"></section>
-        <aside>
+        <aside id="instruments" tabindex="-1">
           <h2>Sound</h2>
           <div id="mix"></div>
           <details id="palette">

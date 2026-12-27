@@ -1,6 +1,6 @@
 import './score.css';
 import './studio.css';
-import { EXO_MUSIC_PRESETS } from '../../../examples/exogenesis/musicPresets';
+import { catalog, loadSong } from './library';
 import { MUSIC_BYTES, musicChoices, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
@@ -17,7 +17,7 @@ export function startMusic() {
   const past: string[] = [],
     future: string[] = [];
   const original = readMusic(JSON.stringify(ferry));
-  const starters = [original, ...Object.values(EXO_MUSIC_PRESETS)];
+
   const empty = {
     ...original,
     name: 'New score',
@@ -25,8 +25,31 @@ export function startMusic() {
     form: 'A',
     drumTracks: [],
   };
-  starters.unshift(empty);
-  starters.forEach((track, i) => preset.add(new Option(track.name, String(i))));
+  const starters = [empty, original];
+  const search = get<HTMLInputElement>('songSearch');
+  function library() {
+    const term = search.value.toLowerCase().trim();
+    const placeholder = new Option('Load preset…', '');
+    preset.replaceChildren(placeholder);
+    if (!term) starters.forEach((track, i) => preset.add(new Option(track.name, String(i))));
+    const groups = new Map<string, HTMLOptGroupElement>();
+    for (const [i, [slug, title, group]] of catalog.entries()) {
+      if (!(title + ' ' + group + ' ' + slug).toLowerCase().includes(term)) continue;
+      if (!groups.has(group)) {
+        const section = document.createElement('optgroup');
+        section.label = group;
+        groups.set(group, section);
+        preset.append(section);
+      }
+      groups.get(group)!.append(new Option(title, String(i + starters.length)));
+    }
+    if (term)
+      placeholder.textContent =
+        preset.options.length > 1 ? 'Choose from ' + (preset.options.length - 1) + '…' : 'No matches';
+  }
+  search.oninput = library;
+  library();
+  get('sound').onclick = () => get('instruments').focus();
   let track = structuredClone(original);
   let saved: string | null = null;
   /** The stored draft, when it can't be read: kept under a name of its own before the first save replaces it. */
@@ -37,9 +60,12 @@ export function startMusic() {
     unread = null;
     status.textContent = saved ? 'Restored draft' : 'Starter score';
   } catch (e) {
-    status.textContent = unread ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.' : 'Draft unavailable · export a copy';
+    status.textContent = unread
+      ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.'
+      : 'Draft unavailable · export a copy';
   }
   let last = JSON.stringify(track);
+  let clean = saved && last !== JSON.stringify(original) ? '' : last;
   const panel = new MusicPanel(
     () => track,
     () => ({ master: 0.8, music: 0.75 }),
@@ -105,10 +131,38 @@ export function startMusic() {
     commit();
     settings();
   }
-  preset.onchange = () => {
+  let loadId = 0;
+  preset.onchange = async () => {
     const id = preset.value;
     preset.value = '';
-    if (id) replace(readMusic(JSON.stringify(starters[Number(id)])));
+    if (
+      !id ||
+      (clean !== last && !confirm('Replace this draft? Undo brings it back. Export JSON to keep a separate copy.'))
+    )
+      return;
+    const request = ++loadId,
+      before = last,
+      index = Number(id);
+    preset.setAttribute('aria-busy', 'true');
+    status.textContent = 'Opening song…';
+    try {
+      const next =
+        index < starters.length
+          ? readMusic(JSON.stringify(starters[index]))
+          : await loadSong(index - starters.length);
+      if (request !== loadId) return;
+      if (last !== before) {
+        status.textContent = 'Draft changed. Choose the song again.';
+        return;
+      }
+      status.textContent = 'Opened ' + next.name;
+      replace(next);
+      clean = last;
+    } catch (e) {
+      if (request === loadId) status.textContent = 'Could not load song · ' + String(e);
+    } finally {
+      if (request === loadId) preset.removeAttribute('aria-busy');
+    }
   };
   const file = get<HTMLInputElement>('file');
   get('import').onclick = () => file.click();
@@ -118,12 +172,22 @@ export function startMusic() {
     if (!f) return;
     try {
       if (f.size > MUSIC_BYTES) throw Error('Maximum file size is 256 KiB');
-      replace(readMusic(await f.text()));
+      const request = ++loadId,
+        before = last;
+      preset.removeAttribute('aria-busy');
+      const next = readMusic(await f.text());
+      if (request === loadId && last === before) {
+        replace(next);
+        clean = last;
+      }
     } catch (e) {
       status.textContent = 'Import failed · ' + String(e);
     }
   };
-  get('export').onclick = () => downloadScore(track);
+  get('export').onclick = () => {
+    downloadScore(track);
+    clean = last;
+  };
   name.onchange = () => {
     track.name = name.value.trim() || track.name;
     name.value = track.name;
