@@ -197,3 +197,20 @@ export STYLES="brick apartments city tower skyline factory stone garage"
 ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs
 ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs --webgpu
 ```
+
+## Studio building designer
+
+[Key West](studio-proof/build-desktop-start.jpg) · [Phone tower](studio-proof/build-phone-tower.jpg) · [Two seeds](studio-proof/build-desktop-lots.jpg) · [Offline](studio-proof/build-phone-published.jpg)
+
+Open Studio, create or open a project, and choose **Edit in Studio**. Use **New → Trail valley** for a world with a path. Then choose **New → Building designer**.
+
+1. Swipe the style row to choose a cottage, Key West house, corner shop, walk-up, factory yard, stone tower, apartment building, glass tower or garage.
+2. Orbit with a drag. Zoom by pinching or scrolling. Drag ↔ for width, ↗ for depth, ↕ for floors and ⌃ for a pitched roof or rooftop equipment where available. Focus a handle and use the arrow keys for fine adjustments. Each drag is one undo step.
+3. Change the finish tint, wall scheme and details in the panel. The controls depend on the construction. Try **Roof rise** on a cottage or **Glass share** on a tower. **Lock** keeps a setting through **Vary design**. **Roll seed** changes only the seed. Locks apply while the designer is open.
+4. Choose a name and **Save building**. Select it in Assets. **Place in scene** references this model. **Edit building** updates it in place for every linked copy. **Place with seed** and a different whole number from 0 to 4294967295 make an independent model and place it in one undo step. Each variation keeps the source ID for provenance. It stays usable if the source is removed.
+5. In Worlds, placement first tries an empty spot along a row ahead of the start. On slopes it samples the footprint across tile boundaries and adds a Foundation child. Move and rotate the object to suit the site. Adjust the foundation if you resize the building or move to another slope. The tool does not grade land, clear vegetation, build roads or test the whole footprint for collisions.
+6. Export the project ZIP to keep editing. **Publish game → Single file** bundles the near model for offline play. To build that same file from the ZIP, run `node dist/cli.mjs export project.zip --preset single --out town.html` after `npm run build`.
+
+The GLB stores the daylight mesh, a PNG, vertex colours and the recipe in `asset.extras.fresnelBuilding`. The portable model is static. The live district's changes of detail, time of day, room shaders, glass reflections and garage driving route stay in the district renderer. Reusing one model shares the file. Each new seed adds another file. For a large skyline, use the batched street renderer above.
+
+Run `npm run build`, `npm run build:site`, then `node scripts/studio-buildings-smoke.mjs --preview`. The check exercises the bundled Studio by touch and mouse, reloads both seed values, compares the published file with the CLI output and opens it offline. Omit `--preview` to use the development server.

@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 33 · feat/buildings · Building designer
+
+[Guide and pictures](buildings.md#studio-building-designer). All nine kinds, handles, locks, dice, undo, stable asset IDs, placement with a second seed. Each seed gets an independent model. The export uses static daylight GLBs. The district shader, automatic levels of detail and garage driving stay in the example. Sloping lots get a separate editable footing. Refit it by hand if the building changes shape.
+
+12 tests passed. Both phone touch and desktop mouse passed on the bundled site in software Chromium, including undo and redo of a placement, reload, two seeds and offline playback. Each Studio export matched the CLI exactly at 3,571,714 bytes. Two development runs hit Chromium request limits before the editor opened. The development test then passed with temporary files in shared memory. Full regressions are still running. No physical phone tested here.
+
+**Suggested release text** — Shape a cottage, shop or skyscraper in Studio. Lock its proportions, roll another variation and put both in a world you can publish offline.
+
 ## Job 32 · feat/buildings · street detail
 
 [Views, controls and triangle counts](buildings.md#street-detail). [Climb the garage](studio-proof/revised-garage-up.jpg) · [Stone tower](studio-proof/revised-stone.jpg) · [Glass](studio-proof/revised-sidewalk.jpg). Nine street tests passed, including 15,000 height comparisons over three six-level garages. The WebGPU walk of 40 lots reached 8 draws, 56,339 triangles and no extra pipelines. Sixty towers at dusk took four draws with scenery. All rendering here uses software Chromium. The first garage drive found trees through the deck. The new WebGL 2 capture shows the cleared ramp. The glass uses a directional approximation, the rooms are visual and the garage route guides the steering.
