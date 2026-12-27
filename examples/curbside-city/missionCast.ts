@@ -1,5 +1,5 @@
 import type { SidewalkCrowdSim, SidewalkPed, TrafficAgent, TrafficSystem } from '../../src/kits/urban/index';
-import type { MissionEngine } from './missions';
+import type { MissionEngine, StartAction } from './missions';
 
 /** Reserve offscreen actors for named objectives. Keep their normal damage and
  * rendering paths, and return the slots as soon as the step no longer needs them. */
@@ -16,12 +16,31 @@ export class MissionCast {
     return actor ? this.slots.get(actor)?.tag : undefined;
   }
 
-  sync(jobs: MissionEngine, x: number, z: number, dt: number) {
-    const step = jobs.activeJob?.steps[jobs.stepIdx];
+  actor(tag: string) {
+    for (const [actor, slot] of this.slots) if (slot.tag === tag) return actor;
+  }
+
+  clear() {
+    for (const [actor, slot] of this.slots) {
+      actor.sceneLocked = false;
+      slot.release();
+    }
+    this.slots.clear();
+    this.step = undefined;
+  }
+
+  sync(
+    jobs: MissionEngine,
+    x: number,
+    z: number,
+    dt: number,
+    cast?: (StartAction & { tag: string; x: number; z: number })[],
+  ) {
+    const step = cast ? (jobs.activeJob ?? undefined) : jobs.activeJob?.steps[jobs.stepIdx];
     if (!step && !this.step) return;
     if (step === this.step && (this.retry -= dt) > 0) return;
     this.retry = 0.25;
-    const targets = jobs.remainingActors();
+    const targets = cast ?? jobs.remainingActors();
     for (const [actor, slot] of this.slots) {
       const done = this.step !== step || !targets.some((t) => t.tag === slot.tag);
       const lost = 'wrecked' in actor ? actor.wrecked : actor.ko;
@@ -49,7 +68,7 @@ export class MissionCast {
           )
             continue;
           const d = Math.hypot(x - a.x, z - a.z);
-          if (d < 32) continue;
+          if (d < (cast ? 6 : 32)) continue;
           const rank = (a.archetype === t.archetype ? 10000 : 0) + d;
           if (rank > score) {
             best = a;
@@ -84,9 +103,15 @@ export class MissionCast {
             !p.gangId &&
             !p.suspect &&
             p.mode === 'walk' &&
-            Math.hypot(p.x - x, p.z - z) > 32,
+            Math.hypot(p.x - x, p.z - z) > (cast ? 5 : 32),
         );
         if (!p) continue;
+        const { shirtHex, temper, provoked } = p;
+        if (cast) {
+          if (t.shirt) p.shirtHex = parseInt(t.shirt.slice(1), 16);
+          p.temper = t.armed ? 'armed' : t.hostile ? 'fighter' : 'calm';
+          p.provoked = !!t.hostile;
+        }
         p.sceneLocked = true;
         p.ko = false;
         p.suspect = true;
@@ -97,6 +122,7 @@ export class MissionCast {
         this.slots.set(p, {
           tag: t.tag,
           release: () => {
+            if (cast) Object.assign(p, { shirtHex, temper, provoked });
             p.suspect = false;
             if (!p.ko) this.crowd.recycleFarFrom(p, x, z);
           },

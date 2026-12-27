@@ -42,6 +42,7 @@ import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
+import { CustomJobs } from './customJobs';
 import { MissionCast } from './missionCast';
 import { carryClassicProgress } from './workshop/upgrade';
 import { profileStore, exportProfile, importProfile, showcaseSaves } from './workshop/profile';
@@ -5904,6 +5905,68 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return stops;
   })();
 
+  function simulateCrossingWanted(stars = 2) {
+    const at = onFoot ? player.position : car.position;
+    const hd = onFoot ? player.yaw : playerPhys.heading;
+    wantedDirector.setHeatDirect(stars, at.x, at.z);
+    heat = wantedDirector.heat;
+    const spawned = policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
+    for (let u = 0; u < policeUnits.length; u++) {
+      const sl = policeForce.slots[u];
+      if (!sl.inDuty) continue;
+      policeUnits[u].active = true;
+      policeUnits[u].group.visible = true;
+      policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+      policeUnits[u].group.rotation.y = sl.phys.heading;
+    }
+    syncScoreHud();
+    return { stars, spawned };
+  }
+
+  const call = custom && missionEngine.allJobs.length ? document.createElement('output') : null;
+  function townMessage(text: string) {
+    if (!call || call.textContent === text) return;
+    call.textContent = text;
+    call.hidden = !text;
+  }
+  const customJobs = call ? new CustomJobs(missionEngine, missionCast, mapContent, {
+    position: () => onFoot ? player.position : car.position,
+    vehicle: () => ({ x: car.position.x, z: car.position.z, yaw: car.yaw, driving: !onFoot,
+      archetype: currentCarArch, health: ownCar.wrecked ? 0 : ownCar.health / ownCar.maxHealth }),
+    district: () => {
+      const p = onFoot ? player.position : car.position;
+      return classifyDistrictName(city.areaMap.lookup(p.x, p.z).name);
+    },
+    give: (weapon) => {
+      const w = WEAPON_SPECS.find(w => w.id === weapon);
+      if (!w) return;
+      weapons.addAmmo(w.id, w.pickupAmmo);
+      syncControlsUi();
+      showToast(w.label + ' · +' + w.pickupAmmo);
+    },
+    message: townMessage,
+    applyArchetypeVehicle: id => {
+      if (id !== currentCarArch) applyArchetypeVehicle(id as VehicleArchetype);
+    },
+    simulateCrossingWanted,
+    setHeat: stars => {
+      const p = onFoot ? player.position : car.position;
+      wantedDirector.setHeatDirect(stars, p.x, p.z);
+      heat = wantedDirector.heat;
+      syncScoreHud();
+    },
+  }) : undefined;
+  if (call && customJobs) {
+    call.id = 'town-call';
+    call.style.cssText = 'position:fixed;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:62vw;pointer-events:none;padding:6px 12px;border-radius:10px;color:#ffdf90;background:#0f1b29ef;font:600 14px/1.4 system-ui;text-align:center;z-index:10001';
+    call.hidden = true;
+    document.body.append(call);
+    host.ifLetGo?.(() => call.remove());
+    missionEngine.script = customJobs;
+  }
+  let selectedCall = customJobs && urlParams.get('testdrive') === '1'
+    ? missionEngine.allJobs.find(j => j.id === urlParams.get('job'))?.id : undefined;
+
   function startStoryJobById(jobId: string): boolean {
     const job = missionEngine.allJobs.find((j) => j.id === jobId);
     if (!job) return false;
@@ -6466,7 +6529,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     let bestTrafficD = 5.8;
     for (let i = 0; i < traffic.agents.length; i++) {
       const ag = traffic.agents[i];
-      if (ag.wrecked || missionCast.tag(ag)) continue;
+      if (ag.wrecked || (!customJobs && missionCast.tag(ag))) continue;
       const d = Math.hypot(player.position.x - ag.x, player.position.z - ag.z);
       if (d < bestTrafficD) {
         bestTrafficD = d;
@@ -6475,7 +6538,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     if (bestTrafficIdx >= 0 && (bestTrafficD < distOwnCar - 0.8 || distOwnCar > 5.5)) {
       const ag = traffic.agents[bestTrafficIdx];
-      const stolenArch = (ag.archetype in VEHICLE_ARCHETYPE_SPECS ? ag.archetype : 'sedan') as VehicleArchetype;
+      const tag = missionCast.tag(ag);
+      const named = tag && customJobs?.target(tag);
+      const stolenArch = (named && named.archetype ? named.archetype : ag.archetype in VEHICLE_ARCHETYPE_SPECS ? ag.archetype : 'sedan') as VehicleArchetype;
       const wasOccupied = ag.occupied && !ag.parked;
       const wasParked = ag.parked;
       car.position.set(ag.x, citySurfaceHeight(ag.x, ag.z), ag.z);
@@ -6487,6 +6552,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerPhys.z = ag.z;
       playerPhys.heading = ag.yaw;
       applyArchetypeVehicle(stolenArch, ag.paintHex, { damage: ag.damage, wear: ag.wear });
+      customJobs?.take(tag);
       if (wasOccupied) {
         // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).
         activities.event('carjack');
@@ -6520,6 +6586,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           playerPhys.x = pol.pos.x;
           playerPhys.z = pol.pos.z;
           playerPhys.heading = pol.yaw;
+          customJobs?.take();
           applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX, { damage: pol.phys.damage, wear: pol.wear });
           carAudio.carjacked();
           policeForce.loseCar(pol.slotIndex);
@@ -9236,6 +9303,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
       phoneCooldown = Math.max(0, phoneCooldown - dt);
+      if (selectedCall && !missionEngine.activeJob && openPayphoneBriefing(selectedCall)) selectedCall = undefined;
       if (!nightRun?.active && !lightsOut?.active && phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
         for (let i = 0; i < payphoneDefs.length; i++) {
           const ph = payphoneDefs[i];
@@ -9387,8 +9455,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      missionCast.sync(missionEngine, pPos.x, pPos.z, dt);
+      if (!customJobs) missionCast.sync(missionEngine, pPos.x, pPos.z, dt);
       const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
+      if (mRes.failed) {
+        townMessage(mRes.failed.reason);
+        radioAudio.playSting('fail');
+        selectedCall = mRes.failed.id;
+        phoneCooldown = 25;
+      }
       if (mRes.completed) {
         if (!nightRun?.active && activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
           pickNextObjective();
@@ -9412,7 +9486,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           dialogueCard.show(
             'MISSION PASSED',
             doneJob.title,
-            outroLines,
+            customJobs ? [...customJobs.closing, ...outroLines] : outroLines,
             `+$${mRes.completed.reward.toLocaleString()}`,
             'CONTINUE',
             controls.lastDevice !== 'touch',
@@ -11301,23 +11375,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         barriers: visualParity.barrierSolids.length,
       }),
       warpTo,
-      simulateCrossingWanted: (stars = 2) => {
-        const at = onFoot ? player.position : car.position;
-        const hd = onFoot ? player.yaw : playerPhys.heading;
-        wantedDirector.setHeatDirect(stars, at.x, at.z);
-        heat = wantedDirector.heat;
-        const spawned = policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
-        for (let u = 0; u < policeUnits.length; u++) {
-          const sl = policeForce.slots[u];
-          if (!sl.inDuty) continue;
-          policeUnits[u].active = true;
-          policeUnits[u].group.visible = true;
-          policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
-          policeUnits[u].group.rotation.y = sl.phys.heading;
-        }
-        syncScoreHud();
-        return { stars, spawned };
-      },
+      simulateCrossingWanted,
       completeActiveJob: () => {
         const snap = missionEngine.getSnapshot();
         if (!snap) return false;

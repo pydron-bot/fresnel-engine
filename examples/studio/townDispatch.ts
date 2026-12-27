@@ -1,5 +1,4 @@
-import type { ActiveMissionSnapshot, DialogueLine } from '../curbside-city/missions';
-import type { StoryStep } from './curbsideStory';
+import type { ActiveMissionSnapshot, DialogueLine, StartAction } from '../curbside-city/missions';
 
 export interface TownDispatch {
   getActiveJob(): ActiveMissionSnapshot | null;
@@ -7,6 +6,7 @@ export interface TownDispatch {
   setHeat(stars: number): void;
   simulateCrossingWanted(stars: number): void;
   applyArchetypeVehicle(id: string): void;
+  act?(action: StartAction): void;
 }
 
 // A custom town runs inside Curbside. Use its simulation clock, including pauses, and its own
@@ -18,16 +18,27 @@ export function dispatcher(game: TownDispatch) {
     expired = false;
   let queue: DialogueLine[] = [];
   let remaining = 0;
-  return function update() {
+  function emit(actions: StartAction[]) {
+    for (const action of actions) {
+      if (action.do === 'say' && action.lines) queue.push(...action.lines);
+      else if (action.do === 'wanted' && action.stars !== undefined) {
+        const stars = Math.max(0, Math.min(5, action.stars));
+        if (stars) game.simulateCrossingWanted(stars);
+        else game.setHeat(0);
+      } else game.act?.(action);
+    }
+  }
+  function update() {
     const snap = game.getActiveJob();
     if (!snap) {
+      elapsed = 0;
       job = '';
       index = -1;
       queue = [];
       remaining = 0;
       return '';
     }
-    const step: StoryStep = snap.job.steps[snap.stepIdx];
+    const step = snap.job.steps[snap.stepIdx];
     const changed = job !== snap.job.id || index !== snap.stepIdx || elapsed > snap.timer;
     if (changed) {
       if (job !== snap.job.id || index >= snap.stepIdx) {
@@ -40,14 +51,7 @@ export function dispatcher(game: TownDispatch) {
       elapsed = 0;
       if (!step.tag && step.archetype && (step.kind === 'enter' || step.kind === 'deliver'))
         game.applyArchetypeVehicle(step.archetype);
-      for (const action of step.start ?? []) {
-        if (action.do === 'say' && action.lines) queue.push(...action.lines);
-        if (action.do === 'wanted' && action.stars !== undefined) {
-          const stars = Math.max(0, Math.min(5, action.stars));
-          if (stars) game.simulateCrossingWanted(stars);
-          else game.setHeat(0);
-        }
-      }
+      emit(step.start ?? []);
     }
     const dt = snap.timer - elapsed;
     elapsed = snap.timer;
@@ -67,5 +71,6 @@ export function dispatcher(game: TownDispatch) {
     ]
       .filter(Boolean)
       .join('   ');
-  };
+  }
+  return Object.assign(update, { emit });
 }

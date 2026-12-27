@@ -964,6 +964,8 @@ function drive() {
       !el('activities').hidden && activities.group === 'races'
         ? doc.map.content?.races?.[activities.index]
         : undefined;
+    const job = !el('activities').hidden && activities.group === 'jobs'
+      ? doc.map.content?.jobs?.[activities.index] : undefined;
     sessionStorage.setItem(CUSTOM_MAP_KEY, testDriveFile(doc.export(), race ? activities.index : undefined));
     if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
       return;
@@ -999,7 +1001,7 @@ function drive() {
     }
     location.assign(
       '../curbside-city/index.html?map=custom&play=1&view=chase&testdrive=1&studio=' + source +
-        (race ? '&race=' + encodeURIComponent(race.id) : ''),
+        (race ? '&race=' + encodeURIComponent(race.id) : job ? '&job=' + encodeURIComponent(job.id) : ''),
     );
   } catch (e) {
     status('Cannot store test map · ' + e);

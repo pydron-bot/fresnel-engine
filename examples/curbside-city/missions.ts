@@ -168,8 +168,20 @@ function stepGoal(step: MapJobStep): number {
   return step.tags?.length || step.target || 1;
 }
 
+/** Optional runtime for authored map files. Campaign play has no script hooks. */
+export interface MissionScript {
+  reset(): void;
+  start(step: MapJobStep): void;
+  tick(step: MapJobStep, dt: number): string | undefined;
+  done(step: MapJobStep): void;
+  target(tag: string): { x: number; z: number } | undefined;
+  accepts(step: MapJobStep): boolean;
+  scores(step: MapJobStep): boolean;
+}
+
 /** Data-driven Mission Engine supporting all 31 Curbside jobs & all 12 step kinds! */
 export class MissionEngine {
+  script?: MissionScript;
   activeJob: MapJobDef | null = null;
   stepIdx = 0;
   stepProgress = 0;
@@ -209,12 +221,14 @@ export class MissionEngine {
   }
 
   startJob(job: MapJobDef): ActiveMissionSnapshot {
+    this.script?.reset();
     this.activeJob = job;
     this.beginStep(0);
     return this.getSnapshot()!;
   }
 
   cancel(): void {
+    this.script?.reset();
     this.activeJob = null;
     this.beginStep(0);
   }
@@ -235,6 +249,7 @@ export class MissionEngine {
     }
     // Copy the authored route so replaying a job always restores every point.
     this.pending = (step?.kind === 'collect' || step?.kind === 'race') && Array.isArray(step.points) ? step.points.slice() : [];
+    if (step) this.script?.start(step);
   }
 
   getSnapshot(): ActiveMissionSnapshot | null {
@@ -270,6 +285,13 @@ export class MissionEngine {
   }
 
   private resolveStepPos(step: MapJobStep): { x: number; z: number } | null {
+    if (this.script) {
+      const tag = this.actors.keys().next().value ?? step.near?.tag ?? (step.kind !== 'deliver' && step.tag);
+      const actor = tag && this.script.target(tag);
+      if (actor) return { x: actor.x, z: actor.z };
+      if (step.at) return resolveContentPlace(step.at, this.content, this.fallbackPos);
+      if (step.kind === 'enter' && !step.tag) return null;
+    }
     if (this.pending.length) return { x: this.pending[0][0], z: this.pending[0][1] };
     if (typeof step.x === 'number' && typeof step.z === 'number') return { x: step.x, z: step.z };
     if (step.at) return resolveContentPlace(step.at, this.content, this.fallbackPos);
@@ -288,7 +310,7 @@ export class MissionEngine {
     if (!this.activeJob) return;
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return;
-    if (step.kind === 'mayhem' && ev.type === 'mayhem') this.stepProgress += ev.amount ?? 100;
+    if (step.kind === 'mayhem' && ev.type === 'mayhem' && (!this.script || this.script.scores(step))) this.stepProgress += ev.amount ?? 100;
     if (((step.kind === 'knockOut' || step.kind === 'knockOutAll') && ev.type === 'knockdown') ||
         (step.kind === 'destroy' && ev.type === 'wreck')) {
       if (this.actors.size) {
@@ -307,12 +329,18 @@ export class MissionEngine {
     inCar: boolean,
     carArchetype: string,
     stars: number,
-  ): { stepAdvanced: boolean; objectiveAdvanced?: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
+  ): { failed?: { id: string; reason: string }; stepAdvanced: boolean; objectiveAdvanced?: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
     if (!this.activeJob) return { stepAdvanced: false };
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return { stepAdvanced: false };
 
     this.stepTimer += dt;
+    const reason = this.script?.tick(step, dt);
+    if (reason) {
+      const id = this.activeJob.id;
+      this.cancel();
+      return { stepAdvanced: false, failed: { id, reason } };
+    }
     let done = false;
     const pos = this.resolveStepPos(step);
     const radius = Math.max(7, step.r ?? 10);
@@ -366,7 +394,8 @@ export class MissionEngine {
       this.changedTarget = false;
       return { stepAdvanced: false, objectiveAdvanced: true };
     }
-    if (!done) return { stepAdvanced: false };
+    if (!done || (this.script && !this.script.accepts(step))) return { stepAdvanced: false };
+    this.script?.done(step);
 
     this.beginStep(this.stepIdx + 1);
 

@@ -1,8 +1,7 @@
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 
-import { dispatcher, type TownDispatch } from './townDispatch';
 import type { TownScene } from './townScenery';
-interface TownPlayer extends TownScene, TownDispatch {
+interface TownPlayer extends TownScene {
   startRace(index: number): void;
 }
 
@@ -43,28 +42,6 @@ export function startTown(query: URLSearchParams) {
     if (!game || !host.__fresnel?.stats()?.frames) {
       if (++attempts < 3600) requestAnimationFrame(wait);
       return;
-    }
-    if (town.content?.jobs?.length) {
-      const update = dispatcher(game);
-      const message = document.createElement('output');
-      message.id = 'town-call';
-      message.style.cssText =
-        'position:fixed;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:62vw;pointer-events:none;padding:6px 12px;border-radius:10px;color:#ffdf90;background:#0f1b29ef;font:600 14px/1.4 system-ui;text-align:center;z-index:10001';
-      message.hidden = true;
-      document.body.append(message);
-      const tick = () => {
-        if (host.curbsideDemo !== game) {
-          message.remove();
-          return;
-        }
-        const next = update();
-        if (message.textContent !== next) {
-          message.textContent = next;
-          message.hidden = !next;
-        }
-        requestAnimationFrame(tick);
-      };
-      tick();
     }
     if (race && query.get('testdrive') === '1' && query.get('race') === race.id) {
       const b = document.createElement('button');

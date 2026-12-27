@@ -154,6 +154,19 @@ export class Activities {
       if (step.seconds !== undefined)
         field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = positive(v, 'Seconds')));
       if (point) {
+        if (step.kind === 'goto' || step.kind === 'deliver') {
+          for (const [key, idx] of [
+            ['x', 0],
+            ['z', 1],
+          ] as const)
+            field('Destination ' + key, point[idx], (d, v) => {
+              const next = d.jobs[i].steps[k];
+              delete next.at;
+              Reflect.deleteProperty(next, 'off');
+              Reflect.deleteProperty(next, 'snap');
+              Object.assign(next, { x: point[0], z: point[1], [key]: +v });
+            });
+        }
         button('Locate', locate);
         button('Move on map', () =>
           host.place((m, [x, z]) => {
