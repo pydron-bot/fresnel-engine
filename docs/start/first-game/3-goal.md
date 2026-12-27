@@ -150,7 +150,7 @@ function begin(): void {
 }
 ```
 
-The walker and the camera jump back to the start. Everything that glides must hear about a jump. `resetInterpolation` tells the walker, `rig.snap` tells the camera. Without them, both fly across the map.
+The walker and the camera jump back to the start. Whatever moves smoothly must hear about a jump: `resetInterpolation` tells the walker, `rig.snap` tells the camera. Without the second, the camera flies across the map.
 
 ```ts file=examples/first-game/steps/6-goal.ts#card
 function card(title: string, text: string, button: string): void {
@@ -231,7 +231,7 @@ The sky is the clock now. At the start it is 19:00, at the end 20:06.
 
 ## What can go wrong
 
-- **After Play again, the view flies over the hills.** `rig.snap()` or `walker.resetInterpolation()` is missing in `begin`.
-- **Dark squares around the sparks.** The line with `hideFromPrePass` is missing. It keeps see-through things out of the step that measures how far away everything is.
+- **After Play again, the view flies over the hills.** `rig.snap()` is missing in `begin`: [the camera flies](../when-something-is-wrong.md#the-camera-flies-across-the-map).
+- **The clock runs before you are ready.** The round begins as soon as the game is loaded. [Lesson 5](5-sound.md) puts a title screen in front of it.
 
 Next, [you get in and drive](4-car.md).

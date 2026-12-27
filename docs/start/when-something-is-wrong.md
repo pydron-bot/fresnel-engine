@@ -6,28 +6,37 @@ First look into the browser's console, because most faults say their name there.
 
 ## A dark page
 
-The page stays dark, and Night Round still says "Night is coming…".
+The page stays dark. Night Round still says "Night is coming…".
 
 - **An error stopped the code.** Everything after the failing line never ran, so nothing was drawn. The console shows the line.
-- **A file is missing.** The console names an address with 404, or says that `<!doctype` is not valid JSON. `loadAsync` waits for the file, fails and stops the code. Files for the game belong in `public`, and `walker.glb` in the code means `public/walker.glb`.
-- **The built game was opened with a double click.** The address starts with `file:`, and there a browser loads no game script. Run `npm run preview`, or put `dist` on a host.
-- **The built game lies in a subfolder and finds none of its files.** Set `base: './'` in `vite.config.ts` and build again.
+- **A file is missing.** `loadAsync` waits for `walker.glb`, doesn't get it and stops the code. The built game says "responded with 404: Not Found". With `npm run dev` it says ``Unexpected token '<', "<!doctype "... is not valid JSON``, because Vite sends the page in place of the missing file. Files for the game belong in `public`: the code's `walker.glb` is `public/walker.glb`.
+- **The loop isn't running.** `new EngineLoop({ … })` needs `.start()` at its end. Without it there is no picture and no error either.
 - **The browser can draw neither with WebGPU nor with WebGL 2.** The console says "Could not start WebGPU or WebGL 2 renderer". Update the browser, and switch hardware acceleration on in its settings.
+
+## A white page
+
+You see "Night is coming…" in small letters on white. The built page has found neither its style nor its script.
+
+- **You opened it with a double click.** The address starts with `file:`, and there a browser loads no game script. Run `npm run preview`, or put `dist` on a host.
+- **It lies in a subfolder.** The page looks for its files at the top of the address. Set `base: './'` in `vite.config.ts` and build again.
 
 ## Nothing moves
 
-- **The picture never changes.** The loop isn't running. `new EngineLoop({ … })` needs `.start()` at its end.
-- **Only the player stands still.** `update` moves an actor, but `interpolate(alpha)` in `onRender` puts it where you see it. Without that line the camera moves and the walker stays behind.
-- **The keys do nothing.** `keys = input.poll(dt)` must run in every `onRender`. Click into the game once, because the page only hears keys while it has the focus.
+- **The keys do nothing.** `keys = input.poll(dt)` must run in every `onRender`. Click into the game once, because a page hears keys only while it has the focus.
+- **A card is up.** From lesson 3 on, the walker stands still until you press the button on the card.
 - **Everything stops while another tab is open.** A browser pauses hidden pages. That is meant to be so.
+
+## The walk twitches
+
+The game moves 60 times a second, and most screens don't draw in the same beat. Call `interpolate(alpha)` on every actor at the start of `onRender`, and give the camera `renderPosition` and `renderYaw`, not `position` and `yaw`.
 
 ## Walking backwards
 
 W moves the walker toward you or sideways. `cameraYaw` must be the angle of the camera, `rig.yaw`. The walker's own `yaw` is no use here, because the two count from opposite directions: a walker with 0 faces south, a camera with 0 looks north.
 
-## Things fly across the map
+## The camera flies across the map
 
-You set `position` to a new place, and the actor or the camera glides there. Both draw between an old place and a new one. After every jump call `resetInterpolation()` on the actor and `snap()` on the camera rig.
+You set an actor's `position` to a new place, and the camera takes half a second to get there. It follows smoothly, also over a hundred meters. After every jump call `snap()` on the camera rig. Call `resetInterpolation()` on the actor too, or it shows up for a moment between the old place and the new one.
 
 ## No sound
 
@@ -55,7 +64,7 @@ The other way round, add `?backend=webgl` to the address on your computer to see
 
 ## Two copies of three.js
 
-The console warns about "Multiple instances of Three.js". This happens when `fresnel-engine` is a link to a folder with its own `node_modules`: the engine takes its three.js from there and your game takes another. The two don't know each other's materials. Install the packed file instead of the folder. If you must link, add this to `vite.config.ts`: `resolve: { dedupe: ['three'] }`.
+The console warns about "Multiple instances of Three.js being imported", and lamps light nothing. This happens when `fresnel-engine` is a link to a folder with its own `node_modules`: the engine takes its three.js from there and your game takes another. The two don't know each other's lamps. Install the packed file instead of the folder. If you must link, add this to `vite.config.ts`: `resolve: { dedupe: ['three'] }`.
 
 ## An old version stays
 

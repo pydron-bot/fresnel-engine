@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
+html { background: #1a1626; } /* not on body: it would cover the line below, which lies behind everything */
 html, body {
-  margin: 0; height: 100%; overflow: hidden; background: #1a1626; color: #fff4e2;
+  margin: 0; height: 100%; overflow: hidden; color: #fff4e2;
   font: 500 17px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }

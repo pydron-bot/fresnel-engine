@@ -13,7 +13,7 @@ npm run preview
 
 The first command writes the finished game into the folder `dist`: a page, one large script, the walker and the icons. That folder is all you publish. The second command shows it at an address on your computer. Play a round there, because the built game is what others get.
 
-Opening `dist/index.html` with a double click shows only "Night is coming…". A browser won't load a game's script from a file on the disk. It needs an address.
+Opening `dist/index.html` with a double click shows only [a white page](../when-something-is-wrong.md#a-white-page). A browser won't load a game's script from a file on the disk. It needs an address.
 
 ## Put it on a host
 
@@ -99,7 +99,7 @@ Run `npm run build` again. If an icon or a line in `app.json` is wrong, the buil
 
 ## See it run
 
-Run `npm run preview` and open the address. After a moment the title says "Ready to play offline" and how large the game is. Stop the preview and reload the page. The game still starts.
+Run `npm run preview` and open the address. After a moment the title says "Ready to play offline · 3 MB". Stop the preview and reload the page. The game still starts.
 
 Then upload `dist` and open your address on the phone:
 

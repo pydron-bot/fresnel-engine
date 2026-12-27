@@ -122,6 +122,7 @@ The walker moves 60 times a second, but your screen may draw 120 pictures. `inte
 ## What can go wrong
 
 - **"Night is coming…" stays.** Most often `walker.glb` isn't in `public`: [a dark page](../when-something-is-wrong.md#a-dark-page).
+- **The walk twitches.** The walker or the camera misses its `interpolate` or `renderPosition`: [the walk twitches](../when-something-is-wrong.md#the-walk-twitches).
 - **W walks toward you.** `cameraYaw` got a wrong angle: [walking backwards](../when-something-is-wrong.md#walking-backwards).
 - **Nothing moves.** See [nothing moves](../when-something-is-wrong.md#nothing-moves).
 
