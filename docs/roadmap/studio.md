@@ -6,7 +6,7 @@ One page for every editor, with the work stored in this browser. [Projects](stud
 
 | | Start | Listed | Import and export |
 |---|---|---|---|
-| Curbside | One of the four worlds | Studio drafts, the imported map, My Maps slots | Map JSON |
+| Curbside | One of the seven maps | Studio drafts, the imported map, My Maps slots | Map JSON |
 | TETHER | New arena, or a copy of Terminal | Stored maps, the unsaved session | Map JSON |
 | Director | Director | Campaign drafts | In Director |
 | Scene, Worlds, Music | Each editor | Autosaved scene, your worlds, score draft | In each editor |
@@ -15,6 +15,6 @@ One page for every editor, with the work stored in this browser. [Projects](stud
 
 ## Not there yet
 
-- A Curbside map starts from one of the four worlds, not from an empty one.
+- A Curbside map starts from one of the seven the game has, not from an empty one.
 - My Maps slots can be played and exported here, but are edited in the game's Workshop.
 - **Import a map** takes Curbside and TETHER maps. Files for Director, Scene, Worlds and Music import from their own editors, or into a project with **Add a file**.

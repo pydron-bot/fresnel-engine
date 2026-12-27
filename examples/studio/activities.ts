@@ -23,7 +23,7 @@ export class Activities {
     root.replaceChildren();
     const groups = sections.filter((key) => c?.[key]?.length);
     if (!c || !groups.length) {
-      root.textContent = 'Free roam. Choose City, Low Key or Northridge to edit activities.';
+      root.textContent = 'This map has no activities to edit. Every town but Test Lake has some.';
       return;
     }
     if (!groups.includes(this.group)) {
