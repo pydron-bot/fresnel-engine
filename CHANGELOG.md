@@ -1,5 +1,27 @@
 # Changelog
 
+## 9.0.0-rc.88
+
+### Studio's music editor with every sound setting, and 42 songs
+
+**Studio**
+
+- The [music editor](https://deeek.org/fresnel-engine/studio/music.html) has every sound setting the engine knows, grouped by instrument, with a slider beside the number and help one tap away. Drag a slider while the music plays to hear the difference. Undo keeps your place and your loop.
+- 42 songs from Exo Genesis to search, play and change.
+- A value the music can't use gets its reason beside the field and no longer stops the music.
+
+**Engine**
+
+- Music no longer starts with a short burst of hiss. It came from the background air opening at full level, and was heard in Studio, TETHER and Storm Rescue. Curbside's music is unchanged.
+
+**Checks**
+
+- Every song is rendered and must sound on both channels without clipping. A download that hangs on GitHub's machines is tried again after a minute.
+
+**Limits**
+
+- All of it was measured, and nobody has listened to it yet. Touch was tried in Chromium's phone emulation, not on a real phone.
+
 ## 9.0.0-rc.87
 
 ### Tire tracks and footprints in Curbside 0.108.0
