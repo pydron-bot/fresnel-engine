@@ -123,3 +123,36 @@ ROADMAP_SHEETS="$ROADMAP_SHOTS" node scripts/cottage-sheets.mjs
 ```
 
 The last command lays out the captures beside the new screenshots. The browser check uses a phone profile. It sweeps 26 camera positions and approaches four garden gates, destroys the WebGPU device or loses the WebGL 2 context, waits for frames from a new renderer and repeats. Both software backends reached **7 draws, 160,836 triangles and zero new render pipelines** on both passes. The limits are 165 draws and 310,000 triangles. These are submissions after warm-up. Frame rates, thermal load and physical phone recovery remain unmeasured.
+
+## Three kinds of neighbours
+
+Open **Edit house → Building** at `/features/buildings/index.html`. Choose [Key West](studio-proof/street-keys.jpg) (`?style=keys`), [corner shop](studio-proof/street-shop.jpg) (`?style=shop`) or [mixed street](studio-proof/street-mixed.jpg) (`?style=mixed`). Press **Shape** on a single lot, then drag [the three handles](studio-proof/street-handles.jpg) for width, depth and floor count. On the rules sheet press **Lock** beside any setting to keep it through **Roll unlocked**. Edits remain available even when held. Choose a straight, L or corner footprint. Pitch and porch belong to the house, sign and awning to the shop. Try comparing the four distances from left to right. Evening lights change with the seed.
+
+```ts
+import { inSteps } from 'fresnel-engine';
+import { buildingDesign, buildStreetHouse, districtSteps, rollDesign } from 'fresnel-engine/experimental';
+
+const base = buildingDesign({ kind: 'shop', footprint: 'corner', sign: 'BOOKS' });
+const recipe = rollDesign(base, new Set(['sign', 'footprint']), 41);
+const building = buildStreetHouse(recipe);
+const district = await inSteps(districtSteps([{ x: 0, z: 0, building }], 19));
+scene.add(district.mesh);
+district.update(camera); // each frame before rendering
+district.dispose(); // on leaving
+```
+
+**What was specific to the cottage?** The old plan required one rectangle and four elevations. Its renderer inferred bounds from a pitched roof, identified the back wall by depth, looked for one front door and used a fixed set of pigments. A shop has no thatch. An L needs six exposed edges. The parcel builder instead collects faces, facade descriptions, floors and collision boxes. The timber cottage keeps its original rules and fingerprint. Both renderers share the same triangle limits. The street mixes the batches.
+
+The three detailed meshes share an atlas with eight projected views per lot. Each building contributes two triangles on the horizon. Surfaces nearer the camera use the same painted windows and progressively add three-dimensional shutters, posts and rails. The street places the shops in pairs, with blank end walls touching. The interiors of the two new styles are empty shells. Far details and angles switch discretely. The browser paints the atlas, so signs depend on installed fonts. Seeded geometry and collider data require no renderer. The 4096-square sheet for a district costs 64 MiB of RGBA pixels before browser copies. One to four lots use 1536 square.
+
+### Wall colour
+
+[Seed 7, village slots](studio-proof/cottage-wall.png) shows the front at 12, 35, 85 and 220 m with the same scale, fog disabled. Near to horizon, mean sRGB values over a 496 × 140 pixel crop are (133,120,101), (132,121,103), (130,120,102), (131,124,106). The larger slots gave the same first three and (130,121,104) at the horizon. Before adjusting filtering, the far row was (128,117,99). The larger visible difference was local contrast where dark beams meet pale plaster. Elevations now resolve edges in linear light, with a little sharpening inside the slot. The smallest portraits still lose fine muntins.
+
+```sh
+npm test -- tests/street.test.ts tests/cottageLane.test.ts tests/cottageView.test.ts
+SMALL=1 WALL=/tmp/wall.png xvfb-run -a node scripts/building-wall.mjs
+export ROADMAP_SHOTS="$(mktemp -d)"
+xvfb-run -a node scripts/district-smoke.mjs
+xvfb-run -a node scripts/district-smoke.mjs --webgpu
+```

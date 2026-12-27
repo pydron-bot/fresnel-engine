@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 29 · feat/buildings · street and controls
+
+[Key West](studio-proof/street-keys.jpg) · [corner shop](studio-proof/street-shop.jpg) · [street at dusk](studio-proof/street-mixed-dusk.jpg) · [why the old builder only fitted the cottage](buildings.md#three-kinds-of-neighbours). Use Edit house → Building. Three footprints, physical openings, floor and wall boxes, per-setting locks, shape handles and touching pairs of shop flats. All 24 size and footprint combinations tested within budget. The 40-lot walk in Chromium on WebGL 2 and WebGPU peaked at 7 draws, 46,353 triangles and zero new pipelines after loading. [The wall comparison](buildings.md#wall-colour) measures at most five codes of drift per channel with village slots. The finest frame detail still fades out. The new houses use painted panes and empty rooms. Example types passed. Full checks are running on this branch while the city work proceeds.
+
+**Suggested release text** — Shape a Key West house or a corner shop, hold the settings you like and roll the rest. See both beside the original cottages in the mixed street.
+
 ## Job 28 · verified · feat/buildings
 
 Merged main at 65cd9db9 (rc.84) in fc01bdb5. The cottage layout, four meshes and generation 1 fingerprint are unchanged. [Job 27 on rc.83](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) is ready separately at 186b27de.
