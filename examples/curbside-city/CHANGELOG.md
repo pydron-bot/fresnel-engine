@@ -1,5 +1,9 @@
 # Curbside
 
+## Unreleased
+
+**Tracks in sand, snow, grass and dirt.** Cars, police, nearby people and boats pulled ashore leave tire treads, bootprints and keel drags directly in the beaches of Low Key and Palmera, the snow of Northpass and Northridge, and grass and dirt across every town. Snow-covered roads clear under tires and boots while dry paved roads stay untouched. Tracks clear cleanly on travel, quality changes and a new life, with no new setting and nothing compiled during play.
+
 ## [0.106.1] - 2026-12-26 — Smoother between towns
 
 **Shorter hitches on the way to the next town.** The game gets the next town ready in smaller pieces while you drive, and clears away the one you left little by little. Turning back on the road gives all of that memory back.

@@ -22,6 +22,8 @@ import type { RoadGraph } from './roadGraph';
 import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
+import { applyReactGroundToTerrainColor } from './reactGroundHook';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
@@ -227,7 +229,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 }
 
 /** {@link createIslandGround} in small steps; `made`: the map's field, where someone has baked it already. */
-export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false): Steps<IslandGround> {
+export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false, reactGround: ReactingGround | null = null): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
@@ -499,6 +501,10 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       });
     }
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
+    if (reactGround) {
+      const rgCol = applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow));
+      out.assign(mix(rgCol, out, water));
+    }
     isSea.assign(water);
     return vec4(out, 1);
   });
@@ -537,6 +543,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       glow.addAssign(shine.mul(water));
     });
     out.mulAssign(ubCloudShade(w));
+    if (reactGround) {
+      out.assign(applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow)));
+    }
     return vec4(out, 1);
   }) : null;
   mat.colorNode = (mountainColour ?? colour)();
