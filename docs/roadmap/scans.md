@@ -93,4 +93,7 @@ npx vite-node scripts/splats/bake.ts --rays=32
 - See-through parts of solid things, such as the car's windscreen, are drawn before the splats, so splats behind them cover them.
 - A phone's browser gives a page little memory. Very large files, above all text and `.spz`, may not open there. This has not been tried on a phone.
 - Closed surfaces are found by a rule of thumb. In a very thin or noisy scan it finds few, and drawing costs more.
+- After a jump of the camera the first pictures still use the old order, and far splats then show through near ones. Call `splats.update(camera, -1)` and wait until `splats.sorter.sorts` has gone up before you show the new place. The page does so when it opens a scan.
+- On all tiers but ultra the page draws without multisampling and smooths edges afterwards. Thin parts, such as the handle of the lamp, can still look broken.
+- During the tour the evening comes by itself, while the slider for the time of day stays where it was.
 - There is no level of detail and no streaming. One scan is drawn as a whole.
