@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 86 complete (`feat/curbside-tracks` @ `bb742dbd`, ready to land)
+
+- Clean branch `feat/curbside-tracks` from `origin/main` (`65cd9db9`), **no URL switch, no new setting, all towns & all tiers** (`phone`/`low`/`medium` `512²` / 2 MiB, `high`/`ultra` `1024²` / 8 MiB).
+- Per-instance `ReactingGround` (`attachOverlay: false`, 1 extra texture binding per shader, zero global singleton so seamless road-crossing towns stay isolated, `setResolution()` swaps RTs in-place on `levelChange` with zero recompile).
+- Read-only `trackEmitter.ts` stamps player car/foot (priority 1), police cars, beached boats (`depth < 0.55 m`), traffic (`4` wheels cars/vans/trucks, `2` wheels bikes/motos/scooters, `<= 30 m`), officers & nearby pedestrians (`<= 26 m`). Dry paved asphalt untouched; fresh snow on paved roads cleared inside `if (opts.country)` `If(snowAmt.greaterThan(0))`. Clears on travel, tier change, new life (`respawnRun`), and disposes cleanly in `disposeDetail` (lost device & town leave).
+- **No simulation/handling/fingerprint changes; no version bump; `CHANGELOG.md` updated.**
+- **Verification (Quadro P1000, Chrome 153, `1280×720`, `governor=0`, `0` errors, `0` shader/compile warnings):**
+  - `vitest`: `8/8` files **`71/71`** (`curbsideDriving`, `curbsideDrive`, `curbsideDryRoads`, `curbsideNorthpass`, `curbsideLowKeyLook`, `curbsidePalmera`, `curbsideTracks`, `reactingGround`) + earlier `7/7` **`85/85`** (`curbsideTravel`, `curbsideGpuRecovery`, `curbsideInPageSwitch`, `curbsideSuspension`, `curbsideTracks`, `reactingGround`, `simulationLookups`).
+  - **Phone draws (`<= 165`):** `lowkey_phone_gpu` **`80`**, `city_phone_gpu` **`77`**, `city_phone_gl` **`75`**, tier switch `high (209) → phone (78) → high (196)` (`"ground tracks": 0.40 ms`), offline `phone` WebGPU **`67`** (`0` errors).
+  - **Proofs:** `docs/benchmarks/j86_curbside_tracks.md` + `docs/benchmarks/j86_proof/{j86_all_towns_smoke,j86_tracks_proof}.webp` (visible tire treads carving through Low Key sand/grass, Palmera grass verge, and Northpass forest dirt/grass; dry Northridge road untouched).
+  - Starting **Job 87** (`feat/storm-water` + Curbside Low Key `21 ms` waterline check) next.
+
 ## 2026-12-27 — Job 85 complete (`feat/baked-light` @ `1d144ce7`, not merged)
 
 - Applied all 3 shader fixes (`resort/material.ts`, `game.ts`) and captured **boat/foot views directly BELOW Bridge-3, Skyway-2, and Pier-neck** (`1280×720`, `governor=0`, `renderScale = 1.0`, `timestamp-query`, `0` errors):
