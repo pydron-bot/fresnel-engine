@@ -709,9 +709,13 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   step?.(0.5);
   await sorted(camera);
   things.visible = dust.visible = panes.visible = true;
+  // Also what the camera does not see just now.
+  const culled: THREE.Object3D[] = [];
+  scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
   renderer.setRenderTarget(target);
   await renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
+  for (const o of culled) o.frustumCulled = true;
   step?.(0.85);
   things.visible = was;
 }
