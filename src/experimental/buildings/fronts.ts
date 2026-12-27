@@ -26,7 +26,14 @@ export function streetFront(c: Brush, p: Parcel, w: Wall, hour: number) {
   for (let j = 0; j < 160; j++) {
     const x = sample(r.seed, 521 + j) * a,
       y = sample(r.seed, 812 + j) * h;
-    rect('rgba(84,54,29,' + r.wear * 0.15 + ')', x, y, 0.1 + 0.37 * sample(j, 63), 0.1 + 0.31 * sample(j, 121));
+    // Rain runs down a wall: narrow streaks, not patches.
+    rect(
+      'rgba(84,54,29,' + r.wear * 0.13 + ')',
+      x,
+      y,
+      0.02 + 0.07 * sample(j, 63) ** 2,
+      0.25 + 1.5 * sample(j, 121) ** 2,
+    );
   }
   const light = '#fff5df',
     ink = hex(trim);

@@ -1,10 +1,13 @@
 import './score.css';
 import './studio.css';
-import { EXO_MUSIC_PRESETS } from '../../../examples/exogenesis/musicPresets';
-import { MUSIC_BYTES, musicChoices, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
+import { catalog, loadSong } from './library';
+import { MUSIC_BYTES, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
 import { keepOriginal } from '../../../src/core/storage';
+import { feedback, rangeWarning } from './feedback';
+import { parts } from './parts';
+import { soundControls } from './sound';
 import { MusicPanel } from './music-panel';
 import { draftKey, downloadScore } from './files';
 
@@ -17,7 +20,7 @@ export function startMusic() {
   const past: string[] = [],
     future: string[] = [];
   const original = readMusic(JSON.stringify(ferry));
-  const starters = [original, ...Object.values(EXO_MUSIC_PRESETS)];
+
   const empty = {
     ...original,
     name: 'New score',
@@ -25,8 +28,35 @@ export function startMusic() {
     form: 'A',
     drumTracks: [],
   };
-  starters.unshift(empty);
-  starters.forEach((track, i) => preset.add(new Option(track.name, String(i))));
+  const starters = [empty, original];
+  const search = get<HTMLInputElement>('songSearch');
+  function library() {
+    const term = search.value.toLowerCase().trim();
+    const placeholder = new Option('Load preset…', '');
+    preset.replaceChildren(placeholder);
+    if (!term) starters.forEach((track, i) => preset.add(new Option(track.name, String(i))));
+    const groups = new Map<string, HTMLOptGroupElement>();
+    for (const [i, [slug, title, group]] of catalog.entries()) {
+      if (!(title + ' ' + group + ' ' + slug).toLowerCase().includes(term)) continue;
+      if (!groups.has(group)) {
+        const section = document.createElement('optgroup');
+        section.label = group;
+        groups.set(group, section);
+        preset.append(section);
+      }
+      groups.get(group)!.append(new Option(title, String(i + starters.length)));
+    }
+    if (term)
+      placeholder.textContent =
+        preset.options.length > 1 ? 'Choose from ' + (preset.options.length - 1) + '…' : 'No matches';
+  }
+  search.oninput = library;
+  library();
+  get('sound').onclick = () => {
+    get('instruments').focus({ preventScroll: true });
+    get('instruments').scrollIntoView();
+  };
+  get('backScore').onclick = () => get('score').scrollIntoView();
   let track = structuredClone(original);
   let saved: string | null = null;
   /** The stored draft, when it can't be read: kept under a name of its own before the first save replaces it. */
@@ -37,14 +67,20 @@ export function startMusic() {
     unread = null;
     status.textContent = saved ? 'Restored draft' : 'Starter score';
   } catch (e) {
-    status.textContent = unread ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.' : 'Draft unavailable · export a copy';
+    status.textContent = unread
+      ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.'
+      : 'Draft unavailable · export a copy';
   }
   let last = JSON.stringify(track);
+  let clean = saved && last !== JSON.stringify(original) ? '' : last;
   const panel = new MusicPanel(
     () => track,
     () => ({ master: 0.8, music: 0.75 }),
     {
-      changed: commit,
+      changed: () => {
+        commit();
+        refreshMix();
+      },
       rerender: () => {
         commit();
         settings();
@@ -53,6 +89,13 @@ export function startMusic() {
     },
   );
   get<HTMLElement>('score').append(panel.el);
+  const listen = get('listen');
+  listen.onclick = () => panel.toggle();
+  const syncListen = () => {
+    listen.textContent = panel.el.querySelector('.mp-play')!.textContent;
+  };
+  syncListen();
+  new MutationObserver(syncListen).observe(panel.el.querySelector('.mp-play')!, { childList: true });
   function persist() {
     get('undo').disabled = !past.length;
     get('redo').disabled = !future.length;
@@ -77,9 +120,9 @@ export function startMusic() {
       validateMusic(track);
     } catch (e) {
       track = readMusic(last);
-      panel.reset();
+      panel.sync();
       settings();
-      status.textContent = String(e);
+      status.textContent = 'Change not kept. ' + (e as Error).message;
       return;
     }
     past.push(last);
@@ -92,8 +135,9 @@ export function startMusic() {
     if (!from.length) return;
     to.push(last);
     last = from.pop()!;
+    const before = track;
     track = readMusic(last);
-    panel.reset();
+    panel.restore(before);
     settings();
     persist();
   }
@@ -101,14 +145,52 @@ export function startMusic() {
   get('redo').onclick = () => restore(future, past);
   function replace(next: MusicDef) {
     track = next;
-    panel.reset();
+    panel.reset(true);
     commit();
     settings();
   }
-  preset.onchange = () => {
+  let loadId = 0;
+  preset.onchange = async () => {
     const id = preset.value;
     preset.value = '';
-    if (id) replace(readMusic(JSON.stringify(starters[Number(id)])));
+    if (
+      !id ||
+      (clean !== last && !confirm('Replace this draft? Undo brings it back. Export JSON to keep a separate copy.'))
+    )
+      return;
+    const request = ++loadId,
+      before = last,
+      index = Number(id);
+    preset.setAttribute('aria-busy', 'true');
+    status.textContent = 'Opening song…';
+    try {
+      const next =
+        index < starters.length
+          ? readMusic(JSON.stringify(starters[index]))
+          : await loadSong(index - starters.length);
+      if (request !== loadId) return;
+      if (last !== before) {
+        status.textContent = 'Draft changed. Choose the song again.';
+        return;
+      }
+      status.textContent = 'Opened ' + next.name;
+      replace(next);
+      search.value = '';
+      library();
+      clean = last;
+    } catch (e) {
+      if (request === loadId) status.textContent = 'Song not opened. ' + (e as Error).message;
+    } finally {
+      if (request === loadId) preset.removeAttribute('aria-busy');
+    }
+  };
+  search.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (preset.options.length === 2) {
+      preset.selectedIndex = 1;
+      preset.dispatchEvent(new Event('change'));
+    } else preset.focus();
   };
   const file = get<HTMLInputElement>('file');
   get('import').onclick = () => file.click();
@@ -118,133 +200,75 @@ export function startMusic() {
     if (!f) return;
     try {
       if (f.size > MUSIC_BYTES) throw Error('Maximum file size is 256 KiB');
-      replace(readMusic(await f.text()));
+      const request = ++loadId,
+        before = last;
+      preset.removeAttribute('aria-busy');
+      const next = readMusic(await f.text());
+      if (request === loadId && last === before) {
+        replace(next);
+        clean = last;
+      }
     } catch (e) {
-      status.textContent = 'Import failed · ' + String(e);
+      status.textContent = 'Import failed · ' + (e as Error).message;
     }
   };
-  get('export').onclick = () => downloadScore(track);
+  get('export').onclick = () => {
+    downloadScore(track);
+    clean = last;
+  };
   name.onchange = () => {
     track.name = name.value.trim() || track.name;
     name.value = track.name;
     commit();
   };
+  const tempoWarning = feedback(tempo, tempo.parentElement!);
   tempo.onchange = () => {
-    if (tempo.value && tempo.validity.valid) {
-      track.pulseRate = tempo.valueAsNumber;
+    tempoWarning(tempo.validity.valid ? '' : rangeWarning(tempo));
+    if (tempo.validity.valid) {
+      if (tempo.value) track.pulseRate = tempo.valueAsNumber;
+      else delete track.pulseRate;
       commit();
-      panel.sync();
+      panel.soundChanged('pulseRate');
+      refreshMix();
     }
-    tempo.value = String(track.pulseRate ?? 70);
+    tempo.placeholder = '70';
+    tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
   };
 
+  let refreshMix: () => void, refreshParts: () => void;
   function settings() {
     name.value = track.name;
-    tempo.value = String(track.pulseRate ?? 70);
+    tempo.placeholder = '70';
+    tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
     const mix = get<HTMLElement>('mix');
-    mix.replaceChildren();
-    function append(label: string, input: HTMLElement, box = mix) {
-      const row = document.createElement('label');
-      row.append(label, input);
-      box.append(row);
+    function change(key: keyof MusicDef, rebuild = false) {
+      commit();
+      if (rebuild) settings();
+      else if (key === 'pulse' || key === 'scoreThen') refreshParts();
+      else if (['overlays', 'chords', 'sections', 'melody'].includes(key)) refreshMix();
+      if (key === 'score') panel.reset(true);
+      else panel.soundChanged(key);
     }
-    function choice(id: keyof typeof musicChoices, label: string) {
-      const select = document.createElement('select');
-      for (const item of musicChoices[id]) select.add(new Option(item, item));
-      select.value = track[id] ?? (id === 'arpRate' ? '16ths' : musicChoices[id][0]);
-      select.onchange = () => {
-        Object.assign(track, { [id]: select.value });
-        commit();
-        panel.sync();
-      };
-      append(label, select);
-    }
-    function level(id: keyof MusicDef, label: string, defaultValue = 0, max = 1, min = 0, step = 0.01) {
-      const input = document.createElement('input');
-      const span = document.createElement('span');
-      const out = document.createElement('output');
-      input.type = 'range';
-      input.min = String(min);
-      input.max = String(max);
-      input.step = String(step);
-      input.value = String(track[id] ?? defaultValue);
-      out.textContent = input.value;
-      input.oninput = () => {
-        Object.assign(track, { [id]: input.valueAsNumber });
-        out.textContent = input.value;
-      };
-      input.onchange = () => {
-        commit();
-        if (id === 'barSteps' || id === 'drums') panel.sync();
-      };
-      span.append(input, out);
-      append(label, span);
-    }
-    choice('use', 'Cue');
-    level('level', 'Volume', 1, 4);
-    level('barSteps', 'Steps / bar', 16, 32, 4, 1);
-    if (track.score?.length) choice('scoreThen', 'After score');
-    else choice('order', 'Order');
-    choice('leadTone', 'Melody');
-    level('lead', 'Lead gain');
-    choice('leadStep', 'Lead step');
-    choice('padTone', 'Pad');
-    level('pad', 'Pad gain');
-    level('swell', 'Swell', 2, 12, 0.1, 0.1);
-    level('release', 'Release', 4, 15, 0.1, 0.1);
-    choice('bellTone', 'Bells');
-    level('bells', 'Bell gain');
-    choice('bellStep', 'Bell step');
-    level('bass', 'Bass');
-    choice('basslineTone', 'Bassline');
-    level('basslineLevel', 'Line gain', 0.7);
-    level('drums', 'Drums', 0, 2);
-    choice('compTone', 'Rhythm');
-    level('comp', 'Rhythm gain');
-    choice('counterTone', '2nd melody');
-    level('counter', '2nd gain');
-    choice('counterStep', '2nd step');
-    level('duck', 'Kick ducks');
-    level('swing', 'Swing', 0, 0.5);
-    level('arp', 'Arpeggio');
-    choice('arpTone', 'Arp tone');
-    choice('arpRate', 'Arp rate');
-    choice('arpMode', 'Arp mode');
-    level('choir', 'Choir');
-    level('pulse', 'Pulse');
-    level('calls', 'Calls');
-    level('crash', 'Crash');
-    level('brightness', 'Brightness', 1, 2);
-    level('air', 'Air', 0, 2);
-    level('echo', 'Echo');
-    level('space', 'Reverb');
-    const palette = get<HTMLDetailsElement>('palette');
-    palette.hidden = !!track.score?.length;
-    const box = palette.querySelector('div')!;
-    box.replaceChildren();
-    for (const [i, chord] of (track.chords ?? []).entries()) {
-      for (const id of ['notes', 'bass', 'bells'] as const) {
-        const field = document.createElement('input');
-        field.value = chord[id] ?? '';
-        field.maxLength = 160;
-        field.onchange = () => {
-          chord[id] = field.value;
-          commit();
-          panel.sync();
-        };
-        append(String(i + 1) + ' ' + id, field, box);
-      }
-    }
+    refreshMix = soundControls(mix, track, change);
+    refreshParts = parts(get('parts'), track, change);
+    const preview = get<HTMLInputElement>('previewLayers');
+    preview.onchange = () => panel.previewLayers(preview.checked);
+    panel.previewLayers(preview.checked);
   }
   settings();
   panel.sync();
   if (!saved) persist();
   document.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    // A text field undoes its own typing. A slider or a menu has nothing of its own to undo.
+    if (field && !e.target.matches('select,[type=range],[type=checkbox]')) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       get(e.shiftKey ? 'redo' : 'undo').click();
-    } else if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+    } else if (
+      e.code === 'Space' &&
+      !(e.target instanceof Element && e.target.closest('button,summary,a,textarea,select,[type=checkbox]'))
+    ) {
       e.preventDefault();
       if (!e.repeat) panel.toggle();
     }

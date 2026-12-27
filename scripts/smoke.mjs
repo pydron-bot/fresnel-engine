@@ -128,6 +128,32 @@ async function flocksSmoke(page, _vp, errors) {
   if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
 }
 
+/** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
+async function furSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  // Time runs without drawing, or a software renderer would need minutes; then a frame is drawn as it is by then.
+  const after = async (seconds, what, good) => {
+    const { frames } = await stats();
+    await page.evaluate((s) => globalThis.__fresnel.skip(s), seconds);
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames > n + 1, frames, { timeout: 60_000, polling: 100 }).catch(() => errors.push(`${what}: nothing is drawn any more`));
+    const s = await stats();
+    if (!good(s)) errors.push(`${what}: ${JSON.stringify(s)}`);
+  };
+  await page.evaluate(() => { const f = globalThis.__fresnel; f.touch(); f.lab.set('wet', 0); f.coat.field.clear(); });
+  await after(4, 'not at rest', (s) => s.lying === 0 && s.shakes === -1);
+  const [x, y] = await page.evaluate(() => globalThis.__fresnel.spot(0.02, 0.27, 0.11));
+  await page.mouse.move(x, y - 20);
+  await page.mouse.down();
+  await page.mouse.move(x + 4, y + 50, { steps: 6 });
+  await page.mouse.up();
+  if (!(await stats()).lying) errors.push('a stroke left nothing');
+  await after(9, 'it never rose again', (s) => s.lying === 0);
+  await page.evaluate(() => globalThis.__fresnel.soak());
+  await after(3, 'it did not get wet', (s) => s.wet > 0.9);
+  await page.evaluate(() => globalThis.__fresnel.shake());
+  await after(4, 'it did not get dry', (s) => s.wet < 0.05 && s.shakes === -1);
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -232,6 +258,8 @@ const PAGES = [
   // SFX Lab 3-way VFX comparison (legacy vs procedural EffectsSystem vs SFX Lab flipbooks + volumetric hero).
   { name: 'vfx-sfxlab', path: 'vfx-sfxlab/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:900', 'Digit3:900', 'Digit4:900'], vulkan: true, waitFrames: 2 },
   { name: 'feature-water', path: 'features/water-interaction/index.html', keys: ['Space', 'Space'], vulkan: true, waitFrames: 2 },
+  // A bay: from the sea to the boat, the beach and under water.
+  { name: 'feature-open-water', path: 'features/open-water/index.html', query: 'tier=phone', keys: ['Digit2:900', 'Digit3:900', 'Digit4:1500', 'Digit1:600'], vulkan: true, waitFrames: 2 },
   { name: 'feature-night-streets', path: 'features/night-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-weather', path: 'features/weather-wet-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },
@@ -248,6 +276,8 @@ const PAGES = [
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
   // Flocks: a falcon, a bang, to roost; then under water with the shark.
   { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
+  // Fur: every coat, wind, water, then a stroke, wet and dry again.
+  { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.

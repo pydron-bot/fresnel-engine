@@ -1,4 +1,7 @@
-const style = new URLSearchParams(location.search).get('style');
-if (style) await import('./districtPage');
-else await import('./main');
+import { kindOf, setPlaces } from './page';
+
+setPlaces();
+const place = kindOf();
+if (place === 'cottage' || place === 'village') await import('./main');
+else await import('./districtPage');
 export {};

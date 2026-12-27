@@ -1,16 +1,16 @@
 /**
- * Fresnel Engine — Height-displacing Kelvin V-wake field & hull cutout (`src/webgpu/water/kelvinWake.ts`):
+ * The wake of a boat under way (`KelvinWakeField`): not only foam, the water itself rises. Two arms at 19.5°, the
+ * waves between them, the ridge the bow pushes up and the propeller's wash, worked out on the processor into a small
+ * texture (height, two slopes, foam) that `StormSea`'s `pro` hooks read, so it is the same on WebGPU and WebGL 2.
  *
- * Unlike foam-only wakes, `KelvinWakeField` evaluates real 19.5° Kelvin diverging wake arms, stern transverse
- * ripples, a pushed bow ridge, and prop-wash churn into a `128² RGBA16F` rolling local texture (`(Δy, sx, sz, foam)`)
- * sampled directly by `StormSeaProExtension.vertexOffset` and `fragmentSurface` so wakes physically *raise* the water.
+ * It is drawn for the course and speed of the moment, so in a tight turn the arms swing round with the hull. The foam
+ * that stays where it was made is `FoamField`'s.
  *
- * Also supplies an oriented rounded-hull cutout (`hullCutoutNode`) that hides/depresses the water strictly inside
- * an open boat hull footprint so zero waves poke through the cockpit deck.
+ * `createHullCutoutController` leaves the water out inside an open hull, so that no wave stands in the cockpit.
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, cos, float, length, max, sin, smoothstep, texture, uniform, vec2,
+  abs, clamp, float, max, smoothstep, texture, uniform, vec2,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -27,10 +27,11 @@ export interface KelvinBoatInput {
   beam: number;
 }
 
-/** Pure CPU Kelvin wake elevation (m) & foam `0..1` at world `(px, pz)` behind a moving hull. */
-export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, time: number): { height: number; foam: number } {
+/** The wake at a place: how far the water is raised, m, and its foam 0 … 1. Pass `out` to make no new object. */
+export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, time: number, out = { height: 0, foam: 0 }): { height: number; foam: number } {
+  out.height = out.foam = 0;
   const spd = Math.max(0, boat.speed);
-  if (spd < 0.25) return { height: 0, foam: 0 };
+  if (spd < 0.25) return out;
   const fx = Math.sin(boat.yaw), fz = Math.cos(boat.yaw);
   const rx = fz, rz = -fx;
   const dx = px - boat.x, dz = pz - boat.z;
@@ -48,10 +49,12 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const bowH = Math.exp(-bowDist * bowDist * 0.48) * 0.28 * spdNorm;
   const bowFoam = Math.exp(-bowDist * bowDist * 0.72) * 0.56 * foamNorm;
 
-  if (along > halfLen + 4) return { height: bowH, foam: Math.min(1, bowFoam) };
+  out.height = bowH;
+  out.foam = Math.min(1, bowFoam);
+  if (along > halfLen + 4) return out;
   // Anchor the V vertex cleanly right at the bow shoulder so both arms meet at a sharp apex.
   const astern = Math.max(0, halfLen * 0.88 - along);
-  if (astern <= 0 || astern > 110) return { height: bowH, foam: Math.min(1, bowFoam) };
+  if (astern <= 0 || astern > 110) return out;
 
   // Classic Kelvin wedge half-angle: tan(19.47°) ≈ 0.3536.
   const armCenter = astern * 0.3536 + Math.min(halfBeam * 0.36, astern * 0.22);
@@ -80,10 +83,9 @@ export function evalKelvinWake(px: number, pz: number, boat: KelvinBoatInput, ti
   const washWidth = 0.48 + pastStern * 0.030;
   const washFoam = sternOn * Math.exp(-(absSide * absSide) / (washWidth * washWidth)) * Math.exp(-pastStern * 0.048) * 0.58 * foamNorm;
 
-  return {
-    height: bowH + armH + trans,
-    foam: Math.min(1, Math.max(bowFoam, armFoam, washFoam)),
-  };
+  out.height = bowH + armH + trans;
+  out.foam = Math.min(1, Math.max(bowFoam, armFoam, washFoam));
+  return out;
 }
 
 /**
@@ -136,10 +138,7 @@ export function createHullCutoutController(): {
   };
 }
 
-/**
- * Rolling `96² RGBA16F` local wake texture (`(Δy, sx, sz, foam)`) centred on the boat.
- * Baked fast on CPU (`9,216` texels ≈ 0.2 ms) so it works identically on WebGPU and WebGL 2 with zero compute stalls.
- */
+/** A square of water that travels with the boat, `res` × `res` cells of 8 bytes, sent whole when it has moved. */
 export class KelvinWakeField {
   readonly span: number;
   readonly res: number;
@@ -149,6 +148,7 @@ export class KelvinWakeField {
   private readonly half: Uint16Array;
   private readonly heights: Float32Array;
   private readonly foams: Float32Array;
+  private readonly here = { height: 0, foam: 0 };
 
   constructor(span = 120, res = 128) {
     this.span = span;
@@ -183,7 +183,7 @@ export class KelvinWakeField {
       const row = j * n;
       for (let i = 0; i < n; i++) {
         const wx = x0 + (i + 0.5) * cell;
-        const r = evalKelvinWake(wx, wz, boat, time);
+        const r = evalKelvinWake(wx, wz, boat, time, this.here);
         this.heights[row + i] = r.height;
         this.foams[row + i] = r.foam;
       }
@@ -213,7 +213,6 @@ export class KelvinWakeField {
     const uv = rel.div(this.span).add(0.5);
     const inside = smoothstep(0.5, 0.44, max(abs(rel.x), abs(rel.y)).div(this.span)).mul(this.uActive);
     const s = tNode.sample(uv).level(float(0)).toVar();
-    void cos; void sin; void length;
     return {
       height: s.x.mul(inside),
       sx: s.y.mul(inside),

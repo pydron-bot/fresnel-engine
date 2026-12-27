@@ -1083,20 +1083,26 @@ export class ProceduralMusicEngine {
   }
 
   private levels(now = false): void {
-    this.feedback.gain.value = clamp(fin(this.mood().feedback, 0.42), 0, 0.85);
-    const m = this.mood(), t = this.c.currentTime, k = now ? 0.001 : 0.3;
-    this.lvl.gain.setTargetAtTime(fin(m.level, 1), t, k);
-    this.wet.gain.setTargetAtTime(1.2 * fin(m.space, 0.6), t, k);
-    this.echoSend.gain.setTargetAtTime(fin(m.echo, 0.35), t, k);
-    this.airGain.gain.setTargetAtTime(this.mutedLayers.has('air') ? 0 : AIR_PEAK * fin(m.air, 0), t, k);
+    const m = this.mood(), t = this.c.currentTime;
+    // tick() runs immediately. Anchor the initial values before it schedules any live ramps.
+    const set = (param: AudioParam, value: number, time = 0.3) => {
+      if (now) param.setValueAtTime(value, t);
+      else param.setTargetAtTime(value, t, time);
+    };
+    this.feedback.gain.value = clamp(fin(m.feedback, 0.42), 0, 0.85);
+    set(this.compBus.pan, clamp(fin(m.compPan, 0), -1, 1));
+    set(this.lvl.gain, fin(m.level, 1));
+    set(this.wet.gain, 1.2 * fin(m.space, 0.6));
+    set(this.echoSend.gain, fin(m.echo, 0.35));
+    set(this.airGain.gain, this.mutedLayers.has('air') ? 0 : AIR_PEAK * fin(m.air, 0));
     const beat = 60 / Math.max(20, fin(m.pulseRate, 70));
     const sync = Math.min(1.9, beat * fin(m.echoBeats, 0.75));
     const [l, r] = m.echoSync ? [sync, sync] : [0.63, 0.95];
-    this.dl.delayTime.setTargetAtTime(l, t, now ? 0.001 : 0.5);
-    this.dr.delayTime.setTargetAtTime(r, t, now ? 0.001 : 0.5);
+    set(this.dl.delayTime, l, 0.5);
+    set(this.dr.delayTime, r, 0.5);
     const wear = clamp(fin(m.lofi, 0), 0, 1);
-    this.wearHi.frequency.setTargetAtTime(20000 * (1700 / 20000) ** wear, t, k);
-    this.wearLo.frequency.setTargetAtTime(20 * (380 / 20) ** wear, t, k);
+    set(this.wearHi.frequency, 20000 * (1700 / 20000) ** wear);
+    set(this.wearLo.frequency, 20 * (380 / 20) ** wear);
     const grit = clamp(fin(m.grit, 0), 0, 1);
     if (grit !== this.gritNow) {
       this.gritNow = grit;

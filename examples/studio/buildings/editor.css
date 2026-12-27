@@ -54,3 +54,9 @@
     padding: 0 7px;
   }
 }
+.buildShop button[data-dice] {
+  align-self: auto;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}

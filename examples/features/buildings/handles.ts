@@ -2,16 +2,29 @@ import { Vector3, type Camera } from 'three/webgpu';
 
 // The handles move in screen space even when the user has orbited around the lot.
 type Axis = 'width' | 'depth' | 'floors';
+interface Shape {
+  width: number;
+  depth: number;
+  floors: number;
+  storey?: number;
+  floorHeight?: number;
+}
+/** `line`: where the front wall stands; null for a house that stands round the middle. */
 export function handles(
   camera: Camera,
-  read: () => { width: number; depth: number; floors: number; storey: number; z: number },
+  read: () => Shape,
+  line: number | null,
   set: (key: Axis, delta: number, initial: number) => void,
 ) {
-  let active = false;
+  let active = false,
+    ready = true;
+  const at = new Vector3();
   const toggle = document.createElement('button');
+  toggle.id = 'shape';
   toggle.textContent = 'Shape';
+  toggle.title = 'Drag the handles to change the size';
   toggle.setAttribute('aria-pressed', 'false');
-  document.querySelector('nav')!.insertBefore(toggle, document.querySelector('#home'));
+  document.getElementById('actions')!.append(toggle);
   toggle.onclick = () => {
     active = !active;
     toggle.setAttribute('aria-pressed', String(active));
@@ -45,18 +58,29 @@ export function handles(
     return b;
   });
   return (enabled: boolean) => {
-    toggle.hidden = !enabled;
-    const { width, depth, z, storey, floors } = read();
-    buttons.forEach((b, i) => {
-      b.hidden = !active || !enabled;
-      if (b.hidden) return;
-      const p = new Vector3(
-        i === 0 ? width / 2 : i === 1 ? -width / 2 : 0,
-        i === 2 ? floors * storey : storey * 0.65,
-        z + (i === 0 ? depth / 2 : i === 1 ? -depth / 2 : 0),
+    if (enabled !== ready) {
+      ready = enabled;
+      toggle.hidden = !enabled;
+      if (!enabled) for (const b of buttons) b.hidden = true;
+    }
+    if (!enabled) return;
+    if (!active) {
+      if (!buttons[0].hidden) for (const b of buttons) b.hidden = true;
+      return;
+    }
+    const s = read(),
+      storey = s.storey ?? s.floorHeight!,
+      z = line === null ? 0 : line - s.depth / 2;
+    for (let i = 0; i < 3; i++) {
+      const b = buttons[i];
+      b.hidden = false;
+      at.set(
+        i === 0 ? s.width / 2 : i === 1 ? -s.width / 2 : 0,
+        i === 2 ? s.floors * storey : storey * 0.65,
+        z + (i === 0 ? s.depth / 2 : i === 1 ? -s.depth / 2 : 0),
       ).project(camera);
-      b.style.left = Math.max(25, Math.min(innerWidth - 25, ((p.x + 1) * innerWidth) / 2)) + 'px';
-      b.style.top = Math.max(78, Math.min(innerHeight - 115, ((1 - p.y) * innerHeight) / 2)) + 'px';
-    });
+      b.style.left = Math.max(25, Math.min(innerWidth - 25, ((at.x + 1) * innerWidth) / 2)) + 'px';
+      b.style.top = Math.max(78, Math.min(innerHeight - 150, ((1 - at.y) * innerHeight) / 2)) + 'px';
+    }
   };
 }

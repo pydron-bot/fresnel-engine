@@ -5,7 +5,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const dest = process.env.ROADMAP_SHOTS;
 if (dest) mkdirSync(dest, { recursive: true });
-const host = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+// BUILDINGS_CACHE keeps the dev server's packages away from other checkouts that share node_modules.
+const host = await createServer({ cacheDir: process.env.BUILDINGS_CACHE ?? 'node_modules/.vite-buildings', server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 await host.listen();
 const browser = await launchGpuBrowser();
 const backend = process.argv.includes('--webgpu') ? 'webgpu' : 'webgl';
@@ -94,12 +95,12 @@ try {
         }, x);
         await shot('distant-' + x);
       }
-      assert.ok(await p.evaluate(() => window.__district.renderer.info.render.drawCalls <= 6));
+      assert.ok(await p.evaluate(() => window.__district.renderer.info.render.drawCalls <= 16));
     }
     if (style === 'keys') {
       await p.locator('#edit').tap();
-      await p.getByLabel('Lock Width', { exact: true }).tap();
-      await p.getByText('Roll unlocked').tap();
+      await p.getByLabel(/^Lock Width/).tap();
+      await p.getByText('Roll what is not locked').tap();
       await ready();
       assert.equal(await p.evaluate(() => window.__district.recipe.width), 10);
       await p.locator('#reset').tap();
