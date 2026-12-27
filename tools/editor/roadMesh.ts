@@ -17,7 +17,7 @@ class Batch {
   colors: number[] = [];
   quad(a: T.Vector3, b: T.Vector3, c: T.Vector3, d: T.Vector3, color: number) {
     const rgb = new T.Color(color);
-    for (const v of [a, b, c, a, c, d]) {
+    for (const v of a === d ? [a, b, c] : [a, b, c, a, c, d]) {
       this.positions.push(v.x, v.y, v.z);
       this.colors.push(rgb.r, rgb.g, rgb.b);
     }
@@ -47,6 +47,15 @@ class Batch {
     const shift = (s: number) => ({ ...p, ...xyz(at(p, 0, 0, s + along)) });
     this.strip(shift(-length / 2), shift(length / 2), d - width / 2, d + width / 2, y + height, col, height);
   }
+  solid(g: T.BufferGeometry, color: number) {
+    const points = g.getAttribute('position');
+    const point = (i: number) => new T.Vector3().fromBufferAttribute(points, g.index?.getX(i) ?? i);
+    for (let i = 0; i < (g.index?.count ?? points.count); i += 3) {
+      const a = point(i);
+      this.quad(a, point(i + 1), point(i + 2), a, color);
+    }
+    g.dispose();
+  }
   mesh() {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3));
@@ -66,6 +75,26 @@ const asphalt = 0x414958,
 
 export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) {
   const batch = new Batch();
+  // Keep the sample's scatter outside the graded shoulders. The source nodes
+  // remain untouched, so moving the alignment also restores displaced props.
+  for (const tile of source)
+    for (const n of tile.nodes) {
+      const [x, y, z] = n.position,
+        s = n.scale[0];
+      if (
+        roads.some((r) =>
+          r.line.some((p) => Math.hypot(p.x - x, p.z - z) < r.style.width / 2 + r.style.sidewalk + 3),
+        )
+      )
+        continue;
+      if (n.prop === 'pine') {
+        batch.solid(new T.CylinderGeometry(0.14, 0.2, 2 * s, 6).translate(x, y + s - 0.2, z), 0x66503c);
+        batch.solid(new T.ConeGeometry(1.32 * s, 3.6 * s, 8).translate(x, y + 2.65 * s, z), 0x225d50);
+        batch.solid(new T.ConeGeometry(0.94 * s, 2.9 * s, 8).translate(x, y + 3.52 * s, z), 0x378465);
+      } else if (n.prop === 'rock')
+        batch.solid(new T.DodecahedronGeometry(0.79 * s).scale(1, 0.65, 1).translate(x, y, z), 0x818889);
+      else batch.solid(new T.BoxGeometry(...n.scale).translate(x, y, z), 0xf2a541);
+    }
   for (const [index, r] of roads.entries()) {
     const { line, style } = r,
       w = style.width / 2,
@@ -174,11 +203,24 @@ export function trialCar() {
     p: RoadStation = { x: 0, y: 0, z: 0, dx: 0, dz: 1, section: 'cut', s: 0 };
   b.box(p, 0, 0.21, 1.8, 3.8, 0.66, 0xeb6535);
   b.box(p, 0, 0.86, 1.55, 2, 0.59, 0x203143, -0.14);
+  b.box(p, 0, 0.24, 1.83, 0.1, 0.17, 0x232934, -1.92);
+  b.box(p, 0, 0.49, 0.47, 0.04, 0.21, white, -1.92);
+  b.box(p, 0, 0.8, 1.84, 0.23, 0.1, 0x7f382f, -1.84);
   b.box(p, 0, 1.44, 1.58, 2, 0.09, 0xff8748, -0.14);
   for (const d of [-0.62, 0.62]) {
     b.box(p, d, 0.54, 0.42, 0.08, 0.19, white, 1.9);
     b.box(p, d, 0.54, 0.42, 0.08, 0.19, 0xff3030, -1.9);
-    for (const z of [-1.17, 1.17]) b.box(p, d * 1.24, 0.04, 0.31, 0.62, 0.52, 0x152133, z);
+    b.box(p, d * 1.55, 1, 0.22, 0.15, 0.16, 0xe66e42, 0.68);
+    for (const z of [-1.17, 1.17]) {
+      b.solid(
+        new T.CylinderGeometry(0.36, 0.36, 0.28, 12).rotateZ(Math.PI / 2).translate(d * 1.32, 0.36, z),
+        0x152133,
+      );
+      b.solid(
+        new T.CylinderGeometry(0.23, 0.23, 0.3, 12).rotateZ(Math.PI / 2).translate(d * 1.32, 0.36, z),
+        0x9ba9ae,
+      );
+    }
   }
   return b.mesh();
 }

@@ -94,6 +94,18 @@ export async function startRoads() {
       for (const [k, value] of Object.entries(attrs)) node.setAttribute(k, String(value));
       overlay.append(node);
     };
+    for (const r of project.layout.roads) {
+      const line = r.line.filter((q) => q.section === 'tunnel');
+      for (let i = 1; i < line.length; i++) {
+        if (line[i].s - line[i - 1].s > 1.5 || Math.floor(line[i].s / 2) % 2) continue;
+        put('polyline', {
+          points: [line[i - 1], line[i]].map((p) => v.screen(p).join(',')).join(' '),
+          stroke: '#d5f7ff',
+          'stroke-width': 2,
+          fill: 'none',
+        });
+      }
+    }
     if (draft || pts !== current()?.points)
       put('polyline', {
         points: coords.map((p) => p.join(',')).join(' '),

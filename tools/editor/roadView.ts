@@ -23,6 +23,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   scene.add(sun, new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6));
   const pipe = await GamePipeline.create(scene, camera, {
     tier: 'phone',
+    settings: { fog: false, froxelFog: false, farFog: false, bloom: 'off' },
     container: null,
     autoResize: false,
     backend: new URLSearchParams(location.search).has('webgl') ? 'webgl' : 'auto',
@@ -108,9 +109,15 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     ended = false;
     if (mode === 'edit') map();
     if (mode === 'orbit') {
-      const p = road ? roadStation(road, road.line.at(-1)!.s * 0.6) : { x: 0, y: 0, z: 0 };
+      const p = road
+        ? roadStation(
+            road,
+            project.layout.crossings.flatMap((c) => c.arms).find((a) => a.id === road.id)?.s ??
+              road.line.at(-1)!.s / 2,
+          )
+        : { x: 0, y: 0, z: 0 };
       orbit.target.set(p.x, p.y, p.z);
-      camera.position.set(p.x + 23, 27, p.z + 38);
+      camera.position.set(p.x + 16, 16, p.z + 19);
       orbit.update();
     }
     if (car.visible && road) barriers = roadBarriers(road, project.layout.crossings);
@@ -129,13 +136,10 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     car.rotation.set(-Math.atan2(front.y - rear.y, front.s - rear.s), Math.atan2(q.dx, q.dz), 0, 'YXZ');
     const behind = roadStation(r, q.s - 8);
     const low = q.section === 'tunnel' || behind.section === 'tunnel' || front.section === 'tunnel';
-    const back = low ? 4.8 : 8;
-    camera.position.set(
-      q.x - q.dx * back,
-      q.y + (low ? 2.1 : 4) - ((q.y - behind.y) * back) / 8,
-      q.z - q.dz * back,
-    );
-    camera.lookAt(q.x + q.dx * 2, q.y + 1, q.z + q.dz * 2);
+    const back = low ? 5.5 : 9;
+    const lift = low ? 2.45 : 5.3;
+    camera.position.set(q.x - q.dx * back, q.y + lift - ((q.y - behind.y) * back) / 8, q.z - q.dz * back);
+    camera.lookAt(q.x + q.dx * 2, q.y + 1.55, q.z + q.dz * 2);
     ended = q.s >= r.line.at(-1)!.s;
     notify(
       ended
