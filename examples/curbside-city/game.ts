@@ -10457,9 +10457,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, ...(ownNeon ? null : CITY_STREAKS) });
-      // The real reflections follow the wet; at 0 (dry, snowed over, seen from above) they trace nothing.
+      // The real reflections follow the wet; at 0 (dry, snowed over, seen from above) they trace nothing. Below 3 % of
+      // it (rain on lying snow stays there for long) nobody would see what they cost.
       const wetStreet = weather.wetness * (1 - weather.snowCover);
-      const wetSsrStrength = wetSsrForTier(pipeline.tier) && !isOverheadNow && wetStreet > 0.005 ? Math.min(1, wetStreet * 1.15) : 0;
+      const wetSsrStrength = wetSsrForTier(pipeline.tier) && !isOverheadNow && wetStreet > 0.03 ? Math.min(1, wetStreet * 1.15) : 0;
       pipeline.setSsr(wetSsrStrength);
       {
         const fog = scene.fog as THREE.Fog;

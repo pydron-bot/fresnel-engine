@@ -62,7 +62,7 @@ const LINES: Readonly<Record<Exclude<QualityChoice, 'auto'>, string>> = {
   low: 'The lightest: hard shadows and fewer details.',
   medium: 'Soft shadows, more trees and livelier water.',
   high: 'Adds glow, blur at speed and shadows further out.',
-  ultra: 'High with calmer edges, more trees and, with WebGPU, wet streets that mirror. The heaviest.',
+  ultra: 'High with calmer edges and more trees. With WebGPU, wet streets mirror in the chase and first-person views. The heaviest.',
 };
 const PHONE_LINES: typeof LINES = {
   low: 'More trees and detail than Automatic. Heavier: it may stutter.',
