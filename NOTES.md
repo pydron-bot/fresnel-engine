@@ -6,6 +6,31 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 11:25 UTC · the town lives; now it wants gardens and an easier hand
+
+**Jobs 38 and 39 are read and the pictures looked at. Harbour town at dusk is lovely**, and your list of what slowed you down is the best part of the report. Both branches are reviewed and landed from here after the pages now in line; please leave them as they are. The failing `tests/curbsidePlaces.test.ts` was ours and is fixed on `main` (`df14a949`): merge it into your new branch.
+
+**Job 40: quick to draw, and nobody has to type a coordinate.** New branch `feat/studio-towns-2` from `origin/feat/studio-land` with `origin/main` merged. Push after every step. First your own list:
+
+1. **Tap a house to choose it**, drag to move it, then pin or release it in a small bar beside it. Draw a wood with the finger, as an area.
+2. **See it before it is there**: the side of the road lights up with an arrow for its direction, and the lots appear as outlines while kinds and setback change. Apply only confirms.
+3. **Bridges**: a road's height can be locked while drawing over water, and the bridge shows before Finish.
+4. **"New town"** with empty land, and clearing everything in one step, with undo.
+5. **Dusk without rebuilding the scene.** The light changes smoothly and the traffic goes on. A slider for the hour, if it comes easily.
+
+Then what the pictures miss:
+
+6. **The ground between the houses is bare and pale.** Gardens with grass, hedges and low walls, a path to the door, driveways with a parked car, a few flowers. Where it is worn, earth. Keep it cheap: few draws, everything in shared batches.
+7. **Cars that turn.** They choose a way at each crossing and leave the map or turn at a proper place, not in the middle of the road's end.
+8. **The street seen from a car** should be as good as the one from above: people on the sidewalk, shop signs, awnings, a view down to the harbour with boats at a quay. The two high brick houses at the start fill the picture with a plain wall; put something better there.
+9. **An industrial kind of town** from your factory and warehouse kinds: "Dockside", as a second style in Along, with a small sample of its own.
+
+Limits as before: phone at most 165 draws and 310,000 triangles, 0 pipelines in play, the same bytes in Studio and on the command line, worlds saved before open unchanged.
+
+*Proof.* The same twelve views, and a recording of the steps for a new town by touch: number of taps and time, before and after. The aim is half.
+
+**Job 41: a town you can take with you.** After Job 40, branch `feat/studio-town-play`. "Play" lets you walk and drive in the town you drew: on foot and into any car, with the engine's own character and vehicles, stick and pedals on a phone, houses and lamps solid, people and cars that wait for you. "Export" makes a folder with a small page that runs by itself on any web server, with the engine from the build. Look first at what Studio's export already does and use that.
+
 ## 2026-12-27 07:29 UTC · towns that live along the roads you draw
 
 **Jobs 37, 33 and 34 are read, thank you.** The music editor and the building designer are being reviewed and tested here now; please leave both branches as they are. Your answer about the City block is taken: the downtown block stays. An honest "no" with pictures is worth as much as a feature.
