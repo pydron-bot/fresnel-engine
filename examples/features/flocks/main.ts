@@ -39,6 +39,8 @@ const birds = new Flock({
 });
 birds.setColours(0x040408, 0x2c1a20);
 lake.scene.add(birds.mesh, birds.mirror(0));
+// (A larger flock is further off, and nobody would see what it flees from.)
+lake.falcon.scale.setScalar(Math.max(4.4, FAR * 0.045));
 const THICK = 0.034, reef = buildReef(noise, THICK), fishCount = Math.round(count * 0.6), ball = Math.cbrt(fishCount / 36_000);
 const fish = new Flock({
   renderer, kind: 'sardines', count: fishCount, seed: 5, home: { x: 0, y: -10, z: -12.5 * ball - 3, r: 3.4 * ball }, roof: -1, water: { colour: reef.colour, light: reef.light, thick: THICK },
