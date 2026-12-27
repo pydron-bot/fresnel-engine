@@ -115,3 +115,18 @@ it('drives all three alignments across borders without a vertical step', () => {
     }
   }
 });
+
+import { roadMesh, trialCar } from '../tools/editor/roadMesh';
+it('batches the full road kit into one finite surface within the phone budget', () => {
+  const kit = roadMesh(new RoadProject(tiles)),
+    car = trialCar();
+  let triangles = 9 * 64 * 64 * 2;
+  for (const mesh of [kit, car]) {
+    const p = mesh.geometry.getAttribute('position');
+    expect(p.array.every(Number.isFinite)).toBe(true);
+    triangles += p.count / 3;
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  expect(triangles).toBeLessThan(310000);
+});
