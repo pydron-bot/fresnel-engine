@@ -169,7 +169,7 @@ export function* enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
+    env?: { sunDir: THREE.Vector3; lightDir?: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => void;
   /** The kerb stones, for `pipeline.instanceCuller.follow`. */
   kerbs: ViewFollower;
@@ -456,10 +456,10 @@ export function* enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
+    env?: { sunDir: THREE.Vector3; lightDir?: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => {
     if (env) {
-      islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
+      islandLook.update({ sunDir: env.sunDir, lightDir: env.lightDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
       own?.update?.(env.still ? 0 : simTime, env.night, px, pz);
       landmarks?.update(px, pz, env.night);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);

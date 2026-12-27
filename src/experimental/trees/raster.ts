@@ -11,6 +11,7 @@ export function raster(
   mid: number,
   maps: { wood: { image: Image }; leaves: { image: Image } },
   pitch = 0,
+  horizontal = extent,
 ) {
   const { position, uv, aFoliage: leaf, color } = g.attributes,
     index = g.index!.array;
@@ -27,7 +28,7 @@ export function raster(
     c = Math.cos(angle),
     s = Math.sin(angle);
   for (let i = 0; i < size; i++) {
-    x[i] = n * (0.5 + (position.getX(i) * c - position.getZ(i) * s) / extent);
+    x[i] = n * (0.5 + (position.getX(i) * c - position.getZ(i) * s) / horizontal);
     const height = position.getY(i) - mid,
       forward = position.getX(i) * s + position.getZ(i) * c;
     y[i] = n * (0.5 + (cp * height - sp * forward) / extent);
@@ -84,7 +85,7 @@ export function raster(
 }
 
 /** Pictures are taken this many times finer, then made smaller. One sample a pixel would pick single leaves. */
-const fine = 2;
+const regularSamples = 2;
 /** The least alpha that is drawn. */
 export const cut = 97;
 
@@ -93,6 +94,8 @@ type View = Parameters<typeof raster> extends [number, ...infer V] ? V : never;
  * because the leaves change with the season. Both get about as many pixels as they cover, and alpha is scaled to
  * let them through. */
 export function picture(n: number, ...view: View) {
+  const palm = view[6] !== undefined;
+  const fine = palm && n <= 64 ? 3 : regularSamples;
   const { depth, rgb, surface } = raster(n * fine, ...view);
   const cover = new Uint8Array(n * n),
     colour = new Uint8Array(n * n * 3),
@@ -116,7 +119,7 @@ export function picture(n: number, ...view: View) {
     all[i] = sums[i * 14] + wood[i];
   }
   // A thin limb on the line between two pixels goes to one of them. It would be drawn twice as thick otherwise.
-  for (const step of [1, n])
+  for (const step of palm ? [] : [1, n])
     for (let b = step; b < all.length; b++) {
       const a = b - step;
       if (!wood[a] || !wood[b] || wood[a] + wood[b] > fine ** 2 || wood[a - step] || wood[b + step]) continue;
@@ -136,15 +139,22 @@ export function picture(n: number, ...view: View) {
     const pixels = Math.round(counts.reduce((a, b) => a + b) / fine ** 2);
     return Math.max(1, counts.slice().sort().at(-Math.max(1, pixels))!);
   };
-  const some = least(all),
-    twig = least(wood);
+  const some = palm ? 0 : least(all),
+    twig = palm ? 0 : least(wood);
   for (let i = 0; i < all.length; i++) {
     if (!all[i]) continue;
-    const bare = wood[i] >= twig,
+    const bare = palm ? wood[i] >= all[i] * 0.5 : wood[i] >= twig,
       leaves = !bare && wood[i] < all[i],
       s = i * 14 + (leaves ? 0 : 7);
     // Without its leaves a twig stands alone. Filtering would thin it further.
-    cover[i] = bare ? 255 : Math.min(255, Math.max(1, (cut * all[i]) / some));
+    // A leaning palm needs fractional coverage on both sides of the stem.
+    // Snapping both halves into one pixel makes a staircase. Keep the
+    // finest tips in the filter footprint without making them solid.
+    cover[i] = palm
+      ? Math.min(255, Math.round((255 * all[i]) / (fine * fine)))
+      : bare
+        ? 255
+        : Math.min(255, Math.max(1, (cut * all[i]) / some));
     const length = Math.hypot(sums[s + 4], sums[s + 5], sums[s + 6]) || 1;
     for (let k = 0; k < 3; k++) {
       colour[i * 3 + k] = sums[s + 1 + k] / sums[s];

@@ -452,7 +452,7 @@ import {
 import {
   DynamicFlashLights,
 } from '../../src/kits/stylized/index';
-import { GameSky, LOADING_SLICE_MS, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
+import { GameSky, LOADING_SLICE_MS, RainbowChance, rainbowSunFactor, RECORD_SLICE_MS, type GamePipeline, type GamePipelineOptions } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
@@ -476,7 +476,7 @@ import {
 } from '../../src/index';
 import { homeScreenReport } from '../../src/offline';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
-import { GLOW, SeededRandom } from '../../src/index';
+import { emitLampHalos, GLOW, lampHaloAmount, SeededRandom } from '../../src/index';
 import {
   atlasPlace,
   properName,
@@ -538,7 +538,7 @@ import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'skyDither' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -767,6 +767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomStrength: curbsideBloomForNight(0).strength,
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
+    skyDither: urlParams.get('skydither') !== '0',
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
     movers,
@@ -1119,6 +1120,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
   const skySun = { dir: sky.sunDir, hidden: 0 };
+  const rainbowMode = urlParams.get('rainbow');
+  const rainbowChance = new RainbowChance();
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
@@ -4172,10 +4175,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // on Northridge 40% of them water bombers (the original's WATER_BOMBERS; its engine drone isn't ported).
   const flyovers = new Flyovers(islandFlyer.value);
   if (place.life.bombers) flyovers.bombers = place.life.bombers;
+  const halosOn = urlParams.get('halos') !== '0';
+  const lampHalos = { air: 0, strength: 0, reach: 0, maxHalos: 0, compact: false };
   carFxFrame.extraGlows = (g, view) => {
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity, hasPower);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
+    // Atmospheric Mie halos round street lamps in mist and rain (0 extra draws via GlowSprites; `?halos=0` off).
+    if (halosOn) {
+      const air = Math.max(weather.rainIntensity, worldLight.mist.value);
+      const overheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !inTitleView();
+      const strength = lampHaloAmount(sky.night, weather.rainIntensity, worldLight.mist.value) * (overheadNow ? 0.5 : 1) * (1 - 0.85 * (powerGrid?.isBlackout ? 1 : 0));
+      const small = pipeline.tier === 'phone';
+      lampHalos.air = air;
+      lampHalos.strength = strength;
+      lampHalos.reach = small ? 65 : 115;
+      lampHalos.maxHalos = small ? 28 : 64;
+      lampHalos.compact = small;
+      emitLampHalos(g, farLamps, camera.position, citySurfaceHeight, lampLit, lampHalos);
+    }
     // Blackout details (0 extra draws via GlowSprites): pedestrian phone torches in dark blocks + dark crew van reflectors!
     if (sky.night > 0.35 && (powerGrid?.isBlackout || lastPowerCutRadius > 0)) {
       const fx = onFoot ? player.position.x : car.position.x;
@@ -8437,6 +8455,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const visualFocus = garden && shopSeconds < 8 ? garden : activePos;
       visualParity.update(dt, simTime, visualFocus.x, visualFocus.z, {
         sunDir: sky.sunDir,
+        lightDir: sky.lightDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
         still: !!settings.reduceMotion,
@@ -10472,7 +10491,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
+        // (The road's thick air between two towns hides the bow, so none vanishes where the next town takes over.)
+        const rainbowVal = rainbowMode === '0'
+          ? 0
+          : rainbowMode === '1'
+            ? Math.max(0.18, rainbowSunFactor(sky.sunDir.y, sky.night)) * 0.9
+            : rainbowChance.step(paused || ended ? 0 : dt, { rain: weather.rainIntensity, wetness: weather.wetness, sunDirY: sky.sunDir.y, night: sky.night });
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun, rainbowVal * (1 - (air?.level ?? 0)));
         curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {

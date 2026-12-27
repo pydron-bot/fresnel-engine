@@ -37,6 +37,7 @@ import {
   headlightWetStreak,
   lampGlints,
   sirenWash,
+  snowSparkle,
   streetLight,
   streetWear,
   worldLight,
@@ -48,7 +49,7 @@ import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
-import { islandGrass } from './grassTsl';
+import { islandGrass, snowSparkleOn } from './grassTsl';
 import { concrete } from './highwayDressing';
 import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
@@ -751,6 +752,8 @@ export interface PavingOptions {
   backend?: 'webgpu' | 'webgl';
   /** Whether the map has any road with a planted median (`E.median > 0.1`): skips `islandGrass` in road/deck shaders when false. */
   hasMedian?: boolean;
+  /** Phone and low: snow glitters in one layer instead of two. */
+  phone?: boolean;
   /** Painted layer over layer, with no depth of its own (`Builder.steps`). */
   painted?: boolean;
   /** Per-town reacting ground map: carves tire/boot tracks through fresh snow on paved roads only (dry roads untouched). */
@@ -1744,6 +1747,17 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           s.assign(applyReactGroundToRoadSnow(opts.reactGround, s, w, snowAmt));
         }
         out.assign(mix(out, snow, s));
+        out.addAssign(snowSparkle({
+          worldXZ: w,
+          toCamera: cameraPosition.sub(positionWorld),
+          lightDir: islandEnv.lightDir,
+          snowMask: s,
+          night: worldLight.night,
+          enabled: snowSparkleOn,
+          intensity: 1.25,
+          maxDist: 56,
+          compact: opts.phone,
+        }));
       });
       // pFog: the valley's dawn fog.
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));

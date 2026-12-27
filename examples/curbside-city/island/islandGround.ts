@@ -256,10 +256,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const time = worldLight.time;
   const skyTint = worldLight.skyTint;
 
+  const phone = tier === 'phone' || tier === 'low';
   const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
     if (shore) return shore.land(w, sand, wpx, glow, soft);
     if (rural) {
-      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
+      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell, phone);
       const m = ubMist(w, float(0), 0.9);
       glow.addAssign(ubMistColour().mul(m).mul(0.08));
       return mix(c, ubMistColour(), m.mul(0.55));
@@ -516,7 +517,6 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     return vec4(out, 1);
   });
   // In relief: land to the horizon, no beaches, and mountain water.
-  const phone = tier === 'phone' || tier === 'low';
   const canopy = lift && !shore ? new Canopy(lift) : null;
   const mountainColour = lift && canopy ? TSL.Fn(() => {
     const w = positionWorld.xz.toVar();

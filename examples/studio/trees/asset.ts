@@ -25,11 +25,12 @@ export function savedTree(bytes: ArrayBuffer): (Omit<Saved, 'version'> & { curre
     size.every((v) => v > 0);
   if (!Number.isInteger(generation) || trunk === undefined || (trunk && !sound(trunk)))
     throw Error('This tree file is damaged.');
+  const recipe = DesignedTree.recipe(data.recipe);
   return {
-    recipe: DesignedTree.recipe(data.recipe),
+    recipe,
     generation,
     trunk: trunk && { size: [...trunk.size], offset: [...trunk.offset] },
-    current: generation === DesignedTree.generation,
+    current: DesignedTree.compatible(generation, recipe),
   };
 }
 export const readTree = (bytes: ArrayBuffer) => savedTree(bytes)?.recipe;

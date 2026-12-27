@@ -1,0 +1,94 @@
+import { layoutRoads, roadStyles, type RoadAlignment, type RoadDesign } from '../../src/experimental/worldRoads';
+import type { StudioTile } from '../../src/experimental/worldTiles';
+
+export function valleyRoads(): RoadDesign[] {
+  const road = (id: string, style: string, xyz: number[][]) => ({
+    id,
+    style: { ...roadStyles[style] },
+    points: xyz.map(([x, y, z]) => ({ x, y, z })),
+  });
+  return [
+    road('R1', 'Street', [
+      [-54, 0, 8],
+      [-32, 0, 1],
+      [-11, 0, 0],
+      [6, 0, 0],
+      [30, 5, 5],
+      [52, 0, 14],
+    ]),
+    road('R2', 'Lane', [
+      [-8, 0, -54],
+      [-4, 0, -22],
+      [-4, 0, 15],
+      [5, 0, 52],
+    ]),
+    road('R3', 'Ridge', [
+      [-51, 0, -32],
+      [-26, -6, -29],
+      [1, -6, -32],
+      [27, 0, -34],
+      [52, 0, -24],
+    ]),
+  ];
+}
+
+/** One transaction per gesture. Only source paths are stored, never graded tiles. */
+export class RoadProject {
+  private past: RoadDesign[][] = [];
+  private future: RoadDesign[][] = [];
+  private next = 1;
+  designs: RoadDesign[];
+  layout: ReturnType<typeof layoutRoads>;
+  constructor(
+    readonly source: StudioTile[],
+    initial = valleyRoads(),
+  ) {
+    this.designs = structuredClone(initial);
+    this.layout = layoutRoads(source, this.designs);
+  }
+  newId() {
+    while (this.designs.some((d) => d.id === 'R' + this.next)) this.next++;
+    return 'R' + this.next++;
+  }
+  private apply(d: RoadDesign[]) {
+    const layout = layoutRoads(this.source, d);
+    this.designs = d;
+    this.layout = layout;
+  }
+  edit(change: (copy: RoadDesign[]) => void) {
+    const before = this.designs,
+      copy = structuredClone(before);
+    change(copy);
+    if (JSON.stringify(before) === JSON.stringify(copy)) return;
+    this.apply(copy);
+    this.past.push(before);
+    if (this.past.length > 80) this.past.shift();
+    this.future.length = 0;
+  }
+  get canUndo() {
+    return !!this.past.length;
+  }
+  get canRedo() {
+    return !!this.future.length;
+  }
+  undo() {
+    if (this.canUndo) {
+      this.future.push(this.designs);
+      this.apply(this.past.pop()!);
+    }
+  }
+  redo() {
+    if (this.canRedo) {
+      this.past.push(this.designs);
+      this.apply(this.future.pop()!);
+    }
+  }
+}
+
+/** Only steep faces whose centroid is within a bore can form a curtain. */
+export function tunnelOpening(roads: RoadAlignment[], x: number, z: number) {
+  return roads.some(({ style, line }) => {
+    const limit = style.width / 2 + style.sidewalk + 0.6;
+    return line.some((p) => p.section === 'tunnel' && (p.x - x) ** 2 + (p.z - z) ** 2 <= limit ** 2);
+  });
+}
