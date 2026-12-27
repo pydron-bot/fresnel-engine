@@ -9,14 +9,16 @@ export interface Counts {
   voxels: number; endVoxels: number; solverBytes: number; endSolverBytes: number; sliceBytes: number; rays: number; steps: number;
   voxelSize: number; denied: number; deniedSteps: number; volumetric: number; blasts: number;
   /** How much of what is behind it the smoke hides, %, right at the face of a brick that has nothing beyond it: a cut edge. */
-  edge: number; edgeAt: number; trace: (number | string)[][];
+  edge: number; edgeAt: number;
+  /** Square meters of what is behind it that the smoke hides, seen along z: the most, and the sum over the seconds. */
+  hidden: number; hiddenSeconds: number; trace: (number | string)[][];
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** `name`: page|city - near|30|80 - burn|blast|two. */
-export async function count(name: string, width: number, height: number, fps: number): Promise<Counts> {
+export async function count(name: string, width: number, height: number, fps: number, map = false): Promise<Counts> {
   const [setup, far, what] = name.split('-');
-  const out: Counts = { voxels: 0, endVoxels: 0, solverBytes: 0, endSolverBytes: 0, sliceBytes: 0, rays: 0, steps: 0, voxelSize: 0, denied: 0, deniedSteps: 0, volumetric: 0, blasts: 0, edge: 0, edgeAt: 0, trace: [] };
+  const out: Counts = { voxels: 0, endVoxels: 0, solverBytes: 0, endSolverBytes: 0, sliceBytes: 0, rays: 0, steps: 0, voxelSize: 0, denied: 0, deniedSteps: 0, volumetric: 0, blasts: 0, edge: 0, edgeAt: 0, hidden: 0, hiddenSeconds: 0, trace: [] };
   // Bricks the solver could not give a slot, from what it reads back after each step.
   const proto = (globalThis as unknown as { GPUBuffer: { prototype: { label: string; getMappedRange(a?: number, b?: number): ArrayBuffer } } }).GPUBuffer.prototype;
   const range = proto.getMappedRange;
@@ -96,16 +98,21 @@ export async function count(name: string, width: number, height: number, fps: nu
     out.voxels = Math.max(out.voxels, s.activeVoxels);
     out.solverBytes = Math.max(out.solverBytes, s.estimatedMemoryBytes - s.sliceBytes);
     if (i % Math.round(fps / 2) === 0) {
+      let now = ['0', '0'];
       if (volume.sim.hasActiveBricks) {
         volume.ensurePrewarmBindings(camera);
         await queue.onSubmittedWorkDone();
         const rays = Math.round(inner.surface.lastSliceRectFraction * Math.ceil(width / 2) * Math.ceil(height / 2));
         if (rays >= out.rays) { out.rays = rays; out.steps = inner.surface.sampling.value.x; }
         out.sliceBytes = Math.max(out.sliceBytes, volume.stats().sliceBytes);
-        const cut = await edges(volume);
-        if (cut > out.edge) { out.edge = cut; out.edgeAt = i / fps; }
+        const smoke = await drawn(volume);
+        if (smoke.edge > out.edge) { out.edge = smoke.edge; out.edgeAt = i / fps; }
+        out.hidden = Math.max(out.hidden, smoke.hidden);
+        out.hiddenSeconds += smoke.hidden / 2;
+        now = [smoke.edge.toFixed(0), smoke.hidden.toFixed(1)];
+        if (map) console.info(`counts ${name} ${(i / fps).toFixed(1)} s\n${smoke.map}`);
       }
-      out.trace.push([(i / fps).toFixed(1), s.activeVoxels, out.denied, out.edge.toFixed(0)]);
+      out.trace.push([(i / fps).toFixed(1), s.activeVoxels, out.denied, ...now]);
       console.info(`counts ${name} ${out.trace.at(-1)!.join(' ')}`);
     }
     if (s.activeVoxels) out.voxelSize = inner.fluid.voxelSize;
@@ -115,8 +122,12 @@ export async function count(name: string, width: number, height: number, fps: nu
   return out;
 }
 
-/** The smoke as it is drawn, on the faces of the bricks that have no neighbour there: the most a face hides over a brick's depth, %. */
-async function edges(volume: FireVolume): Promise<number> {
+/**
+ * The smoke as it is drawn. `edge`: on the faces of the bricks that have no neighbour there, the most a face hides over a
+ * brick's depth, %. `hidden`: what it hides seen along z, m2. `map`: the same in tenths, a sign for two cells, from above
+ * to the ground.
+ */
+async function drawn(volume: FireVolume): Promise<{ edge: number; hidden: number; map: string }> {
   const { fluid, surface } = volume.sim as any;
   const device = fluid.device;
   const smoke = surface.lighting.smoke;
@@ -146,8 +157,16 @@ async function edges(volume: FireVolume): Promise<number> {
   const side = fluid.smokeBrickCells, slot = side + 1;
   const thick = volume.sim.getOptions().smoke.density * side * fluid.voxelSize * fluid.smokeDivisor;
   let most = 0;
+  const columns = new Map<string, number>();
+  const cell = fluid.voxelSize * fluid.smokeDivisor;
   for (const [key, p] of bricks) {
     const b = key.split(',').map(Number);
+    for (let x = 0; x < side; x++) for (let y = 0; y < side; y++) {
+      let sum = 0;
+      for (let z = 0; z < side; z++) sum += at((p & 255) * slot + x, ((p >> 8) & 255) * slot + y, (p >> 16) * slot + z);
+      const column = `${b[0] * side + x},${b[1] * side + y}`;
+      columns.set(column, (columns.get(column) ?? 0) + sum);
+    }
     for (let axis = 0; axis < 3; axis++) for (const way of [-1, 1]) {
       const next = [...b];
       next[axis] += way;
@@ -165,5 +184,21 @@ async function edges(volume: FireVolume): Promise<number> {
   }
   pixels.destroy();
   pages.destroy();
-  return most * 100;
+  const hides = (x: number, y: number) => 1 - Math.exp(-(columns.get(`${x},${y}`) ?? 0) * volume.sim.getOptions().smoke.density * cell);
+  let hidden = 0;
+  const lo = [Infinity, 0], hi = [-Infinity, -Infinity];
+  for (const column of columns.keys()) {
+    const [x, y] = column.split(',').map(Number);
+    hidden += hides(x, y) * cell * cell;
+    lo[0] = Math.min(lo[0], x);
+    hi[0] = Math.max(hi[0], x);
+    hi[1] = Math.max(hi[1], y);
+  }
+  const lines: string[] = [];
+  for (let y = hi[1]; y >= 0; y -= 2) {
+    let line = '';
+    for (let x = lo[0]; x <= hi[0]; x += 2) line += ' 123456789'[Math.min(9, Math.floor(hides(x, y) * 10))];
+    lines.push(`|${line}|`);
+  }
+  return { edge: most * 100, hidden, map: lines.join('\n') };
 }
