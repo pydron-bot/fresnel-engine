@@ -60,6 +60,23 @@ describe('SSR surface inputs (pre-pass MRT)', () => {
     expect(() => buildNodeMaterial(mesh, scene, camera, 'glsl', { material: g, mrt: pre })).not.toThrow();
   });
 
+  it('compiles a wet film\'s roughness graph into the reflections, not into the roughness view', () => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry()), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    const road = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+    const dry = ssrProgramCacheKey(road);
+    road.userData.ssrRoughness = uniform(0.5).mul(0.4375);
+    expect(ssrProgramCacheKey(road)).not.toBe(dry);
+    const code = (reflections: boolean) => buildNodeMaterial(mesh, scene, camera, 'wgsl', { material: road, mrt: mrt({ output: vec4(normalView, 1), reflectivity: new SurfaceSsrNode(reflections) }) }).fragment;
+    expect(code(true)).toMatch(/0\.4375/);
+    expect(code(false)).not.toMatch(/0\.4375/);
+    // The view reads the road's own roughness, by the per-object value.
+    expect(ssrSurfaceValues(road, v3()).toArray()).toEqual([0, 0.9, 0]);
+    // A film that takes the place of painted light says so in the program and its key.
+    const wet = ssrProgramCacheKey(road);
+    road.userData.ssrReplace = true;
+    expect(ssrProgramCacheKey(road)).not.toBe(wet);
+  });
+
   it('splits the program key only for a reflectivity graph', () => {
     installSsrProgramCacheKey();
     const plain = new THREE.MeshStandardNodeMaterial();

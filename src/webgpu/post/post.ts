@@ -662,9 +662,6 @@ export function ssrSurfaceValues(m: SsrSurfaceMaterial, out: THREE.Vector3): THR
   const ud = m.userData ?? {};
   const refl = constReflectivity(ud.reflectivity) ?? 0;
   if (typeof ud.ssrRoughness === 'number') return out.set(refl, ud.ssrRoughness, 0);
-  if (ud.ssrRoughness && typeof ud.ssrRoughness === 'object' && (ud.ssrRoughness as { isNode?: boolean }).isNode === true) {
-    return out.set(refl, 1, 0);
-  }
   if (typeof m.clearcoat === 'number' && m.clearcoat > 0.5) return out.set(refl, m.clearcoatRoughness ?? 0.04, 0);
   if (m.roughnessNode) return out.set(refl, 1, 1);
   return out.set(refl, typeof m.roughness === 'number' ? m.roughness : 1, 0);
@@ -714,17 +711,19 @@ export function installSsrProgramCacheKey(): void {
  */
 export class SurfaceSsrNode extends THREE.Node {
   static get type(): string { return 'SurfaceSsrNode'; }
-  constructor() {
+  /** `reflections` false: for the `roughness` view alone, which shows the surface's own and not a wet film's (`ssrRoughness` graph). */
+  constructor(readonly reflections = true) {
     super('vec4');
     installSsrProgramCacheKey();
   }
+  customCacheKey(): number { return this.reflections ? 1 : 0; }
   setup(builder: THREE.NodeBuilder): N {
     const mat = builder.material as SsrSurfaceMaterial | null;
     const v: N = uniform(new THREE.Vector3(0, 1, 0)).onObjectUpdate(({ material }) => {
       if (material) ssrSurfaceValues(material as SsrSurfaceMaterial, v.value as THREE.Vector3);
     });
     const r = mat?.userData?.reflectivity as N | undefined;
-    const rg = mat?.userData?.ssrRoughness as N | undefined;
+    const rg = this.reflections ? mat?.userData?.ssrRoughness as N | undefined : undefined;
     const refl = r != null && constReflectivity(r) === null ? float(r) : v.x;
     const rough = rg != null && rg.isNode === true
       ? float(rg)
@@ -938,7 +937,7 @@ export function buildPost(
       const pre: Record<string, N> = { output: vec4(normalView, 1) };
       // GI tints its bounce by the surface's albedo: one 8-bit RGBA attachment (4 B a pixel) on the opaque pre-pass.
       if (giOn) pre.albedo = new SurfaceAlbedoNode();
-      if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
+      if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode(ssrOn);
       const preMrt = mrt(pre);
       (preMrt as unknown as { userData: { slimPrePass: boolean; needAlbedo: boolean } }).userData = { slimPrePass: true, needAlbedo: giOn };
       installPrePassSlim();
