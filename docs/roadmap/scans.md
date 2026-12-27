@@ -49,11 +49,11 @@ Solid things are drawn first. Splats behind them fail the depth test; splats in 
 
 ## Closed surfaces
 
-A scan has many layers behind each other: walls behind walls, the ground under the grass. In the garden 27 to 46 of them lie over each pixel, and only the front ones can be seen. So the splats on closed surfaces are drawn once more before all others, into the depth buffer only, a little smaller and a little further back. The graphics card then leaves out what lies behind them.
+A scan has many layers behind each other: walls behind walls, the ground under the grass. In the garden 27 to 46 of them lie over each pixel, and only the front ones can be seen. So the splats on closed surfaces are drawn once more before all others, into the depth buffer only, a little smaller, and further back the more a surface leans away. The graphics card then leaves out what lies behind them.
 
-`solidSplats` finds them when the scan is opened. It divides the scan into small blocks. Where the splats of a block that face the same way let less than a twentieth of the light through together, the dense ones among them count. At most 30 % of all splats are taken. Splats that move in the wind are not.
+`solidSplats` finds them when the scan is opened. It divides the scan into small blocks. Where the splats of a block that face the same way let less than a fiftieth of the light through together, the dense ones among them count, if the surface goes on in the blocks to all four sides. At most 30 % of all splats are taken. Splats that move in the wind are not.
 
-Worked out on the CPU for four views of the garden, 16 to 24 of the 27 to 46 layers are left. About one pixel in a hundred changes by more than 6 steps of 255. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
+Worked out on the CPU for four views of the garden, 23 to 33 of the 27 to 46 layers are left. Fewer than one pixel in a thousand changes by more than 6 steps of 255. With a phone's 300,000 splats the gain is smaller, about a seventh. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
 
 ## Order
 

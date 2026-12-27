@@ -597,7 +597,7 @@ hands(renderer.domElement);
 const smooth = (t: number): number => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 const chase = (now: number, to: number, dt: number, per: number): number => now + (to - now) * (1 - Math.exp(-dt * per));
 let homeNow = 0, clock = 0, carShade = 1, lampShade = 1, ballShade = 1, frames = 0, sinceShade = 1;
-const focus = new THREE.Vector3(), LAMP = new THREE.Color(1, 0.53, 0.21), HEAD = new THREE.Color(1, 0.83, 0.56);
+const focus = new THREE.Vector3(), LAMP = new THREE.Color(1, 0.57, 0.28), HEAD = new THREE.Color(1, 0.83, 0.56);
 function live(dt: number): void {
   clock += dt;
   time.value = splats.time.value = sky.time.value = clock;

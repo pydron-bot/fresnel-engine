@@ -109,8 +109,8 @@ export class Sky {
     m.fragmentNode = Fn(() => {
       const d: N = normalize(positionWorld.sub(cameraPosition)).toVar(), up: N = clamp(d.y, 0, 1).toVar(), sun: N = vec3(SUN.x, SUN.y, SUN.z), flat = 1 / Math.hypot(SUN.x, SUN.z);
       const s: N = dot(d, sun).max(0).toVar(), side: N = dot(normalize(vec2(d.x, d.z).add(1e-5)), vec2(SUN.x * flat, SUN.z * flat)).mul(0.5).add(0.5);
-      const low: N = mix(vec3(0.95, 0.76, 0.66), vec3(1.7, 1.08, 0.5), pow(side, 1.4)), high: N = vec3(0.24, 0.42, 0.74);
-      const c: N = mix(low, high, float(1).sub(exp(up.mul(-3.1)))).toVar();
+      const low: N = mix(vec3(0.95, 0.76, 0.66), vec3(1.7, 1.08, 0.5), pow(side, 1.4)), high: N = vec3(0.2, 0.46, 1.0);
+      const c: N = mix(low, high, float(1).sub(exp(up.mul(-3.9)))).toVar();
       c.addAssign(vec3(1.1, 0.62, 0.24).mul(pow(s, 8).mul(0.6)));
       c.addAssign(vec3(1, 0.8, 0.5).mul(pow(s, 64).mul(1.6)).add(vec3(1, 0.86, 0.62).mul(smoothstep(0.9994, 0.9998, s).mul(9))));
       // Thin high clouds, drawn out by the wind, lit from below by the low sun.
@@ -122,7 +122,7 @@ export class Sky {
       const x: N = c.mul(0.62), y: N = x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).add(0.59)).add(0.14)).toVar();
       const plain: N = mix(vec3(0.085, 0.09, 0.098), vec3(0.2, 0.215, 0.235), smoothstep(-0.5, 0.55, d.y));
       const day_: N = mix(plain, pow(y.clamp(0, 1.4), 2.2 / 2.2), this.garden);
-      const lit: N = look.apply(day_.mul(day_).mul(day_.mul(0.3).add(0.7)).mul(1.02)).toVar();
+      const lit: N = look.apply(day_.mul(day_).mul(day_.mul(0.3).add(0.7)).mul(1.3)).toVar();
       // Night has its own: a deep blue with stars and what is left of the day in the west.
       const dark: N = (day.dark as N).toVar(), cell: N = d.mul(150), id: N = cell.floor(), h: N = fract(sin(dot(id, vec3(12.99, 78.23, 37.72))).mul(43758.55)).toVar();
       const star: N = smoothstep(0.42, 0.05, length(cell.sub(id).sub(0.5))).mul(smoothstep(0.988, 1, h)).mul(sin((this.time as N).mul(h.mul(9).add(1)).add(h.mul(700))).mul(0.3).add(0.8)).mul(smoothstep(0.03, 0.35, up));

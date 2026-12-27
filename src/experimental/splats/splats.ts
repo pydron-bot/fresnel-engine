@@ -259,9 +259,11 @@ export class Splats {
         const blur: N = this.circle(far).toVar(), e = this.ellipse(view, far, s.shape, s.size.mul(s.size), float(0), float(0));
         // A blurred surface is no longer closed near its rim, so only sharp ones count.
         If(blur.lessThan(e.short.mul(e.short).mul(0.6).add(0.4)), () => {
-          // A square that lies well inside, a little behind: what overlaps in the same surface still mixes.
-          const size: N = length((modelViewMatrix as N)[0].xyz).mul(s.size), back: N = cameraProjectionMatrix.mul(vec4(view.xy, view.z.sub(size.mul(1.5)), 1)).toVar();
-          result.assign(vec4(clip.xy.div(clip.w).add(e.offset((positionGeometry as N).xy)), back.z.div(back.w), 1));
+          // A square that lies well inside, and behind: what overlaps in the same surface must still mix. The more the
+          // surface leans away, the further back its next splats lie, so the square goes back by the splat's own depth.
+          const V: N = modelViewMatrix, lean: N = vec3(V[0].z, V[1].z, V[2].z).toVar(), deep: N = sqrt(max(dot(lean, s.shape.mul(lean)), 0)).mul(7).add(length(V[0].xyz).mul(3)).mul(s.size);
+          const back: N = cameraProjectionMatrix.mul(vec4(view.xy, view.z.sub(deep), 1)).toVar();
+          result.assign(vec4(clip.xy.div(clip.w).add(e.offset((positionGeometry as N).xy.mul(0.8))), back.z.div(back.w), 1));
         });
       });
       return result;

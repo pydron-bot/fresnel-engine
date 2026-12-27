@@ -7,7 +7,7 @@ import type { SplatCloud } from './cloud';
 export interface SolidOptions {
   /** Side of the blocks in which layers are counted, in the cloud's own measure. Default: a few splats wide. */
   cell?: number;
-  /** How opaque a surface must be, as an exponent: 3 lets a twentieth through, and what lies over it stops the rest. */
+  /** How opaque a surface must be, as an exponent: 4 lets a fiftieth through. */
   thick?: number;
   /** Most of them; the largest are kept. */
   most?: number;
@@ -21,7 +21,7 @@ function usualCell({ count, scale: s }: SplatCloud): number {
 }
 
 /** Numbers of the splats that are part of something nothing shines through. Those that move in the wind never are. */
-export function solidSplats(cloud: SplatCloud, { cell = usualCell(cloud), thick = 3, most = Math.ceil(cloud.count * 0.3) }: SolidOptions = {}): Uint32Array {
+export function solidSplats(cloud: SplatCloud, { cell = usualCell(cloud), thick = 4, most = Math.ceil(cloud.count * 0.3) }: SolidOptions = {}): Uint32Array {
   if (!(cell > 0)) return new Uint32Array(0);
   const n = cloud.count, { position: p, scale: s, rotation: r, color: c } = cloud, bits = Math.max(12, Math.min(21, Math.ceil(Math.log2(n + 1)) + 1)), slots = 1 << bits, mask = slots - 1;
   // A table of blocks by a mixed key.
@@ -56,8 +56,25 @@ export function solidSplats(cloud: SplatCloud, { cell = usualCell(cloud), thick 
     side[i] = X >= Y && X >= Z ? 0 : Y >= Z ? 1 : 2;
     area[i] = alpha > 0.9 ? face : 0;
   }
+  // At its rim a surface is thin, whatever its block says as a whole: it must go on for a block to all four sides.
+  const goesOn = (i: number): boolean => {
+    const o = side[i], u = (o + 1) % 3, v = (o + 2) % 3, at = [0, 0, 0];
+    for (let k = 0; k < 4; k++) {
+      let there = 0;
+      // It may slant: one block further in or out will do.
+      for (let deep = -1; deep <= 1; deep++) {
+        at[o] = Math.floor(p[i * 3 + o] / cell) + deep;
+        at[u] = Math.floor(p[i * 3 + u] / cell + (k === 0 ? 1 : k === 1 ? -1 : 0));
+        at[v] = Math.floor(p[i * 3 + v] / cell + (k === 2 ? 1 : k === 3 ? -1 : 0));
+        const s = find(at[0], at[1], at[2], false);
+        if (s >= 0) there += layers[s * 3 + o];
+      }
+      if (there < thick) return false;
+    }
+    return true;
+  };
   const out: number[] = [];
-  for (let i = 0; i < n; i++) if (area[i] > 0 && slot[i] >= 0 && layers[slot[i] * 3 + side[i]] >= thick) out.push(i);
+  for (let i = 0; i < n; i++) if (area[i] > 0 && slot[i] >= 0 && layers[slot[i] * 3 + side[i]] >= thick && goesOn(i)) out.push(i);
   if (out.length > most) {
     // The largest; of those just as large as the last one an even part from all over the place.
     const sorted = Float32Array.from(out, (i) => area[i]).sort(), least = sorted[sorted.length - most], larger = out.filter((i) => area[i] > least).length, share = (most - larger) / out.filter((i) => area[i] === least).length;
