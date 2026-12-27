@@ -53,7 +53,7 @@ function frosted(u: FurUniforms, c: V3, t: F, seed: F): V3 {
   return mix(c, vec3(0.93, 0.97, 1.05), ice.mul(0.85));
 }
 
-/** The strands themselves: ribbons that face the eye, never narrower than a pixel, but fainter instead. */
+/** The strands themselves: ribbons that face the eye, never narrower than a pixel; of thinner ones only a share is drawn. */
 export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, longest: number, reach: number, o: { shadow?: boolean; rim?: boolean; count: number; under?: (share: F) => F; curls?: number }): NodeMaterial {
   const h = handed(), m = new FurMaterial(o.shadow ? 'fur-strand-shadow' : 'fur-strands', spotOf(h, u));
   m.side = DoubleSide;
@@ -190,7 +190,7 @@ export function dropMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
   const r = length(corner.xy), n = vec3(corner.xy, max(0, float(1).sub(r.mul(r))).sqrt());
   // A drop shows what is behind it upside down: bright low, dark high, a rim, and a point of light.
   const low = smoothstep(0.7, -0.9, n.y), rim = pow(r, 6), point = smoothstep(0.3, 0.12, length(corner.xy.sub(vec3(-0.32, 0.42, 0).xy)));
-  m.colorNode = vec4(mix(behind.mul(0.12), vec3(1, 0.86, 0.62), low.mul(low).mul(0.85)).mul(corner.z.mul(1.2).add(1)).add(vec3(1, 0.95, 0.85).mul(point.mul(2.6))).add(rim.mul(0.25)), 1);
+  m.colorNode = vec4(mix(mix(behind.mul(0.16), vec3(0.22, 0.2, 0.14), corner.z), vec3(1, 0.86, 0.62), low.mul(low).mul(0.85)).mul(corner.z.mul(1.2).add(1)).add(vec3(1, 0.95, 0.85).mul(point.mul(2.6))).add(rim.mul(0.25)), 1);
   m.opacityNode = step(r, 1);
   m.alphaTest = 0.5;
   return m;
