@@ -175,9 +175,10 @@ export class PlanetClouds {
     const q = this.partsNode.element(size).add(this.back(rel).div(PERIODS[size]));
     return (texture3D(this.volume, fract((size === 3 ? q.zxy : q).mul(times))) as N).level(0);
   }
-  /** How the cover there breaks up into flocks and patches, about -0.4 to 0.4; `coarse` is a pixel, km. */
+  /** How the cover there breaks up into flocks and patches, about -0.4 to 0.4; `coarse` is a pixel, km. The
+   * finest flocks are 5 km apart: where a pixel is as wide, they would come out as single dark dots. */
   private broken(rel: N, coarse: N): N {
-    return mix(this.noise(rel, 0).x, 0.5, smoothstep(3, 11, coarse)).sub(0.5).mul(0.42).add(mix(this.noise(rel, 3).x, 0.5, smoothstep(10, 34, coarse)).sub(0.5).mul(0.5));
+    return mix(this.noise(rel, 0).x, 0.5, smoothstep(2.4, 6, coarse)).sub(0.5).mul(0.42).add(mix(this.noise(rel, 3).x, 0.5, smoothstep(10, 34, coarse)).sub(0.5).mul(0.5));
   }
   /** The weather there; `wide` is a pixel's width, km. */
   private sky(unit: N, wide: N): N {
@@ -206,7 +207,7 @@ export class PlanetClouds {
   shade(relM: N, unit: N): N {
     const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
     const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(relM).mul(this.view.pixel).mul(0.001).toVar(), w = this.sky(u, far);
-    const body = mix(this.noise(at, 1).x, 0.5, smoothstep(0.9, 4, far));
+    const body = mix(this.noise(at, 1).x, 0.5, smoothstep(0.45, 1.5, far));
     const d = clamp(w.x.mul(this.amount).add(this.broken(at, far)).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
     return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));
   }

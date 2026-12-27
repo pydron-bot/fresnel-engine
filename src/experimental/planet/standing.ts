@@ -614,7 +614,7 @@ export class PlanetStanding {
       const far = length(vAt).toVar(), px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), shown = grain.lessThanEqual(vFade.x).and(grain.greaterThanEqual(vFade.y));
       mix(bark.a, leaf.a, f.x).lessThan(0.38).or((shown as N).not()).discard();
       // No two trees are quite as green as each other.
-      const own: N = (attribute('copyB', 'vec4') as N).z, hue = mix(vec3(1.06, 1.03, 0.86), vec3(0.8, 0.95, 1.04), own).mul(fract(own.mul(17)).mul(0.36).add(0.82)), stone = ice ? mix(vec3(0.42, 0.62, 0.74), vec3(0.8, 0.86, 0.9), bark.g.mul(1.6)) : bark.rgb;
+      const own: N = (attribute('copyB', 'vec4') as N).z, hue = mix(vec3(1.06, 1.03, 0.86), vec3(0.8, 0.95, 1.04), own).mul(fract(own.mul(17)).mul(0.36).add(0.82)), stone = ice ? mix(vec3(0.62, 0.78, 0.87), vec3(0.93, 0.96, 0.98), bark.g.mul(2)) : bark.rgb;
       const albedo = mix(stone, leaf.rgb.mul(vec3(0.5, 0.385, 0.4)).mul(hue), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
       const lit = this.sunMap.share(vAt, float(0.9));
       // Leaves let the sun through: brightest seen against it.

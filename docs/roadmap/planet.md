@@ -50,7 +50,9 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 **Air.** Rayleigh, Mie and ozone, from inside and outside with the same code. How much sunlight gets through and what later bounces add are tables worked out once at loading (about half a second on one core, in pieces). The sky is a small picture redrawn each frame; the air in front of the land is summed at the mesh's corners. Over land one can see through, less of the air is shown than there would be, or the picture would drown in blue.
 
-**Clouds** are marched through a layer from 1.2 to 6.2 km, at half size, with a thin sheet of ice clouds at 9.5 km. A picture of the whole planet's weather, made once, says where they are: belts, fronts, storms. They shade the ground.
+**Clouds** are marched through a layer from 1.2 to 6.2 km, at half size, with a thin sheet of ice clouds at 9.5 km. A picture of the whole planet's weather, made once, says where they are: belts, fronts, storms, heaps and flocks. They shade the ground. The wind carries all of it round the planet's axis, at 20 m/s near the ground and faster the higher the camera is, or nothing would seem to move from up there.
+
+**What stands on the ground** is placed on the CPU in cells round the camera, a few cells a frame: palms, broad trees, spruces, boulders, ice adrift in cold water, and grass with a few flowers close to the eye. Each tree comes in three finenesses that fade into each other.
 
 **Towns** lie in cells of a wide pattern, on low mild land near water. From orbit they are glows; lower down they come apart into quarters, avenues, streets and lamps, and in the last two kilometres houses rise along the same streets.
 
@@ -67,7 +69,7 @@ Counted on the tour (up from the beach, a look at the ball, down into the mounta
 
 The most triangles of any view we stood in on high was 665,000, in the mountain valley. WebGPU makes 20 pipelines while loading.
 
-**Memory**, worked out from the sizes: the ground pictures take 65 MB on a phone, 139 MB on high and 198 MB on ultra. The weather and the noise take 7 to 12 MB. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
+**Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
 **Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) show no jump, only small clouds that shimmer a little far away.
 
@@ -75,9 +77,10 @@ The most triangles of any view we stood in on high was 665,000, in the mountain 
 
 - **Not measured: time.** All of this was looked at with a software renderer, which says nothing about a graphics chip. The counts above are real; frame rates on a phone or a computer are not known yet.
 - The planet looks as it does from one seed built into the code. Coasts, climates and towns cannot be edited.
-- Only trees and houses stand on the ground, in a circle of a few hundred metres (houses up to 1.7 km); further out a forest is a colour. There is nothing to collide with but `planetHeight`.
+- Trees stand up to 520 m from the camera on a phone and 950 m on high and ultra, houses up to 900 m and 1.7 km, grass up to 17 m and 30 m. Further out a forest is a colour with a grain. There is nothing to collide with but `planetHeight`.
+- The spruces' boughs are flat cards: close up it shows.
 - Mountains don't throw shadows on each other. Trees and houses near the camera do, in one shadow picture.
 - There are no rivers. Lakes are where the land dips under the sea.
-- The clouds do not change shape, and the weather stands still.
+- The weather moves as one piece round the planet. Only the finest wisps change shape; no storm grows or fades.
 - One planet, one sun, no moon.
-- From a few hundred metres up the waves in the sun's path still look a little too regular, and small far clouds shimmer in a slow climb.
+- Small far clouds shimmer a little in a slow climb.

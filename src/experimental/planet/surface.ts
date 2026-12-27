@@ -230,7 +230,7 @@ export class PlanetSurface {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
         // From high up: breezes ruffle some of it and leave slicks between, so that the sun's path is no even sheet.
         const gust = lattice('hilly', vRel, 14).w.mul(0.5).mul(smoothstep(12000, 3500, wide)).add(lattice('cover', vRel).w.mul(0.42).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.2).mul(smoothstep(500, 120, wide))).toVar();
-        const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), lattice('tide', vRel).w), n = w.normal.toVar();
+        const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), lattice('tide', vRel).w.add(lattice('tide', vRel, 5).w.mul(smoothstep(2.5, 0.6, wide)).mul(0.4))), n = w.normal.toVar();
         const rough = w.rough.mul(exp(gust.mul(1.5).mul(smoothstep(300, 5000, far)))).toVar();
         // Ripples of a hand's width, blown over the waves.
         If(wide.lessThan(0.12), () => {

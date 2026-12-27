@@ -126,8 +126,9 @@ export class Planet {
     this.glow.setSize(width, height);
   }
 
-  /** Works out what is to be drawn. The camera stands at the origin and only turns; `f` says where that is. */
-  update(camera: THREE.PerspectiveCamera, f: PlanetFrame): void {
+  /** Works out what is to be drawn. The camera stands at the origin and only turns; `f` says where that is. With `all`
+   * nothing is put off to later frames: for behind a loading screen, and for stills. */
+  update(camera: THREE.PerspectiveCamera, f: PlanetFrame, all = false): void {
     const { eye, picker, view } = this;
     this.frame++;
     eye.x = f.place.x;
@@ -157,6 +158,7 @@ export class Planet {
       p[i * 4 + 1] = y * l;
       p[i * 4 + 2] = z * l;
     }
+    picker.measures = all ? 1e6 : this.budget.grid > 16 ? 14 : 8;
     picker.pick(eye, this.frame);
     this.pictures.wish(picker, this.frame, f.dt);
   }

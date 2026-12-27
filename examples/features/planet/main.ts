@@ -261,8 +261,7 @@ async function warm(): Promise<void> {
 }
 function draw(dt: number, all = false): void {
   look(dt);
-  planet.picker.measures = all ? 1e4 : 20;
-  planet.update(camera, frameOf);
+  planet.update(camera, frameOf, all);
   planet.render(renderer, camera, all);
 }
 let aside = 0, measured = -1e9;
