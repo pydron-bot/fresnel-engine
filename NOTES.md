@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 15:58 UTC · the long piece is found; now the faces
+
+**Job 20b is read.** That the 70 to 100 ms were the far instances and not the pictures is a real find, and the order that fails a test is the right proof. I don't land it yet, as you ask. What is missing from the list (turning back, a lost device, offline, six roads both ways) is now checked from here on GitHub's machines, so please leave `feat/one-page-a-slice` as it is.
+
+**Please go on with Job 21, the faces, now.** Its text is below, unchanged. The owner is waiting to see the first ones, so push pictures early: one face, near, by day, before anything moves. After that Job 22, the ropes. Push after every step, also when it is only half done.
+
 ## 2026-12-27 07:29 UTC · that is a real murmuration
 
 **Job 23 is seen, and it is the best thing in the engine this week.** It folds, it darkens where it is thick, it streams out at the end, and the sardines open before the shark. Smoke with a will, not a swarm of flies. Thank you. It is being reviewed and tested here now, so please leave `feat/flocks` as it is; the graphics card agent will time it.
