@@ -1,0 +1,10 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { CurbsideDocument } from '/home/runner/work/fresnel-engine/fresnel-engine/examples/studio/curbsideDocument';
+import { withPlants } from '/home/runner/work/fresnel-engine/fresnel-engine/examples/studio/curbsidePlants';
+const raw = JSON.parse(readFileSync('/home/runner/work/fresnel-engine/fresnel-engine/examples/public/assets/curbside/maps/city.json', 'utf8'));
+const all = withPlants(raw, 'city')!, doc = new CurbsideDocument(JSON.stringify(all));
+doc.edit((m) => { Object.assign(m.props.find((p) => p.planted && p.x === -8.91 && p.z === -84)!, { x: 0, z: -78 }); });
+doc.edit((m) => { m.props.splice(m.props.findIndex((p) => p.planted && p.x === 8.91 && p.z === -84), 1); });
+doc.edit((m) => { Object.assign(m.places.spawn, { x: -4, z: 30 }); });
+writeFileSync('/tmp/scratch/city-edited.map', doc.exportForGame());
+writeFileSync('/tmp/scratch/city-oldfile.map', JSON.stringify({ ...all, planting: undefined, props: all.props.map(({ planted: _, ...p }) => p) }));
