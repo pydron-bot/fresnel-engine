@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 109 complete (`feat/better-grass`, Round 4: Round 2 look restored)
+
+- Restored Round 2's golden sunlit tips, drifting straw patches (`0.82` meadow), deep mossy root AO (`0.32`), backlight translucency (`0.72`), warm seasonal tints, and fuller velvety blades (`high 270,804 tris`, `nearGrid 118 / farGrid 110`) while keeping Round 3's `skipPrepass`, exact City gravel path/flowerbed clip, flattened blades (`y >= 0.014 * t`, no hole), and ragged outer-third fade.
+- **Eliminated Northridge confetti & disc edge the right way:** warmed the bare painted ground *beyond* the ring in `grassTsl.ts` (`_softStreaks()`) to match Round 2's warm golden-olive & sRGB straw patches (`srgb(0.62, 0.58, 0.28)`).
+- **Upgraded `examples/features/grass/`:** replaced glaring white `buildAtmosphere` with a cobalt-to-peach golden-hour dome + glowing low sun peeking between hazy pines + warm `FogExp2` (`buildings/air.ts` + `lens-light` grammar), diagonal mown stripes, daisy verge border, oak shade on `lawn`, and warmer `beach` sand (`16.7 ms`, `3` draws, `270,804` tris, `0` errors). *(Honest note: `DesignedTree`'s own leaf-card normals still show moderate khaki/olive two-tone shading on backlit crowns.)*
+- **Verified:** `tests/stylizedGrass.test.ts` (`3/3`), `tests/curbsideFoliage.test.ts` (`15/15`), `tests/apiSurface.test.ts` (`12/12`), **`0` console errors across all 40 runs**, **`0` culled proxies**.
+- **Quadro P1000 (`?gputime=1`, WebGPU, exact grass cameras):**
+  - High `1920×1080` Δ GPU: Low Key `+1.73`, Test Lake `+1.61`, Northridge `+1.22`, Northpass `-0.31`, Palmera `+2.60`, City `+3.07 ms` (traffic/ped variance `+16` draws; prior pass `+2.07 ms`).
+  - Ultra `1280×720` Δ GPU (**6/6 ≤ 1.45 ms**): Low Key `+1.45`, Test Lake `+0.32`, Northridge `+1.33`, Northpass `-0.97`, Palmera `+1.37`, City `+1.44 ms`.
+  - Phone `390×844` Δ GPU: Low Key `+0.26` (`1.37 ms`), Test Lake `+0.18`, Northridge `+0.16`, Northpass `+0.17`, Palmera `+0.62`, City `1.94 ms` ON (`4.31 ms` jittered OFF).
+- **Report & proofs:** `docs/benchmarks/j109_grass.md` + 18 WebPs in `docs/benchmarks/j109_proof/` on `feat/better-grass`. Next: **Job 110** (`feat/curbside-lighter`).
+
 ## 2026-12-27 — Job 108 complete (`origin/wip/pages-land` @ `319d4774`, read-only release timings)
 
 - **Storm Rescue (`waterPro=1` vs `waterPro=0`, locked camera `[188.6–188.7, 4.7, 427.7]`, `stage = 'teeth'`, `1920×1080`, WebGPU):**
