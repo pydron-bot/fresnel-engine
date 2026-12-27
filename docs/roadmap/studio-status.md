@@ -6,21 +6,27 @@ Based on feat/studio-towns, including its traffic adapter and map repair. [How t
 
 Nine land tests passed, including four-way seams, conservation in the erosion brush, stable noise, curved ramps, paint priority and a river turning a road into a bridge and back. Browser edits by finger and mouse passed on software WebGPU and WebGL 2. The same sketch produced identical game bytes on both sides of the Studio / CLI comparison in each run. I inspected all twelve frames. No physical phone testing.
 
-Full suite in eight shards — 5,672 passed, one skipped, one inherited Curbside failure described below. Typecheck, build, package check and Studio build passed. Site build passed with Node's heap raised to 4 GiB for that invocation after the default 2 GiB ran out. Larger Studio browser checks are still in progress.
+Full suite in eight shards — 5,672 passed, one skipped, one inherited Curbside failure described below. Typecheck, build, package check and Studio build passed. Site build passed with Node's heap raised to 4 GiB for that invocation after the default 2 GiB ran out. All 28 Studio scripts passed. The model test completed 63 crossings over six laps and returned to 81 geometries and 15 textures with 0.3 MiB of heap growth. I reviewed the first-hour pictures. The older road test and the full town redraw also passed on this branch via software WebGL 2.
 
 **Suggested release text** — Sculpt hills, ridges, valleys, terraces, channels and coasts across tiles. Draw a ramp between levels, roughen a slope or move soil downhill. Paint by height and slope and keep the places you coloured by hand.
 
-## Job 38 · regression update · feat/studio-towns at bc48860d
+## Job 38 · final checks · feat/studio-towns
+
+[Harbour town, 12 views and the redraw notes](studio-towns.md). All 28 local Studio scripts passed across runs. The first model walk under load counted 89 geometries against 76 initially. The same check alone passed six laps and 63 crossings at 81 geometries and 15 textures at home, with 0.4 MiB heap growth. No test or limit was changed. I reviewed the first-hour captures.
+
+After the RoadGraph adapter change, typecheck, library and Studio builds, package check, site build and the complete WebGPU town test including the touch and mouse redraw passed again. Both redraws produced 28 houses. Studio and CLI agreed at 632,781 bytes on the original town. The only remaining unit failure is the inherited map check below.
+
+### Regression details at bc48860d
 
 Both control-only redraws passed on WebGL 2 (28 homes each), as did the existing Trail Valley editor and drive test after a fix for idle map presentation. The engine dependency check caught a direct reference to the urban kit. Studio now supplies RoadGraph. The API manifest, town and dependency tests passed together on rerun. Typecheck, library, package, Studio and site builds passed before that last wiring change. Studio typecheck passed again after it.
 
-**For the Curbside owner** — The full unit run exposed four existing map-specific lines at `examples/curbside-city/game.ts` 10659–10660 and `examples/curbside-city/island/reactGroundHook.ts` 29–30. All four are in the base 43d2bef2. `tests/curbsidePlaces.test.ts` still fails on rerun. Neither the game nor that rule changed here. Browser regression suites continue locally.
+**For the Curbside owner** — The full unit run exposed four existing map-specific lines at `examples/curbside-city/game.ts` 10659–10660 and `examples/curbside-city/island/reactGroundHook.ts` 29–30. All four are in the base 43d2bef2. `tests/curbsidePlaces.test.ts` still fails on rerun. Neither the game nor that rule changed here. The remaining browser suites subsequently passed.
 
 ## Job 38 · Harbour town · feat/studio-towns
 
 From wip/showcase 43d2bef2. [Guide, 12 pictures and redraw friction](studio-towns.md). New entry in Worlds, or open `world.html?world=town`. Roads, sidewalks, signal control, navigation tiles, frontage fill, pinned houses, woodland and spaced furniture share one undo history. Play starts automatically. The built-in town has 26 houses and 96 props. The control-only touch redraw with a different frontage pattern produced 28 houses, a bridge, two crossings and a wood.
 
-The 33 targeted road, town and API checks passed. Software WebGPU on phone and desktop passed all six views each, same 632,781 bytes from the CLI and Studio. Peak phone counts across views were 62 draws and 155,745 triangles, with zero pipelines after lighting warm-up. The larger test run is in progress. Devices remain unmeasured. Traffic follows alignments and turns round at the ends. Changing light restarts it.
+The 33 targeted road, town and API checks passed. Software WebGPU on phone and desktop passed all six views each, same 632,781 bytes from the CLI and Studio. Peak phone counts across views were 62 draws and 155,745 triangles, with zero pipelines after lighting warm-up. The larger test results are above. Devices remain unmeasured. Traffic follows alignments and turns round at the ends. Changing light restarts it.
 
 **Suggested release text** — Draw a street and watch traffic obey the lights. Grow a neighbourhood beside it and pin favourite buildings. Visit Harbour town at dusk, ride in a car and build the same streets for your game.
 
