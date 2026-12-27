@@ -336,8 +336,10 @@ export class WebGlLiquids {
          } else {
            vec2 refrUv = clamp(uv + vn.xy * clamp(thick * 0.068, 0.006, 0.045) * uOpt.z, 0.002, 0.998);
            vec4 refr = texture(uScene, refrUv);
-           vec3 bg = refr.a >= d - 0.015 ? refr.rgb : sceneCol; // what stands in front of the liquid is not seen through it
-           vec3 trans = exp(-thick * uAbsorb);
+           vec4 seen = refr.a >= d - 0.015 ? refr : ss; // what stands in front of the liquid is not seen through it
+           vec3 bg = seen.rgb;
+           // As thick as the liquid is in front of what is seen, not of what stands straight behind.
+           vec3 trans = exp(-min(max(0.02, tf.r * 0.9), max(0.03, seen.a - d + 0.08)) * uAbsorb);
            vec3 body = mix(bg * trans + uScatter * (0.28 + 0.62 * ndl) * (1.0 - trans), uScatter * (0.48 + 0.55 * ndl), clamp(1.0 - uOpt.z, 0.0, 0.72));
            vec3 wPos = uCam + invV * pC;
            float nearPane = max(abs(wPos.x) - ${(BASIN_DIMS.halfW - 0.045).toFixed(3)}, abs(wPos.z) - ${(BASIN_DIMS.halfD - 0.045).toFixed(3)});
