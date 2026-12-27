@@ -1,7 +1,8 @@
 /**
  * Feature page: experimental WebGPU volumetric fire, smoke & explosions (`FireVolume`).
  *
- * URL switches: `?backend=webgl`, `?tier=ultra|high|phone`, `?rain=0..1`, `?hour=12|22`, `?auto=burn|blast|none`.
+ * URL switches: `?backend=webgl`, `?tier=ultra|high|phone`, `?rain=0..1`, `?hour=12|22`, `?distance=8..100`,
+ * `?auto=burn|blast|none`.
  */
 import * as THREE from 'three/webgpu';
 import { EffectsSystem, EngineLoop, FxPointLights } from '../../../src/index';
@@ -17,8 +18,14 @@ await load.step('renderer');
 const params = new URLSearchParams(location.search);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 800);
-camera.position.set(8.5, 4.0, 12.0);
-camera.lookAt(0, 1.6, 0);
+/** Where the fire is seen from: the same way at any distance, m. */
+let distance = Number(params.get('distance') ?? 15);
+function lookFrom(d: number): void {
+  distance = d;
+  camera.position.set(0, 1.6, 0).addScaledVector(new THREE.Vector3(8.5, 2.4, 12).normalize(), d);
+  camera.lookAt(0, 1.6, 0);
+}
+lookFrom(distance);
 
 // A computer shows what the page is about; a phone, a tablet and `?tier=` keep their own level.
 const tier = params.has('tier') || params.has('preset') || tierFromUrlOrDevice() !== 'high' ? tierFromUrlOrDevice() : 'ultra';
@@ -118,6 +125,8 @@ const lab = createLab('fire-volume', [
       { id: 'stop', label: 'Extinguish', hotkey: 'Digit0', onClick: extinguish },
     ],
   },
+  // (From 40 m on the fire is particles, and nothing of the volume is worked out or kept.)
+  { kind: 'slider', id: 'distance', label: 'Distance', min: 8, max: 100, step: 1, value: distance, unit: ' m', onInput: lookFrom },
   { kind: 'section', label: 'Environment' },
   { kind: 'slider', id: 'hour', label: 'Time of day', min: 0, max: 24, step: 0.25, value: dayHour, unit: ' h', onInput: (v: number) => { dayHour = v; syncEnv(); } },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 14, step: 0.5, value: windStrength, unit: ' m/s', onInput: (v: number) => { windStrength = v; syncEnv(); } },
@@ -142,7 +151,7 @@ let time = 0;
 (window as unknown as { fireLab: unknown }).fireLab = {
   get frames() { return frames; },
   get time() { return time; },
-  play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'out') { extinguish(); volume?.clear(); } },
+  play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'far') { lookFrom(80); lightCar(); } else if (what === 'out') { extinguish(); volume?.clear(); } },
   look: () => ({ volume: !!volume, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
 };
 const loop = new EngineLoop({
@@ -159,7 +168,7 @@ const loop = new EngineLoop({
     if (frames % 15 === 0) {
       if (volume) {
         const s = volume.stats();
-        lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · vol ${s.volumetricFires} · vox ${s.activeVoxels.toLocaleString()} · slice ${(s.sliceRectFraction * 100).toFixed(0)}% · f16 ${s.useF16 ? 'on' : 'f32'}`);
+        lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · vol ${s.volumetricFires} · vox ${s.activeVoxels.toLocaleString()} of ${s.voxelSize.toFixed(2)} m · ${((s.estimatedMemoryBytes) / 1048576).toFixed(0)} MiB · slice ${(s.sliceRectFraction * 100).toFixed(0)}% · f16 ${s.useF16 ? 'on' : 'f32'}`);
       } else {
         lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · FireFx particles (${effects.fires.active} burning); the volume is Ultra's on WebGPU: ?tier=ultra`);
       }

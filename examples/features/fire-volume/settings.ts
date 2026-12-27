@@ -2,8 +2,8 @@
 export const FIRE_VOLUME_PAGE = {
   voxelSize: 0.10,
   brickSize: 8,
-  maxVoxels: 384_000,
+  maxVoxels: 256_000,
   maxVolumetricFires: 2,
-  raySteps: 64,
+  raySteps: 40,
   halfResolution: true,
 } as const;

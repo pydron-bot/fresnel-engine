@@ -39,11 +39,16 @@ If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` re
 - **Non-`shader-f16` GPUs (e.g. Pascal Quadro P1000):** `FluidSimulation` uses `f16` pressure buffers when `shader-f16` is present and automatically falls back to `f32` pressure buffers when it is absent (`ScalarDonorRange` uses core WGSL `pack2x16float`/`unpack2x16float` everywhere).
 - **Device loss & town switches:** `dispose()` is idempotent and releases every GPU buffer, texture, sampler, wrapped texture, geometry, and material. A `device.lost` listener cleans up automatically and calls `onDeviceLost`.
 
-## Fixed voxel budget & overflow fallback
+## Voxels: near, far, and the ceiling
 
-- `maxVoxels` (default `384_000`) caps fine voxel allocation across **all active fires and explosions together**.
-- `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). Overflow fires transparently burn in `fallback` (`FireFx`), so callers ask for a fire once.
-- One explosion of 1.6 m fills about 256,000 voxels for four seconds, so `maxBursts` (default `1`) of them share the budget. `trigger(...)` answers `-1` when there is no room (`canTrigger` says so beforehand): draw that blast with particles.
+- **Far away it is particles.** A fire further off than `reach` (default 40 m) is the `fallback`'s, and `trigger(...)` answers `-1` beyond `blastReach` (default 60 m). Nothing is worked out or kept for either. A fire that comes within reach goes over in 0.8 s, both burning; it goes back a fifth further out. Without a `fallback`, ask `hasVolume(handle)` every step and draw the fire yourself while it answers `false`, as Curbside does.
+- **Voxels keep their size on the screen.** Up to 18 m they are `voxelSize` wide, up to 32 m 1.5 times that, beyond it 2.25 times (`fireVoxelScale`): 3.4 and 11 times fewer for the same fire. A zoomed camera counts as near. The size can only change while nothing burns. When the camera comes close to a fire lit far away, the particles take over, the volume empties in a second or two and starts again with fine voxels; a blast close by gets them at once.
+- **`maxVoxels` (default `256_000`) is the ceiling for all fires and explosions together.** One explosion of 1.6 m comes near it and a second shares it. From 70% on, the smoke thins out sooner (`smokeStrain`), the thinnest first. At the ceiling itself there would be no voxel left for smoke that spreads on, and it would end upright, like a wall.
+- **Smoke fades before its voxels end.** The solver keeps no brick for smoke thinner than its cutoff. The drawn smoke thins out to nothing at that cutoff, and over the last cells before a brick that isn't there.
+- `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). The rest burn in `fallback` too.
+- `maxBursts` (default `1`) explosions younger than four seconds share the ceiling. `trigger(...)` answers `-1` when there is no room (`canTrigger` says so beforehand): draw that blast with particles.
+
+`node scripts/fire-volume-counts.mjs` counts the voxels, the memory and the ray steps of a fire, a blast and two blasts near by, at 30 m and at 80 m, for the feature page and for Curbside.
 
 ## When the card is too slow
 
@@ -59,7 +64,7 @@ Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, caus
 
 ## Screen-space slice culling
 
-When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of the active brick AABB into half-res pixel coordinates (`+4 px` pad) and dispatches only the covered rect instead of 100% of the screen, clamping slice UV lookups inside that valid rect so stale border texels never bleed in.
+When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of the active brick AABB into half-res pixel coordinates (`+4 px` pad) and dispatches only the covered rect instead of 100% of the screen, into slices about as large as that rect, clamping slice UV lookups inside that valid rect so stale border texels never bleed in.
 
 ## Checking it without a graphics card
 
@@ -67,4 +72,4 @@ When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of
 
 ## Memory
 
-The solver takes about 6 MiB idle and up to 20 MiB after a large blast with a budget of 256,000 voxels, 30 MiB with the default 384,000. The half-resolution march adds eight half-size slices of `rgba16float`, made when a fire is first drawn and given back ten seconds after the last one: 14 MiB at 1280×720 and 32 MiB at 1920×1080. That is the most: larger pictures are marched as if they were 1920×1080 pixels large.
+The solver takes about 6 MiB idle and up to 20 MiB after a large blast with the default budget of 256,000 voxels; what it grew by is given back ten seconds after the last fire. The half-resolution march adds eight half-size slices of `rgba16float`, as large as the part of the picture the fire covers (in steps, so that they aren't made anew in every frame), and given back at the same time. A fire that fills the picture takes 14 MiB at 1280×720 and 32 MiB at 1920×1080. That is the most: larger pictures are marched as if they were 1920×1080 pixels large.

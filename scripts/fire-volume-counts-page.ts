@@ -12,6 +12,7 @@ export interface Counts {
   edge: number; edgeAt: number; trace: (number | string)[][];
 }
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /** `name`: page|city - near|30|80 - burn|blast|two. */
 export async function count(name: string, width: number, height: number, fps: number): Promise<Counts> {
   const [setup, far, what] = name.split('-');
@@ -27,6 +28,14 @@ export async function count(name: string, width: number, height: number, fps: nu
       if (n) out.deniedSteps++;
     }
     return got;
+  };
+  // The rays are counted, not marched: at this picture's size they would take the software renderer minutes.
+  const encoders = (globalThis as any).GPUCommandEncoder.prototype;
+  const begin = encoders.beginComputePass;
+  encoders.beginComputePass = function (what: { label?: string }) {
+    const pass = begin.call(this, what);
+    if (what?.label === 'Half-resolution volume march') pass.dispatchWorkgroups = () => {};
+    return pass;
   };
   const canvas = document.createElement('canvas');
   document.body.append(canvas);
@@ -73,7 +82,7 @@ export async function count(name: string, width: number, height: number, fps: nu
   const inner = volume.sim as unknown as { fluid: { usedSlots: number; voxelSize: number }; surface: { sampling: { value: { x: number } }; lastSliceRectFraction: number } };
   const queue = (renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device.queue;
   // Two blasts: the second as soon as the volume takes one, or where it does not, two seconds later as sprites.
-  const seconds = what === 'burn' ? 5 : what === 'blast' ? 5 : 9;
+  const seconds = what === 'two' ? 8 : 4;
   let second = what === 'two';
   if (what !== 'burn') blast(0);
   for (let i = 1; i <= seconds * fps; i++) {
@@ -97,6 +106,7 @@ export async function count(name: string, width: number, height: number, fps: nu
         if (cut > out.edge) { out.edge = cut; out.edgeAt = i / fps; }
       }
       out.trace.push([(i / fps).toFixed(1), s.activeVoxels, out.denied, out.edge.toFixed(0)]);
+      console.info(`counts ${name} ${out.trace.at(-1)!.join(' ')}`);
     }
     if (s.activeVoxels) out.voxelSize = inner.fluid.voxelSize;
     out.endVoxels = s.activeVoxels;
@@ -105,7 +115,6 @@ export async function count(name: string, width: number, height: number, fps: nu
   return out;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /** The smoke as it is drawn, on the faces of the bricks that have no neighbour there: the most a face hides over a brick's depth, %. */
 async function edges(volume: FireVolume): Promise<number> {
   const { fluid, surface } = volume.sim as any;

@@ -3,7 +3,7 @@
  * Does the volumetric fire burn? The GPU half of `tests/fireVolumeLayer.test.ts`: the solver and its shaders run in
  * headless Chromium on SwiftShader, on the feature page.
  *
- *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--only=burn,blast,smoke,out]
+ *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--only=burn,blast,smoke,out,far]
  *
  * SwiftShader has no `texture-formats-tier1` (storage textures with 16-bit floats), so the page is given 32-bit ones in
  * their place, and an explosion is evenly hot: its noise, eight times inlined, is more than SwiftShader's compiler can
@@ -82,7 +82,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     must(!before.drawn, 'the late pass is off while nothing burns');
     await shot('0-idle');
     let last = before;
-    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12]]) {
+    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12], ['far', 1.5]]) {
       if (args.only && !args.only.split(',').includes(name)) continue;
       await page.evaluate((n) => globalThis.fireLab.play(n), name);
       const from = await page.evaluate(() => globalThis.fireLab.time);
@@ -93,6 +93,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (name === 'out') {
         must(!last.drawn && last.voxels === 0, 'it goes out, and the late pass with it');
         must(last.slices === 0, 'the screen-sized memory is given back');
+      } else if (name === 'far') {
+        must(last.drawn && last.voxels === 0 && last.slices === 0, 'a fire 80 m away burns, and takes no voxels and no screen-sized memory');
       } else must(last.drawn && last.voxels > 0, `${name}: voxels burn, and the late pass draws them`);
     }
     must(last.made.pipelines === before.made.pipelines, `no pipeline is compiled in play (${last.made.pipelines - before.made.pipelines})`);
