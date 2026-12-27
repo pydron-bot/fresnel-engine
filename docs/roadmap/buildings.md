@@ -214,3 +214,13 @@ Open Studio, create or open a project, and choose **Edit in Studio**. Use **New 
 The GLB stores the daylight mesh, a PNG, vertex colours and the recipe in `asset.extras.fresnelBuilding`. The portable model is static. The live district's changes of detail, time of day, room shaders, glass reflections and garage driving route stay in the district renderer. Reusing one model shares the file. Each new seed adds another file. For a large skyline, use the batched street renderer above.
 
 Run `npm run build`, `npm run build:site`, then `node scripts/studio-buildings-smoke.mjs --preview`. The check exercises the bundled Studio by touch and mouse, reloads both seed values, compares the published file with the CLI output and opens it offline. Omit `--preview` to use the development server.
+
+## Distance and display
+
+The district and cottage pages both honour `?tier=phone` and `?tier=high` with pixel ratio caps of 1.3 and 1.8. They choose Phone for a coarse pointer when no tier is requested. The street page shows the tier beside the backend. The road continues through a cross street beyond each end of the block.
+
+[Skyline at 380 m](studio-proof/skyline-380.jpg) · [Halfway between levels](studio-proof/brick-transition.jpg). Each glass tower stores the mean linear colour of every floor in the atlas margin at dusk. Beyond four pixels per bay or floor in the direction of shrinking size, the shader starts mixing towards this strip. At two pixels the mix reaches 72%. Full replacement made narrow faces look blank. No new draw is needed. Billboards keep their baked views.
+
+The closest two levels share an eight-metre transition. A complementary screen-space mask trades coverage in sixteenths. A slight stipple is visible on rails during the transition. The index count still changes when a model enters or leaves this band, while its first or last contribution is only one pixel in sixteen. In the 40-lot walk, the trade cost 60,933 peak triangles including the extended road, up from 56,339, with eight peak draws and zero additional render pipelines on either software backend.
+
+Run `STYLES="city skyline" node scripts/district-smoke.mjs` and repeat with `--webgpu`. The test checks header clearance at 844 × 390, tier selection, the progression of near coverage through 100%, 75%, 50%, 25% and 0%, and captures the skyline at three camera offsets when `ROADMAP_SHOTS` is set.

@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 32 follow-up · feat/buildings
+
+[Phone layout, transitions and pictures](buildings.md#distance-and-display). The road reaches a junction, Phone and High use separate pixel caps, and the arrow has a reserved slot. Dusk glass blends toward floor averages before the panes shrink to three pixels. The nearest levels share an eight-metre fade. Some stipple remains during it. Both software renderers passed the walk at eight peak draws with 60,933 triangles and zero new pipelines. The 60-tower dusk view still uses four draws. These are local checks, independent of the earlier hardware run.
+
 ## Job 33 · feat/buildings · Building designer
 
 [Guide and pictures](buildings.md#studio-building-designer). All nine kinds, handles, locks, dice, undo, stable asset IDs, placement with a second seed. Each seed gets an independent model. The export uses static daylight GLBs. The district shader, automatic levels of detail and garage driving stay in the example. Sloping lots get a separate editable footing. Refit it by hand if the building changes shape.
