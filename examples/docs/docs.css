@@ -795,7 +795,7 @@ td:last-child {
 .doors {
   display: grid;
   gap: 12px;
-  margin: 1.8em 0;
+  margin: 1.3em 0 1.8em;
 }
 .door {
   display: grid;

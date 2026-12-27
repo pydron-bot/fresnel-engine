@@ -93,6 +93,16 @@ try {
   const phone = await open('phone');
   for (const { name } of [{ name: 'index' }, ...pages]) await look(phone, name, 'phone');
 
+  // One look at the front page on a phone says where to begin: the three ways in stand whole on the first screen.
+  await phone.goto(url);
+  const doors = await phone.locator('.door').all();
+  assert.equal(doors.length, 3);
+  for (const door of doors) {
+    const { y, height } = await door.boundingBox();
+    assert.ok(y + height <= SIZES.phone.height, `“${await door.locator('b').textContent()}” ends at ${Math.round(y + height)} px`);
+  }
+  await keep(phone, 'index-phone-first-screen');
+
   // Every kind of page on the other screens, in light and in dark.
   const samples = ['index', 'rigid-bodies', 'architecture', 'hud-and-menus', 'moving-from-6', 'rendering-modules'];
   for (const size of ['small', 'sideways', 'desktop'])
@@ -154,8 +164,12 @@ try {
   assert.match(await (await search(phone, 'PhysicsWorld')).textContent(), /PhysicsWorld/);
   assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#experimental\/PhysicsWorld$/);
   // What people type who know another engine, ask a question or miss a letter.
-  for (const [asked, page] of [['raycast', 'rigid-bodies'], ['pathfinding', 'navigation'], ['how do I add a car', 'first-studio-game'], ['Joystick', 'hud-and-menus'], ['multipalyer', 'several-players'], ['animations', 'animation'], ['unity', 'from-unity-or-godot'], ['house', 'buildings']])
+  for (const [asked, page] of [['raycast', 'rigid-bodies'], ['pathfinding', 'navigation'], ['Joystick', 'hud-and-menus'], ['multipalyer', 'several-players'], ['animations', 'animation'], ['unity', 'from-unity-or-godot'], ['house', 'buildings']])
     assert.equal(await (await search(phone, asked)).getAttribute('href'), `./${page}.html`, asked);
+  // In code or in Studio? Both lessons are among the first three answers, in any order.
+  await search(phone, 'how do I add a car');
+  const cars = (await phone.locator('.found a').evaluateAll((all) => all.map((one) => one.getAttribute('href')))).slice(0, 3);
+  for (const page of ['night-round-4', 'first-studio-game']) assert.ok(cars.includes(`./${page}.html`), `${page} is not in ${cars}`);
   await phone.locator('#search input').fill('xyzzyq');
   await phone.locator('.count', { hasText: 'Nothing' }).waitFor();
   await phone.locator('#search input').fill('gold rush');

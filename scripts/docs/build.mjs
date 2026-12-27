@@ -127,9 +127,11 @@ function article(page, { site, pages, exampleCard }) {
 
 function home({ site, pages, picture }) {
   const { title, lead, doors, more } = site.home;
+  /** A door leads to the first page to read. */
   const door = (one) => {
+    if (!pages.some((page) => page.name === one.page)) throw new Error(`${SITE}: the door "${one.title}" leads to "${one.page}", which is no page`);
     const { src, width, height } = picture(one.picture);
-    return `<a class="door" href="#${one.section}"><img src="${src}" alt="" width="${width}" height="${height}" decoding="async"><b>${escape(one.title)}</b><span>${escape(one.text)}</span></a>`;
+    return `<a class="door" href="${one.page}.html"><img src="${src}" alt="" width="${width}" height="${height}" decoding="async"><b>${escape(one.title)}</b><span>${escape(one.text)}</span></a>`;
   };
   const item = (page) => `<li><a href="${page.name}.html"><b>${escape(page.title)}</b><span>${escape(page.text)}</span><small>${kindLine(page)}</small></a></li>`;
   const section = (one) => {
@@ -143,7 +145,7 @@ function home({ site, pages, picture }) {
     );
   };
   return (
-    `<h1 id="top">${escape(title)}</h1>\n<p class="lead">${escape(lead)}</p>\n<div class="doors">${doors.map(door).join('')}</div>\n` +
+    `<h1 id="top">${escape(title)}</h1>\n<p class="lead">${escape(lead)}</p>\n<nav class="doors" aria-label="Where to begin">${doors.map(door).join('')}</nav>\n` +
     `<p class="standing"><b>Experimental</b> pages use engine names that may change in any release. <b>Supported</b> names stay until they have been deprecated first.</p>\n` +
     site.sections.map(section).join('\n') +
     `<section><h2 id="more">${escape(more.title)}</h2><ul class="list">${more.links.map((one) => `<li><a href="${escape(one.href)}"${one.href.startsWith('http') ? ' rel="noopener"' : ''}><b>${escape(one.title)}</b><span>${escape(one.text)}</span></a></li>`).join('')}</ul></section>\n` +

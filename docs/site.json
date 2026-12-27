@@ -2,24 +2,24 @@
   "repository": "https://github.com/pydron-bot/fresnel-engine",
   "home": {
     "title": "Fresnel documentation",
-    "lead": "Fresnel is a game engine on three.js. It draws with WebGPU, and with WebGL 2 where a browser has no WebGPU. Write a game in code, build one in Studio, or change one of ours.",
+    "lead": "Fresnel is a game engine for the browser, built on three.js. Pick a way in. Each one starts with something small that runs.",
     "doors": [
       {
-        "title": "Write code",
-        "text": "Physics, people, networking and rendering in TypeScript",
-        "section": "code",
-        "picture": "examples/docs/pictures/physics.jpg"
+        "title": "Write a game in code",
+        "text": "Take the starter, then build a small game in seven lessons",
+        "page": "get-the-engine",
+        "picture": "examples/docs/pictures/night-round-8.jpg"
       },
       {
-        "title": "Use Studio",
-        "text": "Build a game in the browser, on a computer or a phone",
-        "section": "studio",
+        "title": "Make a game in Studio",
+        "text": "An editor in the browser. Your first game takes fifteen minutes",
+        "page": "first-studio-game",
         "picture": "examples/docs/pictures/studio-fleet.jpg"
       },
       {
-        "title": "Change a game",
-        "text": "How Curbside, TETHER and Storm Rescue are made",
-        "section": "games",
+        "title": "Change one of our games",
+        "text": "Make a town for Curbside and drive a job in it",
+        "page": "make-a-town",
         "picture": "examples/docs/pictures/curbside.jpg"
       }
     ],
@@ -173,7 +173,7 @@
     "curbside-studio": {
       "path": "examples/studio/curbside.html",
       "title": "Curbside's map editor",
-      "text": "Move and add things in a town, set the start, and drive it.",
+      "text": "Make a town of your own, or change one of ours, and drive it.",
       "picture": "examples/docs/pictures/curbside-studio.jpg",
       "alt": "A town from above, with the list of street props on the right"
     },
@@ -243,6 +243,12 @@
       "cost": "Animals",
       "picture": "examples/docs/pictures/flocks.jpg",
       "alt": "Thousands of starlings fold over a reed lake at dusk"
+    },
+    "liquids": {
+      "feature": "liquids",
+      "cost": "Quadro P1000, 1080p",
+      "picture": "examples/docs/pictures/liquids.jpg",
+      "alt": "A glass tank a third full of clear water, with a rubber duck on it and a red ball in it"
     },
     "fur": {
       "feature": "fur",
@@ -396,14 +402,14 @@
       "pages": "missions director stories"
     },
     {
-      "ask": "gameobject entity component ecs node prefab instance nested",
+      "ask": "gameobject entity component ecs node prefab instance nested script behavior behaviour",
       "names": "component GameWorld",
-      "pages": "components"
+      "pages": "components behaviors"
     },
     {
-      "ask": "car vehicle drive driving suspension wheel",
+      "ask": "car vehicle drive driving suspension wheel headlights",
       "names": "VehicleActor",
-      "pages": "first-studio-game rigid-bodies"
+      "pages": "night-round-4 first-studio-game rigid-bodies"
     },
     {
       "ask": "boat ship sail",
@@ -413,7 +419,7 @@
     {
       "ask": "water ocean sea wave swim float buoyancy",
       "names": "WaterSurface OpenWaterPro",
-      "pages": "open-water rigid-bodies"
+      "pages": "open-water rigid-bodies liquids"
     },
     {
       "ask": "camera shake follow zoom orbit",
@@ -506,9 +512,9 @@
       "pages": "checks first-studio-game"
     },
     {
-      "ask": "map town level arena editor workshop",
+      "ask": "map town level arena editor workshop empty blank",
       "names": "",
-      "pages": "change-a-town make-an-arena which-editor curbside-places curbside-travel"
+      "pages": "make-a-town change-a-town make-an-arena which-editor curbside-places curbside-travel"
     },
     {
       "ask": "entry subpath exports module package supported experimental deprecated",
@@ -534,6 +540,11 @@
       "ask": "boids flock birds fish shoal swarm starling",
       "names": "Flock",
       "pages": "flocks"
+    },
+    {
+      "ask": "liquid fluid honey slime sand particles mpm pour tank",
+      "names": "WebGpuLiquids WebGlLiquids",
+      "pages": "liquids"
     },
     {
       "ask": "globe earth space orbit atmosphere planet",
@@ -701,44 +712,6 @@
           ]
         },
         {
-          "title": "Look it up",
-          "pages": [
-            {
-              "file": "docs/start/words.md",
-              "name": "words",
-              "title": "Words you will meet",
-              "text": "Tier, pipeline, prewarm, actor, draw call and more, each in a line or two.",
-              "kind": "reference",
-              "reader": "code"
-            },
-            {
-              "file": "docs/start/when-something-is-wrong.md",
-              "name": "when-something-is-wrong",
-              "title": "When something is wrong",
-              "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
-              "kind": "reference",
-              "reader": "code"
-            }
-          ]
-        },
-        {
-          "title": "Your first game, in Studio",
-          "pages": [
-            {
-              "file": "docs/roadmap/studio-first-game.md",
-              "name": "first-studio-game",
-              "title": "First Studio game in fifteen minutes",
-              "text": "Make a short driving game, play it on a phone and keep a copy. No code, no account.",
-              "kind": "lesson",
-              "reader": "studio",
-              "live": [
-                "studio-hud"
-              ],
-              "studio": "studio"
-            }
-          ]
-        },
-        {
           "title": "If you know another engine",
           "pages": [
             {
@@ -764,6 +737,44 @@
                 "starter"
               ],
               "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Your first game, in Studio",
+          "pages": [
+            {
+              "file": "docs/roadmap/studio-first-game.md",
+              "name": "first-studio-game",
+              "title": "First Studio game in fifteen minutes",
+              "text": "Make a short driving game, play it on a phone and keep a copy. No code, no account.",
+              "kind": "lesson",
+              "reader": "studio",
+              "live": [
+                "studio-hud"
+              ],
+              "studio": "studio"
+            }
+          ]
+        },
+        {
+          "title": "Look it up",
+          "pages": [
+            {
+              "file": "docs/start/words.md",
+              "name": "words",
+              "title": "Words you will meet",
+              "text": "Tier, pipeline, prewarm, actor, draw call and more, each in a line or two.",
+              "kind": "reference",
+              "reader": "code"
+            },
+            {
+              "file": "docs/start/when-something-is-wrong.md",
+              "name": "when-something-is-wrong",
+              "title": "When something is wrong",
+              "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
+              "kind": "reference",
+              "reader": "code"
             }
           ]
         }
@@ -850,6 +861,18 @@
               "reader": "code",
               "live": [
                 "flocks"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/liquids.md",
+              "name": "liquids",
+              "title": "Liquids to play with",
+              "text": "Water, honey, slime, snow and sand in a tank, to stir, tilt and drop things into.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "liquids"
               ],
               "status": "experimental"
             },
@@ -1072,6 +1095,17 @@
               "studio": "studio"
             },
             {
+              "file": "docs/roadmap/studio-behaviors.md",
+              "name": "behaviors",
+              "title": "TypeScript behaviors",
+              "text": "A lift, a gate with a key, and every word a script in Studio may use.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ]
+            },
+            {
               "file": "docs/roadmap/studio-trees.md",
               "name": "trees",
               "title": "Trees",
@@ -1187,11 +1221,23 @@
     {
       "id": "games",
       "title": "Change a game",
-      "text": "These pages work inside the engine's repository. Each names the folder it is about.",
+      "text": "Towns, arenas and missions are made in the browser. The other pages work inside the engine's repository, and each names the folder it is about.",
       "groups": [
         {
           "title": "Towns and arenas",
           "pages": [
+            {
+              "file": "docs/games/make-a-town.md",
+              "name": "make-a-town",
+              "title": "Make a town of your own",
+              "text": "From an empty sheet to a town with a job and a race that you drive yourself.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
             {
               "file": "docs/games/change-a-town.md",
               "name": "change-a-town",
