@@ -6,13 +6,15 @@ You need a computer with [Node](https://nodejs.org) 20 or newer, and a code edit
 
 ## Take the starter
 
-1. Download [first-game.zip](https://deeek.org/fresnel-engine/get/first-game.zip) (about 9 MB) and unpack it.
+1. Download [first-game.zip](https://deeek.org/fresnel-engine/get/first-game.zip) (about 10 MB) and unpack it.
 2. Open a terminal in the folder `first-game` and run:
 
 ```sh
 npm install
 npm run dev
 ```
+
+A newer npm may warn that `esbuild` has an install script. The starter works without it.
 
 3. Open the address it prints, for example `http://localhost:5173`. Hills in evening light pass by. That is the first step of the game, and the page changes each time you save a file.
 
@@ -52,7 +54,7 @@ export default defineConfig({
 });
 ```
 
-The target matters because `GamePipeline.create` is awaited at the top of your file. Vite 6 builds for browsers that can't do that, and stops with an error. `es2022` is the first version of JavaScript that has it.
+The target matters because `GamePipeline.create` is awaited at the top of your file. Vite 6 builds for browsers that can't do that, and stops with an error. `es2022` is the first version of JavaScript that has it. Vite 8 builds the page below without this line.
 
 4. Draw something. This is a whole `main.ts`:
 
@@ -83,6 +85,8 @@ new EngineLoop({
   },
 }).start();
 ```
+
+![A red box over a pale ground, under a cloudy sky](../../examples/docs/pictures/first-box.jpg)
 
 `GamePipeline` makes its own canvas, as large as the window, and adds it to the page. You need no `<canvas>` in your HTML.
 

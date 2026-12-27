@@ -1,6 +1,6 @@
 # Night Round 2: walk around
 
-At the end of this lesson a walker with a lantern stands on the trail. You steer her with W, A, S and D, run with Shift, jump with Space, and drag to look around. Trees stop her.
+At the end of this lesson a walker stands on the trail, in the light of a lantern. You walk with W, A, S and D, run with Shift, jump with Space, and drag to look around. Trees stop you.
 
 Go on in the `main.ts` of [lesson 1](1-ground.md).
 
@@ -108,7 +108,7 @@ onRender(dt, alpha) {
   lantern.position.copy(who.renderPosition).y += 2;
 ```
 
-The walker moves 60 times a second, but your screen may draw 120 pictures. `interpolate(alpha)` puts her between her last two places, so that she glides instead of twitching. The camera and the lantern follow `renderPosition` for the same reason: it is where she is drawn, not where she counts as standing.
+The walker moves 60 times a second, but your screen may draw 120 pictures. `interpolate(alpha)` draws the walker between the last two places, so that the walk looks smooth. The camera and the lantern follow `renderPosition` for the same reason: it is the place where the walker is drawn.
 
 ## See it run
 
@@ -122,7 +122,7 @@ The walker moves 60 times a second, but your screen may draw 120 pictures. `inte
 ## What can go wrong
 
 - **"Night is coming…" stays.** Most often `walker.glb` isn't in `public`: [a dark page](../when-something-is-wrong.md#a-dark-page).
-- **She walks toward you when you press W.** `cameraYaw` got a wrong angle: [walking backwards](../when-something-is-wrong.md#walking-backwards).
+- **W walks toward you.** `cameraYaw` got a wrong angle: [walking backwards](../when-something-is-wrong.md#walking-backwards).
 - **Nothing moves.** See [nothing moves](../when-something-is-wrong.md#nothing-moves).
 
-Next, [she gets something to do](3-goal.md).
+Next, [there is something to do](3-goal.md).

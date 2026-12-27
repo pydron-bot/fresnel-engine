@@ -1,4 +1,4 @@
-# Night Round 4: drive a car
+# Night Round 4: get in and drive
 
 At the end of this lesson a car waits beside the trail. Press E to get in. Its headlights light the grass, and a hut with bright windows stands at the start.
 

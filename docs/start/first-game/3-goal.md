@@ -234,4 +234,4 @@ The sky is the clock now. At the start it is 19:00, at the end 20:06.
 - **After Play again, the view flies over the hills.** `rig.snap()` or `walker.resetInterpolation()` is missing in `begin`.
 - **Dark squares around the sparks.** The line with `hideFromPrePass` is missing. It keeps see-through things out of the step that measures how far away everything is.
 
-Next, [you get a car](4-car.md).
+Next, [you get in and drive](4-car.md).

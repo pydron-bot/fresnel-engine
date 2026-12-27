@@ -212,7 +212,7 @@
       "title": "Night Round after lesson 2",
       "text": "Walk with W, A, S and D, run with Shift. On a phone use the stick.",
       "picture": "examples/docs/pictures/night-round-3.jpg",
-      "alt": "A walker with a lantern on the trail, seen from behind"
+      "alt": "The walker on a trail between autumn trees, seen from behind"
     },
     "night-round-6": {
       "path": "examples/first-game/index.html",
@@ -452,6 +452,11 @@
       "pages": "when-something-is-wrong"
     },
     {
+      "ask": "car drive driving vehicle headlights",
+      "names": "VehicleActor",
+      "pages": "first-studio-game night-round-4"
+    },
+    {
       "ask": "glossary dictionary meaning definition vocabulary term",
       "names": "",
       "pages": "words"
@@ -499,7 +504,7 @@
               "file": "docs/start/first-game/2-walk.md",
               "name": "night-round-2",
               "title": "Night Round 2: walk around",
-              "text": "A walker with a lantern, walls she cannot pass, and a camera that follows her.",
+              "text": "A walker with a lantern, trees and walls that stop you, and a camera that follows.",
               "kind": "lesson",
               "reader": "code",
               "live": [
@@ -521,7 +526,7 @@
             {
               "file": "docs/start/first-game/4-car.md",
               "name": "night-round-4",
-              "title": "Night Round 4: drive a car",
+              "title": "Night Round 4: get in and drive",
               "text": "Get in and out of a car, with headlights, a jolt at every wall, and a hut at the start.",
               "kind": "lesson",
               "reader": "code",
