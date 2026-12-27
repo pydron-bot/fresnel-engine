@@ -63,7 +63,7 @@ export interface IslandLookOptions {
   hasStormSea?: boolean;
   /** Per-town reacting ground map sampled inside `islandGround` and snow-covered `islandPaving`. */
   reactGround?: ReactingGround | null;
-  /** Enable real wet-street SSR surface MRT (WebGPU ultra/high only). */
+  /** The wet asphalt says how it mirrors (`PavingOptions.wetSsr`). */
   wetSsr?: boolean;
 }
 

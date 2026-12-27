@@ -119,12 +119,10 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
     froxelFog: false,
     // The Ultra preset marches the sun through the air: a grey haze by day that nobody asked for here.
     volumetric: false,
-    // No screen-space reflections until something in Curbside asks to be reflected in. They trace only materials with
-    // a `userData.reflectivity`, and no Curbside material has one: on high and ultra they took a pre-pass target, a
-    // depth pyramid and a history to draw nothing. Before this goes back on: the wet road and its puddles need a
-    // reflectivity (set before the prewarm, driven by uniforms), the painted street and the neon streaks have to
-    // give way where a reflection is found, and 'ssr' goes back into CURBSIDE_RUNTIME_EFFECTS with its strength fed
-    // each frame (`pipeline.setSsr`). Never call that while this is off: any strength above 0 compiles it in play.
+    // Screen-space reflections cost a pre-pass target, a depth pyramid and a history. `game.ts` turns them on where the
+    // wet streets are to mirror (Ultra on WebGPU), feeds their strength each frame (`pipeline.setSsr`) and has them
+    // compiled with the rest (`curbsideRuntimeEffects`). Never feed a strength above 0 to a level that has them off:
+    // it would compile them in play.
     ssr: false,
     // 6.10.1: the original's sky draws its own clouds (`island/sky.ts`): no engine cloud layer over it.
     clouds: 'off',
@@ -137,6 +135,7 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
 /** Effects play fades in and out, compiled behind the loading screen (`GamePipeline.prewarm`). */
 export const CURBSIDE_RUNTIME_EFFECTS: readonly 'motionBlur'[] = ['motionBlur'];
 
+/** The same with the wet streets' reflections, on a level that has them. */
 export function curbsideRuntimeEffects(ssrOn: boolean): readonly ('motionBlur' | 'ssr')[] {
   return ssrOn ? ['motionBlur', 'ssr'] : CURBSIDE_RUNTIME_EFFECTS;
 }

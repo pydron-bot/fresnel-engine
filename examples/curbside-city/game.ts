@@ -779,15 +779,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('renderer');
   headlights.setTier(pipeline.tier);
   /**
+   * Real reflections in the wet streets: Ultra on WebGPU only (`?wetSsr=0`: off). They cost a Quadro P1000 1.5 to 2 ms a
+   * frame there while the streets are wet, and too much on High (`docs/benchmarks/j89_wet_streets.md`). Every other
+   * level keeps the painted puddles and the neon's streaks, which lie under the reflections here too.
+   */
+  const wetSsr = pipeline.isWebGPU && urlParams.get('wetSsr') !== '0';
+  const wetSsrForTier = (t: QualityTier): boolean => wetSsr && t === 'ultra';
+  /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
    */
-  const j89NoSsr = urlParams.get('wetSsr') === '0';
-  const j89NoGov = urlParams.get('governor') === '0';
-  if (j89NoGov) pipeline.governor.enabled = false;
-  // Job 89: real wet-street SSR on WebGPU Ultra only (`+1.45–1.81 ms` vs `<= 3.0 ms`; High measured `+2.24–2.58 ms` > `1.5 ms`).
-  const wetSsrForTier = (t: QualityTier): boolean =>
-    !j89NoSsr && pipeline.isWebGPU && t === 'ultra';
   function tierLook(t: QualityTier): Record<string, string | boolean | number> {
     // Every key for every tier: an override stays through a change, and nothing of one level's may.
     return { ...curbsideLookSettings(t), ssr: wetSsrForTier(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' };
@@ -1110,7 +1111,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const j86NoGov = urlParams.get('governor') === '0';
   if (j86NoGov) pipeline.governor.enabled = false;
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest, reactGround, wetSsrForTier(pipeline.tier)), rest);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest, reactGround, wetSsr), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -10456,10 +10457,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, ...(ownNeon ? null : CITY_STREAKS) });
-      // Wet-street SSR: strictly 0 when dry (`active()` skips Hi-Z + trace + history = 0 ms), and never on WebGL 2 / phone / low / medium.
-      const wetSsrStrength = wetSsrForTier(pipeline.tier) && !isOverheadNow && weather.wetness > 0.005
-        ? Math.min(1, weather.wetness * 1.15)
-        : 0;
+      // The real reflections follow the wet; at 0 (dry, snowed over, seen from above) they trace nothing.
+      const wetStreet = weather.wetness * (1 - weather.snowCover);
+      const wetSsrStrength = wetSsrForTier(pipeline.tier) && !isOverheadNow && wetStreet > 0.005 ? Math.min(1, wetStreet * 1.15) : 0;
       pipeline.setSsr(wetSsrStrength);
       {
         const fog = scene.fog as THREE.Fog;

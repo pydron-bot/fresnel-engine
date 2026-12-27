@@ -123,12 +123,15 @@ describe('Curbside grade wiring', () => {
     // The chain's own answer, not an empty one: Ultra's preset has both when a game doesn't say no.
     expect(chain({ ...DEFAULTS, ...PRESETS.Ultra, ...GAME_SETTING_OVERRIDES, froxelFog: false })).toEqual({ ssr: true, haze: true, ao: true });
     vi.unstubAllGlobals();
-    // Base Curbside look keeps SSR off on phone/low/medium/WebGL 2; Step 12 enables wet-street SSR on WebGPU Ultra only,
-    // prewarmed via `curbsideRuntimeEffects(wetSsrForTier(pipeline.tier))` so play never compiles it on wetness change.
+    // The wet streets' reflections are the one thing that turns it on: Ultra on WebGPU, compiled with the rest of the
+    // level, so a strength above 0 has nothing left to compile in play.
     expect(CURBSIDE_RUNTIME_EFFECTS).toEqual(['motionBlur']);
     expect(curbsideRuntimeEffects(false)).toEqual(['motionBlur']);
     expect(curbsideRuntimeEffects(true)).toEqual(['motionBlur', 'ssr']);
-    expect(game).toMatch(/const wetSsrForTier = \(t: QualityTier\): boolean =>\s*!j89NoSsr && pipeline\.isWebGPU && t === 'ultra';/);
+    expect(game).toContain("const wetSsr = pipeline.isWebGPU && urlParams.get('wetSsr') !== '0';");
+    expect(game).toContain("const wetSsrForTier = (t: QualityTier): boolean => wetSsr && t === 'ultra';");
+    // The paving knows how to mirror whatever level the town was built on: Ultra may be picked later, in Settings.
+    expect(game).toMatch(/enhanceCurbsideVisualParity\([^;]*, reactGround, wetSsr\), rest\);/);
     expect(game).toContain('runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier))');
     expect(game).toMatch(/pipeline\.setSsr\(wetSsrStrength\)/);
   });
