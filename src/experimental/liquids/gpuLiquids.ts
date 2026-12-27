@@ -5,7 +5,7 @@
  * overhead caustics/shadow map + dynamic floating objects + async timestamp profiling +
  * device-lost recovery + zero per-frame allocations + zero shader recompiles on material switch.
  */
-import { buildFloatersVertices, buildGlassWallsMesh, buildStaticStudioMesh } from './geometry';
+import { buildFloatersVertices, buildGlassWallsMesh, buildSpoutMesh, buildStaticStudioMesh } from './geometry';
 import {
   BASIN_DIMS,
   FLOATER_SPECS,
@@ -91,6 +91,10 @@ export class WebGpuLiquids {
   private forceMapBusy = [false, false];
   private staticVbo!: GPUBuffer;
   private staticCount = 0;
+  private spoutFunnelVbo!: GPUBuffer;
+  private spoutFunnelCount = 0;
+  private spoutPourVbo!: GPUBuffer;
+  private spoutPourCount = 0;
   private floaterVbo!: GPUBuffer;
   private floaterVertCount = 0;
   private readonly floaterScratch: number[] = [];
@@ -148,17 +152,19 @@ export class WebGpuLiquids {
   materialId: LiquidMaterialId = 'water';
   tiltX = 0;
   tiltZ = 0;
-  camYaw = 0.34;
-  camPitch = 0.36;
-  camDist = 2.65;
+  camYaw = 0.24;
+  camPitch = 0.28;
+  camDist = 2.48;
   stirActive = false;
   stirPos: [number, number, number] = [0, 0.28, 0];
   stirVel: [number, number, number] = [0, 0, 0];
 
   readonly floaters: FloaterBody[] = [];
+  private readonly floaterForcesCache = Array.from({ length: MAX_FLOATERS }, () => [0, 0, 0, 0]);
   private nextFloaterId = 1;
   private pendingWave = false;
   private simTime = 0;
+  private matElapsed = 0;
   private timeScale = 1;
   private width = 1280;
   private height = 720;
@@ -241,6 +247,16 @@ export class WebGpuLiquids {
     this.staticCount = stMesh.vertexCount;
     this.staticVbo = mkBuf(stMesh.vertices.byteLength, GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST);
     dev.queue.writeBuffer(this.staticVbo, 0, stMesh.vertices);
+
+    const fnMesh = buildSpoutMesh('funnel');
+    this.spoutFunnelCount = fnMesh.vertexCount;
+    this.spoutFunnelVbo = mkBuf(fnMesh.vertices.byteLength, GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST);
+    dev.queue.writeBuffer(this.spoutFunnelVbo, 0, fnMesh.vertices);
+
+    const spMesh = buildSpoutMesh('spout');
+    this.spoutPourCount = spMesh.vertexCount;
+    this.spoutPourVbo = mkBuf(spMesh.vertices.byteLength, GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST);
+    dev.queue.writeBuffer(this.spoutPourVbo, 0, spMesh.vertices);
 
     this.floaterVbo = mkBuf(this.floaterUpload.byteLength, GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST);
 
@@ -500,12 +516,12 @@ export class WebGpuLiquids {
   setMaterial(id: LiquidMaterialId, reset = true): void {
     this.materialId = id;
     if (reset) {
-      const shape = id === 'sand' ? 'cone' : id === 'snow' ? 'block' : 'dam';
+      const shape = id === 'sand' ? 'cone' : id === 'snow' ? 'block' : id === 'honey' ? 'pour' : id === 'slime' ? 'blob' : 'dam';
       this.resetParticles(shape);
     }
   }
 
-  resetParticles(shape: 'dam' | 'still' | 'cone' | 'block' = 'dam'): void {
+  resetParticles(shape: 'dam' | 'still' | 'cone' | 'block' | 'pour' | 'blob' = 'dam'): void {
     const n = this.budget.gpuParticles;
     const dx = (BASIN_DIMS.halfW * 2) / this.budget.nx;
     const pad = dx * 1.6;
@@ -520,18 +536,53 @@ export class WebGpuLiquids {
 
     for (let i = 0; i < n; i++) {
       const r0 = hash01(i * 3 + 1), r1 = hash01(i * 3 + 2), r2 = hash01(i * 3 + 3);
-      let x = 0, y = 0.2, z = 0;
+      let x = 0, y = 0.2, z = 0, delay = 0;
       if (shape === 'still') {
-        x = minX + r0 * spanX; y = minY + r1 * 0.32; z = minZ + r2 * spanZ;
+        x = minX + r0 * spanX; y = minY + r1 * 0.14; z = minZ + r2 * spanZ;
       } else if (shape === 'cone') {
-        const ang = r0 * Math.PI * 2, rad = Math.sqrt(r1) * 0.32;
-        x = Math.cos(ang) * rad; z = Math.sin(ang) * rad; y = Math.min(maxY, 0.28 + r2 * 0.56);
+        // Sand pours steadily from overhead brass funnel into a crisp conical heap!
+        const ang = r0 * Math.PI * 2;
+        if (i < n * 0.14) {
+          const rad = Math.sqrt(r1) * 0.24;
+          x = Math.cos(ang) * rad; z = Math.sin(ang) * rad; y = minY + r2 * 0.16 * (1 - rad / 0.26);
+        } else {
+          const rad = Math.sqrt(r1) * 0.022;
+          x = Math.cos(ang) * rad; z = Math.sin(ang) * rad; y = 0.87 + r2 * 0.04;
+          delay = ((i - n * 0.14) / (n * 0.86)) * 7.8;
+        }
+      } else if (shape === 'pour') {
+        // Honey pours in a thick coiling ribbon from the brass spout above!
+        const ang = r0 * Math.PI * 2;
+        if (i < n * 0.14) {
+          const rad = Math.sqrt(r1) * 0.22;
+          x = Math.cos(ang) * rad; z = Math.sin(ang) * rad; y = minY + r2 * 0.05;
+        } else {
+          const rad = Math.sqrt(r1) * 0.040;
+          x = Math.cos(ang) * rad; z = Math.sin(ang) * rad; y = 0.86 + r2 * 0.04;
+          delay = ((i - n * 0.14) / (n * 0.86)) * 7.8;
+        }
+      } else if (shape === 'blob') {
+        // Slime sits as a glossy dome ready to squash and wobble when the ball strikes!
+        const th = r0 * Math.PI * 2;
+        const phi = Math.acos(1 - 2 * r1);
+        const rad = Math.cbrt(r2) * 0.34;
+        x = Math.sin(phi) * Math.cos(th) * rad * 1.15;
+        y = Math.max(minY, 0.24 + Math.cos(phi) * rad * 0.72);
+        z = Math.sin(phi) * Math.sin(th) * rad * 0.95;
       } else if (shape === 'block') {
-        x = (r0 - 0.5) * 0.72; y = Math.min(maxY, 0.20 + r1 * 0.58); z = (r2 - 0.5) * 0.56;
-      } else if (i < n * 0.62) {
-        x = minX + r0 * spanX * 0.44; y = minY + r1 * 0.68; z = minZ + r2 * spanZ;
+        // Compact packed snowball drops from above and fractures cleanly on impact!
+        const th = r0 * Math.PI * 2;
+        const phi = Math.acos(1 - 2 * r1);
+        const rad = Math.cbrt(r2) * 0.27;
+        x = Math.sin(phi) * Math.cos(th) * rad;
+        y = Math.min(maxY, 0.60 + Math.cos(phi) * rad);
+        z = Math.sin(phi) * Math.sin(th) * rad;
+      } else if (i < n * 0.74) {
+        // Punchy opening wall of water (1/3 basin wide, tall crest) crashes across & rolls back 3–4 s!
+        x = minX + r0 * spanX * 0.33; y = minY + r1 * 0.82; z = minZ + r2 * spanZ;
       } else {
-        x = minX + r0 * spanX; y = minY + r1 * 0.17; z = minZ + r2 * spanZ;
+        // Clear 10 cm floor pool so oak grain bends visibly before & after the wave!
+        x = minX + r0 * spanX; y = minY + r1 * 0.11; z = minZ + r2 * spanZ;
       }
       const o = i * 4;
       const cBase = i * 24;
@@ -541,6 +592,7 @@ export class WebGpuLiquids {
       vel[o + 3] = 1.0;       // J = 1
       cf[cBase + 3] = 1.0;    // c0.w = Jp = 1
       cf[cBase + 7] = r0;     // c1.w = seed
+      cf[cBase + 11] = delay; // c2.w = nozzle release delay (s)
       cf[cBase + 12] = 1.0;   // f0.x = 1
       cf[cBase + 17] = 1.0;   // f1.y = 1
       cf[cBase + 22] = 1.0;   // f2.z = 1
@@ -550,7 +602,9 @@ export class WebGpuLiquids {
     q.writeBuffer(this.posBuf, 0, pos);
     q.writeBuffer(this.velBuf, 0, vel);
     q.writeBuffer(this.cfBuf, 0, cf);
+    this.matElapsed = 0;
     this.floaters.length = 0;
+    for (const c of this.floaterForcesCache) c.fill(0);
   }
 
   dropFloater(kind: FloaterKind, x = 0.24, y = 0.88, z = 0): void {
@@ -582,35 +636,73 @@ export class WebGpuLiquids {
       const buf = this.forceStage[i];
       if (buf.mapState === 'mapped') {
         const arr = new Int32Array(buf.getMappedRange());
-        const mat = LIQUID_MATERIALS[this.materialId];
         for (let fi = 0; fi < this.floaters.length; fi++) {
-          const b = this.floaters[fi];
-          const fx = arr[fi * 4 + 0] / 256;
-          const fy = arr[fi * 4 + 1] / 256;
-          const fz = arr[fi * 4 + 2] / 256;
-          const sub = Math.min(1, arr[fi * 4 + 3] / (64 * 18));
-          const dt = 1 / 60;
-          const buoy = sub * (mat.density / b.density) * 5.4;
-          b.vx += (Math.sin(this.tiltX) * 5.4 + fx * 0.08 / b.mass) * dt;
-          b.vy += (-Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * 5.4 + buoy + fy * 0.08 / b.mass) * dt;
-          b.vz += (Math.sin(this.tiltZ) * 5.4 + fz * 0.08 / b.mass) * dt;
-          const drag = Math.exp(-dt * (0.4 + sub * (2.6 + mat.viscosity * 6)));
-          b.vx *= drag; b.vy *= drag; b.vz *= drag;
-          b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-          b.vrx += b.vz * dt * 1.6; b.vrz -= b.vx * dt * 1.6;
-          b.vrx *= drag; b.vrz *= drag;
-          b.rx = Math.max(-0.45, Math.min(0.45, b.rx * 0.96 + b.vrx * dt));
-          b.rz = Math.max(-0.45, Math.min(0.45, b.rz * 0.96 + b.vrz * dt));
-          const r = b.radius;
-          if (b.x < -BASIN_DIMS.halfW + r) { b.x = -BASIN_DIMS.halfW + r; b.vx = Math.abs(b.vx) * 0.35; }
-          if (b.x > BASIN_DIMS.halfW - r) { b.x = BASIN_DIMS.halfW - r; b.vx = -Math.abs(b.vx) * 0.35; }
-          if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy) * 0.25; b.vx *= 0.85; b.vz *= 0.85; }
-          if (b.y > BASIN_DIMS.height + 0.32) { b.y = BASIN_DIMS.height + 0.32; b.vy = -Math.abs(b.vy) * 0.2; }
-          if (b.z < -BASIN_DIMS.halfD + r) { b.z = -BASIN_DIMS.halfD + r; b.vz = Math.abs(b.vz) * 0.35; }
-          if (b.z > BASIN_DIMS.halfD - r) { b.z = BASIN_DIMS.halfD - r; b.vz = -Math.abs(b.vz) * 0.35; }
+          const fc = this.floaterForcesCache[fi];
+          fc[0] = arr[fi * 4 + 0] / 256;
+          fc[1] = arr[fi * 4 + 1] / 256;
+          fc[2] = arr[fi * 4 + 2] / 256;
+          fc[3] = Math.min(1, arr[fi * 4 + 3] / (64 * 18));
         }
         buf.unmap();
         break;
+      }
+    }
+  }
+
+  /** Step rigid floaters EVERY frame at true `9.81 m/s²` gravity + resolve sphere-sphere collisions (no overlap!). */
+  private integrateFloaters(dt: number): void {
+    const mat = LIQUID_MATERIALS[this.materialId];
+    const gMag = 9.81;
+    for (let fi = 0; fi < this.floaters.length; fi++) {
+      const b = this.floaters[fi];
+      const fc = this.floaterForcesCache[fi];
+      const fx = fc[0], fy = fc[1], fz = fc[2], sub = fc[3];
+      const buoy = sub * (mat.density / b.density) * gMag;
+      b.vx += (Math.sin(this.tiltX) * gMag + fx * 0.14 / b.mass) * dt;
+      b.vy += (-Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag + buoy + fy * 0.14 / b.mass) * dt;
+      b.vz += (Math.sin(this.tiltZ) * gMag + fz * 0.14 / b.mass) * dt;
+      const drag = Math.exp(-dt * (0.28 + sub * (2.6 + mat.viscosity * 6)));
+      b.vx *= drag; b.vy *= drag; b.vz *= drag;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.vrx += b.vz * dt * 1.6; b.vrz -= b.vx * dt * 1.6;
+      b.vrx *= drag; b.vrz *= drag;
+      b.rx = Math.max(-0.45, Math.min(0.45, b.rx * 0.96 + b.vrx * dt));
+      b.rz = Math.max(-0.45, Math.min(0.45, b.rz * 0.96 + b.vrz * dt));
+    }
+    // Pairwise floater collision resolution (3 passes -> zero ball/duck/crate interpenetration!)
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < this.floaters.length; i++) {
+        const a = this.floaters[i];
+        for (let j = i + 1; j < this.floaters.length; j++) {
+          const b = this.floaters[j];
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+          const dist = Math.hypot(dx, dy, dz) || 0.0001;
+          const minD = a.radius + b.radius + 0.015;
+          if (dist < minD) {
+            const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+            const overlap = minD - dist;
+            const invA = 1 / a.mass, invB = 1 / b.mass;
+            const invSum = invA + invB;
+            a.x -= nx * overlap * (invA / invSum); a.y -= ny * overlap * (invA / invSum); a.z -= nz * overlap * (invA / invSum);
+            b.x += nx * overlap * (invB / invSum); b.y += ny * overlap * (invB / invSum); b.z += nz * overlap * (invB / invSum);
+            const rvx = b.vx - a.vx, rvy = b.vy - a.vy, rvz = b.vz - a.vz;
+            const vn = rvx * nx + rvy * ny + rvz * nz;
+            if (vn < 0) {
+              const imp = -(1.38 * vn) / invSum;
+              a.vx -= imp * nx * invA; a.vy -= imp * ny * invA; a.vz -= imp * nz * invA;
+              b.vx += imp * nx * invB; b.vy += imp * ny * invB; b.vz += imp * nz * invB;
+            }
+          }
+        }
+      }
+      for (const b of this.floaters) {
+        const r = b.radius;
+        if (b.x < -BASIN_DIMS.halfW + r) { b.x = -BASIN_DIMS.halfW + r; b.vx = Math.abs(b.vx) * 0.35; }
+        if (b.x > BASIN_DIMS.halfW - r) { b.x = BASIN_DIMS.halfW - r; b.vx = -Math.abs(b.vx) * 0.35; }
+        if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy) * 0.28; b.vx *= 0.85; b.vz *= 0.85; }
+        if (b.y > BASIN_DIMS.height + 0.38) { b.y = BASIN_DIMS.height + 0.38; b.vy = -Math.abs(b.vy) * 0.2; }
+        if (b.z < -BASIN_DIMS.halfD + r) { b.z = -BASIN_DIMS.halfD + r; b.vz = Math.abs(b.vz) * 0.35; }
+        if (b.z > BASIN_DIMS.halfD - r) { b.z = BASIN_DIMS.halfD - r; b.vz = -Math.abs(b.vz) * 0.35; }
       }
     }
   }
@@ -639,7 +731,9 @@ export class WebGpuLiquids {
     const clampedDt = Math.min(0.033, Math.max(0.001, rawDt));
     this.timeScale = rawDt > 0.033 ? Math.max(0.25, 0.033 / rawDt) : 1.0;
     this.simTime += clampedDt;
-    const subDt = 0.0056;
+    this.matElapsed += clampedDt;
+    this.integrateFloaters(clampedDt);
+    const subDt = 0.0054;
     const { nx, ny, nz, gpuParticles, substeps } = this.budget;
     const topStride = gpuParticles >= 120_000 ? 12 : gpuParticles >= 40_000 ? 6 : 2;
     const thickStride = gpuParticles >= 120_000 ? 8 : gpuParticles >= 40_000 ? 4 : 2;
@@ -654,7 +748,7 @@ export class WebGpuLiquids {
     sd[8] = subDt; sd[9] = mat.kind; sd[10] = mat.stiffness; sd[11] = mat.gamma;
     sd[12] = mat.mu; sd[13] = mat.viscosity; sd[14] = mat.cohesion; sd[15] = mat.wallFriction;
     sd[16] = mat.thetaC; sd[17] = mat.thetaS; sd[18] = mat.frictionAngle; sd[19] = mat.foam;
-    const gMag = 5.4;
+    const gMag = 7.8;
     sd[20] = Math.sin(this.tiltX) * gMag;
     sd[21] = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
     sd[22] = Math.sin(this.tiltZ) * gMag;
@@ -662,6 +756,7 @@ export class WebGpuLiquids {
     sd[24] = this.stirPos[0]; sd[25] = this.stirPos[1]; sd[26] = this.stirPos[2]; sd[27] = this.stirActive ? 1 : 0;
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
+    sd[36] = this.matElapsed;
     this.pendingWave = false;
     this.device.queue.writeBuffer(this.simParamBuf, 0, sd);
 
@@ -682,13 +777,15 @@ export class WebGpuLiquids {
       this.device.queue.writeBuffer(this.floaterVbo, 0, this.floaterUpload.subarray(0, nF));
     }
 
-    // Camera & FrameU
+    // Camera & FrameU — entire glass basin fits ~2/3 of frame on desktop AND portrait phones!
+    const aspect = this.width / this.height;
+    const effDist = this.camDist * Math.max(1, 0.96 / Math.max(0.45, aspect));
     const target: [number, number, number] = [0, 0.34, 0];
-    const ex = target[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
-    const ey = target[1] + Math.sin(this.camPitch) * this.camDist;
-    const ez = target[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
+    const ex = target[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effDist;
+    const ey = target[1] + Math.sin(this.camPitch) * effDist;
+    const ez = target[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effDist;
     const view = mat4LookAt([ex, ey, ez], target, [0, 1, 0]);
-    const proj = mat4Perspective((42 * Math.PI) / 180, this.width / this.height, 0.1, 40);
+    const proj = mat4Perspective((40 * Math.PI) / 180, this.width / this.height, 0.1, 40);
     mat4Mul(proj, view, this.vpMat);
     mat4InvPerspective(proj, this.invProj);
 
@@ -698,8 +795,8 @@ export class WebGpuLiquids {
     fd.set(view, 32);
     fd.set(proj, 48);
     fd[64] = ex; fd[65] = ey; fd[66] = ez; fd[67] = this.simTime;
-    const sl = Math.hypot(0.55, 0.72, 0.42);
-    fd[68] = 0.55 / sl; fd[69] = 0.72 / sl; fd[70] = 0.42 / sl; fd[71] = dx * 0.78;
+    const sl = Math.hypot(0.76, 0.50, 0.42);
+    fd[68] = 0.76 / sl; fd[69] = 0.50 / sl; fd[70] = 0.42 / sl; fd[71] = dx * 0.78;
     fd[72] = mat.absorption[0]; fd[73] = mat.absorption[1]; fd[74] = mat.absorption[2]; fd[75] = mat.refract;
     fd[76] = mat.scatterColor[0]; fd[77] = mat.scatterColor[1]; fd[78] = mat.scatterColor[2]; fd[79] = mat.glow;
     fd[80] = mat.f0; fd[81] = mat.roughness; fd[82] = mat.grain; fd[83] = mat.foam;
@@ -709,11 +806,11 @@ export class WebGpuLiquids {
     this.device.queue.writeBuffer(this.frameUniformBuf, 0, fd);
 
     this.blurDataH.set(fd);
-    this.blurDataH[92] = 1; this.blurDataH[93] = 0; this.blurDataH[94] = this.budget.smoothRadius; this.blurDataH[95] = 0.14;
+    this.blurDataH[92] = 1; this.blurDataH[93] = 0; this.blurDataH[94] = Math.max(7, this.budget.smoothRadius + 2); this.blurDataH[95] = 0.22;
     this.device.queue.writeBuffer(this.blurUniformBufH, 0, this.blurDataH);
 
     this.blurDataV.set(fd);
-    this.blurDataV[92] = 0; this.blurDataV[93] = 1; this.blurDataV[94] = this.budget.smoothRadius; this.blurDataV[95] = 0.14;
+    this.blurDataV[92] = 0; this.blurDataV[93] = 1; this.blurDataV[94] = Math.max(7, this.budget.smoothRadius + 2); this.blurDataV[95] = 0.22;
     this.device.queue.writeBuffer(this.blurUniformBufV, 0, this.blurDataV);
 
     const enc = this.device.createCommandEncoder();
@@ -759,6 +856,13 @@ export class WebGpuLiquids {
     op.setBindGroup(0, this.bgOpaque);
     op.setVertexBuffer(0, this.staticVbo);
     op.draw(this.staticCount);
+    if (this.materialId === 'sand') {
+      op.setVertexBuffer(0, this.spoutFunnelVbo);
+      op.draw(this.spoutFunnelCount);
+    } else if (this.materialId === 'honey') {
+      op.setVertexBuffer(0, this.spoutPourVbo);
+      op.draw(this.spoutPourCount);
+    }
     if (this.floaterVertCount > 0) {
       op.setVertexBuffer(0, this.floaterVbo);
       op.draw(this.floaterVertCount);
@@ -866,6 +970,8 @@ export class WebGpuLiquids {
     for (const s of this.forceStage) s.destroy();
     this.forceStage = [];
     this.staticVbo?.destroy();
+    this.spoutFunnelVbo?.destroy();
+    this.spoutPourVbo?.destroy();
     this.floaterVbo?.destroy();
     this.glassVbo?.destroy();
     this.topTex?.destroy();

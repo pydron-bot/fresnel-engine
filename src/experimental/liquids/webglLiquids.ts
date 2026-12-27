@@ -1,11 +1,16 @@
 /**
- * Fresnel Engine — Honest WebGL 2 CPU Liquids Fallback (`src/experimental/liquids/webglLiquids.ts`).
+ * Fresnel Engine — Honest WebGL 2 CPU Liquids Fallback with Screen-Space Fluid Smoothing
+ * (`src/experimental/liquids/webglLiquids.ts`).
  *
  * Uses the exact same `CpuLiquidSolver` (`2,000–3,400` particles calculated on CPU) and
- * renders the wooden studio table, basin frame, dynamic floaters, soft-shaded liquid splats,
- * and glass walls via WebGL 2 (with `webglcontextlost` recovery & clean `dispose()`).
+ * renders the 3,000 balls through a REAL screen-space fluid smoothing pipeline (NO compute!):
+ *   1. Studio scene + floaters + spout/funnel into `sceneFBO` (linear depth in alpha).
+ *   2. Instanced/point-sprite curved sphere depth (`depthFBO`, hardware depth-tested) + thickness/foam (`thickFBO`).
+ *   3. Separable bilateral depth blur (`H + V`), erasing every ball silhouette cleanly!
+ *   4. Screen-space normal reconstruction, clear refraction, dark meniscus edge, Fresnel reflections, DOF.
+ *   5. Alpha-blended glass basin walls.
  */
-import { buildFloatersVertices, buildGlassWallsMesh, buildStaticStudioMesh } from './geometry';
+import { buildFloatersVertices, buildGlassWallsMesh, buildSpoutMesh, buildStaticStudioMesh } from './geometry';
 import { CpuLiquidSolver } from './cpuSolver';
 import {
   BASIN_DIMS,
@@ -23,11 +28,19 @@ function perspective(fovy: number, aspect: number, near: number, far: number): F
   m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = 2 * far * near * nf;
   return m;
 }
+function invPerspective(p: Float32Array, out: Float32Array): void {
+  out.fill(0);
+  out[0] = 1 / p[0];
+  out[5] = 1 / p[5];
+  out[11] = 1 / p[14];
+  out[14] = -1;
+  out[15] = p[10] / p[14];
+}
 function lookAt(eye: [number, number, number], t: [number, number, number]): Float32Array {
   let zx = eye[0] - t[0], zy = eye[1] - t[1], zz = eye[2] - t[2];
-  let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+  const zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
   let xx = zz, xy = 0, xz = -zx;
-  let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xz /= xl;
+  const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xz /= xl;
   const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
   const m = new Float32Array(16);
   m[0] = xx; m[1] = yx; m[2] = zx; m[4] = xy; m[5] = yy; m[6] = zy; m[8] = xz; m[9] = yz; m[10] = zz;
@@ -45,30 +58,85 @@ function mul(a: Float32Array, b: Float32Array, out: Float32Array): void {
   }
 }
 
+const FS_VERT = `#version 300 es
+out vec2 vUv;
+void main(){
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const COMMON_GLSL = `
+float hash21(vec2 p){ vec2 q = fract(p * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
+float noise2(vec2 p){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+vec3 studioSky(vec3 dir){
+  vec3 d = normalize(dir);
+  float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 col = mix(vec3(0.012, 0.010, 0.008), vec3(0.024, 0.020, 0.018), smoothstep(0.18, 0.52, h));
+  col = mix(col, vec3(0.038, 0.044, 0.062), smoothstep(0.55, 0.92, h));
+  float winR = smoothstep(0.80, 0.92, dot(d, normalize(vec3(0.76, 0.44, 0.46)))) * smoothstep(0.12, 0.30, d.y);
+  float winT = smoothstep(0.82, 0.94, dot(d, normalize(vec3(-0.22, 0.88, 0.42))));
+  return col + vec3(2.40, 2.02, 1.48) * winR + vec3(0.95, 1.05, 1.22) * winT;
+}
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3(0.0), vec3(1.0)); }
+`;
+
 export class WebGlLiquids {
   readonly tier: LiquidTier;
   readonly solver: CpuLiquidSolver;
   private gl!: WebGL2RenderingContext;
   private canvas: HTMLCanvasElement;
-  private progMesh!: WebGLProgram;
-  private progPts!: WebGLProgram;
+  private hasFloatRT = false;
+
+  private progScene!: WebGLProgram;
+  private progDepth!: WebGLProgram;
+  private progThick!: WebGLProgram;
+  private progBlur!: WebGLProgram;
+  private progComp!: WebGLProgram;
   private progGlass!: WebGLProgram;
+  private progPtsFallback!: WebGLProgram;
+
   private vboStatic!: WebGLBuffer;
   private staticCount = 0;
+  private vboFunnel!: WebGLBuffer;
+  private funnelCount = 0;
+  private vboSpout!: WebGLBuffer;
+  private spoutCount = 0;
   private vboFloaters!: WebGLBuffer;
   private vboPts!: WebGLBuffer;
   private vboGlass!: WebGLBuffer;
   private glassCount = 0;
+  private emptyVao!: WebGLVertexArrayObject;
+
+  private sceneFbo: WebGLFramebuffer | null = null;
+  private sceneTex: WebGLTexture | null = null;
+  private sceneDepthRb: WebGLRenderbuffer | null = null;
+  private depthFboA: WebGLFramebuffer | null = null;
+  private depthTexA: WebGLTexture | null = null;
+  private depthRb: WebGLRenderbuffer | null = null;
+  private depthFboB: WebGLFramebuffer | null = null;
+  private depthTexB: WebGLTexture | null = null;
+  private thickFbo: WebGLFramebuffer | null = null;
+  private thickTex: WebGLTexture | null = null;
+  private surfW = 640;
+  private surfH = 360;
+
   private readonly ptsData: Float32Array;
   private readonly flScratch: number[] = [];
   private readonly flUpload = new Float32Array(260_000);
   private readonly vp = new Float32Array(16);
+  private readonly invP = new Float32Array(16);
   private disposed = false;
 
-  camYaw = 0.34;
-  camPitch = 0.36;
-  camDist = 2.65;
+  camYaw = 0.24;
+  camPitch = 0.28;
+  camDist = 2.48;
   private simMs = 0;
+  private surfaceMs = 0;
+  private compMs = 0;
 
   constructor(canvas: HTMLCanvasElement, tier: LiquidTier) {
     this.canvas = canvas;
@@ -82,9 +150,11 @@ export class WebGlLiquids {
     const gl = this.canvas.getContext('webgl2', { antialias: true });
     if (!gl) throw new Error('WebGL 2 unavailable');
     this.gl = gl;
+    this.hasFloatRT = Boolean(gl.getExtension('EXT_color_buffer_float'));
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
-    this.canvas.addEventListener('webglcontextrestored', () => { if (!this.disposed) this.build(); });
+    this.canvas.addEventListener('webglcontextrestored', () => { if (!this.disposed) { this.build(); this.rebuildTargets(); } });
     this.build();
+    this.rebuildTargets();
   }
 
   private compile(vsSrc: string, fsSrc: string): WebGLProgram {
@@ -93,47 +163,200 @@ export class WebGlLiquids {
       const sh = gl.createShader(t)!;
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(sh) || 'WebGL2 shader compile failed');
+      }
       return sh;
     };
     const p = gl.createProgram()!;
     gl.attachShader(p, s(gl.VERTEX_SHADER, vsSrc));
     gl.attachShader(p, s(gl.FRAGMENT_SHADER, fsSrc));
     gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(p) || 'WebGL2 program link failed');
+    }
     return p;
   }
 
   private build(): void {
     const gl = this.gl;
-    this.progMesh = this.compile(
+    this.emptyVao = gl.createVertexArray()!;
+
+    this.progScene = this.compile(
       `#version 300 es
        layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec3 aKind;
-       uniform mat4 uVP; out vec3 vN; out vec3 vC; out vec3 vP; out float vK;
-       void main(){ vP=aPos; vN=normalize(aNrm); vC=aCol; vK=aKind.z; gl_Position=uVP*vec4(aPos,1.0); }`,
-      `#version 300 es
-       precision highp float; in vec3 vN; in vec3 vC; in vec3 vP; in float vK; out vec4 o;
+       uniform mat4 uView; uniform mat4 uProj;
+       out vec3 vN; out vec3 vC; out vec3 vP; out float vK; out float vLinD;
        void main(){
-         if(vK>2.5){ o=vec4(mix(vec3(0.95,0.86,0.72),vec3(0.55,0.70,0.88),clamp(vP.y*0.08+0.4,0.0,1.0)),1.0); return; }
-         vec3 c=vC; if(vK<0.5){ float g=0.88+0.12*sin(vP.z*22.0)*cos(vP.x*4.0); c*=g; }
-         float ndl=max(dot(normalize(vN),normalize(vec3(0.55,0.72,0.42))),0.0);
-         o=vec4(pow(max(c*(0.36+0.78*ndl),vec3(0.0)),vec3(1.0/2.2)),1.0);
+         vec4 vp = uView * vec4(aPos, 1.0);
+         vP = aPos; vN = normalize(aNrm); vC = aCol; vK = aKind.z; vLinD = -vp.z;
+         gl_Position = uProj * vp;
+       }`,
+      `#version 300 es
+       precision highp float;
+       ${COMMON_GLSL}
+       in vec3 vN; in vec3 vC; in vec3 vP; in float vK; in float vLinD;
+       uniform vec3 uCam; uniform vec3 uSun;
+       out vec4 o;
+       void main(){
+         if (vK > 2.5) { o = vec4(studioSky(vP - uCam), 100.0); return; }
+         vec3 c = vC;
+         if (vK < 0.5) {
+           float plank = floor((vP.z + 2.0) * 4.5);
+           float g = noise2(vec2(vP.x * 2.5 + plank * 3.1, vP.z * 28.0)) * 0.55 + 0.45 * (sin(vP.z * 34.0) * 0.5 + 0.5);
+           float seam = smoothstep(0.0, 0.028, abs(fract((vP.z + 2.0) * 4.5) - 0.5));
+           c = mix(vec3(0.34, 0.20, 0.10), vec3(0.54, 0.36, 0.19), g) * (0.68 + 0.32 * seam);
+         }
+         vec3 L = normalize(uSun), V = normalize(uCam - vP), N = normalize(vN);
+         float ndl = max(dot(N, L), 0.0);
+         float spec = pow(max(dot(N, normalize(L + V)), 0.0001), 36.0) * (vK < 0.5 ? 0.12 : 0.28);
+         vec3 hemi = mix(vec3(0.15, 0.12, 0.10), vec3(0.34, 0.38, 0.46), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+         o = vec4(c * (hemi + vec3(1.32, 1.12, 0.86) * ndl) + vec3(spec), vLinD);
        }`,
     );
-    this.progPts = this.compile(
+
+    this.progDepth = this.compile(
       `#version 300 es
-       layout(location=0) in vec4 aPosFoam; uniform mat4 uVP; uniform float uSize; out float vFoam;
-       void main(){ vFoam=aPosFoam.w; vec4 clip=uVP*vec4(aPosFoam.xyz,1.0); gl_PointSize=clamp(uSize/max(0.4,clip.w),6.0,46.0); gl_Position=clip; }`,
-      `#version 300 es
-       precision highp float; in float vFoam; uniform vec3 uCol; uniform float uMatK; out vec4 o;
+       layout(location=0) in vec4 aPosFoam;
+       uniform mat4 uView; uniform mat4 uProj; uniform float uRad; uniform float uPxScale;
+       out float vVz; out float vFoam;
        void main(){
-         vec2 q=gl_PointCoord*2.0-1.0; float d2=dot(q,q); if(d2>1.0) discard;
-         vec3 n=normalize(vec3(q.x,-q.y,sqrt(max(0.0,1.0-d2))));
-         float ndl=max(dot(n,normalize(vec3(0.5,0.7,0.5))),0.0);
-         float spec=uMatK>2.5?0.0:pow(max(dot(n,normalize(vec3(0.3,0.5,0.85))),0.001),48.0)*0.85;
-         vec3 base=mix(uCol*(0.42+0.68*ndl),vec3(0.95,0.97,1.0),clamp(vFoam*0.8,0.0,0.8));
-         float a=uMatK>2.5?1.0:0.86;
-         o=vec4(pow(max(base+vec3(spec),vec3(0.0)),vec3(1.0/2.2)),a);
+         vec4 vp = uView * vec4(aPosFoam.xyz, 1.0);
+         vVz = vp.z; vFoam = aPosFoam.w;
+         gl_PointSize = clamp(uPxScale * uRad * 2.0 / max(0.35, -vp.z), 4.0, 96.0);
+         gl_Position = uProj * vp;
+       }`,
+      `#version 300 es
+       precision highp float;
+       in float vVz; in float vFoam;
+       uniform float uRad; uniform mat4 uProj;
+       out vec4 o;
+       void main(){
+         vec2 q = gl_PointCoord * 2.0 - 1.0;
+         float d2 = dot(q, q);
+         if (d2 > 1.0) discard;
+         float dz = sqrt(max(0.0, 1.0 - d2)) * uRad;
+         float sz = vVz + dz;
+         vec4 clip = uProj * vec4(0.0, 0.0, sz, 1.0);
+         gl_FragDepth = clamp((clip.z / clip.w) * 0.5 + 0.5, 0.0, 1.0);
+         o = vec4(-sz, vFoam, 0.0, 1.0);
        }`,
     );
+
+    this.progThick = this.compile(
+      `#version 300 es
+       layout(location=0) in vec4 aPosFoam;
+       uniform mat4 uView; uniform mat4 uProj; uniform float uRad; uniform float uPxScale;
+       out float vFoam;
+       void main(){
+         vec4 vp = uView * vec4(aPosFoam.xyz, 1.0);
+         vFoam = aPosFoam.w;
+         gl_PointSize = clamp(uPxScale * uRad * 2.2 / max(0.35, -vp.z), 5.0, 108.0);
+         gl_Position = uProj * vp;
+       }`,
+      `#version 300 es
+       precision highp float;
+       in float vFoam;
+       out vec4 o;
+       void main(){
+         vec2 q = gl_PointCoord * 2.0 - 1.0;
+         float d2 = dot(q, q);
+         if (d2 > 1.0) discard;
+         float w = exp(-d2 * 2.0) * 0.16;
+         o = vec4(w, w * vFoam * 1.9, 0.0, w);
+       }`,
+    );
+
+    this.progBlur = this.compile(
+      FS_VERT,
+      `#version 300 es
+       precision highp float;
+       uniform sampler2D uTex; uniform vec2 uDir; uniform vec2 uTexel;
+       out vec4 o;
+       void main(){
+         vec2 uv = gl_FragCoord.xy * uTexel;
+         float c = texture(uTex, uv).r;
+         if (c <= 0.001 || c > 90.0) { o = vec4(c, 0.0, 0.0, 1.0); return; }
+         float sum = 0.0, wsum = 0.0;
+         for (int k = -6; k <= 6; k++) {
+           float sd = texture(uTex, clamp(uv + uDir * float(k) * uTexel, vec2(0.002), vec2(0.998))).r;
+           if (sd <= 0.001 || sd > 90.0) continue;
+           float dz = sd - c;
+           float w = exp(-0.5 * (float(k * k) / 14.0 + dz * dz / 0.025));
+           sum += sd * w; wsum += w;
+         }
+         o = vec4(wsum > 0.0001 ? sum / wsum : c, 0.0, 0.0, 1.0);
+       }`,
+    );
+
+    this.progComp = this.compile(
+      FS_VERT,
+      `#version 300 es
+       precision highp float;
+       ${COMMON_GLSL}
+       uniform sampler2D uDepth; uniform sampler2D uThick; uniform sampler2D uScene;
+       uniform mat4 uInvProj; uniform mat4 uView;
+       uniform vec3 uCam; uniform vec3 uSun;
+       uniform vec3 uAbsorb; uniform vec3 uScatter;
+       uniform vec4 uOpt; // x=f0, y=rough, z=refract, w=matK
+       uniform vec2 uFullSize;
+       out vec4 o;
+       vec3 viewPos(vec2 uv, float ld){
+         vec2 ndc = uv * 2.0 - 1.0;
+         vec3 ray = (uInvProj * vec4(ndc, 1.0, 1.0)).xyz;
+         return ray * (ld / max(0.0001, -ray.z));
+       }
+       void main(){
+         vec2 uv = gl_FragCoord.xy / uFullSize;
+         vec4 ss = texture(uScene, uv);
+         vec3 sceneCol = ss.rgb;
+         float sceneD = ss.a;
+         float d = texture(uDepth, uv).r;
+         if (d <= 0.001 || d > 90.0 || d > sceneD + 0.02) {
+           o = vec4(pow(max(aces(sceneCol), vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+           return;
+         }
+         vec2 eps = vec2(1.0) / vec2(textureSize(uDepth, 0));
+         float dL = texture(uDepth, clamp(uv - vec2(eps.x, 0.0), 0.002, 0.998)).r;
+         float dR = texture(uDepth, clamp(uv + vec2(eps.x, 0.0), 0.002, 0.998)).r;
+         float dU = texture(uDepth, clamp(uv + vec2(0.0, eps.y), 0.002, 0.998)).r;
+         float dD = texture(uDepth, clamp(uv - vec2(0.0, eps.y), 0.002, 0.998)).r;
+         vec3 pC = viewPos(uv, d);
+         vec3 ddx = (abs(dR - d) < abs(d - dL) && dR < 90.0) ? viewPos(uv + vec2(eps.x, 0.0), dR) - pC : pC - viewPos(uv - vec2(eps.x, 0.0), min(dL, 90.0));
+         vec3 ddy = (abs(dU - d) < abs(d - dD) && dU < 90.0) ? viewPos(uv + vec2(0.0, eps.y), dU) - pC : pC - viewPos(uv - vec2(0.0, eps.y), min(dD, 90.0));
+         vec3 vn = normalize(cross(ddx, ddy) + vec3(0.0, 1e-6, 0.0));
+         mat3 invV = transpose(mat3(uView));
+         vec3 N = normalize(invV * vn);
+         vec3 V = normalize(invV * (-pC));
+         vec3 L = normalize(uSun);
+         vec3 H = normalize(L + V);
+         float ndl = max(dot(N, L), 0.0);
+         float ndv = max(dot(N, V), 0.0);
+         vec4 tf = texture(uThick, uv);
+         float thick = min(max(0.02, tf.r * 0.9), max(0.03, sceneD - d + 0.08));
+         float foam = clamp(tf.g / max(0.002, tf.r), 0.0, 1.0);
+         vec3 outCol;
+         if (uOpt.w > 2.5) {
+           float g = 0.85 + 0.25 * noise2(gl_FragCoord.xy * 0.35);
+           outCol = uScatter * g * (0.42 + 0.72 * ndl);
+         } else {
+           vec2 refrUv = clamp(uv + vn.xy * clamp(thick * 0.068, 0.006, 0.045) * uOpt.z, 0.002, 0.998);
+           vec3 bg = texture(uScene, refrUv).rgb;
+           vec3 trans = exp(-thick * uAbsorb);
+           vec3 body = mix(bg * trans + uScatter * (0.28 + 0.62 * ndl) * (1.0 - trans), uScatter * (0.48 + 0.55 * ndl), clamp(1.0 - uOpt.z, 0.0, 0.72));
+           vec3 wPos = uCam + invV * pC;
+           float nearPane = max(abs(wPos.x) - ${(BASIN_DIMS.halfW - 0.045).toFixed(3)}, abs(wPos.z) - ${(BASIN_DIMS.halfD - 0.045).toFixed(3)});
+           float meniscus = smoothstep(0.0, 0.042, nearPane) * 0.55;
+           float fres = uOpt.x + (1.0 - uOpt.x) * pow(max(1.0 - ndv, 0.0001), 5.0);
+           float spec = pow(max(dot(N, H), 0.0001), mix(220.0, 26.0, uOpt.y)) * mix(2.4, 0.5, uOpt.y);
+           outCol = (mix(body, studioSky(reflect(-V, N)), clamp(fres, 0.0, 0.9)) + vec3(spec)) * (1.0 - meniscus);
+           if (uOpt.w < 0.5) outCol = mix(outCol, vec3(0.94, 0.97, 1.0) * (0.72 + 0.3 * ndl), clamp(foam * 1.15, 0.0, 0.85));
+         }
+         float alpha = smoothstep(0.04, 0.22, tf.r);
+         o = vec4(pow(max(aces(mix(sceneCol, outCol, alpha)), vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+       }`,
+    );
+
     this.progGlass = this.compile(
       `#version 300 es
        layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
@@ -144,14 +367,36 @@ export class WebGlLiquids {
        void main(){
          vec3 V=normalize(uCam-vP); float fres=0.06+0.5*pow(max(1.0-abs(dot(normalize(vN),V)),0.0001),3.5);
          float rim=smoothstep(${(BASIN_DIMS.height - 0.028).toFixed(3)},${(BASIN_DIMS.height - 0.004).toFixed(3)},vP.y);
-         o=vec4(mix(vec3(0.76,0.90,0.94),vec3(0.95,0.99,1.0),rim),clamp(fres*0.25+rim*0.45,0.04,0.68));
+         o=vec4(mix(vec3(0.76,0.90,0.94),vec3(0.95,0.99,1.0),rim),clamp(fres*0.24+rim*0.44,0.04,0.65));
        }`,
     );
+
+    this.progPtsFallback = this.compile(
+      `#version 300 es
+       layout(location=0) in vec4 aPosFoam; uniform mat4 uVP; uniform float uSize; out float vFoam;
+       void main(){ vFoam=aPosFoam.w; vec4 clip=uVP*vec4(aPosFoam.xyz,1.0); gl_PointSize=clamp(uSize/max(0.4,clip.w),6.0,46.0); gl_Position=clip; }`,
+      `#version 300 es
+       precision highp float; in float vFoam; uniform vec3 uCol; out vec4 o;
+       void main(){ vec2 q=gl_PointCoord*2.0-1.0; if(dot(q,q)>1.0) discard; o=vec4(uCol,0.88); }`,
+    );
+
     const st = buildStaticStudioMesh();
     this.staticCount = st.vertexCount;
     this.vboStatic = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vboStatic);
     gl.bufferData(gl.ARRAY_BUFFER, st.vertices, gl.STATIC_DRAW);
+
+    const fn = buildSpoutMesh('funnel');
+    this.funnelCount = fn.vertexCount;
+    this.vboFunnel = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFunnel);
+    gl.bufferData(gl.ARRAY_BUFFER, fn.vertices, gl.STATIC_DRAW);
+
+    const sp = buildSpoutMesh('spout');
+    this.spoutCount = sp.vertexCount;
+    this.vboSpout = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboSpout);
+    gl.bufferData(gl.ARRAY_BUFFER, sp.vertices, gl.STATIC_DRAW);
 
     this.vboFloaters = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFloaters);
@@ -168,9 +413,70 @@ export class WebGlLiquids {
     gl.bufferData(gl.ARRAY_BUFFER, gm.vertices, gl.STATIC_DRAW);
   }
 
+  private mkColorTex(w: number, h: number, internalFmt: number, fmt: number, type: number, filter: number): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFmt, w, h, 0, fmt, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  private freeTargets(): void {
+    const gl = this.gl;
+    if (!gl) return;
+    for (const f of [this.sceneFbo, this.depthFboA, this.depthFboB, this.thickFbo]) if (f) gl.deleteFramebuffer(f);
+    for (const t of [this.sceneTex, this.depthTexA, this.depthTexB, this.thickTex]) if (t) gl.deleteTexture(t);
+    for (const r of [this.sceneDepthRb, this.depthRb]) if (r) gl.deleteRenderbuffer(r);
+    this.sceneFbo = this.depthFboA = this.depthFboB = this.thickFbo = null;
+  }
+
+  private rebuildTargets(): void {
+    if (!this.hasFloatRT || !this.gl) return;
+    this.freeTargets();
+    const gl = this.gl;
+    const w = Math.max(2, this.canvas.width);
+    const h = Math.max(2, this.canvas.height);
+    this.surfW = Math.max(2, Math.round(w * 0.55));
+    this.surfH = Math.max(2, Math.round(h * 0.55));
+
+    this.sceneTex = this.mkColorTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.sceneDepthRb = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.sceneDepthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    this.sceneFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sceneTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.sceneDepthRb);
+
+    this.depthTexA = this.mkColorTex(this.surfW, this.surfH, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+    this.depthRb = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, this.surfW, this.surfH);
+    this.depthFboA = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFboA);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.depthTexA, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depthRb);
+
+    this.depthTexB = this.mkColorTex(this.surfW, this.surfH, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+    this.depthFboB = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFboB);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.depthTexB, 0);
+
+    this.thickTex = this.mkColorTex(this.surfW, this.surfH, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.thickFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.thickFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.thickTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   resize(w: number, h: number): void {
     this.canvas.width = Math.max(2, Math.round(w));
     this.canvas.height = Math.max(2, Math.round(h));
+    if (!this.disposed && this.gl) this.rebuildTargets();
   }
 
   setMaterial(id: LiquidMaterialId): void {
@@ -184,21 +490,40 @@ export class WebGlLiquids {
   stepAndRender(): void {
     if (this.disposed || !this.gl) return;
     const t0 = performance.now();
-    this.solver.step(0.005);
-    this.solver.step(0.005);
+    this.solver.step(0.0054);
+    this.solver.step(0.0054);
     this.simMs = +(performance.now() - t0).toFixed(2);
 
     const gl = this.gl;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clearColor(0.22, 0.18, 0.14, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-
+    const w = this.canvas.width, h = this.canvas.height;
+    const aspect = w / h;
+    const effDist = this.camDist * Math.max(1, 0.96 / Math.max(0.45, aspect));
     const tgt: [number, number, number] = [0, 0.34, 0];
-    const ex = tgt[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
-    const ey = tgt[1] + Math.sin(this.camPitch) * this.camDist;
-    const ez = tgt[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
-    mul(perspective((42 * Math.PI) / 180, this.canvas.width / this.canvas.height, 0.1, 40), lookAt([ex, ey, ez], tgt), this.vp);
+    const ex = tgt[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effDist;
+    const ey = tgt[1] + Math.sin(this.camPitch) * effDist;
+    const ez = tgt[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effDist;
+    const view = lookAt([ex, ey, ez], tgt);
+    const proj = perspective((40 * Math.PI) / 180, aspect, 0.1, 40);
+    mul(proj, view, this.vp);
+    invPerspective(proj, this.invP);
+    const sl = Math.hypot(0.76, 0.50, 0.42);
+    const sunX = 0.76 / sl, sunY = 0.50 / sl, sunZ = 0.42 / sl;
+
+    const s = this.solver;
+    for (let i = 0; i < s.count; i++) {
+      this.ptsData[i * 4] = s.px[i];
+      this.ptsData[i * 4 + 1] = s.py[i];
+      this.ptsData[i * 4 + 2] = s.pz[i];
+      this.ptsData[i * 4 + 3] = s.foam[i];
+    }
+    const fCount = buildFloatersVertices(s.floaters, this.flScratch);
+    if (fCount > 0) {
+      for (let i = 0; i < this.flScratch.length; i++) this.flUpload[i] = this.flScratch[i];
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFloaters);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.flUpload.subarray(0, this.flScratch.length));
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboPts);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ptsData);
 
     const drawMesh = (buf: WebGLBuffer, count: number) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -208,41 +533,119 @@ export class WebGlLiquids {
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 48, 36);
       gl.drawArrays(gl.TRIANGLES, 0, count);
     };
-
-    gl.useProgram(this.progMesh);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.progMesh, 'uVP'), false, this.vp);
-    drawMesh(this.vboStatic, this.staticCount);
-
-    const fCount = buildFloatersVertices(this.solver.floaters, this.flScratch);
-    if (fCount > 0) {
-      for (let i = 0; i < this.flScratch.length; i++) this.flUpload[i] = this.flScratch[i];
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.vboFloaters);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.flUpload.subarray(0, this.flScratch.length));
-      drawMesh(this.vboFloaters, fCount);
-    }
-
-    const s = this.solver;
-    for (let i = 0; i < s.count; i++) {
-      this.ptsData[i * 4] = s.px[i];
-      this.ptsData[i * 4 + 1] = s.py[i];
-      this.ptsData[i * 4 + 2] = s.pz[i];
-      this.ptsData[i * 4 + 3] = s.foam[i];
-    }
     const mat = LIQUID_MATERIALS[s.materialId];
+
+    if (this.hasFloatRT && this.sceneFbo) {
+      const t1 = performance.now();
+      // 1. Scene offscreen
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.12, 0.10, 0.08, 100.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.progScene);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uView'), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uProj'), false, proj);
+      gl.uniform3f(gl.getUniformLocation(this.progScene, 'uCam'), ex, ey, ez);
+      gl.uniform3f(gl.getUniformLocation(this.progScene, 'uSun'), sunX, sunY, sunZ);
+      drawMesh(this.vboStatic, this.staticCount);
+      if (s.materialId === 'sand') drawMesh(this.vboFunnel, this.funnelCount);
+      else if (s.materialId === 'honey') drawMesh(this.vboSpout, this.spoutCount);
+      if (fCount > 0) drawMesh(this.vboFloaters, fCount);
+
+      // 2. Curved sphere depth (surface res)
+      const rad = 0.064;
+      const pxScale = this.surfH * 0.5 * proj[5];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFboA);
+      gl.viewport(0, 0, this.surfW, this.surfH);
+      gl.clearColor(100.0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(this.progDepth);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progDepth, 'uView'), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progDepth, 'uProj'), false, proj);
+      gl.uniform1f(gl.getUniformLocation(this.progDepth, 'uRad'), rad);
+      gl.uniform1f(gl.getUniformLocation(this.progDepth, 'uPxScale'), pxScale);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vboPts);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.drawArrays(gl.POINTS, 0, s.count);
+
+      // 3. Additive thickness + foam
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.thickFbo);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(this.progThick);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progThick, 'uView'), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progThick, 'uProj'), false, proj);
+      gl.uniform1f(gl.getUniformLocation(this.progThick, 'uRad'), rad);
+      gl.uniform1f(gl.getUniformLocation(this.progThick, 'uPxScale'), pxScale);
+      gl.drawArrays(gl.POINTS, 0, s.count);
+      gl.disable(gl.BLEND);
+
+      // 4. Separable bilateral depth blur (H then V)
+      gl.bindVertexArray(this.emptyVao);
+      gl.useProgram(this.progBlur);
+      gl.uniform2f(gl.getUniformLocation(this.progBlur, 'uTexel'), 1 / this.surfW, 1 / this.surfH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFboB);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.depthTexA);
+      gl.uniform1i(gl.getUniformLocation(this.progBlur, 'uTex'), 0);
+      gl.uniform2f(gl.getUniformLocation(this.progBlur, 'uDir'), 1, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthFboA);
+      gl.bindTexture(gl.TEXTURE_2D, this.depthTexB);
+      gl.uniform2f(gl.getUniformLocation(this.progBlur, 'uDir'), 0, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      this.surfaceMs = +(performance.now() - t1).toFixed(2);
+
+      // 5. Screen-space composite
+      const t2 = performance.now();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(this.progComp);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.depthTexA);
+      gl.uniform1i(gl.getUniformLocation(this.progComp, 'uDepth'), 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.thickTex);
+      gl.uniform1i(gl.getUniformLocation(this.progComp, 'uThick'), 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+      gl.uniform1i(gl.getUniformLocation(this.progComp, 'uScene'), 2);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progComp, 'uInvProj'), false, this.invP);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progComp, 'uView'), false, view);
+      gl.uniform3f(gl.getUniformLocation(this.progComp, 'uCam'), ex, ey, ez);
+      gl.uniform3f(gl.getUniformLocation(this.progComp, 'uSun'), sunX, sunY, sunZ);
+      gl.uniform3f(gl.getUniformLocation(this.progComp, 'uAbsorb'), mat.absorption[0], mat.absorption[1], mat.absorption[2]);
+      gl.uniform3f(gl.getUniformLocation(this.progComp, 'uScatter'), mat.scatterColor[0], mat.scatterColor[1], mat.scatterColor[2]);
+      gl.uniform4f(gl.getUniformLocation(this.progComp, 'uOpt'), mat.f0, mat.roughness, mat.refract, mat.kind);
+      gl.uniform2f(gl.getUniformLocation(this.progComp, 'uFullSize'), w, h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      this.compMs = +(performance.now() - t2).toFixed(2);
+    } else {
+      // Extreme legacy fallback if EXT_color_buffer_float unavailable
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.14, 0.11, 0.09, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(this.progScene);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uView'), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progScene, 'uProj'), false, proj);
+      drawMesh(this.vboStatic, this.staticCount);
+      gl.useProgram(this.progPtsFallback);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.progPtsFallback, 'uVP'), false, this.vp);
+      gl.uniform1f(gl.getUniformLocation(this.progPtsFallback, 'uSize'), h * 0.088);
+      gl.uniform3f(gl.getUniformLocation(this.progPtsFallback, 'uCol'), mat.scatterColor[0], mat.scatterColor[1], mat.scatterColor[2]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vboPts);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.drawArrays(gl.POINTS, 0, s.count);
+    }
+
+    // 6. Front glass basin walls
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.progPts);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.progPts, 'uVP'), false, this.vp);
-    gl.uniform1f(gl.getUniformLocation(this.progPts, 'uSize'), this.canvas.height * 0.088);
-    gl.uniform3f(gl.getUniformLocation(this.progPts, 'uCol'), mat.scatterColor[0], mat.scatterColor[1], mat.scatterColor[2]);
-    gl.uniform1f(gl.getUniformLocation(this.progPts, 'uMatK'), mat.kind);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboPts);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ptsData);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
-    gl.drawArrays(gl.POINTS, 0, s.count);
-
-    gl.depthMask(false);
+    gl.disable(gl.DEPTH_TEST);
     gl.useProgram(this.progGlass);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.progGlass, 'uVP'), false, this.vp);
     gl.uniform3f(gl.getUniformLocation(this.progGlass, 'uCam'), ex, ey, ez);
@@ -250,7 +653,6 @@ export class WebGlLiquids {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     gl.drawArrays(gl.TRIANGLES, 0, this.glassCount);
-    gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
 
@@ -263,9 +665,9 @@ export class WebGlLiquids {
       grid: [this.solver.nx, this.solver.ny, this.solver.nz],
       substeps: 2,
       simMs: this.simMs,
-      surfaceMs: 0,
-      compositeMs: 0,
-      totalGpuMs: this.simMs,
+      surfaceMs: this.surfaceMs,
+      compositeMs: this.compMs,
+      totalGpuMs: +(this.simMs + this.surfaceMs + this.compMs).toFixed(2),
       pipelinesCreatedOnSwitch: 0,
       floaters: this.solver.floaters.length,
       tiltDeg: [+((this.solver.tiltX * 180) / Math.PI).toFixed(1), +((this.solver.tiltZ * 180) / Math.PI).toFixed(1)],
@@ -276,15 +678,12 @@ export class WebGlLiquids {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.freeTargets();
     const gl = this.gl;
     if (gl) {
-      gl.deleteBuffer(this.vboStatic);
-      gl.deleteBuffer(this.vboFloaters);
-      gl.deleteBuffer(this.vboPts);
-      gl.deleteBuffer(this.vboGlass);
-      gl.deleteProgram(this.progMesh);
-      gl.deleteProgram(this.progPts);
-      gl.deleteProgram(this.progGlass);
+      for (const b of [this.vboStatic, this.vboFunnel, this.vboSpout, this.vboFloaters, this.vboPts, this.vboGlass]) if (b) gl.deleteBuffer(b);
+      for (const p of [this.progScene, this.progDepth, this.progThick, this.progBlur, this.progComp, this.progGlass, this.progPtsFallback]) if (p) gl.deleteProgram(p);
+      if (this.emptyVao) gl.deleteVertexArray(this.emptyVao);
     }
   }
 }

@@ -82,6 +82,9 @@ fn p2g(@builtin(global_invocation_id) gid: vec3<u32>) {
   let vel = velBuf[i].xyz;
   let J = clamp(velBuf[i].w, 0.28, 2.2);
 
+  // Skip held nozzle particles during p2g so honey/sand only enter the solver on release!
+  if (cfBuf[i * 6u + 2u].w > P.pad0.x) { return; }
+
   let gPos = (pos - origin) * invDx;
   let bx = clamp(i32(floor(gPos.x - 0.5)), 0, i32(nx) - 3);
   let by = clamp(i32(floor(gPos.y - 0.5)), 0, i32(ny) - 3);
@@ -325,14 +328,31 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
     c2 = vec3<f32>(0.0);
   }
 
-  // Optional one-shot wave push (no reset!)
-  if (P.floaterMeta.z == 1u) {
-    let s = select(-0.35, 1.0, pos.x < 0.0);
-    nv.x = nv.x + s * 1.6 * (0.4 + 0.6 * clamp(pos.y / 0.45, 0.0, 1.0));
-    nv.y = nv.y + 0.55 * select(0.0, 1.0, pos.x < -0.15);
+  // Optional one-shot wave push OR gentle nozzle release delay stored in cfBuf[cBase+2].w (0 = active!)
+  let cBase = i * 6u;
+  let releaseDelay = cfBuf[cBase + 2u].w;
+  let elapsed = P.pad0.x;
+  let matKind2 = i32(P.dtAndMat.y + 0.5);
+  if (releaseDelay > elapsed) {
+    // Hold particle quietly in overhead spout (honey) or funnel (sand) until its release time!
+    // Coiling offset for honey creates authentic folding amber ribbons; sand streams cleanly into a cone.
+    let isHoney = matKind2 == 1;
+    let coil = select(
+      vec3<f32>(sin(elapsed * 4.2 + f32(i) * 0.01) * 0.014, 0.87 + fract(f32(i) * 0.37) * 0.05, cos(elapsed * 3.7 + f32(i) * 0.01) * 0.014),
+      vec3<f32>(sin(elapsed * 2.4) * 0.042, 0.86 + fract(f32(i) * 0.37) * 0.05, cos(elapsed * 2.1) * 0.028),
+      isHoney
+    );
+    posBuf[i] = vec4<f32>(coil, 0.0);
+    velBuf[i] = vec4<f32>(0.0, select(-1.15, -0.52, isHoney), 0.0, 1.0);
+    return;
   }
 
-  let cBase = i * 6u;
+  if (P.floaterMeta.z == 1u) {
+    let s = select(-0.35, 1.0, pos.x < 0.0);
+    nv.x = nv.x + s * 1.9 * (0.4 + 0.6 * clamp(pos.y / 0.45, 0.0, 1.0));
+    nv.y = nv.y + 0.65 * select(0.0, 1.0, pos.x < -0.15);
+  }
+
   let trace = c0.x + c1.y + c2.z;
   let newJ = clamp(velBuf[i].w * (1.0 + dt * trace), 0.35, 2.0);
   var jp = cfBuf[cBase + 0u].w;
@@ -356,13 +376,19 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
       f2 = vec3<f32>(nf2.x * 0.85, nf2.y * 0.85, d2);
     } else if (matKind == 4) {
       // Sand: Drucker-Prager cone projection (zero tension, repose angle friction)
-      let relax = 1.0 - min(0.6, P.physB.z * dt * 8.0);
-      f0 = vec3<f32>(clamp(nf0.x * relax + (1.0 - relax), 0.84, 1.0), nf0.y * 0.68, nf0.z * 0.68);
-      f1 = vec3<f32>(nf1.x * 0.68, clamp(nf1.y * relax + (1.0 - relax), 0.84, 1.0), nf1.z * 0.68);
-      f2 = vec3<f32>(nf2.x * 0.68, nf2.y * 0.68, clamp(nf2.z * relax + (1.0 - relax), 0.84, 1.0));
+      let relax = 1.0 - min(0.75, P.physB.z * dt * 10.0);
+      f0 = vec3<f32>(clamp(nf0.x * relax + (1.0 - relax), 0.84, 1.0), nf0.y * 0.58, nf0.z * 0.58);
+      f1 = vec3<f32>(nf1.x * 0.58, clamp(nf1.y * relax + (1.0 - relax), 0.84, 1.0), nf1.z * 0.58);
+      f2 = vec3<f32>(nf2.x * 0.58, nf2.y * 0.58, clamp(nf2.z * relax + (1.0 - relax), 0.84, 1.0));
+    } else if (matKind == 2) {
+      // Slime: longer viscoelastic memory so it visibly wobbles after impact!
+      let relax = exp(-dt * 1.15);
+      f0 = mix(vec3<f32>(1.0, 0.0, 0.0), clamp(nf0, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
+      f1 = mix(vec3<f32>(0.0, 1.0, 0.0), clamp(nf1, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
+      f2 = mix(vec3<f32>(0.0, 0.0, 1.0), clamp(nf2, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
     } else {
-      // Slime: viscoelastic memory
-      let relax = exp(-dt * 2.4);
+      // Honey: short shear relaxation for thick folding coils
+      let relax = exp(-dt * 3.8);
       f0 = mix(vec3<f32>(1.0, 0.0, 0.0), clamp(nf0, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
       f1 = mix(vec3<f32>(0.0, 1.0, 0.0), clamp(nf1, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
       f2 = mix(vec3<f32>(0.0, 0.0, 1.0), clamp(nf2, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
@@ -372,8 +398,13 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
     cfBuf[cBase + 5u] = vec4<f32>(f2, 0.0);
   }
 
-  let sp = length(nv);
-  let foam = clamp(oldP.w * exp(-dt * 2.2) + max(0.0, sp - 0.55) * dt * 2.2 * P.physB.w, 0.0, 1.0);
+  // Sand friction lock: slow granular particles near the pile settle cleanly into a crisp ~33° cone!
+  var sp = length(nv);
+  if (matKind == 4 && sp < 0.42 && pos.y < 0.55) {
+    nv = nv * 0.48;
+    sp = length(nv);
+  }
+  let foam = clamp(oldP.w * exp(-dt * 2.6) + max(0.0, sp - 0.95) * dt * 2.2 * P.physB.w, 0.0, 1.0);
 
   let pad = dx * 1.4;
   var nPos = pos + nv * dt;

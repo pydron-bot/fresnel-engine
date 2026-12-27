@@ -128,7 +128,7 @@ export function buildStaticStudioMesh(): PackedMesh {
       pushBox(out, sx * (halfW + postR * 0.6), BASIN_DIMS.height * 0.5, sz * (halfD + postR * 0.6), postR, BASIN_DIMS.height * 0.5, postR, 0.18, 0.13, 0.09, 1);
     }
   }
-  // Curved warm studio backdrop shell (`kind = 3`, large inverted sphere-box)
+  // Curved dark-warm moody studio backdrop shell (`kind = 3`, soft vignette behind sunlit glass basin!)
   const B = 12;
   pushTri(out, -B, -B, -B, B, B, -B, B, -B, -B, 1, 1, 1, 3, 0, 0, 1);
   pushTri(out, -B, -B, -B, -B, B, -B, B, B, -B, 1, 1, 1, 3, 0, 0, 1);
@@ -141,6 +141,33 @@ export function buildStaticStudioMesh(): PackedMesh {
   pushTri(out, -B, B, -B, -B, B, B, B, B, B, 1, 1, 1, 3, 0, -1, 0);
   pushTri(out, -B, B, -B, B, B, B, B, B, -B, 1, 1, 1, 3, 0, -1, 0);
 
+  return { vertices: new Float32Array(out), vertexCount: out.length / 12 };
+}
+
+/** Optional overhead glass/brass funnel mesh (shown for `sand` pouring cone & `honey` brass pour spout). */
+export function buildSpoutMesh(kind: 'funnel' | 'spout'): PackedMesh {
+  const out: number[] = [];
+  const seg = 20;
+  const topY = kind === 'funnel' ? 1.18 : 1.06;
+  const botY = kind === 'funnel' ? 0.87 : 0.89;
+  const topR = kind === 'funnel' ? 0.24 : 0.055;
+  const botR = kind === 'funnel' ? 0.032 : 0.036;
+  const col: [number, number, number] = kind === 'funnel' ? [0.74, 0.56, 0.28] : [0.68, 0.48, 0.22];
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2;
+    const a1 = ((i + 1) / seg) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const p0: [number, number, number] = [c0 * topR, topY, s0 * topR];
+    const p1: [number, number, number] = [c1 * topR, topY, s1 * topR];
+    const p2: [number, number, number] = [c1 * botR, botY, s1 * botR];
+    const p3: [number, number, number] = [c0 * botR, botY, s0 * botR];
+    pushTri(out, p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p1[0], p1[1], p1[2], col[0], col[1], col[2], 1);
+    pushTri(out, p0[0], p0[1], p0[2], p3[0], p3[1], p3[2], p2[0], p2[1], p2[2], col[0], col[1], col[2], 1);
+    // Double-sided inner wall so funnel looks solid from below
+    pushTri(out, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], col[0] * 0.55, col[1] * 0.55, col[2] * 0.55, 1);
+    pushTri(out, p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2], col[0] * 0.55, col[1] * 0.55, col[2] * 0.55, 1);
+  }
   return { vertices: new Float32Array(out), vertexCount: out.length / 12 };
 }
 

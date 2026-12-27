@@ -47,14 +47,34 @@ function updateMaterialButtons(mat: LiquidMaterialId): void {
   hintEl.textContent = LIQUID_MATERIALS[mat].hint;
 }
 
+let dropTimers: number[] = [];
+let autoBallPending = false;
+let autoDuckPending = false;
+let matFrameAge = 0;
+function clearDropTimers(): void {
+  for (const t of dropTimers) clearTimeout(t);
+  dropTimers = [];
+}
+
 function setMaterial(mat: LiquidMaterialId, reset = true): void {
+  clearDropTimers();
+  autoBallPending = autoDuckPending = false;
+  matFrameAge = 0;
   if (gpuEngine) gpuEngine.setMaterial(mat, reset);
   if (glEngine) glEngine.setMaterial(mat);
   updateMaterialButtons(mat);
+  if (reset && mat === 'slime') {
+    dropTimers.push(window.setTimeout(() => {
+      if (gpuEngine) gpuEngine.dropFloater('ball', 0.0, 0.86, 0.0);
+      if (glEngine) glEngine.dropFloater('ball');
+    }, 550));
+  }
 }
 
-function dropObj(kind: FloaterKind): void {
-  if (gpuEngine) gpuEngine.dropFloater(kind, (Math.random() - 0.5) * 0.42 + 0.16, 0.88, (Math.random() - 0.5) * 0.24);
+function dropObj(kind: FloaterKind, x?: number, y = 0.88, z?: number): void {
+  const ox = x ?? (kind === 'duck' ? -0.26 : kind === 'crate' ? 0.34 : 0.14);
+  const oz = z ?? (kind === 'duck' ? 0.14 : kind === 'crate' ? -0.10 : -0.04);
+  if (gpuEngine) gpuEngine.dropFloater(kind, ox, y, oz);
   if (glEngine) glEngine.dropFloater(kind);
 }
 
@@ -88,13 +108,13 @@ setMaterial(initMat, true);
 const initTilt = Number(params.get('tilt') || '0');
 if (Number.isFinite(initTilt) && Math.abs(initTilt) > 0.1) setTiltDeg(initTilt);
 
-// Instant life: drop a crimson ball right into the crashing water dam-break within 1.2 s!
+// Opening punch driven by simulation frame count (NOT wall-clock setTimeout!) so the wave always plays 3.5 s cleanly.
 const initDrop = params.get('drop') as FloaterKind | null;
 if (initDrop === 'ball' || initDrop === 'duck' || initDrop === 'crate') {
   dropObj(initDrop);
-} else {
-  setTimeout(() => { if (gpuEngine || glEngine) dropObj('ball'); }, 900);
-  setTimeout(() => { if (gpuEngine || glEngine) dropObj('duck'); }, 1800);
+} else if (initMat === 'water') {
+  autoBallPending = true;
+  autoDuckPending = true;
 }
 
 // Controls
@@ -187,6 +207,9 @@ let raf = 0;
 const tick = (now: number) => {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
+  matFrameAge += Math.min(0.033, Math.max(0.001, dt));
+  if (autoBallPending && matFrameAge >= 3.5) { autoBallPending = false; dropObj('ball', 0.16, 0.86, 0.0); }
+  if (autoDuckPending && matFrameAge >= 4.3) { autoDuckPending = false; dropObj('duck', -0.28, 0.86, 0.14); }
   gpuEngine?.stepAndRender(dt);
   glEngine?.stepAndRender();
   if (now - lastHud > 140) {
@@ -213,9 +236,14 @@ window.addEventListener('beforeunload', () => {
   dropObj,
   setTiltDeg,
   addWave: () => { gpuEngine?.addWave(); glEngine?.addWave(); },
-  reset: () => {
+  reset: (shape?: 'dam' | 'still' | 'cone' | 'block' | 'pour' | 'blob') => {
+    clearDropTimers();
+    autoBallPending = autoDuckPending = false;
+    matFrameAge = 0;
     const mat = gpuEngine ? gpuEngine.materialId : glEngine!.solver.materialId;
-    setMaterial(mat, true);
+    if (shape && gpuEngine) gpuEngine.resetParticles(shape);
+    else if (shape && glEngine) glEngine.solver.reset(shape === 'pour' ? 'dam' : shape === 'blob' ? 'block' : shape);
+    else setMaterial(mat, true);
   },
   setCam: (yaw: number, pitch: number, dist: number) => {
     if (gpuEngine) { gpuEngine.camYaw = yaw; gpuEngine.camPitch = pitch; gpuEngine.camDist = dist; }

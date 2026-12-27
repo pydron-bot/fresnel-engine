@@ -52,16 +52,25 @@ fn noise2(p: vec2<f32>) -> f32 {
   );
 }
 fn studioSky(dir: vec3<f32>) -> vec3<f32> {
-  let h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-  let warmHoriz = vec3<f32>(1.42, 1.24, 1.02);
-  let upper = vec3<f32>(0.68, 0.88, 1.15);
-  let floorCol = vec3<f32>(0.76, 0.62, 0.48);
-  var col = mix(floorCol, warmHoriz, smoothstep(0.14, 0.42, h));
-  col = mix(col, upper, smoothstep(0.42, 0.82, h));
-  // Soft sunlit window panel reflection so water & honey gleam naturally!
-  let winA = smoothstep(0.66, 0.88, dot(normalize(dir), normalize(vec3<f32>(0.58, 0.62, 0.52))));
-  let winB = smoothstep(0.74, 0.92, dot(normalize(dir), normalize(vec3<f32>(-0.72, 0.45, 0.42))));
-  col = col + vec3<f32>(1.85, 1.65, 1.38) * winA + vec3<f32>(0.78, 0.92, 1.18) * winB;
+  let d = normalize(dir);
+  let h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+  // Deep cozy dark-charcoal studio backdrop (linear values calibrated for ACES+gamma!)
+  let low = vec3<f32>(0.012, 0.010, 0.008);
+  let mid = vec3<f32>(0.024, 0.020, 0.018);
+  let upper = vec3<f32>(0.038, 0.044, 0.062);
+  var col = mix(low, mid, smoothstep(0.18, 0.52, h));
+  col = mix(col, upper, smoothstep(0.55, 0.92, h));
+  // Subtle warm radial glow right behind the tank from the side window
+  let winGlow = smoothstep(0.55, 0.98, dot(d, normalize(vec3<f32>(0.42, 0.14, -0.88))));
+  col = col + vec3<f32>(0.045, 0.030, 0.016) * winGlow;
+  // Crisp warm side-window softbox reflection on right + subtle cool sky bounce on left
+  let winRight = smoothstep(0.80, 0.92, dot(d, normalize(vec3<f32>(0.76, 0.44, 0.46))))
+               * smoothstep(0.12, 0.30, d.y);
+  let winTop = smoothstep(0.82, 0.94, dot(d, normalize(vec3<f32>(-0.22, 0.88, 0.42))));
+  let winLeft = smoothstep(0.82, 0.94, dot(d, normalize(vec3<f32>(-0.82, 0.42, 0.38))));
+  col = col + vec3<f32>(2.40, 2.02, 1.48) * winRight
+            + vec3<f32>(0.95, 1.05, 1.22) * winTop
+            + vec3<f32>(0.28, 0.40, 0.58) * winLeft;
   return col;
 }
 
@@ -81,11 +90,12 @@ fn topVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -
     vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0)
   );
   let p = posBuf[iid * u32(max(1.0, F.blurDir.x))].xyz;
-  let r = F.sunDir.w * 2.2;
+  // Widen splat radius so top-down height map forms a smooth sheet (no noisy particle dots -> no crumpled-foil net!)
+  let r = F.sunDir.w * 4.4;
   let corner = q[vid] * r;
   // Project slightly along sun XZ so shadows & caustics fall cleanly opposite the sun!
-  let sx = p.x - p.y * (F.sunDir.x / max(0.35, F.sunDir.y)) * 0.45 + corner.x;
-  let sz = p.z - p.y * (F.sunDir.z / max(0.35, F.sunDir.y)) * 0.45 + corner.y;
+  let sx = p.x - p.y * (F.sunDir.x / max(0.35, F.sunDir.y)) * 0.38 + corner.x;
+  let sz = p.z - p.y * (F.sunDir.z / max(0.35, F.sunDir.y)) * 0.38 + corner.y;
   var out : TopOut;
   out.pos = vec4<f32>(sx / F.matMeta.y, -sz / F.matMeta.w, 0.5, 1.0);
   out.uv = q[vid];
@@ -97,8 +107,8 @@ fn topVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -
 fn topFrag(in: TopOut) -> @location(0) vec4<f32> {
   let d2 = dot(in.uv, in.uv);
   if (d2 > 1.0) { discard; }
-  let w = exp(-d2 * 2.6) * F.blurDir.x * F.blurDir.z;
-  // R = thickness density, G = height-weighted mass (for surface slope / caustic curvature!)
+  let w = exp(-d2 * 2.2) * F.blurDir.x * F.blurDir.z * 0.25;
+  // R = thickness density, G = height-weighted mass (for smooth slope-based caustics!)
   return vec4<f32>(w * 0.065, w * in.height * 0.095, w * 0.065 * (1.0 - d2), 1.0);
 }
 
@@ -149,66 +159,87 @@ fn opaqueFrag(in: OpaqueOut) -> @location(0) vec4<f32> {
   let ndl = max(dot(N, L), 0.0);
 
   if (kind < 0.5) {
-    // Warm oak tabletop with subtle grain planks
+    // Rich warm oak tabletop with crisp visible plank grain (bends cleanly through 10 cm clear water!)
     let wx = in.wPos.x;
     let wz = in.wPos.z;
-    let plank = floor((wz + 2.0) * 3.8);
-    let grain = noise2(vec2<f32>(wx * 2.2 + plank * 3.1, wz * 26.0)) * 0.55
-              + noise2(vec2<f32>(wx * 9.5, wz * 68.0)) * 0.45;
-    let seam = smoothstep(0.0, 0.035, abs(fract((wz + 2.0) * 3.8) - 0.5));
-    let woodA = vec3<f32>(0.56, 0.36, 0.19);
-    let woodB = vec3<f32>(0.42, 0.25, 0.12);
-    albedo = mix(woodB, woodA, grain) * (0.78 + 0.22 * seam) * (0.94 + 0.06 * sin(plank * 4.7));
+    let plank = floor((wz + 2.0) * 4.5);
+    let warp = noise2(vec2<f32>(wx * 1.6, wz * 3.2)) * 0.18;
+    let ring = sin((wz * 34.0 + warp * 12.0 + plank * 2.3)) * 0.5 + 0.5;
+    let grain = noise2(vec2<f32>(wx * 2.5 + plank * 3.1, wz * 28.0)) * 0.50 + ring * 0.35
+              + noise2(vec2<f32>(wx * 11.0, wz * 78.0)) * 0.15;
+    let seam = smoothstep(0.0, 0.028, abs(fract((wz + 2.0) * 4.5) - 0.5));
+    let woodA = vec3<f32>(0.54, 0.36, 0.19);
+    let woodB = vec3<f32>(0.34, 0.20, 0.10);
+    // Warm sunlit pool fading softly toward table edges (moody dark studio vignette!)
+    let pool = smoothstep(2.6, 0.55, length(vec2<f32>(wx - 0.35, wz * 1.15)));
+    albedo = mix(woodB, woodA, grain) * (0.64 + 0.36 * seam) * (0.90 + 0.10 * sin(plank * 4.7)) * (0.18 + 0.92 * pool);
   } else if (kind < 1.5) {
     // Dark walnut/brass rim plinth
     let grain = noise2(vec2<f32>(in.wPos.x * 14.0, in.wPos.z * 14.0));
     albedo = albedo * (0.86 + 0.22 * grain);
   }
 
-  // Soft liquid shadow + live caustic light filaments on the wooden table underneath the basin!
+  // Calm, thin, soft slope-based caustics on the wood UNDER the water (gone in shade, faint when deep, ~0 under honey!)
   var causticAdd = vec3<f32>(0.0);
   var shadowMul = 1.0;
-  let insideX = abs(in.wPos.x) < F.matMeta.y + 0.12;
-  let insideZ = abs(in.wPos.z) < F.matMeta.w + 0.12;
+  let insideX = abs(in.wPos.x) < F.matMeta.y + 0.14;
+  let insideZ = abs(in.wPos.z) < F.matMeta.w + 0.14;
   if (kind < 0.5 && insideX && insideZ && in.wPos.y < 0.06) {
     let tuv = vec2<f32>(in.wPos.x / (F.matMeta.y * 2.0) + 0.5, in.wPos.z / (F.matMeta.w * 2.0) + 0.5);
-    let eps = 0.014;
-    let tc = textureSampleLevel(topTex, linearSamp, clamp(tuv, vec2<f32>(0.01), vec2<f32>(0.99)), 0.0);
-    let txp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(eps, 0.0), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
-    let txm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(eps, 0.0), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
-    let tzp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(0.0, eps), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
-    let tzm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(0.0, eps), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
-    let lap = max(0.0, (txp + txm + tzp + tzm) - 4.0 * tc.g);
+    let eps = 0.026;
+    let eps2 = 0.052;
+    let tc = textureSampleLevel(topTex, linearSamp, clamp(tuv, vec2<f32>(0.02), vec2<f32>(0.98)), 0.0);
+    let sXp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(eps, 0.0), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let sXm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(eps, 0.0), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let sZp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(0.0, eps), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let sZm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(0.0, eps), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    // Wide smoothed curvature (eliminates every high-frequency particle blob spike!)
+    let wXp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(eps2, 0.0), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let wXm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(eps2, 0.0), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let wZp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(0.0, eps2), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let wZm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(0.0, eps2), vec2<f32>(0.02), vec2<f32>(0.98)), 0.0).g;
+    let avgH = (sXp + sXm + sZp + sZm + wXp + wXm + wZp + wZm) * 0.125;
+    let slopeMag = length(vec2<f32>(sXp - sXm, sZp - sZm));
+    let softCurv = max(0.0, avgH - tc.g);
     let thick = tc.r;
-    let edgeMask = smoothstep(0.02, 0.25, thick) * (1.0 - smoothstep(0.95, 1.0, max(abs(tuv.x * 2.0 - 1.0), abs(tuv.y * 2.0 - 1.0))));
+    let edgeMask = smoothstep(0.04, 0.28, thick) * (1.0 - smoothstep(0.92, 1.0, max(abs(tuv.x * 2.0 - 1.0), abs(tuv.y * 2.0 - 1.0))));
+    let depthFade = exp(-thick * 0.72);
     let matK = F.matMeta.x;
     if (matK < 0.5) {
-      // Crystal water: bright shimmering aqua-white caustic web + soft absorption tint
-      let waveC = sin(in.wPos.x * 22.0 + F.camPos.w * 2.6) * sin(in.wPos.z * 19.0 - F.camPos.w * 2.1) * 0.5 + 0.5;
-      let focus = pow(clamp(lap * 6.5 + 0.12 * waveC, 0.0, 1.5), 1.8);
-      causticAdd = vec3<f32>(0.65, 0.92, 1.0) * focus * edgeMask * 1.45;
-      shadowMul = 1.0 - clamp(thick * 0.22, 0.0, 0.26);
+      // Crystal water: thin, soft refracted sunlight filaments from genuine surface slope (almost calm when still!)
+      let focus = smoothstep(0.015, 0.18, slopeMag * 1.45 + softCurv * 2.2);
+      let lineBreak = smoothstep(0.35, 0.75, noise2(in.wPos.xz * 7.5 + vec2<f32>(sXp * 8.0, sZp * 8.0)));
+      causticAdd = vec3<f32>(0.88, 0.96, 1.0) * focus * lineBreak * edgeMask * depthFade * ndl * 0.34;
+      shadowMul = 1.0 - clamp(thick * 0.14, 0.0, 0.20);
     } else if (matK < 1.5) {
-      // Glowing amber honey caustics + rich golden pool shadow
-      let focus = pow(clamp(lap * 4.5 + 0.25, 0.0, 1.3), 1.5);
-      causticAdd = vec3<f32>(1.15, 0.62, 0.10) * focus * edgeMask * 0.95;
-      shadowMul = 1.0 - clamp(thick * 0.34, 0.0, 0.42);
+      // Honey: nearly zero caustic net — warm rich amber shadow pool with faintest golden edge glow!
+      let focus = smoothstep(0.06, 0.28, slopeMag * 0.9);
+      causticAdd = vec3<f32>(1.05, 0.56, 0.08) * focus * edgeMask * depthFade * ndl * 0.08;
+      shadowMul = 1.0 - clamp(thick * 0.36, 0.0, 0.46);
     } else {
-      // Slime / Snow / Sand cast crisp darker contact shadow beneath basin
-      shadowMul = 1.0 - clamp(thick * (select(0.72, 0.48, matK < 2.5)), 0.0, 0.72);
+      shadowMul = 1.0 - clamp(thick * (select(0.76, 0.52, matK < 2.5)), 0.0, 0.76);
     }
-    // Slight shadow around plinth border
+    // Crisp contact shadow beneath walnut plinth & side-lit tank border
     let distEdge = max(abs(in.wPos.x) - F.matMeta.y, abs(in.wPos.z) - F.matMeta.w);
     if (distEdge > -0.02) {
-      shadowMul = shadowMul * (0.76 + 0.24 * smoothstep(0.0, 0.14, distEdge));
+      shadowMul = shadowMul * (0.68 + 0.32 * smoothstep(0.0, 0.16, distEdge));
+    }
+  }
+  // Soft floor contact shadow cast by glass basin along -L onto oak table
+  if (kind < 0.5) {
+    let shX = in.wPos.x + (L.x / max(0.35, L.y)) * 0.09;
+    let shZ = in.wPos.z + (L.z / max(0.35, L.y)) * 0.09;
+    let bd = max(abs(shX) - F.matMeta.y - 0.02, abs(shZ) - F.matMeta.w - 0.02);
+    if (bd > 0.0 && bd < 0.28) {
+      shadowMul = shadowMul * mix(0.72, 1.0, smoothstep(0.0, 0.28, bd));
     }
   }
 
   let H = normalize(L + V);
-  let specPow = select(38.0, 18.0, kind < 0.5);
-  let spec = pow(max(dot(N, H), 0.0001), specPow) * select(0.32, 0.14, kind < 0.5);
-  let hemi = mix(vec3<f32>(0.24, 0.18, 0.14), vec3<f32>(0.42, 0.46, 0.54), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-  let lit = albedo * (hemi + vec3<f32>(1.12, 1.00, 0.84) * ndl * shadowMul) + vec3<f32>(1.0, 0.94, 0.82) * spec * shadowMul + causticAdd;
+  let specPow = select(42.0, 22.0, kind < 0.5);
+  let spec = pow(max(dot(N, H), 0.0001), specPow) * select(0.28, 0.12, kind < 0.5);
+  let hemi = mix(vec3<f32>(0.15, 0.12, 0.10), vec3<f32>(0.34, 0.38, 0.46), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  let lit = albedo * (hemi + vec3<f32>(1.32, 1.12, 0.86) * ndl * shadowMul) + vec3<f32>(1.05, 0.94, 0.80) * spec * shadowMul + causticAdd * shadowMul;
   return vec4<f32>(lit, in.linDepth);
 }
 
@@ -231,7 +262,7 @@ fn partVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
   );
   let raw = posBuf[iid];
   let uv = q[vid];
-  let r = F.sunDir.w * select(1.65, 1.48, F.matMeta.x > 2.5);
+  let r = F.sunDir.w * select(1.98, 1.65, F.matMeta.x > 2.5);
   let vp = (F.view * vec4<f32>(raw.xyz, 1.0)).xyz;
   let bill = vec3<f32>(vp.xy + uv * r, vp.z);
   var out : PartOut;
@@ -253,7 +284,7 @@ fn partThickVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: 
   let pi = iid * stride;
   let raw = posBuf[pi];
   let uv = q[vid];
-  let r = F.sunDir.w * select(1.72, 1.48, F.matMeta.x > 2.5);
+  let r = F.sunDir.w * select(2.05, 1.65, F.matMeta.x > 2.5);
   let vp = (F.view * vec4<f32>(raw.xyz, 1.0)).xyz;
   let bill = vec3<f32>(vp.xy + uv * r, vp.z);
   var out : PartOut;
@@ -274,7 +305,7 @@ struct DepthFragOut {
 fn partDepthFrag(in: PartOut) -> DepthFragOut {
   let d2 = dot(in.quadUv, in.quadUv);
   if (d2 > 1.0) { discard; }
-  let r = F.sunDir.w * select(1.65, 1.48, F.matMeta.x > 2.5);
+  let r = F.sunDir.w * select(1.98, 1.65, F.matMeta.x > 2.5);
   let dz = sqrt(max(0.0, 1.0 - d2)) * r;
   // View space looks down -Z, so sphere front is closer (+dz).
   let surfViewZ = in.viewPos.z + dz;
@@ -381,7 +412,17 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   let d = textureLoad(smoothDepthTex, sc, 0).r;
   // Early-out when sky/no liquid OR an opaque object (duck, ball, crate, post) is in front of the liquid!
   if (d <= 0.001 || d > 90.0 || d > sceneDepth + 0.015) {
-    return vec4<f32>(linearToSrgb(sceneCol), 1.0);
+    // Cheap 5-tap bokeh depth-of-field on soft dark studio background past the table
+    var bgOut = sceneCol;
+    if (sceneDepth > 3.2) {
+      let blurPx = clamp((sceneDepth - 3.2) * 1.4, 1.0, 4.0);
+      let s0 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
+      let s1 = textureSampleLevel(sceneTex, compSamp, uv - vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
+      let s2 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(0.0, blurPx) / fullDims, 0.0).rgb;
+      let s3 = textureSampleLevel(sceneTex, compSamp, uv - vec2<f32>(0.0, blurPx) / fullDims, 0.0).rgb;
+      bgOut = (sceneCol + s0 + s1 + s2 + s3) * 0.2;
+    }
+    return vec4<f32>(linearToSrgb(bgOut), 1.0);
   }
 
   // Min-diff view-space normal reconstruction (crisp silhouette edges, ZERO halo!)
@@ -463,33 +504,45 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
            + vec3<f32>(1.0, 0.96, 0.88) * (sparkle + sss);
   } else {
     // ---- Translucent Fluids: WATER (0), HONEY (1), SLIME (2) ----
-    let refrOff = vn.xy * clamp(thick * 0.048, 0.004, 0.042) * refractAmt;
+    // Stronger refraction bends oak wood grain clearly through even 10 cm of still water!
+    let refrOff = vn.xy * clamp(thick * 0.072, 0.006, 0.048) * refractAmt;
     let refrUv = clamp(uv + refrOff, vec2<f32>(0.002), vec2<f32>(0.998));
     let bg = textureSampleLevel(sceneTex, compSamp, refrUv, 0.0).rgb;
 
     let trans = exp(-thick * FC.absorption.rgb);
-    let bodyScatter = FC.scatter.rgb * (0.35 + 0.65 * ndl);
-    let underGlow = FC.scatter.rgb * pow(max(dot(V, -L), 0.0001), 2.2) * glowAmt * exp(-thick * 0.55) * 1.35;
+    let bodyScatter = FC.scatter.rgb * (0.28 + 0.62 * ndl);
+    let underGlow = FC.scatter.rgb * pow(max(dot(V, -L), 0.0001), 2.4) * glowAmt * exp(-thick * 0.65) * 1.15;
 
-    // Combine crystal background refraction (water/honey) vs cloudy milky scatter (slime)
+    // Water stays crystal clear at 10 cm, turning softly blue-green only when deep!
     let clearPart = bg * trans + bodyScatter * (vec3<f32>(1.0) - trans);
-    let cloudyPart = mix(clearPart, FC.scatter.rgb * (0.48 + 0.55 * ndl + 0.15 * exp(-thick * 0.8)), clamp(1.0 - refractAmt, 0.0, 0.78));
+    let cloudyPart = mix(clearPart, FC.scatter.rgb * (0.48 + 0.55 * ndl + 0.14 * exp(-thick * 0.8)), clamp(1.0 - refractAmt, 0.0, 0.78));
     let bodyCol = cloudyPart + underGlow;
 
-    // Schlick Fresnel + crisp studio sky & lamp specular highlight
+    // World-space meniscus contact darkening where fluid hugs the front/side glass panes!
+    let wPos = FC.camPos.xyz + vec3<f32>(
+      dot(pC, vec3<f32>(FC.view[0].x, FC.view[1].x, FC.view[2].x)),
+      dot(pC, vec3<f32>(FC.view[0].y, FC.view[1].y, FC.view[2].y)),
+      dot(pC, vec3<f32>(FC.view[0].z, FC.view[1].z, FC.view[2].z))
+    );
+    let nearPane = max(abs(wPos.x) - (FC.matMeta.y - 0.042), abs(wPos.z) - (FC.matMeta.w - 0.042));
+    // Crisp dark refractive meniscus edge right along the front & side glass panes!
+    let topEdge = smoothstep(0.0, 0.036, nearPane) * (1.0 - smoothstep(0.08, 0.24, abs(N.z)));
+    let meniscus = max(topEdge * 0.48, smoothstep(0.015, 0.044, nearPane) * 0.38);
+
+    // Schlick Fresnel + crisp warm side-window reflection & sharp crest specular highlights
     let fres = f0 + (1.0 - f0) * pow(max(1.0 - ndv, 0.0001), 5.0);
     let R = reflect(-V, N);
     let envRefl = studioSky(R);
-    let specExp = mix(190.0, 28.0, rough);
-    let spec = pow(max(dot(N, H), 0.0001), specExp) * mix(2.2, 0.55, rough);
-    var fluidCol = mix(bodyCol, envRefl, clamp(fres * mix(1.0, 0.72, rough), 0.0, 0.92)) + vec3<f32>(1.15, 1.05, 0.90) * spec;
+    let specExp = mix(240.0, 26.0, rough);
+    let spec = pow(max(dot(N, H), 0.0001), specExp) * mix(2.8, 0.52, rough);
+    var fluidCol = mix(bodyCol, envRefl, clamp(fres * mix(1.0, 0.72, rough), 0.0, 0.92)) + vec3<f32>(1.28, 1.12, 0.92) * spec;
+    fluidCol = fluidCol * (1.0 - meniscus * 0.52);
 
-    // Aerated white foam crests (water only!)
+    // Aerated white foam crests ONLY where moving/breaking (zero puffy corner dots when calm!)
     if (foamEnable > 0.1) {
-      let edgeFoam = smoothstep(0.10, 0.025, thick) * 0.32;
       let foamNoise = 0.65 + 0.35 * noise2(uv * fullDims * 0.14 + vec2<f32>(FC.camPos.w * 0.8, 0.0));
-      let fMask = clamp((foamAmt * 1.15 + edgeFoam) * foamNoise * foamEnable, 0.0, 0.88);
-      fluidCol = mix(fluidCol, vec3<f32>(0.93, 0.96, 0.99) * (0.68 + 0.35 * ndl), fMask);
+      let fMask = clamp(smoothstep(0.18, 0.75, foamAmt) * 0.92 * foamNoise * foamEnable, 0.0, 0.82);
+      fluidCol = mix(fluidCol, vec3<f32>(0.93, 0.96, 0.99) * (0.72 + 0.32 * ndl), fMask);
     }
     outCol = fluidCol;
   }
@@ -535,9 +588,9 @@ fn glassFrag(in: GlassOut) -> @location(0) vec4<f32> {
   let cornerX = smoothstep(F.matMeta.y - 0.028, F.matMeta.y - 0.004, abs(in.wPos.x));
   let cornerZ = smoothstep(F.matMeta.w - 0.028, F.matMeta.w - 0.004, abs(in.wPos.z));
   let edge = clamp(topRim + cornerX * cornerZ * 1.4, 0.0, 1.0);
-  let glassTint = vec3<f32>(0.76, 0.90, 0.94);
-  let col = mix(glassTint * 0.85, vec3<f32>(0.92, 0.98, 1.0), edge * 0.8) + vec3<f32>(1.0, 0.96, 0.90) * spec;
-  let alpha = clamp(fres * 0.28 + edge * 0.52 + spec * 0.25, 0.04, 0.72);
+  let glassTint = vec3<f32>(0.55, 0.76, 0.82);
+  let col = mix(glassTint * 0.45, vec3<f32>(0.85, 0.95, 0.98), edge * 0.72) + vec3<f32>(1.0, 0.94, 0.86) * spec;
+  let alpha = clamp(fres * 0.18 + edge * 0.44 + spec * 0.22, 0.02, 0.52);
   return vec4<f32>(linearToSrgb(col), alpha);
 }
 `;

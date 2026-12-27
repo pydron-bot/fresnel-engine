@@ -282,7 +282,7 @@ export class CpuLiquidSolver {
     }
 
     // 2. Grid forces (tilted gravity, pointer stir, floating rigid-body coupling, walls)
-    const gMag = 5.4;
+    const gMag = 7.8;
     const gX = Math.sin(this.tiltX) * gMag;
     const gZ = Math.sin(this.tiltZ) * gMag;
     const gY = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
@@ -488,6 +488,31 @@ export class CpuLiquidSolver {
       if (b.y > BASIN_DIMS.height + 0.35) { b.y = BASIN_DIMS.height + 0.35; b.vy = -Math.abs(b.vy) * 0.2; }
       if (b.z < -BASIN_DIMS.halfD + r) { b.z = -BASIN_DIMS.halfD + r; b.vz = Math.abs(b.vz) * 0.35; }
       if (b.z > BASIN_DIMS.halfD - r) { b.z = BASIN_DIMS.halfD - r; b.vz = -Math.abs(b.vz) * 0.35; }
+    }
+    // Pairwise floater collision resolution (no ball/duck/crate interpenetration!)
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < this.floaters.length; i++) {
+        const a = this.floaters[i];
+        for (let j = i + 1; j < this.floaters.length; j++) {
+          const b = this.floaters[j];
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+          const dist = Math.hypot(dx, dy, dz) || 0.0001;
+          const minD = a.radius + b.radius + 0.015;
+          if (dist < minD) {
+            const nxR = dx / dist, nyR = dy / dist, nzR = dz / dist;
+            const overlap = minD - dist;
+            const invA = 1 / a.mass, invB = 1 / b.mass, invSum = invA + invB;
+            a.x -= nxR * overlap * (invA / invSum); a.y -= nyR * overlap * (invA / invSum); a.z -= nzR * overlap * (invA / invSum);
+            b.x += nxR * overlap * (invB / invSum); b.y += nyR * overlap * (invB / invSum); b.z += nzR * overlap * (invB / invSum);
+            const vn = (b.vx - a.vx) * nxR + (b.vy - a.vy) * nyR + (b.vz - a.vz) * nzR;
+            if (vn < 0) {
+              const imp = -(1.38 * vn) / invSum;
+              a.vx -= imp * nxR * invA; a.vy -= imp * nyR * invA; a.vz -= imp * nzR * invA;
+              b.vx += imp * nxR * invB; b.vy += imp * nyR * invB; b.vz += imp * nzR * invB;
+            }
+          }
+        }
+      }
     }
   }
 }
