@@ -19,14 +19,17 @@ export function garageRide(scene: T.Scene, camera: T.PerspectiveCamera, get: () 
     throttle = 0,
     speed = 0,
     last = 0;
-  const ride = document.getElementById('compare')!,
-    back = document.getElementById('village')!;
+  const eye = new T.Vector3();
+  const label = (id: string, text: string, on: boolean) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.textContent = text;
+    b.setAttribute('aria-pressed', String(on));
+  };
   function set(dir: number) {
     throttle = dir;
-    ride.textContent = dir === 1 ? 'Brake' : 'Drive';
-    back.textContent = dir === -1 ? 'Brake' : 'Reverse';
-    ride.setAttribute('aria-pressed', String(dir === 1));
-    back.setAttribute('aria-pressed', String(dir === -1));
+    label('compare', dir === 1 ? 'Brake' : 'Drive up', dir === 1);
+    label('village', dir === -1 ? 'Brake' : 'Reverse', dir === -1);
   }
   function stop() {
     set(0);
@@ -46,9 +49,7 @@ export function garageRide(scene: T.Scene, camera: T.PerspectiveCamera, get: () 
     }
     set(throttle === direction ? 0 : direction);
   }
-  ride.onclick = () => go(1);
-  back.onclick = () => go(-1);
-  document.getElementById('house')!.onclick = () => {
+  const leave = () => {
     stop();
     home();
   };
@@ -56,13 +57,13 @@ export function garageRide(scene: T.Scene, camera: T.PerspectiveCamera, get: () 
     if (e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.key === 'ArrowUp') go(1);
     if (e.key === 'ArrowDown') go(-1);
-    if (e.key === 'Escape') {
-      stop();
-      home();
-    }
+    if (e.key === 'Escape' && body.visible) leave();
   });
   return {
     stop,
+    leave,
+    up: () => go(1),
+    down: () => go(-1),
     get active() {
       return body.visible;
     },
@@ -89,7 +90,7 @@ export function garageRide(scene: T.Scene, camera: T.PerspectiveCamera, get: () 
       const slope = Math.atan2(f.y - b.y, Math.max(0.01, Math.hypot(f.x - b.x, f.z - b.z)));
       body.position.set(q.x, q.y, -8 - r.depth / 2 + q.z);
       body.rotation.set(-slope, q.heading, 0, 'YXZ');
-      camera.position.copy(body.position).add(new T.Vector3(0, 1.66, -0.14).applyQuaternion(body.quaternion));
+      camera.position.copy(body.position).add(eye.set(0, 1.66, -0.14).applyQuaternion(body.quaternion));
       const ahead = axle(throttle < 0 ? -3 : 3);
       const angle =
         Math.abs(ahead.z - q.z) + Math.abs(ahead.x - q.x) > 0.05

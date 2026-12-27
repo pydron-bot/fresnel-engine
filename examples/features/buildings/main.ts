@@ -11,12 +11,11 @@ import {
 import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
 import { observeLoss, restoreView } from '../restoreView';
 import { handles } from './handles';
+import { air } from './air';
+import { kindOf, phone, places, query as params, setNav, ui as get, viewShift } from './page';
 import { lot } from './lane';
 import { hill, meadow } from './meadow';
 
-const params = new URLSearchParams(location.search);
-const phone = params.has('tier') ? params.get('tier') === 'phone' : matchMedia('(pointer:coarse)').matches;
-const get = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
 const busy = get('busy'),
   panel = get('panel'),
   tags = get('tags'),
@@ -28,14 +27,17 @@ let recipe = cottageRecipe(),
   night = params.has('evening');
 if (/^\d+$/.test(params.get('seed') ?? '')) recipe.seed = Math.min(4294967295, Number(params.get('seed')));
 type Mode = 'house' | 'compare' | 'village';
-let mode: Mode = params.get('village') === '40' ? 'village' : params.has('compare') ? 'compare' : 'house';
+let mode: Mode = kindOf() === 'village' ? 'village' : params.has('compare') ? 'compare' : 'house';
+document.title = places[kindOf()] + ' · Buildings from rules · Fresnel Engine';
+get('place').textContent = places[kindOf()];
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(43, innerWidth / innerHeight, 0.035, 1100);
+  camera = new T.PerspectiveCamera(43, innerWidth / innerHeight, 0.08, 3200);
 const rendererFor = async () => {
   const r = new T.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
   r.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.3 : 1.8));
   r.setSize(innerWidth, innerHeight);
   await r.init();
+  r.info.autoReset = false;
   observeLoss(r, () => {});
   return r;
 };
@@ -45,7 +47,11 @@ const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.minDistance = 0.45;
 orbit.maxDistance = 340;
 orbit.maxPolarAngle = 1.565;
-orbit.enableDamping = false;
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.09;
+const sky = air(phone);
+scene.add(sky.dome);
+scene.fog = sky.fog;
 type Houses = ReturnType<typeof villageSteps> extends Generator<string, infer V, void> ? V : never;
 let village: Houses | undefined,
   land: ReturnType<typeof meadow> | undefined,
@@ -116,11 +122,27 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   fit();
+  shift();
 }
 window.addEventListener('resize', resize);
+const shift = () => viewShift(camera);
 const updateButtons = () => {
-  for (const id of ['house', 'compare', 'village']) get(id).setAttribute('aria-pressed', String(mode === id));
-  get('day').textContent = night ? 'Noon' : 'Evening';
+  const see = (to: Mode) => () => {
+    mode = to;
+    rebuild(true);
+  };
+  if (mode === 'village')
+    setNav([
+      { id: 'village', label: 'New village', run: next },
+      { id: 'home', label: '↺', title: 'Reset the view', run: fit },
+    ]);
+  else
+    setNav([
+      { id: 'house', label: 'One', run: see('house'), on: mode === 'house' },
+      { id: 'compare', label: 'Four distances', run: see('compare'), on: mode === 'compare' },
+      { id: 'home', label: '↺', title: 'Reset the view', run: fit },
+    ]);
+  get('day').textContent = night ? 'Day' : 'Evening';
   document.body.classList.toggle('night', night);
 };
 let resetCamera = true;
@@ -131,7 +153,7 @@ async function grow() {
   try {
     while (built !== request) {
       const wanted = request;
-      busy.textContent = mode === 'village' ? 'Raising 40 houses…' : 'Raising the frame…';
+      busy.textContent = mode === 'village' ? 'Building forty houses…' : 'Building…';
       await new Promise((r) => setTimeout(r, 0));
       const next = layout(),
         dusk = night;
@@ -150,13 +172,11 @@ async function grow() {
         continue;
       }
       const ground = meadow(next, dusk);
-      village?.dispose();
-      land?.dispose();
+      const old = [village, land];
       sites = next;
       village = homes;
       land = ground;
-      scene.background = new T.Color(dusk ? 0x464363 : 0xc9e6ea);
-      scene.fog = new T.FogExp2(dusk ? 0x625978 : 0xc9e6ea, mode === 'village' ? 0.003 : 0.0005);
+      sky.set(dusk ? 19 : 13, mode === 'village' ? 0.0034 : 0.0012);
       scene.add(village.group, land.group);
       if (resetCamera) fit();
       resetCamera = false;
@@ -168,7 +188,10 @@ async function grow() {
           return el;
         }),
       );
+      for (const part of old) part?.group.removeFromParent();
       await village.warm(renderer, scene, camera);
+      // Disposed only now, so that the new one shares its shaders and nothing compiles again.
+      for (const part of old) part?.dispose();
       built = wanted;
     }
     busy.hidden = true;
@@ -243,7 +266,7 @@ pattern.onchange = () => {
 };
 const held = new Set<keyof CottageRecipe>();
 const dice = document.createElement('button');
-dice.textContent = 'Roll unlocked';
+dice.textContent = 'Roll what is not locked';
 dice.className = 'dice';
 panel.insertBefore(dice, get('fields'));
 for (const [key, input] of [...sliders.entries(), ['seed', seed], ['pattern', pattern], ['chimney', stack]] as [
@@ -262,7 +285,7 @@ for (const [key, input] of [...sliders.entries(), ['seed', seed], ['pattern', pa
     if (held.has(key)) held.delete(key);
     else held.add(key);
     button.setAttribute('aria-pressed', String(held.has(key)));
-    button.textContent = held.has(key) ? 'Held' : 'Lock';
+    button.textContent = held.has(key) ? 'Locked' : 'Lock';
   };
 }
 dice.onclick = () => {
@@ -281,12 +304,13 @@ dice.onclick = () => {
   sync();
   rebuild(true);
 };
-get('roll').onclick = () => {
+function next() {
   if (held.has('seed')) return;
-  recipe.seed = (recipe.seed + 1) >>> 0;
+  recipe.seed = (recipe.seed + (mode === 'village' ? 1009 : 1)) >>> 0;
   sync();
   rebuild();
-};
+}
+get('roll').onclick = next;
 get('reset').onclick = () => {
   recipe = cottageRecipe();
   held.clear();
@@ -301,26 +325,23 @@ get('day').onclick = () => {
   night = !night;
   rebuild();
 };
-get('home').onclick = fit;
-for (const id of ['house', 'compare', 'village'] as const)
-  get(id).onclick = () => {
-    mode = id;
-    rebuild(true);
-  };
 function edit(open: boolean) {
   panel.hidden = !open;
   get('edit').setAttribute('aria-expanded', String(open));
+  shift();
 }
 get('edit').onclick = () => edit(panel.hidden);
 get('close').onclick = () => edit(false);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') edit(false);
 });
+const mark = new T.Vector3();
 let lastDraws = -1,
   lastTriangles = -1;
 const shape = handles(
   camera,
-  () => ({ ...recipe, storey: recipe.floorHeight, z: 0 }),
+  () => recipe,
+  null,
   (key, delta, base) => {
     const [a, b, step] = cottageLimits[key];
     const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 5))));
@@ -333,6 +354,7 @@ const shape = handles(
 function draw() {
   if (!village) return;
   orbit.update();
+  sky.update(camera, performance.now() / 1000);
   shape(mode === 'house' && panel.hidden);
   village.update(camera);
   renderer.info.reset();
@@ -352,7 +374,7 @@ function draw() {
   }
   if (!tags.hidden)
     sites.forEach((s, i) => {
-      const here = new T.Vector3(s.x, s.y, s.z + s.house.recipe.depth / 2).project(camera);
+      const here = mark.set(s.x, s.y, s.z + s.house.recipe.depth / 2).project(camera);
       const tag = tags.children[i] as HTMLElement;
       tag.style.left = (1 + here.x) * 50 + '%';
       tag.style.top = (1 - here.y) * 50 + '%';
@@ -381,6 +403,7 @@ await grow();
 draw();
 recovery.watch(renderer);
 await renderer.setAnimationLoop(draw);
+get('cover').classList.add('gone');
 Object.assign(window, {
   __fresnel: {
     stats: () => ({
@@ -418,8 +441,3 @@ Object.assign(window, {
     },
   },
 });
-const family = get<HTMLSelectElement>('family');
-family.onchange = () => {
-  params.set('style', family.value);
-  location.search = params.toString();
-};

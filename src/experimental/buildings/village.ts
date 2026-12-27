@@ -256,10 +256,21 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
   const mesh = new T.Mesh(g, mat);
   mesh.frustumCulled = false;
   const sizes = sites.map((s) => extent(s.house));
+  // Where each view of each house lies on the sheet, looked up once.
+  const views = kind === 'picture' ? new Float32Array(sites.length * turns * 4) : undefined;
+  if (views)
+    for (let i = 0; i < sites.length; i++)
+      for (let k = 0; k < turns; k++) {
+        const p = patch('portrait', i, k, large);
+        views.set([...coord(p, 0, 0), ...coord(p, 1, 1)], (i * turns + k) * 4);
+      }
+  const eye = new T.Vector3(NaN);
   function update(camera: T.Camera, weights: number[][]) {
     let active = 0,
       dirty = false,
       changed = false;
+    const moved = kind === 'picture' && !eye.equals(camera.position);
+    if (moved) eye.copy(camera.position);
     for (const r of ranges) {
       const w = weights[r.house];
       let weight = w[r.level];
@@ -276,24 +287,23 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
         }
       }
       if (!weight) continue;
-      if (kind === 'picture') {
+      if (views && (moved || changed)) {
         const { x, y, z, turn = 0 } = sites[r.house],
           angle = Math.atan2(camera.position.x - x, camera.position.z - z);
         const a = ((angle - turn) * turns) / (2 * Math.PI),
           k = ((Math.floor(a) % turns) + turns) % turns;
-        const [width, height] = sizes[r.house];
-        const one = patch('portrait', r.house, k, large),
-          two = patch('portrait', r.house, (k + 1) % turns, large);
+        const width = sizes[r.house][0],
+          height = sizes[r.house][1];
+        const one = (r.house * turns + k) * 4,
+          two = (r.house * turns + ((k + 1) % turns)) * 4;
         for (let j = 0; j < 4; j++) {
           const u = j === 1 || j === 2 ? 1 : 0,
             v = j > 1 ? 1 : 0;
           const offset = (u - 0.5) * width;
           pos.setXYZ(r.lo + j, x + offset * Math.cos(angle), y - 0.22 + v * height, z - offset * Math.sin(angle));
           color.setX(r.lo + j, a - Math.floor(a));
-          const [s, t] = coord(one, u, v),
-            [s2, t2] = coord(two, u, v);
-          uv0.setXY(r.lo + j, s, t);
-          uv1.setXY(r.lo + j, s2, t2);
+          uv0.setXY(r.lo + j, views[one + u * 2], views[one + 1 + v * 2]);
+          uv1.setXY(r.lo + j, views[two + u * 2], views[two + 1 + v * 2]);
         }
       }
     }
@@ -308,7 +318,7 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
       mesh.visible = active > 0;
     }
     if (dirty) fades.needsUpdate = true;
-    if (kind === 'picture' && mesh.visible)
+    if (views && mesh.visible && (moved || changed))
       pos.needsUpdate = uv0.needsUpdate = uv1.needsUpdate = color.needsUpdate = true;
     return g.drawRange.count / 3;
   }
@@ -323,8 +333,8 @@ function batch(kind: Batch, sites: CottageSite[], sheet: T.DataTexture, night: b
   };
 }
 
-export function houseWeights(distance: number, force?: Distance) {
-  const w = [0, 0, 0, 0];
+export function houseWeights(distance: number, force?: Distance, w = [0, 0, 0, 0]) {
+  w.fill(0);
   if (force !== undefined) {
     w[force] = 1;
     return w;
@@ -368,12 +378,21 @@ function village(sites: CottageSite[], data: Uint8Array, night: boolean) {
     batch(kind, sites, sheet, night),
   );
   group.add(...batches.map((b) => b.mesh));
+  const weights = sites.map(() => [0, 0, 0, 0]);
+  const cost = { triangles: 0, draws: 0 };
+  /** Choose the detail of every house for this eye. The result is the same object each time. */
   function update(camera: T.Camera) {
-    const weights = sites.map(({ x, y, z, force }) =>
-      houseWeights(Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z), force),
-    );
-    const triangles = batches.reduce((n, b) => n + b.update(camera, weights), 0);
-    return { triangles, draws: batches.filter((b) => b.mesh.visible).length };
+    const eye = camera.position;
+    for (let i = 0; i < sites.length; i++) {
+      const { x, y, z, force } = sites[i];
+      houseWeights(Math.hypot(x - eye.x, y - eye.y, z - eye.z), force, weights[i]);
+    }
+    cost.triangles = cost.draws = 0;
+    for (const b of batches) {
+      cost.triangles += b.update(camera, weights);
+      if (b.mesh.visible) cost.draws++;
+    }
+    return cost;
   }
   return {
     group,

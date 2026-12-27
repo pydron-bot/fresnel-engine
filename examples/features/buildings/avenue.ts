@@ -1,10 +1,10 @@
-import * as T from 'three/webgpu';
 import { Parts, tone } from '../../../src/experimental/buildings/parcel';
+import { LAMP, type Lamp } from './ground';
 import { sample } from '../../../src/experimental/buildings/layout';
 
-export function avenue(length: number, front: number, night: boolean, clearance = 18) {
+export function avenue(length: number, front: number, clearance = 18) {
   const m = new Parts(0),
-    tint = night ? 0.36 : 1;
+    lamps: Lamp[] = [];
   const yard = front > 15;
   if (yard) {
     for (let i = -36; i <= 36; i += 6) {
@@ -45,8 +45,9 @@ export function avenue(length: number, front: number, night: boolean, clearance 
       const z = sign * 4.86;
       m.block(0x30484b, i, 1.8, z, 0.1, 3.62, 0.1);
       m.block(0x223836, i, 0.28, z, 0.23, 0.56, 0.23);
-      m.block(0xfce0a2, i, 3.78, z, 0.38, 0.46, 0.38);
+      m.block(LAMP, i, 3.78, z, 0.38, 0.46, 0.38);
       m.block(0x263d43, i, 4.06, z, 0.56, 0.1, 0.56);
+      lamps.push([i, 3.78, z]);
       m.block(0x315d52, i, 0.26, z + sign, 1.2, 0.53, 0.79);
       for (let k = 0; k < 55; k++) {
         const j = sample(k, 123) * 1.02 + i - 0.51,
@@ -84,61 +85,24 @@ export function avenue(length: number, front: number, night: boolean, clearance 
       }
     }
   }
-  return streetscape(m, tint);
+  return { parts: m, lamps };
 }
-function streetscape(m: Parts, tint: number) {
-  const pos: number[] = [],
-    rgb: number[] = [],
-    c = new T.Color();
-  for (const f of m.faces) {
-    c.setHex(tone(f.color, f.color === 0xfce0a2 ? 1 : tint));
-    for (let j = 2; j < f.p.length; j++)
-      for (const v of [0, j - 1, j]) {
-        pos.push(...f.p[v]);
-        rgb.push(c.r, c.g, c.b);
-      }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
-  return new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
-}
-
 // A strip of waterfront blocks behind the tower, with a quay at the water.
 export function waterfront(night: boolean, skyline: boolean) {
-  const m = new Parts(0);
+  const m = new Parts(0),
+    lamps: Lamp[] = [];
   const harbor = skyline ? 39 : 26;
   m.block(0x41485f, 0, -0.35, -230, 1600, 0.42, 500);
   m.block(0xa1a0a0, 0, -0.14, -215, 1320, 0.24, 414);
   m.block(0xaaa18f, 0, -0.14, 15, 1320, 0.24, 19);
-  m.block(0x415767, 0, -1, harbor + 370, 2600, 0.8, 800);
+  // The quay wall; the water itself is a mirror of its own.
+  m.block(0x8a857c, 0, -1.2, harbor - 14.4, 1320, 2.2, 0.8);
   for (let j = -38; j <= 38; j++) m.block(0xfad197, j * 16, -0.126, -1, 7.5, 0.02, 0.16);
-  if (night)
-    for (let row = 0; row < 12; row++) {
-      const center = (row - 5.5) * 56;
-      for (let i = 0; i < 116; i++) {
-        const z = harbor + 185 * sample(i, 642 + row),
-          x = center + 26 * (sample(row, 717 + i) - 0.5);
-        const width = 1 + 7 * sample(i, 401);
-        const h = 0.42 + 1.15 * sample(row + 953, i);
-        m.face(i % 5 === 0 ? 0xfce0a2 : i % 3 === 0 ? 0xdc956f : 0x886978, [
-          [x, -0.54, z],
-          [x + width, -0.54, z],
-          [x + width * 0.51, -0.54, z + h],
-          [x - 0.47, -0.54, z + h],
-        ]);
-      }
-    }
-  for (let i = 0; i < 540; i++) {
-    const a = sample(149, i),
-      x = sample(i, 171) * 1200 - 600;
-    const c = i % 9 === 0 && night ? 0xffbc8d : i % 3 === 0 ? 0x658798 : 0x517188;
-    m.block(c, x, -0.59, harbor + 0.5 + 160 * a, 1 + 15 * sample(991, i), 0.01, 0.17 + 0.5 * a);
-  }
   for (let i = -19; i < 20; i++) {
     const x = 32 * i;
     m.block(0x394254, x, 2.37, 6.3, 0.14, 4.8, 0.14);
-    m.block(0xfce0a2, x, 4.86, 6.3, 0.74, 0.22, 0.44);
+    m.block(LAMP, x, 4.86, 6.3, 0.74, 0.22, 0.44);
+    lamps.push([x, 4.86, 6.3]);
   }
   if (!skyline)
     for (let i = 0; i < 60; i++) {
@@ -150,7 +114,7 @@ export function waterfront(night: boolean, skyline: boolean) {
       m.block(0x475d70, x, h + 1.5, z, 12, 3, 15);
       for (let k = 1; k < h / 4 - 1; k++) {
         m.panel(
-          night && sample(i, k) > 0.78 ? 0xfce0a2 : 0x485b6a,
+          night && sample(i, k) > 0.78 ? LAMP : 0x485b6a,
           x - w * 0.48,
           k * 4,
           x + w * 0.48,
@@ -159,30 +123,5 @@ export function waterfront(night: boolean, skyline: boolean) {
         );
       }
     }
-  return streetscape(m, night ? 0.56 : 1);
-}
-export function sky(night: boolean) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const c = canvas.getContext('2d')!,
-    g = c.createLinearGradient(0, 0, 0, 512);
-  for (const [i, color] of (night
-    ? ['#141b3e', '#46467c', '#d77986', '#ffc18b', '#69567a']
-    : ['#3d78af', '#78b4dc', '#c2dfeb', '#ffe5c2', '#d7e0e0']
-  ).entries())
-    g.addColorStop([0, 0.32, 0.55, 0.67, 1][i], color);
-  c.fillStyle = g;
-  c.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 80; i++) {
-    const x = sample(i, 32) * 1120 - 70,
-      y = sample(i, 107) * 230 + 64;
-    c.fillStyle = night ? '#ffa2890c' : '#fff6db10';
-    c.beginPath();
-    c.ellipse(x, y, 48 + 140 * sample(i, 754), 2 + 6 * sample(i, 176), -0.05, 0, 2 * Math.PI);
-    c.fill();
-  }
-  const t = new T.CanvasTexture(canvas);
-  t.colorSpace = T.SRGBColorSpace;
-  return t;
+  return { parts: m, lamps };
 }

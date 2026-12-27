@@ -101,7 +101,15 @@ function atlas(
   });
   return { walls, pictures };
 }
-export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof finish>> {
+export interface DistrictOptions {
+  /** Multiplies the painted colour: a shadow term, for example. The paint already carries the light of each side. */
+  shade?: T.Node<'vec3'> | T.Node<'float'>;
+}
+export function* districtSteps(
+  sites: Lot[],
+  hour = 13,
+  options: DistrictOptions = {},
+): Steps<ReturnType<typeof finish>> {
   if (!sites.length || sites.length > 60 || !Number.isFinite(hour) || hour < 0 || hour >= 24)
     throw Error('Use 1–60 lots and hour 0–23');
   const canvas = document.createElement('canvas'),
@@ -246,7 +254,19 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
     data.push({ ranges, pictures, vertex });
     yield 'Paint lot ' + (i + 1);
   }
-  return finish(sites, canvas, data, positions, colors, uv, masonry, panes, dusk, new Uint32Array(indices));
+  return finish(
+    sites,
+    canvas,
+    data,
+    positions,
+    colors,
+    uv,
+    masonry,
+    panes,
+    dusk,
+    new Uint32Array(indices),
+    options.shade,
+  );
 }
 function finish(
   sites: Lot[],
@@ -263,6 +283,7 @@ function finish(
   panes: number[],
   dusk: boolean,
   all: Uint32Array,
+  shade: DistrictOptions['shade'],
 ) {
   const sheet = new T.CanvasTexture(canvas);
   sheet.colorSpace = T.SRGBColorSpace;
@@ -353,6 +374,7 @@ function finish(
         result.assign(mix(result, mean.rgb, small.mul(0.72)));
       }
     });
+    if (shade) result.mulAssign(shade);
     return result;
   })();
   const g = new T.BufferGeometry();
@@ -368,18 +390,57 @@ function finish(
   // Only the vertices of lots in the eight metre band change on a walk.
   const phaseBuffer = new T.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
   g.setAttribute('transition', phaseBuffer);
-  const phases = sites.map(() => -1);
   g.setIndex(index);
   const mesh = new T.Mesh(g, mat);
   mesh.frustumCulled = false;
-  const last = sites.map(() => -1);
-  function update(camera: T.Camera) {
-    let changed = false,
-      count = 0;
-    const next = sites.flatMap(({ x, z, y = 0, turn = 0, force, building: p }, i) => {
-      const dx = camera.position.x - x,
-        dz = camera.position.z - z;
-      const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - y - p.height)),
+  // What each lot last showed. Every frame reuses these, so walking down a street makes nothing to collect.
+  const n = sites.length,
+    phases = new Int8Array(n).fill(-1),
+    shown = new Int8Array(n).fill(-1),
+    portraits = new Float32Array(n).fill(NaN);
+  function setBlend(i: number, phase: number) {
+    if (phase === phases[i]) return;
+    if (phase !== 16 || phases[i] !== -1) {
+      for (let k = 0; k < 2; k++) {
+        const { first, limit } = data[i].ranges[k];
+        phaseBuffer.array.fill(k === 0 || phase === 16 ? phase / 16 : -phase / 16, first, limit);
+        phaseBuffer.addUpdateRange(first, limit - first);
+      }
+      phaseBuffer.needsUpdate = true;
+    }
+    phases[i] = phase;
+  }
+  /** Turn the flat picture of a distant lot to the eye. */
+  function turnPortrait(i: number, a: number) {
+    if (portraits[i] === a) return;
+    portraits[i] = a;
+    const { x, y = 0, z, turn = 0, building: p } = sites[i],
+      { pictures, vertex } = data[i],
+      k = Math.round(((a - turn) * views) / (2 * Math.PI)),
+      picture = pictures[((k % views) + views) % views];
+    for (let j = 0; j < 4; j++) {
+      const left = j === 0 || j === 3,
+        offset = (left ? -0.5 : 0.5) * p.width;
+      pos.setXYZ(vertex + j, x + offset * Math.cos(a), y + (j < 2 ? 0 : p.height), z - offset * Math.sin(a));
+      tex.setXY(
+        vertex + j,
+        (picture[0] + (left ? 0 : picture[2])) / canvas.width,
+        1 - (picture[1] + (j < 2 ? picture[3] : 0)) / canvas.height,
+      );
+    }
+    pos.addUpdateRange(vertex * 3, 12);
+    tex.addUpdateRange(vertex * 2, 8);
+    pos.needsUpdate = tex.needsUpdate = true;
+  }
+  /** Choose the detail of every lot for this eye. `only` gives all of them the same, for a shadow map drawn once. */
+  function update(camera: T.Camera, only?: Distance) {
+    let changed = false;
+    const eye = camera.position;
+    for (let i = 0; i < n; i++) {
+      const { x, z, y = 0, force = only, building: p } = sites[i];
+      const dx = eye.x - x,
+        dz = eye.z - z,
+        d = Math.hypot(dx, dz, Math.max(0, eye.y - y - p.height)),
         radius = p.width * 0.5;
       const level =
         force ??
@@ -391,44 +452,22 @@ function finish(
               ? 2
               : 3);
       const blend = force === undefined && Math.abs(d - radius - 21) < 4;
-      const chosen = blend ? 4 : level;
-      if (last[i] !== chosen) changed = true;
-      last[i] = chosen;
-      const phase = blend ? Math.min(15, Math.max(1, Math.round(2 * (radius + 25 - d)))) : 16;
-      const ranges = data[i].ranges;
-      if (phase !== phases[i]) {
-        if (phase !== 16 || phases[i] !== -1) {
-          for (const k of [0, 1]) {
-            const { first, limit } = ranges[k];
-            phaseBuffer.array.fill(k === 0 || phase === 16 ? phase / 16 : -phase / 16, first, limit);
-            phaseBuffer.addUpdateRange(first, limit - first);
-          }
-          phaseBuffer.needsUpdate = true;
-        }
-        phases[i] = phase;
-      }
-      if (blend) return ranges.slice(0, 2);
-      if (level === 3) {
-        const a = Math.atan2(dx, dz);
-        const { pictures, vertex } = data[i],
-          k = Math.round(((a - turn) * views) / (2 * Math.PI));
-        const [u, v, w, h] = pictures[((k % views) + views) % views];
-        for (let j = 0; j < 4; j++) {
-          const left = j === 0 || j === 3,
-            offset = (left ? -0.5 : 0.5) * p.width;
-          pos.setXYZ(vertex + j, x + offset * Math.cos(a), y + (j < 2 ? 0 : p.height), z - offset * Math.sin(a));
-          tex.setXY(vertex + j, (u + (left ? 0 : w)) / canvas.width, 1 - (v + (j < 2 ? h : 0)) / canvas.height);
-        }
-        pos.addUpdateRange(vertex * 3, 12);
-        tex.addUpdateRange(vertex * 2, 8);
-        pos.needsUpdate = tex.needsUpdate = true;
-      }
-      return [ranges[level]];
-    });
+      const next = blend ? 4 : level;
+      if (shown[i] !== next) changed = true;
+      shown[i] = next;
+      setBlend(i, blend ? Math.min(15, Math.max(1, Math.round(2 * (radius + 25 - d)))) : 16);
+      if (next === 3) turnPortrait(i, Math.atan2(dx, dz));
+    }
     if (changed) {
-      for (const { start, end } of next) {
-        index.array.set(all.subarray(start, end), count);
-        count += end - start;
+      let count = 0;
+      for (let i = 0; i < n; i++) {
+        const ranges = data[i].ranges,
+          from = shown[i] === 4 ? 0 : shown[i],
+          to = shown[i] === 4 ? 1 : shown[i];
+        for (let k = from; k <= to; k++) {
+          index.array.set(all.subarray(ranges[k].start, ranges[k].end), count);
+          count += ranges[k].end - ranges[k].start;
+        }
       }
       g.setDrawRange(0, count);
       index.clearUpdateRanges();
