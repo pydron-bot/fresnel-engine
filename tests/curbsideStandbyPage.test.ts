@@ -3,6 +3,8 @@
  * what it sets on the window stays its own, and it all becomes the page's in one go. On a stand-in document: enough
  * of a DOM to move a body and a canvas about.
  */
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageScope } from '../examples/curbside-city/pageScope';
 import { StandbyPage } from '../examples/curbside-city/standbyPage';
@@ -382,6 +384,44 @@ describe('a page getting ready behind the one on screen', () => {
     expect(handler).toBe(played);
     expect(other.win.onerror).toBe(played);
     sessions.close();
+  });
+
+  it('on screen or dropped, it holds on to nothing of the town that was on screen before', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const gone = async (end: (sessions: PageScope, at: ReturnType<typeof page>) => void) => {
+      const at = page(), sessions = new PageScope(at.win), clean = StandbyPage.globalsOf(at.win);
+      // (A town of its own function: nothing of this one's may keep it.)
+      const play = () => {
+        sessions.open();
+        const town = { on: 'screen' }, log = () => town;
+        at.win.curbsideDemo = town;
+        at.win.console.log = log;
+        at.win.onerror = () => !!town;
+        return new WeakRef(town);
+      };
+      const town = play();
+      const waiting = sessions.prepare([], { html: [], body: [] }, clean);
+      waiting.run(() => (at.win.curbsideDemo = 'second'));
+      end(sessions, at);
+      for (let i = 0; i < 5 && town.deref(); i++) {
+        await new Promise((r) => setTimeout(r, 0));
+        collect();
+      }
+      // (Both are still there, as the page keeps them.)
+      expect([waiting.entered, sessions.nextPage]).toEqual([false, null]);
+      return !town.deref();
+    };
+    expect(await gone((sessions, at) => {
+      sessions.goLive(at.canvas as never);
+      expect(at.win.curbsideDemo).toBe('second');
+    })).toBe(true);
+    // Turned back, and that town left later.
+    expect(await gone((sessions, at) => {
+      sessions.drop();
+      sessions.close();
+      at.win.curbsideDemo = undefined;
+    })).toBe(true);
   });
 
   it('dropped, none of its callbacks ever runs', async () => {

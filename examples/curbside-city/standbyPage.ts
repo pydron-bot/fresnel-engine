@@ -168,11 +168,15 @@ export class StandbyPage {
       };
       Object.defineProperty(o, k, { configurable: true, enumerable: true, get: () => (this.inside ? mine : theirs)[k], set: (v) => void ((this.inside ? mine : theirs)[k] = v) });
     }
-    return () => keys.forEach((k, i) => {
-      if (was[i]) Object.defineProperty(o, k, was[i]);
-      else delete o[k];
-      if (o[k] !== theirs[k]) o[k] = theirs[k];
-    });
+    return () => {
+      keys.forEach((k, i) => {
+        if (was[i]) Object.defineProperty(o, k, was[i]);
+        else delete o[k];
+        if (o[k] !== theirs[k]) o[k] = theirs[k];
+      });
+      // (The page keeps this function, and in here is the whole town that was on screen.)
+      was.length = 0;
+    };
   }
 
   /** The page on screen again. */
