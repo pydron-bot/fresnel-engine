@@ -360,6 +360,7 @@ function finish(
   }
   return {
     mesh,
+    sheet,
     update,
     dispose() {
       mesh.removeFromParent();
