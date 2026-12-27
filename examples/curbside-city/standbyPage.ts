@@ -17,6 +17,8 @@ type Listening = { target: EventTarget; type: string; fn: EventListenerOrEventLi
 /** What of the page each session has a version of its own of. */
 const OWN_GLOBALS = ['curbsideDemo', 'curbsideBootPending', '__fresnel', 'fetch', 'onerror', 'onunhandledrejection'] as const;
 const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
+/** Of {@link OWN_GLOBALS}, those the browser calls by itself. */
+const HANDLERS: readonly string[] = ['onerror', 'onunhandledrejection'];
 
 /** The page's own functions, unwrapped (`PageScope` has them). */
 export interface PageFunctions {
@@ -48,7 +50,10 @@ export class StandbyPage {
   private readonly console: Record<string, unknown>;
   private readonly theirs: Record<string, unknown> = {};
   private readonly theirConsole: Record<string, unknown> = {};
-  private inside: (() => void) | null = null;
+  /** This page is in place. Whose window properties and console the page's code finds hangs on it alone ({@link twoOf}). */
+  private inside = false;
+  /** Takes {@link world} away again. */
+  private undoWorld: (() => void) | null = null;
   /** {@link leave} is on its way (once a task is enough). */
   private leaving = false;
   /** Takes away what {@link standIn} put in the page's functions' place. */
@@ -96,7 +101,7 @@ export class StandbyPage {
 
   /** Is this session's code running now (its page in place of the one on screen)? */
   get entered(): boolean {
-    return this.inside !== null;
+    return this.inside;
   }
 
   get dropped(): boolean {
@@ -107,17 +112,10 @@ export class StandbyPage {
   enter(): void {
     if (this.inside || this.state !== 'waiting') return;
     this.onEnter?.();
-    const w = this.win as unknown as Record<string, unknown>;
-    const c = this.win.console as unknown as Record<string, unknown>;
-    // (A model's arrival comes in here a thousand times over, once for each promise: only what must change does.)
-    for (const k of OWN_GLOBALS) this.theirs[k] = w[k], w[k] = this.globals[k];
-    for (const k of CONSOLE_METHODS) this.theirConsole[k] = c[k], c[k] = this.console[k];
-    const undoWorld = this.world?.();
-    this.inside = () => {
-      undoWorld?.();
-      for (const k of OWN_GLOBALS) this.globals[k] = w[k], w[k] = this.theirs[k];
-      for (const k of CONSOLE_METHODS) this.console[k] = c[k], c[k] = this.theirConsole[k];
-    };
+    // (A model's arrival comes in here a thousand times over, once for each promise, and between two of them the page on
+    // screen is in place again: whatever settles there finds its own. So this must cost nothing.)
+    this.inside = true;
+    this.undoWorld = this.world?.() ?? null;
     if (this.leaving) return;
     this.leaving = true;
     this.page.soon(() => {
@@ -147,18 +145,42 @@ export class StandbyPage {
     prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
       return self.inside && !self.unbound ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
+    const oneAgain = [this.twoOf(win, OWN_GLOBALS, this.globals, this.theirs), this.twoOf(win.console, CONSOLE_METHODS, this.console, this.theirConsole)];
     return () => {
+      for (const undo of oneAgain) undo();
       prototype.then = then;
       for (const k of Object.keys(own)) delete (doc as unknown as Record<string, unknown>)[k];
     };
   }
 
+  /**
+   * Of each of `keys` on `at` two versions, until the returned function is called: whoever reads or sets it has `mine`
+   * while this page is {@link entered}, and else `theirs`, which is what stays.
+   */
+  private twoOf(at: object, keys: readonly string[], mine: Record<string, unknown>, theirs: Record<string, unknown>): () => void {
+    const o = at as Record<string, unknown>, was = keys.map((k) => Object.getOwnPropertyDescriptor(o, k));
+    for (const k of keys) {
+      theirs[k] = o[k];
+      // (The browser doesn't read the property: it calls what was last put there.)
+      if (HANDLERS.includes(k)) o[k] = (...a: unknown[]) => {
+        const fn = (this.inside ? mine : theirs)[k];
+        return typeof fn === 'function' ? fn.apply(at, a) : undefined;
+      };
+      Object.defineProperty(o, k, { configurable: true, enumerable: true, get: () => (this.inside ? mine : theirs)[k], set: (v) => void ((this.inside ? mine : theirs)[k] = v) });
+    }
+    return () => keys.forEach((k, i) => {
+      if (was[i]) Object.defineProperty(o, k, was[i]);
+      else delete o[k];
+      if (o[k] !== theirs[k]) o[k] = theirs[k];
+    });
+  }
+
   /** The page on screen again. */
   leave(): void {
-    const undo = this.inside;
-    this.inside = null;
-    if (!undo) return;
-    undo();
+    if (!this.inside) return;
+    this.inside = false;
+    this.undoWorld?.();
+    this.undoWorld = null;
     this.onLeave?.();
   }
 
