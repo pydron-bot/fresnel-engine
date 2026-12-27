@@ -1,5 +1,5 @@
+import { modelCost, type ModelTown } from './townModels';
 import { pointInPolygon } from '../../src/world/cityMap';
-import type { MapFile } from '../curbside-city/workshop/mapFile';
 import { centreLine, closest, xy, type Point } from './curbsideMaker';
 import { stepPoint, type Group } from './curbsideTasks';
 
@@ -16,9 +16,21 @@ export function newWarnings(m: MapFile, before?: MapFile): MapWarning[] {
   return checkTown(m).filter((w) => !known.has(id(w)));
 }
 /** Advice about the actual directed graph. A dead end with room to turn back is legal. */
-export function checkTown(m: MapFile): MapWarning[] {
+export function checkTown(m: ModelTown): MapWarning[] {
   const warnings: MapWarning[] = [];
   const spawn = m.places.spawn;
+  const models = modelCost(m);
+  // Allow for the rest of the scene. This is a conservative estimate with every placement visible.
+  if (models.draws > 60 || models.triangles > 150000)
+    warnings.push({
+      text:
+        'Heavy for a phone · models alone add ' +
+        models.draws +
+        ' draws and ' +
+        models.triangles.toLocaleString() +
+        ' triangles. Use fewer copies or simpler models.',
+      point: m.townModels![0],
+    });
   const roads = m.roads.edges
     .filter((e) => !e.access || String(e.access) === 'open')
     .map((e) => ({ e, line: centreLine(m, e) }));

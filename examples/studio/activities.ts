@@ -1,6 +1,7 @@
 import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
+import { storyFields } from './curbsideStory';
 import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
 import { emptyContent } from '../curbside-city/workshop/mapContent';
 const singular = { jobs: 'job', races: 'race', frenzies: 'frenzy', payphones: 'payphone', packages: 'package' };
@@ -165,18 +166,7 @@ export class Activities {
       );
       button('Delete step', () => host.edit((m) => m.content.jobs[i].steps.splice(k, 1))).disabled =
         steps.length === 1;
-      for (const phase of ['intro', 'outro'] as const)
-        job[phase]?.forEach((line, j) => {
-          const who = document.createElement('p');
-          who.textContent = phase + ' · ' + line.who;
-          root.append(who);
-          const script = document.createElement('textarea');
-          script.rows = 3;
-          script.setAttribute('aria-label', phase + ' ' + (j + 1));
-          script.value = line.text;
-          script.onchange = () => host.edit((m) => (m.content.jobs[i][phase]![j].text = script.value.trim()));
-          root.append(script);
-        });
+      storyFields(root, c, i, k, (fn) => host.edit(fn), { button, picker, field });
       return;
     }
     if (g === 'races') {

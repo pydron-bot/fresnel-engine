@@ -245,3 +245,148 @@ it('fills a short street with a few people, and the published places as before',
     for (const { crowd, parked } of [LOAD_SIZES.full, LOAD_SIZES.phone])
       expect(streetLoad({ crowd, parked }, metres(m)), m.id).toEqual({ crowd, parked });
 });
+
+import { call, timeLimit, police, type StoryStep } from '../examples/studio/curbsideStory';
+it('keeps five steps, limits, required cars, a call, police and closing dialogue in one playable file', () => {
+  const doc = fresh();
+  doc.edit((m) => {
+    addActivity(m, 'jobs', [10, 0]);
+    const job = m.content.jobs[0];
+    const s: StoryStep = { kind: 'enter', text: 'Take a car', archetype: 'sedan' };
+    timeLimit(s, 40);
+    call(s, 0, { who: 'Dispatch', text: 'Find the sedan.' });
+    police(s, 2);
+    job.steps = [
+      s,
+      { kind: 'loseHeat', text: 'Get clear' },
+      ...job.steps,
+      { kind: 'survive', text: 'Wait', seconds: 5 },
+      { kind: 'deliver', text: 'Deliver', x: 30, z: 0 },
+    ];
+    job.outro = [{ who: 'Dispatch', text: 'We are even.' }];
+  });
+  const job = readMap(doc.exportForGame()).content.jobs[0];
+  expect(job.steps.length).toBe(5);
+  expect(job.steps[0]).toMatchObject({
+    archetype: 'sedan',
+    timer: 40,
+    start: [
+      { do: 'say', lines: [{ who: 'Dispatch', text: 'Find the sedan.' }] },
+      { do: 'wanted', stars: 2 },
+    ],
+  });
+  expect(job.outro).toEqual([{ who: 'Dispatch', text: 'We are even.' }]);
+});
+it('removes a call or police cue without changing the other step actions', () => {
+  const s: StoryStep = { kind: 'loseHeat', start: [{ do: 'scene' }] };
+  police(s, 1);
+  call(s, 0, { who: 'Dispatch', text: 'Go' });
+  police(s, 0);
+  police(s, -1);
+  call(s, 0);
+  expect(s.start).toEqual([{ do: 'scene' }]);
+  expect(() => timeLimit(s, -1)).toThrow();
+});
+
+import { testDriveFile } from '../examples/studio/curbsideDrive';
+it('plays the chosen race first without rewriting the source', () => {
+  const doc = fresh();
+  const edges = RoadGraph.fromNetwork(doc.map.roads.nodes, doc.map.roads.edges).edges;
+  expect(streetLoad(LOAD_SIZES.phone, roadMetresOf(edges))).toEqual({ parked: 13, crowd: 13 });
+  doc.edit((m) => {
+    for (const x of [0, 20, 40]) addActivity(m, 'races', [x, 3]);
+  });
+  const original = doc.export();
+  const sorted = readMap(testDriveFile(original, 1));
+  expect(sorted.content.races.map((r) => r.id)).toEqual(['race2', 'race3', 'race1']);
+  expect(doc.exportForGame()).toEqual(original);
+  expect(testDriveFile(original, 0)).toEqual(original);
+});
+
+import { townModel, placeModel, modelSize, modelCost, deleteModel } from '../examples/studio/townModels';
+it('keeps one checked model across copies, undo, export and reopen', () => {
+  const bytes = Uint8Array.from(readFileSync('examples/public/studio-samples/trail-windmill.glb')).buffer;
+  const asset = townModel('Windmill', bytes),
+    doc = fresh(),
+    before = doc.export();
+  doc.edit((m) => {
+    placeModel(m, asset, 15, 12);
+    placeModel(m, asset, 30, 12, m.townModels![0]);
+    m.townModels![1].heading = 1;
+  });
+  const again = new CurbsideDocument(doc.exportForGame());
+  expect(again.map.modelSources?.length).toBe(1);
+  expect(again.map.townModels?.[1]).toMatchObject({ solid: true, heading: 1 });
+  expect(modelCost(again.map).triangles).toBe(modelSize(asset).triangles * 2);
+  expect(() =>
+    again.edit((m) => {
+      m.modelSources![0].id = 'broken';
+    }),
+  ).toThrow(/Damaged/);
+  expect(() =>
+    again.edit((m) => {
+      m.townModels![1].scale = 0;
+    }),
+  ).toThrow(/scale/);
+  again.edit((m) => {
+    deleteModel(m, 0);
+    deleteModel(m, 0);
+  });
+  expect(again.map.modelSources).toBeUndefined();
+  again.history(false);
+  expect(again.map.townModels).toHaveLength(2);
+  doc.history(false);
+  expect(doc.export()).toEqual(before);
+});
+
+import { dispatcher } from '../examples/studio/townDispatch';
+import type { ActiveMissionSnapshot } from '../examples/curbside-city/missions';
+it('runs custom town cues once per step and reopens a timed-out job without paying it', () => {
+  const calls: string[] = [];
+  const first: StoryStep = { kind: 'enter', archetype: 'van', timer: 15, timeout: 'Missed the ferry' };
+  call(first, 0, { who: 'Quay', text: 'Find the van' });
+  police(first, 2);
+  const second: StoryStep = { kind: 'goto' };
+  police(second, 0);
+  const snap: ActiveMissionSnapshot = {
+    job: { id: 'quay', title: 'Delivery', reward: 50, steps: [first, second] },
+    stepIdx: 0,
+    stepText: '',
+    goalText: '',
+    targetPos: null,
+    progress: 0,
+    goal: 1,
+    timer: 0,
+    dialogue: [],
+  };
+  const tick = dispatcher({
+    getActiveJob: () => snap,
+    triggerPayphoneJob(id) {
+      calls.push('retry ' + id);
+      return true;
+    },
+    applyArchetypeVehicle(id) {
+      calls.push(id);
+    },
+    simulateCrossingWanted(s) {
+      calls.push('police ' + s);
+    },
+    setHeat(s) {
+      calls.push('heat ' + s);
+    },
+  });
+  expect(tick()).toContain('Quay · Find the van');
+  snap.timer = 10;
+  expect(tick()).toBe('5 s');
+  expect(tick()).toBe('5 s');
+  snap.timer = 15;
+  expect(tick()).toBe('Missed the ferry');
+  tick();
+  expect(calls).toEqual(['van', 'police 2', 'retry quay']);
+  snap.timer = 0;
+  tick();
+  snap.stepIdx = 1;
+  tick();
+  tick();
+  expect(calls.slice(3)).toEqual(['van', 'police 2', 'heat 0']);
+});

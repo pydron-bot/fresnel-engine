@@ -2,6 +2,8 @@
 
 Open [Curbside Studio](../../examples/studio/curbside.html) on the served site. Choose **New town**, give it a name and choose **Create town**. A new local draft starts with a coast, residential district, two junctions and a two-way street. The mint dot is the start. Duplicate town names get different file IDs.
 
+For custom scenery, timed calls and choosing a race, see [Bring a model and a story to Curbside](curbside-maker-2.md).
+
 ## Draw the plan
 
 - In **Build → Roads**, tap corners or trace a street. Touch an existing street with either end to make a junction. A road may leave a street and come back to it, for a block. The arrow points from the first end to the last. **Highlight** marks the side you choose. Drag dots or tap an existing line for another bend. The yellow deck stays at the height you set until you change it. Set zero to return to the ground. Leave enough room on both sides for the ramps. Use **Finish** to save the change.
@@ -38,4 +40,4 @@ On a 390 × 780 touch viewport the automation took 21 taps, four picker selectio
 
 ![Seafront sprint finish](curbside-maker/12-race-won.png)
 
-Software WebGPU on the phone tier peaked at 69 draws and 67,259 triangles. The probe recorded zero render or compute pipeline creations from frame two through the finish. These counts describe this short, straight sprint in a tiny town. They cannot predict hardware frame rates. The number of people and parked cars goes by the length of the roads, so the starter street has a small crowd. The pictures were made before that, and before the START label moved above its dot. The race command in the game currently cycles through races independently of which race is selected in the editor. The test serves the downloaded file at its public URL through Playwright, clears the previous handoff and compares the bytes handed to the game.
+Software WebGPU on the phone tier peaked at 69 draws and 67,259 triangles. The probe recorded zero render or compute pipeline creations from frame two through the finish. These counts describe this short, straight sprint in a tiny town. They cannot predict hardware frame rates. The number of people and parked cars goes by the length of the roads, so the starter street has a small crowd. The pictures were made before that, and before the START label moved above its dot. Test drive offers the selected race first. The test serves the downloaded file at its public URL through Playwright, clears the previous handoff and compares the bytes handed to the game.
