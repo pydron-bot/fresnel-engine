@@ -327,6 +327,22 @@ describe('street furniture in one draw', () => {
     }
     expect(mesh(props)).toBe(first);
   });
+
+  it('has room for a ring of furniture seen from its empty middle', async () => {
+    const scene = new THREE.Group();
+    const root = new THREE.Group();
+    root.name = 'hydrant';
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+    scene.add(root);
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene } as never);
+    const placed = Array.from({ length: 60 }, (_, i) => ({ kind: 'hydrant', x: 100 * Math.cos((i / 60) * 2 * Math.PI), z: 100 * Math.sin((i / 60) * 2 * Math.PI), heading: 0 }));
+    const props = new PropInstancer(new THREE.Scene(), placed as never, undefined, () => 0, { modelPaints: true });
+    props.updateCulling(0, 0, 105);
+    await props.upgradeFromGlb('props.glb');
+    props.setMerged(true, 105);
+    // All of them stand within reach.
+    expect((props as unknown as { merged: { count: number } }).merged.count).toBe(60);
+  });
 });
 
 describe('FreeRanges', () => {

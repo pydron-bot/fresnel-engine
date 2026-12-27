@@ -722,20 +722,24 @@ export class PropInstancer implements KnockProps {
         } else cells.set(`${cx},${cz}`, [cx, cz, vertices, 1]);
       }
     }
-    // The most there can be round any centre: whole cells, a cell's diagonal further than the radius.
+    // The most there can be round any centre, also one with nothing beside it: whole cells, a cell's diagonal further
+    // than the radius.
     const reach = radius / CELL + Math.SQRT2;
+    const span = Math.floor(reach);
+    const round = new Map<string, [vertices: number, items: number]>();
     let vertices = 0;
     let items = 0;
-    for (const [ax, az] of cells.values()) {
-      let v = 0;
-      let n = 0;
-      for (const [cx, cz, cv, cn] of cells.values()) {
-        if (Math.hypot(cx - ax, cz - az) > reach) continue;
-        v += cv;
-        n += cn;
+    for (const [cx, cz, cv, cn] of cells.values()) {
+      for (let x = -span; x <= span; x++) {
+        for (let z = -span; z <= span; z++) {
+          if (Math.hypot(x, z) > reach) continue;
+          const key = `${cx + x},${cz + z}`;
+          let sum = round.get(key);
+          if (!sum) round.set(key, (sum = [0, 0]));
+          vertices = Math.max(vertices, (sum[0] += cv));
+          items = Math.max(items, (sum[1] += cn));
+        }
       }
-      vertices = Math.max(vertices, v);
-      items = Math.max(items, n);
     }
     if (vertices === 0) return null;
     this.merged?.dispose();

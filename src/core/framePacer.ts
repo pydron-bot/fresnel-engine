@@ -261,7 +261,8 @@ export class FramePacer {
       });
     };
     look();
-    setTimeout(() => { if (this.now() - this.seen < LATE) go(); }, FRAME_WITHIN);
+    // (A hidden page shows nothing that could be stuck: there the work goes on as fast as the timers let it.)
+    setTimeout(() => { if (this.now() - this.seen < LATE || (typeof document !== 'undefined' && document.hidden)) go(); }, FRAME_WITHIN);
   }
 
   private readonly frame = (t: number): void => {

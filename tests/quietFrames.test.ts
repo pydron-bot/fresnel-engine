@@ -73,6 +73,8 @@ describe('quietFrames', () => {
       s.at.value.x = 5;
     });
     expect([...new Uint32Array(ours.uniforms.buffer.buffer)]).toEqual([...new Uint32Array(three.uniforms.buffer.buffer)]);
+    // (Both write with the quiet one's views by now: a whole number is checked against itself written out.)
+    expect(new Uint32Array(ours.uniforms.buffer.buffer)[ours.uniforms.uniforms[2].offset]).toBe(9);
     both((s) => (s.storage.attribute = { id: 5, isIndirectStorageBufferAttribute: true }));
     both((s) => {
       s.sampled.texture = { id: 9, version: 1 };

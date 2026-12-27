@@ -144,6 +144,30 @@ describe('FramePacer: work between the frames of a running game', () => {
     p.stop();
   });
 
+  it('with nothing being played, works on at full speed on a hidden page, which gets no frames', async () => {
+    vi.useFakeTimers();
+    try {
+      const took = async (hidden: boolean) => {
+        vi.stubGlobal('document', { hidden });
+        const from = Date.now();
+        let done = 0;
+        const p = new FramePacer({ now: () => Date.now(), requestFrame: (fn) => void setTimeout(() => fn(Date.now()), 250) });
+        p.nonstop(100);
+        void (async () => { for (let i = 0; i < 40; i++) { await p.next(); await new Promise((r) => setTimeout(r, 50)); } done = Date.now(); })();
+        await vi.advanceTimersByTimeAsync(20000);
+        p.stop();
+        return done - from;
+      };
+      const hidden = await took(true);
+      expect(hidden).toBeGreaterThan(1900);
+      expect(hidden).toBeLessThan(3000);
+      expect(await took(false)).toBeGreaterThan(hidden * 1.5);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('with nothing being played, gives the GPU no more while the picture is stuck behind it', async () => {
     vi.useFakeTimers();
     try {
