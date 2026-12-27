@@ -2,6 +2,7 @@ import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
 import { destinations, objectiveFields, positive, switchKind } from './jobFields';
+import { actionFields, failureFields } from './jobActions';
 import { storyFields } from './curbsideStory';
 import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
 import { emptyContent } from '../curbside-city/workshop/mapContent';
@@ -49,6 +50,10 @@ export class Activities {
       s.onchange = () => {
         set(s.selectedIndex);
         if (!s.isConnected) return;
+        if (label.startsWith('Add ')) {
+          s.selectedIndex = 0;
+          return;
+        }
         this.render(root, raw, host);
         locate();
       };
@@ -182,7 +187,17 @@ export class Activities {
       ).disabled = steps.length >= 40;
       button('Delete step', () => host.edit((m) => m.content.jobs[i].steps.splice(k, 1))).disabled =
         steps.length === 1;
-      storyFields(root, c, i, k, (fn) => host.edit(fn), { button, picker, field });
+      const tools: Parameters<typeof failureFields>[3] = {
+        root,
+        ...controls,
+        update: (fn) => host.edit((m) => fn(m.content.jobs[i].steps[k])),
+        place: (fn, hint) => host.place((m, p) => fn(m.content.jobs[i].steps[k], p), hint),
+        locate: host.locate,
+      };
+      storyFields(root, c, i, k, (fn) => host.edit(fn), controls);
+      failureFields(c, i, k, tools);
+      actionFields(c, i, k, 'start', tools);
+      actionFields(c, i, k, 'done', tools);
       return;
     }
     if (g === 'races') {

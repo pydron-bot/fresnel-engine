@@ -47,3 +47,33 @@ it('preserves the cast, cues, deadline and path across objective edits', () => {
   });
   expect(destinations(c, c.jobs[0], 1)).toEqual([[5, 6]]);
 });
+
+import { newAction, newFailure } from '../examples/studio/jobActions';
+it('authors every action and failure with references the map importer can resolve', () => {
+  const m = town(),
+    j = m.content.jobs[0],
+    s = j.steps[0];
+  expect(() => newFailure(j, 0, 'lost')).toThrow('car');
+  expect(() => newAction(j, 0, 'start', 'board')).toThrow('person');
+  for (const kind of [
+    'spawnCar',
+    'spawnCar',
+    'spawnPed',
+    'spawnPed',
+    'wanted',
+    'give',
+    'drive',
+    'board',
+    'tow',
+    'say',
+  ] as const) {
+    (s.start ??= []).push(newAction(j, 0, 'start', kind, [5, 10]));
+  }
+  s.done = [newAction(j, 0, 'done', 'alight')];
+  for (const key of ['down', 'damaged', 'wrecked', 'lost', 'reach'] as const)
+    (s.fail ??= []).push(newFailure(j, 0, key));
+  const imported = readMap(encodeMap(m)).content.jobs[0].steps[0];
+  expect(imported).toMatchObject(s);
+  expect(imported.fail![4]).toMatchObject({ reach: 'person1', by: ['person2'] });
+  expect(imported.start![8]).toMatchObject({ tag: 'car1', truck: 'car2' });
+});
