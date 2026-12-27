@@ -48,6 +48,7 @@ export * from './replicationTrial';
 export * from './worldTiles';
 export * from './worldRoads';
 export * from './townTraffic';
+export * from './town';
 export * from './worldArchive';
 export * from './worldAssets';
 export * from './worldRuntime';

@@ -1,0 +1,315 @@
+import { flatPatch, span, stride, segments } from './landscape';
+import { kinds, limits, type Kind } from './buildings/parcel';
+import { sample } from './buildings/layout';
+import {
+  gradeRoads,
+  layoutRoads,
+  roadGround,
+  roadStation,
+  roadStyles,
+  type RoadDesign,
+  type RoadPoint,
+} from './worldRoads';
+import type { StudioTile } from './worldTiles';
+import { beside } from './townTraffic';
+
+export const townKinds = ['cottage', ...kinds] as const;
+export type TownKind = Kind | 'cottage';
+export interface TownHouse extends RoadPoint {
+  id: string;
+  kind: TownKind;
+  width: number;
+  depth: number;
+  turn: number;
+  seed: number;
+  palette: number;
+}
+export interface RoadFront {
+  road: string;
+  side: -1 | 0 | 1;
+  kinds: TownKind[];
+  setback: number;
+  lamps: number;
+  signs: number;
+  trees: number;
+}
+export interface TownSettings {
+  cars: number;
+  people: number;
+  fronts: RoadFront[];
+  pinned: TownHouse[];
+  woods: { x: number; z: number; radius: number; spacing: number }[];
+  water: number | null;
+}
+export interface TownDocument {
+  roads: RoadDesign[];
+  town: TownSettings;
+}
+export interface TownProp extends RoadPoint {
+  kind: 'lamp' | 'sign' | 'tree';
+  turn: number;
+  seed: number;
+}
+export const emptyTown = (): TownSettings => ({
+  cars: 8,
+  people: 10,
+  fronts: [],
+  pinned: [],
+  woods: [],
+  water: null,
+});
+export const streetFrontage = (road: string): RoadFront => ({
+  road,
+  side: 0,
+  kinds: ['keys', 'shop'],
+  setback: 2,
+  lamps: 14,
+  signs: 30,
+  trees: 12,
+});
+
+export function harbourTown(): TownDocument {
+  const street = (id: string, p: number[][]): RoadDesign => ({
+    id,
+    style: { ...roadStyles.Street, threshold: 1.5 },
+    points: p.map(([x, z]) => ({ x, z, y: 0 })),
+  });
+  return {
+    roads: [
+      street('Quay', [
+        [-55, 27],
+        [-31, 23],
+        [0, 23],
+        [23, 23],
+        [55, 25],
+      ]),
+      street('Market', [
+        [-16, 49],
+        [-16, 23],
+        [-16, -13],
+        [-16, -53],
+      ]),
+      street('Orchard', [
+        [-55, -13],
+        [-16, -13],
+        [17, -13],
+        [53, -20],
+      ]),
+    ],
+    town: {
+      ...emptyTown(),
+      water: -1.3,
+      cars: 11,
+      people: 16,
+      fronts: [
+        { ...streetFrontage('Quay'), side: -1, kinds: ['shop', 'keys', 'brick'] },
+        { ...streetFrontage('Market'), kinds: ['keys', 'shop', 'keys'] },
+        { ...streetFrontage('Orchard'), kinds: ['brick', 'keys', 'shop'] },
+      ],
+      woods: [{ x: 28, z: -41, radius: 17, spacing: 4.1 }],
+    },
+  };
+}
+export function harbourTerrain(): StudioTile[] {
+  const tiles: StudioTile[] = [];
+  for (let tz = -1; tz <= 1; tz++)
+    for (let tx = -1; tx <= 1; tx++) {
+      const terrain = flatPatch();
+      for (let a = 0; a < stride; a++)
+        for (let b = 0; b < stride; b++) {
+          const x = span * (tx + b / segments - 0.5),
+            z = span * (tz + a / segments - 0.5);
+          const coast = Math.min(
+            36 - z + 3 * Math.sin(x * 0.14) + 22 * Math.exp(-(((x + 16) / 12) ** 2)),
+            Math.hypot(x - 26, (z - 34) * 0.55) - 10,
+          );
+          const k = a * stride + b;
+          terrain.heights[k] =
+            Math.max(-4, Math.min(-0.12, coast * 0.58)) +
+            Math.max(0, -z - 26) * (0.055 + 0.025 * Math.cos(x * 0.18));
+          terrain.paint[k] = coast < 3 ? 0xd8b885 : z < -26 ? 0x618652 : 0x83a861;
+        }
+      tiles.push({ x: tx, z: tz, terrain, nodes: [] });
+    }
+  return tiles;
+}
+function within(value: number, min: number, max: number) {
+  if (!Number.isFinite(value) || value < min || value > max)
+    throw Error('Town value outside ' + min + ' to ' + max);
+}
+function sizes(kind: TownKind) {
+  return kind === 'cottage' ? [7.6, 6] : [limits(kind).width[0], limits(kind).depth[0]];
+}
+function validateTown(t: TownSettings) {
+  for (const n of [t.cars, t.people]) {
+    within(n, 0, 48);
+    if (!Number.isInteger(n)) throw Error('Use a whole number of travellers');
+  }
+  if (t.water !== null) within(t.water, -12, 12);
+  within(t.fronts.length, 0, 64);
+  within(t.woods.length, 0, 16);
+  within(t.pinned.length, 0, 40);
+  for (const f of t.fronts) {
+    if (![-1, 0, 1].includes(f.side) || !Array.isArray(f.kinds) || !f.kinds.every((k) => townKinds.includes(k)))
+      throw Error('Unknown frontage');
+    within(f.setback, 0, 12);
+    for (const n of [f.lamps, f.signs, f.trees]) if (n !== 0) within(n, 4, 100);
+  }
+  for (const p of t.pinned) {
+    if (!townKinds.includes(p.kind) || typeof p.id !== 'string') throw Error('Unknown house');
+    within(p.seed, 0, 4294967295);
+    within(p.palette, 0, 5);
+    within(p.turn, -100, 100);
+    within(p.y, -12, 12);
+    const [w, d] = sizes(p.kind);
+    if (p.width !== w || p.depth !== d) throw Error('House size does not match kind');
+  }
+  for (const a of t.woods) {
+    within(a.spacing, 3, 20);
+    within(a.radius, 1, 60);
+    within(a.x, -60, 60);
+    within(a.z, -60, 60);
+  }
+}
+function axes(h: TownHouse) {
+  const c = Math.cos(h.turn),
+    s = Math.sin(h.turn);
+  return [
+    { x: c, z: -s, w: h.width / 2 },
+    { x: s, z: c, w: h.depth / 2 },
+  ];
+}
+function near(h: TownHouse, p: Pick<RoadPoint, 'x' | 'z'>, pad: number) {
+  return axes(h).every((a) => Math.abs((h.x - p.x) * a.x + (h.z - p.z) * a.z) < a.w + pad);
+}
+export function housesOverlap(a: TownHouse, b: TownHouse) {
+  const x = axes(a),
+    z = axes(b);
+  return [...x, ...z].every(
+    (v) =>
+      Math.abs(v.x * (b.x - a.x) + v.z * (b.z - a.z)) <
+      [...x, ...z].reduce((w, q) => w + q.w * Math.abs(q.x * v.x + q.z * v.z), 1.1),
+  );
+}
+export function resizeTownHouse(h: TownHouse, kind: TownKind) {
+  const [width, depth] = sizes(kind);
+  return { ...h, kind, width, depth };
+}
+/** Recompute from source, reserving manual lots before filling in road order. */
+export function planTown(source: StudioTile[], doc: TownDocument) {
+  const { town: t } = doc;
+  validateTown(t);
+  const layout = layoutRoads(source, doc.roads);
+  const tiles = gradeRoads(source, layout.roads);
+  const houses: TownHouse[] = [],
+    props: TownProp[] = [];
+  const floor = (x: number, z: number) => {
+    if (
+      !Number.isFinite(x + z) ||
+      !tiles.some((q) => Math.max(Math.abs(q.x * span - x), Math.abs(q.z * span - z)) <= span / 2)
+    )
+      return -Infinity;
+    return roadGround(tiles, x, z);
+  };
+  const dry = (y: number) => Number.isFinite(y) && (t.water === null || y > t.water + 0.12);
+  function place(h: TownHouse) {
+    if (houses.length >= 40 || houses.some((q) => housesOverlap(q, h) || q.id === h.id)) return false;
+    if (layout.roads.some((r) => r.line.some((p) => near(h, p, r.style.width / 2 + r.style.sidewalk + 0.45))))
+      return false;
+    const [u, v] = axes(h);
+    let low = Infinity,
+      high = -Infinity;
+    for (let j = 0; j <= Math.ceil(h.depth); j++)
+      for (let i = 0; i <= Math.ceil(h.width); i++) {
+        const x = (i / Math.ceil(h.width)) * h.width - u.w,
+          z = (j / Math.ceil(h.depth)) * h.depth - v.w;
+        const y = floor(h.x + x * u.x + z * v.x, h.z + x * u.z + z * v.z);
+        if (!dry(y)) return false;
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+      }
+    if (high - low > 2.5) return false;
+    houses.push(t.pinned.includes(h) ? { ...h } : { ...h, y: high + 0.015 });
+    return true;
+  }
+  for (const h of t.pinned)
+    if (!place(h)) throw Error('Move the pinned house clear of roads, water and neighbours first.');
+  const pinned = new Set(t.pinned.map((h) => h.id));
+  const lines = t.fronts.flatMap((f) => {
+    const r = layout.roads.find((q) => q.id === f.road);
+    return !r ? [] : (f.side ? [f.side] : [-1, 1]).map((side) => ({ f, r, side, end: r.line.at(-1)!.s }));
+  });
+  for (const { f, r, side, end } of lines) {
+    if (!f.kinds.length) continue;
+    for (let s = 1, i = 0; s < end; i++) {
+      const id = r.id + '/' + side + '/' + i;
+      const kind = f.kinds[i % f.kinds.length],
+        [width, depth] = sizes(kind);
+      const p = roadStation(r, s + width / 2);
+      s += width + 2.6;
+      if (pinned.has(id) || p.section !== 'cut' || p.s + width / 2 > end) continue;
+      const q = beside(p, side * (r.style.width / 2 + r.style.sidewalk + Math.max(0.7, f.setback) + depth / 2));
+      let seed = 123;
+      for (const c of id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+      place({
+        id,
+        x: q.x,
+        y: q.y,
+        z: q.z,
+        kind,
+        width,
+        depth,
+        seed,
+        palette: seed % 6,
+        turn: Math.atan2(side * p.dz, -side * p.dx),
+      });
+    }
+  }
+  function prop(kind: TownProp['kind'], x: number, z: number, turn: number, seed: number) {
+    const y = floor(x, z),
+      gap = kind === 'tree' ? 1.4 : 0.25;
+    if (
+      !dry(y) ||
+      houses.some((h) => near(h, { x, z }, gap)) ||
+      props.some((p) => Math.hypot(p.x - x, p.z - z) < gap + (p.kind === 'tree' ? 1.45 : 0.55))
+    )
+      return;
+    if (
+      layout.roads.some((r) =>
+        r.line.some((p) => Math.hypot(p.x - x, p.z - z) < r.style.width / 2 + r.style.sidewalk + gap - 0.08),
+      )
+    )
+      return;
+    props.push({ x, y, z, seed, turn, kind });
+  }
+  for (const { f, r, side, end } of lines) {
+    for (const [kind, step] of [
+      ['lamp', f.lamps],
+      ['sign', f.signs],
+      ['tree', f.trees],
+    ] as const) {
+      if (!step) continue;
+      for (let s = kind === 'sign' ? 3 : kind === 'lamp' ? 6 : 10; s < end; s += step) {
+        const p = roadStation(r, s);
+        if (
+          p.section !== 'cut' ||
+          layout.crossings.some((c) => c.arms.some((a) => a.id === r.id && Math.abs(s - a.s) < a.reach + 1))
+        )
+          continue;
+        const q = beside(p, side * (r.style.width / 2 + r.style.sidewalk + (kind === 'tree' ? 1.6 : 0.37)));
+        prop(kind, q.x, q.z, Math.atan2(side * p.dz, -side * p.dx), Math.round(s * 53));
+      }
+    }
+  }
+  for (const a of t.woods) {
+    const n = Math.ceil(a.radius / a.spacing);
+    for (let j = -n; j <= n; j++)
+      for (let i = -n; i <= n; i++) {
+        const seed = (i + n) * 97 + j + n,
+          x = (i + sample(seed, 1) * 0.6) * a.spacing,
+          z = (j + sample(seed, 2) * 0.6) * a.spacing;
+        if (Math.hypot(x, z) <= a.radius && props.length < 500) prop('tree', x + a.x, z + a.z, 0, seed);
+      }
+  }
+  return { tiles, layout, houses, props };
+}

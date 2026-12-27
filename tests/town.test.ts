@@ -55,3 +55,31 @@ it('brakes on red, waits before the line, resumes on green and walks the pavemen
   expect(car.s).toBeGreaterThan(50);
   expect(new TownTraffic(cross(), 0, 0).cars).toHaveLength(0);
 });
+
+import { harbourTerrain, harbourTown, planTown, housesOverlap } from '../src/experimental/town';
+
+it('fills both sides, leaves clear crossings and makes the same channel, bridge and wood each time', () => {
+  const d = harbourTown(),
+    a = planTown(harbourTerrain(), d);
+  expect(a.layout.crossings.length).toBe(2);
+  expect(a.layout.roads[0].line.some((p) => p.section === 'bridge')).toBe(true);
+  expect(a.houses.length).toBeGreaterThan(15);
+  expect(a.props.filter((p) => p.kind === 'tree').length).toBeGreaterThan(30);
+  for (const h of a.houses) {
+    expect(h.y).toBeGreaterThan(d.town.water!);
+    expect(a.houses.some((b) => b !== h && housesOverlap(h, b))).toBe(false);
+  }
+  expect(JSON.stringify(planTown(harbourTerrain(), JSON.parse(JSON.stringify(d))))).toEqual(JSON.stringify(a));
+});
+it('moves a whole street across tiles but reserves a hand-edited lot until released', () => {
+  const d = harbourTown(),
+    source = harbourTerrain();
+  const [fixed, other] = planTown(source, d).houses;
+  d.town.pinned.push({ ...fixed, palette: 2 });
+  for (const p of d.roads[0].points) p.z += 2;
+  const next = planTown(source, d);
+  expect(next.houses.find((h) => h.id === fixed.id)).toEqual({ ...fixed, palette: 2 });
+  expect(next.houses.find((h) => h.id === other.id)?.z).toBeCloseTo(other.z + 2);
+  d.town.pinned[0].z = 54;
+  expect(() => planTown(source, d)).toThrow(/pinned/);
+});
