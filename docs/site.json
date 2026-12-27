@@ -47,7 +47,7 @@
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md"
         },
         {
-          "title": "Licence",
+          "title": "License",
           "text": "MIT, for the engine and its tools",
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/LICENSE"
         }
@@ -370,6 +370,11 @@
       "ask": "map town level editor workshop",
       "names": "",
       "pages": "curbside-places curbside-travel"
+    },
+    {
+      "ask": "entry subpath exports module package supported experimental deprecated",
+      "names": "",
+      "pages": "import-paths compatibility"
     },
     {
       "ask": "upgrade update version migrate breaking",
@@ -826,6 +831,15 @@
       "groups": [
         {
           "pages": [
+            {
+              "file": "docs/reference/import-paths.md",
+              "name": "import-paths",
+              "title": "Import paths and what is promised",
+              "text": "Where each name lives, and which of them will still be there in the next version.",
+              "kind": "reference",
+              "reader": "code",
+              "status": "experimental"
+            },
             {
               "file": "docs/roadmap/support.md",
               "name": "checks",
