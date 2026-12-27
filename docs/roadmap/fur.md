@@ -63,24 +63,24 @@ Everything else is the coat's: a `FurLook` of 21 numbers and colours, such as ho
 
 ## What it draws
 
-| Tier | Strands | Pieces of each | Layers | Drops | Triangles of the page's fox |
-|---|---:|---:|---:|---:|---:|
-| Phone, low | 8,500 | 5 | 11 | 260 | about 180,000 |
-| Medium | 22,000 | 6 | 12 | 700 | about 560,000 |
-| High | 105,000 | 6 | none | 1,600 | about 1,200,000 |
-| Ultra | 190,000 | 7 | none | 2,600 | about 2,500,000 |
+| Tier | Strands | Pieces of each | Fine undercoat, 3 pieces | Layers | Drops | Triangles of the page's fox |
+|---|---:|---:|---:|---:|---:|---:|
+| Phone, low | 8,500 | 5 | none | 11 | 260 | about 180,000 |
+| Medium | 22,000 | 6 | none | 12 | 700 | about 560,000 |
+| High | 58,000 | 6 | 100,000 | none | 1,600 | about 1,200,000 |
+| Ultra | 104,000 | 7 | 220,000 | none | 2,600 | about 2,500,000 |
 
-A strand is a ribbon that faces the eye and ends in a point. Half are a shorter, finer undercoat. It is never drawn narrower than a pixel, but fainter instead, so that nothing crawls when all is still. That needs multisampling: `antialias: true`, or a pass with `samples: 4`.
+A strand is a ribbon that faces the eye and ends in a point. Each coat says how many are a shorter, finer undercoat. On High and Ultra those are ribbons of three pieces, which makes the coat dense for few triangles; they show only a third of a curl. It is never drawn narrower than a pixel, but fainter instead, so that nothing crawls when all is still. That needs multisampling: `antialias: true`, or a pass with `samples: 4`.
 
 Phones draw layers of the skin, one above the other, with a spot where each hair goes through. Strands grow from the same groom on top of them and make the edge.
 
-Strands take 48 bytes each: 5 MB on High.
+Strands take 48 bytes each: 7.6 MB on High, 15.6 MB on Ultra. If you give `limits: { strands }` alone, that is all there are; add `under` for an undercoat.
 
 From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn. Their number falls as fast as their size on the screen. At four times that distance the layers or the skin take over, and at thirteen times only the skin is left. Set `detail` to keep a level.
 
 ## How it works
 
-- **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the colour of the hair, and light that comes through from behind. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
+- **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the colour of the hair, and light that comes through from behind, seen along the edge of the body where only fur is in its way. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
 - **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 334 kB for the fox on High, 72 kB on a phone.
 - **Lagging behind** comes from a second set of bones, each number on a spring. The tips follow those.
 - **Water** pulls the strands of a tuft together, darkens them and makes the highlight narrow.
@@ -91,6 +91,6 @@ From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn.
 - Strands sort by depth and are never truly transparent. Without multisampling fine fur looks rough.
 - Nothing keeps the fur out of other things: a hand, a collar or the ground go straight through it. The strands themselves don't meet either.
 - `hit` and `brush` go through all triangles and points of the mesh. That suits one animal under a finger, not a herd.
-- At most 65,535 points in the mesh, and four bones for each.
+- At most 65,535 points in the mesh, four bones for each point, and 128 bones in all.
 - The layers show from the side as steps when the fur is long. The strands on top hide most of that.
 - A coat has three tones. For stripes and spots, let `light` and `dark` follow a pattern in the groom; it can only be as fine as the mesh.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { Acting, makeBones, SHAKE } from '../examples/features/fur/acting';
-import { BONES, buildFox, EYE, onFox } from '../examples/features/fur/fox';
+import { bone, BONES, buildFox, EYE, lidTurn, onFox } from '../examples/features/fur/fox';
 import { gridLine, SmoothShape, surfaceOf } from '../examples/features/fur/smooth';
 
 describe('smooth shapes', () => {
@@ -44,6 +44,23 @@ describe('the fox', () => {
     expect(high).toBeLessThan(0.68);
   });
 
+  it('has lids that lie on the eye, with fur, and none where the eye looks out', () => {
+    const upper = bone('lidUL'), rest = new Vector3(EYE.x, EYE.y, EYE.z);
+    let n = 0, furry = 0;
+    for (let i = 0; i < points; i++) if (fox.skinIndex[i * 4] === upper && fox.skinWeight[i * 4] === 1) {
+      n++;
+      const far = new Vector3().fromArray(fox.position, i * 3).distanceTo(rest) / EYE.r;
+      expect(far).toBeGreaterThan(1.03);
+      expect(far).toBeLessThan(1.1);
+      if (fox.tone[i * 4 + 2] > 0.9) furry++;
+    }
+    expect(n).toBeGreaterThan(30);
+    expect(furry).toBeGreaterThan(n / 3);
+    // Shut, the edges meet: the upper lid comes down to the lower one.
+    expect(0.5 - lidTurn(true, 1)).toBeLessThan(-0.45 - lidTurn(false, 1) + 0.08);
+    expect(0.5 - lidTurn(true, 0)).toBeGreaterThan(0.6);
+  });
+
   it('finds the skin near a point', () => {
     const p = onFox(0.03, 0.3, 0.15), q = onFox(...p);
     expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])).toBeLessThan(1e-3);
@@ -72,6 +89,13 @@ describe('acting', () => {
     expect(acting.shakes).toBe(-1);
     for (let i = 0; i < 60 * 6; i++) acting.update(1 / 60);
     expect(acting.joy).toBeLessThan(0.05);
+  });
+
+  it('looks where something moves, unless a hand is on it', () => {
+    const { bones } = makeBones(), acting = new Acting(bones, () => 0), head = bones[bone('head')];
+    const turnedAfter = (side: number): number => { for (let i = 0; i < 90; i++) { acting.watch(side, 0); acting.update(1 / 60); } return head.rotation.y; };
+    const left = turnedAfter(-1), right = turnedAfter(1);
+    expect(right - left).toBeGreaterThan(0.3);
   });
 
   it('does not jump, however long a frame was', () => {

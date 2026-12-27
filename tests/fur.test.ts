@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Bone, BufferAttribute, BufferGeometry, Color, Mesh, PerspectiveCamera, PlaneGeometry, Ray, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from 'three';
+import { Bone, BufferAttribute, BufferGeometry, Color, InstancedBufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, Ray, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from 'three';
 import { BrushField, FUR_LOOKS, FurCoat, furDetail, furLimitsFor } from '../src/experimental/fur';
 import { mixLooks, readyLook } from '../src/experimental/fur/coat';
 import { growRoots, type GroomedMesh } from '../src/experimental/fur/roots';
@@ -122,7 +122,8 @@ describe('looks and levels', () => {
     const phone = furLimitsFor('phone'), high = furLimitsFor('high'), ultra = furLimitsFor('ultra');
     expect(phone.shells).toBeGreaterThan(0);
     expect([high.shells, ultra.shells]).toEqual([0, 0]);
-    expect(high.strands * (high.segments * 2 - 1)).toBeLessThan(1_300_000);
+    expect(high.strands * (high.segments * 2 - 1) + high.under * 5).toBeLessThan(1_300_000);
+    expect(high.strands + high.under).toBeGreaterThan(150_000);
     expect(ultra.strands).toBeGreaterThan(high.strands);
   });
 });
@@ -222,6 +223,46 @@ describe('FurCoat', () => {
     expect(mesh.material).toBe(before);
     expect(mesh.children.length).toBe(0);
     expect(mesh.geometry.getAttribute('position').count).toBeGreaterThan(0);
+  });
+
+  it('grows an undercoat of its own on strong machines, and shares the strands out', () => {
+    const fur = new FurCoat(ball(), { groom, tier: 'high', limits: { strands: 300, under: 700 }, near: 2 }), far = new PerspectiveCamera(30, 1, 0.1, 50);
+    fur.update(0.016, camera);
+    const count = (m: Mesh | null): number => (m!.geometry as InstancedBufferGeometry).instanceCount;
+    expect([count(fur.strands), count(fur.undercoat)]).toEqual([300, 700]);
+    // Each its own part of the roots, none twice.
+    const of = (m: Mesh | null): Float32Array => m!.geometry.getAttribute('furPlace').array as Float32Array;
+    expect(of(fur.strands).length + of(fur.undercoat).length).toBe(fur.roots.place.length);
+    expect(of(fur.undercoat)[0]).toBe(fur.roots.place[1200]);
+    far.position.z = 5;
+    far.updateMatrixWorld();
+    fur.update(0.016, far);
+    expect(count(fur.strands) / count(fur.undercoat)).toBeCloseTo(3 / 7, 1);
+    expect(count(fur.undercoat)).toBeLessThan(300);
+    // A number of strands of one's own is that number.
+    expect(new FurCoat(ball(), { groom, tier: 'high', limits: { strands: 500 } }).undercoat).toBeNull();
+  });
+
+  it('takes no harm from numbers that are none', () => {
+    const fur = new FurCoat(ball(), { groom, tier: 'phone', limits: { strands: 100 } }), at = new Vector3(0, 0, 0.2);
+    fur.wet = Number.NaN;
+    fur.update(Number.NaN, camera);
+    fur.update(-1, camera);
+    expect(fur.time).toBe(0);
+    expect(fur.brush(new Vector3(Number.NaN, 0, 0), new Vector3(1, 0, 0), { radius: 0.1 })).toBe(0);
+    expect(fur.brush(at, new Vector3(Number.NaN, 0, 0), { radius: 0.1 })).toBe(0);
+    expect(fur.brush(at, new Vector3(Infinity, 0, 0), { radius: 0.1 })).toBe(0);
+    expect(fur.brush(at, new Vector3(1, 0, 0), { radius: 0.1, pressure: Number.NaN })).toBe(0);
+    for (let i = 0; i < fur.field.points; i++) expect(fur.brushed(i).every((v) => v === 0)).toBe(true);
+  });
+
+  it('says so when there are more bones than a uniform buffer holds', () => {
+    const g = new SphereGeometry(0.2, 8, 6), count = g.getAttribute('position').count, bones = Array.from({ length: 129 }, () => new Bone()), weight = new Float32Array(count * 4).map((_, i) => (i % 4 ? 0 : 1));
+    g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4));
+    g.setAttribute('skinWeight', new BufferAttribute(weight, 4));
+    const mesh = new SkinnedMesh(g);
+    mesh.bind(new Skeleton(bones));
+    expect(() => new FurCoat(mesh, { groom, tier: 'phone' })).toThrow(/bones/);
   });
 
   it('takes a mesh without an index', () => {
