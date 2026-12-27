@@ -2,7 +2,7 @@
 
 Built directly on **`StormSea`** (`src/webgpu/water/stormSea.ts`) — no fourth sea class, zero paid code/shaders/assets inspected or copied, implemented purely from published papers (Tessendorf 2001, JONSWAP Hasselmann et al. 1973, Horvath 2015, Dupuy & Bruneton 2012, Schlick Fresnel, Beer-Lambert optics) and Fresnel Engine's own code.
 
-Opt-in entry point: `fresnel-engine/experimental` (`src/experimental/openWaterPro.ts`). Guide: [docs/guides/open-water-pro.md](../guides/open-water-pro.md). Showcase: `examples/features/open-water/index.html`.
+Opt-in entry point: `fresnel-engine/experimental` (`src/experimental/openWaterPro.ts`). Guide: [docs/roadmap/open-water.md](../roadmap/open-water.md). Showcase: `examples/features/open-water/index.html`.
 
 ## Proof Sheets (NVIDIA Quadro P1000, Chrome 153, Vulkan WebGPU + WebGL 2)
 

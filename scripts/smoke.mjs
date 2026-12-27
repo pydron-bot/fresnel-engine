@@ -221,6 +221,8 @@ const PAGES = [
   // SFX Lab 3-way VFX comparison (legacy vs procedural EffectsSystem vs SFX Lab flipbooks + volumetric hero).
   { name: 'vfx-sfxlab', path: 'vfx-sfxlab/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:900', 'Digit3:900', 'Digit4:900'], vulkan: true, waitFrames: 2 },
   { name: 'feature-water', path: 'features/water-interaction/index.html', keys: ['Space', 'Space'], vulkan: true, waitFrames: 2 },
+  // A bay: from the sea to the boat, the beach and under water.
+  { name: 'feature-open-water', path: 'features/open-water/index.html', query: 'tier=phone', keys: ['Digit2:900', 'Digit3:900', 'Digit4:1500', 'Digit1:600'], vulkan: true, waitFrames: 2 },
   { name: 'feature-night-streets', path: 'features/night-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-weather', path: 'features/weather-wet-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },

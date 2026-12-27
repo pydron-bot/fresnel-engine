@@ -1349,6 +1349,9 @@ speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a se
 colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
 and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
+For short waves worked out on the graphics card, waves that break on a beach, a wake that lifts the water, and a camera
+that goes under, see [Open water](roadmap/open-water.md) (experimental, built on `StormSea`).
+
 For a town by the sea, where people stand at the water's edge, `StormSea` takes these options as well. Left out, the
 sea looks and costs as before.
 

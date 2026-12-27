@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cos, float, Fn, mat3, mix, normalize, positionGeometry, sin, texture, uniform, vec2, vec3,
+  attribute, cos, float, Fn, mat3, mix, normalGeometry, normalize, positionGeometry, sin, transformNormalToView, uniform, varyingProperty, vec2, vec3,
 } from 'three/tsl';
 import { DEFAULT_SEA_WAVES, type SeaWave } from './stormSea';
 import type { FftWaveCascades } from './fftWaves';
@@ -50,6 +50,9 @@ interface PreparedWave {
   omega: number;
   dx: number;
   dz: number;
+  /** The same with the wind along +x. */
+  lx: number;
+  lz: number;
   calm: number;
   storm: number;
 }
@@ -57,9 +60,9 @@ interface PreparedWave {
 function prepareWaves(waves: readonly SeaWave[], windAngleDeg: number): PreparedWave[] {
   const rad = (windAngleDeg * Math.PI) / 180;
   return waves.map((w) => {
-    const a = rad + (w.angle * Math.PI) / 180;
+    const off = (w.angle * Math.PI) / 180, a = rad + off;
     const k = TAU / w.length;
-    return { k, omega: Math.sqrt(G * k), dx: Math.cos(a), dz: Math.sin(a), calm: w.calm, storm: w.storm };
+    return { k, omega: Math.sqrt(G * k), dx: Math.cos(a), dz: Math.sin(a), lx: Math.cos(off), lz: Math.sin(off), calm: w.calm, storm: w.storm };
   });
 }
 
@@ -121,6 +124,7 @@ export class GpuFloaters {
   private readonly uState = uniform(0.25);
   private readonly uLevel: N;
   private readonly uWaveScale: N;
+  private readonly uWind = uniform(new THREE.Vector2(1, 0));
   private readonly uSteepness: N;
 
   constructor(opts: GpuFloatersOptions = {}) {
@@ -130,10 +134,11 @@ export class GpuFloaters {
     this.uWaveScale = uniform(opts.waveScale ?? 1);
     this.uSteepness = uniform(opts.steepness ?? 0.72);
 
-    const waves = prepareWaves(opts.waves ?? DEFAULT_SEA_WAVES, opts.windAngle ?? 30);
+    this.setWind(opts.windAngle ?? 30);
+    const waves = prepareWaves(opts.waves ?? DEFAULT_SEA_WAVES, 0);
     const fftNodes = opts.fft
-      ? opts.fft.cascades.map((c) => ({ length: c.cfg.length, tex: texture(c.dispTex, vec2(0)) }))
-      : [];
+      ? opts.fft.buildShaderNodes()
+      : null;
 
     const minR = opts.minRadius ?? 12;
     const maxR = opts.maxRadius ?? 145;
@@ -149,6 +154,9 @@ export class GpuFloaters {
       mat.metalness = metalness;
       const aFloat = attribute('aFloater', 'vec4'); // (x0, z0, phase, yaw0)
       const aScale = attribute('aScale', 'float');
+      // Turned and tilted with the thing itself, or the light would stay where it was.
+      const vNormal = varyingProperty('vec3', 'vFloaterNormal');
+      mat.normalNode = transformNormalToView(normalize(vNormal));
       mat.positionNode = Fn(() => {
         const x0 = aFloat.x.toVar();
         const z0 = aFloat.y.toVar();
@@ -167,27 +175,27 @@ export class GpuFloaters {
         const nz = float(0).toVar();
 
         for (const w of waves) {
+          const dx = this.uWind.x.mul(w.lx).sub(this.uWind.y.mul(w.lz)), dz = this.uWind.x.mul(w.lz).add(this.uWind.y.mul(w.lx));
           const a = mix(float(w.calm), float(w.storm), this.uState).mul(this.uWaveScale);
-          const th = bx.mul(w.dx).add(bz.mul(w.dz)).mul(w.k).sub(this.uTime.mul(w.omega));
+          const th = bx.mul(dx).add(bz.mul(dz)).mul(w.k).sub(this.uTime.mul(w.omega));
           const sn = sin(th);
           const cs = cos(th);
           const q = a.mul(this.uSteepness).mul(cs);
-          ox.addAssign(q.mul(w.dx));
-          oz.addAssign(q.mul(w.dz));
+          ox.addAssign(q.mul(dx));
+          oz.addAssign(q.mul(dz));
           oy.addAssign(a.mul(sn));
           const ka = a.mul(w.k);
-          nx.subAssign(ka.mul(w.dx).mul(cs));
-          nz.subAssign(ka.mul(w.dz).mul(cs));
+          nx.subAssign(ka.mul(dx).mul(cs));
+          nz.subAssign(ka.mul(dz).mul(cs));
           ny.subAssign(ka.mul(this.uSteepness).mul(sn));
         }
 
-        // Layer exact WebGPU FFT cascade displacement when attached (`high` / `ultra`).
-        for (const c of fftNodes) {
-          const uvF = vec2(bx, bz).div(c.length);
-          const d = c.tex.sample(uvF).level(float(0)).toVar();
-          ox.addAssign(d.x.mul(0.85));
-          oy.addAssign(d.y.mul(0.95));
-          oz.addAssign(d.z.mul(0.85));
+        // The short waves too, where there are any.
+        if (fftNodes) {
+          const d = fftNodes.sampleDisp(vec2(bx, bz), float(0.35), float(1)).offset;
+          ox.addAssign(d.x);
+          oy.addAssign(d.y);
+          oz.addAssign(d.z);
         }
 
         const bob = sin(this.uTime.mul(2.1).add(phase.mul(2.7))).mul(0.035);
@@ -208,6 +216,7 @@ export class GpuFloaters {
           right.x.mul(surfN.y).sub(right.y.mul(surfN.x)),
         )).toVar();
         const basis = mat3(right, surfN, fwdT);
+        vNormal.assign(basis.mul(normalGeometry));
         const local = basis.mul(positionGeometry.mul(aScale));
         return local.add(vec3(bx.add(ox), this.uLevel.add(oy).add(bob).add(buoyancyOffset), bz.add(oz)));
       })();
@@ -251,20 +260,11 @@ export class GpuFloaters {
         scales[placed] = sp.sMin + rand() * (sp.sMax - sp.sMin);
         placed++;
       }
-      // Fallback fill if allowAt was very strict.
-      while (placed < n) {
-        const ang = rand() * TAU;
-        const r = minR + rand() * (maxR - minR);
-        floats[placed * 4] = cx + Math.cos(ang) * r;
-        floats[placed * 4 + 1] = cz + Math.sin(ang) * r;
-        floats[placed * 4 + 2] = rand() * TAU;
-        floats[placed * 4 + 3] = rand() * TAU;
-        scales[placed] = sp.sMin;
-        placed++;
-      }
       g.setAttribute('aFloater', new THREE.InstancedBufferAttribute(floats, 4));
       g.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 1));
       const mesh = new THREE.InstancedMesh(g, sp.mat, n);
+      // No room for the rest: fewer, and none where they may not be.
+      mesh.count = placed;
       mesh.name = `openWater: floaters ${sp.name}`;
       mesh.frustumCulled = false;
       mesh.castShadow = false;
@@ -277,7 +277,15 @@ export class GpuFloaters {
     });
   }
 
-  update(time: number, state: number): void {
+  private setWind(degrees: number): void {
+    const a = (degrees * Math.PI) / 180;
+    this.uWind.value.set(Math.cos(a), Math.sin(a));
+  }
+
+  /** The same moment and weather as the sea they float on. */
+  update(time: number, state: number, windAngle?: number, waveScale?: number): void {
+    if (windAngle !== undefined) this.setWind(windAngle);
+    if (waveScale !== undefined) this.uWaveScale.value = waveScale;
     this.uTime.value = time;
     this.uState.value = Math.max(0, Math.min(1, state));
   }
@@ -285,6 +293,7 @@ export class GpuFloaters {
   dispose(): void {
     for (const m of this.meshes) {
       m.removeFromParent();
+      m.dispose();
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }

@@ -16,7 +16,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, cos, dot, float, frontFacing, max, mix, modelWorldMatrix, normalize, positionLocal,
+  abs, cameraPosition, clamp, cos, dot, float, frontFacing, length, max, mix, modelWorldMatrix, normalize, positionLocal,
   positionWorld, pow, reflect, select, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 
@@ -66,6 +66,9 @@ export interface OceanUniforms {
   uWakeSize: THREE.UniformNode<'float', number>;
 }
 
+/** Along x and z (rad/m), rad/s, slope. */
+const FREE_RIPPLES = [[1.9, 0.8, 1.7, 0.05], [-1.3, 2.3, -2.1, 0.045], [3.7, -1.9, 2.6, 0.04], [2.4, 4.6, -3.1, 0.035], [-6.3, 3.1, 3.7, 0.03]] as const;
+
 export interface OceanMeshOptions {
   size?: number;
   segments?: number;
@@ -74,6 +77,8 @@ export interface OceanMeshOptions {
   shallowColor?: THREE.ColorRepresentation;
   skyColor?: THREE.ColorRepresentation;
   wake?: OceanWakeSource;
+  /** Small ripples that run every which way and fade with distance, in place of the two even rows (default false). */
+  freeRipples?: boolean;
 }
 
 /** 4-cascade Crest-style Gerstner ocean: CPU-queryable field + TSL surface mesh. */
@@ -186,7 +191,16 @@ export class CrestOcean {
     const nFace = select(frontFacing, nIn, nIn.negate());
     const r1 = sin(wp.x.mul(4.2).add(uTime.mul(2.1))).mul(cos(wp.z.mul(3.8).sub(uTime.mul(1.7))));
     const r2 = cos(wp.x.mul(7.5).sub(uTime.mul(2.9))).mul(sin(wp.z.mul(6.9).add(uTime.mul(2.4))));
-    const Nn = normalize(nFace.add(vec3(r1.mul(0.055), 0, r2.mul(0.055))));
+    let ripple: N = vec3(r1.mul(0.055), 0, r2.mul(0.055));
+    if (opts.freeRipples) {
+      ripple = vec3(0);
+      for (const [x, z, speed, size] of FREE_RIPPLES) {
+        // (One fades out before it is finer than the pixels: about 1 cm of a wave for each metre away.)
+        const k = Math.hypot(x, z), far = length(cameraPosition.sub(wp)), slope = cos(wp.x.mul(x).add(wp.z.mul(z)).add(uTime.mul(speed)).add(sin(wp.x.mul(z * 0.21).sub(wp.z.mul(x * 0.21))).mul(1.7)));
+        ripple = ripple.add(vec3(x / k, 0, z / k).mul(slope.mul(size)).mul(smoothstep(170 / k, 40 / k, far)));
+      }
+    }
+    const Nn = normalize(nFace.add(ripple));
     const ndv = max(dot(Nn, V), 0.001);
     const fresnel = pow(float(1).sub(ndv), 5).mul(0.98).add(0.02);
 

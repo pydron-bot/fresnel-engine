@@ -165,6 +165,7 @@ puddles.uRain.value = weather.rain;`,
       '<code>WaterDisturbers</code> takes a list of moving bodies each frame. Water is added where a body leaves and removed where it enters (after webgpu-water\'s <code>moveSphere</code>), so a sphere dropped in leaves a ring that spreads and fades.',
       'The wake texture is read by <code>CrestOcean</code>\'s surface. <code>onSplash</code> reports entries and fast wakes so a game can add spray and sound.',
       'The body count is capped per tier. The class is written to drive both the lake\'s <code>WakeField</code> and the ocean; this page shows the open ocean.',
+      'For a whole sea with swell, a beach and a view from below, see <a href="../open-water/index.html">Open water</a>.',
     ],
     cost: [
       ['Body caps', 'phone 4 · low 6 · medium 10 · high 16 · ultra 24'],
@@ -183,29 +184,34 @@ uniforms.uWakeOrigin.value.set(wake.originX, wake.originZ);`,
   },
   {
     slug: 'open-water',
-    title: 'Open Water Pro',
-    summary: 'Opt-in StormSea upgrade: WebGPU Stockham FFT cascades, shore refraction & breakers, wet sand/rocks, caustics, Snell window, split waterline, lens drops, raised Kelvin V-wake & GPU floaters.',
+    title: 'Open water',
+    summary: 'A bay to look at from above, from a boat, from the beach and from below: swell, a wake, breaking waves, clear shallows and a wreck on the sand.',
     area: 'Water',
     layer: 'experimental',
     icon: '🌊',
-    tint: 'linear-gradient(135deg,#086788,#0a2f4a)',
+    tint: 'linear-gradient(135deg,#0c8a96,#0a2f4a)',
     about: [
-      'Built directly on top of <code>StormSea</code> via <code>fresnel-engine/experimental</code> (zero download cost for games that do not import it).',
-      '<b>Phone &amp; WebGL 2</b> stay on the classic 6-wave Gerstner path. <b>High WebGPU</b> adds 2×128² Stockham FFT cascades, shore physics, Beer-Lambert optics, chromatic caustics, Langmuir streaks, raised Kelvin V-wake, dry cockpit cutout, and 256 GPU floaters. <b>Ultra WebGPU</b> upgrades to 256²+128²+128² cascades and 512 floaters.',
-      'Four benchmark scenes: <b>Open sea</b>, <b>Island &amp; quay</b>, <b>Boat &amp; wake</b>, and <b>Underwater</b> (with Snell\'s window, god rays, marine snow, split waterline &amp; lens runoff drops). Toggle <b>Old vs New</b> from the exact same camera.',
+      '<b>Open sea.</b> Long swell with short waves on top. On WebGPU the short ones are worked out anew every frame, thousands at a time.',
+      '<b>Boat.</b> The wake lifts the water, and the foam stays where it was made. Boats and dolphins ride the same waves you see.',
+      '<b>Beach.</b> Waves turn towards the sand, stand up and break. What lies in the water shows through it, bent by the waves; red light goes first, blue goes furthest.',
+      '<b>Under water.</b> The waterline runs across the lens, the sky shows only through a round window overhead, and drops stay on the glass on the way up.',
+      'Set “Water” to “As it was” to see the older sea from the same place. For things that push small water about, see <a href="../water-interaction/index.html">Water that reacts</a>.',
     ],
     cost: [
-      ['Budgets', 'high WebGPU <= +2.5 ms, ultra <= +5.0 ms at 1920×1080 (P1000)'],
-      ['CPU/GPU sync', 'StormSea.sample() agrees with drawn long-wave swell within 2.5 cm'],
-      ['Backends', 'WebGPU (full FFT compute) and WebGL 2 (classic StormSea fallback)'],
+      ['Phone', 'one draw for the sea; no copy of the picture'],
+      ['High and ultra', 'one draw and one copy of the picture a frame; on WebGPU also 2 or 3 tiles of short waves'],
+      ['WebGL 2', 'the same, with drawn ripples instead of the short waves'],
+      ['Not measured yet', 'time on real graphics cards and phones'],
     ],
     snippet: `import { OpenWaterPro } from 'fresnel-engine/experimental';
-const water = new OpenWaterPro(renderer, { tier: 'high', depthAt, barriers });
+const water = new OpenWaterPro(renderer, { tier: 'high', depthAt, waterType: 'lagoon' });
 scene.add(water.group);
-water.attachCamera(camera);
-water.update(renderer, dt, camera, sunDir, boatPose);`,
-    docs: [{ label: 'Open Water Pro guide', href: GH + 'docs/guides/open-water-pro.md' }],
-    keywords: ['ocean', 'fft', 'stormsea', 'breakers', 'caustics', 'snell', 'underwater', 'waterline', 'wake', 'floaters'],
+// every frame
+water.setLighting({ sunDir, sunColor, horizon, zenith });
+water.update(renderer, dt, camera, boat);
+buoy.position.y = water.heightAt(buoy.position.x, buoy.position.z);`,
+    docs: [{ label: 'Open water guide', href: GH + 'docs/roadmap/open-water.md' }],
+    keywords: ['ocean', 'sea', 'waves', 'beach', 'surf', 'breakers', 'caustics', 'underwater', 'waterline', 'wake', 'boat', 'foam', 'refraction'],
   },
   {
     slug: 'night-streets',

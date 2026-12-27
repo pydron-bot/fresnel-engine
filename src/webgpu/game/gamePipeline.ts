@@ -348,6 +348,10 @@ export interface GamePipelineOptions {
    * (`PostOutputOptions.movers`). Everything else that moves is blurred as if it stood still.
    */
   movers?: PostOutputOptions['movers'];
+  /** Where a lens half in the water is under it (`PostOutputOptions.waterline`, `WaterOnLens.line`). */
+  waterline?: PostOutputOptions['waterline'];
+  /** With `waterline`: the colour and thickness of the water round the lens (`WaterOnLens.kind`). */
+  waterKind?: PostOutputOptions['waterKind'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
   /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
@@ -376,7 +380,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
 const PICTURE_BYTES_AT_ONCE = 1024 * 1024;
@@ -787,7 +791,7 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false };
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, waterline: opts.waterline ?? null, waterKind: opts.waterKind ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
