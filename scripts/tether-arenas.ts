@@ -8,12 +8,8 @@ export function tetherArenas(root: string): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler(html, ctx) {
-        const editor = ctx.filename === resolve(root, 'editor.html');
-        if (!editor && ctx.filename !== resolve(root, 'index.html')) return html;
-        const script = (entry: string) =>
-          '<script type="module" src="../studio/arenas/' + entry + '.ts"></script>';
-        const page = html.replace('</head>', script('boot') + '</head>');
-        return editor ? page.replace('</body>', script('editor') + '</body>') : page;
+        if (ctx.filename !== resolve(root, 'editor.html')) return html;
+        return html.replace('</body>', '<script type="module" src="../studio/arenas/editor.ts"></script></body>');
       },
     },
   };

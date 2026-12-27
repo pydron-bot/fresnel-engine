@@ -8,7 +8,6 @@ import { randomInt } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Match } from '../examples/tethered/src/sim/match.ts';
-import { installStock } from '../examples/studio/arenas/stock.ts';
 import { publishedArena } from '../examples/studio/arenas/publish.ts';
 import { arenaBytes } from '../examples/studio/arenas/file.ts';
 import { arsenalScope } from '../examples/studio/arenas/rules.ts';
@@ -35,7 +34,6 @@ const { values } = parseArgs({
     bind: { type: 'string' },
   },
 });
-installStock(registerMap);
 const hosted = new Map();
 if (values.database !== undefined && values.arena) throw Error('Arena files are for private rooms.');
 for (const path of values.arena ?? []) {

@@ -6,7 +6,6 @@ import { readArena, arenaBytes, type Arena } from './file.ts';
 import { publishedArena } from './publish.ts';
 import { blankMap, docFromMap, type EditorDoc } from '../../tethered/src/editor/doc.ts';
 import { STORAGE_KEY } from '../../tethered/src/editor/storage.ts';
-import { MAPS } from '../../tethered/src/sim/map.ts';
 import { slugify } from '../../tethered/src/sim/mapio.ts';
 import type { EditorState } from '../../tethered/src/editor/state.ts';
 import type { PlanView } from '../../tethered/src/editor/plan.ts';
@@ -28,39 +27,7 @@ function library() {
 }
 
 export function mount({ st, plan, preview }: Host) {
-  // The classic reader only returns geometry. Recover the file's extra settings on an explicit open.
   const picker = document.querySelector<HTMLSelectElement>('#map-select')!;
-  function restore(id: string | null) {
-    if (!id || st.dirty) return;
-    const custom = id.startsWith('custom:');
-    if (custom ? st.savedId !== id : !Object.hasOwn(MAPS, id)) return;
-    try {
-      const raw = custom ? library()[id] : MAPS[id]();
-      if (!raw) return;
-      const map = readArena(raw);
-      if (!custom && st.doc.name !== map.name + ' copy') return;
-      Object.assign(st.doc, readRules(map));
-      if (custom && st.doc.authored) {
-        for (const group of ['vehicles', 'relays'] as const) {
-          const list = map[group];
-          if (list && st.doc.authored[group]?.length === list.length)
-            Object.assign(st.doc.authored, { [group]: list });
-        }
-      }
-      st.setDoc(st.doc, true);
-    } catch (e) {
-      console.warn('Arena settings unavailable', e);
-    }
-  }
-  picker.addEventListener(
-    'change',
-    () => {
-      const id = picker.value;
-      queueMicrotask(() => restore(id));
-    },
-    true,
-  );
-  restore(new URLSearchParams(location.search).get('map') ?? st.savedId);
   const launch = document.createElement('button');
   launch.id = 'ap-launch';
   launch.textContent = 'Arena tools';
@@ -167,7 +134,7 @@ export function mount({ st, plan, preview }: Host) {
     st.test = null;
     st.savedId = null;
     st.dirty = true;
-    st.setDoc(Object.assign(docFromMap(map), readRules(map)));
+    st.setDoc(docFromMap(map));
     plan.fit();
     show('plan');
     fit();
@@ -197,7 +164,7 @@ export function mount({ st, plan, preview }: Host) {
     }
   };
   function serialize() {
-    const data = JSON.stringify({ ...st.built.map, ...read() });
+    const data = JSON.stringify(st.built.map);
     readArena(data);
     return data;
   }

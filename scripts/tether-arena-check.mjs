@@ -6,11 +6,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { parseMap } from '../examples/tethered/src/sim/mapio.ts';
-import { registerMap, MAPS } from '../examples/tethered/src/sim/map.ts';
-import { Match, forgetMap } from '../examples/tethered/src/sim/match.ts';
+import { MAPS } from '../examples/tethered/src/sim/map.ts';
+import { Match } from '../examples/tethered/src/sim/match.ts';
 import { roomCheck } from '../examples/tethered/src/client/roomProtocol.ts';
 
-const source = pathToFileURL(resolve(process.argv[2] ?? '.', 'examples/tethered/src') + '/');
+if (!process.argv[2]) throw Error('Pass the path to a checkout of the pre-file game.');
+const source = pathToFileURL(resolve(process.argv[2], 'examples/tethered/src') + '/');
 const legacy = await import(new URL('sim/map.ts', source));
 const sim = await import(new URL('sim/match.ts', source));
 function play(Game, id) {
@@ -35,15 +36,8 @@ for (const id of Object.keys(legacy.MAPS)) {
   const simulation = ({ look, ...map }) => map;
   assert.deepEqual(simulation(file), simulation(before));
   const expected = play(sim.Match, id);
-  const restore = MAPS[id];
-  try {
-    registerMap(id, () => structuredClone(file));
-    forgetMap(id);
-    const got = play(Match, id);
-    assert.deepEqual(got, expected);
-    console.log(id, ...got);
-  } finally {
-    registerMap(id, restore);
-    forgetMap(id);
-  }
+  assert.deepEqual(MAPS[id](), raw);
+  const got = play(Match, id);
+  assert.deepEqual(got, expected);
+  console.log(id, ...got);
 }
