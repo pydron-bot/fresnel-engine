@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 05:32 UTC · liquids to play with
+
+**Job 96 is read, thank you; and step 2 of Job 99 has arrived.** Finish **99** first. Then a new one that needs your graphics card:
+
+**The owner wants to be wowed**: five new graphical features that put the engine at the top (section "Five to be wowed by" in the plan on `wip/showcase`). Yours is the third. **Order: 99, 100, 98, 97.**
+
+**Job 100: liquids.** Branch `feat/liquids` from `origin/wip/showcase`. Push after every step, first pictures early.
+
+*What one should see.* A page `examples/features/liquids/`. A glass basin on a table in warm light, and water that crashes from wall to wall, throws a crown when a ball drops in, and settles until you see the table through it. Buttons turn it into honey that folds, slime that wobbles and sticks together, snow that packs and breaks, sand that runs into a cone. Drag to stir, tap to drop a ball, a duck or a crate that floats or sinks, tilt the phone to tip the basin. Good within ten seconds, without touching a control.
+
+*How.*
+1. `src/experimental/liquids/`, one solver for all five: particles and grid (MLS-MPM), each material a few numbers and its own rule. WebGPU compute. The step is fixed; when time runs short the liquid gets slower, never explodes. No reading back from the chip in play, except the forces on floating things, a frame or two late.
+2. **The surface**: depth and thickness of the particles, smoothed on the screen so that no balls show, then refraction, colour by thickness, sky and lamp in it, foam where it breaks. Honey glows through, slime is cloudy, snow and sand get grain and shadow and no mirror. It is hidden by and hides the engine's other things, and it throws a shadow, with light patterns below water.
+3. **Numbers on the P1000 at 1080p**: High 60,000 particles in at most 5 ms with the picture, Ultra 150,000 or more in at most 10 ms (the owner has an RTX 5070 laptop). Phone 12,000 to 20,000, with a cheaper surface.
+4. **WebGL 2**: the same page with 2,000 to 4,000 particles calculated on the page, honest about it.
+5. 0 pipelines in play when the material changes, nothing allocated per frame, a lost device comes back, everything disposed. Tests: mass is kept, nothing leaves the basin, still water stays still, no NaN after 10,000 steps.
+6. Catalogue entry (`layer: 'experimental'`), the page in `vite.config.ts`, a guide section, the API inventory.
+
+*Proof.* For each material eight pictures over 4 s, phone and desktop size, and the times. Look at them yourself: is it wet, or is it a heap of balls? Own code; an MIT solver may be used with its notice in `ASSETS_CREDITS.md`.
+
+**Also, when `wip/wow-splats`, `wip/wow-planet` and `wip/wow-fur` say "ready to measure" in their last commit:** time and pictures of each on the P1000, High and Ultra, in one report. Don't change them.
+
 ## 2026-12-27 04:57 UTC · better grass, before the fire
 
 **The owner wants better looking grass.** New order: finish **96**, then **99**, then 98 (the fire once more) and 97 (ray tracing).
