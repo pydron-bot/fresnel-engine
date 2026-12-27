@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { MapFile } from '../examples/curbside-city/workshop/mapFile';
 import { readMap } from '../examples/curbside-city/workshop/roads';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
-import { blankMap, buildMap, docFromMap, KIND_HEIGHTS, PICKUP_RESPAWN, type EBox, type EPickup } from '../examples/tethered/src/editor/doc';
+import { mapToTS } from '../examples/tethered/src/editor/codegen';
+import { blankMap, buildMap, docFromMap, KIND_HEIGHTS, PICKUP_RESPAWN, setMirror, setMode, type EBox, type EPickup } from '../examples/tethered/src/editor/doc';
 import { runPlaytest } from '../examples/tethered/src/editor/playtest';
 import { validateMap as validate } from '../examples/tethered/src/editor/validate';
 import type { GameMap } from '../examples/tethered/src/sim/map';
@@ -30,12 +31,12 @@ describe('docs/games/change-a-town.md', () => {
     const hydrant = at('hydrant', -219, -106);
     expect(hydrant).toBeGreaterThanOrEqual(0);
     doc.edit((m) => void m.props.splice(hydrant, 1));
-    doc.edit((m) => void Object.assign(m.places!.spawn!, { x: -228, z: -98 }));
+    doc.edit((m) => void Object.assign(m.places!.spawn!, { x: -280, z: -98 }));
 
     const text = doc.exportForGame(), after: MapFile = JSON.parse(text);
     expect(() => readMap(text)).not.toThrow();
     expect(after.props.length).toBe(before.props.length + 1);
-    expect(after.places!.spawn).toEqual({ ...before.places!.spawn, x: -228 });
+    expect(after.places!.spawn).toEqual({ ...before.places!.spawn, x: -280 });
     expect(after.roads).toEqual(before.roads);
     expect(after.lots.filter((l, i) => JSON.stringify(l) !== JSON.stringify(before.lots[i])).map((l) => l.id)).toEqual(['unit15']);
 
@@ -75,6 +76,25 @@ describe('docs/games/make-an-arena.md', () => {
     // Without the jump pad nobody gets onto the decks either.
     expect(validateMap(drawn([6, 0, 16], false)).filter((one) => /armour/.test(one.msg))).toHaveLength(4);
     expect(validateMap(parseMap(JSON.parse(text)))).toEqual([]);
+  });
+
+  it('names the copied arena as the page does in MAPS', () => {
+    const copied = mapToTS(parseMap(JSON.parse(text)));
+    const [, key, make] = /`'([\w-]+)': (\w+)` to `MAPS`/.exec(page)!;
+    expect(copied).toContain(`export function ${make}(): GameMap`);
+    expect(copied).toContain(`return { id: '${key}'`);
+    expect(page).toContain(`?map=${key}\``);
+  });
+
+  it('makes a stage of every generator and console, from the left, with every spawn', () => {
+    const d = docFromMap(blankMap('custom:assault', 'Assault'));
+    setMirror(d, 'x', false);
+    setMirror(d, 'z', false);
+    for (const [kind, x] of [['console', 20], ['generator', 0]] as const) d.boxes.push({ uid: d.nextUid++, kind, team: -1, min: { x, y: 0, z: -1 }, max: { x: x + 2, y: KIND_HEIGHTS[kind][1], z: 1 } });
+    setMode(d, 'assault');
+    const { map } = buildMap(d);
+    expect(map.assault!.stages.map((s) => s.objective.kind)).toEqual(['generator', 'console']);
+    expect(validateMap(map).filter((one) => one.sev === 'error')).toEqual([]);
   });
 
   it('is the arena in the file, and bots play it from both sides', () => {

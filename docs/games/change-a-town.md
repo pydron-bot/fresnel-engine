@@ -10,16 +10,16 @@ To change a town and drive it, you need only the link above. It works on a phone
 
 ## Make the change
 
-1. Open [the editor](../../examples/studio/curbside.html). The list at the top says **Port Sterling**. Drag the map to move it. **+** and **−** zoom, and **Fit** shows the whole town again.
-2. Find **START** and tap the second orange block above it. **Inspector** now says Shop, and below it `unit15`. Choose **Center** to come closer. Change **Height** from 6 to 9, then tap outside the field.
+1. Open [the editor](../../examples/studio/curbside.html). The list at the top says **Port Sterling**. Drag the map to move it. **+** and **−** zoom, and **Fit** shows the whole town again. Closer in, street props show as small dots.
+2. Find **START** and tap the orange block just above it. **Inspector** now says Shop, and below it `unit15`. Choose **Center** to come closer. Change **Height** from 6 to 9, then tap outside the field.
 3. Open **Assets** and type `bench`. A + means the town has none yet. Tap the bench, then tap the map in front of the shop.
 4. Choose **Place another** and tap again for the second bench.
-5. Tap the hydrant to the right of the shop, and choose **Remove**.
-6. Choose **Set start** and tap the road in front of the shop. The car keeps the direction it had. The editor cannot turn it.
+5. Tap the first dot to the right of the shop. **Inspector** says Hydrant. Choose **Remove**.
+6. Choose **Set start** and tap the road, a little to the left of the shop. The car points to the right, as before. The editor cannot turn it.
 
 ![The map editor. A new bench is selected in front of the shop, with its place, angle and scale on the right](../../examples/docs/pictures/town-editor.jpg)
 
-Each change is saved in this browser at once: the corner says **Draft saved on this device**. ↶ and ↷ go back and forward through the last 16 changes. **Original** throws the draft away.
+Each change is saved in this browser at once: the corner says **Draft saved on this device**. ↶ and ↷ go back and forward through the last 16 changes. **Original** throws the draft away for good, after a question.
 
 ## Drive it
 
@@ -38,7 +38,12 @@ A test drive leaves some things out, because they stand at fixed places in the g
    npm run dev
    ```
 
-3. Open `/curbside-city/index.html?map=sterling&play=1` at the address it prints. You stand at your new start, and the shop has its third floor.
+3. Open this address after the one it prints. You sit in the car at your new start, and the shop with its third floor is ahead on the left:
+
+   ```text
+   /curbside-city/index.html?map=sterling&play=1&view=chase
+   ```
+
 4. Look again with `&hour=22` for the night, and with `&backend=webgl` for browsers without WebGPU.
 
 If you moved the start, copy its `x` and `z` to `spawns.safeHouse` in `examples/curbside-city/places/sterling.ts` too. The game starts the car from the map, but this second copy should say the same.
@@ -47,11 +52,12 @@ Say in the commit what you changed. Studio writes the map as one long line, so `
 
 ## What the tests say
 
-The change on this page turns nothing red. We put each kind of change into Port Sterling and ran every test that reads the towns:
+We put each kind of change into Port Sterling and ran every test that reads the towns:
 
 | You changed | What turns red | What to do |
 | --- | --- | --- |
-| Props, a building, the start, pay or talk | Nothing | Look at it in the game. No test knows what you meant |
+| Props, a building, the start, pay or talk | No test of the game | Look at it in the game. No test knows what you meant |
+| Anything this page names in Port Sterling | `tests/docsGames.test.ts` | It compares this page with the town. If you keep the change, correct the page and the test |
 | A junction, moved by 3 m | `tests/regionalRoutes.test.ts` | An After Hours race goes through that point. Move the same point in `afterHours` in `examples/curbside-city/places/sterling.ts` |
 
 After a change to a road or a building, make the replay board again. It is a small drawing of each town, and no test tells you when a building on it is out of date:
@@ -67,7 +73,10 @@ Commit `examples/replay/regions.json` with the map.
 
 ```sh
 git checkout examples/public/assets/curbside/maps/sterling.json
+git checkout examples/replay/regions.json
 ```
+
+Take `places/sterling.ts` back too if you changed it.
 
 Your draft is still in the browser, and the editor goes on opening it. Choose **Original** before the next change, or you start from the old one.
 
