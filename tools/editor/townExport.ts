@@ -1,3 +1,4 @@
+/// <reference path="./townVirtual.d.ts" />
 import { buildSite } from '../../examples/studio/publish/site';
 import type { TownFile } from '../../src/experimental/townFile';
 import { packTown, type TownSite } from './townSite';
