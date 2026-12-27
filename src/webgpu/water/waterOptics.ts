@@ -224,6 +224,8 @@ export function shadeWaterOptics(ctx: {
     const near = clamp(float(14).div(max(ctx.eyeDist ?? float(14), float(6))), 0, 1);
     const offset = vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.05), 0, 0.09)).mul(near);
     bedCol = ctx.behind(offset).mul(vec3(0.8).add(caustics.mul(1.35)));
+    // Far down there may be no bed in the picture at all: only the water's own colour is left before that.
+    transmittance.mulAssign(smoothstep(9, 15, depth).oneMinus());
   }
 
   return mix(body, bedCol, clamp(transmittance, vec3(0), vec3(1)).mul(smoothstep(-0.08, 0.08, depth)));

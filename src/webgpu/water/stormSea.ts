@@ -948,14 +948,16 @@ export class StormSea {
       const fineUv: N = world.xz.mul(pro ? 1 / 3.6 : 1 / 4.2).add(vec2(windBackZ, windX).mul(uTime.mul(0.015)));
       const tearTap: N = foamTex.sample(fineUv).toVar();
       const midTap: N = foamTex.sample(world.xz.mul(pro ? 1 / 10.5 : 1 / 8.8).add(tearTap.rg.sub(0.5).mul(pro ? 0.24 : 0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
-      let cover: N, foam: N;
+      let cover: N, foam: N, relief: N = null;
       if (pro) {
         // A third, finer scale close to the eye: bubbles where a wave breaks, thin threads behind it.
         const microTap: N = detail ? foamTex.sample(world.xz.mul(1 / 1.05).add(vec2(windX, windZ).mul(uTime.mul(-0.022)))).toVar() : tearTap;
         const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
         const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.12)).toVar();
         cover = clamp(amount.mul(mix(float(0.82), float(0.88), smoothstep(0.34, 0.94, uState))), 0, 1.45).toVar();
-        const core: N = smoothstep(0.58, 1.12, cover).mul(mix(float(0.58), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.52), float(1.0), wisp));
+        const core: N = smoothstep(0.62, 1.3, cover).mul(mix(float(0.5), float(1.0), tearTap.r.mul(0.55).add(microTap.g.mul(0.45)))).mul(mix(float(0.38), float(1.0), wisp));
+        // Thick foam is heaped, not flat paint.
+        relief = mix(float(0.74), float(1.12), tearTap.r.mul(0.5).add(microTap.r.mul(0.5)));
         const torn: N = smoothstep(0.32, 0.82, wisp).mul(smoothstep(0.16, 0.62, cover)).mul(0.56);
         foam = max(max(core, torn), shoreLipFoam.mul(wisp.mul(0.45).add(0.55))).toVar();
       } else {
@@ -1055,7 +1057,7 @@ export class StormSea {
         const shade: N = ambient.mul(vec3(0.78, 0.87, 0.95)).mul(day.mul(0.86).add(0.06));
         const solid: N = shade.add(this.uSunColor.mul(ndl.mul(0.92).add(0.06)));
         const veil: N = shade.mul(0.82).add(this.uSunColor.mul(ndl.mul(0.55).add(0.10)));
-        foamLight = mix(veil, solid, smoothstep(0.18, 0.62, foam)).mul(this.uFoamBright).toVar();
+        foamLight = mix(veil, solid, smoothstep(0.18, 0.62, foam)).mul(this.uFoamBright).mul(relief).toVar();
       } else foamLight = ambient.mul(1.15).add(this.uSunColor.mul(ndl.mul(0.62).add(0.08))).mul(this.uFoamBright).toVar();
 
       for (const s of this.spots) {

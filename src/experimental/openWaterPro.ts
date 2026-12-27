@@ -31,7 +31,7 @@ import {
 import { applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
 import { applyShoreRollers, shoreRollerAt, shoreRollerNode } from '../webgpu/water/shoreRollers';
 import { applyBreakerFoam, applyWetRockAlbedo, ShoreSprayEmitter, type SprayBarrier } from '../webgpu/water/breakerFoam';
-import { applySideBounceCaustics, applySubmergedCaustics, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
+import { applySideBounceCaustics, applySubmergedCaustics, causticWebNode, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
 import { WaterOnLens, WaterSpecks } from '../webgpu/water/underwaterLens';
 import { createHullCutoutController, KelvinWakeField, type KelvinBoatInput } from '../webgpu/water/kelvinWake';
 import { GpuFloaters } from '../webgpu/water/gpuFloaters';
@@ -41,6 +41,7 @@ export {
   shoreRollerAt,
   applyWetRockAlbedo,
   applySubmergedCaustics,
+  causticWebNode,
   applySideBounceCaustics,
   WATER_TYPES,
   ShoreSprayEmitter,
@@ -269,6 +270,8 @@ export class OpenWaterPro {
       detail: opts.mesh?.detail ?? this.tier !== 'phone',
       pro: proExt,
     });
+    // What it shows from behind the surface has to be there first: after everything solid, before what is see-through.
+    if (behind) this.mesh.renderOrder = 10;
     this.group.add(this.mesh);
 
     if (!baseline && opts.barriers) {

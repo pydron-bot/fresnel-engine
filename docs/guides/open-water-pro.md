@@ -1,58 +1,79 @@
-# Open Water Pro (`fresnel-engine/experimental`)
+# Open water (`OpenWaterPro`)
 
-Opt-in ocean upgrade built directly on top of **`StormSea`** (`src/webgpu/water/stormSea.ts`) — no fourth sea class beside it, zero download cost for games that do not import `openWaterPro`.
+Experimental: `fresnel-engine/experimental`. It may still change between versions.
 
-## Tier Behaviour
+`OpenWaterPro` is `StormSea` with more on it. The sea keeps its long swell, its `state` from calm to storm and its
+`sample`, and gains:
 
-| Tier / Backend | Waves | Foam & Shore | Optics & Underwater | Floaters |
-| --- | --- | --- | --- | --- |
-| `phone` or WebGL 2 | Classic `StormSea` 6-wave Gerstner + scrolling normal ripples | Classic surf/crest foam + `ShoreSprayEmitter` | Snell's window + light shafts + marine snow + split waterline & lens drops | `0`–`32` fallback |
-| `high` WebGPU | Shared Gerstner swell + **2×128² Stockham FFT cascades** (`47 m`, `13.7 m`) | Snell shore refraction, rolling breakers, Langmuir wind streaks, spray & wet stone/sand | Beer-Lambert absorption, chromatic caustics, thin-crest SSS, Toksvig/Dupuy-Bruneton GGX glints | `256` GPU floaters (3 draws) |
-| `ultra` WebGPU | Shared Gerstner swell + **3 cascades** (`256² @ 53 m`, `128² @ 14.9 m`, `128² @ 4.3 m`) | Same + higher capillary crest resolution | Same + full-detail bent refraction if a prepass texture is supplied | `512` GPU floaters (3 draws) |
+- **Short waves** on WebGPU: two tiles of 128 × 128 waves (high) or three (ultra), worked out on the graphics card every
+  frame, with foam where they fold.
+- **What lies in the water**: the bed, rocks and boats show through the surface, bent by the waves. Red light goes first,
+  blue goes furthest. `setWaterType` picks one of four kinds of water.
+- **Waves up a beach**: they slow down in shallow water, turn to lie along the shore, stand up and break. They follow from
+  the depth map, so there is nothing to simulate and nothing to place.
+- **A wake** behind a boat that lifts the water, not only a drawing of foam.
+- **Spray** where the swell meets rocks and walls, or wherever you call `spray.burst`.
+- **A camera that goes under**: a true waterline across the lens, the round window to the sky overhead, light shafts, and
+  drops on the glass on the way up.
 
-## Quick Recipe
+See it: [`examples/features/open-water/`](../../examples/features/open-water/index.html). Try "As it was" under "Water" to
+compare with a plain `StormSea` from the same camera and with the same waves.
+
+## Use
 
 ```ts
-import { OpenWaterPro, applyWetShoreAlbedo, applyWetRockAlbedo, applySubmergedCaustics } from 'fresnel-engine/experimental';
+import * as THREE from 'three/webgpu';
+import { GamePipeline } from 'fresnel-engine/webgpu';
+import { OpenWaterPro, WaterOnLens, WaterSpecks } from 'fresnel-engine/experimental';
 
-const water = new OpenWaterPro(renderer, {
-  tier, // 'phone' | 'high' | 'ultra'
-  windAngle: 32,
-  level: 0,
-  clipLand: true,
-  depthAt: (x, z) => /* metres positive underwater, negative on land */,
-  shelterAt: (x, z) => /* 1 open sea .. 0 sheltered */,
-  barriers: [
-    { x: 18, z: -6, nx: -1, nz: 0, height: 0.4, width: 6 },
-  ],
-  floaterCount: tier === 'ultra' ? 512 : tier === 'high' ? 256 : 0,
-  allowFloaterAt: (x, z) => depthAt(x, z) > 3.5,
-  hullCutout: true,
-  kelvinWake: true,
-});
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1800);
+const lens = new WaterOnLens({ glass: camera.near });
+const pipeline = await GamePipeline.create(scene, camera, { waterline: lens.line });
+pipeline.addPostEffect('water on the lens', lens.effect);
 
-scene.add(camera);       // required so camera-locked waterline & lens-drop overlay renders
-scene.add(water.group);
-water.attachCamera(camera); // waterline split + surfacing lens runoff drops
+// Metres of water at a place: more than 0 in the sea, less on land.
+const depthAt = (x: number, z: number): number => 4 - z * 0.05;
+const water = new OpenWaterPro(pipeline.renderer, { tier: pipeline.tier, depthAt, clipLand: true, softShore: true, waterType: 'lagoon' });
+const specks = new WaterSpecks();
+scene.add(water.group, specks.mesh);
 
-// Optional: colour your beach/rock/seabed materials with the matching helpers:
-//   applyWetShoreAlbedo(baseCol, baseRough, positionWorld.y, positionWorld.xz, time, state)
-//   applyWetRockAlbedo(baseCol, baseRough, positionWorld.y, state)
-//   applySubmergedCaustics(baseCol, positionWorld, 0, time, sunDir, sunColor)
+const light = { sunDir: new THREE.Vector3(0.3, 0.8, 0.5).normalize(), sunColor: new THREE.Color(1.2, 1.1, 1), horizon: new THREE.Color(0.6, 0.7, 0.8), zenith: new THREE.Color(0.1, 0.25, 0.6) };
+const boat = { x: 0, z: 0, yaw: 0, speed: 9, length: 10, beam: 3 };
+const surface = (x: number, z: number): number => water.heightAt(x, z);
 
-// Every frame before renderer.render(scene, camera):
-water.sea.state = seaState; // 0 calm .. 1 storm
-water.sea.setLighting({ sunDir, sunColor, horizon, zenith });
-water.update(renderer, dt, camera, sunDir, boatPose);
+export function frame(dt: number): void {
+  water.setLighting(light);
+  water.update(pipeline.renderer, dt, camera, boat);
+  lens.update(dt, water.sea.time, camera, surface);
+  specks.update(water.sea.time, lens.under > 0, camera.position.y + lens.depth, light.horizon);
+  pipeline.render(dt, undefined, { underwater: lens.under, underwaterDepth: lens.depth });
+}
 ```
 
-## CPU / GPU Physics Agreement
+- `water.setEnvironment({ windSpeed, windAngle, waveScale }, seconds)` changes the weather over some seconds.
+- `water.heightAt(x, z)` is the surface with the swell, the wake and the beach waves. Let boats and buoys float on
+  `water.sea.sample` or on this.
+- `floaterCount` adds crates, buoys and rings that ride the waves in three draws.
+- Leave out `waterline` and `WaterOnLens` if the camera never goes under.
 
-`StormSea` owns the long-wave Gerstner swell (`λ ≥ 5.3 m`, main swell `≥ 17 m`). `FftWaveCascades` covers short mid/capillary detail (`0.06–21 m` via smooth `lambdaBandWeight`). Because both the CPU `sea.sample(x, z)` and GPU vertices evaluate the exact same Gerstner swell, boat hulls and buoys agree with the drawn long-wave surface within **< 1 cm** calm and **< 2.5 cm** storm (`tests/openWaterPro.test.ts`).
+## What each quality level gets
 
-## Showcase
+| | phone, low | medium, high | ultra |
+| --- | --- | --- | --- |
+| Short waves on WebGPU | drawn ripples | 2 tiles of 128 × 128 | 3 tiles (one of 256 × 256) |
+| Short waves on WebGL 2 | drawn ripples | drawn ripples | drawn ripples |
+| Bed and boats seen through the water | the colour of the bed from the depth map | the picture itself, bent | the same |
+| Beach waves, wake, spray, camera under water | yes | yes | yes |
 
-Open `examples/features/open-water/index.html`:
-- `?scene=sea|island|boat|underwater` — four plain benchmark scenes (open sea from above, small island with boulders & beach/quay, moving boat with 8 buoys & dry cockpit, underwater with Snell's window & god rays)
-- `?mode=old|new` — exact same-camera comparison against classic `StormSea`
-- `?time=noon|lowsun|storm|night`, `?state=0..1`, `?tier=phone|high|ultra`, `?backend=webgpu|webgl`
+## Limits
+
+- Boats feel the swell, the wake and the beach waves. The short waves (a few centimetres) are only in the picture.
+- Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
+- The surface mirrors the sky, not the boats and hills on it.
+- The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the
+  foam (`FoamField`) does stay.
+- On high and ultra the sea is drawn after everything solid and copies the picture once a frame. Things you can see
+  through are drawn after it, so they do not show under water.
+- The wake sends 128 KB to the graphics card a frame while the boat moves.
+- Time on a real graphics card or phone has not been measured yet; only draws, triangles and bytes have been counted.

@@ -161,7 +161,7 @@ export class WaterOnLens {
       // Where the surface meets the glass it climbs a little and gathers the light.
       If(this.uCross.greaterThan(0.5), () => {
         const l = this.line, far: N = l.x.mul(screenUV.x).add(l.y.mul(screenUV.y)).add(l.z).div(max(length(vec2(l.x.div(this.uAspect), l.y)), 0.0001)).toVar();
-        const dark: N = smoothstep(0.02, 0.002, abs(far.sub(0.006))), bright: N = smoothstep(0.006, 0.001, abs(far.add(0.003)));
+        const dark: N = smoothstep(0.011, 0.001, abs(far.sub(0.004))), bright: N = smoothstep(0.004, 0.0008, abs(far.add(0.002)));
         out.rgb.assign(out.rgb.mul(float(1).sub(dark.mul(0.5))).add(vec3(0.62, 0.86, 0.9).mul(bright).mul(0.42).mul(this.uDay)));
       });
       return out;
@@ -195,14 +195,14 @@ export class WaterOnLens {
     this.under = least < 0 ? 1 : 0;
     this.uCross.value = least < 0 && most > 0 ? 1 : 0;
     this.depth = Math.max(0, h - y);
-    this.drops.step(dt, most > 0 ? 1 : -1, 0);
+    const wet = this.drops.step(dt, most > 0 ? 1 : -1, 0);
     this.uTime.value = time;
-    this.uDrops.value = this.drops.wetness;
+    this.uDrops.value = wet;
     this.uFilm.value = this.drops.sheet;
     this.uAge.value = this.drops.age;
     this.uAspect.value = camera.aspect;
     this.uDay.value = day;
-    if (this.copy) this.copy.autoUpdate = this.drops.wetness > 0;
+    if (this.copy) this.copy.autoUpdate = wet > 0;
   }
 }
 

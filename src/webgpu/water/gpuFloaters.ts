@@ -260,20 +260,11 @@ export class GpuFloaters {
         scales[placed] = sp.sMin + rand() * (sp.sMax - sp.sMin);
         placed++;
       }
-      // Fallback fill if allowAt was very strict.
-      while (placed < n) {
-        const ang = rand() * TAU;
-        const r = minR + rand() * (maxR - minR);
-        floats[placed * 4] = cx + Math.cos(ang) * r;
-        floats[placed * 4 + 1] = cz + Math.sin(ang) * r;
-        floats[placed * 4 + 2] = rand() * TAU;
-        floats[placed * 4 + 3] = rand() * TAU;
-        scales[placed] = sp.sMin;
-        placed++;
-      }
       g.setAttribute('aFloater', new THREE.InstancedBufferAttribute(floats, 4));
       g.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 1));
       const mesh = new THREE.InstancedMesh(g, sp.mat, n);
+      // No room for the rest: fewer, and none where they may not be.
+      mesh.count = placed;
       mesh.name = `openWater: floaters ${sp.name}`;
       mesh.frustumCulled = false;
       mesh.castShadow = false;

@@ -13,7 +13,7 @@ import { warming } from '../core/warming';
 import * as THREE from 'three/webgpu';
 import {
   abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
-  output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
+  output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenCoordinate, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxNoise } from '../core/shaderfx';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
@@ -1537,7 +1537,8 @@ export function buildPost(
         const distToSurf = max(float(world.waterY).sub(uCamPos.y).div(max(dir.y, 0.02)), float(0.4)).toVar();
         const hitSurf = dir.y.greaterThan(0.015).and(distToSurf.lessThan(rawDist));
         const atSurf = isSky.or(hitSurf).toVar();
-        const dist = select(atSurf, min(distToSurf, float(28.0)), rawDist).toVar();
+        // (With a waterline the surface is in the depth itself; what lies beyond everything fades out in the haze.)
+        const dist = (waterline ? select(isSky, float(400.0), rawDist) : select(atSurf, min(distToSurf, float(28.0)), rawDist)).toVar();
 
         // Physically-based Beer-Lambert underwater spectral absorption:
         // red vanishes in ~5 m, green ~18 m, blue-cyan travels farthest — foreground (0–5 m) stays clear and crisp.
@@ -1550,8 +1551,8 @@ export function buildPost(
 
         // Pelagic colour gradient (matching real clear sunlit water: bright aqua-cyan above → cerulean horizon → deep sapphire below).
         const dayBoost = float(0.24).add(sunUp.mul(0.86));
-        const topScatter = vec3(0.020, 0.38, 0.50).mul(depthDim).mul(dayBoost);
-        const midScatter = vec3(0.008, 0.15, 0.27).mul(depthDim).mul(dayBoost);
+        const topScatter = (waterline ? vec3(0.035, 0.29, 0.36) : vec3(0.020, 0.38, 0.50)).mul(depthDim).mul(dayBoost);
+        const midScatter = (waterline ? vec3(0.012, 0.125, 0.19) : vec3(0.008, 0.15, 0.27)).mul(depthDim).mul(dayBoost);
         const botScatter = vec3(0.002, 0.032, 0.088).mul(dayBoost);
         const upGrad = clamp(dir.y.mul(0.5).add(0.5), 0.0, 1.0).toVar();
         const baseFog = mix(mix(botScatter, midScatter, smoothstep(0.0, 0.55, upGrad)), topScatter, smoothstep(0.45, 1.0, upGrad));
@@ -1564,7 +1565,7 @@ export function buildPost(
         // TIR waves stay crisp and high-contrast while distant underwater horizon fades into pelagic blue.
         const upClear = smoothstep(0.28, 0.68, dir.y);
         const effDist = max(dist.sub(0.8), 0.0);
-        const surfFog = clamp(float(1.0).sub(exp(effDist.negate().mul(0.036))).mul(mix(float(1.0), float(0.18), upClear)), 0.0, 0.88);
+        const surfFog = clamp(float(1.0).sub(exp(effDist.negate().mul(0.036))).mul(mix(float(1.0), float(0.18), upClear)), 0.0, waterline ? 1.0 : 0.88);
         const fogAmount = select(
           atSurf,
           surfFog,
@@ -1577,13 +1578,16 @@ export function buildPost(
         // Uses Jimenez Interleaved Gradient Noise for silky smooth jitter with zero static speckle.
         If(sunUp.greaterThan(0.01), () => {
           const maxRay = min(dist, float(28.0)).toVar();
-          const px = screenUV.mul(vec2(1280.0, 720.0)).add(fract(uTime.mul(17.3)).mul(5.588238));
-          const jitter = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
-          const stepLen = maxRay.div(16.0).toVar();
+          const px = (waterline ? screenCoordinate.xy : screenUV.mul(vec2(1280.0, 720.0))).add(fract(uTime.mul(17.3)).mul(5.588238));
+          const noise = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
+          // (The steps are finer than the shafts: without anti-aliasing over time a little noise is enough.)
+          const jitter = waterline ? noise.mul(0.4).add(0.3) : noise;
+          const steps = waterline ? 24 : 16;
+          const stepLen = maxRay.div(steps).toVar();
           const driftA = vec2(uTime.mul(0.14), uTime.mul(-0.09));
           const driftB = vec2(uTime.mul(-0.11), uTime.mul(0.16));
           const beamAcc = float(0.0).toVar();
-          Loop(16, ({ i }) => {
+          Loop(steps, ({ i }) => {
             const t = float(i).add(jitter).mul(stepLen).add(0.35).toVar();
             const pos = uCamPos.add(dir.mul(t)).toVar();
             const sub = float(world.waterY).sub(pos.y).toVar();
