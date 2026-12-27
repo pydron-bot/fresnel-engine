@@ -154,6 +154,22 @@ async function furSmoke(page, _vp, errors) {
   await after(4, 'it did not get dry', (s) => s.wet < 0.05 && s.shakes === -1);
 }
 
+/** Baked light: the file matches its scene, the hours only change numbers, and "off" is lit by the lamps as real lights. */
+async function bakedLightSmoke(page, _vp, errors) {
+  const state = (opts) => page.evaluate((o) => { globalThis.bl.setState(o); return globalThis.bl.frameCount; }, opts);
+  const drawn = (n) => page.waitForFunction((from) => globalThis.bl.frameCount > from + 1, n, { timeout: 120_000, polling: 250 }).catch(() => errors.push('no new pictures'));
+  const nodes = () => page.evaluate(() => globalThis.bl.programs());
+  for (const view of ['garage', 'room']) await drawn(await state({ view, time: 'noon', baked: true }));
+  const before = await nodes();
+  for (const opts of [{ time: 'dusk' }, { time: 'night' }, { blackout: true }, { blackout: false }]) await drawn(await state(opts));
+  const after = await nodes();
+  if (after !== before) errors.push(`${after - before} programs made when only the hour changed`);
+  await drawn(await state({ baked: false }));
+  const lit = await page.evaluate(() => { let n = 0; globalThis.bl.scene.traverse((o) => { if (o.isPointLight && o.visible && o.intensity > 0) n++; }); return n; });
+  if (!lit) errors.push('with baked light off the lamps give no light');
+  if (await page.evaluate(() => globalThis.bl.stale)) errors.push('the baked file does not match its scene');
+}
+
 /** Liquids: every material runs with an object in it, and nothing is compiled for it. */
 async function liquidsSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -303,6 +319,8 @@ const PAGES = [
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
+  // Baked light in its garage and room, on and off, at three hours and in a blackout.
+  { name: 'feature-baked-light', path: 'features/baked-light/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2, after: bakedLightSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },

@@ -976,22 +976,34 @@ liquids.stepAndRender(seconds);`,
   },
   {
     slug: 'baked-light',
-    title: 'Baked light trial',
-    summary: 'Deterministic 1-read RGBA8 lightmap + solid-masked 3D probe grid on a lab room and Palmera bridge-3 underside across noon, dusk, night and blackouts.',
+    title: 'Baked light',
+    summary: 'Light that bounces, worked out once and kept in a file: a parking garage and a room at noon, dusk, night and in a blackout.',
     area: 'Lighting',
     layer: 'core',
     icon: '💡',
     tint: 'linear-gradient(135deg,#2a3a60,#6e4326)',
     about: [
-      'Packs sky visibility, noon sun bounce, dusk sun bounce, and a blackout-safe lamp layer into one RGBA8 atlas (1 extra texture read, 0 extra draws) plus a solid-masked 3D probe grid for moving objects.',
-      'Same scene and seed produce identical SHA-256 bytes. Measured compression projects a full Palmera town under 1.5 MB gzip / 4.2 MB VRAM.',
+      'Walls and floors read a lightmap. The car, the people and small things read a grid of probes, so they are lit like the place they stand in and take the colour of a wall beside them.',
+      'Sky, noon sun, dusk sun and lamps are kept apart and multiplied by live colours, so the hour can change and a blackout puts the lamps out.',
+      'A room keeps its light to itself: it comes out through the door and the window, not through the walls.',
+      'Switch it off to see the same lamps as ordinary point lights without shadows, under a flat sky light. Experimental: the names and the file may still change.',
     ],
     cost: [
-      ['Trial .fblt file', '154 KB raw / 48 KB gzip / 33 KB brotli'],
-      ['Palmera town est.', '1.41 MB gzip / 4.19 MB VRAM (1 read, 0 draws)'],
+      ['The file, garage and room', '519 KB, 112 KB with brotli'],
+      ['Graphics memory', '0.5 MB'],
+      ['Walls and floors', '1 texture read a pixel'],
+      ['Everything lit by probes', '16 texture reads a pixel'],
+      ['Draw calls of its own', '0'],
     ],
-    snippet: `const baked = gpu.decodeFblt(bytes);\nconst atlas = gpu.createBakedAtlasTexture(baked);\ngpu.applyBakedLightEmissive(mat, atlas, 0xccc4b8, lu, 1);`,
-    keywords: ['baked', 'lightmap', 'gi', 'probes', 'palmera', 'bridge', 'blackout', 'deterministic'],
+    snippet: `const baked = gpu.decodeFblt(new Uint8Array(await (await fetch('garage.fblt')).arrayBuffer()));
+const light = gpu.createBakedLightUniforms();
+gpu.applyBakedLightEmissive(wall, gpu.createBakedAtlasTexture(baked), 0xccc4b8, light);
+const [grid] = baked.probeGrids;
+gpu.applyBakedProbeLight(car, gpu.createBakedProbeTexture(grid), grid, light, 0xf0f2f4);
+// as the hour changes:
+light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/baked-light.md' }],
+    keywords: ['baked', 'lightmap', 'gi', 'global illumination', 'probes', 'garage', 'room', 'interior', 'blackout', 'bounce'],
   },
 ];
 

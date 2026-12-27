@@ -1,5 +1,7 @@
 # Job 82 — Baked Light Trial Complete (`feat/baked-light`)
 
+> The part in Curbside (`?bakedLight=1`) did not go into the game, and its files are gone. How baked light is now: [the guide](../roadmap/baked-light.md).
+
 - **Branch:** `feat/baked-light` (branched from `origin/main` `9.0.0-rc.84` @ `65cd9db9`, **not merged**)
 - **Hardware:** NVIDIA Quadro P1000 (Chrome 153, Vulkan WebGPU)
 - **Unit tests:** `vitest run tests/bakedLight.test.ts` — **`5/5` passed** (`0` console errors / `0` page errors across both the feature viewer and live Curbside Palmera!)

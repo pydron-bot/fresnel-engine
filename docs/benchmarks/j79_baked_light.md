@@ -1,5 +1,7 @@
 # Baked Light Trial — Job 79 Report (`feat/baked-light`)
 
+> The page, its scene and its file have changed since; [the guide](../roadmap/baked-light.md) says how it is now. The estimate for a whole town was never tried.
+
 - **Branch:** `feat/baked-light` (branched from `origin/main` @ `65cd9db9`, `9.0.0-rc.84`; **not merged** into `main`)
 - **Hardware:** NVIDIA Quadro P1000 (Pascal, driver `580.196.07`), Chrome 153, real Vulkan WebGPU + WebGL 2
 - **Console hygiene:** `0` errors and `0` warnings across all `15` frames and `5` GPU benchmarks

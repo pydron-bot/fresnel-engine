@@ -1,5 +1,7 @@
 # Job 91 — Baked Light in Parking Garages and Furnished Rooms (`feat/baked-light`)
 
+> Two things have been put right since. With baked light off, the page's lamps gave no light at all, which is why the pictures here are black: the gain over ordinary point lights is smaller than the verdict says. And the light came through the room's walls and roof, and probes saw too little daylight from the side. How it is now: [the guide](../roadmap/baked-light.md).
+
 Branch: `feat/baked-light` (merged with `origin/main` `65cd9db9`)  
 Hardware: Quadro P1000, Chromium Vulkan WebGPU + WebGL 2, `1280×720` (`deviceScaleFactor: 1`).
 

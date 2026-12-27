@@ -1,5 +1,7 @@
 # Job 85 — Under the Bridges: Fixes & Honest Verdict (`feat/baked-light`)
 
+> The part in Curbside (`?bakedLight=1`) did not go into the game, for the reasons below. How baked light is now: [the guide](../roadmap/baked-light.md).
+
 - **Branch:** `feat/baked-light` (not merged into `main`)
 - **Hardware:** NVIDIA Quadro P1000 (Chrome 153, Vulkan WebGPU, fixed `1280×720`, `--disable-gpu-vsync --disable-frame-rate-limit`, `governor=0`, `renderScale = 1.0`, `0` errors)
 
