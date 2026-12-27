@@ -22,7 +22,7 @@ import { buildIslandLook, type IslandLook } from '../examples/curbside-city/isla
 import { LeafWatch } from './helpers/carDoorLeaf';
 
 type Id = 'city' | 'northridge' | 'sterling';
-const load = (id: Id): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, id === 'city' ? '../examples/curbside-city/maps/city.json' : `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
+const load = (id: Id): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 
 describe('the ground underfoot', () => {
   beforeAll(() => {

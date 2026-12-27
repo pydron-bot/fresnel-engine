@@ -125,7 +125,7 @@ import {
 import { packHelicopter, type HelicopterLamps } from './heliModel';
 import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
-import { plantedDistrict } from './districtPlanting';
+import { plantsOf } from './districtPlanting';
 import { CurbsideFoliage, editedFoliage, standsIn } from './foliage/index';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
@@ -144,7 +144,7 @@ import {
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
 import { CurbsidePedAiRuntime } from './pedestrianAiRuntime';
 import { placesOf } from './placeLife';
-import { PLACES, isPlaceId, placeFor, type CurbsideMapId } from './places/index';
+import { PLACES, isPlaceId, placeFor, startOf, type CurbsideMapId } from './places/index';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
@@ -1004,7 +1004,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
   if (useCoachwork && !custom && place.parks) cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
-  if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
+  if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantsOf(mapAsMade, currentMapId)];
   // Last: which model a tree gets goes by its place in this list.
   cityBuildData.props = [...cityBuildData.props, ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale }))];
   /**
@@ -2788,7 +2788,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
   const startPos = cityData.places.spawn;
   const startNode = graph.nearestNode(startPos.x, startPos.z) ?? graph.nodes[0];
-  const start = (custom ? undefined : place.start) ?? startPos;
+  const start = custom ? startPos : startOf(place, startPos);
   const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(start.x, 0, start.z), -5);
   car.setPaintColor(0x0b6b66, 0.88);
   /** How far over the water a quay, a pier or a bridge lifts whatever is drawn beside it, m, on a map in relief. */
