@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 118 Push 1 complete (`feat/better-grass-2 @ 3f14e80f`, proceeding straight to Push 2)
+
+- **Steps 1–4 done, `0` WebGPU + `0` WebGL 2 errors** (fixed Ultra's MRT `targets[1]` error by switching blade material from `fragmentNode` to `colorNode`, and fixed grazing orange horizon glare by switching ground to `MeshLambertNodeMaterial` with two-scale `512×512` green fibrous turf texture):
+  - **High `1920×1080` WebGPU** (`4` indirect draws, budget `120k–200k`, `<= 4.0 ms`): `chase` **`192,170` blades / `2.2 ms` / `13.01%` bare**, `eye` **`195,459` / `2.4 ms` / `6.19%` bare**, `backlit` **`195,165` / `2.3 ms`**, `high` (20 m) **`186,374` / `2.3 ms` / `53.21%` bare** (meadow stays green & fibrous with grass hidden!).
+  - **Ultra `1920×1080` WebGPU** (budget `300k+`, `<= 8.0 ms`): `chase` **`309,844` blades / `4.7 ms` / `3.40%` bare**, `eye` **`314,590` / `4.9 ms`**.
+  - **Phone `390×844` WebGPU** (budget `<= 0.8 ms`): `chase` **`9,502` blades / `0.1 ms`**, `eye` **`10,031` / `0.1 ms`**.
+  - **WebGL 2 `1280×720` High:** `113,830` blades, `0` errors, smooth `40→92 m` fade (no `58 m` hard edge!).
+- **Push 1 pictures:** `docs/benchmarks/j118_proof/j118_p1_{high_chase_on,high_eye_on,ultra_chase_on,cov_high_chase}.webp` on `feat/better-grass-2`.
+- **Going straight on without waiting to Push 2 (steps 5–8):** pull High chase bare ground `13% → <= 9%`, add clustered wildflowers & golden seed heads, smooth horizon fade, replace boulder blobs with generated `buildHyperForest` trees + `buildHyperUndergrowth` bushes, and capture full verification set + 6-frame motion strip.
+
 ## 2026-12-27 — `feat/scans-smooth` complete (Ultra 3.25× faster + brown 90° turn smear fixed)
 
 - **Root causes reproduced and fixed from `origin/main` (`0fef976b`):**
