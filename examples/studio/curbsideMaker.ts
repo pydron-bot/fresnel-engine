@@ -49,3 +49,108 @@ export function newCurbsideTown(label: string, taken: (id: string) => boolean): 
     content: emptyContent(),
   };
 }
+
+import type { MapEdge, MapNode } from '../curbside-city/workshop/mapFile';
+export type Point = { x: number; z: number };
+export const asPt = (p: Point): Pt => [p.x, p.z];
+export const xy = ([x, z]: Pt) => ({ x, z });
+export const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+export function uniqueId(list: { id: string }[], prefix: string) {
+  let n = 1;
+  while (list.some((p) => p.id === prefix + n)) n++;
+  return prefix + n;
+}
+export function centreLine(m: MapFile, e: MapEdge): Point[] {
+  const node = (id: string) => m.roads.nodes.find((n) => n.id === id)!;
+  return [node(e.a), ...(e.via ?? []).map(xy), node(e.b)].map(({ x, z }) => ({ x, z }));
+}
+export function closest(points: Point[], p: Point) {
+  let best = { point: points[0], dist: Infinity, i: 0 };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      x = b.x - a.x,
+      z = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z || 1)));
+    const point = { x: a.x + x * t, z: a.z + z * t },
+      dist = gap(point, p);
+    if (dist < best.dist) best = { point, dist, i };
+  }
+  return best;
+}
+function bends(points: Point[], edge: MapEdge) {
+  if (points.length > 2) edge.via = points.slice(1, -1).map(asPt);
+  else delete edge.via;
+}
+export function snapToStreet(m: MapFile, p: Point, radius: number) {
+  const node = m.roads.nodes.filter((n) => gap(n, p) <= radius).sort((a, b) => gap(a, p) - gap(b, p))[0];
+  if (node) return { point: node, node };
+  let hit: { point: Point; edge: MapEdge; i: number } | undefined;
+  for (const e of m.roads.edges) {
+    if (e.deck) continue;
+    const q = closest(centreLine(m, e), p);
+    if (q.dist < radius) {
+      radius = q.dist;
+      hit = { point: q.point, edge: e, i: q.i };
+    }
+  }
+  return hit ?? { point: p };
+}
+/** Splitting at an endpoint makes a T junction in the game's graph. A deck is never split underneath. */
+function junction(m: MapFile, p: Point, radius: number): MapNode {
+  const hit = snapToStreet(m, p, radius);
+  if ('node' in hit) return hit.node;
+  const { nodes, edges } = m.roads;
+  const node = { id: uniqueId(nodes, 'junction'), x: hit.point.x, z: hit.point.z };
+  nodes.push(node);
+  if ('edge' in hit) {
+    const { edge, i } = hit,
+      points = centreLine(m, edge);
+    const other = { ...edge, a: node.id, id: uniqueId(edges, 'street') };
+    edge.b = node.id;
+    bends([...points.slice(0, i).filter((q) => gap(q, node) > 0.1), node], edge);
+    bends([node, ...points.slice(i).filter((q) => gap(q, node) > 0.1)], other);
+    edges.push(other);
+  }
+  return node;
+}
+export function applyStreet(m: MapFile, points: Point[], profile: MapEdge, snap: number) {
+  if (points.length < 2) throw Error('Draw at least two points.');
+  const { nodes, edges } = m.roads;
+  let edge = edges.find((e) => e.id === profile.id);
+  if (!edge) {
+    const a = junction(m, points[0], snap),
+      b = junction(m, points.at(-1)!, snap);
+    if (a === b || gap(a, b) < 8) throw Error('Leave 8 m between junctions.');
+    if (edges.some((e) => [e.a, e.b].includes(a.id) && [e.a, e.b].includes(b.id)))
+      throw Error('Those junctions already share a road.');
+    edge = { ...profile, id: uniqueId(edges, 'street'), a: a.id, b: b.id };
+    edges.push(edge);
+  } else {
+    Object.assign(edge, profile);
+    if (!profile.deck) delete edge.deck;
+    if (!profile.access) delete edge.access;
+    for (const [id, q] of [
+      [edge.a, points[0]],
+      [edge.b, points.at(-1)!],
+    ] as const) {
+      if (nodes.some((n) => n.id !== id && gap(n, q) < 8)) throw Error('Leave 8 m between junctions.');
+      Object.assign(
+        nodes.find((n) => n.id === id)!,
+        q,
+      );
+    }
+  }
+  bends(points, edge);
+  return edge.id;
+}
+export function removeStreet(m: MapFile, id: string) {
+  const { edges, nodes } = m.roads;
+  if (edges.length === 1) throw Error('Keep one road for the start.');
+  const i = edges.findIndex((e) => e.id === id);
+  if (i < 0) throw Error('Choose a road first.');
+  const e = edges.splice(i, 1)[0];
+  m.roads.nodes = nodes.filter(
+    (n) => ![e.a, e.b].includes(n.id) || edges.some((r) => r.a === n.id || r.b === n.id),
+  );
+}
