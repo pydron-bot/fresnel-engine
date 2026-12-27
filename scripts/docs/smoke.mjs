@@ -137,7 +137,7 @@ try {
   await keep(phone, 'search-phone-light');
   await (await search(phone, 'wind')).waitFor();
   assert.match(await (await search(phone, 'PhysicsWorld')).textContent(), /PhysicsWorld/);
-  assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#core\/PhysicsWorld$/);
+  assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#experimental\/PhysicsWorld$/);
   await phone.locator('#search input').fill('xyzzyq');
   await phone.locator('.count', { hasText: 'Nothing' }).waitFor();
   await phone.locator('#search input').fill('gold rush');

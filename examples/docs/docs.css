@@ -348,6 +348,7 @@ article {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  min-width: 44px;
   text-decoration: none;
 }
 h1,
@@ -606,6 +607,7 @@ article > footer {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  min-width: 44px;
   text-decoration: none;
 }
 .tools {
