@@ -10,7 +10,7 @@ export interface MapWarning {
   activity?: { group: Group; index: number; gate: number };
 }
 /** What an edit brought: warnings the map had before it, as it ships, are nobody's to mend. */
-export function newWarnings(m: MapFile, before?: MapFile): MapWarning[] {
+export function newWarnings(m: ModelTown, before?: ModelTown): MapWarning[] {
   const id = (w: MapWarning) => [w.text, w.point.x, w.point.z].join();
   const known = new Set(before && checkTown(before).map(id));
   return checkTown(m).filter((w) => !known.has(id(w)));
