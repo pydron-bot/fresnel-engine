@@ -7,14 +7,15 @@ export class SplatShadows {
   readonly target: THREE.RenderTarget;
   /** Towards the sun. */
   readonly sun = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
-  private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  private readonly camera: THREE.OrthographicCamera;
   private readonly scene = new THREE.Scene();
   private readonly pairs: { from: THREE.Mesh; to: THREE.Mesh }[] = [];
   private readonly toTexture = new THREE.Matrix4();
   private readonly material = new THREE.NodeMaterial();
 
   /** `size` texels cover `reach` metres each way round the spot that `render` is given. */
-  constructor(size = 1024, private readonly reach = 2.5) {
+  constructor(size = 1024, reach = 2.5) {
+    this.camera = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 0.1, 24);
     const depth = new THREE.DepthTexture(size, size, THREE.FloatType);
     depth.minFilter = depth.magFilter = THREE.NearestFilter;
     this.target = new THREE.RenderTarget(size, size, { depthTexture: depth, colorSpace: THREE.NoColorSpace, generateMipmaps: false });
@@ -39,13 +40,14 @@ export class SplatShadows {
   }
   /** Draws the things as they stand now, round `middle`, and tells the splats. */
   render(renderer: THREE.WebGPURenderer, middle: THREE.Vector3, splats: Splats): void {
-    const r = this.reach, c = this.camera;
-    Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: 24 });
+    const c = this.camera;
+    if (c.coordinateSystem !== renderer.coordinateSystem) {
+      c.coordinateSystem = renderer.coordinateSystem;
+      c.updateProjectionMatrix();
+    }
     c.position.copy(this.sun).multiplyScalar(12).add(middle);
     c.lookAt(middle);
     c.updateMatrixWorld();
-    c.coordinateSystem = renderer.coordinateSystem;
-    c.updateProjectionMatrix();
     for (const { from, to } of this.pairs) {
       to.visible = from.visible;
       for (let p = from.parent; p && to.visible; p = p.parent) if (!p.visible) to.visible = false;

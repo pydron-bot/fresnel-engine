@@ -1,6 +1,6 @@
 /** A captured place made of soft splats, with solid things of the engine standing in it, or a scan of the visitor's own. */
 import * as THREE from 'three/webgpu';
-import { float, Fn, fract, length, lights, pmremTexture, sin, dot, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate, mix } from 'three/tsl';
+import { clamp, float, Fn, fract, length, lights, max, min, pmremTexture, select, sin, dot, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate, mix } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { gpu, backendFromUrl, tierFromUrlOrDevice, type QualityTier } from '../../../src/index';
 import { EnergyBloomNode } from '../../../src/webgpu/post/bloom';
@@ -12,7 +12,7 @@ import { followThumb, shapeStick } from '../../../src/input/stick';
 import { observeLoss, restoreView } from '../restoreView';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { Day, motes, Sky, SUN } from './day';
+import { butterflies, Day, motes, petals, Sky, SUN } from './day';
 import { Drive } from './drive';
 import { glassBall, lantern, toyCar, windowLight, type ThingLight } from './things';
 import gardenInfo from './garden.json';
@@ -54,7 +54,7 @@ async function garden(progress?: (f: number) => void): Promise<OpenedScan> {
   if (!answer.ok) throw new Error('The garden could not be downloaded.');
   progress?.(1);
   // Wind only where there is a graphics card to spare for leaves that move; it costs next to nothing, so everywhere.
-  return opener.open(await answer.arrayBuffer(), 'garden.spz', { ...limits, degree: Math.min(limits.degree, 1) as 0 | 1, pose: GARDEN, swayFrom: gardenInfo.still, ground: { reach: 6.2, cell: 0.06 } });
+  return opener.open(await answer.arrayBuffer(), 'garden.spz', { ...limits, degree: Math.min(limits.degree, 1) as 0 | 1, pose: GARDEN, swayFrom: gardenInfo.still, focus: { at: [0.7, 0.8, 7.2], reach: 3 }, ground: { reach: 6.2, cell: 0.06 } });
 }
 const stopCounting = loading.trackDownloads('assets');
 const first = garden();
@@ -87,8 +87,8 @@ things.traverse((o) => {
   if (m.isMesh && (m.material as THREE.Material).transparent) m.renderOrder = 5;
 });
 shadows.add(things);
-const dust = motes(small ? 90 : 260, day, time, pixels, floorY);
-scene.add(sky.mesh, panes, things, dust, lampLight, forCar.sun, forLamp.sun);
+const dust = motes(small ? 90 : 260, day, time, pixels, floorY), alive = uniform(0), blossom = petals(small ? 26 : 60, look, time, alive), flutter = butterflies(4, look, time, alive);
+scene.add(sky.mesh, panes, things, dust, blossom, flutter, lampLight, forCar.sun, forLamp.sun);
 
 let splats!: Splats, ground!: SplatGround;
 const middle = new THREE.Vector3(), room = { wide: 1.5, long: 1.2, x: 0, z: 0 };
@@ -180,7 +180,7 @@ function catchFace(face: number): void {
   splats.pixels.value.set(CUBE, CUBE);
   splats.asLight.value = sky.asLight.value = 1;
   for (let i = 0; i < 4; i++) { lampReach[i] = splats.lamps[i].reach; contactSize[i] = splats.contacts[i].w; splats.lamps[i].reach = splats.contacts[i].w = 0; }
-  things.visible = dust.visible = panes.visible = false;
+  things.visible = dust.visible = panes.visible = blossom.visible = flutter.visible = false;
   eyes.position.copy(ball.position);
   eyes.updateMatrixWorld(true);
   if (eyes.coordinateSystem !== renderer.coordinateSystem) {
@@ -196,6 +196,7 @@ function catchFace(face: number): void {
   renderer.setRenderTarget(null);
   things.visible = roomy;
   dust.visible = true;
+  blossom.visible = flutter.visible = !mine;
   sky.open.value = opened;
   splats.asLight.value = sky.asLight.value = 0;
   for (let i = 0; i < 4; i++) { splats.lamps[i].reach = lampReach[i]; splats.contacts[i].w = contactSize[i]; }
@@ -205,16 +206,29 @@ function catchFace(face: number): void {
 
 // ---- The picture: display colours in half floats, then glow, a darker rim and fine grain against bands.
 
-const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: small ? 0 : 4, colorSpace: THREE.NoColorSpace, depthBuffer: true });
+const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: tier === 'ultra' ? 4 : 0, colorSpace: THREE.NoColorSpace, depthBuffer: true });
 const source: N = texture(target.texture, uv()), glow: N = new EnergyBloomNode(source, small ? 4 : 6, 'threshold');
 glow.threshold.value = 0.93;
 glow.knee.value = 0.25;
 glow.maxLuma.value = 3.5;
 glow.strength.value = 0.13;
+const sharp: N = uniform(1.1);
 const last = new THREE.NodeMaterial();
 last.depthTest = last.depthWrite = false;
 last.fragmentNode = Fn(() => {
-  const c: N = (glow as N).rgb.toVar(), p: N = uv().sub(0.5), l: N = dot(c, vec3(0.3, 0.59, 0.11));
+  // Many splats lie over each other in every pixel, and more samples would multiply that. So the hard edges of the solid
+  // things are smoothed here, along the way they run, and everything soft is made a little crisper instead.
+  const px: N = vec2(1).div(pixels).toVar(), at: N = uv(), tap = (x: N): N => (source.sample(at.add(x)) as N).rgb, luma = (c: N): N => dot(c, vec3(0.3, 0.59, 0.11));
+  const m: N = tap(vec2(0)).toVar(), nw: N = tap(px.mul(vec2(-0.75, -0.75))).toVar(), ne: N = tap(px.mul(vec2(0.75, -0.75))).toVar(), sw: N = tap(px.mul(vec2(-0.75, 0.75))).toVar(), se: N = tap(px.mul(vec2(0.75, 0.75))).toVar();
+  const a: N = luma(nw).toVar(), b: N = luma(ne).toVar(), d: N = luma(sw).toVar(), e: N = luma(se).toVar(), lm: N = luma(m), lo: N = min(min(min(a, b), min(d, e)), lm).toVar(), hi: N = max(max(max(a, b), max(d, e)), lm).toVar();
+  const run: N = vec2(d.add(e).sub(a).sub(b), a.add(d).sub(b).sub(e)).toVar(), way: N = clamp(run.div(min(run.x.abs(), run.y.abs()).add(max(a.add(b).add(d).add(e).mul(0.03), 0.008))), -6, 6).mul(px).toVar();
+  const near: N = tap(way.mul(-1 / 6)).add(tap(way.mul(1 / 6))).mul(0.5).toVar(), wide: N = near.mul(0.5).add(tap(way.mul(-0.5)).add(tap(way.mul(0.5))).mul(0.25)).toVar(), lw: N = luma(wide);
+  const smooth_: N = select(lw.lessThan(lo).or(lw.greaterThan(hi)), near, wide), edge: N = smoothstep(0.1, 0.3, hi.sub(lo)).toVar();
+  const crisp: N = m.sub(nw.add(ne).add(sw).add(se).mul(0.25)).mul(sharp).mul(edge.mul(-0.75).add(1));
+  const c: N = mix(m, smooth_, edge.mul(0.85)).add(crisp).clamp(min(min(min(nw, ne), min(sw, se)), m).mul(0.97), max(max(max(nw, ne), max(sw, se)), m).mul(1.03).add(0.004)).toVar();
+  // The glow alone, without the picture that it comes with.
+  c.addAssign((glow as N).rgb.sub(source.rgb).max(0));
+  const p: N = uv().sub(0.5), l: N = dot(c, vec3(0.3, 0.59, 0.11));
   // A photograph's curve: a little more contrast, warm lights over cooler darks.
   const s: N = c.clamp(0, 1), curve: N = s.mul(s).mul(float(3).sub(s.mul(2)));
   c.assign(mix(c, curve, 0.2));
@@ -248,17 +262,34 @@ function center(): void {
   camera.updateProjectionMatrix();
   ui.style.setProperty('--mid', `${(left + innerWidth - right) / 2}px`);
 }
-let slow = 0, seen = 0;
+const pace = { slow: 0, seen: 0, mean: 0, from: 1, misses: 0, done: false };
+/** Fewer pixels where frames take too long; the old number again where that did not help, as on a phone that saves power. */
 function watch(dt: number): void {
-  if (fixedScale || document.hidden || dt > 0.4) return;
-  seen++;
-  slow += dt;
-  if (seen < 45) return;
-  if (slow / seen > (small ? 0.027 : 0.021) && scale > 0.5) {
-    scale = Math.max(0.5, scale * 0.86);
-    resize();
+  const p = pace;
+  if (fixedScale || p.done || document.hidden || dt > 0.4) return;
+  p.seen++;
+  p.slow += dt;
+  if (p.seen < 45) return;
+  const mean = p.slow / p.seen;
+  p.seen = p.slow = 0;
+  if (mean <= (small ? 0.027 : 0.021) || scale <= 0.5) {
+    p.mean = 0;
+    return;
   }
-  seen = slow = 0;
+  if (p.mean && mean > p.mean * 0.95) {
+    if (++p.misses === 2) {
+      scale = p.from;
+      p.done = true;
+      resize();
+      return;
+    }
+  } else {
+    p.misses = 0;
+    p.from = scale;
+  }
+  p.mean = mean;
+  scale = Math.max(0.5, scale * 0.86);
+  resize();
 }
 
 // ---- Camera
@@ -336,6 +367,12 @@ function moveCamera(dt: number): void {
   camera.position.copy(eye);
   camera.lookAt(aimed);
 }
+/** Sharp where one looks: on the car, on what the camera turns about, or on what the tour shows. */
+function focusLens(dt: number): void {
+  const c = camera.position, to = mode === 'drive' ? Math.hypot(drive.x - c.x, drive.y - c.y, drive.z - c.z) : mode === 'look' ? c.distanceTo(controls.target) : c.distanceTo(aimed) * 0.8;
+  splats.focus.value = chase(splats.focus.value, Math.max(0.3, to), dt, 3);
+  splats.blur.value = lens * (mode === 'drive' ? 2.4 : 1.3) * (small ? 0.7 : 1);
+}
 function setMode(m: Mode): void {
   if (m === 'drive' && !roomy) return say('There is no floor for the car yet. Turn or scale the scan in the panel.', 5);
   mode = m;
@@ -364,7 +401,7 @@ function say(text: string, seconds = 6): void {
 }
 for (const b of modes) b.onclick = () => setMode(b.dataset.mode as Mode);
 const drive = new Drive(car, null);
-let hourNow = 19, hourWant = 19, gain = 1, warmth = 0, reveal = 0, opening = false, moves = 'lamp', tourDay = true;
+let hourNow = 19, hourWant = 19, gain = 1, warmth = 0, lens = 1, reveal = 0, opening = false, moves = 'lamp', tourDay = true;
 const setHour = (h: number): void => { hourWant = h; };
 const pick = (h: number) => () => { tourDay = false; lab.set('hour', h); };
 const lab = createLab('scans', [
@@ -373,6 +410,7 @@ const lab = createLab('scans', [
   { kind: 'buttons', buttons: [{ id: 'h1', label: 'Morning', onClick: pick(7.5) }, { id: 'h2', label: 'Noon', onClick: pick(12) }, { id: 'h3', label: 'Evening', onClick: pick(19) }, { id: 'h4', label: 'Night', onClick: pick(21.6) }] },
   { kind: 'slider', id: 'exposure', label: 'Exposure', min: 0.4, max: 2.5, step: 0.05, value: 1, unit: '×', onInput: (v) => (gain = v) },
   { kind: 'slider', id: 'warmth', label: 'Warmth', min: -1, max: 1, step: 0.05, value: 0, onInput: (v) => (warmth = v) },
+  { kind: 'slider', id: 'lens', label: 'Lens blur', min: 0, max: 3, step: 0.1, value: 1, unit: '×', onInput: (v) => (lens = v) },
   { kind: 'section', label: 'Place' },
   { kind: 'buttons', buttons: [{ id: 'again', label: 'Gather again', onClick: () => (reveal = 0) }, { id: 'garden', label: 'Back to the garden', onClick: () => void back() }] },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 3, step: 0.1, value: 1, onInput: (v) => (splats.wind.value = v) },
@@ -423,7 +461,7 @@ async function open(f: File): Promise<void> {
   opening = true;
   try {
     say(`Opening ${f.name}…`, 0);
-    const s = await opener.open(await f.arrayBuffer(), f.name, limits, (step, done) => say(step === 'read' ? `Reading ${f.name}: ${Math.round(done * 100)} %` : step === 'floor' ? 'Looking for the floor…' : 'Sorting it out…', 0));
+    const s = await opener.open(f, f.name, limits, (step, done) => say(step === 'read' ? `Reading ${f.name}: ${Math.round(done * 100)} %` : step === 'floor' ? 'Looking for the floor…' : 'Sorting it out…', 0));
     sized = 1;
     lab.set('size', 1);
     await swap(s, true);
@@ -656,6 +694,9 @@ function live(dt: number): void {
     d.reach = bright > 0.02 && roomy ? 0.24 : 0;
   }
 
+  alive.value = mine ? 0 : here * (1 - dark);
+  blossom.visible = flutter.visible = alive.value > 0.01;
+
   // Shadows, straight and soft.
   const near = splats.contacts, w = roomy ? grow : 0;
   near[0].set(drive.x + s * 0.12, drive.y + 0.03, drive.z + k * 0.12, 0.13 * w);
@@ -695,8 +736,7 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   probe.position.copy(ball.position);
   await sorted(probe);
   const was = things.visible;
-  things.visible = false;
-  dust.visible = false;
+  things.visible = dust.visible = blossom.visible = flutter.visible = false;
   renderer.setRenderTarget(cube, 0);
   await renderer.compileAsync(scene, camera);
   step?.(0.3);
@@ -708,7 +748,7 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   generator.dispose();
   step?.(0.5);
   await sorted(camera);
-  things.visible = dust.visible = panes.visible = true;
+  things.visible = dust.visible = panes.visible = blossom.visible = flutter.visible = true;
   // Also what the camera does not see just now.
   const culled: THREE.Object3D[] = [];
   scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
@@ -718,6 +758,7 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   for (const o of culled) o.frustumCulled = true;
   step?.(0.85);
   things.visible = was;
+  blossom.visible = flutter.visible = !mine;
 }
 show(scan, false);
 lab.apply();
@@ -758,6 +799,7 @@ let then = performance.now(), statAt = 0, stopped = params.has('hold');
 function step(dt: number): void {
   live(dt);
   moveCamera(dt);
+  focusLens(dt);
   camera.updateMatrixWorld();
   render();
   frames++;

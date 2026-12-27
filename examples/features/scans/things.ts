@@ -309,9 +309,22 @@ export function windowLight(on: N, flicker: N): THREE.Mesh {
     const p: N = uv(), curtain: N = smoothstep(0.34, 0.2, p.x).max(smoothstep(0.66, 0.8, p.x)), fold: N = sin(p.x.mul(62).add(sin(p.y.mul(3)).mul(0.6))).mul(0.5).add(0.5);
     const glow: N = smoothstep(0.95, 0.05, vec2(p.x.sub(0.5).mul(1.1), p.y.sub(0.52)).length().mul(1.35));
     const room: N = mix(vec3(0.34, 0.13, 0.035), vec3(1.5, 0.86, 0.36), glow), cloth: N = vec3(0.95, 0.5, 0.2).mul(fold.mul(0.2).add(0.6)).mul(glow.mul(0.8).add(0.25));
-    // Behind the door: a plastered wall, lit from the upper right, over dark boards.
-    const q: N = vec2(p.x.sub(4), p.y), light: N = exp(q.sub(vec2(0.66, 0.74)).mul(vec2(2.7, 2.35)).length().mul(-1.5)), board: N = smoothstep(0.02, 0.1, fract(q.x.mul(13))).mul(0.35).add(0.65);
-    const wall: N = mix(vec3(0.3, 0.135, 0.045).mul(board), vec3(1.15, 0.64, 0.26), smoothstep(0.385, 0.4, q.y)).mul(light.mul(1.05).add(0.09));
+    // Behind the door: a plastered wall over boards, with a lamp on a small table and a picture beside it.
+    const q: N = vec2(p.x.sub(4), p.y).toVar(), box = (x: number, y: number, w: number, h: number): N => smoothstep(0.004, -0.004, max(q.x.sub(x).abs().sub(w), q.y.sub(y).abs().sub(h)));
+    const light: N = exp(q.sub(vec2(0.62, 0.62)).mul(vec2(2.7, 2.35)).length().mul(-2.1)), board: N = smoothstep(0.02, 0.1, fract(q.x.mul(13))).mul(0.35).add(0.65);
+    // The shade lets its light out above and below, in two bows on the plaster.
+    const dx: N = q.x.sub(0.62).abs().mul(1.16), bows: N = smoothstep(0.03, -0.06, dx.sub(q.y.sub(0.575).abs().mul(0.75))).mul(exp(q.y.sub(0.575).abs().mul(-5)));
+    const wall: N = mix(vec3(0.3, 0.135, 0.045).mul(board), vec3(1.05, 0.56, 0.21), smoothstep(0.35, 0.36, q.y)).mul(light.mul(0.8).add(bows.mul(0.75)).add(0.07)).toVar();
+    // The picture: hills under an evening sky, in a dark frame, its shadow away from the lamp.
+    wall.mulAssign(box(0.386, 0.652, 0.088, 0.083).mul(-0.45).add(1));
+    const hills: N = mix(vec3(0.05, 0.08, 0.03), vec3(0.55, 0.3, 0.14), smoothstep(0.63, 0.645, q.y.add(sin(q.x.mul(41)).mul(0.012)).add(sin(q.x.mul(90)).mul(0.004))));
+    wall.assign(mix(wall, vec3(0.1, 0.045, 0.018).mul(light.mul(1.6).add(0.4)), box(0.4, 0.66, 0.085, 0.08)));
+    wall.assign(mix(wall, hills.mul(light.mul(2.2).add(0.15)), box(0.4, 0.66, 0.072, 0.066)));
+    // Table, foot and shade.
+    wall.assign(mix(wall, vec3(0.16, 0.07, 0.024).mul(light.add(0.35)), max(box(0.63, 0.405, 0.15, 0.011), max(box(0.5, 0.2, 0.008, 0.2), box(0.76, 0.2, 0.008, 0.2)))));
+    wall.assign(mix(wall, vec3(0.42, 0.2, 0.07), box(0.62, 0.46, 0.013, 0.048)));
+    const shade: N = smoothstep(0.004, -0.004, max(q.x.sub(0.62).abs().sub(mix(0.062, 0.036, q.y.sub(0.51).div(0.11).clamp(0, 1))), q.y.sub(0.565).abs().sub(0.055)));
+    wall.assign(mix(wall, mix(vec3(2.1, 1.3, 0.55), vec3(1.25, 0.6, 0.2), smoothstep(0, 0.07, q.sub(vec2(0.62, 0.55)).length())), shade));
     const inside: N = select(p.x.greaterThan(2), wall, mix(room, cloth, curtain.mul(0.85)));
     return vec4(displayColor(inside.mul(flicker)), 1);
   })();
