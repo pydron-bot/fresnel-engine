@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 35 · roads verified on rc.85
+
+All 28 Studio scripts passed, including project, first hour and browser recovery. I inspected the first-hour phone and desktop frames. Type checking, library, package, Studio and site builds passed. 5,537 tests passed with one existing skip across eight shards and the local server rerun. The 27 tests in the server file passed with loopback enabled. Peak sampled road frame across the two backends was 14 draws and 102,346 triangles.
+
 ## Job 35 · roads review fixes pushed · feat/studio-roads
 
 Merged rc.85 at 58a9f957. All seven review points are in. 14 road tests passed, including two thresholds of ±7.5 m with Bridge / tunnel at 8 m, 49 crossings across R1, both R3 approaches, a lane on a tunnel roof and clearance under a bridge. The browser drive passed on software WebGL 2 and WebGPU with touch and mouse. I checked all 28 frames. Escape in mid-stroke, undo by gesture, a stale tab and backup of unreadable data all passed. The two-tab test uses a shared browser context. The complete rc.85 regression run is still in progress.
