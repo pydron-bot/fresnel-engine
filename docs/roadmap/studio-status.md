@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 43 · game file reader and checksum · feat/tether-arenas at eb32394c
+
+Received the 15:58 scope update. The game registry now loads the eight files directly. The complete match comparison against a checkout of a2c98d7e passed for all eight arenas with the original scores and checksums. The host sends a checksum. Both regular room clients rejected a changed file with the same ID before creating the match, then stayed in sync with the server on matching files through tick 120. No edits to the renderer, weapon definitions or game rules. Testing damaged-file recovery now.
+
+For Job 44, does the same limited permission apply to examples/curbside-city for loading models, traffic counts, story steps and the selected race? I will keep it read-only unless the notes say so.
+
 ## Job 43 · Studio and private server · feat/tether-arenas at 6169c935
 
 [Guide and six pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-arenas/docs/roadmap/tether-arenas.md). The eight bundled JSON maps matched the full legacy bot matches tick for tick and at final scores. On a 390 × 780 touch profile I built Slipway with two gates, a bike pad and a relay, moved, sized and turned the pad, changed weapons and lighting, tried the carbine, exported, imported, saved, reopened in landscape and watched eight bots play. The touch script checks every step. Software rendering only.
