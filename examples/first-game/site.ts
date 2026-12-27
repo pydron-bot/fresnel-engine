@@ -15,3 +15,9 @@ DefaultLoadingManager.setURLModifier((url) => (url === 'walker.glb' ? walker : u
 const steps = Object.entries(import.meta.glob('./steps/*.ts'));
 const step = Number(new URLSearchParams(location.search).get('step')) || steps.length;
 await steps.find(([file]) => file.startsWith(`./steps/${step}-`))?.[1]();
+
+// For the site's own test (`npm run test:smoke`): the pictures shown since the game began.
+let frames = 0;
+Object.assign(globalThis, { __fresnel: { stats: () => ({ step, frames }) } });
+const count = () => (frames++, requestAnimationFrame(count));
+count();
