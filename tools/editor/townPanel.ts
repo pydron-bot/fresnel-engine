@@ -23,6 +23,7 @@ export function townPanel(
  <button id="sketch">Save sketch</button><button id="gameFile">Build for game</button>
  <button id="openTown">Open sketch</button><input type="file" id="townFile" accept=".json" hidden>
  </details>
+ <button id="newTown">New town</button> <span>Clear this site · one undo</span>
  <h3>In Play</h3>
  <label>Cars <output></output><input id="cars" type="range" min="0" max="32"></label>
  <label>People <output></output><input id="people" type="range" min="0" max="48"></label>
@@ -207,6 +208,22 @@ export function townPanel(
   el('unfill').onclick = () => {
     t.fronts = t.fronts.filter((a) => a.road !== road);
     commit(true);
+  };
+  el('newTown').onclick = () => {
+    if (
+      update(() =>
+        project.edit((ds, t) => {
+          ds.length = 0;
+          t.pinned = [];
+          t.woods = [];
+          t.fronts = [];
+          delete t.land;
+        }),
+      )
+    ) {
+      panel.close();
+      notify('Empty site · draw a road or undo to restore.');
+    }
   };
   el('closeTown').onclick = () => panel.close();
   el('saveTown').onclick = () => commit();

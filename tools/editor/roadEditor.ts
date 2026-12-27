@@ -1,17 +1,31 @@
-import { roadGround, roadStyles, type RoadPoint, type RoadStyle } from '../../src/experimental/worldRoads';
+import {
+  layoutRoads,
+  roadGround,
+  roadStyles,
+  type RoadPoint,
+  type RoadStyle,
+} from '../../src/experimental/worldRoads';
 import { sampleWorld } from './worldSamples';
 import { RoadProject, valleyRoads } from './roadProject';
 import { roadView } from './roadView';
 
-import { harbourTerrain, harbourTown, emptyTown, type TownDocument } from '../../src/experimental/town';
+import {
+  streetFrontage,
+  harbourTerrain,
+  harbourTown,
+  emptyTown,
+  type TownDocument,
+} from '../../src/experimental/town';
 import { landPanel } from './landPanel';
 import { townGestures } from './townGestures';
 import { townPanel } from './townPanel';
 
-const harbour = new URLSearchParams(location.search).get('world') === 'town';
-const key = harbour ? 'fresnel.harbour-town.v1' : 'fresnel.trail-roads.v1';
+const sample = new URLSearchParams(location.search).get('world');
+const blank = sample === 'blank';
+const harbour = sample === 'town';
+const key = blank ? 'fresnel.blank-town.v1' : harbour ? 'fresnel.harbour-town.v1' : 'fresnel.trail-roads.v1';
 export async function startRoads() {
-  const title = harbour ? 'Harbour town' : 'Trail Valley';
+  const title = blank ? 'New town' : harbour ? 'Harbour town' : 'Trail Valley';
   document.title = title + ' · Studio Roads';
   document.body.innerHTML = `
  <style>
@@ -53,7 +67,7 @@ export async function startRoads() {
  </style>
  <nav id="tools">
  <a href="?world=sample${location.search.includes('webgl') ? '&webgl' : ''}" aria-label="Back to Worlds">‹</a>
- <b>${harbour ? 'HARBOUR TOWN' : 'ROADS'}</b>
+ <b>${title.toUpperCase()}</b>
  <select aria-label="Road" id="which"></select>
  <div class="tools-group"><button id="new">+ Road</button>
  <button id="style">Style</button><button id="town">Town</button><button id="land">Land</button><button id="wood">Wood</button></div>
@@ -61,7 +75,7 @@ export async function startRoads() {
  </nav>
  <div id="viewport"><svg id="overlay"></svg>
  <div id="wheel" hidden><button value="-1" aria-label="Steer left">◀</button><button value="1" aria-label="Steer right">▶</button></div></div>
- <div><span id="msg" role="status">Opening ${title}…</span>
+ <div><div id="deck" hidden><label><input type="checkbox" id="lockLevel">Level</label> <input type="number" id="deckHeight" value="0" step=".25" min="-10" max="10" aria-label="Locked height"> m <label><input id="autoFront" type="checkbox">Fill street</label></div><span id="msg" role="status">Opening ${title}…</span>
  <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="light">Dusk</button><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
  <dialog id="settings">
  <h2>Road profile</h2>
@@ -90,7 +104,17 @@ export async function startRoads() {
     overlay = document.querySelector<SVGElement>('#overlay')!;
   const notify = (s: string) => (get('msg').textContent = s);
   const source = harbour ? harbourTerrain() : sampleWorld().tiles;
-  const original: TownDocument = harbour ? harbourTown() : { roads: valleyRoads(), town: emptyTown() };
+  if (blank)
+    for (const t of source) {
+      t.terrain.heights.fill(-0.12);
+      t.terrain.paint.fill(0x87a968);
+      t.nodes = [];
+    }
+  const original: TownDocument = blank
+    ? { roads: [], town: emptyTown() }
+    : harbour
+      ? harbourTown()
+      : { roads: valleyRoads(), town: emptyTown() };
   function restoreSample() {
     update(() =>
       project.edit((ds, town) => {
@@ -135,6 +159,14 @@ export async function startRoads() {
     adding = false;
   const current = () => project.designs[road];
   const d2 = (a: RoadPoint, b: RoadPoint) => Math.hypot(a.x - b.x, a.z - b.z);
+  const lock = get<HTMLInputElement>('lockLevel'),
+    level = get<HTMLInputElement>('deckHeight'),
+    auto = get<HTMLInputElement>('autoFront');
+  auto.checked = lock.checked = blank || harbour;
+  function deckHeight() {
+    return Math.max(-10, Math.min(10, level.valueAsNumber || 0));
+  }
+  const newStyle = () => ({ ...roadStyles.Street, ...(lock.checked ? { threshold: 1.5 } : {}) });
   function handles(pts = draft ?? current()?.points ?? []) {
     overlay.replaceChildren();
     if (v.mode !== 'edit') return;
@@ -163,6 +195,30 @@ export async function startRoads() {
         'stroke-width': 3,
         fill: 'none',
       });
+    if (draft && pts.length >= 2) {
+      try {
+        const { line } = layoutRoads(project.town.land ? project.plan.tiles : source, [
+          { id: 'preview', style: newStyle(), points: pts },
+        ]).roads[0];
+        const segments: string[] = [];
+        for (let i = 1; i < line.length; i++)
+          if (line[i].section === 'bridge') {
+            segments.push('M' + v.screen(line[i - 1]).join(',') + 'L' + v.screen(line[i]).join(','));
+          }
+        if (segments.length) {
+          put('path', {
+            id: 'bridgePreview',
+            d: segments.join(' '),
+            stroke: '#ffc165',
+            'stroke-width': 11,
+            fill: 'none',
+          });
+          put('path', { d: segments.join(' '), stroke: '#20516a', 'stroke-width': 6, fill: 'none' });
+        }
+      } catch {
+        /* Finish gives the alignment error once the gesture is complete. */
+      }
+    }
     for (const [i, [cx, cy]] of coords.entries())
       put('circle', {
         cx,
@@ -182,6 +238,7 @@ export async function startRoads() {
     which.disabled = !current() || !!draft;
     get('undo').disabled = !project.canUndo && !draft;
     get('redo').disabled = !project.canRedo || !!draft;
+    get('deck').hidden = !draft;
     get('new').textContent = draft ? 'Finish' : '+ Road';
     for (const id of ['insert', 'drive', 'remove']) get(id).disabled = !current() || !!draft;
     get('style').textContent = current() ? 'Style' : 'Restore';
@@ -343,6 +400,11 @@ export async function startRoads() {
     update(() => project.undo());
   };
   get('redo').onclick = () => update(() => project.redo());
+  lock.onchange = level.oninput = () => {
+    if (!draft) return;
+    if (lock.checked) for (const p of draft) p.y = deckHeight();
+    handles();
+  };
   get('new').onclick = () => {
     if (!draft) {
       map();
@@ -351,8 +413,15 @@ export async function startRoads() {
       return;
     }
     if (draft.length < 2) return notify('Add at least two points.');
-    const next = { id: project.newId(), style: { ...roadStyles.Street }, points: draft };
-    if (update(() => project.edit((ds) => ds.push(next)))) {
+    const next = { id: project.newId(), style: newStyle(), points: draft };
+    if (
+      update(() =>
+        project.edit((ds, t) => {
+          ds.push(next);
+          if (auto.checked) t.fronts.push(streetFrontage(next.id));
+        }),
+      )
+    ) {
       road = project.designs.length - 1;
       point = 0;
       ui();
@@ -427,6 +496,7 @@ export async function startRoads() {
   function pick(e: PointerEvent) {
     const { x, z } = v.pick(e.clientX, e.clientY);
     if (Math.max(Math.abs(x), Math.abs(z)) > 59) return;
+    if (draft && lock.checked) return { x, y: deckHeight(), z };
     return {
       x,
       z,

@@ -27,3 +27,25 @@
   color: #102333;
   background: var(--accent);
 }
+
+#deck:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  background: var(--panel);
+}
+#deck input {
+  height: 36px;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+#deck input[type='number'] {
+  width: 64px;
+  text-align: center;
+  font-size: 16px;
+}
+#deck label {
+  padding: 0 6px;
+}
