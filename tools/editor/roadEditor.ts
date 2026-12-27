@@ -3,9 +3,14 @@ import { sampleWorld } from './worldSamples';
 import { RoadProject, valleyRoads } from './roadProject';
 import { roadView } from './roadView';
 
-const key = 'fresnel.trail-roads.v1';
+import { harbourTerrain, harbourTown, emptyTown, type TownDocument } from '../../src/experimental/town';
+import { townPanel } from './townPanel';
+
+const harbour = new URLSearchParams(location.search).get('world') === 'town';
+const key = harbour ? 'fresnel.harbour-town.v1' : 'fresnel.trail-roads.v1';
 export async function startRoads() {
-  document.title = 'Trail Valley · Studio Roads';
+  const title = harbour ? 'Harbour town' : 'Trail Valley';
+  document.title = title + ' · Studio Roads';
   document.body.innerHTML = `
  <style>
  body{grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -29,19 +34,26 @@ export async function startRoads() {
  #settings #apply{background:var(--accent);color:#152331}
  #actions{justify-content:safe center}
  @media(max-width:590px){#tools b{display:none} #tools,#actions{gap:4px;padding:4px} #tools button,#actions button,#tools select{padding:0 8px}}
+ #actions button[hidden]{display:none}
+ #town{color:var(--accent)}
+ #actions,#tools{scrollbar-width:thin}
+ #actions>* , #tools>* {flex-shrink:0}
+ #tools select{min-width:50px}
+ body[data-live] #actions :is(#insert,#remove){display:none}
+ @media(max-width:500px){#actions,#tools{flex-wrap:wrap;justify-content:center}#tools select{max-width:87px}#actions button,#tools button,#tools a,#tools select{font-size:13px;min-height:40px;min-width:36px}}
  </style>
  <nav id="tools">
  <a href="?world=sample${location.search.includes('webgl') ? '&webgl' : ''}" aria-label="Back to Worlds">‹</a>
- <b>ROADS</b>
+ <b>${harbour ? 'HARBOUR TOWN' : 'ROADS'}</b>
  <select aria-label="Road" id="which"></select>
  <button id="new">+ Road</button>
- <button id="style">Style</button>
+ <button id="style">Style</button><button id="town">Town</button>
  <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button>
  </nav>
  <div id="viewport"><svg id="overlay"></svg>
  <div id="wheel" hidden><button value="-1" aria-label="Steer left">◀</button><button value="1" aria-label="Steer right">▶</button></div></div>
- <div><span id="msg" role="status">Opening Trail Valley…</span>
- <nav id="actions"><button id="edit">Edit</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
+ <div><span id="msg" role="status">Opening ${title}…</span>
+ <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="light">Dusk</button><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
  <dialog id="settings">
  <h2>Road profile</h2>
  <label>Preset<select id="preset"><option value="">Custom</option>${Object.keys(roadStyles)
@@ -68,14 +80,26 @@ export async function startRoads() {
     settings = get<HTMLDialogElement>('settings'),
     overlay = document.querySelector<SVGElement>('#overlay')!;
   const notify = (s: string) => (get('msg').textContent = s);
-  const source = sampleWorld().tiles;
+  const source = harbour ? harbourTerrain() : sampleWorld().tiles;
+  const original: TownDocument = harbour ? harbourTown() : { roads: valleyRoads(), town: emptyTown() };
+  function restoreSample() {
+    update(() =>
+      project.edit((ds, town) => {
+        ds.splice(0, ds.length, ...structuredClone(original.roads));
+        Object.assign(town, structuredClone(original.town));
+      }),
+    );
+  }
   let project: RoadProject,
     saved: string | null = null,
     warning = '',
     blocked = '';
   try {
     saved = localStorage.getItem(key);
-    project = new RoadProject(source, saved === null ? undefined : JSON.parse(saved));
+    const file = saved === null ? original : JSON.parse(saved);
+    const doc = Array.isArray(file) ? { roads: file, town: emptyTown() } : file;
+    if (!Array.isArray(doc.roads) || !doc.town) throw Error('Invalid town');
+    project = new RoadProject(source, doc.roads, doc.town);
   } catch {
     if (saved !== null) {
       try {
@@ -85,7 +109,7 @@ export async function startRoads() {
         blocked = 'Could not back up unreadable roads. Saving paused.';
       }
     } else blocked = 'Storage unavailable. Changes stay in this tab.';
-    project = new RoadProject(source);
+    project = new RoadProject(source, original.roads, original.town);
   }
   function changedElsewhere() {
     blocked = 'Roads changed in another tab. Saving paused. Reload to see changes.';
@@ -154,7 +178,24 @@ export async function startRoads() {
     get('remove').disabled ||= current()?.points.length <= 2;
     for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
     get('insert').setAttribute('aria-pressed', String(adding));
+    get('eye').hidden = v.mode !== 'play';
+    get('town').disabled = !!draft;
+    document.body.toggleAttribute('data-live', v.mode === 'play');
+    get('play').setAttribute('aria-pressed', String(v.mode === 'play'));
     handles();
+    if (v.mode === 'play')
+      return notify(
+        blocked ||
+          warning ||
+          title +
+            ' · ' +
+            v.metrics.cars +
+            ' cars · ' +
+            v.metrics.walkers +
+            ' walkers · ' +
+            project.plan.houses.length +
+            ' homes',
+      );
     const r = project.layout.roads[road];
     notify(
       blocked ||
@@ -199,7 +240,11 @@ export async function startRoads() {
         // Also check before writing in case the storage event is still queued.
         if (localStorage.getItem(key) !== saved) changedElsewhere();
         else {
-          const next = JSON.stringify(project.designs);
+          const next = JSON.stringify(
+            !harbour && JSON.stringify(project.town) === JSON.stringify(emptyTown())
+              ? project.designs
+              : project.document,
+          );
           localStorage.setItem(key, next);
           saved = next;
           warning = '';
@@ -249,6 +294,24 @@ export async function startRoads() {
     );
   }
   get('edit').onclick = map;
+  const eyes = ['above', 'street', 'car'] as const;
+  let eye = 0;
+  function play() {
+    if (draft) return notify('Finish or cancel the road first.');
+    v.play(eyes[eye]);
+    get('eye').textContent = ['Street', 'Car', 'Above'][eye];
+    ui();
+  }
+  get('play').onclick = play;
+  get('eye').onclick = () => {
+    eye = (eye + 1) % eyes.length;
+    play();
+  };
+  get('light').onclick = () => {
+    get('light').textContent = v.toggleLight() ? 'Day' : 'Dusk';
+  };
+  get('town').onclick = () => townPanel(project, current()?.id, update, notify);
+
   for (const mode of ['orbit', 'drive'] as const)
     get(mode).onclick = () => {
       if (draft) return notify('Finish or cancel the road first.');
@@ -312,7 +375,7 @@ export async function startRoads() {
     map();
     const d = current();
     if (!d) {
-      update(() => project.edit((ds) => ds.push(...valleyRoads())));
+      restoreSample();
       return;
     }
     preset.value =
@@ -336,7 +399,7 @@ export async function startRoads() {
   };
   get('reset').onclick = () => {
     settings.close();
-    update(() => project.edit((ds) => ds.splice(0, ds.length, ...valleyRoads())));
+    restoreSample();
   };
 
   const canvas = v.canvas;
@@ -450,7 +513,7 @@ export async function startRoads() {
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('lostpointercapture', cancel);
   window.addEventListener('keydown', (e) => {
-    if (settings.open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') map();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -459,6 +522,7 @@ export async function startRoads() {
   });
   new ResizeObserver(() => requestAnimationFrame(() => handles())).observe(canvas);
   v.rebuild();
-  map();
+  if (harbour) play();
+  else map();
   if (new URLSearchParams(location.search).has('probe')) Object.assign(window, { __roads: { project, view: v } });
 }

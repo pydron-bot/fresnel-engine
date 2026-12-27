@@ -57,7 +57,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     sun.intensity = dusk ? 0.65 : 2.15;
     sun.color.setHex(dusk ? 0xff9465 : 0xffebc7);
     scene.background = new T.Color(dusk ? 0x756489 : 0xa3cce6);
-    scene.fog = project.town.water !== null ? new T.Fog(scene.background, 68, 200) : null;
+    scene.fog = project.town.water !== null ? new T.Fog(scene.background, 122, 260) : null;
     for (const t of graded) tiles.show({ ...t, nodes: [] }, true);
     // Remove only the near-vertical transition faces across tunnel mouths. A
     // heightfield by itself would stretch a curtain from the roof to the road.
@@ -108,17 +108,18 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   function look() {
     const r = project.layout.roads[0];
     if (eye === 'above' || !r) {
-      camera.position.set(-64, 59, 83);
-      camera.lookAt(0, 0, 4);
+      const zoom = Math.max(1, 1.05 / camera.aspect);
+      camera.position.set(-38 * zoom, 42 * zoom, 9 + 61 * zoom);
+      camera.lookAt(0, 1, 4);
     } else if (eye === 'car' && town?.traffic.cars.length) {
       const p = town.traffic.pose(town.traffic.cars[0], false);
-      camera.position.set(p.x + p.dx * 0.4, p.y + 1.29, p.z + p.dz * 0.4);
+      camera.position.set(p.x + p.dx * 1.06, p.y + 1.23, p.z + p.dz * 1.06);
       camera.lookAt(p.x + 12 * p.dx, p.y + 1.18, p.z + 12 * p.dz);
     } else {
-      const p = roadStation(r, 10);
+      const p = roadStation(r, Math.min(22, r.line.at(-1)!.s * 0.28));
       const lateral = -r.style.width / 2 - 0.45;
       camera.position.set(p.x - p.dz * lateral, p.y + 1.72, p.z + p.dx * lateral);
-      camera.lookAt(p.x + 14 * p.dx, p.y + 2.45, p.z + 14 * p.dz);
+      camera.lookAt(p.x + 14 * p.dx, p.y + 3.6, p.z + 14 * p.dz);
     }
     camera.updateMatrixWorld();
   }
@@ -152,7 +153,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     ended = false;
     if (mode === 'play') {
       town?.navigate();
-      camera.fov = eye === 'above' ? 63 : 76;
+      camera.fov = eye === 'above' ? 48 : 72;
       camera.updateProjectionMatrix();
       look();
       baseline = pipelineCount();

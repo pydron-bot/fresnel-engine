@@ -1,0 +1,68 @@
+.town-sheet {
+  width: min(440px, 96%);
+  max-height: 94dvh;
+  padding: 0 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  overflow: auto;
+}
+.town-sheet::backdrop {
+  background: #07101bba;
+}
+.town-sheet header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel);
+  padding: 10px 0;
+}
+.town-sheet h2 {
+  margin: 0 auto 0 0;
+  font-size: 19px;
+}
+.town-sheet h3 {
+  margin: 6px 0;
+  color: var(--accent);
+}
+.town-sheet label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.town-sheet :is(select, input) {
+  width: 53%;
+  min-height: 40px;
+  margin-left: auto;
+  accent-color: var(--accent);
+}
+.town-sheet p {
+  font-size: 14px;
+  color: var(--dim);
+  line-height: 1.45;
+}
+.town-sheet summary {
+  padding: 14px 0;
+  font-weight: bold;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.town-sheet button {
+  min-height: 42px;
+  margin: 2px;
+}
+.town-sheet :is(#saveTown, [aria-pressed='true']) {
+  background: var(--accent);
+  color: #152331;
+}
+.town-sheet #townError {
+  color: #ffc578;
+  position: sticky;
+  top: 66px;
+  background: var(--panel);
+}

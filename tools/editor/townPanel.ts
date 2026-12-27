@@ -1,0 +1,172 @@
+import { resizeTownHouse, streetFrontage, townKinds, type TownKind } from '../../src/experimental/town';
+import type { RoadProject } from './roadProject';
+import './town.css';
+
+export function townPanel(
+  project: RoadProject,
+  road: string | undefined,
+  update: (fn: () => void) => boolean,
+  notify: (s: string) => void,
+) {
+  const panel = document.createElement('dialog');
+  panel.className = 'town-sheet';
+  const t = structuredClone(project.town);
+  const f = t.fronts.find((v) => v.road === road) ?? streetFrontage(road ?? '');
+  const kinds = townKinds.map((k) => '<option>' + k + '</option>').join('');
+  panel.innerHTML = `
+ <header><h2>Town</h2><button id="closeTown">Cancel</button><button id="saveTown">Apply</button></header>
+ <p id="townError" role="status"></p>
+ <h3>In Play</h3>
+ <label>Cars <output></output><input id="cars" type="range" min="0" max="32"></label>
+ <label>People <output></output><input id="people" type="range" min="0" max="48"></label>
+ <p>Road length and sidewalk space limit how many can join.</p>
+ <details id="front"><summary>Along <span id="frontName"></span></summary>
+ <label>Build on<select id="side"><option value="0">Both sides</option><option value="-1">Left</option><option value="1">Right</option></select></label>
+ <p>Looking from the first point towards the last. Tap kinds in the order to repeat them. Clear for no houses.</p>
+ <div id="kinds"></div>
+ <label>Setback (m)<input id="back" type="number" min="0" max="12" step=".5"></label>
+ <p>Spacing in metres. Use zero to leave a row out.</p>
+ <label>Lamps<input id="lamps" type="number"></label>
+ <label>Signs<input id="signs" type="number"></label>
+ <label>Trees<input id="trees" type="number"></label>
+ <button id="unfill">Clear frontage</button>
+ </details>
+ <details><summary>Individual houses</summary>
+ <p>Choose a house, change its kind, colour or position and pin it. It stays put when its road moves. Release to follow the road again.</p>
+ <label>House<select id="house"></select></label>
+ <label>Kind<select id="kind">${kinds}</select></label>
+ <label>Colour<input type="number" id="paint" min="0" max="5"></label>
+ <label>East (m)<input type="number" id="east" step=".25"></label>
+ <label>South (m)<input type="number" id="south" step=".25"></label>
+ <button id="pin">Pin changes</button><button id="release">Release</button>
+ </details>
+ <details><summary>Woodland</summary>
+ <label>Area<select id="area"></select></label>
+ <label>East (m)<input type="number" id="cx"></label>
+ <label>South (m)<input type="number" id="cz"></label>
+ <label>Radius (m)<input type="number" id="radius"></label>
+ <label>Spacing (m)<input type="number" id="spacing" step=".1"></label>
+ <button id="plant">Set area</button><button id="clearWood">Remove area</button>
+ </details>`;
+  document.body.append(panel);
+  const el = (id: string) => panel.querySelector<HTMLElement>('#' + id)!;
+  const input = (id: string) => el(id) as HTMLInputElement;
+  const select = (id: string) => el(id) as HTMLSelectElement;
+  const num = (id: string) => input(id).valueAsNumber;
+  const put = (id: string, n: number) => (input(id).value = String(n));
+  const message = (s: string) => (el('townError').textContent = s);
+  for (const key of ['cars', 'people'] as const) {
+    const node = input(key);
+    put(key, t[key]);
+    const show = () => {
+      node.previousElementSibling!.textContent = node.value;
+    };
+    node.oninput = show;
+    show();
+  }
+  el('front').hidden = !road;
+  el('frontName').textContent = road ?? '';
+  select('side').value = String(f.side);
+  put('back', f.setback);
+  for (const k of ['lamps', 'signs', 'trees'] as const) put(k, f[k]);
+  const chosen = [...f.kinds];
+  const redraw = () => {
+    el('kinds').replaceChildren(
+      ...townKinds.map((k) => {
+        const button = document.createElement('button');
+        button.textContent = k;
+        button.setAttribute('aria-pressed', String(chosen.includes(k)));
+        button.onclick = () => {
+          if (chosen.includes(k)) chosen.splice(0, chosen.length, ...chosen.filter((c) => c !== k));
+          else chosen.push(k);
+          redraw();
+        };
+        return button;
+      }),
+    );
+  };
+  redraw();
+  const house = select('house'),
+    area = select('area');
+  for (const h of project.plan.houses) house.add(new Option(h.id + ' · ' + h.kind, h.id));
+  const pickHouse = () => project.plan.houses.find((h) => h.id === house.value);
+  function fillHouse() {
+    const h = pickHouse();
+    if (!h) return;
+    select('kind').value = h.kind;
+    put('paint', h.palette);
+    put('east', h.x);
+    put('south', h.z);
+    (el('release') as HTMLButtonElement).disabled = !t.pinned.some((p) => p.id === h.id);
+  }
+  house.onchange = fillHouse;
+  fillHouse();
+  function fillWood() {
+    const a = t.woods[Number(area.value)] ?? { x: 30, z: -35, radius: 14, spacing: 4 };
+    put('cx', a.x);
+    put('cz', a.z);
+    put('radius', a.radius);
+    put('spacing', a.spacing);
+  }
+  area.replaceChildren(
+    ...t.woods.map((_, i) => new Option('Wood ' + (i + 1), String(i))),
+    new Option('+ New wood', '-1'),
+  );
+  area.onchange = fillWood;
+  fillWood();
+  function commit() {
+    if (update(() => project.edit((_, town) => Object.assign(town, t)))) {
+      panel.close();
+      notify(
+        project.plan.houses.length + ' houses · ' + project.plan.props.length + ' street and woodland objects',
+      );
+    } else message(document.getElementById('msg')!.textContent ?? 'Check the values');
+  }
+  el('pin').onclick = () => {
+    const h = pickHouse();
+    if (!h) return message('Add a frontage first.');
+    const changed = resizeTownHouse(
+      { ...h, x: num('east'), z: num('south'), palette: num('paint') },
+      select('kind').value as TownKind,
+    );
+    t.pinned = t.pinned.filter((p) => p.id !== h.id).concat(changed);
+    commit();
+  };
+  el('release').onclick = () => {
+    t.pinned = t.pinned.filter((p) => p.id !== house.value);
+    commit();
+  };
+  el('plant').onclick = () => {
+    const i = Number(area.value);
+    t.woods[i < 0 ? t.woods.length : i] = {
+      x: num('cx'),
+      z: num('cz'),
+      radius: num('radius'),
+      spacing: num('spacing'),
+    };
+    commit();
+  };
+  el('clearWood').onclick = () => {
+    if (Number(area.value) >= 0) t.woods.splice(Number(area.value), 1);
+    commit();
+  };
+  el('unfill').onclick = () => {
+    t.fronts = t.fronts.filter((a) => a.road !== road);
+    commit();
+  };
+  el('closeTown').onclick = () => panel.close();
+  el('saveTown').onclick = () => {
+    t.cars = num('cars');
+    t.people = num('people');
+    if (road && (el('front') as HTMLDetailsElement).open) {
+      f.side = Number(select('side').value) as typeof f.side;
+      f.kinds = chosen;
+      f.setback = num('back');
+      for (const k of ['lamps', 'signs', 'trees'] as const) f[k] = num(k);
+      if (!t.fronts.includes(f)) t.fronts.push(f);
+    }
+    commit();
+  };
+  panel.onclose = () => panel.remove();
+  panel.showModal();
+}

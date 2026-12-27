@@ -57,7 +57,7 @@ function scenery(project: RoadProject, dusk: boolean) {
   for (const { kind, x, y, z, seed, turn } of project.plan.props) {
     const p = standing(x, y, z, turn);
     if (kind === 'tree') {
-      const h = 3 + sample(seed, 2) * 3;
+      const h = 4 + sample(seed, 2) * 4;
       b.solid(new T.CylinderGeometry(0.09, 0.23, h * 0.69, 7).translate(x, y + h * 0.28, z), 0x654332);
       const greens = [0x236058, 0x41794a, 0x719045, 0x416f59];
       for (let k = 0; k < 3; k++) {
@@ -84,6 +84,20 @@ function scenery(project: RoadProject, dusk: boolean) {
     }
   }
   const root = new T.Group();
+  if (water !== null) {
+    const dome = new T.SphereGeometry(315, 48, 36);
+    const position = dome.getAttribute('position'),
+      colors: number[] = [];
+    const zenith = new T.Color(dusk ? 0x29214f : 0x368cdc);
+    const rim = new T.Color(dusk ? 0xff9873 : 0xffefd2);
+    for (let i = 0; i < position.count; i++) {
+      const altitude = Math.max(0, position.getY(i) / 315);
+      const c = rim.clone().lerp(zenith, 1 - Math.exp(-5 * altitude));
+      colors.push(c.r, c.g, c.b);
+    }
+    dome.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    root.add(new T.Mesh(dome, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false })));
+  }
   for (const batch of [b, lights, ground])
     if (batch.positions.length) {
       const mesh = batch.mesh();
