@@ -50,6 +50,7 @@ export * from './worldRoads';
 export * from './townTraffic';
 export * from './town';
 export * from './townFile';
+export * from './townLand';
 export * from './worldArchive';
 export * from './worldAssets';
 export * from './worldRuntime';

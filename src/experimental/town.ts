@@ -12,6 +12,7 @@ import {
 } from './worldRoads';
 import type { StudioTile } from './worldTiles';
 import { beside } from './townTraffic';
+import { shapeTownLand, paintTownLand, type TownLand } from './townLand';
 
 export const townKinds = ['cottage', ...kinds] as const;
 export type TownKind = Kind | 'cottage';
@@ -40,6 +41,7 @@ export interface TownSettings {
   pinned: TownHouse[];
   woods: { x: number; z: number; radius: number; spacing: number }[];
   water: number | null;
+  land?: TownLand;
 }
 export interface TownDocument {
   roads: RoadDesign[];
@@ -203,8 +205,10 @@ export function resizeTownHouse(h: TownHouse, kind: TownKind) {
 export function planTown(source: StudioTile[], doc: TownDocument) {
   const { town: t } = doc;
   validateTown(t);
-  const layout = layoutRoads(source, doc.roads);
-  const tiles = gradeRoads(source, layout.roads);
+  const ground = t.land ? shapeTownLand(source, t.land, t.water) : source;
+  const layout = layoutRoads(ground, doc.roads);
+  const graded = gradeRoads(ground, layout.roads);
+  const tiles = t.land ? paintTownLand(graded, t.land) : graded;
   const houses: TownHouse[] = [],
     props: TownProp[] = [];
   const floor = (x: number, z: number) => {
