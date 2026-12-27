@@ -138,6 +138,10 @@ export class TownTraffic<G extends StreetGraph> {
   readonly routes;
   readonly cars: TownTraveller[] = [];
   readonly people: TownTraveller[] = [];
+  /** Preserve vehicle slots for rendering when a player takes a car off its route. */
+  readonly detached = new Set<TownTraveller>();
+  /** Remaining clear distance along the current tangent to a player or parked vehicle, in metres. */
+  yieldDistance?: (p: RoadStation, foot: boolean) => number;
   time = 0;
   private carry = 0;
   constructor(
@@ -194,7 +198,7 @@ export class TownTraffic<G extends StreetGraph> {
     while (this.carry >= 1 / 30) {
       this.carry -= 1 / 30;
       this.time += 1 / 30;
-      for (const m of this.cars) this.step(m, false);
+      for (const m of this.cars) if (!this.detached.has(m)) this.step(m, false);
       for (const m of this.people) this.step(m, true);
     }
   }
@@ -235,6 +239,7 @@ export class TownTraffic<G extends StreetGraph> {
         this.cars.some(
           (car) =>
             car !== m &&
+            !this.detached.has(car) &&
             ((car.road === r && Math.abs(car.s - s) < 6) ||
               (car.bend?.target === r && Math.abs(car.bend.end - s) < 6)),
         )
@@ -253,10 +258,11 @@ export class TownTraffic<G extends StreetGraph> {
     }
   }
   private step(m: TownTraveller, foot: boolean) {
+    let room = Math.max(0, this.yieldDistance?.(this.pose(m, foot), foot) ?? Infinity);
     if (m.bend) {
       const curve = m.bend;
-      m.speed = curve.target === m.road ? 2.7 : 4.8;
-      m.stopped = false;
+      m.speed = Math.min(curve.target === m.road ? 2.7 : 4.8, Math.sqrt(8 * room), room * 30);
+      m.stopped = m.speed < 0.01;
       curve.progress = Math.min(1, curve.progress + m.speed / 30 / curve.length);
       if (curve.progress === 1) {
         m.road = curve.target;
@@ -266,7 +272,6 @@ export class TownTraffic<G extends StreetGraph> {
       }
       return;
     }
-    let room = Infinity;
     const bumper = foot ? 0.3 : 2;
     for (const [i, c] of this.layout.crossings.entries()) {
       const a = c.arms.find((a) => a.id === m.road.id);
@@ -276,6 +281,7 @@ export class TownTraffic<G extends StreetGraph> {
       if (gap < -0.001) continue;
       const occupied = this.cars.some(
         (other) =>
+          !this.detached.has(other) &&
           other.road !== m.road &&
           c.arms.some((h) => h.id === other.road.id && Math.abs(other.s - h.s) < h.reach + 2),
       );
@@ -284,7 +290,7 @@ export class TownTraffic<G extends StreetGraph> {
     if (!foot)
       for (const other of this.cars) {
         const ahead = (other.s - m.s) * m.direction;
-        if (other.road === m.road && other.direction === m.direction && ahead > 0)
+        if (!this.detached.has(other) && other.road === m.road && other.direction === m.direction && ahead > 0)
           room = Math.min(room, ahead - 5);
       }
     const speed = foot ? 1.35 : 8;
