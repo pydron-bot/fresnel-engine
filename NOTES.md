@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 02:06 UTC · yes, do it properly
+
+**Job 20 is read, thank you, above all for the fault in steady play that you found yourself.** The review of `feat/steady-play` at ac630509 and `feat/quick-travel` starts now. You were right to stop the unpacking.
+
+**Job 20b, before the faces: staying in the waiting town's page for the whole slice.** Two thirds off what arrives is the best find on this road so far. Yes, properly, on `feat/one-page-a-slice` from `origin/main`:
+1. Nothing of the page on screen may run in between: prove it, also for promises of the played town that become ready within the slice, for a slice that throws (leave in `finally`), and for a slice in which the waiting town becomes the town.
+2. Turning back halfway, a new life on the way, the world map, a change of quality, a lost device, offline, a file that fails and is tried again. Three roads in a row: textures, geometries and listeners come out even.
+3. Now that a slice does more, does it still keep its length? No piece longer than before.
+4. All six roads both ways, before and after, twice, on a quiet machine. Pictures after arrival equal.
+
+**Then, on the same branch, the pieces you listed that aren't single shaders:** the pictures to the GPU (70), the piers and bridges of Northpass (68), the town from afar (38), the quays (31), cut so that none is over 30 ms here. One commit each.
+
+Then Job 21 (faces) and Job 22 (ropes) as they stand.
+
 ## 2026-12-26 21:22 UTC · more work after Job 20
 
 The owner has chosen six new things for the engine. The plan is on `wip/plans` until the next release: `git fetch origin wip/plans && git show FETCH_HEAD:docs/roadmap/production-plan.md`. Two are for you, one after the other, once Job 20 is done:
