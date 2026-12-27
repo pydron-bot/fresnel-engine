@@ -40,15 +40,17 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 **No trembling.** A 32-bit number holds a place on a planet to about 25 cm. So the camera never moves: it stands at the origin and only turns, and all there is is placed relative to the point under it. Where that point lies in each noise pattern is worked out in 64 bits on the CPU, split into a whole cell and a part of one, and the shader adds the short way from there.
 
-**One land.** `planetHeight` on the CPU and the vertex shader compute the same formula from the same numbers: continents, belts of mountains with ridges and filled valleys, dunes, islands, beaches. Nothing is sent when new ground comes into view.
+**One land.** `planetHeight` on the CPU and the shader that draws the ground's pictures compute the same formula from the same numbers: continents, belts of mountains with ridges and filled valleys, dunes, islands, beaches. Nothing is sent when new ground comes into view.
 
 **Few draws.** The planet is a cube blown up into a ball. Each face splits into squares where the camera is near, and all squares are one instanced draw of the same small grid. A square slides into the shape of the next wider one before it is swapped, by distance alone, so neighbours always agree on their shared edge (after Strugar's CDLOD). A test walks along all edges and checks that.
 
-**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive, first where the ground looks coarsest. Until it is there the wider square's picture stands in, and the new one fades in.
+**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive, first where the ground looks coarsest. Until it is there the wider square's picture stands in, and the new one fades in. The mesh takes its heights from the same picture. They are half floats, which know a height of 3,000 m only to 2 m, so a square that lies high counts them from its own middle.
+
+**Edges.** The picture has one sample a pixel. The last pass finds the edges in it and smooths along them. With `samples: 4` in the budget the graphics chip does that instead, which took 3 to 9 ms of a frame on a Quadro P1000 at 1920 x 1080 before the mesh read its heights from pictures.
 
 **Depth** goes by the logarithm of the distance and is written at the corners, so one depth buffer holds sand and the far side of the planet on both backends.
 
-**Air.** Rayleigh, Mie and ozone, from inside and outside with the same code. How much sunlight gets through and what later bounces add are tables worked out once at loading (about half a second on one core, in pieces). The sky is a small picture redrawn each frame; the air in front of the land is summed at the mesh's corners. Over land one can see through, less of the air is shown than there would be, or the picture would drown in blue.
+**Air.** Rayleigh, Mie and ozone, from inside and outside with the same code. How much sunlight gets through and what later bounces add are tables worked out once at loading (about half a second on one core, in pieces). The sky is a small picture redrawn each frame, with the blue hour after sunset in it; the air in front of the land is summed at the mesh's corners. Over land one can see through, less of the air is shown than there would be, or the picture would drown in blue.
 
 **Clouds** are marched through a layer from 1.2 to 6.2 km, at half size, with a thin sheet of ice clouds at 9.5 km. A picture of the whole planet's weather, made once, says where they are: belts, fronts, storms, heaps and flocks. They shade the ground. The wind carries all of it round the planet's axis, at 20 m/s near the ground and faster the higher the camera is, or nothing would seem to move from up there.
 
@@ -58,20 +60,20 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 ## What it takes
 
-Counted on the tour (up from the beach, a look at the ball, down into the city at dusk, up again), in Chromium with a software renderer and WebGL 2. The highest frame counts:
+Counted on the tour (up from the beach, a look at the ball, down into the city at dusk, up again; on the phone also down into the valley), in Chromium with a software renderer and WebGL 2. The highest frame counts:
 
 | | phone | high | ultra |
 |---|---|---|---|
-| Draws, all passes together | 23 | 25 | 26 |
-| Triangles | 130,000 (landscape), 66,000 (upright) | 473,000 | 514,000 |
+| Draws, all passes together | 24 | 25 | 25 |
+| Triangles | 184,000 (landscape), 109,000 (upright) | 290,000 | 290,000 |
 | Sent to the GPU in a frame | 44 KB | 61 KB | 72 KB |
 | Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 | 0 |
 
-The most triangles of any view we stood in on high was 577,000, in the mountain valley. The phone's tour in landscape ran on WebGPU, too, with 23 draws and 117,000 triangles. On high only the first three seconds of it did, as the software renderer is slow there. WebGL 2 makes 20 programs while loading, WebGPU 24 pipelines.
+The most triangles of any view we stood in on high was 475,000, among spruces on a mountain meadow. The phone's upright tour ran on WebGPU, the others on WebGL 2. WebGL 2 makes 20 programs while loading, WebGPU 24 pipelines.
 
-**Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
+**Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats) come on top: about 11 MB for an upright phone, 20 MB for 1440 x 900.
 
-**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. The page stands still while its tab is hidden and goes on from there, and nonsense in its address falls back to the beach or the nearest sensible value. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away; the clouds and the order the ground's pictures are drawn in were changed after that, and only the dive to the city was looked at in fine steps again.
+**Checked**: within 30 m of the camera the ground is drawn within 10 cm of `planetHeight` (the middle of all pixels), also at 2,500 and 3,000 m, and the sea from 1 to 50 km away within 10 cm of nought. That was read back from the picture on phone and high. The page's own check in the test suite does it, too. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. The page stands still while its tab is hidden and goes on from there, and nonsense in its address falls back to the beach or the nearest sensible value. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away; the clouds and the order the ground's pictures are drawn in were changed after that, and only the dive to the city was looked at in fine steps again.
 
 ## Limits
 

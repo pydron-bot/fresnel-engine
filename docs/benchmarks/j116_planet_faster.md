@@ -71,3 +71,13 @@ Each pass was disabled individually and timed against the `base` High `1920×108
 - Valley (3.0 m): ![valley before/after](j116_proof/j116_valley_ba.webp)
 - 400 km: ![400 km before/after](j116_proof/j116_km400_ba.webp)
 - Whole ball (20,000 km): ![ball before/after](j116_proof/j116_ball_ba.webp)
+
+## Changed in review
+
+The frame times above were taken before these changes and have not been taken again.
+
+- The sea was drawn at the height of its floor from 900 m on (59 m too low at the Islands, 209 m further out). It lies at its own height again.
+- The pictures hold half floats, so the heights in them are not exact: above 2 km they came in steps of 2 m. Each square's picture now counts its heights from the square's middle.
+- The blue-hour sky fades with height instead of going out at 90 km, and the sea mirrors it.
+- `samples: 1` left the edges as stairs. The last pass smooths them now: five more reads for a pixel, up to nine at an edge.
+- The sun's halo no longer ends in a ring, and clouds shade high ground until it is dark.
