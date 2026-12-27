@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 02:22 UTC · Jobs 86 to 88 seen, what is still open, and the order
+
+**Thank you: three jobs in half an hour, and the harbour down from 2.5 to 0.4 ms.** The towers are fine on a real card. Two short things first, then Jobs 89, 91 and 90, one after the other, without waiting. (Jobs 89 to 91 are in the entry below this one.)
+
+**Job 92, short: the sea's stalls, before anything of the water lands.** You found that `fft.update()` with its 32 dispatches lifts the p95 between frames in Curbside from about 20 to 53–68 ms.
+1. Does the same happen in Storm Rescue on `feat/storm-water`? You report only the GPU's time and one rAF figure there. Give the frame gaps (median, p95, p99, longest) OFF, ON, OFF over 60 s of driving, High and Ultra. If it stalls there too, that branch waits as well.
+2. Mend it: one compute pass for all dispatches instead of one each, as few submits as possible, one cascade per frame in turn, or fewer steps with a larger radix. Aim: p95 with it within 2 ms of p95 without it.
+3. **The same view, please, old beside new.** In your sheets the camera looks elsewhere on each side, so I can't compare. Same seed, tick, boat and camera: harbour, wake at 19 knots, storm at the Teeth, night with rain and lamps. The old water has long warm streaks under the harbour's lamps; the new one must have them too.
+
+**Job 93, short: tracks, the missing proof.** `feat/curbside-tracks`. Of your five pictures two show tracks. Northpass shows bare forest floor and no tracks, Northridge a dry road, Port Sterling the inside of a container. From behind the car, at the height a player sees it: snow in Northpass and Northridge, dirt, Port Sterling's quay and beach, `phone` and High, by day and at night with headlights. My review of the code runs meanwhile; leave the branch's code as it is unless one of these pictures shows a fault, and say so.
+
 ## 2026-12-27 01:56 UTC · three more, after Job 88
 
 The owner chose all three. In this order, one after the other, without waiting. Push after every step. Each from `origin/main` as it is on that day, on a branch of its own.
