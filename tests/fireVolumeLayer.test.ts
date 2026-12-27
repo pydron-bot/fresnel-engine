@@ -1,0 +1,298 @@
+/**
+ * The fire volume in its late layer and in Curbside, without a GPU: the solver (`FireSimulation`) is a stand-in that
+ * holds bricks while something burns, everything around it is the real thing.
+ */
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three/webgpu';
+
+const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean }[], wait: null as Promise<void> | null }));
+
+vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
+  const { Object3D, Mesh } = await import('three/webgpu');
+  class FireSimulation extends Object3D {
+    mesh = new Mesh();
+    steps = 0;
+    trims = 0;
+    limited = false;
+    gone = false;
+    bursts: number[] = [];
+    radii: number[] = [];
+    bricks = false;
+    useF16 = false;
+    sliceRectFraction = 0;
+    private emitters = 0;
+    constructor() {
+      super();
+      this.mesh.visible = false;
+      this.add(this.mesh);
+      solver.made.push(this);
+    }
+    async initialize() { await solver.wait; }
+    addForce() { return { configure() {} }; }
+    addExplosion() {
+      let radius = 0;
+      return { configure: (o: { radius: number }) => { radius = o.radius; }, trigger: () => { this.bursts.push(radius); this.bricks = true; } };
+    }
+    addFire() {
+      this.emitters++;
+      return { object: new Object3D(), configure: (o: { shape?: { radius: number } }) => { if (o.shape) this.radii.push(o.shape.radius); }, remove: () => { this.emitters--; } };
+    }
+    configure() {}
+    setExternalLighting() {}
+    setFog() {}
+    ensurePrewarmBindings() {}
+    update() { this.steps++; this.mesh.visible = this.bricks || this.emitters > 0; }
+    reset() { this.bricks = false; this.mesh.visible = false; }
+    trim() { this.trims++; }
+    get volumeMesh() { return this.mesh; }
+    get hasActiveBricks() { return this.mesh.visible; }
+    get gridLimited() { return this.limited; }
+    get stats() { return { activeVoxels: 0, gridLimited: this.limited, estimatedMemoryBytes: 0, droppedTime: 0, simulationTime: 0 }; }
+    dispose() { this.gone = true; this.removeFromParent(); }
+  }
+  return { FireSimulation };
+});
+
+import { EffectsSystem } from '../src/index';
+import { DynamicFlashLights } from '../src/webgpu/stylized/flashLights';
+import { FireVolume, FIRE_VOLUME_BURST_SECONDS } from '../src/experimental/fireVolume/fireVolume';
+import { CurbsideFx, VolumeFireLight, type FxCarRates } from '../examples/curbside-city/curbsideFx';
+
+const DT = 1 / 60;
+const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 500);
+camera.position.set(0, 3, 10);
+camera.updateMatrixWorld();
+
+function fakeRenderer() {
+  let lose!: (info: { message: string }) => void;
+  const lost = new Promise<{ message: string }>((resolve) => { lose = resolve; });
+  const renderer = { backend: { isWebGPUBackend: true, device: { features: new Set(['texture-formats-tier1']), lost } } } as unknown as THREE.WebGPURenderer;
+  return { renderer, lose };
+}
+
+const BURNING: FxCarRates = { smoke: 20, smokeSize: 1, fire: 42, glow: 1, embers: 0 };
+const sun = new THREE.Vector3(0.4, 0.8, 0.3), white = new THREE.Color(1, 1, 1);
+const frame = (fx: CurbsideFx, dt = DT) => fx.frame(dt, camera, sun, white, white, 0, 1, 0, 0);
+
+async function curbside(lights: VolumeFireLight | null = null) {
+  const fx = new CurbsideFx('ultra');
+  expect(await fx.loadFireVolume(fakeRenderer().renderer, lights, camera)).toBe(true);
+  frame(fx);
+  return { fx, sim: solver.made.at(-1)! };
+}
+
+beforeEach(() => { solver.made.length = 0; solver.wait = null; });
+
+describe('the volume in its late layer', () => {
+  it('is drawn in the warm-up, and switches the late pass on while it burns', async () => {
+    const fx = new EffectsSystem({ tier: 'ultra' });
+    const vol = (await FireVolume.create({ renderer: fakeRenderer().renderer, lateLayer: fx }))!;
+    const [sim] = solver.made;
+    fx.update(DT, camera);
+    expect(fx.active).toBe(false);
+    const undo = fx.forPrewarm();
+    expect(sim.mesh.visible).toBe(true);
+    undo();
+    expect(sim.mesh.visible).toBe(false);
+
+    vol.start(0, 0, 0, {});
+    fx.update(DT, camera); // The layer burns it on.
+    expect(sim.steps).toBe(1);
+    expect(fx.active).toBe(true);
+    fx.dispose();
+    expect(sim.gone).toBe(true);
+    expect(fx.active).toBe(false);
+  });
+
+  it('leaves the layer when it is disposed alone, and when the device is lost', async () => {
+    const fx = new EffectsSystem({ tier: 'ultra' });
+    const { renderer, lose } = fakeRenderer();
+    const why: string[] = [];
+    const vol = (await FireVolume.create({ renderer, lateLayer: fx, onDeviceLost: (m) => why.push(m) }))!;
+    vol.start(0, 0, 0, {});
+    fx.update(DT, camera);
+    lose({ message: 'gone' });
+    await new Promise((r) => setTimeout(r));
+    expect(why).toEqual(['gone']);
+    expect(solver.made[0].gone).toBe(true);
+    expect(fx.active).toBe(false);
+    expect(vol.start(0, 0, 0)).toBe(-1);
+    expect(vol.canTrigger).toBe(false);
+  });
+
+  it('is not kept in memory by the device after it is disposed', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    const { renderer } = fakeRenderer();
+    const make = async (): Promise<WeakRef<object>> => {
+      const town = { big: new Array(1000).fill(0) };
+      const vol = (await FireVolume.create({ renderer, lights: { pulse: () => void town.big, frameLight() {} }, onDeviceLost: () => void town }))!;
+      vol.dispose();
+      return new WeakRef(town);
+    };
+    const town = await make();
+    solver.made.length = 0;
+    for (let i = 0; i < 5 && town.deref(); i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      gc();
+    }
+    expect(town.deref()).toBeUndefined();
+    expect(renderer.backend).toBeTruthy();
+  });
+
+  it('refuses a blast it has no voxels for, and takes the next when there is room', async () => {
+    const vol = (await FireVolume.create({ renderer: fakeRenderer().renderer }))!;
+    const [sim] = solver.made;
+    expect(vol.trigger(0, 0, 0, { scale: 100 })).toBeGreaterThan(0);
+    expect(sim.bursts).toEqual([16]);
+    vol.update(1, camera);
+    expect(vol.trigger(0, 0, 0)).toBe(-1);
+    vol.update(FIRE_VOLUME_BURST_SECONDS - 1, camera);
+    sim.limited = true;
+    expect(vol.trigger(0, 0, 0)).toBe(-1);
+    sim.limited = false;
+    expect(vol.trigger(0, 0, 0)).toBeGreaterThan(0);
+  });
+
+  it('gives the screen-sized memory back once, a while after the last fire', async () => {
+    const vol = (await FireVolume.create({ renderer: fakeRenderer().renderer }))!;
+    const [sim] = solver.made;
+    for (let i = 0; i < 20; i++) vol.update(1, camera);
+    expect(sim.trims).toBe(0); // Nothing burned yet.
+    const h = vol.start(0, 0, 0, { fadeSeconds: 0.05 });
+    vol.update(DT, camera);
+    vol.stop(h);
+    for (let i = 0; i < 9; i++) vol.update(1, camera);
+    expect(sim.trims).toBe(0);
+    for (let i = 0; i < 20; i++) vol.update(1, camera);
+    expect(sim.trims).toBe(1);
+  });
+});
+
+describe('the volume in Curbside', () => {
+  it('is let go when another level or town was picked while it loaded', async () => {
+    let ready!: () => void;
+    solver.wait = new Promise((r) => { ready = r; });
+    const fx = new CurbsideFx('ultra');
+    const loading = fx.loadFireVolume(fakeRenderer().renderer, null, camera);
+    await vi.waitFor(() => expect(solver.made).toHaveLength(1));
+    fx.dispose();
+    ready();
+    expect(await loading).toBe(false);
+    expect(solver.made[0].gone).toBe(true);
+    expect(fx.volumeStats()).toBeNull();
+  });
+
+  it.each([30, 45, 60, 90, 144])('lights the street the same in every step at %i frames a second', async (fps) => {
+    const flashes = new DynamicFlashLights();
+    flashes.reduceMotion = true;
+    const light = new VolumeFireLight(flashes);
+    const { fx } = await curbside(light);
+    const seen: number[] = [];
+    let owed = 0;
+    for (let i = 0; i < fps; i++) {
+      for (owed += 1 / fps; owed >= DT; owed -= DT) {
+        fx.carFire(fx, 0, 0, 0, BURNING, false, true, DT);
+        fx.endCarFires();
+        light.step();
+        flashes.update(camera, DT, 0);
+        seen.push(flashes.activeSlots);
+      }
+      frame(fx, 1 / fps);
+    }
+    expect(new Set(seen.slice(4))).toEqual(new Set([1]));
+    // A pause: frames, but no steps.
+    for (let i = 0; i < 30; i++) frame(fx, 0);
+    light.step();
+    flashes.update(camera, DT, 0);
+    expect(flashes.activeSlots).toBe(1);
+  });
+
+  it('burns the car that is not the volume as every other tier does, and hands over when it changes', async () => {
+    const { fx } = await curbside();
+    const a = {}, b = {};
+    const step = (ax: number, bx: number) => {
+      fx.carFire(a, ax, 0, 0, BURNING, false, true, DT);
+      fx.carFire(b, bx, 0, 0, BURNING, false, true, DT);
+      fx.endCarFires();
+      frame(fx);
+    };
+    for (let i = 0; i < 60; i++) step(0, 30);
+    expect(fx.volumeStats()).toMatchObject({ activeFires: 2, volumetricFires: 1, fallbackFires: 0 });
+    expect(fx.system.flipbooks!.activeCount).toBe(1);
+    expect(fx.system.fires.active).toBe(1); // Its haze and embers, no procedural flames.
+    for (let i = 0; i < 240; i++) step(30, 0);
+    expect(fx.volumeStats()!.volumetricFires).toBe(1);
+    expect(fx.system.flipbooks!.activeCount).toBe(1);
+    expect(fx.system.fires.active).toBe(1);
+  });
+
+  it('grows the fire with the car once it has blown up, and sizes a blast once', async () => {
+    const { fx, sim } = await curbside();
+    const car = {};
+    const step = (wreck: boolean) => {
+      fx.carFire(car, 0, 0, 0, BURNING, wreck, true, DT);
+      fx.endCarFires();
+      frame(fx);
+    };
+    step(false);
+    step(false);
+    expect(Math.max(...sim.radii)).toBeCloseTo(1.9 * 0.44);
+    step(true);
+    step(true);
+    expect(Math.max(...sim.radii)).toBeCloseTo(3.2 * 0.44);
+    fx.blast('grenade', 0, 0, 0, 5);
+    expect(sim.bursts[0]).toBeCloseTo((1.5 * 5) / 9);
+  });
+
+  it('draws a second blast right after the first, and a distant one, with the whole sprites', async () => {
+    const { fx, sim } = await curbside();
+    const sprites = vi.spyOn(fx.system.explosions, 'spawn');
+    fx.carExplosion(0, 0, 0, 0xffffff, 0);
+    expect(sim.bursts).toHaveLength(1);
+    expect(sprites.mock.lastCall![3]).toMatchObject({ smokeSeconds: 0 });
+    for (let i = 0; i < 60; i++) frame(fx);
+    fx.carExplosion(4, 0, 0, 0xffffff, 0);
+    expect(sim.bursts).toHaveLength(1);
+    expect(sprites.mock.lastCall![3]).toMatchObject({ smokeSeconds: 12 });
+    for (let i = 0; i < 300; i++) frame(fx);
+    fx.carExplosion(200, 0, 0, 0xffffff, 0);
+    expect(sim.bursts).toHaveLength(1);
+    expect(sprites.mock.lastCall![3]).toMatchObject({ smokeSeconds: 12 });
+    fx.carExplosion(8, 0, 0, 0xffffff, 0);
+    expect(sim.bursts).toHaveLength(2);
+  });
+
+  it('goes back to the sprites while the governor holds something back, and returns after a calm time', async () => {
+    const { fx, sim } = await curbside();
+    const car = {};
+    const play = (seconds: number, strained: boolean) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        fx.carFire(car, 0, 0, 0, BURNING, false, true, DT);
+        fx.endCarFires();
+        fx.ease(strained, DT);
+        frame(fx);
+      }
+    };
+    play(1, false);
+    expect(fx.volumeStats()!.volumetricFires).toBe(1);
+    expect(fx.system.flipbooks!.activeCount).toBe(0);
+    play(4, true);
+    expect(fx.volumeStats()!.volumetricFires).toBe(0);
+    expect(fx.system.flipbooks!.activeCount).toBe(1);
+    fx.carExplosion(0, 0, 0, 0xffffff, 0);
+    expect(sim.bursts).toHaveLength(0);
+    play(19, false);
+    expect(fx.volumeStats()!.volumetricFires).toBe(0);
+    play(2, false);
+    expect(fx.volumeStats()!.volumetricFires).toBe(1);
+    // Too soon: the next time it waits longer.
+    play(4, true);
+    play(30, false);
+    expect(fx.volumeStats()!.volumetricFires).toBe(0);
+    play(11, false);
+    expect(fx.volumeStats()!.volumetricFires).toBe(1);
+  });
+});

@@ -22,7 +22,7 @@
  */
 import { type GPUDevice } from './engine/gpuTypes';
 import * as THREE from 'three/webgpu';
-import type { FxLightSink } from '../../vfx/effects';
+import type { FxLightSink, LateLayerExtra } from '../../vfx/effects';
 import type { FireFx, FireOptions } from '../../vfx/fire';
 import type { LateLayer } from '../../webgpu/post/lateLayer';
 import { FireSimulation } from './library/FireSimulation';
@@ -47,15 +47,33 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
   swapHysteresisMeters: 2.5,
 } as const;
 
+/** How long an explosion needs the voxels it filled, s. */
+export const FIRE_VOLUME_BURST_SECONDS = 4;
+/** Nothing burning for this long: the screen-sized memory is given back, s. */
+const TRIM_AFTER = 10;
+/** Largest burst the solver takes, m. */
+const MAX_BURST_RADIUS = 16;
+
 /** Variable-frame-rate stepping policy for frame rates below 60 fps. */
 export type FireVolumeTimeMode = 'realtime' | 'slow';
+
+/** A late layer a volume can be mounted in: an `EffectsSystem`, or a layer of your own. */
+export type FireVolumeLayer = Pick<LateLayer, 'scene' | 'sceneDepth'> & {
+  addExtra?(extra: LateLayerExtra): void;
+  removeExtra?(extra: LateLayerExtra): void;
+};
 
 /** Options for {@link FireVolume.create}. */
 export interface FireVolumeOptions {
   /** Initialized WebGPU renderer (`renderer.backend.device` must exist). */
   renderer: THREE.WebGPURenderer;
-  /** Optional `LateLayer` to mount into (reads `sceneDepth` directly after TAA, before bloom). */
-  lateLayer?: Pick<LateLayer, 'scene' | 'sceneDepth'> | null;
+  /**
+   * Optional `LateLayer` to mount into (reads `sceneDepth` directly after TAA, before bloom). An `EffectsSystem` takes
+   * it as an extra: it draws, warms up, updates, clears and disposes the volume with itself. A layer of your own has to
+   * count {@link FireVolume.active} into its `active`, call {@link FireVolume.forPrewarm} in its `forPrewarm`, and you
+   * call {@link FireVolume.update} yourself.
+   */
+  lateLayer?: FireVolumeLayer | null;
   /** Optional `FireFx` particle pool for distant/overflow fires past `maxVolumetricFires`. */
   fallback?: FireFx | null;
   /** Optional engine light sink (fires call `frameLight`, explosions call `pulse`). Zero recompiles. */
@@ -70,7 +88,7 @@ export interface FireVolumeOptions {
   maxVolumetricFires?: number;
   /** Maximum raymarch steps per ray (default `64`). */
   raySteps?: number;
-  /** Use screen-rect-culled half-resolution depth slices (default `true`). */
+  /** Use screen-rect-culled half-resolution depth slices (default `false`: marched at full resolution). */
   halfResolution?: boolean;
   /** How to advance below 60 fps: `'realtime'` scales step dt up to `1/30 s`; `'slow'` drops time past `1/60 s`. */
   timeMode?: FireVolumeTimeMode;
@@ -78,6 +96,11 @@ export interface FireVolumeOptions {
   maxSubsteps?: number;
   /** Enable fuel combustion for rolling explosion fireballs (default `true`). */
   fuelEnabled?: boolean;
+  /**
+   * Explosions that may share the voxel budget (default `1`: one blast of 1.6 m already fills 256,000 voxels). While that
+   * many are younger than {@link FIRE_VOLUME_BURST_SECONDS}, `trigger()` answers `-1` and the game draws its sprites.
+   */
+  maxBursts?: number;
   /** Optional pool capacity for simultaneous fire handles (default `16`). */
   maxFires?: number;
   /** Hysteresis distance (m) before a closer fire replaces an existing volumetric fire (default `2.5`). */
@@ -94,21 +117,21 @@ export interface FireVolumeFireOptions extends FireOptions {
 
 /** Options for {@link FireVolume.trigger}. */
 export interface FireVolumeExplosionOptions {
-  /** Initial burst radius in meters (default `0.75`). */
+  /** Initial burst radius in meters, before `scale` (default `1.55`; at most 16 m after it). */
   radius?: number;
-  /** Overall scale multiplier (default `1`). */
+  /** Overall scale multiplier, also of `radius` (default `1`). */
   scale?: number;
-  /** Outward impulse speed in m/s (default `7.5`). */
+  /** Outward impulse speed in m/s (default `9.8`, times the root of `scale`). */
   outwardSpeed?: number;
-  /** Peak heat charge (default `3.8`). */
+  /** Peak heat charge (default `4.6`). */
   heat?: number;
-  /** Initial smoke charge (default `0.15`). */
+  /** Initial smoke charge (default `0.95`). */
   smoke?: number;
-  /** Initial fuel charge when fuel combustion is enabled (default `0.65`). */
+  /** Initial fuel charge when fuel combustion is enabled (default `1.15`). */
   fuel?: number;
-  /** Light sink pulse color (default `0xff9944`). */
+  /** Light sink pulse color (default `0xff7f24`). */
   lightColor?: number;
-  /** Light sink pulse radius in meters (default `18`). */
+  /** Light sink pulse radius in meters (default `24`, times `scale`). */
   lightRadius?: number;
 }
 
@@ -216,6 +239,17 @@ interface ManagedBurst {
   maxLife: number;
 }
 
+/** Tells a volume that the device is gone. The renderer's `lost` promise outlives any one volume: it only knows this box, emptied on `dispose`. */
+interface LossWatch {
+  volume: { deviceLost(reason: string): void } | null;
+}
+
+function watchDevice(device: GPUDevice, watch: LossWatch): void {
+  device.lost.then((info: { message?: string; reason?: string } | undefined) => {
+    watch.volume?.deviceLost(info?.message || info?.reason || 'WebGPU device lost');
+  }).catch(() => {});
+}
+
 const _tmpColor = new THREE.Color();
 const _smokeBase = new THREE.Color('#24272c');
 const _steamCol = new THREE.Color('#d8dfe6');
@@ -244,7 +278,8 @@ export class FireVolume {
     try {
       await vol.init();
       return vol;
-    } catch {
+    } catch (err) {
+      console.warn('[FireVolume] unavailable, the game keeps its particles:', err);
       vol.dispose();
       return null;
     }
@@ -271,6 +306,13 @@ export class FireVolume {
   private initialized = false;
   private rng = 0x71fe42;
   private nextBurstId = 1;
+  private readonly maxBursts: number;
+  private readonly watch: LossWatch = { volume: this };
+  private readonly layer: FireVolumeLayer | null;
+  private readonly extra: LateLayerExtra;
+  /** Seconds since anything burned (Infinity: the memory is given back). */
+  private idle = Infinity;
+  private rainSent = -1;
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.15;
   private readonly baseSootGlow = 0.55;
@@ -284,6 +326,8 @@ export class FireVolume {
     this.maxVolumetricFires = Math.max(1, Math.round(options.maxVolumetricFires ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVolumetricFires));
     this.swapHysteresis = options.swapHysteresisMeters ?? FIRE_VOLUME_DEFAULT_BUDGET.swapHysteresisMeters;
     this.onDeviceLost = options.onDeviceLost;
+    this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
+    this.layer = options.lateLayer ?? null;
     const maxFires = Math.max(1, Math.round(options.maxFires ?? 16));
     this.fires = Array.from({ length: maxFires }, () => ({
       on: false, dying: -1, x: 0, y: 0, z: 0, size: 1.6, intensity: 1, dark: 0.9,
@@ -350,9 +394,17 @@ export class FireVolume {
       timeMode: options.timeMode ?? 'realtime',
       maxSubsteps: options.maxSubsteps ?? 1,
     });
-    if (options.lateLayer) {
-      options.lateLayer.scene.add(this.sim);
-    }
+    this.layer?.scene.add(this.sim);
+    const drawn = (): boolean => !this.disposed && this.sim.hasActiveBricks;
+    this.extra = {
+      get active() { return drawn(); },
+      drawCalls: 1,
+      update: (dt, camera) => this.update(dt, camera),
+      forPrewarm: () => this.forPrewarm(),
+      clear: () => this.clear(),
+      dispose: () => this.dispose(),
+    };
+    this.layer?.addExtra?.(this.extra);
   }
 
   private async init(): Promise<void> {
@@ -367,12 +419,14 @@ export class FireVolume {
       variation: { period: 0.45, strength: 0.55 },
     });
     this.initialized = true;
-    this.device.lost.then((info: any) => {
-      if (this.disposed) return;
-      const reason = info?.message || info?.reason || 'WebGPU device lost';
-      this.dispose();
-      this.onDeviceLost?.(reason);
-    }).catch(() => {});
+    watchDevice(this.device, this.watch);
+  }
+
+  /** @internal The device is gone, and with it everything the volume had on it. */
+  deviceLost(reason: string): void {
+    if (this.disposed) return;
+    this.dispose();
+    this.onDeviceLost?.(reason);
   }
 
   /** Whether any volumetric fire or explosion burst is currently burning. */
@@ -417,6 +471,20 @@ export class FireVolume {
     if (f.fallbackHandle >= 0 && this.fallback) this.fallback.move(f.fallbackHandle, x, y, z);
   }
 
+  /** A fire that grows or shrinks: the engine bay, then the whole car. */
+  setSize(h: number, size: number): void {
+    const f = this.fires[h];
+    const next = Math.max(0.25, size);
+    if (!f?.on || f.size === next) return;
+    f.size = next;
+    this.move(h, f.x, f.y, f.z);
+    // (A particle fire has the size it was lit with: lit again in the next update.)
+    if (f.fallbackHandle >= 0 && this.fallback) {
+      this.fallback.stop(f.fallbackHandle);
+      f.fallbackHandle = -1;
+    }
+  }
+
   setIntensity(h: number, intensity: number): void {
     const f = this.fires[h];
     if (!f?.on) return;
@@ -437,11 +505,22 @@ export class FireVolume {
     if (f.fallbackHandle >= 0 && this.fallback) this.fallback.stop(f.fallbackHandle);
   }
 
-  /** Trigger a volumetric explosion burst at world `(x, y, z)`. Returns burst id or `-1` if unavailable. */
+  /** Whether `trigger()` would find room: too few voxels are left while a young burst (`maxBursts`) or big fires hold them. */
+  get canTrigger(): boolean {
+    if (this.disposed || !this.initialized || !this.explosionHandle) return false;
+    let young = 0;
+    for (const b of this.bursts) if (b.maxLife - b.lifeLeft < FIRE_VOLUME_BURST_SECONDS) young++;
+    return young < this.maxBursts && !(this.active && this.sim.gridLimited);
+  }
+
+  /**
+   * Trigger a volumetric explosion burst at world `(x, y, z)`. Returns its id, or `-1` when it can't be drawn (no room
+   * left in the voxel budget, see {@link canTrigger}, or disposed): draw the blast with particles then.
+   */
   trigger(x: number, y: number, z: number, opts: FireVolumeExplosionOptions = {}): number {
-    if (this.disposed || !this.initialized || !this.explosionHandle) return -1;
+    if (!this.canTrigger || !this.explosionHandle) return -1;
     const scale = Math.max(0.25, opts.scale ?? 1);
-    const radius = Math.max(0.2, (opts.radius ?? 1.55) * scale);
+    const radius = Math.min(MAX_BURST_RADIUS, Math.max(0.2, (opts.radius ?? 1.55) * scale));
     const resp = fireRainResponse(this.rain);
     this.explosionHandle.configure({
       radius,
@@ -497,7 +576,9 @@ export class FireVolume {
   /** Rain intensity `0..1`: lowers flames and heat, shifts smoke toward bright steam. */
   setRain(rain01: number): void {
     this.rain = Math.max(0, Math.min(1, rain01));
-    if (!this.initialized || this.disposed) return;
+    // (The solver checks every setting it is given and lights the smoke anew: only when it rains otherwise.)
+    if (!this.initialized || this.disposed || this.rain === this.rainSent) return;
+    this.rainSent = this.rain;
     const resp = fireRainResponse(this.rain);
     this.smokeOut.copy(_smokeBase).lerp(_steamCol, resp.steamBlend);
     this.sim.configure({
@@ -546,6 +627,14 @@ export class FireVolume {
   /** Pre-bind dummy textures for `LateLayer` prewarm passes before the first active fire. */
   ensurePrewarmBindings(camera: THREE.Camera): void {
     if (this.initialized && !this.disposed) this.sim.ensurePrewarmBindings(camera);
+  }
+
+  /** Make the volume drawable for a prewarm frame (`LateLayer.forPrewarm`); returns the undo. */
+  forPrewarm(): () => void {
+    const mesh = this.disposed ? undefined : this.sim.volumeMesh;
+    if (!mesh || mesh.visible) return () => {};
+    mesh.visible = true;
+    return () => { mesh.visible = false; };
   }
 
   /** Step priority assignment, lights, rain attenuation, and sparse fluid simulation. */
@@ -609,7 +698,10 @@ export class FireVolume {
           velocity: { direction: [0, 1, 0], speed: 2.8 * c.intensity * Math.max(0.35, resp.flameMul) },
         });
         // Multi-window flames lick outward from cabin/windows on full-size burning cars and bend dynamically in the wind.
-        if (wantWindows) {
+        if (!wantWindows) {
+          if (f.windowL) { f.windowL.remove(); f.windowL = null; }
+          if (f.windowR) { f.windowR.remove(); f.windowR = null; }
+        } else {
           if (!f.windowL) {
             f.windowL = this.sim.addFire({
               shape: { type: 'sphere', radius: winRadius },
@@ -676,6 +768,9 @@ export class FireVolume {
       const wSpeed = Math.hypot(this.windX, this.windZ);
       this.turbForce?.configure({ strength: 2.6 + Math.min(2.6, wSpeed * 0.22), scale: 4.5 });
       this.sim.update(dt);
+      this.idle = 0;
+    } else if (!this.active && this.idle < TRIM_AFTER && (this.idle += dt) >= TRIM_AFTER) {
+      this.sim.trim();
     }
   }
 
@@ -712,6 +807,8 @@ export class FireVolume {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.watch.volume = null;
+    this.layer?.removeExtra?.(this.extra);
     for (const f of this.fires) {
       f.emitter = null;
       f.windowL = null;

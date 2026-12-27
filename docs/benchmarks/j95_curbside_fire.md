@@ -12,7 +12,9 @@ Hardware: Quadro P1000, Chromium Vulkan WebGPU, `1280×720` (`deviceScaleFactor:
 - **`src/experimental/fireVolume/library/SceneVolumeRenderer.ts`:**
   - Added smooth proximity LOD when the camera approaches or enters the active volume AABB (`outDist` `6.0 m → 0.5 m` smoothstep `inSmoke`): ramps `effectiveSteps` from `raySteps` (`32`) down to `6`, switches `effectiveFilter` to `trilinear` (`0`) above `inSmoke > 0.35`, and enables `effectiveHalfRes` (`halfResolution || inSmoke > 0.05`). Calls `this.fit()` before computing `inSmoke` and retains slice targets via `wantHalfRes`.
 - **`examples/curbside-city/curbsideFx.ts`:**
-  - Switched `halfResolution: false → true` so half-res depth slices are pre-allocated behind the loading screen (zero mid-play allocation stutter when entering smoke) and screen-rect culled at distance (`sliceFrac: 0.03–0.16` at `20 m`).
+  - Switched `halfResolution: false → true` so half-res depth slices are screen-rect culled at distance (`sliceFrac: 0.03–0.16` at `20 m`).
+
+*(Correction from the review: the slices are not made behind the loading screen, but when the first fire is drawn. The memory figures hold for 1280×720 only; see "Memory" in `docs/roadmap/fire-volume.md`.)*
 
 ## Detonation-Synced Benchmarks (`1280×720`, Quadro P1000, `ERRS []`)
 

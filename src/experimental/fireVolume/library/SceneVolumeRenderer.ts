@@ -73,6 +73,9 @@ const shadeVolume = wgslFn(source.slice(source.indexOf('fn fireProSceneVolume'))
   wgsl(marchSource),
 ]);
 
+/** Pixels the half-resolution march takes the picture for, at most: at 4K its slices would be 127 MiB. */
+const MOST_SLICED_PIXELS = 1920 * 1080;
+
 const _vp = new Matrix4();
 const _corner = new Vector4();
 
@@ -449,6 +452,11 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     this.fit();
   }
 
+  /** Nothing has burned for a while: give back the slices. */
+  trim(): void {
+    if (!this.disposed && !this.visible) this.slicer?.trim();
+  }
+
   get memoryBytes(): number {
     const textureBytes = (t: GPUTexture) => t.width * t.height * t.depthOrArrayLayers * 8;
     return (
@@ -531,8 +539,11 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     const target = this.owner.getRenderTarget();
     const size = target ? this.tmpTarget.set(target.width, target.height) : this.viewport.value;
     if (effectiveHalfRes && camera && this.hasBoxes && size.x >= 64 && size.y >= 64) {
-      const halfW = Math.max(1, Math.ceil(size.x / 2));
-      const halfH = Math.max(1, Math.ceil(size.y / 2));
+      const less = Math.min(1, Math.sqrt(MOST_SLICED_PIXELS / (size.x * size.y)));
+      const width = Math.floor(size.x * less);
+      const height = Math.floor(size.y * less);
+      const halfW = Math.max(1, Math.ceil(width / 2));
+      const halfH = Math.max(1, Math.ceil(height / 2));
       const rect = this.projectSliceRect(camera, halfW, halfH);
       if (rect[2] > rect[0] && rect[3] > rect[1]) {
         this.lastSliceRectFraction = ((rect[2] - rect[0]) * (rect[3] - rect[1])) / (halfW * halfH);
@@ -558,8 +569,8 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
         );
         slices = this.slicer.march({
           frame: this.owner.info.frame,
-          width: size.x,
-          height: size.y,
+          width,
+          height,
           params: p,
           fields: lighting.fields,
           smokeField: lighting.smoke,

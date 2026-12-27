@@ -139,19 +139,28 @@ export class VolumeSlices {
 
   /** Retain current and previous frame sizes for multi-camera rendering. Defer
    * destruction until the synchronous Three.js render stack (including reentrant
-   * views) has submitted its draws: onBeforeRender runs before that submission. */
+   * views) has submitted its draws: onBeforeRender runs before that submission. The
+   * latest size stays until `trim`: a fire out of sight for a moment needs it again. */
   beginFrame(frame: number, enabled = true): void {
     this.retireBefore = enabled ? frame - 1 : Infinity;
     if (this.cleanupScheduled) return;
     this.cleanupScheduled = true;
     queueMicrotask(() => {
       this.cleanupScheduled = false;
+      let latest = -Infinity;
+      for (const entry of this.targets.values()) latest = Math.max(latest, entry.frame);
       for (const [key, entry] of this.targets)
-        if (entry.frame < this.retireBefore) {
+        if (entry.frame < this.retireBefore && (entry.frame < latest || this.retireBefore === Infinity)) {
           entry.texture.destroy();
           this.targets.delete(key);
         }
     });
+  }
+
+  /** Nothing is marched any more: give the targets back. */
+  trim(): void {
+    for (const { texture } of this.targets.values()) texture.destroy();
+    this.targets.clear();
   }
 
   *textures(): IterableIterator<GPUTexture> {

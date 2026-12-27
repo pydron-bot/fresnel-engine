@@ -304,6 +304,10 @@ export class FireSimulation extends Object3D {
   }
   get useF16(): boolean { return this.fluid?.useF16 ?? false; }
   get sliceRectFraction(): number { return this.surface?.lastSliceRectFraction ?? 0; }
+  /** More bricks were wanted at the latest measurement than `grid.maxVoxels` allows. */
+  get gridLimited(): boolean { return this.fluid?.poolLimited ?? false; }
+  /** Give back the screen-sized memory; the next fire makes it anew. */
+  trim(): void { this.surface?.trim(); }
   get hasActiveBricks(): boolean { return this.surface?.visible ?? false; }
   setExternalLighting(dir: Vec3, direct: Vec3, ambient: Vec3): void { this.surface?.setExternalLighting(dir, direct, ambient); }
   setFog(color: Vec3, density: number, startDistance = 0): void { this.surface?.setFog(color, density, startDistance); }

@@ -6,7 +6,7 @@ Branch: `feat/curbside-fire` (based on `origin/main` `58a9f957` / `9.0.0-rc.85`,
 
 - **`examples/curbside-city/curbsideFx.ts`**:
   - When volumetric fire owns a detonation (`carExplosion` / `blast`), **removed the flipbook fireball and rolling sprite smoke outright** (keeping only painted debris) so the volume takes the whole explosion (`radius: 1.65`, `outwardSpeed: 10.2`, `heat: 4.6`, `smoke: 0.95`, `fuel: 1.15`, `lightRadius: 24`).
-  - Raised `maxVoxels` cap from `384,000 → 256,000` (`~34–35.5 MiB` max).
+  - Raised `maxVoxels` cap from `384,000 → 256,000` (`~34–35.5 MiB` max at 1280×720; about 18 MiB more at 1920×1080).
   - Enlarged burning-wreck emitters (`size: 3.2`, `y + 0.58`) and disabled duplicate sprite smoke whenever `usingVol` is true.
 - **`src/experimental/fireVolume/fireVolume.ts`**:
   - Dialed back night fireball brightness while raising soot contrast and burst life (`baseBrightness: 1.15`, `baseSootGlow: 0.55`, `life: 9.0`), added multi-window wreck flames and flicker light.

@@ -25,6 +25,8 @@ const vol = await FireVolume.create({
 });
 ```
 
+Mounted in an `EffectsSystem` the volume is one of its extras: `effects.update(dt, camera)` burns it on, the prewarm compiles it with the rest, and `effects.clear()` and `effects.dispose()` include it. Attach it before `pipeline.prewarm()`. In a late layer of your own, count `vol.active` into `active`, call `vol.forPrewarm()` in `forPrewarm`, and call `vol.update(dt, camera)` yourself. Its lights come once a drawn frame: a game that gathers lights in fixed steps has to keep the last one for them.
+
 If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` returns `null` without throwing, and your game stays on `FireFx`.
 
 ## Pipeline integration
@@ -42,6 +44,12 @@ If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` re
 - `maxVoxels` (default `384_000`) caps fine voxel allocation across **all active fires and explosions together**.
 - `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). Overflow fires transparently burn in `fallback` (`FireFx`), so callers ask for a fire once.
 
+- One explosion of 1.6 m fills about 256,000 voxels for four seconds, so `maxBursts` (default `1`) of them share the budget. `trigger(...)` answers `-1` when there is no room (`canTrigger` says so beforehand): draw that blast with particles.
+
+## When the card is too slow
+
+The volume doesn't watch the frame time. The game stops asking for it: `stop()` the fires and light particles instead. Curbside does so while the pipeline's governor holds anything back (`CurbsideFx.ease`), and tries the volume again after 20 s of play at full quality, then 40 s, up to 320 s.
+
 ## Frame rates below 60 fps
 
 Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, causing fire to run at half speed at 30 fps. `FireVolume` defaults to `timeMode: 'realtime'`:
@@ -53,3 +61,7 @@ Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, caus
 ## Screen-space slice culling
 
 When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of the active brick AABB into half-res pixel coordinates (`+4 px` pad) and dispatches only the covered rect instead of 100% of the screen, clamping slice UV lookups inside that valid rect so stale border texels never bleed in.
+
+## Memory
+
+The solver takes about 6 MiB idle and up to 20 MiB after a large blast. The half-resolution march adds eight half-size slices of `rgba16float`, made when a fire is first drawn and given back ten seconds after the last one: 14 MiB at 1280×720 and 32 MiB at 1920×1080. That is the most: larger pictures are marched as if they were 1920×1080 pixels large.

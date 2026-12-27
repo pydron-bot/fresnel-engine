@@ -12,6 +12,7 @@ export {
   selectVolumetricFires,
   type FireVolumeExplosionOptions,
   type FireVolumeFireOptions,
+  type FireVolumeLayer,
   type FireVolumeOptions,
   type FireVolumeStats,
   type FireVolumeTimeMode,
