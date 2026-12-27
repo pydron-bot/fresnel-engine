@@ -42,7 +42,8 @@ async function run(origin, sceneName, way) {
   try {
     const context = await browser.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true, deviceScaleFactor: Number(args.dpr ?? 1), serviceWorkers: 'block' });
     const page = await context.newPage();
-    page.on('pageerror', (e) => console.log(`pageerror: ${(e.stack ?? e.message).slice(0, 400)}`));
+    let errors = 0;
+    page.on('pageerror', (e) => { errors++; console.log(`pageerror: ${(e.stack ?? e.message).slice(0, 400)}`); });
     await page.addInitScript(takeOver);
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }));
     // From the first frame of the game on: otherwise the town has lived for as long as the machine took.
@@ -86,6 +87,7 @@ async function run(origin, sceneName, way) {
     const pictures = rows.filter((e) => /picture/.test(e.what));
     return {
       frames: n,
+      errors,
       figures: {
         'objects made, KB a frame': memory.bytes / 1024,
         'boxed numbers (Chrome only), KB': memory.boxed / 1024,
@@ -116,11 +118,16 @@ const LIMITS = tier !== 'phone' || backend !== 'webgpu' ? {} : {
   'sterling drive': limit(130, 95, 64), 'sterling chase': limit(155, 125, 200), 'sterling still': limit(130, 165, 64),
 };
 
+const scenes = (args.scenes ?? 'beach,sterling').split(','), ways = (args.ways ?? 'drive,chase,still').split(',');
+// A check without limits would find everything in order.
+const without = args.budget ? scenes.flatMap((s) => ways.map((w) => `${s} ${w}`)).filter((name) => !LIMITS[name]) : [];
+if (without.length) { console.error(`--budget: there are no limits for ${without.join(', ')} on ${tier}/${backend}`); process.exit(2); }
+
 const { server, origin } = await serve(args.dir ?? 'dist-counts');
 const result = { backend, tier, seconds, scenes: {} };
 let failed = 0;
 try {
-  for (const scene of (args.scenes ?? 'beach,sterling').split(',')) for (const way of (args.ways ?? 'drive,chase,still').split(',')) {
+  for (const scene of scenes) for (const way of ways) {
     const name = `${scene} ${way}`, r = await run(origin, scene, way), again = args.twice ? await run(origin, scene, way) : null;
     result.scenes[name] = args.json ? { ...r, again: again?.figures } : undefined;
     console.log(`\n== ${name} · ${tier}/${backend}: ${r.frames} frames`);
@@ -129,6 +136,9 @@ try {
       if (args.budget && v > most) failed++;
       console.log(`  ${k.padEnd(38)} ${show(v).padStart(9)}${again ? ` ${show(w).padStart(9)}${off ? '  differs' : ''}` : ''}${v > most ? `  OVER ${most}` : ''}`);
     }
+    // (A game that stands still or draws nothing keeps every limit.)
+    if (args.budget && !(r.figures['buffer writes a frame'] > 0 && r.figures['draws, most'] > 0)) { failed++; console.log('  NOTHING DRAWN OR SENT: nothing was measured'); }
+    if (args.budget && r.errors) { failed++; console.log(`  ${r.errors} errors on the page`); }
     console.log('  objects by the function that makes them, bytes a frame:');
     for (const e of r.memory.self.slice(0, LIST)) console.log(`    ${e.bytes.toFixed(0).padStart(8)}  ${e.what}`);
     console.log('  ...and with all it calls:');
@@ -142,4 +152,4 @@ try {
 } finally {
   server.close();
 }
-if (failed) { console.log(`\n${failed} over their limits.`); process.exit(1); }
+if (failed) { console.log(`\n${failed} over their limits, or not measured.`); process.exit(1); }
