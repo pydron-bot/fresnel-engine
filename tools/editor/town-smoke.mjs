@@ -74,6 +74,7 @@ try {
     for (const light of ['day', 'dusk']) {
       if (light === 'dusk') {
         await click('light');
+        await ready();
         await frame();
         await click('play');
       }
@@ -103,6 +104,7 @@ try {
     await tap('#front summary');
     await page.selectOption('#side', '1');
     await page.fill('#lamps', '10');
+    await tap('#front summary'); // collapsing a section must not discard edits
     await click('saveTown');
     const document = () => page.evaluate(() => window.__roads.project.document);
     assert.equal((await document()).town.fronts[0].side, 1);
@@ -112,6 +114,9 @@ try {
     assert.equal((await document()).town.fronts[0].side, -1);
     await click('town');
     await tap('.town-sheet summary:text-is("Individual houses")');
+    await page.fill('#paint', '1.5');
+    await click('pin');
+    assert.match(await page.textContent('#townError'), /whole numbers/);
     await page.fill('#paint', '3');
     await click('pin');
     assert.equal((await document()).town.pinned[0].palette, 3);
@@ -129,6 +134,80 @@ try {
     await click('play');
     await frame();
     assert.ok((await state()).cars > 0 && (await state()).walkers > 0);
+    if (process.argv.includes('--draw')) {
+      // Rebuild on the same coast using only editor gestures, without injecting a sketch.
+      await click('edit');
+      for (let n = 0; n < 3; n++) {
+        await click('style');
+        await click('delete');
+      }
+      assert.equal((await document()).roads.length, 0);
+      await click('town');
+      await tap('.town-sheet summary:text-is("Woodland")');
+      await click('clearWood');
+      for (const line of [
+        [
+          [-55, 27],
+          [-31, 23],
+          [0, 23],
+          [10, 23],
+          [46, 24],
+          [55, 25],
+        ],
+        [
+          [-16, 49],
+          [-16, 23],
+          [-16, -13],
+          [-16, -53],
+        ],
+        [
+          [-55, -13],
+          [-16, -13],
+          [17, -13],
+          [53, -20],
+        ],
+      ]) {
+        await click('new');
+        for (const [x, z] of line) {
+          const [px, py] = await page.evaluate(
+            (p) => {
+              const { view } = window.__roads,
+                [u, v] = view.screen(p),
+                r = view.canvas.getBoundingClientRect();
+              return [u + r.left, v + r.top];
+            },
+            { x, z, y: 0 },
+          );
+          await (phone ? page.touchscreen.tap(px, py) : page.mouse.click(px, py));
+        }
+        await click('new');
+        await click('style');
+        await page.fill('#threshold', '1.5');
+        await click('apply');
+        await click('town');
+        await tap('#front summary');
+        if (line[0][1] === 27) await page.selectOption('#side', '-1');
+        await click('saveTown');
+      }
+      await click('town');
+      await tap('.town-sheet summary:text-is("Woodland")');
+      for (const [id, v] of Object.entries({ cx: 28, cz: -41, radius: 17, spacing: 4.1 }))
+        await page.fill('#' + id, String(v));
+      await click('plant');
+      await click('play');
+      await ready();
+      const facts = await page.evaluate(() => {
+        const { plan, town } = window.__roads.project;
+        return [
+          plan.layout.crossings.length,
+          plan.layout.roads[0].line.some((p) => p.section === 'bridge'),
+          plan.houses.length,
+          town.woods.length,
+        ];
+      });
+      console.log('Drawn by controls', label, facts);
+      assert.ok(facts[0] === 2 && facts[1] && facts[2] > 10 && facts[3] === 1);
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }
