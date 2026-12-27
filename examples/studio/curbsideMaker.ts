@@ -36,7 +36,7 @@ export function newCurbsideTown(label: string, taken: (id: string) => boolean): 
       ],
       edges: [{ id: 'front', style: 'street', width: 16, lanes: [1, 1], a: 'west', b: 'east' }],
     },
-    places: { spawn: { x: -75, z: 3.5, heading: Math.PI / 2 } },
+    places: { spawn: { x: -75, z: 5, heading: Math.PI / 2 } },
     lots: [],
     props: [],
     parking: [],

@@ -87,6 +87,7 @@ it('makes jobs, phones, steps and race gates in raw towns without a content sect
   });
   const c = readMap(d.exportForGame()).content;
   expect(c.jobs[0].phone).toBe(c.payphones[0].id);
+  expect(c.payphones[0]).toMatchObject({ x: -75, z: 9 });
   expect(c.races[0].points).toHaveLength(3);
   expect(c.jobs[0].steps[1].kind).toBe('survive');
   expect(() => d.edit((m) => removeActivity(m.content, 'payphones', 0))).toThrow(/another phone/);

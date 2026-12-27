@@ -36,7 +36,15 @@ export function addActivity(m: MapFile, g: Group, [x, z]: Pt) {
     case 'jobs': {
       const id = uniqueId(used, 'job');
       const phone = data.payphones[0]?.id ?? uniqueId(used, 'phone');
-      if (!data.payphones.length) (c.payphones ??= []).push({ id: phone, x: spawn.x, z: spawn.z });
+      // Kiosks are solid. Leave the car clear and keep the booth inside its 4.5 m call radius.
+      if (!data.payphones.length) {
+        const heading = spawn.heading ?? 0;
+        (c.payphones ??= []).push({
+          id: phone,
+          x: spawn.x - 4 * Math.cos(heading),
+          z: spawn.z + 4 * Math.sin(heading),
+        });
+      }
       if (!data.arcs.some((a) => a.id === 'main')) (c.arcs ??= []).push({ id: 'main', name: 'Local calls' });
       c.jobs.push({
         id,
