@@ -178,7 +178,7 @@ export class CurbsideFx implements CurbsideFxSink {
         voxelSize: 0.12,
         brickSize: 8,
         maxVoxels: 384_000,
-        maxVolumetricFires: 3,
+        maxVolumetricFires: 1,
         raySteps: 32,
         halfResolution: false,
         timeMode: 'realtime',
@@ -236,7 +236,7 @@ export class CurbsideFx implements CurbsideFxSink {
       const size = wreck ? 3.6 : 2.3;
       const fy = y + (wreck ? 0.35 : 0.55);
       if (this.volume) {
-        if (rec.vol < 0) rec.vol = this.volume.start(x, y + 0.45, z, { size: wreck ? 2.4 : 1.5, intensity: flames, smoke: false });
+        if (rec.vol < 0) rec.vol = this.volume.start(x, y + 0.45, z, { size: wreck ? 2.4 : 1.5, intensity: flames, smoke: true });
         else {
           this.volume.move(rec.vol, x, y + 0.45, z);
           this.volume.setIntensity(rec.vol, flames);

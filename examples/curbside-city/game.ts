@@ -10891,6 +10891,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         fpLookState.idle = 0;
       },
       /** v6.6.2 (benchmark): rockets on the `n` nearest cars (they burn, blow up and set off their neighbours). */
+      volumeStats: () => curbsideFx.volumeStats(),
       blastNearestCars: (n: number) => {
         const at = onFoot ? player.position : car.position;
         const near = traffic.agents
