@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 96 complete (`feat/ultra-together`, **without** `feat/curbside-fire`)
+
+- Built from `origin/main` (`58a9f957` / `9.0.0-rc.85`) + `origin/wip/tracks-2` (`0e679ffc`) + `origin/feat/wet-streets` (`ca33a811`), updated `scripts/api/api.json` (`evalPuddleMaskNode`). Excluded `feat/curbside-fire` per `2026-12-27 04:24 UTC` notes. *(All 6 non-fire suites + `apiSurface` passed; clean 4-conflict merge.)*
+- **60 s night-rain driving (`1280×720`, `?governor=0&gputime=1`, `0` console/page errors across all 24 runs):**
+  - **City `phone` WebGPU:** `j96` **`5.19 / 6.33 ms` GPU** (`111` draws, `188k` tris, `dt 10.2 / 15.4 / 21.1 / 47.3`) vs `main` `6.19 / 6.73` — **PASS**.
+  - **City `high` WebGPU:** `j96` **`13.30 / 13.77 ms` GPU** (`< 16 ms` limit — **PASS**), `dt 20.4 / 29.4 / 38.8 / 100.5` vs `main` `11.00 / 13.66` (`dt 19.8`).
+  - **City `ultra` WebGPU:** `j96` **`13.28 / 17.80 ms` GPU**, `dt 22.6 / 33.2 / 44.3 / 132.4` vs `main` `11.40 / 13.40` (`dt 21.5`).
+  - **Sterling / Palmera `phone` & `high` & `ultra` WebGPU & `high` WebGL 2:** all `0` errors; Sterling Ultra `10.01 / 10.81 ms` GPU (`dt 20.4` vs `18.5`), Palmera Ultra `9.73 / 11.56 ms` GPU (`dt 23.5` vs `16.8`).
+- **Play-compiles & 3-journey leaks (`GPUDevice.prototype` wrapped):** **`0` sync pipelines** in first town (`high` `sm 475 → 475`, `ultra` `sm 477 → 477`, `rp 8 → 8`) and across all 3 journeys (`city → sterling → palmera → city`: `rp 8 → 8 → 8 → 8`). **Zero growth:** `liveTex 139 → 137`, `infoTex 138 → 136`, `infoGeo 595 → 595`, `liveBuf 5,081 → 4,204`.
+  - **One finding on `quality_ultra`:** calling `pipeline.setQualityAsync('ultra', undefined)` from `phone` logged an uncaptured WebGPU `1024×1024 RGBA8Unorm` (`TextureBinding|RenderAttachment`) validation error + `rp 12 → 19`. Zero errors in `boot`, `play`, all 3 town switches, `quality_high`, or `quality_phone`.
+- **Per-feature cost (City night rain, Ultra WebGPU):** tracks **`+0.04 ms`**, wet-street SSR **`+1.8–2.0 ms`** (combined `13.94` vs `11.87 ms`). *(Superseded pre-note footnote: adding `fire-volume` lifted City/Sterling Ultra `dtMed` to `26.2 / 27.6 ms`, `voxMax 382k / 46.6 MiB`, and added 1 sync compile per town.)*
+- **Proposed Ultra drop order:** (1) volumetric fire, (2) wet-street SSR (`?wetSsr=0`), (3) `renderScale` `0.9 → 0.8`, (4) keep ground tracks longest.
+- **Report & proofs:** `docs/benchmarks/j96_ultra_together.md` + `j96_proof/{j96_day_compare,j96_night_rain_compare}.webp` on `feat/ultra-together`.
+
 ## 2026-12-27 — Job 95 complete (`feat/curbside-fire` @ `f082523d`, ready for review)
 
 - Merged `origin/main` (`58a9f957` / `9.0.0-rc.85`) cleanly into `feat/curbside-fire`.
