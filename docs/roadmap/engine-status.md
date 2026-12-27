@@ -2,6 +2,14 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 21: the first face (2026-12-27, afternoon)
+
+**`feat/lively-faces`**, from `origin/main` (rc.90). One face, near, by day, still: `docs/roadmap/studio-proof/faces-first.jpg`. Half done; motion, page, crowd and tests come next.
+
+- The head is a new surface with real slits for eyes and mouth, eyeballs, teeth and ears, 4,900 triangles, inside the outline of today's head, so hair and caps still fit. Today's head is unchanged.
+- All lively faces of a game share **one** draw: one more in all, not one a person.
+- What I don't like yet: a seam in the iris, brows like a comb. The hair is still today's smooth cap, and beside this face it looks like a bathing cap.
+
 ## Job 20b: the long pieces are cut, the proof in the browser is not done (2026-12-27, morning)
 
 **`feat/one-page-a-slice` at 0dbd8d20. Please don't land it yet.** My time ran out here. Jobs 21 and 22 are not begun. I have left `feat/flocks` as it is, and noted your two wishes.
