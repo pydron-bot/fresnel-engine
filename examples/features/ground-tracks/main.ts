@@ -161,10 +161,10 @@ function view(dt: number): void {
     eye.set(centre() + 0.01, 47 * zoom * (tall ? 1.5 : 1), kind === 'sand' ? 15 : 13);
     look.lerp(hub.set(centre(), 0, 0), k);
   } else {
-    const away = (tall ? 17.5 : 13.5) * zoom;
+    const away = (tall ? 19.5 : 13.5) * zoom;
     eye.set(tx + Math.sin(bearing) * away, 0, tz + Math.cos(bearing) * away);
     if (kind === 'sand') eye.z = Math.min(eye.z, 13);
-    eye.y = Math.max(landHeight(kind, eye.x, eye.z) + 1.7, s.y * 0.5 + (tall ? 7.4 : 4.9) * zoom);
+    eye.y = Math.max(landHeight(kind, eye.x, eye.z) + 1.7, s.y * 0.5 + (tall ? 8 : 4.9) * zoom);
     look.lerp(hub.set(tx * 0.45 + s.x * 0.55, s.y + 0.6, tz * 0.45 + s.z * 0.55), k);
   }
   camera.position.lerp(eye, settled ? 1 - Math.exp(-dt * 1.2) : 1);

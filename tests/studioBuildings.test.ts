@@ -48,6 +48,13 @@ describe('Studio building files', () => {
       }
     });
   }
+  it('opens files from before a rule existed', () => {
+    // The first files knew only these. What came later takes the value that the kind starts with.
+    const old = { kind: 'keys', seed: 9, footprint: 'L', width: 9.5, depth: 8.5, storey: 3.2, floors: 2, bays: 3, palette: 1, wear: 0.2, porch: 2, pitch: 2 };
+    const { recipe } = readBuilding(file({ recipe: old as Recipe, finish: '#ffffff' }));
+    expect(recipe).toMatchObject(old);
+    for (const { key } of controls(recipe)) expect(Reflect.get(recipe, key)).toBeTypeOf('number');
+  });
   it('refuses bad dimensions or paint in GLB metadata', () => {
     const recipe = preset('cottage');
     expect(() => readBuilding(file({ recipe: { ...recipe, width: 200 }, finish: '#ffffff' }))).toThrow();

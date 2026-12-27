@@ -289,7 +289,7 @@ export function buildPlace(small: boolean) {
     const n = normalize(attribute('normal', 'vec3') as N), away = cameraPosition.sub(positionWorld).normalize();
     // The mesh only turns about the upright axis: bring the view into its space with the same turn.
     const v = vec3(away.x.mul(uTurn.y).sub(away.z.mul(uTurn.x)), away.y, away.x.mul(uTurn.x).add(away.z.mul(uTurn.y)));
-    const soft = n.dot(v).abs().pow(2.2), fade = float(1).sub(along).pow(1.7).mul(smoothstep(0, 0.02, along));
+    const soft = n.dot(v).abs().pow(2.2), fade = along.oneMinus().max(0).pow(1.7).mul(smoothstep(0, 0.02, along));
     const wisps = texture(noise, positionWorld.xz.mul(0.011).add(vec2(uTime.mul(0.004), 0))).r.mul(0.9).add(0.45);
     return vec4(vec3(1, 0.86, 0.62).mul(soft).mul(fade).mul(wisps).mul(uAir), 1);
   })();

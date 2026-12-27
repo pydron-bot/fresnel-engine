@@ -71,7 +71,7 @@ interface Air {
 type Id = 'sunset' | 'mist' | 'rain' | 'rainbow';
 const AIR: Record<Id, Air> = {
   sunset: { azimuth: 341.5, elevation: 3.6, dark: 0.4, rain: 0, wet: 0, mist: 0.02, fog: 0.22, exposure: 0.27, env: 0.55, beam: 0.05, bow: 0, bank: 0, hue: [0.3, 0.2, 0.14], cloud: 0.62, glow: [3.4, 1.35, 0.5], grey: [0.62, 0.42, 0.5], eye: [-5.7, 2.5, 7], look: [-17, 7, -60] },
-  mist: { azimuth: 331, elevation: -4.5, dark: 1, rain: 0, wet: 0.35, mist: 0.95, fog: 4.5, exposure: 0.6, env: 0.9, beam: 0.7, bow: 0, bank: 0.92, hue: [0.085, 0.1, 0.135], cloud: 0.6, glow: [0.2, 0.09, 0.07], grey: [0.05, 0.055, 0.085], eye: [-5.9, 2.3, 22], look: [-13, 6.4, -60] },
+  mist: { azimuth: 331, elevation: -4.5, dark: 1, rain: 0, wet: 0.35, mist: 0.95, fog: 4.5, exposure: 0.45, env: 0.9, beam: 0.7, bow: 0, bank: 0.92, hue: [0.085, 0.1, 0.135], cloud: 0.6, glow: [0.2, 0.09, 0.07], grey: [0.05, 0.055, 0.085], eye: [-5.9, 2.3, 22], look: [-13, 6.4, -60] },
   rain: { azimuth: 325, elevation: -11, dark: 1, rain: 0.9, wet: 1, mist: 0.5, fog: 1.6, exposure: 0.42, env: 0.7, beam: 0.34, bow: 0, bank: 0.55, hue: [0.045, 0.055, 0.085], cloud: 1, glow: [0.04, 0.036, 0.05], grey: [0.03, 0.036, 0.058], eye: [-2.9, 1.7, 21.5], look: [-1.9, 2.9, -30] },
   rainbow: { azimuth: 11.5, elevation: 12, dark: 0.06, rain: 0.8, wet: 0.9, mist: 0.2, fog: 0.6, exposure: 0.3, env: 0.7, beam: 0, bow: 1.7, bank: 0.2, hue: [0.3, 0.33, 0.37], cloud: 1, glow: [1.2, 0.95, 0.75], grey: [0.3, 0.33, 0.42], eye: [-5.7, 2.3, -76], look: [-15, 16, 20] },
 };
