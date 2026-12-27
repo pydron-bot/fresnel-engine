@@ -130,6 +130,7 @@ export function objectiveFields(
       }),
     ).disabled = s.tags.length >= 40;
   } else if (cars || s.kind === 'pickup' || s.kind === 'knockOut') {
+    if (s.tag && !tags.includes(s.tag)) tags.push(s.tag);
     if (cars) tags.unshift('No named car');
     picker('Named target', tags, s.tag ? tags.indexOf(s.tag) : 0, (n) =>
       update((step) => {
@@ -141,4 +142,36 @@ export function objectiveFields(
       }),
     );
   }
+}
+
+/** A valid file can still refer to actors that arrive too late for a step. */
+export function timingIssues(job: MapJobDef, k: number): string[] {
+  const s = job.steps[k],
+    seen = new Set(actors(job, k).map((a) => a.tag)),
+    issues = new Set<string>();
+  const check = (tag?: string) => {
+    if (tag && !seen.has(tag) && !(job.direct && tag === 'getaway'))
+      issues.add('Place ' + tag + ' before it is needed');
+  };
+  check(s.tag);
+  s.tags?.forEach(check);
+  check(s.near?.tag);
+  for (const f of s.fail ?? []) {
+    check(f.down);
+    check(f.wrecked);
+    check(f.damaged);
+    check(f.lost);
+    check(f.reach);
+    f.by?.forEach(check);
+  }
+  for (const a of [...(s.start ?? []), ...(s.done ?? [])]) {
+    if (a.do === 'spawnPed' || a.do === 'spawnCar') {
+      if (a.tag) seen.add(a.tag);
+    } else check(a.tag);
+    check(a.truck);
+    check(a.walkTo);
+  }
+  const minimum = s.kind === 'survive' ? s.seconds : s.kind === 'loseHeat' ? 1.5 : 0;
+  if (s.timer && minimum && s.timer <= minimum) issues.add('Allow more than ' + minimum + ' seconds to finish');
+  return [...issues];
 }

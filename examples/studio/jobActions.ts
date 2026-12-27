@@ -231,7 +231,8 @@ export function failureFields(
     const title = 'Failure ' + (index + 1);
     heading(root, title);
     if (key) {
-      const options = key === 'reach' || key === 'down' ? people.filter((tag) => !f.by?.includes(tag)) : cars;
+      const options = key === 'reach' || key === 'down' ? people.filter((tag) => !f.by?.includes(tag)) : [...cars];
+      if (f[key] && !options.includes(f[key]!)) options.push(f[key]!);
       picker(failures[key], options, options.indexOf(f[key]!), (n) => change((f) => (f[key] = options[n])));
       if (key === 'damaged')
         field('Below health · %', 100 * (f.below ?? 1), (d, v) => {

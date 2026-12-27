@@ -1,6 +1,7 @@
 import { modelCost, type ModelTown } from './townModels';
 import { pointInPolygon } from '../../src/world/cityMap';
 import { centreLine, closest, xy, type Point } from './curbsideMaker';
+import { timingIssues } from './jobFields';
 import { stepPoint, type Group } from './curbsideTasks';
 
 export interface MapWarning {
@@ -94,6 +95,12 @@ export function checkTown(m: ModelTown): MapWarning[] {
   c?.jobs?.forEach((j, i) =>
     j.steps.forEach((s, k) => {
       const p = stepPoint(c, s);
+      for (const issue of timingIssues(j, k))
+        warnings.push({
+          text: j.title + ' step ' + (k + 1) + ' · ' + issue,
+          point: p ? xy(p) : spawn,
+          activity: { group: 'jobs', index: i, gate: k },
+        });
       if (p) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(p));
       if (Array.isArray(s.points))
         for (const pt of s.points) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(pt));

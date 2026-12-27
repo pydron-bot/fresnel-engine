@@ -329,3 +329,40 @@ header select {
     padding: 3px 6px;
   }
 }
+
+#activities > label {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  color: #cddbe6;
+}
+#activities label.stack {
+  display: grid;
+  grid-template-columns: 100%;
+}
+#activities label select,
+#activities label textarea {
+  width: 100%;
+  margin: 0;
+}
+#activities input,
+#activities select,
+#activities button {
+  min-height: 44px;
+}
+#activities small {
+  display: none;
+  width: 100%;
+  line-height: 1.45;
+  font-size: 13px;
+}
+#activities.help small {
+  display: block;
+}
+#activities h3 {
+  color: var(--teal);
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 12px 0 10px;
+  font-size: 15px;
+}

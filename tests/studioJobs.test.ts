@@ -208,3 +208,26 @@ it('counts score only inside an authored area and respects drive-only destinatio
   car.driving = true;
   expect(tick().completed?.reward).toBe(75);
 });
+
+import { timingIssues } from '../examples/studio/jobFields';
+import { explain } from '../examples/studio/activityHelp';
+it('points out impossible limits and references to actors that only appear at the finish', () => {
+  const j = town().content.jobs[0];
+  j.steps = [
+    {
+      kind: 'survive',
+      seconds: 5,
+      timer: 4,
+      fail: [{ down: 'guest', reason: 'Missed' }],
+      done: [{ do: 'spawnPed', tag: 'guest', x: 0, z: 0 }],
+    },
+  ];
+  expect(timingIssues(j, 0)).toEqual(['Place guest before it is needed', 'Allow more than 5 seconds to finish']);
+});
+it('gives numbered controls the same help as their field in the guide', () => {
+  expect(explain('Finish 4 speaker 2', 'jobs')).toContain('speaker');
+  expect(explain('intro 1', 'jobs')).toContain('dialogue');
+  expect(explain('Start 3 heading · °', 'jobs')).toContain('90');
+  expect(explain('Target 1', 'jobs')).toContain('actor');
+  expect(explain('Target', 'frenzies')).toContain('combo');
+});

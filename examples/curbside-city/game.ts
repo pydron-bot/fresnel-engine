@@ -6770,7 +6770,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onStartFrenzy: (fz: MapFrenzyDef) => {
       driftSeconds = 0;
       frenzyEngine.start(fz);
-      if (fz.gift) weapons.refillAll();
+      if (fz.gift && custom) {
+        const w = WEAPON_SPECS.find(w => w.id === fz.gift);
+        if (w) weapons.addAmmo(w.id, w.pickupAmmo);
+      } else if (fz.gift) weapons.refillAll();
       radioAudio.playSting('go');
       showToast(`Frenzy: ${frenzyGoal(fz.goal, fz.target)} in ${fz.seconds} seconds`);
     },
