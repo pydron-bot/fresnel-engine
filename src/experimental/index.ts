@@ -71,6 +71,7 @@ export * from './imports';
 export * from './net';
 export * from './fracture';
 export * from './planet';
+export * from './flocks';
 
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';

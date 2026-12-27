@@ -117,6 +117,17 @@ async function fractureSmoke(page, _vp, errors) {
   await act('a shot at a round thing', 'cat');
 }
 
+/** Flocks: both places are drawn in a few draws, and the shark comes when it is sent. */
+async function flocksSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  const lake = await stats();
+  if (lake.place !== 'lake' || lake.draws > 10) errors.push(`the lake: ${JSON.stringify(lake)}`);
+  await page.evaluate(() => { globalThis.__fresnel.lab.set('scene', 'sea'); globalThis.__fresnel.hunt(); });
+  await page.waitForFunction((was) => globalThis.__fresnel.stats().frames > was + 3, lake.frames, { timeout: 60_000, polling: 100 }).catch(() => {});
+  const sea = await stats();
+  if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -237,6 +248,10 @@ const PAGES = [
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
   // A planet: up from the beach, down in the valley, up again.
   { name: 'feature-planet', path: 'features/planet/index.html', query: 'tier=phone&auto=0', keys: ['KeyT:2500', 'Digit2:2500', 'KeyT:1500'], vulkan: true, waitFrames: 2 },
+  // A garden of splats: it gathers, then the car is driven through it.
+  { name: 'feature-scans', path: 'features/scans/index.html', query: 'tier=phone', keys: ['KeyW:900', 'KeyA:500'], vulkan: true, waitFrames: 2 },
+  // Flocks: a falcon, a bang, to roost; then under water with the shark.
+  { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.

@@ -146,6 +146,7 @@ export default defineConfig({
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
+        featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),

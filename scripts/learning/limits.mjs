@@ -19,6 +19,10 @@ const limits = [
     /^experimental\/fracture\//,
     'Only a closed mesh breaks as it is. Holes are filled, and an open mesh breaks as its hull or box. Large meshes belong into a build step or behind a loading screen.',
   ],
+  [
+    /^experimental\/flocks\//,
+    'On WebGPU only the middle of the flock is read back, so the page does not know where an animal is. WebGL 2 works on the page and bears about a tenth as many.',
+  ],
   [/^experimental\//, 'Check the version when exchanging data. An older runtime can reject newer documents.'],
   [
     /^audio\/|^core\/audio|^vfx\/sfx/,

@@ -1856,6 +1856,12 @@ and hand the body to DMS and back, all without a jump. Start with [Animation](ro
 connection: the own entity answers at once, the others move evenly, and the server believes nobody. Start with
 [Replication](roadmap/replication.md).
 
+### 6.6 Flocks of birds and shoals of fish
+
+`Flock` (`fresnel-engine/experimental`) keeps up to a hundred thousand starlings in one draw, worked out on the graphics chip;
+with WebGL 2 it is up to 12,000 on the page. They part before what frightens them, come when called and settle where they can sit. See
+[Flocks](roadmap/flocks.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
