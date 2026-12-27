@@ -1,6 +1,7 @@
 // The pages are finished HTML and read without this script. It adds the menu sheet, search, the buttons on code, and
 // reading offline.
 import { offlineStatus } from '../learn/offline';
+import './docs.css';
 
 type Page = [name: string, title: string, section: string, text: string, headings: [id: string, title: string, text: string][]];
 type Hit = { href: string; title: string; under: string; text?: string; score: number };
