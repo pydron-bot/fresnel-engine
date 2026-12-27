@@ -9,7 +9,28 @@ export interface DialogueLine {
   text: string;
 }
 
-interface StartAction {
+export interface StartAction {
+  stars?: number;
+  lines?: DialogueLine[];
+  first?: number;
+  every?: number;
+  shirt?: string;
+  armed?: boolean;
+  hostile?: boolean;
+  body?: string;
+  walkTo?: string;
+  delay?: number;
+  parked?: boolean;
+  drive?: boolean;
+  wait?: number;
+  cruise?: number;
+  route?: [number, number][];
+  weapon?: string;
+  truck?: string;
+  scene?: string;
+  r?: number;
+  off?: [number, number];
+  snap?: string;
   do: string;
   tag?: string;
   at?: string;
@@ -20,14 +41,29 @@ interface StartAction {
   paint?: string;
 }
 
+export interface JobFailure {
+  reason: string;
+  down?: string;
+  wrecked?: string;
+  damaged?: string;
+  below?: number;
+  lost?: string;
+  reach?: string;
+  by?: string[];
+}
+
 export interface MapJobStep {
+  inCar?: boolean;
+  timer?: number;
+  timeout?: string;
+  fail?: JobFailure[];
   kind:
     | 'enter' | 'loseHeat' | 'mayhem' | 'knockOutAll' | 'pickup' | 'deliver'
     | 'destroy' | 'goto' | 'survive' | 'collect' | 'race' | 'knockOut';
   text?: string;
   points?: [number, number][] | number;
   tags?: string[];
-  near?: { x?: number; z?: number };
+  near?: { x?: number; z?: number; at?: string; tag?: string; r?: number; district?: string };
   start?: StartAction[];
   done?: StartAction[];
   at?: string | [number, number];

@@ -3,9 +3,8 @@ import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile } from '../curbside-city/workshop/mapFile';
 import { ALL_VEHICLE_ARCHETYPES } from '../curbside-city/vehicles';
 
-// These optional fields are accepted by the town file reader. Keep unrelated scripted actions in order.
-type Action = NonNullable<MapJobStep['start']>[number] & { stars?: number; lines?: DialogueLine[] };
-export type StoryStep = MapJobStep & { timer?: number; timeout?: string; start?: Action[] };
+type Action = NonNullable<MapJobStep['start']>[number];
+export type StoryStep = MapJobStep;
 export function timeLimit(step: StoryStep, seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0)
     throw Error('Choose zero for no limit or a positive time in seconds.');
@@ -38,7 +37,7 @@ export function call(step: StoryStep, index: number, line?: DialogueLine) {
   else delete step.start;
 }
 type Edit = (fn: (m: MapFile) => void) => void;
-type Controls = {
+export type Controls = {
   button: (name: string, act: () => void) => HTMLButtonElement;
   picker: (label: string, options: readonly string[], initial: number, set: (i: number) => void) => void;
   field: (label: string, value: number | string, set: (c: MapContent, v: string) => void) => void;
@@ -64,7 +63,7 @@ export function storyFields(
     field('Out of time', step.timeout ?? 'Time is up', (c, v) => {
       (c.jobs[i].steps[k] as StoryStep).timeout = v;
     });
-  if (step.kind === 'enter' || step.kind === 'deliver') {
+  if (!step.tag && (step.kind === 'enter' || step.kind === 'deliver')) {
     const choices = ['Any car', ...ALL_VEHICLE_ARCHETYPES];
     picker(
       'Car supplied',

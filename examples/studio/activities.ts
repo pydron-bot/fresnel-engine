@@ -1,6 +1,7 @@
 import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
+import { destinations, objectiveFields, positive, switchKind } from './jobFields';
 import { storyFields } from './curbsideStory';
 import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
 import { emptyContent } from '../curbside-city/workshop/mapContent';
@@ -20,8 +21,7 @@ export class Activities {
     if (this.group === 'jobs') {
       const s = c.jobs?.[this.index]?.steps[this.gate];
       if (!s) return [];
-      const p = stepPoint(c, s);
-      return p ? [p] : Array.isArray(s.points) ? s.points : [];
+      return destinations(c, c.jobs[this.index], this.gate);
     }
     const p = c[this.group]?.[this.index];
     return p ? [[p.x, p.z]] : [];
@@ -142,28 +142,44 @@ export class Activities {
       picker('Step type', types, types.indexOf(step.kind), (j) =>
         host.edit((m) => {
           const p = m.places.spawn;
-          m.content.jobs[i].steps[k] = jobStep(stepTypes[j], point ?? [p.x, p.z]);
+          switchKind(m.content.jobs[i], k, stepTypes[j], this.getPoints(c)[0] ?? [p.x, p.z]);
         }),
       );
       field('Instruction', step.text ?? '', (d, v) => (d.jobs[i].steps[k].text = v));
-      if (step.seconds !== undefined) field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = +v));
+      if (step.seconds !== undefined)
+        field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = positive(v, 'Seconds')));
       if (point) {
         button('Locate', locate);
         button('Move on map', () =>
           host.place((m, [x, z]) => {
             const s = m.content.jobs[i].steps[k];
+            if (s.near) {
+              s.near = { x, z, r: s.near.r ?? 100 };
+              return;
+            }
             delete s.at;
+            Reflect.deleteProperty(s, 'snap');
             Reflect.deleteProperty(s, 'off');
             Object.assign(s, { x, z });
           }),
         );
       }
+      const controls = { button, picker, field };
+      objectiveFields(
+        c,
+        i,
+        k,
+        (fn) => host.edit((m) => fn(m.content.jobs[i].steps[k])),
+        (fn, hint) => host.place((m, p) => fn(m.content.jobs[i].steps[k], p), hint),
+        host.locate,
+        controls,
+      );
       button('Add step', () =>
         host.place((m, p) => {
           m.content.jobs[i].steps.splice(k + 1, 0, jobStep('goto', p));
           this.gate = k + 1;
         }),
-      );
+      ).disabled = steps.length >= 40;
       button('Delete step', () => host.edit((m) => m.content.jobs[i].steps.splice(k, 1))).disabled =
         steps.length === 1;
       storyFields(root, c, i, k, (fn) => host.edit(fn), { button, picker, field });
@@ -185,7 +201,7 @@ export class Activities {
           m.content.races[i].points.splice(k + 1, 0, p);
           this.gate = k + 1;
         }),
-      );
+      ).disabled = race.points.length >= 40;
       button('Delete checkpoint', () => host.edit((m) => m.content.races[i].points.splice(k, 1))).disabled =
         race.points.length <= 3;
     }
