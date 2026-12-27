@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "fresnel-engine": "9.0.0-rc.88",
+    "fresnel-engine": "file:vendor/fresnel-engine.tgz",
     "three": "0.186.1"
   },
   "devDependencies": {

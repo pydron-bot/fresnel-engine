@@ -13,9 +13,9 @@ import {
 const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
-const settings = { grade: 'warm', contactShadows: false }; // (these draw stripes when the sun is low)
+const settings = { grade: 'vivid', contactShadows: false }; // (these draw stripes when the sun is low)
 const pipeline = await GamePipeline.create(scene, camera, { settings });
-const sky = new GameSky(scene, pipeline, { hour: 18.8, timeOfDay: 'keyframes' });
+const sky = new GameSky(scene, pipeline, { hour: 19.3, timeOfDay: 'keyframes' });
 sky.aerosol = 3; // haze: a big glow round the low sun
 
 // The trail is a wavy ring round the hills. How many metres is a place from it?
@@ -32,16 +32,18 @@ function heightAt(x: number, z: number): number {
   return hills + peaks * smoothstep(Math.hypot(x, z) - west, 110, 290);
 }
 const ground = new TerrainSystem(scene, {
-  size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: [75, 105],
-  palette: { grass: 0x46601f, meadow: 0x7a6a22, rock: 0x80683c },
+  size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: null,
+  palette: { grass: 0x64662a, meadow: 0x8c7230, rock: 0xb09a6c },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
 // 900 trees, anywhere but on the trail. The same seed gives the same wood every time.
-let random = new SeededRandom(7);
-const plant = (kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant =>
-  ({ kind, x, y: heightAt(x, z), z, scale, turn: random.range(0, 6), seed: random.next() });
+const random = new SeededRandom(7);
+function plant(kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant {
+  // `turn` and `seed`: any numbers that differ, so that no two plants look alike.
+  return { kind, x, y: heightAt(x, z), z, scale, turn: x % 6, seed: Math.abs(z % 1) };
+}
 const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
 const trees: FoliagePlant[] = [];
 while (trees.length < 900) {
@@ -49,13 +51,19 @@ while (trees.length < 900) {
   if (offTrail(x, z) > 9) trees.push(plant(woods[random.int(4)], x, z, random.range(0.7, 1.1)));
 }
 
+// How much can this machine draw? A phone may have a little more grass than the engine gives it.
+const budget = { ...FOLIAGE_BUDGETS[pipeline.tier] };
+budget.cover = Math.max(32, budget.cover); // grown as far as this, in metres
+budget.low = Math.max(0.8, budget.low); // seen as far as this, 1 is the whole way
+budget.coverDensity = Math.max(0.8, budget.coverDensity);
+
 // Grass grows only near the camera, a square at a time: `cover` says what stands in a square.
 const wind = buildWind();
 const plants = new FoliageField({
-  budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees,
+  budget, season: 'autumn', wind, plants: trees,
   kinds: ['grass', 'flowers'], coverPerKind: 5000,
   cover: (left, top, side, density) => {
-    random = new SeededRandom(left * 1000 + top); // the same grass when we come back
+    const random = new SeededRandom(left * 1000 + top); // the same grass when we come back
     return Array.from({ length: 5000 * density }, () => {
       const x = left + random.next() * side, z = top + random.next() * side;
       return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, random.range(0.5, 1));
@@ -68,6 +76,10 @@ plants.prepare(pipeline.renderer); // trees far away are pictures: take them now
 // Nobody walks through a tree.
 const walls = new CollisionWorld();
 trees.forEach((tree, i) => walls.addCircle(`tree ${i}`, tree.x, tree.z, 0.45));
+for (const side of [-230, 230]) { // nor out of the world: four long walls that nobody sees
+  walls.addBoxCenter(`wall x ${side}`, side, 0, 4, 464);
+  walls.addBoxCenter(`wall z ${side}`, 0, side, 464, 4);
+}
 
 // The walker, and a lantern to see by.
 const start = new THREE.Vector3(20, 0, 71); // on the trail, with the sunset ahead
@@ -138,7 +150,7 @@ new EngineLoop({
 
     for (const beacon of beacons) {
       if (beacon.lit) burn(beacon.place);
-      if (!beacon.lit && beacon.place.distanceTo(walker.position) < 6) {
+      if (!beacon.lit && beacon.place.distanceTo(walker.position) < 8) {
         beacon.lit = true;
         beacon.beam.color.set(GOLD);
       }
@@ -159,6 +171,7 @@ new EngineLoop({
 
     fire.update(dt);
     sky.update(camera.position, dt);
+    pipeline.setExposure(0.9 + 0.5 * sky.night); // in the dark our eyes open wide
     wind.update(dt, time, 0.6, camera, noBoat);
     plants.light({ dir: sky.sunDir, color: sky.sun.color });
     plants.update(camera, pipeline.renderer.domElement.height);

@@ -4,7 +4,7 @@
  * Needs `npm run build` first.
  */
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { npm } from './packed-game.mjs';
@@ -24,13 +24,11 @@ export function writeProject(to) {
   cpSync(join(from, 'steps', STEPS[0]), join(to, 'src/main.ts'));
 
   const [{ filename }] = JSON.parse(npm(root, 'pack', '--json', '--ignore-scripts', '--pack-destination', join(to, 'vendor')));
-  const file = join(to, 'package.json');
-  const pkg = JSON.parse(readFileSync(file, 'utf8'));
-  pkg.dependencies['fresnel-engine'] = 'file:vendor/' + filename;
+  renameSync(join(to, 'vendor', filename), join(to, 'vendor/fresnel-engine.tgz')); // the name package.json has for it
+  const pkg = JSON.parse(readFileSync(join(to, 'package.json'), 'utf8'));
   // Exactly the versions this repository is tested with: what a beginner installs next year must still work.
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages;
   for (const [name, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies }))
     if (name !== 'fresnel-engine') assert.equal(version, lock['node_modules/' + name].version, `examples/first-game/project/package.json: ${name}`);
-  writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
   return filename;
 }

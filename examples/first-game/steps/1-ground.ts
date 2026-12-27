@@ -6,9 +6,9 @@ import { GamePipeline, GameSky } from 'fresnel-engine/webgpu';
 const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
-const settings = { grade: 'warm', contactShadows: false }; // (these draw stripes when the sun is low)
+const settings = { grade: 'vivid', contactShadows: false }; // (these draw stripes when the sun is low)
 const pipeline = await GamePipeline.create(scene, camera, { settings });
-const sky = new GameSky(scene, pipeline, { hour: 18.8, timeOfDay: 'keyframes' });
+const sky = new GameSky(scene, pipeline, { hour: 19.3, timeOfDay: 'keyframes' });
 sky.aerosol = 3; // haze: a big glow round the low sun
 
 // The trail is a wavy ring round the hills. How many metres is a place from it?
@@ -25,8 +25,8 @@ function heightAt(x: number, z: number): number {
   return hills + peaks * smoothstep(Math.hypot(x, z) - west, 110, 290);
 }
 const ground = new TerrainSystem(scene, {
-  size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: [75, 105],
-  palette: { grass: 0x46601f, meadow: 0x7a6a22, rock: 0x80683c },
+  size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: null,
+  palette: { grass: 0x64662a, meadow: 0x8c7230, rock: 0xb09a6c },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
@@ -40,10 +40,11 @@ new EngineLoop({
     // Fly slowly along the trail, looking west.
     const angle = 1.2 + time * 0.02;
     const x = Math.cos(angle) * trailRadius(angle), z = Math.sin(angle) * trailRadius(angle);
-    camera.position.set(x, heightAt(x, z) + 4, z);
-    camera.lookAt(x - 100, camera.position.y + 8, z - 35);
+    camera.position.set(x, heightAt(x, z) + 14, z);
+    camera.lookAt(x - 100, camera.position.y - 8, z - 35);
 
     sky.update(camera.position, dt);
+    pipeline.setExposure(0.9 + 0.5 * sky.night); // in the dark our eyes open wide
     pipeline.render(dt);
   },
 }).start();
