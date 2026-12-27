@@ -119,3 +119,45 @@ it('locates disconnected roads, unreachable jobs, bad starts and dense blocks', 
   expect(issues.some((v) => v.road === 'spur')).toBe(true);
   expect(issues.some((v) => v.text.includes('phone speed'))).toBe(true);
 });
+
+import { call, timeLimit, police, type StoryStep } from '../examples/studio/curbsideStory';
+it('keeps five steps, limits, required cars, a call, police and closing dialogue in one playable file', () => {
+  const doc = fresh();
+  doc.edit((m) => {
+    addActivity(m, 'jobs', [10, 0]);
+    const job = m.content.jobs[0];
+    const s: StoryStep = { kind: 'enter', text: 'Take a car', archetype: 'sedan' };
+    timeLimit(s, 40);
+    call(s, 0, { who: 'Dispatch', text: 'Find the sedan.' });
+    police(s, 2);
+    job.steps = [
+      s,
+      { kind: 'loseHeat', text: 'Get clear' },
+      ...job.steps,
+      { kind: 'survive', text: 'Wait', seconds: 5 },
+      { kind: 'deliver', text: 'Deliver', x: 30, z: 0 },
+    ];
+    job.outro = [{ who: 'Dispatch', text: 'We are even.' }];
+  });
+  const job = readMap(doc.exportForGame()).content.jobs[0];
+  expect(job.steps.length).toBe(5);
+  expect(job.steps[0]).toMatchObject({
+    archetype: 'sedan',
+    timer: 40,
+    start: [
+      { do: 'say', lines: [{ who: 'Dispatch', text: 'Find the sedan.' }] },
+      { do: 'wanted', stars: 2 },
+    ],
+  });
+  expect(job.outro).toEqual([{ who: 'Dispatch', text: 'We are even.' }]);
+});
+it('removes a call or police cue without changing the other step actions', () => {
+  const s: StoryStep = { kind: 'loseHeat', start: [{ do: 'scene' }] };
+  police(s, 1);
+  call(s, 0, { who: 'Dispatch', text: 'Go' });
+  police(s, 0);
+  police(s, -1);
+  call(s, 0);
+  expect(s.start).toEqual([{ do: 'scene' }]);
+  expect(() => timeLimit(s, -1)).toThrow();
+});
