@@ -33,21 +33,17 @@ import {
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface FairWeatherHeapOptions {
-  /** World tile span (m) of the discrete heap map (default `12800`). */
+  /** World tile span (m) of the discrete heap map. */
   weatherScale?: number;
-  /** Jittered grid cells per tile side (`cells²` candidate heaps, default `5`). */
-  cells?: number;
-  /** Fraction of cells populated with a cumulus cluster (default `0.86`). */
-  fillChance?: number;
-  /** Minimum main-lobe radius in tile UV units (default `0.044`). */
-  radiusMin?: number;
-  /** Maximum main-lobe radius in tile UV units (default `0.068`). */
-  radiusMax?: number;
-  /** Macro 3D shape volume tile (m) for sculpting domes inside each heap (default `2800`). */
+  /** How many great heaps of several towers, middling ones and small torn scraps lie in a tile. */
+  heroes?: number;
+  mids?: number;
+  scraps?: number;
+  /** Macro 3D shape volume tile (m) for sculpting domes inside each heap. */
   shapeScale?: number;
-  /** Medium cauliflower detail scale (m, default `680`). */
+  /** Medium cauliflower detail scale (m). */
   detailScale1?: number;
-  /** Fine rim cauliflower detail scale (m, default `250`). */
+  /** Fine rim cauliflower detail scale (m). */
   detailScale2?: number;
   /** Deterministic layout seed (default `1337`). */
   seed?: number;
@@ -99,11 +95,10 @@ export interface CachedSkyDisplayedState {
 }
 
 export const DEFAULT_FAIR_WEATHER_HEAP_OPTIONS: Required<FairWeatherHeapOptions> = {
-  weatherScale: 19600,
-  cells: 6,
-  fillChance: 0.80,
-  radiusMin: 0.009,
-  radiusMax: 0.058,
+  weatherScale: 17000,
+  heroes: 9,
+  mids: 24,
+  scraps: 44,
   shapeScale: 1950,
   detailScale1: 560,
   detailScale2: 240,
@@ -156,8 +151,9 @@ interface HeapLobe { x: number; y: number; r: number; h: number; rank: number; d
 
 /**
  * Bake a tileable `256²` RGBA8 discrete cumulus-heap weather map with true hierarchical organic variety:
- * - Hero multi-tower complexes (`r = 0.046–0.060`, 4–6 asymmetric turrets), mid clusters (`0.022–0.034`, loosely
- *   grouped so some nearly touch while leaving wide open blue elsewhere), and small torn scraps (`0.010–0.017`).
+ * - Hero multi-tower complexes (`r = 0.044–0.059`, 4–6 asymmetric turrets), mid clusters (`0.022–0.033`, loosely
+ *   grouped so some nearly touch), and small torn scraps (`0.009–0.015`): enough of them that some stand in every
+ *   direction, about a quarter of the sky.
  * - Size ratio ~`1 : 5.5` with zero grid rows; channel `B` stores each lobe's `dayRank` so `setHeapDayCover`
  *   cleanly varies days from nearly clear (a few hero heaps) to full fair-weather cumulus skies with zero re-bake.
  */
@@ -180,8 +176,8 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
   const clusters: Cluster[] = [];
   let nextId = 0;
 
-  // 1. Hero cumulus complexes (6 per 19.6 km tile): grouped unevenly so some nearly touch with wide open blue lanes.
-  const heroCount = 6;
+  // 1. Hero cumulus complexes: grouped unevenly so some nearly touch with wide open blue lanes.
+  const heroCount = cfg.heroes;
   for (let i = 0; i < heroCount; i++) {
     const r = 0.044 + rand() * 0.015;
     let x = rand(), y = rand();
@@ -207,8 +203,8 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
     clusters.push({ x, y, r, h, rank: Math.min(1, rank), d: 0.94 + rand() * 0.06, tier: 0, id: nextId++ });
   }
 
-  // 2. Mid-size cumulus clusters (11 per tile): clustered tightly beside hero groups or drifting solo in wide blue.
-  const midCount = 11;
+  // 2. Mid-size cumulus clusters: clustered tightly beside hero groups or drifting solo in wide blue.
+  const midCount = cfg.mids;
   for (let i = 0; i < midCount; i++) {
     const r = 0.022 + rand() * 0.011;
     let x = rand(), y = rand();
@@ -231,8 +227,8 @@ export function bakeCumulusHeapMap(opts: FairWeatherHeapOptions = {}): THREE.Dat
     clusters.push({ x, y, r, h, rank: 0.40 + rand() * 0.36, d: 0.86 + rand() * 0.10, tier: 1, id: nextId++ });
   }
 
-  // 3. Small torn cumulus humilis & fractus scraps (24 per tile): ~1:5.5 smaller than heroes, low ragged wisps.
-  const scrapCount = 24;
+  // 3. Small torn cumulus humilis & fractus scraps: ~1:5.5 smaller than heroes, low ragged wisps.
+  const scrapCount = cfg.scraps;
   for (let i = 0; i < scrapCount; i++) {
     const r = 0.009 + rand() * 0.006;
     let x = rand(), y = rand();

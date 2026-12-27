@@ -31,3 +31,12 @@
 - **Storm FPS:** Measured `35.3 fps (28.3 ms)` under full `?rain=storm` `view=chase` (vs `~38–48 fps` in Job 65 v3). Storm mode uses `heapMix = 0` (`clouds.ts` overcast deck).
 - **Mid-frame sky halo:** The faint pale ring around the outer sky in `observe=1` screenshots comes from Curbside's existing sky/fog/AgX pipeline, not the cloud heap pass.
 - Shared `src/webgpu/sky/clouds.ts`, `phone`, `low`, `medium`, and WebGL 2 are untouched.
+
+## Since then (before the release)
+What the notes above say of the following no longer holds:
+- **More heaps:** 9 great ones, 24 middling and 44 small on a `17 km` tile (they were 6, 11 and 24 on `19.6 km`), and `dayCover ∈ [0.45, 1.00]`. About a quarter of the sky between 8° and 36° up, and some cloud in every direction of every town. The frame rates above were measured with the fewer heaps.
+- **No whole picture in play:** weather, midnight and a new town come in with the next strips and fade in. Only an hour set by hand, or a place far off, draws three strips a frame until the new sky is there. `isCut` is gone.
+- **Shadows on the ground** come from the same heaps as the sky (`CachedSkyClouds.updateShadow`: `256²` over `1800 m`, drawn every 10th frame, drifting in between), and the sun's glare is dimmed by the clouds on screen.
+- **From above** a strip is drawn every 8th frame, for the reflections. It was none.
+- **WebGL 2** keeps its painted clouds. The richer ones are there to compare with `?richClouds=1`; `?clouds3d=0` shows the painted ones on WebGPU.
+- **Memory** is `14.0 MiB`, given back when the level goes below High.

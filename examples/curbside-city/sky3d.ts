@@ -113,11 +113,11 @@ export function cloudHeapTransformFor(mapId: CurbsideMapId, day = 0): { offsetX:
   const hz = ((Math.imul(h, 668265263) ^ Math.imul(d + 29, 2246822519)) >>> 0) / 4294967296;
   const ha = ((Math.imul(h, 1274126177) ^ Math.imul(d + 47, 3266489917)) >>> 0) / 4294967296;
   const hc = ((Math.imul(h, 2246822519) ^ Math.imul(d + 71, 668265263)) >>> 0) / 4294967296;
-  // Day-to-day variety: some days nearly clear (few isolated hero heaps), others full of groups and scraps.
-  const dayCover = +(0.26 + hc * 0.74).toFixed(3);
+  // Day-to-day variety: some days only the great heaps, others full of groups and scraps.
+  const dayCover = +(0.45 + hc * 0.55).toFixed(3);
   return {
-    offsetX: Math.round((hx - 0.5) * 19600),
-    offsetZ: Math.round((hz - 0.5) * 19600),
+    offsetX: Math.round((hx - 0.5) * 17000),
+    offsetZ: Math.round((hz - 0.5) * 17000),
     angleRad: +(ha * Math.PI * 2).toFixed(4),
     dayCover,
   };
