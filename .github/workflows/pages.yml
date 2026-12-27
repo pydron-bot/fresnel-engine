@@ -36,17 +36,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Now and then GitHub's own download of the code hangs for over ten minutes and takes the job's whole time with it.
-# Git gives up on one that stands still for a minute; the checkout action then tries again, up to three times.
-env:
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
-  GIT_HTTP_LOW_SPEED_TIME: 60
-
+# So each job stops a download that isn't done after two minutes (it takes about ten seconds) and starts it once more.
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -67,7 +69,13 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -79,7 +87,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -166,7 +180,13 @@ jobs:
     env:
       CHECK_RESULTS: test-results
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
         with:
           site: 'false'
@@ -266,7 +286,13 @@ jobs:
     env:
       CHECK_RESULTS: test-results
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
       - run: ${{ matrix.run }}
       - if: failure()
@@ -281,7 +307,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
       # The original Curbside players have installed: 0.74.2, the last one before this engine's edition.
       - uses: actions/checkout@v4
@@ -310,7 +342,13 @@ jobs:
         backend: [webgpu, webgl]
         shard_idx: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
       - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/3 --seconds=6 --viewport=640x360 --shots=smoke-shots
       - if: failure()
@@ -355,7 +393,13 @@ jobs:
             args: --query=map=city&instanceTwins=check --backend=webgl --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
     name: bench (${{ matrix.name }})
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
       - name: Curbside benchmark (${{ matrix.name }})
         env:
@@ -367,7 +411,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
         with:
           site: 'false'
@@ -408,7 +458,13 @@ jobs:
             run: npm run test:visual:self
     name: pictures (${{ matrix.name }})
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: ./.github/actions/browser
       - run: ${{ matrix.run }}
       # Approved, now and the difference, side by side, and the new picture ready to approve.
