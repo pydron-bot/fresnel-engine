@@ -76,7 +76,7 @@ export async function startRoads() {
  <div id="viewport"><svg id="overlay"></svg>
  <div id="wheel" hidden><button value="-1" aria-label="Steer left">◀</button><button value="1" aria-label="Steer right">▶</button></div></div>
  <div><div id="deck" hidden><label><input type="checkbox" id="lockLevel">Level</label> <input type="number" id="deckHeight" value="0" step=".25" min="-10" max="10" aria-label="Locked height"> m <label><input id="autoFront" type="checkbox">Fill street</label></div><span id="msg" role="status">Opening ${title}…</span>
- <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="light">Dusk</button><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
+ <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="light">Dusk</button><input aria-label="Hour" type="range" id="hour" min="13" max="20" step=".25" value="13" style="width:66px;accent-color:var(--accent)"><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
  <dialog id="settings">
  <h2>Road profile</h2>
  <label>Preset<select id="preset"><option value="">Custom</option>${Object.keys(roadStyles)
@@ -375,9 +375,15 @@ export async function startRoads() {
     eye = (eye + 1) % eyes.length;
     play();
   };
-  get('light').onclick = () => {
-    get('light').textContent = v.toggleLight() ? 'Day' : 'Dusk';
-  };
+  const hour = get<HTMLInputElement>('hour');
+  function setHour(value: number) {
+    hour.value = String(value);
+    hour.setAttribute('aria-valuetext', Math.floor(value) + ' hours ' + Math.round((value % 1) * 60) + ' minutes');
+    get('light').textContent = value >= 18 ? 'Day' : 'Dusk';
+    v.setHour(value);
+  }
+  hour.oninput = () => setHour(hour.valueAsNumber);
+  get('light').onclick = () => setHour(hour.valueAsNumber >= 18 ? 13 : 20);
   get('land').onclick = landPanel(project, v, update, map, notify);
   get('town').onclick = () => townPanel(project, current()?.id, update, notify);
 

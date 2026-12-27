@@ -73,7 +73,10 @@ try {
     await click('play');
     for (const light of ['day', 'dusk']) {
       if (light === 'dusk') {
+        const time = (await state()).time;
         await click('light');
+        await page.waitForFunction(() => window.__roads.view.metrics.night >= 0.99);
+        assert.ok((await state()).time > time, 'Switching lights reset traffic');
         await ready();
         await frame();
         await click('play');

@@ -104,6 +104,8 @@ function atlas(
 export interface DistrictOptions {
   /** Optional smaller atlas for the phone town preview. */
   atlasSide?: 1536 | 2048 | 4096;
+  /** Optional live night blend for a daylight atlas. Zero at noon, one at night. */
+  night?: T.Node<'float'>;
   /** Multiplies the painted colour: a shadow term, for example. The paint already carries the light of each side. */
   shade?: T.Node<'vec3'> | T.Node<'float'>;
 }
@@ -268,6 +270,7 @@ export function* districtSteps(
     dusk,
     new Uint32Array(indices),
     options.shade,
+    options.night,
   );
 }
 function finish(
@@ -286,6 +289,7 @@ function finish(
   dusk: boolean,
   all: Uint32Array,
   shade: DistrictOptions['shade'],
+  night: DistrictOptions['night'],
 ) {
   const sheet = new T.CanvasTexture(canvas);
   sheet.colorSpace = T.SRGBColorSpace;
@@ -335,9 +339,13 @@ function finish(
         h1: pane.z.mul(7.63).fract(),
         h2: pane.w.mul(2.13).fract(),
         h3: pane.z.mul(5.23).fract(),
-        night: float(dusk ? 1 : 0),
+        night: night ?? float(dusk ? 1 : 0),
         time: float(0),
-        lit: dusk ? smoothstep(0.15, 0.55, paint.r) : float(0.1),
+        lit: night
+          ? mix(float(0.1), smoothstep(0.25, 0.72, pane.z.mul(7.63).fract()), night)
+          : dusk
+            ? smoothstep(0.15, 0.55, paint.r)
+            : float(0.1),
         dayGain: 0.46,
         lampGain: 1.42,
         half: pane.z.mul(0.5),
@@ -376,6 +384,13 @@ function finish(
         result.assign(mix(result, mean.rgb, small.mul(0.72)));
       }
     });
+    if (night) {
+      const window = wall.z.add(1).abs().lessThan(0.5);
+      const warm = smoothstep(0.34, 0.62, pane.w.mul(7.63).fract());
+      const face = result.mul(vec3(0.32, 0.29, 0.43));
+      const lit = face.add(vec3(0.88, 0.44, 0.14).mul(warm));
+      result.assign(mix(result, select(window, lit, face), night));
+    }
     if (shade) result.mulAssign(shade);
     return result;
   })();

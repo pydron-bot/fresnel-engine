@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { townWater } from '../../src/experimental/town';
 import { allAtOnce } from '../../src/core/steps';
 import { RoadGraph } from '../../src/ai/roadGraph';
@@ -16,7 +17,9 @@ import type { RoadProject } from './roadProject';
 function standing(x: number, y: number, z: number, turn = 0): RoadStation {
   return { x, y, z, dx: Math.sin(turn), dz: Math.cos(turn), s: 0, section: 'cut' };
 }
-function scenery(project: RoadProject, dusk: boolean) {
+function scenery(project: RoadProject) {
+  const fades: ((night: number) => void)[] = [];
+
   const b = new Batch(),
     lights = new Batch(),
     ground = new Batch();
@@ -28,13 +31,12 @@ function scenery(project: RoadProject, dusk: boolean) {
   }
   const water = townWater(project.town);
   const harbour = project.town.water !== null;
-  if (water !== null && !harbour)
-    ground.box(standing(0, water, 0), 0, -0.3, 120, 120, 0.3, dusk ? 0x345070 : 0x287e96);
+  if (water !== null && !harbour) ground.box(standing(0, water, 0), 0, -0.3, 120, 120, 0.3, 0x287e96);
   if (water !== null && harbour) {
-    ground.box(standing(0, water, 0), 0, -0.3, 800, 800, 0.3, dusk ? 0x345070 : 0x287e96);
+    ground.box(standing(0, water, 0), 0, -0.3, 800, 800, 0.3, 0x287e96);
     for (let i = 0; i < 340; i++) {
       const p = standing(sample(i, 1) * 220 - 110, water + 0.03, 35 + sample(i, 2) * 86);
-      ground.box(p, 0, 0, 0.6 + sample(i, 4) * 4, 0.12, 0.01, dusk ? 0x936780 : 0x66b6bc);
+      ground.box(p, 0, 0, 0.6 + sample(i, 4) * 4, 0.12, 0.01, 0x66b6bc);
     }
     for (let i = 0; i < 20; i++) {
       const x = i * 14 - 133,
@@ -79,7 +81,7 @@ function scenery(project: RoadProject, dusk: boolean) {
       b.box(p, 0, -0.3, 0.13, 0.13, 5.4, 0x34434c);
       b.box(p, 0, 4.97, 0.15, 1.4, 0.14, 0x34434c, 0.68);
       b.box(p, 0, 4.86, 0.55, 0.89, 0.21, 0x314756, 1.3);
-      lights.box(p, 0, 4.75, 0.49, 0.78, 0.13, dusk ? 0xffda87 : 0xced0bf, 1.3);
+      lights.box(p, 0, 4.75, 0.49, 0.78, 0.13, 0xced0bf, 1.3);
       lamps.push(new T.Vector3(x + 1.3 * p.dx, y + 4.75, z + 1.3 * p.dz));
     } else {
       b.box(p, 0, -0.26, 0.12, 0.12, 2.7, 0x535755);
@@ -105,26 +107,42 @@ function scenery(project: RoadProject, dusk: boolean) {
     const dome = new T.SphereGeometry(315, 48, 36);
     const position = dome.getAttribute('position'),
       colors: number[] = [];
-    const zenith = new T.Color(dusk ? 0x29214f : 0x368cdc);
-    const rim = new T.Color(dusk ? 0xff9873 : 0xffefd2);
+    const zenith = new T.Color(0x368cdc);
+    const rim = new T.Color(0xffefd2);
     for (let i = 0; i < position.count; i++) {
       const altitude = Math.max(0, position.getY(i) / 315);
       const c = rim.clone().lerp(zenith, 1 - Math.exp(-5 * altitude));
       colors.push(c.r, c.g, c.b);
     }
     dome.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    root.add(new T.Mesh(dome, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false })));
+    const sky = new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false });
+    const duskRim = new T.Color(0xff9873),
+      duskSky = new T.Color(0x29214f);
+    const c = new T.Color(),
+      atDusk = colors.slice();
+    for (let i = 0; i < position.count; i++)
+      c.copy(duskRim)
+        .lerp(duskSky, 1 - Math.exp(-5 * Math.max(0, position.getY(i) / 315)))
+        .toArray(atDusk, i * 3);
+    fades.push((n) => {
+      const rgb = dome.getAttribute('color');
+      for (let i = 0; i < colors.length; i++) rgb.array[i] = colors[i] + n * (atDusk[i] - colors[i]);
+      rgb.needsUpdate = true;
+    });
+    root.add(new T.Mesh(dome, sky));
   }
   for (const batch of [b, lights, ground])
     if (batch.positions.length) {
       const mesh = batch.mesh();
       root.add(mesh);
-      if (batch === lights && dusk) {
+      if (batch === lights) {
         mesh.material.emissive.set(0xffbd54);
-        mesh.material.emissiveIntensity = 2;
+        fades.push((n) => {
+          mesh.material.emissiveIntensity = 2 * n;
+        });
       }
     }
-  if (dusk && lamps.length) {
+  if (lamps.length) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const c = canvas.getContext('2d')!,
@@ -137,6 +155,9 @@ function scenery(project: RoadProject, dusk: boolean) {
     const map = new T.CanvasTexture(canvas),
       material = new T.SpriteMaterial({ map, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
     material.addEventListener('dispose', () => map.dispose());
+    fades.push((n) => {
+      material.opacity = n;
+    });
     for (const p of lamps) {
       const s = new T.Sprite(material);
       s.position.copy(p);
@@ -144,7 +165,7 @@ function scenery(project: RoadProject, dusk: boolean) {
       root.add(s);
     }
   }
-  return root;
+  return { root, fades };
 }
 
 const colours = [0xe96435, 0x319598, 0xf2b43e, 0xedeee0, 0x467cb4, 0xa73f46];
@@ -188,7 +209,6 @@ export function townView(
   scene: T.Scene,
   kit: ReturnType<Batch['mesh']>,
   lamps: SignalLamp[],
-  dusk: boolean,
 ) {
   const lots: Lot[] = [],
     cottages: CottageSite[] = [];
@@ -211,11 +231,13 @@ export function townView(
         }),
       });
   }
-  const district = lots.length ? allAtOnce(districtSteps(lots, dusk ? 20 : 13, { atlasSide: 2048 })) : null;
-  const village = cottages.length ? allAtOnce(villageSteps(cottages, dusk)) : null;
+  const night = uniform(0);
+  let last = -1;
+  const district = lots.length ? allAtOnce(districtSteps(lots, 13, { atlasSide: 2048, night })) : null;
+  const village = cottages.length ? allAtOnce(villageSteps(cottages, false)) : null;
   if (district) scene.add(district.mesh);
   if (village) scene.add(village.group);
-  const root = scenery(project, dusk);
+  const { root, fades } = scenery(project);
   scene.add(root);
   const traffic = new TownTraffic(project.layout, project.town.cars, project.town.people, RoadGraph);
   const cars = traffic.cars.map((_, i) => trialCar(colours[(i + Math.floor(i / 3)) % colours.length]));
@@ -239,7 +261,11 @@ export function townView(
     navigate() {
       return (nav ??= townNavigation(project.layout));
     },
-    update(camera: T.Camera) {
+    update(camera: T.Camera, n: number) {
+      if (n !== last) {
+        night.value = last = n;
+        for (const fade of fades) fade(n);
+      }
       district?.update(camera);
       village?.update(camera);
       traffic.cars.forEach((m, i) => {

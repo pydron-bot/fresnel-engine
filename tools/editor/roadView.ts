@@ -49,16 +49,17 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     dirty = true;
   const original = new WeakMap<T.BufferGeometry, T.BufferAttribute>();
   let town: ReturnType<typeof townView> | undefined,
-    dusk = false;
+    hour = 13,
+    night = 0;
+  const sunDay = new T.Color(0xffebc7),
+    sunEvening = new T.Color(0xff9465),
+    skyDay = new T.Color(0xa3cce6),
+    skyEvening = new T.Color(0x756489);
   function rebuild() {
     const graded = project.plan.tiles;
     town?.dispose();
     warming = true;
-    skyLight.intensity = dusk ? 0.68 : 1.6;
-    sun.intensity = dusk ? 0.65 : 2.15;
-    sun.color.setHex(dusk ? 0xff9465 : 0xffebc7);
-    scene.background = new T.Color(dusk ? 0x756489 : 0xa3cce6);
-    scene.fog = project.town.water !== null ? new T.Fog(scene.background, 122, 260) : null;
+    scene.fog = project.town.water !== null ? new T.Fog(skyDay, 122, 260) : null;
     for (const t of graded) tiles.show({ ...t, nodes: [] }, true);
     // Remove only the near-vertical transition faces across tunnel mouths. A
     // heightfield by itself would stretch a curtain from the roof to the road.
@@ -95,7 +96,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     }
     const lamps: SignalLamp[] = [];
     kit = roadMesh(project, lamps);
-    town = townView(project, scene, kit, lamps, dusk);
+    town = townView(project, scene, kit, lamps);
     scene.add(kit);
     dirty = true;
   }
@@ -261,6 +262,11 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     if (!sized || loading) return;
     if (live && !warming) town?.traffic.advance(dt);
     if (mode === 'play') look();
+    const target = T.MathUtils.smoothstep(hour, 16, 20);
+    if (Math.abs(night - target) > 0) {
+      night += Math.sign(target - night) * Math.min(dt * 1.5, Math.abs(target - night));
+      dirty = true;
+    }
     if (live) dirty = true;
     if (!ended) advance(dt);
     if (dirty) {
@@ -271,7 +277,14 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
         scene.fog.near = 122 + extra;
         scene.fog.far = 260 + extra;
       }
-      town?.update(camera);
+      skyLight.intensity = 1.6 - 0.92 * night;
+      sun.intensity = 2.15 - 1.5 * night;
+      sun.color.copy(sunDay).lerp(sunEvening, night);
+      const bg = scene.background as T.Color;
+      bg.copy(skyDay).lerp(skyEvening, night);
+      scene.fog?.color.copy(bg);
+      sun.position.set(-35, 60 - night * 49, 20);
+      town?.update(camera, night);
       if (warming) {
         // Warm even the meshes outside the current view before time starts. With
         // no parallel record, yield or fence the whole draw runs in this task.
@@ -318,10 +331,9 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       eye = view;
       change('play');
     },
-    toggleLight() {
-      dusk = !dusk;
-      rebuild();
-      return dusk;
+    setHour(value: number) {
+      hour = value;
+      dirty = true;
     },
     get mode() {
       return mode;
@@ -333,7 +345,9 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
         time: town?.traffic.time,
         cars: town?.traffic.cars.length,
         walkers: town?.traffic.people.length,
-        dusk,
+        dusk: hour >= 18,
+        night,
+        hour,
         pipelines: pipelineCount() - baseline,
         ...pos,
         hits,
