@@ -1,0 +1,1 @@
+bad=0; for f in tools/editor/roads-smoke.mjs tools/editor/world-models-smoke.mjs scripts/studio-snapping-smoke.mjs; do rm -rf node_modules/.vite* tools/editor/node_modules; echo "== $f"; node $f 2>&1 | tail -25; c=${PIPESTATUS[0]}; echo "== exit $c $f"; [ $c = 0 ] || bad=1; done; exit $bad
