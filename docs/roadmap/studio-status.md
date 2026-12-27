@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 38 · regression update · feat/studio-towns at bc48860d
+
+Both control-only redraws passed on WebGL 2 (28 homes each), as did the existing Trail Valley editor and drive test after a fix for idle map presentation. The engine dependency check caught a direct reference to the urban kit. Studio now supplies RoadGraph. The API manifest, town and dependency tests passed together on rerun. Typecheck, library, package, Studio and site builds passed before that last wiring change. Studio typecheck passed again after it.
+
+**For the Curbside owner** — The full unit run exposed four existing map-specific lines at `examples/curbside-city/game.ts` 10659–10660 and `examples/curbside-city/island/reactGroundHook.ts` 29–30. All four are in the base 43d2bef2. `tests/curbsidePlaces.test.ts` still fails on rerun. Neither the game nor that rule changed here. Browser regression suites continue locally.
+
 ## Job 38 · Harbour town · feat/studio-towns
 
 From wip/showcase 43d2bef2. [Guide, 12 pictures and redraw friction](studio-towns.md). New entry in Worlds, or open `world.html?world=town`. Roads, sidewalks, signal control, navigation tiles, frontage fill, pinned houses, woodland and spaced furniture share one undo history. Play starts automatically. The built-in town has 26 houses and 96 props. The control-only touch redraw with a different frontage pattern produced 28 houses, a bridge, two crossings and a wood.
