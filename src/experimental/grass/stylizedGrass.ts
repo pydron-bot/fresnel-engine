@@ -67,8 +67,8 @@ export const GRASS_TIER_BUDGETS: Record<GrassTier, GrassTierBudget> = {
   phone:  { reach: 8,  nearSpan: 11, nearGrid: 86,  nearSegs: 1, farGrid: 0,   farSpan: 0,  maxFlowers: 0,   maxDraws: 2,  maxTris: 45_000,  gpuBudgetMs: 0.6 },
   low:    { reach: 10, nearSpan: 12, nearGrid: 90,  nearSegs: 1, farGrid: 0,   farSpan: 0,  maxFlowers: 0,   maxDraws: 2,  maxTris: 45_000,  gpuBudgetMs: 0.8 },
   medium: { reach: 30, nearSpan: 15, nearGrid: 84,  nearSegs: 2, farGrid: 72,  farSpan: 44, maxFlowers: 256, maxDraws: 4,  maxTris: 180_000, gpuBudgetMs: 1.2 },
-  high:   { reach: 45, nearSpan: 16, nearGrid: 102, nearSegs: 2, farGrid: 94,  farSpan: 56, maxFlowers: 361, maxDraws: 6,  maxTris: 400_000, gpuBudgetMs: 1.5 },
-  ultra:  { reach: 80, nearSpan: 20, nearGrid: 132, nearSegs: 2, farGrid: 136, farSpan: 86, maxFlowers: 441, maxDraws: 10, maxTris: 900_000, gpuBudgetMs: 2.5 },
+  high:   { reach: 45, nearSpan: 16, nearGrid: 118, nearSegs: 2, farGrid: 110, farSpan: 56, maxFlowers: 361, maxDraws: 6,  maxTris: 400_000, gpuBudgetMs: 1.5 },
+  ultra:  { reach: 80, nearSpan: 20, nearGrid: 146, nearSegs: 2, farGrid: 150, farSpan: 86, maxFlowers: 441, maxDraws: 10, maxTris: 900_000, gpuBudgetMs: 2.5 },
 };
 
 /** Five slender curved blades fanned organically inside each instanced clump. */
@@ -142,12 +142,12 @@ export interface StylizedGrass {
   dispose(): void;
 }
 
-/** Gentle seasonal harmony tints so blades stay locked to the painted ground beneath (no orange/yellow disc). */
+/** Painterly seasonal harmony tints matching Round 2's warm golden meadow glow & Autumn gold. */
 const SEASON_MUL: Record<GrassSeason, [number, number, number]> = {
-  Spring: [0.97, 1.03, 0.94],
-  Summer: [1.00, 1.00, 0.98],
-  Autumn: [1.05, 0.98, 0.88],
-  Winter: [0.90, 0.92, 0.94],
+  Spring: [0.98, 1.04, 0.80],
+  Summer: [1.03, 1.01, 0.88],
+  Autumn: [1.18, 0.89, 0.56],
+  Winter: [0.84, 0.86, 0.82],
 };
 
 /**
@@ -407,13 +407,13 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const densKeep = step(bRandA, densProb).mul(step(float(0.05), keepFar));
 
     const snowEff = max(uSnowCover, wSnow);
-    const baseH = wLawn.mul(mix(0.032, 0.056, bRandA))
-      .add(wVerge.mul(mix(0.14, 0.28, cRandB.mul(0.55).add(bRandA.mul(0.45)))))
-      .add(wMeadow.mul(mix(0.36, 0.62, cRandB.mul(0.60).add(bRandA.mul(0.40)))))
-      .add(wBeach.mul(mix(0.22, 0.42, cRandB).mul(step(0.52, cRandA.mul(0.7).add(noise2Tsl(rootXZ.mul(0.9)).mul(0.3))))))
-      .add(wSnow.mul(mix(0.12, 0.26, bRandA).mul(step(0.68, bRandB))));
+    const baseH = wLawn.mul(mix(0.036, 0.062, bRandA))
+      .add(wVerge.mul(mix(0.16, 0.31, cRandB.mul(0.55).add(bRandA.mul(0.45)))))
+      .add(wMeadow.mul(mix(0.40, 0.68, cRandB.mul(0.60).add(bRandA.mul(0.40)))))
+      .add(wBeach.mul(mix(0.24, 0.44, cRandB).mul(step(0.52, cRandA.mul(0.7).add(noise2Tsl(rootXZ.mul(0.9)).mul(0.3))))))
+      .add(wSnow.mul(mix(0.13, 0.28, bRandA).mul(step(0.68, bRandB))));
     const snowKeep = select(snowEff.greaterThan(0.25), step(0.45, bRandB.mul(0.7).add(cRandA.mul(0.3))), float(1));
-    const bladeH = baseH.mul(uHeightScale).mul(hVarMask).mul(edgeFade.mul(0.68).add(0.32)).mul(mix(0.24, 1.0, fadeOut)).mul(allow).mul(keepFar).mul(densKeep).mul(snowKeep);
+    const bladeH = baseH.mul(uHeightScale).mul(hVarMask).mul(edgeFade.mul(0.68).add(0.32)).mul(mix(0.26, 1.0, fadeOut)).mul(allow).mul(keepFar).mul(densKeep).mul(snowKeep);
 
     const gy = opts.liftNode
       ? uBaseY.add(opts.liftNode(rootXZ))
@@ -424,12 +424,12 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const yaw = cRandA.mul(Math.PI * 2).add(bRandB.sub(0.5).mul(0.95));
     const cy = cos(yaw), sy = sin(yaw);
 
-    // Finer half-width blades near the eye; modest widening farther out for smooth ground fill.
+    // Soft painterly blades: fine on mown lawns, fuller & velvety in open meadows so zero bare-earth confetti shows.
     const widthBoost = isFar
-      ? clamp(camDist.mul(0.032).add(1.18), 1.18, 2.25)
-      : clamp(camDist.mul(0.012).add(0.88), 0.88, 1.28);
-    const baseBladeW = wLawn.mul(0.0080).add(wVerge.mul(0.0102)).add(wMeadow.mul(0.0112)).add(wBeach.mul(0.0115)).add(wSnow.mul(0.0090));
-    const bladeW = max(baseBladeW, float(0.0075)).mul(mix(0.76, 1.22, bRandB)).mul(widthBoost);
+      ? clamp(camDist.mul(0.038).add(1.32), 1.32, 2.55)
+      : clamp(camDist.mul(0.015).add(0.92), 0.92, 1.42);
+    const baseBladeW = wLawn.mul(0.0110).add(wVerge.mul(0.0168)).add(wMeadow.mul(0.0202)).add(wBeach.mul(0.0190)).add(wSnow.mul(0.0140));
+    const bladeW = max(baseBladeW, float(0.0105)).mul(mix(0.78, 1.24, bRandB)).mul(widthBoost);
 
     // Rolling wind waves synced to `uWind`.
     const windLen = uWind.length().add(0.001);
@@ -457,18 +457,18 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const windDrop = vec2(wDx, wDz).length().mul(0.32);
     const droopY = max(float(0.014).mul(t).mul(step(0.001, bladeH)), standH.mul(t).sub(windDrop));
 
-    // Tighter tuft spread on mown lawns (`0.42x`) so short blades read as dense velvet, not loose chips.
-    const spreadScale = mix(0.42, 1.32, wMeadow.add(wVerge.mul(0.62)).add(wBeach.mul(0.82))).mul(isFar ? float(1.42) : float(1));
+    // Tighter tuft spread on mown lawns (`0.54x`), lush interlocking canopy on meadows (`1.46x`).
+    const spreadScale = mix(0.54, 1.46, wMeadow.add(wVerge.mul(0.65)).add(wBeach.mul(0.85))).mul(isFar ? float(1.45) : float(1));
     const oxW = bladeOff.x.mul(spreadScale);
     const ozW = bladeOff.y.mul(spreadScale);
     const fOffX = oxW.mul(cy).sub(ozW.mul(sy));
     const fOffZ = oxW.mul(sy).add(ozW.mul(cy));
 
-    // Flowers strictly gated to meadow/verge (mown lawns have virtually none!).
+    // Flowers strictly gated to meadow & verge borders (mown lawns `kindCode == 0` have none!).
     const isSeedPlume = bRandB.greaterThan(0.54);
     const flowerCluster = smoothstep(0.48, 0.64, noise2Tsl(rootXZ.mul(0.36).add(vec2(29.4, 8.7))));
     const isPetal = isFlower
-      ? step(0.32, kindCode).mul(step(0.38, wMeadow.add(wVerge.mul(0.38)))).mul(step(0.46, flowerCluster.mul(0.75).add(bRandA.mul(0.25)))).mul(float(1).sub(smoothstep(0.2, 0.5, snowEff)))
+      ? step(0.20, kindCode).mul(step(0.30, wMeadow.add(wVerge.mul(0.36)))).mul(step(0.46, flowerCluster.mul(0.75).add(bRandA.mul(0.25)))).mul(float(1).sub(smoothstep(0.2, 0.5, snowEff)))
       : float(1);
     const active = allow.greaterThan(allowGate).and(bladeH.greaterThan(0.010)).and(isPetal.greaterThan(0.5));
     const activeMul = select(active, float(1), float(0));
@@ -485,25 +485,30 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const worldZ = rootXZ.y.add(activeMul.mul(fOffZ.add(rz).add(isFlower ? droopZ.mul(0.85) : droopZ)));
     mat.positionNode = vec3(worldX, worldY, worldZ);
 
-    // Exact colour matching: average blade brightness & hue matches `groundColorFn(rootXZ)` (NO yellow disc!).
+    // Painterly Round 2 warmth: luminous sunlit tips, drifting straw patches, mossy root contact AO.
+    // The ring edge dissolves by bringing the ground *beyond* the ring up to match these warm meadow tones!
     const gCol = groundColorFn(rootXZ);
     const stripe = sin(dot(rootXZ, vec2(0.75, 0.66)).mul(0.72)).mul(0.5).add(0.5);
-    const lawnStripe = mix(float(0.92), float(1.08), stripe).mul(wLawn).add(float(1).sub(wLawn));
-    const isDry = smoothstep(0.58, 0.88, cRandC.mul(0.62).add(bRandA.mul(0.38)));
-    // Subtle organic variation balanced around 1.0 * gCol so average equals exact ground colour.
-    const dryTint = mix(gCol.mul(1.08), gCol.mul(vec3(1.12, 1.06, 0.84)), float(0.45));
-    const lawnTip = gCol.mul(1.08);
-    const meadowTip = mix(gCol.mul(opts.painterly !== false ? 1.18 : 1.12), dryTint, isDry.mul(wMeadow.mul(0.35).add(wVerge.mul(0.22)).add(wBeach.mul(0.32))).add(wSnow.mul(0.35)));
+    const lawnStripe = mix(float(0.86), float(1.14), stripe).mul(wLawn).add(float(1).sub(wLawn));
+    const isDry = smoothstep(0.44, 0.78, cRandC.mul(0.62).add(bRandA.mul(0.38)));
+    const strawCol = vec3(0.68, 0.54, 0.22);
+    const sunlitTip = mix(gCol.mul(opts.painterly !== false ? 1.56 : 1.34), vec3(0.50, 0.60, 0.19), float(0.32));
+    const lawnTip = mix(gCol.mul(1.18), vec3(0.42, 0.54, 0.18), float(0.14));
+    const meadowTip = mix(
+      sunlitTip,
+      strawCol,
+      isDry.mul(wMeadow.mul(0.82).add(wVerge.mul(0.45)).add(wBeach.mul(0.65))).add(wSnow.mul(0.82)),
+    );
     const tipExpr = mix(meadowTip, lawnTip, wLawn).mul(lawnStripe).mul(uSeason);
-    // Gentle root contact AO: half-contrast on mown lawns (`0.88 -> 1.08`), soft natural depth on meadow (`0.72 -> 1.18`).
-    const rootExpr = gCol.mul(mix(0.72, 0.88, wLawn)).mul(lawnStripe).mul(uSeason);
+    // Deep mossy root contact AO in meadows (`0.32`) gives every tuft painterly softness; gentler on mown lawns (`0.68`).
+    const rootExpr = gCol.mul(mix(0.32, 0.68, wLawn)).mul(lawnStripe).mul(uSeason);
     const flowerExpr = select(
       isSeedPlume,
-      vec3(0.82, 0.72, 0.48),
+      vec3(0.86, 0.73, 0.44),
       select(
         bRandA.lessThan(0.58),
-        vec3(0.96, 0.93, 0.82),
-        vec3(0.94, 0.76, 0.22),
+        vec3(0.98, 0.94, 0.82),
+        vec3(0.96, 0.76, 0.18),
       ),
     );
 
@@ -512,7 +517,7 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const vGust = varying(gust, 'vGrassGust');
     const vSeedFlag = varying(select(isSeedPlume, float(1), float(0)), 'vGrassSeedFlag');
 
-    const bladeCol = mix(vRootCol, vTipCol, pow(max(t, float(0.001)), 0.88));
+    const bladeCol = mix(vRootCol, vTipCol, pow(max(t, float(0.001)), 0.84));
     const baseAlbedo = isFlower ? varying(flowerExpr, 'vGrassFlowerCol') : bladeCol;
 
     const wetMul = float(1).sub(uRain.mul(0.18));
@@ -521,13 +526,13 @@ export function createStylizedGrass(opts: StylizedGrassOptions): StylizedGrass {
     const upView = normalize((TSL as any).cameraViewMatrix.mul(vec4(0.0, 1.0, 0.0, 0.0)).xyz);
     mat.normalNode = upView;
 
-    // Restrained backlight & wind sheen so meadows glow softly without turning yellow against the ground.
+    // Warm low-sun backlight translucency + traveling wind sheen + restrained sky bounce (Round 2 glow!).
     const V = normalize(cameraPosition.sub(positionWorld));
     const sunUp = smoothstep(-0.04, 0.16, uSunDir.y).mul(float(1).sub(uNight));
-    const backLight = pow(max(dot(V, uSunDir.negate()), float(0.0001)), 2.6).mul(pow(max(t, float(0.001)), 1.4)).mul(mix(0.32, 0.14, wLawn));
-    const sheenAmt = float(0.08).add(uDew.mul(0.08)).add(uRain.mul(0.12));
-    const gustSheen = vGust.mul(pow(max(dot(normalize(uSunDir.add(V)), vec3(0, 0.92, 0.38)), float(0.0001)), 9.0)).mul(t).mul(sheenAmt);
-    const skyBounce = float(0.015).mul(t.mul(0.5).add(0.5));
+    const backLight = pow(max(dot(V, uSunDir.negate()), float(0.0001)), 2.2).mul(pow(max(t, float(0.001)), 1.35)).mul(mix(0.72, 0.26, wLawn));
+    const sheenAmt = float(0.18).add(uDew.mul(0.15)).add(uRain.mul(0.22));
+    const gustSheen = vGust.mul(pow(max(dot(normalize(uSunDir.add(V)), vec3(0, 0.92, 0.38)), float(0.0001)), 8.0)).mul(t).mul(sheenAmt);
+    const skyBounce = float(0.024).mul(t.mul(0.6).add(0.4));
 
     const toBlade = positionWorld.sub(uHeadPos);
     const hDist = toBlade.length();

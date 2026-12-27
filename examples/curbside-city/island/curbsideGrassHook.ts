@@ -46,15 +46,10 @@ function curbsideGrassRootColor(isRural: boolean, isCity: boolean): (worldXZ: N)
   }
   if (isRural) {
     return (w: N) => {
-      const patchy = ubFbm(w.mul(0.045));
-      const hue = ubNoise(w.mul(0.021).add(3));
-      const lush = mix(srgb(0.27, 0.53, 0.19), srgb(0.24, 0.50, 0.26), hue);
-      const base = mix(lush, srgb(0.47, 0.60, 0.25), smoothstep(0.40, 0.78, patchy));
-      const dry = smoothstep(0.62, 0.80, ubFbm(w.mul(0.11).add(31)));
-      const g0 = mix(base, srgb(0.64, 0.60, 0.36), dry.mul(0.55)).mul(0.90);
-      // Match `meadow()` in `grassTsl.ts` so blades blend seamlessly into Northridge & Northpass plains!
-      const gold = smoothstep(0.35, 0.75, ubFbm(w.mul(0.03).add(7)));
-      return mix(g0.mul(vec3(0.85, 0.95, 0.75)), g0.mul(vec3(1.15, 1.0, 0.55)), gold).mul(vec3(0.86, 0.92, 0.84));
+      const n = ubFbm(w.mul(0.055));
+      const lush = mix(srgb(0.24, 0.42, 0.16), srgb(0.32, 0.46, 0.19), n);
+      const dry = smoothstep(0.52, 0.84, ubNoise(w.mul(0.09).add(17)));
+      return mix(lush, srgb(0.54, 0.48, 0.25), dry.mul(0.56));
     };
   }
   return (w: N) => {
@@ -62,8 +57,8 @@ function curbsideGrassRootColor(isRural: boolean, isCity: boolean): (worldXZ: N)
     const hue = ubNoise(w.mul(0.021).add(3));
     const lush = mix(srgb(0.27, 0.53, 0.19), srgb(0.24, 0.50, 0.26), hue);
     const grass = mix(lush, srgb(0.47, 0.60, 0.25), smoothstep(0.4, 0.78, patchy));
-    const dry = smoothstep(0.62, 0.80, ubFbm(w.mul(0.11).add(31)));
-    return mix(grass, srgb(0.64, 0.60, 0.36), dry.mul(0.55)).mul(0.92);
+    const dry = smoothstep(0.60, 0.80, ubFbm(w.mul(0.11).add(31)));
+    return mix(grass, srgb(0.64, 0.60, 0.36), dry.mul(0.44));
   };
 }
 

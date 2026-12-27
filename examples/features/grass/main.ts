@@ -14,7 +14,6 @@ import { backendFromUrl, tierFromUrlOrDevice } from '../../../src/index';
 import { inSteps } from '../../../src/core/steps';
 import { DesignedTree } from '../../../src/experimental/trees/grow';
 import { grove, treeMaps, type Plant } from '../../../src/experimental/trees/grove';
-import { buildAtmosphere } from '../../../src/webgpu/sky/atmosphere';
 import {
   createStylizedGrass,
   GRASS_KIND_CODE,
@@ -23,7 +22,7 @@ import {
 } from '../../../src/experimental/grass/stylizedGrass';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, dot, float, floor, fract, mix, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
+const { abs, clamp, dot, float, floor, Fn, fract, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 
 type DemoKind = 'lawn' | 'verge' | 'meadow' | 'beach';
 
@@ -74,6 +73,12 @@ function paintMask(rgba: Uint8Array, mode: DemoKind): void {
         const clump = Math.sin(wx * 0.65 + wz * 0.52) * Math.cos(wx * 0.41 - wz * 0.77);
         allow = clump > -0.18 ? 255 : 0;
         edge = Math.round(Math.min(1, Math.max(0.35, (5.15 - wx) / 1.5)) * 255);
+      } else if (mode === 'lawn') {
+        // Crisp mown lawn across the middle, with a natural daisy verge border hugging the path & curb!
+        const nearPath = Math.abs(wz - pz) < 2.25;
+        const nearCurb = wx > 4.05;
+        if (nearPath || nearCurb) kindCode = GRASS_KIND_CODE.verge;
+        edge = Math.round(Math.min(1, Math.max(0.55, (5.15 - wx) / 0.85)) * 255);
       } else if (mode === 'verge') {
         edge = Math.round(Math.min(1, Math.max(0.28, (5.15 - wx) / 1.1)) * 255);
       } else if (mode === 'meadow') {
@@ -171,45 +176,90 @@ async function boot(): Promise<void> {
 
   const scene = new THREE.Scene();
 
-  // Engine's own Hillaire 2020 physical sky dome + warm low golden side-light behind the grass
-  const skySunDir = new THREE.Vector3(-0.74, 0.28, -0.61).normalize();
-  const atmosphere = buildAtmosphere(scene, 0);
-  atmosphere.update({
-    dt: 0,
-    time: 0,
-    sunDir: skySunDir,
-    night: 0,
-    mode: 'physical (Hillaire)',
-    rayleighSpace: 'LMS',
-    weatherMode: 'Clear',
-    manualRain: 0,
-    manualWind: windSpeed * 0.25,
-    manualCloudCov: 0.22,
-    manualCloudType: 0.45,
-    manualSnow: 0,
-    aerosol: 1.05,
-    underwater: 0,
-    autoExposureOn: false,
-    manualExposure: 0.88,
-  });
-  const hazeColor = atmosphere.horizonColor.clone().lerp(new THREE.Color(0xcfdce3), 0.30);
-  scene.fog = new THREE.FogExp2(hazeColor.getHex(), 0.0055);
+  // Low golden-hour sky & haze inspired by `examples/features/buildings/air.ts` and `lens-light/main.ts`
+  // Sun peeks low between the hazy pines behind the meadow for backlit golden blades!
+  const skySunDir = new THREE.Vector3(-0.30, 0.145, -0.94).normalize();
+  const uSkyTime = uniform(0);
+  const skyNoise = (() => {
+    const s = 256, bytes = new Uint8Array(s * s * 4);
+    const hash = (a: number, b: number) => {
+      const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    };
+    const vnoise = (x: number, y: number, n: number) => {
+      const u = (x / s) * n, v = (y / s) * n, i = Math.floor(u), j = Math.floor(v);
+      const fu = u - i, fv = v - j, au = fu * fu * (3 - 2 * fu), av = fv * fv * (3 - 2 * fv);
+      const a = hash(i % n, j % n), b = hash((i + 1) % n, j % n);
+      const c = hash(i % n, (j + 1) % n), d = hash((i + 1) % n, (j + 1) % n);
+      return (a + (b - a) * au) + ((c + (d - c) * au) - (a + (b - a) * au)) * av;
+    };
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      let sum = 0, amp = 0.5;
+      for (let o = 0; o < 5; o++, amp *= 0.55) sum += amp * vnoise(x, y, 4 << o);
+      const v = Math.max(0, Math.min(255, Math.round((sum / 1.055) * 255)));
+      const k = (y * s + x) * 4;
+      bytes[k] = bytes[k + 1] = bytes[k + 2] = v; bytes[k + 3] = 255;
+    }
+    const t = new THREE.DataTexture(bytes, s, s);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+    return t;
+  })();
 
-  const sun = new THREE.DirectionalLight(0xffdfb0, 2.95);
+  const skySunU = uniform(skySunDir);
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(2800, 32, 24),
+    new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }),
+  );
+  skyDome.material.colorNode = Fn(() => {
+    const d = positionLocal.normalize().toVar();
+    const up = d.y.max(0).toVar();
+    const cTop = vec3(0.08, 0.24, 0.56);     // rich cobalt-cerulean zenith
+    const cMid = vec3(0.36, 0.52, 0.72);     // soft dusty azure mid-sky
+    const cLow = vec3(0.92, 0.67, 0.52);     // warm peach-gold horizon band (never blinding white!)
+    const cGlow = vec3(1.15, 0.72, 0.34);    // golden low-sun halo
+    const base = mix(mix(cLow, cMid, smoothstep(0.0, 0.24, up)), cTop, smoothstep(0.18, 0.72, up)).toVar();
+    const near = dot(d, skySunU).max(0).toVar();
+    base.assign(mix(base, cGlow, near.pow(4.0).mul(0.55).mul(float(1).sub(smoothstep(0.0, 0.48, up)))));
+    base.addAssign(cGlow.mul(near.pow(1200.0).mul(1.6).add(near.pow(90.0).mul(0.28)).add(near.pow(14.0).mul(0.12))));
+    // Layered drifting warm sunset clouds
+    const plane = d.xz.div(up.add(0.11));
+    const broad = texture(skyNoise, plane.mul(0.06).add(vec2(uSkyTime.mul(0.002), 0.27))).r;
+    const fine = texture(skyNoise, plane.mul(vec2(0.18, 0.29)).add(vec2(uSkyTime.mul(0.003), 0.1))).r;
+    const body = smoothstep(0.49, 0.79, broad.mul(0.72).add(fine.mul(0.38))).mul(smoothstep(0.03, 0.22, up)).toVar();
+    const cLit = mix(vec3(0.48, 0.46, 0.58), vec3(1.02, 0.80, 0.66), float(1).sub(smoothstep(0.3, 0.65, fine)).mul(0.55).add(near.pow(3.0).mul(0.55)).clamp(0, 1));
+    return vec4(mix(base, cLit, body.mul(0.72)), float(1));
+  })();
+  skyDome.renderOrder = -10;
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+
+  // Soft warm peach-slate atmospheric haze matching the horizon (gives the grove rich aerial depth).
+  scene.fog = new THREE.FogExp2(0xd9baa0, 0.0115);
+
+  // Balanced golden-hour lighting so `DesignedTree` canopies feel soft & dimensional (not hard two-tone cardboard!).
+  const sun = new THREE.DirectionalLight(0xffd29a, 2.35);
   sun.position.copy(skySunDir).multiplyScalar(48);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -30;
-  sun.shadow.camera.right = 30;
-  sun.shadow.camera.top = 30;
-  sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.left = -32;
+  sun.shadow.camera.right = 32;
+  sun.shadow.camera.top = 32;
+  sun.shadow.camera.bottom = -32;
   sun.shadow.camera.near = 4;
-  sun.shadow.camera.far = 110;
-  sun.shadow.bias = -0.0005;
+  sun.shadow.camera.far = 115;
+  sun.shadow.bias = -0.0006;
   scene.add(sun);
 
-  const hemi = new THREE.HemisphereLight(0xaad0f5, 0x625a34, 1.05);
+  // Soft cool-blue sky + warm meadow bounce light wraps gently around tree cards & fence posts!
+  const hemi = new THREE.HemisphereLight(0xa6c4e8, 0x7c6f46, 1.48);
   scene.add(hemi);
+  const fill = new THREE.DirectionalLight(0xbfd4ee, 0.48);
+  fill.position.set(18, 22, 24);
+  scene.add(fill);
 
   // Live drag-to-press grass deformation field (128x128 RGBA8, recovers softly over ~8 s)
   const PRESS_RES = 128;
@@ -253,11 +303,15 @@ async function boot(): Promise<void> {
     const u = f.mul(f).mul(float(3).sub(f.mul(2)));
     const h = (p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.545));
     const n = mix(mix(h(i), h(i.add(vec2(1, 0))), u.x), mix(h(i.add(vec2(0, 1))), h(i.add(vec2(1, 1))), u.x), u.y);
-    const grassLush = mix(vec3(0.14, 0.25, 0.055), vec3(0.27, 0.36, 0.085), n);
-    const meadowCol = mix(grassLush, vec3(0.42, 0.36, 0.14), smoothstep(0.55, 0.88, n).mul(0.28));
-    const lawnCol = mix(vec3(0.16, 0.31, 0.075), vec3(0.21, 0.36, 0.092), n);
+    const grassLush = mix(vec3(0.14, 0.27, 0.055), vec3(0.29, 0.37, 0.085), n);
+    const meadowCol = mix(grassLush, vec3(0.50, 0.42, 0.16), smoothstep(0.46, 0.84, n).mul(0.52));
+    // Crisp diagonal mown stripes + soft tree-shadow dapple on the `lawn` view!
+    const stripe = sin(dot(w, vec2(0.75, 0.66)).mul(0.72)).mul(0.5).add(0.5);
+    const lawnBase = mix(vec3(0.13, 0.29, 0.068), vec3(0.22, 0.39, 0.095), stripe);
+    const dapple = smoothstep(0.32, 0.78, sin(w.x.mul(0.36).add(w.y.mul(0.18))).mul(0.5).add(0.5));
+    const lawnCol = lawnBase.mul(mix(0.86, 1.08, dapple));
     const ripple = sin(w.x.mul(1.9).add(w.y.mul(0.75)).add(n.mul(3.5))).mul(0.035);
-    const sandCol = mix(vec3(0.56, 0.47, 0.30), vec3(0.67, 0.57, 0.37), n).add(vec3(ripple));
+    const sandCol = mix(vec3(0.62, 0.50, 0.30), vec3(0.74, 0.61, 0.37), n).add(vec3(ripple));
     return mix(mix(meadowCol, lawnCol, uLawnTone), sandCol, uBeach);
   };
   const groundMat = new THREE.MeshLambertNodeMaterial();
@@ -310,7 +364,7 @@ async function boot(): Promise<void> {
   const treeTier = tier === 'phone' ? 'phone' : 'high';
   const rest = () => Promise.resolve();
   const specs: { preset: 'oak_medium' | 'pine_large' | 'aspen_medium' | 'bush_1'; years: number; seed: number; plants: Plant[] }[] = [
-    { preset: 'oak_medium', years: 75, seed: 401, plants: [{ x: -11.5, y: 0, z: -22.5, yaw: 0.6, scale: 1.05 }, { x: 16.5, y: 0, z: -23.0, yaw: 2.1, scale: 1.06 }, { x: -24.0, y: 0, z: -34.0, yaw: 1.4, scale: 1.15 }] },
+    { preset: 'oak_medium', years: 75, seed: 401, plants: [{ x: -11.5, y: 0, z: -22.5, yaw: 0.6, scale: 1.05 }, { x: 16.5, y: 0, z: -23.0, yaw: 2.1, scale: 1.06 }, { x: -24.0, y: 0, z: -34.0, yaw: 1.4, scale: 1.15 }, { x: -7.2, y: 0, z: -10.5, yaw: 1.8, scale: 0.90 }] },
     { preset: 'pine_large', years: 80, seed: 509, plants: [{ x: -19.0, y: 0, z: -26.5, yaw: 0.3, scale: 1.08 }, { x: 1.5, y: 0, z: -31.5, yaw: 1.8, scale: 1.02 }, { x: 22.0, y: 0, z: -35.0, yaw: 2.7, scale: 1.12 }, { x: -6.5, y: 0, z: -39.0, yaw: 0.9, scale: 1.18 }] },
     { preset: 'aspen_medium', years: 65, seed: 617, plants: [{ x: -3.2, y: 0, z: -23.5, yaw: 1.1, scale: 0.98 }, { x: 18.8, y: 0, z: -29.5, yaw: 2.9, scale: 0.96 }] },
     { preset: 'bush_1', years: 35, seed: 733, plants: [{ x: -7.8, y: 0, z: -17.0, yaw: 0.4, scale: 0.95 }, { x: 3.4, y: 0, z: -17.8, yaw: 1.7, scale: 0.85 }, { x: -15.5, y: 0, z: -18.2, yaw: 2.5, scale: 1.05 }] },
@@ -456,6 +510,7 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.1, (now - tPrev) / 1000);
     tPrev = now;
     env.time += dt;
+    uSkyTime.value = env.time;
     env.windX = windSpeed * 0.96;
     env.windZ = windSpeed * 0.28;
     env.heightScale = heightScale;

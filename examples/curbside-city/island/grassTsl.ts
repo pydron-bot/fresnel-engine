@@ -62,9 +62,12 @@ export function islandGrass(w: N, sand: N): N {
   const tips = mix(grass.mul(1.25), srgb(0.7, 0.78, 0.45), gust.mul(0.35).add(0.25));
   grass.assign(mix(grass.mul(0.72), tips, mix(0.42, smoothstep(0.25, 0.8, blades), weight.mul(float(1).sub(bare.mul(0.7))))));
   if (_softStreaks()) {
-    // Match standing-grass light/dark dapple & wind-gust sheen beyond the blade ring so the transition disappears.
-    const dapple = ubNoise(w.mul(0.55)).mul(0.55).add(ubNoise(w.mul(1.4).add(7)).mul(0.45));
-    grass.mulAssign(mix(float(0.90), float(1.08), dapple));
+    // Bring bare ground beyond the blade ring UP to match Round 2's warm sunlit tips & golden straw patches!
+    const strawPatch = smoothstep(0.42, 0.78, ubFbm(w.mul(0.085).add(11.3)));
+    const dapple = ubNoise(w.mul(0.48)).mul(0.55).add(ubNoise(w.mul(1.3).add(7)).mul(0.45));
+    const warmTips = mix(grass.mul(vec3(1.12, 1.08, 0.72)), srgb(0.76, 0.72, 0.34), strawPatch.mul(0.52).add(0.18));
+    grass.assign(mix(grass, warmTips, float(0.44).mul(float(1).sub(bare.mul(0.65)))));
+    grass.mulAssign(mix(float(0.90), float(1.10), dapple));
   }
   If(px.lessThan(0.3), () => {
     const cell = floor(w.div(0.8)).toVar();
@@ -103,8 +106,12 @@ function meadow(w: N, px: N, g0: N): N {
   const gold = smoothstep(0.35, 0.75, ubFbm(w.mul(0.03).add(7)));
   const g = mix(g0.mul(vec3(0.85, 0.95, 0.75)), g0.mul(vec3(1.15, 1, 0.55)), gold).mul(vec3(0.86, 0.92, 0.84)).toVar();
   if (_softStreaks()) {
-    const tone = ubNoise(w.mul(0.38).add(3.1)).mul(0.55).add(ubNoise(w.mul(1.15).add(11.7)).mul(0.45));
-    g.mulAssign(mix(float(0.86), float(1.12), tone));
+    // Match Round 2's warm golden-olive meadow & drifting straw patches (in sRGB so distant ground isn't pale cream!).
+    const straw = smoothstep(0.36, 0.76, ubFbm(w.mul(0.065).add(19.1)));
+    const tone = ubNoise(w.mul(0.36).add(3.1)).mul(0.55).add(ubNoise(w.mul(1.15).add(11.7)).mul(0.45));
+    const warmMeadow = mix(g0.mul(vec3(0.95, 1.00, 0.58)), srgb(0.62, 0.58, 0.28), straw.mul(0.68).add(0.16));
+    g.assign(mix(g, warmMeadow, float(0.74)));
+    g.mulAssign(mix(float(0.84), float(1.12), tone));
   }
   const fine = float(1).sub(smoothstep(0.03, 0.12, px)).toVar();
   If(fine.greaterThan(0.001), () => {
