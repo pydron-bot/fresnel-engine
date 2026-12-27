@@ -26,7 +26,8 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-#arena-panel [hidden] {
+#arena-panel section[hidden],
+#arena-panel input[hidden] {
   display: none;
 }
 #arena-panel :is(header, footer) {

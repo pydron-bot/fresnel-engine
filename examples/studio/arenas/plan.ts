@@ -134,7 +134,11 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(f.label + ' ' + (f.index + 1), 0, Math.max(25, (f.depth * scale) / 2 + 15));
+      ctx.fillText(
+        (f.kind === 'shutter' || f.kind === 'gate' ? 'Gate' : f.label) + ' ' + (f.index + 1),
+        0,
+        f.z < 0 ? -r - 9 : Math.max(25, (f.depth * scale) / 2 + 15),
+      );
       ctx.restore();
     }
   }
@@ -169,20 +173,34 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
     if (selected?.kind === 'vehicle' && !placing)
       st.change((d) => (d.authored!.vehicles![selected!.index].kind = model.value as VehicleKind));
   };
+  // Chromium may omit the synthetic click on the tap immediately following a drag.
+  // Mode and placement choices are idempotent. Keep click for keyboard and mouse.
+  function choice(b: HTMLButtonElement, choose: () => void) {
+    b.onpointerup = (e) => {
+      if (
+        e.isPrimary &&
+        e.pointerType === 'touch' &&
+        !b.disabled &&
+        document.elementFromPoint(e.clientX, e.clientY) === b
+      )
+        choose();
+    };
+    b.onclick = choose;
+  }
   for (const b of all('[data-mode]'))
-    b.onclick = () => {
+    choice(b, () => {
       placing = undefined;
       mode = b.dataset.mode as typeof mode;
       sync();
       say(mode === 'move' ? 'Drag an item' : 'Drag anywhere around the selected item');
-    };
+    });
   for (const b of all('[data-add]'))
-    b.onclick = () => {
+    choice(b, () => {
       placing = b.dataset.add as FixtureKind;
       selected = undefined;
       sync();
       say('Tap the plan to place it');
-    };
+    });
   for (const b of all('[data-edit]'))
     b.onclick = () => {
       placing = undefined;
@@ -245,7 +263,11 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
   };
   canvas.onpointerup = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
-    const { next } = drag;
+    // A quick drag can end before the last coalesced move reaches this canvas.
+    const { target, start } = drag;
+    const end = at(e);
+    const moved = Math.hypot(end.x - start.x, end.z - start.z) * scale >= 2;
+    const next = target && moved ? { ...target, ...transform(target, mode, start, end) } : undefined;
     drag = undefined;
     if (next) st.change((d) => writeFixture(d, next, next));
     sync();
