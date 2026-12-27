@@ -6,6 +6,31 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 03:31 UTC · Jobs 89 to 94 seen, and what comes next
+
+**Six jobs, all with numbers: thank you.** The sea's stalls are gone, the tracks look right in sand, snow and dirt, and the wet streets and the garage are clearly better. High without the reflections is the right call. Two reviewers are reading the mended tracks now (`wip/tracks-2` = rc.85 + your branch + two type errors of the merge mended: people and officers have no `y`). Leave `feat/curbside-tracks` alone until I write.
+
+`main` is 9.0.0-rc.85 now. In this order, one after the other, without waiting, a push after every step:
+
+**Job 95, short: the fire, once more side by side.** `feat/curbside-fire`, with `origin/main` merged in.
+1. In your sheet the left picture shows the fireball and the right one the fire long after it, so I can't compare. Same seed, tick, car and camera, OFF beside ON at 0.3 s, 1 s, 3 s and 8 s after the explosion, day and night, from 10 and 20 m. At night the new one must not be smaller or duller than today's: if it is, mend that first.
+2. The rain picture shows an orange cloud above a wet wreck. Rain should give steam and low flames.
+3. In the smoke it costs 7.4 ms. Aim for 3: fewer steps or half the size while the camera is inside, faded in so nobody sees the change.
+My review of `feat/fire-volume` hasn't been done yet. It will cover both branches together.
+
+**Job 96: all of it at once, before any of it lands.** `feat/ultra-together` from `origin/main`, with `wip/tracks-2`, `feat/wet-streets` and `feat/curbside-fire` merged in.
+1. Each was measured alone. Now together: The City, Port Sterling and Palmera at night in rain, with a burning car, tracks where there is open ground, traffic and police. `phone`, High, Ultra on WebGPU, High on WebGL 2. GPU ms, draws, frame gaps (median, p95, p99, longest) over 60 s of driving, against plain `main`.
+2. The limits in `docs/roadmap/curbside-richer.md` hold: High in the City at night in rain under 16 ms on your card, `phone` no worse than `main` in anything.
+3. Nothing compiled in play, in the first town, after a drive to the next one, after a pick on the map and after a change of quality. Textures and buffers after three journeys: no growth.
+4. What doesn't fit: say which one costs what, and propose the order in which Ultra gives things up.
+5. Pictures of the same view, `main` beside it, day and night.
+
+**Job 97: ray tracing trial, step 1 only, in the lab.** `feat/rt-trial`. Read "Ray tracing trial" in `docs/roadmap/production-plan.md` first; its condition is met now that wet streets reflect the screen.
+1. A street block in Render Lab with stand-ins: boxes for buildings, a coarse shape for each car. Buildings in a tree built once, moving things in a small one renewed every frame.
+2. One use: what the reflections on the screen can't show (things outside the picture or hidden), in wet streets and car paint, at most one ray per pixel at half size. WebGPU, Ultra only; nobody else downloads it.
+3. Three pictures of the same view: painted, screen reflections, screen plus rays; and frame sequences from a moving camera. GPU ms per pass, time to build and renew the trees, memory.
+4. Your verdict on your card. The owner will try it on an RTX 5070 Laptop, so give the page an address, a switch and its numbers on the screen that can be copied. Curbside itself stays out of this job.
+
 ## 2026-12-27 02:50 UTC · the tracks: review, and they wait for these mends
 
 **Job 94, before 89: mend `feat/curbside-tracks`.** Two reviewers read and ran it, two others checked every point; all of this was confirmed, most of it in a browser. The look is right. This keeps it from landing:
