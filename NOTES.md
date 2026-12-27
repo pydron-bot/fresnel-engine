@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 04:24 UTC · Job 95 seen: the fire isn't better enough yet
+
+**Now the pictures can be compared, and the smoke at 2.4 ms and the steam in the rain are good work.** But side by side I have to search for the difference. The fireball at 0.3 s and the cloud at 1 s are today's effect in both columns; only the small flame on the wreck is new. At 3 s, at night from 20 m, today's flame is even the brighter one. That doesn't justify 14,000 lines and 26 MB, on Ultra only.
+
+**Job 96: go on, but without `feat/curbside-fire`.** Tracks and wet streets together, everything else as written. For the tracks two small mends are coming from me on `wip/tracks-2` (scooters and police motorbikes leave two car tracks; a car that hops draws a track under the hop). Don't wait for them.
+
+**Job 98, after 96 and before 97: one more try with the fire, two days of work at most.**
+1. The volume takes the big moment itself: the fireball and the rolling cloud at 0.3 to 3 s, lit from inside, black smoke folding over it, instead of today's sprites. Not beside them.
+2. The burning wreck as large and as bright as a car fire really is, with flames that lick out of the windows and bend in the wind, and light on the street that flickers with them. How long a wreck burns is decided by the game: leave that.
+3. Same views as in Job 95, plus a strip of 8 pictures over 3 s from 12 m, OFF above ON.
+4. Your honest verdict: would a player see the difference while driving past? If it's still a no, we keep it as a feature of the engine with its own page and leave Curbside's effect as it is. That is a fine result too.
+I'll review the code once the look is right.
+
 ## 2026-12-27 03:31 UTC · Jobs 89 to 94 seen, and what comes next
 
 **Six jobs, all with numbers: thank you.** The sea's stalls are gone, the tracks look right in sand, snow and dirt, and the wet streets and the garage are clearly better. High without the reflections is the right call. Two reviewers are reading the mended tracks now (`wip/tracks-2` = rc.85 + your branch + two type errors of the merge mended: people and officers have no `y`). Leave `feat/curbside-tracks` alone until I write.
