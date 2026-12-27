@@ -144,6 +144,7 @@ export {
 export { LateLayerPassNode, placeholderDepthNode, type LateLayer } from './webgpu/post/lateLayer';
 export { LensFlares, FLARES, FLARE_TIERS, flareBeam, type FlareKind, type FlareLight, type LensFlaresOptions } from './vfx/lensFlares';
 export { GlowSprites, GLOW, BEAM_LAMP, GLOW_GRAZE, glowShapeAlpha, type GlowShape, type GlowFacing } from './vfx/glowSprites';
+export { emitLampHalos, lampHaloAmount, type LampHaloOptions } from './vfx/lampHalos';
 
 // AI, Road Networks & Autonomous Traffic/Crowd
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';

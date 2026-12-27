@@ -6,9 +6,12 @@
 import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { dot, float, floor, fwidth, If, length, max, mix, select, smoothstep, step, vec2, vec3 } = TSL as any;
-import { worldLight } from '../../../src/kits/urban/index';
+const { cameraPosition, dot, float, floor, fwidth, If, length, max, mix, positionWorld, select, smoothstep, step, uniform, vec2, vec3 } = TSL as any;
+import { snowSparkle, worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
+
+/** `?snowsparkle=0` disables crystalline snow glints in Northridge and Northpass for benchmarking. */
+export const snowSparkleOn = uniform(typeof location === 'undefined' || new URLSearchParams(location.search).get('snowsparkle') !== '0' ? 1 : 0);
 
 /** `islandGrass(w, sand)`: sand is the signed distance into the beach's sand (−100 well inland). */
 export function islandGrass(w: N, sand: N): N {
@@ -156,7 +159,19 @@ export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell
   c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.2)));
   const under = select(kind.lessThan(0.5).or(kind.greaterThan(5.5)), float(0.8), select(kind.lessThan(1.5), float(0.9), float(1)));
   const s = ubFbm(w.mul(0.09).add(9)).mul(0.9).add(0.55).mul(islandEnv.snow).mul(1.4).sub(0.25).clamp(0, 0.95).mul(under).mul(ubNoise(w.mul(2.9)).mul(0.2).add(0.8));
-  return mix(c, srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(1.7)).mul(0.08).add(0.94)), s.mul(step(0.0001, islandEnv.snow)));
+  const mask = s.mul(step(0.0001, islandEnv.snow)).toVar();
+  const snowCol = srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(1.7)).mul(0.08).add(0.94));
+  const sparkle = snowSparkle({
+    worldXZ: w,
+    toCamera: cameraPosition.sub(positionWorld),
+    lightDir: islandEnv.sunDir,
+    snowMask: mask,
+    night: worldLight.night,
+    enabled: snowSparkleOn,
+    intensity: 1.35,
+    maxDist: 58,
+  });
+  return mix(c, snowCol, mask).add(sparkle);
 }
 
 /** `cityLawn(w, u, mown)`: the City's park lawns (mown stripes along u) and its verges (mown 0). */

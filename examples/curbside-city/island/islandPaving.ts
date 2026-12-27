@@ -35,6 +35,7 @@ import {
   headlightWetStreak,
   lampGlints,
   sirenWash,
+  snowSparkle,
   streetLight,
   streetWear,
   worldLight,
@@ -46,7 +47,7 @@ import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
-import { islandGrass } from './grassTsl';
+import { islandGrass, snowSparkleOn } from './grassTsl';
 import { concrete } from './highwayDressing';
 import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
@@ -1737,6 +1738,16 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           });
         }
         out.assign(mix(out, snow, s));
+        out.addAssign(snowSparkle({
+          worldXZ: w,
+          toCamera: cameraPosition.sub(positionWorld),
+          lightDir: islandEnv.sunDir,
+          snowMask: s,
+          night: worldLight.night,
+          enabled: snowSparkleOn,
+          intensity: 1.25,
+          maxDist: 56,
+        }));
       });
       // pFog: the valley's dawn fog.
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));
