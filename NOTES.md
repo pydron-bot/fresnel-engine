@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 04:57 UTC · better grass, before the fire
+
+**The owner wants better looking grass.** New order: finish **96**, then **99**, then 98 (the fire once more) and 97 (ray tracing).
+
+**What we have.** In Curbside grass is only a painted ground: `islandGrass()` in `examples/curbside-city/island/grassTsl.ts`. Not one blade stands up, in no town and on no level. The engine has two kinds of standing grass, the meadow in `src/webgpu/foliage/grass.ts` (Render Lab) and simpler tufts in `src/world/foliage.ts`.
+
+**Job 99: grass that stands, bends and belongs to the ground.** Branch `feat/better-grass` from `origin/main`, a push after every step.
+
+*Step 1, look first.* Pictures of today's grass from eye height on foot, from the chase camera and from above: Low Key garden, Testlake park, the verge at Northridge, a Northpass meadow, Palmera, plus Render Lab's meadow. Write down in one line each what is wrong with it. Then one picture of the look you are going for, before you build the rest.
+
+*Step 2, one grass for the whole engine* in `src/experimental/grass/`, WebGPU and WebGL 2:
+1. **Blades with a curve of their own**: height, width, lean and bend per blade, a soft fold down the middle, thin at the tip. They grow in clumps that share direction, height and shade, so that it never looks combed or like a carpet.
+2. **Colour from the ground.** The root has exactly the colour the painted ground has there, the tip is lighter. Where the standing grass ends the painted ground goes on, and nobody finds the border.
+3. **Light**: sun shining through the blades from behind, darker at the root, the shadows of trees and houses on it, a soft sheen that runs with the gusts, dew and rain, headlights at night.
+4. **Wind**: the same wind as the trees, in waves you can follow with your eye.
+5. **Kinds**: mown lawn (4 to 7 cm, with stripes), verge (15 to 30 cm, uneven), meadow (40 to 70 cm with flowers, seed heads and dry stalks), beach grass in tufts, snow with single stalks through it. Seasons as in the trees.
+6. **It reacts.** Tires and feet press it down and it rises again slowly, from the window of `feat/curbside-tracks` (`wip/tracks-2` is the merged state).
+7. **Distance**: full blades near, wider and fewer further out, then only the paint. No popping, no crawling, no ring that walks along with the camera. Look at this in motion, 8 pictures over 4 s at 60 km/h.
+
+*Step 3, in Curbside*, off behind `?grass=1` until it is reviewed. Never on roads, sidewalks, paths, floors, sand, water or through a car or a house: take the ground's own zones as mask, not a second list. City parks and medians, gardens in Low Key and Palmera, Testlake, the verges and Northpass. Curbside's style is painted and warm: it should look like that town, not like a photo.
+
+**Limits.**
+| | phone | High | Ultra |
+|---|---|---|---|
+| time on the P1000 | 0.6 ms | 1.5 ms | 2.5 ms |
+| draws | 2 | 6 | 10 |
+| triangles | 45,000 | 400,000 | 900,000 |
+| reach | 18 m | 45 m | 80 m |
+
+Phone as a whole stays within 165 draws and 310,000 triangles, 0 pipelines in play, nothing new allocated or uploaded per frame when the car stands still, nothing built in one piece longer than 4 ms while driving. Measured in Testlake's park, in Northpass and in the City, on and off, WebGPU and WebGL 2. If phone can't hold it, say what it can hold.
+
+**Known ground to build on** (ideas, not their code or pictures): "Procedural Grass in Ghost of Tsushima" (GDC 2021) for clumps, curves and the wide far blades; our own meadow for thinning without a step. Code under MIT or Apache may be used with its notice in `ASSETS_CREDITS.md`.
+
+**Show me:** the same views as in step 1, before above after, by day, at sunset, at night in the headlights, in rain and in snow, on phone and High; then the strip in motion. And your honest word on where it still looks artificial.
+
 ## 2026-12-27 04:24 UTC · Job 95 seen: the fire isn't better enough yet
 
 **Now the pictures can be compared, and the smoke at 2.4 ms and the steam in the rain are good work.** But side by side I have to search for the difference. The fireball at 0.3 s and the cloud at 1 s are today's effect in both columns; only the small flame on the wreck is new. At 3 s, at night from 20 m, today's flame is even the brighter one. That doesn't justify 14,000 lines and 26 MB, on Ultra only.
