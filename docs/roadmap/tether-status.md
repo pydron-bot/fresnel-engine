@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 111 complete (`feat/better-grass`, Round 5: shingle/far-blade/edge/tree fixes)
+
+- **Applied the narrow Round 5 fixes (`stylizedGrass.ts`, `curbsideGrassHook.ts`, `grassTsl.ts`, `examples/features/grass/main.ts`):**
+  1. **Palmera shingles:** isolated to coherent `cRandB`/`cRandA` noise + `hVarMask` + hard `lawn→verge→meadow` cliff (not `far`, shadows, `reactGround`, or `WorldLift`). Replaced with uncorrelated per-clump yaw/height hashes, flattened `hVarMask`, continuous `kind` gradient. *(One faint bottom-left root-line lip remains from kept `0.32 × gCol` root AO.)*
+  2. **Farther blades:** replaced broad `1`-segment triangles with crossed-quad 5-blade procedurally fringed tufts (`4` tris/clump, `−20%` far tris, zero texture fetches). Completely removed cut-paper triangles across Low Key, Northridge, Northpass, and Palmera.
+  3. **Outer edge:** `farSpan = 68 m` (same tris), domain-warped multi-scale contour (`0.30..1.00 × outerR`, `0.62 × outerR` fade), matching flower fade, and light/dark drifting `meadow()` patches.
+  4. **Showcase trees:** front-left golden sun (`-0.76, 0.30, 0.58`) turned backlit khaki shards into lush green crowns (`0.9–2.3 ms`, `0` errors).
+- **Verified:** `stylizedGrass.test.ts` (`3/3`), `curbsideFoliage.test.ts` (`15/15`), **`0` errors**.
+- **Phone (`390×844`):** **6/6 pass `<= 0.6 ms`** (`+0.06` to `+0.30 ms`, Palmera matched `79 → 79` draws).
+- **High (`1920×1080`):** 5/6 beat or match Round 4 (`lowkey +0.51`, `northridge +1.28`, `northpass −1.50`, `palmera +2.04`, `city +1.04 ms`). **Plain trade-off:** `testlake` High ran **`+3.86 ms`** (vs Round 4 `+1.61`) because `alphaTest` on `far` quads disables early-Z over the dense full-screen lawn (`nearSpanOverride = 11.2 m`).
+- **Report & proofs:** `docs/benchmarks/j111_grass.md` + 18 WebPs on `feat/better-grass`. Next: **Job 113** (`feat/curbside-lighter-2`).
+
 ## 2026-12-27 — Job 114 complete (`origin/wip/planet-land` @ `87024f3e`, Part 3: `features/flocks`)
 
 - **Re-verified `examples/features/flocks/` on `wip/planet-land` (`v9.0.0-rc.90`, `0` console/page errors, zero loading-overlay fades):**
