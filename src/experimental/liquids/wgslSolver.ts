@@ -9,6 +9,10 @@
 
 export const SIM_PARAMS_FLOATS = 48; // 192 bytes (12 × vec4f)
 export const MAX_FLOATERS = 6;
+/** What `gridUpdate` sums up for each object: push x, y, z, wet nodes, grip x, y, z, nodes. */
+export const PUSH_INTS = 8;
+/** One in those fixed-point sums. */
+export const PUSH_ONE = 4096;
 
 export const MLS_MPM_WGSL = /* wgsl */ `
 struct SimParams {
@@ -22,7 +26,7 @@ struct SimParams {
   stirVel      : vec4<f32>,  // xyz=stirVel, w=radius
   floaterMeta  : vec4<u32>,  // x=floaterCount, y=resetShape, z=waveFlag, w=unused
   // 6 floaters × 2 vec4s? Stored in dedicated storage buffer to keep uniform tiny & clean!
-  pad0         : vec4<f32>,
+  pad0         : vec4<f32>,  // x=seconds since the pour, y=particles in a full cell
   pad1         : vec4<f32>,
   pad2         : vec4<f32>,
 };
@@ -38,7 +42,7 @@ struct Floater {
 @group(0) @binding(3) var<storage, read_write> cfBuf  : array<vec4<f32>>;   // 6 vec4/particle: c0(w=Jp), c1(w=seed), c2, f0, f1, f2
 @group(0) @binding(4) var<storage, read_write> gridBuf : array<atomic<i32>>; // 4 ints/cell: mass, px, py, pz
 @group(0) @binding(5) var<storage, read> floaters : array<Floater>;
-@group(0) @binding(6) var<storage, read_write> floaterForces : array<atomic<i32>>; // 4 ints/floater: fx, fy, fz, subMass
+@group(0) @binding(6) var<storage, read_write> floaterForces : array<atomic<i32>>; // 8 ints/floater, see PUSH_INTS
 
 const FP : f32 = 4096.0;
 const INV_FP : f32 = 1.0 / 4096.0;
@@ -169,22 +173,36 @@ fn gridUpdate(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   let o = ci * 4u;
   let mi = atomicLoad(&gridBuf[o + 0u]);
+  let ix = ci % nx;
+  let tmp = ci / nx;
+  let iy = tmp % ny;
+  let iz = tmp / ny;
+  let dx = P.domainAndDx.w;
+  let wPos = vec3<f32>(-P.domainAndDx.x, 0.0, -P.domainAndDx.z) + vec3<f32>(f32(ix), f32(iy), f32(iz)) * dx;
+  let m = f32(mi) * INV_FP;
+  // Liquid here in full cells, so that a push means the same however many particles share the liquid
+  let fill = m / P.pad0.y;
+  let fc = P.floaterMeta.x;
+
+  // How much of the shell around each object is wet: dry nodes count too. The outermost nodes never fill up.
+  if (ix > 0u && ix + 1u < nx && iy > 0u && iy + 1u < ny && iz > 0u && iz + 1u < nz) {
+    for (var fi = 0u; fi < fc; fi = fi + 1u) {
+      let gap = length(wPos - floaters[fi].posRad.xyz) - floaters[fi].posRad.w;
+      if (gap > -dx && gap < dx * 0.8) {
+        atomicAdd(&floaterForces[fi * 8u + 3u], i32(min(1.0, fill) * FP));
+        atomicAdd(&floaterForces[fi * 8u + 7u], i32(FP));
+      }
+    }
+  }
   if (mi <= 0) { return; }
 
-  let m = f32(mi) * INV_FP;
   var v = vec3<f32>(
     f32(atomicLoad(&gridBuf[o + 1u])) * INV_FP / m,
     f32(atomicLoad(&gridBuf[o + 2u])) * INV_FP / m,
     f32(atomicLoad(&gridBuf[o + 3u])) * INV_FP / m
   );
 
-  let ix = ci % nx;
-  let tmp = ci / nx;
-  let iy = tmp % ny;
-  let iz = tmp / ny;
-  let dx = P.domainAndDx.w;
   let dt = P.dtAndMat.x;
-  let wPos = vec3<f32>(-P.domainAndDx.x, 0.0, -P.domainAndDx.z) + vec3<f32>(f32(ix), f32(iy), f32(iz)) * dx;
 
   // Tilted gravity
   v = v + P.gravity.xyz * dt;
@@ -217,7 +235,6 @@ fn gridUpdate(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   // Two-way rigid body coupling (ball, duck, crate) — accumulates readback impulse!
-  let fc = P.floaterMeta.x;
   for (var fi = 0u; fi < fc; fi = fi + 1u) {
     let fl = floaters[fi];
     let diff = wPos - fl.posRad.xyz;
@@ -227,15 +244,20 @@ fn gridUpdate(@builtin(global_invocation_id) gid: vec3<u32>) {
       let n = select(vec3<f32>(0.0, 1.0, 0.0), diff / dist, dist > 0.0001);
       let rel = v - fl.velDen.xyz;
       let vn = dot(rel, n);
-      let fo = fi * 4u;
-      atomicAdd(&floaterForces[fo + 3u], i32(clamp(m * 64.0, 0.0, 8192.0)));
       if (vn < 0.0) {
         let push = -vn * 0.88;
         v = v + n * push;
-        let imp = -n * push * m * 0.28 * 256.0;
-        atomicAdd(&floaterForces[fo + 0u], i32(clamp(imp.x, -4096.0, 4096.0)));
-        atomicAdd(&floaterForces[fo + 1u], i32(clamp(imp.y, -4096.0, 4096.0)));
-        atomicAdd(&floaterForces[fo + 2u], i32(clamp(imp.z, -4096.0, 4096.0)));
+        // The object gets what the liquid gives. The grip is the part of it that answers the object's own speed.
+        let part = min(fill, 2.0) * FP; // particles that lie on one another are not more liquid
+        let imp = -n * push * part;
+        let grip = n * n * 0.88 * part;
+        let fo = fi * 8u;
+        atomicAdd(&floaterForces[fo + 0u], i32(imp.x));
+        atomicAdd(&floaterForces[fo + 1u], i32(imp.y));
+        atomicAdd(&floaterForces[fo + 2u], i32(imp.z));
+        atomicAdd(&floaterForces[fo + 4u], i32(grip.x));
+        atomicAdd(&floaterForces[fo + 5u], i32(grip.y));
+        atomicAdd(&floaterForces[fo + 6u], i32(grip.z));
       }
     }
   }

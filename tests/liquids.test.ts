@@ -8,8 +8,9 @@ import {
   WebGpuLiquids,
   type LiquidState,
 } from '../src/experimental/liquids';
-import { FLOATER_SPECS, LIQUID_MATERIALS } from '../src/experimental/liquids/types';
-import { moveFloater, type LatePush } from '../src/experimental/liquids/latePush';
+import { FLOATER_SPECS, LIQUID_MATERIALS, type FloaterBody, type LiquidMaterialId, type LiquidTierBudget } from '../src/experimental/liquids/types';
+import { liquidPush, moveFloater, NO_PUSH, particlesPerCell, type LatePush } from '../src/experimental/liquids/latePush';
+import { PUSH_INTS, PUSH_ONE } from '../src/experimental/liquids/wgslSolver';
 import { LiquidClock } from '../src/experimental/liquids/clock';
 import { basinView, multiply, pointInBasin, projection, viewMatrix } from '../src/experimental/liquids/view';
 
@@ -98,32 +99,75 @@ describe('the liquid\'s clock', () => {
 });
 
 describe('objects and a liquid that answers late', () => {
-  /** A duck or crate dropped into still water 0.4 deep, whose push arrives `late` ticks after it was asked for. Returns how far it still moves after ten seconds. */
-  const settle = (kind: 'duck' | 'crate', late: number) => {
-    const { radius, density, mass } = FLOATER_SPECS[kind];
-    const b = { id: 1, kind, x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, radius, density, mass, color: [1, 1, 1] as [number, number, number] };
-    const perVolume = 25_000;
-    const answers: LatePush[] = [];
-    let low = 9, high = 0;
-    for (let i = 0; i < 1200; i++) {
-      const h = Math.max(0, Math.min(2 * radius, 0.4 - b.y + radius));
-      const around = perVolume * Math.PI * h * h * (radius - h / 3);
-      const f = -0.88 * 0.28 * (around / 3);
-      answers.push({ fx: f * b.vx, fy: f * b.vy, fz: f * b.vz, around, y: b.y, vx: b.vx, vy: b.vy, vz: b.vz });
-      moveFloater(b, answers[Math.max(0, i - late)], LIQUID_MATERIALS.water, 0, 0, perVolume, 1 / 60);
-      if (b.y < radius) { b.y = radius; b.vy = Math.abs(b.vy) * 0.28; }
-      if (i > 600) { low = Math.min(low, b.y); high = Math.max(high, b.y); }
+  const LEVEL = 0.3;
+
+  /**
+   * What `gridUpdate` sums up around an object in still water, on the grid and with the particles of a tier: how many
+   * particles share a node is all that a tier may change.
+   */
+  const stillWater = (b: FloaterBody, tier: LiquidTierBudget): LatePush => {
+    const dx = (2 * BASIN_DIMS.halfW) / tier.nx, full = particlesPerCell(tier), sums = new Float64Array(PUSH_INTS), reach = b.radius + dx * 0.8;
+    // The nodes near the object, without the outermost ones, which never fill up.
+    const nodes = (at: number, from: number, n: number) => {
+      const near: number[] = [];
+      for (let i = Math.max(1, Math.ceil((at - from - reach) / dx)); i <= Math.min(n - 2, (at - from + reach) / dx); i++) near.push(from + i * dx - at);
+      return near;
+    };
+    for (const z of nodes(b.z, -BASIN_DIMS.halfD, tier.nz)) for (const y of nodes(b.y, 0, tier.ny)) for (const x of nodes(b.x, -BASIN_DIMS.halfW, tier.nx)) {
+      const dist = Math.hypot(x, y, z);
+      if (dist >= reach) continue;
+      const particles = full * Math.max(0, Math.min(1, 0.5 + (LEVEL - b.y - y) / dx)), fill = particles / full;
+      if (dist > b.radius - dx) { sums[3] += fill; sums[7]++; }
+      const nx = x / dist, ny = y / dist, nz = z / dist, vn = -(nx * b.vx + ny * b.vy + nz * b.vz);
+      if (vn >= 0) continue;
+      const w = 0.88 * fill;
+      sums[0] += nx * vn * w; sums[1] += ny * vn * w; sums[2] += nz * vn * w;
+      sums[4] += nx * nx * w; sums[5] += ny * ny * w; sums[6] += nz * nz * w;
     }
-    return { moves: high - low, high };
+    return liquidPush(sums.map((x) => x * PUSH_ONE), b);
   };
 
-  it('come to rest at the surface, also when the push is up to 8 ticks (0.13 s) late', () => {
-    for (const kind of ['duck', 'crate'] as const) {
-      const { high } = settle(kind, 0);
-      for (const late of [0, 1, 2, 3, 4, 6, 8]) {
-        const s = settle(kind, late);
-        expect(s.moves, `${kind}, ${late} ticks late`).toBeLessThan(0.02);
-        expect(s.high).toBeCloseTo(high, 1);
+  /** A duck or crate dropped into still water, whose push arrives `late` ticks after it was asked for: what it does from 6 s to 8 s. */
+  const settle = (kind: 'duck' | 'crate', late: number, tier: LiquidTierBudget, mat: LiquidMaterialId = 'water') => {
+    const { radius, density, mass } = FLOATER_SPECS[kind];
+    const b: FloaterBody = { id: 1, kind, x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, radius, density, mass, color: [1, 1, 1] };
+    const answers: LatePush[] = [];
+    let low = 9, high = 0;
+    for (let i = 0; i < 480; i++) {
+      answers.push(stillWater(b, tier));
+      moveFloater(b, answers[i - late] ?? NO_PUSH, LIQUID_MATERIALS[mat], 0, 0, ((2 * BASIN_DIMS.halfW) / tier.nx) ** 3, 1 / 60);
+      if (b.y < radius) { b.y = radius; b.vy = Math.abs(b.vy) * 0.28; }
+      if (i > 360) { low = Math.min(low, b.y); high = Math.max(high, b.y); }
+    }
+    return { moves: high - low, y: (high + low) / 2 };
+  };
+
+  it('float at the same height on every tier and come to rest, also when the push is up to 9 ticks (0.15 s) late', () => {
+    // As deep as their densities say: a third of the duck and two thirds of the crate are under water.
+    for (const [kind, y] of [['duck', 0.327], ['crate', 0.276]] as const) {
+      for (const tier of [LIQUID_TIER_BUDGETS.phone, LIQUID_TIER_BUDGETS.high, LIQUID_TIER_BUDGETS.ultra]) {
+        for (const late of [0, 1, 3, 6, 9]) {
+          const s = settle(kind, late, tier);
+          expect(s.moves, `${kind}, ${tier.tier}, ${late} ticks late`).toBeLessThan(0.01);
+          expect(Math.abs(s.y - y), `${kind}, ${tier.tier}, ${late} ticks late: ${s.y}`).toBeLessThan(0.012);
+        }
+      }
+    }
+  });
+
+  it('do not bob in thick slime when the push is late', () => {
+    for (const late of [1, 6, 9]) expect(settle('duck', late, LIQUID_TIER_BUDGETS.phone, 'slime').moves, `${late} ticks late`).toBeLessThan(0.01);
+  });
+
+  it('never leave faster than the liquid that pushes them, however much of it there is', () => {
+    const { radius, density, mass } = FLOATER_SPECS.duck;
+    for (const cells of [1, 100, 10_000]) {
+      const b: FloaterBody = { id: 1, kind: 'duck', x: 0, y: 0.5, z: 0, vx: 0, vy: -2, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, radius, density, mass, color: [1, 1, 1] };
+      // A wave going up at 1 m/s meets the duck coming down at 2 m/s, and the answer is used ten times over.
+      const push: LatePush = { ...NO_PUSH, fy: 3 * cells, gy: cells, y: 0.5, vy: -2 };
+      for (let i = 0; i < 10; i++) {
+        moveFloater(b, push, LIQUID_MATERIALS.water, 0, 0, 1e-5, 1 / 60);
+        expect(b.vy, `${cells} cells`).toBeLessThanOrEqual(1);
       }
     }
   });
