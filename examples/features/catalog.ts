@@ -13,7 +13,7 @@ export interface FeatureInfo {
   summary: string;
   area: FeatureArea;
   /** Where it sits in the 7.0 split (docs/SPLIT_7_0.md). */
-  layer: 'core' | 'kit:urban' | 'kit:vehicles' | 'kit:characters' | 'kit:combat';
+  layer: 'core' | 'experimental' | 'kit:urban' | 'kit:vehicles' | 'kit:characters' | 'kit:combat';
   icon: string;
   /** Card background (CSS gradient). */
   tint: string;
@@ -318,6 +318,18 @@ grass.update(camera, { density: 0.8, distanceLod: true, culling: true,
 wind.triggerGust(x, z);`,
     docs: [{ label: 'WebGPU modules (foliage)', href: GH + 'docs/WEBGPU_MODULES.md' }],
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
+  },
+  {
+    slug: 'buildings',
+    title: 'Timber cottage · 1500',
+    area: 'Weather & World', layer: 'core', icon: '🏡', tint: 'linear-gradient(145deg,#193e37,#c98748)',
+    summary: 'Shape a thatched house, compare four distances and visit a village of forty cottages.',
+    about: ['Drag to orbit, pinch to zoom. Edit the roof, proportions, timber and age. Each seed has the same door and windows at every distance.'],
+    cost: [['Close', 'Up to 15,000 triangles'],['Horizon','Two triangles']],
+    snippet: `const cottage = buildCottage({seed: 7, floors: 2});
+console.log(cottage.plan.openings);`,
+    docs: [{label:'Buildings from rules',href:GH+'docs/roadmap/buildings.md'}],
+    keywords:['timber','buildings','houses','cottage','village','LOD'],
   },
   {
     slug: 'tree-designer',

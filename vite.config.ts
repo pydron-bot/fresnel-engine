@@ -130,6 +130,7 @@ export default defineConfig({
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
         clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
         features: resolve(__dirname, 'examples/features/index.html'),
+        featBuildings: resolve(__dirname, 'examples/features/buildings/index.html'),
         featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),

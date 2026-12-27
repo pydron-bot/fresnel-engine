@@ -43,6 +43,70 @@ Limits include integer growth steps, a short straight clearing and software Chro
 
 **Suggested release text** — Young pines, cypresses and poplars keep their low foliage. Baobabs start slender and saplings grow their next leaves over two years. The dense forest opens on a clearing. The orchard and Studio tree preview keep the view and recover after graphics loss.
 
+## Job 32 follow-up · feat/buildings
+
+[Phone layout, transitions and pictures](buildings.md#distance-and-display). The road reaches a junction, Phone and High use separate pixel caps, and the arrow has a reserved slot. Dusk glass blends toward floor averages before the panes shrink to three pixels. The nearest levels share an eight-metre fade. Some stipple remains during it. Both software renderers passed the walk at eight peak draws with 60,933 triangles and zero new pipelines. The 60-tower dusk view still uses four draws. These are local checks, independent of the earlier hardware run.
+
+## Job 33 · feat/buildings · Building designer
+
+[Guide and pictures](buildings.md#studio-building-designer). All nine kinds, handles, locks, dice, undo, stable asset IDs, placement with a second seed. Each seed gets an independent model. The export uses static daylight GLBs. The district shader, automatic levels of detail and garage driving stay in the example. Sloping lots get a separate editable footing. Refit it by hand if the building changes shape.
+
+12 tests passed. Both phone touch and desktop mouse passed on the bundled site in software Chromium, including undo and redo of a placement, reload, two seeds and offline playback. Each Studio export matched the CLI exactly at 3,571,714 bytes. Two development runs hit Chromium request limits before the editor opened. The development test then passed with temporary files in shared memory. Full regressions are still running. No physical phone tested here.
+
+**Suggested release text** — Shape a cottage, shop or skyscraper in Studio. Lock its proportions, roll another variation and put both in a world you can publish offline.
+
+## Job 32 · feat/buildings · street detail
+
+[Views, controls and triangle counts](buildings.md#street-detail). [Climb the garage](studio-proof/revised-garage-up.jpg) · [Stone tower](studio-proof/revised-stone.jpg) · [Glass](studio-proof/revised-sidewalk.jpg). Nine street tests passed, including 15,000 height comparisons over three six-level garages. The WebGPU walk of 40 lots reached 8 draws, 56,339 triangles and no extra pipelines. Sixty towers at dusk took four draws with scenery. All rendering here uses software Chromium. The first garage drive found trees through the deck. The new WebGL 2 capture shows the cleared ramp. The glass uses a directional approximation, the rooms are visual and the garage route guides the steering.
+
+Jobs 29 and 31 passed typecheck, library, package, site and Studio builds. 5,527 unit tests passed across runs with one existing skip. Harbour and picking timed out under load, then passed. Sound needed a separate run with subprocess access. Studio browser regressions continue, including reruns for classic startup, model counts and an interrupted stories check.
+
+**Suggested release text** — See street-level rooms behind recessed windows, whole lit factory panes and a changing sky in the glass. Build a stepped stone tower or drive the ramps of an open garage.
+
+## Job 31 · feat/buildings · views and costs
+
+[First tower](studio-proof/tower-first.jpg) pushed at bf89b644 before the code. [Sidewalk](studio-proof/city-sidewalk.jpg) · [60 at dusk](studio-proof/city-skyline.jpg) · [city block](studio-proof/lot-city.jpg) · [factory](studio-proof/lot-factory.jpg). [All views, triangle counts by distance and local checks](buildings.md#city-and-industry). From the Buildings page choose Edit house → Building. The 300 m button sets the orbit radius on the block, factory and tower.
+
+Both Chromium software backends showed 60 towers in four draws, 20,959 triangles including scenery at dusk. Forty city lots of five types used at most eight draws, 50,795 triangles and no new pipelines on the walk. All six street tests pass. A 302-triangle distant tower was brought under 300 by removing the hidden slab. The three factory buildings move on separate strips. Upper floors, escape stairs, cargo and equipment are decorative. No hardware measurements. Shared branch checks continue during the road trial.
+
+**Suggested release text** — Visit a tower from the sidewalk, watch office lights change by hour or see sixty towers across the harbour. Build a brick walk-up, a balcony block or a factory yard with a sawtooth roof and numbered loading docks.
+
+## Job 29 · feat/buildings · street and controls
+
+[Key West](studio-proof/street-keys.jpg) · [corner shop](studio-proof/street-shop.jpg) · [street at dusk](studio-proof/street-mixed-dusk.jpg) · [why the old builder only fitted the cottage](buildings.md#three-kinds-of-neighbours). Use Edit house → Building. Three footprints, physical openings, floor and wall boxes, per-setting locks, shape handles and touching pairs of shop flats. All 24 size and footprint combinations tested within budget. The 40-lot walk in Chromium on WebGL 2 and WebGPU peaked at 7 draws, 46,353 triangles and zero new pipelines after loading. [The wall comparison](buildings.md#wall-colour) measures at most five codes of drift per channel with village slots. The finest frame detail still fades out. The new houses use painted panes and empty rooms. Example types passed. Full checks are running on this branch while the city work proceeds.
+
+**Suggested release text** — Shape a Key West house or a corner shop, hold the settings you like and roll the rest. See both beside the original cottages in the mixed street.
+
+## Job 28 · verified · feat/buildings
+
+Merged main at 65cd9db9 (rc.84) in fc01bdb5. The cottage layout, four meshes and generation 1 fingerprint are unchanged. [Job 27 on rc.83](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) is ready separately at 186b27de.
+
+Open `/features/buildings/index.html?village=40&tier=phone`. The [lane](studio-proof/cottage-lane.png) and [gardens](studio-proof/cottage-plants.png) belong to the example page. Each gate lines up with its door. [Three ages](studio-proof/cottage-weathering.png) show the straw turning grey with moss on the world north side. The seed also selects the plaster, frame and shutters. [Light inside the doorway](studio-proof/cottage-threshold.png) is a material projection across the boards with softer light on the back of the plaster. It adds no draws. No moving shadows or garden colliders.
+
+[Phone comparison](studio-proof/cottage-unzoomed.png) at 25, 60 and 140 m without zoom, in that order. The top pair is before and the bottom pair is after, each with the large and small atlas slots. Blending over solid walls and filtering the baked images cut the village checker pattern from 35.5 to 8.7 at 60 m and 49.5 to 12.5 at 140 m. One shared draw during the elevation blend. High viewpoints still show the limits of the flat horizon pictures. [Measurements and commands](buildings.md#phone-distance-check) at 6d8d3642.
+
+Both WebGL 2 and WebGPU peaked at **7 draws, 160,836 triangles and zero new render pipelines** on 30 camera positions, before and after forced loss. Reviewed the cottage sheets and 48 Studio first-hour captures. Software Chromium only. No physical device timings.
+
+Typecheck, library, package, Studio, site and all 28 Studio scripts passed. Vitest covered all 522 files with 5,521 passes and one existing TETHER map skip. On the initial concurrent runs DMS took 0.678 ms against a 0.45 ms limit, harbour and worker updates timed out, world recovery reported no rollback and the teamwork preview timed out. Groups 1, 7 and 8 passed with one worker. Both browser checks passed separately. Interrupted site, rescue and screenshot checks ran again. The comparison, wear and threshold pixels repeated exactly. The lane and garden each differed by one channel level on 13 pixels. No limits or approved pictures changed.
+
+**Suggested release text** — The timber cottages now weather differently, with moss on the north slope and daylight through the open door. Follow the curved lane to see planted gardens and compare the windows from a distance.
+
+## Job 26 · verified · feat/buildings
+
+Started at 13ad2cb1. [The part counts and plan](buildings.md) went up first at 9db4dde6. [Opening view and evening](studio-proof/cottage-light.jpg) · [distances](studio-proof/cottage-distances.jpg) · [touch](studio-proof/cottage-phone.jpg) · [village recovery](studio-proof/cottage-village.jpg). See [all eight sheets and commands](buildings.md#pictures-and-reproduction) at b05b7d7b. Job 25 is on [feat/tree-youth](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) at 15aba21d.
+
+I tried the reference handles, years and gallery. Plain TypeScript keeps a second style independent and avoids an interpreter. All house rules and textures are original. I inspected the source outside the repository without installing or running the archive. No code or pictures from the reference are included. The window shader is the engine's unchanged interiorRoom from feat/small-lights.
+
+Open `/features/buildings/index.html`, choose Compare or add `?village=40&tier=phone`. Generation 1 produces the same plain data synchronously and in Steps. The sweep across 360 lots checks openings, post clearance, passage, roof cut, wall and roof coverage and triangle limits. Peak meshes were 9,470 / 1,760 / 96 / 2. Bundling an unrelated experimental import leaves out the cottage. Both software backends peaked at 6 draws, 123,386 triangles and no new render pipelines on the 26-position phone sweep before and after forced loss.
+
+Typecheck, library, package, Studio and site builds passed. The first package check flagged unlisted experimental exports. Adding the fourteen new names to the API inventory resolved it. The production site includes the generator only in the Buildings feature chunk. All 28 Studio scripts passed. I reviewed the 48 first-hour captures and all cottage sheets. The model walk crossed 63 borders and returned to 81 geometries each lap with 1.3 MiB heap growth.
+
+Vitest covered all 514 files in eight groups with 5,441 passes and one existing TETHER map skip. I stopped a low-priority run after Northpass timed out, then ran all groups at normal priority. While the browser checks ran, the guide and picking checks timed out and DMS recorded 0.593 ms against a 0.45 ms limit. Groups 6, 8 and 1 passed alone with one worker after the browser run. No thresholds changed.
+
+Limits include a walkable ground floor only, baked distant windows, soft horizon views from steep angles and CPU setup work before play. The sheets and counters come from Chromium on software graphics. No physical phone timings. No Studio designer, additional era or street generator in this step.
+
+**Suggested release text** — Build a timber cottage from dimensions and a seed. Compare four distances, switch from noon to evening and visit forty houses on a hillside.
+
 ## Tree review mended · wip/studio5
 
 Another review looked at the merged trees. These points are mended.

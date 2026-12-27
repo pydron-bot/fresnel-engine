@@ -102,9 +102,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 // ---- Shared uniforms driving seabed/sand/rock wet darkening & caustics
 renderer.shadowMap.enabled = !phone;
-renderer.shadowMap.autoUpdate = false; // WebGL2 fallback (Three r186 WebGPU reads sun.shadow.autoUpdate!)
 renderer.domElement.addEventListener('webglcontextrestored', () => {
-  renderer.shadowMap.needsUpdate = true;
   sun.shadow.needsUpdate = true;
 });
 const isWebGPU = Boolean((renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
@@ -557,7 +555,6 @@ if (SCENE_KIND === 'island') {
     (window as unknown as { setTestBoatX?: (x: number, rebake: boolean) => void }).setTestBoatX = (x: number, rebake: boolean) => {
       testHull.position.x = x;
       if (rebake) {
-        renderer.shadowMap.needsUpdate = true;
         sun.shadow.needsUpdate = true;
       }
       renderOnce(0);
@@ -756,7 +753,6 @@ function applyTimeOfDay(next: TimeOfDay): void {
   hemi.intensity = next === 'night' ? 0.32 : next === 'storm' ? 0.85 : 1.08;
   uCausticGain.value = next === 'night' ? 0.0 : next === 'storm' ? 0.20 : next === 'lowsun' ? 0.65 : 1.0;
   for (const pl of quayPointLights) pl.intensity = next === 'night' ? 24 : 0;
-  renderer.shadowMap.needsUpdate = true;
   sun.shadow.needsUpdate = true;
 
   water.sea.setLighting({ sunDir: dir, sunColor: sunCol, horizon, zenith });
@@ -1013,7 +1009,6 @@ await load.step('shaders');
 const compileStart = performance.now();
 try {
   // Bake static shadow map FIRST while dryOnlyGroup (trees, pines, quay deck, lamps) IS visible!
-  renderer.shadowMap.needsUpdate = true;
   sun.shadow.needsUpdate = true;
   water.group.visible = false;
   dryOnlyGroup.visible = true;
@@ -1026,7 +1021,6 @@ try {
     water.group.visible = false;
     dryOnlyGroup.visible = false;
     skyMesh.visible = false;
-    renderer.shadowMap.needsUpdate = false; // NEVER consume shadow bake while trees are hidden!
     sun.shadow.needsUpdate = false;
     renderer.setRenderTarget(refractRT);
     await renderer.compileAsync(scene, camera);
@@ -1064,17 +1058,12 @@ function renderOnce(dt: number): void {
   uReflActive.value = wantRefl ? 1.0 : 0.0;
   if (wantRefl && reflRT) {
     const prev = renderer.getRenderTarget();
-    const pendingShadow = renderer.shadowMap.needsUpdate;
     const pendingSunShadow = sun.shadow.needsUpdate;
-    renderer.shadowMap.needsUpdate = false;
     sun.shadow.needsUpdate = false;
     water.group.visible = false;
     renderer.setRenderTarget(reflRT);
     if (reflMode === 'planar') {
-      // Clip geometry below y = 0.06 so sandy seabed / beach below waterline never leaks into the mirror!
-      const prevClip = renderer.clippingPlanes;
       const prevClearA = renderer.getClearAlpha();
-      renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.06)];
       renderer.setClearAlpha(0);
       renderer.clear(true, true, false);
       reflCam.copy(camera);
@@ -1084,14 +1073,12 @@ function renderOnce(dt: number): void {
       reflCam.updateMatrixWorld();
       reflCam.updateProjectionMatrix();
       renderer.render(scene, reflCam);
-      renderer.clippingPlanes = prevClip;
       renderer.setClearAlpha(prevClearA);
     } else {
       renderer.render(scene, camera);
     }
     renderer.setRenderTarget(prev);
     water.group.visible = true;
-    renderer.shadowMap.needsUpdate = pendingShadow;
     sun.shadow.needsUpdate = pendingSunShadow;
   }
 
@@ -1099,14 +1086,12 @@ function renderOnce(dt: number): void {
   scene.fog = camera.position.y < water.sea.heightAt(camera.position.x, camera.position.z) - 0.12 ? underFog : null;
 
   // Optional half-res seabed refraction prepass on WebGPU (`island` / `underwater`): ONLY submerged/shore props!
-  // Save & pause `shadowMap.needsUpdate` so a sun-move shadow bake NEVER runs while dryOnlyGroup (trees) is hidden!
+  // Hold the sun's shadow back so a sun-move shadow bake NEVER runs while dryOnlyGroup (trees) is hidden!
   const needRefract = Boolean(refractRT) && (SCENE_KIND !== 'underwater' || camera.position.y > -0.35);
   if (needRefract && refractRT) {
     const before = renderer.info.render.drawCalls;
     const prev = renderer.getRenderTarget();
-    const pendingShadow = renderer.shadowMap.needsUpdate;
     const pendingSunShadow = sun.shadow.needsUpdate;
-    renderer.shadowMap.needsUpdate = false;
     sun.shadow.needsUpdate = false;
     water.group.visible = false;
     dryOnlyGroup.visible = false;
@@ -1117,7 +1102,6 @@ function renderOnce(dt: number): void {
     water.group.visible = true;
     dryOnlyGroup.visible = true;
     skyMesh.visible = true;
-    renderer.shadowMap.needsUpdate = pendingShadow;
     sun.shadow.needsUpdate = pendingSunShadow;
     lastRefractDraws = renderer.info.render.drawCalls - before;
   } else {
@@ -1129,16 +1113,13 @@ function renderOnce(dt: number): void {
   if (lensRT && eyeAboveWater && water.underwater && water.underwater.drops.wetness > 0.01) {
     const prev = renderer.getRenderTarget();
     const ov = water.underwater.overlayMesh;
-    const pendingShadow = renderer.shadowMap.needsUpdate;
     const pendingSunShadow = sun.shadow.needsUpdate;
-    renderer.shadowMap.needsUpdate = false;
     sun.shadow.needsUpdate = false;
     ov.visible = false;
     renderer.setRenderTarget(lensRT);
     renderer.render(scene, camera);
     renderer.setRenderTarget(prev);
     ov.visible = true;
-    renderer.shadowMap.needsUpdate = pendingShadow;
     sun.shadow.needsUpdate = pendingSunShadow;
   }
 
@@ -1210,12 +1191,10 @@ const p95 = (arr: number[]): number => {
     uSunDir.value.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
     sun.position.copy(uSunDir.value).multiplyScalar(120);
     water.sea.setLighting({ sunDir: uSunDir.value, sunColor: uSunColor.value, horizon: uSkyHorizon.value, zenith: uSkyZenith.value });
-    renderer.shadowMap.needsUpdate = true;
     sun.shadow.needsUpdate = true;
     renderOnce(0);
   },
   rebakeShadows() {
-    renderer.shadowMap.needsUpdate = true;
     sun.shadow.needsUpdate = true;
     renderOnce(0);
   },

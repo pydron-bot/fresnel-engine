@@ -1,0 +1,425 @@
+import * as T from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { inSteps } from '../../../src/core/steps';
+import { buildCottage } from '../../../src/experimental/buildings/cottage';
+import {
+  cottageLimits,
+  cottageRecipe,
+  sample,
+  type CottageRecipe,
+} from '../../../src/experimental/buildings/layout';
+import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
+import { observeLoss, restoreView } from '../restoreView';
+import { handles } from './handles';
+import { lot } from './lane';
+import { hill, meadow } from './meadow';
+
+const params = new URLSearchParams(location.search);
+const phone = params.has('tier') ? params.get('tier') === 'phone' : matchMedia('(pointer:coarse)').matches;
+const get = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
+const busy = get('busy'),
+  panel = get('panel'),
+  tags = get('tags'),
+  stats = get('stats');
+const seed = get<HTMLInputElement>('seed'),
+  stack = get<HTMLInputElement>('stack'),
+  pattern = get<HTMLSelectElement>('pattern');
+let recipe = cottageRecipe(),
+  night = params.has('evening');
+if (/^\d+$/.test(params.get('seed') ?? '')) recipe.seed = Math.min(4294967295, Number(params.get('seed')));
+type Mode = 'house' | 'compare' | 'village';
+let mode: Mode = params.get('village') === '40' ? 'village' : params.has('compare') ? 'compare' : 'house';
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(43, innerWidth / innerHeight, 0.035, 1100);
+const rendererFor = async () => {
+  const r = new T.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
+  r.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.3 : 1.8));
+  r.setSize(innerWidth, innerHeight);
+  await r.init();
+  observeLoss(r, () => {});
+  return r;
+};
+let renderer = await rendererFor();
+document.body.prepend(renderer.domElement);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.minDistance = 0.45;
+orbit.maxDistance = 340;
+orbit.maxPolarAngle = 1.565;
+orbit.enableDamping = false;
+type Houses = ReturnType<typeof villageSteps> extends Generator<string, infer V, void> ? V : never;
+let village: Houses | undefined,
+  land: ReturnType<typeof meadow> | undefined,
+  sites: CottageSite[] = [];
+let frame = 0,
+  built = 0,
+  request = 0,
+  building = false;
+function layout() {
+  const base = buildCottage(recipe);
+  if (mode === 'house') return [{ house: base, x: 0, y: 0, z: 0 }];
+  if (mode === 'compare')
+    return ([0, 1, 2, 3] as const).map((force, i) => ({
+      house: base,
+      x: (i - 1.5) * (recipe.width + 2.5),
+      y: 0,
+      z: 0,
+      force,
+    }));
+  return Array.from({ length: 40 }, (_, i) => {
+    const { x, z, turn } = lot(i);
+    const seed = (recipe.seed + i * 701) >>> 0;
+    const house = buildCottage(
+      i === 0
+        ? recipe
+        : {
+            ...recipe,
+            seed,
+            wear: Math.min(1, recipe.wear * 0.45 + sample(seed, 13) * 0.86),
+            width: 6 + sample(seed, 2) * 5,
+            depth: 5 + sample(seed, 7) * 3.5,
+            rise: 1.9 + sample(seed, 8) * 2.1,
+            floors: sample(seed, 9) < 0.23 ? 2 : 1,
+            bays: 3 + Math.floor(sample(seed, 10) * 3),
+          },
+    );
+    return { house, x, y: hill(x, z), z, turn };
+  });
+}
+function look(distance: number, yaw = -0.48, pitch = 0.31, zoom = 1) {
+  const h = recipe.floorHeight * recipe.floors + recipe.rise;
+  orbit.target.set(0, mode === 'village' ? 1 : h * 0.35, 0);
+  camera.position
+    .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+    .multiplyScalar(distance)
+    .add(orbit.target);
+  camera.zoom = zoom;
+  camera.updateProjectionMatrix();
+  orbit.update();
+}
+function fit() {
+  const aspect = innerWidth / innerHeight;
+  const height = recipe.floorHeight * recipe.floors + recipe.rise + 1;
+  if (mode === 'compare') look(Math.max(29, (5.7 * (recipe.width + 2.5)) / aspect), 0, 0.105);
+  else if (mode === 'village') {
+    orbit.target.set(-6, 1, -77);
+    camera.position.set(24, aspect > 1 ? 11 : 15, -78);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    orbit.update();
+  } else {
+    const size = Math.max(2.88 * height, (1.53 * (recipe.width + 0.46 * recipe.depth + 1)) / aspect);
+    const distance = Math.min(17.9, Math.max(15, size));
+    look(distance, -0.52, 0.305, distance / size);
+  }
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  fit();
+}
+window.addEventListener('resize', resize);
+const updateButtons = () => {
+  for (const id of ['house', 'compare', 'village']) get(id).setAttribute('aria-pressed', String(mode === id));
+  get('day').textContent = night ? 'Noon' : 'Evening';
+  document.body.classList.toggle('night', night);
+};
+let resetCamera = true;
+async function grow() {
+  if (building) return;
+  building = true;
+  busy.hidden = false;
+  try {
+    while (built !== request) {
+      const wanted = request;
+      busy.textContent = mode === 'village' ? 'Raising 40 houses…' : 'Raising the frame…';
+      await new Promise((r) => setTimeout(r, 0));
+      const next = layout(),
+        dusk = night;
+      let slice = performance.now();
+      const homes = await inSteps(villageSteps(next, dusk), () => {
+        if (performance.now() - slice > 12)
+          return new Promise<void>((done) =>
+            setTimeout(() => {
+              slice = performance.now();
+              done();
+            }, 0),
+          );
+      });
+      if (wanted !== request) {
+        homes.dispose();
+        continue;
+      }
+      const ground = meadow(next, dusk);
+      village?.dispose();
+      land?.dispose();
+      sites = next;
+      village = homes;
+      land = ground;
+      scene.background = new T.Color(dusk ? 0x464363 : 0xc9e6ea);
+      scene.fog = new T.FogExp2(dusk ? 0x625978 : 0xc9e6ea, mode === 'village' ? 0.003 : 0.0005);
+      scene.add(village.group, land.group);
+      if (resetCamera) fit();
+      resetCamera = false;
+      tags.hidden = mode !== 'compare';
+      tags.replaceChildren(
+        ...['Close', 'Middle', 'Far', 'Horizon'].map((name, i) => {
+          const el = document.createElement('span');
+          el.textContent = name + ' · ' + sites[0].house.levels[i].triangles;
+          return el;
+        }),
+      );
+      await village.warm(renderer, scene, camera);
+      built = wanted;
+    }
+    busy.hidden = true;
+  } catch (e) {
+    busy.textContent = 'Could not build the cottage. Reset to try again.';
+    throw e;
+  } finally {
+    building = false;
+  }
+}
+let timer = 0;
+function rebuild(reset = false) {
+  resetCamera ||= reset;
+  updateButtons();
+  clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    request++;
+    void grow();
+  }, 100);
+}
+const sliders = new Map<keyof typeof cottageLimits, HTMLInputElement>();
+for (const [k, name] of Object.entries({
+  width: 'Width',
+  depth: 'Depth',
+  floors: 'Floors',
+  floorHeight: 'Floor height',
+  rise: 'Roof rise',
+  overhang: 'Overhang',
+  bays: 'Front bays',
+  wear: 'Weathering',
+})) {
+  const key = k as keyof typeof cottageLimits;
+  const [min, max, step] = cottageLimits[key];
+  const label = document.createElement('label'),
+    out = document.createElement('output'),
+    input = document.createElement('input');
+  label.textContent = name;
+  label.append(out, input);
+  get('fields').append(label);
+  Object.assign(input, { type: 'range', min, max, step });
+  input.setAttribute('aria-label', name);
+  input.oninput = () => {
+    recipe = cottageRecipe({ ...recipe, [key]: input.valueAsNumber });
+    out.textContent = input.value + (step < 1 && key !== 'wear' ? ' m' : '');
+    rebuild(mode === 'compare' || key === 'floors');
+  };
+  sliders.set(key, input);
+}
+function sync() {
+  seed.value = String(recipe.seed);
+  pattern.value = recipe.pattern;
+  stack.checked = recipe.chimney;
+  for (const [k, input] of sliders) {
+    input.value = String(recipe[k]);
+    input.previousElementSibling!.textContent =
+      String(recipe[k]) + (cottageLimits[k][2] < 1 && k !== 'wear' ? ' m' : '');
+  }
+}
+seed.onchange = () => {
+  if (seed.value && seed.validity.valid) {
+    recipe.seed = seed.valueAsNumber;
+    rebuild();
+  } else sync();
+};
+stack.onchange = () => {
+  recipe.chimney = stack.checked;
+  rebuild();
+};
+pattern.onchange = () => {
+  recipe.pattern = pattern.value as CottageRecipe['pattern'];
+  rebuild();
+};
+const held = new Set<keyof CottageRecipe>();
+const dice = document.createElement('button');
+dice.textContent = 'Roll unlocked';
+dice.className = 'dice';
+panel.insertBefore(dice, get('fields'));
+for (const [key, input] of [...sliders.entries(), ['seed', seed], ['pattern', pattern], ['chimney', stack]] as [
+  keyof CottageRecipe,
+  HTMLElement,
+][]) {
+  const button = document.createElement('button');
+  const row = document.createElement('div');
+  row.className = 'row rule';
+  const label = input.parentElement!;
+  label.before(row);
+  row.append(label, button);
+  button.textContent = 'Lock';
+  button.setAttribute('aria-label', 'Lock ' + key);
+  button.onclick = () => {
+    if (held.has(key)) held.delete(key);
+    else held.add(key);
+    button.setAttribute('aria-pressed', String(held.has(key)));
+    button.textContent = held.has(key) ? 'Held' : 'Lock';
+  };
+}
+dice.onclick = () => {
+  const roll = Math.floor(Math.random() * 4294967296);
+  for (const [i, k] of Object.keys(cottageLimits).entries()) {
+    const key = k as keyof typeof cottageLimits;
+    if (held.has(key)) continue;
+    const [a, b, step] = cottageLimits[key];
+    Object.assign(recipe, {
+      [key]: Number((a + step * Math.floor(sample(roll, i) * (Math.round((b - a) / step) + 1))).toFixed(2)),
+    });
+  }
+  if (!held.has('chimney')) recipe.chimney = sample(roll, 141) > 0.4;
+  if (!held.has('pattern'))
+    recipe.pattern = (['plain', 'braces', 'cross'] as const)[Math.floor(sample(roll, 142) * 3)];
+  sync();
+  rebuild(true);
+};
+get('roll').onclick = () => {
+  if (held.has('seed')) return;
+  recipe.seed = (recipe.seed + 1) >>> 0;
+  sync();
+  rebuild();
+};
+get('reset').onclick = () => {
+  recipe = cottageRecipe();
+  held.clear();
+  for (const button of panel.querySelectorAll<HTMLButtonElement>('.rule button[aria-pressed]')) {
+    button.textContent = 'Lock';
+    button.setAttribute('aria-pressed', 'false');
+  }
+  sync();
+  rebuild(true);
+};
+get('day').onclick = () => {
+  night = !night;
+  rebuild();
+};
+get('home').onclick = fit;
+for (const id of ['house', 'compare', 'village'] as const)
+  get(id).onclick = () => {
+    mode = id;
+    rebuild(true);
+  };
+function edit(open: boolean) {
+  panel.hidden = !open;
+  get('edit').setAttribute('aria-expanded', String(open));
+}
+get('edit').onclick = () => edit(panel.hidden);
+get('close').onclick = () => edit(false);
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') edit(false);
+});
+let lastDraws = -1,
+  lastTriangles = -1;
+const shape = handles(
+  camera,
+  () => ({ ...recipe, storey: recipe.floorHeight, z: 0 }),
+  (key, delta, base) => {
+    const [a, b, step] = cottageLimits[key];
+    const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 5))));
+    if (value === recipe[key]) return;
+    recipe = cottageRecipe({ ...recipe, [key]: Number(value.toFixed(2)) });
+    sync();
+    rebuild();
+  },
+);
+function draw() {
+  if (!village) return;
+  orbit.update();
+  shape(mode === 'house' && panel.hidden);
+  village.update(camera);
+  renderer.info.reset();
+  renderer.render(scene, camera);
+  frame++;
+  const info = renderer.info.render;
+  if (info.drawCalls !== lastDraws || info.triangles !== lastTriangles) {
+    lastDraws = info.drawCalls;
+    lastTriangles = info.triangles;
+    stats.textContent =
+      ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2') +
+      ' · ' +
+      info.drawCalls +
+      ' draws · ' +
+      info.triangles.toLocaleString() +
+      ' triangles';
+  }
+  if (!tags.hidden)
+    sites.forEach((s, i) => {
+      const here = new T.Vector3(s.x, s.y, s.z + s.house.recipe.depth / 2).project(camera);
+      const tag = tags.children[i] as HTMLElement;
+      tag.style.left = (1 + here.x) * 50 + '%';
+      tag.style.top = (1 - here.y) * 50 + '%';
+    });
+}
+const recovery = restoreView('cottages', document.body, async (old) => {
+  const next = await rendererFor();
+  orbit.disconnect();
+  old.domElement.replaceWith(next.domElement);
+  orbit.connect(next.domElement);
+  renderer = next;
+  lastDraws = -1;
+  try {
+    old.dispose();
+  } catch {
+    /* Context lost. */
+  }
+  await village?.warm(next, scene, camera);
+  await next.setAnimationLoop(draw);
+  return next;
+});
+sync();
+updateButtons();
+request++;
+await grow();
+draw();
+recovery.watch(renderer);
+await renderer.setAnimationLoop(draw);
+Object.assign(window, {
+  __fresnel: {
+    stats: () => ({
+      frames: frame,
+      draws: renderer.info.render.drawCalls,
+      triangles: renderer.info.render.triangles,
+    }),
+  },
+  __cottages: {
+    get renderer() {
+      return renderer;
+    },
+    get ready() {
+      return !building && busy.hidden;
+    },
+    get sites() {
+      return sites;
+    },
+    get built() {
+      return built;
+    },
+    look,
+    draw,
+    orbit,
+    camera,
+    set(input: Partial<CottageRecipe>, evening = false, display: Mode = 'house') {
+      recipe = cottageRecipe(input);
+      night = evening;
+      mode = display;
+      sync();
+      updateButtons();
+      request++;
+      resetCamera = true;
+      return grow();
+    },
+  },
+});
+const family = get<HTMLSelectElement>('family');
+family.onchange = () => {
+  params.set('style', family.value);
+  location.search = params.toString();
+};

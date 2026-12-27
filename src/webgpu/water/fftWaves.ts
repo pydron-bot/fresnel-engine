@@ -22,6 +22,17 @@ import {
   uvec2, vec2, vec4,
 } from 'three/tsl';
 
+// The browser's own WebGPU objects. The library is built without `@webgpu/types`, so only what is used here is named.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type GPUDevice = any;
+type GPUBuffer = any;
+type GPUTexture = any;
+type GPUBindGroup = any;
+type GPUComputePipeline = any;
+/* eslint-enable @typescript-eslint/no-explicit-any */
+/** The usage bits from the WebGPU standard. */
+const GPUBufferUsage = { COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 } as const;
+
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const G = 9.81;
