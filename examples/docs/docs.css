@@ -34,28 +34,31 @@
   text-size-adjust: 100%;
   scroll-padding-top: calc(var(--bar) + env(safe-area-inset-top) + 18px);
 }
-:root[data-light='dark'] {
-  color-scheme: dark;
-  --page: #101923;
-  --panel: #17232f;
-  --code: #0b131b;
-  --text: #e3ebf0;
-  --quiet: #a5b7c4;
-  --rule: #273643;
-  --edge: #41535f;
-  --link: #75e4cd;
-  --lit: #1b3a40;
-  --gold: #ffc873;
-  --gold-lit: #362d20;
-  --c-comment: #8fa3b1;
-  --c-key: #d3a6f5;
-  --c-string: #9be5ae;
-  --c-number: #ffc08a;
-  --c-type: #8bd3f5;
-  --c-call: #a3c4ff;
-  --shade: rgb(3 8 13 / 65%);
+/* Paper stays white. */
+@media screen {
+  :root[data-light='dark'] {
+    color-scheme: dark;
+    --page: #101923;
+    --panel: #17232f;
+    --code: #0b131b;
+    --text: #e3ebf0;
+    --quiet: #a5b7c4;
+    --rule: #273643;
+    --edge: #41535f;
+    --link: #75e4cd;
+    --lit: #1b3a40;
+    --gold: #ffc873;
+    --gold-lit: #362d20;
+    --c-comment: #8fa3b1;
+    --c-key: #d3a6f5;
+    --c-string: #9be5ae;
+    --c-number: #ffc08a;
+    --c-type: #8bd3f5;
+    --c-call: #a3c4ff;
+    --shade: rgb(3 8 13 / 65%);
+  }
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-light='light']) {
     color-scheme: dark;
     --page: #101923;
@@ -304,6 +307,7 @@ summary::-webkit-details-marker {
   color: var(--quiet);
   font-size: 0.92rem;
 }
+.dots,
 .menu-foot .light {
   display: none;
 }
@@ -979,7 +983,7 @@ mark {
 }
 
 /* --- A phone, or a narrow window --- */
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   /* Without the script the menu opens as the target of its link. */
   #menu {
     position: fixed;
@@ -1198,6 +1202,22 @@ mark {
     background: var(--gold);
     font-size: 0;
   }
+  .dots {
+    display: block;
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0 12px;
+    font-size: 0.86rem;
+  }
+  .dots::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--gold);
+  }
   #menu summary {
     min-height: 40px;
   }
@@ -1274,15 +1294,51 @@ mark {
   }
 }
 @media print {
+  :root {
+    font-size: 11pt;
+  }
   .top,
   #menu,
   .beside,
-  .steps,
+  .contents,
+  .uses,
   .tools,
+  .steps,
+  .anchor,
+  .card i,
   .code button {
     display: none !important;
   }
-  body {
-    display: block;
+  main {
+    padding: 0;
+  }
+  article {
+    max-width: none;
+  }
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.86em;
+  }
+  .table {
+    overflow: visible;
+  }
+  .card,
+  .shots,
+  .drawing,
+  .note,
+  tr {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  .code figcaption {
+    break-after: avoid;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
   }
 }

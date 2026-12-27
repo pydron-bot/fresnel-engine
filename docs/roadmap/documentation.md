@@ -81,12 +81,14 @@ Work logs, plans and reports are not in the reader. A link to one leads to GitHu
 4. Run `npm run docs:sync`. It copies the code of `file=` blocks and works out from the imports whether the page is supported or experimental.
 5. Read it with `npm run dev` at `/docs/`.
 
+`words` in `docs/site.json` leads search from other names for a thing to ours: "pathfinding" finds the page on `NavMesh`. Add a new page there when people will ask for it by another word.
+
 The 16 guides that `tests/docsSnippets.test.ts` compiles keep plain `ts` blocks until release 2 replaces that test. A link alone on its line to a live page in `site.json` becomes a card with a picture.
 
 ## Checks
 
 - `tests/docsSite.test.ts` needs no browser: pages, links, headings, code, statuses, named source files, and the checks themselves on wrong samples.
-- `npm run test:docs` opens the built site: every page at 390 px, others at 320, 740 × 355 and 1280 px, light and dark, menu, search, copy, wrap, one page without JavaScript, and three unopened pages offline. It runs in CI beside the API reference.
+- `npm run test:docs` opens the built site: every page at 390 px, others at 320, 740 × 355 and 1280 px, light and dark, menu, search, copy, wrap, print, one page without JavaScript, and three unopened pages offline. It runs in CI beside the API reference.
 - By hand, each release: read the new pages on an iPhone, play *Night Round* there from the published address, and follow one lesson on a clean computer. None of this has been done yet.
 
 ## Steps

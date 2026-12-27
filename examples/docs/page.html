@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{{title}}</title>
     <meta name="description" content="{{description}}" />
+    <meta property="og:title" content="{{title}}" />
+    <meta property="og:description" content="{{description}}" />
+    <meta property="og:site_name" content="Fresnel documentation" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#101923" media="(prefers-color-scheme: dark)" />
@@ -45,7 +48,9 @@
       <a class="menu-home" href="./index.html">All pages</a>
       {{menu}}
       <div class="menu-foot">
+        <p class="dots">Names on these pages may change</p>
         <a href="../learn/index.html">API reference</a>
+        <a class="guide out" href="{{guide}}" rel="noopener">Developer Guide</a>
         <label class="light"
           >Colours
           <select>

@@ -150,18 +150,20 @@ function home({ site, pages, picture }) {
 const searchIndex = (pages) =>
   pages.map((page) => [page.name, page.title, page.section.title, page.text, page.sections.slice(1).map(({ id, title, text }) => [id, title, text])]);
 
-/** The other words of each page's text, for search. A word on most pages finds nothing, so it is left out. */
+/**
+ * The words under each heading of each page, with the names in its code, for search. A word on many pages finds nothing,
+ * so it is left out.
+ */
 function pageWords(pages) {
-  const words = pages.map(({ html }) => {
-    const text = html
-      .replace(/<figure[^]*?<\/figure>/g, ' ')
-      .replace(/<[^>]+>|&#?\w+;/g, ' ')
-      .toLowerCase();
-    return new Set(text.match(/\p{L}[\p{L}\d-]{2,}/gu));
-  });
+  const words = pages.map(({ html }) =>
+    html.split(/(?=<h[1-6] id=)/).map((part) => {
+      const text = part.replace(/<h[1-6] [^]*?<\/h[1-6]>|<svg[^]*?<\/svg>/g, ' ').replace(/<[^>]+>|&#?\w+;/g, ' ');
+      return new Set(text.toLowerCase().match(/\p{L}[\p{L}\d-]{2,}/gu));
+    }),
+  );
   const uses = new Map();
-  for (const word of words.flatMap((all) => [...all])) uses.set(word, (uses.get(word) ?? 0) + 1);
-  return words.map((all) => [...all].filter((word) => uses.get(word) <= pages.length / 3).sort().join(' '));
+  for (const page of words) for (const word of new Set(page.flatMap((part) => [...part]))) uses.set(word, (uses.get(word) ?? 0) + 1);
+  return words.map((page) => page.map((part) => [...part].filter((word) => uses.get(word) <= pages.length / 3).sort().join(' ')));
 }
 
 /** Every export's name by import path, supported and experimental, for searching without the API reference. */
@@ -177,7 +179,8 @@ export function docsFiles() {
   if (problems.length) throw new Error('The documentation has mistakes:\n' + problems.join('\n'));
   const { files } = all;
   const frame = readFileSync('examples/docs/page.html', 'utf8');
-  const put = (name, fields) => files.set(name, frame.replace(/\{\{(\w+)\}\}/g, (_, key) => fields[key]));
+  const guide = `${all.site.repository}/blob/main/docs/GUIDE.md`;
+  const put = (name, fields) => files.set(name, frame.replace(/\{\{(\w+)\}\}/g, (_, key) => ({ guide, ...fields })[key]));
   for (const page of all.pages)
     put(page.name + '.html', {
       title: escape(page.title) + ' · Fresnel documentation',
@@ -192,5 +195,6 @@ export function docsFiles() {
   files.set('search.json', JSON.stringify(searchIndex(all.pages)));
   files.set('words.json', JSON.stringify(pageWords(all.pages)));
   files.set('names.json', JSON.stringify(apiNames()));
+  files.set('asked.json', JSON.stringify(all.site.words.map((one) => [one.ask, one.names, one.pages])));
   return files;
 }

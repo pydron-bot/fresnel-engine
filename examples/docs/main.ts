@@ -77,9 +77,16 @@ phone.addEventListener('change', () => openMenu(false));
 
 const light = one<HTMLSelectElement>('.light select');
 light.value = root.dataset.light ?? 'auto';
+/** The browser's own bars take the page's colour too. */
+const colourBars = (): void => {
+  for (const bar of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) bar.content = getComputedStyle(root).backgroundColor;
+};
+colourBars();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colourBars);
 light.addEventListener('change', () => {
   root.dataset.light = light.value;
   choice.set('light', light.value);
+  colourBars();
 });
 
 // --- Code ------------------------------------------------------------------------------------------------------------
@@ -138,7 +145,9 @@ const dialog = one<HTMLDialogElement>('#search');
 const field = one<HTMLInputElement>('input', dialog);
 const found = one('.found', dialog);
 const count = one('.count', dialog);
-let index: Promise<{ pages: Page[]; texts: string[]; names: Record<string, [supported: string, experimental: string]> }> | undefined;
+type Asked = [words: string, names: string, pages: string];
+type Index = { pages: Page[]; texts: string[][]; names: Record<string, [supported: string, experimental: string]>; asked: Asked[] };
+let index: Promise<Index> | undefined;
 
 const read = async (file: string) => {
   const answer = await fetch('./' + file);
@@ -146,29 +155,57 @@ const read = async (file: string) => {
   return answer.json();
 };
 const readIndex = () =>
-  (index ??= Promise.all(['search.json', 'words.json', 'names.json'].map(read))
-    .then(([pages, texts, names]) => ({ pages, texts, names }))
+  (index ??= Promise.all(['search.json', 'words.json', 'names.json', 'asked.json'].map(read))
+    .then(([pages, texts, names, asked]) => ({ pages, texts, names, asked }))
     .catch((error) => {
       index = undefined;
       throw error;
     }));
+
+const FILLERS = new Set('a add an and are can create do does for from game get how i in is it make my of on or the to use what where which with you your'.split(' '));
+
+/** The words to look for, without the small ones of a question. */
+function wordsOf(asked: string): string[] {
+  const all = asked
+    .toLowerCase()
+    .split(/[\s,?!"“”()]+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const words = all.filter((word) => !FILLERS.has(word));
+  return words.length ? words : all;
+}
+const single = (word: string) => word.replace(/(?<=[a-z]{2})ies$/, 'y').replace(/(?<=[a-z]{3}[^s])s$/, '');
 
 /** How well a text answers the words: 0 when one of them is missing. */
 function rate(text: string, words: string[]): number {
   const lower = text.toLowerCase();
   let score = 0;
   for (const word of words) {
-    const at = lower.indexOf(word);
-    if (at < 0) return 0;
-    score += at === 0 ? 3 : /[\s(“"'·/-]/.test(lower[at - 1]) ? 2 : 1;
+    // The start of a word counts, or the middle of one when enough has been typed.
+    const start = (' ' + lower).search(new RegExp('[^\\p{L}\\p{N}]' + word.replace(/[^\p{L}\p{N}]/gu, '\\$&'), 'u'));
+    if (start < 0 && (word.length < 4 || !lower.includes(word))) return 0;
+    score += start === 0 ? 3 : start > 0 ? 2 : 1;
   }
   return score / words.length + words.join(' ').length / (lower.length + 20);
 }
 
-function guides(pages: Page[], texts: string[], words: string[]): Hit[] {
+/** What site.json knows people ask for by another name: “pathfinding” is Finding the way, and `NavMesh`. */
+function known(asked: Asked[], words: string[]) {
+  const pages = new Map<string, number>(),
+    names = new Set<string>();
+  for (const [all, itsNames, itsPages] of asked) {
+    const each = all.split(' ');
+    const fits = words.filter((word) => each.some((one) => (word.length > 2 ? one.startsWith(word) : one === word))).length / words.length;
+    if (fits <= 0.5) continue;
+    for (const [i, name] of itsPages.split(' ').entries()) pages.set(name, Math.max(pages.get(name) ?? 0, 6 - i * 0.5));
+    for (const name of itsNames.split(' ')) names.add(name);
+  }
+  return { pages, names };
+}
+
+function guides({ pages, texts }: Index, words: string[], also: Map<string, number>): Hit[] {
   const hits: Hit[] = [];
   for (const [i, [name, pageTitle, section, text, headings]] of pages.entries()) {
-    const own = Math.max(rate(pageTitle, words) * 4, rate(pageTitle + ' ' + text, words) * 1.5);
+    const own = Math.max(rate(pageTitle, words) * 4, rate(pageTitle + ' ' + text, words) * 1.5, also.get(name) ?? 0);
     if (own) hits.push({ href: `./${name}.html`, title: pageTitle, under: section, text, score: own });
     const inside = headings
       .map(([id, heading, sentence]) => ({
@@ -186,27 +223,49 @@ function guides(pages: Page[], texts: string[], words: string[]): Hit[] {
       .filter((hit) => hit.score)
       .sort((a, b) => b.score - a.score);
     hits.push(...inside.slice(0, 3));
-    if (own || inside.length) continue;
-    // Somewhere in its text: the browser goes to the word itself.
-    const there = words.map((word) => (' ' + texts[i]).split(' ' + word)[1]?.split(' ')[0]);
-    if (there.some((rest) => rest === undefined)) continue;
-    const word = words[0] + there[0];
-    hits.push({ href: `./${name}.html#:~:text=${encodeURIComponent(word)}`, title: pageTitle, under: section, text: `In the text: ${word}`, score: 0.1 });
+    if (inside.length) continue;
+    // Somewhere in the text: the first part that has every word, and the browser goes to the first word itself.
+    const wordIn = (part: string, word: string) => (' ' + part).split(' ' + word)[1]?.split(' ')[0];
+    const parts = texts[i].map((part, at) => ({ at, rest: words.map((word) => wordIn(part, word)) })).filter(({ rest }) => rest.every((one) => one !== undefined));
+    if (!parts.length) {
+      if (own || !words.every((word) => texts[i].some((part) => wordIn(part, word) !== undefined))) continue;
+      hits.push({ href: `./${name}.html`, title: pageTitle, under: section, text, score: 0.1 });
+      continue;
+    }
+    const [{ at, rest }] = parts;
+    const heading = headings[at - 1];
+    if (own && !heading) continue;
+    const full = words.map((word, n) => word + rest[n]);
+    hits.push({
+      href: `./${name}.html#${heading?.[0] ?? ''}:~:text=${encodeURIComponent(full[0])}`,
+      title: heading?.[1] ?? pageTitle,
+      under: heading ? pageTitle : section,
+      text: 'In the text: ' + full.join(', '),
+      score: 0.2 + parts.length / 10,
+    });
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, 12);
 }
 
-function exports(names: Record<string, [string, string]>, words: string[]): Hit[] {
-  const hits: Hit[] = [];
-  const joined = words.join('');
+function exports({ names }: Index, words: string[], also: Set<string>): Hit[] {
+  const hits = new Map<string, Hit>();
+  // `GamePipeline.render()` is looked up as GamePipeline.
+  const joined = words.join('').split('.')[0];
+  if (!joined) return [];
+  // A capital starts a word inside a name: “tree” is in TreeRecipe and not in StreetRgb.
+  const starts = words.map((word) => new RegExp(`^${word.replace(/[^a-z\d]/g, '\\$&')}|${word[0].toUpperCase()}${word.slice(1).replace(/[^a-z\d]/g, '\\$&')}`));
   for (const [entry, standings] of Object.entries(names))
     standings.forEach((all, experimental) => {
       for (const name of all ? all.split(' ') : []) {
         const lower = name.toLowerCase();
-        const at = lower.indexOf(joined);
-        const score = lower === joined ? 9 : at === 0 ? 4 : at > 0 ? 2 : words.every((word) => lower.includes(word)) ? 1 : 0;
-        if (score)
-          hits.push({
+        const whole = starts.every((start) => start.test(name));
+        const score = lower === joined ? 9 : also.has(name) ? 5 : lower.startsWith(joined) ? 4 : whole ? 2 : lower.includes(joined) ? 0.5 : 0;
+        if (!score) continue;
+        const same = hits.get(name + experimental);
+        // The same thing from two paths is one answer.
+        if (same) same.under = same.under.replace(/(?= · |$)/, ', ' + entry);
+        else
+          hits.set(name + experimental, {
             href: '../learn/index.html#' + (entry.split('/')[1] ?? 'core') + '/' + name,
             title: name,
             under: entry + (experimental ? ' · experimental' : ''),
@@ -214,7 +273,65 @@ function exports(names: Record<string, [string, string]>, words: string[]): Hit[
           });
       }
     });
-  return hits.sort((a, b) => b.score - a.score).slice(0, 20);
+  return [...hits.values()].sort((a, b) => b.score - a.score).slice(0, 20);
+}
+
+/** The number of letters to change, leave out, add or swap to make one word of the other, or 3 when it is more than 2. */
+function apart(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let before: number[] = [],
+    row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+    }
+    [before, row] = [row, next];
+  }
+  return Math.min(3, row[b.length]);
+}
+
+/** The nearest word the documentation has, for one typed wrong. */
+function nearest({ pages, texts, names, asked }: Index, word: string): string | undefined {
+  if (word.length < 4) return undefined;
+  const far = word.length < 6 ? 1 : 2;
+  let best: string | undefined,
+    least = far + 1;
+  const plain = [...asked.map(([all]) => all), ...pages.map(([, title]) => title.toLowerCase()), ...texts.flat()];
+  for (const one of [...plain, ...Object.values(names).flat().map((all) => all.toLowerCase())].join(' ').split(' ')) {
+    const distance = apart(word, one);
+    if (distance < least) [best, least] = [one, distance];
+  }
+  return best;
+}
+
+/** What answers these words, and the words it answers: others when one was typed wrong or not all are to be found. */
+function answer(all: Index, asked: string): { words: string[]; text: Hit[]; api: Hit[]; instead?: string } {
+  const find = (words: string[]) => {
+    const also = known(all.asked, words);
+    return { words, text: guides(all, words, also.pages), api: exports(all, words, also.names) };
+  };
+  const words = wordsOf(asked);
+  if (!words.length) return { words, text: [], api: [] };
+  let exact = find(words);
+  // “animations” is also looked up as “animation”.
+  if (words.some((word) => single(word) !== word)) {
+    const other = find(words.map(single));
+    if ((other.text[0]?.score ?? 0) > (exact.text[0]?.score ?? 0) || (!exact.api.length && !exact.text.length)) exact = other;
+  }
+  if (exact.text.length || exact.api.length) return exact;
+  const has = (word: string) => {
+    const { text, api } = find([word]);
+    return text.length + api.length > 0;
+  };
+  const mended = words.map((word) => (has(word) ? word : nearest(all, word))).filter((word) => word !== undefined);
+  if (!mended.length) return exact;
+  const other = find(mended);
+  if (other.text.length || other.api.length) return { ...other, instead: mended.join(' ') };
+  // Not all of them together: the longest word says most.
+  const longest = mended.reduce((a, b) => (b.length > a.length ? b : a));
+  return { ...find([longest]), instead: longest };
 }
 
 /** The words of the search set in bold. */
@@ -247,22 +364,35 @@ function list(heading: string, hits: Hit[], words: string[], code = false): HTML
   return box;
 }
 
+/** Where to look when nothing answers. */
+function elsewhere(): HTMLElement {
+  const line = element('p', '', 'hint');
+  const guide = element('a', 'Developer Guide on GitHub');
+  guide.href = one<HTMLAnchorElement>('.menu-foot .guide').href;
+  const pages = element('a', 'list of all pages');
+  pages.href = './index.html';
+  line.append('Look through the ', pages, ', or in the ', guide, ', which covers systems that have no page here yet.');
+  return line;
+}
+
 async function search(): Promise<void> {
   const asked = field.value;
-  const words = asked.toLowerCase().trim().split(/\s+/).filter(Boolean);
   try {
-    const { pages, texts, names } = await readIndex();
+    const all = await readIndex();
     if (field.value !== asked) return;
-    if (!words.length) {
+    found.scrollTop = 0;
+    if (!asked.trim()) {
       count.textContent = '';
       found.replaceChildren(element('p', 'Finds guides, the parts of a guide, and every name of the API.', 'hint'));
       return;
     }
-    const [text, api] = [guides(pages, texts, words), exports(names, words)];
-    count.textContent = text.length + api.length ? `${text.length} in the guides, ${api.length === 20 ? 'the first 20' : api.length} in the API` : `Nothing for “${asked.trim()}”. Try a shorter word.`;
-    const boxes = [text.length ? list('Guides', text, words) : '', api.length ? list('API names', api, words, true) : ''];
+    const { words, text, api, instead } = answer(all, asked);
+    const numbers = `${text.length} in the guides, ${api.length === 20 ? 'the first 20' : api.length} in the API`;
+    count.textContent = text.length + api.length ? (instead ? `Nothing for “${asked.trim()}”. For “${instead}”: ` : '') + numbers : `Nothing for “${asked.trim()}”.`;
+    const boxes: (HTMLElement | '')[] = [text.length ? list('Guides', text, words) : '', api.length ? list('API names', api, words, true) : ''];
     // A name typed whole is what is looked for.
     if ((api[0]?.score ?? 0) >= 9 && (text[0]?.score ?? 0) < 9) boxes.reverse();
+    if (!text.length) boxes.push(elsewhere());
     found.replaceChildren(...boxes.filter(Boolean));
   } catch {
     count.textContent = 'Search could not load. Connect once, then try again.';

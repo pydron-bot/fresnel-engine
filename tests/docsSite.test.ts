@@ -60,6 +60,15 @@ describe('documentation: the list of pages', () => {
     for (const page of pages) expect(page.status, `${page.file}: run npm run docs:sync`).toBe(statusOf(importsOf(blocksOf(read(page.file), page.file)), api));
   });
 
+  it('answers other words for a thing with pages and exports that exist', () => {
+    const names = new Set(Object.values(api.entries as Record<string, Record<string, object>>).flatMap((entry) => Object.values(entry).flatMap((all) => Object.keys(all))));
+    for (const { ask, names: itsNames, pages: itsPages } of site.words as { ask: string; names: string; pages: string }[]) {
+      expect(ask).toMatch(/^[a-z]+( [a-z]+)*$/);
+      for (const name of itsNames.split(' ').filter(Boolean)) expect(names, `${ask}: ${name}`).toContain(name);
+      for (const name of itsPages.split(' ')) expect(listed.map((page) => page.name), `${ask}: ${name}`).toContain(name);
+    }
+  });
+
   it('opens live pages that the site builds', () => {
     const built = read('vite.config.ts');
     const used = new Set([...pages.flatMap((page) => [...(page.live ?? []), page.studio ?? []].flat())]);

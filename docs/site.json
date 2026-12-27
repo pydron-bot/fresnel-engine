@@ -45,6 +45,11 @@
           "title": "Release notes",
           "text": "What changed in each version, on GitHub",
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md"
+        },
+        {
+          "title": "Licence",
+          "text": "MIT, for the engine and its tools",
+          "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/LICENSE"
         }
       ]
     }
@@ -199,6 +204,178 @@
     "docs/roadmap/studio-second-hour.md",
     "docs/roadmap/studio-status.md",
     "docs/roadmap/tether-status.md"
+  ],
+  "words": [
+    {
+      "ask": "physics raycast ray hit collide collision collider rigidbody gravity force trigger overlap capsule",
+      "names": "PhysicsWorld createPhysicsWorld CollisionWorld",
+      "pages": "rigid-bodies"
+    },
+    {
+      "ask": "pathfinding navmesh ai npc enemy patrol chase sight bot",
+      "names": "NavMesh Senses",
+      "pages": "navigation guards"
+    },
+    {
+      "ask": "multiplayer netcode networking lag prediction rollback websocket coop",
+      "names": "ReplicationServer ReplicationClient",
+      "pages": "several-players tether-rooms"
+    },
+    {
+      "ask": "animator blend walk run idle clip skeleton rig ik retarget",
+      "names": "Animator CharacterActor",
+      "pages": "animation motion"
+    },
+    {
+      "ask": "character controller player movement jump",
+      "names": "CharacterActor PhysicsWorld",
+      "pages": "rigid-bodies motion"
+    },
+    {
+      "ask": "ragdoll",
+      "names": "ActiveRagdollController RagdollBudgetPool",
+      "pages": "animation"
+    },
+    {
+      "ask": "destroy destruction shatter fracture debris slice",
+      "names": "DebrisPool",
+      "pages": "things-that-break"
+    },
+    {
+      "ask": "joystick thumbstick gamepad keyboard mouse input controls touch key button",
+      "names": "InputManager TouchControls",
+      "pages": "hud-and-menus"
+    },
+    {
+      "ask": "ui gui hud menu canvas button text overlay translate localisation",
+      "names": "HudDocument MenuStack",
+      "pages": "hud-and-menus"
+    },
+    {
+      "ask": "dialogue dialog conversation quest objective cutscene cinematic",
+      "names": "DirectorRun",
+      "pages": "missions director stories"
+    },
+    {
+      "ask": "gameobject entity component ecs node prefab instance nested",
+      "names": "component GameWorld",
+      "pages": "components"
+    },
+    {
+      "ask": "car vehicle drive driving suspension wheel",
+      "names": "VehicleActor",
+      "pages": "first-studio-game rigid-bodies"
+    },
+    {
+      "ask": "boat ship sail",
+      "names": "BoatActor",
+      "pages": "storm-rescue"
+    },
+    {
+      "ask": "water ocean sea wave swim float buoyancy",
+      "names": "WaterSurface",
+      "pages": "rigid-bodies"
+    },
+    {
+      "ask": "camera shake follow zoom orbit",
+      "names": "GameCameraRig",
+      "pages": "director"
+    },
+    {
+      "ask": "sound audio music sfx song score",
+      "names": "AudioBus SoundKit MusicDirector",
+      "pages": "music curbside-music"
+    },
+    {
+      "ask": "tree forest plant grass foliage vegetation",
+      "names": "FoliageField",
+      "pages": "trees"
+    },
+    {
+      "ask": "particle explosion fire smoke vfx effect",
+      "names": "ParticleSystem ExplosionFx",
+      "pages": "rendering-modules"
+    },
+    {
+      "ask": "shader material postprocessing bloom fog lighting light render renderer",
+      "names": "GamePipeline GameSky PostEffect",
+      "pages": "rendering-modules architecture"
+    },
+    {
+      "ask": "day night time clock weather rain snow sky",
+      "names": "TimeOfDay WeatherCycle GameSky",
+      "pages": "rendering-modules"
+    },
+    {
+      "ask": "terrain landscape heightmap ground",
+      "names": "TerrainSystem buildQuadtreeTerrain",
+      "pages": "rendering-modules"
+    },
+    {
+      "ask": "fps performance slow lag quality profiler budget optimise optimize",
+      "names": "QualityManager EngineProfiler GpuTimer",
+      "pages": "rendering-modules checks"
+    },
+    {
+      "ask": "update fixedupdate loop tick frame pause",
+      "names": "EngineLoop",
+      "pages": "architecture"
+    },
+    {
+      "ask": "scene level load switch",
+      "names": "SceneManager",
+      "pages": "projects architecture"
+    },
+    {
+      "ask": "save load localstorage progress checkpoint",
+      "names": "SaveStore",
+      "pages": "compatibility"
+    },
+    {
+      "ask": "load model gltf glb import asset fbx",
+      "names": "GlbInfo VehicleGlbLibrary",
+      "pages": "motion projects"
+    },
+    {
+      "ask": "traffic pedestrian crowd city",
+      "names": "TrafficSystem SidewalkCrowdSim",
+      "pages": "curbside-places"
+    },
+    {
+      "ask": "weapon gun shoot shooting health damage",
+      "names": "WeaponSpec PlayerHealth",
+      "pages": "things-that-break"
+    },
+    {
+      "ask": "deploy host publish pwa itch build release",
+      "names": "installOffline",
+      "pages": "publish tether-rooms"
+    },
+    {
+      "ask": "install npm setup begin beginner getting started tutorial hello example",
+      "names": "",
+      "pages": "first-studio-game gold-rush"
+    },
+    {
+      "ask": "unity godot unreal playcanvas babylon",
+      "names": "",
+      "pages": "architecture first-studio-game"
+    },
+    {
+      "ask": "iphone ios ipad safari android phone mobile browser",
+      "names": "TouchControls",
+      "pages": "checks first-studio-game"
+    },
+    {
+      "ask": "map town level editor workshop",
+      "names": "",
+      "pages": "curbside-places curbside-travel"
+    },
+    {
+      "ask": "upgrade update version migrate breaking",
+      "names": "",
+      "pages": "moving-from-6 compatibility"
+    }
   ],
   "sections": [
     {

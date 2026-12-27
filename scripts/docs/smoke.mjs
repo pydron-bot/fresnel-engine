@@ -15,6 +15,8 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const packed = gzipSync(readFileSync('dist-demo/docs/search.json')).length;
 assert.ok(packed <= 60 * 1024, `search.json is ${packed} bytes packed; keep it under 60 KiB`);
+const words = gzipSync(readFileSync('dist-demo/docs/words.json')).length;
+assert.ok(words <= 90 * 1024, `words.json is ${words} bytes packed; keep it under 90 KiB`);
 
 const server = await preview({
   configFile: false,
@@ -148,6 +150,9 @@ try {
   assert.match(await (await search(phone, 'playground')).textContent(), /playground/, 'a word in the text of a page');
   assert.match(await (await search(phone, 'PhysicsWorld')).textContent(), /PhysicsWorld/);
   assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#experimental\/PhysicsWorld$/);
+  // What people type who know another engine, ask a question or miss a letter.
+  for (const [asked, page] of [['raycast', 'rigid-bodies'], ['pathfinding', 'navigation'], ['how do I add a car', 'first-studio-game'], ['Joystick', 'hud-and-menus'], ['multipalyer', 'several-players'], ['animations', 'animation']])
+    assert.equal(await (await search(phone, asked)).getAttribute('href'), `./${page}.html`, asked);
   await phone.locator('#search input').fill('xyzzyq');
   await phone.locator('.count', { hasText: 'Nothing' }).waitFor();
   await phone.locator('#search input').fill('gold rush');
@@ -183,6 +188,13 @@ try {
   await desk.reload();
   assert.equal(await desk.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 255)');
 
+  // Paper is white, also from a dark screen, and shows long lines of code whole.
+  await desk.locator('.light select').selectOption('dark');
+  await desk.emulateMedia({ media: 'print' });
+  assert.equal(await desk.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 255)');
+  assert.equal(await desk.locator('.top').isVisible(), false);
+  assert.equal(await desk.locator('pre').first().evaluate((e) => getComputedStyle(e).whiteSpaceCollapse + getComputedStyle(e).textWrapMode), 'preservewrap');
+
   // Without JavaScript the page reads, the menu opens and Search leads to the list of pages.
   const plain = await open('phone', 'light', { javaScriptEnabled: false });
   await plain.goto(url + 'rigid-bodies.html');
@@ -212,7 +224,7 @@ try {
 
   assert.equal(problems.length, 0, 'the problems listed here');
   const heaviest = Math.max(...pages.map((page) => statSync(`dist-demo/docs/${page.name}.html`).size));
-  console.log(`Documentation: ${pages.length} pages, search index ${packed} bytes packed, heaviest page ${heaviest} bytes. Phone, small phone, sideways, desktop, light, dark, menu, search, copy, wrap, no JavaScript and offline passed.`);
+  console.log(`Documentation: ${pages.length} pages, search index ${packed} bytes packed, heaviest page ${heaviest} bytes. Phone, small phone, sideways, desktop, light, dark, menu, search, copy, wrap, print, no JavaScript and offline passed.`);
 } finally {
   if (problems.length) console.error(problems.join('\n'));
   await browser.close();
