@@ -29,11 +29,11 @@ export function noiseTexture(size = 256): THREE.DataTexture {
   return t;
 }
 
-export interface Lake { scene: THREE.Scene; update(time: number): void; falcon: THREE.Mesh; perches: Float32Array; dispose(): void }
+export interface Lake { scene: THREE.Scene; update(time: number): void; /** On a narrow screen the reeds stand closer. */ narrow(k: number): void; falcon: THREE.Mesh; perches: Float32Array; dispose(): void }
 
 /** `far`: how far off the flock is. */
 export function buildLake(noise: THREE.Texture, small: boolean, seats: number): Lake {
-  const scene = new THREE.Scene(), time: N = uniform(0), n = (at: N): N => texture(noise, at);
+  const scene = new THREE.Scene(), time: N = uniform(0), narrow: N = uniform(1), n = (at: N): N => texture(noise, at);
   /** What the sky is by direction; the sun went down ahead (−z), a little to the right. */
   const sky = Fn(([d]: N[]) => {
     const h: N = max(d.y, 0).toVar(), flat: N = normalize(vec2(d.x, d.z).add(1e-5)).toVar(), to: N = dot(flat, vec2(0.17, -0.985)).mul(0.5).add(0.5).toVar(), warm: N = pow(to, 3).toVar();
@@ -94,7 +94,7 @@ export function buildLake(noise: THREE.Texture, small: boolean, seats: number): 
     const wind: N = sin(time.mul(0.9).add(a.x.mul(0.35)).add(a.y.mul(0.2))).mul(0.09).add(sin(time.mul(2.3).add(m.z.mul(40))).mul(0.025)).toVar(), to: N = a.w.add(wind).mul(t2).mul(a.z).toVar();
     // A bulrush has its head near the top; a leaf narrows to a point.
     const leaf: N = float(1).sub(t2.mul(t)).toVar(), rush: N = mix(0.45, 3, smoothstep(0.8, 0.83, t).mul(smoothstep(0.999, 0.96, t))).toVar(), side: N = positionGeometry.x.mul(m.x).mul(mix(leaf, rush, m.y)).toVar();
-    const p: N = vec3(a.x.add(side).add(to), t.mul(a.z).mul(float(1).sub(a.w.mul(a.w).mul(t2).mul(0.4))), a.y.add(to.mul(m.z.sub(0.5)))).toVar(), e: N = cameraPosition;
+    const p: N = vec3(a.x.mul(narrow).add(side).add(to), t.mul(a.z).mul(float(1).sub(a.w.mul(a.w).mul(t2).mul(0.4))), a.y.add(to.mul(m.z.sub(0.5)))).toVar(), e: N = cameraPosition;
     high.assign(t);
     dim.assign(m.w);
     const under: N = vec3(p.x, p.y.negate(), p.z).toVar(), on: N = mix(e, under, e.y.div(max(1e-3, e.y.add(p.y)))).toVar();
@@ -113,6 +113,7 @@ export function buildLake(noise: THREE.Texture, small: boolean, seats: number): 
   return {
     scene, falcon, perches,
     update(t) { time.value = t; },
+    narrow(k) { narrow.value = k; },
     dispose() { for (const m of [dome, water, reeds, falcon]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } },
   };
 }

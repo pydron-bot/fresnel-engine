@@ -22,6 +22,8 @@ export interface FlockRules {
   /** Back over the roost from outside it, m/s², and up or down to its height, 1/s². */
   home: number;
   level: number;
+  /** Strays, back to where most of them are, m/s². */
+  together: number;
   /** Half as thick as this a flock is left alone, m. */
   thick: number;
   /** The slow winding of the whole: how strongly (1/s), over how many metres and how many seconds. */
@@ -50,16 +52,29 @@ export interface FlockRules {
 /** Tens of thousands of starlings over their roost. */
 export const STARLINGS: FlockRules = {
   cell: 3, speed: 11, slowest: 8, fastest: 19, near: 1.85, apart: 56, align: 8, gather: 30,
-  home: 7, level: 0.16, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
+  home: 7, level: 0.16, together: 1.2, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
   weight: 9.81, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140, waveTime: 0.55, waveRest: 1.6, clear: 5,
 };
 
 /** A shoal of sardines that keeps together as a ball. */
 export const SARDINES: FlockRules = {
   cell: 0.45, speed: 1.5, slowest: 0.8, fastest: 5, near: 0.3, apart: 14, align: 2.2, gather: 6,
-  home: 2.6, level: 0.5, thick: 1.6, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
+  home: 2.6, level: 0.5, together: 1.1, thick: 1.9, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
   weight: 4, turn: 3.2, rise: 1.8, roll: 5, steep: 1, flee: 42, waveTime: 0.5, waveRest: 1.2, clear: 0.6,
 };
+
+/**
+ * The rules for so many of them. A few thousand spread as wide as a hundred thousand would be a swarm of flies: they fly
+ * closer together, a little slower and more of one mind, so that they still make one dark cloud.
+ */
+export function rulesFor(rules: FlockRules, count: number): FlockRules {
+  const many = Math.cbrt(count / 60_000), k = Math.min(1.1, Math.max(0.5, many ** 0.6)), wide = Math.max(0.35, many), few = Math.min(1, Math.max(0, (1 - many) / 0.54));
+  const less = (n: number, by: number): number => n * (1 - by * few), slow = 0.27;
+  return {
+    ...rules, cell: rules.cell * k, near: rules.near * k, thick: rules.thick * wide, windLong: rules.windLong * wide, clear: rules.clear * Math.max(0.6, k),
+    speed: less(rules.speed, slow), slowest: less(rules.slowest, slow), fastest: less(rules.fastest, slow / 2), align: rules.align * (1 + few), gather: rules.gather * (1 + few / 3), together: rules.together * (1 + few * 1.6), whim: less(rules.whim, 0.5), wind: less(rules.wind, 0.57),
+  };
+}
 
 /** Seconds a step: what is drawn in between goes on from it. */
 export const STEP = 1 / 30;

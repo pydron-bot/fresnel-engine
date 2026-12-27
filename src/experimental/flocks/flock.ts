@@ -16,7 +16,7 @@ import type { QualityTier } from '../../core/quality';
 import { ChipFlock } from './chip';
 import { birdGeometry, birdMaterial, fishGeometry, fishMaterial, type FlockUniforms } from './look';
 import { PageFlock } from './page';
-import { chance, GROUND, SARDINES, STARLINGS, STEP, THINGS, THREATS, type FlockRules, type FlockThing, type FlockWorld } from './rules';
+import { chance, GROUND, rulesFor, SARDINES, STARLINGS, STEP, THINGS, THREATS, type FlockRules, type FlockThing, type FlockWorld } from './rules';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const { modelWorldMatrixInverse, uniform, vec4 } = TSL as N;
@@ -27,7 +27,7 @@ export interface FlockOptions {
   kind?: 'starlings' | 'sardines';
   /** How many; {@link flockCount} knows what a tier can bear. */
   count: number;
-  /** Changes to the rules of its kind. */
+  /** Changes to the rules of its kind, which go by how many there are (`rulesFor`). */
   rules?: Partial<FlockRules>;
   /** The middle of their roost and how far they stray from it, m. */
   home: At & { r: number };
@@ -80,8 +80,8 @@ export class Flock {
   constructor(o: FlockOptions) {
     const kind = o.kind ?? 'starlings', fish = kind === 'sardines', seed = o.seed ?? 1;
     this.renderer = o.renderer;
-    this.rules = { ...(fish ? SARDINES : STARLINGS), ...o.rules };
     this.count = Math.max(1, Math.floor(o.count));
+    this.rules = { ...rulesFor(fish ? SARDINES : STARLINGS, this.count), ...o.rules };
     this.world = {
       home: { ...o.home }, threats: new Float32Array(THREATS * 4), hunter: { x: 0, y: 0, z: 0, r: 0 }, things: new Float32Array(THINGS * 8), call: { x: 0, y: 0, z: 0, pull: 0 }, ground: new Float32Array(GROUND * GROUND).fill(-1e6),
       middle: { x: o.home.x, z: o.home.z, wide: (o.groundWide ?? o.home.r * 8) / GROUND }, roof: o.roof ?? 1e6, time: 0, settling: -1, flying: 1e3, perches: o.perches ?? new Float32Array(0),

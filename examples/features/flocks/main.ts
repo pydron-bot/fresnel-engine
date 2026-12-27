@@ -4,7 +4,7 @@
  * URL: `?scene=sea`, `?count=`, `?drag=flee`, `?tier=`, `?backend=webgl`; for pictures `?still=1` (time only runs when asked).
  */
 import * as THREE from 'three/webgpu';
-import { Flock, flockCount, flocksOnChip, STARLINGS } from 'fresnel-engine/experimental';
+import { Flock, flockCount, flocksOnChip } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -27,18 +27,18 @@ await load.step('scene');
 const chip = flocksOnChip(renderer), most = flockCount('ultra', chip), count = Math.min(most * 2, Math.max(500, Number(params.get('count')) || flockCount(tier, chip)));
 /** Fewer birds make a smaller cloud, and one comes nearer to it. */
 const size = Math.cbrt(count / 60_000), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 3000), noise = noiseTexture();
-const FAR = 158 * size + 25, HIGH = 50 * size + 14, lake = buildLake(noise, small, Math.min(count, 60_000));
+const FAR = 162 * size + 14, HIGH = 50 * size + 7, lake = buildLake(noise, small, Math.min(count, 60_000));
 const birds = new Flock({
-  renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 34 * size }, rules: { windLong: STARLINGS.windLong * Math.max(0.6, size), thick: 10 * size }, ground: () => 0, perches: lake.perches,
+  renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 34 * size ** 0.65 }, ground: () => 0, perches: lake.perches,
 });
 birds.setColours(0x040408, 0x2c1a20);
 lake.scene.add(birds.mesh, birds.mirror(0));
 const THICK = 0.034, reef = buildReef(noise, THICK), fishCount = Math.round(count * 0.6), ball = Math.cbrt(fishCount / 36_000);
 const fish = new Flock({
-  renderer, kind: 'sardines', count: fishCount, seed: 5, home: { x: 0, y: -10, z: -12.5 * ball - 3, r: 3.4 * ball }, roof: -1, rules: { thick: 1.9 * ball }, water: { colour: reef.colour, light: reef.light, thick: THICK },
+  renderer, kind: 'sardines', count: fishCount, seed: 5, home: { x: 0, y: -10, z: -12.5 * ball - 3, r: 3.4 * ball }, roof: -1, water: { colour: reef.colour, light: reef.light, thick: THICK },
 });
 reef.scene.add(fish.mesh);
-const falcon = new Hunt(birds, lake.falcon, 62 * size + 8, 5, 26 * Math.max(0.7, size)), shark = new Hunt(fish, reef.shark, 7 * ball + 2, 6.5, 4, 0.4);
+const falcon = new Hunt(birds, lake.falcon, 62 * size + 8, 5, 26 * Math.max(0.55, size)), shark = new Hunt(fish, reef.shark, 7 * ball + 2, 6.5, 4, 0.4);
 
 let place: 'lake' | 'sea' = params.get('scene') === 'sea' ? 'sea' : 'lake', drag = 'follow', next = 5, time = 0;
 const lab = createLab('flocks', [
@@ -112,6 +112,7 @@ function view(): void {
   camera.rotation.set((place === 'lake' ? Math.atan2(HIGH * 0.76, FAR) : 0.1) + tilt, yaw + Math.sin(time * 0.05) * 0.012, 0, 'YXZ');
   camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 4, w, h);
   camera.updateMatrixWorld();
+  lake.narrow(Math.min(1, Math.max(0.3, aspect / 1.6)));
 }
 function update(dt: number): void {
   time += dt;

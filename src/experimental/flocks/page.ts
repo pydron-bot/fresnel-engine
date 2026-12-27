@@ -103,6 +103,8 @@ export class PageFlock {
     const hx = home.x - x, hy = home.y - y, hz = home.z - z, h = Math.max(1e-3, Math.sqrt(hx * hx + hz * hz)), out = (Math.min(1, Math.max(0, h / home.r - 1) * 1.5) * q.home) / h;
     sx += hx * out; sz += hz * out;
     sy += (hy - Math.min(q.thick, Math.max(-q.thick, hy))) * q.level;
+    const mx = this.middle[0] - x, my = this.middle[1] - y, mz = this.middle[2] - z, m = Math.max(1e-3, Math.sqrt(mx * mx + my * my + mz * mz)), back = (Math.min(1, m / home.r) * q.together) / m;
+    sx += mx * back; sy += my * back; sz += mz * back;
     if (call.pull > 0) {
       const dx = call.x - x, dy = call.y - y, dz = call.z - z, f = call.pull / Math.max(q.near * 4, Math.sqrt(dx * dx + dy * dy + dz * dz));
       sx += dx * f; sy += dy * f; sz += dz * f;

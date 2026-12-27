@@ -168,6 +168,8 @@ export class ChipFlock {
       const h: N = u.home.xyz.sub(p).toVar(), off: N = max(1e-3, length(h.xz)).toVar();
       s.xz.addAssign(h.xz.mul(clamp(off.div(u.home.w).sub(1).mul(1.5), 0, 1).mul(q.home).div(off)));
       s.y.addAssign(h.y.sub(clamp(h.y, -q.thick, q.thick)).mul(q.level));
+      const m: N = middleR.element(0).xyz.sub(p).toVar(), astray: N = max(1e-3, length(m)).toVar();
+      s.addAssign(m.mul(min(1, astray.div(u.home.w)).mul(q.together).div(astray)));
       const c: N = u.call.xyz.sub(p).toVar();
       s.addAssign(c.mul(u.call.w.div(max(q.near * 4, length(c)))));
       const own: N = perchR.element(i).w.toVar(), t: N = u.time.mul(own.add(0.6)).add(own.mul(100)).toVar();
