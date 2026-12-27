@@ -8,6 +8,8 @@ In Studio, open Worlds. Choose **New town** for a flat green site, **Harbour tow
 4. In **Edit**, tap a house or drag it. [Pin](studio-proof/town2-touch-pin.jpg) keeps it in place across street edits. Release returns the lot to the generator. **Wood** traces a closed area with one stroke. Existing circular woods still open.
 5. **Play** starts traffic. Switch **Street → Car → Above**. Drag the hour from 13 to 20 or tap **Dusk**. Street and window lights, fog and sky blend in place. Traffic chooses turns at crossings and follows a curved return at a road end. For the JSON build and editable backup see [Harbour town](studio-towns.md).
 
+To take control or download a standalone web game, see [Walk, drive and publish](studio-town-play.md).
+
 ## Touch recording
 
 | Editor | Taps | Strokes | Time to moving traffic |
