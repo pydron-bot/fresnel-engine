@@ -390,7 +390,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  // Opaque with depthTest on and depthWrite off: draw after all opaque geometry so early-Z skips occluded sky pixels.
+  mesh.renderOrder = 10;
   mesh.layers.set(NO_DEPTH);
   mesh.name = 'curbside-sky';
   const seaEdge = { away: new THREE.Color(), toward: new THREE.Color(), sun: new THREE.Vector2(0, 1) };

@@ -10,10 +10,32 @@ import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
-  abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
+  abs, cameraPosition, cos, dot, float, Fn, fract, If, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
   smoothstep, step, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
+import { NOISE_SIZE, getBakedGrassDetailTexture, getBakedGroundNoiseTexture } from './bakedGroundNoise';
+
+let _useBakedNoise = false;
+let _useBakedFbm = false;
+let _bakedNoiseNode: N = null;
+let _bakedGrassNode: N = null;
+
+/** Toggle hardware-mipmapped baked ground noise & grass detail tiles (`high` and `ultra` only; `phone`/`low`/`medium` untouched). */
+export function setBakedGroundNoise(enabled: boolean, bakeFbm = false): void {
+  _useBakedNoise = enabled;
+  _useBakedFbm = enabled && bakeFbm;
+  if (enabled && !_bakedNoiseNode) {
+    _bakedNoiseNode = texture(getBakedGroundNoiseTexture());
+  }
+  if (enabled && !_bakedGrassNode) {
+    _bakedGrassNode = texture(getBakedGrassDetailTexture());
+  }
+}
+
+export function bakedGrassDetailNode(): N {
+  return _useBakedNoise ? _bakedGrassNode : null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any;
@@ -150,10 +172,21 @@ export const ubHash = Fn(([p]: [N]) => {
   return float(word.shiftRight(uint(22)).bitXor(word)).mul(1 / 4294967296);
 }).setLayout({ name: 'islHash', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
-/** `ubNoise`: smooth value noise, 0..1. */
+/** `ubNoise`: smooth value noise, 0..1 (stays on L1-resident 64 KB `worldLight.noise` so crack positions & cache locality never regress). */
 export const ubNoise = (p: N): N => worldNoise(p);
-/** `ubFbm`: three octaves. */
-export const ubFbm = (p: N): N => worldFbm(p);
+/** `ubFbm`: three octaves (uses single hardware-mipmapped periodic fBm fetch on `high`/`ultra`). */
+export const ubFbm = (p: N): N => {
+  if (_useBakedFbm && _bakedNoiseNode) {
+    return _bakedNoiseNode.sample(vec2(p).mul(1 / NOISE_SIZE)).g;
+  }
+  if (_useBakedNoise && _bakedNoiseNode) {
+    const q = vec2(p).mul(1 / NOISE_SIZE);
+    return _bakedNoiseNode.sample(q).r.mul(0.6)
+      .add(_bakedNoiseNode.sample(q.mul(2.13).add(17 / NOISE_SIZE)).r.mul(0.28))
+      .add(_bakedNoiseNode.sample(q.mul(4.37).add(41 / NOISE_SIZE)).r.mul(0.12));
+  }
+  return worldFbm(p);
+};
 
 const ubBandFn = Fn(([x, a, b, w]: [N, N, N, N]) => {
   return smoothstep(a.sub(w), a.add(w), x).sub(smoothstep(b.sub(w), b.add(w), x));
@@ -233,12 +266,20 @@ export function cloudColumn(xz: N, direction: N): N {
 
 /** `ubCloudShade`: drifting cloud shadows by day, and a flyover's, a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
-  const day = float(1).sub(worldLight.night);
-  const cover = islandEnv.cloudShape.x;
-  const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
-  const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
-  const flyer = float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day));
-  return select(day.lessThan(0.02), float(1), shade.mul(flyer));
+  return Fn(() => {
+    const out = float(1).toVar();
+    const day = float(1).sub(worldLight.night).toVar();
+    If(day.greaterThanEqual(0.02), () => {
+      const cover = islandEnv.cloudShape.x;
+      const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
+      const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
+      out.assign(shade);
+      If(islandFlyer.w.greaterThan(0.5), () => {
+        out.mulAssign(float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day)));
+      });
+    });
+    return out;
+  })();
 }
 
 /** `ubGlint`: a tight sun highlight where the reflection points at the eye, by day only. */
