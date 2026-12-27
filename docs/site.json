@@ -302,7 +302,7 @@
       "pages": "rendering-modules architecture"
     },
     {
-      "ask": "day night time clock weather rain snow sky",
+      "ask": "day night time clock weather rain snow wind sky",
       "names": "TimeOfDay WeatherCycle GameSky",
       "pages": "rendering-modules"
     },

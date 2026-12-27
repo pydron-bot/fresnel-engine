@@ -10,7 +10,9 @@ For an editable graph, a character and a replaceable seat, try [Park walk in Stu
 
 ```ts
 import { Group } from 'three';
-import { AnimPhysics, buildHumanoid, buildHumanoidRig, HUMANOID_BODY, humanoidSkeleton } from 'fresnel-engine/characters';
+import {
+  AnimPhysics, buildHumanoid, buildHumanoidRig, HUMANOID_BODY, humanoidSkeleton,
+} from 'fresnel-engine/characters';
 import { AnimCharacter, AnimLibrary, Animator } from 'fresnel-engine/experimental';
 
 const { dims, clips } = buildHumanoid('Ada', { palette: {}, walkSpeed: 1.3 });
@@ -38,13 +40,17 @@ const animator = new Animator(library, {
     {
       name: 'arms', start: 'none', bones: ['upperArmL', 'upperArmR'],
       states: { none: { motion: null }, aim: { motion: 'Aim' } },
-      transitions: [{ from: 'none', to: 'aim', when: { aiming: true } }, { from: 'aim', to: 'none', when: { aiming: false } }],
+      transitions: [
+        { from: 'none', to: 'aim', when: { aiming: true } },
+        { from: 'aim', to: 'none', when: { aiming: false } },
+      ],
     },
   ],
 });
 animator.onEvent = (e) => console.info(e.name);
 
-const ada = new AnimCharacter(animator, { body: HUMANOID_BODY }), body = new AnimPhysics(ada, { standing: 'ground' });
+const ada = new AnimCharacter(animator, { body: HUMANOID_BODY });
+const body = new AnimPhysics(ada, { standing: 'ground' });
 const bones = animator.skeleton.bind(model);
 
 export function frame(dt: number, speed: number): void {
@@ -84,7 +90,9 @@ A crowd is posed from a few clips by `CharacterModel` (`fresnel-engine/character
 
 ```ts
 import type { Object3D } from 'three';
-import { type CharacterModel, type CharacterPoser, HUMANOID_BODY, type Pose } from 'fresnel-engine/characters';
+import {
+  type CharacterModel, type CharacterPoser, HUMANOID_BODY, type Pose,
+} from 'fresnel-engine/characters';
 import { AnimCharacter, type AnimSkeleton, type AnimSource } from 'fresnel-engine/experimental';
 
 export class Near implements CharacterPoser {
@@ -93,7 +101,10 @@ export class Near implements CharacterPoser {
 
   constructor(readonly who: CharacterModel, private readonly skeleton: AnimSkeleton) {
     const still = { x: 0, z: 0, yaw: 0 };
-    this.source = { skeleton, pose: skeleton.pose(), travel: still, update: () => {}, timeLeft: () => Infinity, travelLeft: (out) => Object.assign(out, still) };
+    this.source = {
+      skeleton, pose: skeleton.pose(), travel: still, update: () => {},
+      timeLeft: () => Infinity, travelLeft: (out) => Object.assign(out, still),
+    };
     this.body = new AnimCharacter(this.source, { body: HUMANOID_BODY });
     who.poser = this;
   }
@@ -105,7 +116,9 @@ export class Near implements CharacterPoser {
     bones.forEach((o, i) => { for (let k = 0; k < 4; k++) pose[o + k] = clips.q[i * 4 + k]; });
     this.body.carry({ x, z, yaw: root.rotation.y });
     this.body.update(dt);
-    bones.forEach((o, i) => { for (let k = 0; k < 4; k++) clips.q[i * 4 + k] = this.body.pose[o + k]; });
+    bones.forEach((o, i) => {
+      for (let k = 0; k < 4; k++) clips.q[i * 4 + k] = this.body.pose[o + k];
+    });
   }
 }
 ```
@@ -139,7 +152,8 @@ import { humanoidRetarget } from 'fresnel-engine/characters';
 import { AnimLibrary, AnimSkeleton, retargetClip } from 'fresnel-engine/experimental';
 
 export function borrow(theirs: Object3D, clip: AnimationClip, ours: AnimSkeleton): AnimLibrary {
-  const source = AnimSkeleton.from(theirs), walk = retargetClip(source, clip, ours, humanoidRetarget(source));
+  const source = AnimSkeleton.from(theirs);
+  const walk = retargetClip(source, clip, ours, humanoidRetarget(source));
   return new AnimLibrary(ours, [walk], { [walk.name]: { travel: 'path' } });
 }
 ```

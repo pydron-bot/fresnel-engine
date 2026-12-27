@@ -67,4 +67,10 @@ npm run test:studio-music-audio
 ROADMAP_SHOTS=/tmp/music-review npm run test:studio-music-controls
 ```
 
-The library test reads the TypeScript definition and checks every key against the control groups and the dedicated editors. Each song passes through the reader and JSON writer. The audio check renders the opening six seconds of every song at 44.1 kHz in stereo with the preview gain and compressor. With the score frozen and air disabled, it requires finite samples, RMS above 0.001 and peaks below full scale. A separate live startup at zero level requires a peak of zero. The last check uses Chromium at the three viewport sizes above. It checks deferred loading, search, five edits during playback, cancellation, undo, reload, export, import, clearing an override and changing a mood section. It also tests the first tap after typing (a step, a section, a chord, a bar number), the keyboard's place in the step sequencer, a value half typed while the music moves on, the bar during live edits, preserving the loop and lane on undo, keeping crash in a full layer list, undo from a slider, a slider only brushed by a scroll, refused text, and undo from a free mood back to its score.
+The library test reads the TypeScript definition and checks every key against the control groups and the dedicated editors. Each song passes through the reader and JSON writer.
+
+The audio check renders the opening six seconds of every song at 44.1 kHz in stereo with the preview gain and compressor. With the score frozen and air disabled, it requires finite samples, RMS above 0.001 and peaks below full scale. A separate live startup at zero level requires a peak of zero.
+
+The last check uses Chromium at the three viewport sizes above. It checks deferred loading, search, five edits during playback, cancellation, undo, reload, export, import, clearing an override and changing a mood section.
+
+It also tests the first tap after typing (a step, a section, a chord, a bar number), the keyboard's place in the step sequencer, a value half typed while the music moves on, the bar during live edits, preserving the loop and lane on undo, keeping crash in a full layer list, undo from a slider, a slider only brushed by a scroll, refused text, and undo from a free mood back to its score.

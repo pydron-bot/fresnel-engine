@@ -12,10 +12,12 @@ WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/web
 
 ```ts
 // Subpath (preferred): only the WebGPU pipeline.
-import { createGpuRenderer, createWorldQuery, buildCrestWater, PRESETS } from 'fresnel-engine/webgpu';
+import {
+  createGpuRenderer, createWorldQuery, buildCrestWater, PRESETS,
+} from 'fresnel-engine/webgpu';
 
-// Or through the main entry, as the `gpu` namespace (the engine's own world modules use some of the same
-// names, e.g. WindField, so the library is namespaced; GamePipeline and GameSky are also top-level exports).
+// Or through the main entry, as the `gpu` namespace: the engine's own world modules use some
+// of the same names, such as WindField. GamePipeline and GameSky are top-level exports too.
 import { gpu } from 'fresnel-engine';
 const { renderer, isWebGPU } = await gpu.createGpuRenderer();
 ```
@@ -175,15 +177,23 @@ Engine modules added on top of the Render Lab port:
 level of detail per tree from its size on screen, fades between levels, and draws the far ones as impostors.
 
 ```ts with=scene
-import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, type BiomeLayout, type BiomeOptions } from 'fresnel-engine/webgpu';
+import {
+  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, type BiomeLayout,
+  type BiomeOptions,
+} from 'fresnel-engine/webgpu';
 
 const layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
 const [x, z] = [12, -8];
-layout.trees.push({ x, y: heightAt(x, z), z, rotY: 1.2, scaleXZ: 0.9, scaleY: 1, species: 'pine' }); // or snag, palm, fanPalm
+layout.trees.push({
+  x, y: heightAt(x, z), z, rotY: 1.2, scaleXZ: 0.9, scaleY: 1,
+  species: 'pine', // or snag, palm, fanPalm
+});
 layout.boulders.push({ x: x + 6, y: heightAt(x + 6, z), z, rotY: 0, scale: 1.5 });
 
 const wind = buildWind();
-const woods = buildBiomeSystem(layout, wind, buildBiomeTextureLibrary(256, 256), pipeline.renderer);
+const woods = buildBiomeSystem(
+  layout, wind, buildBiomeTextureLibrary(256, 256), pipeline.renderer,
+);
 scene.add(woods.group);
 
 // Each frame. The Vector4 is something that parts the grass: x, z, heading, speed.
@@ -226,7 +236,8 @@ Games add their own TSL stages to the pipeline without forking `buildPost`:
 import { screenUV, vec4 } from 'three/tsl';
 
 pipeline.addPostEffect('broadcast', (input, ctx) => {
-  const src = ctx.toTexture(input);            // sampleable (reuses SMAA/TRAA output, else an owned RTT copy)
+  // sampleable (reuses SMAA/TRAA output, else an owned RTT copy)
+  const src = ctx.toTexture(input);
   const c = ctx.toLinear(src.sample(screenUV).rgb);
   return vec4(ctx.toDisplay(c.mul(1.2)), 1);    // a little brighter; replaces the image
 }, /* order */ 0);

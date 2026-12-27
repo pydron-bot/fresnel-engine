@@ -12,14 +12,34 @@ import { Mesh, Scene } from 'three/webgpu';
 
 const scene = new Scene(), mesh = new Mesh();
 const world = createPhysicsWorld();
-world.addBody({ kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0] });
-const crate = world.addBody({ shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0], density: 300 });
-const post = world.addBody({ kind: 'static', shape: { kind: 'box', size: [0.2, 2.4, 0.2] }, position: [5, 1.2, 0] });
-const door = world.addBody({ shape: { kind: 'box', size: [1, 2, 0.1] }, position: [5.7, 1.1, 0] });
-world.addJoint({ kind: 'hinge', a: post, b: door, anchor: [5.15, 1.1, 0], axis: [0, 1, 0], limits: [-1.6, 1.6], motor: { target: 0, stiffness: 40, damping: 12, force: 60 } });
+world.addBody({
+  kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0],
+});
+const crate = world.addBody({
+  shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0], density: 300,
+});
+
+// A door on a post, with a motor that closes it.
+const post = world.addBody({
+  kind: 'static', shape: { kind: 'box', size: [0.2, 2.4, 0.2] }, position: [5, 1.2, 0],
+});
+const door = world.addBody({
+  shape: { kind: 'box', size: [1, 2, 0.1] }, position: [5.7, 1.1, 0],
+});
+world.addJoint({
+  kind: 'hinge', a: post, b: door, anchor: [5.15, 1.1, 0], axis: [0, 1, 0],
+  limits: [-1.6, 1.6], motor: { target: 0, stiffness: 40, damping: 12, force: 60 },
+});
+
+// Someone who walks, and a gate that notices.
 const walker = world.addCharacter({ position: [3, 0, 0] });
-const gate = world.addBody({ kind: 'static', sensor: true, shape: { kind: 'box', size: [2, 2, 1] }, position: [0, 1, 5] });
-world.on('enter', (e) => { if (e.sensor === gate && e.other === walker.body) console.info('through the gate'); });
+const gate = world.addBody({
+  kind: 'static', sensor: true, shape: { kind: 'box', size: [2, 2, 1] },
+  position: [0, 1, 5],
+});
+world.on('enter', (e) => {
+  if (e.sensor === gate && e.other === walker.body) console.info('through the gate');
+});
 
 const debug = createPhysicsDebugView(world);
 scene.add(debug.object);

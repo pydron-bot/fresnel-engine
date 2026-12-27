@@ -79,7 +79,9 @@ A project holds at most 10,000 files, 64 MB in any one, and 1 GB in all. An arch
 Everything is in `fresnel-engine/experimental`, and may change without notice until the Studio shell has used it.
 
 ```ts with=project
-import { IndexedProjectBackend, ProjectStore, projectRef, writeProjectArchive } from 'fresnel-engine/experimental';
+import {
+  IndexedProjectBackend, ProjectStore, projectRef, writeProjectArchive,
+} from 'fresnel-engine/experimental';
 
 const store = new ProjectStore(new IndexedProjectBackend());
 const project = await store.create('Harbour Nights');
@@ -87,7 +89,9 @@ const project = await store.create('Harbour Nights');
 // One step: saved whole or not at all, and undone whole.
 await project.commit('Added the quay', async (draft) => {
   const music = await draft.add('music', 'Night Ferry', score);
-  await draft.add('scene', 'Quay', { version: 1, nodes: [], music: projectRef('music', music) });
+  await draft.add('scene', 'Quay', {
+    version: 1, nodes: [], music: projectRef('music', music),
+  });
 });
 
 const broken = (await project.references()).filter((r) => r.state === 'missing');

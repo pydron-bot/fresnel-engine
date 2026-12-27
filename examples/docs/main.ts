@@ -180,10 +180,11 @@ function rate(text: string, words: string[]): number {
   const lower = text.toLowerCase();
   let score = 0;
   for (const word of words) {
-    // The start of a word counts, or the middle of one when enough has been typed.
-    const start = (' ' + lower).search(new RegExp('[^\\p{L}\\p{N}]' + word.replace(/[^\p{L}\p{N}]/gu, '\\$&'), 'u'));
-    if (start < 0 && (word.length < 4 || !lower.includes(word))) return 0;
-    score += start === 0 ? 3 : start > 0 ? 2 : 1;
+    const plain = word.replace(/[^\p{L}\p{N}]/gu, '\\$&');
+    // The start of a word counts. A short word must be whole, or “car” would find “card”.
+    const found = new RegExp('(^|[^\\p{L}\\p{N}])' + plain + (word.length < 4 ? 's?(?![\\p{L}\\p{N}])' : ''), 'u').exec(lower);
+    if (!found && (word.length < 5 || !lower.includes(word))) return 0;
+    score += !found ? 1 : found.index === 0 && !found[1] ? 3 : 2;
   }
   return score / words.length + words.join(' ').length / (lower.length + 20);
 }
@@ -225,7 +226,12 @@ function guides({ pages, texts }: Index, words: string[], also: Map<string, numb
     hits.push(...inside.slice(0, 3));
     if (inside.length) continue;
     // Somewhere in the text: the first part that has every word, and the browser goes to the first word itself.
-    const wordIn = (part: string, word: string) => (' ' + part).split(' ' + word)[1]?.split(' ')[0];
+    const wordIn = (part: string, word: string) =>
+      (' ' + part)
+        .split(' ' + word)
+        .slice(1)
+        .map((rest) => rest.split(' ')[0])
+        .find((rest) => word.length > 3 || /^s?$/.test(rest));
     const parts = texts[i].map((part, at) => ({ at, rest: words.map((word) => wordIn(part, word)) })).filter(({ rest }) => rest.every((one) => one !== undefined));
     if (!parts.length) {
       if (own || !words.every((word) => texts[i].some((part) => wordIn(part, word) !== undefined))) continue;
@@ -419,8 +425,14 @@ one('form', dialog).addEventListener('submit', (event) => {
 one('form button', dialog).addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', (event) => {
   const target = event.target as Element;
-  // Beside the sheet, or an answer on this very page.
-  if (target === dialog || target.closest('a')?.pathname === location.pathname) dialog.close();
+  if (target === dialog) dialog.close();
+  // An answer on this very page: the keyboard goes on from there, and not from where it was before.
+  const link = target.closest('a');
+  if (link?.pathname !== location.pathname) return;
+  dialog.close();
+  const place = document.getElementById(decodeURIComponent(link.hash.slice(1).split(':~:')[0])) ?? one('h1');
+  place.tabIndex = -1;
+  place.focus({ preventScroll: true });
 });
 dialog.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {

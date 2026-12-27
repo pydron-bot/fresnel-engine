@@ -759,6 +759,10 @@ th {
   font-size: 0.88rem;
   vertical-align: bottom;
 }
+/* A word of code in a narrow column stays whole; markdown.mjs says where a path may break. */
+td code {
+  overflow-wrap: break-word;
+}
 th:last-child,
 td:last-child {
   padding-right: 0;
@@ -920,7 +924,7 @@ td:last-child {
   font-weight: 580;
   letter-spacing: 0;
 }
-.found a {
+.found li a {
   display: grid;
   gap: 1px;
   min-height: 52px;
@@ -933,8 +937,8 @@ td:last-child {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.found a:hover,
-.found a:focus {
+.found li a:hover,
+.found li a:focus {
   background: var(--panel);
 }
 .found code {
@@ -946,7 +950,7 @@ td:last-child {
   color: var(--quiet);
   font-size: 0.84rem;
 }
-.found a > span {
+.found li a > span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -1032,6 +1036,30 @@ mark {
     width: 84px;
     justify-content: flex-end;
   }
+  /* Several rows about one thing: its name stands over them, across the table. */
+  .sets tr {
+    display: grid;
+    grid-template-columns: 1.5fr repeat(var(--rest), 1fr);
+    gap: 0 12px;
+    align-items: end;
+    border-bottom: 1px solid var(--rule);
+  }
+  .sets :is(th, td) {
+    padding: 8px 0;
+    border: 0;
+    text-align: left;
+  }
+  .sets :is(th, td):first-child {
+    grid-column: 1 / -1;
+    padding: 18px 0 2px;
+  }
+  .sets :is(th, td):first-child:empty,
+  .sets th:first-child {
+    display: none;
+  }
+  .sets td {
+    align-self: start;
+  }
   /* A wide table becomes a card for each row, with the column's name beside each value. */
   .wide thead {
     position: absolute;
@@ -1086,7 +1114,7 @@ mark {
   }
   .card img {
     height: 100%;
-    min-height: 170px;
+    min-height: 148px;
   }
   .steps {
     grid-template-columns: 1fr 1fr;
@@ -1292,6 +1320,9 @@ mark {
     box-shadow: inset 1px 0 var(--link);
     color: var(--link);
   }
+}
+@page {
+  margin: 18mm 16mm;
 }
 @media print {
   :root {

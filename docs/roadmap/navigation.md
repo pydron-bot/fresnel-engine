@@ -8,7 +8,10 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 
 ```ts
 import { CollisionWorld } from 'fresnel-engine';
-import { behaviors, BehaviorTree, buildNavTile, senseClearLine, NavAgents, navColliders, navHeightfield, NavMesh, Senses } from 'fresnel-engine/experimental';
+import {
+  behaviors, BehaviorTree, buildNavTile, senseClearLine, NavAgents, navColliders,
+  navHeightfield, NavMesh, Senses,
+} from 'fresnel-engine/experimental';
 
 const world = new CollisionWorld();
 world.addBox('house', 24, -6, 32, 2, 'solid', 5, 0);
@@ -16,7 +19,9 @@ world.addBox('house', 24, -6, 32, 2, 'solid', 5, 0);
 // The floor, tile by tile. What a tile covers: x × 16 m to (x + 1) × 16 m.
 const ground = navHeightfield(2, 2, [0, 0, 0, 0], [120, 120]);
 const mesh = new NavMesh();
-for (const x of [0, 1, 2]) for (const z of [-1, 0]) mesh.mount(buildNavTile({}, x, z, [ground, navColliders(world.queryRadius(0, 0, 200))]));
+const solid = navColliders(world.queryRadius(0, 0, 200));
+for (const x of [0, 1, 2])
+  for (const z of [-1, 0]) mesh.mount(buildNavTile({}, x, z, [ground, solid]));
 
 const agents = new NavAgents(mesh), senses = new Senses(senseClearLine(world));
 const officer = agents.add({ position: { x: 1, y: 0, z: 1 }, speed: 4 });
@@ -26,8 +31,22 @@ const b = behaviors<{ target: string }>();
 const tree = new BehaviorTree(
   b.select(
     'duty',
-    b.when('sees the runner', () => !!eyes.recall('runner')?.seen, b.act('chase', { run: () => (officer.go(eyes.recall('runner')!, 1), 'running'), stop: () => officer.stop() })),
-    b.when('remembers the runner', () => !!eyes.recall('runner'), b.act('go where he was last seen', () => (officer.go(eyes.recall('runner')!), 'running'))),
+    b.when(
+      'sees the runner',
+      () => !!eyes.recall('runner')?.seen,
+      b.act('chase', {
+        run: () => (officer.go(eyes.recall('runner')!, 1), 'running'),
+        stop: () => officer.stop(),
+      }),
+    ),
+    b.when(
+      'remembers the runner',
+      () => !!eyes.recall('runner'),
+      b.act('go where he was last seen', () => {
+        officer.go(eyes.recall('runner')!);
+        return 'running';
+      }),
+    ),
     b.act('patrol', () => 'running'),
   ),
   { target: 'runner' },

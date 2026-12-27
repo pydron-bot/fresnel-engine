@@ -41,6 +41,8 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
     if (!cache.has(file)) cache.set(file, new Set(headingsOf(read(file)).map((heading) => heading.id)));
     return cache.get(file);
   };
+  const titles = new Map(pagesOf(site).map((page) => [page.file, page.title]));
+  const titleOf = (path) => titles.get(path) ?? headingsOf(read(path))[0]?.title;
   const link = (href, from) => resolveLink(href, from, { site, anchors });
   /** Pictures go beside the pages under a flat name, with their size in the page, so that nothing jumps when they come. */
   const picture = (path) => {
@@ -69,7 +71,7 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
       .map((id) => [address(exampleOf(site, id).path), id]),
   );
   const card = (to) => (to.kind === 'site' && live.has(to.href) ? exampleCard(live.get(to.href)) : undefined);
-  const pages = pagesOf(site).map((page) => ({ ...page, ...render(read(page.file), page, { api, link, image, card }) }));
+  const pages = pagesOf(site).map((page) => ({ ...page, ...render(read(page.file), page, { api, link, image, card, titleOf }) }));
   return { site, pages, files, exampleCard, picture };
 }
 
@@ -105,7 +107,7 @@ function article(page, { site, pages, exampleCard }) {
   const [badge, meaning] = STANDING[page.status] ?? [];
   const studio = page.studio && exampleOf(site, page.studio);
   const head =
-    `<p class="meta"><span>${KINDS[page.kind]}</span>${badge ? `<span class="${page.status}" title="${meaning}">${badge}</span>` : ''}<span>For ${version()}</span></p>\n` +
+    `<p class="meta"><span>${KINDS[page.kind]}</span>${badge ? `<span class="${page.status}" title="${meaning}">${badge}</span>` : ''}<span>Version ${version()}</span></p>\n` +
     (page.status === 'experimental' ? `<p class="standing">${meaning}</p>\n` : '') +
     (page.live?.length ? `<div class="cards">${page.live.map(exampleCard).join('')}</div>\n` : '') +
     (list ? `<details class="contents"><summary>On this page</summary><ul>${list}</ul></details>\n` : '');
@@ -142,7 +144,7 @@ function home({ site, pages, picture }) {
     `<p class="standing"><b>Experimental</b> pages use engine names that may change in any release. <b>Supported</b> names stay until they have been deprecated first.</p>\n` +
     site.sections.map(section).join('\n') +
     `<section><h2 id="more">${escape(more.title)}</h2><ul class="list">${more.links.map((one) => `<li><a href="${escape(one.href)}"${one.href.startsWith('http') ? ' rel="noopener"' : ''}><b>${escape(one.title)}</b><span>${escape(one.text)}</span></a></li>`).join('')}</ul></section>\n` +
-    `<footer><p class="tools"><span>For ${version()}</span></p></footer>`
+    `<footer><p class="tools"><span>Version ${version()}</span></p></footer>`
   );
 }
 

@@ -25,6 +25,9 @@ export function headingsOf(source) {
   return found;
 }
 
+/** Code in a line, with places to break a long path: after a slash, a dot or an underscore in it. */
+const breaks = (text) => escape(text).replace(/(?<=\w)([/_]|\.(?=\w{3,}))(?=\w)/g, '$1<wbr>');
+
 const firstSentence = (text) => {
   const sentence = /^.*?[.!?](?=\s|$)/s.exec(text.replace(/\s+/g, ' ').trim())?.[0] ?? text;
   return sentence.length > 170 ? sentence.slice(0, 160).replace(/\s\S*$/, '') + '…' : sentence;
@@ -36,9 +39,9 @@ const NOTES = { NOTE: 'Note', TIP: 'Tip', IMPORTANT: 'Important', WARNING: 'Warn
  * One Markdown file as HTML.
  * @param {string} source
  * @param {{ file: string, title: string, status?: string }} page
- * @param {{ api: object, link: Function, image: Function, card: Function }} site what the build knows: see build.mjs
+ * @param {{ api: object, link: Function, image: Function, card: Function, titleOf: Function }} site what the build knows: see build.mjs
  */
-export function render(source, page, { api, link, image, card }) {
+export function render(source, page, { api, link, image, card, titleOf }) {
   const problems = [];
   const lineOf = (raw) => source.slice(0, Math.max(0, source.indexOf(raw))).split('\n').length;
   const wrong = (raw, text) => (problems.push(`${page.file}:${lineOf(raw)} ${text}`), '');
@@ -58,7 +61,7 @@ export function render(source, page, { api, link, image, card }) {
     const [entry, names] = found.find(([path]) => path === imports.get(name)) ?? found.find(([, all]) => name in all.supported) ?? found[0];
     linked.add(name);
     const isNew = name in names.experimental && page.status !== 'experimental';
-    return `<a class="api${isNew ? ' new' : ''}" href="${apiAddress(name, entry)}"${isNew ? ' title="Experimental: may change in any release"' : ''}><code>${escape(text)}</code></a>`;
+    return `<a class="api${isNew ? ' new' : ''}" href="${apiAddress(name, entry)}"${isNew ? ' title="Experimental: may change in any release"' : ''}><code>${breaks(text)}</code></a>`;
   }
 
   const row = (tokens, separator) => tokens.length > 1 && tokens.every((token, i) => (i % 2 ? token.type === 'text' && separator.test(token.raw) : token.type === 'link'));
@@ -119,7 +122,9 @@ export function render(source, page, { api, link, image, card }) {
     table({ header, rows }) {
       // On a phone a wide table is a card for each row: with more than three columns, or three with much to read.
       const longest = Math.max(...rows.map((cells) => plain(cells.flatMap((cell) => cell.tokens)).length));
-      const wide = header.length > 3 || (header.length === 3 && longest > 120);
+      // Rows without a first cell go on with the thing named above them: on a phone its name stands over its rows.
+      const sets = header.length > 2 && rows.filter((cells) => !plain(cells[0].tokens).trim()).length > rows.length / 3;
+      const wide = !sets && (header.length > 3 || (header.length === 3 && longest > 120));
       const labels = header.map((cell) => plain(cell.tokens).trim());
       const figures = header.map((_, i) => rows.every((cells) => isNumber(plain(cells[i].tokens).trim())));
       const cell = (tag, role) => (one, i) => {
@@ -131,17 +136,18 @@ export function render(source, page, { api, link, image, card }) {
       };
       const head = labels.some(Boolean) ? `<thead role="rowgroup"><tr role="row">${header.map(cell('th', 'columnheader')).join('')}</tr></thead>` : '';
       const body = rows.map((cells) => `<tr role="row">${cells.map(cell('td', 'cell')).join('')}</tr>`).join('\n');
-      return `<div class="table${wide ? ' wide' : ''}"><table role="table">${head}<tbody role="rowgroup">${body}</tbody></table></div>\n`;
+      return `<div class="table${wide ? ' wide' : sets ? ' sets' : ''}"${sets ? ` style="--rest: ${header.length - 2}"` : ''}><table role="table">${head}<tbody role="rowgroup">${body}</tbody></table></div>\n`;
     },
     codespan({ text }) {
-      return apiLink(text) ?? `<code>${escape(text)}</code>`;
+      return apiLink(text) ?? `<code>${breaks(text)}</code>`;
     },
     link({ href, tokens, raw }) {
       const to = link(href, page.file);
       if (to.problem) wrong(raw, to.problem);
       const before = quiet;
       quiet = true;
-      const text = this.parser.parseInline(tokens);
+      // A file's name says little where its page has one.
+      const text = (/^`?[\w./-]+\.md`?$/.test(plain(tokens)) && to.path && !to.problem && escape(titleOf(to.path))) || this.parser.parseInline(tokens);
       quiet = before;
       const out = to.kind === 'github' || to.kind === 'web';
       return `<a href="${escape(to.href)}"${out ? ` class="out" rel="noopener"${to.kind === 'github' ? ' title="On GitHub"' : ''}` : ''}>${text}</a>${to.log ? ' <small class="log">work log</small>' : ''}`;

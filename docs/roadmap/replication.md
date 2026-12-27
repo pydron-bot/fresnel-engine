@@ -6,14 +6,38 @@ One side decides (`ReplicationServer`), everybody else has a `ReplicationClient`
 
 ```ts
 import { GameWorld } from 'fresnel-engine';
-import { component, field, interestByDistance, MemoryLink, replicated, ReplicationClient, ReplicationServer } from 'fresnel-engine/experimental';
+import {
+  component, field, interestByDistance, MemoryLink, replicated, ReplicationClient,
+  ReplicationServer,
+} from 'fresnel-engine/experimental';
 
-const Car = component('car', { fields: { position: field.vector3(), yaw: field.number(), speed: field.number(), fuel: field.number(1) } });
-const Drive = component('drive', { fields: { throttle: field.number(0, { min: -1, max: 1 }), steer: field.number(0, { min: -1, max: 1 }) } });
+const Car = component('car', {
+  fields: {
+    position: field.vector3(),
+    yaw: field.number(),
+    speed: field.number(),
+    fuel: field.number(1),
+  },
+});
+const Drive = component('drive', {
+  fields: {
+    throttle: field.number(0, { min: -1, max: 1 }),
+    steer: field.number(0, { min: -1, max: 1 }),
+  },
+});
 
-// What goes over the network, how finely and between which values. `fuel` isn't named: only the server knows it.
+// What goes over the network, how finely and between which values.
+// `fuel` isn't named: only the server knows it.
 const components = [
-  replicated(Car, { position: { step: 0.01, min: -2000, max: 2000 }, yaw: { step: 0.002, between: 'angle' }, speed: { step: 0.05, min: -80, max: 80 } }, { rewinds: true }),
+  replicated(
+    Car,
+    {
+      position: { step: 0.01, min: -2000, max: 2000 },
+      yaw: { step: 0.002, between: 'angle' },
+      speed: { step: 0.05, min: -80, max: 80 },
+    },
+    { rewinds: true },
+  ),
 ];
 const input = replicated(Drive, { throttle: { step: 0.05 }, steer: { step: 0.05 } });
 
@@ -24,7 +48,9 @@ function move(world: GameWorld, entity: number, { throttle, steer }: Input, dt: 
   car.speed += (throttle * 14 - car.speed * 0.6) * dt;
   car.yaw += steer * dt;
   const [x, y, z] = car.position;
-  car.position = [x + Math.sin(car.yaw) * car.speed * dt, y, z + Math.cos(car.yaw) * car.speed * dt];
+  car.position = [
+    x + Math.sin(car.yaw) * car.speed * dt, y, z + Math.cos(car.yaw) * car.speed * dt,
+  ];
 }
 
 // ---- the server
@@ -33,11 +59,18 @@ const server = new ReplicationServer({
   world, components, input, move,
   join: (player) => {
     const car = world.createEntity();
-    world.addComponent(car, Car, { position: [player.id * 4, 0, 0], yaw: 0, speed: 0, fuel: 1 });
+    const position = [player.id * 4, 0, 0] as [number, number, number];
+    world.addComponent(car, Car, { position, yaw: 0, speed: 0, fuel: 1 });
     server.add(car);
     return car;
   },
-  interest: interestByDistance({ radius: 300, at: (e) => { const p = world.getComponent(e, Car)?.position; return p ? { x: p[0], z: p[2] } : null; } }),
+  interest: interestByDistance({
+    radius: 300,
+    at: (e) => {
+      const p = world.getComponent(e, Car)?.position;
+      return p ? { x: p[0], z: p[2] } : null;
+    },
+  }),
 });
 
 // ---- a player, here over a bad line in memory
@@ -52,7 +85,8 @@ for (let tick = 0; tick < 120; tick++) {
   client.update({ throttle: 1, steer: 0 });
   server.update((dt) => { /* the rest of the game: crates, shots, bots */ });
 }
-const mine = client.entity !== null ? client.view(client.entity, Car) : undefined; // what to draw
+// what to draw
+const mine = client.entity !== null ? client.view(client.entity, Car) : undefined;
 ```
 
 What `move` gets has the type of `input`, so a wrong name doesn't compile. With a real connection, give `connect` a function that sends bytes, and `receive` the bytes that arrive. Messages may get lost, arrive twice or in another order, so an unreliable channel is best. Over a reliable one it works too, but one lost packet then holds up the rest.
