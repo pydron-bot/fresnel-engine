@@ -114,6 +114,5 @@ A feature is finished when it has a live example, a page, a cost, its limits, an
 
 1. Is this the right contents list, and is *Night Round* the right first game?
 2. Should the engine go to npm? Until then the zip is the way in, and it costs nothing to change later.
-3. `package.json` says MIT, but there is no LICENSE file. May one be added?
-4. Should the peer range of three.js stop below 0.187 until a newer one is tested?
-5. Where do questions and bug reports go?
+3. Should the peer range of three.js stop below 0.187 until a newer one is tested?
+4. Where do questions and bug reports go?
