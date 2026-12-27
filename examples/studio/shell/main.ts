@@ -162,12 +162,14 @@ async function boot() {
   );
   let designing = false;
   /** One designer at a time, however often its button is pressed. */
-  function design(id?: string) {
+  function design(id?: string, building=false) {
     if (designing || playing) return;
     designing = true;
     run(async () => {
       try {
-        const saved = await (await import('../trees/editor')).editTree(p, id, commit);
+        const saved = building
+          ? await (await import('../buildings/editor')).editBuilding(p, id, commit)
+          : await (await import('../trees/editor')).editTree(p, id, commit);
         shelf.request(saved ?? id);
       } finally {
         designing = false;
@@ -1020,6 +1022,7 @@ async function boot() {
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
       { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
+      { label: 'Building designer', value: 'building', note: 'Shape and save a house, shop or tower' },
       { label: 'Tree designer', value: 'trees', note: 'Grow an editable model from a seed' },
       { label: 'Three trees', value: 'grove', note: 'Walk through a grove and paint more trees' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
@@ -1037,6 +1040,7 @@ async function boot() {
       if (name) create('world', name, islandWorld(name));
       return;
     }
+    if (kind === 'building') return design(undefined, true);
     if (kind === 'trees') return design();
     if (kind === 'grove') return run(async () => {
       const { threeTrees } = await import('../trees/sample');
