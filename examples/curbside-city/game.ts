@@ -6552,6 +6552,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerPhys.z = ag.z;
       playerPhys.heading = ag.yaw;
       applyArchetypeVehicle(stolenArch, ag.paintHex, { damage: ag.damage, wear: ag.wear });
+      if (tag) missionCast.handoff(ag);
       customJobs?.take(tag);
       if (wasOccupied) {
         // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).

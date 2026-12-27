@@ -231,3 +231,42 @@ it('gives numbered controls the same help as their field in the guide', () => {
   expect(explain('Target 1', 'jobs')).toContain('actor');
   expect(explain('Target', 'frenzies')).toContain('combo');
 });
+
+it('returns a borrowed traffic slot once when the player takes the car', () => {
+  const car = {
+    x: 80,
+    z: 0,
+    yaw: 0,
+    paintHex: 0x112233,
+    archetype: 'sedan',
+    sceneLocked: false,
+    sim: {},
+    damage: {},
+    wrecked: false,
+  };
+  let recycled = 0;
+  const cast = new MissionCast(
+    {
+      agents: [car],
+      mend() {},
+      takeAgent() {
+        recycled++;
+      },
+      updateAgentPaint(_car: unknown, colour: number) {
+        car.paintHex = colour;
+      },
+    } as never,
+    { pedestrians: [] } as never,
+  );
+  const engine = new MissionEngine({});
+  engine.startJob({ id: 'ride', title: 'Ride', reward: 100, steps: [{ kind: 'enter', tag: 'cab' }] });
+  cast.sync(engine, 0, 0, 1, [{ tag: 'cab', x: 5, z: 6, do: 'spawnCar', paint: '#aabbcc' }]);
+  expect(car.sceneLocked).toBe(true);
+  expect(car.paintHex).toBe(0xaabbcc);
+  cast.handoff(car as never);
+  cast.clear();
+  expect(car.paintHex).toBe(0x112233);
+  expect(car.sceneLocked).toBe(false);
+  expect(cast.actor('cab')).toBeUndefined();
+  expect(recycled).toBe(0);
+});

@@ -4,7 +4,10 @@ import type { MissionEngine, StartAction } from './missions';
 /** Reserve offscreen actors for named objectives. Keep their normal damage and
  * rendering paths, and return the slots as soon as the step no longer needs them. */
 export class MissionCast {
-  private readonly slots = new Map<TrafficAgent | SidewalkPed, { tag: string; release: () => void }>();
+  private readonly slots = new Map<
+    TrafficAgent | SidewalkPed,
+    { tag: string; release: (taken?: boolean) => void }
+  >();
   private step?: object;
   private retry = 0;
 
@@ -18,6 +21,15 @@ export class MissionCast {
 
   actor(tag: string) {
     for (const [actor, slot] of this.slots) if (slot.tag === tag) return actor;
+  }
+
+  /** A stolen vehicle is recycled by the normal carjacking path. Only return its slot here. */
+  handoff(car: TrafficAgent) {
+    const slot = this.slots.get(car);
+    if (!slot) return;
+    this.slots.delete(car);
+    car.sceneLocked = false;
+    slot.release(true);
   }
 
   clear() {
@@ -89,10 +101,10 @@ export class MissionCast {
           this.traffic.updateAgentPaint(a, parseInt(t.paint.slice(1), 16));
         this.slots.set(a, {
           tag: t.tag,
-          release: () => {
+          release: (taken) => {
             a.hazards = false;
             this.traffic.updateAgentPaint(a, paint);
-            if (!a.wrecked) this.traffic.takeAgent(a, x, z, 70, 260);
+            if (!taken && !a.wrecked) this.traffic.takeAgent(a, x, z, 70, 260);
           },
         });
       } else {

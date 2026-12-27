@@ -136,9 +136,9 @@ export class CustomJobs implements MissionScript {
     this.dirty = false;
   }
   private move(a: Actor, dt: number) {
-    const car = this.driver.vehicle();
     a.age += dt;
     if (a.aboard || a.tag === this.taken) {
+      const car = this.driver.vehicle();
       a.x = car.x;
       a.z = car.z;
       a.heading = car.yaw;
@@ -191,7 +191,9 @@ export class CustomJobs implements MissionScript {
     const text = this.cues();
     this.driver.message(text);
     if (this.expired) return text;
-    for (const a of this.actors.values()) if (a.health > 0) this.move(a, dt);
+    // Update a truck before its trailer, even if the author placed the trailer first.
+    for (const a of this.actors.values()) if (!a.truck && a.health > 0) this.move(a, dt);
+    for (const a of this.actors.values()) if (a.truck && a.health > 0) this.move(a, dt);
     this.sync(dt);
     const car = this.driver.vehicle(),
       p = this.driver.position();
