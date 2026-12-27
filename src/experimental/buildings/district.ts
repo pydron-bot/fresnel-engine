@@ -1,3 +1,4 @@
+import { bayer4 } from '../../webgpu/foliage/impostor';
 import { cityFront } from './city';
 import { millFront } from './works';
 import { towerGlass } from './tower';
@@ -5,6 +6,8 @@ import * as T from 'three/webgpu';
 import { interiorRoom } from '../../world/interiorRoom';
 import {
   attribute,
+  screenCoordinate,
+  select,
   Fn,
   If,
   float,
@@ -130,6 +133,38 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
       [(i % across) * size, Math.floor(i / across) * size, size, size],
       hour,
     );
+    // Each dusk tower gets a strip in the atlas gutter, one texel per
+    // floor. Average in linear light so the skyline keeps its brightness.
+    const strip = i * 60;
+    if (dusk && p.recipe.kind === 'tower') {
+      const [u, v, w, h] = walls[0];
+      const width = Math.floor(w),
+        height = Math.floor(h);
+      const pixels = scratch.getImageData(
+        Math.floor(u) % size,
+        Math.floor(v) - Math.floor(i / across) * size,
+        width,
+        height,
+      ).data;
+      const toneMap = Array.from(
+          { length: 256 },
+          (_, i) => new T.Color().setRGB(i / 255, 0, 0, T.SRGBColorSpace).r,
+        ),
+        sum = new T.Color();
+      for (let floor = 0; floor < p.recipe.floors; floor++) {
+        const y0 = height - Math.round(((floor + 1) * height) / p.recipe.floors);
+        const y1 = height - Math.round((floor * height) / p.recipe.floors);
+        sum.setRGB(0, 0, 0);
+        for (let k = y0 * width * 4; k < y1 * width * 4; k += 4) {
+          sum.r += toneMap[pixels[k]];
+          sum.g += toneMap[pixels[k + 1]];
+          sum.b += toneMap[pixels[k + 2]];
+        }
+        c.fillStyle = sum.multiplyScalar(1 / (width * (y1 - y0))).getStyle();
+        c.fillRect(strip + floor, side - 3, 1, 3);
+      }
+      c.fillRect(strip + p.recipe.floors, side - 3, 60 - p.recipe.floors, 3);
+    }
     const cs = Math.cos(turn),
       sn = Math.sin(turn);
     // A directional colour and roof angle per elevation, baked once. The
@@ -158,7 +193,8 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
           })
         : [];
     const ranges = p.levels.map((faces) => {
-      const start = indices.length;
+      const start = indices.length,
+        first = positions.length / 3;
       for (const f of faces) {
         const base = positions.length / 3;
         const [l, b, r, t] = f.uv ?? [0, 0, 1, 1];
@@ -174,7 +210,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
           const brick = facade?.finish === 'brick' || facade?.finish === 'works';
           if (reflected) {
             panes.push(reflected.nx, reflected.nz, (reflected.height - h - y) / reflected.reach, p.recipe.glass);
-            masonry.push((k === 0 || k === 3 ? l : r) * p.recipe.bays, h / p.recipe.storey, -2);
+            masonry.push((k === 0 || k === 3 ? l : r) * p.recipe.bays, h / p.recipe.storey, -2 - strip);
           } else if (f.pane) {
             const [w, height] = f.pane;
             const tx = (f.p[1][0] - f.p[0][0]) / w,
@@ -195,7 +231,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
           if (k >= 2) indices.push(base, base + k - 1, base + k);
         }
       }
-      return { start, end: indices.length };
+      return { start, end: indices.length, first, limit: positions.length / 3 };
     });
     const vertex = positions.length / 3;
     for (let j = 0; j < 4; j++) {
@@ -205,7 +241,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
       masonry.push(0, 0, 0);
       panes.push(0, 0, 0, 0);
     }
-    ranges.push({ start: indices.length, end: indices.length + 6 });
+    ranges.push({ start: indices.length, end: indices.length + 6, first: vertex, limit: vertex + 4 });
     indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
     data.push({ ranges, pictures, vertex });
     yield 'Paint lot ' + (i + 1);
@@ -215,7 +251,11 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
 function finish(
   sites: Lot[],
   canvas: HTMLCanvasElement,
-  data: { ranges: { start: number; end: number }[]; pictures: Rect[]; vertex: number }[],
+  data: {
+    ranges: { start: number; end: number; first: number; limit: number }[];
+    pictures: Rect[];
+    vertex: number;
+  }[],
   positions: number[],
   colors: number[],
   uv: number[],
@@ -232,7 +272,14 @@ function finish(
   sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
   const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.35 });
   const paint = texture(sheet);
-  mat.opacityNode = paint.a;
+  const phase = attribute<'float'>('transition', 'float'),
+    threshold = bayer4(screenCoordinate.xy);
+  const keep = select(
+    phase.greaterThanEqual(0),
+    phase.greaterThan(threshold),
+    phase.abs().lessThanEqual(threshold),
+  );
+  mat.opacityNode = select(keep, paint.a, 0);
   mat.colorNode = Fn(() => {
     const wall = attribute<'vec3'>('masonry', 'vec3');
     // 215 × 65 mm face, 10 mm bed and head joints. Work in metres, so
@@ -277,6 +324,8 @@ function finish(
       const depth = smoothstep(12, 28, dist).oneMinus().mul(0.68);
       surface.assign(mix(surface, room.radiance, depth));
     });
+    // Derivatives must be evaluated outside the divergent glass branch.
+    const span = fwidth(wall.xy).toVar();
     const tint = attribute<'vec3'>('color', 'vec3');
     const result = surface.mul(tint).toVar();
     // Varyings are perspective interpolated, even for a constant pane ID.
@@ -294,6 +343,15 @@ function finish(
         smoothstep(0.25, 0.6, paint.r).oneMinus(),
       );
       result.assign(mix(surface, reflected, weight.mul(glass)));
+      if (dusk) {
+        // Begin at four pixels per bay. Below two pixels, filter the
+        // floor strip vertically too, including on the non-mipmapped atlas.
+        const small = smoothstep(0.25, 0.5, span.x.max(span.y));
+        const x = wall.z.negate().sub(2).add(wall.y.max(0.5).min(59.5));
+        const mean = texture(sheet, vec2(x.div(canvas.width), 1.5 / canvas.height)).level(float(0));
+        // Retain some mullions and reflected colour even on a narrow face.
+        result.assign(mix(result, mean.rgb, small.mul(0.72)));
+      }
     });
     return result;
   })();
@@ -306,6 +364,11 @@ function finish(
   g.setAttribute('masonry', new T.Float32BufferAttribute(masonry, 3));
   g.setAttribute('uv', tex);
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  // Complementary ordered masks give every pixel to exactly one level.
+  // Only the vertices of lots in the eight metre band change on a walk.
+  const phaseBuffer = new T.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
+  g.setAttribute('transition', phaseBuffer);
+  const phases = sites.map(() => -1);
   g.setIndex(index);
   const mesh = new T.Mesh(g, mat);
   mesh.frustumCulled = false;
@@ -313,7 +376,7 @@ function finish(
   function update(camera: T.Camera) {
     let changed = false,
       count = 0;
-    const next = sites.map(({ x, z, y = 0, turn = 0, force, building: p }, i) => {
+    const next = sites.flatMap(({ x, z, y = 0, turn = 0, force, building: p }, i) => {
       const dx = camera.position.x - x,
         dz = camera.position.z - z;
       const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - y - p.height)),
@@ -327,8 +390,24 @@ function finish(
             : d < Math.max(140, p.height * 6)
               ? 2
               : 3);
-      if (last[i] !== level) changed = true;
-      last[i] = level;
+      const blend = force === undefined && Math.abs(d - radius - 21) < 4;
+      const chosen = blend ? 4 : level;
+      if (last[i] !== chosen) changed = true;
+      last[i] = chosen;
+      const phase = blend ? Math.min(15, Math.max(1, Math.round(2 * (radius + 25 - d)))) : 16;
+      const ranges = data[i].ranges;
+      if (phase !== phases[i]) {
+        if (phase !== 16 || phases[i] !== -1) {
+          for (const k of [0, 1]) {
+            const { first, limit } = ranges[k];
+            phaseBuffer.array.fill(k === 0 || phase === 16 ? phase / 16 : -phase / 16, first, limit);
+            phaseBuffer.addUpdateRange(first, limit - first);
+          }
+          phaseBuffer.needsUpdate = true;
+        }
+        phases[i] = phase;
+      }
+      if (blend) return ranges.slice(0, 2);
       if (level === 3) {
         const a = Math.atan2(dx, dz);
         const { pictures, vertex } = data[i],
@@ -344,7 +423,7 @@ function finish(
         tex.addUpdateRange(vertex * 2, 8);
         pos.needsUpdate = tex.needsUpdate = true;
       }
-      return data[i].ranges[level];
+      return [ranges[level]];
     });
     if (changed) {
       for (const { start, end } of next) {

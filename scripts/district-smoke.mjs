@@ -43,6 +43,38 @@ try {
       { timeout: 120000 },
     );
     await shot(style);
+    assert.match(await p.locator('#stats').textContent(), /Phone/);
+    const arrow = await p.locator('header a').boundingBox(),
+      heading = await p.locator('header h1').boundingBox();
+    assert.ok(heading.x >= arrow.x + arrow.width + 6);
+    if (style === 'city') {
+      // At the original near/mid boundary the coverage must go through
+      // intermediate values in a single draw, instead of popping in one step.
+      const phases = [];
+      for (const delta of [-5, -2, 0, 2, 5]) {
+        phases.push(
+          await p.evaluate(async (delta) => {
+            const a = window.__district;
+            await a.renderer.setAnimationLoop(null);
+            const { building, x, z } = a.district.lots[0];
+            const range = building.width / 2 + 21 + delta;
+            a.camera.position.set(x - Math.sqrt(range ** 2 - z ** 2), 2, 0);
+            a.orbit.target.set(x, 4, z);
+            a.draw();
+            const g = a.district.group.children[0].geometry;
+            return g.index.getX(0) === 0 ? g.attributes.transition.getX(0) : 0;
+          }, delta),
+        );
+        await shot('walk-' + (delta + 5));
+      }
+      console.log('Near coverage', phases);
+      assert.deepEqual(phases, [1, 0.75, 0.5, 0.25, 0]);
+      await p.evaluate(async () => {
+        const a = window.__district;
+        a.fit();
+        await a.renderer.setAnimationLoop(a.draw);
+      });
+    }
     assert.equal(
       await p.evaluate(() => !!window.__district.renderer.backend.isWebGPUBackend),
       backend === 'webgpu',
@@ -54,6 +86,14 @@ try {
     }
     if (style === 'skyline') {
       assert.equal(await p.evaluate(() => window.__district.district.lots.length), 60);
+      for (const x of [0, 0.25, 0.5]) {
+        await p.evaluate((x) => {
+          const a = window.__district;
+          a.camera.position.set(x, 41, 380);
+          a.draw();
+        }, x);
+        await shot('distant-' + x);
+      }
       assert.ok(await p.evaluate(() => window.__district.renderer.info.render.drawCalls <= 6));
     }
     if (style === 'keys') {
@@ -134,6 +174,12 @@ try {
     await p.locator('#day').tap();
     await shot(style + (style === 'skyline' ? '-day' : '-dusk'));
   }
+  await p.goto(
+    host.resolvedUrls.local[0] + 'features/buildings/index.html?style=shop&tier=high&backend=' + backend,
+  );
+  await ready();
+  await shot('high');
+  assert.match(await p.locator('#stats').textContent(), /High/);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
