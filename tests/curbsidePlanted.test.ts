@@ -15,11 +15,19 @@ import type { CityMapFile } from '../src/kits/urban/index';
 type Id = (typeof PLACE_IDS)[number];
 const text = (id: string) => readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8');
 const shipped = (id: string): MapFile => JSON.parse(text(id));
-/** As `studio/curbside.ts` opens a town of the game. */
-const open = (id: Id) => {
-  const raw = shipped(id), planted = withPlants(raw, id);
-  return new CurbsideDocument(planted ? JSON.stringify(planted) : text(id));
+/** The same without a `planting` list, as it is until somebody puts an exported town in the game's folder. */
+const bare = (id: string): MapFile => {
+  const map = shipped(id);
+  delete map.planting;
+  return map;
 };
+/** As `studio/curbside.ts` opens a town of the game. */
+const open = (id: Id, from = text(id)) => {
+  const planted = withPlants(JSON.parse(from), id);
+  return new CurbsideDocument(planted ? JSON.stringify(planted) : from);
+};
+/** Opened with the plants the town was given in its definition. */
+const asDefined = (id: Id) => open(id, JSON.stringify(bare(id)));
 const exported = (doc: CurbsideDocument): MapFile => JSON.parse(doc.exportForGame());
 /** Everything the game stands about its own map, in its order (`game.ts`): the map's, its poles and clutter, the plants. */
 const inGame = (map: MapFile, id: Id) => {
@@ -28,7 +36,7 @@ const inGame = (map: MapFile, id: Id) => {
 };
 /** A draft from before there were marks: the town's plants at the end of its props, and nothing to say so. */
 const oldDraft = (id: Id, change: (plants: MapProp[]) => MapProp[] = (p) => p) => {
-  const raw = shipped(id);
+  const raw = bare(id);
   raw.props.push(...change(plantedDistrict(id)));
   return JSON.stringify(raw);
 };
@@ -40,9 +48,9 @@ describe.each(PLACE_IDS)('%s through Studio', (id) => {
     const doc = open(id), file = exported(doc);
     // The file is the shipped one, with its plants beside its props.
     const { planting, ...rest } = file;
-    expect(rest).toEqual(shipped(id));
-    expect(planting ?? []).toEqual(plantedDistrict(id));
-    if (!plantedDistrict(id).length) expect(doc.exportForGame()).toBe(text(id));
+    expect(rest).toEqual(bare(id));
+    expect(planting ?? []).toEqual(plantsOf(shipped(id), id));
+    if (!planting) expect(doc.exportForGame()).toBe(text(id));
     expect(inGame(file, id)).toEqual(inGame(shipped(id), id));
     expect(doc.exportForGame()).not.toMatch(/"planted"|plantingUnsure/);
     // Once in the game's folder it opens in Studio again, and is exported again, without a change.
@@ -51,7 +59,7 @@ describe.each(PLACE_IDS)('%s through Studio', (id) => {
   });
 
   it('is test driven, bundled and road-edited with its plants among its props', () => {
-    const doc = open(id), all = [...shipped(id).props, ...plantedDistrict(id)];
+    const doc = asDefined(id), all = [...bare(id).props, ...plantedDistrict(id)];
     for (const from of [doc.export(), doc.exportForGame()]) {
       const drive = readMap(from);
       expect(spots(drive.props)).toEqual(spots(all));
@@ -65,36 +73,36 @@ describe.each(PLACE_IDS)('%s through Studio', (id) => {
   });
 
   it('keeps its edits: a prop added goes after the map’s own, before the plants', () => {
-    const doc = open(id), lamp: MapProp = { kind: 'streetlamp', x: 1, z: 2, heading: 0, scale: 1 };
+    const doc = asDefined(id), lamp: MapProp = { kind: 'streetlamp', x: 1, z: 2, heading: 0, scale: 1 };
     doc.edit((m) => m.props.push(lamp));
-    expect(exported(doc).props).toEqual([...shipped(id).props, lamp]);
+    expect(exported(doc).props).toEqual([...bare(id).props, lamp]);
     expect(plantsOf(exported(doc), id)).toEqual(plantedDistrict(id));
   });
 });
 
 it('has plants to add in three towns, none of them in the map file too', () => {
   expect(planted.map((id) => [id, plantedDistrict(id).length])).toEqual([['city', 132], ['lowkey', 131], ['northridge', 96]]);
-  for (const id of planted) expect(plantsOf(shipped(id), id)).toHaveLength(plantedDistrict(id).length);
+  for (const id of planted) expect(plantsOf(bare(id), id)).toHaveLength(plantedDistrict(id).length);
 });
 
 describe.each(planted)('%s, its plants', (id) => {
-  const known = plantedDistrict(id), last = shipped(id).props.length;
+  const known = plantedDistrict(id), last = bare(id).props.length;
 
   it('stands a moved one in its new place and leaves a removed one out', () => {
-    const doc = open(id);
+    const doc = asDefined(id);
     doc.edit((m) => Object.assign(m.props[last + 4], { x: 1.5, z: 2.5 }));
     doc.edit((m) => m.props.splice(last + 7, 1));
     const want = known.map((p, i) => (i === 4 ? { ...p, x: 1.5, z: 2.5 } : p)).filter((_, i) => i !== 7);
     const file = exported(new CurbsideDocument(doc.export()));
     expect(plantsOf(file, id)).toEqual(want);
-    expect(file.props).toEqual(shipped(id).props);
+    expect(file.props).toEqual(bare(id).props);
     doc.history(false);
     doc.history(false);
     expect(plantsOf(exported(doc), id)).toEqual(known);
   });
 
   it('adds none to a town whose plants were all removed', () => {
-    const doc = open(id);
+    const doc = asDefined(id);
     doc.edit((m) => (m.props = m.props.filter((p) => !p.planted)));
     const again = new CurbsideDocument(doc.export());
     expect(plantsOf(exported(again), id)).toEqual([]);
@@ -107,7 +115,7 @@ describe.each(planted)('%s, its plants', (id) => {
     for (const old of [oldDraft(id), bundle]) {
       const doc = new CurbsideDocument(old);
       expect(doc.map.plantingUnsure).toBeUndefined();
-      expect(exported(doc)).toEqual({ ...shipped(id), planting: known });
+      expect(exported(doc)).toEqual({ ...bare(id), planting: known });
     }
   });
 
@@ -123,13 +131,13 @@ describe.each(planted)('%s, its plants', (id) => {
     const file = exported(doc);
     expect(file).not.toHaveProperty('plantingUnsure');
     expect(plantsOf(file, id)).toEqual(known.filter((_, i) => i !== 2 && i !== 9));
-    expect(file.props).toEqual([...shipped(id).props, moved]);
+    expect(file.props).toEqual([...bare(id).props, moved]);
   });
 
   it('leaves a map without any of them to the game', () => {
-    const doc = new CurbsideDocument(text(id));
-    expect(doc.export()).toBe(text(id));
-    expect(doc.exportForGame()).toBe(text(id));
+    const file = JSON.stringify(bare(id)), doc = new CurbsideDocument(file);
+    expect(doc.export()).toBe(file);
+    expect(doc.exportForGame()).toBe(file);
   });
 
   it('are not planted twice by a file an older Studio exported', () => {
