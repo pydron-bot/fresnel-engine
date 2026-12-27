@@ -28,8 +28,17 @@ interface Ready extends Part {
 
 export class SmoothShape {
   readonly parts: readonly Ready[];
+  private readonly all: readonly number[];
   constructor(parts: readonly Part[]) {
     this.parts = parts.map((p) => ({ ...p, m: p.turn ? inverseTurn(p.turn) : null }));
+    this.all = this.parts.map((_, i) => i);
+  }
+
+  /** The parts that can matter within `far` of a point: the others are too far off to melt into what is there. */
+  near(x: number, y: number, z: number, far: number): number[] {
+    const d = this.at(x, y, z);
+    // (The distance to a flat egg can grow a little faster than the way to it.)
+    return this.all.filter((i) => { const p = this.parts[i], e = this.part(i, x, y, z); return p.carve ? e < p.melt + far * 1.5 : e < Math.max(d, -0.01) + p.melt + far * 3; });
   }
 
   /** The distance to one part. */
@@ -52,9 +61,9 @@ export class SmoothShape {
   }
 
   /** The distance to the whole, negative inside. */
-  at(x: number, y: number, z: number): number {
+  at(x: number, y: number, z: number, of: readonly number[] = this.all): number {
     let d = 1e3;
-    for (let i = 0; i < this.parts.length; i++) {
+    for (const i of of) {
       const { melt, carve } = this.parts[i], e = this.part(i, x, y, z);
       if (carve) {
         const h = Math.max(0, melt - Math.abs(d + e)) / melt;
@@ -68,8 +77,8 @@ export class SmoothShape {
   }
 
   /** The way out of it. */
-  normal(x: number, y: number, z: number, out: number[] = [0, 0, 0], e = 0.0015): number[] {
-    const nx = this.at(x + e, y, z) - this.at(x - e, y, z), ny = this.at(x, y + e, z) - this.at(x, y - e, z), nz = this.at(x, y, z + e) - this.at(x, y, z - e);
+  normal(x: number, y: number, z: number, out: number[] = [0, 0, 0], of: readonly number[] = this.all, e = 0.0015): number[] {
+    const nx = this.at(x + e, y, z, of) - this.at(x - e, y, z, of), ny = this.at(x, y + e, z, of) - this.at(x, y - e, z, of), nz = this.at(x, y, z + e, of) - this.at(x, y, z - e, of);
     const l = Math.hypot(nx, ny, nz) || 1;
     out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
     return out;
@@ -118,7 +127,7 @@ export function gridLine(from: number, to: number, step: (v: number) => number):
 export function surfaceOf(shape: SmoothShape, xs: Float32Array, ys: Float32Array, zs: Float32Array): Surface {
   const nx = xs.length, ny = ys.length, nz = zs.length, BLOCK = 6;
   const values = new Float32Array(nx * ny * nz).fill(1), known = new Uint8Array(nx * ny * nz);
-  const at = (i: number, j: number, k: number): number => i + nx * (j + ny * k);
+  const at = (i: number, j: number, k: number): number => i + nx * (j + ny * k), bx = Math.ceil(nx / BLOCK), by = Math.ceil(ny / BLOCK), lists = new Map<number, number[]>();
   for (let k = 0; k < nz; k += BLOCK) for (let j = 0; j < ny; j += BLOCK) for (let i = 0; i < nx; i += BLOCK) {
     const i1 = Math.min(nx - 1, i + BLOCK), j1 = Math.min(ny - 1, j + BLOCK), k1 = Math.min(nz - 1, k + BLOCK);
     const half = Math.hypot(xs[i1] - xs[i], ys[j1] - ys[j], zs[k1] - zs[k]) / 2;
@@ -127,14 +136,16 @@ export function surfaceOf(shape: SmoothShape, xs: Float32Array, ys: Float32Array
       if (d < 0) for (let c = k; c <= k1; c++) for (let b = j; b <= j1; b++) for (let a = i; a <= i1; a++) if (!known[at(a, b, c)]) values[at(a, b, c)] = -1;
       continue;
     }
+    const of = shape.near((xs[i] + xs[i1]) / 2, (ys[j] + ys[j1]) / 2, (zs[k] + zs[k1]) / 2, half);
+    lists.set(i / BLOCK + bx * (j / BLOCK + by * (k / BLOCK)), of);
     for (let c = k; c <= k1; c++) for (let b = j; b <= j1; b++) for (let a = i; a <= i1; a++) {
       const n = at(a, b, c);
       if (known[n]) continue;
       known[n] = 1;
-      values[n] = shape.at(xs[a], ys[b], zs[c]);
+      values[n] = shape.at(xs[a], ys[b], zs[c], of);
     }
   }
-  const cell = new Int32Array(nx * ny * nz).fill(-1), position: number[] = [], index: number[] = [];
+  const cell = new Int32Array(nx * ny * nz).fill(-1), position: number[] = [], normal: number[] = [], index: number[] = [];
   const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8), n = [0, 0, 0];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let mask = 0;
@@ -152,13 +163,15 @@ export function surfaceOf(shape: SmoothShape, xs: Float32Array, ys: Float32Array
     x = xs[i] + (x / m) * (xs[i + 1] - xs[i]);
     y = ys[j] + (y / m) * (ys[j + 1] - ys[j]);
     z = zs[k] + (z / m) * (zs[k + 1] - zs[k]);
-    for (let s = 0; s < 3; s++) {
-      const d = shape.at(x, y, z);
-      shape.normal(x, y, z, n);
+    const of = lists.get(Math.floor(i / BLOCK) + bx * (Math.floor(j / BLOCK) + by * Math.floor(k / BLOCK)));
+    for (let s = 0; s < 2; s++) {
+      const d = shape.at(x, y, z, of);
+      shape.normal(x, y, z, n, of);
       x -= n[0] * d * 0.9; y -= n[1] * d * 0.9; z -= n[2] * d * 0.9;
     }
     cell[at(i, j, k)] = position.length / 3;
     position.push(x, y, z);
+    normal.push(...shape.normal(x, y, z, n, of));
   }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean): void => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
@@ -171,10 +184,5 @@ export function surfaceOf(shape: SmoothShape, xs: Float32Array, ys: Float32Array
     if (s !== values[at(i, j + 1, k)] < 0) quad(cell[at(i - 1, j, k - 1)], cell[at(i - 1, j, k)], cell[at(i, j, k - 1)], cell[at(i, j, k)], !s);
     if (s !== values[at(i, j, k + 1)] < 0) quad(cell[at(i - 1, j - 1, k)], cell[at(i, j - 1, k)], cell[at(i - 1, j, k)], cell[at(i, j, k)], !s);
   }
-  const normal = new Float32Array(position.length);
-  for (let i = 0; i < position.length; i += 3) {
-    shape.normal(position[i], position[i + 1], position[i + 2], n);
-    normal.set(n, i);
-  }
-  return { position: Float32Array.from(position), normal, index: Uint32Array.from(index) };
+  return { position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index) };
 }

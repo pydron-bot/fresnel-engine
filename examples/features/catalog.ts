@@ -638,6 +638,45 @@ pieces.update(dt, camera.position);`,
     keywords: ['fracture', 'break', 'shatter', 'voronoi', 'slice', 'cut', 'pieces', 'shards', 'glass', 'destruction', 'debris', 'pinata'],
   },
   {
+    slug: 'fur',
+    title: 'Fur you can brush',
+    summary: 'A fox with a coat of strands that bend under a finger, move in the wind, clump when wet and glow against the light.',
+    area: 'Nature',
+    layer: 'experimental',
+    icon: '🦊',
+    tint: 'linear-gradient(135deg,#7a3412,#c98a3c)',
+    about: [
+      '<b>Drag over the fox</b> to brush it. The hair lies down the way your finger went, stays for a few seconds and rises again. Drag beside it to turn the view; two fingers or the wheel zoom. <b>Water</b> soaks it, and pressed again it shakes itself dry.',
+      'On High and Ultra every hair is a ribbon of six or seven pieces that grows where the groom says: which way, how long, how flat. Guard hairs stand over a shorter undercoat, and all lean together into tufts. A phone draws twelve layers for the depth of the coat and strands for its edge, from the same groom.',
+      'Light runs along a hair as it does in life: a white highlight, a second one in the colour of the hair, and light that shines through from behind. The deeper a spot lies in the coat, the less light reaches it.',
+      'The fox has no model file. Rods and eggs melted into each other make its body when the page loads.',
+    ],
+    cost: [
+      ['Strands', 'phone 8,500 and 12 layers · medium 22,000 and 12 layers · high 105,000 · ultra 190,000'],
+      ['Memory', '48 bytes a strand: 5 MB on High'],
+      ['A stroke', 'one small texture is sent while you brush; the hair rises on its own, in the shader'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+      ['Speed', 'not measured on a real graphics chip yet'],
+    ],
+    snippet: `const fur = new FurCoat(animal, {
+  tier, coat: 'fox', // or silky, lamb, velvet, winter
+  groom: (point, normal, out) => {
+    out.way.set(0, -1, -0.3); // down and back
+    out.length = 0.03;        // metres
+  },
+});
+
+// every frame, after the animation:
+fur.wind.set(0.4, 0, 0.1);
+fur.update(dt, camera, renderer);
+
+// a finger:
+const hit = fur.hit(raycaster.ray);
+if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
+    docs: [{ label: 'Fur: the guide', href: GH + 'docs/roadmap/fur.md' }],
+    keywords: ['fur', 'hair', 'strands', 'shells', 'fox', 'animal', 'brush', 'groom', 'wet', 'wind', 'kajiya', 'marschner', 'coat'],
+  },
+  {
     slug: 'sound-space',
     title: '3D sound',
     summary: 'Sounds come from where they are: a side, a distance, a height, muffled behind walls, falling in pitch as they pass.',

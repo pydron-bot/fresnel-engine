@@ -4,19 +4,34 @@
  */
 import { gridLine, SmoothShape, surfaceOf, type P3, type Part, type Surface } from './smooth';
 
-export const EYE = { x: 0.0305, y: 0.4815, z: 0.1165, r: 0.0128 };
-export const NOSE: P3 = [0, 0.4475, 0.2005];
+/** The head is drawn at its own size and place, and then made a little larger and set lower: a young fox. */
+const LARGER = 1.13, DRAWN: P3 = [0, 0.43, 0.045], SET: P3 = [0, 0.419, 0.05];
+export const atHead = (x: number, y: number, z: number): P3 => [(x - DRAWN[0]) * LARGER + SET[0], (y - DRAWN[1]) * LARGER + SET[1], (z - DRAWN[2]) * LARGER + SET[2]];
+const asDrawn = (x: number, y: number, z: number): P3 => [(x - SET[0]) / LARGER + DRAWN[0], (y - SET[1]) / LARGER + DRAWN[1], (z - SET[2]) / LARGER + DRAWN[2]];
+const eye = { x: 0.0315, y: 0.4805, z: 0.1155, r: 0.0128 }, [ex, ey, ez] = atHead(eye.x, eye.y, eye.z);
+export const EYE = { x: ex, y: ey, z: ez, r: eye.r * LARGER };
+const nose: P3 = [0, 0.4475, 0.2];
+export const NOSE = atHead(...nose);
 
 /** The line the tail runs along, from the back round the left side to the front, and how thick it is under the fur. */
-const TAIL: readonly (readonly [number, number, number, number])[] = [
+const TAIL = curved([
   [0, 0.075, -0.17, 0.026], [0.05, 0.052, -0.232, 0.03], [0.128, 0.047, -0.222, 0.035], [0.186, 0.047, -0.15, 0.039], [0.2, 0.047, -0.05, 0.04],
   [0.181, 0.046, 0.05, 0.038], [0.128, 0.044, 0.134, 0.033], [0.055, 0.042, 0.182, 0.026], [-0.012, 0.038, 0.197, 0.014],
-];
+]);
+/** More points along a smooth line through these. */
+function curved(line: readonly (readonly [number, number, number, number])[]): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [], at = (i: number) => line[Math.min(line.length - 1, Math.max(0, i))];
+  for (let i = 0; i < line.length - 1; i++) for (let s = 0; s < 3; s++) {
+    const t = s / 3, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    out.push([0, 1, 2, 3].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)) as [number, number, number, number]);
+  }
+  return [...out, [...line[line.length - 1]] as [number, number, number, number]];
+}
 
 /** Bone names, their parent, and where they turn. */
 export const BONES = [
-  ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.12, -0.1]], ['chest', 1, [0, 0.24, -0.02]], ['neck', 2, [0, 0.35, 0.03]], ['head', 3, [0, 0.445, 0.058]],
-  ['earL', 4, [0.042, 0.527, 0.052]], ['earR', 4, [-0.042, 0.527, 0.052]],
+  ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.12, -0.1]], ['chest', 1, [0, 0.24, -0.02]], ['neck', 2, [0, 0.35, 0.03]], ['head', 3, [0, 0.43, 0.055]],
+  ['earL', 4, atHead(0.038, 0.518, 0.052)], ['earR', 4, atHead(-0.038, 0.518, 0.052)],
   ['tail1', 0, [0.05, 0.052, -0.232]], ['tail2', 7, [0.186, 0.047, -0.15]], ['tail3', 8, [0.181, 0.046, 0.05]], ['tail4', 9, [0.055, 0.042, 0.182]],
 ] as const satisfies readonly (readonly [string, number, P3])[];
 export type BoneName = (typeof BONES)[number][0];
@@ -34,7 +49,7 @@ interface Coat {
 const both = (f: (s: 1 | -1, n: string) => (Part & Coat)[]): (Part & Coat)[] => [...f(1, 'L'), ...f(-1, 'R')];
 const DOWN: P3 = [0, -1, -0.12];
 
-const PARTS: readonly (Part & Coat)[] = [
+const ALL: readonly (Part & Coat)[] = [
   { name: 'hips', a: [0, 0.122, -0.108], radii: [0.09, 0.104, 0.104], melt: 0.03, bones: [['hips', 1]], long: 0.036, lie: [0, -1, -0.5], flat: 0.72 },
   { name: 'back', a: [0, 0.165, -0.095], b: [0, 0.305, -0.002], ra: 0.082, rb: 0.07, melt: 0.05, bones: [['hips', 0.5], ['chest', 0.5]], long: 0.036, lie: [0, -1, -0.45], flat: 0.74 },
   { name: 'chest', a: [0, 0.275, 0.036], radii: [0.068, 0.088, 0.066], melt: 0.05, bones: [['chest', 1]], long: 0.044, lie: (x) => [x * 5, -1, 0.05], flat: 0.62 },
@@ -58,7 +73,7 @@ const PARTS: readonly (Part & Coat)[] = [
   { name: 'muzzle', a: [0, 0.4625, 0.112], b: [0, 0.4495, 0.18], ra: 0.029, rb: 0.0125, melt: 0.022, bones: [['head', 1]], long: 0.0055, lie: [0, 0.2, -1], flat: 0.88 },
   { name: 'chin', a: [0, 0.4335, 0.125], b: [0, 0.432, 0.165], ra: 0.016, rb: 0.0085, melt: 0.012, bones: [['head', 1]], long: 0.008, lie: [0, -0.4, -1], flat: 0.75 },
   ...both((s, n) => [
-    { name: 'socket' + n, a: [s * (EYE.x + 0.005), EYE.y, EYE.z + 0.0115], radii: [0.0125, 0.0085, 0.0085], turn: [0, 0, s * 0.3], melt: 0.012, carve: true, bones: [['head', 1]], long: 0.005, lie: [s, 0.3, -1], flat: 0.9 },
+    { name: 'socket' + n, a: [s * (eye.x + 0.005), eye.y, eye.z + 0.0115], radii: [0.0125, 0.0085, 0.0085], turn: [0, 0, s * 0.3], melt: 0.012, carve: true, bones: [['head', 1]], long: 0.005, lie: [s, 0.3, -1], flat: 0.9 },
   ]),
   ...TAIL.slice(1).map((b, i): Part & Coat => {
     const a = TAIL[i], at = (i + 0.5) / (TAIL.length - 1), k = Math.min(3, Math.floor(at * 4)), next = Math.min(3, k + 1), into = Math.min(1, Math.max(0, at * 4 - k));
@@ -69,6 +84,11 @@ const PARTS: readonly (Part & Coat)[] = [
     };
   }),
 ];
+
+const HEAD = /skull|brow|cheek|muzzle|chin/, FORE = /foreleg|forepaw|^toe/, HIND = /foot|hindtoe/;
+const PARTS = ALL.map((p): Part & Coat => (!HEAD.test(p.name) && !p.name.startsWith('socket') ? p : {
+  ...p, a: atHead(...p.a), melt: p.melt * LARGER, ...(p.b ? { b: atHead(...p.b), ra: p.ra! * LARGER, rb: p.rb! * LARGER } : { radii: p.radii!.map((r) => r * LARGER) as unknown as P3 }),
+}));
 
 export interface FoxModel extends Surface {
   skinIndex: Uint16Array;
@@ -82,14 +102,25 @@ export interface FoxModel extends Surface {
 const clamp = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
+const shape = new SmoothShape(PARTS);
+/** The nearest spot of the skin. */
+export function onFox(x: number, y: number, z: number): P3 {
+  const n = [0, 0, 0];
+  for (let i = 0; i < 6; i++) {
+    const d = shape.at(x, y, z);
+    shape.normal(x, y, z, n);
+    x -= n[0] * d; y -= n[1] * d; z -= n[2] * d;
+  }
+  return [x, y, z];
+}
+
 /** `fine` 1 for strong machines; larger is coarser. */
 export function buildFox(fine = 1): FoxModel {
-  const shape = new SmoothShape(PARTS);
   // The head has the finest detail, so the grid is finer there.
   const body = surfaceOf(shape,
-    gridLine(-0.17, 0.27, (x) => fine * (Math.abs(x) < 0.066 ? 0.0052 : 0.0078)),
-    gridLine(-0.012, 0.56, (y) => fine * (y > 0.41 ? 0.0046 : y < 0.03 ? 0.0052 : 0.0085)),
-    gridLine(-0.29, 0.245, (z) => fine * (z > 0.085 && z < 0.2 ? 0.0052 : 0.0078)));
+    gridLine(-0.17, 0.27, (x) => fine * (Math.abs(x) < 0.074 ? 0.0052 : 0.0078)),
+    gridLine(-0.012, 0.58, (y) => fine * (y > 0.39 ? 0.0046 : y < 0.03 ? 0.0052 : 0.0085)),
+    gridLine(-0.29, 0.25, (z) => fine * (z > 0.085 && z < 0.22 ? 0.0052 : 0.0078)));
   const ears = [ear(1, fine), ear(-1, fine)], count = body.position.length / 3 + ears.reduce((n, e) => n + e.position.length / 3, 0);
   const model: FoxModel = {
     position: new Float32Array(count * 3), normal: new Float32Array(count * 3), index: new Uint32Array(body.index.length + ears.reduce((n, e) => n + e.index.length, 0)),
@@ -145,8 +176,6 @@ function trim(x: number, y: number, z: number): number {
   return (0.18 + 0.82 * smooth(0.012, 0.036, eye)) * (0.15 + 0.85 * smooth(0.008, 0.025, nose)) * (0.3 + 0.7 * smooth(0.0, 0.02, y));
 }
 
-const HEAD = /skull|brow|cheek|muzzle|chin/, FORE = /foreleg|forepaw|^toe/, HIND = /foot|hindtoe/;
-
 /** The three tones: the main one, the light one (bib, cheeks, tip of the tail) and the dark one (socks, a streak by the muzzle). */
 function paint(tone: Float32Array, i: number, x: number, y: number, z: number, nz: number, share: readonly number[]): void {
   let head = 0, tail = 0, leg = 0, foot = 0;
@@ -161,6 +190,8 @@ function paint(tone: Float32Array, i: number, x: number, y: number, z: number, n
   const front = smooth(-0.1, 0.35, nz), wide = 0.052 * smooth(0.12, 0.3, y) + 0.012;
   let light = front * (1 - smooth(wide - 0.012, wide + 0.014, ax + wave)) * smooth(0.1, 0.17, y) * (1 - smooth(0.44, 0.46, y)), dark = 0;
   if (head > 0.05) {
+    const drawn = asDrawn(x, y, z), ax = Math.abs(drawn[0]);
+    [x, y, z] = drawn;
     // The mask: white below a line from the nose, under the eye, to the cheek.
     const line = 0.4615 + 0.03 * smooth(0.028, 0.075, ax) - 0.004 * smooth(0.02, 0.028, ax) + wave * 0.35, below = 1 - smooth(line - 0.005, line + 0.004, y);
     const bridge = z > 0.15 ? smooth(0.0075, 0.013, ax + (0.4615 - y) * 0.4) : 1;
@@ -169,8 +200,8 @@ function paint(tone: Float32Array, i: number, x: number, y: number, z: number, n
     light = Math.max(light, 0.45 * Math.exp(-(((ax - 0.021) / 0.008) ** 2) - ((y - 0.504) / 0.006) ** 2) * smooth(0.08, 0.1, z));
     const t = clamp((z - 0.122) / 0.045), sx = 0.0245 - 0.0095 * t, sy = 0.4715 - 0.013 * t;
     dark = Math.max(dark, 0.8 * Math.exp(-(((ax - sx) / 0.0046) ** 2) - ((y - sy) / 0.0062) ** 2) * smooth(0.115, 0.128, z) * (1 - smooth(0.165, 0.18, z)));
-    dark = Math.max(dark, 0.95 * (1 - smooth(0.0125, 0.0185, Math.hypot(ax - EYE.x, y - EYE.y, (z - EYE.z) * 0.6))));
-    dark = Math.max(dark, 0.7 * (1 - smooth(0.012, 0.018, Math.hypot(x, y - NOSE[1], z - NOSE[2]))));
+    dark = Math.max(dark, 0.95 * (1 - smooth(0.0125, 0.018, Math.hypot(ax - eye.x, y - eye.y, (z - eye.z) * 0.6))));
+    dark = Math.max(dark, 0.7 * (1 - smooth(0.012, 0.018, Math.hypot(x, y - nose[1], z - nose[2]))));
   }
   if (tail > 0.3) {
     const tip = 1 - smooth(0.06, 0.085, x + wave * 1.5 + (z < 0.1 ? 1 : 0));
@@ -182,7 +213,8 @@ function paint(tone: Float32Array, i: number, x: number, y: number, z: number, n
   tone[i * 4] = light * (1 - dark);
   tone[i * 4 + 1] = dark;
   // Bare round the eye and the nose.
-  tone[i * 4 + 2] = smooth(EYE.r + 0.0002, EYE.r + 0.004, Math.hypot(ax - EYE.x, y - EYE.y, z - EYE.z)) * smooth(0.011, 0.014, Math.hypot(x, y - NOSE[1], z - NOSE[2]));
+  if (head > 0.05) tone[i * 4 + 2] = smooth(eye.r + 0.0002, eye.r + 0.004, Math.hypot(Math.abs(x) - eye.x, y - eye.y, z - eye.z)) * smooth(0.011, 0.014, Math.hypot(x, y - nose[1], z - nose[2]));
+  else tone[i * 4 + 2] = 1;
 }
 
 /** Keeps the direction on the surface. */
@@ -210,15 +242,15 @@ interface EarFur { light: number; dark: number; lie: P3; flat: number; long: num
 
 /** One ear: a leaf, wide at the bottom and pointed, folded into a cup that opens forward and a little outward. */
 function ear(s: 1 | -1, fine: number): Surface & { fur: EarFur[] } {
-  const across = Math.max(6, Math.round(14 / fine)), up = Math.max(6, Math.round(16 / fine)), HIGH = 0.094, WIDE = 0.0335;
-  const root: P3 = [s * 0.0365, 0.511, 0.054], U = unit([s * 0.3, 1, -0.06]), F = unit(minus([s * 0.42, 0, 1], U)), R = cross(U, F);
+  const across = Math.max(6, Math.round(14 / fine)), up = Math.max(6, Math.round(16 / fine)), HIGH = 0.09, WIDE = 0.0365;
+  const root: P3 = [s * 0.0335, 0.501, 0.055], U = unit([s * 0.3, 1, -0.06]), F = unit(minus([s * 0.42, 0, 1], U)), R = cross(U, F);
   const position: number[] = [], index: number[] = [], fur: EarFur[] = [];
   for (const side of [0, 1]) for (let j = 0; j <= up; j++) for (let i = 0; i <= across; i++) {
     const u = (i / across) * 2 - 1, v = j / up, w = WIDE * Math.pow(1 - Math.pow(v, 1.55), 0.86) * (0.82 + 0.18 * smooth(0, 0.25, v)) + 0.0005;
     // The cup is deepest low down; the back of the ear is a little thicker than the fold itself.
     const round = 1 - u * u, deep = -(0.019 * (1 - v * 0.75)) * round - (side ? 0 : 0.0042 * round * (1 - v * 0.6)) + 0.004 * v * v, bow = 0.004 * Math.sin(v * Math.PI) * s;
     const x = u * w + bow, h = v * HIGH;
-    position.push(root[0] + R[0] * x + U[0] * h + F[0] * deep, root[1] + R[1] * x + U[1] * h + F[1] * deep, root[2] + R[2] * x + U[2] * h + F[2] * deep);
+    position.push(...atHead(root[0] + R[0] * x + U[0] * h + F[0] * deep, root[1] + R[1] * x + U[1] * h + F[1] * deep, root[2] + R[2] * x + U[2] * h + F[2] * deep));
     const edge = Math.abs(u), base = 1 - smooth(0.05, 0.5, v), inside = side === 1;
     fur.push(inside
       ? { light: 0.9 - 0.3 * v, dark: 0.12 + 0.35 * smooth(0.55, 1, v), lie: [U[0] - R[0] * u * 0.9 + F[0] * 0.3, U[1] - R[1] * u * 0.9 + F[1] * 0.3, U[2] - R[2] * u * 0.9 + F[2] * 0.3], flat: 0.55, long: 0.006 + 0.02 * edge ** 2 * (1 - smooth(0.4, 0.95, v)) + 0.008 * base, open: 0.35 + 0.65 * v * (0.5 + 0.5 * edge), turns: smooth(0.02, 0.22, v) }
