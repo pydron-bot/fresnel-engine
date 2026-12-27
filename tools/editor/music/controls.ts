@@ -301,7 +301,7 @@ export function summary(name: string, d: MusicDef) {
     case 'Drums':
       return drumSummary(d);
     case 'Bass': {
-      const line = d.bassline?.match(/[xo5]/) || bars.some((b) => hasNotes(b.line));
+      const line = d.bassline?.match(/[xo5]/i) || bars.some((b) => hasNotes(b.line));
       if (line && (d.basslineLevel ?? 0.7) > 0) return 'Bassline · ' + percent(d.basslineLevel ?? 0.7);
       if (!d.bass && !d.overlays && d.pulse) return 'Pulse · ' + percent(d.pulse);
       return part(d.bass, harmony);
