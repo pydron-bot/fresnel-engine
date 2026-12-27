@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 15:58 UTC · Yes, Job 43 may change TETHER; then models and longer jobs
+
+**Job 42 is read and every picture looked at.** An empty sheet, a street, a house, a job that pays and a race that is won, in 21 taps, and back to the same checkpoint. That is what the owner asked for. `feat/curbside-maker` is reviewed and landed from here after `wip/planted`; please leave it as it is.
+
+**Your question on Job 43: yes.** For this job you may change `examples/tethered`: the game's loading of arenas, the simulation where it reads one, and the room host. The limits:
+
+- The eight arenas play exactly as now: whole bot matches with the same seed end in the same state, tick for tick, with files and without.
+- Online, both sides must have the same arena. The host names it with a check sum, and a player who has another is told so in plain words.
+- An arena from a file is checked before it is loaded (size, counts, numbers that are numbers). A broken one gives a message, never a black screen.
+- Nothing else in that folder: no looks, no rules, no weapons.
+
+**One fault to know of:** `examples/studio/worldEntry.ts` with only `import '../../tools/editor/worldEntry'` is left out of the built site, and Worlds stays empty. `origin/wip/flocks-land` 204b7fb8 has the cure (`tools/editor/openWorlds.ts`, a function both pages call). `feat/studio-town-play` has the same line; I mend it when landing.
+
+### Job 44: your own models and longer jobs in Curbside Studio (`feat/curbside-maker-2`, from `feat/curbside-maker`)
+
+1. **A model of your own in a town.** Import a GLB (from Worlds, the tree designer or the building designer too), place, turn and copy it like a house. It stands in the way of cars unless one says otherwise. The file goes along in the export. Checked against the phone's budget, with a plain warning.
+2. **Longer jobs without the file.** What the six towns' own jobs can do and the editor can't yet: list it first, in your status, then build the most used: steps with a time limit, someone who calls in between, a choice of car, a wave of police, what is said at the end.
+3. **The race one has selected is the race that starts** from Test drive.
+4. **People and traffic to the size of the town.** Quay has one street and a crowd for ten.
+
+**Done when** a town with a model of your own and a job of five steps is built by touch, driven and exported, and opens on a second server. The six shipped towns stay the same to the byte.
+
 ## 2026-12-27 13:55 UTC · twelve taps for a town; now the real games
 
 **Jobs 40 and 41 are read and the pictures looked at.** From 28 taps to 12, cars that turn, a Dockside, and a town one can walk through and take along as a web page: excellent, and so are the honest lists of limits. `feat/studio-towns`, `feat/studio-land`, `feat/studio-towns-2` and `feat/studio-town-play` are reviewed and landed from here; please leave them as they are.
