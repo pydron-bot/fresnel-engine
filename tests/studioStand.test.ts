@@ -29,11 +29,11 @@ async function file(recipe: Parameters<typeof DesignedTree.build>[0], tier: 'pho
   return bytes;
 }
 /** The same file as an earlier version of the generator would have written it. */
-function older(bytes: ArrayBuffer) {
+function older(bytes: ArrayBuffer, generation = 0) {
   const text = Buffer.from(bytes).toString('latin1');
   const from = '"generation":' + DesignedTree.generation;
   expect(text).toContain(from);
-  const old = Buffer.from(text.replace(from, '"generation":0'), 'latin1');
+  const old = Buffer.from(text.replace(from, '"generation":' + generation), 'latin1');
   return old.buffer.slice(old.byteOffset, old.byteOffset + old.byteLength) as ArrayBuffer;
 }
 const catalog = (bytes: ArrayBuffer) =>
@@ -147,5 +147,17 @@ it('grows the same shapes from the same recipes as long as the generation number
           hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
         tree.dispose();
       }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '0a60e16e5c9c2604']);
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '778ba48a5eab0829']);
+});
+
+it('keeps a saved grove of 200 mature oaks on the instanced wind and distance path', async () => {
+  page();
+  const bytes = older(await file({ preset: 'oak_medium', years: 47 }), 1);
+  expect(savedTree(bytes)).toMatchObject({ generation: 1, current: true });
+  const items = Array.from({ length: 200 }, (_, i) => ({ ...plant(), id: 'plant-' + i }));
+  const forest = stand(items, catalog(bytes), false, () => {})!;
+  expect(forest.ids.size).toBe(200);
+  forest.dispose();
+  expect(savedTree(older(await file({ preset: 'oak_medium', years: 46 }), 1))?.current).toBe(false);
+  expect(savedTree(older(await file({ preset: 'trellis' }), 1))?.current).toBe(false);
 });

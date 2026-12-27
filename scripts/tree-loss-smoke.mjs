@@ -75,6 +75,34 @@ try {
       await page.waitForTimeout(700);
       await shot('restored');
       assert.deepEqual(errors, []);
+      if (orchard) {
+        // Fail after the canvas swap so the next attempt must use the page's
+        // live renderer, even though the first replacement never returned.
+        await page.evaluate(() => {
+          sessionStorage.removeItem('studio-recovery-orchard');
+          const o = window.__orchard;
+          const warm = o.forest.warm;
+          o.forest.warm = async () => {
+            o.forest.warm = warm;
+            window.failedCanvas = o.renderer.domElement;
+            throw Error('Test interruption during orchard warm-up');
+          };
+          o.renderer.onDeviceLost({});
+        });
+        const retry = page.getByRole('button', { name: /Try again/ });
+        await retry.waitFor();
+        assert.equal(await page.evaluate(() => window.failedCanvas.isConnected), true);
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], /Test interruption during orchard warm-up/);
+        errors.length = 0;
+        await retry.tap();
+        await retry.waitFor({ state: 'detached' });
+        await page.waitForFunction(() => !window.failedCanvas.isConnected && window.__orchard.renderer.domElement.isConnected);
+        const frames = await page.evaluate(() => window.__fresnel.stats().frames);
+        await page.waitForFunction((n) => window.__fresnel.stats().frames > n + 2, frames);
+        await shot('retry');
+        assert.deepEqual(errors, []);
+      }
       console.log('Restored', view, backend);
       await page.close();
     }

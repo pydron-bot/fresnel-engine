@@ -7,6 +7,13 @@
 This is a separate local sketch on the original 3 × 3 terrain. No saved format changes. Static signals and a road-following test car with swept barrier contacts. No traffic. Use open bends and two approaches per junction. Storage, handoff and custom-shape limits are in the guide.
 
 **Suggested release text** — Draw a road through Trail Valley, move its points across tiles, and drive through the crossing, over the bridge and under the hill. Undo a whole gesture in one step.
+## Job 35 · young tree review fixes pushed · feat/tree-youth
+
+Merged rc.85 at 58a9f957. [Opening earlier designs](studio-trees.md#opening-saved-trees-on-rc85) gives the per-species cutoffs. An unchanged generation-1 grove of 200 mature oaks uses the instanced path again. Changed shapes keep the original model, including through a rename. Edit tree warns when saving a shape change will replace it. Generation-1 trellises keep their old mesh. The requested rounding changes the unreleased generation-2 fingerprint to `778ba48a5eab0829`.
+
+39 stand and compatibility tests passed. The reference covers both tiers and three levels from rc.85, with byte digests at the boundaries. In a separate comparison, 240 trellises agreed in vertex and index counts and centimetre-rounded positions across Node 24 and Chromium. The recovery test passed, as did browser device loss in the editor and forest on software WebGL 2 and WebGPU. I checked all ten screenshots including retry after the canvas changed and warm-up failed. The full regression pass, including the rename smoke, is pending.
+
+**Suggested release text** — Keep wind and distant views for compatible trees in existing projects. Rename older designs safely and retry graphics recovery without losing the planted age.
 
 ## Job 27 · verified · feat/tree-youth
 

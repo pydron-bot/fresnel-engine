@@ -121,7 +121,7 @@ Both [Learn examples](../../examples/learn/recipes/trees.ts) run without a scene
 | Three levels, two lights, both tiers | [Original silhouettes](studio-proof/trees-before.jpg) | [Revised silhouettes](studio-proof/trees-after.jpg) |
 | Six ages from one to 100 years, both tiers | [Original growth](studio-proof/trees-beforeyoung.jpg) | [Revised growth](studio-proof/trees-afteryoung.jpg) |
 
-At one year, look for opposite compound leaves on ash, alternating round leaves on aspen, a low fork on the bushes and lobed leaves at the top of the oak. In generation 2 they grow side shoots and secondary leaflets through years two and three. Change the slider one year at a time to compare them. At five and fifteen look for continuous narrow crowns on poplar and cypress, low whorls on pine and a slender baobab stem. Compare [generation 1](studio-proof/trees-afteryoung.jpg) with [generation 2](studio-proof/trees-aftergenyoung.jpg) from identical cameras. Older trees keep their saved mesh until you grow them again. Young palms start at ground level and show a trunk after year five. By ten its thickness has settled. On the date palm, look under the crown for long curved fronds ending at different heights.
+At one year, look for opposite compound leaves on ash, alternating round leaves on aspen, a low fork on the bushes and lobed leaves at the top of the oak. In generation 2 they grow side shoots and secondary leaflets through years two and three. Change the slider one year at a time to compare them. At five and fifteen look for continuous narrow crowns on poplar and cypress, low whorls on pine and a slender baobab stem. Compare [generation 1](studio-proof/trees-afteryoung.jpg) with [generation 2](studio-proof/trees-aftergenyoung.jpg) from identical cameras. Saved trees whose shape would change keep their saved mesh until you grow them again. Young palms start at ground level and show a trunk after year five. By ten its thickness has settled. On the date palm, look under the crown for long curved fronds ending at different heights.
 
 At noon compare the white birch and its dark horizontal marks with the lighter trunks of the cypress and poplar. Follow the poplar down through all three levels. Leaf groups attach to wood retained at that level. The willow mixes four hanging sprays of different lengths.
 
@@ -181,7 +181,7 @@ To check that unrelated games pay nothing, build the standalone game with `GITHU
 
 ### Generation 2 on rc.83
 
-[Six ages at the original cameras](studio-proof/trees-afterreviewyoung.jpg) show the new oak side shoots, the taller birch, the shorter curtains of a young willow and a broader cherry. The first two columns on each tier are years 1 and 5. The editor keeps a generation-1 GLB as saved until you choose **Grow again**. The regression uses [a five-year-old oak](../../tests/fixtures/oak-rc83.glb) exported in Chromium by Studio at 60f8dd22. The age sweep and the mature cases give the generation-2 fingerprint in [studioStand.test.ts](../../tests/studioStand.test.ts).
+[Six ages at the original cameras](studio-proof/trees-afterreviewyoung.jpg) show the new oak side shoots, the taller birch, the shorter curtains of a young willow and a broader cherry. The first two columns on each tier are years 1 and 5. A generation-1 tree with a changed recipe keeps its stored shape until you choose **Grow again** or save changes to its shape or detail. The regression uses [a five-year-old oak](../../tests/fixtures/oak-rc83.glb) exported in Chromium by Studio at 60f8dd22. The age sweep and the mature cases give the generation-2 fingerprint in [studioStand.test.ts](../../tests/studioStand.test.ts).
 
 [Palms at middle height](studio-proof/palms-middle.png) pairs the old two angles on the left with three on the right. Each pair shows the near mesh above its picture. Read coconut, date and fan from top to bottom, phone first and then high. Run `ROADMAP_SHOTS=/tmp/palms node scripts/tree-palm-smoke.mjs` with a display or under Xvfb. The reference for the left column is f420413d.
 
@@ -194,3 +194,22 @@ The WebGL 2 check looks down by 0.46 radians and counts non-sky pixels in eight 
 | Fan | 1.403 → 1.096 | 1.277 → 1.006 | 0.999 / 0.993 |
 
 **Cost.** Only palms bake 24 views instead of 16 on phone and 48 instead of 32 on high. Each bearing shares a strip of the original texture across three camera angles. The full-sized cells are 42 × 64 and 84 × 128, fitted to the silhouette at each bearing. One design still uses 512 KiB or 4 MiB for the two textures. No extra geometry or texture fetch is needed during play. Phone rasterisation samples 3.375 times as many points during loading and high samples 1.5 times as many. In one software Chromium run, warm-up including compilation took 212–301 ms on phone and 428–635 ms on high. Timings depend heavily on the host. Thin fronds and sloping stems can still alias at a distance, especially when a large number of designs share the budget.
+
+### Opening saved trees on rc.85
+
+Unchanged generation-1 trees still share draws, move in the wind and switch detail levels and distant pictures. The [compatibility test](../../tests/treeCompatibility.test.ts) compares geometry bytes against generation 1 at the age boundary for each species. For example, an oak at 47 years keeps all those features. At 46 it keeps its saved model. In **Assets → Edit tree**, the notice above the name explains when saving changes the shape. You can rename such a tree without regenerating it.
+
+| Species | Last year that needs the old model |
+| --- | ---: |
+| Ash, aspen and bush | 3 |
+| Weeping willow and cherry blossom | 17 |
+| Birch | 19 |
+| Lombardy poplar | 20 |
+| Pine | 31 |
+| Cypress | 43 |
+| Oak | 46 |
+| Baobab | 47 |
+| Trellis | All ages |
+| Other species | None |
+
+Trellis vines round the climbing tip and rotation to six decimal places so that different browsers choose the same rail. The original model remains available for generation 1. In the tree designer, if the replacement graphics device also fails, choose **Try again** to keep the current scene and resume drawing. Run `node scripts/tree-loss-smoke.mjs` to test restored frames in both the designer and the forest.

@@ -1,7 +1,7 @@
 /*! Derived from EZ-Tree 1.1.0 (dcf309b), Copyright (c) 2024 Daniel Greenheck. MIT, https://github.com/dgreenheck/ez-tree/blob/dcf309bd86bd521083d9c70f01f2de45fdc7c457/LICENSE */
 import { Vector3 as V, Quaternion as Q, Euler, BufferGeometry } from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
-import { kinds, seedling, special, type Kind } from './kinds';
+import { kinds, seedling, species, special, type Kind } from './kinds';
 import { development, child } from './years';
 import { growKind } from './habits';
 import { forms } from './forms';
@@ -187,8 +187,12 @@ function stream(seed: number) {
     return (((z << 16) + (w & 65535)) >>> 0) / 4294967296;
   };
 }
+// Quantize only the climbing feedback loop. A tiny difference near a rail
+// can otherwise choose a different support and grow into a different vine.
+const micro = (n: number) => Math.round(n * 1e6) / 1e6;
 // Pull the growing tip towards the nearest rail, with less influence on thicker stems.
 function climb(p: V, q: Q, r: number) {
+  p.set(micro(p.x), micro(p.y), micro(p.z));
   const x = clamp(p.x, -10, 10),
     y = clamp(p.y, 0, 32);
   const a = new V(Math.round((x + 10) / 4) * 4 - 10, y, 1.3),
@@ -200,6 +204,7 @@ function climb(p: V, q: Q, r: number) {
       new Q().setFromUnitVectors(up, delta.normalize()),
       (0.014 * (1 - Math.pow(d / 18.2, 1.3))) / r,
     );
+  q.set(micro(q.x), micro(q.y), micro(q.z), micro(q.w)).normalize();
 }
 function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   const { preset, seed } = recipe;
@@ -456,9 +461,31 @@ export class DesignedTree {
   /** The original branching presets. */
   static readonly presets = presetNames;
   static readonly limits = limits;
-  /** Rises whenever the same recipe grows into another shape. A saved recipe with a lower number was made for the
-   * shape before: show the mesh saved beside it until somebody grows it again. */
+  /** Raised when a recipe can change shape. Earlier meshes stay intact until explicitly regrown. */
   static readonly generation = 2;
+  /** Last affected year of each species in the generation 1 → 2 change. */
+  private static readonly changedThrough: Readonly<Record<string, number>> = {
+    oak: 46,
+    baobab: 47,
+    cypress: 43,
+    pine: 31,
+    lombardy_poplar: 20,
+    birch: 19,
+    weeping_willow: 17,
+    cherry_blossom: 17,
+    ash: 3,
+    aspen: 3,
+    bush: 3,
+    trellis: 100,
+  };
+  static compatible(generation: number, recipe: TreeRecipe) {
+    return (
+      generation === DesignedTree.generation ||
+      (generation === 1 &&
+        DesignedTree.generation === 2 &&
+        recipe.years > (DesignedTree.changedThrough[species(recipe.preset)] ?? 0))
+    );
+  }
   /** Fill defaults and validate all imported controls before allocating the skeleton. */
   static recipe(input: Partial<TreeRecipe> = {}) {
     return read(input);

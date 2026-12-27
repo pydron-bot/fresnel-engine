@@ -7,7 +7,7 @@ import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/g
 import { grove, treeMaps } from '../../../src/experimental/trees/grove';
 import type { GameProject } from 'fresnel-engine/experimental';
 import type { Commit } from '../shell/assets';
-import { readTree, treeGlb } from './asset';
+import { savedTree, treeGlb } from './asset';
 import { writeZip } from '../../../src/experimental/zipWriter';
 import { choose } from '../project/sheet';
 import {
@@ -55,7 +55,9 @@ function studio() {
 }
 /** Grow a new tree or reshape the one with this ID. Resolves to the model that was saved, if one was. */
 export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
-  const original = p && id ? readTree(await p.asset(id)) : DesignedTree.recipe();
+  const source = p && id ? await p.asset(id) : undefined;
+  const stored = source && savedTree(source);
+  const original = source ? stored?.recipe : DesignedTree.recipe();
   if (!original) throw Error('No editable tree recipe in this model.');
   let recipe = original;
   const before = JSON.stringify(original);
@@ -66,6 +68,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
  <button data-undo>Undo</button><button data-redo>Redo</button><button data-exit>Close</button></header>
  <div class="treePane"><div class="detail"><button>Near</button><button>Middle</button><button>Far</button></div></div>
  <div class="settings">
+ ${stored && !stored.current ? '<small role="note">This preview uses new growth. Saving shape or detail changes replaces the old tree. Renaming alone keeps it.</small>' : ''}
  <label>Tree name<input data-name maxlength="60" /></label>
  <label>Preset<select aria-label="Preset" data-preset></select></label>
  <div class="twigRow"><label>Seed<input type="number" min="0" max="4294967295" step="1" data-seed></label><button data-dice aria-label="Roll seed">⚄ Roll</button></div>
@@ -454,9 +457,11 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
             }
             return;
           }
-          const bytes = await treeGlb(tree, maps);
+          const keep =
+            source && stored && !stored.current && JSON.stringify(recipe) === before && quality === 'phone';
+          const bytes = keep ? source : await treeGlb(tree, maps);
           if (commit) {
-            await commit(id ? 'Reshape tree' : 'Grow tree', async (d) => {
+            await commit(keep ? 'Rename tree' : id ? 'Reshape tree' : 'Grow tree', async (d) => {
               if (id) {
                 await d.replaceAsset(id, bytes, 'glb', { name: label, kind: 'model' });
                 saved = id;
