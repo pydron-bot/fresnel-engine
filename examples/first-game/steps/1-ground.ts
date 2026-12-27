@@ -37,11 +37,11 @@ new EngineLoop({
     time += dt;
   },
   onRender(dt) {
-    // Fly slowly along the trail, looking at the sun.
+    // Fly slowly along the trail, looking west.
     const angle = 1.2 + time * 0.02;
     const x = Math.cos(angle) * trailRadius(angle), z = Math.sin(angle) * trailRadius(angle);
     camera.position.set(x, heightAt(x, z) + 4, z);
-    camera.lookAt(x - 100, camera.position.y + 4, z + 8);
+    camera.lookAt(x - 100, camera.position.y + 8, z - 35);
 
     sky.update(camera.position, dt);
     pipeline.render(dt);

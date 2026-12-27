@@ -31,7 +31,7 @@ const say = (text) => console.log(`${String(Math.round((Date.now() - started) / 
 // ---------------------------------------------------------------- the project
 
 /** The steps keep their names to themselves, as a game should. For the check, one line hands them out. */
-const NAMES = ['pipeline', 'sky', 'camera', 'rig', 'walker', 'car', 'walls', 'trees', 'hut', 'beacons', 'touch', 'audio', 'plants', 'state', 'left', 'driving', 'trailRadius', 'EVENING'];
+const NAMES = ['pipeline', 'sky', 'camera', 'rig', 'walker', 'car', 'walls', 'trees', 'hut', 'beacons', 'touch', 'audio', 'plants', 'state', 'left', 'driving', 'trailRadius', 'EVENING', 'fire', 'glow'];
 const CONFIG = `import base from './vite.config';
 export default { ...base, plugins: [{ name: 'check', transform(code, id) {
   if (!id.endsWith('/src/main.ts')) return;
@@ -198,9 +198,15 @@ const CHECKS = {
     assert.match(await text(page, 'hud'), /1 of 6/, 'walking up to a beacon does not light it');
   },
   5: async (page) => {
+    // Beside a lit beacon: sparks in the air, and the lamp at the fire.
+    await page.evaluate(() => ((game.rig.yaw = 0), advance(1)));
+    const { sparks, lamp } = await page.evaluate(() => ({ sparks: game.fire.meshes.reduce((n, m) => n + m.count, 0), lamp: game.glow.intensity }));
+    assert.ok(sparks > 0 && lamp > 50, `a lit beacon does not burn: lamp ${lamp}, ${sparks} sparks`);
+  },
+  6: async (page) => {
     const visit = (n) => page.evaluate(async (n) => {
       for (const { place } of game.beacons.slice(0, n)) {
-        put(game.walker, place.x + 3, place.z, 0);
+        put(game.walker, place.x + 4, place.z, 0);
         await advance(0.2);
       }
     }, n);
@@ -224,7 +230,7 @@ const CHECKS = {
     await picture(page, `${page.where}-won`);
     await again();
   },
-  6: async (page) => {
+  7: async (page) => {
     await page.evaluate(() => (put(game.walker, game.car.position.x + 3, game.car.position.z, 0), advance(0.2)));
     assert.match(await text(page, 'hint'), /get in/);
     await hold(page, 'KeyE', 0.2);
@@ -234,7 +240,7 @@ const CHECKS = {
     await hold(page, 'KeyE', 0.2);
     assert.equal(await page.evaluate(() => game.driving || !game.walker.group.visible), false, 'E does not get out');
   },
-  7: async (page) => {
+  8: async (page) => {
     await page.evaluate(() => (put(game.walker, game.car.position.x + 3, game.car.position.z, 0), advance(0.2)));
     await hold(page, 'KeyE', 0.2);
     const [x, , z] = await page.evaluate(() => game.hut.position.toArray());
@@ -242,7 +248,7 @@ const CHECKS = {
     assert.ok(run.fast > 5 && run.z > z - 12 && run.z < z - 3, `the hut's wall is at ${z - 3}: the car did ${run.fast.toFixed(1)} m/s and stopped at ${run.z.toFixed(1)}`);
     await hold(page, 'KeyE', 0.2);
   },
-  8: async (page) => {
+  9: async (page) => {
     // Before anything else: the title is up, the clock stands, and nothing sounds until the tap.
     assert.equal(await page.evaluate(() => `${game.state} ${game.audio.isEnabled}`), 'title false');
     await page.evaluate(() => advance(2));
@@ -349,8 +355,8 @@ try {
       await page.evaluate(hands);
       const cost = await picture(page, page.where);
       // The title first, where there is one, then everything the steps before could do.
-      if (step >= 8) await CHECKS[8](page);
-      for (let k = step < 3 ? step : 3; k <= Math.min(step, 7); k++) await CHECKS[k](page);
+      if (step >= 9) await CHECKS[9](page);
+      for (let k = step < 3 ? step : 3; k <= Math.min(step, 8); k++) await CHECKS[k](page);
       let more = '';
       if (step === STEPS.length) {
         await page.evaluate(async () => {

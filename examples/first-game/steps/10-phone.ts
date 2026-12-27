@@ -1,10 +1,10 @@
-// Night Round, step 8: a title, and sound.
+// Night Round, step 10: made for a phone.
 import * as THREE from 'three/webgpu';
 import { normalView, uv } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  AudioBus, CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem, SeededRandom,
-  TerrainSystem,
+  AudioBus, CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem,
+  QualityManager, SeededRandom, TerrainSystem, TouchControls,
 } from 'fresnel-engine';
 import { CharacterActor, mergeRigidParts } from 'fresnel-engine/characters';
 import { VehicleActor } from 'fresnel-engine/vehicles';
@@ -86,25 +86,39 @@ const outline = [[0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7
 const bowl = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 12);
 const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478, roughness: 0.9 });
 const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true).translate(0, 32, 0);
+const needle = new THREE.ConeGeometry(0.12, 60, 8).translate(0, 32, 0);
 const BLUE = 0x6fb0ff, GOLD = 0xffa040;
 const beacons = Array.from({ length: 6 }, (_, i) => {
   const angle = 3.2 + (i * Math.PI) / 3, away = trailRadius(angle) + 6;
   const x = away * Math.cos(angle), z = away * Math.sin(angle);
   const beam = new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, depthWrite: false });
   beam.opacityNode = uv().y.oneMinus().mul(normalView.z.pow(3)); // gone at the top and at the sides
-  const mesh = new THREE.Mesh(bowl, stone).add(new THREE.Mesh(column, beam));
+  const core = new THREE.MeshBasicNodeMaterial();
+  core.color = beam.color; // one colour for both: they change together
+  const mesh = new THREE.Mesh(bowl, stone);
+  mesh.add(new THREE.Mesh(column, beam), new THREE.Mesh(needle, core));
   mesh.position.set(x, heightAt(x, z), z);
   scene.add(mesh);
+  walls.addCircle(`beacon ${i}`, x, z, 0.9);
   return { place: mesh.position, beam, lit: false };
 });
-const glow = new THREE.PointLight(GOLD, 0, 40); // one for all: it shines at the fire we are near
-scene.add(glow);
+
+// Fire: small lights that rise and fade, and one lamp for all. It shines at the beacon we are near.
 const fire = new ParticleSystem(scene);
 pipeline.hideFromPrePass(...fire.meshes); // what you can see through has no place in the depth picture
-const burn = (x: number, y: number, z: number) => fire.emit({
-  x: x + Math.random() - 0.5, y, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0, additive: true,
-  life: 0.9, sizeStart: 1.1, sizeEnd: 0.1, colorStart: 0xffa030, colorEnd: 0xd02800,
-});
+const glow = new THREE.PointLight(GOLD, 0, 40);
+scene.add(glow);
+function burn(place: THREE.Vector3): void {
+  const { x, y, z } = place;
+  fire.emit({
+    x: x + Math.random() - 0.5, y: y + 2, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0,
+    life: 0.9, sizeStart: 1.1, sizeEnd: 0.1, colorStart: GOLD, colorEnd: 0xd02800, additive: true,
+  });
+  if (camera.position.distanceTo(place) > 30) return;
+  glow.position.set(x, y + 4, z);
+  glow.intensity = 90 + 30 * Math.random(); // it flickers
+}
+
 const element = (id: string) => document.getElementById(id)!; // the words over the game: see index.html
 
 // The car stands beside the trail.
@@ -138,7 +152,26 @@ function changeSeat(): void {
 // The keys, the mouse, and a camera that follows.
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
-let keys = input.poll();
+// On a touch screen: a stick and two buttons. Dragging anywhere else looks round.
+const touch = new TouchControls([
+  { id: 'car', label: 'Car', accent: true, onPress: () => state === 'playing' && changeSeat() },
+  { id: 'run', label: 'Run', hold: true },
+]);
+function readControls(dt: number) {
+  const pressed = input.poll(dt), { moveX, moveY, holds } = touch.state;
+  pressed.moveX += moveX;
+  pressed.moveY += moveY;
+  pressed.boost ||= holds.run;
+  return pressed;
+}
+let keys = readControls(0);
+const getIn = touch.visible ? 'Tap Car to get in' : 'E: get in the car';
+// Too slow for this machine? Then draw less.
+const quality = new QualityManager({
+  initial: pipeline.tier, maxTier: pipeline.tier, notifyInitial: false,
+  onChange: (tier) => pipeline.setQuality(tier),
+  canChange: () => state !== 'playing', // it takes a moment: do it behind a card
+});
 const rig = new GameCameraRig(camera, heightAt);
 rig.yaw = 1.5;
 rig.pitch = 0.16;
@@ -179,9 +212,12 @@ function card(title: string, text: string, button: string): void {
   element('card').hidden = false;
 }
 element('go').onclick = begin;
-const help = 'W A S D: walk and drive · Shift: run · E: the car · Drag: look round';
+const help = touch.visible
+  ? 'Left thumb: walk and drive · Right thumb: look round'
+  : 'W A S D: walk and drive · Shift: run · E: the car · Drag: look round';
 card('Night Round', `Six beacons stand on the hills. Light them all before dark.\n${help}`, 'Start');
 
+await pipeline.prewarm(); // get everything ready now, or it stutters later
 let time = 0;
 const noBoat = new THREE.Vector4(); // the wind can also come from a boat. We have none
 new EngineLoop({
@@ -205,14 +241,8 @@ new EngineLoop({
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {
-      const { x, y, z } = beacon.place;
-      if (beacon.lit) {
-        burn(x, y + 2, z);
-        if (beacon.place.distanceTo(camera.position) < 30) {
-          glow.position.set(x, y + 4, z);
-          glow.intensity = 90 + 30 * Math.random(); // it flickers
-        }
-      } else if (playing && beacon.place.distanceTo((driving ? car : walker).position) < 7) {
+      if (beacon.lit) burn(beacon.place);
+      if (playing && !beacon.lit && beacon.place.distanceTo((driving ? car : walker).position) < 7) {
         beacon.lit = true;
         beacon.beam.color.set(GOLD);
         tune(1, 3, 5);
@@ -234,13 +264,15 @@ new EngineLoop({
   },
   // Drawing: as often as the screen can. `alpha` is how far we are between two movements.
   onRender(dt, alpha) {
-    keys = input.poll(dt);
+    keys = readControls(dt);
+    quality.sample(dt * 1000);
     if (keys.interactPressed && state === 'playing') changeSeat(); // the E key
     audio.update(0.6, car.speed, driving); // the wind, and the engine by its speed
     if (state !== 'playing') rig.yaw += dt * 0.06; // behind a card, look round slowly
     walker.interpolate(alpha);
     car.interpolate(alpha);
     const who = driving ? car : walker;
+    rig.baseFov = innerHeight > innerWidth ? 72 : 58; // held upright, a phone needs a wider view
     rig.chaseFollowRate = driving ? 3 : 1.4; // how fast the camera swings round behind
     rig.holdFollow = keys.moveY < 0; // but not when we come towards it
     rig.update(dt, {
@@ -250,10 +282,10 @@ new EngineLoop({
     lantern.position.copy(who.renderPosition).y += 2;
     headlights.intensity = driving ? 400 : 0;
     const near = !driving && walker.position.distanceTo(car.position) < 6;
-    element('hint').textContent = near && state === 'playing' ? 'E: get in the car' : '';
+    element('hint').textContent = near && state === 'playing' ? getIn : '';
 
     // The sun goes down with the clock. When we have won, night comes with all its stars.
-    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.4 - 1.6 * (left / EVENING);
+    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.1 - 1.3 * (left / EVENING);
     fire.update(dt);
     sky.update(camera.position, dt);
     wind.update(dt, time, 0.6, camera, noBoat);

@@ -1,4 +1,4 @@
-// Night Round, step 5: a clock, and a way to win or lose.
+// Night Round, step 8: headlights, and a hut to drive into.
 import * as THREE from 'three/webgpu';
 import { normalView, uv } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -6,6 +6,7 @@ import {
   CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem, SeededRandom, TerrainSystem,
 } from 'fresnel-engine';
 import { CharacterActor, mergeRigidParts } from 'fresnel-engine/characters';
+import { VehicleActor } from 'fresnel-engine/vehicles';
 import {
   buildWind, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky, type FoliagePlant,
 } from 'fresnel-engine/webgpu';
@@ -84,26 +85,68 @@ const outline = [[0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7
 const bowl = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 12);
 const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478, roughness: 0.9 });
 const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true).translate(0, 32, 0);
+const needle = new THREE.ConeGeometry(0.12, 60, 8).translate(0, 32, 0);
 const BLUE = 0x6fb0ff, GOLD = 0xffa040;
 const beacons = Array.from({ length: 6 }, (_, i) => {
   const angle = 3.2 + (i * Math.PI) / 3, away = trailRadius(angle) + 6;
   const x = away * Math.cos(angle), z = away * Math.sin(angle);
   const beam = new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, depthWrite: false });
   beam.opacityNode = uv().y.oneMinus().mul(normalView.z.pow(3)); // gone at the top and at the sides
-  const mesh = new THREE.Mesh(bowl, stone).add(new THREE.Mesh(column, beam));
+  const core = new THREE.MeshBasicNodeMaterial();
+  core.color = beam.color; // one colour for both: they change together
+  const mesh = new THREE.Mesh(bowl, stone);
+  mesh.add(new THREE.Mesh(column, beam), new THREE.Mesh(needle, core));
   mesh.position.set(x, heightAt(x, z), z);
   scene.add(mesh);
+  walls.addCircle(`beacon ${i}`, x, z, 0.9);
   return { place: mesh.position, beam, lit: false };
 });
-const glow = new THREE.PointLight(GOLD, 0, 40); // one for all: it shines at the fire we are near
-scene.add(glow);
+
+// Fire: small lights that rise and fade, and one lamp for all. It shines at the beacon we are near.
 const fire = new ParticleSystem(scene);
 pipeline.hideFromPrePass(...fire.meshes); // what you can see through has no place in the depth picture
-const burn = (x: number, y: number, z: number) => fire.emit({
-  x: x + Math.random() - 0.5, y, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0, additive: true,
-  life: 0.9, sizeStart: 1.1, sizeEnd: 0.1, colorStart: 0xffa030, colorEnd: 0xd02800,
-});
+const glow = new THREE.PointLight(GOLD, 0, 40);
+scene.add(glow);
+function burn(place: THREE.Vector3): void {
+  const { x, y, z } = place;
+  fire.emit({
+    x: x + Math.random() - 0.5, y: y + 2, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0,
+    life: 0.9, sizeStart: 1.1, sizeEnd: 0.1, colorStart: GOLD, colorEnd: 0xd02800, additive: true,
+  });
+  if (camera.position.distanceTo(place) > 30) return;
+  glow.position.set(x, y + 4, z);
+  glow.intensity = 90 + 30 * Math.random(); // it flickers
+}
+
 const element = (id: string) => document.getElementById(id)!; // the words over the game: see index.html
+
+// The car stands beside the trail.
+const car = new VehicleActor(scene, heightAt, new THREE.Vector3(12, 0, 75));
+car.yaw = -1.5;
+const headlights = new THREE.SpotLight(0xfff0d0, 0, 70, 0.5, 0.6);
+headlights.position.set(0, 1, 2);
+headlights.target.position.set(0, 0, 14); // they shine from the car to a place ahead of it
+car.group.add(headlights, headlights.target);
+
+// The hut, with a wall round it that the car and the walker feel.
+const paint = (color: number) => new THREE.MeshStandardNodeMaterial({ color, roughness: 0.9 });
+const hut = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 6), paint(0x7c3b2a));
+const roof = new THREE.Mesh(new THREE.ConeGeometry(7, 3, 4).rotateY(Math.PI / 4), paint(0x3a3430));
+roof.position.y = 4.5;
+hut.add(roof);
+hut.position.set(4, heightAt(4, 82) + 1, 82);
+scene.add(hut);
+walls.addBoxCenter('hut', 4, 82, 8, 6);
+
+let driving = false;
+function changeSeat(): void {
+  if (!driving && walker.position.distanceTo(car.position) > 6) return; // too far to get in
+  driving = !driving;
+  walker.group.visible = !driving;
+  const side = new THREE.Vector3(2.2, 0, 0).applyQuaternion(car.group.quaternion);
+  walker.position.copy(car.position).add(side);
+  walker.resetInterpolation();
+}
 
 // The keys, the mouse, and a camera that follows.
 const input = new InputManager();
@@ -112,9 +155,10 @@ let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
 rig.yaw = 1.5;
 rig.pitch = 0.16;
+rig.feel = { surge: 1, speed: 1, lean: 1, shake: 1 }; // it feels the car speed up, turn and hit things
 
 // The game: light all six before dark.
-const EVENING = 150; // seconds
+const EVENING = 80; // seconds: we have a car now
 let state: 'playing' | 'won' | 'lost' = 'playing';
 let left = EVENING;
 function begin(): void {
@@ -125,7 +169,12 @@ function begin(): void {
     beacon.lit = false;
     beacon.beam.color.set(BLUE);
   }
+  if (driving) changeSeat();
   walker.position.copy(start);
+  car.position.set(12, 0, 75);
+  car.yaw = -1.5;
+  car.speed = 0;
+  car.resetInterpolation();
   walker.resetInterpolation(); // jump there, don't glide
   rig.yaw = 1.5;
   rig.snap();
@@ -148,18 +197,19 @@ new EngineLoop({
     const playing = state === 'playing';
     const { moveX, moveY, boost, jump } = keys;
     const walk = { moveX, moveY, sprint: boost, jump, cameraYaw: rig.yaw };
-    walker.update(dt, time, playing ? walk : null, walls);
+    walker.update(dt, time, playing && !driving ? walk : null, walls);
+    const drive = { throttle: moveY, steer: moveX, handbrake: keys.handbrake, boost };
+    const { sunDir, sunColor, night } = sky;
+    // The empty list is for trees, but ours are in `walls`.
+    const hit = car.update(dt, playing && driving ? drive : null, sunDir, sunColor, night, [], walls);
+    if (hit && Math.abs(car.speed) > 2) rig.addShake(0.5); // it ran into something
+    const { x, y, z } = car.position;
+    if (car.speed > 5) fire.emitTireSmoke(x, y, z, 0, 0);
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {
-      const { x, y, z } = beacon.place;
-      if (beacon.lit) {
-        burn(x, y + 2, z);
-        if (beacon.place.distanceTo(camera.position) < 30) {
-          glow.position.set(x, y + 4, z);
-          glow.intensity = 90 + 30 * Math.random(); // it flickers
-        }
-      } else if (playing && beacon.place.distanceTo(walker.position) < 6) {
+      if (beacon.lit) burn(beacon.place);
+      if (playing && !beacon.lit && beacon.place.distanceTo((driving ? car : walker).position) < 7) {
         beacon.lit = true;
         beacon.beam.color.set(GOLD);
       }
@@ -173,23 +223,29 @@ new EngineLoop({
       card('All six burn', `And ${Math.ceil(left)} seconds of light to spare.`, 'Play again');
     } else if (left <= 0) {
       state = 'lost';
-      card('It is dark', `${lit} of 6 beacons burn. Hold Shift to run.`, 'Play again');
+      card('It is dark', `${lit} of 6 beacons burn. Take the car.`, 'Play again');
     }
   },
   // Drawing: as often as the screen can. `alpha` is how far we are between two movements.
   onRender(dt, alpha) {
     keys = input.poll(dt);
+    if (keys.interactPressed && state === 'playing') changeSeat(); // the E key
     walker.interpolate(alpha);
-    const who = walker;
-    rig.chaseFollowRate = 1.4; // how fast the camera swings round behind
-    rig.holdFollow = keys.moveY < 0; // but not when we walk towards it
+    car.interpolate(alpha);
+    const who = driving ? car : walker;
+    rig.chaseFollowRate = driving ? 3 : 1.4; // how fast the camera swings round behind
+    rig.holdFollow = keys.moveY < 0; // but not when we come towards it
     rig.update(dt, {
-      position: who.renderPosition, yaw: who.renderYaw, speed: who.speed, chaseScale: 0.55,
+      position: who.renderPosition, yaw: who.renderYaw, speed: who.speed,
+      chaseScale: driving ? 0.85 : 0.55,
     }, keys.lookX, keys.lookY, keys.zoomDelta);
     lantern.position.copy(who.renderPosition).y += 2;
+    headlights.intensity = driving ? 400 : 0;
+    const near = !driving && walker.position.distanceTo(car.position) < 6;
+    element('hint').textContent = near && state === 'playing' ? 'E: get in the car' : '';
 
     // The sun goes down with the clock. When we have won, night comes with all its stars.
-    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.4 - 1.6 * (left / EVENING);
+    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.1 - 1.3 * (left / EVENING);
     fire.update(dt);
     sky.update(camera.position, dt);
     wind.update(dt, time, 0.6, camera, noBoat);

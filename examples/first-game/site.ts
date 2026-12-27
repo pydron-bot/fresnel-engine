@@ -1,4 +1,4 @@
-/** Plays any step of the first game on the site: `?step=1` … `?step=6` (the finished game without it). */
+/** Plays any step of the first game on the site: `?step=1` … `?step=10` (the finished game without it). */
 import './project/src/style.css';
 import { DefaultLoadingManager } from 'three/webgpu';
 import walker from './project/public/walker.glb?url';
@@ -12,6 +12,6 @@ document.body.prepend(...body.children);
 // In the project this file lies beside index.html.
 DefaultLoadingManager.setURLModifier((url) => (url === 'walker.glb' ? walker : url));
 
-const steps = Object.values(import.meta.glob('./steps/*.ts'));
-const step = Number(new URLSearchParams(location.search).get('step') ?? steps.length);
-await steps[Math.min(Math.max(step, 1), steps.length) - 1]();
+const steps = Object.entries(import.meta.glob('./steps/*.ts'));
+const step = Number(new URLSearchParams(location.search).get('step')) || steps.length;
+await steps.find(([file]) => file.startsWith(`./steps/${step}-`))?.[1]();
