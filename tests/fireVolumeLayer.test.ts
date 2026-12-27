@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 
-const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; flushing: boolean; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
+const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; maxVoxels: number; flushing: boolean; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
 
 vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
   const { Object3D, Mesh } = await import('three/webgpu');
@@ -27,8 +27,10 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     voxelSize: number;
     flushing = false;
     resets = 0;
-    constructor(options: { voxelSize: number }) {
+    maxVoxels: number;
+    constructor(options: { voxelSize: number; grid: { maxVoxels: number } }) {
       super();
+      this.maxVoxels = options.grid.maxVoxels;
       this.voxelSize = options.voxelSize;
       this.mesh.visible = false;
       this.add(this.mesh);
@@ -51,7 +53,7 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     update() { this.steps++; this.mesh.visible = this.bricks || this.emitters > 0; }
     reset() { this.bricks = false; this.mesh.visible = false; this.resets++; }
     get vacant() { return !this.mesh.visible && !this.bricks && !this.emitters; }
-    resize(v: number) { if (!this.vacant) throw new Error('resized while it burns'); this.voxelSize = v; }
+    resize(v: number, most: number) { if (!this.vacant) throw new Error('resized while it burns'); this.voxelSize = v; this.maxVoxels = most; }
     reserve() {}
     flush(on: boolean) { this.flushing = on; if (on && !this.emitters) this.bricks = false; }
     trim() { this.trims++; }
@@ -214,14 +216,15 @@ describe('the volume and how far away it is', () => {
     expect(sim.vacant).toBe(true);
   });
 
-  it('takes larger voxels further off, and a zoomed camera counts as near', async () => {
-    for (const [z, fov, size] of [[10, 50, 0.1], [30, 50, 0.15], [38, 50, 0.225], [38, 20, 0.1]]) {
+  it('takes larger voxels further off, and fewer, and a zoomed camera counts as near', async () => {
+    for (const [z, fov, size, most] of [[10, 50, 0.1, 256_000], [30, 50, 0.15, 113_777], [38, 50, 0.225, 50_567], [38, 20, 0.1, 256_000]]) {
       const { vol, sim } = await make();
       const c = at(z);
       c.fov = fov;
       vol.start(0, 0, 0, {});
       run(vol, c, 0.1);
       expect(sim.voxelSize).toBeCloseTo(size);
+      expect(sim.maxVoxels).toBe(most);
     }
     const { vol, sim } = await make();
     vol.update(DT, at(30));

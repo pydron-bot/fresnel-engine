@@ -60,7 +60,8 @@ const VIEW_HALF_HEIGHT = Math.tan((25 * Math.PI) / 180);
 
 /**
  * How many times larger than `voxelSize` the voxels are for a fire or a blast `distance` meters away: a voxel should take
- * up about as much of the screen as one close by. (Twice as wide is an eighth of the voxels.)
+ * up about as much of the screen as one close by. The ceiling (`maxVoxels`) goes down with the square of it, like the part of
+ * the screen the fire covers.
  */
 export function fireVoxelScale(distance: number): number {
   return VOXEL_LEVELS.find(([most]) => distance < most)![1];
@@ -560,9 +561,11 @@ export class FireVolume {
     return this.bursts.some((b) => b.maxLife - b.lifeLeft < FIRE_VOLUME_BURST_SECONDS);
   }
 
-  /** The voxels' size for what burns next `distance` away, if nothing burns now. */
+  /** The voxels' size for what burns next `distance` away, and as many as go with its part of the screen: if nothing burns now. */
   private fit(distance: number): void {
-    if (this.sim.vacant && !this.blasting) this.sim.resize(this.voxelSize * fireVoxelScale(distance));
+    if (!this.sim.vacant || this.blasting) return;
+    const scale = fireVoxelScale(distance);
+    this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)));
   }
 
   /** The voxels were made for something much further off than `distance`. */

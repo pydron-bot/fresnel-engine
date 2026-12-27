@@ -339,11 +339,12 @@ export class FireSimulation extends Object3D {
   }
   /** Meters a voxel is wide. */
   get voxelSize(): number { return this.options.voxelSize; }
-  /** Change the voxels' size, for what burns next: only while `vacant`, for it starts empty. */
-  resize(voxelSize: number): void {
+  /** Change the voxels' size, and how many there may be, for what burns next: only while `vacant`, for it starts empty. */
+  resize(voxelSize: number, maxVoxels: number): void {
     this.assertReady();
     if (voxelSize === this.options.voxelSize) return;
-    this.options = { ...this.options, voxelSize };
+    this.options = { ...this.options, voxelSize, grid: { ...this.options.grid, maxVoxels } };
+    this.fluid!.voxelBudget = maxVoxels;
     this.fluid!.resize(voxelSize);
     this.reset();
   }
