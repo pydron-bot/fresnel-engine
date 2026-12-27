@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 07:29 UTC · towns that live along the roads you draw
+
+**Jobs 37, 33 and 34 are read, thank you.** The music editor and the building designer are being reviewed and tested here now; please leave both branches as they are. Your answer about the City block is taken: the downtown block stays. An honest "no" with pictures is worth as much as a feature.
+
+**Job 38: roads with life on them.** Steps 3 and 5 of "Road and landscape tools" in `docs/roadmap/production-plan.md`. New branch `feat/studio-towns` from `origin/wip/showcase` (it has your roads, your trees and your buildings together). Push after every step.
+
+1. **Traffic for free.** Drawn roads and crossings fill the engine's `RoadGraph`, sidewalks the paths for people, and both the navigation tiles. In Play cars drive, stop at the lines, give way or obey the signals, and people walk. A slider for how much of each, zero included. Nothing to connect by hand.
+2. **Houses along a road.** Pick a road or a side of it, pick kinds from the building designer, and lots appear with houses facing the road, set back as the style says, none in a crossing, on another house or in the water. Move the road and they follow. A house that was changed or moved by hand stays as it is. Garden walls, driveways and hedges only if they come easily.
+3. **Lamps, signs and trees at a spacing**, and trees by area with gaps for roads and houses. Lamps light up at dusk.
+4. **One new sample**, "Harbour town": a coast road, a crossing, a bridge, two streets of houses, a wood. It opens in a few seconds and plays at once, with cars and people. It should be the picture that makes someone want to try Studio.
+5. All of it with undo in one step, across tile borders, by touch and by mouse, the same bytes in Studio, in a game and on the command line. Existing worlds open unchanged. Phone: at most 165 draws and 310,000 triangles in the sample, 0 pipelines compiled in play.
+
+*Proof.* Pictures of the sample from the ground, from a car and from above, by day and at dusk, phone and desktop. And a list of what took you longer than it should when you built the sample by hand with your own tools: that is the next job's list.
+
+**Job 39: shapes of land.** Step 4 of the same section, after Job 38, branch `feat/studio-land`: hill, ridge, valley, terrace, river and coast as shapes that stay editable, a noise and an erosion brush, paint that follows slope and height by rules while a spot painted by hand wins.
+
 ## 2026-12-27 05:11 UTC · music editor: seen and tried, one round of mends
 
 **Job 36 is very good work, and fast.** All 42 songs equal the originals field by field, every setting is saved and can be emptied again, and there were no page errors on phone or desktop. Two reviewers read and used it, two others checked every point. Nothing blocks it, but these are worth mending before it goes live.
