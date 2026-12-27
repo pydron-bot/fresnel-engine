@@ -659,20 +659,30 @@ export function ssrSurfaceValues(m: SsrSurfaceMaterial, out: THREE.Vector3): THR
   const ud = m.userData ?? {};
   const refl = constReflectivity(ud.reflectivity) ?? 0;
   if (typeof ud.ssrRoughness === 'number') return out.set(refl, ud.ssrRoughness, 0);
+  if (ud.ssrRoughness && typeof ud.ssrRoughness === 'object' && (ud.ssrRoughness as { isNode?: boolean }).isNode === true) {
+    return out.set(refl, 1, 0);
+  }
   if (typeof m.clearcoat === 'number' && m.clearcoat > 0.5) return out.set(refl, m.clearcoatRoughness ?? 0.04, 0);
   if (m.roughnessNode) return out.set(refl, 1, 1);
   return out.set(refl, typeof m.roughness === 'number' ? m.roughness : 1, 0);
 }
 
 /**
- * The program-key part of `m`'s SSR inputs: '' unless `userData.reflectivity` is a node graph (not a constant), which
- * is compiled into the pre-pass shader and so must split the program. Constants and roughness are per-object uniforms.
+ * The program-key part of `m`'s SSR inputs: '' unless `userData.reflectivity` / `userData.ssrRoughness` is a node
+ * graph (or `ssrReplace` is set), which is compiled into the pre-pass shader and so must split the program.
  */
 export function ssrProgramCacheKey(m: THREE.Material): string {
-  const skip = m.userData?.prePassSkipColor === true ? '|psc' : '';
+  let key = m.userData?.prePassSkipColor === true ? '|psc' : '';
   const r = m.userData?.reflectivity as { isNode?: boolean; getCacheKey?(): number } | undefined;
-  if (!r || r.isNode !== true || constReflectivity(r) !== null || typeof r.getCacheKey !== 'function') return skip;
-  return `${skip}|ssr${r.getCacheKey()}`;
+  if (r && r.isNode === true && constReflectivity(r) === null && typeof r.getCacheKey === 'function') {
+    key += `|ssr${r.getCacheKey()}`;
+  }
+  const rg = m.userData?.ssrRoughness as { isNode?: boolean; getCacheKey?(): number } | undefined;
+  if (rg && rg.isNode === true && typeof rg.getCacheKey === 'function') {
+    key += `|srr${rg.getCacheKey()}`;
+  }
+  if (m.userData?.ssrReplace === true) key += '|srp';
+  return key;
 }
 
 let ssrCacheKeyInstalled = false;
@@ -711,9 +721,13 @@ export class SurfaceSsrNode extends THREE.Node {
       if (material) ssrSurfaceValues(material as SsrSurfaceMaterial, v.value as THREE.Vector3);
     });
     const r = mat?.userData?.reflectivity as N | undefined;
+    const rg = mat?.userData?.ssrRoughness as N | undefined;
     const refl = r != null && constReflectivity(r) === null ? float(r) : v.x;
-    const rough = mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
-    return vec4(refl, clamp(rough, 0.02, 1), 0, 1);
+    const rough = rg != null && rg.isNode === true
+      ? float(rg)
+      : mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
+    const replace = float(mat?.userData?.ssrReplace === true ? 1 : 0);
+    return vec4(refl, clamp(rough, 0.02, 1), replace, 1);
   }
 }
 
@@ -1025,11 +1039,13 @@ export function buildPost(
         const vp = getViewPosition(screenUV, depthOf().r, uProjInv).toVar();
         const V = vp.negate().normalize().toVar(), Nn = normal!.rgb.normalize().toVar();
         const ndotv = max(dot(Nn, V), 0.001).toVar();
-        const sf = surf.rg.toVar();
+        const sf = surf.rgb.toVar();
         const ab = dfgApprox(clamp(sf.g, 0.02, 1), ndotv);
         const w = clamp(sf.r.mul(ab.x).add(ab.y.mul(min(sf.r.mul(4), 1))), 0, 1).toVar();
         const ws = w.mul(uSsrStrength).toVar();
-        out.assign(vec4(out.rgb.mul(float(1).sub(ws.mul(sr.a))).add(sr.rgb.mul(ws)), out.a));
+        // Where a wet-street SSR hit exists (`sf.b > 0.5`), attenuate painted street & neon streaks more strongly so nothing shows twice.
+        const atten = mix(ws, clamp(ws.mul(1.65), 0, 0.94), sf.b).mul(sr.a);
+        out.assign(vec4(out.rgb.mul(float(1).sub(atten)).add(sr.rgb.mul(ws)), out.a));
       });
       return out;
     })();

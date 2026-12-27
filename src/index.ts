@@ -587,6 +587,7 @@ export {
   evalLagardeRippleCpu,
   tyreSprayRate,
   createPuddleUniforms,
+  evalPuddleMaskNode,
   puddleOverlayNode,
   type PuddleUniforms,
   type PuddleNoise,

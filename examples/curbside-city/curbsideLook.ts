@@ -134,8 +134,12 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
   };
 }
 
-/** Effects play fades in and out, compiled behind the loading screen (`GamePipeline.prewarm`). No 'ssr': see above. */
+/** Effects play fades in and out, compiled behind the loading screen (`GamePipeline.prewarm`). */
 export const CURBSIDE_RUNTIME_EFFECTS: readonly 'motionBlur'[] = ['motionBlur'];
+
+export function curbsideRuntimeEffects(ssrOn: boolean): readonly ('motionBlur' | 'ssr')[] {
+  return ssrOn ? ['motionBlur', 'ssr'] : CURBSIDE_RUNTIME_EFFECTS;
+}
 
 /**
  * The neon's streaks close to the camera (`NeonReflectRenderer`): beside a big sign three to nine of them overlap right

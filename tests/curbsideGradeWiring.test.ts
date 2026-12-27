@@ -18,6 +18,7 @@ import {
   curbsideLookSettings,
   CURBSIDE_NEON_NEAR,
   CURBSIDE_RUNTIME_EFFECTS,
+  curbsideRuntimeEffects,
 } from '../examples/curbside-city/curbsideLook';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { GAME_SETTING_OVERRIDES, TIER_PRESET } from '../src/webgpu/game/gamePipeline';
@@ -122,10 +123,14 @@ describe('Curbside grade wiring', () => {
     // The chain's own answer, not an empty one: Ultra's preset has both when a game doesn't say no.
     expect(chain({ ...DEFAULTS, ...PRESETS.Ultra, ...GAME_SETTING_OVERRIDES, froxelFog: false })).toEqual({ ssr: true, haze: true, ao: true });
     vi.unstubAllGlobals();
-    // Nor does play switch the reflections on later: a strength above 0 would compile them there and then.
+    // Base Curbside look keeps SSR off on phone/low/medium/WebGL 2; Step 12 enables wet-street SSR on WebGPU Ultra only,
+    // prewarmed via `curbsideRuntimeEffects(wetSsrForTier(pipeline.tier))` so play never compiles it on wetness change.
     expect(CURBSIDE_RUNTIME_EFFECTS).toEqual(['motionBlur']);
-    expect(game).not.toMatch(/setSsr\(/);
-    expect(game).toContain('runtimeEffects: CURBSIDE_RUNTIME_EFFECTS');
+    expect(curbsideRuntimeEffects(false)).toEqual(['motionBlur']);
+    expect(curbsideRuntimeEffects(true)).toEqual(['motionBlur', 'ssr']);
+    expect(game).toMatch(/const wetSsrForTier = \(t: QualityTier\): boolean =>\s*!j89NoSsr && pipeline\.isWebGPU && t === 'ultra';/);
+    expect(game).toContain('runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier))');
+    expect(game).toMatch(/pipeline\.setSsr\(wetSsrStrength\)/);
   });
 
   it('puts the neon in the wet street as strongly on every tier', () => {

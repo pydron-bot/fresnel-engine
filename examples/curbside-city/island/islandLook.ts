@@ -60,6 +60,8 @@ export interface IslandLookOptions {
   lift?: WorldLift | null;
   /** True when `StormSea` renders the map's sea/lake surface (suppresses flat painted sea + discards submerged seabed). */
   hasStormSea?: boolean;
+  /** Enable real wet-street SSR surface MRT (WebGPU ultra/high only). */
+  wetSsr?: boolean;
 }
 
 export interface IslandLook {
@@ -134,7 +136,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const geo = opts.lift ? yield* opts.lift.drapeSteps(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted, wetSsr: opts.wetSsr === true });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;

@@ -158,6 +158,8 @@ export function* enhanceCurbsideVisualParity(
   made?: Pick<IslandLook, 'graph' | 'field'> & { /** Decks over the water besides its piers (a bridge's lay-bys). */ decks?: Parameters<typeof islandWaterAt>[2] },
   /** For what it loads, called between the pieces of taking that in (`inSteps`). */
   rest?: Rest,
+  /** Enable real wet-street SSR surface MRT (WebGPU ultra/high only). */
+  wetSsr = false,
 ): Steps<{
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -213,6 +215,7 @@ export function* enhanceCurbsideVisualParity(
     rest,
     lift: liftOf(scene),
     hasStormSea: usesStormSea(mapId, data),
+    wetSsr,
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
