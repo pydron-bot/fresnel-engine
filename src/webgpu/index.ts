@@ -73,12 +73,11 @@ export * from './water/mud';
 export * from './water/fluid3d';
 export * from './water/disturbers';
 
-// ---- Terrain: CDLOD quadtree, virtual texturing, layered surfaces, PBR texture library, reacting ground
+// ---- Terrain: CDLOD quadtree, virtual texturing, layered surfaces, PBR texture library
 export * from './terrain/terrainLod';
 export * from './terrain/terrainVt';
 export * from './terrain/surface';
 export * from './terrain/pbrTextures';
-export * from './terrain/reactingGround';
 
 // ---- Foliage: forest, grass, impostors, wind, cluster LOD
 export * from './foliage/trees';

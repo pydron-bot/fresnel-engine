@@ -22,7 +22,20 @@
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
 import { classifyCurbsideGroundKind, reactingGroundResolutionForTier } from './island/reactGroundHook';
-import { createCurbsideTrackEmitter, type TrackActorPose, type TrackFootPose, type TrackHullPose } from './island/trackEmitter';
+import {
+  TRACK_SLOT_BOAT_BASE,
+  TRACK_SLOT_OFFICER_BASE,
+  TRACK_SLOT_PED_BASE,
+  TRACK_SLOT_PLAYER_CAR,
+  TRACK_SLOT_PLAYER_FOOT,
+  TRACK_SLOT_POLICE_BASE,
+  TRACK_SLOT_TRAFFIC_BASE,
+  createCurbsideTrackEmitter,
+  type CurbsideTrackSnapshot,
+  type TrackActorPose,
+  type TrackFootPose,
+  type TrackHullPose,
+} from './island/trackEmitter';
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
@@ -1052,8 +1065,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     windowSize: 60,
     resolution: reactingGroundResolutionForTier(pipeline.tier),
     phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
-    kindAt: (x, z) => classifyCurbsideGroundKind(currentMapId, weather.snowCover, false),
+    kindAt: () => classifyCurbsideGroundKind(currentMapId, weather.snowCover),
     attachOverlay: false,
+    fiveLane: false,
+    uniformKind: classifyCurbsideGroundKind(currentMapId, 0),
     maxStamps: 256,
   });
   reactGround.mesh.name = 'curbside-react-ground';
@@ -1063,6 +1078,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const trackOfficerBuf: TrackFootPose[] = [];
   const trackPedBuf: TrackFootPose[] = [];
   const trackHullBuf: TrackHullPose[] = [];
+  const trackPlayerCar: TrackActorPose = { slot: TRACK_SLOT_PLAYER_CAR, x: 0, z: 0, yaw: 0, slip: 0, tag: 0 };
+  const trackPlayerFoot: TrackFootPose = { slot: TRACK_SLOT_PLAYER_FOOT, x: 0, z: 0 };
+  const trackSnap: CurbsideTrackSnapshot = {
+    focusX: 0, focusZ: 0, wetness: 0, snowRate: 0,
+    playerCar: null, playerFoot: null,
+    policeCars: trackPoliceBuf, policeCount: 0,
+    beachedBoats: trackHullBuf, boatCount: 0,
+    trafficCars: trackTrafficBuf, trafficCount: 0,
+    officers: trackOfficerBuf, officerCount: 0,
+    peds: trackPedBuf, pedCount: 0,
+  };
+  let trackPlayerCarTag = 0;
+  let trackWasOnFoot = false;
+  let trackLastCarArch: VehicleArchetype = 'sports';
   const j86NoGov = urlParams.get('governor') === '0';
   if (j86NoGov) pipeline.governor.enabled = false;
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
@@ -10487,57 +10516,136 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
-      // Tracks in sand, snow, grass & dirt (read-only positions/yaws: zero handling/sim/fingerprint impact).
+      // Tracks in sand, snow, grass & dirt (read-only, zero-alloc pools, contact <= 0.3 m above bare land).
       if (!paused && !ended) {
         const focus = onFoot ? player.position : car.position;
-        trackPoliceBuf.length = 0;
-        for (const pol of policeUnits) {
+        const fx = focus.x, fz = focus.z;
+        const vehDist2 = 30 * 30;
+        const footDist2 = 26 * 26;
+        const bareOk = (x: number, z: number, y: number): boolean => {
+          if (y > 0.3) return false;
+          if (citySurfaceHeight(x, z) > 0.3) return false;
+          if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
+          return true;
+        };
+        const footBareOk = (x: number, z: number, y: number): boolean => {
+          if (y > 0.3) return false;
+          if (citySurfaceHeight(x, z) > 0.3) return false;
+          if (pierHeight(piers, x, z) > 0.3) return false;
+          if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
+          return true;
+        };
+        reactGround.setUniformKind(classifyCurbsideGroundKind(currentMapId, weather.snowCover));
+
+        let polN = 0;
+        for (let i = 0; i < policeUnits.length; i++) {
+          const pol = policeUnits[i];
           if (!pol.group.visible) continue;
-          trackPoliceBuf.push({ key: `pol${pol.slotIndex}`, x: pol.pos.x, z: pol.pos.z, yaw: pol.yaw });
+          const dx = pol.pos.x - fx, dz = pol.pos.z - fz;
+          if (dx * dx + dz * dz > vehDist2) continue;
+          if (!bareOk(pol.pos.x, pol.pos.z, pol.pos.y)) continue;
+          let rec = trackPoliceBuf[polN];
+          if (!rec) trackPoliceBuf[polN] = rec = { slot: 0, x: 0, z: 0, yaw: 0 };
+          rec.slot = TRACK_SLOT_POLICE_BASE + pol.slotIndex;
+          rec.x = pol.pos.x; rec.z = pol.pos.z; rec.yaw = pol.yaw;
+          polN++;
         }
-        trackOfficerBuf.length = 0;
+        let offN = 0;
         for (let oi = 0; oi < policeForce.officers.length; oi++) {
           const off = policeForce.officers[oi];
           if (!off.active || off.mode === 'down') continue;
-          trackOfficerBuf.push({ key: `off${oi}`, x: off.x, z: off.z });
+          const dx = off.x - fx, dz = off.z - fz;
+          if (dx * dx + dz * dz > footDist2) continue;
+          if (!footBareOk(off.x, off.z, off.y)) continue;
+          let rec = trackOfficerBuf[offN];
+          if (!rec) trackOfficerBuf[offN] = rec = { slot: 0, x: 0, z: 0 };
+          rec.slot = TRACK_SLOT_OFFICER_BASE + oi;
+          rec.x = off.x; rec.z = off.z;
+          offN++;
         }
-        trackTrafficBuf.length = 0;
+        let trN = 0;
         for (let ti = 0; ti < traffic.agents.length; ti++) {
           const ag = traffic.agents[ti];
           if (ag.away || ag.wrecked) continue;
+          const dx = ag.x - fx, dz = ag.z - fz;
+          if (dx * dx + dz * dz > vehDist2) continue;
+          if (ag.loose && ag.sim.airborne) continue;
+          if (!bareOk(ag.x, ag.z, ag.loose ? ag.sim.y : 0)) continue;
           const twoWheel = ag.archetype === 'bike' || ag.archetype === 'moto' || ag.archetype === 'scooter';
-          trackTrafficBuf.push({
-            key: `tr${ti}`, x: ag.x, z: ag.z, yaw: ag.yaw,
-            wheels: twoWheel ? 2 : 4, width: twoWheel ? 0.11 : 0.16, halfWidth: twoWheel ? 0 : 0.84,
-          });
+          let rec = trackTrafficBuf[trN];
+          if (!rec) trackTrafficBuf[trN] = rec = { slot: 0, x: 0, z: 0, yaw: 0, wheels: 4, width: 0.16, halfWidth: 0.84 };
+          rec.slot = TRACK_SLOT_TRAFFIC_BASE + ti;
+          rec.x = ag.x; rec.z = ag.z; rec.yaw = ag.yaw;
+          rec.wheels = twoWheel ? 2 : 4;
+          rec.width = twoWheel ? 0.11 : 0.16;
+          rec.halfWidth = twoWheel ? 0 : 0.84;
+          trN++;
         }
-        trackPedBuf.length = 0;
+        let pedN = 0;
         for (let pi = 0; pi < crowd.pedestrians.length; pi++) {
           const pd = crowd.pedestrians[pi];
           if (pd.mode === 'down') continue;
-          trackPedBuf.push({ key: `ped${pi}`, x: pd.x, z: pd.z });
+          const dx = pd.x - fx, dz = pd.z - fz;
+          if (dx * dx + dz * dz > footDist2) continue;
+          if (!footBareOk(pd.x, pd.z, pd.y)) continue;
+          let rec = trackPedBuf[pedN];
+          if (!rec) trackPedBuf[pedN] = rec = { slot: 0, x: 0, z: 0 };
+          rec.slot = TRACK_SLOT_PED_BASE + pi;
+          rec.x = pd.x; rec.z = pd.z;
+          pedN++;
         }
-        trackHullBuf.length = 0;
+        let boatN = 0;
         if (boats) {
-          for (const b of boats.fleet.boats) {
+          const list = boats.fleet.boats;
+          for (let bi = 0; bi < list.length; bi++) {
+            const b = list[bi];
             const p = b.hull.position;
+            const dx = p.x - fx, dz = p.z - fz;
+            if (dx * dx + dz * dz > vehDist2) continue;
             const d = seaField ? seaField.depthAt(p.x, p.z) : 10;
-            trackHullBuf.push({ key: `boat${b.id}`, x: p.x, z: p.z, yaw: b.hull.yaw, depth: d, halfBeam: b.radius });
+            if (d > 0.55) continue;
+            let rec = trackHullBuf[boatN];
+            if (!rec) trackHullBuf[boatN] = rec = { slot: 0, x: 0, z: 0, yaw: 0, depth: 0, halfBeam: 1 };
+            rec.slot = TRACK_SLOT_BOAT_BASE + b.id;
+            rec.x = p.x; rec.z = p.z; rec.yaw = b.hull.yaw; rec.depth = d; rec.halfBeam = b.radius;
+            boatN++;
           }
         }
-        trackEmitter.step(dt, reactGround, {
-          focusX: focus.x,
-          focusZ: focus.z,
-          wetness: currentMapId === 'lowkey' || currentMapId === 'palmera' ? Math.max(0.25, weather.wetness) : weather.wetness,
-          snowRate: currentMapId === 'northpass' || currentMapId === 'northridge' ? Math.max(weather.snowIntensity * 0.35, 0) : 0,
-          playerCar: !onFoot ? { key: 'pc', x: car.position.x, z: car.position.z, yaw: car.yaw, slip: Math.min(1, Math.abs(lastDriveSteer) * 0.35) } : null,
-          playerFoot: onFoot ? { key: 'pf', x: player.position.x, z: player.position.z } : null,
-          policeCars: trackPoliceBuf,
-          beachedBoats: trackHullBuf,
-          trafficCars: trackTrafficBuf,
-          officers: trackOfficerBuf,
-          peds: trackPedBuf,
-        });
+
+        if (onFoot !== trackWasOnFoot || currentCarArch !== trackLastCarArch) {
+          if (onFoot) trackEmitter.forgetPlayerCar();
+          else trackEmitter.forgetPlayerFoot();
+          if (currentCarArch !== trackLastCarArch) trackPlayerCarTag++;
+          trackWasOnFoot = onFoot;
+          trackLastCarArch = currentCarArch;
+        }
+        const playerCarOnGround = !onFoot && !boats?.aboard && !playerPhys.airborne && bareOk(car.position.x, car.position.z, Math.max(playerPhys.y, car.position.y));
+        const playerFootOnGround = onFoot && !boats?.aboard && player.isGrounded && !playerSwimming && footBareOk(player.position.x, player.position.z, player.position.y);
+
+        trackSnap.focusX = fx;
+        trackSnap.focusZ = fz;
+        trackSnap.wetness = currentMapId === 'lowkey' || currentMapId === 'palmera' ? Math.max(0.25, weather.wetness) : weather.wetness;
+        trackSnap.snowRate = currentMapId === 'northpass' || currentMapId === 'northridge' ? Math.max(weather.snowIntensity * 0.35, 0) : 0;
+        if (playerCarOnGround) {
+          trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
+          trackPlayerCar.slip = Math.min(1, Math.abs(lastDriveSteer) * 0.35);
+          trackPlayerCar.tag = trackPlayerCarTag;
+          trackSnap.playerCar = trackPlayerCar;
+        } else {
+          trackSnap.playerCar = null;
+        }
+        if (playerFootOnGround) {
+          trackPlayerFoot.x = player.position.x; trackPlayerFoot.z = player.position.z;
+          trackSnap.playerFoot = trackPlayerFoot;
+        } else {
+          trackSnap.playerFoot = null;
+        }
+        trackSnap.policeCount = polN;
+        trackSnap.boatCount = boatN;
+        trackSnap.trafficCount = trN;
+        trackSnap.officerCount = offN;
+        trackSnap.pedCount = pedN;
+        trackEmitter.step(dt, reactGround, trackSnap);
       }
       crossing.update(paused ? 0 : dt);
       if (!paused && !ended) {
@@ -11618,6 +11726,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const ready = step();
           if (ready) await host.wait(ready);
           await rest('tree pictures');
+        }
+        for (const step of reactGround.prepareSteps(pipeline.renderer)) {
+          const ready = step();
+          if (ready) await host.wait(ready);
+          await rest('ground tracks');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);

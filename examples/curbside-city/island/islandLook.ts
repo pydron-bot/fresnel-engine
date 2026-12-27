@@ -183,7 +183,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks over the ground's yards.
   yield 'houses';
   if (city) {
-    const cityZonesMesh = buildCityZones(map, ao);
+    const cityZonesMesh = buildCityZones(map, ao, 0.058, opts.reactGround ?? null);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
       yield* laid.lay(cityZonesMesh.geometry);

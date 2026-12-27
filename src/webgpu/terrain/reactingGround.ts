@@ -23,6 +23,7 @@ import {
   texture, uniform, varying, vec2, vec3, vec4, attribute,
 } from 'three/tsl';
 import { fx, fxHash, fxNoise } from '../core/shaderfx';
+import { compileAhead } from '../core/compileAhead';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -123,8 +124,12 @@ export interface ReactingGroundOptions {
   phone?: boolean;
   /** Optional custom world->kind function on CPU (matches built-in 5-lane strip by default). */
   kindAt?: (x: number, z: number) => GroundKind;
-  /** Attach the standalone overlay mesh to `scene` (default true). Set false when terrain/road shaders sample the map directly. */
+  /** Attach the standalone overlay mesh to `scene` (default true). Set false when terrain/road shaders sample the map directly (skips overlay geo, 256² noise & material completely!). */
   attachOverlay?: boolean;
+  /** Use the lab's five 12 m world-x lanes for fade & loose-ground softness (default true). Set false for uniform per-town kind (`setUniformKind`). */
+  fiveLane?: boolean;
+  /** Initial uniform ground kind when `fiveLane` is false (default `'grass'`). */
+  uniformKind?: GroundKind;
 }
 
 export interface ReactingGroundStats {
@@ -176,6 +181,12 @@ export interface ReactingGround {
   sampleDeform(worldXZ: N): { deform: N; fade: N; enabled: N };
   /** Toggle shader readout (`0` = off, `1` = on) with zero shader recompile. */
   setEnabled(on: boolean): void;
+  /** Set uniform per-town ground kind (fade rates + stamp loose-ground softness) with zero shader recompile. */
+  setUniformKind(kind: GroundKind): void;
+  /** Compile the three offscreen passes (`clear`, `stamp`, `decay`) ahead of play via `compileAhead` so zero shaders build during play. */
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void | Promise<void>)[];
+  /** Convenience wrapper running all `prepareSteps` sequentially. */
+  prepare(renderer: THREE.WebGPURenderer): Promise<void>;
   /** Skip RT clear/decay/stamp passes (used to isolate shader sample cost vs RT pass cost). */
   skipRtPasses: boolean;
 }
@@ -252,9 +263,11 @@ export function buildReactingGround(
   const maxStamps = opts.maxStamps ?? 192;
   const groundY = opts.groundY ?? 0;
   const laneWidth = opts.laneWidth ?? 12;
+  const fiveLane = opts.fiveLane !== false;
+  const wantOverlay = opts.attachOverlay !== false;
+  let uniformKind: GroundKind = opts.uniformKind ?? 'grass';
   let texelWorld = windowSize / resolution;
   const meshStep = windowSize / gridSegments;
-  const yFlip = isWebGPU ? 1 : 0; // WebGPU NDC +1 maps to v=0 (top); WebGL 2 NDC +1 maps to v=1 (top).
   const kindParams: Record<GroundKind, GroundKindParams> = {
     sand: { ...DEFAULT_GROUND_PARAMS.sand },
     mud: { ...DEFAULT_GROUND_PARAMS.mud },
@@ -281,45 +294,47 @@ export function buildReactingGround(
   const rts: [THREE.RenderTarget, THREE.RenderTarget] = [makeRt(), makeRt()];
   let activeIdx = 0;
 
-  // Seamless 256² RGBA noise texture (replaces ~10 procedural sin/dot hashes + pow(22) per pixel!)
-  // R = macro fbm, G = medium grain, B = pebble/grit speckle, A = rare snow crystal glint
-  const nSize = 256;
-  const nData = new Uint8Array(nSize * nSize * 4);
-  const hash2 = (x: number, y: number, seed: number) => {
-    const h = Math.sin((x * 127.1 + y * 311.7 + seed * 74.7)) * 43758.5453123;
-    return h - Math.floor(h);
-  };
-  const vNoise = (x: number, y: number, period: number, seed: number) => {
-    const xi = Math.floor(x), yi = Math.floor(y);
-    const xf = x - xi, yf = y - yi;
-    const ux = xf * xf * (3 - 2 * xf), uy = yf * yf * (3 - 2 * yf);
-    const x0 = ((xi % period) + period) % period, x1 = (x0 + 1) % period;
-    const y0 = ((yi % period) + period) % period, y1 = (y0 + 1) % period;
-    const a = hash2(x0, y0, seed), b = hash2(x1, y0, seed);
-    const c = hash2(x0, y1, seed), d = hash2(x1, y1, seed);
-    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
-  };
-  for (let y = 0; y < nSize; y++) {
-    for (let x = 0; x < nSize; x++) {
-      const u = x / nSize, v = y / nSize;
-      const macro = vNoise(u * 6, v * 6, 6, 1) * 0.6 + vNoise(u * 12, v * 12, 12, 2) * 0.4;
-      const med = vNoise(u * 20, v * 20, 20, 3) * 0.55 + vNoise(u * 40, v * 40, 40, 4) * 0.45;
-      const grit = hash2(x, y, 5) * 0.65 + vNoise(u * 64, v * 64, 64, 6) * 0.35;
-      const sp = hash2(x, y, 9) > 0.992 ? 1.0 : 0.0;
-      const o = (y * nSize + x) * 4;
-      nData[o + 0] = Math.round(macro * 255);
-      nData[o + 1] = Math.round(med * 255);
-      nData[o + 2] = Math.round(grit * 255);
-      nData[o + 3] = Math.round(sp * 255);
+  // Seamless 256² RGBA noise texture ONLY when the standalone overlay mesh is built (saves 40–70 ms CPU + 256 KB on Curbside!).
+  let noiseTex: THREE.DataTexture | null = null;
+  if (wantOverlay) {
+    const nSize = 256;
+    const nData = new Uint8Array(nSize * nSize * 4);
+    const hash2 = (x: number, y: number, seed: number) => {
+      const h = Math.sin((x * 127.1 + y * 311.7 + seed * 74.7)) * 43758.5453123;
+      return h - Math.floor(h);
+    };
+    const vNoise = (x: number, y: number, period: number, seed: number) => {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const xf = x - xi, yf = y - yi;
+      const ux = xf * xf * (3 - 2 * xf), uy = yf * yf * (3 - 2 * yf);
+      const x0 = ((xi % period) + period) % period, x1 = (x0 + 1) % period;
+      const y0 = ((yi % period) + period) % period, y1 = (y0 + 1) % period;
+      const a = hash2(x0, y0, seed), b = hash2(x1, y0, seed);
+      const c = hash2(x0, y1, seed), d = hash2(x1, y1, seed);
+      return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
+    };
+    for (let y = 0; y < nSize; y++) {
+      for (let x = 0; x < nSize; x++) {
+        const u = x / nSize, v = y / nSize;
+        const macro = vNoise(u * 6, v * 6, 6, 1) * 0.6 + vNoise(u * 12, v * 12, 12, 2) * 0.4;
+        const med = vNoise(u * 20, v * 20, 20, 3) * 0.55 + vNoise(u * 40, v * 40, 40, 4) * 0.45;
+        const grit = hash2(x, y, 5) * 0.65 + vNoise(u * 64, v * 64, 64, 6) * 0.35;
+        const sp = hash2(x, y, 9) > 0.992 ? 1.0 : 0.0;
+        const o = (y * nSize + x) * 4;
+        nData[o + 0] = Math.round(macro * 255);
+        nData[o + 1] = Math.round(med * 255);
+        nData[o + 2] = Math.round(grit * 255);
+        nData[o + 3] = Math.round(sp * 255);
+      }
     }
+    noiseTex = new THREE.DataTexture(nData, nSize, nSize, THREE.RGBAFormat);
+    noiseTex.wrapS = THREE.RepeatWrapping;
+    noiseTex.wrapT = THREE.RepeatWrapping;
+    noiseTex.minFilter = THREE.LinearMipmapLinearFilter;
+    noiseTex.magFilter = THREE.LinearFilter;
+    noiseTex.generateMipmaps = true;
+    noiseTex.needsUpdate = true;
   }
-  const noiseTex = new THREE.DataTexture(nData, nSize, nSize, THREE.RGBAFormat);
-  noiseTex.wrapS = THREE.RepeatWrapping;
-  noiseTex.wrapT = THREE.RepeatWrapping;
-  noiseTex.minFilter = THREE.LinearMipmapLinearFilter;
-  noiseTex.magFilter = THREE.LinearFilter;
-  noiseTex.generateMipmaps = true;
-  noiseTex.needsUpdate = true;
 
   // Tracked TextureNodes swapped between rts[0]/rts[1] without recompiling any pipeline.
   const deformNodes: { value: THREE.Texture }[] = [];
@@ -330,13 +345,20 @@ export function buildReactingGround(
     list.push(base, lvl);
     return lvl;
   };
-  const uYFlip = uniform(yFlip);
   const uWinSize = uniform(windowSize);
   const uOriginWorld = uniform(new THREE.Vector2(-windowSize * 0.5, -windowSize * 0.5));
   const uRgEnabled = uniform(1);
   const uWetness = uniform(0.28);
   const uWaveFrontZ = uniform(30); // beach surf washes where worldZ > waveFrontZ on sand lane
   const uWaveActive = uniform(1);
+  const uLooseSoft = uniform(uniformKind === 'sand' || uniformKind === 'snow' ? 1 : 0);
+  const uUniformWeights = uniform(new THREE.Vector4(
+    uniformKind === 'sand' ? 1 : 0,
+    uniformKind === 'mud' ? 1 : 0,
+    uniformKind === 'snow' ? 1 : 0,
+    uniformKind === 'grass' ? 1 : 0,
+  ));
+  const uUniformGravel = uniform(uniformKind === 'gravel' ? 1 : 0);
 
   // Per-kind quantized decay amounts (multiple of 1/255 fired only when CPU accumulator reaches >= 1/255)
   const uDecay0 = uniform(new THREE.Vector4()); // sand
@@ -355,10 +377,8 @@ export function buildReactingGround(
   ));
   const uRimGravel = uniform(kindParams.gravel.rimMax);
 
-  const uvToClip = (uvCoord: N) => {
-    const cy = mix(uvCoord.y.mul(2).sub(1), float(1).sub(uvCoord.y.mul(2)), uYFlip);
-    return vec4(uvCoord.x.mul(2).sub(1), cy, 0, 1);
-  };
+  // Both WebGPU and WebGL 2 sample render targets with v=0 at top (three's `_flipYUniform` flips WebGL RT reads).
+  const uvToClip = (uvCoord: N) => vec4(uvCoord.x.mul(2).sub(1), float(1).sub(uvCoord.y.mul(2)), 0, 1);
 
   // ---- Pass A: Thin strip clearer for toroidal scroll (NoBlending, draws 1–4 tiny quads when camera scrolls)
   const clearGeo = new THREE.InstancedBufferGeometry();
@@ -474,12 +494,16 @@ export function buildReactingGround(
     const blkHeight = float(0.84).add(fxHash(vec2(cellId.mul(1.3), uLat.mul(3.0).floor().add(4.7))).mul(0.16));
     const treadSharp = clamp(blockMask.mul(gCenter).mul(gOuter).mul(blkHeight).mul(0.62).add(0.38), 0.32, 1.0);
     // Softer slumped blocks in loose sand & powder snow; sharp lugged bite in mud/grass/gravel
-    // Exact toroidal UV -> world XZ so loose sand/snow softness tracks lanes accurately even after scrolling!
-    const fracOrigS = fract(uOriginWorld.div(uWinSize));
-    const relUvS = fract(vStampUv.sub(fracOrigS));
-    const worldApprox = uOriginWorld.add(relUvS.mul(uWinSize));
-    const lwS = buildLaneWeightsWarped(worldApprox, laneWidth);
-    const looseSoft = clamp(lwS.wSand.add(lwS.wSnow), 0, 1);
+    let looseSoft: N;
+    if (fiveLane) {
+      const fracOrigS = fract(uOriginWorld.div(uWinSize));
+      const relUvS = fract(vStampUv.sub(fracOrigS));
+      const worldApprox = uOriginWorld.add(relUvS.mul(uWinSize));
+      const lwS = buildLaneWeightsWarped(worldApprox, laneWidth);
+      looseSoft = clamp(lwS.wSand.add(lwS.wSnow), 0, 1);
+    } else {
+      looseSoft = uLooseSoft;
+    }
     const treadSoft = mix(treadSharp, mix(float(0.72), treadSharp, 0.42), looseSoft);
     // High lateral slip smears tread blocks flat into a sheared rut with heavier side shoulder berms
     const tread = mix(treadSoft, float(0.95), smoothstep(0.08, 0.65, slip));
@@ -574,6 +598,14 @@ export function buildReactingGround(
   decayMat.vertexNode = uvToClip(vDecUv);
   decayMat.fragmentNode = Fn(() => {
     const prev = sampleTracked(decaySrcNodes, vDecUv).toVar();
+    if (!fiveLane) {
+      const decayVec = uDecay0.mul(uUniformWeights.x)
+        .add(uDecay1.mul(uUniformWeights.y))
+        .add(uDecay2.mul(uUniformWeights.z))
+        .add(uDecay3.mul(uUniformWeights.w))
+        .add(uDecay4.mul(uUniformGravel));
+      return max(prev.sub(decayVec), vec4(0, 0, 0, 0));
+    }
     // Reconstruct exact world XZ from toroidal UV + snapped window origin.
     const fracOrig = fract(uOriginWorld.div(uWinSize));
     const relUv = fract(vDecUv.sub(fracOrig));
@@ -603,162 +635,165 @@ export function buildReactingGround(
   const decayScene = new THREE.Scene();
   decayScene.add(decayQuad);
 
-  // ---- Moving snapped deformable ground surface
-  const geo = new THREE.PlaneGeometry(windowSize, windowSize, gridSegments, gridSegments);
-  geo.rotateX(-Math.PI / 2);
-  const material = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.9 });
-  material.name = 'reactingGround';
-
-  const sampleDeform = (uvAt: N) => sampleTracked(deformNodes, uvAt);
-  const evalDepthRim = (worldXZ: N) => {
-    const lw = buildLaneWeightsWarped(worldXZ, laneWidth);
-    const dMax = uDepths.x.mul(lw.wSand).add(uDepths.y.mul(lw.wMud)).add(uDepths.z.mul(lw.wSnow)).add(uDepths.w.mul(lw.wGrass)).add(uDepthGravel.mul(lw.wGravel));
-    const rMax = uRims.x.mul(lw.wSand).add(uRims.y.mul(lw.wMud)).add(uRims.z.mul(lw.wSnow)).add(uRims.w.mul(lw.wGrass)).add(uRimGravel.mul(lw.wGravel));
-    return { lw, dMax, rMax };
-  };
-  const edgeFadeAt = (worldXZ: N) => {
-    const center = uOriginWorld.add(uWinSize.mul(0.5));
-    const dist = max(abs(worldXZ.x.sub(center.x)), abs(worldXZ.y.sub(center.y)));
-    return smoothstep(uWinSize.mul(0.5), uWinSize.mul(0.5).sub(4.5), dist);
-  };
-  const heightAtNode = (worldXZ: N): N => {
-    const d = sampleDeform(fract(worldXZ.div(uWinSize)));
-    const { dMax, rMax } = evalDepthRim(worldXZ);
-    const fade = edgeFadeAt(worldXZ);
-    // Slightly gentler vertex displacement avoids diagonal sawtooth on coarse mesh triangles;
-    // full depth slope stays crisp in the per-pixel normal calculation below.
-    return d.r.mul(dMax.negate()).add(d.g.mul(rMax).mul(float(1).sub(d.r.mul(0.88)))).mul(fade).mul(0.62);
-  };
-
-  // World position of the mesh origin is snapped to meshStep so vertices never swim over the heightmap!
+  // ---- Moving snapped deformable ground surface (ONLY built when attachOverlay !== false)
+  let geo: THREE.PlaneGeometry | null = null;
+  let material: THREE.MeshStandardNodeMaterial | null = null;
   const uMeshSnap = uniform(new THREE.Vector2(0, 0));
+  let mesh: THREE.Mesh;
 
-  // Share key fragment fetches across color/roughness/normal slots (single GPU tex fetch each, not 3–5×!).
-  const fragWxz = positionWorld.xz;
-  const fragDeform = sampleDeform(fract(fragWxz.div(uWinSize)));
-  const fragNoise = texture(noiseTex, fragWxz.mul(0.11));
-  const fragFade = edgeFadeAt(fragWxz);
-  const fragLw = buildLaneWeightsWarped(fragWxz, laneWidth);
+  if (wantOverlay && noiseTex) {
+    geo = new THREE.PlaneGeometry(windowSize, windowSize, gridSegments, gridSegments);
+    geo.rotateX(-Math.PI / 2);
+    material = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.9 });
+    material.name = 'reactingGround';
 
-  fx(material).add({
-    id: 'reactingGround',
-    slots: {
-      position: (p) => {
-        const worldXZ = vec2(p.x.add(uMeshSnap.x), p.z.add(uMeshSnap.y));
-        return p.add(vec3(0, heightAtNode(worldXZ), 0));
+    const sampleDeformOverlay = (uvAt: N) => sampleTracked(deformNodes, uvAt);
+    const evalDepthRim = (worldXZ: N) => {
+      const lw = buildLaneWeightsWarped(worldXZ, laneWidth);
+      const dMax = uDepths.x.mul(lw.wSand).add(uDepths.y.mul(lw.wMud)).add(uDepths.z.mul(lw.wSnow)).add(uDepths.w.mul(lw.wGrass)).add(uDepthGravel.mul(lw.wGravel));
+      const rMax = uRims.x.mul(lw.wSand).add(uRims.y.mul(lw.wMud)).add(uRims.z.mul(lw.wSnow)).add(uRims.w.mul(lw.wGrass)).add(uRimGravel.mul(lw.wGravel));
+      return { lw, dMax, rMax };
+    };
+    const edgeFadeAt = (worldXZ: N) => {
+      const center = uOriginWorld.add(uWinSize.mul(0.5));
+      const dist = max(abs(worldXZ.x.sub(center.x)), abs(worldXZ.y.sub(center.y)));
+      return smoothstep(uWinSize.mul(0.5), uWinSize.mul(0.5).sub(4.5), dist);
+    };
+    const heightAtNode = (worldXZ: N): N => {
+      const d = sampleDeformOverlay(fract(worldXZ.div(uWinSize)));
+      const { dMax, rMax } = evalDepthRim(worldXZ);
+      const fade = edgeFadeAt(worldXZ);
+      return d.r.mul(dMax.negate()).add(d.g.mul(rMax).mul(float(1).sub(d.r.mul(0.88)))).mul(fade).mul(0.62);
+    };
+
+    const fragWxz = positionWorld.xz;
+    const fragDeform = sampleDeformOverlay(fract(fragWxz.div(uWinSize)));
+    const fragNoise = texture(noiseTex, fragWxz.mul(0.11));
+    const fragFade = edgeFadeAt(fragWxz);
+    const fragLw = buildLaneWeightsWarped(fragWxz, laneWidth);
+
+    fx(material).add({
+      id: 'reactingGround',
+      slots: {
+        position: (p) => {
+          const worldXZ = vec2(p.x.add(uMeshSnap.x), p.z.add(uMeshSnap.y));
+          return p.add(vec3(0, heightAtNode(worldXZ), 0));
+        },
+        color: () => Fn(() => {
+          const d = fragDeform;
+          const fade = fragFade;
+          const press = d.r.mul(fade);
+          const rim = d.g.mul(fade);
+          const expose = d.b.mul(fade);
+          const waveWet = d.a.mul(fade);
+          const lw = fragLw;
+
+          const n1 = fragNoise.r;
+          const n2 = fragNoise.g;
+          const grit = fragNoise.b;
+          const sparkle = fragNoise.a.mul(float(1).sub(press)).mul(0.35);
+          const nFine = n1.mul(0.58).add(n2.mul(0.42));
+          const wetAll = clamp(uWetness.mul(1.05).add(waveWet.mul(0.95)), 0, 1);
+
+          const sandBase = mix(vec3(0.66, 0.54, 0.37), vec3(0.79, 0.68, 0.49), nFine);
+          const sandCol = sandBase.mul(float(1).sub(press.mul(0.28)).sub(waveWet.mul(0.38)).sub(uWetness.mul(0.14))).add(vec3(0.035, 0.03, 0.02).mul(rim));
+
+          const mudBase = mix(vec3(0.14, 0.088, 0.045), vec3(0.25, 0.165, 0.088), nFine);
+          const mudPool = smoothstep(0.38, 0.72, press).mul(smoothstep(0.15, 0.52, wetAll));
+          const mudDark = mudBase.mul(float(1).sub(wetAll.mul(0.32)).sub(press.mul(0.28)).sub(expose.mul(0.16)));
+          const mudCol = mix(mudDark, vec3(0.028, 0.034, 0.044), mudPool.mul(0.86));
+
+          const snowBase = mix(vec3(0.70, 0.76, 0.85), vec3(0.83, 0.88, 0.94), nFine);
+          const snowTrackTint = mix(snowBase, vec3(0.30, 0.44, 0.64), clamp(press.mul(0.95), 0, 0.88));
+          const snowCol = snowTrackTint.add(vec3(0.16, 0.18, 0.22).mul(sparkle));
+
+          const grassBase = mix(vec3(0.11, 0.23, 0.055), vec3(0.24, 0.35, 0.095), nFine);
+          const crushedSoil = mix(vec3(0.16, 0.11, 0.06), vec3(0.22, 0.16, 0.09), grit);
+          const grassCol = mix(grassBase, crushedSoil, clamp(press.mul(0.96).add(expose.mul(0.42)), 0, 0.90))
+            .mul(float(1).sub(wetAll.mul(0.16)));
+
+          const gravBase = mix(vec3(0.26, 0.24, 0.21), vec3(0.46, 0.43, 0.38), grit.mul(0.55).add(n2.mul(0.45)));
+          const gravCol = gravBase.mul(float(1).sub(press.mul(0.26)).sub(expose.mul(0.16)).sub(wetAll.mul(0.22)))
+            .add(vec3(0.04, 0.036, 0.032).mul(rim));
+
+          const scorchMask = smoothstep(0.76, 0.96, expose).mul(0.74);
+          const col = sandCol.mul(lw.wSand)
+            .add(mudCol.mul(lw.wMud))
+            .add(snowCol.mul(lw.wSnow))
+            .add(grassCol.mul(lw.wGrass))
+            .add(gravCol.mul(lw.wGravel))
+            .mul(float(1).sub(scorchMask));
+          return vec4(col, 1);
+        })(),
+        roughness: () => Fn(() => {
+          const press = fragDeform.r.mul(fragFade);
+          const waveWet = fragDeform.a.mul(fragFade);
+          const lw = fragLw;
+          const wetAll = clamp(uWetness.mul(1.05).add(waveWet.mul(0.95)), 0, 1);
+          const mudPool = smoothstep(0.38, 0.72, press).mul(smoothstep(0.15, 0.52, wetAll));
+
+          const rSand = mix(float(0.86), float(0.20), clamp(waveWet.mul(0.92).add(uWetness.mul(0.18)), 0, 1));
+          const rMud = mix(float(0.88).sub(wetAll.mul(0.28)), float(0.05), mudPool);
+          const rSnow = mix(float(0.76), float(0.46), press);
+          const rGrass = float(0.88).sub(wetAll.mul(0.20));
+          const rGravel = float(0.90).sub(wetAll.mul(0.24));
+          return rSand.mul(lw.wSand)
+            .add(rMud.mul(lw.wMud))
+            .add(rSnow.mul(lw.wSnow))
+            .add(rGrass.mul(lw.wGrass))
+            .add(rGravel.mul(lw.wGravel)) as N;
+        })() as N,
+        normal: () => Fn(() => {
+          const wxz = fragWxz;
+          const tx = (1.5 / resolution) * windowSize;
+          const lw = fragLw;
+          const dMax = uDepths.x.mul(lw.wSand).add(uDepths.y.mul(lw.wMud)).add(uDepths.z.mul(lw.wSnow)).add(uDepths.w.mul(lw.wGrass)).add(uDepthGravel.mul(lw.wGravel));
+          const rMax = uRims.x.mul(lw.wSand).add(uRims.y.mul(lw.wMud)).add(uRims.z.mul(lw.wSnow)).add(uRims.w.mul(lw.wGrass)).add(uRimGravel.mul(lw.wGravel));
+          const fade = fragFade;
+          const d0 = fragDeform;
+          const dx = sampleDeformOverlay(fract(wxz.add(vec2(tx, 0)).div(uWinSize)));
+          const dz = sampleDeformOverlay(fract(wxz.add(vec2(0, tx)).div(uWinSize)));
+          const evalLocalH = (d: N): N => d.r.mul(dMax.negate()).add(d.g.mul(rMax).mul(float(1).sub(d.r.mul(0.88)))).mul(fade);
+          const h0 = evalLocalH(d0);
+          const hx = evalLocalH(dx).sub(h0);
+          const hz = evalLocalH(dz).sub(h0);
+          const wetAll = clamp(uWetness.mul(1.05).add(d0.a.mul(0.95)), 0, 1);
+          const mudPool = smoothstep(0.38, 0.72, d0.r).mul(smoothstep(0.15, 0.52, wetAll)).mul(lw.wMud);
+          const gritAmp = float(0.05).mul(lw.wSand).add(float(0.07).mul(lw.wMud)).add(float(0.025).mul(lw.wSnow)).add(float(0.09).mul(lw.wGrass)).add(float(0.14).mul(lw.wGravel));
+          const gx = fragNoise.g.sub(0.5).mul(gritAmp).mul(float(1).sub(mudPool));
+          const gz = fragNoise.b.sub(0.5).mul(gritAmp).mul(float(1).sub(mudPool));
+          const nw = normalize(vec3(hx.div(-tx).add(gx) as N, 1, hz.div(-tx).add(gz) as N));
+          return normalize(cameraViewMatrix.mul(vec4(nw, 0)).xyz);
+        })(),
       },
-      color: () => Fn(() => {
-        const d = fragDeform;
-        const fade = fragFade;
-        const press = d.r.mul(fade);
-        const rim = d.g.mul(fade);
-        const expose = d.b.mul(fade);
-        const waveWet = d.a.mul(fade);
-        const lw = fragLw;
+    });
 
-        // Single precomputed RGBA noise fetch reused across all five ground materials.
-        const n1 = fragNoise.r;
-        const n2 = fragNoise.g;
-        const grit = fragNoise.b;
-        const sparkle = fragNoise.a.mul(float(1).sub(press)).mul(0.35);
-        const nFine = n1.mul(0.58).add(n2.mul(0.42));
-        const wetAll = clamp(uWetness.mul(1.05).add(waveWet.mul(0.95)), 0, 1);
+    mesh = new THREE.Mesh(geo, material);
+    mesh.position.set(0, groundY, 0);
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -10;
+    scene.add(mesh);
+  } else {
+    // Lightweight placeholder when external terrain/road shaders sample the deformation texture directly.
+    mesh = new THREE.Mesh();
+    mesh.visible = false;
+  }
 
-        // 0: Sand — warm pale golden coastal sand, darker damp prints + receding wave wash darkening.
-        const sandBase = mix(vec3(0.66, 0.54, 0.37), vec3(0.79, 0.68, 0.49), nFine);
-        const sandCol = sandBase.mul(float(1).sub(press.mul(0.28)).sub(waveWet.mul(0.38)).sub(uWetness.mul(0.14))).add(vec3(0.035, 0.03, 0.02).mul(rim));
-
-        // 1: Mud — dark rich clay soil; pools glossy reflective water when wet.
-        const mudBase = mix(vec3(0.14, 0.088, 0.045), vec3(0.25, 0.165, 0.088), nFine);
-        const mudPool = smoothstep(0.38, 0.72, press).mul(smoothstep(0.15, 0.52, wetAll));
-        const mudDark = mudBase.mul(float(1).sub(wetAll.mul(0.32)).sub(press.mul(0.28)).sub(expose.mul(0.16)));
-        const mudCol = mix(mudDark, vec3(0.028, 0.034, 0.044), mudPool.mul(0.86));
-
-        // 2: Snow — clean powder; strong cool sky-blue shadow inside pressed tracks + faint sunlit glints.
-        const snowBase = mix(vec3(0.70, 0.76, 0.85), vec3(0.83, 0.88, 0.94), nFine);
-        const snowTrackTint = mix(snowBase, vec3(0.30, 0.44, 0.64), clamp(press.mul(0.95), 0, 0.88));
-        const snowCol = snowTrackTint.add(vec3(0.16, 0.18, 0.22).mul(sparkle));
-
-        // 3: Grass — meadow turf revealing crushed dark brown-olive soil inside ruts & footprints.
-        const grassBase = mix(vec3(0.11, 0.23, 0.055), vec3(0.24, 0.35, 0.095), nFine);
-        const crushedSoil = mix(vec3(0.16, 0.11, 0.06), vec3(0.22, 0.16, 0.09), grit);
-        const grassCol = mix(grassBase, crushedSoil, clamp(press.mul(0.96).add(expose.mul(0.42)), 0, 0.90))
-          .mul(float(1).sub(wetAll.mul(0.16)));
-
-        // 4: Gravel — fine natural aggregate pebbles from noiseTex.b (zero chunky squares).
-        const gravBase = mix(vec3(0.26, 0.24, 0.21), vec3(0.46, 0.43, 0.38), grit.mul(0.55).add(n2.mul(0.45)));
-        const gravCol = gravBase.mul(float(1).sub(press.mul(0.26)).sub(expose.mul(0.16)).sub(wetAll.mul(0.22)))
-          .add(vec3(0.04, 0.036, 0.032).mul(rim));
-
-        // Blast scorch soot darkens craters when expose > 0.78 (normal tires/feet/hulls keep expose <= 0.72).
-        const scorchMask = smoothstep(0.76, 0.96, expose).mul(0.74);
-
-        const col = sandCol.mul(lw.wSand)
-          .add(mudCol.mul(lw.wMud))
-          .add(snowCol.mul(lw.wSnow))
-          .add(grassCol.mul(lw.wGrass))
-          .add(gravCol.mul(lw.wGravel))
-          .mul(float(1).sub(scorchMask));
-        return vec4(col, 1);
-      })(),
-      roughness: () => Fn(() => {
-        const press = fragDeform.r.mul(fragFade);
-        const waveWet = fragDeform.a.mul(fragFade);
-        const lw = fragLw;
-        const wetAll = clamp(uWetness.mul(1.05).add(waveWet.mul(0.95)), 0, 1);
-        const mudPool = smoothstep(0.38, 0.72, press).mul(smoothstep(0.15, 0.52, wetAll));
-
-        const rSand = mix(float(0.86), float(0.20), clamp(waveWet.mul(0.92).add(uWetness.mul(0.18)), 0, 1));
-        const rMud = mix(float(0.88).sub(wetAll.mul(0.28)), float(0.05), mudPool);
-        const rSnow = mix(float(0.76), float(0.46), press);
-        const rGrass = float(0.88).sub(wetAll.mul(0.20));
-        const rGravel = float(0.90).sub(wetAll.mul(0.24));
-        return rSand.mul(lw.wSand)
-          .add(rMud.mul(lw.wMud))
-          .add(rSnow.mul(lw.wSnow))
-          .add(rGrass.mul(lw.wGrass))
-          .add(rGravel.mul(lw.wGravel)) as N;
-      })() as N,
-      normal: () => Fn(() => {
-        // Reuses shared fragDeform, fragNoise, fragFade, fragLw — only 2 extra deform reads total!
-        const wxz = fragWxz;
-        const tx = (1.5 / resolution) * windowSize;
-        const lw = fragLw;
-        const dMax = uDepths.x.mul(lw.wSand).add(uDepths.y.mul(lw.wMud)).add(uDepths.z.mul(lw.wSnow)).add(uDepths.w.mul(lw.wGrass)).add(uDepthGravel.mul(lw.wGravel));
-        const rMax = uRims.x.mul(lw.wSand).add(uRims.y.mul(lw.wMud)).add(uRims.z.mul(lw.wSnow)).add(uRims.w.mul(lw.wGrass)).add(uRimGravel.mul(lw.wGravel));
-        const fade = fragFade;
-        const d0 = fragDeform;
-        const dx = sampleDeform(fract(wxz.add(vec2(tx, 0)).div(uWinSize)));
-        const dz = sampleDeform(fract(wxz.add(vec2(0, tx)).div(uWinSize)));
-        const evalLocalH = (d: N): N => d.r.mul(dMax.negate()).add(d.g.mul(rMax).mul(float(1).sub(d.r.mul(0.88)))).mul(fade);
-        const h0 = evalLocalH(d0);
-        const hx = evalLocalH(dx).sub(h0);
-        const hz = evalLocalH(dz).sub(h0);
-        const wetAll = clamp(uWetness.mul(1.05).add(d0.a.mul(0.95)), 0, 1);
-        const mudPool = smoothstep(0.38, 0.72, d0.r).mul(smoothstep(0.15, 0.52, wetAll)).mul(lw.wMud);
-        const gritAmp = float(0.05).mul(lw.wSand).add(float(0.07).mul(lw.wMud)).add(float(0.025).mul(lw.wSnow)).add(float(0.09).mul(lw.wGrass)).add(float(0.14).mul(lw.wGravel));
-        const gx = fragNoise.g.sub(0.5).mul(gritAmp).mul(float(1).sub(mudPool));
-        const gz = fragNoise.b.sub(0.5).mul(gritAmp).mul(float(1).sub(mudPool));
-        const nw = normalize(vec3(hx.div(-tx).add(gx) as N, 1, hz.div(-tx).add(gz) as N));
-        return normalize(cameraViewMatrix.mul(vec4(nw, 0)).xyz);
-      })(),
-    },
-  });
-
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.position.set(0, groundY, 0);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  mesh.frustumCulled = false;
-  // Render the active reacting ground before distant background skirts so early-Z skips occluded ground pixels.
-  mesh.renderOrder = -10;
-  if (opts.attachOverlay !== false) scene.add(mesh);
-
-  // ---- CPU state: queue, scroll tracking, per-kind RGBA8 accumulators
-  const queue: GroundStamp[] = [];
+  // ---- CPU state: preallocated stamp pool (zero per-frame object alloc!), scroll tracking, per-kind RGBA8 accumulators
+  const stampPool: {
+    shapeId: number; ax: number; az: number; bx: number; bz: number;
+    width: number; depth: number; rim: number; expose: number; phase: number; slip: number; wet: number;
+  }[] = new Array(maxStamps);
+  for (let i = 0; i < maxStamps; i++) {
+    stampPool[i] = { shapeId: 0, ax: 0, az: 0, bx: 0, bz: 0, width: 0.16, depth: 1, rim: 1, expose: 0.7, phase: 0, slip: 0, wet: 0 };
+  }
+  let queueLen = 0;
   let prevTx0 = 0, prevTz0 = 0;
   let initialized = false;
   let disposed = false;
+  let dirtyTimeRemaining = 0;
 
   const accum: Record<GroundKind, [number, number, number, number]> = {
     sand: [0, 0, 0, 0],
@@ -767,6 +802,23 @@ export function buildReactingGround(
     grass: [0, 0, 0, 0],
     gravel: [0, 0, 0, 0],
   };
+
+  const longestFadeSec = (): number => {
+    if (!fiveLane) {
+      const p = kindParams[uniformKind];
+      return Math.max(p.depthFadeSec, p.rimFadeSec, p.exposeFadeSec, p.wetFadeSec) + 2;
+    }
+    let m = 0;
+    for (const k of GROUND_KINDS) {
+      const p = kindParams[k];
+      const km = Math.max(p.depthFadeSec, p.rimFadeSec, p.exposeFadeSec, p.wetFadeSec);
+      if (km > m) m = km;
+    }
+    return m + 2;
+  };
+
+  const scrollScratch = new Float32Array(16);
+  const sampleDeform = (uvAt: N) => sampleTracked(deformNodes, uvAt);
 
   const stats: ReactingGroundStats = {
     resolution,
@@ -783,9 +835,10 @@ export function buildReactingGround(
     rtBytes: resolution * resolution * 4 * 2,
   };
 
+  const clearColorScratch = new THREE.Color();
   const clearRt = (rt: THREE.RenderTarget) => {
     const prev = renderer.getRenderTarget();
-    const prevColor = renderer.getClearColor(new THREE.Color());
+    const prevColor = renderer.getClearColor(clearColorScratch);
     const prevAlpha = renderer.getClearAlpha();
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
@@ -797,8 +850,9 @@ export function buildReactingGround(
   const clearAll = () => {
     clearRt(rts[0]);
     clearRt(rts[1]);
-    queue.length = 0;
-    for (const k of GROUND_KINDS) accum[k] = [0, 0, 0, 0];
+    queueLen = 0;
+    dirtyTimeRemaining = 0;
+    for (const k of GROUND_KINDS) accum[k][0] = accum[k][1] = accum[k][2] = accum[k][3] = 0;
   };
 
   const updateDecayUniform = (k: GroundKind, target: THREE.Vector4, dt: number, snowRate: number): boolean => {
@@ -827,19 +881,64 @@ export function buildReactingGround(
   };
 
   let prevWaveFront = 30;
-  let lastDecayRun = 0;
   let waveTickAccum = 0;
   let skipRtPasses = false;
 
+  const compilePass = (r: THREE.WebGPURenderer, passScene: THREE.Scene, target: THREE.RenderTarget, instGeo?: THREE.InstancedBufferGeometry): Promise<void> => {
+    const prevRt = r.getRenderTarget();
+    const prevAuto = r.autoClear;
+    const prevCount = instGeo ? instGeo.instanceCount : 0;
+    if (instGeo && prevCount < 1) instGeo.instanceCount = 1;
+    r.autoClear = false;
+    r.setRenderTarget(target);
+    try {
+      return compileAhead(r, () => r.render(passScene, decayCam));
+    } finally {
+      if (instGeo) instGeo.instanceCount = prevCount;
+      r.setRenderTarget(prevRt);
+      r.autoClear = prevAuto;
+    }
+  };
+
   return {
     mesh,
-    material,
+    material: material as THREE.MeshStandardNodeMaterial,
     get resolution() { return resolution; },
     windowSize,
     get activeTexture() { return rts[activeIdx].texture; },
     get skipRtPasses() { return skipRtPasses; },
     set skipRtPasses(v: boolean) { skipRtPasses = v; },
     setEnabled(on: boolean) { uRgEnabled.value = on ? 1 : 0; },
+    setUniformKind(kind: GroundKind) {
+      if (uniformKind === kind) return;
+      uniformKind = kind;
+      uLooseSoft.value = kind === 'sand' || kind === 'snow' ? 1 : 0;
+      uUniformWeights.value.set(
+        kind === 'sand' ? 1 : 0,
+        kind === 'mud' ? 1 : 0,
+        kind === 'snow' ? 1 : 0,
+        kind === 'grass' ? 1 : 0,
+      );
+      uUniformGravel.value = kind === 'gravel' ? 1 : 0;
+    },
+    prepareSteps(r: THREE.WebGPURenderer) {
+      return [
+        () => (disposed ? undefined : compilePass(r, clearScene, rts[activeIdx], clearGeo)),
+        () => (disposed ? undefined : compilePass(r, stampScene, rts[activeIdx], stampGeo)),
+        () => {
+          if (disposed) return undefined;
+          const srcTex = rts[activeIdx].texture;
+          for (const n of decaySrcNodes) n.value = srcTex;
+          return compilePass(r, decayScene, rts[activeIdx ^ 1]);
+        },
+      ];
+    },
+    async prepare(r: THREE.WebGPURenderer) {
+      for (const step of this.prepareSteps(r)) {
+        const p = step();
+        if (p) await p;
+      }
+    },
     setResolution(nextResolution: number) {
       if (disposed || nextResolution === resolution || nextResolution < 64) return;
       rts[0].dispose();
@@ -852,7 +951,8 @@ export function buildReactingGround(
       const activeTex = rts[0].texture;
       for (const n of deformNodes) n.value = activeTex;
       for (const n of decaySrcNodes) n.value = activeTex;
-      queue.length = 0;
+      queueLen = 0;
+      dirtyTimeRemaining = 0;
       clearRt(rts[0]);
       clearRt(rts[1]);
       initialized = false;
@@ -873,8 +973,17 @@ export function buildReactingGround(
     stats,
     kindAt: kindFn,
     stamp(s) {
-      if (disposed || queue.length >= maxStamps) return;
-      queue.push(s);
+      if (disposed || queueLen >= maxStamps) return;
+      const p = stampPool[queueLen++];
+      p.shapeId = STAMP_SHAPE_ID[s.shape];
+      p.ax = s.ax; p.az = s.az; p.bx = s.bx; p.bz = s.bz;
+      p.width = s.width;
+      p.depth = s.depth ?? 1;
+      p.rim = s.rim ?? 1;
+      p.expose = s.expose ?? 0.7;
+      p.phase = s.phase ?? 0;
+      p.slip = s.slip ?? 0;
+      p.wet = s.wet ?? 0;
     },
     clear() {
       if (!disposed) clearAll();
@@ -893,11 +1002,12 @@ export function buildReactingGround(
       uWaveFrontZ.value = env.waveFrontZ;
       uWaveActive.value = env.waveActive === false ? 0 : 1;
 
-      // Snap mesh center to gridSegments step so displaced vertices stay world-locked!
-      const snapX = Math.round(focusX / meshStep) * meshStep;
-      const snapZ = Math.round(focusZ / meshStep) * meshStep;
-      mesh.position.set(snapX, groundY, snapZ);
-      uMeshSnap.value.set(snapX, snapZ);
+      if (wantOverlay) {
+        const snapX = Math.round(focusX / meshStep) * meshStep;
+        const snapZ = Math.round(focusZ / meshStep) * meshStep;
+        mesh.position.set(snapX, groundY, snapZ);
+        uMeshSnap.value.set(snapX, snapZ);
+      }
 
       // Snap toroidal window origin to integer texel indices
       const tx0 = Math.floor((focusX - windowSize * 0.5) / texelWorld);
@@ -920,7 +1030,7 @@ export function buildReactingGround(
       }
 
       if (skipRtPasses) {
-        queue.length = 0;
+        queueLen = 0;
         stats.stampsThisFrame = 0;
         stats.scrollClearsThisFrame = 0;
         stats.decayPassRan = false;
@@ -929,24 +1039,43 @@ export function buildReactingGround(
         return;
       }
 
-      // 1. Toroidal strip clearing on camera scroll (tiny 1–4 strip rects, zero full-RT copy!)
-      const xRanges = computeScrollClearRanges(prevTx0, tx0, resolution);
-      const zRanges = computeScrollClearRanges(prevTz0, tz0, resolution);
+      // 1. Toroidal strip clearing on camera scroll (zero allocations, scalar helper into scrollScratch)
+      const writeAxisRanges = (prevT: number, nextT: number, offset: number): number => {
+        const delta = nextT - prevT;
+        if (delta === 0) return 0;
+        if (Math.abs(delta) >= resolution) {
+          scrollScratch[offset] = 0; scrollScratch[offset + 1] = 1;
+          return 1;
+        }
+        const start = delta > 0 ? prevT + resolution : nextT;
+        const end = delta > 0 ? nextT + resolution : prevT;
+        const sMod = ((start % resolution) + resolution) % resolution;
+        const eMod = sMod + (end - start);
+        if (eMod <= resolution) {
+          scrollScratch[offset] = sMod / resolution; scrollScratch[offset + 1] = eMod / resolution;
+          return 1;
+        }
+        scrollScratch[offset] = sMod / resolution; scrollScratch[offset + 1] = 1;
+        scrollScratch[offset + 2] = 0; scrollScratch[offset + 3] = (eMod - resolution) / resolution;
+        return 2;
+      };
+      const xRangeCount = writeAxisRanges(prevTx0, tx0, 0);
+      const zRangeCount = writeAxisRanges(prevTz0, tz0, 8);
       prevTx0 = tx0;
       prevTz0 = tz0;
       let clearCount = 0;
-      for (const [u0, u1] of xRanges) {
-        clearRectArr[clearCount * 4 + 0] = u0;
+      for (let i = 0; i < xRangeCount; i++) {
+        clearRectArr[clearCount * 4 + 0] = scrollScratch[i * 2];
         clearRectArr[clearCount * 4 + 1] = 0;
-        clearRectArr[clearCount * 4 + 2] = u1;
+        clearRectArr[clearCount * 4 + 2] = scrollScratch[i * 2 + 1];
         clearRectArr[clearCount * 4 + 3] = 1;
         clearCount++;
       }
-      for (const [v0, v1] of zRanges) {
+      for (let i = 0; i < zRangeCount; i++) {
         clearRectArr[clearCount * 4 + 0] = 0;
-        clearRectArr[clearCount * 4 + 1] = v0;
+        clearRectArr[clearCount * 4 + 1] = scrollScratch[8 + i * 2];
         clearRectArr[clearCount * 4 + 2] = 1;
-        clearRectArr[clearCount * 4 + 3] = v1;
+        clearRectArr[clearCount * 4 + 3] = scrollScratch[8 + i * 2 + 1];
         clearCount++;
       }
       stats.scrollClearsThisFrame = clearCount;
@@ -957,26 +1086,41 @@ export function buildReactingGround(
         renderer.render(clearScene, decayCam);
       }
 
-      // 2. Integer-stepped per-ground ping-pong decay + lapping wave wash (throttled <= ~8 Hz so cost stays tiny!)
+      // 2. Integer-stepped per-ground ping-pong decay (rests completely once longest fade expires on empty map!)
+      if (queueLen > 0) dirtyTimeRemaining = longestFadeSec();
       waveTickAccum += safeDt;
-      lastDecayRun += safeDt;
       const shouldStepDecay = waveTickAccum >= 0.125;
       let runDecay = false;
       if (shouldStepDecay) {
         const dtStep = waveTickAccum;
         waveTickAccum = 0;
-        const d0 = updateDecayUniform('sand', uDecay0.value, dtStep, env.snowRate);
-        const d1 = updateDecayUniform('mud', uDecay1.value, dtStep, env.snowRate);
-        const d2 = updateDecayUniform('snow', uDecay2.value, dtStep, env.snowRate);
-        const d3 = updateDecayUniform('grass', uDecay3.value, dtStep, env.snowRate);
-        const d4 = updateDecayUniform('gravel', uDecay4.value, dtStep, env.snowRate);
         const waveMoved = (env.waveActive !== false) && Math.abs(env.waveFrontZ - prevWaveFront) > 0.08;
-        if (waveMoved) prevWaveFront = env.waveFrontZ;
-        runDecay = d0 || d1 || d2 || d3 || d4 || waveMoved || lastDecayRun > 0.5;
+        if (waveMoved) {
+          prevWaveFront = env.waveFrontZ;
+          dirtyTimeRemaining = Math.max(dirtyTimeRemaining, kindParams.sand.wetFadeSec + 2);
+        }
+        if (dirtyTimeRemaining > 0 || waveMoved) {
+          dirtyTimeRemaining = Math.max(0, dirtyTimeRemaining - dtStep);
+          if (!fiveLane) {
+            let dAny = false;
+            if (uniformKind === 'sand') dAny = updateDecayUniform('sand', uDecay0.value, dtStep, env.snowRate);
+            else if (uniformKind === 'mud') dAny = updateDecayUniform('mud', uDecay1.value, dtStep, env.snowRate);
+            else if (uniformKind === 'snow') dAny = updateDecayUniform('snow', uDecay2.value, dtStep, env.snowRate);
+            else if (uniformKind === 'grass') dAny = updateDecayUniform('grass', uDecay3.value, dtStep, env.snowRate);
+            else dAny = updateDecayUniform('gravel', uDecay4.value, dtStep, env.snowRate);
+            runDecay = dAny || waveMoved;
+          } else {
+            const d0 = updateDecayUniform('sand', uDecay0.value, dtStep, env.snowRate);
+            const d1 = updateDecayUniform('mud', uDecay1.value, dtStep, env.snowRate);
+            const d2 = updateDecayUniform('snow', uDecay2.value, dtStep, env.snowRate);
+            const d3 = updateDecayUniform('grass', uDecay3.value, dtStep, env.snowRate);
+            const d4 = updateDecayUniform('gravel', uDecay4.value, dtStep, env.snowRate);
+            runDecay = d0 || d1 || d2 || d3 || d4 || waveMoved;
+          }
+        }
       }
       stats.decayPassRan = runDecay;
       if (runDecay) {
-        lastDecayRun = 0;
         const nextIdx = activeIdx ^ 1;
         const srcTex = rts[activeIdx].texture;
         for (const n of decaySrcNodes) n.value = srcTex;
@@ -988,25 +1132,29 @@ export function buildReactingGround(
         stats.activeRtIndex = activeIdx;
       }
 
-      // 3. Batch ALL queued stamps into ONE instanced draw call (splitting only seam-crossing quads!)
+      // 3. Batch ALL queued stamps into ONE instanced draw call (clip box to window BEFORE wrapping; zero allocs!)
       let instCount = 0;
       let wrapSplits = 0;
       const activeRt = rts[activeIdx];
-      if (queue.length > 0) {
+      if (queueLen > 0) {
         const winInv = 1 / windowSize;
-        for (let i = 0; i < queue.length && instCount < maxStamps; i++) {
-          const s = queue[i];
-          const shapeId = STAMP_SHAPE_ID[s.shape];
-          const pad = s.shape === 'blast' ? s.width * 1.65 : s.shape === 'foot' ? s.width * 3.1 : s.width * 2.35;
-          const minWx = Math.min(s.ax, s.bx) - pad;
-          const maxWx = Math.max(s.ax, s.bx) + pad;
-          const minWz = Math.min(s.az, s.bz) - pad;
-          const maxWz = Math.max(s.az, s.bz) + pad;
+        for (let i = 0; i < queueLen && instCount < maxStamps; i++) {
+          const s = stampPool[i];
+          const shapeId = s.shapeId;
+          const pad = shapeId === 3 ? s.width * 1.65 : shapeId === 1 ? s.width * 3.1 : s.width * 2.35;
+          const rawMinWx = (s.ax < s.bx ? s.ax : s.bx) - pad;
+          const rawMaxWx = (s.ax > s.bx ? s.ax : s.bx) + pad;
+          const rawMinWz = (s.az < s.bz ? s.az : s.bz) - pad;
+          const rawMaxWz = (s.az > s.bz ? s.az : s.bz) + pad;
 
-          // Cull stamps completely outside the active window
-          if (maxWx < origX || minWx > origX + windowSize || maxWz < origZ || minWz > origZ + windowSize) continue;
+          // Clip box strictly to the active window BEFORE wrapping so outside overhang never shows up 60 m away!
+          const minWx = rawMinWx > origX ? rawMinWx : origX;
+          const maxWx = rawMaxWx < origX + windowSize ? rawMaxWx : origX + windowSize;
+          const minWz = rawMinWz > origZ ? rawMinWz : origZ;
+          const maxWz = rawMaxWz < origZ + windowSize ? rawMaxWz : origZ + windowSize;
+          if (maxWx <= minWx || maxWz <= minWz) continue;
 
-          // Wrap start into [0, 1) using integer tile base `baseX, baseZ`
+          // Wrap clipped box into [0, 1) using integer tile base `tileX, tileZ`
           const tileX = Math.floor(minWx * winInv);
           const tileZ = Math.floor(minWz * winInv);
           const u0Raw = minWx * winInv - tileX;
@@ -1014,23 +1162,24 @@ export function buildReactingGround(
           const v0Raw = minWz * winInv - tileZ;
           const v1Raw = maxWz * winInv - tileZ;
 
-          const xSplits: [number, number, number][] = u1Raw > 1
-            ? [[u0Raw, 1, 0], [0, u1Raw - 1, windowSize]]
-            : [[u0Raw, u1Raw, 0]];
-          const zSplits: [number, number, number][] = v1Raw > 1
-            ? [[v0Raw, 1, 0], [0, v1Raw - 1, windowSize]]
-            : [[v0Raw, v1Raw, 0]];
-
-          if (xSplits.length > 1 || zSplits.length > 1) wrapSplits += xSplits.length * zSplits.length - 1;
+          const nx = u1Raw > 1 ? 2 : 1;
+          const nz = v1Raw > 1 ? 2 : 1;
+          if (nx > 1 || nz > 1) wrapSplits += nx * nz - 1;
 
           const localAx = s.ax - tileX * windowSize;
           const localAz = s.az - tileZ * windowSize;
           const localBx = s.bx - tileX * windowSize;
           const localBz = s.bz - tileZ * windowSize;
 
-          for (const [su0, su1, sx] of xSplits) {
-            for (const [sv0, sv1, sz] of zSplits) {
+          for (let ix = 0; ix < nx; ix++) {
+            const su0 = ix === 0 ? u0Raw : 0;
+            const su1 = ix === 0 ? (nx > 1 ? 1 : u1Raw) : u1Raw - 1;
+            const sx = ix === 0 ? 0 : windowSize;
+            for (let iz = 0; iz < nz; iz++) {
               if (instCount >= maxStamps) break;
+              const sv0 = iz === 0 ? v0Raw : 0;
+              const sv1 = iz === 0 ? (nz > 1 ? 1 : v1Raw) : v1Raw - 1;
+              const sz = iz === 0 ? 0 : windowSize;
               const o = instCount * 4;
               aBoxArr[o + 0] = su0;
               aBoxArr[o + 1] = sv0;
@@ -1041,13 +1190,13 @@ export function buildReactingGround(
               aEndAArr[o + 2] = localBx;
               aEndAArr[o + 3] = localBz;
               aParamsArr[o + 0] = s.width;
-              aParamsArr[o + 1] = s.depth ?? 1;
-              aParamsArr[o + 2] = s.rim ?? 1;
-              aParamsArr[o + 3] = s.expose ?? 0.7;
+              aParamsArr[o + 1] = s.depth;
+              aParamsArr[o + 2] = s.rim;
+              aParamsArr[o + 3] = s.expose;
               aMetaArr[o + 0] = shapeId;
-              aMetaArr[o + 1] = s.phase ?? 0;
-              aMetaArr[o + 2] = s.slip ?? 0;
-              aMetaArr[o + 3] = s.wet ?? 0;
+              aMetaArr[o + 1] = s.phase;
+              aMetaArr[o + 2] = s.slip;
+              aMetaArr[o + 3] = s.wet;
               aShiftArr[o + 0] = sx;
               aShiftArr[o + 1] = sz;
               aShiftArr[o + 2] = 0;
@@ -1056,7 +1205,7 @@ export function buildReactingGround(
             }
           }
         }
-        queue.length = 0;
+        queueLen = 0;
         if (instCount > 0) {
           aBoxAttr.needsUpdate = true;
           aEndAAttr.needsUpdate = true;
@@ -1078,11 +1227,11 @@ export function buildReactingGround(
       if (disposed) return;
       disposed = true;
       mesh.removeFromParent();
-      geo.dispose();
-      material.dispose();
+      geo?.dispose();
+      material?.dispose();
       rts[0].dispose();
       rts[1].dispose();
-      noiseTex.dispose();
+      noiseTex?.dispose();
       clearGeo.dispose();
       clearMat.dispose();
       stampGeo.dispose();

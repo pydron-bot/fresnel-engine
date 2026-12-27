@@ -1,9 +1,10 @@
 /**
  * Per-town reacting ground shader hook for Curbside (`feat/curbside-tracks`).
  *
- * No global singleton: each town passes its own `ReactingGround` instance into `islandGround.ts` and
- * `islandPaving.ts`, so two simultaneously loaded towns during seamless road-crossing travel never bleed tracks
- * or leak GPU memory. Adds at most 1 extra texture binding per shader, zero overlay mesh, zero play-time compiles.
+ * No global singleton: each town passes its own `ReactingGround` instance into `islandGround.ts`,
+ * `cityGround.ts`, and `islandPaving.ts`, so two simultaneously loaded towns during seamless road-crossing travel
+ * never bleed tracks or leak GPU memory. Adds at most 1 extra texture binding per shader, zero overlay mesh,
+ * zero play-time compiles.
  */
 import * as TSL from 'three/tsl';
 import type { GroundKind, ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
@@ -18,16 +19,21 @@ export function reactingGroundResolutionForTier(tier: string): number {
   return tier === 'phone' || tier === 'low' || tier === 'medium' ? 512 : 1024;
 }
 
-/** Classify dominant ground surface kind for decay/fade rates across every Curbside town. */
-export function classifyCurbsideGroundKind(mapId: string, snowCover: number, onBeachSand: boolean): GroundKind {
+/**
+ * Dominant ground surface kind per town for decay fade rates & stamp loose-ground softness (Job 94 #4).
+ * Low Key and Palmera count as `sand` so coastal tracks stay soft and persist like sand; Northpass and Northridge
+ * use `snow` when cover > 0.14 and `gravel` otherwise; City/Sterling/Test Lake use `grass`.
+ */
+export function classifyCurbsideGroundKind(mapId: string, snowCover: number, onBeachSand = false): GroundKind {
   if (snowCover > 0.14) return 'snow';
-  if (onBeachSand && (mapId === 'lowkey' || mapId === 'palmera')) return 'sand';
+  if (mapId === 'lowkey' || mapId === 'palmera' || onBeachSand) return 'sand';
   if (mapId === 'northpass' || mapId === 'northridge') return 'gravel';
   return 'grass';
 }
 
 /**
  * Apply tire/boot/hull relief & tint straight into Curbside's terrain color (sand, snow, grass, dirt).
+ * `softMask` is the single shared softness gate (`0` on anything built, `* (1 - water)` over rivers/lakes/sea).
  * Uses screen-space `dFdx`/`dFdy` slope shading from 1 single texture fetch (`deform`) — zero extra noise textures.
  */
 export function applyReactGroundToTerrainColor(
@@ -35,10 +41,11 @@ export function applyReactGroundToTerrainColor(
   colorNode: N,
   worldXZ: N,
   isSnowLike: N,
+  softMask: N = float(1),
 ): N {
   if (!rg) return colorNode;
   const { deform, fade, enabled } = rg.sampleDeform(worldXZ);
-  const wMask = fade.mul(enabled);
+  const wMask = fade.mul(enabled).mul(clamp(softMask, 0, 1));
   const press = deform.r.mul(wMask);
   const rim = deform.g.mul(wMask);
   const expose = deform.b.mul(wMask);
