@@ -464,7 +464,8 @@ export class CurbsideSky3d {
     /** Whether this session is a background `NextPlace` standby (never steals the live slot until `takeOver`). */
     private isStandby = false,
   ) {
-    this.eligibleAtBoot = isSky3dEligible(isWebGPU, tier);
+    // (`?clouds3d=0`: the painted ones, to compare.)
+    this.eligibleAtBoot = isSky3dEligible(isWebGPU, tier) && queryParam('clouds3d') !== '0';
     this.slot = getOrCreateSlot(renderer);
     if (this.eligibleAtBoot) {
       // Install additive surface hooks BEFORE Curbside builds paving/ground/building materials so
