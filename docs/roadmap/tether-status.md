@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — `feat/scans-smooth` complete (Ultra 3.25× faster + brown 90° turn smear fixed)
+
+- **Root causes reproduced and fixed from `origin/main` (`0fef976b`):**
+  1. **Ultra `2.9–3.6×` slower than High with same `633,640` splats:** `examples/features/scans/main.ts` set `samples: tier === 'ultra' ? 4 : 0` on the `RGBA16F` target, multiplying every overlapping alpha-blended splat by 4× even though `last` already smooths solid edges. Set `samples: 0` on all tiers (`solid.visible` kept on — saved `8.6 ms` on Ultra MSAA).
+     - Quadro P1000 `1920×1080`: **Ultra `51.3 ms` (`solidOff 59.9`) → `15.8 ms` (`3.25×` faster)**, matching **High `15.9 ms`**.
+  2. **Brown smear on a quick 90° turn:** reproduced directly — stale radial order draws brown sub-ground soil splats on top of the patio flagstones (`stale_solid_on` == `stale_solid_off`, so `solid` does not cause it). Fixed `src/experimental/splats/order.ts`:
+     - Added a `pending` slot so camera moves arriving while the worker is busy immediately trigger a trailing sort instead of being dropped permanently.
+     - Replaced `Math.sqrt` in `orderSplats()` with monotonic `d² / (d² + near²)` (`sortMs` `8.3/16.0 ms → 7.3/7.3 ms`, `trailingSorts: 2/2`).
+- **Verified:** `tests/splats.test.ts` **`48/48`**, WebGPU **`0` errors**, WebGL 2 **`0` errors**. Report & proof: `docs/benchmarks/scans_smooth.md` + `docs/benchmarks/scans_smooth_proof/scans_stale_vs_after.webp` on **`feat/scans-smooth`**.
+- **All queued jobs (115, 116, 117 Milestone A + full meadow stopped for review, `feat/scans-smooth`) are complete and pushed.** Resuming 20-minute `NOTES.md` checks while waiting for review of Job 117.
+
 ## 2026-12-27 — Job 117 complete — STOPPED FOR REVIEW (`feat/better-grass-2`, rewritten 20:45 UTC recipe)
 
 - **Whole evening meadow built on `examples/features/grass/` only (zero town edits, waiting for owner review before integrating into any town):**
