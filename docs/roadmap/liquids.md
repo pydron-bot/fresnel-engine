@@ -9,15 +9,12 @@ It is in `fresnel-engine/experimental`. [Try it](../../examples/features/liquids
 `WebGpuLiquids` draws the whole picture, tank and room included, into a canvas of its own. You cannot put it into a three.js scene.
 
 ```ts
-import {
-  WebGlLiquids, WebGpuLiquids, type LiquidState,
-} from 'fresnel-engine/experimental';
+import { WebGlLiquids, WebGpuLiquids } from 'fresnel-engine/experimental';
 
 const canvas = document.querySelector('canvas')!;
-const onState = (state: LiquidState) => console.log(state);
 
 let tank: WebGpuLiquids | WebGlLiquids;
-tank = new WebGpuLiquids(canvas, 'high', onState);
+tank = new WebGpuLiquids(canvas, 'high', console.log);
 try {
   await tank.init();
 } catch {
@@ -26,7 +23,7 @@ try {
   tank.dispose();
   const fresh = canvas.cloneNode() as HTMLCanvasElement;
   canvas.replaceWith(fresh);
-  tank = new WebGlLiquids(fresh, 'high', onState);
+  tank = new WebGlLiquids(fresh, 'high', console.log);
   tank.init(); // throws without WebGL 2
 }
 tank.setMaterial('honey');
@@ -58,7 +55,7 @@ Give the canvas its size in pixels before `init()`.
 - **Speed.** The liquid moves in steps of 1/60 s, so it runs equally fast on a 60 Hz and a 120 Hz screen. A slow device gets two steps a picture at most. Then the liquid slows down, and `getStats().timeScale` falls below 1.
 - **It is calmer than real water.** With WebGPU it moves at about a third of real speed, with WebGL 2 at about two thirds. That suits a small tank. The objects fall at full speed.
 - **Materials.** Changing the material changes numbers only. Every shader is made in `init()`.
-- **A lost device.** The liquid stops and `onState` hears `'lost'`. Then everything is built again, with the same material from its start and the same objects, and you hear `'back'`. After four failed tries it is `'gone'`. With WebGL 2 it goes on from where it stopped.
+- **A lost device.** The liquid stops, and the function you gave as the third argument hears `'lost'`. Then everything is built again, with the same material from its start and the same objects, and you hear `'back'`. After four failed tries it is `'gone'`. With WebGL 2 it goes on from where it stopped.
 
 ## Without WebGPU
 
