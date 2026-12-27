@@ -14,22 +14,24 @@ Open the [music editor](https://deeek.org/fresnel-engine/studio/music.html) or c
 
 ## Presets and files
 
-**Load preset** offers a blank score, Night Ferry and 42 Exo Genesis songs grouped under Title, Day, Night, Tension and Scores. Search for a name or group, then choose a result. Studio requests the selected JSON file at that point. A song you have not loaded may need a connection. Opening the editor leaves your draft alone. Choosing a replacement after editing asks first. **Undo** restores the previous track, including any changes you made.
+**Load preset** offers a blank score, Night Ferry and 42 Exo Genesis songs grouped under Title, Day, Night, Tension and Scores. Search for a name or group. Press Enter to open a single match or jump to the list. Choosing a song clears the search and keeps playback running if you were listening. Studio requests the selected JSON file at that point. A song you have not loaded may need a connection. Opening the editor leaves your draft alone. Choosing a replacement after editing asks first. **Undo** restores the previous track, including any changes you made.
 
 ### Try the instrument controls
 
 1. Search for **Bright Works**, load it, and tap **Listen**. On a phone, **Sound ↓** jumps to the instrument groups. **Score ↑** goes back. The playback button beside Sound works while you scroll.
-2. Open **Pad**. Try **Detune** at 19 cents, **Slide in** at 140 cents and **Warble** at 0.25. Tap **?** for the range and what to listen for. Each completed edit creates one undo step. The next scheduled notes use the change. Changes that rebuild the room, routing or random sequence restart the preview.
+2. Open **Pad**. Try **Detune** at 19 cents, **Slide in** at 140 cents and **Warble** at 0.25. Tap **?** for the range and what to listen for. Each completed edit creates one undo step. The next scheduled notes use the change. Drag a slider to hear a change and release to save one undo step. Undo keeps your section, lane and loop. Changing the room, sends, game layers or seed restarts a written score at the start of the current bar.
 3. Clear an optional number or tap **↺**. The displayed Auto value is the fallback. For example, an empty longest chord uses the shortest chord length. An empty setting stays absent in JSON. Entering zero keeps an explicit zero where the range allows it. Select **Auto** to remove a menu override.
 4. In **Mood sections**, add a four-chord section and tap layer names to choose what plays. Order sections with **Earlier** and **Later**. Edit the **Chord palette** or **Melody phrases** the same way. Use **Next chord** to advance a free mood or **Write a score** to put its chords in bars. For the reverse, add a palette chord if needed and choose **Use palette without score**. Removing the score clears the arrangement too.
-5. Load **Landfall**. The bell gaps now say when they are unused. Under **Track**, set **After score** to drift, then enter `pad bass bells` in **Layers after score**. **Section order** removes the custom arrangement so each section plays once in order.
+5. Load **Landfall**. The bell gaps now say when they are unused. Under **Track**, set **After score** to drift, then enter `pad bass bells` in **Layers after score** or tap the layer buttons. A warning below a field names any unrecognized notes or layers. For **Musical key**, `Am` and `A Minor` both give `A minor`. A rejected key leaves the previous one playing. **Section order** removes the custom arrangement so each section plays once in order.
 6. **Layer sends** adds hall or echo to a single layer. Clear both boxes to remove that send. **Game layers** sets the named drum beat, repeated chord figure and pulse a game can bring in. **Hear game layers in preview** auditions them without changing the file. Drive and ostinato need written bars.
 
-| Screen | Groups closed | Pad open |
-| --- | --- | --- |
-| 390 × 844 | [Portrait](studio-proof/music-portrait-closed.jpg) | [Controls](studio-proof/music-portrait-open.jpg) |
-| 844 × 390 | [Landscape](studio-proof/music-landscape-closed.jpg) | [Controls](studio-proof/music-landscape-open.jpg) |
-| 1360 × 920 | [Desktop](studio-proof/music-desktop-closed.jpg) | [Controls](studio-proof/music-desktop-open.jpg) |
+A named beat defaults to full gain. The throughout pattern defaults to zero. To duck the backing, use a full kick (`x`) in a named beat. A soft kick (`o`) leaves it alone. For a cymbal at a change of section, enable **crash** in the incoming section and raise **Crash** in Drums.
+
+| Screen | Groups closed | Pad open | Drum rows |
+| --- | --- | --- | --- |
+| 390 × 844 | [Portrait](studio-proof/music-portrait-closed.jpg) | [Controls](studio-proof/music-portrait-open.jpg) | [Steps](studio-proof/music-portrait-steps.jpg) |
+| 844 × 390 | [Landscape](studio-proof/music-landscape-closed.jpg) | [Controls](studio-proof/music-landscape-open.jpg) | [Steps](studio-proof/music-landscape-steps.jpg) |
+| 1360 × 920 | [Desktop](studio-proof/music-desktop-closed.jpg) | [Controls](studio-proof/music-desktop-open.jpg) | [Steps](studio-proof/music-desktop-steps.jpg) |
 
 The editor keeps **one draft per browser origin**. Import and preset selection replace it. Undo lasts until the page reloads. Export JSON before changing tracks or clearing browser storage. If another tab saved a different draft, export your changes and reload before importing them. The editor works locally and never publishes your score.
 
@@ -61,8 +63,8 @@ Run these additional checks from the repository root after building Studio.
 
 ```sh
 npm test -- tests/musicLibrary.test.ts tests/studioMusic.test.ts
-node tools/editor/music-audio-smoke.mjs
-ROADMAP_SHOTS=/tmp/music-review node tools/editor/music-controls-smoke.mjs
+npm run test:studio-music-audio
+ROADMAP_SHOTS=/tmp/music-review npm run test:studio-music-controls
 ```
 
-The library test reads the TypeScript definition and checks every key against the control groups and the dedicated editors. Each song passes through the reader and JSON writer. The audio check renders the opening six seconds of every song at 44.1 kHz in stereo with the preview gain and compressor. It checks for finite samples, audible energy and peaks below full scale. The last check uses Chromium at the three viewport sizes above. It checks deferred loading, search, five edits during playback, cancellation, undo, reload, export, import, clearing an override and changing a mood section.
+The library test reads the TypeScript definition and checks every key against the control groups and the dedicated editors. Each song passes through the reader and JSON writer. The audio check renders the opening six seconds of every song at 44.1 kHz in stereo with the preview gain and compressor. With the score frozen and air disabled, it requires finite samples, RMS above 0.001 and peaks below full scale. A separate live startup at zero level requires a peak of zero. The last check uses Chromium at the three viewport sizes above. It checks deferred loading, search, five edits during playback, cancellation, undo, reload, export, import, clearing an override and changing a mood section. It also tests the first tap after typing, the bar during live edits, preserving the loop and lane on undo, and keeping crash in a full layer list.

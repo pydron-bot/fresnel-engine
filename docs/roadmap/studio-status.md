@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 37 · music controls and startup audio · feat/studio-music-complete
+
+[Try the changes and see nine screenshots](studio-music.md#try-the-instrument-controls). The first tap survives typing. Undo keeps the lane and loop. Small sliders audition live and releasing records one edit. Written scores resume at the current bar when rebuilding the room or sends. The key field normalizes Am and refuses bad input without stopping. Layer names, malformed notes and ranges get inline feedback. Drums and bassline show effective levels.
+
+The shared engine sets the initial gains, filters and delay times immediately, then ramps subsequent changes. Rhythm pan follows live edits. The live silent-start test measured a zero peak. All 42 frozen six-second song openings passed with air disabled. Lowest RMS 0.014139, highest peak 0.335425. Curbside's 76 pieces and the mix checks passed without changing any trims or limits. The engine and Curbside music tests passed 30/30 and the library passed 47/47. Studio built, scene attach and playback passed, and the controls check passed on 390 × 844, 844 × 390 and 1360 × 920 Chromium. These are emulated screens and offline audio measurements. Physical playback and device performance remain unverified. Full regression checks are running locally.
+
+Job 35 follow-up — the tree first-hour check passed on retry, completing the Studio checks for that branch. Job 36's unit run passed 5,568 with one existing skip.
+
+**Suggested release text** — Adjust instruments while looping a section, keep your place on undo and browse songs without stopping. Silent tracks start quietly.
+
 ## Job 36 · music editor and proofs · feat/studio-music-complete
 
 Started at origin/main 58a9f957, the latest published main when fetched. [Music guide and six pictures](studio-music.md#try-the-instrument-controls). Search five groups of Exo Genesis music. The production Studio build emits 42 separate JSON files. Loading the editor requested none of them. Selecting Bright Works requested one. Existing drafts still use the same key. Replacing an edited draft asks first and supports undo.
