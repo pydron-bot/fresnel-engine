@@ -1,3 +1,4 @@
+import {StreetPlan} from './curbsidePlan';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
@@ -45,6 +46,20 @@ const position = (p: { x: number; z: number }) => ({
   x: side / 2 + (p.x - cx) * unit,
   y: high / 2 + (p.z - cz) * unit,
 });
+const plan=new StreetPlan(el('blueprint'),{
+ map:()=>doc.map,unit:()=>unit,screen:position,draw,say:status,edit:fn=>change(fn)
+});
+function build(id=''){
+ tab(false);mode=undefined;selected=undefined;
+ el('assets').setAttribute('aria-pressed','false');
+ el('build').setAttribute('aria-pressed','true');
+ el('library').hidden=true;
+ plan.show(id);
+}
+el('build').onclick=()=>build();
+function closePlan(){
+ plan.close();el('build').setAttribute('aria-pressed','false');
+}
 function fit() {
   const b = mapExtent(doc.map);
   cx = (b.minX + b.maxX) / 2;
@@ -139,6 +154,7 @@ function draw() {
       ctx.fill();
     });
   }
+  plan.draw(ctx);
   const spawn = position(m.places.spawn);
   ctx.fillStyle = '#65ffe0';
   ctx.beginPath();
@@ -158,6 +174,7 @@ function item(s: Selection) {
   return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
 }
 function tab(details: boolean) {
+  closePlan();
   el('activities').hidden = true;
   el('director').hidden = true;
   el('jobs').setAttribute('aria-pressed', 'false');
@@ -233,6 +250,7 @@ window.addEventListener('beforeunload', (e) => {
   e.returnValue = true;
 });
 function showActivities() {
+  closePlan();
   mode = undefined;
   selected = undefined;
   placement = undefined;
@@ -279,11 +297,11 @@ function change(update: (m: MapFile) => void, next = selected) {
     doc.edit(update);
     selected = next;
     refresh();
-    status(persist());
+    status(persist());return true;
   } catch (e) {
     status(String(e));
     if (!el('activities').hidden) showActivities();
-    inspect();
+    inspect();return false;
   }
 }
 function focus(s: Selection, center = false) {
@@ -428,7 +446,7 @@ function inspect() {
     );
     button(row(), 'Extend road', () => action('extend', 'New road'));
     for (const edge of m.roads.edges.filter((e) => e.a === node.id || e.b === node.id)) {
-      line(inspector, edge.id + ' · ' + edge.style);
+      button(inspector, edge.id + ' · ' + edge.style,()=>build(edge.id));
       field('Speed · m/s', edge.speed ?? '', (v) =>
         change((n) => {
           if (+v < 1 || +v > 60) throw Error('Use 1 to 60 m/s');
@@ -501,12 +519,17 @@ function tap(px: number, py: number) {
   }
 }
 let drag: { x: number; y: number; id: number; a: number; b: number; moved: boolean } | undefined;
+const worldPoint=(e:PointerEvent)=>({x:cx+(e.offsetX-side/2)/unit,z:cz+(e.offsetY-high/2)/unit});
 canvas.onpointerdown = (e) => {
+ if(plan.open){
+  canvas.setPointerCapture(e.pointerId);plan.down(e.pointerId,worldPoint(e));return;
+ }
   if (!doc || drag) return;
   canvas.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId, a: cx, b: cz, moved: false };
 };
 canvas.onpointermove = (e) => {
+  if(plan.open)return plan.move(e.pointerId,worldPoint(e));
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -518,12 +541,13 @@ canvas.onpointermove = (e) => {
   }
 };
 canvas.onpointerup = (e) => {
+  if(plan.open)return plan.move(e.pointerId,worldPoint(e),true);
   if (drag?.id !== e.pointerId) return;
   const click = !drag.moved;
   drag = undefined;
   if (click) tap(e.offsetX, e.offsetY);
 };
-canvas.onpointercancel = () => (drag = undefined);
+canvas.onpointercancel = () => {drag=undefined;if(plan.open)plan.cancel()};
 function magnify(f: number) {
   zoom = Math.max(0.5, Math.min(80, zoom * f));
   draw();
@@ -603,12 +627,13 @@ el('assets').onclick = () => {
   status('Choose a prop to locate it or place a new one');
 };
 el('details').onclick = () => tab(true);
-el('spawn').onclick = () => action('spawn', 'Set start');
+el('spawn').onclick = () => {tab(false);action('spawn', 'Set start')};
 el('plus').onclick = () => magnify(1.5);
 el('minus').onclick = () => magnify(1 / 1.5);
 el('fit').onclick = fit;
 window.onkeydown = (e) => {
   if (e.key === 'Escape') {
+    if(plan.open)tab(false);
     placement = undefined;
     mode = undefined;
     status('Placement cancelled');
@@ -616,6 +641,7 @@ window.onkeydown = (e) => {
 };
 for (const name of ['undo', 'redo'])
   el(name).onclick = () => {
+    if(plan.open)tab(false);
     doc.history(name === 'redo');
     selected = undefined;
     refresh();

@@ -99,7 +99,7 @@ export function snapToStreet(m: MapFile, p: Point, radius: number) {
 /** Splitting at an endpoint makes a T junction in the game's graph. A deck is never split underneath. */
 function junction(m: MapFile, p: Point, radius: number): MapNode {
   const hit = snapToStreet(m, p, radius);
-  if ('node' in hit) return hit.node;
+  if ('node' in hit && hit.node) return hit.node;
   const { nodes, edges } = m.roads;
   const node = { id: uniqueId(nodes, 'junction'), x: hit.point.x, z: hit.point.z };
   nodes.push(node);
