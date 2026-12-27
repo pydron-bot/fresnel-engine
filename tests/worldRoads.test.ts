@@ -1,0 +1,132 @@
+import { describe, it, expect } from 'vitest';
+import { sampleWorld } from '../tools/editor/worldSamples';
+import {
+  roadStyles,
+  layoutRoads,
+  gradeRoads,
+  roadStation,
+  roadGround,
+  type RoadDesign,
+} from '../src/experimental/worldRoads';
+const { tiles } = sampleWorld();
+const straight = (y = 0): RoadDesign => ({
+  id: 'a',
+  style: roadStyles.Street,
+  points: [
+    { x: -50, z: 0, y },
+    { x: 50, z: 0, y },
+  ],
+});
+const cross = (y = 0) => ({
+  ...straight(),
+  id: 'b',
+  points: [
+    { x: 0, y, z: -42 },
+    { x: 0, y, z: 42 },
+  ],
+});
+describe('Trail valley roads', () => {
+  it('grades both copies of seams, removes the old bed and leaves the source intact', () => {
+    const before = JSON.stringify(tiles);
+    const { roads } = layoutRoads(tiles, [straight()]);
+    const cut = gradeRoads(tiles, roads);
+    for (const x of [-20, 20]) {
+      const both = cut.filter((t) => t.z === 0 && Math.abs(t.x * 40 - x) === 20);
+      expect(both.map((t) => roadGround([t], x, 0))).toEqual([-0.09, -0.09]);
+    }
+    expect(roadGround(cut, -10, 0)).toBeCloseTo(-0.09);
+    expect(roadGround(cut, 10, 0)).toBeCloseTo(-0.09);
+    const moved = gradeRoads(tiles, layoutRoads(tiles, [cross()]).roads);
+    expect(roadGround(moved, 20, 0)).toBe(roadGround(tiles, 20, 0));
+    expect(gradeRoads(tiles, [])).toEqual(tiles);
+    expect(JSON.stringify(tiles)).toBe(before);
+  });
+  it('joins once on a shared vertex, flattens both approaches and excludes overpasses', () => {
+    const { roads, crossings } = layoutRoads(tiles, [straight(), cross(1)]);
+    expect(crossings).toHaveLength(1);
+    for (const [i, a] of crossings[0].arms.entries()) expect(roadStation(roads[i], a.s + 2).y).toBeCloseTo(0.5);
+    expect(layoutRoads(tiles, [straight(), cross(6)]).crossings).toHaveLength(0);
+  });
+  it('keeps the ground under a bridge and on top of a deep tunnel', () => {
+    for (const y of [7, -7]) {
+      const { roads } = layoutRoads(tiles, [straight(y)]);
+      expect(roads[0].line.every((p) => p.section === (y > 0 ? 'bridge' : 'tunnel'))).toBe(true);
+      expect(gradeRoads(tiles, roads)).toEqual(tiles);
+    }
+  });
+  it('keeps IDs, interpolation and station queries deterministic', () => {
+    const d = straight();
+    d.points.splice(1, 0, { x: 0, y: 2, z: 10 });
+    const a = layoutRoads(tiles, [d]);
+    expect(a).toEqual(layoutRoads(tiles, JSON.parse(JSON.stringify([d]))));
+    const r = a.roads[0];
+    expect(roadStation(r, r.line.at(-1)!.s / 2)).toMatchObject({ y: 2, z: 10 });
+    expect(() => layoutRoads(tiles, [d, d])).toThrow();
+  });
+});
+
+import { driveRoad, roadBarriers } from '../src/experimental/worldRoads';
+import { RoadProject } from '../tools/editor/roadProject';
+it('sweeps both sides including at bridge entrances and in reverse', () => {
+  const d = straight();
+  d.points.splice(1, 0, { x: 0, z: 0, y: 7 });
+  const [r] = layoutRoads(tiles, [d]).roads,
+    b = roadBarriers(r, []);
+  expect(b.length).toBeGreaterThan(10);
+  for (const side of [1, -1]) {
+    const enter = driveRoad(r, b, { s: 0, offset: side * 4 }, b[0].from - 1, side * 25);
+    expect(enter.hit).toBe(true);
+    expect(Math.abs(enter.offset) + 0.9).toBeLessThan(5);
+    const back = driveRoad(r, b, { s: 100, offset: 0 }, -100, side * 90);
+    expect(back.hit).toBe(true);
+  }
+});
+it('one undo restores both borders, redo survives serialization and invalid edits do not change history', () => {
+  const project = new RoadProject(tiles),
+    before = JSON.stringify(project.layout);
+  const initial = gradeRoads(tiles, project.layout.roads);
+  project.edit((ds) => {
+    ds[0].points[1].x = 5;
+    ds[0].points[1].z = 30;
+  });
+  const after = JSON.stringify(project.layout);
+  expect(after).not.toBe(before);
+  project.undo();
+  expect(JSON.stringify(project.layout)).toBe(before);
+  expect(gradeRoads(tiles, project.layout.roads)).toEqual(initial);
+  expect(() =>
+    project.edit((ds) => {
+      ds[0].points = [];
+    }),
+  ).toThrow();
+  project.redo();
+  expect(JSON.stringify(new RoadProject(tiles, JSON.parse(JSON.stringify(project.designs))).layout)).toBe(after);
+});
+it('drives all three alignments across borders without a vertical step', () => {
+  const { roads, crossings } = new RoadProject(tiles).layout;
+  expect(crossings).toHaveLength(1);
+  for (const r of roads) {
+    const barriers = roadBarriers(r, crossings);
+    let car = driveRoad(r, barriers, { s: 0, offset: 0 }, 0, 0);
+    while (car.s < r.line.at(-1)!.s) {
+      const next = driveRoad(r, barriers, car, 0.2, 0);
+      expect(Math.abs(next.y - car.y)).toBeLessThan(0.1);
+      car = next;
+    }
+  }
+});
+
+import { roadMesh, trialCar } from '../tools/editor/roadMesh';
+it('batches the full road kit into one finite surface within the phone budget', () => {
+  const kit = roadMesh(new RoadProject(tiles)),
+    car = trialCar();
+  let triangles = 9 * 64 * 64 * 2;
+  for (const mesh of [kit, car]) {
+    const p = mesh.geometry.getAttribute('position');
+    expect(p.array.every(Number.isFinite)).toBe(true);
+    triangles += p.count / 3;
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  expect(triangles).toBeLessThan(310000);
+});

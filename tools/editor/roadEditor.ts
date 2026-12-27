@@ -1,0 +1,428 @@
+import { roadGround, roadStyles, type RoadPoint, type RoadStyle } from '../../src/experimental/worldRoads';
+import { sampleWorld } from './worldSamples';
+import { RoadProject, valleyRoads } from './roadProject';
+import { roadView } from './roadView';
+
+const key = 'fresnel.trail-roads.v1';
+export async function startRoads() {
+  document.title = 'Trail Valley · Studio Roads';
+  document.body.innerHTML = `
+ <style>
+ body{grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+ #tools,#actions{display:flex;align-items:center;gap:5px;padding:6px;background:var(--panel);overflow-x:auto;white-space:nowrap}
+ #tools b {color:var(--accent);letter-spacing:.12em;margin:0 12px}
+ #tools a{display:grid;place-items:center;text-decoration:none;color:var(--text);height:44px;min-width:44px;font-size:23px}
+ #tools select{max-width:110px}
+ #overlay{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+ #wheel{position:absolute;inset:auto 12px 12px;justify-content:space-between}
+ #wheel:not([hidden]){display:flex}
+ #wheel button{width:78px;height:60px;font-size:23px;touch-action:none}
+ #wheel button:active,#tools [aria-pressed=true],#actions [aria-pressed=true]{background:var(--accent);color:#152331}
+ #msg{position:static;max-width:100%;display:block;text-align:center; padding:5px 6px;font-size:13px;color:var(--accent)}
+ #settings {width:min(390px,95%);border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--text);max-height:92dvh}
+ #settings label{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+ #settings input{width:45%;min-height:40px}
+ #settings input[type=checkbox]{width:28px}
+ #settings::backdrop{background:#07101bb0}
+ #settings h2{margin:0 0 8px}
+ #settings button{margin:6px 3px 0}
+ #settings #apply{background:var(--accent);color:#152331}
+ #actions{justify-content:safe center}
+ @media(max-width:590px){#tools b{display:none} #tools,#actions{gap:4px;padding:4px} #tools button,#actions button,#tools select{padding:0 8px}}
+ </style>
+ <nav id="tools">
+ <a href="?world=sample${location.search.includes('webgl') ? '&webgl' : ''}" aria-label="Back to Worlds">‹</a>
+ <b>ROADS</b>
+ <select aria-label="Road" id="which"></select>
+ <button id="new">+ Road</button>
+ <button id="style">Style</button>
+ <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button>
+ </nav>
+ <div id="viewport"><svg id="overlay"></svg>
+ <div id="wheel" hidden><button value="-1" aria-label="Steer left">◀</button><button value="1" aria-label="Steer right">▶</button></div></div>
+ <div><span id="msg" role="status">Opening Trail Valley…</span>
+ <nav id="actions"><button id="edit">Edit</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
+ <dialog id="settings">
+ <h2>Road profile</h2>
+ <label>Preset<select id="preset"><option value="">Custom</option>${Object.keys(roadStyles)
+   .map((k) => '<option>' + k + '</option>')
+   .join('')}</select></label>
+ ${[
+   ['width', 'Width', 3, 16, 0.5],
+   ['lanes', 'Lanes', 1, 4, 1],
+   ['sidewalk', 'Sidewalk', 0, 3, 0.5],
+   ['threshold', 'Bridge / tunnel', 1, 8, 0.5],
+   ['height', 'Point level', -10, 10, 0.25],
+ ]
+   .map(
+     ([id, name, lo, hi, step]) =>
+       `<label>${name} <output id="o${id}"></output><input id="${id}" type="range" min="${lo}" max="${hi}" step="${step}"></label>`,
+   )
+   .join('')}
+ <label>Curbs<input id="curb" type="checkbox"></label>
+ <label>Guard rails<input id="rails" type="checkbox"></label>
+ <button id="apply">Apply</button><button id="cancel">Cancel</button><button id="delete">Delete road</button><button id="reset">Restore sample</button>
+ </dialog>`;
+  const get = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
+  const which = get<HTMLSelectElement>('which'),
+    settings = get<HTMLDialogElement>('settings'),
+    overlay = document.querySelector<SVGElement>('#overlay')!;
+  const notify = (s: string) => (get('msg').textContent = s);
+  const source = sampleWorld().tiles;
+  let project: RoadProject,
+    warning = '';
+  try {
+    const saved = localStorage.getItem(key);
+    project = new RoadProject(source, saved ? JSON.parse(saved) : undefined);
+  } catch {
+    project = new RoadProject(source);
+    warning = 'Could not read saved roads. Showing the sample.';
+  }
+  const v = await roadView(get('viewport'), project, notify);
+  let road = 0,
+    point = 0,
+    draft: RoadPoint[] | null = null,
+    adding = false;
+  const current = () => project.designs[road];
+  const d2 = (a: RoadPoint, b: RoadPoint) => Math.hypot(a.x - b.x, a.z - b.z);
+  function handles(pts = draft ?? current()?.points ?? []) {
+    overlay.replaceChildren();
+    if (v.mode !== 'edit') return;
+    const coords = pts.map(v.screen);
+    const put = (name: string, attrs: Record<string, string | number>) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [k, value] of Object.entries(attrs)) node.setAttribute(k, String(value));
+      overlay.append(node);
+    };
+    for (const r of project.layout.roads) {
+      const line = r.line.filter((q) => q.section === 'tunnel');
+      for (let i = 1; i < line.length; i++) {
+        if (line[i].s - line[i - 1].s > 1.5 || Math.floor(line[i].s / 2) % 2) continue;
+        put('polyline', {
+          points: [line[i - 1], line[i]].map((p) => v.screen(p).join(',')).join(' '),
+          stroke: '#d5f7ff',
+          'stroke-width': 2,
+          fill: 'none',
+        });
+      }
+    }
+    if (draft || pts !== current()?.points)
+      put('polyline', {
+        points: coords.map((p) => p.join(',')).join(' '),
+        stroke: '#123943',
+        'stroke-width': 3,
+        fill: 'none',
+      });
+    for (const [i, [cx, cy]] of coords.entries())
+      put('circle', {
+        cx,
+        cy,
+        r: i === point ? 10 : 7,
+        fill: i === point ? '#ffbb56' : '#63ffe3',
+        stroke: '#122736',
+        'stroke-width': 2,
+      });
+  }
+  function ui() {
+    road = Math.max(0, Math.min(road, project.designs.length - 1));
+    point = Math.max(0, Math.min(point, (current()?.points.length ?? 1) - 1));
+    which.replaceChildren(...project.designs.map((d, i) => new Option(d.id, String(i))));
+    which.value = String(road);
+    which.disabled = !current() || !!draft;
+    get('undo').disabled = !project.canUndo && !draft;
+    get('redo').disabled = !project.canRedo || !!draft;
+    get('new').textContent = draft ? 'Finish' : '+ Road';
+    for (const id of ['insert', 'drive', 'remove']) get(id).disabled = !current() || !!draft;
+    get('style').textContent = current() ? 'Style' : 'Restore';
+    get('style').disabled = !!draft;
+    get('remove').disabled ||= current()?.points.length <= 2;
+    for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
+    get('insert').setAttribute('aria-pressed', String(adding));
+    handles();
+    const r = project.layout.roads[road];
+    notify(
+      warning ||
+        (draft
+          ? 'Tap points or draw a line. Finish saves. Edit cancels.'
+          : adding
+            ? 'Tap the road to insert a point.'
+            : v.mode === 'orbit'
+              ? 'Drag to orbit · Pinch or scroll to zoom'
+              : r
+                ? r.id +
+                  ' · ' +
+                  Math.round(r.line.at(-1)!.s) +
+                  ' m · Point ' +
+                  (point + 1) +
+                  ' · ' +
+                  r.points[point].y.toFixed(2) +
+                  ' m · Drag to move'
+                : 'Tap + Road to begin.'),
+    );
+  }
+  function map() {
+    draft = null;
+    adding = false;
+    v.change('edit');
+    ui();
+  }
+  function update(action: () => void) {
+    try {
+      action();
+    } catch (e) {
+      notify((e as Error).message);
+      handles();
+      return false;
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(project.designs));
+      warning = '';
+    } catch {
+      warning = 'Storage unavailable · Changes stay in this tab';
+    }
+    v.rebuild();
+    map();
+    return true;
+  }
+  function modify(fn: (d: ReturnType<typeof current>) => void) {
+    return update(() => project.edit((ds) => fn(ds[road])));
+  }
+  which.onchange = () => {
+    road = Number(which.value);
+    point = 0;
+    map();
+  };
+  // After dragging on the canvas Chromium can suppress the compatibility click
+  // on the next tap. Commit a stationary touch on release and consume that click.
+  for (const button of document.querySelectorAll('nav button')) {
+    if (!(button instanceof HTMLButtonElement)) continue;
+    let start: Touch | undefined;
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        start = e.touches.length === 1 ? e.touches[0] : undefined;
+      },
+      { passive: true },
+    );
+    button.addEventListener(
+      'touchend',
+      (e) => {
+        const t = e.changedTouches[0];
+        if (!start || e.touches.length || t.identifier !== start.identifier || !e.cancelable) return;
+        if (
+          Math.hypot(t.clientX - start.clientX, t.clientY - start.clientY) > 10 ||
+          document.elementFromPoint(t.clientX, t.clientY) !== button
+        )
+          return;
+        e.preventDefault();
+        button.click();
+      },
+      { passive: false },
+    );
+  }
+  get('edit').onclick = map;
+  for (const mode of ['orbit', 'drive'] as const)
+    get(mode).onclick = () => {
+      if (draft) return notify('Finish or cancel the road first.');
+      adding = false;
+      v.change(mode, project.layout.roads[road]);
+      ui();
+    };
+  get('undo').onclick = () => {
+    if (draft) map();
+    else update(() => project.undo());
+  };
+  get('redo').onclick = () => update(() => project.redo());
+  get('new').onclick = () => {
+    if (!draft) {
+      map();
+      draft = [];
+      ui();
+      return;
+    }
+    if (draft.length < 2) return notify('Add at least two points.');
+    const next = { id: project.newId(), style: { ...roadStyles.Street }, points: draft };
+    if (update(() => project.edit((ds) => ds.push(next)))) {
+      road = project.designs.length - 1;
+      point = 0;
+      ui();
+    }
+  };
+  get('insert').onclick = () => {
+    const on = !adding;
+    map();
+    adding = on;
+    ui();
+  };
+  get('remove').onclick = () => modify((d) => d.points.splice(point, 1));
+  const input = (id: string) => get<HTMLInputElement>(id);
+  const fields = ['width', 'lanes', 'sidewalk', 'threshold'] as const;
+  const preset = get<HTMLSelectElement>('preset');
+  function labels() {
+    for (const k of [...fields, 'height']) get('o' + k).textContent = input(k).value + (k === 'lanes' ? '' : ' m');
+  }
+  function setStyle(h: RoadStyle) {
+    for (const k of fields) input(k).value = String(h[k]);
+    for (const k of ['rails', 'curb'] as const) input(k).checked = h[k];
+    labels();
+  }
+  settings.oninput = (e) => {
+    if (e.target !== preset && e.target !== input('height')) preset.value = '';
+    labels();
+  };
+  preset.onchange = () => {
+    if (preset.value) setStyle(roadStyles[preset.value]);
+  };
+  get('style').onclick = () => {
+    map();
+    const d = current();
+    if (!d) {
+      update(() => project.edit((ds) => ds.push(...valleyRoads())));
+      return;
+    }
+    preset.value =
+      Object.keys(roadStyles).find((k) => JSON.stringify(roadStyles[k]) === JSON.stringify(d.style)) ?? '';
+    input('height').value = String(d.points[point].y);
+    setStyle(d.style);
+    settings.showModal();
+  };
+  get('apply').onclick = () => {
+    settings.close();
+    modify((d) => {
+      for (const k of fields) d.style[k] = input(k).valueAsNumber;
+      for (const k of ['rails', 'curb'] as const) d.style[k] = input(k).checked;
+      d.points[point].y = input('height').valueAsNumber;
+    });
+  };
+  get('cancel').onclick = () => settings.close();
+  get('delete').onclick = () => {
+    settings.close();
+    update(() => project.edit((ds) => ds.splice(road, 1)));
+  };
+  get('reset').onclick = () => {
+    settings.close();
+    update(() => project.edit((ds) => ds.splice(0, ds.length, ...valleyRoads())));
+  };
+
+  const canvas = v.canvas;
+  let drag: { id: number; start: RoadPoint; before: number; points: RoadPoint[] } | undefined;
+  function pick(e: PointerEvent) {
+    const { x, z } = v.pick(e.clientX, e.clientY);
+    if (Math.max(Math.abs(x), Math.abs(z)) > 59) return;
+    return { x, z, y: Math.round(roadGround(source, x, z) * 4) / 4 };
+  }
+  function cancel() {
+    if (drag && draft) draft.length = drag.before;
+    drag = undefined;
+    handles();
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (v.mode !== 'edit') return;
+    if (drag || !e.isPrimary) {
+      cancel();
+      return;
+    }
+    const p = pick(e);
+    if (!p) return notify('Stay inside the nine tiles.');
+    const d = current();
+    if (adding && d) {
+      let cost = Infinity,
+        k = 0,
+        best = p;
+      for (let i = 1; i < d.points.length; i++) {
+        const a = d.points[i - 1],
+          b = d.points[i];
+        const t = Math.max(
+          0,
+          Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / d2(a, b) ** 2),
+        );
+        const m = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t };
+        if (d2(m, p) < cost) {
+          cost = d2(m, p);
+          k = i;
+          best = m;
+        }
+      }
+      if (cost > 10) return notify('Tap closer to the road.');
+      if (modify((r) => r.points.splice(k, 0, { ...p, y: Math.round(best.y * 4) / 4 }))) {
+        point = k;
+        ui();
+      }
+      return;
+    }
+    if (!draft) {
+      let nearest = 23,
+        n = -1;
+      for (const [i, q] of (d?.points ?? []).entries()) {
+        const [x, y] = v.screen(q),
+          dist = Math.hypot(x - e.offsetX, y - e.offsetY);
+        if (dist < nearest) {
+          nearest = dist;
+          n = i;
+        }
+      }
+      if (n < 0) {
+        let closest = 6;
+        for (const [i, r] of project.layout.roads.entries())
+          for (const q of r.line) {
+            const dist = d2(p, q);
+            if (dist < closest) {
+              road = i;
+              point = 0;
+              closest = dist;
+            }
+          }
+        ui();
+        return;
+      }
+      point = n;
+      ui();
+    }
+    canvas.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, start: p, before: draft?.length ?? 0, points: draft ?? structuredClone(d.points) };
+    if (draft && draft.length < 128 && (!draft.length || d2(draft.at(-1)!, p) >= 1)) draft.push(p);
+    handles();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const p = pick(e);
+    if (!p) return;
+    if (draft) {
+      if (draft.length < 128 && d2(draft.at(-1)!, p) > 7) draft.push(p);
+    } else {
+      const q = current().points[point];
+      drag.points[point] = { x: q.x + p.x - drag.start.x, z: q.z + p.z - drag.start.z, y: q.y };
+    }
+    handles(drag.points);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const { points, start } = drag;
+    drag = undefined;
+    const p = pick(e);
+    if (draft) {
+      if (p && draft.length < 128 && d2(draft.at(-1)!, p) > 3) draft.push(p);
+      handles();
+      return;
+    }
+    if (p && d2(p, start) > 0.35) {
+      const q = current().points[point];
+      points[point] = { x: q.x + p.x - start.x, z: q.z + p.z - start.z, y: q.y };
+      modify((d) => (d.points = points));
+    } else handles();
+  });
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('lostpointercapture', cancel);
+  window.addEventListener('keydown', (e) => {
+    if (settings.open) return;
+    if (e.key === 'Escape') map();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      get(e.shiftKey ? 'redo' : 'undo').click();
+    }
+  });
+  new ResizeObserver(() => requestAnimationFrame(() => handles())).observe(canvas);
+  v.rebuild();
+  map();
+  if (new URLSearchParams(location.search).has('probe')) Object.assign(window, { __roads: { project, view: v } });
+}

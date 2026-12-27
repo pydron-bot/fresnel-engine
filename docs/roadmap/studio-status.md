@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 30 · feat/studio-roads · Trail Valley
+
+[How to draw, change and drive roads](studio-roads.md). Branch starts from rc.84. Open `world.html?world=roads` or use the Worlds picker. Eight focused tests passed including exact seam copies, undo of a cross-border edit, the crossing, tunnel, grade separation, forward and reverse bridge sweeps, and continuous car height. Chromium WebGPU and WebGL 2 both passed on touch and mouse. Each ran all three routes, hit the barrier deliberately, came back to Edit and restored the sample after deleting everything. Peaks across sampled frames were 14 draws and 102,389 triangles, software only. [Bridge](studio-proof/roads-bridge.jpg) · [Tunnel](studio-proof/roads-tunnel.jpg) · [Junction](studio-proof/roads-junction.jpg). The first phone check found a status label intercepting taps, then a freehand stroke could swallow Finish. Both fixes are on this branch. Library, package, site and Studio builds passed. Shared regressions are still running.
+
+This is a separate local sketch on the original 3 × 3 terrain. No saved format changes. Static signals and a road-following test car with swept barrier contacts. No traffic. Use open bends and two approaches per junction. Storage, handoff and custom-shape limits are in the guide.
+
+**Suggested release text** — Draw a road through Trail Valley, move its points across tiles, and drive through the crossing, over the bridge and under the hill. Undo a whole gesture in one step.
+
 ## Job 27 · verified · feat/tree-youth
 
 Merged main at 60f8dd22 (rc.83) in b980fe62. The review's fitted leaves, curled cards, willow closure, transmitted light and ground shade remain. Generation 2 uses fingerprint `0a60e16e5c9c2604`. [The original generation-1 oak](../../tests/fixtures/oak-rc83.glb) was exported with the rc.83 Studio code in Chromium. The stand leaves those bytes intact and requests Grow again. Only that explicit action regenerates it with the original settings. [Age sheet with the same cameras](studio-proof/trees-afterreviewyoung.jpg) at ae3c2e23.
