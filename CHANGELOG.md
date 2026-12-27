@@ -1,5 +1,23 @@
 # Changelog
 
+## 9.0.0-rc.90
+
+### Three things to be wowed by: a planet, a garden of light, and flocks
+
+**New pages** (experimental)
+
+- [From the street to space](https://deeek.org/fresnel-engine/features/planet/index.html): one planet, from the sand under your feet to the whole ball in the dark, without a cut. Beach, city, fjord, islands, desert and ice, clouds to fly through, and dusk that travels round. Tap a spot from above to dive down to it.
+- [Your own places](https://deeek.org/fresnel-engine/features/scans/index.html): a cottage garden of 630,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a 3D scan of your own (.ply, .splat or .spz). It stays on your device.
+- [Flocks](https://deeek.org/fresnel-engine/features/flocks/index.html): up to 100,000 starlings at dusk that turn as one and part before a falcon, and sardines that open round a shark.
+
+**Engine** (experimental)
+
+- `planetFor`, `planetSteps` and `PlanetJourney`; reading, writing, sorting and lighting Gaussian splats, with a floor to drive on; and flocks on the graphics chip, or on the page where there is no WebGPU. Each has a guide in `docs/roadmap`.
+
+**Limits**
+
+- Frame rates of the planet and the garden have not been measured on a real phone or graphics card yet. Both lower their detail by quality level, and the garden also lowers its resolution when it gets slow.
+
 ## 9.0.0-rc.89
 
 ### Wet streets that mirror in Curbside 0.109.0
