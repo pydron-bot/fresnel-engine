@@ -116,12 +116,8 @@ try {
       assert.equal(cost.pipelines, 0);
     }
     if (['city', 'factory', 'tower'].includes(style)) {
-      await p.evaluate(() => {
-        const a = window.__district;
-        a.orbit.target.set(0, 14, -14);
-        a.camera.position.set(-171, 44, -14 + Math.sqrt(300 * 300 - 171 * 171 - 30 * 30));
-        a.orbit.update();
-      });
+      await p.locator('#far').tap();
+      assert.ok(await p.evaluate(() => Math.abs(window.__district.orbit.getDistance() - 300) < 0.001));
       await shot(style + '-300');
       await p.evaluate(() => window.__district.fit());
     }

@@ -156,3 +156,36 @@ export ROADMAP_SHOTS="$(mktemp -d)"
 xvfb-run -a node scripts/district-smoke.mjs
 xvfb-run -a node scripts/district-smoke.mjs --webgpu
 ```
+
+## City and industry
+
+Under **Edit house → Building**, pick a style or open the Buildings page with one of these query strings. Use **300 m** to set an exact orbit radius without changing lens zoom. The **Hour** control re-paints the windows of the tower. A late shift leaves fewer desks lit than the start of the evening.
+
+| Selection | What to try |
+| --- | --- |
+| `?style=tower` | The [sidewalk](studio-proof/city-sidewalk.jpg), [one block back](studio-proof/city-tower.jpg) and [evening](studio-proof/city-tower-dusk.jpg). Change 20–60 floors, lobby height, share of glass, setbacks and roof machines. |
+| `?style=skyline` | Sixty towers at [dusk](studio-proof/city-skyline.jpg) and by [day](studio-proof/city-skyline-day.jpg). |
+| `?style=brick`, `?style=apartments` | [Walk-up with fire escape](studio-proof/lot-brick.jpg) and [balconies on an apartment block](studio-proof/lot-apartments.jpg). |
+| `?style=city` | Forty lots with five styles, by [day](studio-proof/lot-city.jpg), [at dusk](studio-proof/lot-city-dusk.jpg) and [from 300 m](studio-proof/lot-city-300.jpg). |
+| `?style=factory` | Three buildings by [day](studio-proof/lot-factory.jpg), [at dusk](studio-proof/lot-factory-dusk.jpg) and [from 300 m](studio-proof/lot-factory-300.jpg). Move the office, shed and works along their strips. Vary the roof teeth, docks, tanks, chimneys and freight. |
+
+Build any style with `buildStreetHouse({ kind: 'tower', floors: 54, glass: 0.85, setbacks: 3 })` and pass the result as a lot to `districtSteps`. To make the factory, use `buildStreetHouse({ kind: 'factory', docks: 4, office: 2, shed: -3, tanks: 3 })`. Offsets in metres run along local Z. The hall, shed and office have separate floors and wall boxes. Their supply pipes follow the outbuildings. Docks and yard decoration have no physics. The tower lobby is open and its upper floors are painted. The stairs, balconies, service equipment and water reflections are visual details.
+
+Triangle counts for one default parcel, without scenery. The factory row includes all three buildings. These counts come from `tests/street.test.ts`. The shop uses its default straight footprint here, while its page opens with a corner cut.
+
+| Type | Close | Middle | Far | Horizon |
+| --- | ---: | ---: | ---: | ---: |
+| Key West | 3,986 | 654 | 86 | 2 |
+| Shop | 320 | 320 | 88 | 2 |
+| Glass tower | 2,880 | 1,256 | 232 | 2 |
+| Brick walk-up | 2,096 | 488 | 144 | 2 |
+| Apartments | 1,972 | 628 | 116 | 2 |
+| Factory site | 1,672 | 898 | 124 | 2 |
+
+The skyline uses four draws including the sky and waterfront. The five-style street walk hit eight draws and 50,795 triangles with no new pipelines. Both are software Chromium measurements. For each backend use an empty output directory.
+
+```sh
+export STYLES="brick apartments city tower skyline factory"
+ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs
+ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs --webgpu
+```

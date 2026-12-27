@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 31 · feat/buildings · views and costs
+
+[First tower](studio-proof/tower-first.jpg) pushed at bf89b644 before the code. [Sidewalk](studio-proof/city-sidewalk.jpg) · [60 at dusk](studio-proof/city-skyline.jpg) · [city block](studio-proof/lot-city.jpg) · [factory](studio-proof/lot-factory.jpg). [All views, triangle counts by distance and local checks](buildings.md#city-and-industry). From the Buildings page choose Edit house → Building. The 300 m button sets the orbit radius on the block, factory and tower.
+
+Both Chromium software backends showed 60 towers in four draws, 20,959 triangles including scenery at dusk. Forty city lots of five types used at most eight draws, 50,795 triangles and no new pipelines on the walk. All six street tests pass. A 302-triangle distant tower was brought under 300 by removing the hidden slab. The three factory buildings move on separate strips. Upper floors, escape stairs, cargo and equipment are decorative. No hardware measurements. Shared branch checks continue during the road trial.
+
+**Suggested release text** — Visit a tower from the sidewalk, watch office lights change by hour or see sixty towers across the harbour. Build a brick walk-up, a balcony block or a factory yard with a sawtooth roof and numbered loading docks.
+
 ## Job 29 · feat/buildings · street and controls
 
 [Key West](studio-proof/street-keys.jpg) · [corner shop](studio-proof/street-shop.jpg) · [street at dusk](studio-proof/street-mixed-dusk.jpg) · [why the old builder only fitted the cottage](buildings.md#three-kinds-of-neighbours). Use Edit house → Building. Three footprints, physical openings, floor and wall boxes, per-setting locks, shape handles and touching pairs of shop flats. All 24 size and footprint combinations tested within budget. The 40-lot walk in Chromium on WebGL 2 and WebGPU peaked at 7 draws, 46,353 triangles and zero new pipelines after loading. [The wall comparison](buildings.md#wall-colour) measures at most five codes of drift per channel with village slots. The finest frame detail still fades out. The new houses use painted panes and empty rooms. Example types passed. Full checks are running on this branch while the city work proceeds.

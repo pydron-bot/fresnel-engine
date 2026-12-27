@@ -216,7 +216,7 @@ async function rebuild() {
       if (scene.background instanceof T.Texture) scene.background.dispose();
       scene.background =
         tower || city || residential || factory ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
-      scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, tower ? 0.00078 : 0.003);
+      scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, tower ? 0.00078 : factory || city ? 0.00165 : 0.003);
       document.body.classList.toggle('night', night);
       scene.add(next.group);
       await renderer.compileAsync(scene, camera);
@@ -268,6 +268,18 @@ function toggle(open: boolean) {
 el('edit').onclick = () => toggle(panel.hidden);
 el('close').onclick = () => toggle(false);
 el('home').onclick = fit;
+if (city || factory || (tower && !skyline)) {
+  const far = document.createElement('button');
+  far.id = 'far';
+  far.textContent = '300 m';
+  far.onclick = () => {
+    const targetZ = city ? 0 : -(factory ? 27 : 8) - recipe.depth / 2;
+    orbit.target.set(0, tower ? recipe.floors * recipe.storey * 0.39 : 11, targetZ);
+    camera.position.copy(orbit.target).add(new T.Vector3(-171, 30, Math.sqrt(300 ** 2 - 171 ** 2 - 30 ** 2)));
+    orbit.update();
+  };
+  document.querySelector('nav')!.insertBefore(far, el('home'));
+}
 el('day').onclick = () => {
   hour = hour >= 18 || hour < 7 ? 13 : 19;
   sync();
