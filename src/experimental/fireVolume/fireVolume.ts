@@ -32,7 +32,7 @@ import type { SimulationOptions, Vec3 } from './library/options';
 /** Default global volumetric fire budget tuned for desktop `ultra` WebGPU tiers. */
 export const FIRE_VOLUME_DEFAULT_BUDGET = {
   /** World-space voxel edge in meters. */
-  voxelSize: 0.10,
+  voxelSize: 0.12,
   /** Field cells per sparse brick side (8 or 16). */
   brickSize: 8 as 8 | 16,
   /** The most voxels ALL active fires and bursts take together: a blast fills them, and a second shares them with it. */
@@ -102,7 +102,7 @@ export interface FireVolumeOptions {
   fallback?: FireFx | null;
   /** Optional engine light sink (fires call `frameLight`, explosions call `pulse`). Zero recompiles. */
   lights?: FxLightSink | null;
-  /** World-space voxel size in meters (default `0.10`) up to 18 m from the camera; further off they are larger. */
+  /** World-space voxel size in meters (default `0.12`) up to 18 m from the camera; further off they are larger. */
   voxelSize?: number;
   /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
   brickSize?: 8 | 16 | 32;
