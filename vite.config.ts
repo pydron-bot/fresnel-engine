@@ -2,6 +2,7 @@ import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
 import { docsDev } from './scripts/docs/dev.mjs';
 
@@ -11,7 +12,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [docsDev(), {
+  plugins: [docsDev(), townPlayer(), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
