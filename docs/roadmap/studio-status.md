@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 42 · touch proof · feat/curbside-maker at a2c98d7e
+
+[How to draw a town, with all 13 pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker/docs/roadmap/curbside-maker.md). The visible menu route passed. The script took 21 taps, four selections, one name and 1.78 s from New town through Export on a 390 × 780 viewport. Eight more taps and two holds on GAS in landscape. The job paid out. Pause → Story & Modes → Watch → Race finished in 1.8 game seconds. Back in Studio the race and checkpoint were selected. Software WebGPU, phone tier, 71 draws and 128,650 triangles peak, 0 new pipelines in play.
+
+Eight unit shards passed with 5,708 passes and one skip. Type checks, library, package, Studio and site builds passed. The checks are running serially after overlapping runs were terminated. Seven Studio scripts passed so far. No physical phone timing. The density warning is a heuristic. The first town is tiny and has a lot of traffic. Advanced job scripts still need the file. Main still lacks a8353e1a as of this check.
+
 ## Job 42 · editor and drive working · feat/curbside-maker at 73f16942
 
 New coastal town, stroke tools, outlines, lots, jobs and other activities, tappable warnings, one-file launch and return to the editor are pushed. Base is wip/planted at a8353e1a. At last fetch main did not include it yet.
