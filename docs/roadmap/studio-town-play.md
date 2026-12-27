@@ -39,3 +39,14 @@ ROADMAP_SHOTS=/tmp/town-gpu node tools/editor/town-play-smoke.mjs --webgpu
 ```
 
 The browser test drives the controls in Studio, changes the population and hour, downloads the export, unpacks it with Python and serves the folder at a nested path on a second port. It repeats walking, driving, braking and exiting, checks the sketch and hour and allows requests only to the exported folder. It checks visible pixels, draw counts, triangles and pipeline creation. Browser results use software rendering.
+
+## Recorded results
+
+| Chromium with software WebGPU | Walking | Driving | After exit |
+|---|---|---|---|
+| touch · Studio | [walk](studio-proof/town-play-touch-walk.jpg) | [drive](studio-proof/town-play-touch-drive.jpg) | [exit](studio-proof/town-play-touch-exit.jpg) |
+| touch · export | [walk](studio-proof/town-play-touch-web-walk.jpg) | [drive](studio-proof/town-play-touch-web-drive.jpg) | [exit](studio-proof/town-play-touch-web-exit.jpg) |
+| desktop · Studio | [walk](studio-proof/town-play-desktop-walk.jpg) | [drive](studio-proof/town-play-desktop-drive.jpg) | [exit](studio-proof/town-play-desktop-exit.jpg) |
+| desktop · export | [walk](studio-proof/town-play-desktop-web-walk.jpg) | [drive](studio-proof/town-play-desktop-web-drive.jpg) | [exit](studio-proof/town-play-desktop-web-exit.jpg) |
+
+Both software WebGPU and WebGL 2 passed. The touch run used 844 × 390 and rotated to 390 × 780 after exit. Peak across the sampled phone frames was 56 draws and 152,603 triangles. No new pipelines appeared during gameplay. The browser requested only the 3,650-byte page and 2,117,803-byte player from the nested folder. This export used Harbour with nine walkers at 19:00. No physical device timings were taken.
