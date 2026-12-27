@@ -251,10 +251,15 @@ describe('opening', () => {
   const options = { splats: 3000, degree: 1 as SplatDegree };
   it('reads, thins, stands up and packs', async () => {
     const steps: string[] = [], s = await openScan(writePly(some(9000, 2)), 'a.ply', options, (step) => { if (steps.at(-1) !== step) steps.push(step); });
-    expect(steps).toEqual(['read', 'sort out', 'floor', 'pack']);
+    expect(steps).toEqual(['read', 'floor', 'sort out', 'pack']);
     expect(s.given).toBe(9000);
     expect(s.cloud.count).toBeLessThanOrEqual(3000);
     expect(s.packed.degree).toBe(1);
+  });
+  it('finds the same floor however few splats are kept', async () => {
+    const few = new SplatGround((await openScan(writePly(room()), 'room.ply', { splats: 900, degree: 0, ground: { reach: 4 } })).ground);
+    expect(few.fits(0, 0, 0.3)).toBe(true);
+    expect(few.fits(-2, 2, 0.3)).toBe(true);
   });
   it('works the same through a worker, and finds the floor again when it is turned', async () => {
     // A worker's two ends, without the worker.

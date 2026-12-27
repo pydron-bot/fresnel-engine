@@ -1,7 +1,7 @@
 /** The things that stand in the scan: a toy car made as one smooth shape, a glass ball and a lantern. All made here. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, clamp, cubeTexture, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, cameraPosition, pow, refract, reflect, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, cubeTexture, Discard, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, cameraPosition, pow, fract, screenCoordinate, sin, uv, vec2, refract, reflect, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { displayColor, forDisplay, type SplatLook } from '../../../src/experimental/splats/splats';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -217,8 +217,8 @@ export function toyCar(l: ThingLight, fine: boolean): ToyCar {
 // ---- The glass ball
 
 /** Bends the look at it twice, in and out, into a picture of the place all round; red, green and blue a little apart. */
-export function glassBall(radius: number, around: THREE.CubeTexture, look: SplatLook, sun: N, sunColor: N): THREE.Mesh {
-  const m = new THREE.NodeMaterial(), center: N = uniform(new THREE.Vector3());
+export function glassBall(radius: number, around: THREE.CubeTexture, look: SplatLook, sun: N, sunColor: N, flame: { at: N; light: N }): THREE.Mesh {
+  const m = new THREE.NodeMaterial();
   m.lights = m.fog = false;
   const see = (d: N): N => look.apply((cubeTexture(around, d) as N).rgb);
   m.fragmentNode = Fn(() => {
@@ -231,12 +231,12 @@ export function glassBall(radius: number, around: THREE.CubeTexture, look: Splat
     };
     const r: N = see(through(1.45)).r, g: N = see(through(1.465)).g, b: N = see(through(1.485)).b;
     const fresnel: N = pow(clamp(float(1).sub(c), 0, 1), 5).mul(0.95).add(0.045), back: N = reflect(eye, n), spark: N = pow(max(dot(back, sun), 0), 900).mul(24).add(pow(max(dot(through(1.46), sun), 0), 60).mul(1.6));
+    // The lantern, seen through the ball and in it.
+    const toFlame: N = normalize((flame.at as N).sub(positionWorld)).toVar(), warm: N = pow(max(dot(through(1.46), toFlame), 0), 90).mul(3).add(pow(max(dot(through(1.46), toFlame), 0), 9).mul(0.35)).add(pow(max(dot(back, toFlame), 0), 400).mul(5));
     const tint: N = mix(vec3(0.9, 0.97, 0.95), vec3(0.45, 0.6, 0.57), pow(float(1).sub(c), 3));
-    return vec4(displayColor(mix(vec3(r, g, b).mul(tint), see(back), fresnel).add((sunColor as N).mul(spark).mul(0.25))), 1);
+    return vec4(displayColor(mix(vec3(r, g, b).mul(tint), see(back), fresnel).add((sunColor as N).mul(spark).mul(0.25)).add((flame.light as N).mul(warm))), 1);
   })();
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), m);
-  ball.userData.center = center;
-  return ball;
+  return new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), m);
 }
 
 // ---- The lantern: an old storm lamp.
@@ -283,4 +283,32 @@ export function lantern(l: ThingLight): Lantern {
   root.add(g);
   join(root);
   return { root, flame, high: at(0.15) };
+}
+
+// ---- Light in the cottage's windows
+
+/** Warm panes just before the glass of the garden's cottage. Bars and flowers are splats, and cover them. `on` 0 to 1. */
+export function windowLight(on: N, flicker: N): THREE.Mesh {
+  const at: number[] = [], uvs: number[] = [], y0 = 0.89, y1 = 2.14, pane = (ax: number, az: number, bx: number, bz: number): void => {
+    at.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+  };
+  for (const x of [-2.8, 2.8]) pane(x - 0.51, 3.12, x + 0.51, 3.12);
+  for (const z of [2.13, 0, -2.13]) pane(4.12, z + 0.51, 4.12, z - 0.51);
+  const g = new THREE.BufferGeometry(), m = new THREE.NodeMaterial();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  m.lights = m.fog = false;
+  m.fragmentNode = Fn(() => {
+    // Comes on grain by grain; smoothed by the many small steps of the picture.
+    const grain: N = fract(dot(screenCoordinate.xy.floor(), vec2(0.754877, 0.56984)));
+    Discard(grain.greaterThan(on));
+    const p: N = uv(), curtain: N = smoothstep(0.34, 0.2, p.x).max(smoothstep(0.66, 0.8, p.x)), fold: N = sin(p.x.mul(62).add(sin(p.y.mul(3)).mul(0.6))).mul(0.5).add(0.5);
+    const glow: N = smoothstep(0.95, 0.05, vec2(p.x.sub(0.5).mul(1.1), p.y.sub(0.52)).length().mul(1.35));
+    const room: N = mix(vec3(0.34, 0.13, 0.035), vec3(1.5, 0.86, 0.36), glow), cloth: N = vec3(0.95, 0.5, 0.2).mul(fold.mul(0.2).add(0.6)).mul(glow.mul(0.8).add(0.25));
+    return vec4(displayColor(mix(room, cloth, curtain.mul(0.85)).mul(flicker)), 1);
+  })();
+  const mesh = new THREE.Mesh(g, m);
+  mesh.userData.noShadow = true;
+  return mesh;
 }

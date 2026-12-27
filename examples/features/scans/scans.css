@@ -18,11 +18,14 @@ canvas { display: block; touch-action: none; position: fixed; inset: 0; }
 #scan-drop { position: fixed; inset: 14px; z-index: 50; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; border-radius: 22px; border: 2px dashed #ffe9c4; background: rgb(18 14 10 / 0.6); color: #fff; font: 20px system-ui, sans-serif; pointer-events: none; }
 #scan-drop span { font-size: 14px; opacity: 0.85; }
 @media (max-width: 720px) {
+  /* Room for the thumb. */
+  .driving #scan-open, .driving #scan-dock p { display: none; }
   #scan-dock { grid-template-columns: auto; width: 100%; }
   #scan-dock .modes { order: 2; }
   #scan-dock p { order: 3; font-size: 12px; }
 }
 @media (max-height: 500px) {
+  .driving #scan-dock p { display: none; }
   #scan-dock { bottom: max(8px, env(safe-area-inset-bottom)); gap: 3px 10px; }
   #scan-open { min-height: 42px; }
   #scan-stick { bottom: 74px; }

@@ -37,7 +37,8 @@ function groundFor(cloud: SplatCloud, pose: ScanPose, asked: GroundOptions = {})
   return { reach, cell: Math.max(0.05, Math.min(0.09, reach / 100)), ...asked };
 }
 
-export async function openScan(data: ArrayBuffer, name: string, options: OpenOptions, progress: OpenProgress = () => {}): Promise<OpenedScan> {
+/** `keep` is given the whole cloud, before it was thinned: to find another floor in it later. */
+export async function openScan(data: ArrayBuffer, name: string, options: OpenOptions, progress: OpenProgress = () => {}, keep: (all: SplatCloud) => void = () => {}): Promise<OpenedScan> {
   progress('read', 0);
   const { cloud: all, format, cut = false } = await readSplats(data, name, (p) => progress('read', p));
   if (!all.count) throw new Error('There is nothing in this file.');
@@ -46,11 +47,13 @@ export async function openScan(data: ArrayBuffer, name: string, options: OpenOpt
     // Thin and small ones move most.
     for (let i = options.swayFrom; i < all.count; i++) all.sway[i] = Math.min(255, 60 + Math.max(0, all.position[i * 3 + 1]) * 55);
   }
-  progress('sort out', 0);
-  const cloud = thinSplats(all, options.splats), pose = options.pose ?? guessPose(cloud);
   progress('floor', 0);
-  const ground = findGround(cloud, pose, groundFor(cloud, pose, options.ground));
+  // From all of them: a thinned floor has holes to fall into.
+  const pose = options.pose ?? guessPose(all), ground = findGround(all, pose, groundFor(all, pose, options.ground));
+  progress('sort out', 0);
+  const cloud = thinSplats(all, options.splats);
   progress('pack', 0);
+  keep(all);
   return { cloud, packed: packSplats(cloud, options.degree), format, given: all.count, cut, pose, ground };
 }
 
@@ -76,8 +79,7 @@ export function serveScans(scope: WorkerScope): void {
             if (done && now - told < 60) return;
             told = now;
             send({ id: data.id, step, done });
-          });
-          kept = scan.cloud;
+          }, (all) => { kept = { ...all, sh: new Int8Array(0), degree: 0 }; });
           // The page needs only where they are, to sort them; the worker keeps the rest.
           const nothing = new Float32Array(0), position = scan.cloud.position.slice(), cloud: SplatCloud = { ...scan.cloud, position, scale: nothing, rotation: nothing, color: new Uint8Array(0), sh: new Int8Array(0), sway: undefined };
           send({ id: data.id, scan: { ...scan, cloud } }, [position.buffer, scan.packed.data.buffer, ...(scan.packed.sh ? [scan.packed.sh.buffer] : []), scan.ground.height.buffer, scan.ground.open.buffer, scan.ground.solid.buffer]);
@@ -126,8 +128,7 @@ export class ScanOpener {
   /** The file's bytes are handed over: they are gone from the caller afterwards. */
   async open(data: ArrayBuffer, name: string, options: OpenOptions, progress?: OpenProgress): Promise<OpenedScan> {
     if (this.worker) return (await this.ask({ open: { data, name, options } }, [data], progress)).scan!;
-    const scan = await openScan(data, name, options, progress);
-    this.kept = scan.cloud;
+    const scan = await openScan(data, name, options, progress, (all) => { this.kept = all; });
     return scan;
   }
   /** The floor of the open scan when it stands another way. */

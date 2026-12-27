@@ -28,10 +28,10 @@ const HOURS: Hour[] = [
   { at: 7.5, exposure: 0.98, shade: [1.0, 1.06, 1.2], light: [1.0, 0.95, 0.94], saturation: 0.8, haze: [0.86, 0.8, 0.76], thickness: 0.042, sun: [2.1, 1.75, 1.4], dark: 0 },
   { at: 12, exposure: 1.2, shade: [1.12, 1.22, 1.38], light: [0.94, 1.03, 1.2], saturation: 0.92, haze: [0.72, 0.82, 0.95], thickness: 0.004, sun: [2.6, 2.6, 2.6], dark: 0 },
   { at: 16, exposure: 1.1, shade: [1.08, 1.12, 1.2], light: [0.98, 1.02, 1.1], saturation: 0.96, haze: [0.82, 0.82, 0.82], thickness: 0.003, sun: [2.7, 2.5, 2.2], dark: 0 },
-  { at: 19, exposure: 1, shade: [1, 1, 1], light: [1, 1, 1], saturation: 1, haze: [0.93, 0.72, 0.45], thickness: 0.004, sun: [2.9, 2.0, 1.1], dark: 0 },
+  { at: 19, exposure: 1, shade: [1, 1, 1], light: [1, 1, 1], saturation: 1, haze: [0.93, 0.76, 0.54], thickness: 0.0025, sun: [2.9, 2.0, 1.1], dark: 0 },
   { at: 20.2, exposure: 0.8, shade: [0.86, 0.72, 0.86], light: [0.86, 0.56, 0.44], saturation: 0.95, haze: [0.62, 0.36, 0.3], thickness: 0.011, sun: [0.9, 0.36, 0.16], dark: 0.35 },
-  { at: 21, exposure: 0.42, shade: [0.42, 0.54, 0.92], light: [0.4, 0.43, 0.66], saturation: 0.7, haze: [0.1, 0.12, 0.22], thickness: 0.014, sun: [0.05, 0.07, 0.13], dark: 0.9 },
-  { at: 23, exposure: 0.3, shade: [0.24, 0.36, 0.72], light: [0.24, 0.31, 0.55], saturation: 0.5, haze: [0.025, 0.035, 0.075], thickness: 0.016, sun: [0.04, 0.06, 0.11], dark: 1 },
+  { at: 21, exposure: 0.42, shade: [0.42, 0.54, 0.92], light: [0.4, 0.43, 0.66], saturation: 0.7, haze: [0.036, 0.05, 0.1], thickness: 0.013, sun: [0.05, 0.07, 0.13], dark: 0.9 },
+  { at: 23, exposure: 0.3, shade: [0.24, 0.36, 0.72], light: [0.24, 0.31, 0.55], saturation: 0.5, haze: [0.012, 0.018, 0.042], thickness: 0.016, sun: [0.04, 0.06, 0.11], dark: 1 },
 ];
 
 export class Day {

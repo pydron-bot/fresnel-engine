@@ -203,7 +203,7 @@ export class Splats {
     m.fog = m.lights = m.toneMapped = false;
 
     // The more there are, the less each one glows while it drifts, or together they would be plain white.
-    const share = Math.min(1, 26_000 / Math.max(1, this.count));
+    const share = Math.min(1, 52_000 / Math.max(1, this.count));
     m.vertexNode = Fn(() => {
       const id: N = (attribute('order', 'uint') as N).toVar(), at = ivec2(int(id.bitAnd(uint(PACK_WIDTH / 2 - 1)).mul(uint(2))), int(id.div(uint(PACK_WIDTH / 2))));
       const a: N = (textureLoad(data, at) as N).toVar(), b: N = (textureLoad(data, at.add(ivec2(1, 0))) as N).toVar();
@@ -273,14 +273,14 @@ export class Splats {
         for (let i = 0; i < SPLAT_CONTACTS; i++) {
           const at: N = this.contactAt.element(i);
           If(at.w.greaterThan(0), () => {
-            lit.mulAssign(smoothstep(0.35, 1.5, length(world.sub(at.xyz)).div(at.w.max(1e-4))).mul(0.62).add(0.38));
+            lit.mulAssign(smoothstep(0.35, 1.5, length(world.sub(at.xyz)).div(at.w.max(1e-4))).mul(0.5).add(0.5));
           });
         }
         lit.addAssign(this.lampLight(world, base, shape));
         lit.assign(mix(this.look.haze, lit, exp((this.look.thickness as N).mul(far).negate())));
         // Drifting they are lights of their own; a short glow as each one lands.
         lit.assign(mix(lit, lit.mul(1.3).add(vec3(0.075, 0.05, 0.028)), smoothstep(0, 0.5, away)));
-        lit.mulAssign(here.mul(float(1).sub(here)).mul(4).mul(1.1).add(1));
+        lit.mulAssign(here.mul(float(1).sub(here)).mul(4).mul(0.4).add(1));
         const shine: N = pow(fract(seed.mul(913.7)), 7).mul(8 * share).min(1);
         vColor.assign(vec4(mix(sRGBTransferOETF(lit.clamp(0, 4)) as N, lit, this.asLight), alpha.mul(mix(1, shine, smoothstep(0.03, 0.55, away)))));
       });
@@ -346,7 +346,7 @@ export class Splats {
         If(d.lessThan(at.w), () => {
           const L: N = to.div(max(d, 1e-3)).toVar(), local: N = L.mul(M).div(unit).toVar();
           const flat: N = sqrt(clamp(float(1).sub(dot(local, shape.mul(local))), 0, 1)), facing: N = mix(flat, 0.6, round);
-          const edge: N = clamp(float(1).sub(pow(d.div(at.w), 4)), 0, 1), fall: N = edge.mul(edge).div(d.mul(d).add(0.16));
+          const edge: N = clamp(float(1).sub(pow(d.div(at.w), 4)), 0, 1), fall: N = edge.mul(edge).div(d.mul(d).add(0.3));
           const beam: N = select(color.w.greaterThan(-0.999), smoothstep(color.w, mix(color.w, 1, 0.55), dot(L.negate(), way.xyz)), 1);
           sum.addAssign(color.rgb.mul(facing.mul(fall).mul(beam)));
         });

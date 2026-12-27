@@ -14,7 +14,7 @@ import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
 import { Day, motes, Sky, SUN } from './day';
 import { Drive } from './drive';
-import { glassBall, lantern, toyCar, type ThingLight } from './things';
+import { glassBall, lantern, toyCar, windowLight, type ThingLight } from './things';
 import gardenInfo from './garden.json';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -80,7 +80,7 @@ const lightOf = (): { light: ThingLight; sun: THREE.DirectionalLight } => {
   return { light: { around: look.apply(surround).mul(1.15), lights: lights([sun, lampLight]) }, sun };
 };
 const lampLight = new THREE.PointLight(0xffa04a, 0, 5, 2);
-const forCar = lightOf(), forLamp = lightOf(), car = toyCar(forCar.light, !small), lamp = lantern(forLamp.light), BALL = 0.17, ball = glassBall(BALL, cube.texture, look, vec3(SUN.x, SUN.y, SUN.z), day.sunLight);
+const forCar = lightOf(), forLamp = lightOf(), car = toyCar(forCar.light, !small), lamp = lantern(forLamp.light), BALL = 0.17, flame = { at: uniform(new THREE.Vector3()), light: uniform(new THREE.Color(0, 0, 0)) }, ball = glassBall(BALL, cube.texture, look, vec3(SUN.x, SUN.y, SUN.z), day.sunLight, flame), windowsOn: N = uniform(0), hearth: N = uniform(1), panes = windowLight(windowsOn, hearth);
 things.add(car.root, lamp.root, ball);
 things.traverse((o) => {
   const m = o as THREE.Mesh;
@@ -88,7 +88,7 @@ things.traverse((o) => {
 });
 shadows.add(things);
 const dust = motes(small ? 90 : 260, day, time, pixels, floorY);
-scene.add(sky.mesh, things, dust, lampLight, forCar.sun, forLamp.sun);
+scene.add(sky.mesh, panes, things, dust, lampLight, forCar.sun, forLamp.sun);
 
 let splats!: Splats, ground!: SplatGround;
 const middle = new THREE.Vector3(), room = { wide: 1.5, long: 1.2, x: 0, z: 0 };
@@ -117,7 +117,7 @@ const lampAt = new THREE.Vector3(), ballAt = new THREE.Vector3();
 function settle(): void {
   const c = mine ? turnBy(scan.pose.rotation, splats.center.x, splats.center.y, splats.center.z).map((v) => v * scan.pose.scale) : [0.7, 0.5, 7.2];
   middle.set(c[0], c[1], c[2]);
-  const at = mine ? ground.nearestFit(c[0], c[2], 0.24, 5) ?? ground.nearestFit(c[0], c[2], 0.13, 5) : [0.7, 7.4];
+  const at = mine ? ground.nearestFit(c[0], c[2], 0.24, 5) ?? ground.nearestFit(c[0], c[2], 0.13, 5) : [0.7, 6.85];
   roomy = !!at;
   things.visible = roomy;
   if (at) {
@@ -131,9 +131,10 @@ function settle(): void {
       if (ok < 14) break;
       r = q;
     }
-    room.wide = mine ? r : 1.75;
-    room.long = mine ? r : 1.15;
-    drive.place(ground, at[0] + (mine ? 0 : 1.2), at[1] + (mine ? 0 : 0.7), mine ? 0.6 : -1.9);
+    room.wide = mine ? r : 1.55;
+    room.long = mine ? r : 0.9;
+    const start = ground.nearestFit(at[0] + (mine ? 0 : 1.2), at[1] + (mine ? 0 : 0.55), 0.24, 2) ?? at;
+    drive.place(ground, start[0], start[1], mine ? 0.6 : -1.9);
     const put = (v: THREE.Vector3, x: number, z: number, r2: number): void => {
       const f = ground.nearestFit(x, z, r2, 3) ?? [x, z];
       v.set(f[0], ground.heightAt(f[0], f[1]), f[1]);
@@ -143,7 +144,7 @@ function settle(): void {
       put(ballAt, at[0] - room.wide * 0.5 - 0.35, at[1] + 0.15, 0.2);
     } else {
       put(lampAt, -0.95, 5.5, 0.1);
-      put(ballAt, 0.62, 7.25, 0.2);
+      put(ballAt, 0.75, 6.8, 0.2);
     }
   }
   floorY.value = scan.pose.floor;
@@ -173,7 +174,7 @@ function catchFace(face: number): void {
   splats.pixels.value.set(CUBE, CUBE);
   splats.asLight.value = sky.asLight.value = 1;
   for (let i = 0; i < 4; i++) { lampReach[i] = splats.lamps[i].reach; contactSize[i] = splats.contacts[i].w; splats.lamps[i].reach = splats.contacts[i].w = 0; }
-  things.visible = dust.visible = false;
+  things.visible = dust.visible = panes.visible = false;
   eyes.position.copy(ball.position);
   eyes.updateMatrixWorld(true);
   if (eyes.coordinateSystem !== renderer.coordinateSystem) {
@@ -203,7 +204,7 @@ const source: N = texture(target.texture, uv()), glow: N = new EnergyBloomNode(s
 glow.threshold.value = 0.93;
 glow.knee.value = 0.25;
 glow.maxLuma.value = 3.5;
-glow.strength.value = 0.2;
+glow.strength.value = 0.13;
 const last = new THREE.NodeMaterial();
 last.depthTest = last.depthWrite = false;
 last.fragmentNode = Fn(() => {
@@ -211,7 +212,7 @@ last.fragmentNode = Fn(() => {
   // A photograph's curve: a little more contrast, warm lights over cooler darks.
   const s: N = c.clamp(0, 1), curve: N = s.mul(s).mul(float(3).sub(s.mul(2)));
   c.assign(mix(c, curve, 0.2));
-  c.mulAssign(mix(vec3(0.97, 0.995, 1.04), vec3(1.025, 1.0, 0.965), smoothstep(0.1, 0.8, l)));
+  c.mulAssign(mix(vec3(0.97, 0.993, 1.045), vec3(1.01, 1.0, 0.99), smoothstep(0.1, 0.8, l)));
   c.mulAssign(float(1).sub(smoothstep(0.32, 0.95, length(p.mul(vec2(1, 0.92)))).mul(0.42)));
   const grain: N = fract(sin(dot(screenCoordinate.xy.add(fract(time).mul(61)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
   return vec4(c.add(grain.mul(0.012)).clamp(0, 1), 1);
@@ -236,7 +237,7 @@ function resize(): void {
   center();
 }
 function center(): void {
-  const { left, right, bottom } = lab.insets(), dock = Math.max(bottom, innerWidth <= 720 ? 96 : 0);
+  const { left, right, bottom } = lab.insets(), dock = Math.max(bottom, 96);
   camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, dock * 0.32, innerWidth, innerHeight);
   camera.updateProjectionMatrix();
   ui.style.setProperty('--mid', `${(left + innerWidth - right) / 2}px`);
@@ -259,12 +260,12 @@ function watch(dt: number): void {
 type Mode = 'tour' | 'look' | 'drive';
 let mode: Mode = 'tour', tour = 0;
 const path = (points: number[][]): THREE.CatmullRomCurve3 => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), true, 'centripetal');
-// Through the gate, along the flowers, past the open door, round the bird bath and back.
+// Through the gate, along the flowers, round to the tree against the sun; then the house by night, and back to the gate.
 const STOPS: [number[], number[]][] = [
-  [[1.95, 1.55, 11.1], [-0.3, 1.15, 3]], [[2.7, 1.15, 9.2], [-0.1, 0.8, 4.6]], [[3.3, 0.75, 7.3], [0.2, 0.6, 4.6]], [[2.1, 0.62, 6.1], [-0.9, 0.95, 3.4]],
-  [[0.6, 0.85, 6.3], [-2.9, 0.9, 3.9]], [[-0.9, 1.05, 7.0], [-3.9, 0.75, 9.3]], [[-0.5, 1.2, 8.6], [-1.6, 0.8, 11.6]], [[0.3, 1.25, 9.4], [3.6, 0.75, 7.6]], [[1.0, 1.5, 10.4], [1.4, 1.05, 4]],
+  [[1.95, 1.6, 11.1], [0, 0.72, 3.6]], [[2.9, 1.1, 9.0], [0.2, 0.6, 4.6]], [[2.6, 0.7, 6.9], [-0.3, 0.75, 3.9]], [[1.5, 0.8, 5.9], [-1.6, 0.9, 3.2]], [[2.7, 1.1, 5.8], [-3.2, 1.0, 9.4]],
+  [[1.2, 1.1, 8.6], [-2.4, 0.75, 6.0]], [[-0.6, 0.75, 9.3], [0.3, 0.8, 4.2]], [[-2.7, 0.95, 8.7], [0.9, 0.85, 4.0]], [[-0.9, 1.25, 10.4], [0.4, 0.8, 3.8]], [[1.1, 1.6, 11.0], [0.2, 0.75, 3.6]],
 ];
-const way = path(STOPS.map((s) => s[0])), aim = path(STOPS.map((s) => s[1])), LAP = 84;
+const way = path(STOPS.map((s) => s[0])), aim = path(STOPS.map((s) => s[1])), LAP = 96, DUSK = 43, DAWN = 86;
 const eye = new THREE.Vector3(), goal = new THREE.Vector3(), aimed = new THREE.Vector3(0, 1, 0), wantEye = new THREE.Vector3(), wantAim = new THREE.Vector3();
 let controls = new OrbitControls(camera, renderer.domElement);
 function hold(): void {
@@ -300,12 +301,12 @@ function moveCamera(dt: number): void {
     tourAt(tour);
     follow(dt, 1.6);
   } else {
-    const s = Math.sin(drive.yaw), c = Math.cos(drive.yaw), back = 1.02 + Math.abs(drive.speed) * 0.13;
-    wantAim.set(drive.x + s * 0.35, drive.y + 0.17, drive.z + c * 0.35);
+    const s = Math.sin(drive.yaw), c = Math.cos(drive.yaw), back = (innerWidth < innerHeight ? 1.45 : 1.2) + Math.abs(drive.speed) * 0.14;
+    wantAim.set(drive.x + s * 0.5, drive.y + 0.2, drive.z + c * 0.5);
     // As far behind the car as there is room.
     let d = 0.45;
     while (d < back && ground.isOpen(drive.x - s * d, drive.z - c * d)) d += 0.06;
-    wantEye.set(drive.x - s * d, drive.y + 0.3 + (back - d) * 0.35 + 0.12, drive.z - c * d);
+    wantEye.set(drive.x - s * d, drive.y + 0.56 + (back - d) * 0.4, drive.z - c * d);
     follow(dt, 5);
   }
   camera.position.copy(eye);
@@ -323,6 +324,7 @@ function setMode(m: Mode): void {
     controls.update();
   }
   stick.hidden = !(m === 'drive' && touch);
+  ui.classList.toggle('driving', m === 'drive');
   drive.gas = drive.steer = 0;
 }
 
@@ -533,7 +535,7 @@ hands(renderer.domElement);
 const smooth = (t: number): number => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 const chase = (now: number, to: number, dt: number, per: number): number => now + (to - now) * (1 - Math.exp(-dt * per));
 let clock = 0, carShade = 1, lampShade = 1, ballShade = 1, frames = 0, sinceShade = 1;
-const focus = new THREE.Vector3(), LAMP = new THREE.Color(1, 0.5, 0.17), HEAD = new THREE.Color(1, 0.83, 0.56);
+const focus = new THREE.Vector3(), LAMP = new THREE.Color(1, 0.53, 0.21), HEAD = new THREE.Color(1, 0.83, 0.56);
 function live(dt: number): void {
   clock += dt;
   time.value = splats.time.value = sky.time.value = clock;
@@ -546,7 +548,7 @@ function live(dt: number): void {
   let want = hourWant;
   if (mode === 'tour' && tourDay && !mine) {
     const t = tour % LAP;
-    want = t < 26 ? 19 : t < 62 ? 21.15 : 19;
+    want = t < DUSK || t > DAWN ? 19 : 21.15;
   }
   hourNow = chase(hourNow, want, dt, tourDay ? 0.34 : 2.2);
   if (Math.abs(hourNow - want) < 0.004) hourNow = want;
@@ -556,7 +558,7 @@ function live(dt: number): void {
   // Who drives.
   if (mode === 'drive') {
     let g = -bent.y, s = -bent.x;
-    for (const k of keys) { g += DRIVE_KEYS[k][0]; s += DRIVE_KEYS[k][1]; }
+    if (keys.size) for (const k of keys) { g += DRIVE_KEYS[k][0]; s += DRIVE_KEYS[k][1]; }
     drive.gas = Math.max(-1, Math.min(1, g));
     drive.steer = Math.max(-1, Math.min(1, s));
   } else if (reveal > 0.9 && roomy && room.wide > 0.5) drive.auto(room.x, room.z, room.wide, room.long, dt);
@@ -586,9 +588,11 @@ function live(dt: number): void {
   ball.scale.setScalar(Math.max(0.001, grow));
 
   // Lamps on the place.
-  const flicker = 1 + Math.sin(clock * 11.3) * 0.035 + Math.sin(clock * 23.1 + 1) * 0.03 + Math.sin(clock * 5.7) * 0.03, on = (0.1 + 0.9 * Math.min(1, dark * 1.4)) * here * (roomy ? 1 : 0), [a, b, c, d] = splats.lamps;
+  const flicker = 1 + Math.sin(clock * 11.3) * 0.035 + Math.sin(clock * 23.1 + 1) * 0.03 + Math.sin(clock * 5.7) * 0.03, on = (0.1 + 0.9 * Math.min(1, dark * 1.4)) * here * (roomy ? 1 : 0), a = splats.lamps[0], b = splats.lamps[1], c = splats.lamps[2], d = splats.lamps[3];
   a.position.copy(lampAt).setY(lampAt.y + lamp.high);
   a.color.copy(LAMP).multiplyScalar(1.7 * flicker * on);
+  flame.at.value.copy(a.position);
+  flame.light.value.copy(LAMP).multiplyScalar(flicker * on * 0.8);
   a.reach = on > 0.02 ? 5.2 : 0;
   lamp.flame.value = flicker * (0.35 + 0.65 * Math.min(1, dark * 1.4));
   lampLight.position.copy(a.position);
@@ -598,17 +602,33 @@ function live(dt: number): void {
   b.position.set(drive.x + s * 0.21, drive.y + 0.095, drive.z + k * 0.21);
   b.direction.set(s, -0.14, k).normalize();
   b.cone = 0.86;
-  b.color.copy(HEAD).multiplyScalar(2.3 * beam);
+  b.color.copy(HEAD).multiplyScalar(3.2 * beam);
   b.reach = beam > 0 && roomy ? 7 : 0;
-  // A light left on in the house.
-  c.position.set(-0.4, 1.65, 0.6);
-  c.color.setRGB(1, 0.56, 0.22).multiplyScalar(2.6 * Math.min(1, dark * 1.3));
-  c.reach = !mine && dark > 0.02 ? 5.5 : 0;
+  // A light left on in the house: it shines into the room, and out of the door onto the path.
+  const home = mine ? 0 : smooth((dark - 0.12) / 0.5) * here;
+  windowsOn.value = home;
+  hearth.value = 0.94 + 0.06 * flicker;
+  panes.visible = home > 0;
+  c.position.set(0.2, 1.9, 0.9);
+  c.direction.set(0, -0.1, -1).normalize();
+  c.cone = -0.12;
+  c.color.setRGB(1, 0.52, 0.19).multiplyScalar(24 * home);
+  c.reach = home > 0 ? 8 : 0;
   // The ball gathers the sun into a small bright spot on the floor.
   const bright = ballShade * here * (1 - dark);
-  d.position.set(ballAt.x - SUN.x * BALL * 1.75, ballAt.y + 0.07, ballAt.z - SUN.z * BALL * 1.75);
-  d.color.copy(day.sun).multiplyScalar(0.07 * bright);
-  d.reach = bright > 0.02 && roomy ? 0.24 : 0;
+  d.cone = -1;
+  if (home > 0) {
+    // By night there is no sun to gather: the same lamp is the light out of the door.
+    d.position.set(0.25, 2.05, 2.35);
+    d.direction.set(0.04, -0.62, 1).normalize();
+    d.cone = 0.86;
+    d.color.setRGB(1, 0.55, 0.2).multiplyScalar(4 * home);
+    d.reach = 6.5;
+  } else {
+    d.position.set(ballAt.x - SUN.x * BALL * 1.75, ballAt.y + 0.07, ballAt.z - SUN.z * BALL * 1.75);
+    d.color.copy(day.sun).multiplyScalar(0.13 * bright);
+    d.reach = bright > 0.02 && roomy ? 0.24 : 0;
+  }
 
   // Shadows, straight and soft.
   const near = splats.contacts, w = roomy ? grow : 0;
@@ -623,7 +643,7 @@ const drawn = { place: 0, all: 0, triangles: 0 };
 function render(): void {
   renderer.info.reset();
   if (roomy && things.visible && splats.shadowStrength.value > 0.01) {
-    focus.set(drive.x, drive.y, drive.z).lerp(eye, 0);
+    focus.set(drive.x, drive.y, drive.z);
     // The round spot that the shadows cover goes where the camera sees most of the things.
     if (!mine && mode !== 'drive') focus.set(0.4, 0.1, 6.9);
     shadows.render(renderer, focus, splats);
@@ -662,8 +682,7 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   generator.dispose();
   step?.(0.5);
   await sorted(camera);
-  things.visible = true;
-  dust.visible = true;
+  things.visible = dust.visible = panes.visible = true;
   renderer.setRenderTarget(target);
   await renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
@@ -690,7 +709,7 @@ reveal = Number(params.get('reveal')) || 0;
 if (params.has('t')) {
   tour = Number(params.get('t'));
   reveal = 1;
-  if (tour % LAP >= 26 && tour % LAP < 62 && tourDay) hourNow = 21.15;
+  if (tour % LAP >= DUSK && tour % LAP < DAWN && tourDay) hourNow = 21.15;
   tourAt(tour);
   eye.copy(wantEye);
   aimed.copy(wantAim);

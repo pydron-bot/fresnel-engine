@@ -73,8 +73,7 @@ export class Drive {
     }
     // Four wheels on the floor.
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), a = CAR.axle, w = CAR.track;
-    const at = (side: number, long: number): number => g.heightAt(this.x + c * side + s * long, this.z - s * side + c * long);
-    const fl = at(w, a), fr = at(-w, a), bl = at(w, -a), br = at(-w, -a), soft = Math.min(1, dt * 16);
+    const X = this.x, Z = this.z, fl = g.heightAt(X + c * w + s * a, Z - s * w + c * a), fr = g.heightAt(X - c * w + s * a, Z + s * w + c * a), bl = g.heightAt(X + c * w - s * a, Z - s * w - c * a), br = g.heightAt(X - c * w - s * a, Z + s * w - c * a), soft = Math.min(1, dt * 16);
     this.y += ((fl + fr + bl + br) / 4 - this.y) * soft;
     this.pitch += (Math.atan2((bl + br - fl - fr) / 2, a * 2) - this.pitch) * soft;
     this.roll += (Math.atan2((fl + bl - fr - br) / 2, w * 2) - this.roll) * soft;
