@@ -61,7 +61,12 @@ export function setPlaces() {
     row.append(a);
   }
   const current = row.querySelector<HTMLElement>('[aria-current]')!;
-  row.scrollLeft = current.offsetLeft - row.clientWidth / 2 + current.offsetWidth / 2;
+  // Again when the row changes its width: on a low screen it shares the line with the other buttons.
+  new ResizeObserver(() => {
+    const a = current.getBoundingClientRect(),
+      b = row.getBoundingClientRect();
+    row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2;
+  }).observe(row);
 }
 
 export interface Action {
