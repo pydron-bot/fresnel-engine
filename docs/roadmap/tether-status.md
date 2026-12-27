@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 117 Milestone A pushed (`feat/better-grass-2`, steps 1–3)
+
+- **Fresh blade built from the 20:45 UTC recipe (`examples/features/grass/realBlade.ts`, 0 `alphaTest`, `0` WebGPU + `0` WebGL 2 errors):**
+  - 3 opaque tapered ribbon LOD builders: 7 segments (15 verts / 13 tris), 3 segments (7 verts / 5 tris), 1 triangle (3 verts / 1 tri).
+  - Real blade proportions: `0.55–1.2 cm` wide at foot, `25–50 cm` long, cubic Bezier curve preserving arc length when bent, exact analytical tangent normals turned outward `±38°` at left/right edges (flipped on back face via `frontFacing`, blended toward ground normal with distance), view-space edge-on widening + min 1-pixel width floor.
+  - **Proofs on `feat/better-grass-2`:** `docs/benchmarks/j117_proof/j117_ma_closeup_1080.webp` (480 individual 7-seg blades at `1920×1080`) and `docs/benchmarks/j117_proof/j117_ma_vs_r5.webp` (side-by-side vs Round 5 `j111_page_meadow.webp`).
+- **Proceeding straight on to Steps 4–8** (Voronoi clumps, WebGPU compute + indirect 3-LOD sorting, WebGL 2 CPU-tiled fallback, full meadow lighting/wind/car tracks, chase + eye-level + moving-camera shimmer strip, High/Phone timings & blade counts).
+
 ## 2026-12-27 — Job 116 complete (`feat/planet-faster` from `origin/main` @ `ef2704a5`)
 
 - **Faster planet (`2.0×–3.8×` faster High, `5.8–8.5 ms` Phone, `0` errors WebGPU + WebGL 2, `18/18` `planet.test.ts`):**
