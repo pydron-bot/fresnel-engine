@@ -113,7 +113,20 @@ export function townNavigation({ roads }: Layout) {
   return mesh;
 }
 
+type Bend = {
+  target: RoadAlignment;
+  direction: number;
+  end: number;
+  progress: number;
+  length: number;
+  start: RoadStation;
+  finish: RoadStation;
+  handle: number;
+};
 export interface TownTraveller {
+  bend?: Bend;
+  turns?: number;
+
   road: RoadAlignment;
   s: number;
   direction: number;
@@ -150,7 +163,26 @@ export class TownTraffic<G extends StreetGraph> {
     spawn(this.cars, cars, false);
     spawn(this.people, people, true);
   }
-  pose(m: TownTraveller, foot: boolean) {
+  pose(m: TownTraveller, foot: boolean): RoadStation {
+    if (m.bend && !foot) {
+      const { start: a, finish: b, progress: t, handle: k } = m.bend,
+        u = 1 - t;
+      const x = a.x + a.dx * k,
+        z = a.z + a.dz * k,
+        X = b.x - b.dx * k,
+        Z = b.z - b.dz * k;
+      const dx = u * u * (x - a.x) + 2 * t * u * (X - x) + t * t * (b.x - X);
+      const dz = u * u * (z - a.z) + 2 * t * u * (Z - z) + t * t * (b.z - Z);
+      const length = Math.hypot(dx, dz) || 1;
+      return {
+        ...a,
+        x: a.x * u ** 3 + 3 * x * u * u * t + 3 * X * u * t * t + b.x * t ** 3,
+        z: a.z * u ** 3 + 3 * z * u * u * t + 3 * Z * u * t * t + b.z * t ** 3,
+        y: a.y * u + b.y * t,
+        dx: dx / length,
+        dz: dz / length,
+      };
+    }
     const w = m.road.style.width;
     const offset = foot ? walk(m.road) * m.side : Math.min(1.8, w / 4) * m.direction;
     const p = beside(roadStation(m.road, m.s), offset);
@@ -166,7 +198,74 @@ export class TownTraffic<G extends StreetGraph> {
       for (const m of this.people) this.step(m, true);
     }
   }
+  private beginBend(m: TownTraveller, target: RoadAlignment, direction: number, end: number, around = false) {
+    const start = this.pose(m, false);
+    const finish = this.pose({ ...m, road: target, direction, s: end }, false);
+    const length = Math.hypot(start.x - finish.x, start.z - finish.z);
+    m.bend = {
+      start,
+      finish,
+      target,
+      direction,
+      end,
+      progress: 0,
+      length: Math.max(1, length * (around ? 1.57 : 1.11)),
+      handle: length * (around ? 2 / 3 : 0.39),
+    };
+  }
+  private steer(m: TownTraveller, from: number) {
+    for (const c of this.layout.crossings) {
+      const arm = c.arms.find((a) => a.id === m.road.id);
+      if (!arm) continue;
+      const entry = arm.s - m.direction * arm.reach;
+      if ((from - entry) * m.direction >= 0 || (m.s - entry) * m.direction < 0) continue;
+      const choices = c.arms.flatMap((a) => {
+        const r = this.layout.roads.find((q) => q.id === a.id)!;
+        if (r === m.road) return [];
+        return [-1, 1].flatMap((dir) => {
+          const s = a.s + dir * a.reach;
+          return s > 3 && s < extent(r) - 3 ? [{ r, dir, s }] : [];
+        });
+      });
+      const index = ((m.turns ?? 0) + this.cars.indexOf(m)) % (choices.length + 1);
+      m.turns = (m.turns ?? 0) + 1;
+      if (!index) return;
+      const { r, dir, s } = choices[index - 1];
+      if (
+        this.cars.some(
+          (car) =>
+            car !== m &&
+            ((car.road === r && Math.abs(car.s - s) < 6) ||
+              (car.bend?.target === r && Math.abs(car.bend.end - s) < 6)),
+        )
+      )
+        return;
+      this.beginBend(m, r, dir, s);
+      return;
+    }
+    // A full-width turnaround tangent to both lanes. Begin before the
+    // end cap so the nose stays on the paved area through the turn.
+    const last = extent(m.road);
+    const inset = Math.min(3.1, last * 0.27);
+    if (m.direction > 0 ? m.s >= last - inset : m.s <= inset) {
+      m.s = m.direction > 0 ? last - inset : inset;
+      this.beginBend(m, m.road, -m.direction, m.s, true);
+    }
+  }
   private step(m: TownTraveller, foot: boolean) {
+    if (m.bend) {
+      const curve = m.bend;
+      m.speed = curve.target === m.road ? 2.7 : 4.8;
+      m.stopped = false;
+      curve.progress = Math.min(1, curve.progress + m.speed / 30 / curve.length);
+      if (curve.progress === 1) {
+        m.road = curve.target;
+        m.direction = m.side = curve.direction;
+        m.s = curve.end;
+        delete m.bend;
+      }
+      return;
+    }
     let room = Infinity;
     const bumper = foot ? 0.3 : 2;
     for (const [i, c] of this.layout.crossings.entries()) {
@@ -191,7 +290,12 @@ export class TownTraffic<G extends StreetGraph> {
     const speed = foot ? 1.35 : 8;
     m.speed = Math.min(speed, m.speed + 3 / 30, Math.sqrt(8 * Math.max(0, room)), 30 * Math.max(0, room));
     m.stopped = m.speed < 0.01;
+    const from = m.s;
     m.s += (m.direction * m.speed) / 30;
+    if (!foot) {
+      if (m.s !== from) this.steer(m, from);
+      return;
+    }
     const end = extent(m.road);
     if (m.s > end || m.s < 0) {
       m.s = Math.max(0, Math.min(end, m.s));

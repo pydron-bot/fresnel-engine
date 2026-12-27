@@ -143,3 +143,23 @@ it('keeps hand drawn woodland inside its outline and preserves older round woods
   for (const p of drawn) expect(p.x + p.z).toBeLessThan(-13 + 1e-6);
   expect(planTown(source, readTown(JSON.stringify(townFile(source, d))).document).props).toEqual(drawn);
 });
+
+it('uses connected turns and returns along the opposite lane without a position jump', () => {
+  const a = new TownTraffic(cross(), 6, 0, RoadGraph);
+  let turns = 0,
+    caps = 0;
+  for (let step = 0; step < 1800; step++) {
+    const before = a.cars.map((m) => ({ pose: a.pose(m, false), road: m.road, d: m.direction }));
+    a.advance(1 / 30);
+    a.cars.forEach((m, i) => {
+      const p = a.pose(m, false),
+        q = before[i];
+      if (m.road !== q.road) turns++;
+      else if (m.direction !== q.d) caps++;
+      if (Math.hypot(p.x - q.pose.x, p.z - q.pose.z) > 0.31) throw Error('Jumped on frame ' + step);
+      if (p.dx * q.pose.dx + p.dz * q.pose.dz < 0.95) throw Error('Snapped heading on frame ' + step);
+    });
+  }
+  expect(turns).toBeGreaterThan(1);
+  expect(caps).toBeGreaterThan(1);
+});
