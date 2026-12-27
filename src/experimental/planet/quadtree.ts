@@ -1,0 +1,160 @@
+/**
+ * Which squares of the planet are drawn, and how fine. The planet is a cube blown up into a ball; each of its six faces
+ * is a tree of squares, split in four where the camera is near. The mesh of a square slides into that of the next wider
+ * one before it is swapped for it (after Strugar's CDLOD), and how far it has slid hangs on nothing but the distance, so
+ * neighbours always agree on their shared edge.
+ *
+ * All of it in doubles, relative to the point under the camera; what goes to the GPU are short ways from there.
+ */
+import { heightAt, PLANET_RADIUS } from './shape';
+
+/** For each cube face: its middle, and the ways its two sides run (right-handed, seen from outside). */
+export const FACES: readonly (readonly [readonly number[], readonly number[], readonly number[]])[] = [
+  [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+  [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
+  [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
+  [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+  [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
+  [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
+];
+/** Coarsest squares that are drawn: sixteen a face. The sums in the shader hold from here on. */
+export const FIRST_LEVEL = 2;
+export const LAST_LEVEL = 19;
+
+export class Square {
+  /** Middle of the square: across the face as angles, and as a unit direction. */
+  readonly u: number;
+  readonly v: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Half its side as an angle, and the radius of a ball round it, metres (without relief). */
+  readonly half: number;
+  readonly reach: number;
+  /** Height of its middle above the sea, and how far the ground may lie above or below that, metres. */
+  readonly high: number;
+  readonly rough: number;
+  children: Square[] | null = null;
+  /** Where its picture lies in the atlas (-1: nowhere yet), and how far that has faded in. */
+  slot = -1;
+  fade = 0;
+  /** Frame it was last wanted in. */
+  seen = -1;
+  /** Frame a picture of it was asked for, and how much it is wanted. */
+  asked = -1;
+  want = 0;
+
+  constructor(readonly face: number, readonly level: number, readonly ix: number, readonly iy: number, readonly parent: Square | null) {
+    const n = 2 ** level;
+    this.half = Math.PI / 4 / n;
+    this.u = ((ix + 0.5) / n) * (Math.PI / 2) - Math.PI / 4;
+    this.v = ((iy + 0.5) / n) * (Math.PI / 2) - Math.PI / 4;
+    const [f, a, b] = FACES[face], ta = Math.tan(this.u), tb = Math.tan(this.v), l = 1 / Math.sqrt(1 + ta * ta + tb * tb);
+    this.x = (f[0] + a[0] * ta + b[0] * tb) * l;
+    this.y = (f[1] + a[1] * ta + b[1] * tb) * l;
+    this.z = (f[2] + a[2] * ta + b[2] * tb) * l;
+    // Along a face's middle lines a step of angle is that angle on the ball; nowhere is it more.
+    this.reach = Math.SQRT2 * this.half * PLANET_RADIUS * 1.02;
+    this.high = Math.max(0, heightAt(this.x, this.y, this.z, this.reach / 6));
+    this.rough = Math.min(6500, this.reach * 0.9 + 3);
+  }
+
+  split(): Square[] {
+    if (!this.children) {
+      const { face, level, ix, iy } = this;
+      this.children = [0, 1, 2, 3].map((i) => new Square(face, level + 1, ix * 2 + (i & 1), iy * 2 + (i >> 1), this));
+    }
+    return this.children;
+  }
+}
+
+/** Side of a square of a level, metres (at a face's middle). */
+export const sideOf = (level: number): number => ((Math.PI / 2) * PLANET_RADIUS) / 2 ** level;
+
+/** The square of a level that a direction falls in. */
+export function squareAt(roots: readonly Square[], x: number, y: number, z: number, level: number): Square {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+  const face = ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5;
+  const [f, a, b] = FACES[face], d = x * f[0] + y * f[1] + z * f[2];
+  let s = roots[face];
+  const u = Math.atan((x * a[0] + y * a[1] + z * a[2]) / d), w = Math.atan((x * b[0] + y * b[1] + z * b[2]) / d);
+  while (s.level < level) s = s.split()[(u > s.u ? 1 : 0) + (w > s.v ? 2 : 0)];
+  return s;
+}
+
+export interface Eye {
+  /** The point under the camera, a unit direction. */
+  x: number;
+  y: number;
+  z: number;
+  /** Camera height above the sea, and the height of the ground under it, metres. */
+  altitude: number;
+  ground: number;
+}
+
+/**
+ * Picks the squares to draw. `spread` is how many of its own sides away a square is swapped for a wider one; under
+ * about 5.5 the slide of one level would run into that of the next and leave cracks.
+ */
+export class SquarePicker {
+  readonly roots = FACES.map((_, i) => new Square(i, 0, 0, 0, null));
+  readonly picked: Square[] = [];
+  count = 0;
+  /** Side planes of the view, six times four numbers (normal and offset, camera at the origin). */
+  readonly planes = new Float64Array(16);
+
+  constructor(readonly spread: number, readonly most: number) {}
+
+  /** Out to where squares of a level are used. */
+  range(level: number): number {
+    return this.spread * sideOf(level);
+  }
+
+  pick(eye: Eye, frame: number): void {
+    this.count = 0;
+    const horizon = Math.acos(PLANET_RADIUS / (PLANET_RADIUS + Math.max(eye.altitude, 1)));
+    for (const r of this.roots) this.visit(r, eye, frame, horizon);
+  }
+
+  private visit(s: Square, eye: Eye, frame: number, horizon: number): void {
+    const { altitude, ground } = eye, up = s.x * eye.x + s.y * eye.y + s.z * eye.z;
+    // Over the horizon?
+    const wide = s.half * Math.SQRT2 * 1.02;
+    if (s.level >= 1 && Math.acos(up > 1 ? 1 : up < -1 ? -1 : up) - wide > horizon + Math.sqrt((2 * (s.high + s.rough)) / PLANET_RADIUS)) return;
+    const R = PLANET_RADIUS, h = R + ground, c = R + altitude;
+    const x = s.x * h - eye.x * c, y = s.y * h - eye.y * c, z = s.z * h - eye.z * c, d = Math.sqrt(x * x + y * y + z * z);
+    const lift = s.high - ground;
+    if (s.level >= FIRST_LEVEL && !this.inView(x + s.x * lift, y + s.y * lift, z + s.z * lift, s.reach + s.rough)) return;
+    const near = d - s.reach, more = s.level < FIRST_LEVEL || (s.level < LAST_LEVEL && near < this.range(s.level + 1));
+    s.seen = frame;
+    if (more) {
+      const four = s.split();
+      for (let i = 0; i < 4; i++) this.visit(four[i], eye, frame, horizon);
+      return;
+    }
+    if (this.count >= this.most) return;
+    s.want = d / s.reach;
+    this.picked[this.count++] = s;
+  }
+
+  private inView(x: number, y: number, z: number, reach: number): boolean {
+    const p = this.planes;
+    for (let i = 0; i < 16; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z < -reach) return false;
+    return true;
+  }
+
+  /** Lets go of squares not looked at for a while; `gone` is told of each. */
+  prune(before: number, gone: (s: Square) => void): void {
+    const walk = (s: Square): boolean => {
+      if (!s.children) return s.seen < before && s.slot < 0;
+      let idle = true;
+      for (const c of s.children) idle = walk(c) && idle;
+      if (idle) {
+        s.children.forEach(gone);
+        s.children = null;
+      }
+      return idle && s.seen < before && s.slot < 0;
+    };
+    this.roots.forEach(walk);
+  }
+}
