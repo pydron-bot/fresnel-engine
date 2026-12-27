@@ -330,6 +330,8 @@ export interface GamePipelineOptions {
    * RGB in [0, 1] (vec4); the sRGB transfer follows. Drive it with uniforms so nothing recompiles (e.g. `agxGradeNode`).
    */
   toneMapNode?: (hdr: PostNode) => PostNode;
+  /** Triangular-PDF 8-bit dithering against dark-sky banding on every tier (default true). */
+  skyDither?: boolean;
   /**
    * Energy bloom with a soft threshold and an additive composite (`EnergyBloomNode` 'threshold' mode): `bloomStrength`
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
@@ -374,7 +376,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
 const PICTURE_BYTES_AT_ONCE = 1024 * 1024;
@@ -785,7 +787,7 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, spareMover: (o) => this.instanceCuller.spare(o) };
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;

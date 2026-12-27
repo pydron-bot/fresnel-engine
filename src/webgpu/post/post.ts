@@ -44,6 +44,7 @@ import { buildBatchHDebugNode, SoftwareVrsNode, type PathTracePostInputs, type V
 import {
   applyColourSpaceAndWb, buildTaaRejectionView, CinematicDofNode, Fsr1Node, kelvinWhiteBalanceGain, LocalTonemapNode, TaauNode,
 } from './cameraOptics';
+import { dither8Bit } from './dither';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
 import type { OcclusionCuller } from '../core/occlusion';
@@ -146,6 +147,8 @@ export interface PostOutputOptions {
   movers?: (() => readonly THREE.Object3D[]) | null;
   /** What of the movers is left out all the same (`InstanceCuller.spare`). */
   spareMover?: (object: THREE.Object3D) => boolean;
+  /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
+  skyDither?: boolean;
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -1814,6 +1817,11 @@ export function buildPost(
       c.assign(mix(c, rodCol, purkWeight.mul(0.75)));
       return vec4(clamp(c, 0, 1) as N, 1);
     })();
+  }
+  // Smooth dark skies & gradients: TPDF IGN 8-bit dithering after output encoding and before 8-bit AA/swapchain write.
+  if (outputOpts.skyDither !== false && final && !baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView) {
+    const d0 = color;
+    color = vec4(dither8Bit(d0.rgb), d0.a);
   }
   // Run SMAA / FXAA BEFORE lens chromatic aberration & film grain so edge detection isn't polluted by grain/CA,
   // and so lens can sample SMAA's existing PassTextureNode directly (eliminating 1 full-res RTTNode copy on Medium/High!).

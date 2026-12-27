@@ -334,6 +334,16 @@ Chosen by the owner on December 26, 2026. Render Lab has the heart of it: a patc
 
 **Done when** a drive over the beach at Low Key and through Northpass in snow leaves believable tracks up close and from behind the car, for at most 0.4 ms on a phone and 1 ms at 1080p on a Quadro P1000, with nothing compiled in play. First a page with all five grounds, a car and a walker.
 
+### Better grass
+
+Today Curbside's grass is painted on the ground, and nothing stands up. The meadow in Render Lab has real blades, but no game uses them. One grass for the whole engine replaces both:
+
+1. **Blades that grow in clumps**, each with its own height, lean and bend, moved by the same wind as the trees.
+2. **It belongs to the ground.** The root takes the color painted there. Farther out only the paint remains, with no visible border.
+3. **Kinds**: mown lawn, verge, meadow with flowers, beach grass and stalks in the snow.
+4. **It reacts.** Tires and feet press it down, together with [ground that reacts](#ground-that-reacts).
+5. **Curbside first**, on every level: about 45,000 triangles within 18 m on a phone, more and farther on High and Ultra. It stays off until the pictures and the timings are reviewed.
+
 ### Soft things
 
 Chosen by the owner on December 26, 2026. `ClothSimulation` has a sheet with pins, wind and one ball to hit, built on the processor. Curbside's awnings sway in the shader. Nothing hangs from a rope.

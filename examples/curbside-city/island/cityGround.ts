@@ -8,6 +8,8 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
+import { applyReactGroundToTerrainColor } from './reactGroundHook';
 import { cityLawn } from './grassTsl';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubNoise, type N } from './ubTsl';
 
@@ -30,7 +32,7 @@ export function setParkTiles(scene: THREE.Object3D, tiles: ParkTiles) {
 }
 
 /** `cityLot(w, lp, hl, kind, seed, fount, px)`: a zone's ground at w, lp from its middle, hl its half size. */
-function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles): N {
+function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles, reactGround: ReactingGround | null = null): N {
   const q = abs(lp0);
   const edge = max(q.x.sub(hl.x), q.y.sub(hl.y)).toVar();
   const lp = lp0.toVar();
@@ -57,6 +59,7 @@ function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles): N {
     const soil = mulch ?? srgb(0.29, 0.2, 0.13).mul(ubNoise(w.mul(6)).mul(0.48).add(0.76));
     c.assign(mix(c, soil, bedFill));
   });
+  const soft = float(1).toVar();
   If(fract(seed.mul(7.13)).lessThan(0.22), () => {
     const cp = vec2(lp.x, lp.y.sub(select(fract(seed.mul(3.31)).lessThan(0.5), float(15), float(-15)))).toVar();
     const cq = abs(cp).toVar();
@@ -73,8 +76,9 @@ function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles): N {
       .add(ubLine(abs(length(vec2(cq.x.sub(10.2), cp.y)).sub(6.75)), lw, px).mul(step(cq.x, 10.2)).mul(step(cq.y, 6.6)));
     surf.assign(mix(surf, srgb(0.86, 0.86, 0.82), min(1, lines).mul(court)));
     c.assign(mix(c, surf, apron));
+    soft.assign(float(1).sub(apron));
   });
-  return c;
+  return reactGround ? applyReactGroundToTerrainColor(reactGround, c, w, smoothstep(0.05, 0.4, islandEnv.snow), soft) : c;
 }
 
 /** Non-park city zones: plaza (2), car park (3), waste (4). */
@@ -145,7 +149,7 @@ export function cityYardColour(w: N, px: N, ao: CityAo | null): N {
 }
 
 /** The map's parks, plazas and car parks, one multi-material mesh split by park vs paved zones (null on a map with none). */
-export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): THREE.Mesh | null {
+export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058, reactGround: ReactingGround | null = null): THREE.Mesh | null {
   const buckets = [
     { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 0: park
     { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 1: plaza, carpark, waste
@@ -206,7 +210,7 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): 
       const dw = fwidth(w);
       const px = max(dw.x, dw.y).toVar();
       const c = park
-        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px, parkTiles.get(mat))
+        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px, parkTiles.get(mat), reactGround)
         : cityLotOther(w, w.sub(aZone.xy), aZone.zw, floor(aKind.x.add(0.5)), aKind.y, vec3(aKind.z, aKind.w, aFount.x), px);
       return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
     })();
