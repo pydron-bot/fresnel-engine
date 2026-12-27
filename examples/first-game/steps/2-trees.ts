@@ -78,8 +78,8 @@ new EngineLoop({
     // Fly slowly along the trail, looking west.
     const angle = 1.2 + time * 0.02;
     const x = Math.cos(angle) * trailRadius(angle), z = Math.sin(angle) * trailRadius(angle);
-    camera.position.set(x, heightAt(x, z) + 14, z);
-    camera.lookAt(x - 100, camera.position.y - 8, z - 35);
+    camera.position.set(x, heightAt(x, z) + 8, z);
+    camera.lookAt(x - 100, camera.position.y - 4, z - 35);
 
     sky.update(camera.position, dt);
     pipeline.setExposure(0.9 + 0.5 * sky.night); // in the dark our eyes open wide
