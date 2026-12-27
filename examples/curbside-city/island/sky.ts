@@ -34,7 +34,7 @@ import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, dot, exp, float, floor, If, max, mix, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
+const { clamp, dot, exp, float, floor, If, max, mix, modelViewProjection, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** The tiers that stand for the original's handheld renderer (no bloom, the grade in each material): a raw sky. */
 export const RAW_SKY_TIERS: Readonly<Record<QualityTier, boolean>> = { phone: true, low: true, medium: true, high: false, ultra: false };
@@ -95,8 +95,15 @@ function skylineWindows(angle: N, up: N, near: N): N {
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): keep dome visible during aerial/jump/heli views. */
 const HIDDEN_BELOW = -0.55;
-/** The dome sits this share of the far plane out (inside it, so it's never clipped). */
+/** The dome's size, as a share of the far plane. Nothing depends on it: its depth is the far plane's (`createIslandSky`). */
 const DOME_AT = 0.92;
+/**
+ * Where the dome comes among the opaque things: after all that writes depth (buildings, cars, 0; the paving, 0.15; the
+ * ground, 0.2), so the sky is worked out only where it shows, and before what lies on the ground and writes none (the
+ * highway's verge, 0.5; painted paving, 1), which it would cover at the crest of a hill. Where there are hills the ground
+ * comes after it too (`islandLook.ts`).
+ */
+export const SKY_ORDER = 0.3;
 /** The original's far plane, m (`cameraRig.ts`): the low views see this far, at least. */
 const ORIGINAL_FAR = 400;
 
@@ -243,6 +250,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   mat.name = 'curbside-island-sky';
   mat.userData.unlifted = true;
   mat.lights = false;
+  // At the far plane (z = w, on either renderer). At its own depth, drawn after them, it covered the mountains and
+  // towers that stand farther out than the sphere does, first at the sides of the picture.
+  mat.vertexNode = vec4(modelViewProjection.xy, modelViewProjection.w, modelViewProjection.w);
   mat.colorNode = TSL.Fn(() => {
     const d = normalize(positionLocal).toVar();
     const up = max(d.y, 0).toVar();
@@ -390,7 +400,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  mesh.renderOrder = SKY_ORDER;
   mesh.layers.set(NO_DEPTH);
   mesh.name = 'curbside-sky';
   const seaEdge = { away: new THREE.Color(), toward: new THREE.Color(), sun: new THREE.Vector2(0, 1) };

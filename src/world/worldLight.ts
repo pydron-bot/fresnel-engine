@@ -447,10 +447,15 @@ export function worldFbm(p: N): N {
  * drifting patches of low haze, thickest on the ground and gone by 5 m. 0 outside the dawn hours (`ubMist`).
  */
 export function worldMist(xz: N, y: N, dw: N): N {
-  const q = xz.mul(0.03).add(worldLight.time.mul(vec2(0.021, 0.008)));
-  const n = smoothstep(0.35, 0.7, worldFbm(q));
-  const m = min(worldLight.mist.mul(dw).mul(n.mul(0.85).add(0.15)), 1).mul(float(1).sub(smoothstep(0, 5, y)));
-  return select(worldLight.mist.lessThan(0.01), float(0), m);
+  return Fn(() => {
+    const out = float(0).toVar();
+    If(worldLight.mist.greaterThanEqual(0.01), () => {
+      const q = xz.mul(0.03).add(worldLight.time.mul(vec2(0.021, 0.008)));
+      const n = smoothstep(0.35, 0.7, worldFbm(q));
+      out.assign(min(worldLight.mist.mul(dw).mul(n.mul(0.85).add(0.15)), 1).mul(float(1).sub(smoothstep(0, 5, y))));
+    });
+    return out;
+  })();
 }
 
 /** The mist's colour: pale, warmed by the dawn sky (`ubMistColour`). */
@@ -594,20 +599,19 @@ export function streetLight(wpIn: N, nIn: N): N {
 
 const wgslSirenWash = wgsl(`
 fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>, s3: vec4<f32>, time: f32, night: f32) -> vec3<f32> {
+  if (s0.z <= 0.0) { return vec3<f32>(0.0); }
   var sum = 0.0;
-  if (s0.z > 0.0) {
-    for (var i: i32 = 0; i < ${SIREN_SLOTS}; i = i + 1) {
-      var s = s0;
-      if (i == 1) { s = s1; }
-      else if (i == 2) { s = s2; }
-      else if (i == 3) { s = s3; }
-      if (s.z > 0.0) {
-        let L = vec3<f32>(s.x, 1.8, s.y) - wp;
-        let d2 = dot(L, L);
-        let ndl = max(dot(n, L) * inverseSqrt(d2 + 1e-4), 0.0);
-        let reach = max(1.0 - d2 / 420.0, 0.0);
-        sum = sum + ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
-      }
+  for (var i: i32 = 0; i < ${SIREN_SLOTS}; i = i + 1) {
+    var s = s0;
+    if (i == 1) { s = s1; }
+    else if (i == 2) { s = s2; }
+    else if (i == 3) { s = s3; }
+    if (s.z > 0.0) {
+      let L = vec3<f32>(s.x, 1.8, s.y) - wp;
+      let d2 = dot(L, L);
+      let ndl = max(dot(n, L) * inverseSqrt(d2 + 1e-4), 0.0);
+      let reach = max(1.0 - d2 / 420.0, 0.0);
+      sum = sum + ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
     }
   }
   let phase = fract(time * 2.5);
@@ -620,17 +624,16 @@ fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: ve
 
 const glslSirenWash = glsl(`
 vec3 feSirenWash(vec3 wp, vec3 n, vec4 s0, vec4 s1, vec4 s2, vec4 s3, float time, float night) {
+  if (s0.z <= 0.0) { return vec3(0.0); }
   float sum = 0.0;
-  if (s0.z > 0.0) {
-    for (int i = 0; i < ${SIREN_SLOTS}; i++) {
-      vec4 s = i == 0 ? s0 : (i == 1 ? s1 : (i == 2 ? s2 : s3));
-      if (s.z > 0.0) {
-        vec3 L = vec3(s.x, 1.8, s.y) - wp;
-        float d2 = dot(L, L);
-        float ndl = max(dot(n, L) * inversesqrt(d2 + 1e-4), 0.0);
-        float reach = max(1.0 - d2 / 420.0, 0.0);
-        sum += ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
-      }
+  for (int i = 0; i < ${SIREN_SLOTS}; i++) {
+    vec4 s = i == 0 ? s0 : (i == 1 ? s1 : (i == 2 ? s2 : s3));
+    if (s.z > 0.0) {
+      vec3 L = vec3(s.x, 1.8, s.y) - wp;
+      float d2 = dot(L, L);
+      float ndl = max(dot(n, L) * inversesqrt(d2 + 1e-4), 0.0);
+      float reach = max(1.0 - d2 / 420.0, 0.0);
+      sum += ndl * reach * reach * s.z * (14.0 / (d2 + 10.0));
     }
   }
   float phase = fract(time * 2.5);
@@ -1044,12 +1047,13 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
  * a faint glow), `weight` the district weight (1 in the old town and the residential streets, 0.2 elsewhere).
  */
 export function addMorningMist(material: THREE.NodeMaterial, weight: number): void {
-  const m = (): N => worldMist(positionWorld.xz, standingPosition.y, float(weight));
+  // Evaluate `worldMist` once per fragment (shared node) instead of once in color and again in emissive.
+  const m = worldMist(positionWorld.xz, standingPosition.y, float(weight)).toVar();
   fx(material).add({
     id: 'morning-mist',
     slots: {
-      color: (prev) => vec4(mix((prev as N).rgb, worldMistColour(), m().mul(0.42)), (prev as N).a),
-      emissive: (prev) => (prev as N).add(worldMistColour().mul(m()).mul(0.06)),
+      color: (prev) => vec4(mix((prev as N).rgb, worldMistColour(), m.mul(0.42)), (prev as N).a),
+      emissive: (prev) => (prev as N).add(worldMistColour().mul(m).mul(0.06)),
     },
   });
 }

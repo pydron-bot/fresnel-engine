@@ -10,7 +10,7 @@ import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
-  abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
+  abs, cameraPosition, cos, dot, float, Fn, fract, If, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
   smoothstep, step, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
@@ -233,12 +233,20 @@ export function cloudColumn(xz: N, direction: N): N {
 
 /** `ubCloudShade`: drifting cloud shadows by day, and a flyover's, a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
-  const day = float(1).sub(worldLight.night);
-  const cover = islandEnv.cloudShape.x;
-  const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
-  const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
-  const flyer = float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day));
-  return select(day.lessThan(0.02), float(1), shade.mul(flyer));
+  return Fn(() => {
+    const out = float(1).toVar();
+    const day = float(1).sub(worldLight.night).toVar();
+    If(day.greaterThanEqual(0.02), () => {
+      const cover = islandEnv.cloudShape.x;
+      const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
+      const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
+      out.assign(shade);
+      If(islandFlyer.w.greaterThan(0.5), () => {
+        out.mulAssign(float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day)));
+      });
+    });
+    return out;
+  })();
 }
 
 /** `ubGlint`: a tight sun highlight where the reflection points at the eye, by day only. */
