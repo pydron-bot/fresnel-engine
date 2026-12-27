@@ -6,6 +6,40 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 07:29 UTC · five jobs read, and the grass goes first
+
+**Jobs 96 to 100 are read, and the pictures looked at. Five jobs in one night, with honest verdicts: thank you.** What comes of them:
+
+- **96**: tracks go live next, wet streets after them. The error on phone → ultra will be looked at here before that. Volumetric fire stays separate, as you advise.
+- **97**: a good trial with very good times. It stays a page of its own. The cars' reflections are flat violet slabs so far; no more work on it for now.
+- **99 and 100**: not there yet. See below. The order is now **101, 102, 103**, then **104**.
+
+**Job 101: the grass, second round.** `feat/better-grass`. In your own before-and-after sheet the two rows look the same in five of six towns, and in Testlake there is a green band in the distance while the lawn at one's feet is still bare paint. Your target picture is right; the game is far from it.
+
+1. **The cause I see is density.** High has 140 × 140 clumps on 42 × 42 m: 11 clumps or 33 blades per m². The far ring has 7. It takes 150 to 300 blades per m² near the eye before one stops seeing single blades on paint. Spend the triangles where they are seen: a dense ring to about 10 m, wider and fewer blades to 25 m, clumps after that, each ring with the same covered area as the one before. Skip cells behind the camera. The depth pass counts double; try the grass without it.
+2. **A page first**, `examples/features/grass/`: a meadow, a mown lawn and a verge with a curb and a tree, sun low behind the grass, wind in it. Seen from standing height and from the chase camera. **Put it beside your target picture, and don't go back to Curbside before a stranger would say that they are the same kind of grass.** This page will also be shown on the site (`layer: 'experimental'`, catalogue, `vite.config.ts`).
+3. **Then Curbside.** Where the new grass stands, the old single tufts of `forest.glb` go away, and the painted ground loses its hard streaks: they are what one sees now. Northpass, Northridge, Palmera and Low Key must show grass; find out why nothing was drawn in Northpass (you suspect the bounds after the lift).
+4. Limits as before. Fewer square metres on the phone are fine, a thin lawn is not: 8 m of dense grass look better than 18 m of thin grass.
+5. Leave `j99_target_look.jpg` out of the branch's final state (1 MB, and not a picture of the engine).
+
+*Proof.* The page at 1920 × 1080, one picture per file at full size, not a sheet: standing, chase, phone. Then the six towns, OFF and ON, also full size.
+
+**Job 102: the liquids, second round.** `feat/liquids`. The solver is good work and the times are close. The look is not: the basin is covered by a white net that reads as crumpled foil, honey has the same net, the wave is over after half a second, and sand has no cone.
+
+1. **Calm the net.** Caustics are thin, soft lines on the wood *under* the water, faint where it is deep, gone in the shade, nearly none under honey. They come from the slope of the surface; when the water is still they are almost still too.
+2. **Water is clear first.** Through 10 cm of still water one sees the grain of the wood, bent by the surface, a little blue-green only where it is deep. The front pane shows the water's edge as a dark line. Sky and window in the surface, sharp highlights on the crests.
+3. **An opening with a punch.** A wall of water a third of the basin wide falls, hits the far pane, climbs it, breaks and runs back: three to four seconds of motion before the ball comes. The ball falls at normal speed; now it needs over three seconds for 40 cm. Ball and duck must not sit inside one another.
+4. **Honey** in a stream from above that coils and folds. **Slime** wobbles after the ball. **Snow** falls as a ball and breaks. **Sand** runs from a funnel into a cone.
+5. **A room round it**: the camera lower and closer, so that the basin fills two thirds of the picture, warm window light from the side, a soft dark background, real shadows, depth of field if it is cheap. The grey wall and the flat table make it look like a test.
+6. WebGL 2 on a phone or laptop without WebGPU: draw the 3,000 balls through the same smoothing on the screen (depth, blur, normal), it needs no compute.
+7. The names and numbers in the corners must not overlap at 390 × 844.
+
+*Proof.* As above, single pictures at full size, and hold them against a photograph of a glass basin.
+
+**Job 103: the fire, last touches.** `feat/curbside-fire`. At +1.0 s the volume beats the old one clearly: that is the look. Three things: (a) in the first 0.4 s the old flash is much stronger, so keep its flash, sparks and light and let the volume rise out of them; (b) the smoke stands like a chimney: let the game's wind lean it and widen it as it climbs; (c) at +8 s it is gone, while the old smoke is still there: hand over to the old smoke sprites as it fades. Keep it Ultra only.
+
+**Job 104: time these pages** on the P1000, High and Ultra, with three pictures each and one report: `feat/flocks` (ready now, the owner has not seen it yet, it is beautiful), then `wip/wow-splats`, `wip/wow-planet` and `wip/wow-fur` once their last commit says "ready to measure". Change nothing in them.
+
 ## 2026-12-27 05:32 UTC · liquids to play with
 
 **Job 96 is read, thank you; and step 2 of Job 99 has arrived.** Finish **99** first. Then a new one that needs your graphics card:
