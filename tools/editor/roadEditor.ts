@@ -11,6 +11,7 @@ import { roadView } from './roadView';
 
 import {
   streetFrontage,
+  docksideTown,
   harbourTerrain,
   harbourTown,
   emptyTown,
@@ -22,10 +23,17 @@ import { townPanel } from './townPanel';
 
 const sample = new URLSearchParams(location.search).get('world');
 const blank = sample === 'blank';
-const harbour = sample === 'town';
-const key = blank ? 'fresnel.blank-town.v1' : harbour ? 'fresnel.harbour-town.v1' : 'fresnel.trail-roads.v1';
+const docks = sample === 'dockside';
+const harbour = sample === 'town' || docks;
+const key = docks
+  ? 'fresnel.dockside.v1'
+  : blank
+    ? 'fresnel.blank-town.v1'
+    : harbour
+      ? 'fresnel.harbour-town.v1'
+      : 'fresnel.trail-roads.v1';
 export async function startRoads() {
-  const title = blank ? 'New town' : harbour ? 'Harbour town' : 'Trail Valley';
+  const title = docks ? 'Dockside' : blank ? 'New town' : harbour ? 'Harbour town' : 'Trail Valley';
   document.title = title + ' · Studio Roads';
   document.body.innerHTML = `
  <style>
@@ -113,7 +121,9 @@ export async function startRoads() {
   const original: TownDocument = blank
     ? { roads: [], town: emptyTown() }
     : harbour
-      ? harbourTown()
+      ? docks
+        ? docksideTown()
+        : harbourTown()
       : { roads: valleyRoads(), town: emptyTown() };
   function restoreSample() {
     update(() =>

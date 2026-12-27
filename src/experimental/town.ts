@@ -1,5 +1,5 @@
 import { flatPatch, span, stride, segments } from './landscape';
-import { kinds, limits, type Kind } from './buildings/parcel';
+import { kinds, limits } from './buildings/parcel';
 import { sample } from './buildings/layout';
 import {
   gradeRoads,
@@ -14,8 +14,8 @@ import type { StudioTile } from './worldTiles';
 import { beside } from './townTraffic';
 import { shapeTownLand, paintTownLand, type TownLand } from './townLand';
 
-export const townKinds = ['cottage', ...kinds] as const;
-export type TownKind = Kind | 'cottage';
+export const townKinds = ['cottage', 'warehouse', ...kinds] as const;
+export type TownKind = (typeof townKinds)[number];
 export interface TownHouse extends RoadPoint {
   id: string;
   kind: TownKind;
@@ -112,6 +112,34 @@ export function harbourTown(): TownDocument {
     },
   };
 }
+export function docksideTown(): TownDocument {
+  const d = harbourTown();
+  d.roads = [
+    ['Freight', 21],
+    ['Iron', -21],
+  ].map(([id, z]) => ({
+    id: String(id),
+    style: { ...roadStyles.Avenue, threshold: 1.5 },
+    points: [-56, 0, 56].map((x) => ({ x, y: 0, z: Number(z) })),
+  }));
+  d.roads.push({
+    id: 'Canal',
+    style: { ...roadStyles.Street },
+    points: [32, -48].map((z) => ({ x: 11, y: 0, z })),
+  });
+  d.town.fronts = d.roads
+    .slice(0, 2)
+    .map((r) => ({
+      ...streetFrontage(r.id),
+      side: -1,
+      lamps: 13,
+      trees: 0,
+      setback: 4,
+      kinds: r.id === 'Freight' ? ['factory', 'warehouse', 'warehouse'] : ['warehouse'],
+    }));
+  d.town.woods = [];
+  return d;
+}
 export function harbourTerrain(): StudioTile[] {
   const tiles: StudioTile[] = [];
   for (let tz = -1; tz <= 1; tz++)
@@ -140,6 +168,7 @@ function within(value: number, min: number, max: number) {
     throw Error('Town value outside ' + min + ' to ' + max);
 }
 function sizes(kind: TownKind) {
+  if (kind === 'warehouse') return [17, 14];
   return kind === 'cottage' ? [7.6, 6] : [limits(kind).width[0], limits(kind).depth[0]];
 }
 /** A river on dry terrain adds water only while the channel exists. */

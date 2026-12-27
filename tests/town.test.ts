@@ -163,3 +163,12 @@ it('uses connected turns and returns along the opposite lane without a position 
   expect(turns).toBeGreaterThan(1);
   expect(caps).toBeGreaterThan(1);
 });
+
+import { docksideTown } from '../src/experimental/town';
+import { dockBuilding } from '../tools/editor/dockBuildings';
+it('lays out a mill and separate warehouse lots on the two Dockside streets', () => {
+  const { houses } = planTown(harbourTerrain(), docksideTown());
+  expect(houses.some((h) => h.kind === 'factory')).toBe(true);
+  expect(houses.filter((h) => h.kind === 'warehouse').length).toBeGreaterThan(1);
+  for (const h of houses) expect(dockBuilding(h).levels).toHaveLength(3);
+});

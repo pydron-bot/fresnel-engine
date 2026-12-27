@@ -10,6 +10,7 @@ import { villageSteps, type CottageSite } from '../../src/experimental/buildings
 import { buildCottage } from '../../src/experimental/buildings/cottage';
 import { sample } from '../../src/experimental/buildings/layout';
 import type { RoadStation } from '../../src/experimental/worldRoads';
+import { dockBuilding } from './dockBuildings';
 import { garden } from './townGarden';
 import { Batch, trialCar, type SignalLamp } from './roadMesh';
 import { forget } from './worldView';
@@ -227,7 +228,8 @@ export function townView(
 ) {
   const lots: Lot[] = [],
     cottages: CottageSite[] = [];
-  for (const { kind, x, y, z, turn, seed, width, depth, palette } of project.plan.houses) {
+  for (const h of project.plan.houses) {
+    const { kind, x, y, z, turn, seed, width, depth, palette } = h;
     if (kind === 'cottage') cottages.push({ x, y, z, turn, house: buildCottage({ seed, width, depth }) });
     else
       lots.push({
@@ -235,15 +237,18 @@ export function townView(
         y,
         z,
         turn,
-        building: buildStreetHouse({
-          kind,
-          seed,
-          width,
-          depth,
-          palette,
-          ...(kind === 'brick' ? { floors: 3 + (seed % 4) } : {}),
-          sign: ['QUAY', 'ORCHARD', 'PORT', 'MARKET', 'SALT', 'FERRY'][seed % 6],
-        }),
+        building:
+          kind === 'factory' || kind === 'warehouse'
+            ? dockBuilding(h)
+            : buildStreetHouse({
+                kind,
+                seed,
+                width,
+                depth,
+                palette,
+                ...(kind === 'brick' ? { floors: 3 + (seed % 4) } : {}),
+                sign: ['QUAY', 'ORCHARD', 'PORT', 'MARKET', 'SALT', 'FERRY'][seed % 6],
+              }),
       });
   }
   const night = uniform(0);

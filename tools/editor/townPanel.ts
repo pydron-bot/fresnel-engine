@@ -30,6 +30,7 @@ export function townPanel(
  <p>Road length and sidewalk space limit how many can join.</p>
  <details id="front"><summary>Along <span id="frontName"></span></summary>
  <div id="lotPlan"><canvas aria-label="Preview of the selected street and lots"></canvas><output></output></div>
+ <label>Street style<select id="streetMix"><option value="custom">Custom</option><option value="homes">Harbour</option><option value="dock">Dockside</option></select></label>
  <label>Build on<select id="side"><option value="0">Both sides</option><option value="-1">Left</option><option value="1">Right</option></select></label>
  <p>Looking from the first point towards the last. Tap kinds in the order to repeat them. Clear for no houses.</p>
  <div id="kinds"></div>
@@ -122,6 +123,18 @@ export function townPanel(
         return button;
       }),
     );
+  };
+  select('streetMix').onchange = () => {
+    const mix = select('streetMix').value;
+    if (mix === 'custom') return;
+    const dock = mix === 'dock';
+    chosen.splice(0, chosen.length, ...((dock ? ['factory', 'warehouse'] : ['keys', 'shop']) as TownKind[]));
+    put('trees', dock ? 0 : 12);
+    put('lamps', dock ? 13 : 14);
+    put('back', dock ? 4 : 3);
+    frontageEdited = true;
+    redraw();
+    showPlan();
   };
   redraw();
   const house = select('house'),

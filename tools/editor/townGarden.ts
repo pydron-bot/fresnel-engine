@@ -13,7 +13,12 @@ export function garden(b: Batch, p: RoadStation, h: TownHouse, project: RoadProj
   });
   const front = h.depth / 2,
     half = h.width / 2;
-  const hard = h.kind === 'shop' || h.kind === 'brick' || h.kind === 'factory' || h.kind === 'garage';
+  const hard =
+    h.kind === 'shop' ||
+    h.kind === 'brick' ||
+    h.kind === 'warehouse' ||
+    h.kind === 'factory' ||
+    h.kind === 'garage';
   function clear(length: number) {
     for (const u of [-half, 0, half]) {
       const q = point(u, front + length);

@@ -1463,6 +1463,7 @@
     "directorSubtitle": "function",
     "directorText": "function",
     "districtSteps": "function",
+    "docksideTown": "function",
     "documentOf": "function",
     "driveRoad": "function",
     "dropStash": "function",
