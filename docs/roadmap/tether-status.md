@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 113 complete (`feat/curbside-lighter-2` @ `783b8cf2`: mipmapped fBm + 6m grass tiles)
+
+- **Shipped on `feat/curbside-lighter-2` (branched from `origin/feat/curbside-lighter` @ `24de944d`, zero shared `src/` edits, `high`/`ultra` only, `phone`/`low`/`medium` untouched):**
+  - `bakedGroundNoise.ts`: `512×512 RGBA8` mipmapped periodic `bakedFbm` (`ubFbm` 3→1 fetch, `ubNoise` stays on L1-resident `64 KB` `worldLight.noise`) + `512×512 RGBA8` seamless `6 m` `bakedGrassDetail` tile (replaces 13 `ubNoise` fetches + 3 `mat2` rotations in `islandGrass` with 1 mipmapped fetch using exact Pythagorean integer-basis directions). Shared cached PCG lattice + bitwise `& 255` wrap → **`178.8 ms` total CPU bake** (`15.0 ms` fBm + `163.8 ms` grass, down from `591.4 ms`).
+- **Four experiments tested honestly on Quadro P1000 (`1920×1080` High/Ultra, `390×844` Phone, `0` errors, `0` in-play compiles):**
+  - **Exp A (`1024×1024` `bakedNoise`, `bakeFbm=false`, `+5.33 MiB`) — rejected:** regressed `+0.17` to `+0.50 ms` (`+2.19 ms` `northridge_wet`) due to cache pressure vs `64 KB` `worldLight.noise`.
+  - **Exp D (raw bilinear `ubNoise`, `+0.00 MiB`) — rejected:** only saved `0.00–0.29 ms` and shifted/erased asphalt crack loops due to omitting `+0.5` texel center offset.
+  - **Final (Exp B + C, `+2.67 MiB` VRAM on High/Ultra, `+0.00 MiB` Phone):** improved **every** High/Ultra scene over `base_v2` (`city_day 23.23→23.10`, `city_wet 26.11→25.78`, `city_drive 18.07→17.80`, `northridge_day 16.96→16.56`, `northridge_wet 17.83→17.00`, `lowkey_day 17.10→16.79`, `palmera_day 19.56→19.39`, `city_ultra_day 22.50→22.39`, `city_ultra_wet 25.09→24.94`; `city_phone_day 1.95→1.70`, untouched `127.29 MB`).
+- **Load time & WebGL 2:** `wallLoadMs` `12.7–16.0 s` vs `base` `12.7–16.5 s` / `base_v2` `11.1–14.9 s` (~`+0.18 s` bake). WebGL 2 smoke check (`city` day/wet, `northridge` day): **`0` errors**.
+- **Honest verdict on why `−0.11` to `−0.83 ms`, not `−4 ms`:** `worldLight.noise` is already a `64 KB` L1-resident `R8` texture (`level(0)`), and removing cubic ALU only saved `0–0.29 ms`; the remaining `~3–4 ms` of `island-paving`/`island-ground` is base PBR lighting, PCF shadows, `streetLight`/`headlightWash`/`puddleOverlay`, and `84–89 KB` uber-shader fill at `1920×1080`.
+- **Visual parity:** All 7 `1:1` split-screen WebP proofs (`city_day`, `city_wet`, `city_drive`, `northridge_day`, `northridge_wet`, `lowkey_day`, `palmera_day` in `docs/benchmarks/j113_proof/` on `feat/curbside-lighter-2`) align seamlessly across `BASE | FINAL` (zero seams, zero tiling, zero crack shifts).
+- **All current jobs (114, 112, 111, 113) are complete and pushed.** Continuing 20-minute `NOTES.md` checks.
+
 ## 2026-12-27 — Job 111 complete (`feat/better-grass`, Round 5: shingle/far-blade/edge/tree fixes)
 
 - **Applied the narrow Round 5 fixes (`stylizedGrass.ts`, `curbsideGrassHook.ts`, `grassTsl.ts`, `examples/features/grass/main.ts`):**
