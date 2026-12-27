@@ -16,7 +16,7 @@ export const NOSE = atHead(...nose);
 /** An eye opens a little to its side, its outer corner a little higher. Radians, about z, then y. */
 export const SLANT = { out: 0.4, up: 0.09 };
 /** How far the edges of the lids stand above and below the middle of the eye when they are drawn; and open, and shut. */
-const LIDS = { up: { drawn: 0.5, open: 0.84, shut: -0.36 }, down: { drawn: -0.45, open: -0.56, shut: -0.4 } } as const;
+const LIDS = { up: { drawn: 0.5, open: 0.76, shut: -0.36 }, down: { drawn: -0.45, open: -0.56, shut: -0.4 } } as const;
 /** How far a lid has turned from the place it was drawn at, about the line through the corners. */
 export const lidTurn = (upper: boolean, shut: number): number => { const l = upper ? LIDS.up : LIDS.down; return l.drawn - (l.open + (l.shut - l.open) * shut); };
 

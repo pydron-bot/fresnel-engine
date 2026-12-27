@@ -64,7 +64,7 @@ export const FUR_LOOKS = {
   },
   winter: {
     length: 1.28, vary: 0.4, lie: 0.86, under: 0.6, underLength: 0.7, width: 0.00048, clump: 0.5, curl: 0.02, turns: 0.8, frizz: 0.32, droop: 0.05, soft: 0.8,
-    main: 0xeef2f6, light: 0xffffff, dark: 0x8f98a6, marks: 0.6, base: 0xc0c9d6, ticking: 0.04, shine: 0.9, glow: 1.15, frost: 0.75,
+    main: 0xeef2f6, light: 0xffffff, dark: 0x8f98a6, marks: 0.6, base: 0xd6dce6, ticking: 0.04, shine: 0.9, glow: 1.15, frost: 0.75,
   },
 } as const satisfies Record<string, FurLook>;
 export type FurLookName = keyof typeof FUR_LOOKS;

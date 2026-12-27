@@ -73,6 +73,9 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
       return at.add(side.mul(shape.x).mul(wide).div(u.scale).mul(0.5));
     }
     const pixel = far.mul(u.pixel).mul(u.scale).toVar(), seen = max(wide, pixel).toVar();
+    // Thinner than a pixel it would cover a share of it. Were all of them to cover the same share, the same samples of each
+    // pixel would stay empty and one would see through the thickest coat; so some cover it whole, and others not at all.
+    const part = wide.div(seen).toVar(), share = part.sub(fract(root.seed.mul(41.7))).mul(2.4).add(0.5).add(smoothstep(0.8, 1, part).mul(1.9)).clamp(0, 1);
     // Light and colour.
     const high = t.mul(s.own).div(max(s.coat, 1e-5)).mul(1.02).min(1).toVar(), own = fract(root.seed.mul(23.3));
     const ticked = step(float(1).sub(u.ticking), fract(root.seed.mul(71.9))).mul(float(1).sub(s.under)).mul(smoothstep(0.5, 0.82, t)).mul(float(1).sub(tone.x));
@@ -83,7 +86,7 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
     h.tint.assign(wetted(colour, s.wet));
     h.along.assign((modelViewMatrix.mul(vec4(along, 0)) as unknown as V4).xyz);
     h.normal.assign(eye(root.normal));
-    h.spot.assign(vec4(lit(u, high, s.coat), tone.z, glossy(u, s.wet, s.coat), wide.div(seen).mul(stays)));
+    h.spot.assign(vec4(lit(u, high, s.coat).mul(0.76).add(0.24), tone.z, glossy(u, s.wet, s.coat), share.mul(stays)));
     h.thin.assign(0);
     h.shade.assign(shaded(root.at, root.normal, s.coat, float(0)));
     return at.add(side.mul(shape.x).mul(seen).div(u.scale).mul(0.5));
@@ -91,7 +94,7 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
   if (o.shadow) return m;
   m.colorNode = h.tint;
   m.normalNode = normalize(h.normal);
-  m.opacityNode = h.spot.w.mul(1.06).add(0.03).min(1);
+  m.opacityNode = h.spot.w.mul(1.06).min(1);
   m.receivedShadowPositionNode = h.shade;
   m.alphaToCoverage = true;
   return m;
@@ -139,7 +142,8 @@ export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, ski
 
 /** The mesh itself: dark skin deep under the fur, or, far away, all there is of the coat. */
 export function skinMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean): NodeMaterial {
-  const h = handed(), m = new FurMaterial('fur-skin', spotOf(h, u));
+  // Light from behind lights hairs, not the skin under them, or the body would show as a line inside its glow.
+  const h = handed(), spot = spotOf(h, u), m = new FurMaterial('fur-skin', () => { const s = spot(); return { ...s, glow: s.glow.mul(u.plain) }; });
   m.positionNode = Fn(() => {
     // `positionLocal` of a skinned mesh has gone through three's own skinning already; this does it again from the start.
     const { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, float(0.6), u), pure = toned(u, tone);
@@ -177,16 +181,16 @@ export function dropMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
     const since = u.fling.sub(r.mul(0.9)).toVar(), flies = step(0, since), out = root.normal.add(root.lag.mul(14)).add(vec3(r.sub(0.5), r2.sub(0.2), fract(root.seed.mul(311.1)).sub(0.5)).mul(0.9)).mul(mix(0.55, 1.5, r2)).div(u.scale);
     const drop = u.down.mul(4.9).div(u.scale), time = mix(falls.mul(0.42), since, flies);
     const at = s.at.add(out.mul(since.mul(flies))).add(drop.mul(time.mul(time))).toVar(), world = (modelWorldMatrix.mul(vec4(at, 1)) as unknown as V4).xyz;
-    const size = mix(0.0009, 0.0021, r.mul(r)).mul(hang).mul(max(step(0.3, s.wet).mul(float(1).sub(flies)), flies.mul(step(since, 1.1)))).mul(step(0.002, world.y)).mul(step(0.4, tone.w.mul(longest / 0.03)));
+    const size = mix(0.0009, 0.0021, r.mul(r)).mul(hang).mul(max(step(0.3, s.wet).mul(float(1).sub(flies)), flies.mul(smoothstep(1.1, 0.8, since)).mul(1.7))).mul(step(0.002, world.y)).mul(step(0.4, tone.w.mul(longest / 0.03)));
     const from = (modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)) as unknown as V4).xyz.sub(at), look = normalize(from), side = normalize(cross(vec3(0, 1, 0), look)), up = cross(look, side), long = mix(1.15, 1.5, max(flies, step(0.001, falls)));
-    corner.assign(vec3(shape, size));
+    corner.assign(vec3(shape, flies));
     behind.assign(toned(u, tone));
     return at.add(side.mul(shape.x.mul(size)).add(up.mul(shape.y.mul(size).mul(long))).div(u.scale)).add(look.mul(size.div(u.scale)));
   })();
   const r = length(corner.xy), n = vec3(corner.xy, max(0, float(1).sub(r.mul(r))).sqrt());
   // A drop shows what is behind it upside down: bright low, dark high, a rim, and a point of light.
   const low = smoothstep(0.7, -0.9, n.y), rim = pow(r, 6), point = smoothstep(0.3, 0.12, length(corner.xy.sub(vec3(-0.32, 0.42, 0).xy)));
-  m.colorNode = vec4(mix(behind.mul(0.12), vec3(1, 0.86, 0.62), low.mul(low).mul(0.85)).add(vec3(1, 0.95, 0.85).mul(point.mul(2.6))).add(rim.mul(0.25)), 1);
+  m.colorNode = vec4(mix(behind.mul(0.12), vec3(1, 0.86, 0.62), low.mul(low).mul(0.85)).mul(corner.z.mul(1.2).add(1)).add(vec3(1, 0.95, 0.85).mul(point.mul(2.6))).add(rim.mul(0.25)), 1);
   m.opacityNode = step(r, 1);
   m.alphaTest = 0.5;
   return m;

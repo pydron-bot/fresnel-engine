@@ -46,7 +46,7 @@ export class FurLightingModel extends LightingModel {
     const nl = dot(normal, L).toVar(), deep = float(1).sub(height), path = deep.div(max(nl, 0).mul(0.85).add(0.2)).add(max(nl.negate().sub(0.06), 0).mul(9)).toVar();
     const through = exp(path.mul(vec3(1).sub(tint.clamp(0, 0.96)).mul(0.5).add(0.36)).negate()).toVar(), clear = exp(path.mul(-0.95)).toVar();
     // Light from behind is seen where the eye looks past the body: along its edge, where only fur is in the way.
-    const edge = float(1).sub(max(dot(normal, V), 0)), past = exp(deep.mul(-0.95).sub(max(nl.negate().sub(0.48), 0).mul(6))).mul(pow(edge, 7).mul(2.3).add(0.05));
+    const edge = float(1).sub(max(dot(normal, V), 0)), past = exp(deep.mul(-0.95).sub(max(nl.negate().sub(0.48), 0).mul(6))).mul(pow(edge, 6).mul(1.7).add(0.04));
     const light = (lightColor as V3).mul(pow(open, 1.6).mul(0.85).add(0.15)).toVar();
     // Dry hair is rough and every one a little askew, so its highlight is wide and weak; water makes it sharp.
     const tight = mix(0.34, 0.13, wet);
@@ -60,7 +60,7 @@ export class FurLightingModel extends LightingModel {
     r.directSpecular.addAssign(light.mul(white.add(tint.mul(second))).mul(shine).mul(clear).mul(front).min(4));
     // Kept from burning out as a whole: cut off channel by channel, orange would turn to lemon.
     const rim = light.mul(pow(tint, vec3(0.65))).mul(behind).mul(past).toVar();
-    r.directSpecular.addAssign(rim.div(max(max(rim.x, rim.y), rim.z).mul(0.28).add(1)));
+    r.directSpecular.addAssign(rim.div(max(max(rim.x, rim.y), rim.z).mul(0.5).add(1)));
     r.directDiffuse.addAssign(light.mul(pow(tint.add(0.02), vec3(0.8))).mul(vec3(1, 0.5, 0.26)).mul(max(nl.negate(), 0)).mul(thin).mul(0.4));
   }
 

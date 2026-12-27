@@ -118,7 +118,7 @@ const button = (label: string, on: () => void): HTMLButtonElement => {
   const b = document.createElement('button');
   b.className = 'pill';
   b.textContent = label;
-  b.style.cssText = 'min-height:44px;min-width:44px;justify-content:center;font-size:' + (innerWidth < 500 ? '13px;padding:0 9px' : '14px') + ';flex:none';
+  b.style.cssText = 'min-height:44px;min-width:44px;justify-content:center;font-size:' + (innerWidth < 380 ? '12px;padding:0 5px;min-width:40px' : innerWidth < 500 ? '13px;padding:0 9px' : '14px') + ';flex:none';
   b.onclick = on;
   bar.append(b);
   return b;

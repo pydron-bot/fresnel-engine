@@ -1,7 +1,7 @@
 /** Where the fox sits: a mossy clearing against the light, or the same in snow; all drawn by shaders, no pictures. */
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, cameraPosition, cos, dot, float, floor, Fn, fract, instanceIndex, length, max, mix, mod, mx_noise_float, normalize, positionGeometry, positionWorld, pow, screenUV, sin, smoothstep, step, uniform, vec2, vec3, vec4, varyingProperty, cross, transformNormalToView,
+  abs, acos, atan, attribute, cameraPosition, cos, dot, float, floor, Fn, fract, instanceIndex, length, max, mix, mod, mx_noise_float, normalize, positionGeometry, positionWorld, pow, screenSize, screenUV, sin, smoothstep, step, uniform, vec2, vec3, vec4, varyingProperty, cross, transformNormalToView,
 } from 'three/tsl';
 import { SeededRandom } from '../../../src/core/random';
 
@@ -34,7 +34,9 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
 
   // ---- The wood behind, far out of focus.
   const wood = Fn(() => {
-    const d = normalize(positionWorld.sub(cameraPosition)).toVar(), a = atan(d.x, d.z.negate()).toVar(), e = d.y.toVar(), flat = normalize(vec3(d.x, 0.12, d.z)), g = max(dot(d, normalize(vec3(SUN.x, 0.34, SUN.z))), 0).toVar(), g2 = max(dot(flat, normalize(vec3(SUN.x, 0.12, SUN.z))), 0);
+    const d = normalize(positionWorld.sub(cameraPosition)).toVar(), a = atan(d.x, d.z.negate()).toVar(), e = d.y.toVar(), flat = normalize(vec3(d.x, 0.12, d.z)), g = max(dot(d, normalize(vec3(SUN.x, 0.34, SUN.z))), 0).toVar(), 
+      // An upright screen sees a narrow piece of the wood: there the light falls off sooner, so that it too goes from gold to green.
+      spread = mix(1.8, 1, smoothstep(0.5, 1.4, screenSize.x.div(screenSize.y))), g2 = max(cos(acos(dot(flat, normalize(vec3(SUN.x, 0.12, SUN.z))).clamp(-1, 1)).mul(spread).min(3.1)), 0).toVar();
     const high = smoothstep(-0.02, 0.5, e), floor0 = smoothstep(0.015, -0.1, e);
     const summer = mix(mix(vec3(0.02, 0.062, 0.05), vec3(0.004, 0.02, 0.026), high), vec3(0.018, 0.036, 0.014), floor0).add(vec3(0.52, 0.25, 0.05).mul(pow(g2, 20)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
     const snow = mix(mix(vec3(0.05, 0.085, 0.16), vec3(0.012, 0.024, 0.055), high), vec3(0.12, 0.165, 0.26), floor0).add(vec3(0.5, 0.26, 0.13).mul(pow(g2, 14)).mul(mix(1, 0.4, high)));
@@ -71,7 +73,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   const ground = new THREE.MeshStandardNodeMaterial({ roughness: 1, transparent: true, depthWrite: true });
   const p = positionWorld.xz, n1 = mx_noise_float(p.mul(3.1)), n2 = mx_noise_float(p.mul(17)), n3 = mx_noise_float(p.mul(71)), blades0 = mx_noise_float(vec2(p.x.mul(150).add(n2.mul(3)), p.y.mul(44)));
   const moss = mix(vec3(0.02, 0.044, 0.01), vec3(0.085, 0.13, 0.026), n2.mul(0.5).add(blades0.mul(0.6)).add(0.42).clamp(0, 1)), earth = mix(vec3(0.03, 0.03, 0.013), vec3(0.075, 0.066, 0.03), n3.mul(0.4).add(blades0.mul(0.3)).add(0.5)), snowy = vec3(0.66, 0.71, 0.8).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
-  ground.colorNode = mix(mix(earth, moss, smoothstep(-0.6, -0.05, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
+  ground.colorNode = mix(mix(earth, moss, smoothstep(-0.8, -0.3, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
   // Here and there a crystal in the snow catches the sun, and lets it go when the eye moves on.
   const cell = floor(p.mul(260)), glint = smoothstep(0.93, 1, sin(hash2(cell, 3).mul(6.28).add(dot(normalize(cameraPosition.sub(positionWorld)), vec3(90, 60, 90))).add(time.mul(0.7)))).mul(step(0.965, hash2(cell, 9))).mul(smoothstep(0.5, 0.2, length(fract(p.mul(260)).sub(0.5))));
   (ground as unknown as { emissiveNode: THREE.Node }).emissiveNode = vec3(1.6, 1.5, 1.4).mul(glint).mul(smoothstep(0.7, 1, winter));
@@ -163,8 +165,8 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
       sun.intensity = 4.4 - 0.6 * k;
       sky2.color.lerpColors(over[0], over[1], k);
       sky2.groundColor.lerpColors(under[0], under[1], k);
-      sky2.intensity = 1.4 + 0.1 * k;
-      front.intensity = 2.9 - 0.9 * k;
+      sky2.intensity = 1.4 + 0.5 * k;
+      front.intensity = 2.9 - 0.3 * k;
     },
   };
 }

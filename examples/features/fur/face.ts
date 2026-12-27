@@ -17,7 +17,7 @@ export interface Face {
 }
 
 /** Amber. */
-export const IRIS = 0xf8bc50;
+export const IRIS = 0xf0a636;
 /** Where the upper and the lower edge stand when nothing has turned them. */
 const LID_DRAWN = [0.5, -0.45];
 
@@ -28,8 +28,8 @@ function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>, colour: THR
   // Where the bent ray meets the flat iris inside.
   const reach = float(0.66).sub(dot(n, g)).div(dot(bent, g).min(-0.05)), q = n.add(bent.mul(max(reach, 0))).sub(g.mul(0.66)), side = normalize(vec3(g.z, 0, g.x.negate())), up = normalize(vec3(g.y.mul(g.x).negate(), float(1), g.y.mul(g.z).negate())), x = dot(q, side), y = dot(q, up), r = length(vec3(x, y, 0)).mul(0.88), a = atan(y, x);
   const fibre = mx_noise_float(vec3(sin(a).mul(9), a.cos().mul(9), r.mul(4))).mul(0.5).add(0.5), fine = mx_noise_float(vec3(sin(a).mul(26), a.cos().mul(26), r.mul(2))).mul(0.5).add(0.5);
-  const amber = mix(colour, colour.mul(colour).mul(0.45), smoothstep(0.26, 0.66, r)).mul(mix(0.62, 1.3, fibre.mul(0.6).add(fine.mul(0.4))));
-  const pupil = smoothstep(0.93, 1.05, length(vec3(x.div(0.285), y.div(0.4), 0))), ring = smoothstep(0.74, 0.58, r), white = mix(vec3(0.03, 0.018, 0.012), vec3(0.1, 0.06, 0.045), smoothstep(0.7, 1, r));
+  const amber = mix(colour, colour.mul(colour).mul(0.34), smoothstep(0.3, 0.64, r)).mul(mix(0.62, 1.3, fibre.mul(0.6).add(fine.mul(0.4))));
+  const pupil = smoothstep(0.93, 1.05, length(vec3(x.div(0.35), y.div(0.45), 0))), ring = smoothstep(0.74, 0.58, r), white = mix(vec3(0.03, 0.018, 0.012), vec3(0.1, 0.06, 0.045), smoothstep(0.7, 1, r));
   const iris = mix(white, amber.mul(ring.mul(0.92).add(0.08)), smoothstep(0.76, 0.68, r)).mul(pupil.mul(0.985).add(0.015));
   // Light that gathers on the side away from its source; shade under the upper lid.
   const lit = smoothstep(0.75, -0.55, n.y.add(n.x.mul(0.25))).mul(0.75).add(0.42), shade = smoothstep(0.95, 0.35, n.y);
