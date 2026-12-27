@@ -288,7 +288,7 @@ export class CpuLiquidSolver {
     const gZ = Math.sin(this.tiltZ) * gMag;
     const gY = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
     // What the liquid does to each object, in full cells like the WebGPU version: here it is known at once.
-    const pushes: LatePush[] = this.floaters.map(({ y, vx, vy, vz }) => ({ fx: 0, fy: 0, fz: 0, gx: 0, gy: 0, gz: 0, wet: 0, y, vx, vy, vz }));
+    const pushes: LatePush[] = this.floaters.map(({ y, vx, vy, vz }) => ({ fx: 0, fy: 0, fz: 0, gx: 0, gy: 0, gz: 0, gxy: 0, gxz: 0, gyz: 0, wet: 0, y, vx, vy, vz }));
     const shells = this.floaters.map(() => 0);
     const full = (3 * this.count * this.massPerParticle) / (nx * ny * nz);
     const bound = 2;
@@ -345,6 +345,7 @@ export class CpuLiquidSolver {
                 const p = pushes[fi], part = Math.min(fill, 2);
                 p.fx -= nxR * push * part; p.fy -= nyR * push * part; p.fz -= nzR * push * part;
                 p.gx += nxR * nxR * 0.85 * part; p.gy += nyR * nyR * 0.85 * part; p.gz += nzR * nzR * 0.85 * part;
+                p.gxy += nxR * nyR * 0.85 * part; p.gxz += nxR * nzR * 0.85 * part; p.gyz += nyR * nzR * 0.85 * part;
               }
             }
           }

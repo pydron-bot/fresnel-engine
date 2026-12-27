@@ -123,6 +123,7 @@ describe('objects and a liquid that answers late', () => {
       const w = 0.88 * fill;
       sums[0] += nx * vn * w; sums[1] += ny * vn * w; sums[2] += nz * vn * w;
       sums[4] += nx * nx * w; sums[5] += ny * ny * w; sums[6] += nz * nz * w;
+      sums[8] += nx * ny * w; sums[9] += nx * nz * w; sums[10] += ny * nz * w;
     }
     return liquidPush(sums.map((x) => x * PUSH_ONE), b);
   };
@@ -183,6 +184,20 @@ describe('objects and a liquid that answers late', () => {
     expect(Math.abs(over[0][0] - over[1][0]), 'the duck between the tiers').toBeLessThan(0.012);
     expect(Math.abs(over[0][1] - over[1][1]), 'the crate between the tiers').toBeLessThan(0.012);
   }, 30_000);
+
+  it('are not shot up by a slanted wall of liquid that they were running into when they were asked about', () => {
+    const { radius, density, mass } = FLOATER_SPECS.duck;
+    const b: FloaterBody = { id: 1, kind: 'duck', x: 0, y: 0.3, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, radius, density, mass, color: [1, 1, 1] };
+    // Still liquid in front and a little below, and a duck that ran into it at 2 m/s but has long stopped.
+    const n = [0.95, -0.312], cells = 2000, into = n[0] * 2 * 0.88 * cells;
+    const push: LatePush = {
+      ...NO_PUSH, fx: -n[0] * into, fy: -n[1] * into, y: 0.3, vx: 2,
+      gx: n[0] * n[0] * 0.88 * cells, gy: n[1] * n[1] * 0.88 * cells, gxy: n[0] * n[1] * 0.88 * cells,
+    };
+    for (let i = 0; i < 9; i++) moveFloater(b, push, LIQUID_MATERIALS.water, 0, 0, 1e-5, 1 / 60);
+    expect(Math.hypot(b.vx, b.vy)).toBeLessThan(1.5); // nine ticks of falling, along the slope
+    expect(b.vy).toBeLessThan(0);
+  });
 
   it('never leave faster than the liquid that pushes them, however much of it there is', () => {
     const { radius, density, mass } = FLOATER_SPECS.duck;

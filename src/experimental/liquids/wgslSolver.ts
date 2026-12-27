@@ -9,8 +9,8 @@
 
 export const SIM_PARAMS_FLOATS = 48; // 192 bytes (12 × vec4f)
 export const MAX_FLOATERS = 6;
-/** What `gridUpdate` sums up for each object: push x, y, z, wet nodes, grip x, y, z, nodes. */
-export const PUSH_INTS = 8;
+/** What `gridUpdate` sums up for each object: push x, y, z, wet nodes, grip xx, yy, zz, nodes, grip xy, xz, yz, nothing. */
+export const PUSH_INTS = 12;
 /** One in those fixed-point sums. */
 export const PUSH_ONE = 4096;
 
@@ -42,7 +42,7 @@ struct Floater {
 @group(0) @binding(3) var<storage, read_write> cfBuf  : array<vec4<f32>>;   // 6 vec4/particle: c0(w=Jp), c1(w=seed), c2, f0, f1, f2
 @group(0) @binding(4) var<storage, read_write> gridBuf : array<atomic<i32>>; // 4 ints/cell: mass, px, py, pz
 @group(0) @binding(5) var<storage, read> floaters : array<Floater>;
-@group(0) @binding(6) var<storage, read_write> floaterForces : array<atomic<i32>>; // 8 ints/floater, see PUSH_INTS
+@group(0) @binding(6) var<storage, read_write> floaterForces : array<atomic<i32>>; // PUSH_INTS ints/floater
 
 const FP : f32 = 4096.0;
 const INV_FP : f32 = 1.0 / 4096.0;
@@ -189,8 +189,8 @@ fn gridUpdate(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var fi = 0u; fi < fc; fi = fi + 1u) {
       let gap = length(wPos - floaters[fi].posRad.xyz) - floaters[fi].posRad.w;
       if (gap > -dx && gap < dx * 0.8) {
-        atomicAdd(&floaterForces[fi * 8u + 3u], i32(min(1.0, fill) * FP));
-        atomicAdd(&floaterForces[fi * 8u + 7u], i32(FP));
+        atomicAdd(&floaterForces[fi * 12u + 3u], i32(min(1.0, fill) * FP));
+        atomicAdd(&floaterForces[fi * 12u + 7u], i32(FP));
       }
     }
   }
@@ -251,13 +251,17 @@ fn gridUpdate(@builtin(global_invocation_id) gid: vec3<u32>) {
         let part = min(fill, 2.0) * FP; // particles that lie on one another are not more liquid
         let imp = -n * push * part;
         let grip = n * n * 0.88 * part;
-        let fo = fi * 8u;
+        let slant = n.xxy * n.yzz * 0.88 * part;
+        let fo = fi * 12u;
         atomicAdd(&floaterForces[fo + 0u], i32(imp.x));
         atomicAdd(&floaterForces[fo + 1u], i32(imp.y));
         atomicAdd(&floaterForces[fo + 2u], i32(imp.z));
         atomicAdd(&floaterForces[fo + 4u], i32(grip.x));
         atomicAdd(&floaterForces[fo + 5u], i32(grip.y));
         atomicAdd(&floaterForces[fo + 6u], i32(grip.z));
+        atomicAdd(&floaterForces[fo + 8u], i32(slant.x));
+        atomicAdd(&floaterForces[fo + 9u], i32(slant.y));
+        atomicAdd(&floaterForces[fo + 10u], i32(slant.z));
       }
     }
   }

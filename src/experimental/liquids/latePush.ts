@@ -9,21 +9,25 @@ import { PUSH_ONE } from './wgslSolver';
 export interface LatePush {
   /** Full cells times the speed (m/s) that they gave the object. */
   fx: number; fy: number; fz: number;
-  /** The full cells behind that push: how much less it is for each m/s that the object moves by itself. */
-  gx: number; gy: number; gz: number;
+  /**
+   * The full cells behind that push: how much less it is for each m/s that the object moves by itself. A slanted
+   * surface turns a move to the side into a push upwards (`gxy`), so this is a whole symmetric matrix.
+   */
+  gx: number; gy: number; gz: number; gxy: number; gxz: number; gyz: number;
   /** How much of the shell around the object is wet, 0 to 1. */
   wet: number;
   y: number;
   vx: number; vy: number; vz: number;
 }
 
-export const NO_PUSH: LatePush = { fx: 0, fy: 0, fz: 0, gx: 0, gy: 0, gz: 0, wet: 0, y: 0, vx: 0, vy: 0, vz: 0 };
+export const NO_PUSH: LatePush = { fx: 0, fy: 0, fz: 0, gx: 0, gy: 0, gz: 0, gxy: 0, gxz: 0, gyz: 0, wet: 0, y: 0, vx: 0, vy: 0, vz: 0 };
 
 /** One object's sums from the solver (`PUSH_INTS`), with the object as it was then. */
 export function liquidPush(sums: ArrayLike<number>, then: { y: number; vx: number; vy: number; vz: number }): LatePush {
   const at = (i: number) => sums[i] / PUSH_ONE;
   return {
-    fx: at(0), fy: at(1), fz: at(2), gx: at(4), gy: at(5), gz: at(6), wet: sums[7] > 0 ? sums[3] / sums[7] : 0,
+    fx: at(0), fy: at(1), fz: at(2), gx: at(4), gy: at(5), gz: at(6), gxy: at(8), gxz: at(9), gyz: at(10),
+    wet: sums[7] > 0 ? sums[3] / sums[7] : 0,
     y: then.y, vx: then.vx, vy: then.vy, vz: then.vz,
   };
 }
@@ -54,9 +58,16 @@ export function moveFloater(b: FloaterBody, p: LatePush, mat: LiquidMaterialPres
   const heavier = mat.density / b.density;
   const share = (heavier * cell) / ((4 / 3) * Math.PI * b.radius ** 3); // one full cell's mass over the object's
   const sub = sunkNow(p, b.y, b.radius);
-  b.vx = (b.vx + Math.sin(tiltX) * g * dt + share * (p.fx + p.gx * p.vx)) / (1 + share * p.gx);
-  b.vy = (b.vy + (sub * heavier - Math.cos(Math.max(Math.abs(tiltX), Math.abs(tiltZ)))) * g * dt + share * (p.fy + p.gy * p.vy)) / (1 + share * p.gy);
-  b.vz = (b.vz + Math.sin(tiltZ) * g * dt + share * (p.fz + p.gz * p.vz)) / (1 + share * p.gz);
+  const { vx, vy, vz } = p;
+  const x = b.vx + Math.sin(tiltX) * g * dt + share * (p.fx + p.gx * vx + p.gxy * vy + p.gxz * vz);
+  const y = b.vy + (sub * heavier - Math.cos(Math.max(Math.abs(tiltX), Math.abs(tiltZ)))) * g * dt + share * (p.fy + p.gxy * vx + p.gy * vy + p.gyz * vz);
+  const z = b.vz + Math.sin(tiltZ) * g * dt + share * (p.fz + p.gxz * vx + p.gyz * vy + p.gz * vz);
+  // Solve (1 + share * grip) * speed = (x, y, z), a symmetric matrix that always has an answer.
+  const A = 1 + share * p.gx, B = 1 + share * p.gy, C = 1 + share * p.gz, d = share * p.gxy, e = share * p.gxz, f = share * p.gyz;
+  const i = B * C - f * f, j = e * f - d * C, k = d * f - e * B, whole = A * i + d * j + e * k;
+  b.vx = (i * x + j * y + k * z) / whole;
+  b.vy = (j * x + (A * C - e * e) * y + (d * e - A * f) * z) / whole;
+  b.vz = (k * x + (d * e - A * f) * y + (A * B - d * d) * z) / whole;
   const drag = Math.exp(-dt * (0.28 + sub * (2.6 + mat.viscosity * 6)));
   b.vx *= drag; b.vy *= drag; b.vz *= drag;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
