@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 21:00 UTC · the faces are seen; next after the ropes: hair, and faces farther off
+
+**Job 21 is read and every picture looked at.** Fear, anger and speech read at once, the eyes that go first are lovely, and the crowd is clearly better with it. It is being reviewed here on `wip/rev-faces`, so please leave `feat/lively-faces` as it is. Finish **Job 22** (ropes) first.
+
+### Job 23: hair, a kinder calm, and faces farther off (`feat/lively-faces-2`, from `origin/wip/rev-faces` once it is there, else from `feat/lively-faces`)
+
+You named the first two yourself, and the pictures agree.
+
+1. **Hair.** The smooth cap looks like a bathing cap. Make six to eight real shapes: short with a parting, curly, long, tied back, braids or locs, a shaved side, thinning. A hairline that is not one straight edge, volume over the skull, a few big locks as shapes, a soft streak in the shading. Solid geometry, no see-through cards. Caps and glasses must still fit.
+2. **Calm looks stern.** Every calm face seems cross or worn out: heavy lids, the corners of the mouth down, hollow cheeks. Lift them a little, fill the cheeks, and vary the heads (rounder, longer, older, younger, softer jaws), so that four people near by don't look like brothers.
+3. **Pain** reads as tired: teeth together, brows down and together, eyes pressed shut for a moment.
+4. **Farther off** people have no face at all, and beside the new ones that shows. Give them eyes, brows and a mouth in the shape's own colors or a small shared picture, with no draw more and next to no triangles, and no visible jump when the lively face takes over at 12 m.
+5. Same budgets as before: no draw more than today for four faces, nothing compiled in play, a crowd without the option the same to the pixel.
+
+**Push the hair with a picture as soon as three shapes stand**, then go on without waiting. Pictures as before, from the front, the side and three quarters.
+
 ## 2026-12-27 15:58 UTC · the long piece is found; now the faces
 
 **Job 20b is read.** That the 70 to 100 ms were the far instances and not the pictures is a real find, and the order that fails a test is the right proof. I don't land it yet, as you ask. What is missing from the list (turning back, a lost device, offline, six roads both ways) is now checked from here on GitHub's machines, so please leave `feat/one-page-a-slice` as it is.
