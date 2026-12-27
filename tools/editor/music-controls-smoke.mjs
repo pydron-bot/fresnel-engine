@@ -246,6 +246,67 @@ try {
     await heading.focus();
     await page.keyboard.press('Space');
     assert.match(await page.textContent('.mp-play'), /Listen/);
+    // A slider has no undo of its own, and a drag that comes back or turns into a scroll changes nothing.
+    await page.evaluate(() => document.querySelectorAll('aside details').forEach((d) => (d.open = true)));
+    const vibrato = page.locator('[aria-label="Pad vibrato slider"]');
+    const plain = await draft();
+    await vibrato.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal((await draft()).vibrato, 0.05);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await draft(), plain, 'undo from a slider');
+    assert.equal(
+      await page.evaluate(() => document.activeElement.getAttribute('aria-label')),
+      'Pad vibrato slider',
+      'undo keeps the keyboard on the slider',
+    );
+    await vibrato.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const box = await vibrato.boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      const finger = (type, dy) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + dy }] });
+      await finger('touchStart', 0);
+      for (let i = 1; i <= 6; i++) await finger('touchMove', -i * 20);
+      await finger('touchEnd');
+    } else {
+      await page.mouse.move(box.x + 8, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 3 });
+      await page.mouse.move(box.x + 8, y, { steps: 3 });
+      await page.mouse.up();
+    }
+    await page.waitForFunction(() => document.querySelector('#mix-vibrato').value === '');
+    await edit('#mix-detune', '7');
+    assert.deepEqual(await draft(), { ...plain, detune: 7 }, 'a slider only brushed must not be saved');
+    // Text the reader would refuse goes back with the reason beside its field.
+    const figure = page.locator('#part-overlays label:has-text("Ostinato") input').first();
+    await figure.fill('1 q');
+    await figure.blur();
+    assert.equal(await figure.inputValue(), plain.overlays?.ostinato ?? '');
+    assert.match(await page.textContent('#part-overlays .field-warning:not([hidden])'), /numbers, dots/);
+    await pick('landfall');
+    await page.locator('.se-head')[touch ? 'tap' : 'click']({ position: { x: 20, y: 10 } });
+    await page.fill('[data-item="score-bar.beat"] input', 'nosuch');
+    await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.se-pop .field-warning:not([hidden])'), /No beat is called/);
+    await page.keyboard.press('Escape');
+    await page.fill('.se-name', 'Verse');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.se-tab').textContent === 'Verse');
+    await click('#undo');
+    // Undo from a free mood back to its score starts the score, not after the chord under way.
+    if (!(await draft()).chords?.length) await click('#part-chords > button:text-is("Add chord")');
+    await click('.mp-play');
+    await click('#part-chords > button:text-is("Use palette without score")');
+    await page.waitForFunction(() => /^chord 1/.test(document.querySelector('.mp-now').textContent));
+    await click('#undo');
+    await page.waitForFunction(() => /^bar 1 of \d+ · intro/.test(document.querySelector('.mp-now').textContent), null, {
+      timeout: 3000,
+    });
+    await click('.mp-play');
     await fit();
     assert.deepEqual(errors, []);
     console.log(

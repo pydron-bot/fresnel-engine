@@ -122,7 +122,7 @@ export function startMusic() {
       track = readMusic(last);
       panel.sync();
       settings();
-      status.textContent = String(e);
+      status.textContent = 'Change not kept. ' + (e as Error).message;
       return;
     }
     past.push(last);
@@ -179,7 +179,7 @@ export function startMusic() {
       library();
       clean = last;
     } catch (e) {
-      if (request === loadId) status.textContent = 'Could not load song · ' + String(e);
+      if (request === loadId) status.textContent = 'Song not opened. ' + (e as Error).message;
     } finally {
       if (request === loadId) preset.removeAttribute('aria-busy');
     }
@@ -209,7 +209,7 @@ export function startMusic() {
         clean = last;
       }
     } catch (e) {
-      status.textContent = 'Import failed · ' + String(e);
+      status.textContent = 'Import failed · ' + (e as Error).message;
     }
   };
   get('export').onclick = () => {
@@ -259,13 +259,15 @@ export function startMusic() {
   panel.sync();
   if (!saved) persist();
   document.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    // A text field undoes its own typing. A slider or a menu has nothing of its own to undo.
+    if (field && !e.target.matches('select,[type=range],[type=checkbox]')) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       get(e.shiftKey ? 'redo' : 'undo').click();
     } else if (
       e.code === 'Space' &&
-      !(e.target instanceof Element && e.target.closest('button,summary,a,textarea'))
+      !(e.target instanceof Element && e.target.closest('button,summary,a,textarea,select,[type=checkbox]'))
     ) {
       e.preventDefault();
       if (!e.repeat) panel.toggle();

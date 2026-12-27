@@ -102,11 +102,36 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
     slider.type = 'range';
     slider.setAttribute('aria-label', label + ' slider');
     [slider.min, slider.max, slider.step] = range.map(String);
-    slider.oninput = () => {
-      input.value = slider!.value;
-      Object.assign(d, { [key]: slider!.valueAsNumber });
+    // Heard while dragging, saved on release. A drag that ends where it began, or turns into a scroll, changes nothing.
+    const bar = slider;
+    let from: { value: unknown; bar: string; box: string } | null = null;
+    const back = () => {
+      if (!from) return;
+      if (from.value === undefined) delete d[key];
+      else Object.assign(d, { [key]: from.value });
+      bar.value = from.bar;
+      input.value = from.box;
+      from = null;
     };
-    slider.onchange = () => input.dispatchEvent(new Event('change'));
+    let at = bar.value;
+    bar.onpointerdown = () => {
+      at = bar.value;
+    };
+    bar.oninput = () => {
+      from ??= { value: d[key], bar: at, box: input.value };
+      input.value = bar.value;
+      Object.assign(d, { [key]: bar.valueAsNumber });
+    };
+    bar.onchange = () => {
+      from = null;
+      input.value = bar.value;
+      input.dispatchEvent(new Event('change'));
+    };
+    bar.onpointerup = () =>
+      setTimeout(() => {
+        if (from && bar.value === from.bar) back();
+      });
+    bar.onpointercancel = back;
     controls.append(slider);
   }
   controls.append(input);
@@ -194,6 +219,9 @@ export function soundControls(root: HTMLElement, d: MusicDef, save: (key: keyof 
     save(key);
     update();
   };
+  const had = document.activeElement?.closest<HTMLElement>('#' + root.id + ' .setting');
+  const place = had ? [...had.querySelectorAll('input,select,button')].indexOf(document.activeElement!) : -1;
+  const field = had?.querySelector<HTMLElement>('[data-field]')?.dataset.field;
   root.replaceChildren();
   for (const [name, fields] of Object.entries(groups)) {
     const group = el('details');
@@ -217,5 +245,12 @@ export function soundControls(root: HTMLElement, d: MusicDef, save: (key: keyof 
     root.append(group);
   }
   update();
+  // Undo builds these anew: the keyboard stays where it was.
+  if (had)
+    root
+      .querySelector('[data-field="' + field + '"]')
+      ?.closest('.setting')!
+      .querySelectorAll<HTMLElement>('input,select,button')
+      [place]?.focus({ preventScroll: true });
   return update;
 }
