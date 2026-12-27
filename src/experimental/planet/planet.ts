@@ -4,11 +4,12 @@
  * sun; everything is drawn relative to the camera, so nothing trembles at eye height.
  */
 import * as THREE from 'three/webgpu';
-import { dot, Fn, max, mix, renderOutput, texture, uv, vec3, vec4 } from 'three/tsl';
+import { dot, Fn, max, mix, renderOutput, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { QualityTier } from '../../core/quality';
 import type { Steps } from '../../core/steps';
 import { AirNodes, airTables, type AirTables } from './air';
 import { cloudVolume, PlanetClouds, type CloudSettings } from './clouds';
+import { smoothEdges } from './edges';
 import { PlanetGlow } from './glow';
 import { SquarePicker } from './quadtree';
 import { heightAt, PLANET_RADIUS, smooth } from './shape';
@@ -37,6 +38,7 @@ export interface PlanetBudget {
   skySteps: number;
   /** Faintest star drawn, and a star's radius in pixels. */
   stars: number;
+  /** Samples a pixel; with 1 the last pass smooths the edges instead, which costs far less. */
   samples: number;
   clouds: CloudSettings;
   standing: StandingBudget;
@@ -79,6 +81,8 @@ export class Planet {
   private readonly eye = { x: 0, y: 1, z: 0, altitude: 2, ground: 0 };
   private readonly glow: PlanetGlow;
   private readonly out: THREE.QuadMesh;
+  /** A pixel of the picture. */
+  private readonly texel: N = uniform(new THREE.Vector2(1, 1));
   private readonly matrix = new THREE.Matrix4();
   private readonly turn = new THREE.Matrix4();
   private readonly lightA = new Float64Array(3);
@@ -110,7 +114,7 @@ export class Planet {
     m.name = 'planet: to the screen';
     m.depthTest = m.depthWrite = false;
     m.fragmentNode = Fn(() => {
-      const st = uv(), c: N = texture(this.target.texture, st), all: N = this.clouds.over(c, this.target.texture, st);
+      const st = uv(), c: N = budget.samples > 1 ? texture(this.target.texture, st) : smoothEdges(this.target.texture, st, this.texel, this.view.exposure), all: N = this.clouds.over(c, this.target.texture, st);
       const lit: N = (max(all, 0) as N).mul(this.view.exposure).add(this.glow.at(st).mul(0.09)).toVar(), grey: N = dot(lit, vec3(0.2126, 0.7152, 0.0722));
       const shown: N = renderOutput(vec4(max(mix(vec3(grey), lit, 1.2) as N, 0) as N, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace);
       // AgX is flat by design: some of its contrast given back.
@@ -122,6 +126,7 @@ export class Planet {
 
   setSize(width: number, height: number): void {
     this.target.setSize(width, height);
+    this.texel.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
     this.clouds.setSize(width, height);
     this.glow.setSize(width, height);
   }
