@@ -4,7 +4,7 @@ Start with [a coastal town](curbside-maker.md). A short straight street is enoug
 
 ## Put a windmill beside the road
 
-1. Choose **Assets → Import GLB or world**. Select a self-contained GLB, including one exported by a tree or building tool. For a Worlds archive, pick a model in the list and tap **Place**. The rest of that world stays out of your town.
+1. Choose **Assets → Import GLB or world**. Select a self-contained GLB, including one exported by a tree or building tool. For a Worlds archive, [pick a model in the list](curbside-maker-2/worlds.png) and tap **Place**. The rest of that world stays out of your town.
 2. Tap the plan to place the model. Drag its preview to look around. Use **Turn · degrees** to face it towards the road. **Scale** applies to the whole model.
 3. Tap **Copy**, then tap a second spot. Change **Solid · on** to **Solid · off** if cars should pass through the copy. Solid placements have a single rotated box around the whole model. Leave space around open arches and doorways.
 4. Use **Check** before driving. Studio estimates a draw for each primitive in each placement. Above 60 draws or 150,000 triangles for the imported scenery it warns you to leave room for the game. It cannot predict the cost of every material or which props will be visible together.
