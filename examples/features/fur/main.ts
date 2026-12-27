@@ -14,7 +14,7 @@ import { createLab } from '../shell';
 import { Acting, makeBones, SHAKE } from './acting';
 import { makeFace } from './face';
 import { buildFox, onFox } from './fox';
-import { makePlace } from './place';
+import { makePlace, SUN } from './place';
 
 const load = startLoading('fur', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
@@ -80,12 +80,12 @@ function setCoat(name: string): void {
   coat.grow(name as FurLookName, running ? 1.5 : 0);
   winterTo = name === 'winter' ? 1 : 0;
   lidTo.set(FUR_LOOKS[name as FurLookName].main);
-  if (!running) face.tint.copy(lidTo);
+  if (!running) lidNow.copy(lidTo);
   if (!running) place.winter.value = winterTo;
   for (const [id, b] of Object.entries(coats)) b.classList.toggle('on', id === name);
 }
 let winterTo = 0;
-const lidTo = new THREE.Color();
+const lidTo = new THREE.Color(), lidNow = new THREE.Color();
 function shake(): void {
   if (acting.shakes >= 0) return;
   acting.shake();
@@ -126,6 +126,10 @@ const coats: Record<string, HTMLButtonElement> = Object.fromEntries(([['fox', 'F
 const water = button('Water', () => (coat.wet > 0.3 ? shake() : soak()));
 document.body.append(bar);
 lab.addOverlay(bar);
+const hint = document.createElement('div');
+hint.textContent = 'Stroke the fox';
+hint.style.cssText = 'position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;color:#fff;font:600 15px system-ui,sans-serif;text-shadow:0 1px 6px #000c;pointer-events:none;transition:opacity .6s';
+document.body.append(hint);
 // Measured when something changes, not in every frame.
 const measure = (): void => { covered = lab.insets(); };
 new ResizeObserver(measure).observe(lab.panel);
@@ -161,6 +165,7 @@ function strokeTo(f: Finger, x: number, y: number, pressure = 0.55): boolean {
 }
 const down = (e: PointerEvent): void => {
   touched = true;
+  hint.style.opacity = '0';
   const f = { x: e.clientX, y: e.clientY, brush: e.button !== 2 && fingers.size === 0 && !!under(e.clientX, e.clientY), fresh: true };
   fingers.set(e.pointerId, f);
   if (fingers.size > 1) for (const g of fingers.values()) g.brush = false;
@@ -221,7 +226,8 @@ function update(dt: number): void {
   const swell = 0.62 + 0.38 * Math.sin(clock * 0.37) + 0.22 * Math.sin(clock * 0.91 + 1);
   wind.set(1, 0.06, 0.32).normalize().multiplyScalar(breeze * 1.15 * swell);
   coat.wind.copy(wind);
-  face.tint.lerp(lidTo, 1 - Math.exp(-dt * 2.5));
+  lidNow.lerp(lidTo, 1 - Math.exp(-dt * 2.5));
+  face.tint.copy(lidNow).multiplyScalar(1 - 0.6 * coat.wet);
   place.winter.value += (winterTo - place.winter.value) * (1 - Math.exp(-dt * 2.2));
   if (drying >= 0) {
     drying += dt;
@@ -239,6 +245,9 @@ function update(dt: number): void {
   face.look(acting.gaze);
   place.update(dt, wind);
   view();
+  // An eye gets used to the light: with the sun at its back it sees everything brighter, so less of it is let in.
+  const lit = Math.min(1, Math.max(0, (local.copy(camera.position).sub(middle).normalize().dot(SUN) + 0.25) / 1.05));
+  renderer.toneMappingExposure = 1 - 0.48 * lit * lit * (3 - 2 * lit);
   scene.updateMatrixWorld();
   show(before, clock);
   coat.update(dt, camera, renderer);

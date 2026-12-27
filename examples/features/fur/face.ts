@@ -39,7 +39,7 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze);
   // Lids are caps a little larger than the eye that turn about its corners.
   const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0015, 0.0005, positionGeometry.y), tint = uniform(new THREE.Color(0xe8893a)), fuzz = mx_noise_float(positionGeometry.mul(vec3(2600, 700, 700))).mul(0.3).add(0.6);
-  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).mul(fuzz), vec3(0.05, 0.026, 0.016), max(smoothstep(0.0034, 0.0014, positionGeometry.y).mul(0.7), smoothstep(0.55, 1, positionGeometry.y.div(EYE.r)).mul(0.6))), vec3(0.006, 0.005, 0.005), edge);
+  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).add(vec3(0.12, 0.09, 0.07)).mul(fuzz), vec3(0.05, 0.026, 0.016), max(smoothstep(0.0034, 0.0014, positionGeometry.y).mul(0.7), smoothstep(0.55, 1, positionGeometry.y.div(EYE.r)).mul(0.6))), vec3(0.006, 0.005, 0.005), edge);
   skin.roughnessNode = mix(0.8, 0.22, edge);
   for (const s of [1, -1]) {
     const at = new THREE.Group();

@@ -66,7 +66,7 @@ Everything else is the coat's: a `FurLook` of 21 numbers and colours, such as ho
 | Tier | Strands | Pieces of each | Layers | Drops | Triangles of the page's fox |
 |---|---:|---:|---:|---:|---:|
 | Phone, low | 8,500 | 5 | 11 | 260 | about 180,000 |
-| Medium | 22,000 | 6 | 12 | 700 | about 640,000 |
+| Medium | 22,000 | 6 | 12 | 700 | about 560,000 |
 | High | 105,000 | 6 | none | 1,600 | about 1,200,000 |
 | Ultra | 190,000 | 7 | none | 2,600 | about 2,500,000 |
 
