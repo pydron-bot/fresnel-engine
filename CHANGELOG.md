@@ -1,5 +1,26 @@
 # Changelog
 
+## 9.0.0-rc.89
+
+### Wet streets that mirror in Curbside 0.109.0
+
+**Engine**
+
+- Screen-space reflections can be limited to ground that is wet, and `GamePipeline` switches them on and off without compiling anything in play. When the adaptive governor drops them, they fade out over a quarter of a second instead of vanishing.
+- `ReactingGround` no longer reads and writes the same map when the picture quality changes while tracks fade.
+
+**Curbside**
+
+- On Ultra with WebGPU, wet streets mirror cars, tail lights, people, lamp posts and shop windows in the chase and first-person views. Every other quality level draws exactly what it did: the shaders were compared one by one.
+
+**License**
+
+- The engine and its tools are now under the MIT License. The full games and the Exo Genesis songs aren't covered.
+
+**Limits**
+
+- On a Quadro P1000 a wet night in The City takes about 28 ms a frame on Ultra at 1920 × 1080. Fast cars can show slightly ragged reflections.
+
 ## 9.0.0-rc.88
 
 ### Studio's music editor with every sound setting, and 42 songs
