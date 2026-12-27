@@ -113,8 +113,9 @@ export function buildStaticStudioMesh(): PackedMesh {
   const out: number[] = [];
   const { halfW, halfD } = BASIN_DIMS;
 
-  // Oak tabletop (`kind = 0`, receives caustics & liquid shadow!)
+  // Warm oak tabletop (`kind = 0`) surrounding a crisp pale limestone basin floor (`kind = 4`, so clear water reads bright aqua, NEVER olive!)
   pushBox(out, 0, -0.05, 0, 3.6, 0.05, 2.4, 0.55, 0.35, 0.18, 0);
+  pushBox(out, 0, 0.001, 0, halfW, 0.002, halfD, 0.82, 0.81, 0.76, 4);
   // Subtle brass corner trim under the glass tank (`kind = 1`)
   const rimT = 0.032, rimH = 0.022;
   pushBox(out, 0, rimH * 0.5, halfD + rimT * 0.5, halfW + rimT, rimH * 0.5, rimT * 0.5, 0.62, 0.46, 0.22, 1);
@@ -128,18 +129,18 @@ export function buildStaticStudioMesh(): PackedMesh {
       pushBox(out, sx * (halfW + postR * 0.6), BASIN_DIMS.height * 0.5, sz * (halfD + postR * 0.6), postR, BASIN_DIMS.height * 0.5, postR, 0.18, 0.13, 0.09, 1);
     }
   }
-  // Curved dark-warm moody studio backdrop shell (`kind = 3`, soft vignette behind sunlit glass basin!)
+  // Sunroom backdrop shell (`kind = 3`, wound inward so `cullMode: 'back'` renders the back wall, window & shelf!)
   const B = 12;
-  pushTri(out, -B, -B, -B, B, B, -B, B, -B, -B, 1, 1, 1, 3, 0, 0, 1);
-  pushTri(out, -B, -B, -B, -B, B, -B, B, B, -B, 1, 1, 1, 3, 0, 0, 1);
-  pushTri(out, -B, -B, B, B, -B, B, B, B, B, 1, 1, 1, 3, 0, 0, -1);
-  pushTri(out, -B, -B, B, B, B, B, -B, B, B, 1, 1, 1, 3, 0, 0, -1);
-  pushTri(out, -B, -B, -B, -B, -B, B, -B, B, B, 1, 1, 1, 3, 1, 0, 0);
-  pushTri(out, -B, -B, -B, -B, B, B, -B, B, -B, 1, 1, 1, 3, 1, 0, 0);
-  pushTri(out, B, -B, -B, B, B, B, B, -B, B, 1, 1, 1, 3, -1, 0, 0);
-  pushTri(out, B, -B, -B, B, B, -B, B, B, B, 1, 1, 1, 3, -1, 0, 0);
-  pushTri(out, -B, B, -B, -B, B, B, B, B, B, 1, 1, 1, 3, 0, -1, 0);
-  pushTri(out, -B, B, -B, B, B, B, B, B, -B, 1, 1, 1, 3, 0, -1, 0);
+  pushTri(out, -B, -B, -B, B, -B, -B, B, B, -B, 1, 1, 1, 3, 0, 0, 1);
+  pushTri(out, -B, -B, -B, B, B, -B, -B, B, -B, 1, 1, 1, 3, 0, 0, 1);
+  pushTri(out, -B, -B, B, B, B, B, B, -B, B, 1, 1, 1, 3, 0, 0, -1);
+  pushTri(out, -B, -B, B, -B, B, B, B, B, B, 1, 1, 1, 3, 0, 0, -1);
+  pushTri(out, -B, -B, -B, -B, B, B, -B, -B, B, 1, 1, 1, 3, 1, 0, 0);
+  pushTri(out, -B, -B, -B, -B, B, -B, -B, B, B, 1, 1, 1, 3, 1, 0, 0);
+  pushTri(out, B, -B, -B, B, -B, B, B, B, B, 1, 1, 1, 3, -1, 0, 0);
+  pushTri(out, B, -B, -B, B, B, B, B, B, -B, 1, 1, 1, 3, -1, 0, 0);
+  pushTri(out, -B, B, -B, B, B, B, -B, B, B, 1, 1, 1, 3, 0, -1, 0);
+  pushTri(out, -B, B, -B, B, B, -B, B, B, B, 1, 1, 1, 3, 0, -1, 0);
 
   return { vertices: new Float32Array(out), vertexCount: out.length / 12 };
 }

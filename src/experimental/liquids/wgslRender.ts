@@ -54,23 +54,62 @@ fn noise2(p: vec2<f32>) -> f32 {
 fn studioSky(dir: vec3<f32>) -> vec3<f32> {
   let d = normalize(dir);
   let h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-  // Deep cozy dark-charcoal studio backdrop (linear values calibrated for ACES+gamma!)
-  let low = vec3<f32>(0.012, 0.010, 0.008);
-  let mid = vec3<f32>(0.024, 0.020, 0.018);
-  let upper = vec3<f32>(0.038, 0.044, 0.062);
-  var col = mix(low, mid, smoothstep(0.18, 0.52, h));
-  col = mix(col, upper, smoothstep(0.55, 0.92, h));
-  // Subtle warm radial glow right behind the tank from the side window
-  let winGlow = smoothstep(0.55, 0.98, dot(d, normalize(vec3<f32>(0.42, 0.14, -0.88))));
-  col = col + vec3<f32>(0.045, 0.030, 0.016) * winGlow;
-  // Crisp warm side-window softbox reflection on right + subtle cool sky bounce on left
-  let winRight = smoothstep(0.80, 0.92, dot(d, normalize(vec3<f32>(0.76, 0.44, 0.46))))
-               * smoothstep(0.12, 0.30, d.y);
+  // Warm bright sunlit plaster room with a wide paned window looking onto blurred green garden & sky!
+  let wallLow = vec3<f32>(0.20, 0.18, 0.15);
+  let wallMid = vec3<f32>(0.36, 0.33, 0.29);
+  let ceilCol = vec3<f32>(0.48, 0.46, 0.42);
+  var col = mix(wallLow, wallMid, smoothstep(0.28, 0.56, h));
+  col = mix(col, ceilCol, smoothstep(0.68, 0.92, h));
+
+  // Soft baseboard shadow / dado wainscoting line behind table
+  let dado = smoothstep(0.02, 0.05, abs(d.y + 0.08));
+  col = mix(col * 0.72, col, dado);
+
+  // Floating oak wall shelf on the right with ceramic vase silhouettes (positioned right behind tank!)
+  let inShelfX = smoothstep(0.18, 0.20, d.x) * (1.0 - smoothstep(0.58, 0.61, d.x));
+  let inShelfY = smoothstep(-0.12, -0.105, d.y) * (1.0 - smoothstep(-0.085, -0.068, d.y));
+  let backFace = step(0.0, -d.z);
+  col = mix(col, vec3<f32>(0.24, 0.15, 0.08), inShelfX * inShelfY * backFace);
+  // Two soft ceramic vessels + tiny potted plant on the oak shelf
+  let vaseA = (1.0 - smoothstep(0.026, 0.036, abs(d.x - 0.30))) * smoothstep(-0.072, -0.060, d.y) * (1.0 - smoothstep(0.045, 0.062, d.y));
+  let vaseB = (1.0 - smoothstep(0.022, 0.030, abs(d.x - 0.40))) * smoothstep(-0.072, -0.060, d.y) * (1.0 - smoothstep(0.010, 0.026, d.y));
+  let plantLeaf = (1.0 - smoothstep(0.038, 0.068, length(vec2<f32>(d.x - 0.50, d.y + 0.005))));
+  col = mix(col, vec3<f32>(0.76, 0.72, 0.64), vaseA * backFace * 0.94);
+  col = mix(col, vec3<f32>(0.22, 0.46, 0.50), vaseB * backFace * 0.94);
+  col = mix(col, vec3<f32>(0.18, 0.38, 0.14), plantLeaf * backFace * 0.92);
+
+  // Large sunlit sunroom window directly behind left-center of the glass tank looking onto blurred garden!
+  let wx = (d.x + 0.24) / 0.38;
+  let wy = (d.y + 0.02) / 0.26;
+  let inWin = (1.0 - smoothstep(0.95, 1.03, abs(wx))) * (1.0 - smoothstep(0.92, 1.02, abs(wy))) * backFace;
+  if (inWin > 0.001) {
+    let sky = mix(vec3<f32>(0.76, 0.89, 1.0), vec3<f32>(0.34, 0.60, 0.94), smoothstep(-0.1, 0.9, wy));
+    let treeA = sin(wx * 5.2 + 0.4) * 0.18 + sin(wx * 11.4 - 1.2) * 0.09;
+    let treeB = sin(wx * 3.8 + 2.1) * 0.14;
+    let garden = mix(
+      vec3<f32>(0.10, 0.28, 0.08),
+      vec3<f32>(0.28, 0.54, 0.16),
+      smoothstep(-0.95, 0.12, wy) * (0.65 + 0.35 * noise2(vec2<f32>(wx * 6.0, wy * 5.0)))
+    );
+    let bushMask = 1.0 - smoothstep(-0.08 + treeA, 0.14 + treeA + treeB * 0.5, wy);
+    var outView = mix(sky, garden, bushMask);
+    // Warm golden sunlight blooming gently through window panes
+    let sunBeam = smoothstep(0.65, 0.0, length(vec2<f32>(wx - 0.42, wy - 0.38)));
+    outView = outView * 1.15 + vec3<f32>(0.72, 0.66, 0.50) * sunBeam;
+    // Soft window mullions & frame
+    let mullion = max(
+      1.0 - smoothstep(0.025, 0.055, abs(wx)),
+      1.0 - smoothstep(0.025, 0.06, abs(wy + 0.02))
+    );
+    let frame = max(smoothstep(0.88, 0.98, abs(wx)), smoothstep(0.86, 0.96, abs(wy)));
+    outView = mix(outView, vec3<f32>(0.72, 0.68, 0.61), clamp(mullion + frame, 0.0, 1.0));
+    col = mix(col, outView, inWin);
+  }
+
+  // Soft warm key-window reflection for glossy water & glass surfaces
+  let winRight = smoothstep(0.80, 0.92, dot(d, normalize(vec3<f32>(0.76, 0.44, 0.46)))) * smoothstep(0.12, 0.30, d.y);
   let winTop = smoothstep(0.82, 0.94, dot(d, normalize(vec3<f32>(-0.22, 0.88, 0.42))));
-  let winLeft = smoothstep(0.82, 0.94, dot(d, normalize(vec3<f32>(-0.82, 0.42, 0.38))));
-  col = col + vec3<f32>(2.40, 2.02, 1.48) * winRight
-            + vec3<f32>(0.95, 1.05, 1.22) * winTop
-            + vec3<f32>(0.28, 0.40, 0.58) * winLeft;
+  col = col + vec3<f32>(2.40, 2.22, 1.88) * winRight + vec3<f32>(0.95, 1.08, 1.24) * winTop;
   return col;
 }
 
@@ -146,8 +185,8 @@ fn opaqueVert(in: OpaqueIn) -> OpaqueOut {
 @fragment
 fn opaqueFrag(in: OpaqueOut) -> @location(0) vec4<f32> {
   let kind = in.uvKind.z;
-  if (kind > 2.5) {
-    // Warm sunlit sunroom backdrop
+  if (kind > 2.5 && kind < 3.5) {
+    // Warm sunlit sunroom backdrop with blurred garden window & shelf
     let d = normalize(in.wPos - F.camPos.xyz);
     return vec4<f32>(studioSky(d), 100.0);
   }
@@ -158,8 +197,15 @@ fn opaqueFrag(in: OpaqueOut) -> @location(0) vec4<f32> {
   let N = normalize(in.nrm);
   let ndl = max(dot(N, L), 0.0);
 
-  if (kind < 0.5) {
-    // Rich warm oak tabletop with crisp visible plank grain (bends cleanly through 10 cm clear water!)
+  if (kind > 3.5) {
+    // Pale sunlit limestone aquarium tile slab (bright clean base keeps water crystal aqua, NEVER olive!)
+    let gx = abs(fract((in.wPos.x + 1.0) * 2.5) - 0.5);
+    let gz = abs(fract((in.wPos.z + 1.0) * 2.5) - 0.5);
+    let grout = smoothstep(0.015, 0.04, min(0.5 - gx, 0.5 - gz));
+    let stoneN = noise2(in.wPos.xz * 12.0) * 0.55 + noise2(in.wPos.xz * 31.0) * 0.45;
+    albedo = mix(vec3<f32>(0.68, 0.67, 0.62), vec3<f32>(0.88, 0.87, 0.82), stoneN * 0.65 + 0.35) * (0.86 + 0.14 * grout);
+  } else if (kind < 0.5) {
+    // Rich warm oak tabletop surrounding the basin
     let wx = in.wPos.x;
     let wz = in.wPos.z;
     let plank = floor((wz + 2.0) * 4.5);
@@ -184,7 +230,8 @@ fn opaqueFrag(in: OpaqueOut) -> @location(0) vec4<f32> {
   var shadowMul = 1.0;
   let insideX = abs(in.wPos.x) < F.matMeta.y + 0.14;
   let insideZ = abs(in.wPos.z) < F.matMeta.w + 0.14;
-  if (kind < 0.5 && insideX && insideZ && in.wPos.y < 0.06) {
+  let isFloor = kind < 0.5 || kind > 3.5;
+  if (isFloor && insideX && insideZ && in.wPos.y < 0.06) {
     let tuv = vec2<f32>(in.wPos.x / (F.matMeta.y * 2.0) + 0.5, in.wPos.z / (F.matMeta.w * 2.0) + 0.5);
     let eps = 0.026;
     let eps2 = 0.052;
@@ -414,8 +461,8 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   if (d <= 0.001 || d > 90.0 || d > sceneDepth + 0.015) {
     // Cheap 5-tap bokeh depth-of-field on soft dark studio background past the table
     var bgOut = sceneCol;
-    if (sceneDepth > 3.2) {
-      let blurPx = clamp((sceneDepth - 3.2) * 1.4, 1.0, 4.0);
+    if (sceneDepth > 50.0) {
+      let blurPx = 4.5;
       let s0 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
       let s1 = textureSampleLevel(sceneTex, compSamp, uv - vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
       let s2 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(0.0, blurPx) / fullDims, 0.0).rgb;
@@ -447,7 +494,7 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   }
   var vn = cross(ddx, ddy);
   let vnl = length(vn);
-  vn = select(vec3<f32>(0.0, 1.0, 0.0), vn / vnl, vnl > 1e-6);
+  vn = normalize(select(vec3<f32>(0.0, 1.0, 0.0), vn / vnl, vnl > 1e-6));
 
   // Convert normal & view vector into world space (view is orthonormal rotation)
   let N = normalize(vec3<f32>(
@@ -507,7 +554,9 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // Stronger refraction bends oak wood grain clearly through even 10 cm of still water!
     let refrOff = vn.xy * clamp(thick * 0.072, 0.006, 0.048) * refractAmt;
     let refrUv = clamp(uv + refrOff, vec2<f32>(0.002), vec2<f32>(0.998));
-    let bg = textureSampleLevel(sceneTex, compSamp, refrUv, 0.0).rgb;
+    let bgS = textureSampleLevel(sceneTex, compSamp, refrUv, 0.0);
+    // Strict depth check prevents mirrored/ghosted ducks or balls above the surface!
+    let bg = select(sceneCol, bgS.rgb, bgS.a >= d - 0.015);
 
     let trans = exp(-thick * FC.absorption.rgb);
     let bodyScatter = FC.scatter.rgb * (0.28 + 0.62 * ndl);
@@ -590,7 +639,27 @@ fn glassFrag(in: GlassOut) -> @location(0) vec4<f32> {
   let edge = clamp(topRim + cornerX * cornerZ * 1.4, 0.0, 1.0);
   let glassTint = vec3<f32>(0.55, 0.76, 0.82);
   let col = mix(glassTint * 0.45, vec3<f32>(0.85, 0.95, 0.98), edge * 0.72) + vec3<f32>(1.0, 0.94, 0.86) * spec;
-  let alpha = clamp(fres * 0.18 + edge * 0.44 + spec * 0.22, 0.02, 0.52);
+  let alpha = clamp(fres * 0.12 + edge * 0.36 + spec * 0.18, 0.01, 0.38);
   return vec4<f32>(linearToSrgb(col), alpha);
+}
+
+// Background blit with 5-tap bokeh DOF used before drawing the hybrid water mesh!
+@fragment
+fn bgBlitFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  let fullDims = vec2<f32>(FC.screenInfo.xy);
+  let iDims = vec2<i32>(textureDimensions(sceneTex));
+  let ic = clamp(vec2<i32>(pos.xy), vec2<i32>(0), iDims - 1);
+  let uv = pos.xy / fullDims;
+  let sceneSample = textureLoad(sceneTex, ic, 0);
+  var bgOut = sceneSample.rgb;
+  if (sceneSample.a > 50.0) {
+    let blurPx = 5.0;
+    let s0 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
+    let s1 = textureSampleLevel(sceneTex, compSamp, uv - vec2<f32>(blurPx, 0.0) / fullDims, 0.0).rgb;
+    let s2 = textureSampleLevel(sceneTex, compSamp, uv + vec2<f32>(0.0, blurPx) / fullDims, 0.0).rgb;
+    let s3 = textureSampleLevel(sceneTex, compSamp, uv - vec2<f32>(0.0, blurPx) / fullDims, 0.0).rgb;
+    bgOut = (bgOut + s0 + s1 + s2 + s3) * 0.2;
+  }
+  return vec4<f32>(linearToSrgb(bgOut), 1.0);
 }
 `;

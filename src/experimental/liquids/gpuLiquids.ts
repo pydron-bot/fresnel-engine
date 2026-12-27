@@ -20,6 +20,7 @@ import {
 } from './types';
 import { MAX_FLOATERS, MLS_MPM_WGSL, SIM_PARAMS_FLOATS } from './wgslSolver';
 import { RENDER_WGSL } from './wgslRender';
+import { WATER_MESH_WGSL } from './waterMesh';
 
 function mat4Perspective(fovy: number, aspect: number, near: number, far: number): Float32Array {
   const f = 1 / Math.tan(fovy * 0.5);
@@ -130,6 +131,23 @@ export class WebGpuLiquids {
   private pipeBilateral!: GPURenderPipeline;
   private pipeComposite!: GPURenderPipeline;
   private pipeGlass!: GPURenderPipeline;
+  private pipeBgBlit!: GPURenderPipeline;
+
+  // Hybrid MLS-MPM height-field water mesh & fine airborne spray (Job 106 Round 3)
+  private waterHeightA!: GPUBuffer;
+  private waterHeightB!: GPUBuffer;
+  private waterFoamA!: GPUBuffer;
+  private waterFoamB!: GPUBuffer;
+  private pipeExtractH!: GPUComputePipeline;
+  private pipeSmoothHH!: GPUComputePipeline;
+  private pipeSmoothHV!: GPUComputePipeline;
+  private pipeWaterMesh!: GPURenderPipeline;
+  private pipeWaterSpray!: GPURenderPipeline;
+  private bgExtractH!: GPUBindGroup;
+  private bgSmoothHH!: GPUBindGroup;
+  private bgSmoothHV!: GPUBindGroup;
+  private bgWaterRender!: GPUBindGroup;
+  private waterZeroBuf!: Float32Array;
 
   private bgTop!: GPUBindGroup;
   private bgOpaque!: GPUBindGroup;
@@ -152,8 +170,8 @@ export class WebGpuLiquids {
   materialId: LiquidMaterialId = 'water';
   tiltX = 0;
   tiltZ = 0;
-  camYaw = 0.24;
-  camPitch = 0.28;
+  camYaw = 0.20;
+  camPitch = 0.24;
   camDist = 2.48;
   stirActive = false;
   stirPos: [number, number, number] = [0, 0.28, 0];
@@ -237,6 +255,12 @@ export class WebGpuLiquids {
     this.gridBuf = mkBuf(cells * 16, stor);
     this.floaterBuf = mkBuf(MAX_FLOATERS * 32, stor);
     this.floaterForceBuf = mkBuf(MAX_FLOATERS * 16, stor | GPUBufferUsage.COPY_SRC);
+    const hfBytes = nx * nz * 4;
+    this.waterHeightA = mkBuf(hfBytes, stor);
+    this.waterHeightB = mkBuf(hfBytes, stor);
+    this.waterFoamA = mkBuf(hfBytes, stor);
+    this.waterFoamB = mkBuf(hfBytes, stor);
+    this.waterZeroBuf = new Float32Array(nx * nz);
     this.forceZeroBuf = mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
     this.forceStage = [
       mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
@@ -411,6 +435,97 @@ export class WebGpuLiquids {
       fragment: { module: renMod, entryPoint: 'compositeFrag', targets: [{ format: this.format }] },
       primitive: { topology: 'triangle-list' },
     });
+    this.pipeBgBlit = dev.createRenderPipeline({
+      layout: dev.createPipelineLayout({ bindGroupLayouts: [compBgl] }),
+      vertex: { module: renMod, entryPoint: 'fsVert' },
+      fragment: { module: renMod, entryPoint: 'bgBlitFrag', targets: [{ format: this.format }] },
+      primitive: { topology: 'triangle-list' },
+    });
+
+    // ---- Hybrid MLS-MPM Height-Field Water Mesh + Fine Spray Pipelines (compiled once at init!) ----
+    const wmMod = dev.createShaderModule({ code: WATER_MESH_WGSL });
+    const extBgl = dev.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    this.pipeExtractH = dev.createComputePipeline({
+      layout: dev.createPipelineLayout({ bindGroupLayouts: [extBgl] }),
+      compute: { module: wmMod, entryPoint: 'extractHeight' },
+    });
+    this.bgExtractH = dev.createBindGroup({
+      layout: extBgl,
+      entries: [
+        { binding: 0, resource: { buffer: this.simParamBuf } },
+        { binding: 1, resource: { buffer: this.gridBuf } },
+        { binding: 2, resource: { buffer: this.waterHeightA } },
+        { binding: 3, resource: { buffer: this.waterFoamA } },
+      ],
+    });
+    const smBgl = dev.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const smPl = dev.createPipelineLayout({ bindGroupLayouts: [smBgl] });
+    this.pipeSmoothHH = dev.createComputePipeline({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightH' } });
+    this.pipeSmoothHV = dev.createComputePipeline({ layout: smPl, compute: { module: wmMod, entryPoint: 'smoothHeightV' } });
+    this.bgSmoothHH = dev.createBindGroup({
+      layout: smBgl,
+      entries: [
+        { binding: 0, resource: { buffer: this.simParamBuf } },
+        { binding: 1, resource: { buffer: this.waterHeightA } },
+        { binding: 2, resource: { buffer: this.waterHeightB } },
+        { binding: 3, resource: { buffer: this.waterFoamA } },
+        { binding: 4, resource: { buffer: this.waterFoamB } },
+      ],
+    });
+    this.bgSmoothHV = dev.createBindGroup({
+      layout: smBgl,
+      entries: [
+        { binding: 0, resource: { buffer: this.simParamBuf } },
+        { binding: 1, resource: { buffer: this.waterHeightB } },
+        { binding: 2, resource: { buffer: this.waterHeightA } },
+        { binding: 3, resource: { buffer: this.waterFoamB } },
+        { binding: 4, resource: { buffer: this.waterFoamA } },
+      ],
+    });
+    const wrBgl = dev.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    const wrPl = dev.createPipelineLayout({ bindGroupLayouts: [wrBgl] });
+    const alphaBlend: GPUBlendState = {
+      color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+      alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+    };
+    this.pipeWaterMesh = dev.createRenderPipeline({
+      layout: wrPl,
+      vertex: { module: wmMod, entryPoint: 'waterMeshVert' },
+      fragment: { module: wmMod, entryPoint: 'waterMeshFrag', targets: [{ format: this.format, blend: alphaBlend }] },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+      primitive: { topology: 'triangle-list', cullMode: 'back' },
+    });
+    this.pipeWaterSpray = dev.createRenderPipeline({
+      layout: wrPl,
+      vertex: { module: wmMod, entryPoint: 'sprayVert' },
+      fragment: { module: wmMod, entryPoint: 'sprayFrag', targets: [{ format: this.format, blend: alphaBlend }] },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' },
+      primitive: { topology: 'triangle-list' },
+    });
 
     this.pipeGlass = dev.createRenderPipeline({
       layout: commonPl,
@@ -500,6 +615,17 @@ export class WebGpuLiquids {
         { binding: 4, resource: this.linearSamp },
       ],
     });
+    this.bgWaterRender = dev.createBindGroup({
+      layout: this.pipeWaterMesh.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.frameUniformBuf } },
+        { binding: 1, resource: { buffer: this.waterHeightA } },
+        { binding: 2, resource: { buffer: this.waterFoamA } },
+        { binding: 3, resource: this.sceneTex.createView() },
+        { binding: 4, resource: this.linearSamp },
+        { binding: 5, resource: { buffer: this.posBuf } },
+      ],
+    });
   }
 
   resize(w: number, h: number): void {
@@ -577,18 +703,21 @@ export class WebGpuLiquids {
         x = Math.sin(phi) * Math.cos(th) * rad;
         y = Math.min(maxY, 0.60 + Math.cos(phi) * rad);
         z = Math.sin(phi) * Math.sin(th) * rad;
-      } else if (i < n * 0.74) {
-        // Punchy opening wall of water (1/3 basin wide, tall crest) crashes across & rolls back 3–4 s!
-        x = minX + r0 * spanX * 0.33; y = minY + r1 * 0.82; z = minZ + r2 * spanZ;
+      } else if (i < n * 0.72) {
+        // Punchy opening wall of water (44% wide, tall 0.90 m crest) surges right onto the far glass pane!
+        x = minX + r0 * spanX * 0.44; y = minY + r1 * 0.88; z = minZ + r2 * spanZ;
       } else {
-        // Clear 10 cm floor pool so oak grain bends visibly before & after the wave!
-        x = minX + r0 * spanX; y = minY + r1 * 0.11; z = minZ + r2 * spanZ;
+        // Deeper floor pool so settled tank holds ~1/3 height (~0.30-0.33 m) crystal aqua water!
+        x = minX + r0 * spanX; y = minY + r1 * 0.24; z = minZ + r2 * spanZ;
       }
       const o = i * 4;
       const cBase = i * 24;
       pos[o] = Math.min(maxX, Math.max(minX, x));
       pos[o + 1] = Math.min(maxY, Math.max(minY, y));
       pos[o + 2] = Math.min(maxZ, Math.max(minZ, z));
+      if (shape === 'dam' && i < n * 0.72) {
+        vel[o] = 0.58 * (0.4 + 0.6 * (y / maxY));
+      }
       vel[o + 3] = 1.0;       // J = 1
       cf[cBase + 3] = 1.0;    // c0.w = Jp = 1
       cf[cBase + 7] = r0;     // c1.w = seed
@@ -602,6 +731,8 @@ export class WebGpuLiquids {
     q.writeBuffer(this.posBuf, 0, pos);
     q.writeBuffer(this.velBuf, 0, vel);
     q.writeBuffer(this.cfBuf, 0, cf);
+    q.writeBuffer(this.waterHeightA, 0, this.waterZeroBuf);
+    q.writeBuffer(this.waterFoamA, 0, this.waterZeroBuf);
     this.matElapsed = 0;
     this.floaters.length = 0;
     for (const c of this.floaterForcesCache) c.fill(0);
@@ -752,7 +883,7 @@ export class WebGpuLiquids {
     sd[20] = Math.sin(this.tiltX) * gMag;
     sd[21] = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
     sd[22] = Math.sin(this.tiltZ) * gMag;
-    sd[23] = 0.022; // Normalized (V_p / m_p) = 1 / rho_0 (CFL-stable incompressible MLS-MPM!)
+    sd[23] = mat.kind === 0 ? 0.0255 : 0.022; // Slightly fuller rest volume for 1/3-basin crystal water!
     sd[24] = this.stirPos[0]; sd[25] = this.stirPos[1]; sd[26] = this.stirPos[2]; sd[27] = this.stirActive ? 1 : 0;
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
@@ -779,8 +910,8 @@ export class WebGpuLiquids {
 
     // Camera & FrameU — entire glass basin fits ~2/3 of frame on desktop AND portrait phones!
     const aspect = this.width / this.height;
-    const effDist = this.camDist * Math.max(1, 0.96 / Math.max(0.45, aspect));
-    const target: [number, number, number] = [0, 0.34, 0];
+    const effDist = this.camDist * Math.max(1, 1.38 / Math.max(0.38, aspect));
+    const target: [number, number, number] = [0, 0.38, 0];
     const ex = target[0] + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effDist;
     const ey = target[1] + Math.sin(this.camPitch) * effDist;
     const ez = target[2] + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effDist;
@@ -801,7 +932,7 @@ export class WebGpuLiquids {
     fd[76] = mat.scatterColor[0]; fd[77] = mat.scatterColor[1]; fd[78] = mat.scatterColor[2]; fd[79] = mat.glow;
     fd[80] = mat.f0; fd[81] = mat.roughness; fd[82] = mat.grain; fd[83] = mat.foam;
     fd[84] = mat.kind; fd[85] = BASIN_DIMS.halfW; fd[86] = BASIN_DIMS.height; fd[87] = BASIN_DIMS.halfD;
-    fd[88] = this.width; fd[89] = this.height; fd[90] = this.surfW; fd[91] = this.surfH;
+    fd[88] = this.width; fd[89] = this.height; fd[90] = nx; fd[91] = nz;
     fd[92] = topStride; fd[93] = thickStride; fd[94] = densityNorm; fd[95] = 0;
     this.device.queue.writeBuffer(this.frameUniformBuf, 0, fd);
 
@@ -869,48 +1000,82 @@ export class WebGpuLiquids {
     }
     op.end();
 
-    // ---- 4. Particle Depth + Thickness/Foam (Surface Resolution) ----
-    const dp = enc.beginRenderPass({
-      colorAttachments: [{ view: this.surfDepthA.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-      depthStencilAttachment: { view: this.surfDepthHw.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
-      ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {}),
-    });
-    dp.setPipeline(this.pipePartDepth);
-    dp.setBindGroup(0, this.bgPart);
-    dp.draw(6, gpuParticles);
-    dp.end();
-
-    const thp = enc.beginRenderPass({
-      colorAttachments: [{ view: this.thickTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-    });
-    thp.setPipeline(this.pipePartThick);
-    thp.setBindGroup(0, this.bgPart);
-    thp.draw(6, Math.floor(gpuParticles / thickStride));
-    thp.end();
-
-    // ---- 5. Separable Bilateral Depth Smoothing ----
-    for (let k = 0; k < this.budget.smoothPasses; k++) {
-      const ph = enc.beginRenderPass({
-        colorAttachments: [{ view: this.surfDepthB.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-      });
-      ph.setPipeline(this.pipeBilateral); ph.setBindGroup(0, this.bgBlurH); ph.draw(3); ph.end();
-
-      const pv = enc.beginRenderPass({
-        colorAttachments: [{ view: this.surfDepthA.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-      });
-      pv.setPipeline(this.pipeBilateral); pv.setBindGroup(0, this.bgBlurV); pv.draw(3); pv.end();
-    }
-
-    // ---- 6. Composite Surface + Front Glass Basin Walls ----
+    // ---- 4. Liquid Surface Rendering ----
     const outView = this.ctx.getCurrentTexture().createView();
-    const cpOut = enc.beginRenderPass({
-      colorAttachments: [{ view: outView, clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-      ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } } : {}),
-    });
-    cpOut.setPipeline(this.pipeComposite);
-    cpOut.setBindGroup(0, this.bgComposite);
-    cpOut.draw(3);
-    cpOut.end();
+    if (this.materialId === 'water') {
+      // Hybrid MLS-MPM -> smoothed height-field mesh + 4 flush glass cross-sections + fine spray!
+      const wgHf = Math.ceil((nx * nz) / 64);
+      const hp = enc.beginComputePass(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : undefined);
+      hp.setPipeline(this.pipeExtractH); hp.setBindGroup(0, this.bgExtractH); hp.dispatchWorkgroups(wgHf);
+      for (let k = 0; k < 2; k++) {
+        hp.setPipeline(this.pipeSmoothHH); hp.setBindGroup(0, this.bgSmoothHH); hp.dispatchWorkgroups(wgHf);
+        hp.setPipeline(this.pipeSmoothHV); hp.setBindGroup(0, this.bgSmoothHV); hp.dispatchWorkgroups(wgHf);
+      }
+      hp.end();
+
+      const bp = enc.beginRenderPass({
+        colorAttachments: [{ view: outView, clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } } : {}),
+      });
+      bp.setPipeline(this.pipeBgBlit);
+      bp.setBindGroup(0, this.bgComposite);
+      bp.draw(3);
+      bp.end();
+
+      const gx = nx - 1, gz = nz - 1;
+      const waterVertCount = gx * gz * 6 + (gx * 2 + gz * 2) * 6;
+      const wp = enc.beginRenderPass({
+        colorAttachments: [{ view: outView, loadOp: 'load', storeOp: 'store' }],
+        depthStencilAttachment: { view: this.sceneDepthTex.createView(), depthLoadOp: 'load', depthStoreOp: 'store' },
+      });
+      wp.setPipeline(this.pipeWaterMesh);
+      wp.setBindGroup(0, this.bgWaterRender);
+      wp.draw(waterVertCount);
+      wp.setPipeline(this.pipeWaterSpray);
+      wp.setBindGroup(0, this.bgWaterRender);
+      wp.draw(6, gpuParticles);
+      wp.end();
+    } else {
+      // Honey, Slime, Snow, Sand keep the bilateral SSFR pipeline unchanged (0 compiles on switch!)
+      const dp = enc.beginRenderPass({
+        colorAttachments: [{ view: this.surfDepthA.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: this.surfDepthHw.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {}),
+      });
+      dp.setPipeline(this.pipePartDepth);
+      dp.setBindGroup(0, this.bgPart);
+      dp.draw(6, gpuParticles);
+      dp.end();
+
+      const thp = enc.beginRenderPass({
+        colorAttachments: [{ view: this.thickTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+      });
+      thp.setPipeline(this.pipePartThick);
+      thp.setBindGroup(0, this.bgPart);
+      thp.draw(6, Math.floor(gpuParticles / thickStride));
+      thp.end();
+
+      for (let k = 0; k < this.budget.smoothPasses; k++) {
+        const ph = enc.beginRenderPass({
+          colorAttachments: [{ view: this.surfDepthB.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+        });
+        ph.setPipeline(this.pipeBilateral); ph.setBindGroup(0, this.bgBlurH); ph.draw(3); ph.end();
+
+        const pv = enc.beginRenderPass({
+          colorAttachments: [{ view: this.surfDepthA.createView(), clearValue: { r: 100, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+        });
+        pv.setPipeline(this.pipeBilateral); pv.setBindGroup(0, this.bgBlurV); pv.draw(3); pv.end();
+      }
+
+      const cpOut = enc.beginRenderPass({
+        colorAttachments: [{ view: outView, clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } } : {}),
+      });
+      cpOut.setPipeline(this.pipeComposite);
+      cpOut.setBindGroup(0, this.bgComposite);
+      cpOut.draw(3);
+      cpOut.end();
+    }
 
     const gp = enc.beginRenderPass({
       colorAttachments: [{ view: outView, loadOp: 'load', storeOp: 'store' }],
@@ -966,6 +1131,10 @@ export class WebGpuLiquids {
     this.gridBuf?.destroy();
     this.floaterBuf?.destroy();
     this.floaterForceBuf?.destroy();
+    this.waterHeightA?.destroy();
+    this.waterHeightB?.destroy();
+    this.waterFoamA?.destroy();
+    this.waterFoamB?.destroy();
     this.forceZeroBuf?.destroy();
     for (const s of this.forceStage) s.destroy();
     this.forceStage = [];
