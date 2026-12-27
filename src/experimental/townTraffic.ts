@@ -1,21 +1,28 @@
-import { RoadGraph } from '../ai/roadGraph';
 import { buildNavTile, type NavGeometry } from '../ai/navigation/build';
 import { NavMesh } from '../ai/navigation/mesh';
 import { roadStation, type RoadAlignment, type RoadStation, type layoutRoads } from './worldRoads';
 
+// The urban kit owns RoadGraph. Callers supply its constructor so consumers
+// of terrain, navigation and town files need no dependency on the kit.
+interface StreetGraph {
+  readonly nodes: readonly { x: number; z: number }[];
+  addNode(x: number, z: number, signal: boolean, phase?: number, shape?: boolean): { id: number };
+  addEdge(from: number, to: number, speed: number, width: number): unknown;
+  getSignalState(node: number, dx: number, dz: number, time: number): 'green' | 'yellow' | 'red';
+}
 type Layout = ReturnType<typeof layoutRoads>;
 export function beside(p: RoadStation, offset: number) {
   return { ...p, x: p.x - p.dz * offset, z: p.z + p.dx * offset };
 }
 const extent = (r: RoadAlignment) => r.line.at(-1)!.s;
 const walk = (r: RoadAlignment) => (r.style.width + r.style.sidewalk) * 0.5;
-function link(graph: RoadGraph, a: number, b: number, width: number) {
+function link(graph: StreetGraph, a: number, b: number, width: number) {
   if (a === b) return;
   graph.addEdge(a, b, 10, width);
   graph.addEdge(b, a, 10, width);
 }
 /** The centreline and footpaths are separate routing graphs. An overpass has no shared node. */
-export function townRoutes(layout: Layout) {
+export function townRoutes<G extends StreetGraph>(layout: Layout, RoadGraph: new () => G) {
   const streets = new RoadGraph(),
     paths = new RoadGraph();
   const signals = layout.crossings.map((c) => streets.addNode(c.x, c.z, true));
@@ -114,7 +121,7 @@ export interface TownTraveller {
   speed: number;
   stopped: boolean;
 }
-export class TownTraffic {
+export class TownTraffic<G extends StreetGraph> {
   readonly routes;
   readonly cars: TownTraveller[] = [];
   readonly people: TownTraveller[] = [];
@@ -124,8 +131,9 @@ export class TownTraffic {
     readonly layout: Layout,
     cars: number,
     people: number,
+    RoadGraph: new () => G,
   ) {
-    this.routes = townRoutes(layout);
+    this.routes = townRoutes(layout, RoadGraph);
     const spawn = (list: TownTraveller[], count: number, onFoot: boolean) => {
       const eligible = layout.roads.filter((r) => extent(r) > 8 && (!onFoot || r.style.sidewalk > 0));
       const slots = eligible.map((r) => Math.max(1, Math.floor(extent(r) / (onFoot ? 3 : 11))));

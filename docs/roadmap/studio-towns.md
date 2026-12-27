@@ -25,13 +25,14 @@ node scripts/build-town.mjs sketch.town.json town.play.json
 A game can also build the same file directly from the sketch. Only the final interchange data rounds computed positions to micrometres. For example
 
 ```ts
+import { RoadGraph } from 'fresnel-engine/urban';
 import { readTown, townBytes, planTown, TownTraffic, townNavigation } from 'fresnel-engine/experimental';
 
 const sketch = readTown(await (await fetch('./sketch.town.json')).text());
 const bytes = townBytes(sketch);
 const { layout } = planTown(sketch.source, sketch.document);
 const { cars, people } = sketch.document.town;
-const traffic = new TownTraffic(layout, cars, people);
+const traffic = new TownTraffic(layout, cars, people, RoadGraph);
 const navigation = townNavigation(layout);
 traffic.advance(1 / 30);
 for (const car of traffic.cars) console.log(traffic.pose(car, false));
