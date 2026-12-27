@@ -61,6 +61,7 @@ async function boot(): Promise<void> {
   const kit = new Kit();
   const files = kit.load(`${import.meta.env.BASE_URL}models`, ['boat', 'coast', 'sea'], __VERSION__);
   pipeline = await GamePipeline.create(scene, camera, {
+    ...(query.get('benchGpu') === '1' ? { renderer: { trackTimestamp: true } } : {}),
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
     // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
     governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
@@ -116,7 +117,10 @@ async function boot(): Promise<void> {
   // For automated sessions: read the story, and play on without drawing.
   Object.assign(window, {
     stormRescue: {
-      version: __VERSION__, tier: tier.name, backend: pipe.backendName, game: play, loop,
+      version: __VERSION__, tier: tier.name, backend: pipe.backendName, game: play, loop, world,
+      get gpuMs() { return pipe.gpuTimer?.total ?? 0; },
+      get renderScale() { return pipe.governor.budget.renderScale; },
+      get waterPro() { return world.waterProActive; },
       get state() {
         const { story, boat, mode } = play;
         return {

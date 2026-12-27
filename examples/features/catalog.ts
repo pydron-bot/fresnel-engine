@@ -182,6 +182,32 @@ uniforms.uWakeOrigin.value.set(wake.originX, wake.originZ);`,
     keywords: ['water', 'ocean', 'wake', 'splash', 'boat', 'buoyancy'],
   },
   {
+    slug: 'open-water',
+    title: 'Open Water Pro',
+    summary: 'Opt-in StormSea upgrade: WebGPU Stockham FFT cascades, shore refraction & breakers, wet sand/rocks, caustics, Snell window, split waterline, lens drops, raised Kelvin V-wake & GPU floaters.',
+    area: 'Water',
+    layer: 'experimental',
+    icon: '🌊',
+    tint: 'linear-gradient(135deg,#086788,#0a2f4a)',
+    about: [
+      'Built directly on top of <code>StormSea</code> via <code>fresnel-engine/experimental</code> (zero download cost for games that do not import it).',
+      '<b>Phone &amp; WebGL 2</b> stay on the classic 6-wave Gerstner path. <b>High WebGPU</b> adds 2×128² Stockham FFT cascades, shore physics, Beer-Lambert optics, chromatic caustics, Langmuir streaks, raised Kelvin V-wake, dry cockpit cutout, and 256 GPU floaters. <b>Ultra WebGPU</b> upgrades to 256²+128²+128² cascades and 512 floaters.',
+      'Four benchmark scenes: <b>Open sea</b>, <b>Island &amp; quay</b>, <b>Boat &amp; wake</b>, and <b>Underwater</b> (with Snell\'s window, god rays, marine snow, split waterline &amp; lens runoff drops). Toggle <b>Old vs New</b> from the exact same camera.',
+    ],
+    cost: [
+      ['Budgets', 'high WebGPU <= +2.5 ms, ultra <= +5.0 ms at 1920×1080 (P1000)'],
+      ['CPU/GPU sync', 'StormSea.sample() agrees with drawn long-wave swell within 2.5 cm'],
+      ['Backends', 'WebGPU (full FFT compute) and WebGL 2 (classic StormSea fallback)'],
+    ],
+    snippet: `import { OpenWaterPro } from 'fresnel-engine/experimental';
+const water = new OpenWaterPro(renderer, { tier: 'high', depthAt, barriers });
+scene.add(water.group);
+water.attachCamera(camera);
+water.update(renderer, dt, camera, sunDir, boatPose);`,
+    docs: [{ label: 'Open Water Pro guide', href: GH + 'docs/guides/open-water-pro.md' }],
+    keywords: ['ocean', 'fft', 'stormsea', 'breakers', 'caustics', 'snell', 'underwater', 'waterline', 'wake', 'floaters'],
+  },
+  {
     slug: 'night-streets',
     title: 'Night streets',
     summary: 'Street-lamp light streaks on wet roads and steam rising from manholes, tuned by time of day and wetness.',

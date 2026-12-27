@@ -136,6 +136,7 @@ export default defineConfig({
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
+        featOpenWater: resolve(__dirname, 'examples/features/open-water/index.html'),
         featNight: resolve(__dirname, 'examples/features/night-streets/index.html'),
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
