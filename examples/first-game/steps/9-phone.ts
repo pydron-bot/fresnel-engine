@@ -21,12 +21,12 @@ const sky = new GameSky(scene, pipeline, { hour: 18.8, timeOfDay: 'keyframes' })
 sky.aerosol = 3; // haze: a big glow round the low sun
 // The sky's own clouds are for strong machines. A phone gets this one light sheet.
 const clouds = new CloudSheet({ radius: 1500, coverage: 0.65 });
-clouds.mesh.visible = pipeline.tier === 'phone' || pipeline.tier === 'low';
 scene.add(clouds.mesh);
 
 const sunlight = new THREE.Color();
 function updateSky(dt: number): void {
   sky.update(camera.position, dt);
+  clouds.mesh.visible = pipeline.tier === 'phone' || pipeline.tier === 'low';
   sunlight.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
   const { sunDir, skyHorizon: horizon, skyZenith: zenith } = sky;
   clouds.setLighting({ sunDir, sunColor: sunlight, horizon, zenith });
@@ -54,7 +54,7 @@ const ground = new TerrainSystem(scene, {
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
 // 900 trees, anywhere but on the trail. The same seed gives the same wood every time.
-const random = new SeededRandom(7);
+let random = new SeededRandom(7);
 const plant = (kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant =>
   ({ kind, x, y: heightAt(x, z), z, scale, turn: random.range(0, 6), seed: random.next() });
 const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
@@ -69,11 +69,13 @@ const wind = buildWind();
 const plants = new FoliageField({
   budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees,
   kinds: ['grass', 'flowers'], coverPerKind: 5000,
-  cover: (left, top, side, density) => Array.from({ length: 5000 * density }, () => {
-    const x = left + random.next() * side, z = top + random.next() * side;
-    const size = offTrail(x, z) < 3 ? 0 : random.range(0.5, 1); // none on the trail
-    return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, size);
-  }),
+  cover: (left, top, side, density) => {
+    random = new SeededRandom(left * 1000 + top); // the same grass when we come back
+    return Array.from({ length: 5000 * density }, () => {
+      const x = left + random.next() * side, z = top + random.next() * side;
+      return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, random.range(0.5, 1));
+    }).filter(({ x, z }) => offTrail(x, z) > 3);
+  },
 });
 scene.add(plants.group);
 plants.prepare(pipeline.renderer); // trees far away are pictures: take them now
@@ -162,9 +164,10 @@ function readControls(dt: number) {
 }
 let keys = readControls(0);
 const getIn = touch.visible ? 'Tap Car to get in' : 'E: get in the car';
-// Too slow for this machine? Draw less. Time to spare? Draw more.
+// Too slow for this machine? Then draw less.
 const quality = new QualityManager({
-  initial: pipeline.tier, notifyInitial: false, onChange: (tier) => pipeline.setQuality(tier),
+  initial: pipeline.tier, maxTier: pipeline.tier, notifyInitial: false,
+  onChange: (tier) => pipeline.setQuality(tier),
 });
 const rig = new GameCameraRig(camera, heightAt);
 rig.yaw = 1.5;
@@ -210,7 +213,7 @@ const help = touch.visible
   : 'W A S D: walk and drive · Shift: run · E: the car · Drag: look round';
 card('Night Round', `Six beacons stand on the hills. Light them all before dark.\n${help}`, 'Start');
 
-await pipeline.prewarm(); // get everything ready while it still says Loading, or it stutters later
+await pipeline.prewarm(); // get everything ready now, or it stutters later
 let time = 0;
 const noBoat = new THREE.Vector4(); // the wind can also come from a boat. We have none
 new EngineLoop({
@@ -230,7 +233,7 @@ new EngineLoop({
       audio.playImpact();
     }
     const { x, y, z } = car.position;
-    if (car.speed > 5) fire.emitTireSmoke(x, y, z, sunDir.x, sunDir.z);
+    if (car.speed > 5) fire.emitTireSmoke(x, y, z, 0, 0);
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {

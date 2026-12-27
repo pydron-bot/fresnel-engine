@@ -40,7 +40,7 @@ const ground = new TerrainSystem(scene, {
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
 // 900 trees, anywhere but on the trail. The same seed gives the same wood every time.
-const random = new SeededRandom(7);
+let random = new SeededRandom(7);
 const plant = (kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant =>
   ({ kind, x, y: heightAt(x, z), z, scale, turn: random.range(0, 6), seed: random.next() });
 const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
@@ -55,11 +55,13 @@ const wind = buildWind();
 const plants = new FoliageField({
   budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees,
   kinds: ['grass', 'flowers'], coverPerKind: 5000,
-  cover: (left, top, side, density) => Array.from({ length: 5000 * density }, () => {
-    const x = left + random.next() * side, z = top + random.next() * side;
-    const size = offTrail(x, z) < 3 ? 0 : random.range(0.5, 1); // none on the trail
-    return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, size);
-  }),
+  cover: (left, top, side, density) => {
+    random = new SeededRandom(left * 1000 + top); // the same grass when we come back
+    return Array.from({ length: 5000 * density }, () => {
+      const x = left + random.next() * side, z = top + random.next() * side;
+      return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, random.range(0.5, 1));
+    }).filter(({ x, z }) => offTrail(x, z) > 3);
+  },
 });
 scene.add(plants.group);
 plants.prepare(pipeline.renderer); // trees far away are pictures: take them now
@@ -186,7 +188,7 @@ new EngineLoop({
     const hit = car.update(dt, playing && driving ? drive : null, sunDir, sunColor, night, [], walls);
     if (hit && Math.abs(car.speed) > 2) rig.addShake(0.5); // it ran into something
     const { x, y, z } = car.position;
-    if (car.speed > 5) fire.emitTireSmoke(x, y, z, sunDir.x, sunDir.z);
+    if (car.speed > 5) fire.emitTireSmoke(x, y, z, 0, 0);
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {

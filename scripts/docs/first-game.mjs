@@ -136,6 +136,18 @@ const hold = async (page, key, seconds) => {
   await page.keyboard.up(key);
   await page.evaluate(() => advance(0.2));
 };
+/** Hold the pedal from `at`, looking along `yaw`: the highest speed, how far, and where it ended. */
+async function drive(page, [x, z], yaw, seconds) {
+  await page.evaluate(([x, z, yaw]) => ((game.car.speed = 0), put(game.car, x, z, yaw), advance(0.2)), [x, z, yaw]);
+  await page.keyboard.down('KeyW');
+  const end = await page.evaluate(async (seconds) => {
+    let fast = 0;
+    await advance(seconds, () => void (fast = Math.max(fast, game.car.speed)));
+    return { fast, x: game.car.position.x, z: game.car.position.z };
+  }, seconds);
+  await page.keyboard.up('KeyW');
+  return { ...end, far: Math.hypot(end.x - x, end.z - z) };
+}
 const text = (page, id) => page.textContent('#' + id);
 
 // ---------------------------------------------------------------- what each step brings, and must keep
@@ -217,21 +229,20 @@ const CHECKS = {
     assert.match(await text(page, 'hint'), /get in/);
     await hold(page, 'KeyE', 0.2);
     assert.equal(await page.evaluate(() => game.driving), true, 'E does not get in');
-    const { hut } = await page.evaluate(() => ({ hut: game.hut.position.toArray() }));
-    await page.evaluate(([x, , z]) => (put(game.car, x - 16, z, Math.PI / 2), advance(0.2)), hut);
-    await page.keyboard.down('KeyW');
-    const run = await page.evaluate(async ([x, , z]) => {
-      let fast = 0;
-      await advance(4, () => void (fast = Math.max(fast, game.car.speed)));
-      return { fast, x: x - game.car.position.x, z: Math.abs(z - game.car.position.z) };
-    }, hut);
-    await page.keyboard.up('KeyW');
-    assert.ok(run.fast > 5, `the car only reached ${run.fast.toFixed(1)} m/s`);
-    assert.ok(run.x > 4 || run.z > 3, `the car went through the hut's wall: ${JSON.stringify(run)}`);
+    const go = await drive(page, [12, 71], -1.5, 2);
+    assert.ok(go.fast > 5 && go.far > 6, `the car only reached ${go.fast.toFixed(1)} m/s in ${go.far.toFixed(1)} m`);
     await hold(page, 'KeyE', 0.2);
     assert.equal(await page.evaluate(() => game.driving || !game.walker.group.visible), false, 'E does not get out');
   },
   7: async (page) => {
+    await page.evaluate(() => (put(game.walker, game.car.position.x + 3, game.car.position.z, 0), advance(0.2)));
+    await hold(page, 'KeyE', 0.2);
+    const [x, , z] = await page.evaluate(() => game.hut.position.toArray());
+    const run = await drive(page, [x, z - 17], 0, 4);
+    assert.ok(run.fast > 5 && run.z > z - 12 && run.z < z - 3, `the hut's wall is at ${z - 3}: the car did ${run.fast.toFixed(1)} m/s and stopped at ${run.z.toFixed(1)}`);
+    await hold(page, 'KeyE', 0.2);
+  },
+  8: async (page) => {
     // Before anything else: the title is up, the clock stands, and nothing sounds until the tap.
     assert.equal(await page.evaluate(() => `${game.state} ${game.audio.isEnabled}`), 'title false');
     await page.evaluate(() => advance(2));
@@ -339,8 +350,8 @@ try {
       await page.evaluate(hands);
       const cost = await picture(page, page.where);
       // The title first, where there is one, then everything the steps before could do.
-      if (step >= 7) await CHECKS[7](page);
-      for (let k = step < 3 ? step : 3; k <= Math.min(step, 6); k++) await CHECKS[k](page);
+      if (step >= 8) await CHECKS[8](page);
+      for (let k = step < 3 ? step : 3; k <= Math.min(step, 7); k++) await CHECKS[k](page);
       let more = '';
       if (step === STEPS.length) {
         await page.evaluate(async () => {
