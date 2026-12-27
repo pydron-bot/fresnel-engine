@@ -69,8 +69,26 @@ export * from '../ui/hudLayout';
 export * from '../ui/hudRuntime';
 export * from './imports';
 export * from './net';
+export * from './openWaterPro';
 export * from './fracture';
 
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';
 export { DesignedFoliageField } from './trees/field';
+export { buildCottage, houseSteps, timberCottage, type BuiltHouse } from './buildings/cottage';
+export { buildingBudgets, type BuildingStyle, type Distance, type HouseMesh } from './buildings/surface';
+export { cottageLimits, type CottageRecipe, type HouseLayout } from './buildings/layout';
+export { villageSteps, houseWeights, type CottageSite } from './buildings/village';
+export { garageTrack, parkingHeight } from './buildings/garage';
+export { buildStreetHouse } from './buildings/street';
+export {
+  design as buildingDesign,
+  rollDesign,
+  type Design as BuildingDesign,
+  type Parcel as BuildingParcel,
+} from './buildings/parcel';
+export { districtSteps, type Lot as BuildingLot } from './buildings/district';
+
+// Ground that keeps what pressed into it (tire tracks, footprints, drag marks, craters)
+export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKind, type GroundKindParams, type GroundStamp, type ReactingGround, type ReactingGroundOptions, type ReactingGroundStats, type StampShape } from '../webgpu/terrain/reactingGround';
+export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';

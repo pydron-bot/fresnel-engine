@@ -1,0 +1,402 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    14px/1.35 system-ui,
+    sans-serif;
+  color: #fff8ea;
+  --glass: #14212bb8;
+  --line: #ffffff24;
+  --warm: #ffcf8a;
+  --ink: #14212b;
+  --top: max(env(safe-area-inset-top), 16px);
+  --side: max(env(safe-area-inset-left), env(safe-area-inset-right), 16px);
+  --low: max(env(safe-area-inset-bottom), 14px);
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #1c2740;
+}
+canvas {
+  display: block;
+  touch-action: none;
+}
+[hidden] {
+  display: none !important;
+}
+#cover {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(#18224a, #4c4680 45%, #c66f70 62%, #16233a 63%, #0e1930);
+  transition: opacity 0.9s;
+  pointer-events: none;
+}
+#cover.gone {
+  opacity: 0;
+}
+/* The title stays readable in front of anything. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 130px;
+  z-index: 1;
+  background: linear-gradient(#0b1522a6, #0b15224d 45%, transparent);
+  pointer-events: none;
+}
+header,
+aside,
+footer,
+#panel,
+#busy,
+#tags {
+  position: fixed;
+  z-index: 2;
+}
+header,
+aside {
+  top: var(--top);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  left: var(--side);
+  gap: 13px;
+}
+aside {
+  right: var(--side);
+}
+header div {
+  text-shadow: 0 1px 10px #0b1522aa;
+}
+small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.86;
+}
+h1 {
+  font:
+    600 24px/1.1 Georgia,
+    serif;
+  letter-spacing: -0.4px;
+  margin: 0;
+}
+button,
+a,
+select,
+input {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  border: 0;
+  border-radius: 13px;
+}
+button,
+header a,
+#kinds a {
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+aside button,
+header a,
+footer nav,
+#busy,
+#tags span {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+header a {
+  font: 26px Georgia;
+  width: 44px;
+  padding: 0 0 4px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--warm);
+  outline-offset: 2px;
+}
+button {
+  background: none;
+}
+@media (hover: hover) {
+  aside button:hover,
+  footer button:hover,
+  #kinds a:hover {
+    background-color: #ffffff1f;
+  }
+}
+[aria-pressed='true'],
+[aria-expanded='true'],
+#kinds [aria-current] {
+  background: var(--warm) !important;
+  color: var(--ink);
+}
+
+/* What to do, and below it every kind of building in one row. */
+footer {
+  left: 0;
+  right: 0;
+  bottom: var(--low);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+footer nav {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 17px;
+  max-width: calc(100vw - 2 * var(--side));
+  pointer-events: auto;
+}
+#kinds {
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+#kinds::-webkit-scrollbar {
+  display: none;
+}
+#kinds a {
+  padding: 0 12px;
+  flex: none;
+}
+#home {
+  font-size: 21px;
+  min-width: 44px;
+  padding: 0;
+}
+#busy {
+  left: 50%;
+  bottom: calc(var(--low) + 124px);
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border-radius: 22px;
+  white-space: nowrap;
+}
+
+/* Settings: a card at the side, on a phone held upright a sheet at the bottom. */
+#panel {
+  top: calc(var(--top) + 56px);
+  right: var(--side);
+  width: 316px;
+  max-height: calc(100dvh - var(--top) - 56px - var(--low) - 122px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #14212be8;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 10px 16px 16px;
+  z-index: 4;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+}
+.row b {
+  font: 600 20px Georgia;
+  margin-right: auto;
+}
+#panel input,
+#panel select,
+#panel button {
+  background: #ffffff16;
+  padding: 0 11px;
+}
+#panel option {
+  color: #14212b;
+}
+#panel input {
+  accent-color: var(--warm);
+  min-width: 0;
+}
+#panel input[type='range'] {
+  display: block;
+  margin: 0;
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  background: none;
+  touch-action: pan-y;
+}
+#panel input[type='checkbox'] {
+  width: 24px;
+  min-height: 24px;
+}
+#fields label {
+  display: block;
+  margin-top: 6px;
+}
+#fields output {
+  float: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rule label,
+.rule select,
+.dice {
+  width: 100%;
+}
+.rule input:not([type='checkbox']) {
+  width: 100%;
+}
+.rule label {
+  min-width: 0;
+}
+#panel .rule button {
+  min-width: 68px;
+  min-height: 40px;
+}
+#panel .dice {
+  margin: 6px 0;
+  background: var(--warm);
+  color: var(--ink);
+}
+#panel p {
+  margin: 10px 0 0;
+  opacity: 0.85;
+}
+#panel p a {
+  color: var(--warm);
+}
+#stats {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+#tags {
+  inset: 0;
+  pointer-events: none;
+}
+#tags span {
+  position: absolute;
+  transform: translate(-50%, 8px);
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.handle {
+  position: fixed;
+  z-index: 3;
+  background: var(--warm);
+  color: var(--ink);
+  border: 2px solid #fff9e9;
+  box-shadow: 0 3px 14px #0b152266;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  font-size: 22px;
+  border-radius: 50%;
+}
+@media (max-width: 630px), (max-height: 500px) {
+  :root {
+    --top: max(9px, env(safe-area-inset-top));
+    --side: max(9px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --low: max(9px, env(safe-area-inset-bottom));
+  }
+  header {
+    gap: 9px;
+  }
+  h1 {
+    font-size: 18px;
+  }
+  aside {
+    gap: 5px;
+  }
+  button,
+  #kinds a {
+    padding: 0 11px;
+  }
+}
+/* Upright phone: the sheet leaves the upper half to the building. */
+@media (max-width: 630px) {
+  #panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 46dvh;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(var(--low) + 8px);
+  }
+  #panel > .row:first-child {
+    position: sticky;
+    top: -10px;
+    background: #14212b;
+    margin: -10px -16px 0;
+    padding: 6px 16px 2px;
+    z-index: 1;
+  }
+}
+@media (max-width: 400px) {
+  footer button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  #tags span {
+    font-size: 11px;
+    padding: 4px 5px;
+  }
+  small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 345px) {
+  small {
+    display: none;
+  }
+  h1 {
+    font-size: 16px;
+    max-width: 96px;
+  }
+  aside button {
+    padding: 0 8px;
+  }
+}
+/* Phone on its side: both rows become one. */
+@media (max-height: 500px) {
+  footer {
+    flex-direction: row;
+    justify-content: center;
+    padding: 0 var(--side);
+  }
+  footer nav {
+    min-width: 0;
+  }
+  #actions {
+    flex: none;
+  }
+  #busy {
+    bottom: calc(var(--low) + 64px);
+  }
+  #panel {
+    top: calc(var(--top) + 50px);
+    max-height: calc(100dvh - var(--top) - 50px - var(--low) - 62px);
+    width: 300px;
+  }
+}

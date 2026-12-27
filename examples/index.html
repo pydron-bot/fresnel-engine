@@ -140,6 +140,19 @@
       .game-pair .actions {margin:0 18px 18px;flex-wrap:wrap}
       .game-pair .btn {white-space:normal;text-align:center}
       @media(max-width:685px){.game-pair{grid-template-columns:1fr}.game-pair h2{font-size:19px}}
+      .tryouts { margin:0 0 32px; background:#101e30; border:1px solid #32445c; border-radius:14px; padding:18px; }
+      .tryouts-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-bottom:14px; }
+      .tryouts-head h2 { font-size:21px; }
+      .tryouts-head p { flex:1 1 260px; color:#bfcede; font-size:15px; line-height:1.45; }
+      .tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+      .tiles a { display:flex; flex-direction:column; min-width:0; text-decoration:none; color:#eef4fc; background:#0b1726; border:1px solid #32445c; border-radius:11px; overflow:hidden; }
+      .tiles a:hover, .tiles a:focus-visible { border-color:#ffcf91; }
+      .tiles img { width:100%; height:auto; aspect-ratio:8/5; object-fit:cover; display:block; }
+      .tiles b { font-size:15px; line-height:1.25; margin:10px 12px 3px; }
+      .tiles span { font-size:13px; line-height:1.4; color:#b7c6d8; margin:0 12px 12px; }
+      .tryouts a.btn { display:inline-flex; align-items:center; min-height:44px; font-size:13.5px; }
+      @media(max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:420px){.tryouts{padding:14px 12px}.tiles{gap:9px}.tiles b{font-size:14px;margin:9px 9px 3px}.tiles span{margin:0 9px 10px}}
     </style>
   </head>
   <body>
@@ -192,6 +205,26 @@
           <p>Visit Port Sterling’s freight yard, pick up a job from Nell or drive a fire truck in the rain. Drive 25 vehicles across seven maps or race 21 After Hours contracts.</p>
           <div class="actions"><a class="btn primary" href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=sports&amp;hour=17.5">Street Detail</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase">Port Sterling</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=16.5&amp;quay=1">Freight yard</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=6.5">First light</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=20&amp;rain=1&amp;vehicle=firetruck">Wet shift</a><a class="btn" href="./studio/curbside.html?map=sterling">Edit Port Sterling</a><a class="btn" href="./curbside-city/index.html?course=driving">Proving Ground</a><a class="btn" href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=pickup&amp;rain=1&amp;hour=18">Pickup</a><a class="btn" href="./curbside-city/index.html?afterhours=1">Play After Hours</a><a class="btn" href="./curbside-city/index.html?map=northridge&amp;afterhours=1">Northridge</a><a class="btn" href="./curbside/index.html">Offline edition</a></div>
         </article>
+      </section>
+      <section class="tryouts" id="features" aria-labelledby="features-title">
+        <div class="tryouts-head">
+          <h2 id="features-title">Engine Features</h2>
+          <p>One page for each feature: a live scene, controls, what it costs and the code. New here:</p>
+          <a class="btn primary" href="./features/index.html">All features</a>
+        </div>
+        <div class="tiles">
+          <a href="./features/open-water/index.html"><img loading="lazy" src="./hub/field/open-water.jpg" alt="A boat on a rough sea" width="640" height="400" /><b>Open water</b><span>Swell, foam, wakes and what lies below</span></a>
+          <a href="./features/buildings/index.html"><img loading="lazy" src="./hub/field/buildings.jpg" alt="A harbour town at dusk, mirrored in the water" width="640" height="400" /><b>Buildings from rules</b><span>A town, a skyline, a cottage: roll another one</span></a>
+          <a href="./features/ground-tracks/index.html"><img loading="lazy" src="./hub/field/ground-tracks.jpg" alt="A small red car leaves tracks in deep snow" width="640" height="400" /><b>Ground that remembers</b><span>Tracks and prints in snow, sand, mud and grass</span></a>
+          <a href="./features/lens-light/index.html"><img loading="lazy" src="./hub/field/lens-light.jpg" alt="A lighthouse in front of the setting sun" width="640" height="400" /><b>Light in the lens</b><span>Flares, lamps in mist, night rain, a rainbow</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn" href="./features/fracture/index.html">Things that break</a>
+          <a class="btn" href="./features/tree-designer/index.html">30 kinds of tree</a>
+          <a class="btn" href="./features/sound-space/index.html">3D sound</a>
+          <a class="btn auto" href="./studio/world.html?world=roads">Studio: draw a road</a>
+          <a class="btn auto" href="./studio/home.html">Studio: design trees and buildings</a>
+        </div>
       </section>
       <section class="milestones" id="milestones" aria-labelledby="milestone-title">
         <h2 id="milestone-title">Engine milestones</h2>
@@ -324,24 +357,6 @@
         Explore individual systems below or try a game in Auto Demo mode.
       </p>
       <div class="grid">
-        <div class="card" style="border-color:rgba(127,216,255,0.4)">
-          <div>
-            <div class="tag">Feature catalog · live demos with controls</div>
-            <h2>Engine Features</h2>
-            <p>One page per engine feature, each with a small live demo, controls to try the options, and a short explanation with its cost and a code sample: clustered local lighting, explosions and fire, colour grade and neon, weather and wet streets, water that reacts, a physics playground, things that break, night streets. Every setting is saved in the URL, so you can share a setup.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./features/roadmap/index.html">Try the roadmap</a>
-            <a class="btn auto" href="./studio/home.html">Open Studio</a>
-            <a class="btn" href="./features/index.html">Browse features</a>
-            <a class="btn" href="./features/clustered-lighting/index.html">💡 Clustered lights</a>
-            <a class="btn" href="./features/colour-grade/index.html">🎨 Colour grade</a>
-            <a class="btn" href="./features/water-interaction/index.html">🌊 Water</a>
-            <a class="btn" href="./features/physics/index.html">🧱 Physics</a>
-            <a class="btn" href="./features/fracture/index.html">🏺 Things that break</a>
-            <a class="btn" href="./features/animation/index.html">🚶 Animation</a>
-          </div>
-        </div>
         <div class="card">
           <div>
             <div class="tag">Deep-dive lab · WebGPU / TSL · Engine modules · 1:1 port</div>

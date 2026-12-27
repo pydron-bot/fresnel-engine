@@ -13,7 +13,7 @@ export interface FeatureInfo {
   summary: string;
   area: FeatureArea;
   /** Where it sits in the 7.0 split (docs/SPLIT_7_0.md). */
-  layer: 'core' | 'kit:urban' | 'kit:vehicles' | 'kit:characters' | 'kit:combat';
+  layer: 'core' | 'experimental' | 'kit:urban' | 'kit:vehicles' | 'kit:characters' | 'kit:combat';
   icon: string;
   /** Card background (CSS gradient). */
   tint: string;
@@ -182,6 +182,32 @@ uniforms.uWakeOrigin.value.set(wake.originX, wake.originZ);`,
     keywords: ['water', 'ocean', 'wake', 'splash', 'boat', 'buoyancy'],
   },
   {
+    slug: 'open-water',
+    title: 'Open Water Pro',
+    summary: 'Opt-in StormSea upgrade: WebGPU Stockham FFT cascades, shore refraction & breakers, wet sand/rocks, caustics, Snell window, split waterline, lens drops, raised Kelvin V-wake & GPU floaters.',
+    area: 'Water',
+    layer: 'experimental',
+    icon: '🌊',
+    tint: 'linear-gradient(135deg,#086788,#0a2f4a)',
+    about: [
+      'Built directly on top of <code>StormSea</code> via <code>fresnel-engine/experimental</code> (zero download cost for games that do not import it).',
+      '<b>Phone &amp; WebGL 2</b> stay on the classic 6-wave Gerstner path. <b>High WebGPU</b> adds 2×128² Stockham FFT cascades, shore physics, Beer-Lambert optics, chromatic caustics, Langmuir streaks, raised Kelvin V-wake, dry cockpit cutout, and 256 GPU floaters. <b>Ultra WebGPU</b> upgrades to 256²+128²+128² cascades and 512 floaters.',
+      'Four benchmark scenes: <b>Open sea</b>, <b>Island &amp; quay</b>, <b>Boat &amp; wake</b>, and <b>Underwater</b> (with Snell\'s window, god rays, marine snow, split waterline &amp; lens runoff drops). Toggle <b>Old vs New</b> from the exact same camera.',
+    ],
+    cost: [
+      ['Budgets', 'high WebGPU <= +2.5 ms, ultra <= +5.0 ms at 1920×1080 (P1000)'],
+      ['CPU/GPU sync', 'StormSea.sample() agrees with drawn long-wave swell within 2.5 cm'],
+      ['Backends', 'WebGPU (full FFT compute) and WebGL 2 (classic StormSea fallback)'],
+    ],
+    snippet: `import { OpenWaterPro } from 'fresnel-engine/experimental';
+const water = new OpenWaterPro(renderer, { tier: 'high', depthAt, barriers });
+scene.add(water.group);
+water.attachCamera(camera);
+water.update(renderer, dt, camera, sunDir, boatPose);`,
+    docs: [{ label: 'Open Water Pro guide', href: GH + 'docs/guides/open-water-pro.md' }],
+    keywords: ['ocean', 'fft', 'stormsea', 'breakers', 'caustics', 'snell', 'underwater', 'waterline', 'wake', 'floaters'],
+  },
+  {
     slug: 'night-streets',
     title: 'Night streets',
     summary: 'Street-lamp light streaks on wet roads and steam rising from manholes, tuned by time of day and wetness.',
@@ -292,6 +318,102 @@ grass.update(camera, { density: 0.8, distanceLod: true, culling: true,
 wind.triggerGust(x, z);`,
     docs: [{ label: 'WebGPU modules (foliage)', href: GH + 'docs/WEBGPU_MODULES.md' }],
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
+  },
+  {
+    slug: 'buildings',
+    title: 'Buildings from rules',
+    summary: 'Thirteen kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
+    about: [
+      'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
+      'The town is 49 buildings and 11 cottages. All street buildings share one mesh and one sheet of paint, so their walls are one draw. Each has four distances, down to a flat picture far away.',
+      'Every kind has its own page: change its size with the sliders or the handles, lock what you like and roll the rest. In Studio you shape one, save it and place it in your world.',
+    ],
+    cost: [
+      ['Town', 'High: 46 to 60 thousand triangles in view, mirrored water included. See Settings on the page for what is drawn now'],
+      ['Walls', '1 draw for up to 60 street buildings; 4 draws for a village of 40 cottages'],
+      ['Far away', '2 triangles per building'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { buildStreetHouse, districtSteps, buildingDesign, rollDesign } from 'fresnel-engine/experimental';
+
+const shop = buildingDesign({ kind: 'shop', floors: 3 });
+const lots = Array.from({ length: 20 }, (_, i) => ({
+  building: buildStreetHouse(rollDesign(shop, new Set(), i)),
+  x: i * 15, z: 0,
+}));
+const work = districtSteps(lots, 19); // seven in the evening: the windows are lit
+let step = work.next();
+while (!step.done) step = work.next(); // or one step per frame
+scene.add(step.value.mesh);
+// every frame
+step.value.update(camera);`,
+    docs: [{ label: 'Buildings from rules', href: GH + 'docs/roadmap/buildings.md' }],
+    keywords: ['buildings', 'houses', 'city', 'town', 'skyline', 'street', 'cottage', 'village', 'tower', 'shop', 'factory', 'garage', 'procedural', 'timber', 'LOD'],
+  },
+  {
+    slug: 'ground-tracks',
+    title: 'Ground that remembers',
+    summary: 'Tire tracks and boot prints in snow, sand, mud and grass. Snow fills them again, waves wash them away, blades of grass stand up behind you.',
+    area: 'Weather & World', layer: 'experimental', icon: '🐾', tint: 'linear-gradient(145deg,#2c4a78,#c9d8ee)',
+    about: [
+      'The car and the walker drive and walk by themselves. Press and hold anywhere and the car comes to your finger; the arrow keys work too.',
+      'The engine keeps one small map of a 60 m square that moves with the view: how deep the ground is pressed, the raised edge, bare soil and water. Tires, boots, bodies, blasts and boat hulls press into it in one draw, however many there are.',
+      'Each ground forgets in its own time. Grass stands up after half a minute, snow stays until new snow falls, and the sea smooths the beach.',
+    ],
+    cost: [
+      ['Map', '2 pictures of 2048² (High) or 1024² (Phone), 4 bytes per point: 32 MB or 8 MB'],
+      ['Draws', '1 for all prints of a frame, 1 for the slow fading (about 8 times a second), 1 where the map moves on'],
+      ['In a material', '1 texture. This page reads it seven times per pixel, to shade the walls of a rut'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { buildReactingGround } from 'fresnel-engine/experimental';
+
+const ground = buildReactingGround(renderer, scene, { fiveLane: false, uniformKind: 'snow', attachOverlay: false });
+await ground.prepare(renderer); // before play: nothing compiles later
+
+// in your ground material
+const { deform, fade } = ground.sampleDeform(positionWorld.xz); // r depth, g edge, b soil, a water
+
+// when a wheel has moved
+ground.stamp({ shape: 'tire', ax, az, bx, bz, width: 0.17, phase: travelled });
+// every frame
+ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0, waveActive: false });`,
+    docs: [{ label: 'Ground that remembers', href: GH + 'docs/roadmap/ground-tracks.md' }],
+    keywords: ['tracks', 'footprints', 'snow', 'sand', 'mud', 'grass', 'tire', 'prints', 'deform', 'beach', 'car'],
+  },
+  {
+    slug: 'lens-light',
+    title: 'Light in the lens',
+    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
+    about: [
+      'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
+      'When a shower ends and the sun is low, a double rainbow stands opposite the sun, where a real one would.',
+      'Pick a moment, or let the evening go on by itself.',
+    ],
+    cost: [
+      ['Flares', '2 draws for all lights together: one checks what is hidden, one draws'],
+      ['Halos, light pools, car lamps', '1 draw for all of them'],
+      ['Rainbow', 'no draw and no texture: part of the sky'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { LensFlares, FLARES, GlowSprites, emitLampHalos, lampHaloAmount } from 'fresnel-engine';
+
+const flares = new LensFlares({ tier: pipeline.tier });
+pipeline.setLateLayer(flares);
+const glows = new GlowSprites(400);
+scene.add(glows.mesh);
+
+// every frame
+flares.begin();
+flares.offer({ key: 'sun', kind: FLARES.sun, far: true, x: sun.x, y: sun.y, z: sun.z, level: 1, r: 1, g: 0.86, b: 0.62 });
+flares.update(dt, camera);
+glows.begin();
+emitLampHalos(glows, lampPositions, camera.position, () => 0, () => true, { air: mist, strength: lampHaloAmount(night, rain, mist) });
+glows.end();`,
+    docs: [{ label: 'Light in the lens', href: GH + 'docs/roadmap/lens-light.md' }],
+    keywords: ['lens flare', 'glare', 'bloom', 'halo', 'mist', 'rain', 'rainbow', 'headlights', 'lighthouse', 'sunset', 'night'],
   },
   {
     slug: 'tree-designer',
@@ -706,5 +828,47 @@ export const DEEP_DIVES: { title: string; summary: string; href: string; icon: s
     href: '../gpu-starter/index.html',
     icon: '🚀',
     tint: 'linear-gradient(135deg,#4a3a1d,#1b2740)',
+  },
+  {
+    title: 'Studio: roads and land',
+    summary: 'Draw a road over nine tiles of hills, move its points, then drive it.',
+    href: '../studio/world.html?world=roads',
+    icon: '🛣️',
+    tint: 'linear-gradient(135deg,#4a5a2a,#2a3a4a)',
+  },
+  {
+    title: 'Studio: trees, buildings, stories',
+    summary: 'The editor in the browser. Design a tree or a house, paint a forest, give guards a patrol, build missions, and publish a game of your own.',
+    href: '../studio/home.html',
+    icon: '🧰',
+    tint: 'linear-gradient(135deg,#2f4a63,#7a5a3a)',
+  },
+  {
+    title: 'Studio: music',
+    summary: 'Write a score in the browser and hear it at once.',
+    href: '../studio/music.html',
+    icon: '🎼',
+    tint: 'linear-gradient(135deg,#3a2a5a,#8a4a6a)',
+  },
+  {
+    title: 'Curbside',
+    summary: 'The engine in a whole game: towns, traffic and boats, rooms behind the windows, headlights that light the road, now and then a rainbow.',
+    href: '../curbside-city/index.html?play=1&view=chase',
+    icon: '🚕',
+    tint: 'linear-gradient(135deg,#5a3a2a,#2a4a6a)',
+  },
+  {
+    title: 'Guards that see and hear',
+    summary: 'Paths round walls, sight, hearing and memory for characters. How it works, and how to give a guard its patrol in Studio.',
+    href: GH + 'docs/roadmap/navigation.md',
+    icon: '👁️',
+    tint: 'linear-gradient(135deg,#23323f,#5a6a3a)',
+  },
+  {
+    title: 'Several players',
+    summary: 'Shared components, sent as changes only, and your own player answers at once. Tested over a slow and lossy network.',
+    href: GH + 'docs/roadmap/replication.md',
+    icon: '🛰️',
+    tint: 'linear-gradient(135deg,#1d2a4a,#3a6a6a)',
   },
 ];

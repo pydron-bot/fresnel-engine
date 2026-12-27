@@ -1,4 +1,4 @@
-/** The feature catalog page: filter chips and search over `FEATURES`, then the deep-dive labs. */
+/** The feature catalog page: filter chips and search over `FEATURES`, then the labs, Studio and the games. */
 import './shell.css';
 import { DEEP_DIVES, FEATURES, type FeatureArea, type FeatureInfo } from './catalog';
 
@@ -70,4 +70,4 @@ function renderFilters(): void {
 
 renderFilters();
 render();
-for (const d of DEEP_DIVES) deepEl.append(card(d.href, d.icon, d.tint, d.title, d.summary, ['deep dive']));
+for (const d of DEEP_DIVES) deepEl.append(card(d.href, d.icon, d.tint, d.title, d.summary, [d.href.startsWith('http') ? 'read' : 'open']));

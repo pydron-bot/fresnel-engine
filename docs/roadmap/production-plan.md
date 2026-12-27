@@ -334,6 +334,18 @@ Chosen by the owner on December 26, 2026. Render Lab has the heart of it: a patc
 
 **Done when** a drive over the beach at Low Key and through Northpass in snow leaves believable tracks up close and from behind the car, for at most 0.4 ms on a phone and 1 ms at 1080p on a Quadro P1000, with nothing compiled in play. First a page with all five grounds, a car and a walker.
 
+### Five to be wowed by
+
+The owner's words on 27 December: five advanced graphical features that make the engine a top contender. Each gets a page of its own that is good within ten seconds, works on a phone in a smaller form, and stays under `fresnel-engine/experimental` until it has been reviewed.
+
+1. **Your own places, photoreal** (Gaussian splats). Open a scan made with a phone (`.ply`, `.splat`, `.spz`) and walk or drive about in it. Things of the engine stand in front of and behind it, with shadows on its floor. The file never leaves the device.
+2. **From the street to space.** One planet, from standing on a beach to orbit without a cut: land that refines as you come down, air that thins, clouds from below and above, cities that light up on the night side.
+3. **Liquids to play with.** Water, honey, slime, snow and sand from one solver of moving particles on the graphics chip, over 100,000 on a strong machine. Pour, stir, throw things in, tilt the phone.
+4. **Flocks.** 100,000 starlings at dusk that turn as one and part before a falcon, and a shoal of fish that does the same before a shark.
+5. **Fur you can brush.** Strands that bend under a finger, move in the wind, clump when wet and shine along their length.
+
+Then the best of them go into the games: starlings over The City at dusk, the planet behind the title, fur on Curbside's dogs.
+
 ### Better grass
 
 Today Curbside's grass is painted on the ground, and nothing stands up. The meadow in Render Lab has real blades, but no game uses them. One grass for the whole engine replaces both:
