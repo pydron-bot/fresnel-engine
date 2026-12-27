@@ -1,3 +1,7 @@
+import { lot } from '../examples/studio/buildings/place';
+import { sampleWorld } from '../tools/editor/worldSamples';
+import { box } from '../src/experimental/scene';
+import { tileAt } from '../src/experimental/worldTiles';
 import { describe, it, expect } from 'vitest';
 import { BoxGeometry, Float32BufferAttribute } from 'three/webgpu';
 import { modelGlb } from '../examples/studio/modelGlb';
@@ -49,4 +53,20 @@ describe('Studio building files', () => {
     expect(() => readBuilding(file({ recipe: { ...recipe, width: 200 }, finish: '#ffffff' }))).toThrow();
     expect(() => readBuilding(file({ recipe, finish: 'invalid' }))).toThrow();
   });
+});
+it('keeps a street on the map, away from spawn and earlier houses', () => {
+  const r = preset('keys'),
+    world = { version: 1 as const, ...sampleWorld() };
+  for (let i = 0; i < 6; i++) {
+    const n = box('home-' + i);
+    n.position = lot(world, r);
+    n.model = 'house';
+    const [x, , z] = n.position;
+    const [a, b] = tileAt(x, z);
+    expect(Math.abs(z - world.spawn[1])).toBeGreaterThan(r.depth / 2);
+    for (const item of world.tiles.flatMap((t) => t.nodes).filter((o) => o.model)) {
+      expect(Math.abs(item.position[0] - x) >= r.width || Math.abs(item.position[2] - z) >= r.depth).toBe(true);
+    }
+    world.tiles.find((t) => t.x === a && t.z === b)!.nodes.push(n);
+  }
 });
