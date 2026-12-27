@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 85 complete (`feat/baked-light` @ `1d144ce7`, not merged)
+
+- Applied all 3 shader fixes (`resort/material.ts`, `game.ts`) and captured **boat/foot views directly BELOW Bridge-3, Skyway-2, and Pier-neck** (`1280×720`, `governor=0`, `renderScale = 1.0`, `timestamp-query`, `0` errors):
+  1. **Blue Skyway neon strip:** **FIXED** — gated baked GI by `nonEmit` (excludes `neon`, `lamp`, `glass`, `pool`); cyan-blue strip stays pure blue at night.
+  2. **Replaced ambient sky/hemi fill where baked GI covers:** **FIXED** — dimmed diffuse `c` (`0.62` day / `0.84` night) and trimmed `uSkyColor`/`uNoonBounceColor`/`lampScale`. Noon luminance is **no longer brighter** (`Bridge-3` `231.5 → 215.4`, `Skyway` `180.0 → 173.1`).
+  3. **Box-interior probe fade (`pyTopFade ≤ 5.5 m` inside `max.y`):** softened the Skyway tower cut, though a visible yellow-to-blue gradient still appears halfway up the foreground pylon leg at night from baked soffit lamps inside the box.
+- **Fixed-res `OFF → ON → OFF` GPU ms:** Skyway tower `noon` `11.44 → 8.48 → 7.97 ms`, `night` `8.89 → 8.49 ms`; BELOW Bridge-3 `noon` `8.19 → 8.63 → 8.75 ms`, `dusk` `9.58 → 9.52 ms`, `night` `10.09 → 9.67 ms`; BELOW Skyway `dusk` `6.92 → 7.38 ms`, `night` `7.39 → 7.21 ms`; BELOW Pier `night` `8.13 → 7.55 ms`.
+- **Honest verdict:** **Baked light is NOT worth it for Palmera's open-air bridges, Skyway, or pier.** Below Bridge-3 (noon/dusk/night), below Pier-neck (night), and below Skyway (noon/dusk), `OFF` and `ON` are barely distinguishable, while Skyway night still introduces a pylon fade seam. **Keep `.fblt` (`ce786ab0`, `~0.01 ms`, `53 KB` gzip) for enclosed/semi-enclosed spaces: arcades, parking garages, tunnels, and rooms.**
+- **Proofs:** `docs/benchmarks/j85_baked_light_under_bridges.md` + `docs/benchmarks/j85_proof/{j85_skyway_tower_and_under,j85_bridge_and_pier_under}.webp`.
+- Jobs **83, 84, and 85** are all complete and pushed; polling `origin/wip/tether-notes` every 20 minutes next.
+
 ## 2026-12-27 — Job 84 complete (`feat/reacting-ground-trial` @ `c9512fc1`, not merged)
 
 - Replaced the Job 81 overlay mesh with direct shader sampling (`attachOverlay: false`, **1 extra texture binding** only, zero noise texture, `dFdx`/`dFdy` slope relief, bound at boot with zero play-time shader compile):
