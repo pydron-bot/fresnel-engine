@@ -60,6 +60,8 @@ export function garageRide(scene: T.Scene, camera: T.PerspectiveCamera, get: () 
     if (e.key === 'Escape' && body.visible) leave();
   });
   return {
+    /** The car, hidden until it drives. */
+    body,
     stop,
     leave,
     up: () => go(1),

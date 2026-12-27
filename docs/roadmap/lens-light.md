@@ -44,8 +44,8 @@ There is nothing to place. When it rains and the sun stands between about 1° an
 | Flares, all lights together | 2 draws | 2 draws |
 | Halos, pools and car lamps | 1 draw | 1 draw |
 | Lighthouse beams | 2 draws | 2 draws |
-| The page, whole frame, draws | HIGHD | PHONED |
-| The page, whole frame, triangles | HIGHT | PHONET |
+| The page, whole frame, draws | 53 to 59 | 33 to 36 |
+| The page, whole frame, triangles | 108,000 to 126,000 | 42,000 to 54,000 |
 
 Counted in Chromium with a software GPU. Frame times on a real phone or graphics card have not been measured for this page. Reflections in the wet road need High or Ultra. A phone gets the lamps' light on the road without the mirror.
 

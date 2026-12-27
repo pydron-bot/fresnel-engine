@@ -225,6 +225,8 @@ async function create() {
       blocks.update(camera);
       homes?.update(camera);
     },
+    /** The houses at a detail nobody sees from here: nothing of them is drawn, even when they are switched on. */
+    hidden: () => (homes?.group.children ?? []).filter((m) => !m.visible) as T.Object3D[],
     dispose() {
       group.removeFromParent();
       blocks.dispose();
@@ -315,7 +317,7 @@ for (const event of ['pointerdown', 'wheel'] as const)
 
 function lens() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = town && camera.aspect < 0.8 ? 54 : 45;
+  camera.fov = (town || factory) && camera.aspect < 0.8 ? 54 : 45;
   camera.updateProjectionMatrix();
 }
 function fit() {
@@ -341,9 +343,11 @@ function fit() {
     orbit.target.set(0, H * 0.42, z);
     camera.position.set(-0.72 * H, 0.26 * H, z + Math.max(1.75, 1.25 / aspect) * H);
   } else if (factory) {
-    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 84 / aspect);
+    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 47 / aspect),
+      // On a tall screen from the end of the yard: near enough for its modelled walls, not the flat card for a distance.
+      tall = aspect < 0.8;
     orbit.target.set(0, 7, z);
-    camera.position.set(comparison ? 0 : -range * 0.42, range * 0.36, z + range * 0.88);
+    camera.position.set(comparison ? 0 : -range * (tall ? 0.7 : 0.42), range * (tall ? 0.3 : 0.36), z + range * (tall ? 0.64 : 0.88));
   } else if (style === 'garage') {
     const range = comparison ? (recipe.width * 5.6) / aspect : Math.max(66, 62 / aspect);
     orbit.target.set(0, 5, z);
@@ -399,6 +403,7 @@ async function rebuild() {
       retired = district;
       retired?.group.removeFromParent();
       district = next;
+      warm = true;
       sky.set(hour, town ? 0.0011 : tower ? 0.0009 : factory || city ? 0.0019 : 0.0026);
       const reach = town ? 290 : skyline ? 430 : mixed ? 190 : tower ? recipe.floors * recipe.storey * 1.1 : factory || style === 'garage' ? 78 : 42;
       sky.aim(town ? 0 : 0, town ? -120 : skyline ? -150 : mixed ? 0 : -front - recipe.depth / 2, reach, many || tower ? 120 : 30);
@@ -420,6 +425,8 @@ async function rebuild() {
   }
 }
 let first = true,
+  /** The next picture is the first of a new place: everything in it goes to the renderer once, seen or not. */
+  warm = true,
   rising = false;
 function schedule() {
   version++;
@@ -467,8 +474,14 @@ function draw() {
   sky.update(camera, clock);
   district.update();
   renderer.info.reset();
+  // What this eye doesn't see yet (houses far away or close by, the car) compiles now, not when the camera gets there.
+  const hidden = warm ? district.hidden() : undefined;
+  if (hidden && ride && saidDraws < 0) hidden.push(ride.body); // only under the cover: it would be seen
+  if (hidden) for (const m of hidden) m.visible = true;
   if (glow) glow.render();
   else renderer.render(scene, camera);
+  if (hidden) for (const m of hidden) m.visible = false;
+  warm = false;
   if (retired) {
     retired.dispose();
     retired = undefined;

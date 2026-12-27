@@ -49,8 +49,8 @@ The page draws its own ground: one grid that is even in the middle and wide outs
 | --- | ---: | ---: |
 | Map | 2 × 2048², 32 MB | 2 × 1024², 8 MB |
 | One point of the map | 2.9 cm | 5.9 cm |
-| The page, whole frame, draws | HIGHD | PHONED |
-| The page, whole frame, triangles | HIGHT | PHONET |
+| The page, whole frame, draws | 52 (snow) to 85 (grass) | 40 to 57 |
+| The page, whole frame, triangles | 246,000 to 525,000 | 69,000 to 120,000 |
 
 Counted in Chromium with a software GPU. Frame times on a real phone or graphics card have not been measured for this page.
 
