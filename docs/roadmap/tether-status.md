@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 103 complete (`feat/curbside-fire` @ `d116f8b3`, Ultra WebGPU only)
+
+- Applied all three final touches: (a) kept crisp `0.4 s` ignition flash (`frameStart: 5, frameEnd: 43, fps: 95`), sparks, embers, and light pulse (`plume.burst`) so the volume rises out of them; (b) strengthened wind lean & widening (`windForce` `Math.min(9.5, speed * 1.15 + 0.9)`, `turbForce` `4.4 / 3.4`, `vorticity 8.6`, `buoyancy 5.2`, `dissipation 0.26`); (c) seamless handover to wind-drifted smoke sprites (`+4.4 → +12.0 s`) as active voxels fade to `0`. Kept strictly `ultra` WebGPU only.
+- `tests/fireVolume.test.ts`: **9/9 passed**, `ERRS []`.
+- **Quadro P1000 (`1280×720`, `city`, `windX = 6.5`):** Day ON `+1.0 s` `+0.76 ms` (`240k` voxels, `34.11 MiB`), `+3.8 s` `+1.09 ms` (`256k`), `+8.8 s` `+0.60 ms` (`0` voxels, sprites lingering); Day OFF `+1.1 s` `+1.12 ms`, `+9.1 s` `+1.33 ms`. Night ON `+1.0 s` `+0.63 ms`, `+1.8 s` `+0.92 ms`, `+9.2 s` `+0.58 ms` (`0` voxels, sprites lingering).
+- **Report & full-size proofs:** `docs/benchmarks/j103_fire.md` + `j103_proof/*.webp` on `feat/curbside-fire`.
+
 ## 2026-12-27 — Job 102 complete (`feat/liquids` @ `a853b031`, Round 2)
 
 - Calmed slope-based caustics (`wgslRender.ts`): removed fake `waveC` sine net and noisy Laplacian spikes; widened `topVert` splats (`4.4×`), attenuated by `exp(-thick * 0.72)` and `ndl * shadowMul` (gone in shade, faint when deep, `0.08` amber shimmer under honey).
