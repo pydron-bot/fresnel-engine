@@ -1,0 +1,3 @@
+cd /tmp/scratch/live91 || exit 1
+(timeout 420 node look.mjs curbside; echo "exit $?") & (for p in features/planet/index.html features/scans/index.html features/flocks/index.html features/fur/index.html features/open-water/index.html features/buildings/index.html features/ground-tracks/index.html features/lens-light/index.html; do for g in webgl webgpu; do timeout 170 node look.mjs "$p?tier=phone&backend=$g"; echo "exit $?"; done; done) & (for p in features/index.html studio/world.html studio/home.html tethered/ storm-rescue/; do timeout 200 node look.mjs $p; echo "exit $?"; done) & wait
+curl -s "https://deeek.org/fresnel-engine/?x=$RANDOM" | grep -c 'RC90'
