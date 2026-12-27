@@ -130,11 +130,13 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
-          - name: learning and trees
+          - name: documentation
             run: |
               npm run build
               npm run test:learning
-              npm run test:trees
+              npm run test:docs
+          - name: trees
+            run: npm run test:trees
           - name: projects
             run: npm run test:studio-project
           - name: workspace

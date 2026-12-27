@@ -623,8 +623,8 @@ it('what a game says about its input is what its `move` gets', () => {
 it('the guide’s example runs as it is printed', async () => {
   const text = readFileSync('docs/roadmap/replication.md', 'utf8').match(/^```ts\n([\s\S]+?)^```/m)![1];
   const engine = { ...(await import('../src/experimental/index')), GameWorld };
-  const code = ts.transpileModule(text.replace(/^import .*$/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  const names = [...text.matchAll(/^import \{(.*)\} from/gm)].flatMap((m) => m[1].split(',').map((n) => n.trim()));
+  const code = ts.transpileModule(text.replace(/^import [^;]*;$/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const names = [...text.matchAll(/^import \{([^}]*)\} from/gm)].flatMap((m) => m[1].split(',').map((n) => n.trim())).filter(Boolean);
   const { mine, client, server } = new Function(...names, `${code}\nreturn { mine, client, server };`)(...names.map((n) => inside(engine)[n]));
   expect([client.state, server.tick]).toEqual(['playing', 120]);
   expect(mine.speed).toBeGreaterThan(5);

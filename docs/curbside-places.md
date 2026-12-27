@@ -7,12 +7,12 @@ Each of Curbside's maps is a **place**: one definition, one map file and, when i
 | Part | Where | Holds |
 |---|---|---|
 | Definition | `examples/curbside-city/places/<id>.ts` | Everything that makes the place itself: names, title entry, light and grade, sky, ground, walls, traffic, people, sounds, theme in the score, After Hours contracts, arches and planting, spawns, foliage |
-| Map file | `examples/public/assets/curbside/maps/<id>.json` | The geometry, which the Studio edits: roads, surfaces, lots, props, jobs |
+| Map file | `examples/public/assets/curbside/maps/<id>.json` | The geometry: roads, surfaces, lots, props, jobs. Studio edits part of it, and never the surfaces |
 | Kit (optional) | Named by the definition's `kit()` | Models and effects only this place has, such as Port Sterling's harbour |
 
 The rest of the game asks the registry (`places/index.ts`) and never compares a map's name. `tests/curbsidePlaces.test.ts` fails when it does.
 
-```ts
+```ts in=examples/curbside-city with=curbside
 import { placeFor, PLACES, eachPlace } from './places';
 
 placeFor(mapId).air.sound;            // a map from the Studio goes by the City's ways
@@ -22,7 +22,7 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 
 ## Add a place
 
-1. Make the map in the Studio and save it as `examples/public/assets/curbside/maps/<id>.json`.
+1. Studio has no empty map yet. Copy the file of the nearest town to `examples/public/assets/curbside/maps/<id>.json` and change the `id` in it.
 2. Add the id to `PLACE_IDS` in `places/ids.ts`. The compiler now lists what is missing.
 3. Write `places/<id>.ts` with a `CurbsidePlace`, starting from the nearest existing one. `places/types.ts` says what each field does. Fields marked optional can wait.
 4. Import it in `places/index.ts` and add it to `PLACES`.
@@ -54,7 +54,7 @@ The Studio, the After Hours poster, the replay page and the save slots pick the 
 | `wild` | Its woods go by the map's own grounds, so they are kept when someone edits the map |
 | `season`, `tone` | Leaf colour (autumn turns the broadleaves and larches, winter bares them) and how it sits in the place's palette |
 
-```ts
+```ts nocheck: one field of a place
 foliage: {
   season: 'autumn',
   standIns: { fir: { mix: [['fir', 5], ['spruce', 1]], tall: [9, 12] } },
@@ -152,7 +152,7 @@ The Studio edits the roads, lots and props of such a map from above and keeps it
 
 `kit` is a function that imports the place's own module, so the other maps never download it. It returns a builder, which gets the scene group, the map, the quality tier and the collision world, and hands back what to update and dispose:
 
-```ts
+```ts nocheck: one field of a place
 kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored }) =>
   authored ? m.buildHarbor(parent, map.lots, collision) : null),
 ```

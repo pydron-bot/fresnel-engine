@@ -4,7 +4,7 @@ Make a short driving game, test it on the phone and keep an editable copy. No co
 
 ## Minutes 0–3 · Create a project
 
-1. Open **Studio home** in the showcase. For a local checkout, run `npm run dev` and open `/studio/home.html` at the printed address.
+1. Open [Studio home](https://deeek.org/fresnel-engine/studio/home.html). For a local checkout, run `npm run dev` and open `/studio/home.html` at the printed address.
 2. Choose **New project**, type **Sunrise** in **Name** and select **Driving game · Pine Sprint** under **Template**. Tap **Create**.
 3. The project contains a scene, a dashboard and a score. The **Start** badge marks the scene the player loads first.
 

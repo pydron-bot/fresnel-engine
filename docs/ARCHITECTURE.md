@@ -4,18 +4,7 @@ Hands-on usage: [GUIDE.md](./GUIDE.md). The TSL rendering library module by modu
 
 ## Frame flow
 
-```mermaid
-flowchart LR
-  Loop["EngineLoop<br/>fixed 60 Hz sim + interpolated render"] --> Sim["Simulation<br/>GameWorld / SceneManager"]
-  Input["InputManager · TouchControls"] --> Sim
-  Sim --> Physics["CollisionWorld · Vehicle · Boat · Character · Combat"]
-  Sim --> AI["RoadGraph · Traffic · SidewalkCrowdSim · Wildlife · Autopilot"]
-  Sim <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
-  Physics & AI --> Interp["actors.interpolate(alpha)"]
-  Interp --> Sky["GameSky.update<br/>atmosphere · sun/moon (or the 12 time-of-day keys) · IBL · clouds · shadow fit"]
-  Sky --> Pipe["GamePipeline.render<br/>WebGPURenderer (WebGL 2 fallback)"]
-  Pipe --> Post["buildPost chain<br/>pre-pass · AO/GI · SSR · fog/froxels · clouds · DoF · bloom · tonemap · AA · custom effects"]
-```
+![A frame, from top to bottom. Input goes into fixed steps, 60 a second: simulation, then physics and AI, with sound beside them. The actors are drawn between the last two steps. Then the sky, and last GamePipeline.render with its post effects.](diagrams/frame-flow.svg)
 
 `EngineLoop` advances the simulation in fixed steps and renders once per display frame with an interpolation factor
 `alpha`; actors keep previous and current poses and draw between them, so motion is smooth at any refresh rate.
@@ -69,7 +58,7 @@ flowchart LR
 
 | Directory | Responsibility |
 | --- | --- |
-| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras (`chase`, `thirdPerson`, `firstPerson`, `hood`), persistence with migrations, quality tiers + `QualityManager` (tier-sized pool budgets), `BenchScenarioRunner` / `FrameRing`, story state machines (`storyState`: WASTED/BUSTED lifecycle, cold open, job arcs), `SeededRandom`, procedural SFX bus |
+| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras (`chase`, `thirdPerson`, `firstPerson`, `orbit`), persistence with migrations, quality tiers + `QualityManager` (tier-sized pool budgets), `BenchScenarioRunner` / `FrameRing`, story state machines (`storyState`: WASTED/BUSTED lifecycle, cold open, job arcs), `SeededRandom`, procedural SFX bus |
 | `webgpu/game/` | `GamePipeline` (with `toneMapNode`, `bloomThreshold`, `applySettingsAsync`) and `GameSky`: the game-facing renderer |
 | `webgpu/grade/` | `agxGrade` (`core`: custom AgX tone curve + 7-uniform colour grade) and `neonReflect` (`kit:urban`: 1-draw wet-road neon reflections) |
 | `webgpu/core/` | Renderer bootstrap, `shaderfx` feature layer, settings/presets schema, `WorldQuery`, GPU timing, leak workarounds, blue noise, procedural textures |
