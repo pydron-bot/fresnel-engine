@@ -1,4 +1,4 @@
-import { lot } from '../examples/studio/buildings/place';
+import { lot, footing } from '../examples/studio/buildings/place';
 import { sampleWorld } from '../tools/editor/worldSamples';
 import { box } from '../src/experimental/scene';
 import { tileAt } from '../src/experimental/worldTiles';
@@ -69,4 +69,17 @@ it('keeps a street on the map, away from spawn and earlier houses', () => {
     }
     world.tiles.find((t) => t.x === a && t.z === b)!.nodes.push(n);
   }
+});
+it('supports a house across a tile seam without changing the ground', () => {
+  const world = { version: 1 as const, ...sampleWorld() },
+    r = preset('keys');
+  const terrain = JSON.stringify(world.tiles);
+  const house = box('house');
+  house.position = [20, -0.5, 0];
+  const [slab] = footing(world, house, r, 'plinth');
+  expect(JSON.stringify(world.tiles)).toBe(terrain);
+  expect(slab.parent).toBe(house.id);
+  expect(slab.scale[2]).toBeGreaterThan(r.depth);
+  expect(house.position[1]).toBeGreaterThan(0);
+  expect(slab.position[1] + slab.scale[1] / 2).toBeCloseTo(-0.005);
 });

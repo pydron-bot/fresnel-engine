@@ -166,7 +166,7 @@ async function boot() {
     const at = current;
     run(async () => {
       const { buildingGlb, readBuilding } = await import('../buildings/asset');
-      const { lot } = await import('../buildings/place');
+      const { lot, footing } = await import('../buildings/place');
       const plan = readBuilding(await p.asset(id));
       const seed = vary
         ? await ask('Place a variation', 'Seed', String(crypto.getRandomValues(new Uint32Array(1))[0]), 'Place')
@@ -185,7 +185,8 @@ async function boot() {
         const asset = bytes ? await draft.addAsset('model', n.name!, bytes, 'glb') : id;
         n.model = projectRef('model', asset);
         n.position = 'tiles' in doc ? lot(doc, plan.recipe) : view.modelPosition(projectRef('model', id)) ?? n.position;
-        setNodes(doc, [...nodes(doc), n]);
+        const base = 'tiles' in doc ? footing(doc, n, plan.recipe, uid()) : [];
+        setNodes(doc, [...nodes(doc), n, ...base]);
         await draft.write(at, doc);
       });
       selected = new Set([n.id]);
