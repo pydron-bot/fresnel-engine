@@ -71,7 +71,9 @@ function value(n: N, at: Record<string, number[]>): number[] {
       if (f) return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => f(a[i] ?? a[0], b[i] ?? b[0]));
     }
   }
-  if (n.name === 'positionLocal') return at.position;
+  if (n.name === 'positionGeometry') return at.position;
+  // (By the time a fragment asks, an instance's matrix is in it: `placed`.)
+  if (n.name === 'positionLocal') return at.placed;
   throw new Error(`${n.type} ${n.op ?? n.method ?? n.name ?? ''} in the way to a name`);
 }
 
@@ -83,7 +85,7 @@ function* triangles(mesh: THREE.Mesh, own4?: (i: number) => THREE.Matrix4) {
     const p = v.map((i) => { const q = new THREE.Vector3().fromBufferAttribute(g.attributes.position, i); return own4 ? q.applyMatrix4(own4(k)) : q; });
     const a = p[1].clone().sub(p[0]), b = p[2].clone().sub(p[0]), out = a.clone().cross(b).normalize();
     /** The attributes at `s` of the way along the first side and `t` along the last. */
-    const mixed = (s: number, t: number) => Object.fromEntries(names.map((name) => { const [x, y, z] = v.map((i) => read(name, i)); return [name, x.map((q, i) => q + (y[i] - q) * s + (z[i] - q) * t)]; }));
+    const mixed = (s: number, t: number): Record<string, number[]> => ({ placed: p[0].clone().addScaledVector(a, s).addScaledVector(b, t).toArray(), ...Object.fromEntries(names.map((name) => { const [x, y, z] = v.map((i) => read(name, i)); return [name, x.map((q, i) => q + (y[i] - q) * s + (z[i] - q) * t)]; })) });
     const where = (q: THREE.Vector3): [number, number] => { const d = q.clone().sub(p[0]), aa = a.dot(a), ab = a.dot(b), bb = b.dot(b), da = d.dot(a), db = d.dot(b), det = aa * bb - ab * ab; return [(da * bb - db * ab) / det, (db * aa - da * ab) / det]; };
     yield { k, p, a, b, out, mixed, where, attributes: () => mixed(0, 0) };
   }

@@ -13,7 +13,7 @@
  * crosses a 32 m cell to those within `range` of it, so a phone pays only for what is near.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
+import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../src/index';
 import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv, sheetV } from './island/ubTsl';
@@ -398,7 +398,8 @@ function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
   m.colorNode = Fn(() => {
     const base = attribute('aTint', 'vec3') as N;
     const a = attribute('aNeon', 'vec4') as N;
-    const l = positionLocal as N;
+    // (Not `positionLocal`: that has the awning's place in the town in it by now.)
+    const l = positionGeometry as N;
     const width = a.w;
     const stripes = fract(a.y.mul(0.5)).mul(2);
     const north = step(1.5, a.y);
