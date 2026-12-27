@@ -763,8 +763,10 @@ th {
 td code {
   overflow-wrap: break-word;
 }
-wbr.name {
-  display: none;
+@media (min-width: 360px) {
+  wbr.name {
+    display: none;
+  }
 }
 th:last-child,
 td:last-child {
@@ -1038,9 +1040,6 @@ mark {
     /* As wide as Menu, so that the name stands in the middle. */
     width: 84px;
     justify-content: flex-end;
-  }
-  td wbr.name {
-    display: inline;
   }
   /* Several rows about one thing: its name stands over them, across the table. */
   .sets tr {

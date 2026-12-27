@@ -25,11 +25,11 @@ export function headingsOf(source) {
   return found;
 }
 
-/** Code in a line, with places to break a long path. Those inside a name count in a narrow table only (docs.css). */
+/** Code in a line, with places to break a long path. A name breaks on a small phone only (docs.css), a very long one anywhere. */
 const breaks = (text) =>
   escape(text)
     .replace(/(?<=\w)\/(?=\w)/g, '/<wbr>')
-    .replace(/\w{17,}/g, (name) => name.replace(/(?<=[a-z])(?=[A-Z])|(?<=_)(?=\w)/g, '<wbr class="name">'));
+    .replace(/\w{17,}/g, (name) => name.replace(/(?<=[a-z])(?=[A-Z])|(?<=_)(?=\w)/g, name.length > 22 ? '<wbr>' : '<wbr class="name">'));
 
 const firstSentence = (text) => {
   const sentence = /^.*?[.!?](?=\s|$)/s.exec(text.replace(/\s+/g, ' ').trim())?.[0] ?? text;
