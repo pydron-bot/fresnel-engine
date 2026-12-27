@@ -339,8 +339,10 @@ export function buildReactingGround(
   // Tracked TextureNodes swapped between rts[0]/rts[1] without recompiling any pipeline.
   const deformNodes: { value: THREE.Texture }[] = [];
   const decaySrcNodes: { value: THREE.Texture }[] = [];
+  // Materials are built again in play too (another quality level): a new sample starts on the map that is current. On
+  // `rts[0]`, whichever was current, the fading pass could read the map it was writing.
   const sampleTracked = (list: { value: THREE.Texture }[], uvAt: N) => {
-    const base = texture(rts[0].texture, uvAt);
+    const base = texture(rts[activeIdx].texture, uvAt);
     const lvl = base.level(float(0));
     list.push(base, lvl);
     return lvl;
