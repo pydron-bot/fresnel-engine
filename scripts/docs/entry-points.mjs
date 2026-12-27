@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 export const PAGE = 'docs/reference/import-paths.md';
 
-/** What each path is for: one sentence or two, and a line of code that takes something from it. */
+// What each path is for: one sentence or two, and a line of code that takes something from it.
+/** @type {Record<string, { text: string, names: string[] }>} */
 export const PURPOSES = {
   'fresnel-engine': {
     text: 'Start here. The loop, input, camera, saves, terrain, weather, particles, walls and rays, sound, and parts for menus and a HUD.',
@@ -148,7 +149,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(`${PAGE} is out of date: run npm run docs:sync`);
       process.exit(1);
     }
-  } else {
+  } else if (readFileSync(root + PAGE, 'utf8') !== page) {
     writeFileSync(root + PAGE, page);
     console.log('Wrote ' + PAGE);
   }

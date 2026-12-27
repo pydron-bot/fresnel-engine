@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The courtyard: walls, rays and triggers</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * { box-sizing: border-box; margin: 0 }
+      html, body { height: 100%; overflow: hidden; background: #10161d; color: #eef4f8; font: 16px/1.45 system-ui, sans-serif }
+      #view { position: fixed; inset: 0 }
+      canvas { display: block; touch-action: none; cursor: crosshair }
+      #back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); padding: 8px 14px; border-radius: 999px; background: #10161dd9; color: inherit; text-decoration: none }
+      #say { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(520px, calc(100% - 24px)); padding: 12px 16px; border-radius: 14px; background: #10161de8; text-align: center }
+      #say.seen { background: #7c2414 }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <a id="back" href="../docs/walls-rays-triggers.html">How it is made</a>
+    <p id="say" role="status">Loading…</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

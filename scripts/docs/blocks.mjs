@@ -2,7 +2,8 @@
  * The code blocks of the published pages. What stands behind the language says how a block is checked:
  *
  *   ts                                         compiles by itself
- *   ts file=examples/first-game/2-walk.ts#walk the text of that file, or of its `// #region walk`; `npm run docs:sync` copies it in
+ *   ts file=examples/first-game/2-walk.ts#walk the text of that file, or of its `// #region walk`; `npm run docs:sync` copies it in,
+ *                                              and `npm run typecheck` checks the file
  *   ts with=scene                              compiles behind `scripts/docs/setup/scene.ts`; its first line stands under the block
  *   ts in=examples/curbside-city               compiles as a file of that folder, for pages about a game in this repository
  *   ts nocheck: why                            not compiled. Counted in tests/docsSite.test.ts
@@ -70,7 +71,7 @@ export function syncBlocks(source, file, read) {
   const lines = source.split('\n');
   for (const block of blocksOf(source, file).reverse()) {
     const { file: from } = readMarks(block.info);
-    if (from) lines.splice(block.line - 1, block.code.split('\n').length, ...excerpt(from, read).split('\n'));
+    if (from) lines.splice(block.line - 1, block.code ? block.code.split('\n').length : 0, ...excerpt(from, read).split('\n'));
   }
   return lines.join('\n');
 }
@@ -96,7 +97,8 @@ export function statusOf(imports, api) {
 }
 
 /**
- * Type checks the blocks marked `ts` against the published names, in one program.
+ * Type checks the blocks marked `ts` against the published names, in one program. A `file=` block is part of a file
+ * that `npm run typecheck` reads whole, and rarely stands alone: only its imports are looked at here.
  * @returns {string[]} what is wrong, with the page and the line
  */
 export function compile(blocks) {
@@ -114,6 +116,10 @@ export function compile(blocks) {
         const path = /(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]/.exec(line)?.[1];
         if (path) problems.push(`${at(i)} imports ${path}: use a published path, or mark the block in=<folder>`);
       }
+    if (marks.file) {
+      if (!/^(examples|tests|src)\/.*\.ts(#|$)/.test(marks.file)) problems.push(`${at(0)} copies ${marks.file}, which npm run typecheck does not read`);
+      continue;
+    }
     const setup = marks.with ? readFileSync(setupFile(marks.with), 'utf8').trimEnd() + '\n' : '';
     const name = marks.in ? posix.join(marks.in, `docs-block-${sources.size}.ts`) : `${block.file}.${sources.size}.ts`;
     sources.set(resolve(root, name), { text: setup + block.code + '\nexport {};\n', skip: setup.split('\n').length - 1, at });

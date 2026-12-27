@@ -73,7 +73,7 @@ Work logs, plans and reports are not in the reader. A link to one leads to GitHu
 | After the three backticks | Meaning |
 | --- | --- |
 | `ts` | Compiles by itself |
-| `ts file=path#part` | A copy of a file, or of its `// #region part` |
+| `ts file=path#part` | A copy of a file, or of its `// #region part`. `npm run typecheck` reads that file |
 | `ts with=scene` | Compiles behind `scripts/docs/setup/scene.ts`, and the page says so |
 | `ts in=examples/curbside-city` | Compiles as a file of that folder |
 | `ts nocheck: why` | Not compiled. The number of these may only fall |
