@@ -270,3 +270,22 @@ it('returns a borrowed traffic slot once when the player takes the car', () => {
   expect(cast.actor('cab')).toBeUndefined();
   expect(recycled).toBe(0);
 });
+
+it('keeps named targets across steps and ignores events for unrelated or repeated actors', () => {
+  const { engine, tick } = play([
+    { kind: 'destroy', tags: ['a', 'b'], start: spawn },
+    { kind: 'knockOutAll', tags: ['friend', 'pursuer'] },
+    { kind: 'knockOut', tag: 'last', start: [{ do: 'spawnPed', tag: 'last', x: 0, z: 0 }] },
+  ]);
+  for (const tag of ['other', 'b', 'b']) engine.recordEvent({ type: 'wreck', tag });
+  expect(tick().stepAdvanced).toBe(false);
+  expect(engine.getSnapshot()?.progress).toBe(1);
+  engine.recordEvent({ type: 'wreck', tag: 'a' });
+  expect(tick().stepAdvanced).toBe(true);
+  for (const tag of ['pursuer', 'other', 'pursuer']) engine.recordEvent({ type: 'knockdown', tag });
+  expect(tick().stepAdvanced).toBe(false);
+  engine.recordEvent({ type: 'knockdown', tag: 'friend' });
+  expect(tick().stepAdvanced).toBe(true);
+  engine.recordEvent({ type: 'knockdown', tag: 'last' });
+  expect(tick().completed?.reward).toBe(75);
+});
