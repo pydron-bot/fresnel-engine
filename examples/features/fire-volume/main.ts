@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { EffectsSystem, EngineLoop, FxPointLights } from '../../../src/index';
-import { GamePipeline, GameSky } from '../../../src/webgpu';
+import { GamePipeline, GameSky, tierFromUrlOrDevice } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import type { FireVolume } from '../../../src/experimental/fireVolume';
@@ -19,7 +19,10 @@ const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 80
 camera.position.set(8.5, 4.0, 12.0);
 camera.lookAt(0, 1.6, 0);
 
+// A computer shows what the page is about; a phone, a tablet and `?tier=` keep their own level.
+const tier = params.has('tier') || params.has('preset') || tierFromUrlOrDevice() !== 'high' ? tierFromUrlOrDevice() : 'ultra';
 const pipeline = await GamePipeline.create(scene, camera, {
+  tier,
   onFatal: (m) => {
     load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5">${m}</pre>`);
@@ -52,10 +55,10 @@ const fxLights = new FxPointLights(scene, 4);
 const effects = new EffectsSystem({ tier: pipeline.tier, lights: fxLights });
 pipeline.setLateLayer(effects);
 
-// Lazy-load FireVolume only on WebGPU when supported (zero bytes otherwise).
+// Ultra on WebGPU only: every other tier burns `FireFx` particles and downloads nothing of it.
 let volume: FireVolume | null = null;
 const backend = pipeline.renderer.backend as { isWebGPUBackend?: boolean } | undefined;
-if (backend?.isWebGPUBackend) {
+if (pipeline.tier === 'ultra' && backend?.isWebGPUBackend) {
   const mod = await import('../../../src/experimental/fireVolume');
   volume = await mod.FireVolume.create({
     renderer: pipeline.renderer,
@@ -105,8 +108,8 @@ function extinguish(): void {
 }
 
 function blast(): void {
-  if (volume) volume.trigger(0, 0.4, 1.0, { scale: 1.0 });
-  else effects.explosions.spawn(0, 0.4, 1.0, { scale: 1.0, ground: 0 });
+  // (No room in the voxel budget for one more yet: the particles'.)
+  if (!volume || volume.trigger(0, 0.4, 1.0, { scale: 1.0 }) < 0) effects.explosions.spawn(0, 0.4, 1.0, { scale: 1.0, ground: 0 });
 }
 
 const lab = createLab('fire-volume', [
@@ -144,8 +147,7 @@ const loop = new EngineLoop({
     sky.update(camera.position, dt);
     syncEnv();
     fxLights.update(dt);
-    volume?.update(dt, camera);
-    effects.update(dt, camera);
+    effects.update(dt, camera); // (And the volume, which is in it.)
     pipeline.render(dt);
     frames++;
     if (frames % 15 === 0) {
@@ -153,11 +155,11 @@ const loop = new EngineLoop({
         const s = volume.stats();
         lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · vol ${s.volumetricFires} · vox ${s.activeVoxels.toLocaleString()} · slice ${(s.sliceRectFraction * 100).toFixed(0)}% · f16 ${s.useF16 ? 'on' : 'f32'}`);
       } else {
-        lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · FireFx fallback (${effects.fires.active} burning)`);
+        lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · FireFx particles (${effects.fires.active} burning); the volume is Ultra's on WebGPU: ?tier=ultra`);
       }
     }
   },
 });
 loop.start();
 await load.done();
-addEventListener('beforeunload', () => { loop.stop(); volume?.dispose(); effects.dispose(); pipeline.dispose(); });
+addEventListener('beforeunload', () => { loop.stop(); effects.dispose(); pipeline.dispose(); });

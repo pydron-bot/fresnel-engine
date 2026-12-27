@@ -170,7 +170,7 @@ import { chaseRate, cornerLead, driveMode, RoadFeedback, stickStyle } from './dr
 import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, WHEELS, applyBodyPose, type CarFxFrame } from './carFx';
-import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsideFx, VolumeFireLight, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
 import { boxRound, groundInView, LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
 import { onePart, onePartMaterial } from './onePart';
@@ -2510,12 +2510,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   };
   smallShadows();
   const flashes = new DynamicFlashLights();
-  const volFireLightSink = {
-    pulse: (x: number, y: number, z: number, color: number, intensity: number, radius: number, seconds: number) =>
-      flashes.flash(x, y, z, color, intensity, radius, seconds, 'fire'),
-    frameLight: (x: number, y: number, z: number, color: number, intensity: number, radius: number, _key: number) =>
-      flashes.addFrameLight(x, y, z, color, intensity, radius, 'fire'),
-  };
+  const volFireLight = new VolumeFireLight(flashes);
   const allowVolFire = urlParams.get('volfire') !== '0';
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
@@ -2542,7 +2537,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     await fx.loadAtlases(fxAtlasBase, ktx2);
     if (allowVolFire && fx.tier === 'ultra') {
-      await fx.loadFireVolume(pipeline.renderer, volFireLightSink, camera);
+      await fx.loadFireVolume(pipeline.renderer, volFireLight, camera);
     }
     // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
     endMapAssets(pipeline);
@@ -8239,6 +8234,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         carDebris.update(dt);
       }
       debris.update(dt, collision);
+      volFireLight.step();
       flashes.update(camera, dt, simTime);
 
       const activePos = onFoot ? player.position : car.position;
@@ -10719,6 +10715,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
+      curbsideFx.ease(pipeline.governor.enabled && pipeline.governor.level > 0, paused || ended ? 0 : dt);
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, weather.rainIntensity);
       // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows)
       if (!paused && !ended) {
