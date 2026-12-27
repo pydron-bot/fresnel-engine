@@ -56,7 +56,7 @@ export const FUR_LOOKS = {
   },
   lamb: {
     length: 0.62, vary: 0.2, lie: 0.4, under: 0.35, underLength: 0.7, width: 0.0006, clump: 0.9, curl: 0.26, turns: 1.25, frizz: 0.08, droop: 0.05, soft: 0.5,
-    main: 0xe6d6ba, light: 0xf6ecdc, dark: 0x3a302c, marks: 0.8, base: 0x9c825f, ticking: 0, shine: 0.55, glow: 1.1, frost: 0,
+    main: 0xe6d6ba, light: 0xf6ecdc, dark: 0x3a302c, marks: 0.8, base: 0xb2986f, ticking: 0, shine: 0.55, glow: 1.1, frost: 0,
   },
   velvet: {
     length: 0.24, vary: 0.12, lie: 0.62, under: 0.1, underLength: 0.8, width: 0.0006, clump: 0.05, curl: 0, turns: 0, frizz: 0.1, droop: 0, soft: 0.35,

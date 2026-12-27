@@ -65,12 +65,12 @@ Everything else is the coat's: a `FurLook` of 21 numbers and colours, such as ho
 
 | Tier | Strands | Pieces of each | Fine undercoat, 3 pieces | Layers | Drops | Triangles of the page's fox |
 |---|---:|---:|---:|---:|---:|---:|
-| Phone, low | 8,500 | 5 | none | 11 | 260 | about 180,000 |
-| Medium | 22,000 | 6 | none | 12 | 700 | about 560,000 |
+| Phone, low | 8,500 | 5 | none | 11 | 260 | about 190,000 |
+| Medium | 22,000 | 6 | none | 12 | 700 | about 575,000 |
 | High | 58,000 | 6 | 100,000 | none | 1,600 | about 1,200,000 |
 | Ultra | 104,000 | 7 | 220,000 | none | 2,600 | about 2,500,000 |
 
-A strand is a ribbon that faces the eye and ends in a point. Each coat says how many are a shorter, finer undercoat. On High and Ultra those are ribbons of three pieces, which makes the coat dense for few triangles; they show only a third of a curl. It is never drawn narrower than a pixel, but fainter instead, so that nothing crawls when all is still. That needs multisampling: `antialias: true`, or a pass with `samples: 4`.
+A strand is a ribbon that faces the eye and ends in a point. Each coat says how many are a shorter, finer undercoat. On High and Ultra those are ribbons of three pieces, which makes the coat dense for few triangles; they show only a third of a curl. It is never drawn narrower than a pixel. If it is thinner than that, only as many of the strands are drawn as it takes to cover the same share, and always the same ones, so that nothing crawls when all is still. Their edges need multisampling: `antialias: true`, or a pass with `samples: 4`.
 
 Phones draw layers of the skin, one above the other, with a spot where each hair goes through. Strands grow from the same groom on top of them and make the edge.
 
@@ -81,7 +81,7 @@ From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn.
 ## How it works
 
 - **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the colour of the hair, and light that comes through from behind, seen along the edge of the body where only fur is in its way. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
-- **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 334 kB for the fox on High, 72 kB on a phone.
+- **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 350 kB for the fox on High, 76 kB on a phone.
 - **Lagging behind** comes from a second set of bones, each number on a spring. The tips follow those.
 - **Water** pulls the strands of a tuft together, darkens them and makes the highlight narrow.
 

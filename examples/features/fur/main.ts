@@ -62,6 +62,8 @@ const START = { yaw: 0.52, pitch: 0.075, zoom: 1 };
 let { yaw, pitch, zoom } = START;
 const middle = new THREE.Vector3(0.05, 0.3, 0);
 const acting = new Acting(bones, () => Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(yaw), Math.cos(yaw)))));
+// Closer than this the layers a phone draws show as layers.
+const NEAREST = small ? 0.5 : 0.32;
 let covered = { left: 0, right: 0, top: 0, bottom: 0 };
 function view(): void {
   const { left, right, top, bottom } = covered, w = innerWidth, h = innerHeight, free = Math.max(0.3, (w - left - right) / Math.max(1, h - top - bottom)), tan = Math.tan((camera.fov * Math.PI) / 360);
@@ -194,7 +196,7 @@ const move = (e: PointerEvent): void => {
     for (const g of fingers.values()) if (g !== f) other = g;
     if (other) {
       const before = Math.hypot(f.x - other.x, f.y - other.y), now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-      if (before > 1 && now > 1) zoom = Math.min(2.2, Math.max(0.32, (zoom * before) / now));
+      if (before > 1 && now > 1) zoom = Math.min(2.2, Math.max(NEAREST, (zoom * before) / now));
     }
     const slow = other ? 0.5 : 1;
     yaw -= dx * 0.006 * slow;
@@ -204,7 +206,7 @@ const move = (e: PointerEvent): void => {
   f.y = e.clientY;
 };
 const lift = (e: PointerEvent): void => { fingers.delete(e.pointerId); };
-const wheel = (e: WheelEvent): void => { e.preventDefault(); zoom = Math.min(2.2, Math.max(0.32, zoom * Math.exp(e.deltaY * 0.0011))); };
+const wheel = (e: WheelEvent): void => { e.preventDefault(); zoom = Math.min(2.2, Math.max(NEAREST, zoom * Math.exp(e.deltaY * 0.0011))); };
 function listen(canvas: HTMLCanvasElement): void {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', down);
