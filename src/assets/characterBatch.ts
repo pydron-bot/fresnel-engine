@@ -1022,7 +1022,10 @@ export class CharacterBatch {
     if (row === 0) return;
     if (nearRows > 0) uploadAttrRange(this.mesh.instanceMatrix, nearRows);
     if (farRows > 0) uploadAttrRange(this.farMesh.instanceMatrix, farRows);
-    (this.crowdTex.value as THREE.DataTexture).needsUpdate = true;
+    const table = this.crowdTex.value as THREE.DataTexture;
+    // (Only these go to the GPU: `webgpu/core/filledRows.ts`.)
+    table.userData.filledRows = row;
+    table.needsUpdate = true;
   }
 
   /** Directly ingest a loaded/synthetic Object3D + clips (also useful for unit tests). */

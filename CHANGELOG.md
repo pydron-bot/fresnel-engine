@@ -1,5 +1,39 @@
 # Changelog
 
+## 9.0.0-rc.85
+
+### Less work in every frame, and Curbside 0.106.2
+
+**Engine**
+
+- **Fewer bytes to the graphics chip.** Crowds, culled batches, index lists and street furniture send only what changed. In a counted drive through Curbside on the phone level (WebGPU, desktop browser) a frame sent 91 KB instead of 176 at the seafront and 76 instead of 205 in Port Sterling. The largest single upload fell from 429 to 131 KB. Storm Rescue sends 45 KB instead of 109. TETHER sends as much as before.
+- **Fewer objects made.** Work three.js repeats for every object in every frame is done only when something changed. The memory made per frame fell by 43 to 50 % in Curbside, 40 % in Storm Rescue and 30 % in TETHER. This reaches into three.js r186 and has to be looked at with every update of it.
+- `FramePacer` hands out no more work while a frame is more than 0.8 s late and nothing is being played. On a hidden page it goes on at full speed.
+- `npm run test:curbside:counts` counts what a frame makes and sends, with limits. `scripts/game-counts.mjs` does it for TETHER and Storm Rescue.
+- Street furniture drawn in one mesh has room for everything within reach, also seen from the middle of an empty square.
+
+**Plans**
+
+- The engine plan has new sections: road and landscape tools, more building types with city and industry, livelier people, baked light, ground that reacts, and soft things.
+
+**Not measured yet**
+
+- All figures come from counting in a desktop browser. What they do for the frame rate of a real phone is still open.
+
+## 9.0.0-rc.84
+
+### The next town in smaller pieces, and Curbside 0.106.1
+
+**Engine**
+
+- The shaders of a world prepared beside the running one are built a piece at a time between frames. In the City to Port Sterling test the longest piece fell from 101 to 52 ms on WebGPU, and from 77 to 65 ms on WebGL 2 (software rendering, not a phone). `?buildPieces=0` turns it off, `?buildPieces=check` compares each with the one three.js builds in one go.
+- Its pictures go to the graphics chip about 1 MB a turn, frames nobody sees share one texture instead of 117, and a world that was left is freed over many frames. Before, up to 30 MB of buffers went in one.
+- The performance report tells a page that was held up from a wait for the graphics chip, and names what was handed over for the next world. `perf.noteBehind(ms, 'what')` counts a game's own work between two frames.
+
+**Not solved yet**
+
+- One iPhone reported two stops of about a second, after the start and at the beginning of a new town. Their cause is not proven. The new report should name it.
+
 ## 9.0.0-rc.83
 
 ### Studio: trees, forests and guards

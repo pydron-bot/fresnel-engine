@@ -64,6 +64,38 @@ const twinOf = (m: THREE.InstancedMesh) => m.children[0] as THREE.InstancedMesh;
 const xs = (t: THREE.InstancedMesh) => Array.from({ length: t.count }, (_, j) => (t.instanceMatrix.array as Float32Array)[j * 16 + 12]);
 
 describe('InstanceCuller', () => {
+  it('sends only what changed in the list, and the graphics chip ends up with all of it', () => {
+    const { cull, scene, m, cam } = setup();
+    cull.watch(scene);
+    const step = (x: number) => { cam.position.x = x; cam.updateMatrixWorld(); cull.begin(cam); cull.end(); };
+    step(30);
+    const t = m.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh;
+    const streams = () => [t.instanceMatrix, t.instanceColor!, t.geometry.attributes.aMeta, (t.geometry.attributes.aState as THREE.InterleavedBufferAttribute).data] as THREE.BufferAttribute[];
+    const gpu = new Map(streams().map((a) => [a, (a.array as Float32Array).slice()] as const));
+    streams().forEach((a) => a.clearUpdateRanges());
+    const send = () => streams().reduce((n, a) => {
+      for (const { start, count } of a.updateRanges) { gpu.get(a)!.set((a.array as Float32Array).subarray(start, start + count), start); n += count; }
+      a.clearUpdateRanges();
+      return n;
+    }, 0);
+    const right = () => { for (const a of streams()) { const k = t.count * (a.array.length / 40); expect(Array.from(gpu.get(a)!.slice(0, k))).toEqual(Array.from(a.array.slice(0, k))); } };
+    step(30.01);
+    // The matrices always go with one instance at least, so that last frame's go too.
+    expect(send()).toBe(16);
+    // One more comes into view at the end.
+    m.setMatrixAt(12, new THREE.Matrix4().makeTranslation(36, 0, -21));
+    m.instanceMatrix.needsUpdate = true;
+    step(30.01);
+    expect(send()).toBeLessThan(20);
+    right();
+    // Two frames that nobody drew, then one that somebody does.
+    step(36);
+    step(42);
+    step(44);
+    send();
+    right();
+  });
+
   it('keeps only the instances in the view, every per-instance stream compacted alike', () => {
     const { cull, m, cam } = setup();
     expect(cull.register(m)).toBe(true);

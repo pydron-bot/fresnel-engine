@@ -49,3 +49,37 @@ it('looks at a waiting world\'s textures in that world, though the look comes be
   expect(await looked).toBe('unread');
   expect(drawnIn).toEqual([true]);
 });
+
+describe('a world that is left', () => {
+  /** A pipeline off screen, its slot with `parts` things of `bytes` each to free. */
+  function left(parts: number, bytes: number) {
+    const did: string[] = [];
+    const slot = {
+      active: false,
+      run: (fn: () => void) => { did.push('in its world'); fn(); },
+      *freeing() {
+        for (let i = 0; i < parts; i++) { did.push('part'); yield bytes; }
+        return { renderObjects: parts, geometries: 0, textures: 0, renderTargets: 0 };
+      },
+    };
+    const p = Object.assign(Object.create(GamePipeline.prototype) as object, {
+      waiting: false, disposed: false, slot, shared: { live: null }, prewarmObjects: new Set(), removeHoldFrame: vi.fn(), unbindResize: vi.fn(),
+      disposeEffects: () => did.push('effects'), post: { dispose: () => did.push('chain') }, instanceCuller: { detach: vi.fn() },
+    }) as unknown as GamePipeline;
+    return { p, did };
+  }
+
+  it('goes a little at a time, and the chain it was drawn through only once nothing is left in it', async () => {
+    const { p, did } = left(6, 3 * 1024 * 1024);
+    const freed = await p.retireSlowly([], async () => void did.push('rest'));
+    expect(did).toEqual([...Array.from({ length: 6 }, () => ['part', 'rest']).flat(), 'in its world', 'effects', 'chain']);
+    expect(freed.renderObjects).toBe(6);
+    expect(await p.retireSlowly([], async () => {})).toMatchObject({ renderObjects: 0 });
+  });
+
+  it('goes at once when nothing else is on screen', () => {
+    const { p, did } = left(3, 0);
+    expect(p.retire().renderObjects).toBe(3);
+    expect(did).toEqual(['part', 'part', 'part', 'in its world', 'effects', 'chain']);
+  });
+});

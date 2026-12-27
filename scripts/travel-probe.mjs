@@ -623,6 +623,8 @@ try {
     if (laps > 1) {
       // Not while the next place is on its way.
       await page.evaluate(() => (window.curbsideDemo.teleport(0, 0), window.curbsidePage.letGo()));
+      // Nor while the last one is still being let go, a little a frame.
+      await page.waitForFunction(() => !window.curbsidePage.going, null, { timeout: TIMEOUT, polling: 250 });
       await sleep(4000);
       const s = await state(page);
       held.push({ crossings: onRoute, heapMB: await heap(), ...s.gpu, nodes: s.nodes });
