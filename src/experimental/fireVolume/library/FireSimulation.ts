@@ -110,7 +110,7 @@ const STRAIN_FROM = 0.6;
 /** Seconds the smoke takes to follow. */
 const STRAIN_SECONDS = 0.25;
 /** At the ceiling smoke thins out by this much more a second. */
-const STRAIN_DISSIPATION = 0.3;
+const STRAIN_DISSIPATION = 0.15;
 const FLUSH_DISSIPATION = 3;
 
 /**

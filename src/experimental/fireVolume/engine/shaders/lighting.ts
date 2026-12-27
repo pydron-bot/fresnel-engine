@@ -68,9 +68,8 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
 }
 
 // The smoke as it is drawn at a cell of the smoke lattice. At its voxel ceiling the solver has no brick left for smoke
-// that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last cells before a
-// brick without a slot. (Where smoke ends by itself there is next to none in them.)
-const FADE = .75; // bricks
+// that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last brick before
+// one without a slot. (Where smoke ends by itself there is next to none in it.)
 fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   let side = 1 << shift;
   let brick = cell >> vec3u(shift);
@@ -78,18 +77,18 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
     return 0.0;
   }
   let local = cell & vec3i(side - 1);
-  let reach = FADE * f32(side);
+  let reach = f32(side);
   var weight = 1.0;
   for (var axis = 0; axis < 3; axis++) {
     var step = vec3i(0);
     step[axis] = 1;
     // (Nothing burns below the ground: its face is no end.)
     let below = f32(local[axis]) + .5;
-    if below < reach && (axis != 1 || brick.y != 0) && fireProPage(pages, box, brick - step) < 0 {
+    if (axis != 1 || brick.y != 0) && fireProPage(pages, box, brick - step) < 0 {
       weight *= below / reach;
     }
     let above = f32(side - local[axis]) - .5;
-    if above < reach && fireProPage(pages, box, brick + step) < 0 {
+    if fireProPage(pages, box, brick + step) < 0 {
       weight *= above / reach;
     }
   }
