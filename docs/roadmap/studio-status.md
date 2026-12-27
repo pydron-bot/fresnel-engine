@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 44 · Quay drives on two servers · feat/curbside-maker-2 at 45bf2b8e
+
+The touch script built a town, imported a GLB, placed two windmills with one copy in the file, turned both 30 degrees and made the second passable. Both servers opened the download with the same two placements and one solid box. The five-step delivery paid out and Breakwater run, the selected second race, recorded the only win. Quay with the junction had four moving cars, three parked and eight people. The seven unchanged exports matched a2c98d7e byte for byte.
+
+The next run saw the edited closing line and mid-job call and peaked at 89 draws, 50,441 triangles and zero new pipelines on software WebGPU. It stopped with exit 143 after checking the second server, before the additional expiry and retry test. I will repeat that test in isolation. The 11 focused tests and examples type-check pass. Full suite underway.
+
+The read-only game boundary is intact. The Studio integration uses the game's public controls and mission clock on custom launches. Cars are supplied on untagged enter and delivery steps. A missed time limit reopens the job briefing. A cue that begins and ends inside one browser frame can be missed. This is the main remaining reason for an eventual in-game hook.
+
 ## Job 44 · gap list before implementation · feat/curbside-maker-2
 
 Counted the six shipped towns (City 25, Low Key 3, Northpass 3, Northridge 3, Palmera 3, Sterling 2). Across 39 jobs and 91 steps, Studio creates five step kinds. The missing seven are collect (8), pickup (5), destroy (5), knockOutAll (5), mayhem (4), race (2) and knockOut (2). It also lacks step timers (35), failure rules (27), specific car choices (12), minimum car health (8), location snaps, and the ability to add, remove or change the speaker of opening and closing lines. There are start actions on 45 steps and end actions on ten. These include 45 pedestrian spawns, 26 car spawns, nine wanted changes, eight scenes, six weapon grants, boarding, driving, towing and one mid-job call. Chapter, hour, direct/opening, side-mode gates and shop unlocks are file-only too.
