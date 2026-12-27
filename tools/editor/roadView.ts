@@ -265,6 +265,12 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     if (!ended) advance(dt);
     if (dirty) {
       dirty = false;
+      if (scene.fog instanceof T.Fog) {
+        // Portrait views pull the camera back. Keep the town in front of the haze.
+        const extra = Math.max(0, camera.position.length() - 100);
+        scene.fog.near = 122 + extra;
+        scene.fog.far = 260 + extra;
+      }
       town?.update(camera);
       if (warming) {
         // Warm even the meshes outside the current view before time starts. With

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { townWater } from '../../src/experimental/town';
 import { allAtOnce } from '../../src/core/steps';
 import { TownTraffic, townNavigation } from '../../src/experimental/townTraffic';
 import { districtSteps, type Lot } from '../../src/experimental/buildings/district';
@@ -24,8 +25,11 @@ function scenery(project: RoadProject, dusk: boolean) {
     b.box(p, 0, -2.7, h.width + 0.04, h.depth + 0.04, 2.7, 0x827669);
     b.box(p, 0, -0.14, h.width + 0.3, h.depth + 0.3, 0.14, 0xb9a88d);
   }
-  const water = project.town.water;
-  if (water !== null) {
+  const water = townWater(project.town);
+  const harbour = project.town.water !== null;
+  if (water !== null && !harbour)
+    ground.box(standing(0, water, 0), 0, -0.3, 120, 120, 0.3, dusk ? 0x345070 : 0x287e96);
+  if (water !== null && harbour) {
     ground.box(standing(0, water, 0), 0, -0.3, 800, 800, 0.3, dusk ? 0x345070 : 0x287e96);
     for (let i = 0; i < 340; i++) {
       const p = standing(sample(i, 1) * 220 - 110, water + 0.03, 35 + sample(i, 2) * 86);
@@ -84,7 +88,7 @@ function scenery(project: RoadProject, dusk: boolean) {
     }
   }
   const root = new T.Group();
-  if (water !== null) {
+  if (water !== null && harbour) {
     // Rim islands break up the far edge of the water behind the town.
     for (let i = 0; i < 23; i++) {
       const x = 180 - i * 16;

@@ -50,8 +50,6 @@ export function landPanel(
         const land = (town.land ??= { shapes: [], rules: [] });
         change(land);
         if (!land.shapes.length && !land.rules.length) delete town.land;
-        if (town.water === null && land.shapes.some((s) => s.tool === 'river' || s.tool === 'coast'))
-          town.water = -1;
       }),
     );
   }

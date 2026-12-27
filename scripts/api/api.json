@@ -1679,6 +1679,7 @@
     "townKinds": "value",
     "townNavigation": "function",
     "townRoutes": "function",
+    "townWater": "function",
     "traceRay": "function",
     "treeMaps": "function",
     "unlocked": "function",

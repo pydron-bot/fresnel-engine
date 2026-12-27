@@ -142,6 +142,10 @@ function within(value: number, min: number, max: number) {
 function sizes(kind: TownKind) {
   return kind === 'cottage' ? [7.6, 6] : [limits(kind).width[0], limits(kind).depth[0]];
 }
+/** A river on dry terrain adds water only while the channel exists. */
+export function townWater(t: TownSettings) {
+  return t.water ?? (t.land?.shapes.some((s) => s.tool === 'river' || s.tool === 'coast') ? -1 : null);
+}
 function validateTown(t: TownSettings) {
   for (const n of [t.cars, t.people]) {
     within(n, 0, 48);
@@ -219,7 +223,8 @@ export function planTown(source: StudioTile[], doc: TownDocument) {
       return -Infinity;
     return roadGround(tiles, x, z);
   };
-  const dry = (y: number) => Number.isFinite(y) && (t.water === null || y > t.water + 0.12);
+  const water = townWater(t);
+  const dry = (y: number) => Number.isFinite(y) && (water === null || y > water + 0.12);
   function place(h: TownHouse) {
     if (houses.length >= 40 || houses.some((q) => housesOverlap(q, h) || q.id === h.id)) return false;
     if (layout.roads.some((r) => r.line.some((p) => near(h, p, r.style.width / 2 + r.style.sidewalk + 0.45))))

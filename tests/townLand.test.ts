@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { flatPatch, segments, stride } from '../src/experimental/landscape';
 import { roadGround } from '../src/experimental/worldRoads';
-import { harbourTerrain, harbourTown, emptyTown } from '../src/experimental/town';
+import { harbourTerrain, harbourTown, emptyTown, townWater } from '../src/experimental/town';
 import { readTown, townFile, townBytes } from '../src/experimental/townFile';
 import {
   shapeTownLand,
@@ -176,4 +176,14 @@ it('rejects malformed values before a project can change or enter history', () =
     ).toThrow();
     expect(p.canUndo).toBe(false);
   }
+});
+
+it('adds water on dry land only while the channel exists', () => {
+  const t = emptyTown();
+  expect(townWater(t)).toBeNull();
+  t.land = { shapes: [stroke('river')], rules: [] };
+  expect(townWater(t)).toBe(-1);
+  t.land.shapes = [];
+  expect(townWater(t)).toBeNull();
+  expect(townWater(harbourTown().town)).toBe(-1.3);
 });
