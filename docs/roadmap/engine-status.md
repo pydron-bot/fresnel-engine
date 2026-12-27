@@ -2,6 +2,51 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 22: ropes and cables, ready to look at (2026-12-27, evening)
+
+**`feat/ropes` at 17ff4e80**, from `origin/main` (rc.90). Step 1 of "Soft things" only: no flags, awnings or tarps. Page: `examples/features/ropes/`, a quay in the evening. Pictures: `docs/roadmap/studio-proof/ropes-quay.jpg`. Text: `docs/roadmap/ropes.md`.
+
+### What it does
+
+- **`RopeSim`**: mooring lines, power lines, strings of lights, a hook on a crane. Ends are tied to a point or to a spot on something that moves and turns. Wind, water, ground, haul in, let go, cut, save and go on.
+- **`TowRope`**: pulls one body of a `PhysicsWorld` behind another. Slack at first, never pushes, can break.
+- **`RopeView`**: all ropes in one draw, all lamps in a second. A line thinner than a pixel is drawn fainter instead, so that far power lines don't flicker.
+- **Asleep at rest:** nothing is worked out and nothing is sent to the graphics chip. The small sway of a sleeping line is only in the shader.
+
+### Measured
+
+Real browser, WebGPU, Quadro P1000, 1280 x 720, phone tier, 15 ropes and 56 lamps:
+
+| | |
+|---|---|
+| Processor, 3 ropes awake / all 15 awake | 0.05 / 0.16 ms a frame |
+| Graphics chip, with their shadows | about 0.07 ms; one of three rounds was too noisy to use |
+| Draws | 2, and 2 more in the shadow map |
+| Compiled while towing, casting off and looking round | nothing |
+
+The plan's harbour allows 0.7 ms for flags, awnings and a tarp as well, so there is room left for them.
+
+### Found on the way
+
+- A 20 kg load stretched its line by 11%. A rope tied at one end now never hangs further than it is long, tested up to 200 kg.
+- Slack on the ground folded into a kink. It lies in a bow now, and sharp corners ease out.
+
+### Its limits
+
+- Ropes feel ground and water, but **not walls, bodies or each other**, and only at their 17 points: over a sharp quay edge a line can cut the corner. On the page I moved the bollards nearer to the edge for that; the engine does not solve it.
+- **A mooring line doesn't hold a boat**, it only follows. Holding needs a `TowRope`.
+- A taut line sags by 3 to 4% of its span. Lamps glow but light nothing.
+
+**Checks:** `typecheck`, `build`, `test:package`, the API list, the recipe and the smoke test on both backends pass. Whole suite: 5,930 passed, 3 failed, all on time with everything running at once (`branchBuilds`, `studioStand`, and the time budget in `dmsSupervisor`). Alone those three files pass.
+
+**For the games:** nothing changes until one asks for ropes. Storm Rescue could moor and tow with this if its boats are, or get, bodies of a `PhysicsWorld`; I haven't looked into its code for that. TETHER needs nothing from it now.
+
+**When you land it:** `feat/lively-faces` also added a section 6.7 to `docs/GUIDE.md` and touches the same lists, so expect small conflicts, and run `npm run api` again after.
+
+**Not checked:** a phone, Safari, the same numbers on a second machine (the same steps give the same numbers here, and only + − × ÷ and √ are used).
+
+I have read Job 23 and not begun it.
+
 ## Job 21: lively faces, ready to look at (2026-12-27, afternoon)
 
 **`feat/lively-faces`**, from `origin/main` (rc.90). Page: `examples/features/faces/`, one face large and a crowd of 40. Pictures in `docs/roadmap/studio-proof/`: `faces-moods.jpg` (five moods and speech), `faces-eyes-first.jpg` (before, 0.1, 0.3 and 1 s after something appears), `faces-crowd.jpg` (left with, right without).
