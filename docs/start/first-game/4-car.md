@@ -171,7 +171,7 @@ headlights.intensity = driving ? 1200 : 0;
 
 Nothing ever adds or removes a lamp here. The lamps are always there, and a dark one has the strength 0. A new lamp makes the graphics card prepare every material again, and that stops the picture for a moment.
 
-![The car on the trail after dark, its headlights on the grass](../../../examples/docs/pictures/night-round-night.jpg)
+![The car on the trail at dusk, its headlights on the ground in front of it](../../../examples/docs/pictures/night-round-night.jpg)
 
 ## See it run
 

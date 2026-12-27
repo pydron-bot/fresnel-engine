@@ -91,7 +91,7 @@ await pipeline.prewarm(); // get everything ready now, or it stutters later
 
 A graphics card must prepare each new kind of thing before it can draw it. Without this line it does that when the thing first appears, and the game stutters: at the first spark, at the first bend with tire smoke. With it, everybody waits once, behind "Night is coming…".
 
-![The game on an upright phone screen, with a stick on the left and the buttons Car and Run on the right](../../../examples/docs/pictures/night-round-phone.jpg)
+![The car on an upright phone screen, with a stick on the left and the buttons Car and Run on the right](../../../examples/docs/pictures/night-round-phone.jpg)
 
 ## See it run
 
