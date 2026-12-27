@@ -20,6 +20,9 @@ describe('Studio home projects', () => {
     const s = memory({ 'studio:curbside:1:testlake': testlake, 'fresnel-curbside-map-slot-2': '{"name":"Mine"}' });
     const [draft, slot] = curbsideProjects(s);
     expect(draft).toMatchObject({ edit: './curbside.html?map=testlake', handoff: ['fresnel-curbside-custom-map', testlake] });
+    // The game's way back leads to that draft. A Workshop slot has no page here to go back to.
+    expect(new URL(draft.play!, 'https://a.test/b/').searchParams.get('studio')).toBe('testlake');
+    expect(new URL(slot.play!, 'https://a.test/b/').searchParams.get('studio')).toBe('1');
     expect(slot).toMatchObject({ name: 'Mine' });
     expect(slot.edit).toBeUndefined();
   });
