@@ -225,10 +225,14 @@ export function startMusic() {
     function change(key: keyof MusicDef, rebuild = false) {
       commit();
       if (rebuild) settings();
-      panel.soundChanged(key);
+      if (key === 'score') panel.reset(true);
+      else panel.soundChanged(key);
     }
     soundControls(mix, track, change);
     parts(get('parts'), track, change);
+    const preview = get<HTMLInputElement>('previewLayers');
+    preview.onchange = () => panel.previewLayers(preview.checked);
+    panel.previewLayers(preview.checked);
   }
   settings();
   panel.sync();

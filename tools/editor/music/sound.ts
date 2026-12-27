@@ -27,6 +27,7 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
   hint.hidden = true;
   info.onclick = () => {
     hint.hidden = !hint.hidden;
+    if (!hint.hidden) hint.scrollIntoView({ block: 'nearest' });
     info.setAttribute('aria-expanded', String(!hint.hidden));
   };
   const input = options ? el('select') : el('input');

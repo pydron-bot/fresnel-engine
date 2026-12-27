@@ -128,9 +128,16 @@ export class MusicPanel {
     };
   };
 
+  private layers = false;
+  previewLayers(enabled: boolean) {
+    if (this.layers === enabled) return;
+    this.layers = enabled;
+    if (this.music && this.draft().overlays) this.soundChanged('overlays');
+  }
   private play() {
     const c = this.ctx();
-    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15);
+    const layers = this.layers ? { drive: 1, ostinato: 1, pulse: 1 } : undefined;
+    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15, true, { layers });
     this.btn.textContent = '■ Stop';
     this.skip.disabled = false;
     this.timer = window.setInterval(() => this.refresh(), 250);

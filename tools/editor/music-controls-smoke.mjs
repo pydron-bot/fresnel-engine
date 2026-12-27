@@ -65,6 +65,7 @@ try {
     await click('#instrument-pad summary');
     await click('#instrument-pad [aria-label="Help with Detune"]');
     await page.evaluate(() => document.querySelector('#instrument-pad').scrollIntoView({ block: 'start' }));
+    await page.locator('#help-detune').scrollIntoViewIfNeeded();
     await shot('open');
     const edits = { detune: 19, glide: 140, warble: 0.25, vibrato: 0.65, brightness: 1.4 };
     for (const [key, n] of Object.entries(edits)) {

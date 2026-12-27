@@ -540,3 +540,16 @@ summary {
     grid-column: 1/-1;
   }
 }
+
+#instruments .previewLayers {
+  display: flex;
+  gap: 8px;
+  min-height: 44px;
+}
+#previewLayers {
+  width: 20px;
+  height: 20px;
+}
+#mix .setting p {
+  scroll-margin-block: 64px 10px;
+}

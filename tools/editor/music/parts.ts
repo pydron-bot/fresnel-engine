@@ -192,6 +192,18 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
     64,
   );
 
+  if (d.score?.length) {
+    const box = root.querySelector<HTMLElement>('#part-chords')!;
+    const free = button(box, 'Use palette without score', () => {
+      if (!confirm('Remove the written bars and play this palette as a free mood? Undo restores the score.'))
+        return;
+      delete d.score;
+      delete d.form;
+      save('score', true);
+    });
+    free.disabled = !d.chords?.length;
+    if (free.disabled) box.append(element('p', 'Add a chord to switch to a free mood.'));
+  }
   const routing = section(
     'sends',
     'Layer sends',
@@ -229,7 +241,7 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
   const extra = section(
     'overlays',
     'Game layers',
-    'Games fade these layers in during play. Listen previews the base mix. Clear every override to remove game layers.',
+    'Games fade these layers in during play. Drive and ostinato need a written score. Clear all overrides to remove game layers.',
   );
   type Overlay = NonNullable<MusicDef['overlays']>;
   function overlay(

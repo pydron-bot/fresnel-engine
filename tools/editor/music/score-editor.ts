@@ -376,7 +376,8 @@ export class ScoreEditor {
     return w.length ? w : (d.score ?? []).map((s) => s?.name ?? '');
   }
   private setForm(toks: string[]) {
-    this.d.form = toks.join(' ');
+    if (toks.length) this.d.form = toks.join(' ');
+    else delete this.d.form;
   }
   private secIndex(name: string) {
     const secs = this.d.score ?? [];
@@ -505,7 +506,13 @@ export class ScoreEditor {
     };
     const from = h('button', { textContent: 'Play from here' });
     from.onclick = () => this.host.playFrom(this.place, false);
-    this.strip.replaceChildren(row, h('div', { cls: 'se-strip-end' }, move(-1), move(1), from, add, info));
+    const reset = h('button', { textContent: 'Section order', title: 'Play each section once in order', disabled: d.form === undefined });
+    reset.onclick = () => {
+      this.place = 0;
+      delete d.form;
+      this.edited();
+    };
+    this.strip.replaceChildren(row, h('div', { cls: 'se-strip-end' }, move(-1), move(1), from, add, reset, info));
   }
 
   // ---------- sections ----------
@@ -596,7 +603,8 @@ export class ScoreEditor {
         const now = on.size ? new Set(on) : new Set<string>(MUSIC_LAYERS);
         if (now.has(l)) now.delete(l);
         else now.add(l);
-        s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
+        if (now.size === MUSIC_LAYERS.length) delete s.layers;
+        else s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
         this.edited();
       };
       return c;
