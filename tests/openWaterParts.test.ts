@@ -118,4 +118,14 @@ describe('the parts of the open water', () => {
     expect(most).toBeLessThan(1.5);
     wake.dispose();
   });
+
+  it('knows what water it is in: a lagoon is clear, a murky coast is greener and thicker', () => {
+    const lens = new WaterOnLens(), k = lens.kind.value;
+    lens.setWaterType('lagoon');
+    expect([k.x, k.y, k.z, k.w].every((v) => Math.abs(v - 1) < 1e-6)).toBe(true);
+    lens.setWaterType('murkyCoast');
+    expect(k.w).toBeGreaterThan(2);
+    expect(k.y).toBeGreaterThan(k.z);
+    expect(k.y).toBeLessThan(1);
+  });
 });

@@ -53,7 +53,7 @@ export const PLACES: readonly Place[] = [
     },
   },
   {
-    id: 'boat', label: 'Boat', says: 'The wake lifts the water behind the boat, and the foam stays where it was made.', hour: 9.4, sea: 0.26, clouds: 0.3, open: 0.46, water: 'openOcean', stay: 13,
+    id: 'boat', label: 'Boat', says: 'The wake lifts the water behind the boat, and the foam stays where it was made.', hour: 9.4, sea: 0.26, clouds: 0.3, open: 0.42, water: 'openOcean', stay: 13,
     look(t, { boat, heightAt }, v) {
       const a = boat.yaw + Math.PI + 0.62 + Math.sin(t * 0.16) * 0.5, far = 17 + Math.sin(t * 0.13) * 3, x = boat.x + Math.sin(a) * far, z = boat.z + Math.cos(a) * far;
       v.eye.set(x, Math.max(4.4 - Math.sin(t * 0.14) * 1.6, heightAt(x, z) + 1.5), z);
@@ -62,7 +62,7 @@ export const PLACES: readonly Place[] = [
     },
   },
   {
-    id: 'beach', label: 'Beach', says: 'Waves turn towards the sand, stand up and break. Shallow water is clear: red light goes first, blue goes furthest.', hour: 11.2, sea: 0.42, clouds: 0.26, open: 0.42, water: 'lagoon', stay: 13,
+    id: 'beach', label: 'Beach', says: 'Waves turn towards the sand, stand up and break. Shallow water is clear: red light goes first, blue goes furthest.', hour: 11.2, sea: 0.42, clouds: 0.26, open: 0.36, water: 'lagoon', stay: 13,
     look(t, { heightAt }, v) {
       const x = -50 + t * 0.8, z = -13 + t * 0.1;
       v.eye.set(x, Math.max(9.5 - t * 0.12, heightAt(x, z) + 1.6), z);
@@ -71,7 +71,7 @@ export const PLACES: readonly Place[] = [
     },
   },
   {
-    id: 'below', label: 'Under water', says: 'Half in, half out, then down: the sky shows only through a round window overhead. Drops stay on the lens on the way up.', hour: 12.2, sea: 0.1, clouds: 0.26, open: 0.46, water: 'lagoon', stay: DIVE - 6,
+    id: 'below', label: 'Under water', says: 'Half in, half out, then down: the sky shows only through a round window overhead. Drops stay on the lens on the way up.', hour: 12.2, sea: 0.14, clouds: 0.26, open: 0.42, water: 'lagoon', stay: DIVE - 6,
     look(time, { heightAt }, v) {
       const t = time % DIVE, go = smooth(2, 24, t), x = 4 + go * 7.5 + Math.sin(t * 0.2) * 0.6, z = 73 + go * 5.5;
       // At the surface, down to the wreck, and up again.

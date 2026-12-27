@@ -44,12 +44,12 @@ const lost = (why: string): void => {
 
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1750);
-const grade = createAgxGradeUniforms({ exposure: 0.3, contrast: 1.16, saturation: 1.18, darkSaturation: 1.1, violetShadows: 0, roseHighlights: 0.15, pinkMids: 0 });
+const grade = createAgxGradeUniforms({ exposure: 0.3, contrast: 1.16, saturation: 1.3, darkSaturation: 1.1, violetShadows: 0, roseHighlights: 0.15, pinkMids: 0 });
 /** Clear daylight is a little cooler than the eye expects from a screen; a low sun stays as it is. */
 const balance = uniform(new THREE.Vector4(1, 1, 1, 1));
 const lens = new WaterOnLens({ glass: camera.near, bend: n.clouds });
 const pipeline = await GamePipeline.create(scene, camera, {
-  tier, backend: backendFromUrl(), maxPixelRatioByTier: { [tier]: n.pixelRatio }, bloomStrength: 0.07, toneMapNode: (hdr) => agxGradeNode(hdr.mul(balance), grade), waterline: lens.line,
+  tier, backend: backendFromUrl(), maxPixelRatioByTier: { [tier]: n.pixelRatio }, bloomStrength: 0.07, toneMapNode: (hdr) => agxGradeNode(hdr.mul(balance), grade), waterline: lens.line, waterKind: lens.kind,
   world: createWorldQuery({ waterY: 0 }), settings: { lens: false, contactShadows: false, horizonHaze: true }, governor: { enabled: !still, targetMs: n.clouds ? 1000 / 60 : 1000 / 30 }, onFatal: lost, onLost: lost,
 });
 pipeline.addPostEffect('water on the lens', lens.effect);
@@ -65,7 +65,7 @@ await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: PLACES[0].hour, clouds: n.clouds, cloudCoverage: 0.4, shadowMapSize: n.shadow, shadowHalfSpan: n.shadowSpan, envSource: 'atmosphere', latitude: 46, date: '2026-09-18' });
 // Sun and sky as far apart as on a clear day.
 sky.sunIntensity = 3;
-sky.horizonHaze = 0.4;
+sky.horizonHaze = 0.25;
 if (sky.cloudSystem) sky.cloudSystem.quality.block = 2;
 const sheet = n.clouds ? null : new CloudSheet({ radius: 1550 });
 if (sheet) {
@@ -136,6 +136,7 @@ function settle(ease = 0): void {
   if (!ease) water.sea.state = plain.sea.state = s;
   sky.hour = Number.isNaN(hour) ? place.hour : hour;
   water.setWaterType((kind || place.water) as WaterTypeName);
+  lens.setWaterType((kind || place.water) as WaterTypeName);
 }
 /** Through a short dark, so that the light may change. */
 function go(to: Place): void {
@@ -243,7 +244,7 @@ canvas.addEventListener('wheel', (ev) => {
 }, { passive: false });
 
 // ---- One frame.
-let width = innerWidth, height = innerHeight, left = 0;
+let width = innerWidth, height = innerHeight, left = 0, shift = -1;
 bindViewportResize(canvas, (w, h) => {
   width = w;
   height = h;
@@ -281,7 +282,8 @@ function aim(dt: number): void {
   camera.updateProjectionMatrix();
   camera.lookAt(view.at);
   // The panel covers the left: look a little that way, so that the subject stands in the middle of what is left.
-  if (left > 0) camera.rotateOnWorldAxis(UP, Math.atan((left / width) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect));
+  shift = shift < 0 ? left : shift + (left - shift) * k;
+  if (shift > 0.5) camera.rotateOnWorldAxis(UP, Math.atan((shift / width) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect));
   camera.updateMatrixWorld();
 }
 
@@ -352,7 +354,7 @@ function frame(dt: number, alpha: number): void {
   const h = sky.skyHorizon, night = smooth(sky.night, 0.1, 0.9);
   // (Under water it opens further.)
   const day = smooth(sky.sunDir.y, 0.15, 0.5);
-  balance.value.set(1 - day * 0.07, 1, 1 + day * 0.05, 1);
+  balance.value.set(1 - day * 0.12, 1 + day * 0.01, 1 + day * 0.06, 1);
   grade.setExposure((place.open * eye.open * (1 + 0.35 * smooth(lens.depth, 0.5, 2.5))) / (1 + 1.1 * (h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722)));
   key.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.155);
   for (const w of [water, plain]) {
@@ -427,7 +429,11 @@ if (!still) loop.start();
 else show(1 / 60, 1, 16);
 void load.done();
 
-// For scripts that look at the page.
+// For scripts that look at the page. (Some passes are drawn once a browser frame, so each picture waits for its own.)
+const drawn = (dt: number): Promise<void> => new Promise((done) => requestAnimationFrame(() => {
+  show(dt, 1, 16);
+  done();
+}));
 Object.assign(window, {
   openWater: {
     ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
@@ -440,14 +446,14 @@ Object.assign(window, {
       dark = 0;
       since = Math.max(0, t - 0.8);
       for (let i = 0; i < 16; i++) frame(0.05, 1);
-      show(0, 1, 16);
+      return drawn(0);
     },
     /** Let time go by, `each` seconds a frame. */
-    run: (seconds: number, each = 1 / 30) => {
-      for (let i = 0; i < seconds / each; i++) {
+    run: async (seconds: number, each = 1 / 30) => {
+      for (let i = 0; i < Math.round(seconds / each); i++) {
         steer(each / 2);
         steer(each / 2);
-        show(each, 1, 16);
+        await drawn(each);
       }
     },
   },

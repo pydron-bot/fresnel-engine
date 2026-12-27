@@ -12,6 +12,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, float, floor, Fn, fract, If, length, max, mix, positionGeometry, pow, screenUV, sin, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { PostEffectContext } from '../game/gamePipeline';
+import { WATER_TYPES, type WaterTypeName } from './waterOptics';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -90,6 +91,8 @@ const SIZES: readonly Drops[] = [
   { across: 6.5, turn: -0.06, seed: 3.7, empty: 0.68, small: 0.09, large: 0.2, run: 0.26 },
 ];
 
+const tint = new THREE.Color();
+
 export interface WaterOnLensOptions {
   /** How far before the eye the glass is, m. The camera's `near` should be the same, so that nothing is drawn before it (default 0.5). */
   glass?: number;
@@ -101,6 +104,8 @@ export class WaterOnLens {
   readonly drops = new LensDropsController();
   /** Which part of the picture is under water: for `GamePipeline`'s `waterline`. */
   readonly line = uniform(new THREE.Vector3(0, 0, 1));
+  /** What water that is: for `GamePipeline`'s `waterKind`. {@link setWaterType} changes it. */
+  readonly kind = uniform(new THREE.Vector4(1, 1, 1, 1));
   /** 0 … 1: any of the glass is under. */
   under = 0;
   /** How deep the eye is, m. */
@@ -172,6 +177,16 @@ export class WaterOnLens {
       return out;
     })();
   };
+
+  /** The water round the lens: the same name as `OpenWaterPro.setWaterType` takes. */
+  setWaterType(name: WaterTypeName): void {
+    const to = WATER_TYPES[name], clear = WATER_TYPES.lagoon, a = tint.set(to.underFogColor), k = this.kind.value;
+    k.set(a.r, a.g, a.b, to.underFogDensity / clear.underFogDensity);
+    a.set(clear.underFogColor);
+    k.x /= a.r;
+    k.y /= a.g;
+    k.z /= a.b;
+  }
 
   /** Wipe the glass: the camera is somewhere else. */
   dry(): void {

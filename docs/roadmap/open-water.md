@@ -29,7 +29,7 @@ import { OpenWaterPro, WaterOnLens, WaterSpecks } from 'fresnel-engine/experimen
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1800);
 const lens = new WaterOnLens({ glass: camera.near });
-const pipeline = await GamePipeline.create(scene, camera, { waterline: lens.line });
+const pipeline = await GamePipeline.create(scene, camera, { waterline: lens.line, waterKind: lens.kind });
 pipeline.addPostEffect('water on the lens', lens.effect);
 
 // Metres of water at a place: more than 0 in the sea, less on land.
@@ -52,6 +52,7 @@ export function frame(dt: number): void {
 ```
 
 - `water.setEnvironment({ windSpeed, windAngle, waveScale }, seconds)` changes the weather over some seconds.
+- `water.setWaterType` and `lens.setWaterType` change the kind of water, seen from above and from below.
 - `water.heightAt(x, z)` is the surface with the swell, the wake and the beach waves. Let boats and buoys float on
   `water.sea.sample` or on this.
 - `floaterCount` adds crates, buoys and rings that ride the waves in three draws.

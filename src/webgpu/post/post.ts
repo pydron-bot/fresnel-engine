@@ -155,6 +155,11 @@ export interface PostOutputOptions {
    * picture is, and the shaders are the ones without it (`WaterOnLens.line`).
    */
   waterline?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /**
+   * With `waterline`: what the water itself is like, a uniform `vec4`: rgb times the colour of its haze, w how much
+   * thicker it is. 1, 1, 1, 1 is a clear lagoon (`WaterOnLens.kind`).
+   */
+  waterKind?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -993,7 +998,7 @@ export function buildPost(
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
   /** The same for a pixel: a lens half in the water has it below its waterline only. */
-  const waterline: N = outputOpts.waterline ?? null;
+  const waterline: N = outputOpts.waterline ?? null, waterKind: N = (waterline && outputOpts.waterKind) || null;
   const underHere = (): N => (waterline ? uUnderWater.mul(smoothstep(0.004, -0.004, waterline.x.mul(screenUV.x).add(waterline.y.mul(screenUV.y)).add(waterline.z))) : uUnderWater);
   const uRain = uniform(0.35), uSnow = uniform(0), uWind = uniform(1), uFireIntensity = uniform(1);
   const uSmokeOn = uniform(1), uSmokeMoment = uniform(1), uTerrainShOn = uniform(1), uPurkinje = uniform(0);
@@ -1542,7 +1547,7 @@ export function buildPost(
 
         // Physically-based Beer-Lambert underwater spectral absorption:
         // red vanishes in ~5 m, green ~18 m, blue-cyan travels farthest — foreground (0–5 m) stays clear and crisp.
-        const atten = exp(dist.negate().mul(vec3(0.19, 0.055, 0.032))).toVar();
+        const atten = exp((waterKind ? dist.mul(waterKind.w) : dist).negate().mul(vec3(0.19, 0.055, 0.032))).toVar();
         const sunUp = smoothstep(-0.04, 0.16, uSunDir.y).mul(float(1).sub(uUnderNight)).toVar();
         const depthDim = exp(uUnderDepth.negate().mul(0.14)).toVar();
         // Snell-refracted underwater sun direction (snell sin θ_w = sin θ_a / 1.333 bends sun steeper overhead).
@@ -1559,12 +1564,12 @@ export function buildPost(
         const sunScatter = (uSunCol as N).mul(vec3(0.22, 0.62, 0.72))
           .mul(pow(sunAlign, 4.0).mul(0.45).add(pow(sunAlign, 18.0).mul(0.75)))
           .mul(sunUp).mul(depthDim);
-        const waterFog = baseFog.add(sunScatter).toVar();
+        const waterFog: N = (waterKind ? baseFog.add(sunScatter).mul(waterKind.rgb) : baseFog.add(sunScatter)).toVar();
 
         // Clear foreground (0–1 m nearly zero fog) ramping smoothly into rich blue depth; Snell's window & near overhead
         // TIR waves stay crisp and high-contrast while distant underwater horizon fades into pelagic blue.
         const upClear = smoothstep(0.28, 0.68, dir.y);
-        const effDist = max(dist.sub(0.8), 0.0);
+        const effDist: N = waterKind ? max(dist.sub(0.8), 0.0).mul(waterKind.w) : max(dist.sub(0.8), 0.0);
         const surfFog = clamp(float(1.0).sub(exp(effDist.negate().mul(0.036))).mul(mix(float(1.0), float(0.18), upClear)), 0.0, waterline ? 1.0 : 0.88);
         const fogAmount = select(
           atSurf,
@@ -1606,7 +1611,7 @@ export function buildPost(
           const g2 = g.mul(g);
           const hg = float(1.0).sub(g2).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(sunAlign)), 0.08), 1.5)).mul(0.22);
           const shaftTint = mix(vec3(0.22, 0.80, 0.94), vec3(0.88, 0.99, 1.0), pow(sunAlign, 2.5)).mul(uSunCol as N);
-          const shafts = shaftTint.mul(beamAcc).mul(float(0.20).add(hg.mul(1.05))).mul(sunUp).mul(depthDim).mul(0.42);
+          const shafts = shaftTint.mul(beamAcc).mul(float(0.20).add(hg.mul(1.05))).mul(sunUp).mul(depthDim).mul(waterKind ? waterKind.rgb.mul(0.42).div(waterKind.w) : 0.42);
           fogged.addAssign(shafts.mul(uw));
         });
 

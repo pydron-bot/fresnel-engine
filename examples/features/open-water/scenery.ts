@@ -67,6 +67,8 @@ export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
       c.fromBufferAttribute(colour, i).lerp(grass, green * 0.85);
       colour.setXYZ(i, c.r, c.g, c.b);
     }
+    // Under the sand there is grass: where the two meet is worked out for each pixel, not here.
+    if (s > 0 && y > 0.4) colour.setXYZ(i, grass.r, grass.g, grass.b);
     sandy[i] = Math.min(1, s * 2);
   }
   terrain.mesh.geometry.setAttribute('aSand', new THREE.BufferAttribute(sandy, 1));
@@ -77,9 +79,9 @@ export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
         // Dry sand runs up into the grass, darker where the last wave has been.
         const p: N = positionWorld, edge: N = fxNoise(p.xz.mul(0.09)).mul(2.4).add(fxNoise(p.xz.mul(0.63)).mul(0.9)).add(1.7).toVar();
         const grain: N = fxNoise(p.xz.mul(2.3)).mul(0.1).add(fxNoise(p.xz.mul(vec3(0.31, 0, 0.9).xz)).mul(0.1)).add(0.88);
-        const sand: N = vec3(0.7, 0.57, 0.37).mul(grain).mul(smoothstep(0.12, 0.62, p.y).mul(0.42).add(0.58));
+        const sand: N = vec3(0.66, 0.52, 0.32).mul(grain).mul(smoothstep(0.12, 0.62, p.y).mul(0.42).add(0.58));
         const on: N = clamp(attribute('aSand', 'float') as N, 0, 1).mul(smoothstep(edge.add(0.9), edge.sub(0.9), p.y)).mul(smoothstep(-0.9, -0.1, p.y));
-        return vec4(mix(prev.rgb, sand, on).mul(causticWebNode(positionWorld.xz, positionWorld.y.negate(), uTime, uSun).mul(5).mul(uBelow).add(float(1))), prev.a);
+        return vec4(mix(prev.rgb, sand, on).mul(causticWebNode(p.xz.mul(2.4), p.y.mul(-0.55), uTime.mul(1.3), uSun).mul(4.5).mul(uBelow).add(float(1))), prev.a);
       },
     },
   });

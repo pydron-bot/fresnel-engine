@@ -1011,7 +1011,9 @@ export class StormSea {
 
       // Sky in the water. Steep waves can point the mirror below the horizon: that light has bounced off more water.
       const R: N = reflect(V.negate(), Nn).toVar();
-      const up: N = clamp(R.y.add(faces.mul(0.45)), 0, 1);
+      // (With `pro`: seen from low down, the faces of a rough sea that show lean towards the eye and mirror sky from
+      // higher up, so far water is darker and bluer than the horizon behind it.)
+      const up: N = clamp(pro ? R.y.add(faces.mul(0.45)).add(smoothstep(0.32, 0, V.y).mul(uState.mul(0.2).add(0.12))) : R.y.add(faces.mul(0.45)), 0, 1);
       let sky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
       if (pro?.skyReflectOverride) sky = pro.skyReflectOverride({ world, R, V, Nn, eyeDist, horizon, zenith, sunDir: L, sunColor: this.uSunColor, defaultSky: sky });
 
@@ -1157,7 +1159,7 @@ export class StormSea {
         if (this.softShore) outCol = mix(pro.behind(vec2(0)), outCol, swashAlpha);
         return vec4(max(outCol, vec3(0)), 1);
       }
-      return vec4(max(outCol, vec3(0)), swashAlpha);
+      return vec4(max(outCol, vec3(0)), pro?.writeDepth ? select(frontFacing, swashAlpha, float(1)) : swashAlpha);
     })();
     return material;
   }
