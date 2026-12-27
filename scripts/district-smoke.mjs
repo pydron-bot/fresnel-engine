@@ -115,7 +115,17 @@ try {
       assert.ok(cost.draws <= 165 && cost.triangles <= 310000);
       assert.equal(cost.pipelines, 0);
     }
-    if (['city', 'factory', 'tower'].includes(style)) {
+    if (style === 'garage') {
+      await p.locator('#compare').tap();
+      await p.waitForFunction(() => window.__district.distance > 6);
+      await p.locator('#compare').tap();
+      await shot('garage-up');
+      const s = await p.evaluate(() => window.__district.distance);
+      await p.locator('#village').tap();
+      await p.waitForFunction((s) => window.__district.distance < s - 2, s);
+      await p.locator('#house').tap();
+    }
+    if (['city', 'factory', 'tower', 'stone', 'garage'].includes(style)) {
       await p.locator('#far').tap();
       assert.ok(await p.evaluate(() => Math.abs(window.__district.orbit.getDistance() - 300) < 0.001));
       await shot(style + '-300');

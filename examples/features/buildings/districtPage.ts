@@ -9,6 +9,7 @@ import { limits } from '../../../src/experimental/buildings/parcel';
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps, type Lot } from '../../../src/experimental/buildings/district';
 import { observeLoss, restoreView } from '../restoreView';
+import { garageRide } from './garageRide';
 import { handles } from './handles';
 import { avenue, sky, waterfront } from './avenue';
 
@@ -51,17 +52,19 @@ orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
   kind:
-    style === 'stone'
-      ? 'stone'
-      : factory
-        ? 'factory'
-        : residential
-          ? style
-          : tower
-            ? 'tower'
-            : style === 'shop'
-              ? 'shop'
-              : 'keys',
+    style === 'garage'
+      ? 'garage'
+      : style === 'stone'
+        ? 'stone'
+        : factory
+          ? 'factory'
+          : residential
+            ? style
+            : tower
+              ? 'tower'
+              : style === 'shop'
+                ? 'shop'
+                : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
 let hour = query.has('evening') || skyline ? 19 : 13,
@@ -139,7 +142,12 @@ async function create() {
   const homes = cottages.length ? await inSteps(villageSteps(cottages, dark), rest) : null;
   const road = tower
     ? waterfront(dark, skyline)
-    : avenue(factory && comparison ? 400 : city ? 504 : mixed ? 336 : 96, front, dark);
+    : avenue(
+        factory && comparison ? 400 : city ? 504 : mixed ? 336 : 96,
+        front,
+        dark,
+        mixed ? 21 : Math.max(18, recipe.depth + 4),
+      );
   const group = new T.Group();
   group.add(blocks.mesh, road);
   if (homes) group.add(homes.group);
@@ -161,6 +169,7 @@ async function create() {
   };
 }
 function fit() {
+  ride?.stop();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   const aspect = camera.aspect,
@@ -257,8 +266,10 @@ const shape = handles(
 );
 function draw() {
   if (!district) return;
-  orbit.update();
-  shape(!factory && !skyline && !mixed && !comparison && panel.hidden);
+  orbit.enabled = !ride?.active;
+  if (ride?.active) ride.draw();
+  else orbit.update();
+  shape(!ride?.active && !factory && !skyline && !mixed && !comparison && panel.hidden);
   district.update();
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -279,11 +290,12 @@ function toggle(open: boolean) {
 el('edit').onclick = () => toggle(panel.hidden);
 el('close').onclick = () => toggle(false);
 el('home').onclick = fit;
-if (city || factory || (tower && !skyline)) {
+if (city || factory || style === 'garage' || (tower && !skyline)) {
   const far = document.createElement('button');
   far.id = 'far';
   far.textContent = '300 m';
   far.onclick = () => {
+    ride?.stop();
     const targetZ = city ? 0 : -(factory ? 27 : 8) - recipe.depth / 2;
     orbit.target.set(0, tower ? recipe.floors * recipe.storey * 0.39 : 11, targetZ);
     camera.position.copy(orbit.target).add(new T.Vector3(-171, 30, Math.sqrt(300 ** 2 - 171 ** 2 - 30 ** 2)));
@@ -338,6 +350,8 @@ if (tower) {
   el('compare').onclick = () => view('sidewalk');
   el('village').onclick = () => view('skyline');
 }
+const ride = style === 'garage' ? garageRide(scene, camera, () => recipe, fit) : undefined;
+if (ride) el('house').textContent = 'Site';
 el('reset').onclick = () => {
   recipe = design({ kind: recipe.kind, footprint: style === 'shop' ? 'corner' : 'straight' });
   locks.clear();
@@ -412,6 +426,7 @@ function sync() {
     });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
     if (tower && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
+    if (style === 'garage' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
     if (factory && ['wear', 'footprint', 'sign', 'awning', 'palette', 'floors'].includes(key)) continue;
     if (residential && ['footprint', 'wear', 'sign', 'awning'].includes(key)) continue;
     if ((mixed || skyline) && key !== 'seed') continue;
@@ -480,6 +495,9 @@ recovery.watch(renderer);
 await renderer.setAnimationLoop(draw);
 Object.assign(window, {
   __district: {
+    get distance() {
+      return ride?.distance;
+    },
     get ready() {
       return shown === version && !building;
     },

@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { Parts, tone } from '../../../src/experimental/buildings/parcel';
 import { sample } from '../../../src/experimental/buildings/layout';
 
-export function avenue(length: number, front: number, night: boolean) {
+export function avenue(length: number, front: number, night: boolean, clearance = 18) {
   const m = new Parts(0),
     tint = night ? 0.36 : 1;
   const yard = front > 15;
@@ -46,7 +46,7 @@ export function avenue(length: number, front: number, night: boolean) {
   }
   // A screen of trees and low garden walls on the far side of each block.
   for (const side of [-1, 1]) {
-    const wall = side * (front + (front > 15 ? 47 : 18));
+    const wall = side * (front + (front > 15 ? 47 : clearance));
     m.block(0xc39974, 0, 0.51, wall, length, 1.04, 0.24);
     m.block(0xfce4b8, 0, 1.08, wall, length, 0.12, 0.37);
     for (let i = 0; i < length / 3; i++) {
