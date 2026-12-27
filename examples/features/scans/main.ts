@@ -458,6 +458,7 @@ async function stands(rotation: ScanPose['rotation'], size: number): Promise<voi
 const count = (n: number): string => n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n.toLocaleString('en');
 async function open(f: File): Promise<void> {
   if (opening) return;
+  const own = ++job;
   opening = true;
   try {
     say(`Opening ${f.name}…`, 0);
@@ -467,28 +468,34 @@ async function open(f: File): Promise<void> {
     await swap(s, true);
     say(`${count(s.given)} splats${s.given > s.cloud.count ? `. This device draws the ${count(s.cloud.count)} that matter most` : ''}.${s.cut ? ' The file breaks off early; this is what was in it.' : ''}${roomy ? '' : ' No floor was found: turn it in the panel.'}`, 9);
   } catch (e) {
-    say(e instanceof Error ? e.message : String(e), 9);
+    if (e !== GONE) say(e instanceof Error ? e.message : String(e), 9);
   } finally {
-    opening = false;
+    if (job === own) opening = false;
     file.value = '';
   }
 }
 async function back(): Promise<void> {
   if (!mine || opening) return;
+  const own = ++job;
   opening = true;
   try {
     say('Back to the garden…', 0);
     await swap(await garden(), false);
     say('', 0);
   } catch (e) {
-    say(e instanceof Error ? e.message : String(e));
+    if (e !== GONE) say(e instanceof Error ? e.message : String(e));
   } finally {
-    opening = false;
+    if (job === own) opening = false;
   }
 }
-let ready = false;
+/** `losses` counts how often the graphics device went away. What was begun before the last time is over: `GONE`. */
+let ready = false, job = 0, losses = 0, putting = false, healed: Promise<void> = Promise.resolve();
+const GONE = new Error('The graphics device was lost.');
 async function swap(s: OpenedScan, own: boolean): Promise<void> {
+  await healed;
+  const at = losses;
   ready = false;
+  putting = true;
   try {
     show(s, own);
     await prepare();
@@ -497,8 +504,15 @@ async function swap(s: OpenedScan, own: boolean): Promise<void> {
     tourAt(0);
     eye.copy(wantEye);
     aimed.copy(wantAim);
+  } catch (e) {
+    // A device on its way out can fail here a moment before it says so.
+    if (losses === at) await new Promise((r) => setTimeout(r, 300));
+    throw losses === at ? e : GONE;
   } finally {
-    ready = true;
+    if (losses === at) {
+      ready = true;
+      putting = false;
+    }
   }
 }
 document.getElementById('scan-open')!.onclick = () => file.click();
@@ -727,6 +741,7 @@ function render(): void {
 }
 /** Everything the graphics card needs before the first picture: also after it was lost, and for another scan. */
 async function prepare(step?: (f: number) => void): Promise<void> {
+  const at = losses, still = (): void => { if (losses !== at) throw GONE; };
   const sorted = async (from: THREE.Camera): Promise<void> => {
     from.updateMatrixWorld();
     const n = splats.sorter.sorts;
@@ -735,10 +750,12 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   };
   probe.position.copy(ball.position);
   await sorted(probe);
+  still();
   const was = things.visible;
   things.visible = dust.visible = blossom.visible = flutter.visible = false;
   renderer.setRenderTarget(cube, 0);
   await renderer.compileAsync(scene, camera);
+  still();
   step?.(0.3);
   for (let i = 0; i < 6; i++) catchFace(i);
   faces = 0;
@@ -748,14 +765,15 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   generator.dispose();
   step?.(0.5);
   await sorted(camera);
+  still();
   things.visible = dust.visible = panes.visible = blossom.visible = flutter.visible = true;
   // Also what the camera does not see just now.
   const culled: THREE.Object3D[] = [];
   scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
   renderer.setRenderTarget(target);
-  await renderer.compileAsync(scene, camera);
+  await renderer.compileAsync(scene, camera).finally(() => { for (const o of culled) o.frustumCulled = true; });
+  still();
   renderer.setRenderTarget(null);
-  for (const o of culled) o.frustumCulled = true;
   step?.(0.85);
   things.visible = was;
   blossom.visible = flutter.visible = !mine;
@@ -815,8 +833,14 @@ const animate = (now: number): void => {
     lab.setStats(`${splats.count.toLocaleString('en')} splats · ${drawn.all} draws · sort ${splats.sorter.took.toFixed(0)} ms${splats.given < scan.given ? ` · of ${count(scan.given)}` : ''}`);
   }
 };
-const recovery = restoreView('scans', document.body, async () => {
+const recovery = restoreView('scans', document.body, () => {
+  const work = heal();
+  healed = work.then(() => {}, () => {});
+  return work;
+});
+async function heal(): Promise<THREE.WebGPURenderer> {
   ready = false;
+  losses++;
   const next = await start(), old = renderer;
   old.domElement.replaceWith(next.renderer.domElement);
   controls.dispose();
@@ -836,9 +860,10 @@ const recovery = restoreView('scans', document.body, async () => {
     /* It has already gone. */
   }
   await prepare();
-  if (opening) {
-    // Lost while a scan was being put up: what waited for the old device may wait for ever.
-    opening = false;
+  if (putting) {
+    // Lost while a scan was being put up. It is up now; what waited for the old device may wait for ever.
+    putting = opening = false;
+    job++;
     reveal = tour = 0;
     say('', 0);
   }
@@ -847,7 +872,7 @@ const recovery = restoreView('scans', document.body, async () => {
   ready = true;
   await renderer.setAnimationLoop(animate);
   return renderer;
-});
+}
 lost = () => { ready = false; };
 recovery.watch(renderer);
 await renderer.setAnimationLoop(animate);
