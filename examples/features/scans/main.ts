@@ -796,6 +796,8 @@ const recovery = restoreView('scans', document.body, async () => {
     reveal = tour = 0;
     say('', 0);
   }
+  // One picture behind the cover: shadow, glow and the last step get their programs too.
+  render();
   ready = true;
   await renderer.setAnimationLoop(animate);
   return renderer;
