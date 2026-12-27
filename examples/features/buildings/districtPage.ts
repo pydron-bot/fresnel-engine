@@ -7,6 +7,7 @@ import { design, ranges, footprints, rollDesign, type Design } from '../../../sr
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps, type Lot } from '../../../src/experimental/buildings/district';
 import { observeLoss, restoreView } from '../restoreView';
+import { handles } from './handles';
 import { avenue } from './avenue';
 
 const el = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
@@ -173,9 +174,22 @@ function schedule() {
   clearTimeout(timer);
   timer = window.setTimeout(() => void rebuild(), 110);
 }
+const shape = handles(
+  camera,
+  () => ({ ...recipe, z: -8 - recipe.depth / 2 }),
+  (key, delta, base) => {
+    const [a, b, step] = ranges[key];
+    const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 12))));
+    if (value === recipe[key]) return;
+    recipe = design({ ...recipe, [key]: value });
+    sync();
+    schedule();
+  },
+);
 function draw() {
   if (!district) return;
   orbit.update();
+  shape(!mixed && !comparison && panel.hidden);
   district.update();
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -225,7 +239,7 @@ el('compare').onclick = () => {
   schedule();
 };
 el('reset').onclick = () => {
-  recipe = design({ kind: recipe.kind });
+  recipe = design({ kind: recipe.kind, footprint: style === 'shop' ? 'corner' : 'straight' });
   locks.clear();
   sync();
   fit();

@@ -56,6 +56,18 @@ try {
       await p.locator('#reset').tap();
       await p.locator('#close').tap();
       await ready();
+      await p.getByText('Shape', { exact: true }).tap();
+      const grip = p.getByLabel('Drag width', { exact: true });
+      await grip.waitFor();
+      const box = await grip.boundingBox();
+      await p.mouse.move(box.x + 22, box.y + 22);
+      await p.mouse.down();
+      await p.mouse.move(box.x + 52, box.y + 22);
+      await p.mouse.up();
+      await ready();
+      assert.ok(await p.evaluate(() => window.__district.recipe.width > 10));
+      await shot('handles');
+      await p.getByText('Shape', { exact: true }).tap();
       await p.locator('#compare').tap();
       await shot('keys-levels');
     }

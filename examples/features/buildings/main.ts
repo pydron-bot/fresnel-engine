@@ -10,6 +10,7 @@ import {
 } from '../../../src/experimental/buildings/layout';
 import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
 import { observeLoss, restoreView } from '../restoreView';
+import { handles } from './handles';
 import { lot } from './lane';
 import { hill, meadow } from './meadow';
 
@@ -240,13 +241,59 @@ pattern.onchange = () => {
   recipe.pattern = pattern.value as CottageRecipe['pattern'];
   rebuild();
 };
+const held = new Set<keyof CottageRecipe>();
+const dice = document.createElement('button');
+dice.textContent = 'Roll unlocked';
+dice.className = 'dice';
+panel.insertBefore(dice, get('fields'));
+for (const [key, input] of [...sliders.entries(), ['seed', seed], ['pattern', pattern], ['chimney', stack]] as [
+  keyof CottageRecipe,
+  HTMLElement,
+][]) {
+  const button = document.createElement('button');
+  const row = document.createElement('div');
+  row.className = 'row rule';
+  const label = input.parentElement!;
+  label.before(row);
+  row.append(label, button);
+  button.textContent = 'Lock';
+  button.setAttribute('aria-label', 'Lock ' + key);
+  button.onclick = () => {
+    if (held.has(key)) held.delete(key);
+    else held.add(key);
+    button.setAttribute('aria-pressed', String(held.has(key)));
+    button.textContent = held.has(key) ? 'Held' : 'Lock';
+  };
+}
+dice.onclick = () => {
+  const roll = Math.floor(Math.random() * 4294967296);
+  for (const [i, k] of Object.keys(cottageLimits).entries()) {
+    const key = k as keyof typeof cottageLimits;
+    if (held.has(key)) continue;
+    const [a, b, step] = cottageLimits[key];
+    Object.assign(recipe, {
+      [key]: Number((a + step * Math.floor(sample(roll, i) * (Math.round((b - a) / step) + 1))).toFixed(2)),
+    });
+  }
+  if (!held.has('chimney')) recipe.chimney = sample(roll, 141) > 0.4;
+  if (!held.has('pattern'))
+    recipe.pattern = (['plain', 'braces', 'cross'] as const)[Math.floor(sample(roll, 142) * 3)];
+  sync();
+  rebuild(true);
+};
 get('roll').onclick = () => {
+  if (held.has('seed')) return;
   recipe.seed = (recipe.seed + 1) >>> 0;
   sync();
   rebuild();
 };
 get('reset').onclick = () => {
   recipe = cottageRecipe();
+  held.clear();
+  for (const button of panel.querySelectorAll<HTMLButtonElement>('.rule button[aria-pressed]')) {
+    button.textContent = 'Lock';
+    button.setAttribute('aria-pressed', 'false');
+  }
   sync();
   rebuild(true);
 };
@@ -271,9 +318,22 @@ addEventListener('keydown', (e) => {
 });
 let lastDraws = -1,
   lastTriangles = -1;
+const shape = handles(
+  camera,
+  () => ({ ...recipe, storey: recipe.floorHeight, z: 0 }),
+  (key, delta, base) => {
+    const [a, b, step] = cottageLimits[key];
+    const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 5))));
+    if (value === recipe[key]) return;
+    recipe = cottageRecipe({ ...recipe, [key]: Number(value.toFixed(2)) });
+    sync();
+    rebuild();
+  },
+);
 function draw() {
   if (!village) return;
   orbit.update();
+  shape(mode === 'house' && panel.hidden);
   village.update(camera);
   renderer.info.reset();
   renderer.render(scene, camera);
