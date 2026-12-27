@@ -1,0 +1,72 @@
+{
+  "spanCount": 15,
+  "spans": [
+    "skyway-1",
+    "skyway-2",
+    "skyway-3",
+    "skyway-4",
+    "skyway-5",
+    "skyway-6",
+    "bridge-2",
+    "bridge-3",
+    "bridge-4",
+    "bridge-5",
+    "bay-north",
+    "bay-middle",
+    "bay-south",
+    "pier-neck",
+    "pier-head"
+  ],
+  "lampCount": 92,
+  "boxCount": 148,
+  "probeGrids": [
+    {
+      "id": "skyway",
+      "min": [
+        -645,
+        0.6,
+        -585
+      ],
+      "max": [
+        605,
+        14.5,
+        -398
+      ],
+      "nx": 36,
+      "ny": 6,
+      "nz": 10
+    },
+    {
+      "id": "canals",
+      "min": [
+        78,
+        0.4,
+        -290
+      ],
+      "max": [
+        242,
+        6.5,
+        280
+      ],
+      "nx": 16,
+      "ny": 7,
+      "nz": 32
+    },
+    {
+      "id": "pier",
+      "min": [
+        -530,
+        0.4,
+        22
+      ],
+      "max": [
+        -222,
+        7.5,
+        98
+      ],
+      "nx": 18,
+      "ny": 6,
+      "nz": 7
+    }
+  ]
+}

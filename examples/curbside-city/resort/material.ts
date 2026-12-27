@@ -8,8 +8,23 @@ import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/index';
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
+import {
+  type BakedLightUniforms,
+  type BakedProbeGridData,
+  createBakedProbeIrradianceNode,
+} from '../../../src/webgpu/lighting/bakedLight';
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
 import { ACCENTS, AT_ONCE, FINISH, WINDOWS, type Finish, type Mesher } from './mesher';
+
+/** Optional baked-light binding for Palmera's 15 spans (`?bakedLight=1` only — zero change when unset). */
+export interface PalmeraBakedLightBinding {
+  uniforms: BakedLightUniforms;
+  grids: { grid: BakedProbeGridData; tex: THREE.DataTexture }[];
+}
+let palmeraBakedLight: PalmeraBakedLightBinding | null = null;
+export function setPalmeraBakedLight(binding: PalmeraBakedLightBinding | null): void {
+  palmeraBakedLight = binding;
+}
 
 /** `walls`: it has windows (`aFace`). `afloat`: it rides the water (`aBerth`: its middle, how long it is, its own time). `chase`: its lights run round (m from its middle). */
 export interface ResortLook { walls?: boolean; afloat?: boolean; chase?: boolean }
@@ -179,6 +194,35 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     c.mulAssign(float(1).sub(wet.mul(0.34)));
     smooth.assign(max(smooth, wet.mul(0.72)));
     glow.addAssign(sky.mul(wet).mul(smoothstep(0.6, 0.95, nrm.y)).mul(0.35));
+    // Job 85: opt-in baked 3D probes covering all 15 Palmera spans (zero extra draws, zero change when OFF).
+    // - Fade smoothly strictly inside each box edge (no hard cut across tall Skyway pylons).
+    // - Skip emissive finishes (`neon`, `lamp`, `glass`, `pool`) so the blue Skyway fascia strip stays pure blue at night.
+    // - Dim diffuse albedo where baked GI applies so Curbside's own sky/hemi fill is replaced rather than doubled.
+    if (palmeraBakedLight) {
+      const nonEmit = float(1).sub(clamp(is('neon').add(is('lamp')).add(is('glass')).add(is('pool')), 0, 1)).toVar();
+      const totalWt = float(0).toVar();
+      const bakedIrr = vec3(0).toVar();
+      for (const { grid, tex } of palmeraBakedLight.grids) {
+        const pxFade = Math.min(20, (grid.max[0] - grid.min[0]) * 0.2);
+        const pzFade = Math.min(18, (grid.max[2] - grid.min[2]) * 0.22);
+        const pyTopFade = Math.min(5.5, (grid.max[1] - grid.min[1]) * 0.42);
+        const fx = smoothstep(grid.min[0], grid.min[0] + pxFade, p.x).mul(smoothstep(grid.max[0], grid.max[0] - pxFade, p.x));
+        const fy = smoothstep(grid.min[1] - 2.0, grid.min[1] + 0.8, p.y).mul(smoothstep(grid.max[1], grid.max[1] - pyTopFade, p.y));
+        const fz = smoothstep(grid.min[2], grid.min[2] + pzFade, p.z).mul(smoothstep(grid.max[2], grid.max[2] - pzFade, p.z));
+        const wt = fx.mul(fy).mul(fz).mul(nonEmit).toVar();
+        const irr = createBakedProbeIrradianceNode(tex, grid, palmeraBakedLight.uniforms, p, nrm, {
+          normalOffset: 0.9,
+          minSkyFloor: 0.0,
+          gain: 0.82,
+        });
+        bakedIrr.addAssign(irr.mul(wt));
+        totalWt.addAssign(wt);
+      }
+      const cover = clamp(totalWt, 0, 1).mul(palmeraBakedLight.uniforms.uBakedMix).toVar();
+      // Replace Curbside's own ambient/sky light where the bake covers so noon isn't brighter than before.
+      c.mulAssign(mix(float(1), mix(float(0.62), float(0.84), night), cover));
+      glow.addAssign(bakedIrr.mul(c));
+    }
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
   m.roughnessNode = clamp(float(1).sub(smooth), 0.06, 1);

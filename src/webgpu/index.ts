@@ -95,11 +95,12 @@ export * from './foliage/foliageTiles';
 export * from './foliage/foliageKinds';
 export * from './foliage/foliageField';
 
-// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
+// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps, baked light
 export * from './lighting/gi';
 export * from './lighting/advancedLights';
 export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
+export * from './lighting/bakedLight';
 
 // ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './materials/opticalEffects';
