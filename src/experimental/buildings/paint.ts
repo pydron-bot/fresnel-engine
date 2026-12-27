@@ -218,6 +218,9 @@ export function extent(h: Cottage) {
     h.plan.height + h.recipe.rise + 1.32,
   ];
 }
+// Average covered samples in light space. Blending encoded plaster with
+// encoded timber darkens the edge of every narrow beam in the facade.
+const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
 // Parallel projection of the middle mesh. Rasterise into the shared sheet,
 // with a fresh depth buffer for each view. A two-pixel gutter separates neighbours.
 export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: boolean, large: boolean, turn = 0) {
@@ -299,10 +302,31 @@ export function bakeHouse(data: Uint8Array, h: Cottage, index: number, night: bo
           for (let b = 0; b < samples; b++)
             for (let a = 0; a < samples; a++) {
               const src = ((j * samples + b) * d + k * samples + a) * 4;
-              sum += wall && !pixels[src + 3] ? [84, 66, 51, 255][ch] : pixels[src + ch];
+              const value = wall && !pixels[src + 3] ? [84, 66, 51, 255][ch] : pixels[src + ch];
+              sum += ch === 3 || !wall ? value : linear[value];
             }
-          data[dst + ch] = Math.round(sum / (samples * samples));
+          const mean = sum / (samples * samples);
+          data[dst + ch] = ch === 3 || !wall ? Math.round(mean) : clamp(255 * mean ** (1 / 2.2));
         }
       }
+    // Restore some local contrast lost at thin mullions. Keep the alpha
+    // silhouette untouched and never sample outside this atlas slot.
+    if (wall || !large) {
+      for (let j = 0; j < side; j++) {
+        const row = ((y + 2 + j) * atlasSide + x + 2) * 4;
+        pixels.set(data.subarray(row, row + side * 4), j * side * 4);
+      }
+      for (let j = 1; j < side - 1; j++)
+        for (let k = 1; k < side - 1; k++) {
+          const at = (j * side + k) * 4;
+          if (pixels[at + 3] !== 255) continue;
+          const dst = ((y + 2 + j) * atlasSide + x + 2 + k) * 4;
+          for (let c = 0; c < 3; c++) {
+            const n = at + c;
+            const around = (pixels[n - 4] + pixels[n + 4] + pixels[n - side * 4] + pixels[n + side * 4]) / 4;
+            data[dst + c] = clamp(pixels[n] + 0.42 * (pixels[n] - around));
+          }
+        }
+    }
   }
 }
