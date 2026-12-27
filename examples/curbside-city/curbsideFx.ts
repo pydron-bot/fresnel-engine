@@ -126,6 +126,15 @@ interface PoolRec {
   fire: number;
 }
 
+interface BurstSmokeHandover {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  age: number;
+  acc: number;
+}
+
 /** Curbside's effects on the engine's `EffectsSystem` + SFX Lab flipbooks. */
 export class CurbsideFx implements CurbsideFxSink {
   readonly system: EffectsSystem;
@@ -135,6 +144,7 @@ export class CurbsideFx implements CurbsideFxSink {
   private readonly plume: BlastPlume;
   private readonly cars = new Map<object, CarFireRec>();
   private readonly pools = new Map<object, PoolRec>();
+  private readonly handovers: BurstSmokeHandover[] = [];
   private readonly e = fxEmit();
   private readonly col = new THREE.Color();
   /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
@@ -205,16 +215,21 @@ export class CurbsideFx implements CurbsideFxSink {
 
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
     this.col.setHex(paintHex);
+    const gain = this.plume.burst('car', x, y, z, 1, chain);
     if (this.volume) {
-      // Job 98: volume replaces the fireball & rolling smoke sprites outright (only painted debris remains).
+      // Job 103: keep crisp 0.4 s ignition flash/sparks/light, let volume rise out of it, then hand off to smoke sprites around +5..12 s.
+      this.system.flipbooks!.spawn('explosion', x, y + 0.25, z, {
+        size: 6.4, alpha: gain * 0.92, rotation: (this.rand() - 0.5) * 0.38,
+        hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
+      });
       this.volume.trigger(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 });
       this.system.explosions.spawn(x, y, z, {
         scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 0,
         debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
       });
+      this.handovers.push({ x, y, z, scale: 1.0, age: 0, acc: 0 });
       return;
     }
-    const gain = this.plume.burst('car', x, y, z, 1, chain);
     this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, {
       scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 12,
@@ -225,12 +240,17 @@ export class CurbsideFx implements CurbsideFxSink {
   blast(kind: FxBlastKind, x: number, y: number, z: number, radius: number): void {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
+    const gain = this.plume.burst(kind, x, y, z, s, 1);
     if (this.volume) {
+      this.system.flipbooks!.spawn('explosion', x, y + (air ? -2.25 : 0.15) * s, z, {
+        size: 6.1 * s, alpha: gain * 0.90, rotation: (this.rand() - 0.5) * 0.38,
+        hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
+      });
       this.volume.trigger(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5 * s, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 });
       this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: 0 });
+      this.handovers.push({ x, y: air ? y - 1 : y, z, scale: s, age: 0, acc: 0 });
       return;
     }
-    const gain = this.plume.burst(kind, x, y, z, s, 1);
     this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: kind === 'rocket' || air ? 6 : 4 });
   }
@@ -403,6 +423,26 @@ export class CurbsideFx implements CurbsideFxSink {
       this.volume.setRain(rain);
       this.volume.setFog(skyColor, 0.002 + rain * 0.008, 12);
       this.volume.update(dt, camera);
+      // Seamless handover from dissipating volumetric blast plume to lingering wind-drifted smoke sprites (+4.4..12 s).
+      const density = this.system.settings.density;
+      for (let i = this.handovers.length - 1; i >= 0; i--) {
+        const b = this.handovers[i];
+        b.age += dt;
+        if (b.age >= 4.4 && b.age <= 12.0) {
+          const fade = Math.min(1, (b.age - 4.4) / 1.4) * Math.max(0, 1 - (b.age - 9.0) / 3.0);
+          const rate = (2.8 * fade + 1.2) * density;
+          b.acc += dt * rate;
+          while (b.acc >= 1) {
+            b.acc -= 1;
+            const driftT = Math.min(6.0, b.age * 0.72);
+            const sx = b.x + windX * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
+            const sz = b.z + windZ * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
+            const sy = b.y + (3.2 + Math.min(4.8, b.age * 0.45)) * b.scale;
+            this.system.smoke.puff(sx, sy, sz, (3.0 + b.age * 0.32) * b.scale, 0.78, 5.2, 1.35);
+          }
+        }
+        if (b.age > 12.0) this.handovers.splice(i, 1);
+      }
     }
     this.system.update(dt, camera);
   }
@@ -413,6 +453,7 @@ export class CurbsideFx implements CurbsideFxSink {
     this.plume.clear();
     this.cars.clear();
     this.pools.clear();
+    this.handovers.length = 0;
   }
 
   dispose(): void {

@@ -316,17 +316,17 @@ export class FireVolume {
         sootGlow: this.baseSootGlow,
       },
       smoke: {
-        dissipation: 0.38,
+        dissipation: 0.26,
         color: '#181a1f',
         density: this.baseSmokeDensity,
         scattering: 0.24,
         shadowDensity: 6.2,
       },
       motion: {
-        buoyancy: 6.4,
-        smokeWeight: 0.17,
-        damping: 0.08,
-        vorticity: 7.2,
+        buoyancy: 5.2,
+        smokeWeight: 0.14,
+        damping: 0.06,
+        vorticity: 8.6,
       },
       fuel: {
         enabled: options.fuelEnabled !== false,
@@ -358,8 +358,8 @@ export class FireVolume {
   private async init(): Promise<void> {
     await this.sim.initialize(this.renderer);
     if (this.disposed) return;
-    this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.15 });
-    this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 2.8, scale: 4.5 });
+    this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.9 });
+    this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 4.4, scale: 3.4 });
     this.explosionHandle = this.sim.addExplosion({
       radius: 0.7,
       charge: { flame: 0.15, heat: 3.3, smoke: 0.25, fuel: 0.60 },
@@ -484,12 +484,12 @@ export class FireVolume {
     if (!this.windForce || this.disposed) return;
     const speed = Math.hypot(wx, wz);
     if (speed < 0.01) {
-      this.windForce.configure({ direction: [1, 0, 0], strength: 0.05 });
+      this.windForce.configure({ direction: [1, 0, 0], strength: 0.35 });
     } else {
-      // Map gentle wind speeds (0..18 m/s) to fluid acceleration (0..4.5 m/s^2).
+      // Lean & widen rising plumes naturally with scene wind (fixes vertical chimney look against upward buoyancy).
       this.windForce.configure({
         direction: [wx / speed, 0, wz / speed],
-        strength: Math.min(4.5, speed * 0.28),
+        strength: Math.min(9.5, speed * 1.15 + 0.9),
       });
     }
   }
