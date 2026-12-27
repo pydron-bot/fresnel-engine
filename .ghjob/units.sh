@@ -1,0 +1,1 @@
+set -e; npx tsc --noEmit -p . && echo types ok; npx vitest run tests/flocks.test.ts tests/apiSurface.test.ts tests/docsSnippets.test.ts tests/supportMatrix.test.ts tests/learning.test.ts 2>&1 | tail -40
