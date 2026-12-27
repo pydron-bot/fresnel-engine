@@ -9,7 +9,8 @@ All three commits preserve exact visual output at full resolution (`1920×1080`)
 > **Mended in review.** As measured here, the sky dome was drawn last at its own depth (92 % of the view distance), and
 > covered mountains and towers standing farther out: the picture comparison failed for Northpass at night and the City by
 > day, on every tier. It is now drawn at the far plane's depth, after everything that writes depth and before the painted
-> roads and verges that write none. The times below were not taken again since.
+> roads and verges that write none. In Northpass and Palmera it comes before the land too, which is pushed back in depth
+> there, so part of what those two towns gained is given back. The times below were not taken again since.
 
 ## 1. The Three Commits
 

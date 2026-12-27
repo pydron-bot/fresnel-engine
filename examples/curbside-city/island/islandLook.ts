@@ -18,6 +18,7 @@ import { buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pav
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
+import { SKY_ORDER } from './sky';
 import { planIslandBuoys } from './islandBuoys';
 import { islandBuildingSteps } from './islandBuildings';
 import { islandBounds, islandGroundSteps } from './islandGround';
@@ -99,28 +100,6 @@ export interface IslandLook {
 /** Contact shadows' texel (`islandGround.ts` AO_CELL), m. */
 const AO_CELL = 1.1;
 
-/** How far the land on hills is pushed back under what is laid on it, in the smallest steps of depth (2^-24). */
-const LAND_BACK = 40;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type LandMaterial = { setupModelViewProjection(builder: any): any };
-
-/**
- * Pushed back so, the last 1 to 2 % of the land before the far plane lies at the far plane itself, and the sky, drawn
- * after it, covered it: mountains lost their rim. There the land comes forward first, so that pushed back it still ends
- * where the view does. Nearer nothing changes.
- */
-function keepBeforeTheSky(land: LandMaterial): void {
-  const plain = land.setupModelViewProjection;
-  // (Not as `vertexNode`: with one, three works out the fragments' places from these depths.)
-  land.setupModelViewProjection = function (builder) {
-    const p = plain.call(this, builder).toVar();
-    // Depths run from 0 to w on WebGPU, from -w to w on WebGL.
-    const back = p.w.mul((LAND_BACK / 2 ** 24) * (builder.renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? 1 : 2));
-    p.z.subAssign(back.sub(p.w.sub(p.z).mul(0.5)).max(0));
-    return p;
-  };
-}
-
 export const buildIslandLook = (map: CityMapFile, opts?: IslandLookOptions): IslandLook => allAtOnce(islandLookSteps(map, opts));
 
 /** {@link buildIslandLook} in small steps. */
@@ -172,8 +151,10 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     // 20 m, 25 cm at 100), under all that is laid on it.
     const land = ground.mesh.material as THREE.Material;
     land.polygonOffset = true;
-    land.polygonOffsetUnits = LAND_BACK;
-    keepBeforeTheSky(land as unknown as LandMaterial);
+    land.polygonOffsetUnits = 40;
+    // Pushed back so, its last 1 to 2 % before the far plane lies at the far plane itself, and a sky drawn after it
+    // would cover the rim of the mountains.
+    ground.mesh.renderOrder = SKY_ORDER + 0.1;
   }
   // Top-down layers with depth writes (islandPaving.ts) after buildings/cars/trees (0) and before the ground (0.2),
   // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks. `painted`
