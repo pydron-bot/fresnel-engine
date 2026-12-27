@@ -82,7 +82,7 @@ const _corner = new Vector4();
 /** Draws into a LateLayer or application render pipeline with premultiplied volume radiance. */
 export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private readonly params: GPUBuffer;
-  private readonly values = new Float32Array(24);
+  private readonly values = new Float32Array(20);
   private readonly gpuSampler: GPUSampler;
   private readonly blackbody: GPUTexture;
   private lighting!: VolumeLighting;
@@ -407,10 +407,6 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
       settings.sootGlow,
       ...settings.fireColor,
       settings.temperature,
-      simulation.smokeCutoff,
-      0,
-      0,
-      0,
     ]);
     this.uploads ??= new BufferUploads(simulation.device.queue);
     this.uploads.write(this.params, this.values);

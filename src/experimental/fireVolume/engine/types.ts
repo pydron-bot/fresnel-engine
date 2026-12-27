@@ -235,7 +235,7 @@ export function renderMemoryEstimate(
 ): number {
   const cells = brickSize;
   const slot = (cells / lightingDivisor + 1) ** 3 * 8 + (cells / 8) ** 3 * 4;
-  return slots * slot + Math.max(1, Math.ceil(bricks / 4096)) * 4096 * 4 + 512 * 16 + 512 * 8 + 96;
+  return slots * slot + Math.max(1, Math.ceil(bricks / 4096)) * 4096 * 4 + 512 * 16 + 512 * 8 + 80;
 }
 
 export interface SimulationSettings {

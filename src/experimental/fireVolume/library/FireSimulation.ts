@@ -109,9 +109,8 @@ const BOX_EDGES: [Vec3, Vec3][] = [
 const STRAIN_FROM = 0.6;
 /** Seconds the smoke takes to follow. */
 const STRAIN_SECONDS = 0.25;
-/** At the ceiling smoke is let go this many cutoffs earlier, and thins out by this much more a second. */
-const STRAIN_CUTOFF = 3;
-const STRAIN_DISSIPATION = 0.6;
+/** At the ceiling smoke thins out by this much more a second. */
+const STRAIN_DISSIPATION = 0.3;
 const FLUSH_DISSIPATION = 3;
 
 /**
@@ -183,7 +182,7 @@ export class FireSimulation extends Object3D {
   private disposed = false;
   private nextHandle = 1;
   private nextEvent = 1;
-  /** 0 to 1: how hard the voxel ceiling presses. Thin smoke goes first, and all of it sooner. */
+  /** 0 to 1: how hard the voxel ceiling presses. Smoke thins out sooner. */
   private strain = 0;
   private flushing = false;
 
@@ -520,7 +519,6 @@ export class FireSimulation extends Object3D {
       : smokeStrain((fluid.activeBrickCount * this.options.brickSize ** 3) / maxVoxels);
     this.strain += (pressed - this.strain) * (1 - Math.exp(-dt / STRAIN_SECONDS));
     fluid.cutoff = cutoff;
-    fluid.smokeCutoff = cutoff * (1 + STRAIN_CUTOFF * this.strain);
     fluid.ground = this.options.grid.ground;
     const sources = [...this.emitters].flatMap((emitter) => {
       const source = emitter.source();

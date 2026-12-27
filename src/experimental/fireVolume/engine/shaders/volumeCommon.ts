@@ -12,7 +12,6 @@ struct RenderParams {
   light: vec4f, // directional light direction, intensity
   smoke: vec4f, // smoke albedo RGB, hot-soot contribution
   fire: vec4f, // fire tint RGB, artistic temperature mapping
-  edge: vec4f, // smoke cutoff
 };
 
 @group(0) @binding(0) var<uniform> u: RenderParams;

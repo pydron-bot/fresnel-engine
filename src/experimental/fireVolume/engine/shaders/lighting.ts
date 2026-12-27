@@ -67,21 +67,18 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
   return index < activeBricks[0] && slotted(activeBricks[1u + index], result);
 }
 
-// The smoke as it is drawn at a cell of the smoke lattice. The solver keeps no brick for smoke thinner than its cutoff, and
-// at its voxel ceiling has none left for thicker smoke either: drawn as it is, the smoke would end upright at a brick's
-// face. So it thins out to nothing at the cutoff, and over the last cells before a brick without a slot.
-fn thinnedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
-  let cutoff = u.edge.x;
-  if density <= cutoff {
-    return 0.0;
-  }
+// The smoke as it is drawn at a cell of the smoke lattice. At its voxel ceiling the solver has no brick left for smoke
+// that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last cells before a
+// brick without a slot. (Where smoke ends by itself there is next to none in them.)
+const FADE = .75; // bricks
+fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   let side = 1 << shift;
   let brick = cell >> vec3u(shift);
   if fireProPage(pages, box, brick) < 0 {
     return 0.0;
   }
   let local = cell & vec3i(side - 1);
-  let reach = .75 * f32(side);
+  let reach = FADE * f32(side);
   var weight = 1.0;
   for (var axis = 0; axis < 3; axis++) {
     var step = vec3i(0);
@@ -96,7 +93,7 @@ fn thinnedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
       weight *= above / reach;
     }
   }
-  return (density - cutoff * cutoff / density) * weight;
+  return max(0.0, density) * weight;
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;
@@ -136,7 +133,7 @@ fn smoothSmoke(
         vec3f(cell) + offset).x;
     }
     textureStore(renderFieldOutput, origin + local,
-      vec4f(thinnedSmoke(work.box, shift, cell, density * .125), original.yzw));
+      vec4f(fadedSmoke(work.box, shift, cell, density * .125), original.yzw));
   }
 }
 
@@ -167,7 +164,7 @@ fn smoothCoarseSmoke(
         vec3f(cell) + offset).x;
     }
     textureStore(renderSmokeOutput, origin + local,
-      vec4f(thinnedSmoke(work.box, shift, cell, density * .125), 0, 0, 0));
+      vec4f(fadedSmoke(work.box, shift, cell, density * .125), 0, 0, 0));
   }
 }
 

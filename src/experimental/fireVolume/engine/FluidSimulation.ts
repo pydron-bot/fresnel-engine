@@ -248,8 +248,6 @@ export class FluidSimulation {
   poolLimited = false;
   /** What still counts as content. Content keeps its bricks active and its tiles alive. */
   cutoff = 0;
-  /** The same for smoke, which can be let go sooner than fire. */
-  smokeCutoff = 0;
   /** Active bricks at the latest measurement. */
   activeBrickCount = 0;
   time = 0;
@@ -1149,7 +1147,7 @@ export class FluidSimulation {
     data.set([this.voxelSize, this.voxelSize, this.voxelSize], 24);
     const held = Math.max(0, this.poolSlots - this.slotLimit());
     data.set([this.poolSide, this.poolSide, held, this.brickShift], 28);
-    data.set([this.tiles.capacity * TILE_BRICK_COUNT, Math.max(this.cutoff, this.smokeCutoff), 0, 0], 32);
+    data.set([this.tiles.capacity * TILE_BRICK_COUNT, 0, 0, 0], 32);
     data.set([this.voxelSize, this.voxelSize, this.voxelSize], 0);
     data[39] = Number(this.predictorApronDirty);
     this.device.queue.writeBuffer(this.fieldUniform, 0, data);
