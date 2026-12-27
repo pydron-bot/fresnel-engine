@@ -11,7 +11,7 @@ npm run build
 npm run preview
 ```
 
-The first command writes the finished game into the folder `dist`: a page, one large script, the walker and the icons. That folder is all you publish. The second command shows it at an address on your computer. Play a round there, because the built game is what others get.
+The first command writes the finished game into the folder `dist`: a page, its scripts and style, the walker and the icons. That folder is all you publish. The second command shows it at an address on your computer. Play a round there, because the built game is what others get.
 
 Opening `dist/index.html` with a double click shows only [a white page](../when-something-is-wrong.md#a-white-page). A browser won't load a game's script from a file on the disk. It needs an address.
 
@@ -20,7 +20,7 @@ Opening `dist/index.html` with a double click shows only [a white page](../when-
 The game needs no program on a server, only a place that hands out files. That is called a static host, and many are free for small sites. Three things matter:
 
 - **HTTPS.** Without it a browser gives no WebGPU, and stores nothing for offline play. Nearly every host has it.
-- **A missing file is an error 404.** Some hosts answer every wrong address with your start page. Switch that off.
+- **A missing file is an error 404.** Some hosts answer every wrong address with your start page. Switch that off, or a missing model shows up as a strange error in the game.
 - **You may upload a folder.** Drop `dist` into the page of the host, or let it take your project from Git, run `npm run build` and publish `dist`.
 
 Your game may lie in a subfolder, such as `https://example.org/games/night-round/`. That works because of `base: './'` in `vite.config.ts`: every address in the built game starts from its own folder.
@@ -95,7 +95,7 @@ if (import.meta.env.PROD)
 
 And make `import './offline';` the first import in `main.ts`.
 
-Run `npm run build` again. If an icon or a line in `app.json` is wrong, the build says so.
+Run `npm run build` again. If an icon has the wrong size or a line of `app.json` is missing, the build prints "not a whole app" and the reason. It doesn't stop.
 
 ## See it run
 
@@ -110,7 +110,7 @@ Then upload `dist` and open your address on the phone:
 
 ## Change it yourself
 
-Change the name in `app.json` and a color in the game. Raise `version`, build and upload. The next visit still shows the old game and stores the new one. The visit after that shows the new one.
+Change the name in `app.json` and a color in the game. Raise `version` in `vite.config.ts`, build and upload. The next visit still shows the old game and stores the new one. When that is done, the title says "New version: open again", and the visit after that shows the new game.
 
 ## What can go wrong
 

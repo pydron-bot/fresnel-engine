@@ -94,7 +94,7 @@ The 16 guides that `tests/docsSnippets.test.ts` compiles keep plain `ts` blocks 
 ## Steps
 
 1. **The reader.** Done, but not linked from the front page.
-2. **The first game.** Six step files, played by a test from the packed engine, before any lesson text. A step of more than about 40 new lines is split. The site offers one zip, `/get/first-game.zip`, with the engine inside; the link check must know that address.
+2. **The first game.** Ten step files, played by a test from the packed engine, before any lesson text. A step of more than about 40 new lines is split. The site offers one zip, `/get/first-game.zip`, with the engine inside; the link check must know that address.
 3. **Safe Curbside export.** Studio adds the district plants to a draft and the game adds them again, so an exported City, Low Key or Northridge has them twice. Mark the plants in Studio and in drafts people already have, export them as their own list, and test that the order of props stays. Tests read a second City file today; delete that copy first.
 4. **Write release 1.** 18 new pages and two old ones. Lessons are written from the step files after those pass. Troubleshooting is linked from the end of every lesson.
 5. **Open the doors.** After the waiting branches land: a new top of README, the front page button, a "Guides" link and "Explained in" in Learn (only when the site is built whole), and the known mistakes in the Developer Guide and the catalog.

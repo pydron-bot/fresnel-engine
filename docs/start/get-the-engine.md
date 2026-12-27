@@ -2,7 +2,7 @@
 
 The quickest way is the starter: a folder with a small game, the engine inside it, and nothing to set up. You can also add the engine to a project you have, or work in its repository.
 
-You need a computer with [Node](https://nodejs.org) 20 or newer, and a code editor. On a phone you can [play the finished game](../../examples/first-game/index.html) and read the lessons.
+You need a computer with [Node](https://nodejs.org) 22 or newer, and a code editor. On a phone you can [play the finished game](../../examples/first-game/index.html) and read the lessons. The automatic checks of the engine run in Chromium. Nothing checks Safari and Firefox yet.
 
 ## Take the starter
 
@@ -14,9 +14,9 @@ npm install
 npm run dev
 ```
 
-A newer npm may warn that `esbuild` has an install script. The starter works without it.
-
 3. Open the address it prints, for example `http://localhost:5173`. Hills in evening light pass by. That is the first step of the game, and the page changes each time you save a file.
+
+If npm warns that `esbuild` has an install script, ignore it. The starter works without that script.
 
 What is in the folder:
 
@@ -32,17 +32,17 @@ Next: [the first lesson](first-game/1-ground.md).
 
 ## Add it to a Vite project
 
-The engine is not on npm: `npm install fresnel-engine` finds nothing. Install the packed file instead.
+The engine is not on npm: `npm install fresnel-engine` finds nothing. Install the packed file instead. If you have no project yet, `npm create vite@latest my-game -- --template vanilla-ts` makes one.
 
 1. Take `fresnel-engine.tgz` from the `vendor` folder of the starter and put it into a `vendor` folder in your project. Keep it there: `npm install` needs it on every computer.
-2. Install it together with three.js. The engine is tested with exactly this version of three.js, and changes to its renderer often need changes in the engine:
+2. Install it together with three.js. The engine is tested with exactly this version of three.js, and a new one often needs changes in the engine. `-E` stops npm from taking a newer one:
 
 ```sh
-npm install ./vendor/fresnel-engine.tgz three@0.186.1
-npm install -D typescript @types/three@0.186.0
+npm install -E ./vendor/fresnel-engine.tgz three@0.186.1
+npm install -D -E typescript @types/three@0.186.0
 ```
 
-3. Set the build target in `vite.config.ts`:
+3. Set the build target in `vite.config.ts`. A new project may not have this file. Then make it, beside `package.json`:
 
 ```ts file=examples/first-game/project/vite.config.ts
 import { defineConfig } from 'vite';
@@ -50,13 +50,15 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './', // the built game works in any folder
   server: { host: true }, // so that your phone can open it too
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000 }, // es2022: main.ts uses `await` outside a function
+  // es2022: main.ts uses `await` outside a function. 4000: no warning that
+  // the game's script is large.
+  build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
 });
 ```
 
-The target matters because `GamePipeline.create` is awaited at the top of your file. Vite 6 builds for browsers that can't do that, and stops with an error. `es2022` is the first version of JavaScript that has it. Vite 8 builds the page below without this line.
+The target matters because `GamePipeline.create` is awaited at the top of your file. Vite 6 builds for browsers that can't do that, and stops with an error. `es2022` is the first version of JavaScript that has it. Vite 8 builds the page below without the target too.
 
-4. Draw something. This is a whole `main.ts`:
+4. Draw something. This is all of `main.ts` in the folder `src`:
 
 ```ts
 import * as THREE from 'three/webgpu';
@@ -90,7 +92,7 @@ new EngineLoop({
 
 `GamePipeline` makes its own canvas, as large as the window, and adds it to the page. You need no `<canvas>` in your HTML.
 
-Always import three.js from `three/webgpu`. The engine does the same, and it needs the materials whose names contain `Node`.
+Always import three.js from `three/webgpu`, as the engine does. The materials whose names contain `Node` are the ones you can extend with [TSL](words.md#the-picture). A plain `MeshStandardMaterial` works too.
 
 ## Work in the repository
 
@@ -112,7 +114,7 @@ npm run build
 npm pack --ignore-scripts
 ```
 
-Install that file in the other project as above. Don't link the folder of the repository instead: then the project gets [two copies of three.js](when-something-is-wrong.md#two-copies-of-threejs).
+Install that file in the other project, as in step 2 above. Don't link the folder of the repository instead: then the project gets [two copies of three.js](when-something-is-wrong.md#two-copies-of-threejs).
 
 ## What to import from where
 
@@ -124,7 +126,7 @@ Install that file in the other project as above. Don't link the folder of the re
 | `fresnel-engine/vehicles` | Cars and boats |
 | `fresnel-engine/urban` | Towns, traffic, crowds |
 | `fresnel-engine/combat` | Weapons and damage |
-| `fresnel-engine/stylized` | Cartoon shading and old screens |
+| `fresnel-engine/stylized` | Cartoon shading and the look of an old television |
 | `fresnel-engine/offline` | Playing without a network |
 | `fresnel-engine/vite` | Helpers for `vite.config.ts` |
 | `fresnel-engine/experimental` | New things that may change in any release |

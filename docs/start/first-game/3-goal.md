@@ -53,6 +53,8 @@ const beacons = Array.from({ length: 6 }, (_, i) => {
 });
 ```
 
+The line with `opacityNode` is the TSL. `uv().y` is the height on the beam, from 0 to 1. `normalView.z` is 1 where the beam faces you and 0 at its edge.
+
 Each beam has a material of its own, because each changes color at its own time. `lit` remembers whether it burns.
 
 ```ts file=examples/first-game/steps/4-beacons.ts#element
@@ -174,7 +176,7 @@ walker.update(dt, time, playing ? walk : null, walls);
 walker.poseClip = state === 'won' ? 'Cheer' : null;
 ```
 
-A walker who gets `null` instead of keys stands still. That is the whole pause.
+A walker who gets `null` instead of keys stands still. After a win, `poseClip` plays the model's clip `Cheer`.
 
 **Replace the loop over the beacons:**
 
@@ -218,7 +220,7 @@ else sky.hour = 20.1 - 1.1 * (left / EVENING);
 
 The sky is the clock now. At the start it is 19:00, at the end 20:06.
 
-![All six beacons lit. The card over the game says "All six burn" and has the button "Play again"](../../../examples/docs/pictures/night-round-won.jpg)
+![A burning beacon at night. The card over the game says "All six burn" and has the button "Play again"](../../../examples/docs/pictures/night-round-won.jpg)
 
 ## See it run
 
@@ -226,7 +228,7 @@ The sky is the clock now. At the start it is 19:00, at the end 20:06.
 
 ## Change it yourself
 
-- Set `EVENING` to 60 and run. Can you still win?
+- Set `EVENING` to 90 and run all the way. Can you still win?
 - Change `GOLD` to `0x50ff90`. The beam, the sparks and the lamp all turn green, because they use the same name.
 
 ## What can go wrong

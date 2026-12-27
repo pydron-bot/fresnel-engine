@@ -31,9 +31,9 @@ const sky = new GameSky(scene, pipeline, evening);
 sky.aerosol = 3; // haze: a big glow around the low sun
 ```
 
-`GamePipeline` draws the picture, with its shadows, its glow and its colors. It uses WebGPU where the browser has it, and WebGL 2 where it doesn't. Starting takes a moment, so the line has an `await`.
+`GamePipeline` draws the picture, with its shadows, its glow and its colors. It uses WebGPU where the browser has it, and WebGL 2 where it doesn't. Starting takes a moment, so the line has an `await`. `'vivid'` makes the colors stronger.
 
-`GameSky` makes the sky and the light that comes from it. Hour 19.3 is about twenty past seven in the evening.
+`GameSky` makes the sky and the light that comes from it. Hour 19.3 is about twenty past seven in the evening. With `'keyframes'` the light follows a list of colors chosen by hand for each hour. Without it, the engine works the light out from the sun.
 
 ## The hills
 
@@ -62,7 +62,7 @@ function heightAt(x: number, z: number): number {
 }
 ```
 
-Now draw that ground: a square of 640 meters, cut into 200 by 200 pieces.
+Now draw that ground: a square of 640 meters, cut into 200 by 200 pieces. The water level lies far below, and `snowLine: null` means no snow.
 
 ```ts file=examples/first-game/steps/1-ground.ts#ground
 const ground = new TerrainSystem(scene, {
@@ -104,7 +104,7 @@ Save. The camera glides along the trail: [step 1, live](../../../examples/first-
 
 ## Trees and grass
 
-Now make the hills a place. **Replace the imports** with these:
+Now put something on the hills. **Replace the imports** with these:
 
 ```ts file=examples/first-game/steps/2-trees.ts#imports
 import * as THREE from 'three/webgpu';

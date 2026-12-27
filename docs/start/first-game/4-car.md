@@ -89,7 +89,7 @@ const bend = Math.abs(moveX) > 0.5;
 if (car.speed > 8 && bend) fire.emitTireSmoke(x, y, z, 0, 0);
 ```
 
-The same four keys move both. Whoever isn't yours at the moment gets `null`: a parked car rolls to a stop, and a walker stands. Shift is the boost now, and Space is the handbrake.
+The same four keys move both. The one you don't control gets `null`: a car without a driver rolls to a stop, and a walker stands. In the car, Shift is the boost and Space the handbrake.
 
 **In the loop over the beacons, replace the line with** `const far`. The car lights beacons too:
 
@@ -155,7 +155,7 @@ scene.add(hut);
 walls.addBoxCenter('hut', 4, 82, 8, 6);
 ```
 
-The last line makes it solid. The windows only look bright. They light nothing, and cost nothing.
+The last line makes it solid. The windows only look bright. They are no lamps and light nothing.
 
 **Under** `if (hit) car.yaw…` add a jolt:
 

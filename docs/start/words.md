@@ -6,13 +6,13 @@ Short answers for words that the guides and the code use. The link leads to the 
 
 - **Backend.** What the browser draws with: WebGPU, or WebGL 2 where there is no WebGPU. You write your game once for both. See [no WebGPU on the phone](when-something-is-wrong.md#no-webgpu-on-the-phone).
 - **Pipeline.** The object that turns your scene into a picture, with shadows, glow and color. You make one: [`GamePipeline`](https://deeek.org/fresnel-engine/learn/index.html#core/GamePipeline).
-- **Tier.** How much the pipeline draws: `phone`, `low`, `medium`, `high` or `ultra`. It picks one when the game starts. Add `?tier=phone` to a game's address to try another.
+- **Tier.** How much the pipeline draws: `phone`, `low`, `medium`, `high` or `ultra`. It starts with `phone` on a phone, `medium` on an iPad and `high` on a computer. Add `?tier=low` to a game's address to try another.
 - **Quality manager.** Watches how long the pictures take, and asks for another tier when they take too long: [`QualityManager`](https://deeek.org/fresnel-engine/learn/index.html#core/QualityManager).
-- **Governor.** Does the same in small steps within one tier: it draws fewer pixels for a while. It is off until you switch it on: [`GpuBudgetGovernor`](https://deeek.org/fresnel-engine/learn/index.html#core/GpuBudgetGovernor).
+- **Governor.** Does the same in small steps within one tier: fewer pixels and weaker effects for a while. It is off until you switch it on: [`GpuBudgetGovernor`](https://deeek.org/fresnel-engine/learn/index.html#core/GpuBudgetGovernor).
 - **Draw call.** One order to the graphics card to draw something. A thousand small things in one draw are far cheaper than a thousand draws.
 - **Instancing.** Drawing the same shape many times in one draw call. The trees and the grass of Night Round work this way.
 - **Level of detail, LOD.** A simpler shape, or a flat picture, for things far away.
-- **Material.** What a surface looks like: its color, how rough it is, whether it glows. Use the ones whose names contain `Node`.
+- **Material.** What a surface looks like: its color, how rough it is, whether it glows. The ones whose names contain `Node` can be extended with TSL.
 - **Shader.** The small program on the graphics card that draws a material.
 - **TSL.** The way three.js writes shaders in TypeScript. One text works on both backends. Night Round has two lines of it, in [lesson 3](first-game/3-goal.md#beacons).
 - **Compile.** The browser must prepare each shader before it can draw with it. That takes a moment, and in the middle of a game you see it as a stutter.
@@ -39,7 +39,7 @@ Short answers for words that the guides and the code use. The link leads to the 
 - **Collider.** The simple shape that stops others: a circle for a tree, a box for a house. A `CollisionWorld` holds them.
 - **Rigid body.** A thing that falls, rolls and pushes others: [Rigid bodies and joints](../roadmap/physics-world.md).
 - **Ragdoll.** A body that falls limp instead of playing a clip.
-- **Navigation mesh.** The floor as people see it who look for a way: [Finding the way, and senses](../roadmap/navigation.md).
+- **Navigation mesh.** The floor that people can walk on, cut into pieces, so that they can find a way over it: [Finding the way, and senses](../roadmap/navigation.md).
 - **Component and prefab.** A component gives a thing one ability. A prefab is a thing you made once and use many times: [Components and prefabs](../roadmap/components.md).
 
 ## Files and releases

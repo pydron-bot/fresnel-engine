@@ -20,7 +20,7 @@ html, body {
 }
 #card[hidden] { display: none; }
 /* While a card is up, nothing else is. */
-body:has(#card:not([hidden])) :is(#hud, #hint, .fe-touch-root) { visibility: hidden; }
+body:has(#card:not([hidden])) :is(#hud, #hint, .fe-touch-root, #loading) { visibility: hidden; }
 #card h1 { margin: 0; font: 700 clamp(44px, 12vmin, 92px)/1 Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; text-shadow: 0 2px 24px #0008; }
 #card p { margin: 0; max-width: 36em; text-wrap: balance; text-shadow: 0 1px 8px #000c; white-space: pre-line; }
 #card button {

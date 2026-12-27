@@ -471,7 +471,7 @@
     {
       "id": "start",
       "title": "Start",
-      "text": "Play something of your own first.",
+      "text": "New here? Make one small game first, in code or in Studio.",
       "groups": [
         {
           "title": "Your first game, in code",
@@ -587,11 +587,8 @@
               "name": "when-something-is-wrong",
               "title": "When something is wrong",
               "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
-              "kind": "how-to",
-              "reader": "code",
-              "live": [
-                "night-round"
-              ]
+              "kind": "reference",
+              "reader": "code"
             }
           ]
         },

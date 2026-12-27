@@ -6,7 +6,7 @@ First look into the browser's console, because most faults say their name there.
 
 ## A dark page
 
-The page stays dark. Night Round still says "Night is coming…".
+The page stays dark. Night Round still says "Night is coming…" or, from lesson 5 on, shows its title and no hills.
 
 - **An error stopped the code.** Everything after the failing line never ran, so nothing was drawn. The console shows the line.
 - **A file is missing.** `loadAsync` waits for `walker.glb`, doesn't get it and stops the code. The built game says "responded with 404: Not Found". With `npm run dev` it says ``Unexpected token '<', "<!doctype "... is not valid JSON``, because Vite sends the page in place of the missing file. Files for the game belong in `public`: the code's `walker.glb` is `public/walker.glb`.
@@ -22,7 +22,7 @@ You see "Night is coming…" in small letters on white. The built page has found
 
 ## Nothing moves
 
-- **The keys do nothing.** `keys = input.poll(dt)` must run in every `onRender`. Click into the game once, because a page hears keys only while it has the focus.
+- **The keys do nothing.** `keys = input.poll(dt)` must run in every `onRender`, or `readControls(dt)` from lesson 6 on. Click into the game once, because a page hears keys only while it has the focus.
 - **A card is up.** From lesson 3 on, the walker stands still until you press the button on the card.
 - **Everything stops while another tab is open.** A browser pauses hidden pages. That is meant to be so.
 
@@ -46,7 +46,7 @@ You set an actor's `position` to a new place, and the camera takes half a second
 
 ## A blurry picture
 
-The `phone` and `low` tiers draw fewer pixels than the screen has and fill in the rest, to keep the game quick. To compare, add `?tier=high` to the address. If your phone can take it, start with another tier: `GamePipeline.create(scene, camera, { tier: 'medium' })`.
+The `phone` and `low` tiers draw fewer pixels than the screen has and fill in the rest, to keep the game quick. To compare, add `?tier=high` to the address. If your phone can take it, start with another tier: `GamePipeline.create(scene, camera, { settings, tier: 'medium' })`. After that, `?tier=` in the address does nothing.
 
 ## The build refuses await
 

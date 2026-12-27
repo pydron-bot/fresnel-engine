@@ -6,7 +6,7 @@ Go on in the `main.ts` of [lesson 5](5-sound.md).
 
 ## Open it on the phone
 
-`npm run dev` prints two addresses. Your phone must be in the same Wi-Fi as the computer. Type the address behind **Network** into its browser.
+`npm run dev` prints an address behind **Network**. Your phone must be in the same Wi-Fi as the computer. Type that address into the phone's browser.
 
 You see the title, but you can't walk. A phone has no W key.
 
@@ -89,7 +89,7 @@ The engine has five [tiers](../words.md#the-picture), from `phone` to `ultra`, a
 await pipeline.prewarm(); // get everything ready now, or it stutters later
 ```
 
-A graphics card must prepare each new kind of thing before it can draw it. Without this line it does that when the thing first appears, and the game stutters: at the first spark, at the first bend with tire smoke. With it, everybody waits once, behind "Night is coming…".
+A graphics card must prepare each new kind of thing before it can draw it. Without this line it does that when the thing first appears, and the game stutters: at the first spark, at the first bend with tire smoke. With it, everybody waits once, at the title.
 
 ![The car on an upright phone screen, with a stick on the left and the buttons Car and Run on the right](../../../examples/docs/pictures/night-round-phone.jpg)
 
@@ -109,7 +109,7 @@ Give the phone a **Jump** button:
 ## What can go wrong
 
 - **The phone can't open the address.** It is in another Wi-Fi or on mobile data, or the computer's firewall asks first. Allow Node there.
-- **The game says WebGPU is missing.** Your own address starts with `http`, and browsers give WebGPU only to pages with `https`. The game uses WebGL 2 instead and looks much the same: [no WebGPU on the phone](../when-something-is-wrong.md#no-webgpu-on-the-phone).
+- **The phone doesn't use WebGPU.** The address on your Wi-Fi starts with `http`, and browsers give WebGPU only to pages with `https`. The game draws with WebGL 2 instead and looks much the same: [no WebGPU on the phone](../when-something-is-wrong.md#no-webgpu-on-the-phone).
 - **It looks less sharp than on the computer.** The `phone` tier draws fewer pixels: [a blurry picture](../when-something-is-wrong.md#a-blurry-picture).
 
 Next, [you put it online](7-online.md).

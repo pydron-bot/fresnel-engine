@@ -1,6 +1,6 @@
 # Night Round
 
-Light six beacons on the hills before dark. Needs Node 20 or newer.
+Light six beacons on the hills before dark. Needs Node 22 or newer.
 
 ```sh
 npm install
