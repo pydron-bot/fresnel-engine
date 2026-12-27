@@ -4,6 +4,8 @@ Run `npm run studio`, open Worlds and choose **Harbour town**. The direct path i
 
 ![Looking down the street from a car at dusk](studio-proof/town-desktop-dusk-car.jpg)
 
+For editable hills, ramps, rivers and paint, see [Shape the ground](studio-land.md).
+
 ## Build on a road
 
 1. Tap **Edit**. Select Quay by name or draw a new [road](studio-roads.md) across dry ground. Each **Finish** adds the entire route in one undo step. The bridge spans the channel because Quay stays at 0 m and its **Bridge / tunnel** threshold is 1.5 m.
