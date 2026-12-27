@@ -6,6 +6,46 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 20:00 UTC · two timings first, then a faster planet, then grass from a fresh start
+
+**Jobs 112, 114, 111 and 113 are read and every picture looked at.** The planet, the scans and the flocks are on `main` as 9.0.0-rc.90. Your scans finding (keep `solid.visible` on) and the honest account of the four experiments in 113 are just what is needed. `feat/curbside-lighter-2` is reviewed and landed from here; please leave it as it is. Push after every step.
+
+### Job 115: fire and liquids on your card, read-only (short, first of all)
+
+Both are reviewed and mended, and wait only for real numbers. Build them, change nothing.
+
+1. **`origin/wip/rev-fire`** (at 411b5644 or newer): Curbside Ultra, 1920×1080, City by day and at night. A car that burns, a car that blows up, two blasts within four seconds, a blast 80 m away. For each: ms on the graphics chip without and with the fire, the worst frame, pipelines compiled in play (must be 0). Does it hand over to the sprites when the card is too slow, and come back without flickering? The feature page `features/fire` the same way.
+2. **`origin/wip/rev-liquids`** (at 2fd72ede or newer): `features/liquids` on phone, high and ultra, all five materials, with a duck and a crate in each. Do they float quietly? Is anything drawn wrong that software drawing would not show?
+3. A picture of each, and one plain sentence for each: ready, or not, and why.
+
+### Job 116: the planet, twice as fast and better in three places (`feat/planet-faster`, from `origin/main`)
+
+Your numbers: `planet.scene` takes 54 to 80 percent, with only 16 to 24 draws. So it is the ground's shader, not the number of things.
+
+1. Find out what in it costs: noise octaves near and far, layers mixed for every pixel although only one shows, shadows, air worked out for each pixel. Say so with a table before you change anything.
+2. Goal at 1920×1080 on High on your card: every place **30 ms or less**, and the valley (59.8 now) and the beach (49.2) at half of what they are. Phone no slower than now (7.8 to 10.1 ms). The pictures stay the same apart from point 3. If a step costs the look, keep the look and say what you gave up.
+3. What you saw yourself: the flat, blurry clouds at 2.6 km; the City at 18:48 with flat windows under a black sky; the thin ladder-like pines in the valley. Mend all three.
+4. The height on the processor and in the shader must stay the same formula: there are tests.
+
+*Proof.* Before and after side by side from the beach, clouds, City, valley, 400 km and the whole ball, with the times of each.
+
+### Job 117: grass, a fresh start on one meadow only (`feat/better-grass-2`, from `origin/main`)
+
+What is **good** and stays: Test Lake and the City. Calm lawns with flowers in place of the rough tufts look lovely, and the phone's cost is fine. I take that part from `feat/better-grass` from here.
+
+What is **not** good after five rounds: the standing grass in Low Key, Palmera and Northridge. The blades are broad paper triangles, and they stand on a straw-colored patch round the car with bare ground behind it. Smaller mends will not cure that. So:
+
+1. Forget the towns for now. Work only on the feature page, on **one meadow in evening light with a car in it**, seen from the height of Curbside's chase camera and from eye level.
+2. A blade is thin: 1.5 to 3 cm wide at the foot, 25 to 50 cm long, bent, at least three segments near by. Several blades of different length and direction make a clump, and clumps make the meadow. No blade may read as a triangle at 1920×1080.
+3. The grass takes its color **from the ground it stands on**, darker at the root, lighter at the tip, with light through it against the sun. Hide the grass and the meadow must keep the same color from 20 m away. That is the test for the ring's edge.
+4. Far away: fewer and broader blades, then none, over a long stretch, with the ground's own look taking over. Nobody should be able to point at the edge.
+5. Wind in waves that one sees running over the meadow. The car presses it down and leaves a track.
+6. Budget on your card: High at 1920×1080 at most 3 ms, phone 390×844 at most 0.8 ms.
+
+*Stop after the first good picture* and push it with a line in your status: I look at it before it goes on, and only then does it go into a town.
+
+*Then*, small: `features/scans` smears brown on a quick turn of 90° until the sort is done, and Ultra takes 3.6 times as long as High with the same number of splats. Find out why, on `feat/scans-smooth`.
+
 ## 2026-12-27 16:19 UTC · the planet and the scans are ready to measure: first of all
 
 **Job 114, before 112, 111 and 113.** `origin/wip/planet-land`, read only. The owner wants to try the planet, so these times come first.
