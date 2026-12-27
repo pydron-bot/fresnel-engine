@@ -2,7 +2,7 @@
 
 ## [0.107.0] - 2026-12-26 — Small lights
 
-**Rooms behind the windows.** Shops and houses in Low Key, Northridge and Port Sterling have real depth behind the glass, by day and at night, with shelves, lamps and here and there a television. In a power cut they go dark.
+**Rooms behind the windows.** Shops and houses in Low Key, Northridge and Port Sterling have real depth behind the glass, by day and at night, with shelves, lamps and here and there a television. By day the glass still mirrors the sky. In a power cut they go dark.
 
 **Lamps glow in rain and mist.** At night a soft halo stands round the street lamps when it rains or the mist rolls in.
 

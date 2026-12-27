@@ -605,10 +605,14 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
             rx, ry, rz, h1, h2, h3, above: select(glass.greaterThan(0.5), float(0), float(1)),
             night, time: worldLight.time, lit: rmLit, dayGain: 0.16, lampGain: port ? 0.9 : 1.35, lampOrb: true,
           });
-          // By day keep a light sky reflection over the recessed room; at night lamps & flickering TVs carry through emissive.
-          const skyMix = float(0.18).mul(float(1).sub(night));
-          c.assign(mix(c, mix(rm.radiance.mul(2.3), paneC, skyMix), anyGlass.mul(float(1).sub(blind.mul(0.85)))));
-          glowOut.addAssign(rm.radiance.mul(anyGlass).mul(night.mul(port ? 0.72 : 1.25).add(glass.mul(0.22))).mul(float(1).sub(blind.mul(0.55))));
+          // By day the glass mirrors the sky, the more the flatter it is looked at; at night lamps and flickering TVs carry through.
+          const day = float(1).sub(night).toVar();
+          const slant = float(1).sub(rz).toVar();
+          const skyMix = mix(float(0.3), 0.94, slant.mul(slant)).mul(day).toVar();
+          const inside = rm.radiance.mul(mix(float(2.3), 1.7, day));
+          c.assign(mix(c, mix(inside, paneC, skyMix), anyGlass.mul(float(1).sub(blind.mul(0.85)))));
+          glowOut.addAssign(rm.radiance.mul(anyGlass).mul(night.mul(port ? 0.72 : 1.25).add(glass.mul(mix(float(0.22), 0.1, day)))).mul(float(1).sub(blind.mul(0.55))));
+          glowOut.addAssign(flatGlow.mul(skyMix));
         }).Else(() => {
           glowOut.addAssign(flatGlow);
         });
