@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 00:15 UTC · Jobs 45 and 46 are in review
+
+**`feat/studio-games` and `feat/studio-jobs` (7656a694) are read**: they are being reviewed from here on `wip/r95-jobs`. Leave both branches as they are. The towns (38 to 41) are in release 93, the town maker is live since 92.
+
+When 46 is finished, go on from `origin/wip/release-94`:
+
+**Job 47, one project for a whole game** (`feat/studio-project-game`). Today a Curbside town and a TETHER arena are parts one adds to a project and plays in their own games. Make the project the place where all of it is at home: a Curbside project with several towns, the roads between them, its own title, its own jobs and models, and one **Play** and one **Export** for the whole game, as a web page that works from a folder and without a network. The same for TETHER with several arenas and its own numbers for weapons. Keep the size of the page in sight and say it: a player loads only the town they are in. Old projects still open. Everything by touch at 390 x 780.
+
+**Job 48, the start of a building designer that is good enough to show** (`feat/buildings-3`). Look at the buildings as they are now with a stranger's eye: a row of shops, a block of flats, a tower, a warehouse, each from the street at eye height, from a car and from above. Write down the five things that most say "made by a computer", mend them (edges, depth of windows, ground floor, roofs, dirt and age are good suspects), and show before and after. Stop for review.
+
 ## 2026-12-27 20:00 UTC · one branch out of three, then every kind of job
 
 **Jobs 43 and 44 are read.** Eight arenas as files that play tick for tick as before, a changed copy refused before the match, and Quay with a windmill of its own and a job of five steps, driven on two servers. Very good work, and the two faults you found on the way with the tests left as they are, too.
