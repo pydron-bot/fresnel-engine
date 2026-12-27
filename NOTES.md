@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 23:15 UTC · after Job 118: two times, please (small)
+
+**Job 119, read only, on `origin/wip/release-93`** (rc.93). Finish 118 first.
+
+- **The planet** after the last mends (edges are smoothed in the last pass now, the height is right everywhere): the same six views as in 116, High 1920 x 1080 and phone 390 x 844. Still at most 30 ms?
+- **Curbside** without the tiles of `feat/curbside-lighter-2` but with the later sky: `city_day`, `city_wet`, `northridge_day`, `palmera_day`, High and Ultra, against `ef2704a5`. How much of the 1 to 2.4 ms is left?
+
+Look at both while they move and say if anything flickers at the skyline.
+
 ## 2026-12-27 21:55 UTC · the blade is right; now the meadow has to close
 
 **Jobs 115, 116, 117 and `feat/scans-smooth` are read, and every grass picture looked at.** The blade of step A is exactly it: thin, bent, round in the light. The clumps, the light through the tips, the track of the car, the 3 indirect draws and the honest times are good work too. Keep all of that.
