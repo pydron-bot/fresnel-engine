@@ -23,12 +23,14 @@
       <p>Start with one street and a district. Your other drafts stay on this device.</p>
       <button class="accent" value="create">Create town</button> <button formnovalidate value="cancel">Cancel</button>
     </form></dialog>
-    <main>
+    <dialog id="issues"><h2>Before you drive</h2><div id="findings"></div>
+ <div class="row"><button id="keep">Keep editing</button><button class="accent" id="anyway">Drive anyway</button></div></dialog>
+ <main>
       <section id="view">
         <canvas id="map" aria-label="Map. Drag to pan and tap a feature to inspect it."></canvas>
         <nav>
           <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button
-          ><button id="spawn">Set start</button><button id="reset">Original</button>
+          ><button id="spawn">Set start</button><button id="reset">Original</button><button id="check">Check</button>
         </nav>
         <div id="zoom">
           <button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button

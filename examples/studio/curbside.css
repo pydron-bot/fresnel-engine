@@ -255,3 +255,18 @@ dialog h2{margin:0 0 18px}
 dialog input{width:65%}
 dialog p{line-height:1.5;color:#aec5d3}
 header select{max-width:145px}
+
+[hidden]{display:none!important}
+#findings{display:grid;gap:6px;max-height:46dvh;overflow:auto}
+#findings button{text-align:left}
+#tabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px}
+#blueprint .row button{flex:auto;padding:4px 7px}
+@media(max-height:460px),(min-width:581px) and (max-width:760px){
+ #tabs button{font-size:12px;padding:3px 1px}
+ #tabs{gap:2px}
+}
+@media(max-width:580px){
+ header select{max-width:110px}
+ nav {gap:3px}
+ nav button{padding:3px 6px}
+}

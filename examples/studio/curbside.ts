@@ -1,3 +1,4 @@
+import {checkTown} from './curbsideChecks';
 import {StreetPlan} from './curbsidePlan';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
@@ -714,7 +715,30 @@ el<HTMLInputElement>('file').onchange = async () => {
     status(String(e));
   }
 };
-el('drive').onclick = () => {
+function review(play:boolean){
+  if(!doc)return;
+  const list=checkTown(doc.map);
+  if(!list.length)return play?drive():status('No route or density warnings');
+  const panel=el<HTMLDialogElement>('issues'),root=el('findings');
+  root.replaceChildren();
+  for(const w of list.slice(0,6))button(root,w.text+' ↗',()=>{
+    panel.close();selected=undefined;
+    cx=w.point.x;cz=w.point.z;zoom=4;
+    if(w.activity){Object.assign(activities,w.activity);showActivities()}
+    else if(w.road)build(w.road);
+    else tab(false);
+    status(w.text);
+    draw();
+  });
+  if(list.length>6)line(root,(list.length-6)+' more · check again after fixes');
+  el('anyway').hidden=!play;
+  el('anyway').onclick=()=>{panel.close();drive()};
+  el('keep').onclick=()=>panel.close();
+  panel.showModal();
+}
+el('check').onclick=()=>review(false);
+el('drive').onclick=()=>review(true);
+function drive(){
   if (!doc) return;
   try {
     sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());

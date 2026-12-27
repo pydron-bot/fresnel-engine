@@ -101,3 +101,20 @@ it('makes jobs, phones, steps and race gates in raw towns without a content sect
   });
   expect(readMap(d.exportForGame()).content.payphones).toHaveLength(0);
 });
+
+import { checkTown } from '../examples/studio/curbsideChecks';
+it('locates disconnected roads, unreachable jobs, bad starts and dense blocks', () => {
+  const m = fresh().map;
+  expect(checkTown(m)).toEqual([]);
+  addActivity(m, 'jobs', [0, 125]);
+  const e = structuredClone(m.roads.edges[0]);
+  m.roads.nodes.push({ x: 45, z: 48, id: 'a' }, { x: 95, z: 48, id: 'b' });
+  m.roads.edges.push({ ...e, id: 'spur', a: 'a', b: 'b' });
+  placeLot(m, { x: -75, z: 3.5 });
+  for (let i = 0; i < 151; i++) m.props.push({ kind: 'bench', scale: 1, x: i % 40, z: 10, heading: 0 });
+  const issues = checkTown(m);
+  expect(issues[0].text).toContain('building');
+  expect(issues.some((v) => v.activity?.group === 'jobs' && v.point.z === 125)).toBe(true);
+  expect(issues.some((v) => v.road === 'spur')).toBe(true);
+  expect(issues.some((v) => v.text.includes('phone speed'))).toBe(true);
+});
