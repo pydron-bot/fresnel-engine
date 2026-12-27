@@ -109,7 +109,7 @@ import { EngineLoop, InputManager, gpu } from 'fresnel-engine';
 import { GamePipeline, GameSky, fx } from 'fresnel-engine/webgpu';
 ```
 
-Some names exist in both entry points with different meanings. Main `WindField` is the world wind used by foliage;
+A few names mean different things in `fresnel-engine` and `fresnel-engine/webgpu`. Main `WindField` is the world wind used by foliage;
 the TSL `WindField` is a type returned by `buildWind`. Because of these clashes, the main entry has the whole TSL library
 as the `gpu` namespace, and only `GamePipeline`, `GameSky` and a few names that belong to them under their own names too.
 

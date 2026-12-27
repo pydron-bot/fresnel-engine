@@ -14,7 +14,7 @@ What it does:
 - **Spray** flies where the swell meets rocks and walls, or wherever you call `spray.burst`.
 - **A camera that goes under** sees a waterline across the lens, the round window to the sky overhead, light shafts, and drops on the glass on the way up.
 
-On the page, choose "As it was" under "Water" to see a plain `StormSea`, the sea this one is built on, with the same waves.
+On the page, choose **As it was** under **Water** to see a plain `StormSea`, the sea this one is built on, with the same waves.
 
 ## Use it
 
@@ -91,12 +91,11 @@ If the wind can turn, call `waves.setWindAngle(sea.windAngle, sea.windShift)` ea
 
 ## What each quality level gets
 
-| | phone, low | medium, high | ultra |
-| --- | --- | --- | --- |
-| Short waves on WebGPU | drawn ripples | 2 tiles of 128 × 128 | 3 tiles (one of 256 × 256) |
-| Short waves on WebGL 2 | drawn ripples | drawn ripples | drawn ripples |
-| Bed and boats seen through the water | the color of the bed from the depth map | the picture itself, bent | the same |
-| Beach waves, wake, spray, camera under water | yes | yes | yes |
+- **Phone, low.** The short waves are drawn ripples. The bed shows as a color, from the depths you give.
+- **Medium, high.** Two tiles of short waves, 128 × 128 each. The bed and boats show through, bent by the waves.
+- **Ultra.** Three tiles, one of them 256 × 256. The rest is as on high.
+
+WebGL 2 has drawn ripples on every tier. Beach waves, wake, spray and the camera under water are the same everywhere.
 
 ## Limits
 
