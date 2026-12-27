@@ -119,6 +119,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private readonly ambient = uniform(new Vector4());
   private readonly fogColor = uniform(new Vector4(0, 0, 0, 0));
   private readonly sliceBounds = uniform(new Vector4(0, 0, 1, 1));
+  /** Scale and offset from the picture to the slices, which hold only the part the volume covers. */
   private readonly sliceArea = uniform(new Vector4(1, 1, 0, 0));
   private readonly displayField = uniform(0);
   private readonly debugScale = uniform(new Vector2(1, 0));

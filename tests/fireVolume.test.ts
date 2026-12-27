@@ -10,6 +10,7 @@ import {
 } from '../src/experimental/fireVolume';
 
 import { sliceSize } from '../src/experimental/fireVolume/engine/VolumeSlices';
+import { sceneVolumeWgsl } from '../src/experimental/fireVolume/engine/shaders/sceneVolume';
 import { smokeStrain } from '../src/experimental/fireVolume/library/FireSimulation';
 
 const root = resolve(import.meta.dirname, '..');
@@ -141,6 +142,12 @@ describe('FireVolume port hygiene & MIT attribution', () => {
       const text = readFileSync(join(fvRoot, rel), 'utf8');
       expect(text, rel).not.toMatch(/enable f16|\bvec[234]h\b|array<f16>|\b0h\b|\b1\.0h\b/);
     }
+  });
+
+  it('has no comment among the parameters of the function the material calls: Three.js puts them on one line', () => {
+    const signature = sceneVolumeWgsl.slice(sceneVolumeWgsl.indexOf('fn fireProSceneVolume('), sceneVolumeWgsl.indexOf(') -> vec4f {'));
+    expect(signature).toContain('sliceArea: vec4f');
+    expect(signature).not.toContain('//');
   });
 
   it('guards velocityCellAverage against approximate-division truncation to 0', () => {

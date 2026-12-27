@@ -22,8 +22,8 @@ export async function count(name: string, width: number, height: number, fps: nu
   const range = proto.getMappedRange;
   proto.getMappedRange = function (this: typeof proto, a?: number, b?: number) {
     const got = range.call(this, a, b);
-    if (this.label === 'Activity readback' && a === 4) {
-      const n = new Int32Array(got)[1];
+    if (this.label === 'Activity readback') {
+      const n = new Int32Array(got)[2]; // (Bricks with content, slots free, bricks denied.)
       out.denied += n;
       if (n) out.deniedSteps++;
     }

@@ -41,7 +41,7 @@ fn fireProSceneVolume(
   debugScale: vec2f,
   fogColor: vec4f,
   sliceBounds: vec4f,
-  sliceArea: vec4f // scale and offset from the picture to the slices
+  sliceArea: vec4f
 ) -> vec4f {
   let ray = fireProRay(inverseViewProjection, uv);
   let span = fireProSpan(ray, boxes, u32(grid.z), grid.x * exp2(grid.y));
