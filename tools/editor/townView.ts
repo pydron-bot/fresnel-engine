@@ -26,7 +26,7 @@ function scenery(project: RoadProject, dusk: boolean) {
   }
   const water = project.town.water;
   if (water !== null) {
-    ground.box(standing(0, water, 0), 0, -0.3, 420, 420, 0.3, dusk ? 0x345070 : 0x287e96);
+    ground.box(standing(0, water, 0), 0, -0.3, 800, 800, 0.3, dusk ? 0x345070 : 0x287e96);
     for (let i = 0; i < 340; i++) {
       const p = standing(sample(i, 1) * 220 - 110, water + 0.03, 35 + sample(i, 2) * 86);
       ground.box(p, 0, 0, 0.6 + sample(i, 4) * 4, 0.12, 0.01, dusk ? 0x936780 : 0x66b6bc);
@@ -85,6 +85,18 @@ function scenery(project: RoadProject, dusk: boolean) {
   }
   const root = new T.Group();
   if (water !== null) {
+    // Rim islands break up the far edge of the water behind the town.
+    for (let i = 0; i < 23; i++) {
+      const x = 180 - i * 16;
+      b.solid(
+        new T.ConeGeometry(30 + sample(i, 8) * 25, 19 + sample(i, 6) * 26, 8).translate(
+          x,
+          water,
+          -125 - sample(i, 9) * 50,
+        ),
+        i % 2 ? 0x577f7b : 0x426e72,
+      );
+    }
     const dome = new T.SphereGeometry(315, 48, 36);
     const position = dome.getAttribute('position'),
       colors: number[] = [];
@@ -189,6 +201,7 @@ export function townView(
           width,
           depth,
           palette,
+          ...(kind === 'brick' ? { floors: 3 + (seed % 4) } : {}),
           sign: ['QUAY', 'ORCHARD', 'PORT', 'MARKET', 'SALT', 'FERRY'][seed % 6],
         }),
       });
@@ -200,7 +213,17 @@ export function townView(
   const root = scenery(project, dusk);
   scene.add(root);
   const traffic = new TownTraffic(project.layout, project.town.cars, project.town.people);
-  const cars = traffic.cars.map((_, i) => trialCar(colours[i % colours.length]));
+  const cars = traffic.cars.map((_, i) => trialCar(colours[(i + Math.floor(i / 3)) % colours.length]));
+  const shade = new T.InstancedMesh(
+    new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0x172031, transparent: true, opacity: 0.53, depthWrite: false }),
+    Math.max(cars.length, 1),
+  );
+  shade.count = cars.length;
+  shade.frustumCulled = false;
+  const shadow = new T.Object3D();
+  shadow.scale.set(1.2, 1, 2.24);
+  root.add(shade);
   const walkers = pedestrians(traffic.people.length);
   root.add(walkers.mesh, ...cars);
   const signals = kit.geometry.getAttribute('color'),
@@ -211,8 +234,7 @@ export function townView(
     navigate() {
       return (nav ??= townNavigation(project.layout));
     },
-    update(camera: T.Camera, dt: number) {
-      if (dt) traffic.advance(dt);
+    update(camera: T.Camera) {
       district?.update(camera);
       village?.update(camera);
       traffic.cars.forEach((m, i) => {
@@ -220,6 +242,11 @@ export function townView(
           car = cars[i];
         car.position.set(p.x, p.y, p.z);
         car.rotation.y = Math.atan2(p.dx, p.dz);
+        shadow.position.set(p.x, p.y + 0.015, p.z);
+        shadow.rotation.y = car.rotation.y;
+        shadow.updateMatrix();
+        shade.setMatrixAt(i, shadow.matrix);
+        shade.instanceMatrix.needsUpdate = true;
       });
       traffic.people.forEach((m, i) => walkers.place(i, traffic.pose(m, true), m.s * 3.6));
       walkers.mesh.instanceMatrix.needsUpdate = true;

@@ -53,6 +53,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   function rebuild() {
     const graded = project.plan.tiles;
     town?.dispose();
+    warming = true;
     skyLight.intensity = dusk ? 0.68 : 1.6;
     sun.intensity = dusk ? 0.65 : 2.15;
     sun.color.setHex(dusk ? 0xff9465 : 0xffebc7);
@@ -104,7 +105,10 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     const d = pipe.perf.snapshot();
     return d.pipelines + d.computePipelines;
   };
-  let baseline = 0;
+  let baseline = 0,
+    warming = true,
+    sized = false,
+    loading = false;
   function look() {
     const r = project.layout.roads[0];
     if (eye === 'above' || !r) {
@@ -113,7 +117,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       camera.lookAt(0, 1, 4);
     } else if (eye === 'car' && town?.traffic.cars.length) {
       const p = town.traffic.pose(town.traffic.cars[0], false);
-      camera.position.set(p.x + p.dx * 1.06, p.y + 1.23, p.z + p.dz * 1.06);
+      camera.position.set(p.x + p.dx * 1.13, p.y + 1.32, p.z + p.dz * 1.13);
       camera.lookAt(p.x + 12 * p.dx, p.y + 1.18, p.z + 12 * p.dz);
     } else {
       const p = roadStation(r, Math.min(22, r.line.at(-1)!.s * 0.28));
@@ -156,7 +160,6 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       camera.fov = eye === 'above' ? 48 : 72;
       camera.updateProjectionMatrix();
       look();
-      baseline = pipelineCount();
     }
     if (mode === 'edit') map();
     if (mode === 'orbit') {
@@ -217,6 +220,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     pipe.resize(w, h);
+    sized = true;
     if (mode === 'edit') map();
     dirty = true;
   });
@@ -253,13 +257,37 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const live = mode === 'play' || mode === 'drive' || mode === 'orbit';
+    // The camera and the car must see the same fixed-step pose, even at 10 fps.
+    if (!sized || loading) return;
+    if (live && !warming) town?.traffic.advance(dt);
     if (mode === 'play') look();
     if (live) dirty = true;
     if (!ended) advance(dt);
     if (dirty) {
       dirty = false;
-      town?.update(camera, live ? dt : 0);
-      pipe.render(dt);
+      town?.update(camera);
+      if (warming) {
+        // Warm even the meshes outside the current view before time starts. With
+        // no parallel record, yield or fence the whole draw runs in this task.
+        void pipe
+          .prewarm({ parallel: false, frames: 1, awaitGpu: false, includeHidden: true, settleFrames: 0 })
+          .catch((e) => notify(String(e)));
+      }
+      pipe.render(warming ? 0 : dt);
+      if (warming) {
+        // Standard materials schedule the DFG check in two tasks (watchDfgTable,
+        // checkTexture). Let that draw submit before starting the simulation.
+        warming = false;
+        loading = true;
+        setTimeout(
+          () =>
+            setTimeout(() => {
+              baseline = pipelineCount();
+              loading = false;
+            }, 0),
+          0,
+        );
+      }
     }
   });
   window.addEventListener('pagehide', (e) => {
@@ -292,6 +320,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     get metrics() {
       return {
         ...pipe.stats,
+        ready: sized && !warming && !loading,
         time: town?.traffic.time,
         cars: town?.traffic.cars.length,
         walkers: town?.traffic.people.length,

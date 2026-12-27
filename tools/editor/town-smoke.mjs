@@ -1,3 +1,4 @@
+import { jpegjs } from 'playwright-core/lib/utilsBundle';
 import { preview } from 'vite';
 import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 import { mkdirSync, readFileSync, mkdtempSync } from 'node:fs';
@@ -30,7 +31,11 @@ try {
     });
     const click = async (id) => (phone ? page.tap('#' + id) : page.click('#' + id));
     const ready = () =>
-      page.waitForFunction(() => window.__roads?.view.metrics.draws > 0, null, { timeout: 60000 });
+      page.waitForFunction(
+        () => window.__roads?.view.metrics.draws > 0 && window.__roads.view.metrics.ready,
+        null,
+        { timeout: 60000 },
+      );
     const frame = () =>
       page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const state = () => page.evaluate(() => window.__roads.view.metrics);
@@ -40,7 +45,22 @@ try {
       console.log(label, name, JSON.stringify(m));
       assert.equal(m.pipelines, 0);
       if (process.argv.includes('--webgpu')) assert.match(m.backend, /webgpu/i);
-      if (folder) await page.screenshot({ path: folder + '/' + label + '-' + name + '.jpg', quality: 94 });
+      const capture = await page.screenshot({
+        type: 'jpeg',
+        path: folder ? folder + '/' + label + '-' + name + '.jpg' : undefined,
+        quality: 94,
+      });
+      if (name.endsWith('-car')) {
+        // The hood may be visible. A solid wall of cabin trim must not be.
+        const { width, height, data } = jpegjs.decode(capture);
+        const shades = new Set();
+        for (let y = Math.floor(height * 0.32); y < height * 0.57; y += 4)
+          for (let x = 20; x < width - 20; x += 4) {
+            const i = (y * width + x) * 4;
+            shades.add((data[i] >> 4) * 256 + (data[i + 1] >> 4) * 16 + (data[i + 2] >> 4));
+          }
+        assert.ok(shades.size > 28, 'Car view obscured');
+      }
       assert.ok(m.draws > 0 && m.draws <= 165 && m.triangles > 0 && m.triangles <= 310000 && !m.failed);
     };
     await page.goto(
