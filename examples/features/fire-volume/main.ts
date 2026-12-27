@@ -8,6 +8,7 @@ import { EffectsSystem, EngineLoop, FxPointLights } from '../../../src/index';
 import { GamePipeline, GameSky, tierFromUrlOrDevice } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
+import { FIRE_VOLUME_PAGE } from './settings';
 import type { FireVolume } from '../../../src/experimental/fireVolume';
 
 const load = startLoading('fire-volume', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
@@ -65,12 +66,7 @@ if (pipeline.tier === 'ultra' && backend?.isWebGPUBackend) {
     lateLayer: effects,
     fallback: effects.fires,
     lights: fxLights,
-    voxelSize: 0.10,
-    brickSize: 8,
-    maxVoxels: 384_000,
-    maxVolumetricFires: 2,
-    raySteps: 64,
-    halfResolution: true,
+    ...FIRE_VOLUME_PAGE,
   });
 }
 
