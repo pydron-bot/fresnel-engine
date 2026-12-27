@@ -176,6 +176,7 @@ function item(s: Selection) {
 function tab(details: boolean) {
   closePlan();
   el('activities').hidden = true;
+  mode=undefined;
   el('director').hidden = true;
   el('jobs').setAttribute('aria-pressed', 'false');
   placement = undefined;
@@ -270,10 +271,10 @@ function showActivities() {
       }
       draw();
     },
-    place: (update) => {
+    place: (update,hint) => {
       mode = undefined;
       placement = update;
-      status('Tap a new location · Assets cancels');
+      status(hint??'Tap a new location · Assets cancels');
     },
   });
   draw();
