@@ -180,7 +180,7 @@ export class CurbsideFx implements CurbsideFxSink {
         maxVoxels: 384_000,
         maxVolumetricFires: 1,
         raySteps: 32,
-        halfResolution: false,
+        halfResolution: true,
         timeMode: 'realtime',
         maxSubsteps: 1,
       });

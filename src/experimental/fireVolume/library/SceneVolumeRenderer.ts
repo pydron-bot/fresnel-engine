@@ -130,6 +130,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private boxMin: Vec3 = [0, 0, 0];
   private boxMax: Vec3 = [0, 0, 0];
   private hasBoxes = false;
+  private wantHalfRes = false;
   /** Fraction (0..1) of the half-res target marched by the last slice pass. */
   lastSliceRectFraction = 0;
 
@@ -444,7 +445,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
 
   update(): void {
     if (this.disposed || !this.lighting || !this.slicer) return;
-    this.slicer.beginFrame(this.owner.info.frame, this.options().rendering.halfResolution);
+    this.slicer.beginFrame(this.owner.info.frame, this.options().rendering.halfResolution || this.wantHalfRes);
     this.fit();
   }
 
@@ -463,9 +464,24 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     const simulation = this.simulation;
     const settings = this.renderSettings();
     const { filter, raySteps, halfResolution, lightingDivisor } = this.options().rendering;
-    this.slicer.beginFrame(this.owner.info.frame, halfResolution);
-    this.reconstructionFilter.value = ['trilinear', 'quadratic', 'cubic'].indexOf(filter);
     this.fit();
+    // Job 95: smooth proximity LOD when the camera enters the smoke plume (keeps cost <= ~3 ms without a visible pop).
+    let inSmoke = 0;
+    if (camera && this.hasBoxes) {
+      const cp = camera.position;
+      const outX = Math.max(this.boxMin[0] - cp.x, cp.x - this.boxMax[0], 0);
+      const outY = Math.max(this.boxMin[1] - cp.y, cp.y - this.boxMax[1], 0);
+      const outZ = Math.max(this.boxMin[2] - cp.z, cp.z - this.boxMax[2], 0);
+      const outDist = Math.hypot(outX, outY, outZ);
+      const pLin = Math.max(0, Math.min(1, 1 - (outDist - 0.5) / 5.5));
+      inSmoke = pLin * pLin * (3 - 2 * pLin);
+    }
+    const effectiveSteps = Math.max(6, Math.round(raySteps + (6 - raySteps) * inSmoke));
+    const effectiveHalfRes = halfResolution || inSmoke > 0.05;
+    this.wantHalfRes = effectiveHalfRes;
+    const effectiveFilter = inSmoke > 0.35 ? 0 : ['trilinear', 'quadratic', 'cubic'].indexOf(filter);
+    this.slicer.beginFrame(this.owner.info.frame, effectiveHalfRes);
+    this.reconstructionFilter.value = effectiveFilter;
     this.readSceneLighting(scene);
     this.writeParameters(settings);
     const encoder = simulation.device.createCommandEncoder({ label: 'Prepare volume lighting' });
@@ -505,7 +521,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     this.smoke.value.set(...settings.smokeColor, settings.flameOpacity);
     this.fire.value.set(...settings.fireColor, settings.temperature);
     this.sootGlow.value = settings.sootGlow;
-    this.sampling.value.set(raySteps, simulation.time);
+    this.sampling.value.set(effectiveSteps, simulation.time);
     if (camera) {
       this.inverseVP.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
       this.owner.getDrawingBufferSize(this.viewport.value);
@@ -514,7 +530,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     this.lastSliceRectFraction = 0;
     const target = this.owner.getRenderTarget();
     const size = target ? this.tmpTarget.set(target.width, target.height) : this.viewport.value;
-    if (halfResolution && camera && this.hasBoxes && size.x >= 64 && size.y >= 64) {
+    if (effectiveHalfRes && camera && this.hasBoxes && size.x >= 64 && size.y >= 64) {
       const halfW = Math.max(1, Math.ceil(size.x / 2));
       const halfH = Math.max(1, Math.ceil(size.y / 2));
       const rect = this.projectSliceRect(camera, halfW, halfH);
@@ -532,7 +548,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           [40, this.ambient.value],
         ] as const)
           p.set([value.x, value.y, value.z, value.w], offset);
-        p.set([raySteps, simulation.time, this.reconstructionFilter.value, settings.sootGlow], 44);
+        p.set([effectiveSteps, simulation.time, this.reconstructionFilter.value, settings.sootGlow], 44);
         p.set(rect, 48);
         this.sliceBounds.value.set(
           (rect[0] + 0.5) / halfW,

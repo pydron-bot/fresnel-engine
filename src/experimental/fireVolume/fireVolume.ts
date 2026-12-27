@@ -173,15 +173,18 @@ export function selectVolumetricFires(
 export function fireRainResponse(rain01: number): {
   flameMul: number;
   heatMul: number;
+  sootGlowMul: number;
   smokeMul: number;
   steamBlend: number;
 } {
   const r = Math.max(0, Math.min(1, rain01));
   return {
-    flameMul: 1 - r * 0.55,
-    heatMul: 1 - r * 0.45,
-    smokeMul: 1 + r * 0.9,
-    steamBlend: r * 0.72,
+    // Heavy rain knocks flames down low, cuts internal soot glow so wet smoke turns cool steam instead of orange cloud.
+    flameMul: 1 - r * 0.82,
+    heatMul: 1 - r * 0.80,
+    sootGlowMul: 1 - r * 0.94,
+    smokeMul: 1 + r * 1.15,
+    steamBlend: r * 0.92,
   };
 }
 
@@ -213,7 +216,7 @@ interface ManagedBurst {
 
 const _tmpColor = new THREE.Color();
 const _smokeBase = new THREE.Color('#24272c');
-const _steamCol = new THREE.Color('#cfd5dc');
+const _steamCol = new THREE.Color('#d8dfe6');
 
 /**
  * High-level volumetric fire, smoke, and explosion controller for WebGPU `ultra` tiers.
@@ -267,7 +270,8 @@ export class FireVolume {
   private rng = 0x71fe42;
   private nextBurstId = 1;
   private readonly smokeOut = new THREE.Color();
-  private readonly baseBrightness = 0.82;
+  private readonly baseBrightness = 1.18;
+  private readonly baseSootGlow = 0.75;
   private readonly baseSmokeDensity = 6.2;
 
   private constructor(options: FireVolumeOptions) {
@@ -306,8 +310,8 @@ export class FireVolume {
         color: '#ffffff',
         brightness: this.baseBrightness,
         opacity: 1.0,
-        temperature: 2450,
-        sootGlow: 0.75,
+        temperature: 2550,
+        sootGlow: this.baseSootGlow,
       },
       smoke: {
         dissipation: 0.95,
@@ -434,14 +438,15 @@ export class FireVolume {
     if (this.disposed || !this.initialized || !this.explosionHandle) return -1;
     const scale = Math.max(0.25, opts.scale ?? 1);
     const radius = Math.max(0.2, (opts.radius ?? 0.75) * scale);
+    const resp = fireRainResponse(this.rain);
     this.explosionHandle.configure({
       radius,
       outwardSpeed: opts.outwardSpeed ?? 7.5 * Math.sqrt(scale),
       charge: {
-        flame: 0.25,
-        heat: (opts.heat ?? 3.8) * (1 - this.rain * 0.3),
-        smoke: (opts.smoke ?? 0.15) * (1 + this.rain * 0.8),
-        fuel: opts.fuel ?? 0.65,
+        flame: 0.28 * resp.flameMul,
+        heat: (opts.heat ?? 4.2) * resp.heatMul,
+        smoke: (opts.smoke ?? 0.18) * resp.smokeMul,
+        fuel: (opts.fuel ?? 0.65) * resp.flameMul,
       },
       variation: { period: 0.45, strength: 0.55 },
     });
@@ -496,6 +501,7 @@ export class FireVolume {
       },
       flame: {
         brightness: this.baseBrightness * resp.flameMul,
+        sootGlow: this.baseSootGlow * resp.sootGlowMul,
       },
     });
   }
