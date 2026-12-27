@@ -187,7 +187,9 @@ interface CarRecord {
   rim: number;
   lights: CarLightTrack;
   underglow: number;
+  /** The kind and paint its neon was rolled for. */
   rolledFor: string;
+  rolledPaint: FxCar['paint'] | null;
   pose: CarBodyPose;
   seen: number;
 }
@@ -666,6 +668,11 @@ export class CurbsideCarFx {
     headlights: 0.48, underglow: 0.09, wetness: 0, twinTail: true,
   };
 
+  /** The car {@link drawLights} is at, one after the other. */
+  private readonly litCar: import('../../src/vfx/carLights').LitCar = {
+    dims: this.dimsOf('sedan'), x: 0, z: 0, sin: 0, cos: 1, heading: 0, floor: 0, beams: 0, brake: 0, speed: 0, siren: false, ownView: false,
+  };
+
   /** The shade each car keeps on the road under it. */
   readonly shade = new CarShade();
 
@@ -678,7 +685,20 @@ export class CurbsideCarFx {
     this.liftFy = fy;
     const mask = c.headlightMask ?? 3;
     const beamFactor = mask === 0 ? 0 : mask < 3 ? 0.5 : 1;
-    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights * beamFactor, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
+    const n = this.litCar;
+    n.dims = d;
+    n.x = s.x;
+    n.z = s.z;
+    n.sin = sin;
+    n.cos = cos;
+    n.heading = s.heading;
+    n.floor = fy;
+    n.beams = night * lights * beamFactor;
+    n.brake = c.charred ? 0 : rec.lights.brake;
+    n.speed = rec.lights.speed;
+    n.siren = c.siren && !c.charred;
+    n.ownView = c.key === this.ownView;
+    drawCarLights(glows, n, time, night, this.look);
     if (this.flares && c.key !== this.ownView && !c.charred) {
       const l = this.lit;
       l.key = c.key;
@@ -788,15 +808,16 @@ export class CurbsideCarFx {
         lights: createCarLightTrack(),
         underglow: -1,
         rolledFor: '',
+        rolledPaint: null,
         pose: createCarBodyPose(),
         seen: 0,
       };
       this.records.set(c.key, rec);
     }
     // A new car (made, recycled or restyled): its neon rolled again.
-    const id = `${c.archetype}:${c.paint}`;
-    if (rec.rolledFor !== id) {
-      rec.rolledFor = id;
+    if (rec.rolledFor !== c.archetype || rec.rolledPaint !== c.paint) {
+      rec.rolledFor = c.archetype;
+      rec.rolledPaint = c.paint;
       rec.underglow = pickUnderglow(UNDERGLOW_ODDS[c.archetype] ?? 0, this.roll(), this.roll());
     }
     return rec;
