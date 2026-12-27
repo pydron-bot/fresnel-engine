@@ -7,7 +7,7 @@
  */
 import type * as THREE from 'three/webgpu';
 import {
-  abs, clamp, cos, dot, exp, float, max, mix, pow, sin, smoothstep, texture, vec2, vec3,
+  abs, clamp, cos, dot, exp, float, If, max, mix, pow, sin, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -209,11 +209,14 @@ export function shadeWaterOptics(ctx: {
   const body = deep.mul(ambient.mul(1.55).add(sunColor.mul(ndl).mul(0.48))).add(sss)
     .add(scatter.mul(ambient.add(sunColor.mul(ndl).mul(0.4))).mul(churn).mul(0.72)).toVar();
 
-  // Caustics lit seabed colour (gated off at dim night & strictly occluded under quay/rock shade).
+  // Caustics lit seabed colour (gated off at dim night, deep water > 8 m, & strictly occluded under quay/rock shade).
   const sunStrength = smoothstep(float(0.38), float(0.68), sunColor.g).toVar();
-  const litMask = ctx.sunLitMask ? ctx.sunLitMask(world.xz, depth, L) : float(1);
   const cGain = ctx.causticGainNode ? ctx.causticGainNode : float(1.0);
-  const caustics = causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength).mul(cGain);
+  const caustics = vec3(0).toVar();
+  If(sunStrength.greaterThan(0.01).and(cGain.greaterThan(0.01)).and(depth.lessThan(8.5)).and(depth.greaterThan(-0.1)), () => {
+    const litMask = ctx.sunLitMask ? ctx.sunLitMask(world.xz, depth, L) : float(1);
+    caustics.assign(causticWebNode(world.xz, depth, time, L, 1.0, litMask).mul(sunStrength).mul(cGain));
+  });
   const refrUv = vec2(world.x, world.z).add(vec2(Nn.x, Nn.z).mul(clamp(depth.mul(0.42), 0, 0.85)));
   const bedLight = ambient.mul(0.85).add(sunColor.mul(max(L.y, float(0.05)).mul(0.85).add(caustics)));
   let bedCol: N = bottom.mul(bedLight);

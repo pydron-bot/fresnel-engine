@@ -8,7 +8,7 @@
  *   spray plumes where steep waves hit registered rock/quay barriers or boat bows.
  */
 import * as THREE from 'three/webgpu';
-import { clamp, float, mix, pow, sin, smoothstep, texture, vec2 } from 'three/tsl';
+import { clamp, float, If, mix, pow, sin, smoothstep, texture, vec2 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -33,27 +33,30 @@ export function applyBreakerFoam(ctx: {
   foamOut: N;
 }): void {
   const { worldXZ, time, state, open, windDirX, windDirZ, foamOut } = ctx;
-  const fNode = texture(ctx.foamTex, vec2(0));
-  const wx = ctx.windDirNode ? ctx.windDirNode.x : float(windDirX);
-  const wz = ctx.windDirNode ? ctx.windDirNode.y : float(windDirZ);
-  // Wind-aligned coordinate frame with low-frequency curl warp & squall patchiness (breaks ladder stripes!).
-  const along = worldXZ.x.mul(wx).add(worldXZ.y.mul(wz)).toVar();
-  const across = worldXZ.y.mul(wx).sub(worldXZ.x.mul(wz)).toVar();
-  const warp = fNode.sample(vec2(along.div(47.0), across.div(21.0)).add(vec2(time.mul(-0.012), 0))).r.sub(0.5).mul(0.85)
-    .add(sin(along.mul(0.031).add(across.mul(0.047)).sub(time.mul(0.18))).mul(0.32)).toVar();
-  // Two incommensurate skewed angles prevent regular cross-hatched ladder rungs in gales (17-25 m/s).
-  const a1 = along.mul(0.97).add(across.mul(0.24)).toVar();
-  const c1 = across.mul(0.97).sub(along.mul(0.24)).toVar();
-  const sTap1 = fNode.sample(vec2(a1.div(53.0).add(time.mul(-0.022)), c1.div(7.3).add(warp))).toVar();
-  const a2 = along.mul(0.94).sub(across.mul(0.33));
-  const c2 = across.mul(0.94).add(along.mul(0.33));
-  const sTap2 = fNode.sample(vec2(a2.div(117.0).add(time.mul(-0.015)), c2.div(16.8).sub(warp.mul(0.65)))).toVar();
-  const squall = smoothstep(0.22, 0.78, fNode.sample(vec2(along.div(128.0).add(0.31), across.div(96.0).sub(0.19))).g).mul(0.65).add(0.35);
-  const lace = fNode.sample(vec2(along.div(8.9).add(warp.mul(0.22)).add(time.mul(-0.02)), across.div(6.1))).toVar();
-  const streakMask = smoothstep(0.58, 0.90, sTap1.r.mul(0.54).add(sTap2.b.mul(0.46))).mul(squall);
-  const tornVein = pow(clamp(lace.r.mul(0.56).add(lace.g.mul(0.44)), 0, 1), 1.35);
-  const storm = smoothstep(0.32, 0.92, state).mul(open);
-  foamOut.addAssign(streakMask.mul(tornVein.mul(0.60).add(0.40)).mul(storm).mul(0.44));
+  // Uniform early-out: zero foam texture taps across the entire sea during calm harbour weather (state <= 0.31).
+  If(state.greaterThan(0.31), () => {
+    const fNode = texture(ctx.foamTex, vec2(0));
+    const wx = ctx.windDirNode ? ctx.windDirNode.x : float(windDirX);
+    const wz = ctx.windDirNode ? ctx.windDirNode.y : float(windDirZ);
+    // Wind-aligned coordinate frame with low-frequency curl warp & squall patchiness (breaks ladder stripes!).
+    const along = worldXZ.x.mul(wx).add(worldXZ.y.mul(wz)).toVar();
+    const across = worldXZ.y.mul(wx).sub(worldXZ.x.mul(wz)).toVar();
+    const warp = fNode.sample(vec2(along.div(47.0), across.div(21.0)).add(vec2(time.mul(-0.012), 0))).r.sub(0.5).mul(0.85)
+      .add(sin(along.mul(0.031).add(across.mul(0.047)).sub(time.mul(0.18))).mul(0.32)).toVar();
+    // Two incommensurate skewed angles prevent regular cross-hatched ladder rungs in gales (17-25 m/s).
+    const a1 = along.mul(0.97).add(across.mul(0.24)).toVar();
+    const c1 = across.mul(0.97).sub(along.mul(0.24)).toVar();
+    const sTap1 = fNode.sample(vec2(a1.div(53.0).add(time.mul(-0.022)), c1.div(7.3).add(warp))).toVar();
+    const a2 = along.mul(0.94).sub(across.mul(0.33));
+    const c2 = across.mul(0.94).add(along.mul(0.33));
+    const sTap2 = fNode.sample(vec2(a2.div(117.0).add(time.mul(-0.015)), c2.div(16.8).sub(warp.mul(0.65)))).toVar();
+    const squall = smoothstep(0.22, 0.78, fNode.sample(vec2(along.div(128.0).add(0.31), across.div(96.0).sub(0.19))).g).mul(0.65).add(0.35);
+    const lace = fNode.sample(vec2(along.div(8.9).add(warp.mul(0.22)).add(time.mul(-0.02)), across.div(6.1))).toVar();
+    const streakMask = smoothstep(0.58, 0.90, sTap1.r.mul(0.54).add(sTap2.b.mul(0.46))).mul(squall);
+    const tornVein = pow(clamp(lace.r.mul(0.56).add(lace.g.mul(0.44)), 0, 1), 1.35);
+    const storm = smoothstep(0.32, 0.92, state).mul(open);
+    foamOut.addAssign(streakMask.mul(tornVein.mul(0.60).add(0.40)).mul(storm).mul(0.44));
+  });
 }
 
 export interface SprayBarrier {
