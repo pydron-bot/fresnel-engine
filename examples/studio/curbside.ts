@@ -1,4 +1,5 @@
-import { checkTown } from './curbsideChecks';
+import { newWarnings } from './curbsideChecks';
+import { clearTestDrive } from '../curbside-city/workshop/saves';
 import { StreetPlan } from './curbsidePlan';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
@@ -6,7 +7,7 @@ import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
-import type { CurbsideMapId } from '../curbside-city/places/ids';
+import { isPlaceId, type CurbsideMapId } from '../curbside-city/places/ids';
 import { newCurbsideTown, lotKinds, placeLot, setLotKind } from './curbsideMaker';
 import { listWorlds, localTowns } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
@@ -177,7 +178,13 @@ function draw() {
   ctx.beginPath();
   ctx.arc(spawn.x, spawn.y, 6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillText('START', spawn.x + 9, spawn.y + 3);
+  // Above the dot and outlined: a race starts here, and its markers and route lie round it.
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0b151e';
+  ctx.strokeText('START', spawn.x, spawn.y - 13);
+  ctx.fillText('START', spawn.x, spawn.y - 13);
   if (selected) {
     const { x, y } = position(item(selected));
     ctx.beginPath();
@@ -250,11 +257,47 @@ function action(next: typeof mode, label: string) {
 let unread: { key: string; text: string } | undefined;
 /** The last save failed: these edits exist only in this page. */
 let unsaved = false;
+/** The draft as storage last had it, as far as this tab knows. */
+let stored: string | null = null;
+/**
+ * Another tab changed this draft since: take its version, so that neither tab's work goes. Undo leads back to this
+ * tab's. True when there was one: whatever was about to change the old version must not.
+ */
+function catchUp() {
+  let text: string | null = null;
+  try {
+    text = localStorage.getItem(key());
+  } catch {}
+  if (!doc || text === null || text === stored) return false;
+  try {
+    const theirs = new CurbsideDocument(text).map;
+    doc.edit((m) => {
+      for (const k of Object.keys(m)) Reflect.deleteProperty(m, k);
+      Object.assign(m, theirs);
+    });
+  } catch {
+    // Nothing this tab can open: kept under a name of its own when this tab saves.
+    unread = { key: key(), text };
+    stored = text;
+    return false;
+  }
+  stored = text;
+  selected = undefined;
+  placement = undefined;
+  // (A sketch stays: it goes onto the new version with the next Finish.)
+  refresh();
+  status('Changed in another tab · Its version is shown now');
+  return true;
+}
+window.addEventListener('storage', (e) => {
+  if (e.key === key()) catchUp();
+});
 function persist() {
   try {
     if (unread?.key === key()) keepOriginal(localStorage, unread.key, unread.text);
     unread = undefined;
     localStorage.setItem(key(), doc.export());
+    stored = doc.export();
     unsaved = false;
     return 'Draft saved on this device';
   } catch {
@@ -311,6 +354,7 @@ function refresh() {
   draw();
 }
 function change(update: (m: MapFile) => void, next = selected) {
+  if (catchUp()) return false;
   try {
     doc.edit(update);
     selected = next;
@@ -434,6 +478,7 @@ function inspect() {
             'Replace all ' + uses.length + ' copies of ' + title(kind) + ' with ' + title(target.value) + '?',
           )
         ) {
+          if (catchUp()) return;
           try {
             doc.replace(kind, target.value as Kind);
             refresh();
@@ -640,6 +685,9 @@ function load(text: string, id: string, saved?: string | null) {
   unsaved = false;
   original = text;
   source = id;
+  try {
+    stored = localStorage.getItem(key());
+  } catch {}
   selected = undefined;
   tab(false);
   search.value = '';
@@ -724,6 +772,7 @@ window.onkeydown = (e) => {
 };
 for (const name of ['undo', 'redo'])
   el(name).onclick = () => {
+    if (catchUp()) return;
     if (plan.open) tab(false);
     doc.history(name === 'redo');
     selected = undefined;
@@ -774,7 +823,7 @@ el<HTMLInputElement>('file').onchange = async () => {
 };
 function review(play: boolean) {
   if (!doc) return;
-  const list = checkTown(doc.map);
+  const list = newWarnings(doc.map, isPlaceId(source) ? (JSON.parse(original) as MapFile) : undefined);
   if (!list.length) return play ? drive() : status('No route or density warnings');
   const panel = el<HTMLDialogElement>('issues'),
     root = el('findings');
@@ -806,7 +855,7 @@ function review(play: boolean) {
 el('check').onclick = () => review(false);
 el('drive').onclick = () => review(true);
 function drive() {
-  if (!doc) return;
+  if (!doc || catchUp()) return;
   try {
     sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());
     if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
@@ -836,7 +885,12 @@ function drive() {
       },
       '',
     );
-    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1');
+    try {
+      clearTestDrive(localStorage);
+    } catch {
+      // Storage full or blocked: the last drive's progress stays.
+    }
+    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&testdrive=1&studio=' + source);
   } catch (e) {
     status('Cannot store test map · ' + e);
   }

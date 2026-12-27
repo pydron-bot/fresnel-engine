@@ -35,7 +35,8 @@ const CURBSIDE_SLOT = 'fresnel-curbside-map-slot-';
 const DIRECTOR_DRAFT = 'studio:director:1:';
 const TETHER_MAPS = 'tethered.maps';
 const TETHER_AUTOSAVE = 'tethered.editor.autosave';
-const CURBSIDE_PLAY = '../curbside-city/index.html?map=custom&play=1&view=chase&studio=1';
+/** `studio`: the draft the game's "Edit town" button opens (`driveReturn.ts`). */
+const CURBSIDE_PLAY = '../curbside-city/index.html?map=custom&play=1&view=chase&studio=';
 
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -85,7 +86,7 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       name,
       detail: map ? `${id === 'import' ? title : 'Edited ' + title} · ${count(map.props)} props` : 'Unreadable draft · export it to keep it',
       edit: './curbside.html?map=' + id,
-      ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
+      ...(map && { play: CURBSIDE_PLAY + id, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
       file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }
@@ -98,7 +99,7 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       id: CURBSIDE_SLOT + i,
       name,
       detail: map ? `My Maps, slot ${i} · edited in the game's Workshop` : 'Unreadable map · export it to keep it',
-      ...(map && { play: CURBSIDE_PLAY, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
+      ...(map && { play: CURBSIDE_PLAY + '1', handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
       file: { name: fileName(name), text, forGame: () => fileForGame(text) },
     });
   }

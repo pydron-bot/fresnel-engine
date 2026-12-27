@@ -3,7 +3,7 @@ import type { MapFile, MapEdge } from '../curbside-city/workshop/mapFile';
 import { DISTRICTS, type District } from '../curbside-city/workshop/mapContent';
 import {
   applyStreet,
-  polygon,
+  outline,
   uniqueId,
   xy,
   centreLine,
@@ -28,7 +28,7 @@ export class StreetPlan {
   private editing = false;
   private points: Point[] = [];
   private profile?: MapEdge;
-  private stroke?: { before: Point[]; index: number; pointer: number };
+  private stroke?: { before: Point[]; index: number; pointer: number; grab?: { at: Point; dot: Point } };
   private side = 1;
   constructor(
     private panel: HTMLElement,
@@ -116,7 +116,7 @@ export class StreetPlan {
         h.edit((m) => {
           if (m[group].length === 1) throw Error('Keep one district and one surface.');
           m[group].splice(
-            list.findIndex((i) => i.id === id),
+            m[group].findIndex((i) => i.id === id),
             1,
           );
         })
@@ -128,10 +128,10 @@ export class StreetPlan {
       h.draw();
     };
     this.get('applyPlan').onclick = () => {
-      const key = id || uniqueId(list, areas ? 'district' : 'land');
+      const key = id || uniqueId(h.map()[group], areas ? 'district' : 'land');
       if (
         h.edit((m) => {
-          const poly = polygon(this.points);
+          const poly = outline(this.points, item?.poly);
           if (group === 'areas') {
             const record = { id: key, name: label.value.trim(), poly, style: kind.value as District };
             if (item)
@@ -275,7 +275,9 @@ export class StreetPlan {
       return;
     }
     const index = this.points.findIndex((p) => gap(p, q) * this.host.unit() <= 12);
-    this.stroke = { before: this.points.slice(), index, pointer };
+    // A dot moves by as much as the finger does, once that is a drag: a tap leaves it where it is.
+    const grab = index < 0 ? undefined : { at: q, dot: this.points[index] };
+    this.stroke = { before: this.points.slice(), index, pointer, grab };
     if (index < 0) {
       if (this.editing) {
         const { i } = closest(this.area ? [...this.points, this.points[0]] : this.points, q);
@@ -288,7 +290,11 @@ export class StreetPlan {
   move(pointer: number, q: Point, up = false) {
     const s = this.stroke;
     if (!s || s.pointer !== pointer) return;
-    if (s.index >= 0) this.points[s.index] = q;
+    if (s.index >= 0) {
+      const { at, dot } = s.grab ?? { at: q, dot: q };
+      if (this.points[s.index] !== dot || gap(at, q) * this.host.unit() > 5)
+        this.points[s.index] = { x: dot.x + q.x - at.x, z: dot.z + q.z - at.z };
+    }
     else strokePoint(this.points, q, up ? 'up' : 'move');
     if (up) {
       this.stroke = undefined;

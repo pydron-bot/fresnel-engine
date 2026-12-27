@@ -9,6 +9,12 @@ export interface MapWarning {
   road?: string;
   activity?: { group: Group; index: number; gate: number };
 }
+/** What an edit brought: warnings the map had before it, as it ships, are nobody's to mend. */
+export function newWarnings(m: MapFile, before?: MapFile): MapWarning[] {
+  const id = (w: MapWarning) => [w.text, w.point.x, w.point.z].join();
+  const known = new Set(before && checkTown(before).map(id));
+  return checkTown(m).filter((w) => !known.has(id(w)));
+}
 /** Advice about the actual directed graph. A dead end with room to turn back is legal. */
 export function checkTown(m: MapFile): MapWarning[] {
   const warnings: MapWarning[] = [];

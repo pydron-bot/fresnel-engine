@@ -82,19 +82,41 @@ function bends(points: Point[], edge: MapEdge) {
   if (points.length > 2) edge.via = points.slice(1, -1).map(asPt);
   else delete edge.via;
 }
+/** The least space between two junctions, m. */
+const APART = 8;
+/** The junction or street a drawn end joins: within `radius`, or anywhere on a street's own width. */
 export function snapToStreet(m: MapFile, p: Point, radius: number) {
-  const node = m.roads.nodes.filter((n) => gap(n, p) <= radius).sort((a, b) => gap(a, p) - gap(b, p))[0];
+  const nearest = (nodes: MapNode[], q: Point, reach: number) =>
+    nodes.filter((n) => gap(n, q) <= reach).sort((a, b) => gap(a, q) - gap(b, q))[0];
+  const node = nearest(m.roads.nodes, p, radius);
   if (node) return { point: node, node };
-  let hit: { point: Point; edge: MapEdge; i: number } | undefined;
+  let hit: { point: Point; edge: MapEdge; i: number } | undefined,
+    dist = Infinity;
   for (const e of m.roads.edges) {
     if (e.deck) continue;
     const q = closest(centreLine(m, e), p);
-    if (q.dist < radius) {
-      radius = q.dist;
+    if (q.dist < dist && q.dist <= Math.max(radius, e.width / 2)) {
+      dist = q.dist;
       hit = { point: q.point, edge: e, i: q.i };
     }
   }
-  return hit ?? { point: p };
+  if (!hit) return { point: p };
+  // Splitting beside a junction would leave a street too short to drive or to edit again.
+  const { a, b } = hit.edge;
+  const end = nearest(
+    m.roads.nodes.filter((n) => n.id === a || n.id === b),
+    hit.point,
+    APART,
+  );
+  return end ? { point: end, node: end } : hit;
+}
+/** Does this line lie on a street from one end to the other? */
+function follows(m: MapFile, e: MapEdge, points: Point[]) {
+  const line = centreLine(m, e);
+  return points.every((p, i) => {
+    const q = points[i + 1] ?? p;
+    return [p, { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }].every((v) => closest(line, v).dist < e.width / 2);
+  });
 }
 /** Splitting at an endpoint makes a T junction in the game's graph. A deck is never split underneath. */
 function junction(m: MapFile, p: Point, radius: number): MapNode {
@@ -121,8 +143,9 @@ export function applyStreet(m: MapFile, points: Point[], profile: MapEdge, snap:
   if (!edge) {
     const a = junction(m, points[0], snap),
       b = junction(m, points.at(-1)!, snap);
-    if (a === b || gap(a, b) < 8) throw Error('Leave 8 m between junctions.');
-    if (edges.some((e) => [e.a, e.b].includes(a.id) && [e.a, e.b].includes(b.id)))
+    if (a === b || gap(a, b) < APART) throw Error('Leave 8 m between junctions.');
+    const drawn = [a, ...points.slice(1, -1), b];
+    if (edges.some((e) => [e.a, e.b].includes(a.id) && [e.a, e.b].includes(b.id) && follows(m, e, drawn)))
       throw Error('Those junctions already share a road.');
     edge = { ...profile, id: uniqueId(edges, 'street'), a: a.id, b: b.id };
     edges.push(edge);
@@ -134,7 +157,7 @@ export function applyStreet(m: MapFile, points: Point[], profile: MapEdge, snap:
       [edge.a, points[0]],
       [edge.b, points.at(-1)!],
     ] as const) {
-      if (nodes.some((n) => n.id !== id && gap(n, q) < 8)) throw Error('Leave 8 m between junctions.');
+      if (nodes.some((n) => n.id !== id && gap(n, q) < APART)) throw Error('Leave 8 m between junctions.');
       Object.assign(
         nodes.find((n) => n.id === id)!,
         q,
@@ -155,7 +178,19 @@ export function removeStreet(m: MapFile, id: string) {
   );
 }
 
-export function polygon(points: Point[]) {
+/** An outline to store. An untouched one stays as it is, and one that crossed or touched itself already may still be reshaped. */
+export function outline(points: Point[], stored?: Pt[]) {
+  if (stored?.length === points.length && points.every((p, i) => p.x === stored[i][0] && p.z === stored[i][1]))
+    return stored;
+  let loose = false;
+  try {
+    if (stored) polygon(stored.map(xy));
+  } catch {
+    loose = true;
+  }
+  return polygon(points, loose);
+}
+export function polygon(points: Point[], loose = false) {
   const pts = points.slice();
   if (pts.length > 3 && gap(pts[0], pts.at(-1)!) < 2) pts.pop();
   const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
@@ -166,8 +201,8 @@ export function polygon(points: Point[]) {
     const a = pts[i],
       b = pts[(i + 1) % n];
     area += a.x * b.z - b.x * a.z;
-    if (gap(a, b) < 0.1) throw Error('Move the corners apart.');
-    for (let j = i + 2; j < n; j++) {
+    if (gap(a, b) < 0.1 && !loose) throw Error('Move the corners apart.');
+    for (let j = i + 2; j < n && !loose; j++) {
       if (!i && j === n - 1) continue;
       const c = pts[j],
         d = pts[(j + 1) % n];
