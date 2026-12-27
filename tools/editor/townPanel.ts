@@ -206,6 +206,7 @@ export function townPanel(
         update(() =>
           project.edit((roads, town) => {
             roads.splice(0, roads.length, ...data.document.roads);
+            delete town.land;
             Object.assign(town, data.document.town);
           }),
         )

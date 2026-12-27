@@ -1,0 +1,73 @@
+#landPreview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#landActions {
+  display: none;
+}
+body[data-land] #landActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px;
+  justify-content: center;
+  background: var(--panel);
+}
+body[data-land] #actions,
+body[data-land] #overlay {
+  display: none;
+}
+body[data-land] #tools {
+  visibility: hidden;
+}
+body[data-land] #viewport canvas {
+  cursor: crosshair;
+}
+.land-sheet nav {
+  display: flex;
+  gap: 5px;
+}
+.land-sheet nav button {
+  flex: 1;
+  min-height: 44px;
+}
+.land-sheet #saveLand {
+  background: var(--accent);
+  color: #152331;
+}
+.land-sheet #deleteLand,
+.land-sheet #deleteRule {
+  color: #ffb38b;
+}
+.land-sheet #landError {
+  color: #ffbf81;
+  margin: 0;
+}
+.land-sheet input[type='color'] {
+  padding: 3px;
+}
+.land-sheet :is(input, select) {
+  font-size: 16px;
+  min-width: 0;
+}
+.land-sheet #landHint {
+  border-left: 3px solid var(--accent);
+  padding: 6px 10px;
+}
+.land-sheet button {
+  min-height: 44px;
+}
+
+.land-sheet input[type="number"] {
+  background: #223242;
+  color: var(--text);
+  border: 1px solid #394e62;
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.land-sheet input:focus-visible { outline: 2px solid var(--accent); }
+#shapeButtons {display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#shapeButtons[hidden] {display:none}

@@ -4,6 +4,7 @@ import { RoadProject, valleyRoads } from './roadProject';
 import { roadView } from './roadView';
 
 import { harbourTerrain, harbourTown, emptyTown, type TownDocument } from '../../src/experimental/town';
+import { landPanel } from './landPanel';
 import { townPanel } from './townPanel';
 
 const harbour = new URLSearchParams(location.search).get('world') === 'town';
@@ -35,19 +36,26 @@ export async function startRoads() {
  #actions{justify-content:safe center}
  @media(max-width:590px){#tools b{display:none} #tools,#actions{gap:4px;padding:4px} #tools button,#actions button,#tools select{padding:0 8px}}
  #actions button[hidden]{display:none}
- #town{color:var(--accent)}
+ #town,#land{color:var(--accent)}
  #actions,#tools{scrollbar-width:thin}
  #actions>* , #tools>* {flex-shrink:0}
  #tools select{min-width:50px}
  body[data-live] #actions :is(#insert,#remove){display:none}
  @media(max-width:500px){#actions,#tools{flex-wrap:wrap;justify-content:center}#tools select{max-width:87px}#actions button,#tools button,#tools a,#tools select{font-size:13px;min-height:40px;min-width:36px}}
+ @media(max-width:460px){
+ #tools{display:grid;grid-template-columns:44px minmax(70px,1fr) 44px 44px;grid-template-areas:"back road undo redo" "new new new new";gap:4px}
+ #tools a{grid-area:back}#tools select{grid-area:road;width:100%;max-width:none}
+ #undo{grid-area:undo}#redo{grid-area:redo}
+ #tools .tools-group{grid-area:new;display:flex;gap:4px}#tools .tools-group button{flex:1;min-height:42px}
+ }
+ @media(min-width:461px){#tools .tools-group{display:contents}}
  </style>
  <nav id="tools">
  <a href="?world=sample${location.search.includes('webgl') ? '&webgl' : ''}" aria-label="Back to Worlds">‹</a>
  <b>${harbour ? 'HARBOUR TOWN' : 'ROADS'}</b>
  <select aria-label="Road" id="which"></select>
- <button id="new">+ Road</button>
- <button id="style">Style</button><button id="town">Town</button>
+ <div class="tools-group"><button id="new">+ Road</button>
+ <button id="style">Style</button><button id="town">Town</button><button id="land">Land</button></div>
  <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button>
  </nav>
  <div id="viewport"><svg id="overlay"></svg>
@@ -86,6 +94,7 @@ export async function startRoads() {
     update(() =>
       project.edit((ds, town) => {
         ds.splice(0, ds.length, ...structuredClone(original.roads));
+        delete town.land;
         Object.assign(town, structuredClone(original.town));
       }),
     );
@@ -179,7 +188,7 @@ export async function startRoads() {
     for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
     get('insert').setAttribute('aria-pressed', String(adding));
     get('eye').hidden = v.mode !== 'play';
-    get('town').disabled = !!draft;
+    get('town').disabled = get('land').disabled = !!draft;
     document.body.toggleAttribute('data-live', v.mode === 'play');
     get('play').setAttribute('aria-pressed', String(v.mode === 'play'));
     handles();
@@ -310,6 +319,7 @@ export async function startRoads() {
   get('light').onclick = () => {
     get('light').textContent = v.toggleLight() ? 'Day' : 'Dusk';
   };
+  get('land').onclick = landPanel(project, v, update, map, notify);
   get('town').onclick = () => townPanel(project, current()?.id, update, notify);
 
   for (const mode of ['orbit', 'drive'] as const)
@@ -407,7 +417,14 @@ export async function startRoads() {
   function pick(e: PointerEvent) {
     const { x, z } = v.pick(e.clientX, e.clientY);
     if (Math.max(Math.abs(x), Math.abs(z)) > 59) return;
-    return { x, z, y: Math.round(roadGround(source, x, z) * 4) / 4 };
+    return {
+      x,
+      z,
+      y: Math.max(
+        -10,
+        Math.min(10, Math.round(roadGround(project.town.land ? project.plan.tiles : source, x, z) * 4) / 4),
+      ),
+    };
   }
   function cancel() {
     if (drag && draft) draft.length = drag.before;
@@ -415,7 +432,7 @@ export async function startRoads() {
     handles();
   }
   canvas.addEventListener('pointerdown', (e) => {
-    if (v.mode !== 'edit') return;
+    if (v.mode !== 'edit' || document.body.hasAttribute('data-land')) return;
     if (drag || !e.isPrimary) {
       cancel();
       return;
