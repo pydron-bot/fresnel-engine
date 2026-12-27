@@ -553,8 +553,11 @@ export class CurbsideSky3d {
     this.takeClouds(sky);
     const { slot } = this;
     slot.users.add(this);
-    // (A town got ready while another is played draws with that one's pictures: they are drawn already.)
-    if (!this.isStandby || !slot.cached) {
+    if (this.isStandby && slot.cached) {
+      // Got ready while another town is played: it has that one's pictures. (Or they would go with that town, and the
+      // shaders that draw them be built again on the first frames here.)
+      for (const _ of slot.cached.adopt(this.renderer)) await breathe();
+    } else {
       const t0 = performance.now();
       if (!slot.cached) {
         const { CachedSkyClouds: Clouds } = await import('../../src/webgpu/sky/cachedSkyClouds');

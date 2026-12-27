@@ -1093,26 +1093,40 @@ export class CachedSkyClouds {
 
   /** Draw strip `s` into `this.rts[targetIdx]` using Three r186 render-target viewport + scissor. */
   private drawStrip(renderer: THREE.Renderer, targetIdx: number, s: number): void {
-    const rt = this.rts[targetIdx];
-    const range = this.stripRanges[s];
+    this.drawInto(renderer, this.rts[targetIdx], this.stripMat, this.stripRanges[s]);
+  }
+
+  /** Draw `material` over some rows of `rt` (none: nothing in it changes). */
+  private drawInto(renderer: THREE.Renderer, rt: THREE.RenderTarget, material: THREE.NodeMaterial, range: StripRange): void {
     savedState = THREE.RendererUtils.resetRendererState(renderer, savedState);
     const prevScissor = renderer.getScissorTest();
     try {
       renderer.autoClear = false;
-      rt.viewport.set(0, 0, this.width, this.height);
-      rt.scissor.set(0, range.y0, this.width, range.rows);
+      rt.viewport.set(0, 0, rt.width, rt.height);
+      rt.scissor.set(0, range.y0, range.rows ? rt.width : 0, range.rows);
       rt.scissorTest = true;
-      stripQuad.material = this.stripMat;
+      stripQuad.material = material;
       renderer.setRenderTarget(rt);
       renderer.setScissorTest(true);
       stripQuad.render(renderer);
     } finally {
       rt.scissorTest = false;
-      rt.viewport.set(0, 0, this.width, this.height);
-      rt.scissor.set(0, 0, this.width, this.height);
+      rt.viewport.set(0, 0, rt.width, rt.height);
+      rt.scissor.set(0, 0, rt.width, rt.height);
       renderer.setScissorTest(prevScissor);
       THREE.RendererUtils.restoreRendererState(renderer, savedState);
     }
+  }
+
+  /**
+   * Make the pictures the world's the renderer draws in now as well (`GamePipeline.fork`): its shaders are built and
+   * the pictures stay when the world they were made in goes. Nothing in them changes. It can wait at each `yield`.
+   */
+  *adopt(renderer: THREE.Renderer): Generator<void, void> {
+    const nothing = { y0: 0, rows: 0 };
+    for (const rt of this.rts) this.drawInto(renderer, rt, this.stripMat, nothing);
+    yield;
+    this.drawInto(renderer, this.shadowRt, this.shadowMat, nothing);
   }
 
   /** Draw a whole picture at once and show it alone: behind a loading screen, not in play. */
@@ -1215,15 +1229,7 @@ export class CachedSkyClouds {
       this.shadowU.sdfOn.value = 0;
       this.shadowLight.value.copy(light).normalize();
       at.set(cameraPos.x, cameraPos.z);
-      savedState = THREE.RendererUtils.resetRendererState(renderer, savedState);
-      try {
-        renderer.autoClear = false;
-        stripQuad.material = this.shadowMat;
-        renderer.setRenderTarget(this.shadowRt);
-        stripQuad.render(renderer);
-      } finally {
-        THREE.RendererUtils.restoreRendererState(renderer, savedState);
-      }
+      this.drawInto(renderer, this.shadowRt, this.shadowMat, { y0: 0, rows: SHADOW_RES });
     }
     this.shadowCentre.copy(CLOUD_WIND_DIR).multiplyScalar((time - this.shadowTime) * speed).add(at);
   }

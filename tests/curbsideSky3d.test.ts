@@ -119,6 +119,8 @@ describe('Curbside Sky3D gating and weather mapping', () => {
 /** A renderer that only writes down what it is asked to draw. */
 function standIn() {
   const drawn: { frame: number; what: string; into: string }[] = [];
+  /** What was only made the current world's, no row of it drawn. */
+  const adopted: string[] = [];
   let target: THREE.RenderTarget | null = null;
   const state = { frame: 0 };
   const renderer = new Proxy({ autoClear: true } as Record<string, unknown>, {
@@ -126,13 +128,13 @@ function standIn() {
       if (key in own) return own[key];
       if (key === 'getRenderTarget') return () => target;
       if (key === 'setRenderTarget') return (t: THREE.RenderTarget | null) => void (target = t);
-      if (key === 'render') return (o: THREE.Mesh) => void drawn.push({ frame: state.frame, what: (o.material as THREE.Material).name, into: target?.texture.name ?? '' });
+      if (key === 'render') return (o: THREE.Mesh) => void (target?.scissorTest && !target.scissor.w ? adopted.push(target.texture.name) : drawn.push({ frame: state.frame, what: (o.material as THREE.Material).name, into: target?.texture.name ?? '' }));
       if (key === 'getClearColor') return (c: THREE.Color) => c;
       if (key === 'getScissorTest') return () => false;
       return () => null;
     },
   }) as unknown as THREE.Renderer;
-  return { renderer, drawn, state };
+  return { renderer, drawn, adopted, state };
 }
 
 /** A town with the real clouds and the stand-in renderer. */
@@ -213,7 +215,7 @@ describe('Curbside Sky3D in play (the real clouds, a stand-in renderer)', () => 
   });
 
   it('has the ground of the next town in shadows that were drawn, also when it is entered from above', async () => {
-    const { renderer, drawn, state } = standIn();
+    const { renderer, drawn, adopted, state } = standIn();
     const city = town(renderer, 'city');
     await city.prepare();
     for (let i = 0; i < 30; i++) { state.frame++; city.frame(); }
@@ -221,6 +223,8 @@ describe('Curbside Sky3D in play (the real clouds, a stand-in renderer)', () => 
     const next = town(renderer, 'lowkey', true);
     await next.prepare();
     expect(drawn.length).toBe(before); // it draws nothing while the other town is played
+    // But all four pictures are its own too: with the first town go those no other town has drawn into.
+    expect(new Set(adopted).size).toBe(4);
     next.islandSky.mesh.visible = false;
     shiftSky3dOrigin(renderer, -300, 20);
     next.activate();
