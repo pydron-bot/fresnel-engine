@@ -46,6 +46,13 @@ export function restoreView(
       if (closed) return;
       const next = await replace(current);
       if (!closed && next) {
+        // A loss during setup precedes watch(), while recovery is still busy.
+        // Let the retry button take over instead of swallowing a second loss.
+        if (observed.get(next)?.lost) {
+          current = next;
+          await next.setAnimationLoop(null);
+          throw Error('Graphics device lost while restoring the view.');
+        }
         watch(next);
         status.remove();
       }

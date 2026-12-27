@@ -202,8 +202,8 @@ async function replant() {
       scene.add(forest.group);
       shadows();
       if (all) visit(String(lab.get('visit')));
-      await forest.warm(renderer, scene, camera);
       age = years;
+      await forest.warm(renderer, scene, camera);
       baking = false;
     }
   } finally {
@@ -359,8 +359,10 @@ const animate = (t: number) => {
   draw(Math.min(0.06, (t - last) / 1000));
   last = t;
 };
-const recovery = restoreView('orchard', document.body, async (old) => {
-  const next = await start();
+const recovery = restoreView('orchard', document.body, async () => {
+  // A previous attempt may have swapped canvases before warming the forest failed.
+  const next = await start(),
+    old = renderer;
   controls.disconnect();
   old.domElement.replaceWith(next.domElement);
   controls.connect(next.domElement);
@@ -392,6 +394,9 @@ Object.assign(window, {
     scene,
     get forest() {
       return forest;
+    },
+    get baking() {
+      return baking;
     },
     get age() {
       return age;
