@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flockCount } from '../src/experimental/flocks/flock';
+import { flockCount, flocksOnChip } from '../src/experimental/flocks/flock';
 import { PageFlock } from '../src/experimental/flocks/page';
 import { chance, GROUND, rulesFor, SARDINES, STARLINGS, STEP, type FlockWorld } from '../src/experimental/flocks/rules';
 
@@ -170,4 +170,11 @@ it('fewer of them on the page than on the chip, and on a phone than on a desk', 
   expect(flockCount('ultra', true)).toBeGreaterThanOrEqual(100_000);
   expect(flockCount('phone', true)).toBeLessThanOrEqual(10_000);
   expect(flockCount('ultra', false)).toBeLessThan(flockCount('high', true));
+});
+
+it('is worked out on the chip only by a whole WebGPU, not by the smaller one of older phones', () => {
+  const on = (backend: object): boolean => flocksOnChip({ backend } as never);
+  expect(on({ isWebGPUBackend: true, compatibilityMode: false })).toBe(true);
+  expect(on({ isWebGPUBackend: true, compatibilityMode: true })).toBe(false);
+  expect(on({ isWebGLBackend: true })).toBe(false);
 });

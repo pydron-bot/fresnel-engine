@@ -53,8 +53,14 @@ const PAGE = { phone: 6000, low: 6000, medium: 8000, high: 10_000, ultra: 12_000
 const CHIP = { phone: 10_000, low: 16_000, medium: 32_000, high: 60_000, ultra: 100_000 } as const;
 /** How many a tier can bear. `chip`: is there compute (`flocksOnChip`)? */
 export const flockCount = (tier: QualityTier, chip: boolean): number => (chip ? CHIP : PAGE)[tier];
-/** Can this renderer work a flock out on the graphics chip? */
-export const flocksOnChip = (renderer: THREE.WebGPURenderer): boolean => !!(renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend;
+/**
+ * Can this renderer work a flock out on the graphics chip? Not with WebGL 2, and not with the smaller WebGPU of phones that
+ * only have OpenGL ES: there a drawing cannot read what a hunter is placed by.
+ */
+export const flocksOnChip = (renderer: THREE.WebGPURenderer): boolean => {
+  const { backend } = renderer as unknown as { backend?: { isWebGPUBackend?: boolean; compatibilityMode?: boolean | null } };
+  return !!backend?.isWebGPUBackend && !backend.compatibilityMode;
+};
 
 export class Flock {
   /** All of them, in one draw. */

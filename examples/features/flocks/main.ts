@@ -214,7 +214,7 @@ requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  stats, lab, hunt, roost, birds, fish, renderer,
+  stats, lab, hunt, roost, birds, fish, renderer, camera,
   /** For pictures: so many seconds on, in frames of 1/60 s, and one drawn. */
   run: (seconds: number) => { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) update(1 / 60); draw(); },
 };
