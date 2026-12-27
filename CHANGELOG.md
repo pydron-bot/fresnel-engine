@@ -1,5 +1,33 @@
 # Changelog
 
+## 9.0.0-rc.92
+
+### Liquids to play with, and a town of your own in Studio (Curbside 0.110.0)
+
+**New page** (experimental)
+
+- [Liquids to play with](https://deeek.org/fresnel-engine/features/liquids/index.html): water, honey, slime, snow and sand in a glass tank. Stir, tilt, and drop in a ball, a duck or a crate, also by touch and by tilting a phone. Without WebGPU it shows a simpler version with fewer particles and says so.
+
+**Studio**
+
+- Curbside Studio can start a new town from an empty sheet: draw streets, blocks, land and districts, place houses, add jobs and races, check them, test drive in the real game and export one file.
+- Each payphone rings with the jobs you give it, every test drive starts the town afresh, and **‹ Edit town** brings you back to the same town.
+- In a town that is open in two tabs, one tab takes over what the other saved and says so.
+
+**Curbside**
+
+- The next town gets ready in smaller steps while you drive towards it.
+
+**Engine** (experimental)
+
+- `WebGpuLiquids` and `WebGlLiquids`, with a guide in `docs/roadmap/liquids.md`.
+- A waiting world makes its instances for the distance one batch a turn, before it lists its pictures.
+
+**Limits**
+
+- The liquids were last timed on a graphics card before the final repairs, and never on a phone.
+- In an edited copy of the City each payphone rings with its own story jobs, so they can be played out of order. The City in the game is unchanged.
+
 ## 9.0.0-rc.91
 
 ### Documentation to read on a phone, and a first game to build
