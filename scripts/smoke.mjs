@@ -154,6 +154,20 @@ async function furSmoke(page, _vp, errors) {
   await after(4, 'it did not get dry', (s) => s.wet < 0.05 && s.shakes === -1);
 }
 
+/** Liquids: every material runs with an object in it, and nothing is compiled for it. */
+async function liquidsSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  for (const mat of ['honey', 'slime', 'snow', 'sand', 'water']) {
+    await page.click(`[data-mat=${mat}]`);
+    await page.click('#dropCrate');
+    const { frames } = await stats();
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames >= n, frames + 3, { timeout: 120_000, polling: 250 }).catch(() => errors.push(`${mat}: no new pictures`));
+    const s = await stats();
+    if (s.material !== mat || s.floaters < 1) errors.push(`${mat}: ${JSON.stringify(s)}`);
+    if (s.pipelinesCreatedOnSwitch) errors.push(`${mat}: ${s.pipelinesCreatedOnSwitch} pipelines made in play`);
+  }
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -287,6 +301,8 @@ const PAGES = [
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
+  // Liquids on a phone's limits: all five, each with a crate dropped in.
+  { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
