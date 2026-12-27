@@ -58,6 +58,9 @@ export function avenue(length: number, front: number, night: boolean) {
       }
     }
   }
+  return streetscape(m, tint);
+}
+function streetscape(m: Parts, tint: number) {
   const pos: number[] = [],
     rgb: number[] = [],
     c = new T.Color();
@@ -73,4 +76,87 @@ export function avenue(length: number, front: number, night: boolean) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
   return new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
+}
+
+// A strip of waterfront blocks behind the tower, with a quay at the water.
+export function waterfront(night: boolean, skyline: boolean) {
+  const m = new Parts(0);
+  const harbor = skyline ? 39 : 26;
+  m.block(0x41485f, 0, -0.35, -230, 1600, 0.42, 500);
+  m.block(0xa1a0a0, 0, -0.14, -215, 1320, 0.24, 414);
+  m.block(0xaaa18f, 0, -0.14, 15, 1320, 0.24, 19);
+  m.block(0x415767, 0, -1, harbor + 370, 2600, 0.8, 800);
+  for (let j = -38; j <= 38; j++) m.block(0xfad197, j * 16, -0.126, -1, 7.5, 0.02, 0.16);
+  if (night)
+    for (let row = 0; row < 12; row++) {
+      const center = (row - 5.5) * 56;
+      for (let i = 0; i < 116; i++) {
+        const z = harbor + 185 * sample(i, 642 + row),
+          x = center + 26 * (sample(row, 717 + i) - 0.5);
+        const width = 1 + 7 * sample(i, 401);
+        const h = 0.42 + 1.15 * sample(row + 953, i);
+        m.face(i % 5 === 0 ? 0xfce0a2 : i % 3 === 0 ? 0xdc956f : 0x886978, [
+          [x, -0.54, z],
+          [x + width, -0.54, z],
+          [x + width * 0.51, -0.54, z + h],
+          [x - 0.47, -0.54, z + h],
+        ]);
+      }
+    }
+  for (let i = 0; i < 540; i++) {
+    const a = sample(149, i),
+      x = sample(i, 171) * 1200 - 600;
+    const c = i % 9 === 0 && night ? 0xffbc8d : i % 3 === 0 ? 0x658798 : 0x517188;
+    m.block(c, x, -0.59, harbor + 0.5 + 160 * a, 1 + 15 * sample(991, i), 0.01, 0.17 + 0.5 * a);
+  }
+  for (let i = -19; i < 20; i++) {
+    const x = 32 * i;
+    m.block(0x394254, x, 2.37, 6.3, 0.14, 4.8, 0.14);
+    m.block(0xfce0a2, x, 4.86, 6.3, 0.74, 0.22, 0.44);
+  }
+  if (!skyline)
+    for (let i = 0; i < 60; i++) {
+      const x = (i % 2 ? 1 : -1) * (55 + Math.floor((i % 20) / 2) * 49),
+        z = -39 - Math.floor(i / 20) * 58;
+      const h = 17 + sample(i, 130) * 51,
+        w = 17 + sample(i, 37) * 22;
+      m.block(night ? 0x333550 : 0x708494, x, h / 2, z, w, h, 32);
+      m.block(0x475d70, x, h + 1.5, z, 12, 3, 15);
+      for (let k = 1; k < h / 4 - 1; k++) {
+        m.panel(
+          night && sample(i, k) > 0.78 ? 0xfce0a2 : 0x485b6a,
+          x - w * 0.48,
+          k * 4,
+          x + w * 0.48,
+          k * 4 + 1.8,
+          z + 16.05,
+        );
+      }
+    }
+  return streetscape(m, night ? 0.56 : 1);
+}
+export function sky(night: boolean) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const c = canvas.getContext('2d')!,
+    g = c.createLinearGradient(0, 0, 0, 512);
+  for (const [i, color] of (night
+    ? ['#141b3e', '#46467c', '#d77986', '#ffc18b', '#69567a']
+    : ['#3d78af', '#78b4dc', '#c2dfeb', '#ffe5c2', '#d7e0e0']
+  ).entries())
+    g.addColorStop([0, 0.32, 0.55, 0.67, 1][i], color);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 80; i++) {
+    const x = sample(i, 32) * 1120 - 70,
+      y = sample(i, 107) * 230 + 64;
+    c.fillStyle = night ? '#ffa2890c' : '#fff6db10';
+    c.beginPath();
+    c.ellipse(x, y, 48 + 140 * sample(i, 754), 2 + 6 * sample(i, 176), -0.05, 0, 2 * Math.PI);
+    c.fill();
+  }
+  const t = new T.CanvasTexture(canvas);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
 }

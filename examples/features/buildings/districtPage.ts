@@ -10,12 +10,15 @@ import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps, type Lot } from '../../../src/experimental/buildings/district';
 import { observeLoss, restoreView } from '../restoreView';
 import { handles } from './handles';
-import { avenue } from './avenue';
+import { avenue, sky, waterfront } from './avenue';
 
 const el = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
 const query = new URLSearchParams(location.search),
   style = query.get('style')!,
   mixed = style === 'mixed';
+const skyline = style === 'skyline',
+  tower = skyline || style === 'tower';
+let pavement = query.has('sidewalk');
 const family = el<HTMLSelectElement>('family');
 family.value = style;
 family.onchange = () => {
@@ -39,15 +42,15 @@ const make = async () => {
 let renderer = await make();
 document.body.prepend(renderer.domElement);
 const orbit = new OrbitControls(camera, renderer.domElement);
-orbit.maxPolarAngle = 1.555;
+orbit.maxPolarAngle = tower ? 2.98 : 1.555;
 orbit.minDistance = 1;
 orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
-  kind: style === 'tower' ? 'tower' : style === 'shop' ? 'shop' : 'keys',
+  kind: tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
-let hour = query.has('evening') ? 19 : 13,
+let hour = query.has('evening') || skyline ? 19 : 13,
   version = 0,
   shown = 0,
   building = false,
@@ -57,7 +60,18 @@ function layout() {
   const lots: Lot[] = [],
     cottages: CottageSite[] = [];
   const front = 8;
-  if (mixed) {
+  if (skyline) {
+    for (let i = 0; i < 60; i++) {
+      const r = rollDesign(recipe, locks, recipe.seed + 789 * i);
+      const side = Math.abs((i % 12) - 5.5) / 5.5;
+      r.floors = Math.max(20, Math.round(r.floors * (1 - 0.36 * side)));
+      lots.push({
+        building: buildStreetHouse(r),
+        x: ((i % 12) - 5.5) * 56 + (Math.floor(i / 12) % 2) * 14,
+        z: -35 - Math.floor(i / 12) * 57,
+      });
+    }
+  } else if (mixed) {
     for (let i = 0; i < 40; i++) {
       const side = i < 20 ? 1 : -1,
         k = i % 20,
@@ -93,7 +107,7 @@ async function create() {
   const dark = hour >= 18 || hour < 7;
   const blocks = await inSteps(districtSteps(lots, hour), rest);
   const homes = cottages.length ? await inSteps(villageSteps(cottages, dark), rest) : null;
-  const road = avenue(mixed ? 336 : 96, front, dark);
+  const road = tower ? waterfront(dark, skyline) : avenue(mixed ? 336 : 96, front, dark);
   const group = new T.Group();
   group.add(blocks.mesh, road);
   if (homes) group.add(homes.group);
@@ -119,10 +133,16 @@ function fit() {
   camera.updateProjectionMatrix();
   const aspect = camera.aspect,
     z = -8 - recipe.depth * 0.5;
-  if (recipe.kind === 'tower') {
+  if (skyline) {
+    orbit.target.set(0, 65, -97);
+    camera.position.set(46, 41, Math.max(378, 880 / aspect));
+  } else if (tower && pavement) {
+    orbit.target.set(0, 0.54 * recipe.floors * recipe.storey, z);
+    camera.position.set(-recipe.width * 0.87, 1.65, 9);
+  } else if (recipe.kind === 'tower') {
     const H = recipe.storey * recipe.floors;
-    orbit.target.set(0, H * 0.41, z);
-    camera.position.set(-0.76 * H, 5, z + 1.61 * H);
+    orbit.target.set(0, H * 0.31, z);
+    camera.position.set(-0.82 * H, 0.38 * H, z + 1.93 * H);
   } else if (mixed) {
     orbit.target.set(18, 2, 0);
     camera.position.set(-23, 8, 3);
@@ -163,8 +183,9 @@ async function rebuild() {
       district?.dispose();
       district = next;
       const night = hour >= 18 || hour < 7;
-      scene.background = new T.Color(night ? 0x51496b : 0xb7def1);
-      scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, 0.003);
+      if (scene.background instanceof T.Texture) scene.background.dispose();
+      scene.background = tower ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
+      scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, tower ? 0.00078 : 0.003);
       document.body.classList.toggle('night', night);
       scene.add(next.group);
       await renderer.compileAsync(scene, camera);
@@ -195,7 +216,7 @@ const shape = handles(
 function draw() {
   if (!district) return;
   orbit.update();
-  shape(!mixed && !comparison && panel.hidden);
+  shape(!skyline && !mixed && !comparison && panel.hidden);
   district.update();
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -244,6 +265,25 @@ el('compare').onclick = () => {
   fit();
   schedule();
 };
+if (tower) {
+  el('house').textContent = 'Block';
+  el('compare').textContent = 'Sidewalk';
+  el('village').textContent = 'Skyline';
+  const view = (name: string) => {
+    if (skyline || name === 'skyline') {
+      query.set('style', name === 'skyline' ? 'skyline' : 'tower');
+      query.delete('sidewalk');
+      if (name === 'sidewalk') query.set('sidewalk', '1');
+      location.search = query.toString();
+    } else {
+      pavement = name === 'sidewalk';
+      fit();
+    }
+  };
+  el('house').onclick = () => view('block');
+  el('compare').onclick = () => view('sidewalk');
+  el('village').onclick = () => view('skyline');
+}
 el('reset').onclick = () => {
   recipe = design({ kind: recipe.kind, footprint: style === 'shop' ? 'corner' : 'straight' });
   locks.clear();
@@ -269,6 +309,20 @@ panel.insertBefore(dice, fields);
 function sync() {
   el('day').textContent = hour >= 18 || hour < 7 ? 'Noon' : 'Evening';
   fields.replaceChildren();
+  if (tower) {
+    const time = document.createElement('input'),
+      label = document.createElement('label');
+    label.textContent = 'Hour · ' + hour.toString().padStart(2, '0') + ':00';
+    Object.assign(time, { type: 'range', min: 0, max: 23, value: hour });
+    time.setAttribute('aria-label', 'Hour');
+    time.onchange = () => {
+      hour = time.valueAsNumber;
+      sync();
+      schedule();
+    };
+    label.append(time);
+    fields.append(label);
+  }
   const labels: Partial<Record<keyof Design, string>> = {
     seed: 'Seed',
     footprint: 'Footprint',
@@ -290,7 +344,7 @@ function sync() {
     });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
     if (recipe.kind === 'tower' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
-    if (mixed && key !== 'seed') continue;
+    if ((mixed || skyline) && key !== 'seed') continue;
     const row = document.createElement('div');
     row.className = 'row rule';
     const label = document.createElement('label'),

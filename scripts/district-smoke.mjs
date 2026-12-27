@@ -47,6 +47,15 @@ try {
       await p.evaluate(() => !!window.__district.renderer.backend.isWebGPUBackend),
       backend === 'webgpu',
     );
+    if (style === 'tower') {
+      await p.locator('#compare').tap();
+      await shot('sidewalk');
+      await p.locator('#house').tap();
+    }
+    if (style === 'skyline') {
+      assert.equal(await p.evaluate(() => window.__district.district.lots.length), 60);
+      assert.ok(await p.evaluate(() => window.__district.renderer.info.render.drawCalls <= 6));
+    }
     if (style === 'keys') {
       await p.locator('#edit').tap();
       await p.getByLabel('Lock Width', { exact: true }).tap();
@@ -107,7 +116,7 @@ try {
       assert.equal(cost.pipelines, 0);
     }
     await p.locator('#day').tap();
-    await shot(style + '-dusk');
+    await shot(style + (style === 'skyline' ? '-day' : '-dusk'));
   }
   assert.deepEqual(errors, []);
 } finally {
