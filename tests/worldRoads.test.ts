@@ -64,3 +64,54 @@ describe('Trail valley roads', () => {
     expect(() => layoutRoads(tiles, [d, d])).toThrow();
   });
 });
+
+import { driveRoad, roadBarriers } from '../src/experimental/worldRoads';
+import { RoadProject } from '../tools/editor/roadProject';
+it('sweeps both sides including at bridge entrances and in reverse', () => {
+  const d = straight();
+  d.points.splice(1, 0, { x: 0, z: 0, y: 7 });
+  const [r] = layoutRoads(tiles, [d]).roads,
+    b = roadBarriers(r, []);
+  expect(b.length).toBeGreaterThan(10);
+  for (const side of [1, -1]) {
+    const enter = driveRoad(r, b, { s: 0, offset: side * 4 }, b[0].from - 1, side * 25);
+    expect(enter.hit).toBe(true);
+    expect(Math.abs(enter.offset) + 0.9).toBeLessThan(5);
+    const back = driveRoad(r, b, { s: 100, offset: 0 }, -100, side * 90);
+    expect(back.hit).toBe(true);
+  }
+});
+it('one undo restores both borders, redo survives serialization and invalid edits do not change history', () => {
+  const project = new RoadProject(tiles),
+    before = JSON.stringify(project.layout);
+  const initial = gradeRoads(tiles, project.layout.roads);
+  project.edit((ds) => {
+    ds[0].points[1].x = 5;
+    ds[0].points[1].z = 30;
+  });
+  const after = JSON.stringify(project.layout);
+  expect(after).not.toBe(before);
+  project.undo();
+  expect(JSON.stringify(project.layout)).toBe(before);
+  expect(gradeRoads(tiles, project.layout.roads)).toEqual(initial);
+  expect(() =>
+    project.edit((ds) => {
+      ds[0].points = [];
+    }),
+  ).toThrow();
+  project.redo();
+  expect(JSON.stringify(new RoadProject(tiles, JSON.parse(JSON.stringify(project.designs))).layout)).toBe(after);
+});
+it('drives all three alignments across borders without a vertical step', () => {
+  const { roads, crossings } = new RoadProject(tiles).layout;
+  expect(crossings).toHaveLength(1);
+  for (const r of roads) {
+    const barriers = roadBarriers(r, crossings);
+    let car = driveRoad(r, barriers, { s: 0, offset: 0 }, 0, 0);
+    while (car.s < r.line.at(-1)!.s) {
+      const next = driveRoad(r, barriers, car, 0.2, 0);
+      expect(Math.abs(next.y - car.y)).toBeLessThan(0.1);
+      car = next;
+    }
+  }
+});

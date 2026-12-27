@@ -240,3 +240,57 @@ export function gradeRoads(source: StudioTile[], roads: RoadAlignment[]) {
     return { ...tile, terrain: { heights: result, paint } };
   });
 }
+
+/** A solid segment on each side of a deck. Bounds use the same longitudinal and
+ * lateral coordinates as the road mesh, so a fast sweep can't miss a thin rail. */
+export interface RoadBarrier {
+  from: number;
+  to: number;
+  offset: number;
+  kind: 'rail' | 'wall';
+}
+export function roadBarriers(road: RoadAlignment, crossings: RoadCrossing[]) {
+  const out: RoadBarrier[] = [];
+  const { line, style } = road;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1],
+      b = line[i];
+    const wall = a.section === 'tunnel' || b.section === 'tunnel';
+    const deck = a.section === 'bridge' || b.section === 'bridge';
+    if (!wall && !deck && !style.rails) continue;
+    if (crossings.some((c) => c.arms.some((h) => h.id === road.id && Math.abs(h.s - (a.s + b.s) * 0.5) < h.reach)))
+      continue;
+    for (const side of [-1, 1])
+      out.push({
+        from: a.s,
+        to: b.s,
+        offset: side * (style.width / 2 + style.sidewalk),
+        kind: wall ? 'wall' : 'rail',
+      });
+  }
+  return out;
+}
+/** Sweep a road-following vehicle's rectangular footprint in station space.
+ * Its nose and tail count even if both centre samples miss the entire bridge. */
+export function driveRoad(
+  road: RoadAlignment,
+  barriers: RoadBarrier[],
+  start: { s: number; offset: number },
+  travel: number,
+  lateral: number,
+  halfWidth = 0.9,
+  halfLength = 1.9,
+) {
+  const s = Math.max(0, Math.min(road.line.at(-1)!.s, start.s + travel));
+  const lo = Math.min(start.s, s) - halfLength,
+    hi = Math.max(start.s, s) + halfLength;
+  const desired = start.offset + lateral;
+  let offset = desired;
+  for (const b of barriers) {
+    if (b.to < lo || b.from > hi) continue;
+    const limit = Math.max(0, Math.abs(b.offset) - 0.16 - halfWidth);
+    offset = b.offset > 0 ? Math.min(offset, limit) : Math.max(offset, -limit);
+  }
+  const pose = roadStation(road, s);
+  return { ...pose, x: pose.x - pose.dz * offset, z: pose.z + pose.dx * offset, offset, hit: offset !== desired };
+}
