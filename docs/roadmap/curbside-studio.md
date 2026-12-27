@@ -1,12 +1,14 @@
 # Curbside Studio
 
+[Make your own town](curbside-maker.md) with streets, a coast, buildings, phone jobs and a race.
+
 [Open Test Lake](https://deeek.org/fresnel-engine/studio/curbside.html?map=testlake) or [edit City](https://deeek.org/fresnel-engine/studio/curbside.html?map=city). The map editor is part of the showcase. Run the root Vite server with `npm run dev` and open `/studio/curbside.html` for local development.
 
 1. Search **Assets** for streetlamp. Tap its count to locate the first one. Use the arrows in the inspector to step through all copies. Use **Model** to swap one or **Replace all** for a whole set. The paint control affects paintable model surfaces.
 2. Choose an unused asset marked + and tap the map to place it. For an existing asset choose **Place another**. Tap Assets to cancel placement. Drag to pan, use + to zoom in for individual props.
 3. Select a building to edit its dimensions and district or sign. City buildings snap to quarter turns. Tap a junction to cycle its control, change speeds or extend a road. Set start places the spawn. Keep it on dry pavement. Geometric overlaps and inaccessible routes need play testing.
 4. Undo and redo cover 16 changes. Drafts are local to this browser, one per map plus one imported file. Use one editing tab per draft. Export a backup before replacing an import or clearing browser data.
-5. Test drive opens the game using a session copy and separate custom-map progress. Use browser Back to return. Export JSON to share through My Maps. Changing a local draft never publishes it.
+5. Test drive opens the game using a session copy and separate custom-map progress. Use **‹ Edit town** or browser Back to return to your place. Export JSON to share through My Maps. Changing a local draft never publishes it.
 
 This page edits Curbside map format 1. It preserves story and activity data. Studio Worlds handles separate .fworld projects with imported GLB files. A model placed there will not appear in Curbside. The map editor uses the in-game prop catalog.
 
@@ -34,7 +36,7 @@ A start point you set is where the car starts. The City and Palmera have a start
 1. Open City and tap **Activities**. Under **Jobs**, select **WRONG STOP**. Change Reward from 300 to 575 and edit Doreen's first closing line. Tap outside the field to save each change.
 2. Choose **Races**. Select the race and checkpoint, then **Locate**. Tap **Move on map** and tap the road where the gate should go. Undo restores the previous location. A route that passes the file checks can still be impossible to drive.
 3. Use the same controls for a payphone, package or frenzy. For a frenzy, enter a positive whole target and a duration between 5 and 600 seconds. Test Lake has no activities.
-4. Export the map, then test the draft. The editor changes existing activities. Adding mission steps or changing the story logic still requires editing the map file.
+4. Export the map, then test the draft. Use **Add step** and tap its destination to extend a job. The map file still holds advanced logic such as actor spawns.
 
 ### Traffic and pursuit checks
 
