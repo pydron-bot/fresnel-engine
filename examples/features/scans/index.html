@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Your own places — Fresnel Engine</title>
+    <link rel="stylesheet" href="../loader.css" />
+    <link rel="stylesheet" href="./scans.css" />
+  </head>
+  <body>
+    <div id="lab-loader" role="status" aria-live="polite">
+      <div class="ll-card">
+        <div class="ll-kicker">Fresnel Engine · feature</div>
+        <div class="ll-title">Your own places</div>
+        <div class="ll-step">Loading…</div>
+        <div class="ll-bar"><i></i></div>
+        <ol class="ll-steps"></ol>
+      </div>
+    </div>
+    <div id="scan-ui" hidden>
+      <div id="scan-say" role="status" aria-live="polite"></div>
+      <div id="scan-stick" hidden><i></i></div>
+      <div id="scan-dock">
+        <div class="modes" role="group" aria-label="Camera">
+          <button data-mode="tour">Tour</button><button data-mode="look">Look</button><button data-mode="drive">Drive</button>
+        </div>
+        <button id="scan-open">Open your own scan</button>
+        <p>.ply, .splat or .spz. The file stays on this device.</p>
+      </div>
+      <input id="scan-file" type="file" accept=".ply,.splat,.spz,application/octet-stream" hidden />
+    </div>
+    <div id="scan-drop" hidden><b>Drop the scan here</b><span>It stays on this device</span></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
