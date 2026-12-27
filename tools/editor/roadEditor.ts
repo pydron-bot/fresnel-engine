@@ -132,7 +132,9 @@ export async function startRoads() {
     get('undo').disabled = !project.canUndo && !draft;
     get('redo').disabled = !project.canRedo || !!draft;
     get('new').textContent = draft ? 'Finish' : '+ Road';
-    for (const id of ['insert', 'drive', 'remove', 'style']) get(id).disabled = !current() || !!draft;
+    for (const id of ['insert', 'drive', 'remove']) get(id).disabled = !current() || !!draft;
+    get('style').textContent = current() ? 'Style' : 'Restore';
+    get('style').disabled = !!draft;
     get('remove').disabled ||= current()?.points.length <= 2;
     for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
     get('insert').setAttribute('aria-pressed', String(adding));
@@ -246,6 +248,10 @@ export async function startRoads() {
   get('style').onclick = () => {
     map();
     const d = current();
+    if (!d) {
+      update(() => project.edit((ds) => ds.push(...valleyRoads())));
+      return;
+    }
     preset.value =
       Object.keys(roadStyles).find((k) => JSON.stringify(roadStyles[k]) === JSON.stringify(d.style)) ?? '';
     input('height').value = String(d.points[point].y);
@@ -346,7 +352,7 @@ export async function startRoads() {
     }
     canvas.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, start: p, before: draft?.length ?? 0, points: draft ?? structuredClone(d.points) };
-    if (draft && (!draft.length || d2(draft.at(-1)!, p) >= 1)) draft.push(p);
+    if (draft && draft.length < 128 && (!draft.length || d2(draft.at(-1)!, p) >= 1)) draft.push(p);
     handles();
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -371,8 +377,11 @@ export async function startRoads() {
       handles();
       return;
     }
-    if (p && d2(p, start) > 0.35) modify((d) => (d.points = points));
-    else handles();
+    if (p && d2(p, start) > 0.35) {
+      const q = current().points[point];
+      points[point] = { x: q.x + p.x - start.x, z: q.z + p.z - start.z, y: q.y };
+      modify((d) => (d.points = points));
+    } else handles();
   });
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('lostpointercapture', cancel);

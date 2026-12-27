@@ -152,6 +152,13 @@ try {
     await page.waitForFunction(() => window.__roads.view.metrics.ended, null, { timeout: 180000 });
     await click('#edit');
     await snap('returned');
+    for (let i = 0; i < 3; i++) {
+      await click('#style');
+      await click('#delete');
+    }
+    assert.equal(await src(), '[]');
+    await click('#style');
+    assert.equal(await src(), initial);
     assert.deepEqual(errors, []);
     await page.close();
   }

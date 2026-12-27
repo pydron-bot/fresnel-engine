@@ -95,7 +95,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   function change(next: typeof mode, road?: RoadAlignment) {
     mode = next;
     camera.near = next === 'edit' ? 5 : 0.1;
-    camera.fov = next === 'edit' ? 72 : 48;
+    camera.fov = next === 'edit' ? 72 : next === 'drive' ? 65 : 48;
     camera.updateProjectionMatrix();
     active = road;
     car.visible = mode === 'drive';
