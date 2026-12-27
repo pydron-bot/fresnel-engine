@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   clamp, dot, float, Fn, instanceIndex, int, max, mix, normalize, outputStruct, positionGeometry, property, smoothstep, sqrt, step, uniformArray, varying, vec3, vec4,
 } from 'three/tsl';
-import { cityLights } from './cities';
+import { townNodes } from './cities';
 import { FACES, type Square, type SquarePicker } from './quadtree';
 import { PLANET_RADIUS } from './shape';
 import { Bases, landNodes, type LandNodes } from './shapeNodes';
@@ -118,9 +118,9 @@ export class GroundPictures {
       const texel = mid.z.mul((2 * PLANET_RADIUS) / (texels - 1)).toVar();
       const land = landNodes(rel, unit, texel, this.bases, i);
       const slope = land.slope.sub(unit.mul(dot(land.slope, unit))).toVar(), lean = sqrt(dot(slope, slope)).toVar();
-      const { colour, ice } = groundColour(land, lean), root: N = sqrt(clamp(colour, 0, 1));
+      const { colour, ice } = groundColour(land, lean);
       const height: N = mix(land.height, max(land.height, 0.6), ice), normal: N = normalize(unit.sub(slope.mul(ice.oneMinus())));
-      const lights = cityLights(rel, unit, texel, land, lean, this.bases, i);
+      const { lights, built } = townNodes(rel, unit, texel, land, lean, this.bases, i), root: N = sqrt(clamp(mix(colour, vec3(0.17, 0.16, 0.15), built.mul(0.8)), 0, 1));
       paint.assign(vec4(root, lights));
       return vec4(normal, height);
     })(), paint);

@@ -1,0 +1,376 @@
+/**
+ * The planet's clouds: a picture of the whole ball's weather, made once (fronts and storms wound up by the wind), and a
+ * march through a few kilometres of it with finer and finer noise as the camera comes near. The same march serves from
+ * the beach, from inside and from orbit, so there is no height at which one kind of cloud is swapped for another.
+ */
+import * as THREE from 'three/webgpu';
+import {
+  abs, asin, atan, clamp, cross, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, normalize, pow, screenCoordinate, select, smoothstep, sqrt, texture, texture3D, uniform, uniformArray, uv, vec2, vec3, vec4, Break,
+} from 'three/tsl';
+import type { Steps } from '../../core/steps';
+import { GROUND_KM, throughAir, type AirNodes } from './air';
+import { read } from './read';
+import { PLANET_RADIUS } from './shape';
+import { noiseAt } from './shapeNodes';
+import type { PlanetView } from './view';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Bottom and top of the layer the march goes through, and the height of the ice clouds above, km. */
+export const CLOUD_BASE = 1.2, CLOUD_TOP = 6.2, ICE_CLOUDS = 9.5;
+/** The noise volume repeats after this many km, three times over: patches, clouds, wisps. */
+const PERIODS = [190, 31, 5.2];
+
+const hash = (x: number, y: number, z: number, s: number): number => {
+  let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
+};
+const VOLUME = 64;
+
+/** Four kinds of noise that repeat, in one small volume: billows, two sizes of cells, and plain soft noise. */
+export function* cloudVolume(): Steps<THREE.Data3DTexture> {
+  const S = VOLUME, data = new Uint8Array(S * S * S * 4), grids = [4, 9, 18].map((n, k) => {
+    const p = new Float32Array(n * n * n * 3);
+    for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 3; c++) p[i++] = hash(x, y, z, k * 7 + c);
+    return { n, p };
+  });
+  const cells = (g: number, x: number, y: number, z: number): number => {
+    const { n, p } = grids[g], gx = x * n, gy = y * n, gz = z * n, ix = Math.floor(gx), iy = Math.floor(gy), iz = Math.floor(gz);
+    let best = 1;
+    for (let c = -1; c <= 1; c++) {
+      for (let b = -1; b <= 1; b++) {
+        for (let a = -1; a <= 1; a++) {
+          const i = ((((iz + c + n) % n) * n + ((iy + b + n) % n)) * n + ((ix + a + n) % n)) * 3;
+          const u = ix + a + p[i] - gx, v = iy + b + p[i + 1] - gy, w = iz + c + p[i + 2] - gz, d = u * u + v * v + w * w;
+          if (d < best) best = d;
+        }
+      }
+    }
+    return 1 - Math.sqrt(best);
+  };
+  const soft = (x: number, y: number, z: number, n: number, s: number): number => {
+    const gx = x * n, gy = y * n, gz = z * n, ix = Math.floor(gx), iy = Math.floor(gy), iz = Math.floor(gz), f = (t: number): number => t * t * (3 - 2 * t), fx = f(gx - ix), fy = f(gy - iy), fz = f(gz - iz);
+    let v = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i & 1, b = (i >> 1) & 1, c = i >> 2;
+      v += hash((ix + a) % n, (iy + b) % n, (iz + c) % n, s) * (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (c ? fz : 1 - fz);
+    }
+    return v;
+  };
+  for (let z = 0, o = 0; z < S; z++) {
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const a = (x + 0.5) / S, b = (y + 0.5) / S, c = (z + 0.5) / S;
+        const w0 = cells(0, a, b, c), w1 = cells(1, a, b, c), w2 = cells(2, a, b, c), p = soft(a, b, c, 4, 1) * 0.5 + soft(a, b, c, 8, 2) * 0.3 + soft(a, b, c, 16, 3) * 0.2;
+        const billow = w0 * 0.55 + w1 * 0.3 + w2 * 0.15;
+        data[o++] = 255 * Math.min(1, Math.max(0, (p - 0.5) * 1.1 + billow * 0.95));
+        data[o++] = 255 * (w1 * 0.65 + w2 * 0.35);
+        data[o++] = 255 * w2;
+        data[o++] = 255 * Math.min(1, Math.max(0, (p - 0.5) * 1.9 + 0.5));
+      }
+    }
+    if (z % 2) yield 'clouds: noise';
+  }
+  const t = new THREE.Data3DTexture(data, S, S, S);
+  t.format = THREE.RGBAFormat;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  t.name = 'planet: cloud noise';
+  return t;
+}
+
+/** Storms: latitude, longitude, how wide (km), and how far they are wound (radians). */
+const STORMS: readonly (readonly [number, number, number, number])[] = [
+  [17, -128, 330, 7.5], [-15, 92, 280, -7], [13, 48, 240, 6.5], [48, 118, 900, 3.6], [53, -40, 1000, 3.8], [44, 10, 700, 3.1], [-49, -20, 1000, -3.7], [-46, 75, 850, -3.3], [-54, 150, 1050, -3.8], [-45, -110, 800, -3.2], [57, -150, 900, 3.4], [-18, -62, 250, -6.5],
+];
+
+export interface CloudSettings {
+  /** Steps through the layer, and size of its picture against the screen's. */
+  steps: number;
+  scale: number;
+  /** Width of the weather picture, twice its height. */
+  weather: number;
+  /** Looks towards the sun from each step. */
+  looks: number;
+}
+
+/** Where a direction lies on the weather picture. */
+const onMap = (unit: N, drift: N): N => vec2(atan(unit.z.negate(), unit.x).div(2 * Math.PI).add(0.5).add(drift), asin(clamp(unit.y, -1, 1)).div(Math.PI).add(0.5));
+
+export class PlanetClouds {
+  /** Whole ball: `x` cover, `y` height, `z` ice clouds. */
+  readonly weather: THREE.RenderTarget;
+  /** The clouds as the camera sees them: light, and what they let through. */
+  readonly target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
+  /** Part of a turn the weather has moved east. */
+  readonly drift: N = uniform(0);
+  /** 0 a clear planet, 1 as it is made. */
+  readonly amount: N = uniform(1);
+  private readonly parts = [0, 1, 2].map(() => new THREE.Vector3());
+  private readonly partsNode: N = uniformArray(this.parts, 'vec3');
+  private readonly size: N = uniform(new THREE.Vector2(1, 1));
+  private readonly quad: THREE.QuadMesh;
+  private readonly weatherQuad: THREE.QuadMesh;
+  private fresh = false;
+
+  constructor(private readonly view: PlanetView, private readonly air: AirNodes, private readonly volume: THREE.Data3DTexture, readonly settings: CloudSettings, scene: THREE.Texture) {
+    this.weather = new THREE.RenderTarget(settings.weather, settings.weather / 2, { depthBuffer: false, generateMipmaps: false });
+    const w = this.weather.texture;
+    w.name = 'planet: weather';
+    w.wrapS = THREE.RepeatWrapping;
+    const wm = new THREE.NodeMaterial();
+    wm.name = 'planet: weather';
+    wm.depthTest = wm.depthWrite = false;
+    wm.blending = THREE.NoBlending;
+    wm.fragmentNode = weatherNode();
+    this.weatherQuad = new THREE.QuadMesh(wm);
+    const m = new THREE.NodeMaterial();
+    m.name = 'planet: clouds';
+    m.depthTest = m.depthWrite = false;
+    m.blending = THREE.NoBlending;
+    m.fragmentNode = this.march(scene);
+    this.quad = new THREE.QuadMesh(m);
+  }
+
+  setSize(width: number, height: number): void {
+    this.target.setSize(Math.max(1, Math.round(width * this.settings.scale)), Math.max(1, Math.round(height * this.settings.scale)));
+    this.size.value.set(this.target.width, this.target.height);
+  }
+
+  place(x: number, y: number, z: number): void {
+    const R = PLANET_RADIUS / 1000;
+    this.parts.forEach((p, i) => {
+      const f = (v: number): number => {
+        const q = (v * R) / PERIODS[i];
+        return q - Math.floor(q);
+      };
+      p.set(f(x), f(y), f(z));
+    });
+  }
+
+  private noise(rel: N, size: 0 | 1 | 2): N {
+    return (texture3D(this.volume, fract(this.partsNode.element(size).add(rel.div(PERIODS[size])))) as N).level(0);
+  }
+  private sky(unit: N): N {
+    return read(this.weather.texture, onMap(unit, this.drift));
+  }
+
+  /** How thick the cloud is at `rel` (km from the ground point under the camera), 0 to 1; `coarse` is a pixel there, km. */
+  private thick(rel: N, alt: N, w: N, coarse: N, fine: boolean): N {
+    const top = mix(2.6, CLOUD_TOP, w.y.mul(w.y)), h = clamp(alt.sub(CLOUD_BASE).div(top.sub(CLOUD_BASE)), 0, 1).toVar();
+    const form = smoothstep(0, 0.13, h).mul(smoothstep(1, 0.25, h)).toVar();
+    // What is finer than a pixel is replaced by its mean.
+    const patches = mix(this.noise(rel, 0).x, 0.5, smoothstep(12, 60, coarse)), body = mix(this.noise(rel, 1).x, 0.5, smoothstep(2.5, 11, coarse));
+    const cover = w.x.mul(this.amount).add(patches.sub(0.5).mul(0.34)).toVar();
+    const d = clamp(cover.mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(form.mul(1.35)).sub(form.oneMinus().mul(0.35)), 0, 1).toVar();
+    if (fine) {
+      If(d.greaterThan(0).and(coarse.lessThan(0.9)), () => {
+        const wisp = this.noise(rel, 2), fringe = mix(wisp.y, wisp.y.oneMinus(), clamp(h.mul(3), 0, 1).oneMinus());
+        d.assign(clamp(d.sub(fringe.mul(d.oneMinus()).mul(0.42).mul(smoothstep(0.9, 0.25, coarse))), 0, 1));
+      });
+    }
+    return d;
+  }
+
+  /** Share of the sun that reaches the ground at a place under the clouds. */
+  shade(relM: N, unit: N): N {
+    const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
+    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), w = this.sky(u), far = length(relM).mul(this.view.pixel).mul(0.001);
+    const patches = mix(this.noise(at, 0).x, 0.5, smoothstep(12, 60, far)), body = mix(this.noise(at, 1).x, 0.5, smoothstep(2.5, 11, far));
+    const d = clamp(w.x.mul(this.amount).add(patches.sub(0.5).mul(0.34)).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
+    return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));
+  }
+
+  private march(scene: THREE.Texture): N {
+    const { view, air } = this, { steps, looks } = this.settings;
+    return Fn(() => {
+      const st = uv(), dir = normalize(view.ray(st)).toVar(), here = read(scene, st).w.toVar();
+      const alt = view.alt, mu = dot(dir, view.up).toVar(), r = alt.add(GROUND_KM).toVar(), b = r.mul(mu).toVar(), c0 = alt.mul(alt.add(2 * GROUND_KM)).toVar();
+      const light = vec3(0).toVar(), left = float(1).toVar();
+      // Both ends of the way through a shell of a height.
+      const hits = (h: number): N => {
+        const d = b.mul(b).sub(c0.sub(h * (h + 2 * GROUND_KM))), q = sqrt(max(d, 0));
+        return vec3(b.negate().sub(q), b.negate().add(q), d);
+      };
+      const low = hits(CLOUD_BASE).toVar(), high = hits(CLOUD_TOP).toVar(), ice = hits(ICE_CLOUDS).toVar();
+      const from = float(0).toVar(), to = float(-1).toVar();
+      If(high.z.greaterThan(0).and(high.y.greaterThan(0)), () => {
+        from.assign(max(high.x, 0));
+        to.assign(high.y);
+        // Under the layer: from its bottom on. Over or in it: down to the bottom, if the ray gets there.
+        If(alt.lessThan(CLOUD_BASE), () => { from.assign(low.y); }).Else(() => {
+          If(low.z.greaterThan(0).and(low.x.greaterThan(0)), () => { to.assign(low.x); });
+        });
+      });
+      to.assign(min(to, here));
+      const nu = dot(dir, view.sun).toVar();
+      // Forward and backward, sharp and soft: the silver edge towards the sun, and a body that is bright all round.
+      const hg = (k: number): N => float((1 - k * k) / (4 * Math.PI)).div(pow(max(float(1 + k * k).sub(nu.mul(2 * k)), 1e-3), 1.5));
+      const phase = hg(0.78).mul(0.35).add(hg(0.25).mul(0.5)).add(hg(-0.25).mul(0.15)).toVar(), wide = hg(0.3).mul(0.5).add(1 / (8 * Math.PI)).toVar();
+      const mean = float(0).toVar(), weight = float(0).toVar(), direct = float(0).toVar(), shaded = float(0).toVar();
+      If(to.greaterThan(from.add(0.001)), () => {
+        const span = to.sub(from).toVar(), bend = mix(1, 2.1, smoothstep(12, 90, span)).toVar();
+        const px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)).toVar();
+        const before = from.toVar();
+        Loop(steps, ({ i }: { i: N }) => {
+          const next = from.add(pow(float(i).add(1).div(steps), bend).mul(span)), dt = next.sub(before).toVar(), t = before.add(dt.mul(grain)).toVar();
+          before.assign(next);
+          const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), c = c0.add(t.mul(t)).add(b.mul(t).mul(2)), high0 = c.div(sqrt(c.add(GROUND_KM * GROUND_KM)).add(GROUND_KM)).toVar();
+          const unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), w = this.sky(unit).toVar(), coarse = max(t.mul(view.pixel).div(this.settings.scale), dt.mul(0.35)).toVar();
+          If(w.x.mul(this.amount).greaterThan(0.12), () => {
+            const d = this.thick(rel, high0, w, coarse, true).toVar();
+            If(d.greaterThan(0.004), () => {
+              // Towards the sun: a few looks close by, and one far off for the relief of whole fronts.
+              const above = float(0).toVar(), sunUp = dot(unit, view.sun).toVar();
+              for (let k = 0; k < looks; k++) {
+                const off = [0.22, 0.7, 1.7][k], len = [0.35, 0.75, 1.2][k];
+                const at = rel.add(view.sun.mul(off));
+                above.addAssign(this.thick(at, high0.add(sunUp.mul(off)), w, max(coarse, off * 0.6), false).mul(len));
+              }
+              const side = normalize(view.sun.sub(unit.mul(sunUp)).add(1e-5)), ahead = this.sky(normalize(unit.add((side as N).mul(0.006)))).x;
+              above.addAssign(max(ahead.sub(w.x).mul(this.amount), 0).mul(2.4).mul(smoothstep(1.5, 8, coarse)));
+              const sigma = d.mul(9), step = exp(sigma.mul(dt).negate()).toVar(), od = above.mul(9);
+              const reach = exp(od.negate()).mul(phase).add(exp(od.mul(-0.28)).mul(wide).mul(0.62)).add(exp(od.mul(-0.08)).mul(0.012)).mul(Math.PI);
+              const took = left.mul(step.oneMinus()).toVar(), h = clamp(high0.sub(CLOUD_BASE).div(3), 0, 1);
+              direct.addAssign(took.mul(reach).mul(exp(sigma.mul(-0.9)).oneMinus().mul(0.55).add(0.45)));
+              shaded.addAssign(took.mul(h.mul(0.75).add(0.3)));
+              mean.addAssign(took.mul(t));
+              weight.addAssign(took);
+              left.mulAssign(step);
+              If(left.lessThan(0.02), () => { Break(); });
+            });
+          });
+        });
+      });
+      const lit = (t: N, sunPart: N, skyPart: N, part: N): N => {
+        const rel = dir.mul(t).add(view.up.mul(alt)), unit = normalize(view.up.mul(GROUND_KM).add(rel)), c = c0.add(t.mul(t)).add(b.mul(t).mul(2)), h = max(c.div(sqrt(c.add(GROUND_KM * GROUND_KM)).add(GROUND_KM)), 0).toVar(), up = dot(unit, view.sun).toVar();
+        const colour = air.sun(h, up).mul(sunPart).add(air.sky(h, up).mul(skyPart).mul(1.15)).toVar();
+        const way = throughAir(view, dir), over = air.along(alt, mu, dot(view.sun, view.up), nu, min(way.x, t), t, 6, smoothstep(1, 14, alt));
+        return colour.mul(over.left).add(over.light.mul(part));
+      };
+      If(weight.greaterThan(0.001), () => {
+        light.assign(lit(mean.div(weight), direct, shaded, left.oneMinus()));
+      });
+      // Ice clouds: one thin sheet, combed out by the wind.
+      const above = alt.greaterThan(ICE_CLOUDS), t = select(above, ice.x, ice.y).toVar();
+      If(ice.z.greaterThan(0).and(t.greaterThan(0)).and(t.lessThan(here)), () => {
+        const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), w = this.sky(unit).toVar();
+        const coarse = t.mul(view.pixel).div(this.settings.scale), east: N = normalize((cross(vec3(0, 1, 0), unit as N) as N).add(1e-5)), along = dot(rel, east), comb = rel.sub(east.mul(along.mul(0.8)));
+        const threads = mix(this.noise(comb.mul(1.7), 0).w.mul(0.6).add(this.noise(comb.mul(0.9), 1).w.mul(0.4)), 0.5, smoothstep(6, 40, coarse));
+        const graze = min(float(1).div(max(abs(dot(dir, unit)), 0.12)), 4);
+        const a = exp(clamp(w.z.mul(this.amount).add(threads.sub(0.62).mul(1.3)).sub(0.12), 0, 1).mul(-0.42).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
+        const sheet = lit(t, a.mul(phase.mul(0.9).add(0.08)).mul(Math.PI), a.mul(0.9), a).toVar();
+        If(above, () => {
+          light.assign(light.mul(a.oneMinus()).add(sheet));
+        }).Else(() => {
+          light.addAssign(sheet.mul(left));
+        });
+        left.mulAssign(a.oneMinus());
+      });
+      return vec4(light, left);
+    })();
+  }
+
+  /** The clouds over a picture of the scene, at full size: read between the four nearest that lie as far away. */
+  over(scene: N, sceneTexture: THREE.Texture, st: N): N {
+    const { size } = this;
+    const at = st.mul(size).sub(0.5), base = floor(at), f = at.sub(base).toVar(), sum = vec4(0).toVar(), total = float(0).toVar(), here = scene.w;
+    for (let i = 0; i < 4; i++) {
+      const o = vec2(i & 1, i >> 1), p = base.add(o).add(0.5).div(size), there = read(sceneTexture, p).w;
+      const k = (i & 1 ? f.x : f.x.oneMinus()).mul(i >> 1 ? f.y : f.y.oneMinus()).mul(select(abs(there.sub(here)).lessThan(min(there, here).mul(0.15).add(0.01)).or(min(there, here).greaterThan(150)), 1, 0.002)).add(1e-5).toVar();
+      sum.addAssign((texture(this.target.texture, p) as N).level(0).mul(k));
+      total.addAssign(k);
+    }
+    const c = sum.div(total).toVar();
+    return scene.rgb.mul(c.w).add(c.rgb);
+  }
+
+  /** The weather picture: once, and again after a lost device. */
+  drawWeather(renderer: THREE.WebGPURenderer): void {
+    if (this.fresh) return;
+    this.fresh = true;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.weather);
+    this.weatherQuad.render(renderer);
+    renderer.setRenderTarget(before);
+  }
+  forget(): void {
+    this.fresh = false;
+  }
+
+  draw(renderer: THREE.WebGPURenderer): void {
+    this.drawWeather(renderer);
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.target);
+    this.quad.render(renderer);
+    renderer.setRenderTarget(before);
+  }
+
+  dispose(): void {
+    this.weather.dispose();
+    this.target.dispose();
+    this.volume.dispose();
+    (this.quad.material as THREE.Material).dispose();
+    (this.weatherQuad.material as THREE.Material).dispose();
+  }
+}
+
+/** The weather of the whole ball, `uv` across it: noise carried along by winds that never pile it up. */
+function weatherNode(): N {
+  const storms = STORMS.map(([lat, lon, wide, wound]) => {
+    const a = (lat * Math.PI) / 180, o = (lon * Math.PI) / 180;
+    return { at: vec3(Math.cos(a) * Math.cos(o), Math.sin(a), -Math.cos(a) * Math.sin(o)), wide: wide / GROUND_KM, wound };
+  });
+  const noise = (p: N): N => {
+    const cell = floor(p).toVar();
+    return noiseAt(cell.add(4096), p.sub(cell));
+  };
+  return Fn(() => {
+    const st = uv(), lon = st.x.sub(0.5).mul(2 * Math.PI), lat = st.y.sub(0.5).mul(Math.PI).toVar();
+    const unit = vec3(lat.cos().mul(lon.cos()), lat.sin(), lat.cos().mul(lon.sin()).negate()).toVar(), p = unit.toVar();
+    const storm = float(0).toVar(), eye = float(0).toVar(), arms = float(0).toVar();
+    // Storms wind up what lies round them.
+    for (const s of storms) {
+      const d = length(p.sub(s.at)).div(s.wide).toVar();
+      If(d.lessThan(3.2), () => {
+        const turn = exp(d.mul(-1.15)).mul(s.wound).toVar(), c = turn.cos(), si = turn.sin();
+        p.assign(p.mul(c).add(cross(s.at, p).mul(si)).add(s.at.mul(dot(s.at, p).mul(c.oneMinus()))));
+        const small = s.wide < 0.12;
+        if (small) {
+          storm.addAssign(smoothstep(1.7, 0.25, d));
+          eye.addAssign(smoothstep(0.12, 0.05, d));
+        } else {
+          // A front: an arm that curls out of the middle.
+          const q = p.sub(s.at), side = normalize(cross(s.at, vec3(0.3, 1, 0.2))), ang = atan(dot(q, side), dot(q, cross(s.at, side)));
+          arms.addAssign(smoothstep(0.75, 0, abs(ang.sub(0.4))).mul(smoothstep(2.6, 0.5, d)).mul(0.62));
+          storm.addAssign(smoothstep(1.0, 0.1, d).mul(0.35));
+        }
+      });
+    }
+    // Carried back along the wind: across a slope is a wind that neither gathers nor thins.
+    Loop(9, () => {
+      const a = noise(p.mul(3.1)).toVar(), b = noise(p.mul(8.3).add(17)).toVar();
+      const zonal = cross(vec3(0, 1, 0), p).mul(p.y.mul(9).cos().mul(-0.011));
+      p.assign(normalize(p.add(cross(p, a.xyz).mul(0.0115)).add(cross(p, b.xyz).mul(0.0032)).add(zonal)));
+    });
+    const cover = float(0).toVar(), ice = float(0).toVar(), a = float(0.5).toVar(), q = p.mul(4.2).toVar(), q2 = p.mul(vec3(5, 9, 5)).add(31).toVar();
+    Loop(7, ({ i }: { i: N }) => {
+      const n = noise(q).w;
+      cover.addAssign(n.mul(a));
+      If(i.lessThan(5), () => { ice.addAssign(noise(q2).w.mul(a)); });
+      q.mulAssign(2.07);
+      q2.mulAssign(2.1);
+      a.mulAssign(0.62);
+    });
+    const deg = lat.mul(180 / Math.PI).toVar(), far = abs(deg);
+    // Wet belts: under the sun and along the fronts of both halves; clear skies between them.
+    const belt = exp(pow(deg.sub(5).div(7), 2).negate()).mul(0.2).add(exp(pow(far.sub(52).div(13), 2).negate()).mul(0.24)).sub(exp(pow(far.sub(25).div(9), 2).negate()).mul(0.17)).sub(smoothstep(66, 82, far).mul(0.1));
+    const x = clamp(cover.mul(1.05).add(belt).add(0.22).add(arms.mul(cover.mul(0.7).add(0.75))).add(storm.mul(cover.mul(0.9).add(0.95))), 0, 1).mul(eye.oneMinus());
+    const tall = clamp(smoothstep(0.45, 0.95, x).mul(0.5).add(storm.mul(0.7)).add(exp(pow(deg.sub(5).div(6), 2).negate()).mul(0.35)), 0, 1);
+    return vec4(x, tall, clamp(ice.mul(1.25).add(belt.mul(0.6)).add(storm.mul(0.4)).add(0.12), 0, 1), 1);
+  })();
+}

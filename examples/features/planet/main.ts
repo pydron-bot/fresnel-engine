@@ -28,6 +28,9 @@ bindViewportResize(renderer.domElement, (w, h) => {
 function frame(dt: number, all = false): void {
   journey.update(dt);
   journey.aim(camera);
+  const want = 2 * Math.atan(Math.tan((23 * Math.PI) / 360) / Math.min(1, camera.aspect)) * 180 / Math.PI, k = Math.min(1, Math.max(0, (journey.climb - 0.72) / 0.28)), s = k * k * (3 - 2 * k);
+  camera.fov = 54 + (want - 54) * s;
+  camera.updateProjectionMatrix();
   sunAt(hour, 10, sun);
   const up = journey.place.dot(sun), a = new Float64Array(3), b = new Float64Array(3);
   planet.tables.sun(0, up, a);

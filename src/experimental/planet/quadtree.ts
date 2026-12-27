@@ -31,7 +31,7 @@ export class Square {
   /** Half its side as an angle, and the radius of a ball round it, metres (without relief). */
   readonly half: number;
   readonly reach: number;
-  /** Height of its middle above the sea, and how far the ground may lie above or below that, metres. */
+  /** Middle of its heights above the sea, and how far the ground may lie above or below that, metres. */
   readonly high: number;
   readonly rough: number;
   children: Square[] | null = null;
@@ -55,8 +55,15 @@ export class Square {
     this.z = (f[2] + a[2] * ta + b[2] * tb) * l;
     // Along a face's middle lines a step of angle is that angle on the ball; nowhere is it more.
     this.reach = Math.SQRT2 * this.half * PLANET_RADIUS * 1.02;
-    this.high = Math.max(0, heightAt(this.x, this.y, this.z, this.reach / 6));
-    this.rough = Math.min(6500, this.reach * 0.9 + 3);
+    let most = 0, least = 9000;
+    for (let i = 0; i < 9; i++) {
+      const p = Math.tan(this.u + ((i % 3) - 1) * this.half * 0.8), q = Math.tan(this.v + (Math.floor(i / 3) - 1) * this.half * 0.8), k = 1 / Math.sqrt(1 + p * p + q * q);
+      const h = Math.max(0, heightAt((f[0] + a[0] * p + b[0] * q) * k, (f[1] + a[1] * p + b[1] * q) * k, (f[2] + a[2] * p + b[2] * q) * k, this.reach / 12));
+      most = Math.max(most, h);
+      least = Math.min(least, h);
+    }
+    this.high = (most + least) / 2;
+    this.rough = Math.min(5000, (most - least) * 0.8 + this.reach * 0.04 + 2);
   }
 
   split(): Square[] {
@@ -103,7 +110,7 @@ export class SquarePicker {
   /** Side planes of the view, six times four numbers (normal and offset, camera at the origin). */
   readonly planes = new Float64Array(16);
 
-  constructor(readonly spread: number, readonly most: number) {}
+  constructor(public spread: number, readonly most: number) {}
 
   /** Out to where squares of a level are used. */
   range(level: number): number {

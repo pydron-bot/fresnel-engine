@@ -1,6 +1,6 @@
 /** What every shader of the planet shares: where the camera stands, the sun, and the depth all of them write. */
 import * as THREE from 'three/webgpu';
-import { cameraProjectionMatrix as projection, cameraViewMatrix as looking, log2, max, uniform, vec4 } from 'three/tsl';
+import { cameraProjectionMatrix as projection, cameraViewMatrix as looking, log2, max, step, uniform, vec3, vec4 } from 'three/tsl';
 import type { SkyView } from './air';
 import { GROUND_KM } from './air';
 
@@ -25,7 +25,30 @@ export class PlanetView implements SkyView {
   readonly depthEnd: N = uniform(1 / 40);
   /** What tone mapping multiplies by; shaders that glow by themselves divide by it. */
   readonly exposure: N = uniform(1);
+  /** How bright a town's lamps are, before exposure. */
+  readonly lamps: N = uniform(0.03);
+  /** The middle of the picture as a direction, and what a step to its right and its top edge adds. */
+  private readonly ahead: N = uniform(new THREE.Vector3());
+  private readonly right: N = uniform(new THREE.Vector3());
+  private readonly over: N = uniform(new THREE.Vector3());
   webgl = false;
+
+  /** The way seen at a place in the picture (`uv` from its top left), not of unit length. */
+  ray(uv: N): N {
+    return this.ahead.add(this.right.mul(uv.x.mul(2).sub(1))).add(this.over.mul(uv.y.mul(-2).add(1)));
+  }
+  /** Where in the picture a direction is seen: `xy` as `uv`, `z` 1 in front of the camera. */
+  seen(dir: N): N {
+    const p = (projection as N).mul((looking as N).mul(vec4(dir, 0))).toVar(), w = max(p.w, 1e-4);
+    return vec3(p.x.div(w).mul(0.5).add(0.5), p.y.div(w).mul(-0.5).add(0.5), step(0.02, p.w));
+  }
+  look(camera: THREE.PerspectiveCamera): void {
+    const e = camera.projectionMatrixInverse.elements, turn = (x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 => out.set(x, y, z).transformDirection(camera.matrixWorld).multiplyScalar(Math.hypot(x, y, z));
+    // A picture may lie off the middle (`setViewOffset`): the last column holds that.
+    turn(e[12], e[13], -1, this.ahead.value);
+    turn(e[0], 0, 0, this.right.value);
+    turn(0, e[5], 0, this.over.value);
+  }
 
   /**
    * Clip position of a place given relative to the camera, metres. Depth goes by the logarithm of the distance, set at

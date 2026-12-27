@@ -1,6 +1,107 @@
-import { float } from 'three/tsl';
-import type { Bases, LandNodes } from './shapeNodes';
+/**
+ * Towns: where people would live, by water, on low and mild land. Each lies in a cell of a wide lattice of its own, with
+ * its own size and its streets turned its own way, so that a glow seen from orbit comes apart into quarters, avenues,
+ * streets and single lamps on the way down. The numbers of a town are to be had on the CPU, too (`townNear`).
+ */
+import { abs, clamp, cross, dot, exp, float, floor, Fn, fract, int, length, max, min, mix, normalize, smoothstep, sqrt, uint, vec2, vec3, vec4 } from 'three/tsl';
+import { FREQUENCY, latticeBases, latticeIndex, LATTICES, PLANET_RADIUS, type LatticeName } from './shape';
+import { noiseAt, type Bases, type LandNodes } from './shapeNodes';
+
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-export function cityLights(_rel: N, _unit: N, _texel: N, _land: LandNodes, _lean: N, _bases: Bases, _place: N): N {
-  return float(0);
+
+/** Four even numbers from a cell of a lattice. */
+const cellHash: N = /* @__PURE__ */ (Fn as N)(([cell]: [N]) => {
+  const c = cell.toIVec3(), mask = int(0xffff);
+  const h = uint(c.x.bitAnd(mask)).mul(uint(0x9e3779b1)).bitXor(uint(c.y.bitAnd(mask)).mul(uint(0x85ebca6b))).bitXor(uint(c.z.bitAnd(mask)).mul(uint(0xc2b2ae35))).toVar();
+  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(0x2c1b3c6d)));
+  h.assign(h.bitXor(h.shiftRight(uint(12))).mul(uint(0x297a2d39)));
+  const a = h.bitXor(h.shiftRight(uint(15))).toVar(), b = a.mul(uint(0x2545f491)).toVar(), low = uint(0xffff);
+  return vec4(float(a.bitAnd(low)), float(a.shiftRight(uint(16))), float(b.bitAnd(low)), float(b.shiftRight(uint(16)))).div(65536);
+}).setLayout({ name: 'planetTown', type: 'vec4', inputs: [{ name: 'cell', type: 'vec3' }] });
+function hash4(x: number, y: number, z: number): [number, number, number, number] {
+  let h = Math.imul(x & 0xffff, 0x9e3779b1) ^ Math.imul(y & 0xffff, 0x85ebca6b) ^ Math.imul(z & 0xffff, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  const a = (h ^ (h >>> 15)) >>> 0, b = Math.imul(a, 0x2545f491) >>> 0;
+  return [(a & 0xffff) / 65536, (a >>> 16) / 65536, (b & 0xffff) / 65536, (b >>> 16) / 65536];
+}
+
+/** The two lattices of towns: how wide a town is at least and at most, metres, and the share of cells without one. */
+const SIZES = { cities: [7000, 26000, 0.3], towns: [1100, 4200, 0.2] } as const;
+
+export interface Town {
+  /** The way to its middle from the planet's (unit), and its radius in metres. */
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+const cells = new Float32Array(LATTICES * 4), parts = new Float32Array(LATTICES * 4);
+/** The nearest city or town to a place, whether or not the land there would have it. */
+export function townNear(ux: number, uy: number, uz: number, kind: 'cities' | 'towns'): Town | null {
+  const [least, most, none] = SIZES[kind], i = latticeIndex(kind), size = 1 / FREQUENCY[i * 3];
+  latticeBases(ux * PLANET_RADIUS, uy * PLANET_RADIUS, uz * PLANET_RADIUS, cells, parts);
+  const f = [0, 1, 2].map((c) => parts[i * 4 + c]), at = [0, 1, 2].map((c) => cells[i * 4 + c]);
+  let best: Town | null = null, near = Infinity;
+  for (let k = 0; k < 8; k++) {
+    const o = [k & 1, (k >> 1) & 1, k >> 2].map((b, c) => (b ? (f[c] > 0.5 ? 1 : -1) : 0)), h = hash4(at[0] + o[0], at[1] + o[1], at[2] + o[2]);
+    if (h[3] < none) continue;
+    const d = o.map((v, c) => (v + 0.2 + 0.6 * h[c] - f[c]) * size), far = Math.hypot(d[0], d[1], d[2]), radius = least + (most - least) * ((h[3] - none) / (1 - none)) ** 3;
+    if (far / radius >= near) continue;
+    near = far / radius;
+    const x = ux * PLANET_RADIUS + d[0], y = uy * PLANET_RADIUS + d[1], z = uz * PLANET_RADIUS + d[2], l = 1 / Math.hypot(x, y, z);
+    best = { x: x * l, y: y * l, z: z * l, radius };
+  }
+  return best;
+}
+
+/** How bright towns are at a place, and how much of it is built on, 0 to 1. `texel` is what the picture can hold, m. */
+export function townNodes(rel: N, unit: N, texel: N, land: LandNodes, lean: N, bases: Bases, place: N): { lights: N; built: N } {
+  const at = place.mul(LATTICES);
+  const lattice = (name: LatticeName): { cell: N; part: N; size: number } => {
+    const i = latticeIndex(name), q = bases.parts.element(at.add(i)).xyz.add(rel.mul(FREQUENCY[i * 3])).toVar(), whole = floor(q).toVar();
+    return { cell: bases.cells.element(at.add(i)).xyz.add(whole).toVar(), part: q.sub(whole).toVar(), size: 1 / FREQUENCY[i * 3] };
+  };
+  // Low, mild, neither desert nor swamp, and not on a slope.
+  const good = smoothstep(1.5, 6, land.height).mul(smoothstep(1100, 300, land.height)).mul(smoothstep(0.3, 0.12, lean)).mul(smoothstep(1, 9, land.warmth)).mul(smoothstep(0.1, 0.34, land.wet)).mul(smoothstep(1.05, 0.7, land.wet)).toVar();
+  const shore = smoothstep(0.09, 0.01, land.inland).mul(0.5).add(0.6);
+  const people = good.mul(clamp(land.hilly.mul(-0.9).add(shore), 0.12, 1.2)).toVar();
+  const lights = float(0).toVar(), built = float(0).toVar();
+  for (const kind of ['cities', 'towns'] as const) {
+    const { cell, part, size } = lattice(kind), [least, most, none] = SIZES[kind];
+    const near = float(9).toVar(), way = vec3(0).toVar(), radius = float(1).toVar(), own = float(0).toVar();
+    for (let k = 0; k < 8; k++) {
+      const pick = vec3(k & 1, (k >> 1) & 1, k >> 2), o = pick.mul((part as N).greaterThan(0.5).select(vec3(1), vec3(-1))).toVar(), h = cellHash(cell.add(o)).toVar();
+      const d = o.add(0.2).add(h.xyz.mul(0.6)).sub(part).mul(size), r = mix(least, most, max(h.w.sub(none), 0).div(1 - none).pow(3)), n = length(d).div(r).add(h.w.lessThan(none).select(9, 0)).toVar();
+      const closer = n.lessThan(near);
+      way.assign(closer.select(d, way));
+      radius.assign(closer.select(r, radius));
+      own.assign(closer.select(h.x.add(h.y), own));
+      near.assign(min(near, n));
+    }
+    // Ragged edges: quarters reach out along the roads.
+    const rag = lattice('cover'), ragged = noiseAt(rag.cell, rag.part).w, d = near.add(ragged.mul(0.45)).toVar();
+    const core = exp(d.mul(d).mul(-5)).mul(0.75), body = smoothstep(1, 0.25, d).mul(0.5);
+    // Its streets: one square net, turned as its own number says, with a wide road every sixth.
+    const turn = own.mul(9.4), east = normalize(cross(vec3(0, 1, 0), unit)), north = cross(unit, east), a = east.mul(turn.cos()).add(north.mul(turn.sin())), b = cross(unit, a);
+    const p = vec2(dot(way, a), dot(way, b)).toVar();
+    const net = (step: number, wide: number): N => {
+      const away = abs(fract(p.div(step)).sub(0.5)).mul(step), w = max(texel.mul(0.8), wide), line = smoothstep(w, w.mul(0.4), away);
+      // Finer than the picture: its mean instead.
+      return mix(max(line.x, line.y).mul(min(float(wide).mul(1.6).div(w), 1).mul(0.6).add(0.4)), float((2.2 * wide) / step), smoothstep(step * 0.22, step * 0.5, texel));
+    };
+    const streets = net(130, 7).mul(0.75).add(net(780, 16)).toVar();
+    // Lamps along them, once a picture can hold one.
+    const lamps = smoothstep(0.35, 0.1, length(fract(p.div(32.5)).sub(0.5))).mul(2.6);
+    streets.mulAssign(mix(lamps.add(0.12), 1, smoothstep(5, 12, texel)));
+    const blocks = cellHash(floor(vec3(p.div(130), own.mul(50)))).x, windows = mix(blocks.mul(blocks).mul(blocks), 0.25, smoothstep(30, 90, texel));
+    const seen = min(radius.div(texel.mul(1.3)), 1), density = core.add(body).mul(people).mul(seen.mul(seen)).toVar();
+    lights.addAssign(density.mul(streets.mul(1.15).add(windows.mul(0.5))));
+    built.assign(max(built, clamp(density.mul(1.9), 0, 1).mul(mix(blocks.mul(0.5).add(0.6).sub(streets.mul(0.25)), 0.75, smoothstep(30, 90, texel)))));
+  }
+  // Roads from town to town: thin lines where a wide noise crosses nought.
+  const r = lattice('roads'), n = noiseAt(r.cell, r.part).toVar(), slope = max(length(n.xyz).div(r.size), 1e-7), away = abs(n.w).div(slope), w = max(texel.mul(0.9), 14);
+  const road = smoothstep(w, w.mul(0.3), away).mul(min(float(60).div(w), 1)).mul(smoothstep(0.02, 0.35, people));
+  lights.addAssign(road.mul(0.34));
+  return { lights: sqrt(clamp(lights, 0, 1)), built };
 }

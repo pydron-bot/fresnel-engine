@@ -1,9 +1,9 @@
 /** `shape.ts` in the shader, line by line: the same land from the same numbers. */
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, Break, clamp, dot, exp2, float, floor, Fn, If, int, Loop, max, min, mix, smoothstep, sqrt, uint, uniformArray, vec3, vec4,
+  abs, asin, Break, clamp, dot, exp, exp2, float, floor, Fn, If, int, log, Loop, max, min, mix, smoothstep, sqrt, uint, uniformArray, vec3, vec4,
 } from 'three/tsl';
-import { COAST_OCTAVES, CONTINENT_OCTAVES, FREQUENCY, LAND, LATTICES, latticeBases, latticeIndex, OCTAVES, PLANET_RADIUS, type LatticeName } from './shape';
+import { COAST_OCTAVES, CONTINENT_OCTAVES, FREQUENCY, LAND, LATTICES, latticeBases, latticeIndex, OCTAVES, PLANET_RADIUS, SHARE, type LatticeName } from './shape';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -56,6 +56,8 @@ export const noiseAt: N = /* @__PURE__ */ (Fn as N)(([cell, f]: [N, N]) => {
   return vec4(slope, value).mul(1.5);
 }).setLayout({ name: 'planetNoise', type: 'vec4', inputs: [{ name: 'cell', type: 'vec3' }, { name: 'f', type: 'vec3' }] });
 
+const SHARES: N = /* @__PURE__ */ uniformArray([...SHARE], 'float');
+
 export interface LandNodes {
   height: N;
   slope: N;
@@ -101,9 +103,9 @@ export function landNodes(rel: N, unit: N, finest: N, bases: Bases, place: N = i
 
   const bold = smoothstep(-0.1, 0.3, hilly).toVar(), shore = max(max(mix(0.1, 0.8, bold), smoothstep(0, mix(0.07, 0.02, bold), abs(c))), archipelago);
   const hills = mix(LAND.plain, LAND.hill, smoothstep(-0.2, 0.45, hilly)).mul(dunes.mul(0.7).oneMinus());
-  const tall = mix(hills, LAND.mountain, rugged).mul(shore).mul(mix(0.3, 1, max(land, archipelago))).toVar();
+  const tall = max(mix(hills, LAND.mountain, rugged).mul(shore).mul(mix(mix(0.3, 1, bold), 1, land)), archipelago.mul(LAND.isle)).toVar();
   const sharp = clamp(float(0.25).add(rugged.mul(0.75)).add(archipelago.mul(0.4)), 0, 1).toVar(), rise = land.mul(0.3).add(0.1);
-  const g = vec3(0).toVar(), gc = vec3(0).toVar(), amp = float(0.5).toVar(), sum = float(0).toVar(), patch = float(0).toVar();
+  const g = vec3(0).toVar(), gc = vec3(0).toVar(), sum = float(0).toVar(), patch = float(0).toVar();
   Loop({ start: int(CONTINENT_OCTAVES), end: int(OCTAVES) }, ({ i }: { i: N }) => {
     const frequency = exp2(float(i)).mul(FREQUENCY[0]).toVar(), wide = float(1).div(frequency).toVar();
     If(wide.lessThanEqual(finest), () => { Break(); });
@@ -111,11 +113,10 @@ export function landNodes(rel: N, unit: N, finest: N, bases: Bases, place: N = i
     const n4 = sample(i, frequency).toVar(), v = n4.w.toVar(), d = n4.xyz.mul(frequency).toVar();
     const r = sqrt(v.mul(v).add(0.004)).toVar(), ridge = float(0.42).sub(r.mul(1.25)), dr = v.mul(-1.25).div(r);
     const n = mix(v, ridge, sharp), dn = mix(float(1), dr, sharp);
-    const k = amp.mul(seen).div(dot(g, g).mul(LAND.shed).add(1)).toVar();
+    const k = SHARES.element(i).mul(seen).div(dot(g, g).mul(LAND.shed).add(1)).toVar();
     sum.addAssign(k.mul(n));
     patch.assign(mix(patch, patch.mul(0.62).add(v), seen));
     g.addAssign(d.mul(k.mul(dn).mul(tall)));
-    amp.mulAssign(LAND.fall);
     If(i.lessThan(int(COAST_OCTAVES)), () => {
       a.mulAssign(1.06);
       const t = a.mul(0.55).mul(seen).toVar();
@@ -124,6 +125,9 @@ export function landNodes(rel: N, unit: N, finest: N, bases: Bases, place: N = i
       a.mulAssign(LAND.gain);
     });
   });
+  const fill = exp(sum.sub(LAND.floor).div(LAND.round)).toVar(), soft = rugged.mul(land).toVar();
+  sum.assign(mix(sum, log(fill.add(1)).mul(LAND.round).add(LAND.floor), soft));
+  g.mulAssign(soft.div(fill.add(1)).oneMinus());
   const island = archipelago.mul(0.8).oneMinus().toVar(), up = c.greaterThan(0), under = min(c.negate(), 0.6);
   const steep = up.select(c.add(0.5).mul(LAND.shelf), float(LAND.shelf * 0.4).add(under.mul(2 * LAND.deep)).mul(island));
   const height = up.select(c.mul(LAND.shelf).mul(c.mul(0.5).add(0.5)), c.mul(LAND.shelf * 0.4).sub(under.mul(under).mul(LAND.deep)).mul(island)).toVar();

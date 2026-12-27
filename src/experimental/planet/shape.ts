@@ -28,8 +28,14 @@ const OTHERS = {
   hilly: [420_000, 420_000, 420_000],
   isles: [900_000, 900_000, 900_000],
   dunes: [1100, 520, 700],
-  ripples: [160, 110, 260],
   cover: [9000, 9000, 9000],
+  cities: [190_000, 190_000, 190_000],
+  towns: [34_000, 34_000, 34_000],
+  roads: [85_000, 85_000, 85_000],
+  froth: [0.62, 0.62, 0.62],
+  tide: [38, 38, 38],
+  grain: [0.8, 0.8, 0.8],
+  grit: [0.17, 0.17, 0.17],
 } as const;
 export type LatticeName = keyof typeof OTHERS;
 const NAMES = Object.keys(OTHERS) as LatticeName[];
@@ -74,14 +80,19 @@ export const LAND = {
   shelf: 1700,
   deep: 9000,
   mountain: 5200,
-  hill: 900,
-  plain: 140,
-  /** How the relief's height falls with its width. */
-  fall: 0.52,
+  hill: 1600,
+  isle: 1900,
+  plain: 200,
   /** How much steep ground sheds the finer relief. */
-  shed: 1.1,
+  shed: 1.6,
+  /** Valleys are filled up to about this share of the relief, with a round edge this wide. */
+  floor: -0.2,
+  round: 0.09,
   dune: 34,
 } as const;
+
+/** Share of each octave in the relief: most of it in ridges 6 to 30 km apart, as in real ranges; below that it falls evenly. */
+export const SHARE: readonly number[] = Array.from({ length: OCTAVES }, (_, o) => (o < CONTINENT_OCTAVES ? 0 : ([0.15, 0.19, 0.25, 0.27, 0.19, 0.105, 0.054, 0.028][o - CONTINENT_OCTAVES] ?? 0.028 * 0.5 ** (o - CONTINENT_OCTAVES - 7))));
 
 let v = 0, dx = 0, dy = 0, dz = 0;
 
@@ -178,9 +189,9 @@ export function landAt(ux: number, uy: number, uz: number, finest = 0, out: Plac
   // Some coasts are flat, some have their hills at the water.
   const bold = smooth(-0.1, 0.3, hilly), shore = Math.max(lerp(0.1, 0.8, bold), smooth(0.0, lerp(0.07, 0.02, bold), Math.abs(c)), archipelago);
   const hills = LAND.plain + (LAND.hill - LAND.plain) * smooth(-0.2, 0.45, hilly) * (1 - 0.7 * dunes);
-  const tall = lerp(hills, LAND.mountain, rugged) * shore * lerp(0.3, 1, Math.max(land, archipelago));
+  const tall = Math.max(lerp(hills, LAND.mountain, rugged) * shore * lerp(lerp(0.3, 1, bold), 1, land), archipelago * LAND.isle);
   const sharp = clamp(0.25 + rugged * 0.75 + archipelago * 0.4), rise = 0.1 + 0.3 * land;
-  let gx = 0, gy = 0, gz = 0, cx = 0, cy = 0, cz = 0, amp = 0.5, sum = 0;
+  let gx = 0, gy = 0, gz = 0, cx = 0, cy = 0, cz = 0, sum = 0;
   for (let o = CONTINENT_OCTAVES; o < OCTAVES; o++) {
     const wide = WIDEST / 2 ** o;
     if (wide <= finest) break;
@@ -189,13 +200,12 @@ export function landAt(ux: number, uy: number, uz: number, finest = 0, out: Plac
     // Rolling where it is gentle, ridged where it is rugged.
     const r = Math.sqrt(v * v + 0.004), ridge = 0.42 - r * 1.25, dr = (-1.25 * v) / r;
     const n = lerp(v, ridge, sharp), dn = lerp(1, dr, sharp);
-    const k = (amp * seen) / (1 + LAND.shed * (gx * gx + gy * gy + gz * gz));
+    const k = (SHARE[o] * seen) / (1 + LAND.shed * (gx * gx + gy * gy + gz * gz));
     sum += k * n;
     const s = k * dn * tall;
     gx += s * dx;
     gy += s * dy;
     gz += s * dz;
-    amp *= LAND.fall;
     if (o < COAST_OCTAVES) {
       // The coastline is frayed down to a few kilometres, wherever the land is.
       a *= 1.06;
@@ -207,6 +217,12 @@ export function landAt(ux: number, uy: number, uz: number, finest = 0, out: Plac
       a *= LAND.gain;
     }
   }
+  // Broad floors in the valleys, where the land is high enough to have any.
+  const fill = Math.exp((sum - LAND.floor) / LAND.round), soft = rugged * land, keep = 1 - soft / (1 + fill);
+  sum = lerp(sum, LAND.floor + LAND.round * Math.log(1 + fill), soft);
+  gx *= keep;
+  gy *= keep;
+  gz *= keep;
   // From the shelf down to the deep sea, and from the coast up to the plateaus.
   const up = c > 0, steep = up ? LAND.shelf * (0.5 + 1.0 * c) : (LAND.shelf * 0.4 - 2 * LAND.deep * Math.max(c, -0.6)) * (1 - 0.8 * archipelago);
   let h = up ? LAND.shelf * c * (0.5 + 0.5 * c) : (LAND.shelf * 0.4 * c - LAND.deep * Math.min(0.6, -c) * Math.min(0.6, -c)) * (1 - 0.8 * archipelago);
