@@ -108,7 +108,7 @@ export interface FireVolumeOptions {
   brickSize?: 8 | 16 | 32;
   /**
    * The most voxels all active fires and explosions take together (default `256_000`). From 60% of it on the smoke thins
-   * out sooner, so that it is gone before there is no voxel left for it.
+   * out a little sooner, and it fades where no voxel is left for it.
    */
   maxVoxels?: number;
   /** Maximum continuous fires simulated volumetrically at once (default `3`). */

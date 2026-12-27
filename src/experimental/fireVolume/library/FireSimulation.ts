@@ -115,7 +115,7 @@ const FLUSH_DISSIPATION = 3;
 
 /**
  * How hard the voxel ceiling presses (0 to 1) when `load` of its voxels compute. At the ceiling itself the solver has no
- * brick for what spreads on, and the smoke would end upright there: so it thins out before.
+ * brick for what spreads on: so the smoke thins out a little sooner, and fewer are missing.
  */
 export function smokeStrain(load: number): number {
   const t = Math.max(0, Math.min(1, (load - STRAIN_FROM) / (0.95 - STRAIN_FROM)));
