@@ -2,9 +2,7 @@
 
 A whole planet to stand on. One camera goes from eye height on a beach to 20,000 km out and back down anywhere, without a cut or a loading screen. Land, sea, air, clouds, stars, trees and towns come from one set of formulas; nothing is downloaded.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases.
-
-[From the street to space](../../examples/features/planet/index.html)
+It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/planet/index.html).
 
 ## Use it
 

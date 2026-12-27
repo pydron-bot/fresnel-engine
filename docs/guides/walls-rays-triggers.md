@@ -2,9 +2,7 @@
 
 `CollisionWorld` knows where things stand. It stops a walker at a wall, says what a ray hits first, and lists what is near a place. This page builds a courtyard with a door, a plate that opens it, and a searchlight to hide from.
 
-[The courtyard](../../examples/courtyard/index.html)
-
-Tap where you want to walk, or use the keys. The code below is the example's own, and a [test](../../tests/docsCourtyard.test.ts) plays it.
+In [the courtyard](../../examples/courtyard/index.html), tap where you want to walk, or use the keys. The code below is the example's own, and a [test](../../tests/docsCourtyard.test.ts) plays it.
 
 ## What it is
 

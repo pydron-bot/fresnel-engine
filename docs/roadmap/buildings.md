@@ -2,9 +2,7 @@
 
 A few numbers make a house: kind, width, depth, floors, and a seed. The same numbers always give the same house. There are cottages, beach houses, shops, walk-ups, apartments, factories, garages, and towers of stone and glass.
 
-[Buildings from rules](../../examples/features/buildings/index.html)
-
-It is in `fresnel-engine/experimental`, so names may still change between releases.
+It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/buildings/index.html): a harbor town, and every kind of house by itself with its numbers.
 
 ## Build a street
 
@@ -122,17 +120,17 @@ What you save is one model by daylight, without the four distances and the lit w
 
 Every building has four meshes, from close to far away. The last is a flat picture of two triangles.
 
-| Triangles of one | Close | Middle | Far | Horizon |
-| --- | ---: | ---: | ---: | ---: |
-| Cottage | 4,152 | 772 | 96 | 2 |
-| Key West | 4,294 | 654 | 86 | 2 |
-| Shop | 468 | 320 | 88 | 2 |
-| Brick walk-up | 3,352 | 488 | 144 | 2 |
-| Apartments | 4,056 | 628 | 116 | 2 |
-| Factory, three buildings | 2,188 | 898 | 124 | 2 |
-| Garage | 3,448 | 1,648 | 134 | 2 |
-| Stone tower | 6,982 | 1,566 | 266 | 2 |
-| Glass tower | 4,024 | 1,256 | 232 | 2 |
+| Triangles of one | Close | Far |
+| --- | ---: | ---: |
+| Cottage | 4,152 | 96 |
+| Key West | 4,294 | 86 |
+| Shop | 468 | 88 |
+| Brick walk-up | 3,352 | 144 |
+| Apartments | 4,056 | 116 |
+| Factory, three buildings | 2,188 | 124 |
+| Garage | 3,448 | 134 |
+| Stone tower | 6,982 | 266 |
+| Glass tower | 4,024 | 232 |
 
 Those are the numbers of each kind as it comes. A street of any size is one draw, and a village of 40 cottages is four. The sheet of paint takes 64 MB for a street of more than four lots, and 16 MB for a village.
 

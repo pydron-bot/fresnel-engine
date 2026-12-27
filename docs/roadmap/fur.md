@@ -2,9 +2,7 @@
 
 A coat of fur on a mesh or a skinned mesh. It bends under a finger and rises again, moves in the wind, lags behind when the animal moves, clumps and darkens when it is wet, and glows at its edge against the light.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases.
-
-[Fur you can brush](../../examples/features/fur/index.html)
+It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/fur/index.html): brush a fox, wet it, and change its coat.
 
 ## Use it
 

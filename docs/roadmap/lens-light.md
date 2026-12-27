@@ -1,10 +1,6 @@
 # Light in the lens
 
-What strong light does to a camera and to the air: flares, glare, bloom, halos round lamps in mist and rain, and a rainbow. Here they are together on one harbor road.
-
-[Light in the lens](../../examples/features/lens-light/index.html)
-
-The evening goes on by itself: a low sun behind a lighthouse, mist, night rain, and then a rainbow. Pick a moment to stay there, and drag to look around.
+What strong light does to a camera and to the air: flares, glare, bloom, halos round lamps in mist and rain, and a rainbow. Here they are together on one harbor road. [Try it](../../examples/features/lens-light/index.html). The evening goes on by itself, from a low sun behind a lighthouse to mist, night rain and a rainbow. Pick a moment to stay there, and drag to look around.
 
 ## Flares
 

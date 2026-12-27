@@ -2,9 +2,7 @@
 
 Your scene stays a three.js scene. The engine takes over the renderer and everything round it: shadows, light, effects, quality on weak machines, and the loop. This page moves a small scene over in three changes.
 
-[From three.js in four steps](../../examples/from-three/index.html)
-
-Each button there runs one file of [`examples/from-three`](../../examples/from-three). Step 1 has nothing of the engine in it. Compare the files to see every line that changes.
+In the [four steps](../../examples/from-three/index.html), each button runs one file of [`examples/from-three`](../../examples/from-three). Step 1 has nothing of the engine in it. Compare the files to see every line that changes.
 
 ## What stays yours, what the engine takes over
 

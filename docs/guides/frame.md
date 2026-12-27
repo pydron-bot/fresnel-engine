@@ -2,9 +2,7 @@
 
 A game does two jobs at two speeds. It **moves** the world in steps of one fixed length, 60 a second. It **draws** a picture whenever the screen wants one, which may be 60, 120 or 25 times a second.
 
-[Steps and pictures](../../examples/frame-lab/index.html)
-
-Two marbles take the same steps there. Press **5** beside **Steps a second**: the front one jumps, the back one still rolls. This page says why, and where your own code belongs.
+In [Steps and pictures](../../examples/frame-lab/index.html), two marbles take the same steps. Press **5** beside **Steps a second**: the front one jumps, the back one still rolls. This page says why, and where your own code belongs.
 
 ![Above, steps at even times and pictures at uneven times between them. The middle picture comes half a step after step 4, so alpha is 0.5 and it shows the place halfway from step 3 to step 4. Below, what you do for a picture: read the input, put things between their last two steps, move the camera, update sky, wind and particles, and call pipeline.render. Then what the pipeline does: shadows, on High and Ultra depth and normals, the scene, shade in corners with fog, clouds and sunrays, blur and bloom, colors and smooth edges, your own effects.](../diagrams/steps-and-pictures.svg)
 

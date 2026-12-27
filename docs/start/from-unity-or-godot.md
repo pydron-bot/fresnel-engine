@@ -2,7 +2,7 @@
 
 You know most of this already under other names. The big change is that there is no editor in the middle. You write TypeScript, the browser runs it, and your own loop calls everything.
 
-[The smallest scene](../../examples/gpu-starter/index.html)
+[The smallest scene](../../examples/gpu-starter/index.html) is one file, and it is all there.
 
 If you would rather place things by hand, [Studio](../roadmap/studio-first-game.md) is an editor in the browser. It makes games of its own kind, and cannot open a game that you wrote in code.
 
@@ -42,18 +42,18 @@ new EngineLoop({
 
 ## Your word, our word
 
-Names with a star are experimental: they may change in any release.
+A dot behind a name means that it is experimental: it may change in any release. So is everything you find under rigid bodies, animation, finding the way and several players.
 
 ### Scene and code
 
 | Unity / Godot | Here |
 | --- | --- |
-| GameObject / Node3D | three.js `Object3D`, `Group`, `Mesh` |
+| GameObject / Node3D | three.js objects, groups and meshes |
 | MonoBehaviour / script on a node | A class or a function that your loop calls |
 | `FixedUpdate` / `_physics_process` | `onFixedUpdate` of `EngineLoop` |
 | `Update` / `_process` | `onRender` of `EngineLoop`. See [How a frame is made](../guides/frame.md) |
 | `Time.timeScale` / `Engine.time_scale` | `loop.timeScale` |
-| Prefab / PackedScene | A function that builds the thing. In Studio, [prefabs](../roadmap/components.md)* |
+| Prefab / PackedScene | A function that builds the thing. In Studio, [prefabs](../roadmap/components.md) |
 | Scene change | `SceneManager` |
 | UnityEvent / signal | `EventBus`, or a plain callback |
 | ECS | `GameWorld`, small and optional |
@@ -63,10 +63,10 @@ Names with a star are experimental: they may change in any release.
 
 | Unity / Godot | Here |
 | --- | --- |
-| CharacterController / CharacterBody3D | `CharacterActor`, which has a body and walks. Or `addCharacter`* in rigid bodies |
+| CharacterController / CharacterBody3D | `CharacterActor`, which has a body and walks. Or `addCharacter` in rigid bodies |
 | Collider, for walls and rays | `CollisionWorld`. See [Walls, rays and triggers](../guides/walls-rays-triggers.md) |
-| Rigidbody, Joint / RigidBody3D, Joint3D | `createPhysicsWorld`*. See [Rigid bodies](../roadmap/physics-world.md) |
-| OnTriggerEnter / Area3D | A zone you ask each step, or a sensor* in rigid bodies |
+| Rigidbody, Joint / RigidBody3D, Joint3D | `createPhysicsWorld`. See [Rigid bodies](../roadmap/physics-world.md) |
+| OnTriggerEnter / Area3D | A zone you ask each step, or a sensor in rigid bodies |
 | WheelCollider / VehicleBody3D | `VehicleActor`, simple to drive |
 | Input System / InputMap | `InputManager`, `ActionInput`, and `TouchControls` for phones |
 | Cinemachine / SpringArm3D | `GameCameraRig` |
@@ -75,9 +75,9 @@ Names with a star are experimental: they may change in any release.
 
 | Unity / Godot | Here |
 | --- | --- |
-| Animator / AnimationTree | `Animator`*. See [Animation](../roadmap/animation.md) |
-| NavMesh / NavigationRegion3D | `NavMesh`*. See [Finding the way](../roadmap/navigation.md) |
-| Netcode / MultiplayerSynchronizer | `ReplicationServer`*. See [Several players](../roadmap/replication.md) |
+| Animator / AnimationTree | `Animator`. See [Animation](../roadmap/animation.md) |
+| NavMesh / NavigationRegion3D | `NavMesh`. See [Finding the way](../roadmap/navigation.md) |
+| Netcode / multiplayer nodes | `ReplicationServer`. See [Several players](../roadmap/replication.md) |
 
 ### Picture, sound and screen
 
@@ -90,8 +90,8 @@ Names with a star are experimental: they may change in any release.
 | Quality settings | Five tiers and `QualityManager` |
 | Particle System / GPUParticles3D | `ParticleSystem`, `EffectsSystem` |
 | Terrain | `TerrainSystem`: the ground is a function, `heightAt(x, z)` |
-| AudioSource / AudioStreamPlayer3D | `SoundKit` and `SoundSpace`*, `AudioBus` for a few made sounds |
-| Canvas, UI Toolkit / Control nodes | HTML and CSS over the canvas. Studio has a [HUD designer](../roadmap/studio-ui.md)* |
+| AudioSource / AudioStreamPlayer3D | `SoundKit` and `SoundSpace`, `AudioBus` for a few made sounds |
+| Canvas, UI Toolkit / Control nodes | HTML and CSS over the canvas. Studio has a [HUD designer](../roadmap/studio-ui.md) |
 | Profiler | `EngineProfiler`, `pipeline.perf`, and your browser's own tools |
 
 ## Five real differences
