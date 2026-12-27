@@ -49,6 +49,7 @@ export {
   type CharacterTemplateInput,
   type CharacterLodOptions,
   type CharacterPoser,
+  type CharacterFaceOptions,
 } from '../../assets/characterBatch';
 export {
   ArticulatedHumanoid,
@@ -379,3 +380,8 @@ export * from './routeLocomotion';
 export * from './fallRecovery';
 export { createReachLayer } from './reach';
 export { AnimPhysics, HUMANOID_BODY, humanoidRetarget, humanoidSkeleton, type AnimPhysicsOptions } from './animatedPerson';
+
+// Faces that move (docs/roadmap/faces.md)
+export { LivelyFace, LivelyFaces, uGlint as livelyFaceGlint, type FaceLook } from '../../assets/livelyFaces';
+export { FaceMotion, FACE_MOODS, type FaceMood, type FaceTarget } from '../../assets/humanoid/faceMotion';
+export { dropHeadParts, FACE_SHAPES, type FaceShape } from '../../assets/humanoid/face';

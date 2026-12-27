@@ -1867,6 +1867,12 @@ connection: the own entity answers at once, the others move evenly, and the serv
 with WebGL 2 it is up to 12,000 on the page. They part before what frightens them, come when called and settle where they can sit. See
 [Flocks](roadmap/flocks.md).
 
+### 6.7 Faces that move
+
+`faces: { count: 4 }` for `CharacterBodies` gives the nearest people eyes that blink and look, a mouth that opens with their
+speech, and a mood; `LivelyFace` and `FaceMotion` (`fresnel-engine/characters`, experimental) do it for a player. See
+[Lively faces](roadmap/faces.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels

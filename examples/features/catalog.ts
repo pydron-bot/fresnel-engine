@@ -760,6 +760,35 @@ car.position.y = ground.heightAt(car.position.x, car.position.z);`,
     keywords: ['scan', 'splat', 'gaussian', 'photogrammetry', 'ply', 'spz', 'photo'],
   },
   {
+    slug: 'faces',
+    title: 'Lively faces',
+    summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, and have a mood.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🙂',
+    tint: 'linear-gradient(135deg,#d99a72,#3c5a72)',
+    about: [
+      'The head is one surface with real slits for the eyes and the mouth, worked out from numbers. Each thing it can do is the difference between two such heads, so any of them can be mixed.',
+      'The <b>eyes</b> are there first, in a twentieth of a second; the head follows. The <b>mouth</b> opens with the loudness of what is heard. Lips are not read.',
+      'In the <b>crowd</b> of 40, the four nearest have such a face. Walk along them and it goes over to whoever is nearest then.',
+    ],
+    cost: [
+      ['Draws', '1 for all the faces of a game together, 1 more in the shadow map'],
+      ['Faces', 'The player and the four people nearest within 12 m; everybody else is drawn as before'],
+      ['Memory', 'One face for everybody: 5,000 triangles and 1.4 MB of shapes'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const people = new CharacterBodies(scene, 'assets', {
+  bodies: ['clerk', 'guard'], lod: { distance: 14, split: true },
+  faces: { count: 4, distance: 12 },
+});
+guard.face.mood = 'angry';
+guard.face.look(player.position);
+guard.face.loudness = meter.read();   // new SpeechMeter(voice)
+people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
+    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
+  },
+  {
     slug: 'flocks',
     title: 'Flocks',
     summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
