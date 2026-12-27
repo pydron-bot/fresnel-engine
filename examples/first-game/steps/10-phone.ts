@@ -344,10 +344,10 @@ new EngineLoop({
   },
   // Drawing: as often as the screen can. `alpha` is how far we are between
   // two movements.
-  onRender(dt, alpha) {
-    // #region read
+  // #region read
+  onRender(dt, alpha, frameMs) {
     keys = readControls(dt);
-    quality.sample(dt * 1000);
+    quality.sample(frameMs); // the measured time from picture to picture
     // #endregion read
     // The E key.
     if (keys.interactPressed && state === 'playing') changeSeat();

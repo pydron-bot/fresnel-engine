@@ -41,12 +41,15 @@ const getIn = touch.visible ? 'Tap Car to get in' : 'E: get in the car';
 
 `TouchControls` shows itself only on a touch screen. `readControls` adds the stick to the keys, so the rest of the game sees one player and needn't ask what they use.
 
-**In** `onRender`**, replace the first line,** `keys = input.poll(dt);`
+**Replace the first two lines of** `onRender`**, down to** `keys = input.poll(dt);`
 
 ```ts file=examples/first-game/steps/10-phone.ts#read
-keys = readControls(dt);
-quality.sample(dt * 1000);
+onRender(dt, alpha, frameMs) {
+  keys = readControls(dt);
+  quality.sample(frameMs); // the measured time from picture to picture
 ```
+
+`frameMs` is how long a picture really took, averaged over the last few. `quality` comes further down, and asks for less when that is too much. [How a frame is made](../../guides/frame.md) tells why `dt` is the wrong number for that.
 
 ## The right words
 
