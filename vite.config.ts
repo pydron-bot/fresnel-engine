@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { playerModule } from './scripts/studio-player.mjs';
+import { docsDev } from './scripts/docs/dev.mjs';
 
 // Single version source for HTML badges (`%VITE_APP_VERSION%`) and `import.meta.env.VITE_APP_VERSION`.
 process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
@@ -10,7 +11,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [{
+  plugins: [docsDev(), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;

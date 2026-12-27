@@ -1,0 +1,682 @@
+{
+  "repository": "https://github.com/pydron-bot/fresnel-engine",
+  "home": {
+    "title": "Fresnel documentation",
+    "lead": "Fresnel is a game engine on three.js. It draws with WebGPU, and with WebGL 2 where a browser has no WebGPU. Write a game in code, build one in Studio, or change one of ours.",
+    "doors": [
+      {
+        "title": "Write code",
+        "text": "Physics, people, networking and rendering in TypeScript",
+        "section": "code",
+        "picture": "examples/docs/pictures/physics.jpg"
+      },
+      {
+        "title": "Use Studio",
+        "text": "Build a game in the browser, on a computer or a phone",
+        "section": "studio",
+        "picture": "examples/docs/pictures/studio-fleet.jpg"
+      },
+      {
+        "title": "Change a game",
+        "text": "How Curbside, TETHER and Storm Rescue are made",
+        "section": "games",
+        "picture": "examples/docs/pictures/curbside.jpg"
+      }
+    ],
+    "more": {
+      "title": "Also",
+      "links": [
+        {
+          "title": "API reference",
+          "text": "Every export with its import, signature, limits and an example",
+          "href": "../learn/index.html"
+        },
+        {
+          "title": "Developer Guide",
+          "text": "The engine system by system, on GitHub",
+          "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md"
+        },
+        {
+          "title": "Every document",
+          "text": "Walkthroughs, plans and reports, on GitHub",
+          "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/docs/README.md"
+        },
+        {
+          "title": "Release notes",
+          "text": "What changed in each version, on GitHub",
+          "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md"
+        }
+      ]
+    }
+  },
+  "examples": {
+    "studio": {
+      "path": "examples/studio/home.html",
+      "title": "Studio home",
+      "text": "Make a project here, or open one you have.",
+      "picture": "examples/docs/pictures/studio-home.jpg",
+      "alt": "Studio home with its buttons for a new project"
+    },
+    "studio-trail": {
+      "path": "examples/studio/home.html",
+      "title": "Lantern Trail in Studio",
+      "text": "Choose New project, then Walk-about · Lantern Trail, and publish it.",
+      "picture": "examples/docs/pictures/studio-trail.jpg",
+      "alt": "A path between pines and lamps, with buttons to walk"
+    },
+    "studio-hud": {
+      "path": "examples/studio/home.html",
+      "title": "Pine Sprint in Studio",
+      "text": "Choose New project, then Driving game · Pine Sprint. Its dashboard is made on this page.",
+      "picture": "examples/docs/pictures/studio-hud.jpg",
+      "alt": "An orange car on a test track under a dashboard"
+    },
+    "studio-fleet": {
+      "path": "examples/studio/home.html",
+      "title": "The fleet in Studio",
+      "text": "One shared car, a police variant, and what is different about each.",
+      "picture": "examples/docs/pictures/studio-fleet.jpg",
+      "alt": "A yellow road car and a blue patrol car side by side"
+    },
+    "studio-bench": {
+      "path": "examples/studio/home.html",
+      "title": "Walk to the bench",
+      "text": "A person walks up, sits down and gets up again.",
+      "picture": "examples/docs/pictures/studio-bench.jpg",
+      "alt": "A person sitting on a park bench"
+    },
+    "studio-guards": {
+      "path": "examples/studio/home.html",
+      "title": "Night watch",
+      "text": "Two patrols that see, hear and remember. Walk past them.",
+      "picture": "examples/docs/pictures/studio-guards.jpg",
+      "alt": "A guard between walls at night"
+    },
+    "studio-story": {
+      "path": "examples/studio/home.html",
+      "title": "Beacon Pass",
+      "text": "Three missions on nine tiles, and two ways through.",
+      "picture": "examples/docs/pictures/studio-story.jpg",
+      "alt": "A path through an arch to a beacon in the woods"
+    },
+    "physics": {
+      "feature": "physics",
+      "cost": "Debug view",
+      "picture": "examples/docs/pictures/physics.jpg",
+      "alt": "Crates, ramps and a car in the physics playground"
+    },
+    "fracture": {
+      "feature": "fracture",
+      "cost": "Draws",
+      "picture": "examples/docs/pictures/fracture.jpg",
+      "alt": "A crate, a vase and a pane, one of them in pieces"
+    },
+    "animation": {
+      "feature": "animation",
+      "cost": "This page",
+      "picture": "examples/docs/pictures/animation.jpg",
+      "alt": "Animated people in a hall"
+    },
+    "trees": {
+      "feature": "tree-designer",
+      "cost": "Phone",
+      "picture": "examples/docs/pictures/trees.jpg",
+      "alt": "Trees of many kinds in the orchard"
+    },
+    "sync-lab": {
+      "path": "examples/sync-lab/index.html",
+      "title": "Relay lab",
+      "text": "Two players and a bad connection. Turn up the delay and the loss, and watch both sides.",
+      "picture": "examples/docs/pictures/sync-lab.jpg",
+      "alt": "The relay lab with its controls for delay and loss"
+    },
+    "render-lab": {
+      "path": "examples/render-lab/index.html",
+      "title": "Render Lab",
+      "text": "The rendering modules in one place, each with a switch. Made for a computer.",
+      "picture": "examples/docs/pictures/render-lab.jpg",
+      "alt": "A plaza with sculptures under a colonnade"
+    },
+    "starter": {
+      "path": "examples/gpu-starter/index.html",
+      "title": "The smallest scene",
+      "text": "A pipeline, a sky and the ground, in one short file.",
+      "picture": "examples/docs/pictures/starter.jpg",
+      "alt": "Hills under a morning sky"
+    },
+    "music-editor": {
+      "path": "examples/studio/music.html",
+      "title": "Music editor",
+      "text": "Write a score in steps and hear it at once.",
+      "picture": "examples/docs/pictures/music-editor.jpg",
+      "alt": "Drum steps and sound controls of the music editor"
+    },
+    "tree-editor": {
+      "path": "examples/studio/trees.html",
+      "title": "Tree designer in Studio",
+      "text": "Shape one tree, save it and plant it.",
+      "picture": "examples/docs/pictures/tree-editor.jpg",
+      "alt": "An autumn oak beside its shape controls"
+    },
+    "director": {
+      "path": "examples/studio/director.html",
+      "title": "Director",
+      "text": "Goals, speech, camera and sound for a Curbside mission.",
+      "picture": "examples/docs/pictures/director.jpg",
+      "alt": "A mission on the map in Director"
+    },
+    "curbside": {
+      "path": "examples/curbside-city/index.html",
+      "title": "Curbside",
+      "text": "Six towns joined by roads. Drive, race, take a job.",
+      "picture": "examples/docs/pictures/curbside.jpg",
+      "alt": "A blue car drives through Glass Heights past shops and people"
+    },
+    "tether": {
+      "path": "examples/tethered/index.html",
+      "title": "TETHER",
+      "text": "Combat frames on two sides, against bots or other people.",
+      "picture": "examples/docs/pictures/tether.jpg",
+      "alt": "A combat frame in an arena"
+    },
+    "storm-rescue": {
+      "path": "external/storm-rescue/index.html",
+      "title": "Storm Rescue",
+      "text": "You have the lifeboat at Skarv. It is dusk, and people are out in it.",
+      "picture": "examples/docs/pictures/storm-rescue.jpg",
+      "alt": "A lifeboat in a storm heads for a lighthouse"
+    }
+  },
+  "logs": [
+    "plan.md",
+    "docs/GDC_FEATURE_IDEAS.md",
+    "docs/SKY_CLOUDS_TODO.md",
+    "docs/roadmap/engine-status.md",
+    "docs/roadmap/exogenesis-port-plan.md",
+    "docs/roadmap/production-plan.md",
+    "docs/roadmap/storm-polish.md",
+    "docs/roadmap/studio-first-hour.md",
+    "docs/roadmap/studio-second-hour.md",
+    "docs/roadmap/studio-status.md",
+    "docs/roadmap/tether-status.md"
+  ],
+  "sections": [
+    {
+      "id": "start",
+      "title": "Start",
+      "text": "Play something of your own first.",
+      "groups": [
+        {
+          "pages": [
+            {
+              "file": "docs/roadmap/studio-first-game.md",
+              "name": "first-studio-game",
+              "title": "First Studio game in fifteen minutes",
+              "text": "Make a short driving game, play it on a phone and keep a copy. No code, no account.",
+              "kind": "lesson",
+              "reader": "studio",
+              "live": [
+                "studio-hud"
+              ],
+              "studio": "studio"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "title": "Make a game in code",
+      "text": "Each page is about one part of the engine, with code you can copy and a scene you can open.",
+      "groups": [
+        {
+          "title": "How it works",
+          "pages": [
+            {
+              "file": "docs/ARCHITECTURE.md",
+              "name": "architecture",
+              "title": "Architecture",
+              "text": "What happens in a frame, the layers of the engine, and where each part lives.",
+              "kind": "explanation",
+              "reader": "engine",
+              "live": [
+                "starter"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "World",
+          "pages": [
+            {
+              "file": "docs/guides/open-water-pro.md",
+              "name": "open-water",
+              "title": "Open water",
+              "text": "Waves that break on a shore, and boats in them.",
+              "kind": "how-to",
+              "reader": "code",
+              "status": "waiting"
+            }
+          ]
+        },
+        {
+          "title": "People and motion",
+          "pages": [
+            {
+              "file": "docs/roadmap/animation.md",
+              "name": "animation",
+              "title": "Animation",
+              "text": "States, blends, feet that stay put, hands that hold on, and the way into physics and back.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "animation"
+              ],
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Physics and AI",
+          "pages": [
+            {
+              "file": "docs/roadmap/physics-world.md",
+              "name": "rigid-bodies",
+              "title": "Rigid bodies and joints",
+              "text": "Bodies, joints, sensors, water and a walking character, on two solvers.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "physics"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/fracture.md",
+              "name": "things-that-break",
+              "title": "Things that break",
+              "text": "Break a mesh into its own pieces where it is hit, or cut it.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "fracture"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/navigation.md",
+              "name": "navigation",
+              "title": "Finding the way, and senses",
+              "text": "A floor to walk on, people who find their way, see, hear and decide.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "studio-guards"
+              ],
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Online",
+          "pages": [
+            {
+              "file": "docs/roadmap/replication.md",
+              "name": "several-players",
+              "title": "Several players: the parts",
+              "text": "One side decides, the others predict. What goes over the network, and how.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "sync-lab"
+              ],
+              "status": "experimental"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "studio",
+      "title": "Make a game in Studio",
+      "text": "Studio runs in the browser and keeps your work on your device.",
+      "groups": [
+        {
+          "title": "Projects and scenes",
+          "pages": [
+            {
+              "file": "docs/roadmap/studio-project.md",
+              "name": "projects",
+              "title": "Projects",
+              "text": "What a project holds, how the editors share it, and how to keep a copy.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "studio": "studio",
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/components.md",
+              "name": "components",
+              "title": "Components and prefabs",
+              "text": "Typed data on objects, shared originals, and copies that keep what is different.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-fleet"
+              ],
+              "studio": "studio",
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/studio-motion.md",
+              "name": "motion",
+              "title": "Characters and motion",
+              "text": "A person who walks to a bench and sits down, then one of your own.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-bench"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-guards.md",
+              "name": "guards",
+              "title": "Guards",
+              "text": "Draw a patrol, set what a guard sees and hears, and walk past it.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-guards"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-trees.md",
+              "name": "trees",
+              "title": "Trees",
+              "text": "Shape a tree, plant a grove, and what each costs.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "trees"
+              ],
+              "studio": "tree-editor",
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "The game round it",
+          "pages": [
+            {
+              "file": "docs/roadmap/studio-missions.md",
+              "name": "missions",
+              "title": "Missions",
+              "text": "Goals, a talk with choices, camera shots and sound, in five minutes.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-hud"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-stories.md",
+              "name": "stories",
+              "title": "Stories of several missions",
+              "text": "Join missions into one story with more than one way through.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-story"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-ui.md",
+              "name": "hud-and-menus",
+              "title": "HUD and menu designer",
+              "text": "Dashboards and menus that fit phones and tablets, in several languages.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-hud"
+              ],
+              "studio": "studio",
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/studio-music.md",
+              "name": "music",
+              "title": "Music",
+              "text": "Write a score and give it to a scene.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "music-editor"
+              ],
+              "studio": "music-editor",
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Share it",
+          "pages": [
+            {
+              "file": "docs/roadmap/studio-teamwork.md",
+              "name": "teamwork",
+              "title": "Work together on a project",
+              "text": "Compare two versions, merge them, and share libraries.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-publishing.md",
+              "name": "publish",
+              "title": "Publish a Studio game",
+              "text": "A web page, an app that installs, or one file.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-trail"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/first-release.md",
+              "name": "gold-rush",
+              "title": "Export from a script: Gold Rush",
+              "text": "Make a Studio project with a script, publish it and play it offline.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "studio-trail"
+              ],
+              "status": "experimental"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "title": "Change a game",
+      "text": "These pages work inside the engine's repository. Each names the folder it is about.",
+      "groups": [
+        {
+          "title": "Curbside",
+          "pages": [
+            {
+              "file": "docs/roadmap/director.md",
+              "name": "director",
+              "title": "A mission in Director",
+              "text": "Place goals, write the talk, direct the camera, then test and publish.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "director"
+              ],
+              "studio": "director"
+            },
+            {
+              "file": "docs/curbside-places.md",
+              "name": "curbside-places",
+              "title": "Add a place",
+              "text": "A town is one definition and one map file. Nine steps to a new one.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/curbside-events.md",
+              "name": "curbside-events",
+              "title": "Add an event",
+              "text": "Things that happen whether or not the player looks for them.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/roadmap/curbside-music.md",
+              "name": "curbside-music",
+              "title": "Add a song",
+              "text": "What plays when, and how to write a piece as notes.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/roadmap/curbside-travel.md",
+              "name": "curbside-travel",
+              "title": "Roads between towns",
+              "text": "How you drive from one town into the next, and how to join a new one.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "TETHER",
+          "pages": [
+            {
+              "file": "docs/roadmap/tether-quick.md",
+              "name": "tether-rooms",
+              "title": "Host TETHER rooms",
+              "text": "Quick play and squads on a server of your own.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            },
+            {
+              "file": "docs/roadmap/tether-standalone.md",
+              "name": "tether-standalone",
+              "title": "TETHER on its own",
+              "text": "Build the game by itself, install it, and play a private match.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Storm Rescue",
+          "pages": [
+            {
+              "file": "external/storm-rescue/README.md",
+              "name": "storm-rescue",
+              "title": "Read a whole game: Storm Rescue",
+              "text": "A small finished game on the packed engine, with a map of its files.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "storm-rescue"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "title": "Change the engine",
+      "text": "For work on the engine itself.",
+      "groups": [
+        {
+          "pages": [
+            {
+              "file": "docs/WEBGPU_MODULES.md",
+              "name": "rendering-modules",
+              "title": "Rendering modules",
+              "text": "The map of the rendering library, module by module.",
+              "kind": "reference",
+              "reader": "engine",
+              "live": [
+                "render-lab"
+              ],
+              "status": "experimental"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "text": "What is promised, what is checked, and how to move from an older version.",
+      "groups": [
+        {
+          "pages": [
+            {
+              "file": "docs/roadmap/support.md",
+              "name": "checks",
+              "title": "What is checked on every change",
+              "text": "Which check covers what, on which browser, and what still needs a person.",
+              "kind": "reference",
+              "reader": "engine"
+            },
+            {
+              "file": "docs/roadmap/compatibility.md",
+              "name": "compatibility",
+              "title": "Compatibility",
+              "text": "What a new release may change, in code and in saved files.",
+              "kind": "reference",
+              "reader": "code"
+            },
+            {
+              "file": "docs/MIGRATION_7_0.md",
+              "name": "moving-from-6",
+              "title": "Moving from 6.x",
+              "text": "Where each name went, and the tool that rewrites your imports.",
+              "kind": "reference",
+              "reader": "code",
+              "status": "supported"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
