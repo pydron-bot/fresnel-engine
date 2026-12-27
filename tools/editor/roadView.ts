@@ -12,7 +12,7 @@ import {
 import { WorldView, forget } from './worldView';
 import { ModelCatalog } from './models';
 import { roadMesh, trialCar } from './roadMesh';
-import type { RoadProject } from './roadProject';
+import { tunnelOpening, type RoadProject } from './roadProject';
 
 export async function roadView(viewport: HTMLElement, project: RoadProject, notify: (s: string) => void) {
   const scene = new T.Scene(),
@@ -64,7 +64,16 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
           b = indices.getX(i + 1),
           c = indices.getX(i + 2);
         const y = [p.getY(a), p.getY(b), p.getY(c)];
-        if (Math.max(...y) - Math.min(...y) < 2.8) out.push(a, b, c);
+        if (
+          Math.max(...y) - Math.min(...y) >= 2.8 &&
+          tunnelOpening(
+            project.layout.roads,
+            mesh.position.x + (p.getX(a) + p.getX(b) + p.getX(c)) / 3,
+            mesh.position.z + (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3,
+          )
+        )
+          continue;
+        out.push(a, b, c);
       }
       g.setIndex(out.length === indices.count ? indices : out);
     }

@@ -1,4 +1,4 @@
-import { layoutRoads, roadStyles, type RoadDesign } from '../../src/experimental/worldRoads';
+import { layoutRoads, roadStyles, type RoadAlignment, type RoadDesign } from '../../src/experimental/worldRoads';
 import type { StudioTile } from '../../src/experimental/worldTiles';
 
 export function valleyRoads(): RoadDesign[] {
@@ -83,4 +83,12 @@ export class RoadProject {
       this.apply(this.future.pop()!);
     }
   }
+}
+
+/** Only steep faces whose centroid is within a bore can form a curtain. */
+export function tunnelOpening(roads: RoadAlignment[], x: number, z: number) {
+  return roads.some(({ style, line }) => {
+    const limit = style.width / 2 + style.sidewalk + 0.6;
+    return line.some((p) => p.section === 'tunnel' && (p.x - x) ** 2 + (p.z - z) ** 2 <= limit ** 2);
+  });
 }

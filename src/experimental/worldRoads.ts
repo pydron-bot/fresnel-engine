@@ -204,7 +204,10 @@ export function gradeRoads(source: StudioTile[], roads: RoadAlignment[]) {
     const { paint, heights } = tile.terrain,
       result = heights.slice(),
       weight = new Float64Array(result.length);
+    const best = new Float64Array(result.length),
+      bed = new Float64Array(result.length);
     for (const r of roads) {
+      best.fill(0);
       const edge = r.style.width / 2 + r.style.sidewalk,
         radius = edge + 3;
       for (let j = 1; j < r.line.length; j++) {
@@ -227,14 +230,20 @@ export function gradeRoads(source: StudioTile[], roads: RoadAlignment[]) {
             if (d >= radius) continue;
             const i = row * stride + col,
               y = mix(a.y, b.y, t);
-            // Leave the hill intact above the bore. Cut open the shallow approaches.
-            if (a.section === 'tunnel' && b.section === 'tunnel' && heights[i] > y + 3.6) continue;
+            // A shallow approach must not cut back into the roof of its own bore.
             const cost = radius - d;
-            if (cost <= weight[i]) continue;
-            weight[i] = cost;
-            const f = clamp(cost / 2.4);
-            result[i] = f === 1 ? y - 0.09 : mix(heights[i], y - 0.09, f * f * (3 - 2 * f));
+            if (cost <= best[i]) continue;
+            best[i] = cost;
+            bed[i] = a.section === 'tunnel' && b.section === 'tunnel' && heights[i] > y + 3.6 ? NaN : y;
           }
+      }
+      // The roof is still available for a different road at ground level.
+      for (let i = 0; i < best.length; i++) {
+        const cost = best[i];
+        if (cost <= weight[i] || !Number.isFinite(bed[i])) continue;
+        weight[i] = cost;
+        const f = clamp(cost / 2.4);
+        result[i] = f === 1 ? bed[i] - 0.09 : mix(heights[i], bed[i] - 0.09, f * f * (3 - 2 * f));
       }
     }
     return { ...tile, terrain: { heights: result, paint } };

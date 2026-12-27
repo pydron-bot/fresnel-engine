@@ -130,3 +130,70 @@ it('batches the full road kit into one finite surface within the phone budget', 
   }
   expect(triangles).toBeLessThan(310000);
 });
+
+import { tunnelOpening } from '../tools/editor/roadProject';
+import { stride, segments, span } from '../src/experimental/landscape';
+
+function steepFaces(project: RoadProject) {
+  const { roads } = project.layout;
+  let steep = 0,
+    openings = 0;
+  for (const {
+    x,
+    z,
+    terrain: { heights: h },
+  } of gradeRoads(project.source, roads)) {
+    for (let row = 0; row < segments; row++)
+      for (let col = 0; col < segments; col++) {
+        const a = row * stride + col;
+        for (const [i, j, k, offset] of [
+          [a, a + stride, a + 1, 1 / 3],
+          [a + stride, a + stride + 1, a + 1, 2 / 3],
+        ]) {
+          if (Math.max(h[i], h[j], h[k]) - Math.min(h[i], h[j], h[k]) < 2.8) continue;
+          steep++;
+          if (
+            tunnelOpening(
+              roads,
+              span * (x - 0.5 + (col + offset) / segments),
+              span * (z - 0.5 + (row + offset) / segments),
+            )
+          )
+            openings++;
+        }
+      }
+  }
+  return { steep, openings };
+}
+
+it('cuts curtains at both R3 portals without lowering the roof at the next stations', () => {
+  const project = new RoadProject(tiles);
+  const r = project.layout.roads[2];
+  const graded = gradeRoads(tiles, [r]);
+  for (const side of [-1, 1]) {
+    const samples = r.line.filter((p) => Math.sign(p.x + 10) === side && roadGround(tiles, p.x, p.z) - p.y > 4.25);
+    expect(samples.length).toBeGreaterThan(10);
+    for (const p of samples) expect(roadGround(graded, p.x, p.z)).toBeCloseTo(roadGround(tiles, p.x, p.z));
+  }
+  expect(steepFaces(project).openings).toBeGreaterThan(0);
+});
+
+it('keeps steep cut and fill triangles at the 8 m threshold and lets a lane cross the tunnel roof', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  for (const y of [7.5, -7.5]) {
+    const d = straight(y);
+    d.style = { ...d.style, threshold: 8 };
+    const { steep, openings } = steepFaces(new RoadProject(flat, [d]));
+    expect(steep).toBeGreaterThan(0);
+    expect(openings).toBe(0);
+  }
+  const over = { ...cross(1), style: roadStyles.Lane };
+  for (const designs of [
+    [straight(-6), over],
+    [over, straight(-6)],
+  ]) {
+    const graded = gradeRoads(flat, layoutRoads(flat, designs).roads);
+    expect(roadGround(graded, 0, 0)).toBeCloseTo(0.91);
+  }
+});
