@@ -1,3 +1,6 @@
+import { KICKS } from '../../../src/audio/bandKit';
+import { parseNotes } from '../../../src/audio/notes';
+import { layersOf } from './feedback';
 import { musicChoices } from '../../../src/experimental/sceneMusic';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 
@@ -93,7 +96,7 @@ export const groups: Record<string, Control[]> = {
     number('pad', 'Pad level', 'Volume of the sustained chord.'),
     number('swell', 'Swell', 'How long the chord takes to reach full volume.', undefined, 0.05, 20, 0.05, 's'),
     number('release', 'Release', 'How long the previous chord rings.', undefined, 0.1, 20, 0.1, 's'),
-    number('brightness', 'Brightness', 'Open the high end of the pad and choir.', undefined, 0.2, 3),
+    number('brightness', 'Brightness', 'Open the high end of the pad and choir.', undefined, 0, 3),
     number('vibrato', 'Pad vibrato', 'Add a regular, gentle variation in pitch.', 0),
     number('detune', 'Detune', 'Spread the tuning of the voices for a fuller chord.', 0, 0, 50, 1, 'cents'),
     number(
@@ -136,14 +139,7 @@ export const groups: Record<string, Control[]> = {
     number('pulse', 'Pulse', 'A low throb on the beat.'),
   ],
   Drums: [
-    number(
-      'drums',
-      'Drum level',
-      'Overall gain for the drum tracks. Named beats default to full gain.',
-      0,
-      0,
-      1.5,
-    ),
+    number('drums', 'Drum level', 'Overall gain for the drum tracks. Named beats default to full gain.', 0, 0, 2),
     number(
       'drumsIn',
       'Come in after',
@@ -253,7 +249,86 @@ export function inactive(key: Key, d: MusicDef) {
   if (key === 'homePull' && d.order === 'cycle') return 'Switch chord order to drift.';
   if (key === 'scoreThenLayers' && d.scoreThen !== 'drift') return 'Choose drift after the score.';
   if (key === 'echoBeats' && !d.echoSync) return 'Turn on Echo in time.';
+  if (key === 'echoBeats' && (60 * (d.echoBeats ?? 0.75)) / Math.max(20, d.pulseRate ?? 70) > 1.9)
+    return 'Limited to 1.9 seconds at this tempo.';
+  if (key === 'pulse' && d.overlays)
+    return d.overlays.pulse !== undefined
+      ? 'Game layers override this pulse.'
+      : 'Turn on game layers to hear the pulse.';
+  if (key === 'crash' && !(score ? d.score : d.sections)?.some((s) => layersOf(s.layers).has('crash')))
+    return 'Name crash in a section to hear it.';
+  if (
+    (key === 'duck' || key === 'duckRelease') &&
+    !namedTracks(d, true).some((t) => KICKS.has(t.sound) && /x/i.test(t.steps))
+  )
+    return 'Only full kicks in named beats duck the backing.';
   if (key === 'duckRelease' && !d.duck) return 'Raise kick ducking first.';
   if (key === 'drumsIn' && !d.drumTracks?.length) return 'Add a drum track first.';
+  return '';
+}
+
+function namedTracks(d: MusicDef, drive = false) {
+  const names = new Set(d.score?.flatMap((s) => s.bars.map((b) => b.beat)));
+  if (drive && d.score?.length) names.add(d.overlays?.drive);
+  return [...names].flatMap((name) => (name && Array.isArray(d.beats?.[name]) ? d.beats[name] : []));
+}
+export function drumDefault(d: MusicDef) {
+  return namedTracks(d).length ? 1 : 0;
+}
+
+const percent = (v = 0) => (v ? Math.round(v * 100) + '%' : 'Off');
+export function drumSummary(d: MusicDef) {
+  const named = namedTracks(d);
+  const active = (tracks: typeof named) => tracks.some((t) => (t.level ?? 0.7) > 0 && /[xo]/i.test(t.steps));
+  if (active(named)) return percent(d.drums ?? 1) + ' · named beats';
+  if (active(d.drumTracks ?? [])) return percent(d.drums);
+  return 'No hits';
+}
+
+export function summary(name: string, d: MusicDef) {
+  const bars = d.score?.flatMap((s) => s.bars) ?? [];
+  const hasNotes = (s?: string) => !!parseNotes(s?.replace(/[-.|]/g, ' ')).notes.length;
+  const harmony = bars.length ? bars.some((b) => hasNotes(b.chord)) : d.chords?.some((c) => hasNotes(c.notes));
+  const part = (level: number | undefined, notes: unknown) =>
+    !level ? 'Off' : notes ? percent(level) : 'No notes';
+  switch (name) {
+    case 'Track':
+      return percent(d.level);
+    case 'Room and echo':
+      return 'Room · ' + (d.room ?? 6.5) + ' s';
+    case 'Chords':
+      return bars.length ? 'Score' : d.chords?.length ? (d.order ?? 'drift') : 'No chords';
+    case 'Drums':
+      return drumSummary(d);
+    case 'Bass': {
+      const line = d.bassline?.match(/[xo5]/i) || bars.some((b) => hasNotes(b.line));
+      if (line && (d.basslineLevel ?? 0.7) > 0) return 'Bassline · ' + percent(d.basslineLevel ?? 0.7);
+      if (!d.bass && !d.overlays && d.pulse) return 'Pulse · ' + percent(d.pulse);
+      return part(d.bass, harmony);
+    }
+    case 'Bells':
+      return part(d.bells, bars.length ? bars.some((b) => hasNotes(b.bells)) : harmony);
+    case 'Melody':
+      if (d.counter && bars.some((b) => hasNotes(b.counter))) return 'Second · ' + percent(d.counter);
+      return part(
+        d.lead,
+        bars.length ? bars.some((b) => hasNotes(b.melody)) : d.melody?.some((m) => hasNotes(m.notes)),
+      );
+    case 'Rhythm':
+      return !d.compTone
+        ? 'No tone'
+        : part(
+            d.comp,
+            bars.some((b) => /[xo]/i.test(b.comp ?? '')),
+          );
+    case 'Arpeggio':
+      return part(d.arp, harmony);
+    case 'Choir':
+      return part(d.choir, harmony);
+    case 'Pad':
+      return part(d.pad, harmony);
+    case 'Calls':
+      return percent(d.calls);
+  }
   return '';
 }

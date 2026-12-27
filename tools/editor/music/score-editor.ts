@@ -14,6 +14,8 @@
  * rewrites only the bars it touched, so files stay diffable.
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
+import { feedback, layerWarning, noteWarning, rangeWarning } from './feedback';
+import { drumSummary } from './controls';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
 import { KIT_DRUMS } from '../../../src/audio/bandKit';
@@ -251,6 +253,28 @@ export class ScoreEditor {
   private tool: 'Draw' | 'Erase' | 'Pan' = 'Draw';
   private pointer = -1;
 
+  // Blur runs between pointerdown and click. Preserve the original hit target
+  // until the browser delivers that click, even when the finger stays down.
+  private pressed = false;
+  private redraw = 0;
+  private down = () => { this.pressed = true; };
+  private up = () => {
+    this.pressed = false;
+    if(this.redraw) this.afterTap();
+  };
+  afterTap() {
+    clearTimeout(this.redraw);
+    if(this.pressed){this.redraw=-1;return;}
+    this.redraw = window.setTimeout(()=>{
+      if(this.pressed)return;
+      this.redraw=0;
+      this.sync();
+    },0);
+  }
+  clearGesture() {
+    this.sel=this.drag=null;
+    this.pointer=-1;
+  }
   reset() {
     this.pop?.remove();
     this.pop = this.sel = this.drag = null;
@@ -301,6 +325,9 @@ export class ScoreEditor {
     );
     this.el = h('div', { cls: 'score-editor' }, this.scoreBox, this.seq);
     this.bindRoll();
+    window.addEventListener('pointerdown',this.down,true);
+    window.addEventListener('pointerup',this.up,true);
+    window.addEventListener('pointercancel',this.up,true);
     this.sync();
   }
 
@@ -603,8 +630,7 @@ export class ScoreEditor {
         const now = on.size ? new Set(on) : new Set<string>(MUSIC_LAYERS);
         if (now.has(l)) now.delete(l);
         else now.add(l);
-        if (now.size === MUSIC_LAYERS.length) delete s.layers;
-        else s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
+        s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
         this.edited();
       };
       return c;
@@ -658,6 +684,11 @@ export class ScoreEditor {
       }
       this.host.playFrom(p, true);
     };
+    const group = h('div', { cls: 'se-chips' }, h('span', { cls: 'note', textContent: 'Plays' }), ...chips);
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Section layers');
+    const warning = h('div', {});
+    feedback(group, warning)(layerWarning(s.layers));
     this.tools.replaceChildren(
       h('span', { cls: 'se-dot', style: `--c:${SEC_COLORS[this.sec % SEC_COLORS.length]}` }),
       name,
@@ -672,7 +703,7 @@ export class ScoreEditor {
       dup,
       del,
       loop,
-      h('div', { cls: 'se-chips' }, h('span', { cls: 'note', textContent: 'Plays:' }), ...chips),
+      group, warning,
     );
   }
 
@@ -1241,7 +1272,7 @@ export class ScoreEditor {
       const inp = h('input', { maxLength: 256, value: b[k] ?? '', placeholder: ph, spellcheck: false });
       inp.onchange = () => {
         setKey(b, k, inp.value);
-        inp.classList.toggle('bad', parseNotes(inp.value.replace(/(^|\s)[-.|](?=\s|$)/g, ' ')).bad.length > 0);
+        check();
         this.host.changed();
         this.draw();
       };
@@ -1249,6 +1280,11 @@ export class ScoreEditor {
         if (e.key === 'Enter' || e.key === 'Escape') { inp.blur(); close(); }
       };
       const row = h('label', {}, h('span', { textContent: label }), inp);
+      const warn = feedback(inp, row);
+      const check = () => warn(k === 'comp' || k === 'beat' ? '' :
+        noteWarning(inp.value, ['bells','melody','counter','line'].includes(k)));
+      inp.oninput = check;
+      check();
       row.dataset.item = `score-bar.${k}`;
       return row;
     };
@@ -1362,41 +1398,16 @@ export class ScoreEditor {
             };
             return s;
           })(),
-          (() => {
-            const n = h('input', {
-              type: 'number',
-              min: '0',
-              max: '1',
-              step: '0.05',
-              value: String(tr.level ?? 0.7),
-              title: 'Level',
-              cls: 'se-lvl',
-            });
-            n.onchange = () => {
-              tr.level = cl(Number(n.value) || 0, 0, 1);
-              this.edited();
-            };
-            return n;
-          })(),
-          (() => {
-            const pan = h('input', {
-              type: 'number', min: '-1', max: '1', step: '0.1',
-              value: String(tr.pan ?? ''), placeholder: 'Pan', title: 'Pan · centre when empty', cls: 'se-lvl',
-            });
-            pan.setAttribute('aria-label', 'Drum ' + (ti + 1) + ' pan');
-            pan.onchange = () => {
-              if (pan.value) tr.pan = cl(pan.valueAsNumber, -1, 1);
-              else delete tr.pan;
-              this.edited();
-            };
-            return pan;
-          })(),
+          this.drumField(tr, ti, 'level'),
+          this.drumField(tr, ti, 'pan'),
         ],
         () => {
           tracks.splice(ti, 1);
           if (!tracks.length && beat === null) delete d.drumTracks;
           this.edited();
+          this.seq.querySelectorAll<HTMLElement>('.se-seq-row')[Math.max(0, Math.min(ti, tracks.length - 1))]?.focus();
         },
+        'Drum ' + (ti + 1),
       ),
     );
     const bl = this.seqRow(
@@ -1421,6 +1432,7 @@ export class ScoreEditor {
       (beat === null ? (d.drumTracks ??= []) : tracks).push({ sound: 'kick', steps: 'x... .... x... ....', level: 0.7 });
       if (!(d.drums! > 0)) d.drums = 0.8;
       this.edited();
+      this.seq.querySelectorAll<HTMLElement>('.se-seq-row')[this.seq.querySelectorAll('.se-seq-row').length - 2]?.focus();
     };
     const drop = h('button', { textContent: 'Remove beat', disabled: beat === null });
     drop.onclick = () => {
@@ -1440,13 +1452,38 @@ export class ScoreEditor {
       ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',
-        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
+        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. Drums · ${drumSummary(d)}.${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
       }),
       ...rows,
       bl,
       h('div', { cls: 'actions' }, add),
     );
     this.seq.querySelectorAll('.se-cells').forEach((row, i) => (row.scrollLeft = offsets[i] ?? 0));
+  }
+
+  private drumField(track: Track, index: number, key: 'level' | 'pan') {
+    const level = key === 'level';
+    const current = () => String(track[key] ?? (level ? 0.7 : ''));
+    const input = h('input', {
+      type: 'number', min: level ? '0' : '-1', max: '1', step: level ? '0.05' : '0.1',
+      value: current(), placeholder: level ? '0.7' : '0', title: level ? 'Level' : 'Pan · centre when empty', cls: 'se-lvl',
+    });
+    input.setAttribute('aria-label', 'Drum ' + (index + 1) + ' ' + key);
+    const label = h('label', {}, level ? 'Level' : 'Pan', input);
+    const warn = feedback(input, label);
+    input.onchange = () => {
+      const v = input.validity;
+      if (v.badInput || v.rangeUnderflow || v.rangeOverflow || (level && !input.value)) {
+        input.value = current();
+        warn(rangeWarning(input));
+        return;
+      }
+      warn('');
+      if (!input.value) delete track.pan;
+      else track[key] = input.valueAsNumber;
+      this.host.changed();
+    };
+    return label;
   }
 
   /** One row of cells for a step pattern (spaces and | ignored; written back in groups of four). */
@@ -1457,6 +1494,7 @@ export class ScoreEditor {
     hear: ((k: string) => void) | null,
     lead: HTMLElement[],
     remove: (() => void) | null,
+    label = 'Bassline',
   ) {
     const cells = (text ?? '').replace(/[\s|]/g, '').split('');
     const write = (cs: string[]) => set(cs.join('').replace(/(.{4})(?=.)/g, '$1 '));
@@ -1508,6 +1546,9 @@ export class ScoreEditor {
       grid,
       h('div', { cls: 'se-seq-r' }, h('small', { textContent: String(cells.length) }), less, more, dbl, x),
     );
+    row.tabIndex = -1;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
     row.dataset.len = String(cells.length);
     return row;
   }
@@ -1561,6 +1602,10 @@ export class ScoreEditor {
     this.tick();
   }
   dispose() {
+    window.removeEventListener('pointerdown',this.down,true);
+    window.removeEventListener('pointerup',this.up,true);
+    window.removeEventListener('pointercancel',this.up,true);
+    clearTimeout(this.redraw);
     this.stop();
     this.pop?.remove();
   }

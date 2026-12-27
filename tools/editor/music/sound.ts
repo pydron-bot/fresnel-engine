@@ -1,4 +1,6 @@
-import { groups, inactive, type Control } from './controls';
+import { feedback, layersOf, layerWarning, tidyKey, rangeWarning } from './feedback';
+import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
+import { drumDefault, summary, groups, inactive, type Control } from './controls';
 import { type MusicDef } from '../../../src/audio/musicTypes';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
@@ -36,13 +38,15 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
   input.setAttribute('aria-describedby', hint.id);
   const optional = c.fallback !== undefined;
   const fallback = () =>
-    key === 'chordMax'
-      ? (d.chordMin ?? 12)
-      : key === 'bellGapMax'
-        ? (d.bellGapMin ?? 3)
-        : key === 'counterStep'
-          ? (d.leadStep ?? '8ths')
-          : c.fallback;
+    key === 'drums'
+      ? drumDefault(d)
+      : key === 'chordMax'
+        ? (d.chordMin ?? 12)
+        : key === 'bellGapMax'
+          ? (d.bellGapMin ?? 3)
+          : key === 'counterStep'
+            ? (d.leadStep ?? '8ths')
+            : c.fallback;
   const value = d[key];
   const bool = key === 'echoSync' || key === 'swingAll';
   if (input instanceof HTMLSelectElement) {
@@ -63,7 +67,17 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
   }
   let initial = input.value;
   input.onchange = () => {
-    const raw = input.value.trim();
+    let raw = input.value.trim();
+    warn('');
+    if (key === 'key' && raw) {
+      const normalized = tidyKey(raw);
+      if (!normalized) {
+        warn('Unknown key “' + raw + '”. Kept the previous value. Try A minor.');
+        input.value = initial;
+        return;
+      }
+      raw = normalized;
+    }
     if (
       (!optional && !raw) ||
       input.validity.badInput ||
@@ -71,7 +85,7 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
       input.validity.rangeUnderflow ||
       (range?.[2] === 1 && !Number.isInteger(Number(raw)))
     ) {
-      input.reportValidity();
+      warn(range && input instanceof HTMLInputElement ? rangeWarning(input) : 'Enter a value.');
       input.value = initial;
       return;
     }
@@ -82,25 +96,68 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
   };
   const controls = el('div');
   controls.className = 'value';
+  let slider: HTMLInputElement | undefined;
+  if (range && range[2] <= 0.05 && range[1] - range[0] <= 4) {
+    slider = el('input');
+    slider.type = 'range';
+    slider.setAttribute('aria-label', label + ' slider');
+    [slider.min, slider.max, slider.step] = range.map(String);
+    slider.oninput = () => {
+      input.value = slider!.value;
+      Object.assign(d, { [key]: slider!.valueAsNumber });
+    };
+    slider.onchange = () => input.dispatchEvent(new Event('change'));
+    controls.append(slider);
+  }
   controls.append(input);
   if (unit) controls.append(el('small', unit));
   if (optional && !options) {
     const reset = el('button', '↺');
     reset.setAttribute('aria-label', 'Use default for ' + label);
 
-    reset.onclick = () =>
+    reset.onclick = () => {
+      warn('');
       write(() => {
         delete d[key];
       }, key);
+      input.focus();
+    };
     controls.append(reset);
   }
   item.append(title, info, controls, hint, note);
+  const warn = feedback(input, item);
+  const chips = el('div');
+  if (key === 'scoreThenLayers') {
+    chips.className = 'partLayers';
+    for (const name of MUSIC_LAYERS) {
+      const button = el('button', name);
+      button.onclick = () => {
+        const names = layersOf(d.scoreThenLayers || String(fallback()));
+        if (!names.delete(name)) names.add(name);
+        write(() => {
+          d.scoreThenLayers = [...names].join(' ');
+        }, key);
+      };
+      chips.append(button);
+    }
+    item.append(chips);
+  }
   parent.append(item);
   return () => {
     const why = inactive(key, d),
       auto = fallback(),
       v = d[key];
     input.value = initial = v === undefined ? '' : bool ? (v ? 'On' : 'Off') : String(v);
+    if (slider) slider.value = String(v ?? auto);
+    if (key === 'scoreThenLayers') {
+      const names = layersOf(d.scoreThenLayers || String(auto));
+      for (const button of chips.querySelectorAll('button')) {
+        const active = names.has(button.textContent!);
+        button.setAttribute('aria-pressed', String(active));
+        button.disabled = active && names.size === 1;
+      }
+      warn(layerWarning(input.value));
+    }
     if (optional) {
       if (input instanceof HTMLSelectElement) input.options[0].textContent = 'Auto · ' + auto;
       else {
@@ -112,7 +169,7 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
     }
     note.textContent = [
       why,
-      optional && v === undefined && !options ? 'Auto · ' + auto + (unit ? ' ' + unit : '') : '',
+      optional && !options ? (v === undefined ? 'Auto · ' : 'Default · ') + auto + (unit ? ' ' + unit : '') : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -142,10 +199,7 @@ export function soundControls(root: HTMLElement, d: MusicDef, save: (key: keyof 
     heading.append(value);
     group.append(heading, grid);
     refresh.push(() => {
-      const v = d[fields[0].key] ?? fields[0].fallback;
-      value.textContent = typeof v === 'number' ? (v ? Math.round(v * 100) + '%' : 'Off') : String(v);
-      if (name === 'Room and echo') value.textContent = 'Room · ' + (d.room ?? 6.5) + ' s';
-      if (name === 'Chords' && d.score?.length) value.textContent = 'Score';
+      value.textContent = summary(name, d);
     });
     for (const field of fields) refresh.push(row(grid, d, field, write));
     for (const tip of group.querySelectorAll<HTMLParagraphElement>('p[id]'))
@@ -156,4 +210,5 @@ export function soundControls(root: HTMLElement, d: MusicDef, save: (key: keyof 
     root.append(group);
   }
   update();
+  return update;
 }

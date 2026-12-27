@@ -1,5 +1,6 @@
 import { MUSIC_LAYERS, MUSIC_OVERLAYS, type MusicDef } from '../../../src/audio/musicTypes';
 import { musicChoices } from '../../../src/experimental/sceneMusic';
+import { feedback, noteWarning, layerWarning, rangeWarning } from './feedback';
 import { inactive } from './controls';
 
 const layers = [...MUSIC_LAYERS, ...MUSIC_OVERLAYS];
@@ -31,6 +32,12 @@ function field(
   input.placeholder = placeholder;
   input.value = String(value ?? '');
   input.required = required;
+  row.append(input);
+  const warn = feedback(input, row);
+  const check = () =>
+    warn(['Notes', 'Bells', 'Bass'].includes(label) ? noteWarning(input.value, placeholder === 'E5 - . D5') : '');
+  check();
+  input.oninput = check;
   let last = input.value;
   input.onchange = () => {
     const text = input.value.trim();
@@ -41,14 +48,14 @@ function field(
       (range?.[2] === 1 && !Number.isInteger(Number(text))) ||
       (!text && required)
     ) {
-      input.reportValidity();
+      warn(range ? rangeWarning(input) : 'Enter a value.');
       input.value = last;
       return;
     }
     change(text);
     input.value = last = text;
+    check();
   };
-  row.append(input);
   parent.append(row);
   return input;
 }
@@ -74,10 +81,19 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
   function list(key: 'chords' | 'sections' | 'melody', name: string, title: string, help: string, max: number) {
     const box = section(key, title, help);
     const rows = d[key] ?? [];
+    function rebuild(index: number) {
+      save(key, true);
+      const box = root.querySelector<HTMLElement>('#part-' + key)!;
+      const rows = box.querySelectorAll<HTMLElement>('.part');
+      (rows[Math.min(index, rows.length - 1)] ?? box.querySelector<HTMLElement>(':scope > button'))?.focus();
+    }
     rows.forEach((_, i) => {
       const row = element('div');
       row.className = 'part';
       const label = element('strong', name + ' ' + (i + 1));
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', label.textContent!);
+      row.tabIndex = -1;
       row.append(label);
       if (key === 'chords') {
         const chord = d.chords![i];
@@ -146,25 +162,30 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
             if (active.has(layer)) active.delete(layer);
             else active.add(layer);
             s.layers = Array.from(active).join(' ');
+            warn(layerWarning(s.layers));
             b.setAttribute('aria-pressed', String(active.has(layer)));
             save(key);
           });
           b.setAttribute('aria-pressed', String(active.has(layer)));
         }
+        chips.setAttribute('role', 'group');
+        chips.setAttribute('aria-label', 'Section layers');
         row.append(chips);
+        const warn = feedback(chips, row);
+        warn(layerWarning(s.layers));
       }
       const actions = element('div');
       for (const delta of [-1, 1]) {
         const to = i + delta;
         button(actions, delta < 0 ? 'Earlier' : 'Later', () => {
           [rows[i], rows[to]] = [rows[to], rows[i]];
-          save(key, true);
+          rebuild(to);
         }).disabled = to < 0 || to >= rows.length;
       }
       button(actions, 'Remove', () => {
         rows.splice(i, 1);
         if (!rows.length) delete d[key];
-        save(key, true);
+        rebuild(i);
       }).disabled = key === 'chords' && !d.score?.length && rows.length === 1;
       row.append(actions);
       box.append(row);
@@ -173,7 +194,7 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
       if (key === 'chords') (d.chords ??= []).push({ notes: 'C3 E3 G3' });
       else if (key === 'sections') (d.sections ??= []).push({ chords: 4, layers: 'pad bass bells' });
       else (d.melody ??= []).push({ notes: 'E5 - . D5' });
-      save(key, true);
+      rebuild((d[key]?.length ?? 1) - 1);
     }).disabled = rows.length >= max;
   }
   list('chords', 'Chord', 'Chord palette', 'The first chord is home. Write notes from low to high.', 12);
