@@ -10,27 +10,35 @@
     <header>
       <a href="./home.html" title="Studio home" aria-label="Studio home">◈</a
       ><strong>CURBSIDE <small>STUDIO</small></strong>
-      <select id="world" aria-label="World">
-      </select>
+      <select id="world" aria-label="World"></select>
       <button id="newTown">New town</button>
       <button id="open">Import</button
       ><input hidden type="file" accept=".json,application/json" id="file" /><button id="export">Export</button
       ><button id="drive" class="accent">▶ Test drive</button>
     </header>
-    <dialog id="newSheet"><form method="dialog">
-      <h2>New coastal town</h2>
-      <label>Town name <input id="townName" type="text" maxlength="30" required autofocus></label>
-      <p>Start with one street and a district. Your other drafts stay on this device.</p>
-      <button class="accent" value="create">Create town</button> <button formnovalidate value="cancel">Cancel</button>
-    </form></dialog>
-    <dialog id="issues"><h2>Before you drive</h2><div id="findings"></div>
- <div class="row"><button id="keep">Keep editing</button><button class="accent" id="anyway">Drive anyway</button></div></dialog>
- <main>
+    <dialog id="newSheet">
+      <form method="dialog">
+        <h2>New coastal town</h2>
+        <label>Town name <input id="townName" type="text" maxlength="30" required autofocus /></label>
+        <p>Start with one street and a district. Your other drafts stay on this device.</p>
+        <button class="accent" value="create">Create town</button>
+        <button formnovalidate value="cancel">Cancel</button>
+      </form>
+    </dialog>
+    <dialog id="issues">
+      <h2>Before you drive</h2>
+      <div id="findings"></div>
+      <div class="row">
+        <button id="keep">Keep editing</button><button class="accent" id="anyway">Drive anyway</button>
+      </div>
+    </dialog>
+    <main>
       <section id="view">
         <canvas id="map" aria-label="Map. Drag to pan and tap a feature to inspect it."></canvas>
         <nav>
           <button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button
-          ><button id="spawn">Set start</button><button id="reset">Original</button><button id="check">Check</button>
+          ><button id="spawn">Set start</button><button id="reset">Original</button
+          ><button id="check">Check</button>
         </nav>
         <div id="zoom">
           <button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button
@@ -40,8 +48,8 @@
       </section>
       <aside>
         <div id="tabs">
-          <button id="build">Build</button><button id="assets">Assets</button><button id="details">Inspector</button
-          ><button id="jobs">Activities</button>
+          <button id="build">Build</button><button id="assets">Assets</button
+          ><button id="details">Inspector</button><button id="jobs">Activities</button>
         </div>
         <div id="blueprint" hidden></div>
         <div id="library">

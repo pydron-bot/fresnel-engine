@@ -155,46 +155,66 @@ export function removeStreet(m: MapFile, id: string) {
   );
 }
 
-export function polygon(points:Point[]){
- const pts=points.slice();
- if(pts.length>3&&gap(pts[0],pts.at(-1)!)<2)pts.pop();
- const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
- const n=pts.length;
- if(n<3)throw Error('Mark at least three corners.');
- let area=0;
- for(let i=0;i<n;i++){
-  const a=pts[i],b=pts[(i+1)%n];
-  area+=a.x*b.z-b.x*a.z;
-  if(gap(a,b)<.1)throw Error('Move the corners apart.');
-  for(let j=i+2;j<n;j++){
-   if(!i&&j===n-1)continue;
-   const c=pts[j],d=pts[(j+1)%n];
-   if(cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&
-     Math.min(a.x,b.x)<=Math.max(c.x,d.x)&&Math.min(c.x,d.x)<=Math.max(a.x,b.x)&&
-     Math.min(a.z,b.z)<=Math.max(c.z,d.z)&&Math.min(c.z,d.z)<=Math.max(a.z,b.z))
-     throw Error('The outline crosses itself. Move a corner.');
+export function polygon(points: Point[]) {
+  const pts = points.slice();
+  if (pts.length > 3 && gap(pts[0], pts.at(-1)!) < 2) pts.pop();
+  const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+  const n = pts.length;
+  if (n < 3) throw Error('Mark at least three corners.');
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i],
+      b = pts[(i + 1) % n];
+    area += a.x * b.z - b.x * a.z;
+    if (gap(a, b) < 0.1) throw Error('Move the corners apart.');
+    for (let j = i + 2; j < n; j++) {
+      if (!i && j === n - 1) continue;
+      const c = pts[j],
+        d = pts[(j + 1) % n];
+      if (
+        cross(a, b, c) * cross(a, b, d) <= 0 &&
+        cross(c, d, a) * cross(c, d, b) <= 0 &&
+        Math.min(a.x, b.x) <= Math.max(c.x, d.x) &&
+        Math.min(c.x, d.x) <= Math.max(a.x, b.x) &&
+        Math.min(a.z, b.z) <= Math.max(c.z, d.z) &&
+        Math.min(c.z, d.z) <= Math.max(a.z, b.z)
+      )
+        throw Error('The outline crosses itself. Move a corner.');
+    }
   }
- }
- if(Math.abs(area)<8)throw Error('Draw a larger area.');
- return pts.map(asPt);
+  if (Math.abs(area) < 8) throw Error('Draw a larger area.');
+  return pts.map(asPt);
 }
 
-import type {MapLot} from '../curbside-city/workshop/mapFile';
-export const lotKinds = ['house','trailer','shop','motel','boathouse','lighthouse','police','fire','hospital','building'] as const;
-export function placeLot(m:MapFile,p:Point,source?:MapLot){
- const base=source?structuredClone(source):{kind:'house' as const,w:12,d:9,h:5,rot:0,wall:0,roof:0,seed:.4};
- m.lots.push({...base,id:uniqueId(m.lots,'lot'),...p});
+import type { MapLot } from '../curbside-city/workshop/mapFile';
+export const lotKinds = [
+  'house',
+  'trailer',
+  'shop',
+  'motel',
+  'boathouse',
+  'lighthouse',
+  'police',
+  'fire',
+  'hospital',
+  'building',
+] as const;
+export function placeLot(m: MapFile, p: Point, source?: MapLot) {
+  const base = source
+    ? structuredClone(source)
+    : { kind: 'house' as const, w: 12, d: 9, h: 5, rot: 0, wall: 0, roof: 0, seed: 0.4 };
+  m.lots.push({ ...base, id: uniqueId(m.lots, 'lot'), ...p });
 }
-export function setLotKind(l:MapLot,kind:MapLot['kind']){
- l.kind=kind;
- if(kind==='building'){
-  l.style??='residential';
-  l.rot=Math.round(l.rot/(Math.PI/2))*(Math.PI/2);
-  delete l.sign;
- }else{
-  delete l.style;
-  delete l.box;
-  l.wall??=0;
-  l.roof??=0;
- }
+export function setLotKind(l: MapLot, kind: MapLot['kind']) {
+  l.kind = kind;
+  if (kind === 'building') {
+    l.style ??= 'residential';
+    l.rot = Math.round(l.rot / (Math.PI / 2)) * (Math.PI / 2);
+    delete l.sign;
+  } else {
+    delete l.style;
+    delete l.box;
+    l.wall ??= 0;
+    l.roof ??= 0;
+  }
 }

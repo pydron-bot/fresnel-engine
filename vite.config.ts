@@ -41,6 +41,8 @@ export default defineConfig({
         }
         const specialist = (source: string) =>
           source.replace('</body>', '<script type="module" src="../studio/shell/return.ts"></script></body>');
+        if (ctx.filename === resolve(__dirname, 'examples/curbside-city/index.html'))
+          return html.replace('</body>', '<script type="module" src="../studio/driveReturn.ts"></script></body>');
         if (['studio/curbside', 'studio/director', 'tethered/editor'].some(page => ctx.filename === resolve(__dirname, 'examples/' + page + '.html')))
           return specialist(html);
         if (ctx.filename === resolve(__dirname, 'examples/studio/music.html'))
