@@ -1,5 +1,21 @@
 # Studio work log
 
+## Job 45 · complete · feat/studio-games at 333b9a82
+
+[Integration guide, reproductions and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-games/docs/roadmap/studio-games.md). From 16d1ba6a, merged rc.90 ef2704a5, then 4207c9f0 and 3b43e48b in order. Kept the review changes for draft IDs, selected return, fresh saves, two tabs, second roads and junction width, payphones and new warnings only. Removed Studio's duplicate cap and timer. The road graph now sets Quay's crowd at 18 walkers, 18 parked and six moving vehicles on 262 m of street.
+
+The 51 to 52 in Node came from the shared loading placeholder first drawing on a later lap. Nine terrains, 39 windmill shapes and three primitive shapes gave 51 until then. Same 153 render objects. Cache hits now yield a task before GLB parsing to allow mounting and cancellation. The original walk passed three consecutive times and again in the full suite.
+
+Reproduced 67 to 80 in the browser by moving west and back in Edit, then playing before the editor drew the final models. Column 4's invisible edit copy held all 13 newly uploaded shapes on return. Play now releases hidden editor objects and palette references after the handoff, with the reverse order on Stop. The same probe went 54 to 54. Original WebGL 2 test returned to 55 each of six laps, collected heap 41.1 to 41.5 MiB. Added two tests. No resource threshold changed.
+
+Both Quay touch scripts passed including the hosted download. Restored landscape for the second drive after a timeout on the rotation prompt following the portrait two-tab test. Phone software WebGPU peaks were 69 draws and 67,247 triangles for short Quay, 95 and 69,904 with two windmills, the five-step job, dialogue, second race, timeout and retry. Zero new pipelines in both. Slipway by touch passed via the hub and standalone. All eight match histories matched the pre-file game at a2c98d7e tick for tick. Private room ran 120 ticks on both peers and refused a mismatched file.
+
+Typecheck, 6,003 unit passes with one existing skip, library, package, Studio and site builds, all 30 Studio scripts, Curbside Studio and test:trees passed. No hardware phone figures. Short steps still rely on the external observer until Job 46.
+
+Integration note for the lead. I found Jobs 40 and 41 on the town review branches. The town Play and export files are absent from the rc.90 integration base and rc.91 at 0fef976b. I kept this merge to the three requested branches.
+
+Suggested changelog — Draw and test Curbside towns with custom models and longer jobs, create TETHER arenas and release hidden Worlds models during Play.
+
 ## Job 44 · complete · feat/curbside-maker-2 at 4207c9f0
 
 [Guide, controls and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker-2/docs/roadmap/curbside-maker-2.md). Built Quay by touch in 38 taps plus fields and a file selection. One GLB, two placements rotated 30 degrees, twice normal size, only one solid. The five-step delivery showed its call and custom ending, paid out and the selected second race recorded the only win. Edit town returned to its start. A separate origin served the JSON download, with no saved draft. Both models and collisions matched. Waiting out the deadline there reopened the briefing without paying and a tap restarted the job. A separate import from a generated Windmill ridge .fworld passed. The seven shipped maps exported byte for byte as in a2c98d7e.
