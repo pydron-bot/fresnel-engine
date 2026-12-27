@@ -235,12 +235,21 @@ export class TownTraffic<G extends StreetGraph> {
       m.turns = (m.turns ?? 0) + 1;
       if (!index) return;
       const { r, dir, s } = choices[index - 1];
+      // Oncoming traffic keeps to the other side. A car does not turn through a crossing it is in, and goes straight on.
+      const here = roadStation(m.road, arm.s),
+        there = roadStation(r, s);
+      const across = (here.dx * there.dz - here.dz * there.dx) * dir * m.direction < 0;
       if (
         this.cars.some(
           (car) =>
             car !== m &&
             !this.detached.has(car) &&
-            ((car.road === r && Math.abs(car.s - s) < 6) ||
+            ((across &&
+              car.road === m.road &&
+              car.direction !== m.direction &&
+              !car.bend &&
+              Math.abs(car.s - arm.s) < arm.reach + 3.2) ||
+              (car.road === r && Math.abs(car.s - s) < 6) ||
               (car.bend?.target === r && Math.abs(car.bend.end - s) < 6)),
         )
       )
@@ -282,7 +291,8 @@ export class TownTraffic<G extends StreetGraph> {
       const occupied = this.cars.some(
         (other) =>
           !this.detached.has(other) &&
-          other.road !== m.road &&
+          other !== m &&
+          (other.road !== m.road || (!!other.bend && other.bend.target !== m.road)) &&
           c.arms.some((h) => h.id === other.road.id && Math.abs(other.s - h.s) < h.reach + 2),
       );
       if (occupied || this.routes.signal(i, m.road.id, this.time) !== 'green') room = Math.min(room, gap);

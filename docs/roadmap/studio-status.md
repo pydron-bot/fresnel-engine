@@ -1,5 +1,9 @@
 # Studio work log
 
+## Jobs 38 to 41 · review before release · wip/rev-towns
+
+Escape on foot returns to Play with every button, and Ctrl+Z does nothing there. A curved bridge has a floor on the outside of its bend, also in Trail Valley. On WebGL 2 the engine gives the memory of a disposed geometry back, so redrawing a town no longer grows. A town has a budget of roads, metres, buildings and woods with a message in words, and the same one holds for a sketch file. A pinned house stands on the ground as it is now. Cars no longer turn through oncoming ones. The browser checks that start their own server load the Studio configuration, so the first run on a fresh machine finds the town player.
+
 ## Job 39 · shapes of land · feat/studio-land
 
 Based on feat/studio-towns, including its traffic adapter and map repair. [How to use the tools, screenshots and limits](studio-land.md). Both road trials have **Land**. Each feature retains its ID and supports reshape, redraw, reverse and delete. Road grading follows the new ground. Slope rules use the final heights and explicit paint wins. Dry trials only gain a water surface while a coast or river exists.

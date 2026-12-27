@@ -1,4 +1,4 @@
-import { resizeTownHouse, streetFrontage, townKinds, type TownKind } from '../../src/experimental/town';
+import { resizeTownHouse, streetFrontage, townKinds, townLimits, type TownKind } from '../../src/experimental/town';
 import type { RoadProject } from './roadProject';
 import { townBytes, townFile, readTown } from '../../src/experimental/townFile';
 import './town.css';
@@ -182,7 +182,11 @@ export function townPanel(
     if (update(() => project.edit((_, town) => Object.assign(town, t)))) {
       panel.close();
       notify(
-        project.plan.houses.length + ' houses · ' + project.plan.props.length + ' street and woodland objects',
+        project.plan.houses.length +
+          (project.plan.full ? ' of ' + townLimits.houses + ' houses, no room for more' : ' houses') +
+          ' · ' +
+          project.plan.props.length +
+          ' street and woodland objects',
       );
     } else {
       t = structuredClone(project.town);

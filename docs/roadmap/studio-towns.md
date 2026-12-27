@@ -44,7 +44,7 @@ The street and sidewalk graphs are available as `traffic.routes.streets` and `tr
 
 ## Scope
 
-Traffic runs on a fixed 30 Hz clock. Cars queue, follow lights and wait for an occupied crossing to clear. Drivers pick a lane through each junction and turn around at the ends. They do not plan trips to destinations. There is no player collision simulation in the automatic camera ride. Lamp glow uses sprites. The trial caps buildings at 40 and props at 500.
+Traffic runs on a fixed 30 Hz clock. Cars queue, follow lights and wait for an occupied crossing to clear. A car that would have to turn through oncoming traffic goes straight on. Drivers pick a lane through each junction and turn around at the ends. They do not plan trips to destinations. There is no player collision simulation in the automatic camera ride. Lamp glow uses sprites. A town has room for 32 roads with 2,000 m between them, 40 buildings, 16 woods and 500 props. Streets fill in the order you drew them, and Studio says so when one stays empty because all 40 buildings stand. A longer road is refused before it is laid out. A sketch saved with more roads still opens and can be made smaller. A pinned house keeps its place and stands on the ground as it is now, so it rises with a terrace shaped below it.
 
 ## Original trial views and measurements (Job 38)
 

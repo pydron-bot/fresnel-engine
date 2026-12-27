@@ -1,4 +1,4 @@
-import { emptyTown, planTown, type TownDocument, type TownSettings } from '../../src/experimental/town';
+import { checkTownRoads, emptyTown, planTown, type TownDocument, type TownSettings } from '../../src/experimental/town';
 import { roadStyles, type RoadAlignment, type RoadDesign } from '../../src/experimental/worldRoads';
 import type { StudioTile } from '../../src/experimental/worldTiles';
 
@@ -71,6 +71,7 @@ export class RoadProject {
     change(copy.roads, copy.town);
     copy.town.fronts = copy.town.fronts.filter((f) => copy.roads.some((r) => r.id === f.road));
     if (JSON.stringify(before) === JSON.stringify(copy)) return;
+    checkTownRoads(copy.roads, before.roads);
     this.apply(copy);
     this.past.push(before);
     if (this.past.length > 80) this.past.shift();

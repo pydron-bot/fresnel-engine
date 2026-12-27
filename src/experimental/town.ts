@@ -52,6 +52,24 @@ export interface TownProp extends RoadPoint {
   turn: number;
   seed: number;
 }
+/** What one town holds. The length is measured along the drawn points, in metres. */
+export const townLimits = { roads: 32, length: 2000, houses: 40, woods: 16 } as const;
+const drawn = (roads: RoadDesign[]) =>
+  roads.reduce(
+    (sum, r) =>
+      r.points.reduce((s, p, i) => s + (i ? Math.hypot(p.x - r.points[i - 1].x, p.z - r.points[i - 1].z) : 0), sum),
+    0,
+  );
+/**
+ * Refuse more or longer roads than a phone can draw, before any of them is laid out. With `before`, roads that were
+ * already over a limit may stay and shrink, only not grow.
+ */
+export function checkTownRoads(roads: RoadDesign[], before: RoadDesign[] = []) {
+  if (roads.length > Math.max(townLimits.roads, before.length))
+    throw Error('This town has room for ' + townLimits.roads + ' roads.');
+  if (drawn(roads) > Math.max(townLimits.length, drawn(before)))
+    throw Error('This town has room for ' + townLimits.length + ' m of road. Draw a shorter one or delete another.');
+}
 export const emptyTown = (): TownSettings => ({
   cars: 8,
   people: 10,
@@ -182,8 +200,9 @@ function validateTown(t: TownSettings) {
   }
   if (t.water !== null) within(t.water, -12, 12);
   within(t.fronts.length, 0, 64);
-  within(t.woods.length, 0, 16);
-  within(t.pinned.length, 0, 40);
+  if (t.woods.length > townLimits.woods) throw Error('This town has room for ' + townLimits.woods + ' woods.');
+  if (t.pinned.length > townLimits.houses)
+    throw Error('This town has room for ' + townLimits.houses + ' buildings.');
   for (const f of t.fronts) {
     if (![-1, 0, 1].includes(f.side) || !Array.isArray(f.kinds) || !f.kinds.every((k) => townKinds.includes(k)))
       throw Error('Unknown frontage');
@@ -271,8 +290,10 @@ export function planTown(source: StudioTile[], doc: TownDocument) {
   };
   const water = townWater(t);
   const dry = (y: number) => Number.isFinite(y) && (water === null || y > water + 0.12);
+  /** Set once a lot stayed empty only because the town has all its buildings. */
+  let full = false;
   function place(h: TownHouse) {
-    if (houses.length >= 40 || houses.some((q) => housesOverlap(q, h) || q.id === h.id)) return false;
+    if (full || houses.some((q) => housesOverlap(q, h) || q.id === h.id)) return false;
     if (layout.roads.some((r) => r.line.some((p) => near(h, p, r.style.width / 2 + r.style.sidewalk + 0.45))))
       return false;
     const [u, v] = axes(h);
@@ -288,7 +309,12 @@ export function planTown(source: StudioTile[], doc: TownDocument) {
         high = Math.max(high, y);
       }
     if (high - low > 2.5) return false;
-    houses.push(t.pinned.includes(h) ? { ...h } : { ...h, y: high + 0.015 });
+    if (houses.length >= townLimits.houses) {
+      full = true;
+      return false;
+    }
+    // A pinned house keeps its place, not its height: the ground below it may have been shaped since.
+    houses.push({ ...h, y: high + 0.015 });
     return true;
   }
   for (const h of t.pinned)
@@ -374,5 +400,5 @@ export function planTown(source: StudioTile[], doc: TownDocument) {
           prop('tree', x + a.x, z + a.z, 0, seed);
       }
   }
-  return { tiles, layout, houses, props };
+  return { tiles, layout, houses, props, full };
 }

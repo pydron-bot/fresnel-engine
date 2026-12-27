@@ -21,6 +21,19 @@ try {
       errors.push(e.message);
       console.error(e.message);
     });
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype,
+        { createVertexArray, deleteVertexArray } = gl;
+      window.__vertexArrays = 0;
+      gl.createVertexArray = function () {
+        window.__vertexArrays++;
+        return createVertexArray.call(this);
+      };
+      gl.deleteVertexArray = function (vao) {
+        window.__vertexArrays--;
+        deleteVertexArray.call(this, vao);
+      };
+    });
     const session = await page.context().newCDPSession(page);
     const tap = (s) => (phone ? page.tap(s) : page.click(s));
     const ready = () =>
@@ -102,6 +115,17 @@ try {
     assert.equal((await state()).roads.length, 0);
     await tap('#undo');
     assert.deepEqual(await state(), original);
+    // A whole town drawn again and again: WebGL keeps a deleted buffer for as long as a vertex array names it.
+    const counts = [];
+    for (let i = 0; i < 6; i++) {
+      for (const id of ['#redo', '#undo']) {
+        await tap(id);
+        await page.waitForFunction(() => window.__roads.view.metrics.ready, null, { timeout: 60000 });
+      }
+      counts.push(await page.evaluate(() => window.__vertexArrays));
+    }
+    console.log(label, 'vertex arrays after each undo', counts.join(' '));
+    assert.ok(counts.at(-1) <= counts[1], 'vertex arrays of earlier towns are kept');
     await tap('#redo');
     await tap('#new');
     await hit({ x: -53, z: 27 });

@@ -128,6 +128,18 @@ try {
     }
     await play('');
     await tap('#leaveTown');
+    if (!phone) {
+      // On foot Escape is the same as Stop, once, also held down. Undo has nothing on screen to act on.
+      await tap('#walk');
+      await page.keyboard.press('Control+z');
+      assert.equal(await page.locator('.townPad').count(), 1);
+      await page.keyboard.down('Escape');
+      await page.keyboard.down('Escape');
+      await page.keyboard.up('Escape');
+      assert.equal(await page.locator('.townPad').count(), 0);
+      assert.equal(await page.evaluate(() => window.__roads.view.mode), 'play');
+      for (const id of ['#town', '#walk', '#edit']) assert.ok(await page.locator(id).isVisible(), id);
+    }
     assert.deepEqual(await sketch(), saved);
     assert.equal(await page.locator('.townPad').count(), 0);
     if (phone) await page.setViewportSize({ width: 844, height: 390 });

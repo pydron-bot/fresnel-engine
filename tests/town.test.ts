@@ -2,6 +2,7 @@ import { RoadGraph } from '../src/ai/roadGraph';
 import { expect, it } from 'vitest';
 import { townRoutes, townNavigation, TownTraffic } from '../src/experimental/townTraffic';
 import { layoutRoads, roadStyles } from '../src/experimental/worldRoads';
+import { newLandShape } from '../src/experimental/townLand';
 import { sampleWorld } from '../tools/editor/worldSamples';
 
 const { tiles } = sampleWorld();
@@ -79,7 +80,12 @@ it('moves a whole street across tiles but reserves a hand-edited lot until relea
   d.town.pinned.push({ ...fixed, palette: 2 });
   for (const p of d.roads[0].points) p.z += 2;
   const next = planTown(source, d);
-  expect(next.houses.find((h) => h.id === fixed.id)).toEqual({ ...fixed, palette: 2 });
+  expect(next.houses.find((h) => h.id === fixed.id)).toEqual({
+    ...fixed,
+    palette: 2,
+    // On the ground as it is now, which the road beside it grades anew.
+    y: expect.closeTo(fixed.y, 3),
+  });
   expect(next.houses.find((h) => h.id === other.id)?.z).toBeCloseTo(other.z + 2);
   d.town.pinned[0].z = 54;
   expect(() => planTown(source, d)).toThrow(/pinned/);
@@ -171,4 +177,76 @@ it('lays out a mill and separate warehouse lots on the two Dockside streets', ()
   expect(houses.some((h) => h.kind === 'factory')).toBe(true);
   expect(houses.filter((h) => h.kind === 'warehouse').length).toBeGreaterThan(1);
   for (const h of houses) expect(dockBuilding(h).levels).toHaveLength(3);
+});
+
+import { checkTownRoads, emptyTown, streetFrontage, townLimits } from '../src/experimental/town';
+import { townSource } from '../tools/editor/townSite';
+
+it('sets a pinned house on the ground as it is now', () => {
+  const source = townSource('flat'),
+    house = { id: 'h', kind: 'cottage' as const, width: 7.6, depth: 6, turn: 0, seed: 1, palette: 0, x: 0, y: -0.09, z: 0 };
+  const town = { ...emptyTown(), pinned: [house] };
+  expect(planTown(source, { roads: [], town }).houses[0].y).toBeCloseTo(-0.105);
+  const terrace = { ...newLandShape('L1', 'terrace'), radius: 20, amount: 4, points: [{ x: 0, z: 0 }] };
+  expect(planTown(source, { roads: [], town: { ...town, land: { shapes: [terrace], rules: [] } } }).houses[0].y).toBeCloseTo(4.015);
+});
+const streets = (count: number, half = 55) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: 'S' + i,
+    style: { ...roadStyles.Lane },
+    points: [-half, half].map((x) => ({ x, y: 0, z: -56 + (112 * i) / Math.max(1, count - 1) })),
+  }));
+it('refuses more roads than a town holds, in the editor and in a file, and keeps what an older save has', () => {
+  const source = townSource('flat');
+  for (const [roads, said] of [
+    [streets(33, 5), /32 roads/],
+    [streets(20), /2000 m of road/],
+  ] as const) {
+    const project = new RoadProject(source, roads.slice(0, 1), emptyTown());
+    expect(() => project.edit((ds) => void ds.push(...structuredClone(roads.slice(1))))).toThrow(said);
+    expect(project.designs).toHaveLength(1);
+    expect(project.canUndo).toBe(false);
+    expect(() => readTown(JSON.stringify(townFile(source, { roads, town: emptyTown() })))).toThrow(said);
+    // Saved before there was a limit: it opens, can be made smaller and undone, only not larger.
+    const old = new RoadProject(source, roads, emptyTown());
+    old.edit((ds) => ds.pop());
+    old.undo();
+    expect(old.designs).toHaveLength(roads.length);
+    expect(() => old.edit((ds) => void ds.push({ ...streets(1)[0], id: 'more' }))).toThrow(said);
+  }
+  expect(() => checkTownRoads(streets(32, 5))).not.toThrow();
+});
+it('says when a street stays empty because the town has all its buildings', () => {
+  const fill = (count: number) => {
+    const roads = streets(count).map((r) => ({ ...r, style: { ...roadStyles.Street } }));
+    return planTown(townSource('flat'), { roads, town: { ...emptyTown(), fronts: roads.map((r) => streetFrontage(r.id)) } });
+  };
+  expect(fill(1).full).toBe(false);
+  const all = fill(4);
+  expect(all.houses).toHaveLength(townLimits.houses);
+  expect(all.full).toBe(true);
+});
+it('never turns a car through oncoming traffic, and still turns often', () => {
+  const { layout } = planTown(townSource('flat'), {
+    roads: [-20, 20].flatMap((c, i) => [
+      { id: 'a' + i, style: roadStyles.Street, points: [-55, 55].map((x) => ({ x, y: 0, z: c })) },
+      { id: 'b' + i, style: roadStyles.Street, points: [-55, 55].map((z) => ({ x: c, y: 0, z })) },
+    ]),
+    town: emptyTown(),
+  });
+  const traffic = new TownTraffic(layout, 16, 0, RoadGraph);
+  let turns = 0,
+    closest = Infinity;
+  for (let i = 0; i < 400 * 2; i++) {
+    const roads = traffic.cars.map((c) => c.road);
+    for (let k = 0; k < 15; k++) traffic.advance(1 / 30 + 1e-9);
+    turns += traffic.cars.filter((c, j) => c.road !== roads[j]).length;
+    const at = traffic.cars.map((c) => traffic.pose(c, false));
+    at.forEach((p, j) => {
+      for (const q of at.slice(j + 1)) closest = Math.min(closest, Math.hypot(p.x - q.x, p.z - q.z));
+    });
+  }
+  // A car is 1.92 m wide.
+  expect(closest).toBeGreaterThan(1.92);
+  expect(turns).toBeGreaterThan(70);
 });

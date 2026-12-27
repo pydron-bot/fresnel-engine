@@ -15,6 +15,7 @@ import {
   docksideTown,
   harbourTown,
   emptyTown,
+  townLimits,
   type TownDocument,
 } from '../../src/experimental/town';
 import { landPanel } from './landPanel';
@@ -296,6 +297,8 @@ export async function startRoads() {
   }
   const strokes: number[] = [];
   function map() {
+    // The map takes the walking controls away, so their full-screen layout goes too.
+    document.body.removeAttribute('data-walk');
     drag = undefined;
     strokes.length = 0;
     draft = null;
@@ -311,6 +314,8 @@ export async function startRoads() {
       handles();
       return false;
     }
+    // Draw first. A town that can't be drawn must not be what opens next time.
+    v.rebuild();
     if (!blocked) {
       try {
         // Also check before writing in case the storage event is still queued.
@@ -329,7 +334,6 @@ export async function startRoads() {
         warning = 'Storage unavailable · Changes stay in this tab';
       }
     }
-    v.rebuild();
     map();
     return true;
   }
@@ -449,6 +453,16 @@ export async function startRoads() {
       road = project.designs.length - 1;
       point = 0;
       ui();
+      const empty = !project.plan.houses.some((h) => h.id.startsWith(next.id + '/'));
+      if (project.plan.full && auto.checked && !blocked && !warning)
+        notify(
+          townLimits.houses +
+            ' of ' +
+            townLimits.houses +
+            ' buildings stand. ' +
+            next.id +
+            (empty ? ' stays empty.' : ' is only partly filled.'),
+        );
     }
   };
   get('insert').onclick = () => {
@@ -634,8 +648,9 @@ export async function startRoads() {
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('lostpointercapture', cancel);
   window.addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog[open]')) return;
-    if (e.key === 'Escape') map();
+    // On foot or driving, Escape belongs to the walking controls and there is nothing on screen to undo.
+    if (document.querySelector('dialog[open]') || document.body.hasAttribute('data-walk')) return;
+    if (e.key === 'Escape' && !e.repeat) map();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       get(e.shiftKey ? 'redo' : 'undo').click();
