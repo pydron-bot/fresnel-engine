@@ -615,7 +615,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       ['Draws', '1 for all splats, 2 triangles each; sorting in a worker, only when the camera moves'],
       ['Most splats', 'phone 300,000 · low 400,000 · medium 900,000 · high 1.5 million · ultra 3 million; a bigger scan is thinned'],
       ['Memory', '32 bytes for each splat on the graphics card, 16 to 48 more for colours that change with the view'],
-      ['Download', 'the garden: 6.5 MB'],
+      ['Download', 'the garden: 6.1 MB'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
     snippet: `const { cloud } = await readSplats(await file.arrayBuffer(), file.name);

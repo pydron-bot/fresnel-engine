@@ -95,11 +95,16 @@ const middle = new THREE.Vector3(), room = { wide: 1.5, long: 1.2, x: 0, z: 0 };
 let mine = false, roomy = false;
 /** Puts a scan into the scene, in place of the one that stood there. */
 function show(s: OpenedScan, own: boolean): void {
-  splats?.dispose();
-  splats?.mesh.removeFromParent();
+  const old = splats as Splats | undefined;
   scan = s;
   mine = own;
   splats = new Splats(s.cloud, { look }, shadows.depth, s.packed);
+  if (old) {
+    splats.pixels.value.copy(old.pixels.value);
+    splats.wind.value = old.wind.value;
+    old.mesh.removeFromParent();
+    old.dispose();
+  }
   scene.add(splats.mesh);
   sky.garden.value = own ? 0 : 1;
   stand(s.pose);
@@ -534,7 +539,7 @@ hands(renderer.domElement);
 
 const smooth = (t: number): number => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 const chase = (now: number, to: number, dt: number, per: number): number => now + (to - now) * (1 - Math.exp(-dt * per));
-let clock = 0, carShade = 1, lampShade = 1, ballShade = 1, frames = 0, sinceShade = 1;
+let homeNow = 0, clock = 0, carShade = 1, lampShade = 1, ballShade = 1, frames = 0, sinceShade = 1;
 const focus = new THREE.Vector3(), LAMP = new THREE.Color(1, 0.53, 0.21), HEAD = new THREE.Color(1, 0.83, 0.56);
 function live(dt: number): void {
   clock += dt;
@@ -605,7 +610,9 @@ function live(dt: number): void {
   b.color.copy(HEAD).multiplyScalar(3.2 * beam);
   b.reach = beam > 0 && roomy ? 7 : 0;
   // A light left on in the house: it shines into the room, and out of the door onto the path.
-  const home = mine ? 0 : smooth((dark - 0.12) / 0.5) * here;
+  // Somebody switches it on when it gets dark.
+  homeNow = mine ? 0 : chase(homeNow, dark > 0.42 ? 1 : 0, dt, 5);
+  const home = homeNow > 0.01 ? homeNow * here : 0;
   windowsOn.value = home;
   hearth.value = 0.94 + 0.06 * flicker;
   panes.visible = home > 0;

@@ -1,7 +1,7 @@
 /** The things that stand in the scan: a toy car made as one smooth shape, a glass ball and a lantern. All made here. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, clamp, cubeTexture, Discard, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, cameraPosition, pow, fract, screenCoordinate, sin, uv, vec2, refract, reflect, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, cubeTexture, Discard, exp, select, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, cameraPosition, pow, fract, screenCoordinate, sin, uv, vec2, refract, reflect, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { displayColor, forDisplay, type SplatLook } from '../../../src/experimental/splats/splats';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -295,6 +295,9 @@ export function windowLight(on: N, flicker: N): THREE.Mesh {
   };
   for (const x of [-2.8, 2.8]) pane(x - 0.51, 3.12, x + 0.51, 3.12);
   for (const z of [2.13, 0, -2.13]) pane(4.12, z + 0.51, 4.12, z - 0.51);
+  // The far wall of the room behind the open door.
+  at.push(-1.35, 0.02, 1.9, 1.35, 0.02, 1.9, 1.35, 2.35, 1.9, -1.35, 0.02, 1.9, 1.35, 2.35, 1.9, -1.35, 2.35, 1.9);
+  uvs.push(4, 0, 5, 0, 5, 1, 4, 0, 5, 1, 4, 1);
   const g = new THREE.BufferGeometry(), m = new THREE.NodeMaterial();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -306,7 +309,11 @@ export function windowLight(on: N, flicker: N): THREE.Mesh {
     const p: N = uv(), curtain: N = smoothstep(0.34, 0.2, p.x).max(smoothstep(0.66, 0.8, p.x)), fold: N = sin(p.x.mul(62).add(sin(p.y.mul(3)).mul(0.6))).mul(0.5).add(0.5);
     const glow: N = smoothstep(0.95, 0.05, vec2(p.x.sub(0.5).mul(1.1), p.y.sub(0.52)).length().mul(1.35));
     const room: N = mix(vec3(0.34, 0.13, 0.035), vec3(1.5, 0.86, 0.36), glow), cloth: N = vec3(0.95, 0.5, 0.2).mul(fold.mul(0.2).add(0.6)).mul(glow.mul(0.8).add(0.25));
-    return vec4(displayColor(mix(room, cloth, curtain.mul(0.85)).mul(flicker)), 1);
+    // Behind the door: a plastered wall, lit from the upper right, over dark boards.
+    const q: N = vec2(p.x.sub(4), p.y), light: N = exp(q.sub(vec2(0.66, 0.74)).mul(vec2(2.7, 2.35)).length().mul(-1.5)), board: N = smoothstep(0.02, 0.1, fract(q.x.mul(13))).mul(0.35).add(0.65);
+    const wall: N = mix(vec3(0.3, 0.135, 0.045).mul(board), vec3(1.35, 0.78, 0.33), smoothstep(0.385, 0.4, q.y)).mul(light.mul(1.05).add(0.09));
+    const inside: N = select(p.x.greaterThan(2), wall, mix(room, cloth, curtain.mul(0.85)));
+    return vec4(displayColor(inside.mul(flicker)), 1);
   })();
   const mesh = new THREE.Mesh(g, m);
   mesh.userData.noShadow = true;

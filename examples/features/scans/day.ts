@@ -24,8 +24,8 @@ interface Hour {
 }
 // At 19 hours everything is as it was caught.
 const HOURS: Hour[] = [
-  { at: 5.5, exposure: 0.62, shade: [0.5, 0.62, 0.95], light: [0.5, 0.56, 0.74], saturation: 0.62, haze: [0.34, 0.41, 0.55], thickness: 0.05, sun: [0.08, 0.1, 0.18], dark: 0.55 },
-  { at: 7.5, exposure: 0.98, shade: [1.0, 1.06, 1.2], light: [1.0, 0.95, 0.94], saturation: 0.8, haze: [0.86, 0.8, 0.76], thickness: 0.042, sun: [2.1, 1.75, 1.4], dark: 0 },
+  { at: 5.5, exposure: 0.62, shade: [0.5, 0.62, 0.95], light: [0.5, 0.56, 0.74], saturation: 0.62, haze: [0.34, 0.41, 0.55], thickness: 0.032, sun: [0.08, 0.1, 0.18], dark: 0.55 },
+  { at: 7.5, exposure: 0.98, shade: [1.0, 1.06, 1.2], light: [1.0, 0.95, 0.94], saturation: 0.8, haze: [0.86, 0.8, 0.76], thickness: 0.021, sun: [2.1, 1.75, 1.4], dark: 0 },
   { at: 12, exposure: 1.2, shade: [1.12, 1.22, 1.38], light: [0.94, 1.03, 1.2], saturation: 0.92, haze: [0.72, 0.82, 0.95], thickness: 0.004, sun: [2.6, 2.6, 2.6], dark: 0 },
   { at: 16, exposure: 1.1, shade: [1.08, 1.12, 1.2], light: [0.98, 1.02, 1.1], saturation: 0.96, haze: [0.82, 0.82, 0.82], thickness: 0.003, sun: [2.7, 2.5, 2.2], dark: 0 },
   { at: 19, exposure: 1, shade: [1, 1, 1], light: [1, 1, 1], saturation: 1, haze: [0.93, 0.76, 0.54], thickness: 0.0025, sun: [2.9, 2.0, 1.1], dark: 0 },
