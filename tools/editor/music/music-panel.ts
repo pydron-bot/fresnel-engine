@@ -134,10 +134,13 @@ export class MusicPanel {
     this.layers = enabled;
     if (this.music && this.draft().overlays) this.soundChanged('overlays');
   }
+  /** The bar it was started at, until the first one sounds. */
+  private from = 0;
   private play(startBar = 0) {
     const c = this.ctx();
     const layers = this.layers ? { drive: 1, ostinato: 1, pulse: 1 } : undefined;
     this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15, true, { layers, startBar });
+    this.from = startBar;
     this.btn.textContent = '■ Stop';
     this.skip.disabled = false;
     this.timer = window.setInterval(() => this.refresh(), 250);
@@ -254,7 +257,7 @@ export class MusicPanel {
     const p = player.played;
     if (!changed.some((k) => ['room', 'seed', 'sends', 'overlays'].includes(k) || (k === 'scoreThen' && p.drift)))
       return;
-    const bar = !p.drift && this.draft().score?.length ? Math.max(0, p.chord) : 0;
+    const bar = !p.drift && this.draft().score?.length ? (p.chord < 0 ? this.from : p.chord) : 0;
     const mode = this.mode;
     this.stop();
     this.mode = mode;

@@ -14,7 +14,7 @@
  * rewrites only the bars it touched, so files stay diffable.
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
-import { feedback, layerWarning, noteWarning, rangeWarning } from './feedback';
+import { feedback, settle, layerWarning, noteWarning, rangeWarning } from './feedback';
 import { drumSummary } from './controls';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
@@ -253,27 +253,26 @@ export class ScoreEditor {
   private tool: 'Draw' | 'Erase' | 'Pan' = 'Draw';
   private pointer = -1;
 
-  // Blur runs between pointerdown and click. Preserve the original hit target
-  // until the browser delivers that click, even when the finger stays down.
-  private pressed = false;
-  private redraw = 0;
-  private down = () => { this.pressed = true; };
-  private up = () => {
-    this.pressed = false;
-    if(this.redraw) this.afterTap();
-  };
+  private stale = false;
+  private turning = false;
+  /** A setting this shows was changed elsewhere: redraw once the tap is over, and not under a field in use here. */
   afterTap() {
-    clearTimeout(this.redraw);
-    if(this.pressed){this.redraw=-1;return;}
-    this.redraw = window.setTimeout(()=>{
-      if(this.pressed)return;
-      this.redraw=0;
-      this.sync();
-    },0);
+    if (this.stale) return;
+    this.stale = true;
+    settle(this.catchUp);
   }
+  private catchUp = () => {
+    const field = document.activeElement;
+    if (field && this.el.contains(field) && field.matches('input:not([type=checkbox]),select')) {
+      field.addEventListener('blur', () => settle(this.catchUp), { once: true });
+      return;
+    }
+    if (!this.stale) return;
+    this.redraw();
+  };
   clearGesture() {
-    this.sel=this.drag=null;
-    this.pointer=-1;
+    this.sel = this.drag = null;
+    this.pointer = -1;
   }
   reset() {
     this.pop?.remove();
@@ -307,6 +306,7 @@ export class ScoreEditor {
   private keys = h('canvas', { cls: 'se-keys' });
   private roll = h('canvas', { cls: 'se-roll', tabIndex: 0 });
   private seq = h('div', { cls: 'se-seq' });
+  private drumGain = h('span', { cls: 'note' });
   private scoreBox = h('div', { cls: 'se-score' });
   private hint = h('div', { cls: 'note se-hint' });
 
@@ -325,9 +325,6 @@ export class ScoreEditor {
     );
     this.el = h('div', { cls: 'score-editor' }, this.scoreBox, this.seq);
     this.bindRoll();
-    window.addEventListener('pointerdown',this.down,true);
-    window.addEventListener('pointerup',this.up,true);
-    window.addEventListener('pointercancel',this.up,true);
     this.sync();
   }
 
@@ -366,6 +363,11 @@ export class ScoreEditor {
   sync() {
     this.pop?.remove();
     this.pop = null;
+    this.redraw();
+  }
+  private redraw() {
+    this.stale = false;
+    const back = this.focused();
     const d = this.d,
       has = !!d.score?.length;
     this.scoreBox.style.display = has ? '' : 'none';
@@ -379,6 +381,22 @@ export class ScoreEditor {
       if (!this.scrolled && this.scroll.clientHeight) this.centre();
     }
     this.drawSeq();
+    back();
+  }
+  /** The buttons are made anew at every edit: gives the focus to the one that took the place of the one that had it. */
+  private focused() {
+    const at: number[] = [];
+    let e: Element | null = document.activeElement;
+    if (!e || !this.el.contains(e)) return () => {};
+    const had = e;
+    for (; e !== this.el; e = e.parentElement!) at.unshift([...e.parentElement!.children].indexOf(e));
+    return () => {
+      if (had.isConnected) return;
+      const now = at.reduce<Element | undefined>((p, i) => p?.children[i], this.el);
+      if (!(now instanceof HTMLElement) || now.tagName !== had.tagName) return;
+      const to = now.matches(':disabled') ? now.parentElement!.querySelector<HTMLElement>('button:enabled') : now;
+      to?.focus({ preventScroll: true });
+    };
   }
 
   /** Scroll the roll to the notes written. */
@@ -443,6 +461,7 @@ export class ScoreEditor {
         h('b', { textContent: t }),
         h('small', { textContent: si >= 0 ? `${n}` : '?' }),
       );
+      b.dataset.pos = String(myPos);
       const x = h('button', {
         disabled: toks.length === 1,
         cls: 'se-x',
@@ -501,11 +520,11 @@ export class ScoreEditor {
     });
     add.append(
       h('option', { value: '', textContent: '+ add' }),
-      ...(d.score ?? []).map((s) => h('option', { value: s?.name ?? '', textContent: s?.name || '(unnamed)' })),
+      ...(d.score ?? []).map((s, i) => h('option', { value: String(i), textContent: s?.name || '(unnamed)' })),
     );
     add.onchange = () => {
       if (add.value) {
-        this.setForm([...this.formTokens(), add.value]);
+        this.setForm([...this.formTokens(), d.score![Number(add.value)].name]);
         this.edited();
       }
     };
@@ -524,9 +543,10 @@ export class ScoreEditor {
         disabled: j < 0 || j >= toks.length,
       });
       b.onclick = () => {
-        [toks[i], toks[j]] = [toks[j], toks[i]];
+        const f = this.formTokens();
+        [f[i], f[j]] = [f[j], f[i]];
         this.place = j;
-        this.setForm(toks);
+        this.setForm(f);
         this.edited();
       };
       return b;
@@ -613,7 +633,8 @@ export class ScoreEditor {
       }
       s.name = nu;
       if (old) this.setForm(this.formTokens().map((t) => (t.toLowerCase() === old ? nu : t)));
-      this.edited();
+      this.host.changed();
+      this.afterTap();
     };
     name.maxLength = 32;
     const on = new Set(words(s.layers));
@@ -1446,13 +1467,15 @@ export class ScoreEditor {
       this.beat = null;
       this.edited();
     };
+    this.drumGain.textContent = drumSummary(d);
     this.seq.replaceChildren(
       h('div', { cls: 'se-label', textContent: 'Step sequencer' }),
       h('label', { cls: 'note' }, 'Drums ', kit),
+      this.drumGain,
       ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',
-        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. Drums · ${drumSummary(d)}.${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
+        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift.${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
       }),
       ...rows,
       bl,
@@ -1482,6 +1505,7 @@ export class ScoreEditor {
       if (!input.value) delete track.pan;
       else track[key] = input.valueAsNumber;
       this.host.changed();
+      this.drumGain.textContent = drumSummary(this.d);
     };
     return label;
   }
@@ -1559,14 +1583,26 @@ export class ScoreEditor {
   tick() {
     const p = this.host.position();
     const key = p ? `${p.pos}/${p.sec}/${p.bar}` : '';
-    if (p && p.sec >= 0 && this.follow && p.sec !== this.sec && !this.drag && !this.pop) {
-      this.sec = p.sec;
-      this.sel = null;
-      this.sync();
+    // Only what shows a section is drawn again, and not under a finger or while its name is typed.
+    if (p && p.sec >= 0 && this.follow && p.sec !== this.sec && !this.drag && !this.pop && !this.turning) {
+      this.turning = true;
+      settle(() => {
+        this.turning = false;
+        const now = this.host.position();
+        if (!now || now.sec < 0 || !this.follow || this.drag || this.pop || document.activeElement?.matches('.se-name')) return;
+        const back = this.focused();
+        this.sec = now.sec;
+        this.sel = null;
+        this.drawTabs();
+        this.drawTools();
+        this.draw();
+        back();
+      });
     }
     if (key !== this.lastPos) {
       this.lastPos = key;
-      if (this.d.score?.length) this.drawStrip();
+      for (const b of this.strip.querySelectorAll<HTMLElement>('.se-block'))
+        b.classList.toggle('on', !!p && p.pos >= 0 && b.dataset.pos === String(p.pos));
     }
     if (this.d.score?.length && (p?.sec === this.sec || !p)) this.draw();
     // follow the bar playing across the roll
@@ -1602,10 +1638,7 @@ export class ScoreEditor {
     this.tick();
   }
   dispose() {
-    window.removeEventListener('pointerdown',this.down,true);
-    window.removeEventListener('pointerup',this.up,true);
-    window.removeEventListener('pointercancel',this.up,true);
-    clearTimeout(this.redraw);
+    this.stale = false;
     this.stop();
     this.pop?.remove();
   }

@@ -1,4 +1,4 @@
-import { feedback, layersOf, layerWarning, tidyKey, rangeWarning } from './feedback';
+import { feedback, settle, layersOf, layerWarning, tidyKey, rangeWarning } from './feedback';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { drumDefault, summary, groups, inactive, type Control } from './controls';
 import { type MusicDef } from '../../../src/audio/musicTypes';
@@ -143,6 +143,7 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
     item.append(chips);
   }
   parent.append(item);
+  let told = false;
   return () => {
     const why = inactive(key, d),
       auto = fallback(),
@@ -167,13 +168,19 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
         reset.title = 'Use default · ' + auto;
       }
     }
-    note.textContent = [
+    const text = [
       why,
       optional && !options ? (v === undefined ? 'Auto · ' : 'Default · ') + auto + (unit ? ' ' + unit : '') : '',
     ]
       .filter(Boolean)
       .join(' ');
-    note.hidden = !note.textContent;
+    const say = () => {
+      note.textContent = text;
+      note.hidden = !text;
+    };
+    if (!told) say();
+    else if (note.textContent !== text) settle(say);
+    told = true;
   };
 }
 

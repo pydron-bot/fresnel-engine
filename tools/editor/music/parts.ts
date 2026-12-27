@@ -1,6 +1,6 @@
 import { MUSIC_LAYERS, MUSIC_OVERLAYS, type MusicDef } from '../../../src/audio/musicTypes';
 import { musicChoices } from '../../../src/experimental/sceneMusic';
-import { feedback, noteWarning, layerWarning, rangeWarning } from './feedback';
+import { feedback, settle, noteWarning, layerWarning, rangeWarning } from './feedback';
 import { inactive } from './controls';
 
 const layers = [...MUSIC_LAYERS, ...MUSIC_OVERLAYS];
@@ -69,12 +69,17 @@ function button(parent: HTMLElement, name: string, click: () => void) {
 export function parts(root: HTMLElement, d: MusicDef, save: Save) {
   const opened = new Set(Array.from(root.querySelectorAll('details[open]'), (el) => el.id));
   root.replaceChildren();
+  const refresh: (() => void)[] = [];
   function section(key: keyof MusicDef, title: string, help: string) {
     const box = element('details');
     box.id = 'part-' + key;
     box.open = opened.has(box.id);
     box.dataset.field = key;
-    box.append(element('summary', title), element('p', inactive(key, d) || help));
+    const about = element('p', inactive(key, d) || help);
+    refresh.push(() => {
+      about.textContent = inactive(key, d) || help;
+    });
+    box.append(element('summary', title), about);
     root.append(box);
     return box;
   }
@@ -290,7 +295,9 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
       select.onchange = () => change(select.value);
       row.append(select);
       extra.append(row);
-    } else field(extra, label, value, placeholder, change, range);
+      return select;
+    }
+    return field(extra, label, value, placeholder, change, range);
   }
   overlay('drive', 'Drive beat', 'No beat', undefined, Object.keys(d.beats ?? {}));
   overlay('driveLevel', 'Drive level', '0.8', [0, 4, 0.05]);
@@ -298,5 +305,10 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
   overlay('ostinatoTone', 'Tone', 'Auto · bowed', undefined, musicChoices.arpTone);
   overlay('ostinatoLevel', 'Pattern gain', '0.6', [0, 4, 0.05]);
   overlay('ostinatoShift', 'Octave', '0', [-4, 4, 1]);
-  overlay('pulse', 'Pulse', String(d.pulse), [0, 4, 0.05]);
+  const pulse = overlay('pulse', 'Pulse', String(d.pulse), [0, 4, 0.05]) as HTMLInputElement;
+  refresh.push(() => {
+    pulse.placeholder = String(d.pulse);
+  });
+  /** What these fields say about the other settings. Nothing is replaced: a finger may be on one. */
+  return () => settle(() => refresh.forEach((fn) => fn()));
 }

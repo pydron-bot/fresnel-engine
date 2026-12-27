@@ -194,6 +194,48 @@ try {
     assert.equal(await page.textContent('.se-tab.sel'), 'B');
     assert.equal(await page.textContent('.se-lane.sel'), 'Bells');
     assert.equal((await draft()).key, 'B minor');
+    // Leaving a field with a tap: the tap counts, whatever the change redraws.
+    await page.fill('.se-name', 'Verse');
+    await click('.se-tabs .se-tab:first-child');
+    assert.match(await page.textContent('.se-tab.sel'), /^(?!Verse)/, 'first tap lost after renaming a section');
+    assert.ok((await draft()).form.split(' ').includes('Verse'));
+    await page.waitForFunction(() => [...document.querySelectorAll('.se-tab')].some((b) => b.textContent === 'Verse'));
+    await click('#undo');
+    await click('#part-chords summary');
+    if (!(await page.locator('#instrument-bass[open]').count())) await click('#instrument-bass summary');
+    const chords = (await draft()).chords?.length ?? 0;
+    await page.fill('#mix-pulse', '0.35');
+    await click('#part-chords > button:text-is("Add chord")');
+    assert.equal((await draft()).chords?.length, chords + 1, 'first tap lost after typing the pulse');
+    assert.equal(await page.getAttribute('#part-overlays input >> nth=-1', 'placeholder'), '0.35');
+    await click('#undo');
+    await click('#undo');
+    await page.fill('#tempo', '81');
+    await page.locator('.se-head')[touch ? 'tap' : 'click']({ position: { x: 20, y: 10 } });
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.se-pop').count(), 1, 'a bar opened after typing the tempo must stay open');
+    await page.keyboard.press('Escape');
+    // The step sequencer by keyboard keeps its place.
+    await page.locator('.se-seq-row').first().locator('.se-cell').nth(2).focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Space');
+    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? ''), /^Step 3 /);
+    await click('#undo');
+    await click('#undo');
+    // Text half typed in a row is safe while the music moves on to the next section.
+    await click('.mp-play');
+    await page.fill('#tempo', '300');
+    await page.locator('#tempo').blur();
+    const follow = page.locator('.se-follow input');
+    if (!(await follow.isChecked())) await follow[touch ? 'tap' : 'click']();
+    await click('.mp-play');
+    const tab = await page.textContent('.se-tab.sel');
+    await page.locator('[aria-label="Drum 1 level"]').focus();
+    await page.fill('[aria-label="Drum 1 level"]', '0.4');
+    await page.waitForFunction((t) => document.querySelector('.se-tab.sel').textContent !== t, tab);
+    assert.equal(await page.inputValue('[aria-label="Drum 1 level"]'), '0.4', 'typing lost when the section changed');
+    await page.locator('[aria-label="Drum 1 level"]').blur();
+    assert.equal((await draft()).drumTracks[0].level, 0.4);
     await page.fill('#songSearch', 'bright works');
     await page.press('#songSearch', 'Enter');
     await page.waitForFunction(() => document.querySelector('#songSearch').value === '');

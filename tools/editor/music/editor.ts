@@ -77,7 +77,10 @@ export function startMusic() {
     () => track,
     () => ({ master: 0.8, music: 0.75 }),
     {
-      changed: commit,
+      changed: () => {
+        commit();
+        refreshMix();
+      },
       rerender: () => {
         commit();
         settings();
@@ -232,7 +235,7 @@ export function startMusic() {
     tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
   };
 
-  let refreshMix: () => void;
+  let refreshMix: () => void, refreshParts: () => void;
   function settings() {
     name.value = track.name;
     tempo.placeholder = '70';
@@ -241,13 +244,13 @@ export function startMusic() {
     function change(key: keyof MusicDef, rebuild = false) {
       commit();
       if (rebuild) settings();
-      else if (key === 'pulse' || key === 'scoreThen') parts(get('parts'), track, change);
+      else if (key === 'pulse' || key === 'scoreThen') refreshParts();
       else if (['overlays', 'chords', 'sections', 'melody'].includes(key)) refreshMix();
       if (key === 'score') panel.reset(true);
       else panel.soundChanged(key);
     }
     refreshMix = soundControls(mix, track, change);
-    parts(get('parts'), track, change);
+    refreshParts = parts(get('parts'), track, change);
     const preview = get<HTMLInputElement>('previewLayers');
     preview.onchange = () => panel.previewLayers(preview.checked);
     panel.previewLayers(preview.checked);
