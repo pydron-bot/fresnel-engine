@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 43 · final checks for the 15:58 scope · feat/tether-arenas at 3b43e48b
+
+[Guide and proof](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-arenas/docs/roadmap/tether-arenas.md). All eight full bot matches match a2c98d7e tick for tick. The regular client rejects a changed copy before starting. Two matching clients and the host agreed for 120 ticks. The touch test now corrupts a spawn too. It sees the field error, dismisses it and sees a working fallback match. The new reader is shared by both editor import paths, Studio home, the game and the server.
+
+All 28 Studio scripts passed across runs. Reviewed the 48 first-hour frames and all six touch proof pictures. The first models run counted 80 instead of 67 geometries after the walk. It passed unchanged in isolation. Final unit shards had 5,725 passes, one skip and one failure in worldLaps (52 geometries instead of 51 on returning). The unchanged test passed alone, for 5,726 passes across runs. These resource checks merit further investigation in Worlds. Typecheck, package, library, Studio and site builds, room and quick-play checks passed.
+
+Limits in line with the latest scope — no changes to lighting, dressing, capture rules or weapon definitions in TETHER. The plan and file store the extra data, the range tests primary fire and private rooms read matching settings. Solo still plays with stock tuning, no separate pre-match table, and the renderer still chooses looks by ID. No hardware measurements. No merge from main, which last resolved here to 5aeab923 without a8353e1a.
+
+Changelog — TETHER loads its eight arenas from files. Edit pads, gates and relays by touch in Arena tools, test primary fire on the range, export one JSON and play a bot match. Private rooms check the host's arena before starting.
+
 ## Job 43 · game file reader and checksum · feat/tether-arenas at eb32394c
 
 Received the 15:58 scope update. The game registry now loads the eight files directly. The complete match comparison against a checkout of a2c98d7e passed for all eight arenas with the original scores and checksums. The host sends a checksum. Both regular room clients rejected a changed file with the same ID before creating the match, then stayed in sync with the server on matching files through tick 120. No edits to the renderer, weapon definitions or game rules. Testing damaged-file recovery now.
