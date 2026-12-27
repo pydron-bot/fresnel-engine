@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 110 Step 1 reported (`feat/curbside-lighter`, baseline before changes)
+
+- Branched `feat/curbside-lighter` from `origin/main` (`a411da35`). Profiled all 6 Curbside towns by day + wet night City on Quadro P1000 (`1920×1080`, High, WebGPU, `?gputime=1`, `governor=0`, **`0` console errors**, **`0` in-play compiles**):
+  - **GPU med:** Low Key `21.12`, Test Lake `23.72`, Northridge `20.22`, Northpass `24.78`, Palmera `23.88`, City day `26.87`, City wet night `30.62 ms`.
+  - **City day pass breakdown:** `scene pass 12.27 ms` (`178d, 434k`), `normals pre-pass 2.54 ms` (`152d, 413k`), `GTAO 2.24 ms`, `shadow 1.10 ms` (`70d, 530k`), `bloom level 0 0.87 ms`, `SMAA source 0.88 ms`, `SMAA weights 0.84 ms`, `late layer copy 0.83 ms`, `post composite 0.57 ms`, `AO denoise H/V 0.87 ms`, `SMAA edges 0.35 ms`, `clouds/misc 0.35 ms`.
+- **Report:** `docs/benchmarks/j110_baseline.md` on `feat/curbside-lighter`. Now implementing the top 3 zero-look-change optimizations, one commit each.
+
 ## 2026-12-27 — Job 109 complete (`feat/better-grass`, Round 4: Round 2 look restored)
 
 - Restored Round 2's golden sunlit tips, drifting straw patches (`0.82` meadow), deep mossy root AO (`0.32`), backlight translucency (`0.72`), warm seasonal tints, and fuller velvety blades (`high 270,804 tris`, `nearGrid 118 / farGrid 110`) while keeping Round 3's `skipPrepass`, exact City gravel path/flowerbed clip, flattened blades (`y >= 0.014 * t`, no hole), and ragged outer-third fade.
