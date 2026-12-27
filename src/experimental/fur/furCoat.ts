@@ -4,7 +4,7 @@ import {
 } from 'three/webgpu';
 import type { QualityTier } from '../../core/quality';
 import { BrushField } from './brush';
-import { FUR_LOOKS, furDetail, furLimitsFor, mixLooks, readyLook, type FurLimits, type FurLook, type FurLookName, type ReadyLook } from './coat';
+import { FUR_LOOKS, furDetail, furLimitsFor, mixLooks, readyLook, type FurDetail, type FurLimits, type FurLook, type FurLookName, type ReadyLook } from './coat';
 import { dropMaterial, shellMaterial, skinMaterial, strandMaterial } from './materials';
 import { growRoots, type FurRoots } from './roots';
 import { furSkin, furUniforms, type FurUniforms } from './strand';
@@ -78,7 +78,8 @@ export class FurCoat {
   wet = 0;
   near: number;
   /** Set by hand to keep a level: `{ strands: 1, shells: 0, skin: 0 }`; null (default) follows the distance. */
-  detail: { strands: number; shells: number; skin: number } | null = null;
+  detail: FurDetail | null = null;
+  private readonly level: FurDetail = { strands: 1, shells: 0, skin: 0 };
   readonly strands: Mesh | null = null;
   readonly shells: Mesh | null = null;
   readonly drops: Mesh | null = null;
@@ -216,7 +217,7 @@ export class FurCoat {
       u.pixel.value = (2 * Math.tan((fov * Math.PI) / 360)) / zoom / Math.max(1, high);
     }
     // Shells to begin with, or strands: with neither the other would leave a gap.
-    const at = this.v.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld), far = at.distanceTo(camera.getWorldPosition(this.result.point)), level = this.detail ?? furDetail(far / scale, this.near), always = this.limits.shells > 0;
+    const at = this.v.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld), far = at.distanceTo(camera.getWorldPosition(this.result.point)), level = this.detail ?? furDetail(far / scale, this.near, this.level), always = this.limits.shells > 0;
     const keep = always ? Math.max(0, level.strands) : level.strands;
     u.keep.value = keep;
     u.layers.value = always ? 1 - level.skin : level.shells;

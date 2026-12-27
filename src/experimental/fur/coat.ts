@@ -60,11 +60,11 @@ export const FUR_LOOKS = {
   },
   velvet: {
     length: 0.24, vary: 0.12, lie: 0.62, under: 0.1, underLength: 0.8, width: 0.0006, clump: 0.05, curl: 0, turns: 0, frizz: 0.1, droop: 0, soft: 0.35,
-    main: 0x35508c, light: 0x9db4dc, dark: 0x141a30, marks: 0.8, base: 0x1c2b52, ticking: 0, shine: 1.25, glow: 0.8, frost: 0,
+    main: 0x3b5fae, light: 0x8fb0e6, dark: 0x18224a, marks: 0.75, base: 0x24386e, ticking: 0, shine: 0.3, glow: 1.25, frost: 0,
   },
   winter: {
     length: 1.28, vary: 0.4, lie: 0.86, under: 0.6, underLength: 0.7, width: 0.0006, clump: 0.5, curl: 0.02, turns: 0.8, frizz: 0.32, droop: 0.05, soft: 0.8,
-    main: 0xdfe6ee, light: 0xffffff, dark: 0x77818f, marks: 0.7, base: 0xa9b4c4, ticking: 0.04, shine: 0.9, glow: 1.15, frost: 0.75,
+    main: 0xeef2f6, light: 0xffffff, dark: 0x8f98a6, marks: 0.6, base: 0xc0c9d6, ticking: 0.04, shine: 0.9, glow: 1.15, frost: 0.75,
   },
 } as const satisfies Record<string, FurLook>;
 export type FurLookName = keyof typeof FUR_LOOKS;
@@ -110,12 +110,23 @@ export function furLimitsFor(tier: QualityTier): FurLimits {
   return { strands, segments, shells, shadow, drops };
 }
 
+/** How much of the coat is strands, layers and plain skin, 0 to 1 each. */
+export interface FurDetail {
+  strands: number;
+  shells: number;
+  skin: number;
+}
+
 /**
  * How much of the strands to draw when the coat is `distance` away: 1 up to `near`, then fewer and wider (their number
  * falls with the square of the distance, as their size on the screen does), until the layers and at last the skin alone
  * are left. `shells` and `skin` say how far those have taken over.
  */
-export function furDetail(distance: number, near: number): { strands: number; shells: number; skin: number } {
-  const d = Math.max(0, distance) / near, step = (a: number, b: number): number => { const t = Math.min(1, Math.max(0, (d - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return { strands: d <= 1 ? 1 : Math.max(0, Math.min(1, 1 / (d * d)) * (1 - step(4.5, 8))), shells: step(2.5, 4.5) * (1 - step(10, 14)), skin: step(8, 13) };
+export function furDetail(distance: number, near: number, out: FurDetail = { strands: 1, shells: 0, skin: 0 }): FurDetail {
+  const d = Math.max(0, distance) / near;
+  out.strands = d <= 1 ? 1 : Math.min(1, 1 / (d * d)) * (1 - between(4.5, 8, d));
+  out.shells = between(2.5, 4.5, d) * (1 - between(10, 14, d));
+  out.skin = between(8, 13, d);
+  return out;
 }
+const between = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

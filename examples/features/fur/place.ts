@@ -35,7 +35,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   const wood = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition)).toVar(), a = atan(d.x, d.z.negate()).toVar(), e = d.y.toVar(), flat = normalize(vec3(d.x, 0.12, d.z)), g = max(dot(d, normalize(vec3(SUN.x, 0.34, SUN.z))), 0).toVar(), g2 = max(dot(flat, normalize(vec3(SUN.x, 0.12, SUN.z))), 0);
     const high = smoothstep(-0.02, 0.5, e), floor0 = smoothstep(0.015, -0.1, e);
-    const summer = mix(mix(vec3(0.03, 0.055, 0.03), vec3(0.006, 0.02, 0.022), high), vec3(0.02, 0.032, 0.01), floor0).add(vec3(0.34, 0.2, 0.05).mul(pow(g2, 14)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
+    const summer = mix(mix(vec3(0.03, 0.055, 0.03), vec3(0.006, 0.02, 0.022), high), vec3(0.02, 0.032, 0.01), floor0).add(vec3(0.36, 0.21, 0.05).mul(pow(g2, 20)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
     const snow = mix(mix(vec3(0.05, 0.085, 0.16), vec3(0.012, 0.024, 0.055), high), vec3(0.12, 0.165, 0.26), floor0).add(vec3(0.5, 0.26, 0.13).mul(pow(g2, 14)).mul(mix(1, 0.4, high)));
     // Trunks, soft as shadows.
     const trunk = mx_noise_float(vec2(a.mul(9), e.mul(0.5))).mul(0.5).add(0.5), trunk2 = mx_noise_float(vec2(a.mul(23).add(9), e.mul(0.8))).mul(0.5).add(0.5), dark = mix(1, smoothstep(0.32, 0.62, trunk).mul(0.72).add(0.28).mul(smoothstep(0.25, 0.55, trunk2).mul(0.4).add(0.6)), smoothstep(-0.06, 0.05, e));
@@ -149,11 +149,11 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
       wind.value.copy(w);
       const k = winter.value;
       sun.color.lerpColors(warm[0], warm[1], k);
-      sun.intensity = 9 - 3 * k;
+      sun.intensity = 9 - 2.4 * k;
       sky2.color.lerpColors(over[0], over[1], k);
       sky2.groundColor.lerpColors(under[0], under[1], k);
       sky2.intensity = 2.3 - 0.5 * k;
-      front.intensity = 2.9 - 1.5 * k;
+      front.intensity = 2.9 - 0.8 * k;
     },
   };
 }

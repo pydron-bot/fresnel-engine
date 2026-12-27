@@ -81,7 +81,7 @@ From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn.
 ## How it works
 
 - **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the colour of the hair, and light that comes through from behind. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
-- **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 334 kB for the fox on High, 100 kB on a phone.
+- **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 334 kB for the fox on High, 72 kB on a phone.
 - **Lagging behind** comes from a second set of bones, each number on a spring. The tips follow those.
 - **Water** pulls the strands of a tuft together, darkens them and makes the highlight narrow.
 

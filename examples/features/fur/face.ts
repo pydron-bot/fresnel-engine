@@ -38,8 +38,8 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), lids: { upper: THREE.Mesh; lower: THREE.Mesh }[] = [];
   const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze);
   // Lids are caps a little larger than the eye that turn about its corners.
-  const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0022, 0.0004, positionGeometry.y), tint = uniform(new THREE.Color(0xe8893a)), fuzz = mx_noise_float(positionGeometry.mul(vec3(2600, 700, 700))).mul(0.2).add(0.36);
-  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).mul(fuzz), vec3(0.05, 0.026, 0.016), smoothstep(0.0052, 0.0016, positionGeometry.y)), vec3(0.006, 0.005, 0.005), edge);
+  const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0015, 0.0005, positionGeometry.y), tint = uniform(new THREE.Color(0xe8893a)), fuzz = mx_noise_float(positionGeometry.mul(vec3(2600, 700, 700))).mul(0.3).add(0.6);
+  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).mul(fuzz), vec3(0.05, 0.026, 0.016), max(smoothstep(0.0034, 0.0014, positionGeometry.y).mul(0.7), smoothstep(0.55, 1, positionGeometry.y.div(EYE.r)).mul(0.6))), vec3(0.006, 0.005, 0.005), edge);
   skin.roughnessNode = mix(0.8, 0.22, edge);
   for (const s of [1, -1]) {
     const at = new THREE.Group();
@@ -99,11 +99,12 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   const face: Face = {
     root, tint: tint.value,
     lids(left, right) {
-      [left, right].forEach((shut, i) => {
+      for (let i = 0; i < 2; i++) {
         // Open they show an almond, closed they meet a little below the middle.
-        lids[i].upper.rotation.x = -0.82 + 1.07 * shut;
-        lids[i].lower.rotation.x = Math.PI + 0.5 - 0.25 * shut;
-      });
+        const shut = i ? right : left;
+        lids[i].upper.rotation.x = -0.82 + 1.27 * shut;
+        lids[i].lower.rotation.x = Math.PI + 0.5 - 0.05 * shut;
+      }
     },
     look(to) { gaze.value.copy(to).normalize(); },
   };

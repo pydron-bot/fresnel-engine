@@ -9,6 +9,7 @@ import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { FUR_LOOKS, FUR_SHADOW_LAYER, FurCoat, type FurLookName } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, computeSafePixelRatio, detectDevice, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
+import { observeLoss, restoreView } from '../restoreView';
 import { createLab } from '../shell';
 import { Acting, makeBones, SHAKE } from './acting';
 import { makeFace } from './face';
@@ -18,8 +19,8 @@ import { makePlace } from './place';
 const load = startLoading('fur', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
 const params = new URLSearchParams(location.search), tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', rich = tier === 'high' || tier === 'ultra';
-const makeRenderer = async (onLost: () => void) => {
-  const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: (m) => { if (!running) load.fail(m); }, onLost });
+const makeRenderer = async () => {
+  const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: (m) => { if (!running) load.fail(m); } });
   const r = info.renderer;
   r.setPixelRatio(Math.min(computeSafePixelRatio(detectDevice()), small ? 1.6 : 2));
   r.toneMapping = THREE.NeutralToneMapping;
@@ -28,10 +29,11 @@ const makeRenderer = async (onLost: () => void) => {
   r.shadowMap.type = THREE.PCFShadowMap;
   r.info.autoReset = false;
   r.domElement.style.touchAction = 'none';
+  observeLoss(r, () => {});
   return info;
 };
 let running = false;
-let info = await makeRenderer(() => void restore());
+let info = await makeRenderer();
 let renderer = info.renderer;
 document.body.appendChild(renderer.domElement);
 
@@ -139,15 +141,17 @@ function under(x: number, y: number) {
   ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
   return coat.hit(ray.ray);
 }
+const finger = { radius: 0.036, pressure: 0.6 };
 /** One step of a stroke, from where the hand was to a spot on the screen. */
 function strokeTo(f: Finger, x: number, y: number, pressure = 0.55): boolean {
   const hit = under(x, y);
   if (!hit) { f.fresh = true; return false; }
   if (!f.fresh) {
     moved.copy(hit.point).sub(was);
+    finger.pressure = pressure;
     const steps = Math.min(8, Math.max(1, Math.ceil(moved.length() / 0.014)));
     if (moved.lengthSq() > 1e-7) {
-      for (let i = 1; i <= steps; i++) coat.brush(local.copy(was).addScaledVector(moved, i / steps), moved, { radius: 0.036, pressure });
+      for (let i = 1; i <= steps; i++) coat.brush(local.copy(was).addScaledVector(moved, i / steps), moved, finger);
       acting.stroked(fox.worldToLocal(local.copy(hit.point)));
     }
   }
@@ -245,7 +249,7 @@ let picture: { render(): void } = { render: () => renderer.render(scene, camera)
 function develop(): void {
   if (!rich || params.has('plain')) return;
   const pipeline = new THREE.RenderPipeline(renderer), seen = pass(scene, camera, { samples: 4 }), color = seen.getTextureNode();
-  const glow = bloom(color, 0.34, 0.55, 0.85), edge = smoothstep(0.95, 0.35, len(screenUV.sub(0.5).mul(vec2(1.05, 0.95)))).mul(0.3).add(0.7);
+  const glow = bloom(color, 0.26, 0.5, 1), edge = smoothstep(0.95, 0.35, len(screenUV.sub(0.5).mul(vec2(1.05, 0.95)))).mul(0.3).add(0.7);
   pipeline.outputNode = vec4(renderOutput(vec4(color.rgb.add(glow.rgb).mul(edge), 1)));
   pipeline.outputColorTransform = false;
   picture = pipeline;
@@ -258,9 +262,8 @@ const lying = (): number => {
   return n;
 };
 const stats = () => ({ lying: lying(), backend: info.backendName, tier, frames, draws, triangles, strands: coat.roots.count, coat: lab.get('coat'), wet: coat.wet, joy: acting.joy, shakes: acting.shakes, sent: coat.field.sent, triangle: coat.triangles });
-let last = performance.now(), fps = 60, told = 0, wanted = 0, held = false;
+let last = performance.now(), fps = 60, told = 0, held = false;
 function frame(now: number): void {
-  wanted = requestAnimationFrame(frame);
   if (held) { last = now; return; }
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
@@ -298,21 +301,21 @@ const fit = (): void => {
   });
 };
 
-/** The graphics device went away: a new renderer, the same fox. */
-async function restore(): Promise<void> {
-  if (!running) return;
-  cancelAnimationFrame(wanted);
-  const old = renderer.domElement;
-  info = await makeRenderer(() => void restore());
+// The graphics device went away: a new renderer, the same fox.
+const recovery = restoreView('fur', document.body, async (old) => {
+  info = await makeRenderer();
   renderer = info.renderer;
-  old.replaceWith(renderer.domElement);
+  old.domElement.replaceWith(renderer.domElement);
   listen(renderer.domElement);
+  fingers.clear();
+  try { old.dispose(); } catch { /* It is gone already. */ }
   fit();
   develop();
   await warm();
   last = performance.now();
-  wanted = requestAnimationFrame(frame);
-}
+  await renderer.setAnimationLoop(frame);
+  return renderer;
+});
 
 await load.step('shaders');
 develop();
@@ -323,7 +326,8 @@ await warm();
 running = true;
 coat.wet = wetTo;
 last = performance.now();
-wanted = requestAnimationFrame(frame);
+recovery.watch(renderer);
+await renderer.setAnimationLoop(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

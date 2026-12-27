@@ -1062,6 +1062,7 @@
     "FurAt": "type",
     "FurCoat": "class",
     "FurCoatOptions": "type",
+    "FurDetail": "type",
     "FurGroom": "type",
     "FurHit": "type",
     "FurLightingModel": "class",

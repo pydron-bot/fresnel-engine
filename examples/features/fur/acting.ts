@@ -32,6 +32,8 @@ const ease = (a: number, b: number, v: number): number => { const t = Math.min(1
 
 /** Seconds that shaking takes. */
 export const SHAKE = 1.7;
+/** How far a part swings `k` of the way through a shake that reaches it at `from`. */
+const wave = (from: number, k: number): number => Math.sin((k - from) * SHAKE * Math.PI * 2 * 5.4) * ease(from, from + 0.12, k) * (1 - ease(0.62 + from * 0.8, 0.8 + from * 0.8, k));
 
 export class Acting {
   /** How shut the eyes are. */
@@ -55,7 +57,7 @@ export class Acting {
   private blink = 9;
   private slow = false;
   private readonly eyes = { x: new Follow(0, 16), y: new Follow(0, 16) };
-  private hand: { side: number; high: number; head: number; back: number } | null = null;
+  private readonly palm = { side: 0, high: 0, head: 0, back: 0 };
   private handFor = 0;
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly q = new Quaternion();
@@ -68,7 +70,10 @@ export class Acting {
 
   /** A hand strokes it at a point of its own space. */
   stroked(at: Vector3): void {
-    this.hand = { side: Math.max(-1, Math.min(1, at.x / 0.07)), high: ease(0.18, 0.42, at.y), head: ease(0.37, 0.44, at.y), back: ease(0.02, -0.12, at.z) };
+    this.palm.side = Math.max(-1, Math.min(1, at.x / 0.07));
+    this.palm.high = ease(0.18, 0.42, at.y);
+    this.palm.head = ease(0.37, 0.44, at.y);
+    this.palm.back = ease(0.02, -0.12, at.z);
     this.handFor = 0.35;
   }
 
@@ -88,7 +93,7 @@ export class Acting {
     this.t += dt;
     const { t, random } = this;
     this.handFor -= dt;
-    const hand = this.handFor > 0 ? this.hand : null;
+    const hand = this.handFor > 0 ? this.palm : null;
     this.joy += ((hand ? 1 : 0) - this.joy) * (1 - Math.exp(-dt * (hand ? 2.6 : 0.7)));
     const { joy } = this;
 
@@ -122,14 +127,14 @@ export class Acting {
     this.lids.right = Math.min(1, closed * (1 + 0.04 * joy));
 
     // Ears: each on its own, towards the hand, back when the head is stroked.
-    this.ears.forEach((ear, i) => {
-      const s = i ? -1 : 1;
+    for (let i = 0; i < 2; i++) {
+      const ear = this.ears[i], s = i ? -1 : 1;
       if ((ear.next -= dt) < 0) { ear.next = 1.8 + random.next() * 5; if (random.next() < 0.45) ear.flick = 0.34; else ear.turn.at = (random.next() - 0.45) * 0.75; }
       ear.flick = Math.max(0, ear.flick - dt);
       if (hand) { ear.turn.at = s * hand.side > 0 ? -0.35 : 0.3; ear.fold.at = 0.2 + 0.55 * hand.head + 0.2 * hand.back; } else ear.fold.at = 0.05 * Math.sin(t * 0.5 + i);
       const twitch = ear.flick > 0 ? Math.sin((0.34 - ear.flick) * 46) * 0.3 * (ear.flick / 0.34) : 0;
       this.set(i ? 'earR' : 'earL', -ear.fold.step(dt) * 0.55, s * -(ear.turn.step(dt) * 0.7 + ear.fold.v * 0.55) + twitch, s * (-ear.fold.v * 0.28) + twitch * 0.6);
-    });
+    }
 
     // Breath, deeper when it is stroked.
     const rate = 1.55 + 0.25 * joy, breath = Math.sin(t * rate) * 0.5 + 0.5, deep = 0.016 + 0.012 * joy;
@@ -144,8 +149,7 @@ export class Acting {
       this.shaking += dt;
       const k = this.shakes;
       // It starts at the head and runs to the tail.
-      const wave = (from: number): number => { const on = ease(from, from + 0.12, k) * (1 - ease(0.62 + from * 0.8, 0.8 + from * 0.8, k)); return Math.sin((k - from) * SHAKE * Math.PI * 2 * 5.4) * on; };
-      sh = wave(0); sn = wave(0.03); sc = wave(0.08); st = wave(0.18);
+      sh = wave(0, k); sn = wave(0.03, k); sc = wave(0.08, k); st = wave(0.18, k);
       if (k >= 1) this.shaking = -1;
     }
     const lean = this.lean.step(dt), sway = Math.sin(t * 0.43) * 0.008;
