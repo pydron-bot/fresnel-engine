@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 98 complete (`feat/curbside-fire`, pure volume blast/smoke)
+
+- Replaced flipbook fireball & rolling sprite smoke outright with pure volumetric explosion (`curbsideFx.ts`, `maxVoxels: 256_000`, `~34–35.5 MiB` VRAM, Ultra WebGPU only), dialed back night brightness / raised soot contrast & life (`fireVolume.ts`: `baseBrightness: 1.15`, `baseSootGlow: 0.55`, `life: 9.0`), enlarged wreck emitters (`size: 3.2`), and fixed a real crash at `rain = 0.9` (`smoke.density = 10.5 * 2.035 = 21.37 > 20` → clamped `Math.min(20, ...)`).
+- `tests/fireVolume.test.ts`: **9/9 passed**.
+- **Quadro P1000 (`1280×720`, WebGPU `ultra`, `f32` fallback, post-fix `ERRS []`):**
+  - Day `20 m`: net **`+0.31` to `+0.40 ms`** (`+0.3–3.0 s`, `238k–256k` voxels, `34–35.5 MiB`).
+  - Night `20 m`: net **`-0.05` to `+0.09 ms`** (`+0.3–3.0 s`).
+  - Night `10 m`: net **`+0.92` to `+1.18 ms`** (`256k` voxels, `sliceFrac 0.87–0.96`).
+  - Heavy rain `20 m` (`0.9`): net **`+0.10` to `+0.28 ms`** (`182k–256k` voxels — towering cool blue-white steam cloud, zero orange flame puff).
+  - `12 m` 8-frame strip (`+0.05 → +3.0 s`): net **`+0.90` to `+1.43 ms`**.
+- **Honest drive-past verdict: YES** during `+0.05–2.0 s` and in rain — unmistakable upgrade over flat yellow sprites (`OFF`), turning blasts into 3D billowing amber fire wrapped in black soot and heavy rain into cool steam. Honest flaws remaining: speckled voxel noise on thin fading flame plume at `10 m +3.0 s`, `+8.0 s` drops to `0` voxels (shorter linger than `OFF`), chimney-vertical smoke drift, opaque `density=20` rain steam, and `34–35.5 MiB` Ultra-only footprint.
+- **Report & proofs:** `docs/benchmarks/j98_curbside_fire.md` + `j98_proof/{j98_day20_timeline,j98_night20_timeline,j98_night10_rain,j98_strip12_8frames}.webp` on `feat/curbside-fire`.
+
 ## 2026-12-27 — Job 100 complete (`feat/liquids`, `layer: 'experimental'`)
 
 - Unified MLS-MPM WebGPU solver (`src/experimental/liquids/`) using core-WebGPU `atomic<i32>` fixed-point (`6` storage bindings total, strictly under WebGPU's `8`-buffer stage limit) + matching `CpuLiquidSolver`, bilateral screen-space surface (`wgslRender.ts`), studio tabletop/walnut/brass glass basin & floaters (`ball`, `duck`, `crate`), async 1–2 frame-late buoyancy readback, timestamp profiling, `device.lost` recovery, `0` pipelines compiled on material switch, catalog entry, `vite.config.ts`, `scripts/api/api.json`, and [docs/guides/liquids.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/liquids/docs/guides/liquids.md).
