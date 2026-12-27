@@ -33,7 +33,7 @@ await load.step('scene');
 const chip = flocksOnChip(renderer), most = flockCount('ultra', chip), count = Math.min(most * 2, Math.max(500, Number(params.get('count')) || flockCount(tier, chip)));
 /** Fewer birds make a smaller cloud, and one comes nearer to it. */
 const size = Math.cbrt(count / 60_000), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 3000), noise = noiseTexture();
-const FAR = 162 * size + 14, HIGH = 38 * size + 7, lake = buildLake(noise, small, Math.min(count, 60_000));
+const FAR = 162 * size + 14, HIGH = 32 * size + 7, lake = buildLake(noise, small, Math.min(count, 60_000));
 const birds = new Flock({
   renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 34 * size ** 0.65 }, ground: () => 0, perches: lake.perches,
 });
@@ -71,11 +71,17 @@ function roost(): void {
 }
 
 const bar = document.createElement('div');
-bar.style.cssText = 'position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;z-index:5';
+bar.className = 'flock-bar';
+const style = document.createElement('style');
+// In a row below; on a phone held sideways in a column over the reeds at the right, clear of the flock in the water.
+style.textContent = `.flock-bar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:clamp(5px,1.6vw,8px);z-index:5}
+.flock-bar .pill{min-height:44px;justify-content:center;font-size:clamp(13px,3.6vw,15px);padding:0 clamp(9px,2.8vw,16px);white-space:nowrap}
+.flock-bar,body>canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (max-height:500px){.flock-bar{left:auto;right:calc(12px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));transform:none;flex-direction:column}}`;
+document.head.append(style);
 const button = (on: () => void): HTMLButtonElement => {
   const b = document.createElement('button');
   b.className = 'pill';
-  b.style.cssText = 'min-height:44px;min-width:76px;justify-content:center;font-size:15px;white-space:nowrap';
   b.onclick = on;
   bar.append(b);
   return b;
@@ -121,12 +127,12 @@ const lift = (e: PointerEvent): void => { fingers.delete(e.pointerId); if (!fing
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', lift);
 
-const free = (): number => Math.max(0.3, (innerWidth - insets.left - insets.right) / innerHeight), narrow = (): number => Math.min(1, Math.max(0.3, free() / 1.6));
+const free = (): number => Math.max(0.3, (innerWidth - insets.left - insets.right) / innerHeight), narrow = (): number => Math.min(1, Math.max(0.45, free() / 1.6));
 function view(dt: number): void {
   const { left, right, top, bottom } = insets, w = innerWidth, h = innerHeight, aspect = free(), { where, world: { home } } = here(), sway = calm ? 0 : time, c = camera.position;
-  // The eye goes after the thick of the flock, most of the way and without haste.
+  // The eye goes after the thick of the flock, most of the way and without haste; on a narrow screen less, or the reeds stand in the middle.
   const k = 1 - Math.exp(-dt * 0.9), yawTo = Math.atan2(-(where.x - c.x), -(where.z - c.z)), high = Math.atan2(where.y - c.y, Math.hypot(where.x - c.x, where.z - c.z)) - Math.atan2(home.y - c.y, Math.hypot(home.x - c.x, home.z - c.z));
-  turn += (Math.min(0.5, Math.max(-0.5, yawTo * 0.75)) - turn) * k;
+  turn += (Math.min(0.5, Math.max(-0.5, yawTo * Math.min(0.75, 0.35 + aspect * 0.3))) - turn) * k;
   nod += (Math.min(0.15, Math.max(-0.1, high * 0.5)) - nod) * k;
   // Held upright one sees higher, not only less wide.
   camera.fov = Math.min(74, Math.max(48, (2 * Math.atan(Math.tan(0.36) / aspect) * 180) / Math.PI));
@@ -187,7 +193,7 @@ await load.step('warm');
 const rest = (from: number, to: number) => (done: number): Promise<void> => { load.set('warm', from + (to - from) * done); return new Promise((r) => setTimeout(r)); };
 // (Tens of thousands take longer to gather into one cloud. On the page each second costs, and few are quick to find each other.)
 await birds.warm(Number(params.get('warm')) || (!chip ? 9 : count > 30_000 ? 26 : 16), rest(0, 0.8));
-await fish.warm(chip ? 12 : 5, rest(0.8, 1));
+await fish.warm(chip ? 6 : 5, rest(0.8, 1));
 time = 0;
 place = 'lake';
 lab.apply();
