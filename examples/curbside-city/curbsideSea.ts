@@ -318,6 +318,14 @@ export class CurbsideSea {
   private sprayTimer = 0;
   private seaState = 0.08;
   private fresh = true;
+  private viewCam: THREE.Camera | null = null;
+  private readonly viewFwd = new THREE.Vector3();
+  private readonly viewRight = new THREE.Vector3();
+  private readonly viewUp = new THREE.Vector3(0, 1, 0);
+  cullWhenHidden = true;
+  lastWaterVisible = true;
+  fftUpdates = 0;
+  fftSkipped = 0;
   private readonly collars: readonly WaterCollar[];
   private readonly sprayRgb = { r: 0.86, g: 0.94, b: 0.98 };
   private readonly sampleOut = { depth: 0, shelter: 1 };
@@ -522,8 +530,47 @@ export class CurbsideSea {
 
   /** 0 a calm … 1 a storm, now. */
   get state(): number { return this.seaState; }
+  /** Provide the live camera so inland views with zero visible ocean skip both mesh draw and FFT compute passes. */
+  setViewCamera(cam: THREE.Camera | null): void { this.viewCam = cam; }
+
+  /** Conservative horizontal-cone check against `field.depthAt`; returns true if ANY water might be visible. */
+  private checkWaterInView(camPos: THREE.Vector3): boolean {
+    if (!this.cullWhenHidden || !this.viewCam) return true;
+    // Overhead views or very high cameras always keep the sea visible.
+    if (camPos.y > 26) return true;
+    // Standing right beside/over water (or shallow beach/quay).
+    if (this.field.depthAt(camPos.x, camPos.z) > -18) return true;
+    this.viewCam.getWorldDirection(this.viewFwd);
+    // Looking steeply downward inland.
+    const fx = this.viewFwd.x, fz = this.viewFwd.z;
+    const fLen = Math.hypot(fx, fz);
+    if (fLen < 0.08) return this.field.depthAt(camPos.x, camPos.z) > -45;
+    const ux = fx / fLen, uz = fz / fLen;
+    this.viewRight.set(-uz, 0, ux);
+    // Sample expanding fan along the view cone up to 620 m (covers streets opening onto the sea).
+    const dists = [28, 70, 140, 240, 380, 560];
+    const spreads = [-0.72, -0.36, 0, 0.36, 0.72];
+    for (let i = 0; i < dists.length; i++) {
+      const d = dists[i];
+      for (let j = 0; j < spreads.length; j++) {
+        const s = spreads[j] * d;
+        if (this.field.depthAt(camPos.x + ux * d + this.viewRight.x * s, camPos.z + uz * d + this.viewRight.z * s) > -4) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** Advance waves, drive colour/fog/weather/lamps/headlights/spray/lightning from the current frame. */
   update(u: CurbsideSeaUpdate): void {
+    const waterVisible = this.checkWaterInView(u.camera);
+    this.lastWaterVisible = waterVisible;
+    this.mesh.visible = waterVisible;
+    if (!waterVisible) {
+      if (this.fft) this.fftSkipped++;
+      return;
+    }
     const night = THREE.MathUtils.clamp(u.night, 0, 1);
     const stormDrive = THREE.MathUtils.clamp(Math.max(u.storm, u.rain * 0.78), 0, 1);
     const flash = THREE.MathUtils.clamp(u.lightning ?? 0, 0, 1);
@@ -598,7 +645,10 @@ export class CurbsideSea {
     }
 
     this.sea.update(u.dt, u.camera);
-    if (this.fft && this.proRenderer) this.fft.update(this.proRenderer, this.sea.time, this.sea.state);
+    if (this.fft && this.proRenderer) {
+      this.fft.update(this.proRenderer, this.sea.time, this.sea.state);
+      this.fftUpdates++;
+    }
   }
 
   /** Emit wind-blown wave-crest spindrift and pier/seawall burst spray via the shared soft particle pool (0 extra draws). */

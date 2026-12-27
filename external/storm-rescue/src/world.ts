@@ -5,7 +5,7 @@ import { TerrainSystem } from 'fresnel-engine';
 import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
-import { DEFAULT_FFT_HIGH_CASCADES, FftWaveCascades } from '../../../src/webgpu/water/fftWaves';
+import { DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades } from '../../../src/webgpu/water/fftWaves';
 import { applyShorePhysics } from '../../../src/webgpu/water/shorePhysics';
 import { applyBreakerFoam } from '../../../src/webgpu/water/breakerFoam';
 import { shadeWaterOptics } from '../../../src/webgpu/water/waterOptics';
@@ -123,7 +123,7 @@ export class World {
 
     const q = new URLSearchParams(location.search);
     const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
-    const usePro = tier.name === 'high' && q.get('waterPro') === '1' && isGpu;
+    const usePro = (tier.name === 'high' || tier.name === 'ultra') && q.get('waterPro') === '1' && isGpu;
     const terrain = new TerrainSystem(scene, {
       size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null, swash: !usePro,
       palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
@@ -138,7 +138,12 @@ export class World {
     let fft: FftWaveCascades | null = null;
     let proExt: StormSeaProExtension | undefined;
     if (usePro) {
-      fft = new FftWaveCascades({ cascades: DEFAULT_FFT_HIGH_CASCADES, windAngle: WIND_ANGLE, seed: 2026, chop: 1.0 });
+      fft = new FftWaveCascades({
+        cascades: tier.name === 'ultra' ? DEFAULT_FFT_ULTRA_CASCADES : DEFAULT_FFT_HIGH_CASCADES,
+        windAngle: WIND_ANGLE,
+        seed: 2026,
+        chop: 1.0,
+      });
       const fftNodes = fft.buildShaderNodes();
       const foamTex = seaFoamTexture();
       const rad = (WIND_ANGLE * Math.PI) / 180;

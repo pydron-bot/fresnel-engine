@@ -3939,6 +3939,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const lx = farLamps[i], lz = farLamps[i + 1];
     seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
   }
+  let j83CamLock: { x: number; y: number; z: number; tx: number; ty: number; tz: number } | null = null;
+  let j83StormOverride: number | null = null;
+  const j83NoGov = urlParams.get('governor') === '0';
+  if (j83NoGov) pipeline.governor.enabled = false;
   const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
     ? await inSteps(CurbsideSea.build({
         mapId: currentMapId,
@@ -3953,6 +3957,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         renderer: pipeline.renderer,
       }), rest)
     : null;
+  if (curbsideSea) curbsideSea.setViewCamera(camera);
   // A lake among hills has no sea of its own, only its level: the whole map is worked out flat and lifted when drawn.
   const lake = !curbsideSea && lift ? lakeOf(cityData) : null;
   let lakeClock = 0;
@@ -7323,7 +7328,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
-      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
+      if (host.picture.adapts) pipeline.governor.enabled = !j83NoGov && t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
@@ -10449,7 +10454,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             skyZenith: sky.skyZenith,
             night: sky.night,
             rain: weather.rainIntensity,
-            storm: stormDrive,
+            storm: j83StormOverride ?? stormDrive,
             lightIntensity: ks.lightIntensity,
             fog,
             seaEdge: islandSky.seaEdge,
@@ -10531,6 +10536,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
+      if (j83CamLock) {
+        camera.up.set(0, 1, 0);
+        camera.position.set(j83CamLock.x, j83CamLock.y, j83CamLock.z);
+        camera.lookAt(j83CamLock.tx, j83CamLock.ty, j83CamLock.tz);
+        camera.updateMatrixWorld();
+      }
       pipeline.render(dt, sky.sunDir);
       stopLift?.();
       restoreShot?.();
@@ -11626,6 +11637,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // so 0 draws) would write over this one's report.
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
+  (window as unknown as Record<string, unknown>).__j83Curbside = {
+    setCam(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+      j83CamLock = { x, y, z, tx, ty, tz };
+      observeMode = true;
+    },
+    clearCam() { j83CamLock = null; observeMode = false; },
+    setHour(h: number) { clock.hour = h; sky.hour = h; },
+    setStorm(s: number | null) { j83StormOverride = s; },
+    setCullWhenHidden(on: boolean) { if (curbsideSea) curbsideSea.cullWhenHidden = on; },
+    stats() {
+      return {
+        tier: pipeline.tier,
+        governorEnabled: pipeline.governor.enabled,
+        renderScale: pipeline.governor.budget.renderScale,
+        gpuMs: pipeline.gpuTimer?.total ?? 0,
+        intervalMs: pipeline.perf.lastIntervalMs,
+        waterPro: curbsideSea?.waterProActive ?? false,
+        waterVisible: curbsideSea?.lastWaterVisible ?? false,
+        fftUpdates: curbsideSea?.fftUpdates ?? 0,
+        fftSkipped: curbsideSea?.fftSkipped ?? 0,
+        seaState: +(curbsideSea?.state ?? 0).toFixed(3),
+      };
+    },
+    resetCounters() { if (curbsideSea) { curbsideSea.fftUpdates = 0; curbsideSea.fftSkipped = 0; } },
+  };
   throughBoot();
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
