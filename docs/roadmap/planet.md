@@ -71,7 +71,7 @@ The most triangles of any view we stood in on high was 577,000, in the mountain 
 
 **Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
-**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away; the clouds and the order the ground's pictures are drawn in were changed after that, and only the dive to the city was looked at in fine steps again.
+**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. The page stands still while its tab is hidden and goes on from there, and nonsense in its address falls back to the beach or the nearest sensible value. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away; the clouds and the order the ground's pictures are drawn in were changed after that, and only the dive to the city was looked at in fine steps again.
 
 ## Limits
 
