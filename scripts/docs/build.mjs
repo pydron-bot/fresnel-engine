@@ -27,6 +27,8 @@ export function exampleOf(site, id) {
 }
 
 const address = (path) => (path.startsWith('http') ? path : '../' + siteAddress(path));
+/** Where an example opens: its page, with the `query` it may have (one game shown at several steps). */
+const addressOf = ({ path, query = '' }) => address(path) + query;
 
 /**
  * Every page, before it goes into its frame.
@@ -57,10 +59,11 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
     return path.endsWith('.svg') ? { svg: readFileSync(path, 'utf8') } : picture(path);
   };
   const exampleCard = (id) => {
-    const { path, title, text, cost, picture: file, alt } = exampleOf(site, id);
+    const example = exampleOf(site, id);
+    const { title, text, cost, picture: file, alt } = example;
     const { src, width, height } = picture(file);
     return (
-      `<a class="card" href="${escape(address(path))}"><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
+      `<a class="card" href="${escape(addressOf(example))}"><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
       `<span><b>${escape(title)}</b><span>${escape(text)}</span>${cost ? `<small>${escape(cost)}</small>` : ''}<i>Open live</i></span></a>\n`
     );
   };
@@ -68,7 +71,7 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
   const live = new Map(
     Object.keys(site.examples)
       .reverse()
-      .map((id) => [address(exampleOf(site, id).path), id]),
+      .map((id) => [addressOf(exampleOf(site, id)), id]),
   );
   const card = (to) => (to.kind === 'site' && live.has(to.href) ? exampleCard(live.get(to.href)) : undefined);
   const pages = pagesOf(site).map((page) => ({ ...page, ...render(read(page.file), page, { api, link, image, card, titleOf }) }));
@@ -117,7 +120,7 @@ function article(page, { site, pages, exampleCard }) {
     page.html.replace('<!--head-->', () => head) +
     '<footer>\n' +
     (names.length ? `<details class="uses"><summary>Exports used here</summary><p>${names.map(([name, entry]) => `<a href="${apiAddress(name, entry)}"><code>${name}</code></a>`).join(' ')}</p></details>\n` : '') +
-    `<p class="tools">${studio ? `<a href="${address(studio.path)}">Open in Studio</a>` : ''}<a href="${site.repository}/edit/main/${page.file}" rel="noopener">Edit this page</a></p>\n` +
+    `<p class="tools">${studio ? `<a href="${addressOf(studio)}">Open in Studio</a>` : ''}<a href="${site.repository}/edit/main/${page.file}" rel="noopener">Edit this page</a></p>\n` +
     `<nav class="steps" aria-label="Previous and next page">${step(pages[at - 1], 'Previous', 'back')}${step(pages[at + 1], 'Next', 'next')}</nav>\n</footer>`
   );
 }

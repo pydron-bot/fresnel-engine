@@ -3,7 +3,7 @@
  *
  *   ts                                         compiles by itself
  *   ts file=examples/first-game/2-walk.ts#walk the text of that file, or of its `// #region walk`; `npm run docs:sync` copies it in,
- *                                              and `npm run typecheck` checks the file
+ *                                              and `npm run typecheck` checks the file. A part also compiles here, inside its whole file
  *   ts with=scene                              compiles behind `scripts/docs/setup/scene.ts`; its first line stands under the block
  *   ts in=examples/curbside-city               compiles as a file of that folder, for pages about a game in this repository
  *   ts nocheck: why                            not compiled. Counted in tests/docsSite.test.ts
@@ -71,7 +71,9 @@ export function syncBlocks(source, file, read) {
   const lines = source.split('\n');
   for (const block of blocksOf(source, file).reverse()) {
     const { file: from } = readMarks(block.info);
-    if (from) lines.splice(block.line - 1, block.code ? block.code.split('\n').length : 0, ...excerpt(from, read).split('\n'));
+    // A block that is still empty has no line between its fences.
+    const had = block.code || lines[block.line - 1] === '' ? block.code.split('\n').length : 0;
+    if (from) lines.splice(block.line - 1, had, ...excerpt(from, read).split('\n'));
   }
   return lines.join('\n');
 }
@@ -97,8 +99,8 @@ export function statusOf(imports, api) {
 }
 
 /**
- * Type checks the blocks marked `ts` against the published names, in one program. A `file=` block is part of a file
- * that `npm run typecheck` reads whole, and rarely stands alone: only its imports are looked at here.
+ * Type checks the blocks marked `ts` against the published names, in one program. A `file=` block that copies a whole
+ * file is left to `npm run typecheck`; one that copies a part (`#region`) is checked here inside its whole file.
  * @returns {string[]} what is wrong, with the page and the line
  */
 export function compile(blocks) {
@@ -107,6 +109,7 @@ export function compile(blocks) {
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const problems = [];
   const sources = new Map();
+  const parts = new Map(); // a file with parts in the pages, and where each part stands
   for (const block of blocks) {
     const marks = readMarks(block.info);
     if (marks.language !== 'ts' || marks.nocheck !== undefined) continue;
@@ -116,8 +119,14 @@ export function compile(blocks) {
         const path = /(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]/.exec(line)?.[1];
         if (path) problems.push(`${at(i)} imports ${path}: use a published path, or mark the block in=<folder>`);
       }
-    if (marks.file) {
-      if (!/^(examples|tests|src)\/.*\.ts(#|$)/.test(marks.file)) problems.push(`${at(0)} copies ${marks.file}, which npm run typecheck does not read`);
+    const [path, region] = marks.file?.split('#') ?? [];
+    if (path && !/^(examples|tests|src)\/.*\.ts$/.test(path)) problems.push(`${at(0)} copies ${marks.file}, which npm run typecheck does not read`);
+    if (path) {
+      if (!region) continue;
+      const all = readFileSync(path, 'utf8').split(/\r?\n/);
+      const from = all.findIndex((line) => new RegExp(`^\\s*// #region ${region}\\s*$`).test(line)) + 1;
+      const name = resolve(root, path);
+      parts.set(name, [...(parts.get(name) ?? []), { from, to: from + block.code.split('\n').length, at }]);
       continue;
     }
     const setup = marks.with ? readFileSync(setupFile(marks.with), 'utf8').trimEnd() + '\n' : '';
@@ -128,7 +137,16 @@ export function compile(blocks) {
   const { readFile, fileExists } = host;
   host.readFile = (file) => sources.get(resolve(file))?.text ?? readFile(file);
   host.fileExists = (file) => sources.has(resolve(file)) || fileExists(file);
-  const program = ts.createProgram([...sources.keys()], options, host);
+  const program = ts.createProgram([...sources.keys(), ...parts.keys()], options, host);
+  for (const [name, places] of parts) {
+    const file = program.getSourceFile(name);
+    for (const found of ts.getPreEmitDiagnostics(program, file)) {
+      if (found.file !== file) continue;
+      const { line } = file.getLineAndCharacterOfPosition(found.start ?? 0);
+      const place = places.find(({ from, to }) => line >= from && line < to);
+      problems.push(`${place ? place.at(line - place.from) : `${name}:${line + 1}`} ${ts.flattenDiagnosticMessageText(found.messageText, ' ')}`);
+    }
+  }
   for (const [name, { skip, at }] of sources) {
     const file = program.getSourceFile(name);
     for (const found of ts.getPreEmitDiagnostics(program, file)) {

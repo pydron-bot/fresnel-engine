@@ -273,6 +273,61 @@
       "cost": "Walls",
       "picture": "examples/docs/pictures/buildings.jpg",
       "alt": "Towers with lit windows behind a harbor town at dusk"
+    },
+    "night-round": {
+      "path": "examples/first-game/index.html",
+      "title": "Night Round",
+      "text": "The finished game: a walker, a car, six beacons and 90 seconds.",
+      "picture": "examples/docs/pictures/night-round-title.jpg",
+      "alt": "The title of Night Round over a hut, a car and hills at sunset"
+    },
+    "night-round-2": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=2",
+      "title": "Night Round after lesson 1",
+      "text": "Hills, 900 trees and grass in evening light. The camera flies by itself.",
+      "picture": "examples/docs/pictures/night-round-2.jpg",
+      "alt": "A trail through grass and autumn trees toward a low sun"
+    },
+    "night-round-3": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=3",
+      "title": "Night Round after lesson 2",
+      "text": "Walk with W, A, S and D, run with Shift. On a phone use the stick.",
+      "picture": "examples/docs/pictures/night-round-3.jpg",
+      "alt": "The walker on a trail between autumn trees, seen from behind"
+    },
+    "night-round-6": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=6",
+      "title": "Night Round after lesson 3",
+      "text": "Light six beacons on foot before it gets dark.",
+      "picture": "examples/docs/pictures/night-round-6.jpg",
+      "alt": "A burning beacon with a gold beam, and the walker beside it"
+    },
+    "night-round-8": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=8",
+      "title": "Night Round after lesson 4",
+      "text": "Press E beside the car and drive.",
+      "picture": "examples/docs/pictures/night-round-8.jpg",
+      "alt": "The walker between a car and a hut with bright windows"
+    },
+    "night-round-9": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=9",
+      "title": "Night Round after lesson 5",
+      "text": "Press Start to hear the wind, the engine and the beacons.",
+      "picture": "examples/docs/pictures/night-round-title.jpg",
+      "alt": "The title card with its Start button over the evening hills"
+    },
+    "night-round-10": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=10",
+      "title": "Night Round after lesson 6",
+      "text": "With a stick, two buttons and the words for a phone. Open it on yours.",
+      "picture": "examples/docs/pictures/night-round-10.jpg",
+      "alt": "The game on a phone held sideways, with a stick and two buttons"
     }
   },
   "logs": [
@@ -504,15 +559,170 @@
       "ask": "upgrade update version migrate breaking",
       "names": "",
       "pages": "moving-from-6 compatibility"
+    },
+    {
+      "ask": "install npm setup start starter template vite zip download package tarball repository import",
+      "names": "",
+      "pages": "get-the-engine"
+    },
+    {
+      "ask": "begin beginner getting started tutorial lesson learn first game example",
+      "names": "",
+      "pages": "night-round-1"
+    },
+    {
+      "ask": "black dark blank empty screen page error wrong broken bug fix problem troubleshoot nothing help",
+      "names": "",
+      "pages": "when-something-is-wrong"
+    },
+    {
+      "ask": "blurry unsharp backwards silent mute stale cache old target await duplicate instances",
+      "names": "",
+      "pages": "when-something-is-wrong"
+    },
+    {
+      "ask": "car drive driving vehicle headlights",
+      "names": "VehicleActor",
+      "pages": "first-studio-game night-round-4"
+    },
+    {
+      "ask": "glossary dictionary meaning definition vocabulary term",
+      "names": "",
+      "pages": "words"
+    },
+    {
+      "ask": "deploy host https subfolder offline pwa manifest icon",
+      "names": "offlineApp installOffline",
+      "pages": "night-round-7"
     }
   ],
   "sections": [
     {
       "id": "start",
       "title": "Start",
-      "text": "Play something of your own first.",
+      "text": "New here? Make one small game first, in code or in Studio.",
       "groups": [
         {
+          "title": "Your first game, in code",
+          "pages": [
+            {
+              "file": "docs/start/get-the-engine.md",
+              "name": "get-the-engine",
+              "title": "Get the engine",
+              "text": "A starter to unpack and run, the way into your own Vite project, and the repository.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/first-game/1-ground.md",
+              "name": "night-round-1",
+              "title": "Night Round 1: sky and ground",
+              "text": "Hills in evening light, with a trail, 900 trees and grass. The start of a small game.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-2"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/start/first-game/2-walk.md",
+              "name": "night-round-2",
+              "title": "Night Round 2: walk around",
+              "text": "A walker with a lantern, trees and walls that stop you, and a camera that follows.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-3"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/start/first-game/3-goal.md",
+              "name": "night-round-3",
+              "title": "Night Round 3: a goal and a clock",
+              "text": "Six beacons to light, fire, a sun that is the clock, and a way to win or lose.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-6"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/4-car.md",
+              "name": "night-round-4",
+              "title": "Night Round 4: get in and drive",
+              "text": "Get in and out of a car, with headlights, a jolt at every wall, and a hut at the start.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-8"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/first-game/5-sound.md",
+              "name": "night-round-5",
+              "title": "Night Round 5: sound",
+              "text": "Wind, an engine, a tune for each beacon, and the title screen a browser needs for them.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-9"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/6-phone.md",
+              "name": "night-round-6",
+              "title": "Night Round 6: on your phone",
+              "text": "A stick, two buttons, an upright view, and a game that draws less where it must.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/7-online.md",
+              "name": "night-round-7",
+              "title": "Night Round 7: put it online",
+              "text": "Build the game, put it on a host, and make it an app that starts without a network.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Look it up",
+          "pages": [
+            {
+              "file": "docs/start/words.md",
+              "name": "words",
+              "title": "Words you will meet",
+              "text": "Tier, pipeline, prewarm, actor, draw call and more, each in a line or two.",
+              "kind": "reference",
+              "reader": "code"
+            },
+            {
+              "file": "docs/start/when-something-is-wrong.md",
+              "name": "when-something-is-wrong",
+              "title": "When something is wrong",
+              "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
+              "kind": "reference",
+              "reader": "code"
+            }
+          ]
+        },
+        {
+          "title": "Your first game, in Studio",
           "pages": [
             {
               "file": "docs/roadmap/studio-first-game.md",

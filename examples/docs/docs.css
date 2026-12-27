@@ -674,6 +674,14 @@ article > footer {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.code figcaption i {
+  font-style: normal;
+}
+@media (max-width: 559px) {
+  .code figcaption i {
+    display: none;
+  }
+}
 .code button {
   min-height: 44px;
   min-width: 58px;
