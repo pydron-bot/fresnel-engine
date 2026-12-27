@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 116 complete (`feat/planet-faster` from `origin/main` @ `ef2704a5`)
+
+- **Faster planet (`2.0×–3.8×` faster High, `5.8–8.5 ms` Phone, `0` errors WebGPU + WebGL 2, `18/18` `planet.test.ts`):**
+  - Root causes in baseline breakdown (`surface.ts`): `samples: 4` MSAA `RGBA16F`, vertex shader re-evaluating 16-octave `landNodes()` on ~250k–300k verts/frame instead of reading cached `pictures.shape` texels, and unguarded fragment branches (`cloudLit`, tide/swell/froth, `grit`/`dust`, ocean `gust`, `airSteps 10→6`). Height formula untouched (`shape.ts`, `shapeNodes.ts` unchanged).
+  - High `1920×1080` WebGPU (`base → final3`): `beach 43.7→18.2 ms` (target `<= 24.6`, `2.70×` vs J114 `49.2`), `clouds 44.2→19.1`, `city_dusk 30.8→12.4`, `valley 48.3→15.7 ms` (target `<= 29.9`, `3.81×` vs J114 `59.8`), `km400 55.8→27.7`, `ball 26.9→14.4`. All 6 views `<= 30 ms`.
+  - Phone `390×844` WebGPU: `beach 6.6`, `clouds 8.5`, `city_dusk 5.8`, `valley 6.7`, `km400 8.5`, `ball 8.2 ms` (all `<= 8.5 ms`, vs J114 `7.8–10.1`).
+  - Tris (High): `479k→285k` beach, `577k→339k` valley, `427k→239k` city (`16–24` draws unchanged).
+- **Three visual fixes verified side by side:**
+  1. **Clouds at 2.6 km:** modulated low-cloud top domes (`2.5..3.6 km`, `macro` guarded by `coarse < 4.5`), mixed `5.2 km` detail (`coarse < 1.9`) + micro fringe erosion (`coarse < 0.35`), restored 2×2 Bayer grain matching `over()` (`steps: 32`, `ultra: 40`). *(Honest note: nearest foreground lobe stays slightly soft at `scale: 0.5`, and faint horizontal slices remain on the two small sunlit puffs in `valley`.)*
+  2. **City at 18:48:** blue-hour indigo twilight dome (`duskZenith = (0.022, 0.082, 0.26)`) + subtle `cityDome` glow, window mullions/spandrels/room gradients/blinds/dusk reflections, `max()` street/avenue compositing + dark asphalt + distance-faded baked ground `windows` glow (eliminated the pale cream cross-street carpet).
+  3. **Valley spruces:** fuller drooping boughs, staggered whorls, denser needle sprays (`boughPicture()` 21 branch pairs, passes coverage test).
+- **Report & 6 before/after proofs:** `docs/benchmarks/j116_planet_faster.md` + `docs/benchmarks/j116_proof/` on **`feat/planet-faster`**. Next: **Job 117** (`feat/better-grass-2`, one meadow feature page only).
+
 ## 2026-12-27 — Job 115 complete (`rev-fire` @ `411b5644` & `rev-liquids` @ `2fd72ede`, read-only)
 
 - **`rev-fire` (`411b5644`) — Not quite ready for `ultra` by default yet:** `0` errors, `0` in-play pipeline compiles (`302→302` Curbside, `93→93` feature page), and `slices` cleanly frees (`31.6 MiB → 0`) after `10 s` idle. **However:** an isolated `80 m` blast still triggers `29,696` voxels / `31.6 MiB` (`carFire` skips `VOLUME_BLAST_REACH`), `features/fire-volume` runs `24.5–27.0 ms` burning / `43 ms` blast (`max 77.8 ms`) / `56 ms` double-blast (`384k` voxels), and the blast smoke plume clips vertically on the right edge of `fv_night_blast.webp`. (`governor.level` is read-only so synthetic handover wasn't forced.)
