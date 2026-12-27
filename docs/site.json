@@ -170,6 +170,13 @@
       "picture": "examples/docs/pictures/director.jpg",
       "alt": "A mission on the map in Director"
     },
+    "curbside-studio": {
+      "path": "examples/studio/curbside.html",
+      "title": "Curbside's map editor",
+      "text": "Move and add things in a town, set the start, and drive it.",
+      "picture": "examples/docs/pictures/curbside-studio.jpg",
+      "alt": "A town from above, with a new bench selected and its place on the right"
+    },
     "curbside": {
       "path": "examples/curbside-city/index.html",
       "title": "Curbside",
@@ -183,6 +190,13 @@
       "text": "Combat frames on two sides, against bots or other people.",
       "picture": "examples/docs/pictures/tether.jpg",
       "alt": "A combat frame in an arena"
+    },
+    "tether-editor": {
+      "path": "examples/tethered/editor.html",
+      "title": "TETHER's map designer",
+      "text": "Draw an arena, let bots play it, then join in. Made for a computer.",
+      "picture": "examples/docs/pictures/tether-editor.jpg",
+      "alt": "An arena from above, with its tools on the left and a match result on the right"
     },
     "storm-rescue": {
       "path": "external/storm-rescue/index.html",
@@ -344,7 +358,7 @@
     {
       "ask": "weapon gun shoot shooting health damage",
       "names": "WeaponSpec PlayerHealth",
-      "pages": "things-that-break"
+      "pages": "things-that-break which-editor"
     },
     {
       "ask": "deploy host publish pwa itch build release",
@@ -367,9 +381,9 @@
       "pages": "checks first-studio-game"
     },
     {
-      "ask": "map town level editor workshop",
+      "ask": "map town level arena editor workshop",
       "names": "",
-      "pages": "curbside-places curbside-travel"
+      "pages": "change-a-town make-an-arena which-editor curbside-places curbside-travel"
     },
     {
       "ask": "upgrade update version migrate breaking",
@@ -518,6 +532,22 @@
       "title": "Make a game in Studio",
       "text": "Studio runs in the browser and keeps your work on your device.",
       "groups": [
+        {
+          "pages": [
+            {
+              "file": "docs/studio/which-editor.md",
+              "name": "which-editor",
+              "title": "Which editor changes what",
+              "text": "Look up a building, a car, a song or an arena, and see where to change it.",
+              "kind": "reference",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "studio": "studio"
+            }
+          ]
+        },
         {
           "title": "Projects and scenes",
           "pages": [
@@ -689,6 +719,35 @@
       "title": "Change a game",
       "text": "These pages work inside the engine's repository. Each names the folder it is about.",
       "groups": [
+        {
+          "title": "Towns and arenas",
+          "pages": [
+            {
+              "file": "docs/games/change-a-town.md",
+              "name": "change-a-town",
+              "title": "Change a Curbside town",
+              "text": "Change a building, props and the start, drive it, and put the town in the game.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
+            {
+              "file": "docs/games/make-an-arena.md",
+              "name": "make-an-arena",
+              "title": "Make a TETHER arena",
+              "text": "Draw an arena, let bots play it, join in, and send it to a friend.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "tether-editor"
+              ],
+              "studio": "tether-editor"
+            }
+          ]
+        },
         {
           "title": "Curbside",
           "pages": [
