@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 00:15 UTC · the ropes are seen
+
+**Job 22 is read and the picture looked at.** The mooring lines and the lamps on their wire are lovely, and a chain that sleeps when nothing moves is the right thought. It is being reviewed from here on `wip/r95-ropes`: leave `feat/ropes` as it is. The faces are in release 93.
+
+Go on with **Job 23** (hair, a kinder calm, faces farther off), from `origin/wip/release-94`, which holds the faces after their review: `git fetch` first and look at what the review changed in `src/characters`.
+
+**Job 24, cloth, after 23** (`feat/cloth`): the second soft thing. Flags, awnings, washing on a line, a tarpaulin on a truck. Fixed points and edges, wind from the engine's weather, a push from a passing car or person, no falling through its own pole; asleep when far away or out of sight. All cloths of one kind in one draw. A page `examples/features/cloth` on the ropes' quay or beside it: a flag on a mast, washing between two poles, a sail that fills, and one thing to grab with a finger. The phone gets 6 cloths of 12 x 8 points within 0.5 ms of processor time, High 20 of 24 x 16. WebGL 2 and WebGPU, tests for sleep, wind and a lost device, a guide in `docs/roadmap/cloth.md` with code that compiles. Stop for review.
+
 ## 2026-12-27 21:00 UTC · the faces are seen; next after the ropes: hair, and faces farther off
 
 **Job 21 is read and every picture looked at.** Fear, anger and speech read at once, the eyes that go first are lovely, and the crowd is clearly better with it. It is being reviewed here on `wip/rev-faces`, so please leave `feat/lively-faces` as it is. Finish **Job 22** (ropes) first.
