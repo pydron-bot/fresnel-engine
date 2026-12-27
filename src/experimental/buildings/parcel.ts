@@ -1,5 +1,6 @@
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
+import { recess } from './reveals';
 
 export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory'] as const;
 export type Kind = (typeof kinds)[number];
@@ -134,6 +135,7 @@ export interface Face {
   color: number;
   tile?: number;
   uv?: number[];
+  pane?: [number, number];
 }
 export interface Wall {
   width: number;
@@ -252,6 +254,7 @@ export function parcel(recipe: Design, build: (m: Parts, site: Parcel) => void) 
   for (let i = 0; i < 3; i++) {
     const m = new Parts(i);
     build(m, site);
+    if (!i) m.faces = m.faces.flatMap((f) => recess(f, site));
     const count = m.faces.reduce((n, f) => n + f.p.length - 2, 0);
     if (count > buildingBudgets[i]) throw Error(recipe.kind + ' detail ' + i + ' costs ' + count);
     site.levels.push(m.faces);

@@ -2,7 +2,22 @@ import { cityFront } from './city';
 import { millFront } from './works';
 import { towerGlass } from './tower';
 import * as T from 'three/webgpu';
-import { attribute, Fn, fwidth, mix, texture, smoothstep, vec2, vec3 } from 'three/tsl';
+import { interiorRoom } from '../../world/interiorRoom';
+import {
+  attribute,
+  Fn,
+  If,
+  float,
+  cameraPosition,
+  positionWorld,
+  dot,
+  fwidth,
+  mix,
+  texture,
+  smoothstep,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import { hex, streetFront } from './fronts';
 import { tone, type Face, type Parcel } from './parcel';
 import type { Point } from './layout';
@@ -99,6 +114,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
   c.fillRect(side - 8, side - 8, 8, 8);
   const positions: number[] = [],
     masonry: number[] = [],
+    panes: number[] = [],
     colors: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
@@ -127,7 +143,16 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
           colors.push(ink.r, ink.g, ink.b);
           const facade = f.tile === undefined ? undefined : p.facades[f.tile];
           const brick = facade?.finish === 'brick' || facade?.finish === 'works';
-          masonry.push(brick ? facade.width * (k === 0 || k === 3 ? l : r) : 0, h, brick ? 1 : 0);
+          if (f.pane) {
+            const [w, height] = f.pane;
+            const tx = (f.p[1][0] - f.p[0][0]) / w,
+              tz = (f.p[1][2] - f.p[0][2]) / w;
+            panes.push(cs * tx + sn * tz, cs * tz - sn * tx, w, height);
+            masonry.push(k === 0 || k === 3 ? 0 : 1, k < 2 ? 0 : 1, -1);
+          } else {
+            panes.push(0, 0, 0, 0);
+            masonry.push(brick ? facade.width * (k === 0 || k === 3 ? l : r) : 0, h, brick ? 1 : 0);
+          }
           if (tile) {
             const [u, v, w, h] = tile;
             uv.push(
@@ -146,13 +171,14 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
       uv.push(0, 0);
       colors.push(1, 1, 1);
       masonry.push(0, 0, 0);
+      panes.push(0, 0, 0, 0);
     }
     ranges.push({ start: indices.length, end: indices.length + 6 });
     indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
     data.push({ ranges, pictures, vertex });
     yield 'Paint lot ' + (i + 1);
   }
-  return finish(sites, canvas, data, positions, colors, uv, masonry, new Uint32Array(indices));
+  return finish(sites, canvas, data, positions, colors, uv, masonry, panes, dusk, new Uint32Array(indices));
 }
 function finish(
   sites: Lot[],
@@ -162,6 +188,8 @@ function finish(
   colors: number[],
   uv: number[],
   masonry: number[],
+  panes: number[],
+  dusk: boolean,
   all: Uint32Array,
 ) {
   const sheet = new T.CanvasTexture(canvas);
@@ -187,13 +215,44 @@ function finish(
     );
     const shade = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
     const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shade), joint);
-    return mix(paint.rgb, pigment, resolved.mul(clay)).mul(attribute<'vec3'>('color', 'vec3'));
+    const surface = mix(paint.rgb, pigment, resolved.max(0).mul(clay)).toVar();
+    const pane = attribute<'vec4'>('pane', 'vec4');
+    const delta = positionWorld.sub(cameraPosition);
+    const dist = delta.length();
+    If(pane.z.greaterThan(0.01).and(dist.lessThan(28)), () => {
+      const ray = delta.normalize();
+      const room = interiorRoom({
+        gx: wall.x.sub(0.5).mul(pane.z),
+        gy: wall.y.mul(pane.w).add(0.7),
+        width: pane.z.add(1.4),
+        height: pane.w.add(1.16),
+        depth: 3.6,
+        rx: dot(ray, vec3(pane.x, 0, pane.y)),
+        ry: ray.y,
+        rz: dot(ray, vec3(pane.y, 0, pane.x.negate())),
+        h1: pane.z.mul(7.63).fract(),
+        h2: pane.w.mul(2.13).fract(),
+        h3: pane.z.mul(5.23).fract(),
+        night: float(dusk ? 1 : 0),
+        time: float(0),
+        lit: dusk ? smoothstep(0.15, 0.55, paint.r) : float(0.1),
+        dayGain: 0.46,
+        lampGain: 1.42,
+        half: pane.z.mul(0.5),
+        lo: float(0.7),
+        hi: pane.w.add(0.7),
+      });
+      const depth = smoothstep(12, 28, dist).oneMinus().mul(0.68);
+      surface.assign(mix(surface, room.radiance, depth));
+    });
+    return surface.mul(attribute<'vec3'>('color', 'vec3'));
   })();
   const g = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(positions, 3),
     tex = new T.Float32BufferAttribute(uv, 2),
     index = new T.BufferAttribute(new Uint32Array(all.length), 1);
   g.setAttribute('position', pos);
+  g.setAttribute('pane', new T.Float32BufferAttribute(panes, 4));
   g.setAttribute('masonry', new T.Float32BufferAttribute(masonry, 3));
   g.setAttribute('uv', tex);
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));

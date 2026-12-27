@@ -86,3 +86,16 @@ it('records the reference submission for each parcel', () => {
     expect(costs[3]).toBe(2);
   }
 });
+
+it('sets close panes back 15 cm and leaves simpler painted elevations beyond them', () => {
+  for (const kind of ['brick', 'apartments', 'tower', 'factory', 'keys', 'shop'] as const) {
+    const lot = buildStreetHouse({ kind });
+    const near = lot.levels[0];
+    const i = near.findIndex((f) => f.pane);
+    expect(i).toBeGreaterThan(3);
+    const jamb = near[i - 4];
+    expect(Math.hypot(jamb.p[0][0] - jamb.p[3][0], jamb.p[0][2] - jamb.p[3][2])).toBeCloseTo(0.15);
+    expect(lot.levels[1].some((f) => f.pane)).toBe(false);
+    expect(near.filter((f) => f.pane).every((f) => f.pane!.every((n) => n > 0))).toBe(true);
+  }
+});
