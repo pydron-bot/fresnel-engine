@@ -27,6 +27,8 @@ export interface CarSky {
   night: N;
   /** The sky's colour (linear). */
   skyTint: N;
+  /** Optional 3D cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) for reflecting live sky clouds. */
+  cloudSample?: ((dir: N) => N) | null;
 }
 
 export const CAR_FINISH = 'car-coat';
@@ -42,11 +44,17 @@ const LAMP_UP = 5;
 const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 
 /** What a ray leaving the bodywork along `r` (from `at`) sees: linear radiance. */
-function streetAround(r: N, at: N, { night, skyTint: tint }: CarSky): N {
+function streetAround(r: N, at: N, { night, skyTint: tint, cloudSample }: CarSky): N {
   const up = r.y.toVar();
   const zenith = mix(tint.mul(tint).mul(1.15), vec3(0.012, 0.014, 0.05), night);
   const horizon = mix(mix(tint, vec3(1, 0.98, 0.95), 0.45).mul(1.7), vec3(0.2, 0.09, 0.38), night);
-  const sky = mix(horizon, zenith, smoothstep(0, 0.75, up));
+  const skyBase = mix(horizon, zenith, smoothstep(0, 0.75, up));
+  const sky = cloudSample
+    ? (() => {
+        const cl = cloudSample(vec3(r.x, max(up, float(0.005)), r.z)).toVar();
+        return mix(skyBase, skyBase.mul(cl.a).add(cl.rgb), smoothstep(0.0, 0.12, up));
+      })()
+    : skyBase;
   // The block the ray lands on.
   const land = at.xz.add(normalize(r.xz.add(1e-4)).mul(STREET)).div(BLOCK).toVar();
   const id = floor(land).toVar();
@@ -102,7 +110,7 @@ export function finishCar(m: CarPartMaterial, sky: CarSky): boolean {
   fx(m).add({
     id: CAR_FINISH,
     // (`intact` has the roughness written in where no node says it.)
-    shape: `${idOf(sky.night)} ${idOf(sky.skyTint)} ${m.roughnessNode ? '' : m.roughness}`,
+    shape: `${idOf(sky.night)} ${idOf(sky.skyTint)}${sky.cloudSample ? ' sky3d' : ''} ${m.roughnessNode ? '' : m.roughness}`,
     slots: {
       // Glass is dark behind its reflections; the coat deepens the paint under it.
       color: (p: N) => vec4(p.rgb.mul(select(glass, float(0.55), select(paint, float(1).sub(intact.mul(0.12)), float(1)))), p.a),
