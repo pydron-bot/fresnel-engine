@@ -49,7 +49,12 @@ async function open(size, colorScheme = 'light', options = {}) {
   });
   return page;
 }
-const keep = async (page, name) => shots && page.screenshot({ path: join(shots, name + '.png') });
+async function keep(page, name, at) {
+  if (!shots) return;
+  if (at !== undefined) await page.evaluate((to) => (typeof to === 'number' ? scrollTo(0, to) : document.querySelector(to).scrollIntoView({ block: 'center' })), at);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, name + '.png') });
+}
 
 /** Everything a reader could trip over in a page at this size. */
 const faults = (touch) => {
@@ -99,9 +104,12 @@ try {
       for (const name of samples) {
         await look(page, name, 'phone');
         await keep(page, `${name}-phone-${colour}`);
-        await page.evaluate(() => scrollTo(0, 1500));
-        await page.waitForTimeout(150);
-        await keep(page, `${name}-phone-${colour}-further`);
+        await keep(page, `${name}-phone-${colour}-further`, 1500);
+      }
+      // Tables, a drawing, pictures, the end of a page, and a page with rows of links.
+      for (const [name, at] of [['rigid-bodies', '.table'], ['moving-from-6', '.wide tr:nth-child(3)'], ['trees', '.wide tr:nth-child(2)'], ['trees', '.shots'], ['architecture', '.drawing'], ['rigid-bodies', 'article > footer'], ['checks', '.wide'], ['storm-rescue', 'article h2'], ['curbside-places', 'figure.code']]) {
+        await look(page, name, 'phone');
+        await keep(page, `${name}-phone-${colour}-${at.replace(/\W+/g, '')}`, at);
       }
       await page.context().close();
     }
@@ -136,6 +144,7 @@ try {
   assert.match(await (await search(phone, 'joints')).textContent(), /joints/i);
   await keep(phone, 'search-phone-light');
   await (await search(phone, 'wind')).waitFor();
+  assert.match(await (await search(phone, 'playground')).textContent(), /playground/, 'a word in the text of a page');
   assert.match(await (await search(phone, 'PhysicsWorld')).textContent(), /PhysicsWorld/);
   assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#experimental\/PhysicsWorld$/);
   await phone.locator('#search input').fill('xyzzyq');

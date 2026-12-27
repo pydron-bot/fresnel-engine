@@ -28,8 +28,11 @@ go.
 
 ## 2. Install
 
+The engine is not on npm. Pack it in its repository, as [Storm Rescue](../external/storm-rescue/README.md) shows, then
+install that file with the three.js it is tested with:
+
 ```bash
-npm install fresnel-engine@^7.0.0 three@^0.186.0
+npm install <path to>/fresnel-engine-<version>.tgz three@0.186.1
 ```
 
 `three` stays a peer dependency (`>=0.186.0`).

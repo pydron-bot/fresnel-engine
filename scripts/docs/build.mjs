@@ -74,11 +74,11 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
 }
 
 const version = () => json('package.json').version;
-const kindLine = (page) => `${KINDS[page.kind]}${page.status ? ' · ' + STANDING[page.status][0] : ''}`;
+const kindLine = (page) => KINDS[page.kind] + (page.status ? ` · <span class="${page.status}">${STANDING[page.status][0]}</span>` : '');
 
 function menu(site, current) {
   const item = (page) =>
-    `<li><a href="${page.name}.html"${page.name === current?.name ? ' aria-current="page"' : ''}>${escape(page.title)}${page.status === 'experimental' ? '<small>Experimental</small>' : ''}</a></li>`;
+    `<li><a href="${page.name}.html"${page.name === current?.name ? ' aria-current="page"' : ''}>${escape(page.title)}${page.status === 'experimental' ? '<small title="Experimental">Experimental</small>' : ''}</a></li>`;
   return site.sections
     .filter((section) => pagesOf({ sections: [section] }).length)
     .map((section) => {
@@ -126,7 +126,7 @@ function home({ site, pages, picture }) {
     const { src, width, height } = picture(one.picture);
     return `<a class="door" href="#${one.section}"><img src="${src}" alt="" width="${width}" height="${height}" decoding="async"><b>${escape(one.title)}</b><span>${escape(one.text)}</span></a>`;
   };
-  const item = (page) => `<li><a href="${page.name}.html"><b>${escape(page.title)}</b><span>${escape(page.text)}</span><small class="${page.status ?? ''}">${kindLine(page)}</small></a></li>`;
+  const item = (page) => `<li><a href="${page.name}.html"><b>${escape(page.title)}</b><span>${escape(page.text)}</span><small>${kindLine(page)}</small></a></li>`;
   const section = (one) => {
     const inside = pages.filter((page) => page.section.id === one.id);
     if (!inside.length) return '';
@@ -149,6 +149,20 @@ function home({ site, pages, picture }) {
 /** What search reads: each page with its headings, and the first sentence under each. */
 const searchIndex = (pages) =>
   pages.map((page) => [page.name, page.title, page.section.title, page.text, page.sections.slice(1).map(({ id, title, text }) => [id, title, text])]);
+
+/** The other words of each page's text, for search. A word on most pages finds nothing, so it is left out. */
+function pageWords(pages) {
+  const words = pages.map(({ html }) => {
+    const text = html
+      .replace(/<figure[^]*?<\/figure>/g, ' ')
+      .replace(/<[^>]+>|&#?\w+;/g, ' ')
+      .toLowerCase();
+    return new Set(text.match(/\p{L}[\p{L}\d-]{2,}/gu));
+  });
+  const uses = new Map();
+  for (const word of words.flatMap((all) => [...all])) uses.set(word, (uses.get(word) ?? 0) + 1);
+  return words.map((all) => [...all].filter((word) => uses.get(word) <= pages.length / 3).sort().join(' '));
+}
 
 /** Every export's name by import path, supported and experimental, for searching without the API reference. */
 function apiNames() {
@@ -176,6 +190,7 @@ export function docsFiles() {
     });
   put('index.html', { title: 'Fresnel documentation', name: 'Documentation', description: escape(all.site.home.lead), kind: 'home', menu: menu(all.site), main: home(all), contents: '' });
   files.set('search.json', JSON.stringify(searchIndex(all.pages)));
+  files.set('words.json', JSON.stringify(pageWords(all.pages)));
   files.set('names.json', JSON.stringify(apiNames()));
   return files;
 }

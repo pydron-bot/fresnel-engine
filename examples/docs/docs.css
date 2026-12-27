@@ -507,8 +507,7 @@ article img {
   color: var(--quiet);
   font-size: 0.92rem;
 }
-.meta .experimental,
-.list .experimental {
+.experimental {
   color: var(--gold);
 }
 .meta .supported {
@@ -836,7 +835,7 @@ td:last-child {
 .list a:hover b {
   text-decoration: underline;
 }
-.list span {
+.list a > span {
   color: var(--text);
   font-size: 0.96rem;
 }
@@ -1188,6 +1187,19 @@ mark {
   #menu a {
     min-height: 34px;
     padding-block: 5px;
+  }
+  /* No room for the word in a narrow column: a dot, and the word for who points at it or has it read out. */
+  #menu a {
+    flex-wrap: nowrap;
+  }
+  #menu a small {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--gold);
+    font-size: 0;
   }
   #menu summary {
     min-height: 40px;

@@ -138,7 +138,7 @@ const dialog = one<HTMLDialogElement>('#search');
 const field = one<HTMLInputElement>('input', dialog);
 const found = one('.found', dialog);
 const count = one('.count', dialog);
-let index: Promise<{ pages: Page[]; names: Record<string, [supported: string, experimental: string]> }> | undefined;
+let index: Promise<{ pages: Page[]; texts: string[]; names: Record<string, [supported: string, experimental: string]> }> | undefined;
 
 const read = async (file: string) => {
   const answer = await fetch('./' + file);
@@ -146,8 +146,8 @@ const read = async (file: string) => {
   return answer.json();
 };
 const readIndex = () =>
-  (index ??= Promise.all([read('search.json'), read('names.json')])
-    .then(([pages, names]) => ({ pages, names }))
+  (index ??= Promise.all(['search.json', 'words.json', 'names.json'].map(read))
+    .then(([pages, texts, names]) => ({ pages, texts, names }))
     .catch((error) => {
       index = undefined;
       throw error;
@@ -165,9 +165,9 @@ function rate(text: string, words: string[]): number {
   return score / words.length + words.join(' ').length / (lower.length + 20);
 }
 
-function guides(pages: Page[], words: string[]): Hit[] {
+function guides(pages: Page[], texts: string[], words: string[]): Hit[] {
   const hits: Hit[] = [];
-  for (const [name, pageTitle, section, text, headings] of pages) {
+  for (const [i, [name, pageTitle, section, text, headings]] of pages.entries()) {
     const own = Math.max(rate(pageTitle, words) * 4, rate(pageTitle + ' ' + text, words) * 1.5);
     if (own) hits.push({ href: `./${name}.html`, title: pageTitle, under: section, text, score: own });
     const inside = headings
@@ -176,11 +176,22 @@ function guides(pages: Page[], words: string[]): Hit[] {
         title: heading,
         under: pageTitle,
         text: sentence,
-        score: Math.max(rate(heading, words) * 2, rate(`${heading} ${pageTitle}`, words) * 1.2, rate(heading + ' ' + sentence, words)),
+        score: Math.max(
+          rate(heading, words) * 2,
+          rate(heading + ' ' + sentence, words),
+          // “joints limits” is the part Limits of the page on joints.
+          words.some((word) => rate(heading, [word])) ? rate(`${heading} ${pageTitle}`, words) * 1.2 : 0,
+        ),
       }))
       .filter((hit) => hit.score)
       .sort((a, b) => b.score - a.score);
     hits.push(...inside.slice(0, 3));
+    if (own || inside.length) continue;
+    // Somewhere in its text: the browser goes to the word itself.
+    const there = words.map((word) => (' ' + texts[i]).split(' ' + word)[1]?.split(' ')[0]);
+    if (there.some((rest) => rest === undefined)) continue;
+    const word = words[0] + there[0];
+    hits.push({ href: `./${name}.html#:~:text=${encodeURIComponent(word)}`, title: pageTitle, under: section, text: `In the text: ${word}`, score: 0.1 });
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, 12);
 }
@@ -240,14 +251,14 @@ async function search(): Promise<void> {
   const asked = field.value;
   const words = asked.toLowerCase().trim().split(/\s+/).filter(Boolean);
   try {
-    const { pages, names } = await readIndex();
+    const { pages, texts, names } = await readIndex();
     if (field.value !== asked) return;
     if (!words.length) {
       count.textContent = '';
       found.replaceChildren(element('p', 'Finds guides, the parts of a guide, and every name of the API.', 'hint'));
       return;
     }
-    const [text, api] = [guides(pages, words), exports(names, words)];
+    const [text, api] = [guides(pages, texts, words), exports(names, words)];
     count.textContent = text.length + api.length ? `${text.length} in the guides, ${api.length === 20 ? 'the first 20' : api.length} in the API` : `Nothing for “${asked.trim()}”. Try a shorter word.`;
     const boxes = [text.length ? list('Guides', text, words) : '', api.length ? list('API names', api, words, true) : ''];
     // A name typed whole is what is looked for.
