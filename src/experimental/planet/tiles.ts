@@ -38,7 +38,7 @@ export function groundColour(land: LandNodes, lean: N, texel: N): { colour: N; i
   const sand = mix(vec3(0.46, 0.31, 0.175), vec3(0.34, 0.185, 0.09), smoothstep(-0.25, 0.35, hilly.add(spots.mul(0.35))));
   const bare = mix(vec3(0.17, 0.145, 0.115), mix(sand, vec3(0.5, 0.35, 0.2), dunes), smoothstep(2, 16, t));
   const steppe = mix(vec3(0.19, 0.155, 0.07), vec3(0.075, 0.112, 0.03), smoothstep(0.24, 0.48, w));
-  const wood = mix(vec3(0.034, 0.056, 0.022), vec3(0.027, 0.058, 0.017), smoothstep(14, 24, t));
+  const wood = mix(vec3(0.046, 0.072, 0.026), vec3(0.044, 0.082, 0.022), smoothstep(14, 24, t));
   const colour = mix(bare, steppe, smoothstep(0.17, 0.33, w).mul(smoothstep(-3, 6, t))).toVar();
   colour.assign(mix(colour, wood, smoothstep(0.42, 0.62, w).mul(smoothstep(0, 7, t))));
   // Clearings and grassland in the woods.

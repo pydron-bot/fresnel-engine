@@ -102,7 +102,7 @@ export function landNodes(rel: N, unit: N, finest: N, bases: Bases, place: N = i
   const dunes = smoothstep(0.1, 0.24, wet).oneMinus().mul(smoothstep(0.02, 0.3, rugged).oneMinus()).mul(smoothstep(0.02, 0.05, c)).mul(smoothstep(34, 46, far).oneMinus()).toVar();
 
   const bold = smoothstep(-0.1, 0.3, hilly).toVar(), shore = max(max(mix(0.1, 0.8, bold), smoothstep(0, mix(0.07, 0.02, bold), abs(c))), archipelago);
-  const hills = mix(LAND.plain, LAND.hill, smoothstep(-0.2, 0.45, hilly)).mul(dunes.mul(0.7).oneMinus());
+  const hills = smoothstep(-0.2, 0.45, hilly).mul(dunes.mul(0.7).oneMinus()).mul(LAND.hill - LAND.plain).add(LAND.plain);
   const tall = max(mix(hills, LAND.mountain, rugged).mul(shore).mul(mix(mix(0.3, 1, bold), 1, land)), archipelago.mul(LAND.isle)).toVar();
   const sharp = clamp(float(0.25).add(rugged.mul(0.75)).add(archipelago.mul(0.4)), 0, 1).toVar(), rise = land.mul(0.3).add(0.1);
   const g = vec3(0).toVar(), gc = vec3(0).toVar(), sum = float(0).toVar(), patch = float(0).toVar();
