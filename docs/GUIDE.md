@@ -2688,7 +2688,7 @@ The engine ships three complementary water layers:
 - Multi-resolution lake (`src/webgpu/water/water.ts`): 4 Gerstner cascades (`256²`), CDClipmap mesh, geometric
   refracted caustics (`addCausticsTo`), rain ripples (`rainRippleSlope`), and `WakeField` wakes.
 - *Map water integration (6.9.0 / `ext/map-fidelity`)* applies these to map `water` polygons (Test Lake basin, Low
-  Key sea/harbour) with tier-scaled cascades and zero mid-game compiles. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+  Key sea/harbor) with tier-scaled cascades and zero mid-game compiles. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
 
 ### 13.5 Humanoid Rig and People LODs (`kit:characters`)
 

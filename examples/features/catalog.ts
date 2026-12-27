@@ -328,7 +328,7 @@ wind.triggerGust(x, z);`,
   {
     slug: 'buildings',
     title: 'Buildings from rules',
-    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
     area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
     about: [
       'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
@@ -391,7 +391,7 @@ ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0
   {
     slug: 'lens-light',
     title: 'Light in the lens',
-    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    summary: 'A harbor road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
     area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
     about: [
       'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
