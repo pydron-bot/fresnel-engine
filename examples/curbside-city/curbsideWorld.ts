@@ -161,6 +161,8 @@ export function* enhanceCurbsideVisualParity(
   rest?: Rest,
   /** Per-town reacting ground map sampled directly inside terrain & snow-covered road shaders. */
   reactGround: ReactingGround | null = null,
+  /** Enable real wet-street SSR surface MRT (WebGPU ultra/high only). */
+  wetSsr = false,
 ): Steps<{
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -217,6 +219,7 @@ export function* enhanceCurbsideVisualParity(
     lift: liftOf(scene),
     hasStormSea: usesStormSea(mapId, data),
     reactGround,
+    wetSsr,
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
