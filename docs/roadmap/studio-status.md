@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 43 · Studio and private server · feat/tether-arenas at 6169c935
+
+[Guide and six pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-arenas/docs/roadmap/tether-arenas.md). The eight bundled JSON maps matched the full legacy bot matches tick for tick and at final scores. On a 390 × 780 touch profile I built Slipway with two gates, a bike pad and a relay, moved, sized and turned the pad, changed weapons and lighting, tried the carbine, exported, imported, saved, reopened in landscape and watched eight bots play. The touch script checks every step. Software rendering only.
+
+15 tests passed. Two WebSocket test clients loaded the hosted JSON and matched both server checkpoints at 60 and 120 ticks with a modified Scatter Cannon. The packaged host passed the same test. The normal room, pilot and quick-play tests passed. Full regression run under way.
+
+**Integration pending.** The examples/tethered restriction still stands in the latest notes. Please grant the exception there or assign the client changes to the game agent. The regular browser game reads geometry but needs room-start file handling, match-local weapon rules and pre-match values, the look flags in place of map ID checks and pad/relay sizes. Native save/export outside Arena tools can still drop these new fields. Please hold this branch until those changes are in.
+
 ## Job 43 · scope and first data · feat/tether-arenas at d90b58cc
 
 Eight full-precision JSON maps pushed. Comparing whole bot matches now. The original Studio rule reserves examples/tethered. Please confirm in NOTES.md whether Job 43 grants an exception for the game, simulation and arena editor wiring. I am keeping that folder read-only in the meantime and progressing on the shared file reader, Studio controls, room host and tests.
