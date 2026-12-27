@@ -55,7 +55,7 @@ The planet draws the whole picture itself, so there is no `GamePipeline`, and yo
 
 **Size.** The radius is 3,185.5 km, half the Earth's; mountains, clouds and air keep the Earth's heights. So the horizon bends sooner on the way up, the whole ball fits a phone held upright at 20,000 km, and the way there is shorter. The number is a constant (`PLANET_RADIUS`): the shapes are tuned to it.
 
-**No trembling.** A 32-bit number holds a place on a planet to about 25 cm. So the camera never moves: it stands at the origin and only turns, and all there is is placed relative to the point under it. Where that point lies in each noise pattern is worked out in 64 bits on the CPU, split into a whole cell and a part of one, and the shader adds the short way from there.
+**No trembling.** A 32-bit number holds a place on a planet to about 25 cm. So the camera never moves: it stands at the origin and only turns, and everything else is placed relative to the point under it. Where that point lies in each noise pattern is worked out in 64 bits on the CPU, split into a whole cell and a part of one, and the shader adds the short way from there.
 
 **One land.** `planetHeight` on the CPU and the vertex shader compute the same formula from the same numbers: continents, belts of mountains with ridges and filled valleys, dunes, islands, beaches. Nothing is sent when new ground comes into view.
 

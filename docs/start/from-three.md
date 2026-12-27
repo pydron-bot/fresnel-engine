@@ -70,13 +70,7 @@ const pipeline = await GamePipeline.create(scene, camera);
 
 The import changes from `three` to `three/webgpu`. Do that in all your own files. Add-ons such as `OrbitControls` keep importing `three`, and that works.
 
-`renderer` is gone. Where the old file still says it, write `pipeline.renderer`:
-
-```ts with=scene
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-
-const controls = new OrbitControls(camera, pipeline.renderer.domElement);
-```
+`renderer` is gone. Where the old file still says it, write `pipeline.renderer`, as in `new OrbitControls(camera, pipeline.renderer.domElement)`.
 
 The loop asks the browser for the next picture itself, and the pipeline draws it:
 

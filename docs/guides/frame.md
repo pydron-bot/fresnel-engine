@@ -36,7 +36,7 @@ loop.start();
 | Everything that decides: movement, walls, rules, clocks, enemies | Everything you see: camera, sky, particles, the HUD |
 | May run twice for one picture, or not at all | Runs once for every picture |
 
-The steps that are due run first, then `onRender`. `frameMs` is what a picture takes in milliseconds, averaged over the last few.
+The steps that are due run first, then `onRender`. `frameMs` is the time from one picture to the next in milliseconds, averaged over the last few.
 
 **Why fixed steps?** A jump then reaches the same height on every screen. With one long step on a slow machine, a car would be through a wall before anything looked.
 
