@@ -5,10 +5,9 @@ import { TerrainSystem } from 'fresnel-engine';
 import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
-import { DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades } from '../../../src/webgpu/water/fftWaves';
-import { applyShorePhysics } from '../../../src/webgpu/water/shorePhysics';
-import { applyBreakerFoam } from '../../../src/webgpu/water/breakerFoam';
-import { shadeWaterOptics, WATER_TYPES } from '../../../src/webgpu/water/waterOptics';
+import {
+  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, WATER_TYPES,
+} from 'fresnel-engine/experimental';
 import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';
@@ -131,7 +130,7 @@ export class World {
     await step(0.5);
 
     const foam = new FoamField({ span: 170, resolution: tier.foam });
-    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: usePro ? 512 : 420 });
+    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, ...(usePro ? { coastResolution: 512, collarAt: L.surfAt } : { coastResolution: 420 }) });
     if (q.get('benchGpu') === '1' && isGpu) {
       try { (pipeline.renderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
     }
@@ -172,6 +171,8 @@ export class World {
           });
           // Exposure trim for Storm Rescue's lifted daylight agxGradeNode so storm foam doesn't blow out.
           ctx.foam.mulAssign(0.80);
+          // In a gale the rocks and the breakwater stand in white water (`L.surfAt`, in the coast map).
+          ctx.foam.addAssign(ctx.coastTex.sample(ctx.coastUv).level(0).b.mul(ctx.coastInside).mul(ctx.state.smoothstep(0.3, 0.9)).mul(0.6));
         },
         waterBody: (ctx) => shadeWaterOptics({
           world: ctx.world, Nn: ctx.Nn, V: ctx.V, L: ctx.L, depth: ctx.depth, ndl: ctx.ndl, ambient: ctx.ambient,

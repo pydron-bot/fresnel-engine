@@ -1,4 +1,7 @@
 /** Storm Rescue (external/storm-rescue), without a renderer: its story, its chart and a pilot who sails both endings. */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { StormSea } from 'fresnel-engine/webgpu';
 import { Handling, type Helm } from '../external/storm-rescue/src/handling';
@@ -210,5 +213,51 @@ describe('Storm Rescue story', () => {
       expect(L.seaDepthAt(s.x + s.r + 7.9, s.z)).toBe(refSeaDepth(s.x + s.r + 7.9, s.z));
     }
     expect(checks).toBe(41 * 41);
+  });
+});
+
+describe('white water at the rocks', () => {
+  it('stands round the breakwaters and the stacks, not on the open sea, on dry land or in the harbour', () => {
+    // Out from a rock, along 24 lines: the most white water on the way.
+    const most = (x: number, z: number, far: number): number => {
+      let m = 0;
+      for (let a = 0; a < 24; a++) for (let d = 0; d < far; d += 0.5) m = Math.max(m, L.surfAt(x + Math.cos(a * Math.PI / 12) * d, z + Math.sin(a * Math.PI / 12) * d));
+      return m;
+    };
+    for (const s of L.STACKS) expect(most(s.x, s.z, s.r + 9), `stack at ${s.x}, ${s.z}`).toBeGreaterThan(0.3);
+    expect(most(-72, 246, 25)).toBeGreaterThan(0.3);
+    expect(most(60, 420, 20)).toBe(0);
+    expect(most(0, 200, 20)).toBeLessThan(0.1);
+    for (let x = -600; x <= 600; x += 7) for (let z = -600; z <= 600; z += 7) {
+      const v = L.surfAt(x, z), depth = L.seaDepthAt(x, z);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+      if (depth > 4.5 || depth < -1.5) expect(v).toBe(0);
+    }
+  });
+});
+
+describe('the engine Storm Rescue is built on', () => {
+  // Its build and its check run outside this repository, on the packed engine; that takes minutes, this doesn't.
+  it('is only what the package exports, by names its documents know', async () => {
+    const root = fileURLToPath(new URL('..', import.meta.url)), game = join(root, 'external/storm-rescue'), read = (f: string): string => readFileSync(f, 'utf8');
+    const files = (dir: string, end: RegExp): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && end.test(f.name)).map((f) => join(f.parentPath, f.name));
+    const words = new Set([...files(join(root, 'docs'), /\.md$/).filter((f) => !f.includes('archive')), join(root, 'README.md'), join(root, 'CHANGELOG.md')].flatMap((f) => read(f).match(/[A-Za-z_]\w+/g) ?? []));
+    const { exports } = JSON.parse(read(join(root, 'package.json'))) as { exports: Record<string, unknown> };
+    const wrong: string[] = [];
+    let names = 0;
+    for (const file of files(join(game, 'src'), /\.ts$/)) for (const [, clause = '', from] of read(file).matchAll(/^(?:import|export)\s+(?:([^'";]*?)\s+from\s+)?['"]([^'"]+)['"]/gm)) {
+      if (from.startsWith('.') && relative(game, resolve(file, '..', from)).startsWith('..')) wrong.push(`${file} reaches outside the game: ${from}`);
+      if (!from.startsWith('fresnel-engine')) continue;
+      if (!(`.${from.slice('fresnel-engine'.length)}` in exports)) wrong.push(`${from} is not exported`);
+      for (const part of clause.replace(/^type\s+/, '').replace(/[{}]/g, '').split(',')) {
+        const name = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0];
+        if (!name) continue;
+        names++;
+        if (!words.has(name)) wrong.push(`${name} is in no document`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(names).toBeGreaterThan(20);
   });
 });
