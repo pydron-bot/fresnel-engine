@@ -3,110 +3,138 @@ import * as THREE from 'three/webgpu';
 import { normalView, uv } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem, SeededRandom, TerrainSystem,
+  CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem,
+  SeededRandom, TerrainSystem,
 } from 'fresnel-engine';
 import { CharacterActor, mergeRigidParts } from 'fresnel-engine/characters';
 import {
-  buildWind, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky, type FoliagePlant,
+  buildWind, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky,
+  type FoliagePlant,
 } from 'fresnel-engine/webgpu';
 
-const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
-const settings = { grade: 'vivid', contactShadows: false }; // (these draw stripes when the sun is low)
-const pipeline = await GamePipeline.create(scene, camera, { settings });
-const sky = new GameSky(scene, pipeline, { hour: 19.3, timeOfDay: 'keyframes' });
-sky.aerosol = 3; // haze: a big glow round the low sun
+// 0 below the first number, 1 above the second, smooth between them.
+const { smoothstep } = THREE.MathUtils;
 
-// The trail is a wavy ring round the hills. How many metres is a place from it?
+const scene = new THREE.Scene();
+const shape = innerWidth / innerHeight;
+const camera = new THREE.PerspectiveCamera(58, shape, 0.1, 2000);
+// Contact shadows draw stripes when the sun is as low as here.
+const settings = { grade: 'vivid', contactShadows: false };
+const pipeline = await GamePipeline.create(scene, camera, { settings });
+const evening = { hour: 19.3, timeOfDay: 'keyframes' } as const;
+const sky = new GameSky(scene, pipeline, evening);
+sky.aerosol = 3; // haze: a big glow around the low sun
+
+// The trail is a wavy ring. How many meters is a place from it?
 const trailRadius = (angle: number) => 85 + 16 * Math.sin(3 * angle);
 const offTrail = (x: number, z: number) =>
   Math.abs(Math.hypot(x, z) - trailRadius(Math.atan2(z, x)));
 
 // How high is the ground? Everything that stands on it asks this function.
 function heightAt(x: number, z: number): number {
-  const waves = 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035) + 2 * Math.sin(x * 0.09 + z * 0.06);
-  const hills = (8 + waves) * (0.5 + 0.5 * smoothstep(offTrail(x, z), 3, 30)); // flatter by the trail
-  const west = Math.max(0, -x); // no mountains there: that is where the sun sets
-  const peaks = 95 + 35 * Math.sin(x * 0.031 + 1) * Math.sin(z * 0.037) + 12 * Math.sin(x * 0.11);
+  const waves = 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035)
+    + 2 * Math.sin(x * 0.09 + z * 0.06);
+  const flat = 0.5 + 0.5 * smoothstep(offTrail(x, z), 3, 30); // by the trail
+  const hills = (8 + waves) * flat;
+  const peaks = 95 + 35 * Math.sin(x * 0.031 + 1) * Math.sin(z * 0.037)
+    + 12 * Math.sin(x * 0.11);
+  const west = Math.max(0, -x); // no mountains there, for the sunset
   return hills + peaks * smoothstep(Math.hypot(x, z) - west, 110, 290);
 }
 const ground = new TerrainSystem(scene, {
   size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: null,
   palette: { grass: 0x64662a, meadow: 0x8c7230, rock: 0xb09a6c },
-  rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
+  // Bare earth on the trail.
+  rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4),
 });
-ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
+// Hills this soft throw no shadow worth drawing them twice.
+ground.mesh.castShadow = false;
 
-// 900 trees, anywhere but on the trail. The same seed gives the same wood every time.
+// 900 trees, anywhere but on the trail. The same seed: the same forest.
 const random = new SeededRandom(7);
-function plant(kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant {
-  // `turn` and `seed`: any numbers that differ, so that no two plants look alike.
-  return { kind, x, y: heightAt(x, z), z, scale, turn: x % 6, seed: Math.abs(z % 1) };
+type Kind = FoliagePlant['kind'];
+function plant(kind: Kind, x: number, z: number, scale = 1): FoliagePlant {
+  // Any numbers that differ, so that no two plants look alike.
+  const turn = x % 6, seed = Math.abs(z % 1);
+  return { kind, x, y: heightAt(x, z), z, scale, turn, seed };
 }
 const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
 const trees: FoliagePlant[] = [];
 while (trees.length < 900) {
   const x = random.range(-220, 220), z = random.range(-220, 220);
-  if (offTrail(x, z) > 9) trees.push(plant(woods[random.int(4)], x, z, random.range(0.7, 1.1)));
+  if (offTrail(x, z) < 9) continue;
+  trees.push(plant(woods[random.int(4)], x, z, random.range(0.7, 1.1)));
 }
 
-// How much can this machine draw? A phone may have a little more grass than the engine gives it.
+// How much can this machine draw? A phone gets a little more grass here
+// than the engine would give it.
 const budget = { ...FOLIAGE_BUDGETS[pipeline.tier] };
-budget.cover = Math.max(32, budget.cover); // grown as far as this, in metres
-budget.low = Math.max(0.8, budget.low); // seen as far as this, 1 is the whole way
+budget.cover = Math.max(32, budget.cover); // how far it grows, in meters
+budget.low = Math.max(0.8, budget.low); // seen as far as this, 1: in full
 budget.coverDensity = Math.max(0.8, budget.coverDensity);
 
-// Grass grows only near the camera, a square at a time: `cover` says what stands in a square.
+// Grass grows only near the camera, a square at a time. `cover` says what
+// stands in a square.
 const wind = buildWind();
 const plants = new FoliageField({
   budget, season: 'autumn', wind, plants: trees,
   kinds: ['grass', 'flowers'], coverPerKind: 5000,
   cover: (left, top, side, density) => {
-    const random = new SeededRandom(left * 1000 + top); // the same grass when we come back
+    // The same seed for a square: the same grass when you come back.
+    const random = new SeededRandom(left * 1000 + top);
     return Array.from({ length: 5000 * density }, () => {
       const x = left + random.next() * side, z = top + random.next() * side;
-      return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, random.range(0.5, 1));
+      const kind = random.next() < 0.96 ? 'grass' : 'flowers';
+      return plant(kind, x, z, random.range(0.5, 1));
     }).filter(({ x, z }) => offTrail(x, z) > 3);
   },
 });
 scene.add(plants.group);
-plants.prepare(pipeline.renderer); // trees far away are pictures: take them now
+// Trees far away are drawn as flat pictures. Take those pictures now.
+plants.prepare(pipeline.renderer);
 
 // Nobody walks through a tree.
 const walls = new CollisionWorld();
-trees.forEach((tree, i) => walls.addCircle(`tree ${i}`, tree.x, tree.z, 0.45));
-for (const side of [-230, 230]) { // nor out of the world: four long walls that nobody sees
+for (const [i, { x, z }] of trees.entries())
+  walls.addCircle(`tree ${i}`, x, z, 0.45);
+// Nor out of the world: four long walls that nobody sees.
+for (const side of [-230, 230]) {
   walls.addBoxCenter(`wall x ${side}`, side, 0, 4, 464);
   walls.addBoxCenter(`wall z ${side}`, 0, side, 464, 4);
 }
 
 // The walker, and a lantern to see by.
-const start = new THREE.Vector3(20, 0, 71); // on the trail, with the sunset ahead
+const start = new THREE.Vector3(20, 0, 71); // on the trail
 const walker = new CharacterActor(scene, heightAt, start);
 const model = await new GLTFLoader().loadAsync('walker.glb');
-mergeRigidParts(model.scene); // drawn a colour at a time, not a part at a time
+mergeRigidParts(model.scene); // one draw for a color, not one for a part
 walker.attachSkinnedModel(model.scene, model.animations);
-walker.yaw = -1.5; // an angle in radians: 0 is south, -1.5 nearly west
+walker.yaw = -1.5; // an angle in radians: 0 is south, -1.5 almost west
 const lantern = new THREE.PointLight(0xffb060, 6, 22);
 scene.add(lantern);
 
-// Six beacons beside the trail. Each is a stone bowl on a foot, with a beam of light over it.
+// Six beacons beside the trail: a stone bowl with a beam of light over it.
 const outline = [ // how wide, and how high
   [0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7],
 ];
-const bowl = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 12);
-const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478, roughness: 0.9 });
-const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true).translate(0, 32, 0);
-const needle = new THREE.ConeGeometry(0.12, 60, 8).translate(0, 32, 0);
+const points = outline.map(([r, y]) => new THREE.Vector2(r, y));
+const bowl = new THREE.LatheGeometry(points, 12);
+const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478 });
+stone.roughness = 0.9;
+const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true);
+const needle = new THREE.ConeGeometry(0.12, 60, 8);
+for (const beam of [column, needle]) beam.translate(0, 32, 0); // stand on it
 const BLUE = 0x6fb0ff, GOLD = 0xffa040;
 const beacons = Array.from({ length: 6 }, (_, i) => {
   const angle = 3.2 + (i * Math.PI) / 3, away = trailRadius(angle) + 6;
   const x = away * Math.cos(angle), z = away * Math.sin(angle);
-  const beam = new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, depthWrite: false });
-  beam.opacityNode = uv().y.oneMinus().mul(normalView.z.pow(3)); // gone at the top and at the sides
+  const beam = new THREE.MeshBasicNodeMaterial({ color: BLUE });
+  beam.transparent = true;
+  beam.depthWrite = false;
+  // It fades out toward the top and the sides.
+  beam.opacityNode = uv().y.oneMinus().mul(normalView.z.pow(3));
   const core = new THREE.MeshBasicNodeMaterial();
-  core.color = beam.color; // one colour for both: they change together
+  core.color = beam.color; // the same color object: they change together
   const mesh = new THREE.Mesh(bowl, stone);
   mesh.add(new THREE.Mesh(column, beam), new THREE.Mesh(needle, core));
   mesh.position.set(x, heightAt(x, z), z);
@@ -115,32 +143,37 @@ const beacons = Array.from({ length: 6 }, (_, i) => {
   return { place: mesh.position, beam, lit: false };
 });
 
-// Fire: small lights that rise and fade, and one lamp for all. It shines at the beacon we are near.
+// Fire: sparks that rise and fade, and one lamp for all six beacons. It
+// shines at the one we are near.
 const fire = new ParticleSystem(scene);
-pipeline.hideFromPrePass(...fire.meshes); // what you can see through has no place in the depth picture
+// You can see through sparks, so they must not count as solid things.
+pipeline.hideFromPrePass(...fire.meshes);
 const glow = new THREE.PointLight(GOLD, 0, 40);
 scene.add(glow);
 function burn(place: THREE.Vector3): void {
   const { x, y, z } = place;
   fire.emit({
-    x: x + Math.random() - 0.5, y: y + 2, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0,
-    life: 0.9, sizeStart: 1.1, sizeEnd: 0.1, colorStart: GOLD, colorEnd: 0xd02800, additive: true,
+    x: x + Math.random() - 0.5, y: y + 2, z: z + Math.random() - 0.5,
+    vx: 0, vy: 2.5, vz: 0, life: 0.9, sizeStart: 1.1, sizeEnd: 0.1,
+    colorStart: GOLD, colorEnd: 0xd02800, additive: true,
   });
   if (camera.position.distanceTo(place) > 30) return;
   glow.position.set(x, y + 4, z);
   glow.intensity = 90 + 30 * Math.random(); // it flickers
 }
 
-const element = (id: string) => document.getElementById(id)!; // the words over the game: see index.html
+// The words over the game are in index.html.
+const element = (id: string) => document.getElementById(id)!;
 
 // The keys, the mouse, and a camera that follows.
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5; // west, like the walker's -1.5: a camera looks the other way along its angle
+rig.yaw = 1.5; // west too: a camera's angle runs the other way
 rig.pitch = 0.16;
 
+// #region game
 // The game: light all six before dark.
 const EVENING = 150; // seconds
 let state: 'playing' | 'won' | 'lost' = 'playing';
@@ -159,6 +192,8 @@ function begin(): void {
   rig.snap();
   element('card').hidden = true;
 }
+// #endregion game
+// #region card
 function card(title: string, text: string, button: string): void {
   element('title').textContent = title;
   element('text').textContent = text;
@@ -166,55 +201,71 @@ function card(title: string, text: string, button: string): void {
   element('card').hidden = false;
 }
 element('go').onclick = begin;
+// #endregion card
 
 let time = 0;
-const noBoat = new THREE.Vector4(); // the wind can also come from a boat. We have none
+const noBoat = new THREE.Vector4(); // a boat can stir the air. We have none
 new EngineLoop({
   // Movement: 60 times a second on every screen.
   onFixedUpdate(dt) {
     time += dt;
+    // #region move
     const playing = state === 'playing';
     const { moveX, moveY, boost, jump } = keys;
     const walk = { moveX, moveY, sprint: boost, jump, cameraYaw: rig.yaw };
     walker.update(dt, time, playing ? walk : null, walls);
     walker.poseClip = state === 'won' ? 'Cheer' : null;
+    // #endregion move
 
+    // #region light
     for (const beacon of beacons) {
       if (beacon.lit) burn(beacon.place);
-      if (playing && !beacon.lit && beacon.place.distanceTo(walker.position) < 8) {
+      const far = beacon.place.distanceTo(walker.position);
+      if (playing && !beacon.lit && far < 8) {
         beacon.lit = true;
         beacon.beam.color.set(GOLD);
       }
     }
+    // #endregion light
+    // #region clock
     if (!playing) return;
     left -= dt;
     const lit = beacons.filter((beacon) => beacon.lit).length;
-    element('hud').textContent = `Beacons ${lit} of 6 · Dark in ${Math.ceil(left)} s`;
+    const clock = `Dark in ${Math.ceil(left)} s`;
+    element('hud').textContent = `Beacons ${lit} of 6 · ${clock}`;
     if (lit === 6) {
       state = 'won';
-      card('All six burn', `And ${Math.ceil(left)} seconds of light to spare.`, 'Play again');
+      const spare = `And ${Math.ceil(left)} seconds of light to spare.`;
+      card('All six burn', spare, 'Play again');
     } else if (left <= 0) {
       state = 'lost';
-      card('It is dark', `${lit} of 6 beacons burn. The trail leads past them all.`, 'Play again');
+      const text = `${lit} of 6 beacons burn. The trail leads past them all.`;
+      card('It is dark', text, 'Play again');
     }
+    // #endregion clock
   },
-  // Drawing: as often as the screen can. `alpha` is how far we are between two movements.
+  // Drawing: as often as the screen can. `alpha` is how far we are between
+  // two movements.
   onRender(dt, alpha) {
     keys = input.poll(dt);
     walker.interpolate(alpha);
     const who = walker;
-    rig.chaseFollowRate = 1.4; // how fast the camera swings round behind
-    rig.holdFollow = keys.moveY < 0; // but not when we walk towards it
+    rig.chaseFollowRate = 1.4; // how fast the camera swings around behind
+    rig.holdFollow = keys.moveY < 0; // but not when we walk toward it
     rig.update(dt, {
-      position: who.renderPosition, yaw: who.renderYaw, speed: who.speed, chaseScale: 0.55,
+      position: who.renderPosition, yaw: who.renderYaw, speed: who.speed,
+      chaseScale: 0.55, // how far behind
     }, keys.lookX, keys.lookY, keys.zoomDelta);
     lantern.position.copy(who.renderPosition).y += 2;
 
-    // The sun goes down with the clock. When we have won, night comes with all its stars.
-    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.1 - 1.1 * (left / EVENING);
+    // #region sun
+    // The sun goes down with the clock. After a win, night falls quickly.
+    if (state === 'won') sky.hour = Math.min(22, sky.hour + dt * 0.4);
+    else sky.hour = 20.1 - 1.1 * (left / EVENING);
+    // #endregion sun
     fire.update(dt);
     sky.update(camera.position, dt);
-    pipeline.setExposure(0.9 + 0.5 * sky.night); // in the dark our eyes open wide
+    pipeline.setExposure(0.9 + 0.5 * sky.night); // brighter in the dark
     wind.update(dt, time, 0.6, camera, noBoat);
     plants.light({ dir: sky.sunDir, color: sky.sun.color });
     plants.update(camera, pipeline.renderer.domElement.height);
