@@ -15,7 +15,9 @@ import { avenue, sky, waterfront } from './avenue';
 const el = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
 const query = new URLSearchParams(location.search),
   style = query.get('style')!,
-  mixed = style === 'mixed';
+  city = style === 'city',
+  residential = style === 'brick' || style === 'apartments',
+  mixed = city || style === 'mixed';
 const skyline = style === 'skyline',
   tower = skyline || style === 'tower';
 let pavement = query.has('sidewalk');
@@ -47,7 +49,7 @@ orbit.minDistance = 1;
 orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
-  kind: tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
+  kind: residential ? style : tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
 let hour = query.has('evening') || skyline ? 19 : 13,
@@ -77,6 +79,17 @@ function layout() {
         k = i % 20,
         turn = side === 1 ? 0 : Math.PI;
       const seed = (recipe.seed + i * 73) >>> 0;
+      if (city) {
+        const kind = (['brick', 'shop', 'keys', 'apartments', 'cottage'] as const)[k % 5];
+        const x = (k - 10) * 23;
+        if (kind === 'cottage') cottages.push({ house: buildCottage({ seed }), x, z: -12 * side, y: 0, turn });
+        else {
+          const r = rollDesign(design({ kind }), new Set(), seed);
+          r.width = Math.min(21, r.width);
+          lots.push({ building: buildStreetHouse(r), x, z: -side * (front + r.depth / 2), turn });
+        }
+        continue;
+      }
       let x = (k - 10) * 15;
       if (k % 4 === 3) {
         cottages.push({ house: buildCottage({ seed }), x, z: -side * 12, turn, y: 0 });
@@ -107,7 +120,7 @@ async function create() {
   const dark = hour >= 18 || hour < 7;
   const blocks = await inSteps(districtSteps(lots, hour), rest);
   const homes = cottages.length ? await inSteps(villageSteps(cottages, dark), rest) : null;
-  const road = tower ? waterfront(dark, skyline) : avenue(mixed ? 336 : 96, front, dark);
+  const road = tower ? waterfront(dark, skyline) : avenue(city ? 504 : mixed ? 336 : 96, front, dark);
   const group = new T.Group();
   group.add(blocks.mesh, road);
   if (homes) group.add(homes.group);
@@ -143,6 +156,9 @@ function fit() {
     const H = recipe.storey * recipe.floors;
     orbit.target.set(0, H * 0.31, z);
     camera.position.set(-0.82 * H, 0.38 * H, z + 1.93 * H);
+  } else if (city) {
+    orbit.target.set(21, 6, -8);
+    camera.position.set(-36, 17, 4);
   } else if (mixed) {
     orbit.target.set(18, 2, 0);
     camera.position.set(-23, 8, 3);
@@ -150,11 +166,13 @@ function fit() {
     const size = Math.max(1, 1 / aspect),
       distance = comparison
         ? ((recipe.width + 2) * 5.4) / aspect
-        : Math.max(20, recipe.width * 2.2, recipe.floors * recipe.storey * 2.5) * size * 1.08;
+        : residential
+          ? Math.max(recipe.width * 1.47, recipe.storey * recipe.floors * 1.97) * size
+          : Math.max(20, recipe.width * 2.2, recipe.floors * recipe.storey * 2.5) * size * 1.08;
     orbit.target.set(0, recipe.storey * recipe.floors * 0.37, z);
     camera.position.set(
       comparison ? 0 : distance * (style === 'shop' ? 0.45 : -0.42),
-      distance * 0.29 + 2,
+      distance * (residential ? 0.18 : 0.29) + 2,
       z + distance,
     );
   }
@@ -184,7 +202,7 @@ async function rebuild() {
       district = next;
       const night = hour >= 18 || hour < 7;
       if (scene.background instanceof T.Texture) scene.background.dispose();
-      scene.background = tower ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
+      scene.background = tower || city || residential ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
       scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, tower ? 0.00078 : 0.003);
       document.body.classList.toggle('night', night);
       scene.add(next.group);
@@ -244,7 +262,7 @@ el('day').onclick = () => {
 };
 el('village').textContent = 'Street';
 el('village').onclick = () => {
-  query.set('style', 'mixed');
+  query.set('style', residential ? 'city' : 'mixed');
   location.search = query.toString();
 };
 el('house').textContent = mixed ? 'Key West' : 'House';
@@ -335,6 +353,7 @@ function sync() {
     wear: 'Wear',
     ...(recipe.kind === 'keys' ? { porch: 'Porch', pitch: 'Roof rise' } : { awning: 'Awning', sign: 'Shop sign' }),
   };
+  if (residential) Object.assign(labels, { machines: 'Roof machines' });
   if (recipe.kind === 'tower')
     Object.assign(labels, {
       base: 'Lobby floors',
@@ -344,6 +363,7 @@ function sync() {
     });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
     if (recipe.kind === 'tower' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
+    if (residential && ['footprint', 'wear', 'sign', 'awning'].includes(key)) continue;
     if ((mixed || skyline) && key !== 'seed') continue;
     const row = document.createElement('div');
     row.className = 'row rule';

@@ -80,7 +80,7 @@ try {
       await p.locator('#compare').tap();
       await shot('keys-levels');
     }
-    if (style === 'mixed') {
+    if (style === 'mixed' || style === 'city') {
       const cost = await p.evaluate(async () => {
         const a = window.__district,
           r = a.renderer,
@@ -114,6 +114,16 @@ try {
       assert.equal(cost.lots, 40);
       assert.ok(cost.draws <= 165 && cost.triangles <= 310000);
       assert.equal(cost.pipelines, 0);
+    }
+    if (['city', 'factory', 'tower'].includes(style)) {
+      await p.evaluate(() => {
+        const a = window.__district;
+        a.orbit.target.set(0, 14, -14);
+        a.camera.position.set(-171, 44, -14 + Math.sqrt(300 * 300 - 171 * 171 - 30 * 30));
+        a.orbit.update();
+      });
+      await shot(style + '-300');
+      await p.evaluate(() => window.__district.fit());
     }
     await p.locator('#day').tap();
     await shot(style + (style === 'skyline' ? '-day' : '-dusk'));

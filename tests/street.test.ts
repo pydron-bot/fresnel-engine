@@ -48,3 +48,13 @@ it('fits the lobby, setbacks and roof plant inside each tower budget', () => {
       }
   for (const floors of [19, 61]) expect(() => buildStreetHouse({ kind: 'tower', floors })).toThrow();
 });
+it('keeps fire escapes and apartment balconies within budget at maximum density', () => {
+  for (const [kind, floors, bays] of [
+    ['brick', 6, 6],
+    ['apartments', 12, 9],
+  ] as const) {
+    const b = buildStreetHouse({ kind, floors, bays, machines: 4 });
+    expect(b.levels[0].some((f) => f.p.some((v) => v[2] > b.recipe.depth / 2 + 1.2))).toBe(true);
+    expect(b.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
+  }
+});

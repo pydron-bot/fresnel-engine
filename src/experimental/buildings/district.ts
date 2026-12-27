@@ -1,3 +1,4 @@
+import { cityFront } from './city';
 import { towerGlass } from './tower';
 import * as T from 'three/webgpu';
 import { hex, streetFront } from './fronts';
@@ -38,6 +39,7 @@ function atlas(
     scratch.rect(0, 0, w.width, w.height);
     scratch.clip();
     if (site.recipe.kind === 'tower') towerGlass(scratch, site.recipe, w.width, w.height, hour);
+    else if (w.finish) cityFront(scratch, site, w, hour);
     else streetFront(scratch, site, w, hour);
     scratch.restore();
     return rect;
