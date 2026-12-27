@@ -750,6 +750,8 @@ export interface PavingOptions {
   backend?: 'webgpu' | 'webgl';
   /** Whether the map has any road with a planted median (`E.median > 0.1`): skips `islandGrass` in road/deck shaders when false. */
   hasMedian?: boolean;
+  /** Phone and low: snow glitters in one layer instead of two. */
+  phone?: boolean;
   /** Painted layer over layer, with no depth of its own (`Builder.steps`). */
   painted?: boolean;
 }
@@ -1741,12 +1743,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         out.addAssign(snowSparkle({
           worldXZ: w,
           toCamera: cameraPosition.sub(positionWorld),
-          lightDir: islandEnv.sunDir,
+          lightDir: islandEnv.lightDir,
           snowMask: s,
           night: worldLight.night,
           enabled: snowSparkleOn,
           intensity: 1.25,
           maxDist: 56,
+          compact: opts.phone,
         }));
       });
       // pFog: the valley's dawn fog.

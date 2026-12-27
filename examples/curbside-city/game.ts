@@ -4118,6 +4118,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const flyovers = new Flyovers(islandFlyer.value);
   if (place.life.bombers) flyovers.bombers = place.life.bombers;
   const halosOn = urlParams.get('halos') !== '0';
+  const lampHalos = { air: 0, strength: 0, reach: 0, maxHalos: 0, compact: false };
   carFxFrame.extraGlows = (g, view) => {
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity, hasPower);
     fireworks.glows(g, GLOW, weather.wetness);
@@ -4127,13 +4128,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const air = Math.max(weather.rainIntensity, worldLight.mist.value);
       const overheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !inTitleView();
       const strength = lampHaloAmount(sky.night, weather.rainIntensity, worldLight.mist.value) * (overheadNow ? 0.5 : 1) * (1 - 0.85 * (powerGrid?.isBlackout ? 1 : 0));
-      emitLampHalos(g, farLamps, camera.position, citySurfaceHeight, lampLit, {
-        air,
-        strength,
-        reach: pipeline.tier === 'phone' ? 65 : 115,
-        maxHalos: pipeline.tier === 'phone' ? 28 : 64,
-        compact: pipeline.tier === 'phone',
-      });
+      const small = pipeline.tier === 'phone';
+      lampHalos.air = air;
+      lampHalos.strength = strength;
+      lampHalos.reach = small ? 65 : 115;
+      lampHalos.maxHalos = small ? 28 : 64;
+      lampHalos.compact = small;
+      emitLampHalos(g, farLamps, camera.position, citySurfaceHeight, lampLit, lampHalos);
     }
     // Blackout details (0 extra draws via GlowSprites): pedestrian phone torches in dark blocks + dark crew van reflectors!
     if (sky.night > 0.35 && (powerGrid?.isBlackout || lastPowerCutRadius > 0)) {
@@ -8392,6 +8393,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const visualFocus = garden && shopSeconds < 8 ? garden : activePos;
       visualParity.update(dt, simTime, visualFocus.x, visualFocus.z, {
         sunDir: sky.sunDir,
+        lightDir: sky.lightDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
         still: !!settings.reduceMotion,
@@ -10427,12 +10429,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
+        // (The road's thick air between two towns hides the bow, so none vanishes where the next town takes over.)
         const rainbowVal = rainbowMode === '0'
           ? 0
           : rainbowMode === '1'
             ? Math.max(0.18, rainbowSunFactor(sky.sunDir.y, sky.night)) * 0.9
             : rainbowChance.step(paused || ended ? 0 : dt, { rain: weather.rainIntensity, wetness: weather.wetness, sunDirY: sky.sunDir.y, night: sky.night });
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun, rainbowVal);
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun, rainbowVal * (1 - (air?.level ?? 0)));
         curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {

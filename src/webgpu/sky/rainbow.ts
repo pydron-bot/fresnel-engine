@@ -22,6 +22,9 @@ export function rainbowSunFactor(sunDirY: number, night: number): number {
   return low * Math.max(0, Math.min(1, 1 - night * 2.5));
 }
 
+/** Rain that counts as a shower, and how far it has to ease off for a bow to show. */
+const SHOWER = 0.5, CLEARING = 0.42;
+
 export interface RainbowChanceOptions {
   /** Probability of a rainbow each time rain clears under a low sun (default 0.32 — seldom). */
   chance?: number;
@@ -70,11 +73,12 @@ export class RainbowChance {
 
   step(dt: number, input: RainbowStepInput): number {
     const { rain, wetness, sunDirY, night } = input;
-    if (rain >= 0.25) this.sawRain = true;
+    // Well above the clearing level below: rain that eases off through it counts once, not in every frame.
+    if (rain >= SHOWER) this.sawRain = true;
     const sunOk = rainbowSunFactor(sunDirY, night);
-    if (this.sawRain && rain < 0.42 && wetness > 0.14) {
+    if (this.sawRain && rain < CLEARING && wetness > 0.14) {
       this.sawRain = false;
-      if (sunOk > 0.05 && this.rand() < this.chance) {
+      if (!this.active && sunOk > 0.05 && this.rand() < this.chance) {
         this.active = true;
         this.elapsed = 0;
       }

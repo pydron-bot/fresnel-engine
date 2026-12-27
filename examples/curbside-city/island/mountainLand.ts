@@ -149,12 +149,13 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
     out.addAssign(snowSparkle({
       worldXZ: w,
       toCamera: cameraPosition.sub(vec3(w.x, y, w.y)),
-      lightDir: islandEnv.sunDir,
+      lightDir: islandEnv.lightDir,
       snowMask: snow,
       night: worldLight.night,
       enabled: snowSparkleOn,
       intensity: 1.4,
       maxDist: 70,
+      compact: !litter,
     }));
   });
   return out;

@@ -849,6 +849,7 @@
    },
    "experimental": {
     "Ear": "type",
+    "LampHaloOptions": "type",
     "PlaceOptions": "type",
     "PlacedSound": "class",
     "SFXLAB_NOISE_SEED": "value",
@@ -861,8 +862,10 @@
     "SoundWalls": "type",
     "WidePlace": "class",
     "WideSound": "class",
+    "emitLampHalos": "function",
     "generateSfxLabNoiseBytes": "function",
     "getSfxLabNoise3DTexture": "function",
+    "lampHaloAmount": "function",
     "locate": "function"
    }
   },
@@ -2153,12 +2156,16 @@
     "HyperUndergrowthStats": "type",
     "PaintedFoliageTiles": "class",
     "PathTracePostInputs": "type",
+    "RainbowChance": "class",
+    "RainbowChanceOptions": "type",
+    "RainbowStepInput": "type",
     "SPECIES_ATLAS_QUAD": "value",
     "SoftwareVrsNode": "class",
     "UNDERGROWTH_ATLAS_QUAD": "value",
     "UndergrowthSpot": "type",
     "VirtualShadowMap": "type",
     "VrsPostInputs": "type",
+    "applyRainbow": "function",
     "bakeFoliageTiles": "function",
     "biomeBuilders": "value",
     "buildBatchHDebugNode": "function",
@@ -2181,11 +2188,13 @@
     "buildUnderFernGeometry": "function",
     "buildVirtualShadowMap": "function",
     "dilateAlphaBleed": "function",
+    "dither8Bit": "function",
     "foliageTileSteps": "function",
     "hyperTexturePainters": "value",
     "ignDither": "function",
     "isSolidTile": "function",
     "layFoliageGeometry": "function",
+    "rainbowSunFactor": "function",
     "sampleFluid3D": "function",
     "selectTreeLod": "function"
    }
@@ -2705,7 +2714,13 @@
     "worldSkylight": "function",
     "worldToMapPixel": "function"
    },
-   "experimental": {}
+   "experimental": {
+    "InteriorRoomInputs": "type",
+    "InteriorRoomResult": "type",
+    "SnowSparkleInputs": "type",
+    "interiorRoom": "function",
+    "snowSparkle": "function"
+   }
   },
   "fresnel-engine/vehicles": {
    "supported": {

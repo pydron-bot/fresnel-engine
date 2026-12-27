@@ -584,7 +584,8 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
           .add(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
         If(anyGlass.greaterThan(0.01).and(uRoomsOn.greaterThan(0.5)), () => {
           const shopLit = glass.mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)).mul(night.mul(0.85).add(0.15));
-          const rmLit = max(gGlass.mul(lit).mul(night), shopLit).toVar();
+          // (Dark in a power cut: the room shows in the surface colour too, not only in what glows.)
+          const rmLit = max(gGlass.mul(lit).mul(night), shopLit).mul(powerAt(I.world.xz)).toVar();
           const ray = normalize(I.world.sub(cameraPosition)).toVar();
           const ng = normalize(normalWorldGeometry).toVar();
           const rx = dot(ray, vec3(ng.z, 0, ng.x.negate())).toVar();

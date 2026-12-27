@@ -41,4 +41,22 @@ describe('lampHalos', () => {
     expect(calls.length).toBe(4);
     expect(calls.map((c) => c[0])).toEqual([10, 10, 20, 20]);
   });
+
+  it('has no halo come or go at once where more lamps stand in reach than are drawn', () => {
+    // Lamps every 7 m on both sides of a street: about 37 within 65 m, 12 are drawn.
+    const heads: number[] = [];
+    for (let x = -200; x <= 400; x += 7) heads.push(x, -6, x + 3, 6);
+    const seen = new Map<string, number>(), now = new Map<string, number>();
+    const glows = { addFacing: (x: number, _y: number, z: number, _h: number, _w: number, _l: number, r: number) => { now.set(`${x},${z}`, r); } };
+    let jump = 0, full = 0;
+    for (let f = 0; f < 600; f++) {
+      now.clear();
+      const n = emitLampHalos(glows, heads, { x: f * 0.3, y: 2, z: 0 }, () => 0, () => true, { air: 1, strength: 1, reach: 65, maxHalos: 12, compact: true });
+      expect(n).toBe(12);
+      if (f) for (const k of new Set([...seen.keys(), ...now.keys()])) jump = Math.max(jump, Math.abs((now.get(k) ?? 0) - (seen.get(k) ?? 0)));
+      seen.clear();
+      for (const [k, v] of now) { seen.set(k, v); full = Math.max(full, v); }
+    }
+    expect(jump).toBeLessThan(full * 0.1);
+  });
 });

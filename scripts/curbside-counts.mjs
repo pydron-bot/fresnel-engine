@@ -7,7 +7,7 @@
  *   node scripts/curbside-counts.mjs --dir=dist-counts [--scenes=beach,sterling] [--ways=drive,chase,still]
  *     [--backend=webgpu|webgl] [--tier=phone] [--seconds=60] [--warm=20] [--list=14] [--json=FILE] [--budget]
  *
- * For a minute along the City's seafront (`beach`) and round Port Sterling (`sterling`), driving, with the police behind
+ * For a minute along the City's seafront (`beach`) and round Port Sterling (`sterling`), and along the seafront at night in rain (`night`), driving, with the police behind
  * the car, and standing still, each after 20 s of the same to warm up:
  *
  *   memory      made per frame, from the browser's own sampling of allocations, what was collected again included; by
@@ -34,7 +34,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v.length ? v.join('=') : 'true'];
 }));
 const tier = args.tier ?? 'phone', backend = args.backend ?? 'webgpu', seconds = Number(args.seconds ?? 60), warm = Number(args.warm ?? 20), LIST = Number(args.list ?? 14);
-const SCENES = { beach: { map: 'city', tour: ROUTES.beach.pts }, sterling: { map: 'sterling', tour: TOURS.sterling } };
+const SCENES = { beach: { map: 'city', tour: ROUTES.beach.pts }, sterling: { map: 'sterling', tour: TOURS.sterling }, night: { map: 'city', tour: ROUTES.beach.pts, hour: '22', rain: '1' } };
 const WAYS = { drive: [], chase: [{ at: 0, for: 1e9, what: 'police' }], still: [{ at: 0, for: 1e9, what: 'stop' }] };
 async function run(origin, sceneName, way) {
   const scene = SCENES[sceneName];
@@ -48,7 +48,7 @@ async function run(origin, sceneName, way) {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }));
     // From the first frame of the game on: otherwise the town has lived for as long as the machine took.
     await page.addInitScript(() => (window.__holdWhen = () => !!window.curbsideDemo?.loop?.isRunning && !!window.curbsidePage?.map));
-    const params = new URLSearchParams({ map: scene.map, play: '1', tier, hour: '14', rain: args.rain ? '1' : '0', view: 'chase', seed: '7', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
+    const params = new URLSearchParams({ map: scene.map, play: '1', tier, hour: scene.hour ?? '14', rain: args.rain ? '1' : scene.rain ?? '0', view: 'chase', seed: '7', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
     await page.goto(`${origin}${args.page ?? '/index.html'}?${params}`, { waitUntil: 'load', timeout: 120_000 });
     await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);

@@ -27,6 +27,27 @@ describe('rainbow', () => {
     expect(skipped.isActive).toBe(false);
   });
 
+  it('is rolled once for a shower that eases off frame by frame, however many frames that takes', () => {
+    for (const fps of [30, 60, 120]) for (const roll of [0, 0.9]) {
+      let rolls = 0;
+      const r = new RainbowChance({ rand: () => (rolls++, roll) });
+      for (let t = 0; t < 20; t += 1 / fps) r.step(1 / fps, { rain: Math.max(0, 0.7 - t / 12), wetness: 0.8, sunDirY: 0.22, night: 0 });
+      expect(rolls).toBe(1);
+      expect(r.isActive).toBe(roll === 0);
+    }
+  });
+
+  it('is not started again by a second shower while a bow stands', () => {
+    let rolls = 0;
+    const r = new RainbowChance({ rand: () => (rolls++, 0) }), air = { wetness: 0.8, sunDirY: 0.22, night: 0 };
+    r.step(1, { rain: 0.6, ...air });
+    r.step(12, { rain: 0.2, ...air });
+    const before = r.value;
+    r.step(0.1, { rain: 0.55, ...air });
+    expect(r.step(0.1, { rain: 0.2, ...air })).toBeCloseTo(before, 1);
+    expect(rolls).toBe(1);
+  });
+
   it('cancels early if heavy rain returns', () => {
     const r = new RainbowChance({ chance: 1, rand: () => 0 });
     r.step(1, { rain: 0.7, wetness: 0.8, sunDirY: 0.2, night: 0 });

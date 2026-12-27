@@ -209,17 +209,8 @@ export {
   type FacadeKind,
   type WallLayout,
 } from '../../world/facadeRooms';
-export {
-  interiorRoom,
-  interiorRoomLightCpu,
-  type InteriorRoomInputs,
-  type InteriorRoomResult,
-} from '../../world/interiorRoom';
-export {
-  snowSparkle,
-  snowSparkleCpu,
-  type SnowSparkleInputs,
-} from '../../world/snowSparkle';
+export { interiorRoom, type InteriorRoomInputs, type InteriorRoomResult } from '../../world/interiorRoom';
+export { snowSparkle, type SnowSparkleInputs } from '../../world/snowSparkle';
 export { buildKerbGeometry, createKerbs, kerbSteps, type KerbLine, type KerbOptions, type KerbPoint, type Kerbs } from '../../world/kerbs';
 export { streetWear, type StreetWearInputs } from '../../world/streetWear';
 export { worldSkylight, WORLD_SKYLIGHT } from '../../world/skylight';

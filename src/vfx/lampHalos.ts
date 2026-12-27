@@ -29,12 +29,10 @@ export interface LampHaloOptions {
   strength: number;
 }
 
-interface Candidate {
-  idx: number;
-  d2: number;
-}
-
-const SCRATCH: Candidate[] = [];
+/** The nearest lamps so far, near to far: which one, and how far away squared. Kept between frames: nothing is made in one. */
+let nearest = new Int32Array(65);
+let nearestD2 = new Float64Array(65);
+const WARM = [1, 0.78, 0.48] as const;
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -59,36 +57,44 @@ export function emitLampHalos(
   const reach2 = reach * reach;
   const maxHalos = opts.maxHalos ?? 64;
   const lampH = opts.lampHeight ?? 6.2;
-  const [cr, cg, cb] = opts.color ?? [1, 0.78, 0.48];
+  const tint = opts.color ?? WARM;
+  const cr = tint[0], cg = tint[1], cb = tint[2];
   const air = Math.max(0, Math.min(1, opts.air));
 
-  SCRATCH.length = 0;
-  for (let i = 0; i < heads.length; i += 2) {
-    const x = heads[i];
-    const z = heads[i + 1];
-    const dx = x - eye.x;
-    const dz = z - eye.z;
+  // One lamp more than are drawn: the halos fade out towards the first one left out, so none comes or goes at once.
+  const keep = maxHalos + 1;
+  if (nearest.length < keep) {
+    nearest = new Int32Array(keep);
+    nearestD2 = new Float64Array(keep);
+  }
+  let found = 0;
+  for (let i = 0; i + 1 < heads.length; i += 2) {
+    const dx = heads[i] - eye.x;
+    const dz = heads[i + 1] - eye.z;
     const d2 = dx * dx + dz * dz;
-    if (d2 > reach2 || !lit(x, z)) continue;
-    SCRATCH.push({ idx: i, d2 });
+    if (d2 > reach2 || (found === keep && d2 >= nearestD2[keep - 1]) || !lit(heads[i], heads[i + 1])) continue;
+    let at = found < keep ? found++ : keep - 1;
+    for (; at > 0 && nearestD2[at - 1] > d2; at--) {
+      nearest[at] = nearest[at - 1];
+      nearestD2[at] = nearestD2[at - 1];
+    }
+    nearest[at] = i;
+    nearestD2[at] = d2;
   }
-  if (SCRATCH.length > maxHalos) {
-    SCRATCH.sort((a, b) => a.d2 - b.d2);
-    SCRATCH.length = maxHalos;
-  }
+  const drawn = Math.min(found, maxHalos);
+  const end = found > maxHalos ? Math.sqrt(nearestD2[maxHalos]) : reach;
 
   // Keep Mie halos localized round each lamp head so overlapping lamps in rain never wash out street darks.
   const outerSize = 4.2 + 2.6 * air;
   const innerSize = 1.9 + 0.9 * air;
   const outerGain = 0.13 * strength;
   const innerGain = 0.30 * strength;
-  for (let k = 0; k < SCRATCH.length; k++) {
-    const c = SCRATCH[k];
-    const i = c.idx;
+  for (let k = 0; k < drawn; k++) {
+    const i = nearest[k];
     const x = heads[i];
     const z = heads[i + 1];
-    const dist = Math.sqrt(c.d2);
-    const fade = 1 - smooth(reach * 0.45, reach, dist);
+    const dist = Math.sqrt(nearestD2[k]);
+    const fade = 1 - smooth(end * 0.45, end, dist);
     const y = groundAt(x, z) + lampH;
     const og = outerGain * fade;
     glows.addFacing(x, y, z, 0, outerSize, outerSize, cr * og, cg * og, cb * og, GLOW.disc, 'both');
@@ -97,5 +103,5 @@ export function emitLampHalos(
       glows.addFacing(x, y, z, 0, innerSize, innerSize, cr * ig * 1.05, cg * ig * 1.02, cb * ig * 0.96, GLOW.disc, 'both');
     }
   }
-  return SCRATCH.length;
+  return drawn;
 }

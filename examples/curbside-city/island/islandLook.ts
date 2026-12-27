@@ -87,7 +87,7 @@ export interface IslandLook {
   readonly kerbs: ViewFollower;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
-  update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
+  update(env: { sunDir: THREE.Vector3; lightDir?: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
   dispose(): void;
 }
 
@@ -134,7 +134,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const geo = opts.lift ? yield* opts.lift.drapeSteps(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted, phone: opts.tier === 'phone' || opts.tier === 'low' });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
@@ -301,7 +301,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     canopy: ground.canopy,
     kerbs: kerbs.batch,
     update(env) {
-      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
+      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness, env.lightDir);
       if (env.x !== undefined && env.z !== undefined) {
         near?.update(env.x, env.z);
         flowers?.update(env.x, env.z);

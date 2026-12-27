@@ -132,7 +132,7 @@ export function dirt(w: N): N {
  * `ruralGround(w, px)`: the country's ground kind at w from the field's kind texture (`kindAt(cell)`: a node
  * reading the byte at an integer cell), jittered, drawn.
  */
-export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell: number): N {
+export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell: number, phone = false): N {
   const j = vec2(ubNoise(w.mul(0.19)), ubNoise(w.mul(0.19).add(7.7))).sub(0.5);
   const c2 = floor(w.add(j.mul(cell * 1.6)).sub(origin).div(cell));
   const kind = floor(kindAt(c2).mul(255).add(0.5)).toVar();
@@ -164,12 +164,13 @@ export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell
   const sparkle = snowSparkle({
     worldXZ: w,
     toCamera: cameraPosition.sub(positionWorld),
-    lightDir: islandEnv.sunDir,
+    lightDir: islandEnv.lightDir,
     snowMask: mask,
     night: worldLight.night,
     enabled: snowSparkleOn,
     intensity: 1.35,
     maxDist: 58,
+    compact: phone,
   });
   return mix(c, snowCol, mask).add(sparkle);
 }
