@@ -18,10 +18,11 @@ try {
   await server.listen();
   browser = await launchGpuBrowser();
   for (const phone of [true, false]) {
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       hasTouch: phone,
       viewport: phone ? { width: 390, height: 760 } : { width: 1120, height: 780 },
     });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => {
       console.error(e.message);
@@ -204,7 +205,7 @@ try {
     await drag(await at(-32, 1), await at(-15, 12));
     assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), await src());
     assert.deepEqual(errors, []);
-    await page.close();
+    await context.close();
   }
 } finally {
   await browser?.close();
