@@ -29,7 +29,7 @@ export function noiseTexture(size = 256): THREE.DataTexture {
   return t;
 }
 
-export interface Lake { scene: THREE.Scene; update(time: number): void; /** On a narrow screen the reeds stand closer. */ narrow(k: number): void; falcon: THREE.Mesh; perches: Float32Array; dispose(): void }
+export interface Lake { scene: THREE.Scene; update(time: number): void; /** On a narrow screen the reeds stand closer: `perches` are where they stand at 1, x times `k` at another. */ narrow(k: number): void; falcon: THREE.Mesh; perches: Float32Array; dispose(): void }
 
 /** `far`: how far off the flock is. */
 export function buildLake(noise: THREE.Texture, small: boolean, seats: number): Lake {
@@ -44,11 +44,11 @@ export function buildLake(noise: THREE.Texture, small: boolean, seats: number): 
     c.addAssign(vec3(2.4, 0.85, 0.2).mul(exp(h.mul(-26))).mul(pow(to, 40)));
     // Thin clouds in streaks, lit from below.
     const p: N = vec2(d.x, d.z).div(h.add(0.1)).toVar(), a: N = n(p.mul(vec2(0.035, 0.12)).add(vec2(0.13, 0.31))).x, b: N = n(p.mul(vec2(0.13, 0.41)).add(vec2(time.mul(0.0004), 0.7))).y;
-    const cloud: N = smoothstep(0.44, 0.66, a.mul(0.6).add(b.mul(0.4))).mul(smoothstep(0.015, 0.09, h)).mul(smoothstep(0.95, 0.3, h)).toVar();
-    c.assign(mix(c, mix(vec3(0.07, 0.055, 0.1), vec3(1.7, 0.42, 0.16), warm.mul(smoothstep(0.6, 0.06, h))), cloud.mul(0.75)));
+    const cloud: N = smoothstep(0.44, 0.66, a.mul(0.6).add(b.mul(0.4))).mul(smoothstep(0.015, 0.09, h)).mul(float(1).sub(smoothstep(0.3, 0.95, h))).toVar();
+    c.assign(mix(c, mix(vec3(0.07, 0.055, 0.1), vec3(1.7, 0.42, 0.16), warm.mul(float(1).sub(smoothstep(0.06, 0.6, h)))), cloud.mul(0.75)));
     // The far shore with its trees.
     const way: N = d.x.div(max(0.05, d.z.negate().add(1.0001).mul(0.5).add(0.3))).toVar(), top: N = n(vec2(way.mul(0.21), 0.37)).x.mul(0.02).add(n(vec2(way.mul(2.7), 0.81)).y.mul(0.0085)).sub(0.0015).toVar();
-    c.assign(mix(c, mix(vec3(0.035, 0.028, 0.045), gold.mul(0.17), 0.3), smoothstep(top.add(0.0012), top.sub(0.0004), h)));
+    c.assign(mix(c, mix(vec3(0.035, 0.028, 0.045), gold.mul(0.17), 0.3), float(1).sub(smoothstep(top.sub(0.0004), top.add(0.0012), h))));
     return c;
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 32), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
@@ -93,7 +93,7 @@ export function buildLake(noise: THREE.Texture, small: boolean, seats: number): 
     const a: N = attribute('aReed', 'vec4'), m: N = attribute('aMore', 'vec4'), t: N = positionGeometry.y.toVar(), t2: N = t.mul(t).toVar();
     const wind: N = sin(time.mul(0.9).add(a.x.mul(0.35)).add(a.y.mul(0.2))).mul(0.09).add(sin(time.mul(2.3).add(m.z.mul(40))).mul(0.025)).toVar(), to: N = a.w.add(wind).mul(t2).mul(a.z).toVar();
     // A bulrush has its head near the top; a leaf narrows to a point.
-    const leaf: N = float(1).sub(t2.mul(t)).toVar(), rush: N = mix(0.45, 3, smoothstep(0.8, 0.83, t).mul(smoothstep(0.999, 0.96, t))).toVar(), side: N = positionGeometry.x.mul(m.x).mul(mix(leaf, rush, m.y)).toVar();
+    const leaf: N = float(1).sub(t2.mul(t)).toVar(), rush: N = mix(0.45, 3, smoothstep(0.8, 0.83, t).mul(float(1).sub(smoothstep(0.96, 0.999, t)))).toVar(), side: N = positionGeometry.x.mul(m.x).mul(mix(leaf, rush, m.y)).toVar();
     const p: N = vec3(a.x.mul(narrow).add(side).add(to), t.mul(a.z).mul(float(1).sub(a.w.mul(a.w).mul(t2).mul(0.4))), a.y.add(to.mul(m.z.sub(0.5)))).toVar(), e: N = cameraPosition;
     high.assign(t);
     dim.assign(m.w);

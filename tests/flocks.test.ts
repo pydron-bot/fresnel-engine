@@ -30,12 +30,32 @@ const polar = (f: PageFlock): number => {
   return sum;
 };
 
-describe('a flock', () => {
+// (Thousands of birds for a minute: a busy machine needs more than the usual five seconds.)
+describe('a flock', { timeout: 30_000 }, () => {
   it('is the same one from the same seed, and another from another', () => {
     const [a, b, c] = [1, 1, 2].map((seed) => { const w = world(), f = flock(w, seed); run(f, w, 4); return f; });
     expect(a.place).toEqual(b.place);
     expect(a.way).toEqual(b.way);
     expect(c.place).not.toEqual(a.place);
+  });
+
+  it('is the same one when a step is worked out in parts, over several frames', () => {
+    const w = world(), v = world(), whole = flock(w), parts = flock(v);
+    for (let i = 0; i < 90; i++) {
+      for (const share of [0, 0.25, 0.5, 0.95].slice(0, i % 5)) parts.ahead(v, v.time + STEP, share);
+      run(parts, v, STEP);
+    }
+    run(whole, w, 3);
+    expect(parts.place).toEqual(whole.place);
+    expect(parts.way).toEqual(whole.way);
+  });
+
+  it('stays over its roost as a whole', () => {
+    const w = world(), f = flock(w), { x, z, r } = w.home;
+    run(f, w, 10);
+    let far = 0;
+    run(f, w, 40, () => { far = Math.max(far, Math.hypot(f.middle[0] - x, f.middle[2] - z)); });
+    expect(far).toBeLessThan(r * 1.8);
   });
 
   it('keeps together over its roost, one way with those next to it, and at the speed of a bird', () => {

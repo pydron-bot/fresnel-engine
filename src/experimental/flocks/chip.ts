@@ -1,7 +1,7 @@
 /**
  * A flock worked out on the graphics chip (WebGPU): the same rules as on the page (`page.ts`), for a hundred thousand and
  * more. Each step sorts them into squares by counting (count, add up, put in order), has half of them look at their
- * neighbours, and moves all. Nothing comes back to the page. In every square they stand in order of their number, so the
+ * neighbours, and moves all. Only where the thick of the flock is comes back to the page. In every square they stand in order of their number, so the
  * same flock comes of the same seed however the chip shares out the work.
  */
 import * as THREE from 'three/webgpu';
@@ -25,6 +25,8 @@ export class ChipFlock {
   private readonly nodes: N[];
   /** The thick of the flock and how it moves, two of four: for what is drawn beside it. */
   readonly middle: N;
+  private readonly middleBuffer: THREE.StorageBufferAttribute;
+  private readonly back = new THREE.ReadbackBuffer(16);
   private readonly ground: THREE.StorageBufferAttribute;
   private readonly perch: THREE.StorageBufferAttribute;
   private readonly u = {
@@ -112,7 +114,8 @@ export class ChipFlock {
       ways.element(instanceIndex).assign(wayR.element(i));
     })().compute(count);
 
-    const middleB = keep(new THREE.StorageBufferAttribute(Float32Array.of(world.home.x, world.home.y, world.home.z, 0, 0, 0, 0, 0), 4)), middle = write(middleB, 'vec4'), middleR = read(middleB, 'vec4');
+    const middleB = keep(new THREE.StorageBufferAttribute(Float32Array.of(world.home.x, world.home.y, world.home.z, 0, 0, 0, 0, 0), 4)), middle: N = write(middleB, 'vec4'), middleR = read(middleB, 'vec4');
+    this.middleBuffer = middleB;
     this.middle = middleR;
     const find = Fn(() => {
       const m: N = middle.element(0).xyz.toVar(), sum: N = vec4(0).toVar(), k: N = float(-1).div(u.home.w.mul(u.home.w).mul(1.21)).toVar();
@@ -178,6 +181,9 @@ export class ChipFlock {
       s.y.addAssign(h.y.sub(clamp(h.y, -q.thick, q.thick)).mul(q.level));
       const m: N = middleR.element(0).xyz.sub(p).toVar(), astray: N = max(1e-3, length(m)).toVar();
       s.addAssign(m.mul(min(1, astray.div(u.home.w)).mul(q.together).div(astray)));
+      // All of them alike: the whole flock back over the roost.
+      const back: N = u.home.xz.sub(middleR.element(0).xz).toVar();
+      s.xz.addAssign(back.mul(float(q.centre).div(max(u.home.w, length(back)))));
       const c: N = u.call.xyz.sub(p).toVar();
       s.addAssign(c.mul(u.call.w.div(max(q.near * 4, length(c)))));
       const own: N = perchR.element(i).w.toVar(), t: N = u.time.mul(own.add(0.6)).add(own.mul(100)).toVar();
@@ -284,7 +290,19 @@ export class ChipFlock {
     renderer.compute(this.nodes);
   }
 
+  /** Where the thick of the flock is, once the chip has got there; false if it was let go or lost meanwhile. */
+  async where(renderer: THREE.WebGPURenderer, to: THREE.Vector3): Promise<boolean> {
+    try {
+      const { buffer } = (await renderer.getArrayBufferAsync(this.middleBuffer, this.back, 0, 16)) as THREE.ReadbackBuffer;
+      if (!buffer) return false;
+      to.fromArray(new Float32Array(buffer));
+      this.back.release();
+      return true;
+    } catch { return false; }
+  }
+
   dispose(renderer: THREE.WebGPURenderer): void {
+    this.back.dispose();
     for (const n of this.nodes) n.dispose();
     // (three frees a buffer with the geometry it is drawn with; those only compute reads are ours to free.)
     const { _attributes: kept } = renderer as unknown as { _attributes?: { delete(b: object): unknown } };

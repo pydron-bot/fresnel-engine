@@ -24,6 +24,8 @@ export interface FlockRules {
   level: number;
   /** Strays, back to where most of them are, m/s². */
   together: number;
+  /** All alike, m/s²: when the thick of the flock is as far from the roost as they may stray, it turns back as one. */
+  centre: number;
   /** Half as thick as this a flock is left alone, m. */
   thick: number;
   /** The slow winding of the whole: how strongly (1/s), over how many metres and how many seconds. */
@@ -52,14 +54,14 @@ export interface FlockRules {
 /** Tens of thousands of starlings over their roost. */
 export const STARLINGS: FlockRules = {
   cell: 3, speed: 11, slowest: 8, fastest: 19, near: 1.85, apart: 56, align: 8, gather: 30,
-  home: 7, level: 0.16, together: 3, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
+  home: 7, level: 0.16, together: 3, centre: 4, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
   weight: 9.81, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140, waveTime: 0.55, waveRest: 1.6, clear: 5,
 };
 
 /** A shoal of sardines that keeps together as a ball. */
 export const SARDINES: FlockRules = {
   cell: 0.45, speed: 1.5, slowest: 0.8, fastest: 5, near: 0.3, apart: 14, align: 2.2, gather: 6,
-  home: 2.6, level: 0.5, together: 1.1, thick: 1.9, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
+  home: 2.6, level: 0.5, together: 1.1, centre: 0.4, thick: 1.9, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
   weight: 4, turn: 3.2, rise: 1.8, roll: 5, steep: 1, flee: 42, waveTime: 0.5, waveRest: 1.2, clear: 0.6,
 };
 

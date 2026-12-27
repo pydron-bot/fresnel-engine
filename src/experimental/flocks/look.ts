@@ -115,7 +115,7 @@ export function fishMaterial(u: FlockUniforms, water: (way: N) => N, bright: N):
     const r: N = reflect(v, n).toVar(), light: N = bright;
     const mirror: N = water(r).mul(1.35).add(light.mul(0.025)).add(light.mul(pow(smoothstep(0.18, 0.9, r.y), 2).mul(2.1))).toVar();
     // A dark back, a line along the flank, a pale belly.
-    const back: N = smoothstep(0.35, 0.85, high).toVar(), body: N = mix(mirror, light.mul(vec3(0.05, 0.13, 0.16)).mul(n.y.mul(0.5).add(0.6)), back).add(light.mul(0.05).mul(smoothstep(-0.2, -0.8, high)));
+    const back: N = smoothstep(0.35, 0.85, high).toVar(), body: N = mix(mirror, light.mul(vec3(0.05, 0.13, 0.16)).mul(n.y.mul(0.5).add(0.6)), back).add(light.mul(0.05).mul(float(1).sub(smoothstep(-0.8, -0.2, high))));
     return vec4(mix(water(v), body, exp(far.mul(u.haze.x.negate()))), 1);
   })() as N;
   return m;

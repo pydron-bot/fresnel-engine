@@ -5,18 +5,24 @@
  */
 import * as THREE from 'three/webgpu';
 import { Flock, flockCount, flocksOnChip } from 'fresnel-engine/experimental';
-import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
+import { backendFromUrl, bindViewportResize, gpu, showRendererLost, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
 import { Hunt } from './hunt';
 import { buildLake, noiseTexture } from './lake';
 import { buildReef } from './reef';
 
-const params = new URLSearchParams(location.search), still = params.get('still') === '1';
+const params = new URLSearchParams(location.search), still = params.get('still') === '1', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lost = false;
 const load = startLoading('flocks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
-const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, trackTimestamp: params.get('timers') === '1', onFatal: load.fail });
+const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, trackTimestamp: params.get('timers') === '1', onFatal: load.fail, onLost: gone });
 const renderer = info.renderer, tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', canvas = renderer.domElement;
+/** The graphics are gone (a phone takes them from a page in the background): say so instead of standing still. */
+function gone(why: string): void {
+  lost = true;
+  showRendererLost(document, { title: 'The graphics stopped', text: 'The browser took them back, often to save memory.', why, actions: [{ label: 'Start again', run: () => location.reload() }] });
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
@@ -27,7 +33,7 @@ await load.step('scene');
 const chip = flocksOnChip(renderer), most = flockCount('ultra', chip), count = Math.min(most * 2, Math.max(500, Number(params.get('count')) || flockCount(tier, chip)));
 /** Fewer birds make a smaller cloud, and one comes nearer to it. */
 const size = Math.cbrt(count / 60_000), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 3000), noise = noiseTexture();
-const FAR = 162 * size + 14, HIGH = 50 * size + 7, lake = buildLake(noise, small, Math.min(count, 60_000));
+const FAR = 162 * size + 14, HIGH = 38 * size + 7, lake = buildLake(noise, small, Math.min(count, 60_000));
 const birds = new Flock({
   renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 34 * size ** 0.65 }, ground: () => 0, perches: lake.perches,
 });
@@ -44,14 +50,25 @@ let place: 'lake' | 'sea' = params.get('scene') === 'sea' ? 'sea' : 'lake', drag
 const lab = createLab('flocks', [
   { kind: 'select', id: 'scene', label: 'Where', value: 'lake', options: [{ value: 'lake', label: 'Starlings over the lake' }, { value: 'sea', label: 'Sardines under water' }], onChange: (v) => { place = v as typeof place; next = 5; tell(); } },
   { kind: 'select', id: 'drag', label: 'Drag, and they', value: 'follow', options: [{ value: 'follow', label: 'Follow' }, { value: 'flee', label: 'Flee' }], onChange: (v) => { drag = v; tell(); } },
-  { kind: 'toggle', id: 'hunts', label: 'The hunter comes by itself', value: true, onChange: (v) => { hunts = v; } },
-  { kind: 'buttons', label: 'Do something', buttons: [{ id: 'hunt', label: 'Send the hunter', hotkey: 'KeyF', onClick: hunt }, { id: 'bang', label: 'A bang', hotkey: 'KeyB', onClick: () => here().scare(here().world.home) }, { id: 'roost', label: 'To roost, and up', hotkey: 'KeyR', onClick: roost }] },
+  { kind: 'toggle', id: 'hunts', label: 'The hunter comes by itself', value: !calm, onChange: (v) => { hunts = v; } },
+  { kind: 'buttons', label: 'Do something', buttons: [{ id: 'hunt', label: 'Send the hunter', hotkey: 'KeyF', onClick: hunt }, { id: 'bang', label: 'A bang', hotkey: 'KeyB', onClick: () => here().scare(here().where) }, { id: 'roost', label: 'To roost, and up', hotkey: 'KeyR', onClick: roost }] },
 ], { tier });
-let hunts = true;
+let hunts = !calm;
 lab.setBackend(info.backendName);
 function here(): Flock { return place === 'lake' ? birds : fish; }
 function hunt(): void { (place === 'lake' ? falcon : shark).start(); next = 16; }
-function roost(): void { if (place !== 'lake') return; if (birds.settling) birds.flyUp(); else birds.settle(); next = 40; tell(); }
+const seats = lake.perches.slice();
+let seated = 1;
+function roost(): void {
+  if (place !== 'lake') return;
+  if (birds.settling) birds.flyUp(); else {
+    seated = narrow();
+    for (let i = 0; i < seats.length; i += 3) seats[i] = lake.perches[i] * seated;
+    birds.settle(seats);
+  }
+  next = 40;
+  tell();
+}
 
 const bar = document.createElement('div');
 bar.style.cssText = 'position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;z-index:5';
@@ -75,7 +92,7 @@ function tell(): void {
 
 // ---- One finger calls or frightens them where it points, at their distance; two, or the right button, look round.
 const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), touch = new THREE.Vector3(), fingers = new Map<number, { x: number; y: number }>();
-let yaw = 0, tilt = 0, touched = false, look = false;
+let yaw = 0, tilt = 0, touched = false, look = false, insets = lab.insets(), turn = 0, nod = 0;
 function point(x: number, y: number): void {
   ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
   const { home } = here().world, far = Math.hypot(home.x - camera.position.x, home.y - camera.position.y, home.z - camera.position.z);
@@ -104,15 +121,22 @@ const lift = (e: PointerEvent): void => { fingers.delete(e.pointerId); if (!fing
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', lift);
 
-function view(): void {
-  const { left, right, top, bottom } = lab.insets(), w = innerWidth, h = innerHeight, aspect = Math.max(0.3, (w - left - right) / h);
+const free = (): number => Math.max(0.3, (innerWidth - insets.left - insets.right) / innerHeight), narrow = (): number => Math.min(1, Math.max(0.3, free() / 1.6));
+function view(dt: number): void {
+  const { left, right, top, bottom } = insets, w = innerWidth, h = innerHeight, aspect = free(), { where, world: { home } } = here(), sway = calm ? 0 : time, c = camera.position;
+  // The eye goes after the thick of the flock, most of the way and without haste.
+  const k = 1 - Math.exp(-dt * 0.9), yawTo = Math.atan2(-(where.x - c.x), -(where.z - c.z)), high = Math.atan2(where.y - c.y, Math.hypot(where.x - c.x, where.z - c.z)) - Math.atan2(home.y - c.y, Math.hypot(home.x - c.x, home.z - c.z));
+  turn += (Math.min(0.5, Math.max(-0.5, yawTo * 0.75)) - turn) * k;
+  nod += (Math.min(0.15, Math.max(-0.1, high * 0.5)) - nod) * k;
   // Held upright one sees higher, not only less wide.
   camera.fov = Math.min(74, Math.max(48, (2 * Math.atan(Math.tan(0.36) / aspect) * 180) / Math.PI));
-  camera.position.set(Math.sin(time * 0.05) * 0.5, place === 'lake' ? 1.9 + Math.sin(time * 0.07) * 0.1 : -10.8, 0);
-  camera.rotation.set((place === 'lake' ? Math.atan2(HIGH * 0.76, FAR) : 0.1) + tilt, yaw + Math.sin(time * 0.05) * 0.012, 0, 'YXZ');
+  camera.position.set(Math.sin(sway * 0.05) * 0.5, place === 'lake' ? 1.9 + Math.sin(sway * 0.07) * 0.1 : -10.8, 0);
+  camera.rotation.set((place === 'lake' ? 0.08 : 0.1) + nod + tilt, yaw + turn + Math.sin(sway * 0.05) * 0.012, 0, 'YXZ');
   camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 4, w, h);
   camera.updateMatrixWorld();
-  lake.narrow(Math.min(1, Math.max(0.3, aspect / 1.6)));
+  lake.narrow(narrow());
+  // On a screen of another shape the reeds stand elsewhere: up from them.
+  if (birds.settling && Math.abs(narrow() - seated) > 0.05) roost();
 }
 function update(dt: number): void {
   time += dt;
@@ -123,7 +147,7 @@ function update(dt: number): void {
   flock.threat(0, touched && drag === 'flee' ? touch : null, flock.rules.near * (place === 'lake' ? 13 * Math.max(0.6, size) : 9));
   flock.update(dt);
   if (place === 'lake') lake.update(time); else reef.update(time);
-  view();
+  view(dt);
 }
 
 let last = performance.now(), fps = 60, told = 0, frames = 0, ms = 0;
@@ -133,7 +157,7 @@ function draw(): void {
   frames++;
 }
 function frame(now: number): void {
-  if (still) return;
+  if (still || lost) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t0 = performance.now();
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
@@ -143,6 +167,7 @@ function frame(now: number): void {
   ms += (performance.now() - t0 - ms) * 0.05;
   if (now - told < 250) return;
   told = now;
+  insets = lab.insets();
   lab.setStats(`${fps.toFixed(0)} fps · ${here().count.toLocaleString('en')} ${place === 'lake' ? 'birds' : 'fish'} on the ${here().onChip ? 'graphics chip' : 'page'} · ${stats().draws} draws`);
 }
 const stats = () => ({ backend: info.backendName, chip, frames, count: here().count, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, ms, place, hunting: falcon.on || shark.on });
@@ -150,31 +175,32 @@ const stats = () => ({ backend: info.backendName, chip, frames, count: here().co
 // ---- Both places are drawn once before the first frame, and the flocks have found each other.
 await load.step('shaders');
 renderer.info.autoReset = false;
-lake.falcon.visible = true;
+lake.falcon.visible = reef.shark.visible = true;
 for (const p of ['lake', 'sea'] as const) {
   place = p;
   update(1 / 30);
   await renderer.compileAsync(p === 'lake' ? lake.scene : reef.scene, camera);
   draw();
 }
-lake.falcon.visible = false;
+lake.falcon.visible = reef.shark.visible = false;
 await load.step('warm');
-const rest = (): Promise<void> => new Promise((r) => setTimeout(r));
-// (Tens of thousands take longer to gather into one cloud, and the chip does it in no time.)
-await birds.warm(Number(params.get('warm')) || (count > 30_000 ? 26 : 16), rest);
-await fish.warm(12, rest);
+const rest = (from: number, to: number) => (done: number): Promise<void> => { load.set('warm', from + (to - from) * done); return new Promise((r) => setTimeout(r)); };
+// (Tens of thousands take longer to gather into one cloud. On the page each second costs, and few are quick to find each other.)
+await birds.warm(Number(params.get('warm')) || (!chip ? 9 : count > 30_000 ? 26 : 16), rest(0, 0.8));
+await fish.warm(chip ? 12 : 5, rest(0.8, 1));
 time = 0;
 place = 'lake';
 lab.apply();
 tell();
 bindViewportResize(canvas, (w, h) => {
+  insets = lab.insets();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
   if (still) draw();
 });
 renderer.setSize(innerWidth, innerHeight, false);
-view();
+view(10);
 last = performance.now();
 requestAnimationFrame(frame);
 await load.done();

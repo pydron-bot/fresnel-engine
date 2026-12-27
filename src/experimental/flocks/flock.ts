@@ -4,7 +4,7 @@
  *
  *   const flock = new Flock({ renderer, kind: 'starlings', count: flockCount(tier, chip), home: { x: 0, y: 60, z: 0, r: 40 } });
  *   scene.add(flock.mesh);
- *   flock.warm(20);              // behind the loading screen: they have found each other
+ *   await flock.warm(15);        // behind the loading screen: they have found each other
  *   // each frame
  *   flock.update(dt);
  *   flock.threat(0, falcon.position, 24);   // they part, and a dark wave runs through them
@@ -70,9 +70,14 @@ export class Flock {
   private readonly meshes: THREE.Mesh[] = [];
   private readonly place: THREE.InstancedBufferAttribute;
   private readonly way: THREE.InstancedBufferAttribute;
-  /** On the page: the thick of the flock, for {@link beside}. */
-  private readonly thick = uniform(new THREE.Vector3());
+  /** Where the thick of the flock is, for a camera or a sound. From the chip it comes a few times a second and a moment late. */
+  readonly where = new THREE.Vector3();
+  /** On the page the same, for {@link beside}. */
+  private readonly thick = uniform(this.where);
   private waiting = 0;
+  /** Steps until the chip is asked again; it is being asked. */
+  private asked = 1;
+  private asking = false;
   /** Seconds left of a fright of {@link scare}. */
   private frightened = 0;
   private disposed = false;
@@ -86,6 +91,7 @@ export class Flock {
       home: { ...o.home }, threats: new Float32Array(THREATS * 4), hunter: { x: 0, y: 0, z: 0, r: 0 }, things: new Float32Array(THINGS * 8), call: { x: 0, y: 0, z: 0, pull: 0 }, ground: new Float32Array(GROUND * GROUND).fill(-1e6),
       middle: { x: o.home.x, z: o.home.z, wide: (o.groundWide ?? o.home.r * 8) / GROUND }, roof: o.roof ?? 1e6, time: 0, settling: -1, flying: 1e3, perches: o.perches ?? new Float32Array(0),
     };
+    this.where.set(o.home.x, o.home.y, o.home.z);
     this.setThings(o.things ?? []);
     this.fillGround(o.ground);
     this.onChip = flocksOnChip(o.renderer);
@@ -192,22 +198,36 @@ export class Flock {
     else { this.page!.step(w); this.place.needsUpdate = this.way.needsUpdate = true; }
   }
 
-  /** So many seconds at once, unseen: behind a loading screen, until they have found each other. `rest` between steps lets the page live. */
-  async warm(seconds: number, rest?: () => Promise<void>): Promise<void> {
-    for (let i = 0, n = Math.round(seconds / STEP); i < n && !this.disposed; i++) {
+  /** So many seconds at once, unseen: behind a loading screen, until they have found each other. `rest` between steps lets the page live; it is told how far it is, 0 to 1. */
+  async warm(seconds: number, rest?: (done: number) => Promise<void>): Promise<void> {
+    for (let i = 1, n = Math.round(seconds / STEP); i <= n && !this.disposed; i++) {
       this.step();
-      if (rest && i % 15 === 14) await rest();
+      if (i % 15 && i < n) continue;
+      // (Not hundreds of steps ahead of the chip: the first picture would wait for all of them.)
+      if (this.chip && !this.asking) await this.ask();
+      if (rest) await rest(i / n);
     }
   }
 
-  /** Once a frame. Long frames are not made up for by more than three steps. */
+  private async ask(): Promise<void> {
+    this.asking = true;
+    await this.chip!.where(this.renderer, this.where);
+    this.asking = false;
+  }
+
+  /**
+   * Once a frame. Long frames are not made up for by more than three steps, on the page by two: there a step may be what
+   * makes them long.
+   */
   update(dt: number): void {
     if (this.disposed) return;
-    this.waiting = Math.min(this.waiting + dt, STEP * 3);
-    while (this.waiting >= STEP) { this.waiting -= STEP; this.step(); }
+    this.waiting = Math.min(this.waiting + dt, STEP * (this.page ? 2 : 3));
+    while (this.waiting >= STEP) { this.waiting -= STEP; this.step(); this.asked--; }
+    if (this.page) this.page.ahead(this.world, this.world.time + STEP, this.waiting / STEP);
+    else if (this.asked <= 0 && !this.asking) { this.asked = 8; void this.ask(); }
     // Shown a step behind, on the way to where they are: smooth at any frame rate.
     this.u.back.value = STEP - this.waiting;
-    if (this.page) { const m = this.page.middle, b = this.u.back.value; this.thick.value.set(m[0] - m[4] * b, m[1] - m[5] * b, m[2] - m[6] * b); }
+    if (this.page) { const m = this.page.middle, b = this.u.back.value; this.where.set(m[0] - m[4] * b, m[1] - m[5] * b, m[2] - m[6] * b); }
     this.u.time.value = (this.world.time - STEP + this.waiting) % 3600;
   }
 

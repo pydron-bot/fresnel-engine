@@ -17,6 +17,7 @@ export class Hunt {
     const m = hunter.material as THREE.MeshBasicNodeMaterial;
     m.positionNode = flock.beside((m.positionNode as N) ?? (THREE.TSL as N).positionGeometry);
     hunter.frustumCulled = false;
+    hunter.visible = false;
   }
   get on(): boolean { return this.t >= 0; }
   start(): void {

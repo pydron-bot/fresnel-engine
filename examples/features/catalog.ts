@@ -613,7 +613,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     cost: [
       ['Draws', '1 a flock, 1 more for its reflection'],
       ['Animals', 'WebGPU: phone 10,000 · low 16,000 · medium 32,000 · high 60,000 · ultra 100,000. WebGL 2, worked out on the page: 6,000 to 12,000'],
-      ['Work', '30 steps a second, each in 11 passes on the graphics chip; nothing is read back'],
+      ['Work', '30 steps a second, each in 11 passes on the graphics chip; only where the thick of the flock is comes back, 16 bytes about four times a second'],
       ['Backends', 'WebGPU (compute) and WebGL 2 (the same rules on the page)'],
     ],
     snippet: `const flock = new Flock({

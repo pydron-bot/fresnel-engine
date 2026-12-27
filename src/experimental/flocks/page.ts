@@ -27,6 +27,12 @@ export class PageFlock {
   /** The thick of the flock, and how it moves, m and m/s. */
   readonly middle: Float32Array;
   private steps = 0;
+  /** The next one to look round in the step that has begun, or -1, and the time of that step. */
+  private at = -1;
+  private time = 0;
+  /** The pull on all of them back over the roost, m/s². */
+  private backX = 0;
+  private backZ = 0;
 
   constructor(readonly count: number, readonly rules: FlockRules, home: FlockWorld['home'], seed = 1) {
     ({ place: this.place, way: this.way } = firstPlaces(count, rules, home, seed));
@@ -60,7 +66,7 @@ export class PageFlock {
 
   /** What animal `i` makes of its neighbours, the roost and the winding of the whole. */
   private look(i: number, world: FlockWorld): void {
-    const { places, ways, way, place, steer, from, near, far, rules: q } = this, { home, call, time } = world, o = i * 4, x = place[o], y = place[o + 1], z = place[o + 2];
+    const { places, ways, way, place, steer, from, near, far, rules: q, time } = this, { home, call } = world, o = i * 4, x = place[o], y = place[o + 1], z = place[o + 2];
     const wx = way[o], wy = way[o + 1], wz = way[o + 2], v = Math.sqrt(wx * wx + wy * wy + wz * wz);
     steer[o + 3] = 0;
     if (v < 0.05) return;
@@ -69,9 +75,13 @@ export class PageFlock {
     let n = 0, crowd = 0, ox = 0, oy = 0, oz = 0;
     for (let k = 0; k < 8; k++) {
       const c = (((cx + (k & 1)) & (CELLS.x - 1)) * CELLS.y + ((cy + ((k >> 1) & 1)) & (CELLS.y - 1))) * CELLS.z + ((cz + (k >> 2)) & (CELLS.z - 1)), a = from[c], m = from[c + 1] - a, looks = m < LOOKS ? m : LOOKS, each = m / (looks || 1);
+      // (More than are looked at: as many of them evenly spread, each animal its own.)
+      const first = m > LOOKS ? i % m : 0, on = m > LOOKS ? m / LOOKS : 1;
       crowd += m;
       for (let s = 0; s < looks; s++) {
-        const j = a + (m > LOOKS ? (i + Math.floor((s * m) / LOOKS)) % m : s), p = j * 4, dx = places[p] - x, dy = places[p + 1] - y, dz = places[p + 2] - z, d = dx * dx + dy * dy + dz * dz;
+        let j = first + ((s * on) | 0);
+        if (j >= m) j -= m;
+        const p = (a + j) * 4, dx = places[p] - x, dy = places[p + 1] - y, dz = places[p + 2] - z, d = dx * dx + dy * dy + dz * dz;
         // (Squares repeat: one as far off as that is somebody else's neighbour.)
         if (d > reach) continue;
         ox += dx * each; oy += dy * each; oz += dz * each;
@@ -117,7 +127,7 @@ export class PageFlock {
     sx += hx * out; sz += hz * out;
     sy += (hy - Math.min(q.thick, Math.max(-q.thick, hy))) * q.level;
     const mx = this.middle[0] - x, my = this.middle[1] - y, mz = this.middle[2] - z, m = Math.max(1e-3, Math.sqrt(mx * mx + my * my + mz * mz)), back = (Math.min(1, m / home.r) * q.together) / m;
-    sx += mx * back; sy += my * back; sz += mz * back;
+    sx += mx * back + this.backX; sy += my * back; sz += mz * back + this.backZ;
     if (call.pull > 0) {
       const dx = call.x - x, dy = call.y - y, dz = call.z - z, f = call.pull / Math.max(q.near * 4, Math.sqrt(dx * dx + dy * dy + dz * dz));
       sx += dx * f; sy += dy * f; sz += dz * f;
@@ -125,6 +135,13 @@ export class PageFlock {
     const own = this.own[i], t = time * (0.6 + own) + own * 100;
     sx += Math.sin(t * 1.9) * q.whim; sy += Math.sin(t * 1.3 + 2) * q.whim * 0.5; sz += Math.cos(t * 1.7 + 1) * q.whim;
     steer[o] = sx; steer[o + 1] = sy; steer[o + 2] = sz; steer[o + 3] = rolling;
+  }
+
+  /** How the whole flock is drawn back over the roost. */
+  private centre({ home }: FlockWorld): void {
+    const x = home.x - this.middle[0], z = home.z - this.middle[2], pull = this.rules.centre / Math.max(home.r, Math.sqrt(x * x + z * z));
+    this.backX = x * pull;
+    this.backZ = z * pull;
   }
 
   /** The ground's height below (x, z), m. */
@@ -147,15 +164,28 @@ export class PageFlock {
     m[4] = (x * by) / STEP; m[5] = (y * by) / STEP; m[6] = (z * by) / STEP;
   }
 
-  /** {@link STEP} seconds on. */
+  /**
+   * Part of the coming step ahead of time, at most up to `share` (0 to 1) of it: looking round is most of the work, and a
+   * phone would stutter with all of it in every other frame. `time`: that of the coming step.
+   */
+  ahead(world: FlockWorld, time: number, share: number): void {
+    if (this.at < 0) {
+      this.time = time;
+      this.sort();
+      this.centre(world);
+      // Half of them look round, the other half goes on as it meant to: birds take some 70 ms to answer too.
+      this.at = this.steps++ & 1;
+    }
+    for (const end = Math.min(1, share) * this.count; this.at < end; this.at += 2) this.look(this.at, world);
+  }
+
+  /** {@link STEP} seconds on: what is left of the looking, then all of them move. */
   step(world: FlockWorld): void {
     const { place, way, steer, own, count, rules: q } = this, { threats, things, perches, settling, flying, hunter } = world, dt = STEP, seats = perches.length / 3;
-    this.sort();
+    this.ahead(world, world.time, 1);
+    this.at = -1;
     this.find(world.home.r * 1.1);
     const { middle } = this, hx = middle[0] + hunter.x, hy = middle[1] + hunter.y, hz = middle[2] + hunter.z;
-    // Half of them look round, the other half goes on as it meant to: birds take some 70 ms to answer too.
-    for (let i = this.steps & 1; i < count; i += 2) this.look(i, world);
-    this.steps++;
     let o1 = 0;
     for (; o1 < THINGS && things[o1 * 8 + 2] > 0; o1++);
     for (let i = 0, o = 0; i < count; i++, o += 4) {
