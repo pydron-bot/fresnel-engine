@@ -18,6 +18,7 @@ import {
   curbsideLookSettings,
   CURBSIDE_NEON_NEAR,
   CURBSIDE_RUNTIME_EFFECTS,
+  curbsideRuntimeEffects,
 } from '../examples/curbside-city/curbsideLook';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { GAME_SETTING_OVERRIDES, TIER_PRESET } from '../src/webgpu/game/gamePipeline';
@@ -122,10 +123,17 @@ describe('Curbside grade wiring', () => {
     // The chain's own answer, not an empty one: Ultra's preset has both when a game doesn't say no.
     expect(chain({ ...DEFAULTS, ...PRESETS.Ultra, ...GAME_SETTING_OVERRIDES, froxelFog: false })).toEqual({ ssr: true, haze: true, ao: true });
     vi.unstubAllGlobals();
-    // Nor does play switch the reflections on later: a strength above 0 would compile them there and then.
+    // The wet streets' reflections are the one thing that turns it on: Ultra on WebGPU, compiled with the rest of the
+    // level, so a strength above 0 has nothing left to compile in play.
     expect(CURBSIDE_RUNTIME_EFFECTS).toEqual(['motionBlur']);
-    expect(game).not.toMatch(/setSsr\(/);
-    expect(game).toContain('runtimeEffects: CURBSIDE_RUNTIME_EFFECTS');
+    expect(curbsideRuntimeEffects(false)).toEqual(['motionBlur']);
+    expect(curbsideRuntimeEffects(true)).toEqual(['motionBlur', 'ssr']);
+    expect(game).toContain("const wetSsr = pipeline.isWebGPU && urlParams.get('wetSsr') !== '0';");
+    expect(game).toContain("const wetSsrForTier = (t: QualityTier): boolean => wetSsr && t === 'ultra';");
+    // The paving knows how to mirror whatever level the town was built on: Ultra may be picked later, in Settings.
+    expect(game).toMatch(/enhanceCurbsideVisualParity\([^;]*, reactGround, wetSsr\), rest\);/);
+    expect(game).toContain('runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier))');
+    expect(game).toMatch(/pipeline\.setSsr\(wetSsrStrength\)/);
   });
 
   it('puts the neon in the wet street as strongly on every tier', () => {
