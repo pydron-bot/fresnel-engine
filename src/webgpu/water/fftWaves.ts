@@ -287,83 +287,14 @@ export function cpuInverseFft2D(re: Float32Array, im: Float32Array, N: number): 
   }
 }
 
-interface CascadeGpu {
-  cfg: FftCascadeConfig;
-  stages: number;
-  dispTex: THREE.StorageTexture;
-  gradTex: THREE.StorageTexture;
-  slopeVarianceCalm: number;
-  slopeVarianceStorm: number;
-  rmsCalm: number;
-  rmsStorm: number;
-  h0Calm: Float32Array;
-  h0Storm: Float32Array;
-}
-
-/** What is on the device: made for one device and one set of textures, made again when either changes. */
-interface OnDevice {
-  device: GPUDevice;
-  params: GPUBuffer;
-  cascades: { n: number; row: GPUComputePipeline; col: GPUComputePipeline; rowBind: GPUBindGroup; colBind: GPUBindGroup; disp: GPUTexture; grad: GPUTexture; buffers: GPUBuffer[] }[];
-}
-
-/** How much foam is left after `dt` seconds: a third after 0.31 s, whatever the frame rate. */
-export const foamKept = (dt: number): number => Math.exp(-3.585 * Math.min(0.25, Math.max(0, dt)));
-
-/** The waves of {@link DEFAULT_FFT_HIGH_CASCADES} (or your own), as textures for `StormSea`'s `pro` hooks. Nothing is made per frame. */
-export class FftWaveCascades {
-  readonly cascades: CascadeGpu[] = [];
-  /** Where the wind blew when the spectra were made; `setWindAngle` turns the whole field from there. */
-  readonly windAngle: number;
-  readonly uChop = uniform(1.0);
-  readonly uState = uniform(0.0);
-  /** (cos, sin) of how far the field has been turned since. */
-  readonly uTurn = uniform(new THREE.Vector2(1, 0));
-  /** Bytes on the graphics card. */
-  readonly memoryBytes: number;
-  private disposed = false;
-  private last = NaN;
-  private readonly paramsData = new Float32Array(4);
-  private fast: OnDevice | null = null;
-
-  private ensureFast(renderer: THREE.WebGPURenderer): OnDevice | null {
-    const backend = (renderer as N).backend as {
-      isWebGPUBackend?: boolean;
-      device?: GPUDevice;
-      get(obj: unknown): { texture?: GPUTexture };
-    } | undefined;
-    if (!backend?.isWebGPUBackend || !backend.device) return null;
-    const device = backend.device;
-    const have = this.fast;
-    if (have && have.device === device) {
-      let same = true;
-      for (let i = 0; i < this.cascades.length; i++) {
-        const c = have.cascades[i], own = this.cascades[i];
-        same &&= c.disp === backend.get(own.dispTex).texture && c.grad === backend.get(own.gradTex).texture;
-      }
-      if (same) return have;
-    }
-    this.disposeFast();
-
-    // The textures are three's, so that materials can read them; they exist from here on, before anything is drawn.
-    const texPairs = this.cascades.map((c) => {
-      renderer.initTexture(c.dispTex);
-      renderer.initTexture(c.gradTex);
-      return { disp: backend.get(c.dispTex).texture!, grad: backend.get(c.gradTex).texture! };
-    });
-    const paramsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const built: OnDevice['cascades'] = [];
-
-    for (let ci = 0; ci < this.cascades.length; ci++) {
-      const c = this.cascades[ci];
-      const Nsz = c.cfg.size;
-      const stages = c.stages;
-      const halfN = Nsz / 2;
-      const dk = TAU / c.cfg.length;
-      const count = Nsz * Nsz;
-      const finalOdd = (stages & 1) === 1;
-
-      const wgslRow = `
+/** The two compute shaders of one tile: along the rows (with the waves moved on to `params.x` seconds), then down the columns. */
+export function shortWaveShaders(cfg: FftCascadeConfig): { row: string; column: string } {
+  const Nsz = cfg.size;
+  const stages = Math.round(Math.log2(Nsz));
+  const halfN = Nsz / 2;
+  const dk = TAU / cfg.length;
+  const finalOdd = (stages & 1) === 1;
+  const row = `
 const N: u32 = ${Nsz}u;
 const HALF_N: u32 = ${halfN}u;
 const STAGES: u32 = ${stages}u;
@@ -428,7 +359,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
   let kLen = sqrt(kx * kx + kz * kz);
   let kSafe = max(kLen, 1e-4);
   let omega = sqrt(kLen * G);
-  let ph = omega * params.x;
+  // e^(ikx - iwt): along k, and so with the wind.
+  let ph = -omega * params.x;
   let cs = cos(ph);
   let sn = sin(ph);
   let hc = h0Calm[idx];
@@ -443,20 +375,21 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
   let valid = select(0.0, 1.0, kLen > 1e-4);
   let nx = (kx / kSafe) * valid;
   let nz = (kz / kSafe) * valid;
-  let dxRe = nx * hIm;
-  let dxIm = -nx * hRe;
-  let dzRe = nz * hIm;
-  let dzIm = -nz * hRe;
+  // Sideways by +i k/|k| h: towards the crests, which makes them sharp and the troughs wide, as in StormSea's swell.
+  let dxRe = -nx * hIm;
+  let dxIm = nx * hRe;
+  let dzRe = -nz * hIm;
+  let dzIm = nz * hRe;
   let sxRe = -kx * hIm;
   let sxIm = kx * hRe;
   let szRe = -kz * hIm;
   let szIm = kz * hRe;
-  let dxxRe = kx * nx * hRe;
-  let dxxIm = kx * nx * hIm;
-  let dzzRe = kz * nz * hRe;
-  let dzzIm = kz * nz * hIm;
-  let dxzRe = kx * nz * hRe;
-  let dxzIm = kx * nz * hIm;
+  let dxxRe = -kx * nx * hRe;
+  let dxxIm = -kx * nx * hIm;
+  let dzzRe = -kz * nz * hRe;
+  let dzzIm = -kz * nz * hIm;
+  let dxzRe = -kx * nz * hRe;
+  let dxzIm = -kx * nz * hIm;
 
   ping[x] = vec4<f32>(hRe - dxIm, hIm + dxRe, dzRe - sxIm, dzIm + sxRe);
   workgroupBarrier();
@@ -467,8 +400,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
   mid1[idx] = fft1d(x);
 }
 `;
-
-      const wgslCol = `
+  const column = `
 const N: u32 = ${Nsz}u;
 const HALF_N: u32 = ${halfN}u;
 const STAGES: u32 = ${stages}u;
@@ -558,6 +490,82 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
   textureStore(gradTex, uv, vec4<f32>(sx, sz, nextFoam, slopeSq));
 }
 `;
+  return { row, column };
+}
+
+interface CascadeGpu {
+  cfg: FftCascadeConfig;
+  dispTex: THREE.StorageTexture;
+  gradTex: THREE.StorageTexture;
+  slopeVarianceCalm: number;
+  slopeVarianceStorm: number;
+  rmsCalm: number;
+  rmsStorm: number;
+  h0Calm: Float32Array;
+  h0Storm: Float32Array;
+}
+
+/** What is on the device: made for one device and one set of textures, made again when either changes. */
+interface OnDevice {
+  device: GPUDevice;
+  params: GPUBuffer;
+  cascades: { n: number; row: GPUComputePipeline; col: GPUComputePipeline; rowBind: GPUBindGroup; colBind: GPUBindGroup; disp: GPUTexture; grad: GPUTexture; buffers: GPUBuffer[] }[];
+}
+
+/** How much foam is left after `dt` seconds: a third after 0.31 s, whatever the frame rate. */
+export const foamKept = (dt: number): number => Math.exp(-3.585 * Math.min(0.25, Math.max(0, dt)));
+
+/** The waves of {@link DEFAULT_FFT_HIGH_CASCADES} (or your own), as textures for `StormSea`'s `pro` hooks. Nothing is made per frame. */
+export class FftWaveCascades {
+  readonly cascades: CascadeGpu[] = [];
+  /** Where the wind blew when the spectra were made; `setWindAngle` turns the whole field from there. */
+  readonly windAngle: number;
+  readonly uChop = uniform(1.0);
+  readonly uState = uniform(0.0);
+  /** (cos, sin) of how far the field has been turned since. */
+  readonly uTurn = uniform(new THREE.Vector2(1, 0));
+  /** Where the turned field has been moved to, m (`StormSea.windShift`). */
+  readonly uShift = uniform(new THREE.Vector2(0, 0));
+  /** Bytes on the graphics card. */
+  readonly memoryBytes: number;
+  private disposed = false;
+  private last = NaN;
+  private readonly paramsData = new Float32Array(4);
+  private fast: OnDevice | null = null;
+
+  private ensureFast(renderer: THREE.WebGPURenderer): OnDevice | null {
+    const backend = (renderer as N).backend as {
+      isWebGPUBackend?: boolean;
+      device?: GPUDevice;
+      get(obj: unknown): { texture?: GPUTexture };
+    } | undefined;
+    if (!backend?.isWebGPUBackend || !backend.device) return null;
+    const device = backend.device;
+    const have = this.fast;
+    if (have && have.device === device) {
+      let same = true;
+      for (let i = 0; i < this.cascades.length; i++) {
+        const c = have.cascades[i], own = this.cascades[i];
+        same &&= c.disp === backend.get(own.dispTex).texture && c.grad === backend.get(own.gradTex).texture;
+      }
+      if (same) return have;
+    }
+    this.disposeFast();
+
+    // The textures are three's, so that materials can read them; they exist from here on, before anything is drawn.
+    const texPairs = this.cascades.map((c) => {
+      renderer.initTexture(c.dispTex);
+      renderer.initTexture(c.gradTex);
+      return { disp: backend.get(c.dispTex).texture!, grad: backend.get(c.gradTex).texture! };
+    });
+    const paramsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const built: OnDevice['cascades'] = [];
+
+    for (let ci = 0; ci < this.cascades.length; ci++) {
+      const c = this.cascades[ci];
+      const Nsz = c.cfg.size;
+      const count = Nsz * Nsz;
+      const { row: wgslRow, column: wgslCol } = shortWaveShaders(c.cfg);
 
       const rowPipe = device.createComputePipeline({
         layout: 'auto',
@@ -648,7 +656,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       totalBytes += N * N * (4 * 16 + 4 + 2 * 8);
 
       this.cascades.push({
-        cfg, stages, dispTex, gradTex,
+        cfg, dispTex, gradTex,
         slopeVarianceCalm: calm.slopeVariance, slopeVarianceStorm: storm.slopeVariance,
         rmsCalm: calm.rmsHeight, rmsStorm: storm.rmsHeight,
         h0Calm: calm.h0, h0Storm: storm.h0,
@@ -658,8 +666,12 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
     this.memoryBytes = totalBytes;
   }
 
-  /** Turn the waves with the wind, degrees from +x to +z. The spectra stay as they are. */
-  setWindAngle(degrees: number): void {
+  /**
+   * Turn the waves with the wind, degrees from +x to +z. The spectra stay as they are. They turn about the world's
+   * origin; `shift` (`StormSea.windShift`) moves them so that they turn about the camera instead.
+   */
+  setWindAngle(degrees: number, shift?: { x: number; y: number }): void {
+    if (shift) this.uShift.value.set(shift.x, shift.y);
     const a = ((degrees - this.windAngle) * Math.PI) / 180;
     this.uTurn.value.set(Math.cos(a), Math.sin(a));
   }
@@ -722,9 +734,12 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
       varC: c.slopeVarianceCalm,
       varS: c.slopeVarianceStorm,
     }));
-    const { uState, uTurn } = this;
+    const { uState, uTurn, uShift } = this;
     // Into the frame the spectra were made in, and back.
-    const into = (p: N): N => vec2(p.x.mul(uTurn.x).add(p.y.mul(uTurn.y)), p.y.mul(uTurn.x).sub(p.x.mul(uTurn.y)));
+    const into = (at: N): N => {
+      const p = at.add(uShift).toVar();
+      return vec2(p.x.mul(uTurn.x).add(p.y.mul(uTurn.y)), p.y.mul(uTurn.x).sub(p.x.mul(uTurn.y)));
+    };
     const back = (x: N, z: N): { x: N; z: N } => ({ x: x.mul(uTurn.x).sub(z.mul(uTurn.y)), z: z.mul(uTurn.x).add(x.mul(uTurn.y)) });
 
     const sampleDisp = (worldXZ: N, cellSize: N, damp: N): { offset: { x: N; y: N; z: N }; foam: N } => {

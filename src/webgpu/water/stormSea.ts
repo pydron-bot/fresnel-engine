@@ -115,6 +115,8 @@ export interface StormSeaProExtension {
     coastTex: N; coastUv: N; coastInside: N; coastSize: number;
     slope: N; pinch: N; foam: N; roughVar: N; sunDir: N; sunColor: N;
     shoreNormal: N; breaker: N; wetFade: N; windDir: N;
+    /** Add it to world xz before you measure along or across the wind: {@link StormSea.windShift}. */
+    windShift: N;
   }) => void;
   /** Optional sky/environment reflection override (clouded sky fallback, SSR march, or calm planar mirror). */
   skyReflectOverride?: (ctx: {
@@ -189,6 +191,9 @@ const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/** What shallow or sheltered water leaves of the swell, 0 … 1. */
+export const seaDamping = (at: { depth: number; shelter: number }): number => at.shelter * smooth(0, DEEP, at.depth);
 
 let foamTexture: THREE.DataTexture | null = null;
 /**
@@ -349,6 +354,10 @@ export class StormSea {
   private readonly uFoamOn = uniform(0);
   private readonly uCentre = uniform(new THREE.Vector2());
   private readonly uWindDir = uniform(new THREE.Vector2(1, 0));
+  private readonly uWindShift = uniform(new THREE.Vector2(0, 0));
+  /** How far the wind has carried the foam, in seconds of wind. */
+  private readonly uWindRun = uniform(new THREE.Vector2(0, 0));
+  private readonly runShift = new THREE.Vector2();
   private readonly uSunDir = uniform(new THREE.Vector3(0.4, 0.5, 0.3).normalize());
   private readonly uSunColor = uniform(new THREE.Color(1, 0.9, 0.7));
   private readonly uHorizon = uniform(new THREE.Color(0.5, 0.6, 0.7));
@@ -440,12 +449,19 @@ export class StormSea {
   /** Where the wind blows to, degrees from +x to +z. It turns only a sea made with `pro`: other shaders have it built in. */
   get windAngle(): number { return this._windAngle; }
 
+  /**
+   * How far the waves have been moved, m, because the wind turned: they turn about the camera, not about the world's
+   * origin, or far from it the sea would race past sideways. A wave's phase at `p` is that of its direction at `p` + this.
+   */
+  get windShift(): THREE.Vector2 { return this.uWindShift.value; }
+
   /** Multiplies the height of every wave. */
   get waveScale(): number { return this._waveScale; }
 
   /**
    * Turn towards other weather over `easeSec` seconds: wind in m/s (25 is a full storm, `state` 1), the height of the
-   * waves as a multiple of what `waves` says, the direction of the wind in degrees (with `pro` only).
+   * waves as a multiple of what `waves` says, the direction of the wind in degrees (with `pro` only). The sea turns
+   * about the camera last given to `update`: machines that must agree on the waves have to give it the same place.
    */
   setEnvironment(opts: { windSpeed?: number; waveScale?: number; windAngle?: number }, easeSec = 0): void {
     if (opts.windSpeed !== undefined) this._targetState = THREE.MathUtils.clamp(opts.windSpeed / 25, 0, 1);
@@ -470,8 +486,14 @@ export class StormSea {
     this.uWaveScale.value = this._waveScale;
     if (turn === 0) return;
     this._windAngle = near ? this._targetWindAngle : this._windAngle + turn * k;
-    const wind = THREE.MathUtils.degToRad(this._windAngle);
-    this.uWindDir.value.set(Math.cos(wind), Math.sin(wind));
+    const wind = THREE.MathUtils.degToRad(this._windAngle), dir = this.uWindDir.value, { x: wasX, y: wasZ } = dir;
+    dir.set(Math.cos(wind), Math.sin(wind));
+    // What stands at the camera stays there: (camera + shift) turns with the wind.
+    const cos = dir.x * wasX + dir.y * wasZ, sin = dir.y * wasX - dir.x * wasZ;
+    const at = this.uCentre.value, shift = this.uWindShift.value, x = at.x + shift.x, z = at.y + shift.y;
+    shift.set(x * cos - z * sin - at.x, x * sin + z * cos - at.y);
+    this.runShift.x += (wasX - dir.x) * this.time;
+    this.runShift.y += (wasZ - dir.y) * this.time;
     for (const w of this.waves) {
       const at = THREE.MathUtils.degToRad(this._windAngle + w.angle);
       w.dx = Math.cos(at);
@@ -516,6 +538,8 @@ export class StormSea {
     d.x = d.y = d.z = d.nx = d.nz = 0;
     d.ny = 1;
     d.jac = 1;
+    x += this.uWindShift.value.x;
+    z += this.uWindShift.value.y;
     for (let i = 0; i < this.waves.length; i++) {
       const w = this.waves[i];
       const a = this.amplitude(i) * damp;
@@ -534,8 +558,7 @@ export class StormSea {
   }
 
   private damping(x: number, z: number): number {
-    const c = this.coastAt(x, z, this.cs);
-    return c.shelter * smooth(0, DEEP, c.depth);
+    return seaDamping(this.coastAt(x, z, this.cs));
   }
 
   /** The surface at world `(x, z)`: what the mesh shows there, crest pinching included. */
@@ -564,11 +587,12 @@ export class StormSea {
   /** Advance the clock and centre the grid on the camera. Call once a frame, before rendering. */
   update(dt: number, camera: THREE.Vector3): void {
     dt = Math.max(0, dt);
+    this.uCentre.value.set(camera.x, camera.z);
     if (this._easeRate > 0 && dt > 0) this.easeWeather(dt);
     this.time += dt;
     this.uTime.value = this.time;
     this.uSwell.value = this.swell;
-    this.uCentre.value.set(camera.x, camera.z);
+    this.uWindRun.value.copy(this.uWindDir.value).multiplyScalar(this.time).add(this.runShift);
     if (this.foamField) {
       this.uFoamCentre.value.copy(this.foamField.centre.value);
       this.uFoamSpan.value = this.foamField.span;
@@ -581,6 +605,8 @@ export class StormSea {
     this.uLevelOffset.value = offsetY;
     if (this.mesh) this.mesh.position.y = this.level + offsetY;
   }
+
+  get levelOffset(): number { return this.uLevelOffset.value; }
 
   /** Tune sky reflection share and foam brightness (`1, 1` by default — Storm Rescue unchanged). */
   setSurfaceTone(skyReflect = 1, foamBright = 1): void {
@@ -703,6 +729,8 @@ export class StormSea {
     const rings = Math.max(8, Math.round(opts.rings ?? 84));
     this.foamField = opts.foam ?? null;
     this.proExt = opts.pro ?? null;
+    // Without `pro` the shader has the waves built in and knows of no shift.
+    if (!this.proExt) this.uWindShift.value.set(0, 0);
     const geometry = ringGrid(radius, around, rings, this.softShore);
     const lampCount = Math.max(0, Math.min(12, Math.round(opts.lamps ?? 6)));
     this.lampPos = Array.from({ length: lampCount }, () => new THREE.Vector4(0, -1000, 0, 0));
@@ -758,13 +786,15 @@ export class StormSea {
     const vDepth: N = mix(float(MAX_DEPTH), vCoast.r, vc.inside);
     const vDeck: N = this.hasDeckMask ? mix(float(1), vCoast.a, vc.inside) : float(1);
     const vDamp: N = mix(float(1), vCoast.g, vc.inside).mul(smoothstep(0, DEEP, vDepth)).mul(vDeck);
+    /** Where to ask for the waves. */
+    const waved = (p: N): N => (pro ? p.add(this.uWindShift) : p);
     const offset: N = Fn(() => {
-      const o: N = vec3(0).toVar();
+      const o: N = vec3(0).toVar(), from: N = waved(base);
       this.waves.forEach((w, i) => {
         const d = heading(w);
         const fade: N = smoothstep(w.length / 2.6, w.length / 6, cellSize);
         const a: N = amp[i].mul(vDamp).mul(fade);
-        const th: N = base.x.mul(d.x).add(base.y.mul(d.z)).mul(w.k).sub(uTime.mul(w.omega));
+        const th: N = from.x.mul(d.x).add(from.y.mul(d.z)).mul(w.k).sub(uTime.mul(w.omega));
         const q: N = a.mul(this.steepness).mul(cos(th));
         o.addAssign(vec3(q.mul(d.x), a.mul(sin(th)), q.mul(d.z)));
       });
@@ -819,6 +849,10 @@ export class StormSea {
       this.uFoamCentre.value.copy(field.centre.value);
     }
     const windX: N = pro ? this.uWindDir.x : this.waves[0].dx, windZ: N = pro ? this.uWindDir.y : this.waves[0].dz, windBackZ: N = pro ? windZ.negate() : -windZ;
+    // How far something has drifted down the wind, or across it, at so much a second. (With `pro` the wind may have turned.)
+    const run: N = this.uWindRun;
+    const drifted = (rate: number): N => (pro ? run.mul(rate) : vec2(windX, windZ).mul(uTime.mul(rate)));
+    const across = (rate: number): N => (pro ? vec2(run.y.negate(), run.x).mul(rate) : vec2(windBackZ, windX).mul(uTime.mul(rate)));
 
     material.colorNode = Fn(() => {
       const g: N = vBase;
@@ -840,10 +874,11 @@ export class StormSea {
       const pixel: N = eyeDist.mul(0.0016).div(max(V.y, 0.05)).toVar();
       const slope: N = vec2(0).toVar();
       const pinch: N = float(0).toVar();
+      const from: N = waved(g);
       this.waves.forEach((w, i) => {
         const d = heading(w);
         const ka: N = amp[i].mul(damp).mul(w.k).mul(smoothstep(w.length * 0.5, w.length * 0.12, pixel));
-        const th: N = g.x.mul(d.x).add(g.y.mul(d.z)).mul(w.k).sub(uTime.mul(w.omega)).toVar();
+        const th: N = from.x.mul(d.x).add(from.y.mul(d.z)).mul(w.k).sub(uTime.mul(w.omega)).toVar();
         slope.addAssign(vec2(d.x, d.z).mul(ka.mul(cos(th))));
         pinch.addAssign(ka.mul(this.steepness).mul(sin(th)));
       });
@@ -858,8 +893,8 @@ export class StormSea {
         const drift: N = uTime.mul(0.032);
         const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
         const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
-        const r1: N = normalTex.sample(uvA.add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
-        const r2: N = normalTex.sample(uvB.add(vec2(windBackZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
+        const r1: N = normalTex.sample(uvA.add(pro ? drifted(-0.032) : vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
+        const r2: N = normalTex.sample(uvB.add(pro ? across(0.01824) : vec2(windBackZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
         const ripple: N = r1.add(r2.mul(0.85)).toVar();
         if (detail) {
           const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
@@ -872,21 +907,22 @@ export class StormSea {
         world, g, eyeDist, V, depth, open, damp, time: uTime, state: uState,
         coastTex, coastUv: fc.at, coastInside: fc.inside, coastSize: this.coastSize,
         slope, pinch, foam: proFoam, roughVar, sunDir: this.uSunDir, sunColor: this.uSunColor,
-        shoreNormal: vec2(0, 1).toVar(), breaker: proBreaker, wetFade: float(0).toVar(), windDir: this.uWindDir,
+        shoreNormal: vec2(0, 1).toVar(), breaker: proBreaker, wetFade: float(0).toVar(), windDir: this.uWindDir, windShift: this.uWindShift,
       });
       If(uRain.greaterThan(0.01), () => {
         slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
       });
 
       // ---- Foam: breaking crests, streaks torn off by the wind, surf and wakes, all through the same lace.
-      const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
+      const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(drifted(-0.012))).toVar();
       const streakUv: N = ((): N => {
         if (!pro) return vec2(world.x.mul(windX).add(world.z.mul(windZ)).mul(1 / 95), world.z.mul(windX).sub(world.x.mul(windZ)).mul(1 / 12));
         // Warped, so that the streaks never line up like the rungs of a ladder.
-        const along: N = world.x.mul(windX).add(world.z.mul(windZ)).toVar();
-        const across: N = world.z.mul(windX).sub(world.x.mul(windZ)).toVar();
-        const warp: N = lace.r.sub(0.5).mul(0.9).add(sin(along.mul(0.037).add(across.mul(0.041))).mul(0.35));
-        return vec2(along.mul(0.96).add(across.mul(0.28)).mul(1 / 89), across.mul(0.96).sub(along.mul(0.28)).mul(1 / 13.7).add(warp));
+        const at: N = waved(world.xz).toVar();
+        const down: N = at.x.mul(windX).add(at.y.mul(windZ)).toVar();
+        const aside: N = at.y.mul(windX).sub(at.x.mul(windZ)).toVar();
+        const warp: N = lace.r.sub(0.5).mul(0.9).add(sin(down.mul(0.037).add(aside.mul(0.041))).mul(0.35));
+        return vec2(down.mul(0.96).add(aside.mul(0.28)).mul(1 / 89), aside.mul(0.96).sub(down.mul(0.28)).mul(1 / 13.7).add(warp));
       })();
       const streak: N = foamTex.sample(streakUv.add(vec2(uTime.mul(-0.006), 0))).toVar();
       let amount: N;
@@ -946,17 +982,17 @@ export class StormSea {
         const span: N = max(this.uFoamSpan, 1);
         const inField: N = smoothstep(span.mul(0.5), span.mul(0.42), length(world.xz.sub(this.uFoamCentre))).mul(this.uFoamOn);
         const wake: N = this.foamTexNode.sample(world.xz.div(span)).level(float(0)).toVar();
-        amount.addAssign(wake.r.mul(pro ? mix(float(0.5), float(1.02), smoothstep(0.25, 0.7, lace.r)) : 0.85).mul(inField));
+        amount.addAssign(wake.r.mul(pro ? mix(float(0.8), float(1.5), smoothstep(0.25, 0.7, lace.r)) : 0.85).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
       // Organic froth: thick prop wash stays frothy only right astern; thinning wake tears quickly so water shows through.
-      const fineUv: N = world.xz.mul(pro ? 1 / 3.6 : 1 / 4.2).add(vec2(windBackZ, windX).mul(uTime.mul(0.015)));
+      const fineUv: N = world.xz.mul(pro ? 1 / 3.6 : 1 / 4.2).add(across(0.015));
       const tearTap: N = foamTex.sample(fineUv).toVar();
-      const midTap: N = foamTex.sample(world.xz.mul(pro ? 1 / 10.5 : 1 / 8.8).add(tearTap.rg.sub(0.5).mul(pro ? 0.24 : 0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
+      const midTap: N = foamTex.sample(world.xz.mul(pro ? 1 / 10.5 : 1 / 8.8).add(tearTap.rg.sub(0.5).mul(pro ? 0.24 : 0.18)).add(drifted(-0.02))).toVar();
       let cover: N, foam: N, relief: N = null;
       if (pro) {
         // A third, finer scale close to the eye: bubbles where a wave breaks, thin threads behind it.
-        const microTap: N = detail ? foamTex.sample(world.xz.mul(1 / 1.05).add(vec2(windX, windZ).mul(uTime.mul(-0.022)))).toVar() : tearTap;
+        const microTap: N = detail ? foamTex.sample(world.xz.mul(1 / 1.05).add(drifted(-0.022))).toVar() : tearTap;
         const microMix: N = smoothstep(75.0, 14.0, eyeDist).mul(0.36);
         const wisp: N = pow(clamp(midTap.r.mul(0.52).add(tearTap.g.mul(0.32)).add(microTap.r.mul(microMix)).div(float(0.84).add(microMix)), 0, 1), float(1.12)).toVar();
         cover = clamp(amount.mul(mix(float(0.82), float(0.88), smoothstep(0.34, 0.94, uState))), 0, 1.45).toVar();

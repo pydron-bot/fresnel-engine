@@ -55,8 +55,28 @@ export function frame(dt: number): void {
 - `water.setWaterType` and `lens.setWaterType` change the kind of water, seen from above and from below.
 - `water.heightAt(x, z)` is the surface with the swell, the wake and the beach waves. Let boats and buoys float on
   `water.sea.sample` or on this.
-- `floaterCount` adds crates, buoys and rings that ride the waves in three draws.
+- `floaterCount` adds crates, buoys and rings that ride the waves in three draws: the swell as the coast leaves it, the
+  waves on a beach and the wake.
+- Without a boat (`null`) the last wake dies down in two seconds and the hole of `hullCutout` closes.
+- Warm it up with `pipeline.prewarm({ includeHidden: true })`: spray and specks are hidden until there are any. Or name
+  them: `pipeline.registerPrewarm(water.spray.mesh, specks.mesh)`.
 - Leave out `waterline` and `WaterOnLens` if the camera never goes under.
+
+## Parts of it on a `StormSea` of your own
+
+`OpenWaterPro` puts its parts into the `pro` option of `StormSea.createMesh` (`StormSeaProExtension`). A game that has a
+`StormSea` already can take only some of them. Storm Rescue does so on high and ultra with WebGPU
+([`world.ts`](../../external/storm-rescue/src/world.ts)):
+
+| | |
+| --- | --- |
+| `FftWaveCascades` with `DEFAULT_FFT_HIGH_CASCADES` or `DEFAULT_FFT_ULTRA_CASCADES` | The short waves. `buildShaderNodes()` gives `sampleDisp` for `vertexOffset` and `sampleSlopeAndFoam` for `fragmentSurface`; call `update(renderer, sea.time, sea.state)` each frame. WebGPU only |
+| `applyShorePhysics` | Breaking lines and a wash along the shore, from the coast map |
+| `applyBreakerFoam` | Streaks of foam along the wind in a gale. It takes the foam picture, `seaFoamTexture()` |
+| `shadeWaterOptics` | The colour of the water and the net of light on its bed, for `waterBody`. `WATER_TYPES` has the numbers of four kinds of water |
+
+If the wind can turn, call `waves.setWindAngle(sea.windAngle, sea.windShift)` each frame, and add `windShift` of
+`fragmentSurface` to the place you give to `applyBreakerFoam`.
 
 ## What each quality level gets
 
@@ -70,6 +90,8 @@ export function frame(dt: number): void {
 ## Limits
 
 - Boats feel the swell, the wake and the beach waves. The short waves (10 to 15 cm) are only in the picture.
+- When the wind turns, the waves turn about the camera: near it they swing round calmly, hundreds of metres away they
+  still sweep sideways until the wind has settled. Machines that must agree on the waves give `update` the same place.
 - Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
 - The surface mirrors the sky, not the boats and hills on it.
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the

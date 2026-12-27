@@ -111,11 +111,13 @@ export function insideHullFootprint(px: number, pz: number, boat: Pick<KelvinBoa
  */
 export function createHullCutoutController(): {
   cutoutNode: (worldXZ: N) => N;
-  update: (boat: KelvinBoatInput) => void;
+  /** Null: no boat, and no hole. */
+  update: (boat: KelvinBoatInput | null) => void;
 } {
   const uPos = uniform(new THREE.Vector2(0, 0));
   const uFwd = uniform(new THREE.Vector2(0, 1));
   const uDims = uniform(new THREE.Vector2(4.2, 1.6)); // halfLen, halfBeam
+  const uOn = uniform(0);
   const cutoutNode = (worldXZ: N): N => {
     const rel = worldXZ.sub(uPos).toVar();
     const along = rel.x.mul(uFwd.x).add(rel.y.mul(uFwd.y)).toVar();
@@ -126,11 +128,13 @@ export function createHullCutoutController(): {
       .select(uDims.y.mul(clamp(float(1).sub(tBow.mul(tBow)), 0, 1).sqrt()), uDims.y.mul(float(1).sub(tStern.mul(tStern).mul(0.12))));
     const inLen = smoothstep(uDims.x.add(0.08), uDims.x.sub(0.06), abs(along));
     const inWid = smoothstep(wMax.add(0.06), max(wMax.sub(0.12), float(0.05)), side);
-    return float(1).sub(inLen.mul(inWid));
+    return float(1).sub(inLen.mul(inWid).mul(uOn));
   };
   return {
     cutoutNode,
-    update(boat: KelvinBoatInput): void {
+    update(boat: KelvinBoatInput | null): void {
+      uOn.value = boat ? 1 : 0;
+      if (!boat) return;
       uPos.value.set(boat.x, boat.z);
       uFwd.value.set(Math.sin(boat.yaw), Math.cos(boat.yaw));
       uDims.value.set(Math.max(0.5, boat.length * 0.5 - 0.14), Math.max(0.35, boat.beam * 0.5 - 0.12));
@@ -144,6 +148,7 @@ export class KelvinWakeField {
   readonly res: number;
   readonly texture: THREE.DataTexture;
   readonly uCenter = uniform(new THREE.Vector2(0, 0));
+  /** 0 none, 1 there; in between it fades. */
   readonly uActive = uniform(0);
   private readonly half: Uint16Array;
   private readonly heights: Float32Array;
@@ -207,6 +212,11 @@ export class KelvinWakeField {
     this.texture.needsUpdate = true;
   }
 
+  /** No boat any more: the water comes to rest over two seconds. Call it each frame in place of `update`. */
+  rest(dt: number): void {
+    this.uActive.value = Math.max(0, this.uActive.value - Math.max(0, dt) / 2);
+  }
+
   sampleNode(worldXZ: N): { height: N; sx: N; sz: N; foam: N; mask: N } {
     const tNode = texture(this.texture, vec2(0));
     const rel = worldXZ.sub(this.uCenter).toVar();
@@ -233,7 +243,7 @@ export class KelvinWakeField {
     const n = this.res;
     const a = this.heights[j * n + i] * (1 - fx) + this.heights[j * n + i + 1] * fx;
     const b = this.heights[(j + 1) * n + i] * (1 - fx) + this.heights[(j + 1) * n + i + 1] * fx;
-    return a * (1 - fz) + b * fz;
+    return (a * (1 - fz) + b * fz) * this.uActive.value;
   }
 
   dispose(): void {

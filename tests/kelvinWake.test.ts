@@ -1,5 +1,6 @@
+import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { evalKelvinWake, insideHullFootprint } from '../src/webgpu/water/kelvinWake';
+import { evalKelvinWake, insideHullFootprint, KelvinWakeField } from '../src/webgpu/water/kelvinWake';
 
 describe('kelvinWake', () => {
   const boat = { x: 0, z: 0, yaw: 0, speed: 12, length: 9, beam: 3.4 };
@@ -51,5 +52,37 @@ describe('kelvinWake', () => {
     expect(insideHullFootprint(2.2, 0, boat)).toBe(false);
     // Pointed bow tapers inward: (1.2, 4.1) is outside the bow stem even though within halfBeam.
     expect(insideHullFootprint(1.2, 4.1, boat)).toBe(false);
+  });
+});
+
+describe('without a boat', () => {
+  const boat = { x: 0, z: 0, yaw: 0, speed: 12, length: 9, beam: 3.4 };
+
+  it('the wake dies down instead of standing still, and comes back', () => {
+    const wake = new KelvinWakeField(120, 64);
+    wake.update(boat, 1);
+    const at = (): number => wake.sampleHeight(0, 4), whole = at();
+    expect(whole).toBeGreaterThan(0.1);
+    wake.rest(1);
+    expect(at()).toBeCloseTo(whole / 2, 5);
+    for (let i = 0; i < 90; i++) wake.rest(1 / 60);
+    expect([at(), wake.uActive.value]).toEqual([0, 0]);
+    wake.update(boat, 1);
+    expect(at()).toBe(whole);
+    wake.dispose();
+  });
+
+  it('its slope is the rise of its height', () => {
+    const wake = new KelvinWakeField(120, 64), half = wake.texture.image.data as Uint16Array;
+    wake.update(boat, 1);
+    const read = (i: number, j: number, k: number): number => THREE.DataUtils.fromHalfFloat(half[(j * 64 + i) * 4 + k]);
+    let same = 0, other = 0;
+    for (let j = 1; j < 63; j++) for (let i = 1; i < 63; i++) {
+      const rise = read(i + 1, j, 0) - read(i - 1, j, 0);
+      if (Math.abs(rise) > 0.02) rise * read(i, j, 1) > 0 ? same++ : other++;
+    }
+    expect(same).toBeGreaterThan(50);
+    expect(other).toBe(0);
+    wake.dispose();
   });
 });

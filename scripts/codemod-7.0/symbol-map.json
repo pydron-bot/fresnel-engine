@@ -2352,6 +2352,7 @@
       "sampleFluid3D": "fresnel-engine/webgpu",
       "sampleHexTiled": "fresnel-engine/webgpu",
       "saveBaseline": "fresnel-engine/webgpu",
+      "seaDamping": "fresnel-engine/webgpu",
       "seaFoamTexture": "fresnel-engine/webgpu",
       "seaTextureSteps": "fresnel-engine/webgpu",
       "selectLodIndex": "fresnel-engine/webgpu",

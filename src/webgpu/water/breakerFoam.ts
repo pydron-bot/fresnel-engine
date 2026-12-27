@@ -88,6 +88,7 @@ export class ShoreSprayEmitter {
   private readonly uLight = uniform(new THREE.Color(1, 1, 1));
   private rng = 4219;
   private sampleWave: ((x: number, z: number, t: number) => number) | null = null;
+  private still = 0;
   private readonly prevH: Float64Array;
   private readonly cooldown: Float64Array;
 
@@ -131,9 +132,13 @@ export class ShoreSprayEmitter {
     return this.rng / 4294967296;
   }
 
-  /** How high the sea stands at a place: a barrier throws spray only when a wave rises against it. */
-  setWaveSampler(fn: ((x: number, z: number, t: number) => number) | null): void {
+  /**
+   * How high the sea stands at a place, in the world: a barrier throws spray only when a wave rises against it. `level`
+   * is where that sea lies when it is still.
+   */
+  setWaveSampler(fn: ((x: number, z: number, t: number) => number) | null, level = 0): void {
     this.sampleWave = fn;
+    this.still = level;
   }
 
   /** The light on the drops, linear. */
@@ -166,13 +171,13 @@ export class ShoreSprayEmitter {
     if (this.sampleWave && h > 0) {
       const enough = 0.04 + (1 - s) * 0.1;
       for (let i = 0; i < this.barriers.length; i++) {
-        const b = this.barriers[i], now = this.sampleWave(b.x, b.z, time), rise = (now - this.prevH[i]) / h;
+        const b = this.barriers[i], now = this.sampleWave(b.x, b.z, time), rise = (now - this.prevH[i]) / h, over = now - this.still;
         this.prevH[i] = now;
         this.cooldown[i] -= h;
         // (The first time there is nothing to compare with.)
-        if (!(rise > 0.22) || now < enough || this.cooldown[i] > 0) continue;
+        if (!(rise > 0.22) || over < enough || this.cooldown[i] > 0) continue;
         this.cooldown[i] = 0.32 + this.rand() * 0.22;
-        const power = Math.min(1.65, 0.48 + rise * 0.52 + now * 0.45), along = (this.rand() - 0.5) * b.width;
+        const power = Math.min(1.65, 0.48 + rise * 0.52 + over * 0.45), along = (this.rand() - 0.5) * b.width;
         this.burst(b.x - b.nz * along, Math.max(b.height, now + 0.12), b.z + b.nx * along, b.nx, b.nz, Math.round(3 + power * 4), power);
       }
     }

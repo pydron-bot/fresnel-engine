@@ -28,7 +28,7 @@ import {
   FftWaveCascades,
   type FftCascadeConfig,
 } from '../webgpu/water/fftWaves';
-import { applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
+import { applyShorePhysics, applyWetShoreAlbedo } from '../webgpu/water/shorePhysics';
 import { applyShoreRollers, shoreRollerAt, shoreRollerNode } from '../webgpu/water/shoreRollers';
 import { applyBreakerFoam, applyWetRockAlbedo, ShoreSprayEmitter, type SprayBarrier } from '../webgpu/water/breakerFoam';
 import { applySideBounceCaustics, applySubmergedCaustics, causticWebNode, shadeWaterOptics, WATER_TYPES, type WaterTypeName } from '../webgpu/water/waterOptics';
@@ -37,6 +37,11 @@ import { createHullCutoutController, KelvinWakeField, type KelvinBoatInput } fro
 import { GpuFloaters } from '../webgpu/water/gpuFloaters';
 
 export {
+  DEFAULT_FFT_HIGH_CASCADES,
+  DEFAULT_FFT_ULTRA_CASCADES,
+  applyShorePhysics,
+  applyBreakerFoam,
+  shadeWaterOptics,
   applyWetShoreAlbedo,
   shoreRollerAt,
   applyWetRockAlbedo,
@@ -98,6 +103,24 @@ function isWebGPURenderer(renderer: THREE.WebGPURenderer | null | undefined): bo
   return backend?.isWebGPUBackend === true;
 }
 
+/**
+ * The pictures behind the surface. Three makes one for each target the water is drawn into, in this map of its
+ * `ViewportTextureNode`, and never frees one: here each goes with its target, and all of them with the water.
+ */
+class PicturesByTarget extends WeakMap<object, THREE.Texture> {
+  readonly all: THREE.Texture[] = [];
+  override set(target: object, picture: THREE.Texture): this {
+    this.all.push(picture);
+    // (A target says so when it changes its size too: the picture is made again when it is next needed.)
+    (target as Partial<THREE.RenderTarget>).addEventListener?.('dispose', () => picture.dispose());
+    return super.set(target, picture);
+  }
+  dispose(): void {
+    for (const p of this.all) p.dispose();
+    this.all.length = 0;
+  }
+}
+
 export class OpenWaterPro {
   readonly group = new THREE.Group();
   readonly sea: StormSea;
@@ -115,7 +138,7 @@ export class OpenWaterPro {
   private readonly uExtinction = uniform(new THREE.Vector3(0.44, 0.13, 0.10));
   private readonly uCausticScale = uniform(1.0);
   private readonly hullCutoutCtrl: ReturnType<typeof createHullCutoutController> | null = null;
-  private readonly framebuffer: THREE.FramebufferTexture | null = null;
+  private readonly pictures: PicturesByTarget | null = null;
   private disposed = false;
 
   constructor(renderer: THREE.WebGPURenderer | null, opts: OpenWaterProOptions = {}) {
@@ -165,11 +188,12 @@ export class OpenWaterPro {
     let behind: ((offset: any) => any) | null = null;
     if (usePro && (opts.refraction ?? large)) {
       // Of the picture's own kind: half floats, linear. (Three makes it as large as the target it is copied from.)
-      const picture = (this.framebuffer = new THREE.FramebufferTexture(1, 1));
+      const picture = new THREE.FramebufferTexture(1, 1);
       picture.name = 'openWater: behind the surface';
       picture.type = THREE.HalfFloatType;
       picture.minFilter = picture.magFilter = THREE.LinearFilter;
       const node: any = (viewportTexture as any)(screenUV, null, picture);
+      this.pictures = node._cacheTextures = new PicturesByTarget();
       behind = (offset) => node.sample(screenUV.add(offset).clamp(0.001, 0.999)).rgb;
     }
 
@@ -214,7 +238,7 @@ export class OpenWaterPro {
             applyShoreRollers(ctx);
             applyBreakerFoam({
               foamTex,
-              worldXZ: ctx.world.xz,
+              worldXZ: ctx.world.xz.add(ctx.windShift),
               time: ctx.time,
               state: ctx.state,
               open: ctx.open,
@@ -228,7 +252,7 @@ export class OpenWaterPro {
             const w = wakeField.sampleNode(ctx.world.xz);
             // (Its map is coarse: a slope as steep as its cells make it would be one flat mirror.)
             const s = vec2(w.sx, w.sz).toVar();
-            ctx.slope.subAssign(s.div(length(s).mul(1.7).add(1)));
+            ctx.slope.addAssign(s.div(length(s).mul(1.7).add(1)));
             ctx.foam.addAssign(w.foam);
           }
         },
@@ -279,7 +303,7 @@ export class OpenWaterPro {
 
     if (!baseline && opts.barriers) {
       this.spray = new ShoreSprayEmitter(opts.barriers, this.tier === 'phone' ? 96 : 220);
-      this.spray.setWaveSampler((x, z) => this.heightAt(x, z));
+      this.spray.setWaveSampler((x, z) => this.heightAt(x, z), this.sea.level);
       this.group.add(this.spray.mesh);
     }
 
@@ -295,6 +319,9 @@ export class OpenWaterPro {
         center: opts.floaterCenter,
         allowAt: opts.allowFloaterAt,
         fft: this.fft,
+        coastAt: (x, z) => this.sea.coastAt(x, z),
+        rollers: usePro,
+        wake: this.wake,
       });
       this.group.add(this.floaters.group);
     }
@@ -337,21 +364,20 @@ export class OpenWaterPro {
     return h;
   }
 
-  /** One frame: the waves, the wake of `boat`, spray and what floats. Makes nothing. */
+  /** One frame: the waves, the wake of `boat` (without one it dies down), spray and what floats. Makes nothing. */
   update(renderer: THREE.WebGPURenderer | null, dt: number, camera: THREE.PerspectiveCamera, boat?: KelvinBoatInput | null): void {
     if (this.disposed) return;
     const { sea } = this;
     sea.update(dt, camera.position);
     if (this.fft && renderer) {
-      this.fft.setWindAngle(sea.windAngle);
+      this.fft.setWindAngle(sea.windAngle, sea.windShift);
       this.fft.update(renderer, sea.time, sea.state);
     }
-    if (boat) {
-      this.wake?.update(boat, sea.time);
-      this.hullCutoutCtrl?.update(boat);
-    }
+    if (boat) this.wake?.update(boat, sea.time);
+    else this.wake?.rest(dt);
+    this.hullCutoutCtrl?.update(boat ?? null);
     this.spray?.update(dt, sea.time, sea.state);
-    this.floaters?.update(sea.time, sea.state, sea.windAngle, sea.waveScale);
+    this.floaters?.ride(sea);
   }
 
   dispose(): void {
@@ -361,7 +387,7 @@ export class OpenWaterPro {
     this.fft?.dispose();
     this.wake?.dispose();
     this.spray?.dispose();
-    this.framebuffer?.dispose();
+    this.pictures?.dispose();
     this.floaters?.dispose();
     this.group.removeFromParent();
   }

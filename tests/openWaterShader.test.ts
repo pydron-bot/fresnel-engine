@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { OpenWaterPro, shoreRollerAt, WaterSpecks, type OpenWaterProOptions } from '../src/experimental/openWaterPro';
-import { compileNodeMaterial } from './fixtures/nodeShaders';
+import { buildNodeMaterial, compileNodeMaterial } from './fixtures/nodeShaders';
 
 const gpu = { backend: { isWebGPUBackend: true } } as unknown as THREE.WebGPURenderer;
 const coast = { depthAt: (x: number) => -x / 20, coastSize: 200, coastResolution: 32 };
@@ -84,5 +84,31 @@ describe('waves on a beach', () => {
       expect(Math.abs(h - last)).toBeLessThan(0.05);
       last = h;
     }
+  });
+});
+
+describe('what the open water leaves behind', () => {
+  it('frees the picture behind the surface with its target, and all of them with the water', () => {
+    const water = new OpenWaterPro(gpu, { ...coast, tier: 'high' }), scene = new THREE.Scene().add(water.group);
+    const { builder } = buildNodeMaterial(water.mesh, scene, new THREE.PerspectiveCamera(), 'wgsl');
+    // Three's own node, as a frame uses it. (Should three keep its pictures elsewhere one day, this says so.)
+    const node = (builder as unknown as { updateBeforeNodes: { getTextureForReference?(target: object): THREE.Texture; getBase(): { getTextureForReference(target: object): THREE.Texture } }[] }).updateBeforeNodes.find((n) => n.getTextureForReference)!.getBase();
+    const targets = [0, 1, 2].map(() => new THREE.RenderTarget(8, 8)), gone: number[] = [];
+    targets.forEach((t, i) => node.getTextureForReference(t).addEventListener('dispose', () => gone.push(i)));
+    expect(node.getTextureForReference(targets[1])).toBe(node.getTextureForReference(targets[1]));
+    targets[1].dispose();
+    expect(gone).toEqual([1]);
+    water.dispose();
+    expect(gone.sort()).toEqual([0, 1, 1, 2]);
+  });
+
+  it('lets the wake die down and closes the hole when there is no boat', () => {
+    const water = new OpenWaterPro(null, { ...coast, tier: 'high', hullCutout: true }), camera = new THREE.PerspectiveCamera(), boat = { x: 40, z: 0, yaw: 0, speed: 8, length: 9, beam: 3 };
+    const on = (): number => water.heightAt(40, 4) - water.sea.heightAt(40, 4);
+    for (let i = 0; i < 10; i++) water.update(null, 0.05, camera, boat);
+    expect(on()).toBeGreaterThan(0.05);
+    for (let i = 0; i < 60; i++) water.update(null, 0.05, camera, null);
+    expect(on()).toBe(0);
+    water.dispose();
   });
 });
