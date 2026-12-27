@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 99 complete (`feat/better-grass` @ `f288553c`, keep `?grass=1` opt-in)
+
+- Upgraded `src/experimental/grass/stylizedGrass.ts` to **3 slender curved blades per clump** (`GRASS_BLADES_PER_CLUMP = 3`), upward-biased painterly normals + view-space `(0, 1, 0)` `normalNode`, WGSL `pow(max(x, 0.001), ...)` guards, `isFlower` JS ternary fix, `.level(0)` mipmaps off, and hoisted 7-tap `ubFbm` ground lookup to vertex varyings (halving fragment fetches; Testlake High WebGL 2 delta cut `+7.93 → +4.37 ms`).
+- `examples/curbside-city/island/curbsideGrassHook.ts` (`?grass=1`): removed `heightMap` on `WorldLift` maps + set `onGround = true` (fixes Palmera `+2.6 m` double-lift floating band), carved City park ring/diagonal/fountain beds (`baseY: 0.064`), wired headlights (`grassHlPos`/`grassHlDir`) and `grassStats()`.
+- `tests/stylizedGrass.test.ts` (**3/3**) and `tests/apiSurface.test.ts` (**12/12**) passed.
+- **Quadro P1000 (`?grass=0` vs `?grass=1`, `newRp: 0` on all 12 runs, `ERRS []`):**
+  - Testlake: `phone` WebGPU `2.92 → 3.65 ms` (**+0.73**, slightly over `0.6` limit; `1/2` draws, `30k/45k` tris, overall `87/165` draws, `122.7k/310k` tris), `high` WebGPU `9.59 → 10.59 ms` (**+1.00**, PASS `<= 1.5`; `3/6` draws, `353.4k/400k` tris), `ultra` WebGPU `9.15 → 12.56 ms` (**+3.41**, over `2.5`; `3/10` draws, `802.7k/900k` tris), `high` WebGL 2 `13.92 → 18.29 ms` (+4.37).
+  - City: `phone` WebGPU `4.55 → 4.68 ms` (**+0.13**, PASS; `104/165` draws, `189.6k/310k` tris), `high` WebGPU `12.43 → 13.52 ms` (**+1.09**, PASS), `ultra` WebGPU `12.52 → 14.77 ms` (**+2.25**, PASS), `high` WebGL 2 `20.55 → 25.56 ms` (+5.01).
+  - Northpass: `onTris` ≈ `offTris` (`853k vs 852k`, timing noise `-5.83` to `+5.67 ms`) — standing grass draw was frustum-culled/masked out at the Northpass viewpoint.
+- **Honest verdict:** Zero black specks, zero floating dots on Palmera, zero City path bleed; Testlake (incl. Phone), City mown lawn, headlights, and 60 km/h motion strip look clean. Keep `?grass=1` opt-in because Northpass/Northridge/Palmera show minimal extra standing grass over existing tufts, and Testlake `phone` (`+0.73`) / `ultra` (`+3.41`) miss their time caps.
+- **Report & proofs:** `docs/benchmarks/j99_better_grass.md` + `j99_proof/{j99_day_before_after,j99_moods_and_phone,j99_motion_60kmh}.webp` on `feat/better-grass`.
+
 ## 2026-12-27 — Job 96 complete (`feat/ultra-together`, **without** `feat/curbside-fire`)
 
 - Built from `origin/main` (`58a9f957` / `9.0.0-rc.85`) + `origin/wip/tracks-2` (`0e679ffc`) + `origin/feat/wet-streets` (`ca33a811`), updated `scripts/api/api.json` (`evalPuddleMaskNode`). Excluded `feat/curbside-fire` per `2026-12-27 04:24 UTC` notes. *(All 6 non-fire suites + `apiSurface` passed; clean 4-conflict merge.)*
