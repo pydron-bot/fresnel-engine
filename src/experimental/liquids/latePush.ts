@@ -33,11 +33,12 @@ export const particlesPerCell = ({ nx, ny, nz, gpuParticles }: LiquidTierBudget)
 
 /**
  * The share of a ball under water now: it has gone up or down since the answer was asked for. The wet share of its
- * surface is its depth over its height.
+ * surface is its depth over its height. At most twice as deep as then: a jet of sand or a splash wets a falling object
+ * too, and there is no more liquid farther down.
  */
 export function sunkNow(p: LatePush, y: number, radius: number): number {
   if (p.wet <= 0) return 0;
-  const deep = Math.max(0, Math.min(1, p.wet + (p.y - y) / (2 * radius)));
+  const deep = Math.max(0, Math.min(1, 2 * p.wet, p.wet + (p.y - y) / (2 * radius)));
   return deep * deep * (3 - 2 * deep);
 }
 

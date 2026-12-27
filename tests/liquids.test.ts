@@ -9,7 +9,7 @@ import {
   type LiquidState,
 } from '../src/experimental/liquids';
 import { FLOATER_SPECS, LIQUID_MATERIALS, type FloaterBody, type LiquidMaterialId, type LiquidTierBudget } from '../src/experimental/liquids/types';
-import { liquidPush, moveFloater, NO_PUSH, particlesPerCell, type LatePush } from '../src/experimental/liquids/latePush';
+import { liquidPush, moveFloater, NO_PUSH, particlesPerCell, sunkNow, type LatePush } from '../src/experimental/liquids/latePush';
 import { PUSH_INTS, PUSH_ONE } from '../src/experimental/liquids/wgslSolver';
 import { LiquidClock } from '../src/experimental/liquids/clock';
 import { basinView, multiply, pointInBasin, projection, viewMatrix } from '../src/experimental/liquids/view';
@@ -157,6 +157,13 @@ describe('objects and a liquid that answers late', () => {
 
   it('do not bob in thick slime when the push is late', () => {
     for (const late of [1, 6, 9]) expect(settle('duck', late, LIQUID_TIER_BUDGETS.phone, 'slime').moves, `${late} ticks late`).toBeLessThan(0.01);
+  });
+
+  it('are not lifted by a thin jet on the way down when the answer is late', () => {
+    const jet: LatePush = { ...NO_PUSH, wet: 0.08, y: 0.8 };
+    expect(sunkNow(jet, 0.8, 0.115)).toBeLessThan(0.02);
+    expect(sunkNow(jet, 0.6, 0.115) / FLOATER_SPECS.duck.density).toBeLessThan(0.25);
+    expect(sunkNow({ ...jet, wet: 0.5 }, 0.6, 0.115)).toBe(1);
   });
 
   it('never leave faster than the liquid that pushes them, however much of it there is', () => {
