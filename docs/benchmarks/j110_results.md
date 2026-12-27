@@ -6,6 +6,11 @@ Baseline breakdown (reported before editing): [`j110_baseline.md`](j110_baseline
 
 All three commits preserve exact visual output at full resolution (`1920×1080`), with the same cars, pedestrians, trees, lamps, shadows, post-processing, and `0` in-play pipeline compiles.
 
+> **Mended in review.** As measured here, the sky dome was drawn last at its own depth (92 % of the view distance), and
+> covered mountains and towers standing farther out: the picture comparison failed for Northpass at night and the City by
+> day, on every tier. It is now drawn at the far plane's depth, after everything that writes depth and before the painted
+> roads and verges that write none. The times below were not taken again since.
+
 ## 1. The Three Commits
 
 1. **`57e50b3c` — `examples/curbside-city/island/sky.ts`:** Defer the opaque `curbside-sky` dome (`depthTest: true`, `depthWrite: false`, `transparent: false`) from `renderOrder = -10` to `renderOrder = 10` (after all opaque scene geometry — all other Curbside meshes have `renderOrder <= 7` — and still before transparent passes). Hardware early-Z skips every sky pixel occluded by buildings, roads, ground, cars, and trees. **`−0.60` to `−1.43 ms` on `scenePass` across all 7 scenes.**
