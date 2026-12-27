@@ -310,7 +310,8 @@ weather.drive({ rain: 1, snow: 0, wetness: 1, cover: 0 });
 weather.update(0.016, camera.position, 1, 1, { night: 1 });
 await load.step('shaders');
 if (rich) pipeline.set('ssr', true);
-await pipeline.prewarm({ onProgress: load.prewarmProgress, runtimeEffects: rich ? ['ssr'] : [] });
+// Hidden things too: the stars come out later.
+await pipeline.prewarm({ includeHidden: true, onProgress: load.prewarmProgress, runtimeEffects: rich ? ['ssr'] : [] });
 if (rich) pipeline.setSsr(1);
 lab.apply();
 start(id, 0);

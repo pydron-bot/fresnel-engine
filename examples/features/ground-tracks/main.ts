@@ -21,7 +21,8 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerW
 const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
-  settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false },
+  // The ruts are shaded from the map. Occlusion and contact shadows from the screen only add level lines on flat sand.
+  settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, ao: false, contactShadows: false },
   bloomStrength: 0.35,
   toneMapNode: (hdr) => agxGradeNode(hdr, grade),
   onFatal: load.fail,

@@ -343,7 +343,7 @@ function fit() {
     orbit.target.set(0, H * 0.42, z);
     camera.position.set(-0.72 * H, 0.26 * H, z + Math.max(1.75, 1.25 / aspect) * H);
   } else if (factory) {
-    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 47 / aspect),
+    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 52 / aspect),
       // On a tall screen from the end of the yard: near enough for its modelled walls, not the flat card for a distance.
       tall = aspect < 0.8;
     orbit.target.set(0, 7, z);
