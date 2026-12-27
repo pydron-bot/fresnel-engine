@@ -321,15 +321,99 @@ wind.triggerGust(x, z);`,
   },
   {
     slug: 'buildings',
-    title: 'Timber cottage · 1500',
-    area: 'Weather & World', layer: 'core', icon: '🏡', tint: 'linear-gradient(145deg,#193e37,#c98748)',
-    summary: 'Shape a thatched house, compare four distances and visit a village of forty cottages.',
-    about: ['Drag to orbit, pinch to zoom. Edit the roof, proportions, timber and age. Each seed has the same door and windows at every distance.'],
-    cost: [['Close', 'Up to 15,000 triangles'],['Horizon','Two triangles']],
-    snippet: `const cottage = buildCottage({seed: 7, floors: 2});
-console.log(cottage.plan.openings);`,
-    docs: [{label:'Buildings from rules',href:GH+'docs/roadmap/buildings.md'}],
-    keywords:['timber','buildings','houses','cottage','village','LOD'],
+    title: 'Buildings from rules',
+    summary: 'Thirteen kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
+    about: [
+      'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
+      'The town is 49 buildings and 11 cottages. All street buildings share one mesh and one sheet of paint, so their walls are one draw. Each has four distances, down to a flat picture far away.',
+      'Every kind has its own page: change its size with the sliders or the handles, lock what you like and roll the rest. In Studio you shape one, save it and place it in your world.',
+    ],
+    cost: [
+      ['Town', 'High: 46 to 60 thousand triangles in view, mirrored water included. See Settings on the page for what is drawn now'],
+      ['Walls', '1 draw for up to 60 street buildings; 4 draws for a village of 40 cottages'],
+      ['Far away', '2 triangles per building'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { buildStreetHouse, districtSteps, buildingDesign, rollDesign } from 'fresnel-engine/experimental';
+
+const shop = buildingDesign({ kind: 'shop', floors: 3 });
+const lots = Array.from({ length: 20 }, (_, i) => ({
+  building: buildStreetHouse(rollDesign(shop, new Set(), i)),
+  x: i * 15, z: 0,
+}));
+const work = districtSteps(lots, 19); // seven in the evening: the windows are lit
+let step = work.next();
+while (!step.done) step = work.next(); // or one step per frame
+scene.add(step.value.mesh);
+// every frame
+step.value.update(camera);`,
+    docs: [{ label: 'Buildings from rules', href: GH + 'docs/roadmap/buildings.md' }],
+    keywords: ['buildings', 'houses', 'city', 'town', 'skyline', 'street', 'cottage', 'village', 'tower', 'shop', 'factory', 'garage', 'procedural', 'timber', 'LOD'],
+  },
+  {
+    slug: 'ground-tracks',
+    title: 'Ground that remembers',
+    summary: 'Tire tracks and boot prints in snow, sand, mud and grass. Snow fills them again, waves wash them away, blades of grass stand up behind you.',
+    area: 'Weather & World', layer: 'experimental', icon: '🐾', tint: 'linear-gradient(145deg,#2c4a78,#c9d8ee)',
+    about: [
+      'The car and the walker drive and walk by themselves. Press and hold anywhere and the car comes to your finger; the arrow keys work too.',
+      'The engine keeps one small map of a 60 m square that moves with the view: how deep the ground is pressed, the raised edge, bare soil and water. Tires, boots, bodies, blasts and boat hulls press into it in one draw, however many there are.',
+      'Each ground forgets in its own time. Grass stands up after half a minute, snow stays until new snow falls, and the sea smooths the beach.',
+    ],
+    cost: [
+      ['Map', '2 pictures of 2048² (High) or 1024² (Phone), 4 bytes per point: 32 MB or 8 MB'],
+      ['Draws', '1 for all prints of a frame, 1 for the slow fading (about 8 times a second), 1 where the map moves on'],
+      ['In a material', '1 texture. This page reads it five times per pixel for the shading of the walls'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { buildReactingGround } from 'fresnel-engine/experimental';
+
+const ground = buildReactingGround(renderer, scene, { fiveLane: false, uniformKind: 'snow', attachOverlay: false });
+await ground.prepare(renderer); // before play: nothing compiles later
+
+// in your ground material
+const { deform, fade } = ground.sampleDeform(positionWorld.xz); // r depth, g edge, b soil, a water
+
+// when a wheel has moved
+ground.stamp({ shape: 'tire', ax, az, bx, bz, width: 0.17, phase: travelled });
+// every frame
+ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0, waveActive: false });`,
+    docs: [{ label: 'Ground that remembers', href: GH + 'docs/roadmap/ground-tracks.md' }],
+    keywords: ['tracks', 'footprints', 'snow', 'sand', 'mud', 'grass', 'tire', 'prints', 'deform', 'beach', 'car'],
+  },
+  {
+    slug: 'lens-light',
+    title: 'Light in the lens',
+    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
+    about: [
+      'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
+      'When a shower ends and the sun is low, a double rainbow stands opposite the sun, where a real one would.',
+      'Pick a moment, or let the evening go on by itself.',
+    ],
+    cost: [
+      ['Flares', '2 draws for all lights together: one checks what is hidden, one draws'],
+      ['Halos, beams and light pools', '1 draw for all of them'],
+      ['Rainbow', 'no draw and no texture: part of the sky'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { LensFlares, FLARES, GlowSprites, emitLampHalos, lampHaloAmount } from 'fresnel-engine';
+
+const flares = new LensFlares({ tier: pipeline.tier });
+pipeline.setLateLayer(flares);
+const glows = new GlowSprites(400);
+scene.add(glows.mesh);
+
+// every frame
+flares.begin();
+flares.offer({ key: 'sun', kind: FLARES.sun, far: true, x: sun.x, y: sun.y, z: sun.z, level: 1, r: 1, g: 0.86, b: 0.62 });
+flares.update(dt, camera);
+glows.begin();
+emitLampHalos(glows, lampPositions, camera.position, () => 0, () => true, { air: mist, strength: lampHaloAmount(night, rain, mist) });
+glows.end();`,
+    docs: [{ label: 'Light in the lens', href: GH + 'docs/roadmap/lens-light.md' }],
+    keywords: ['lens flare', 'glare', 'bloom', 'halo', 'mist', 'rain', 'rainbow', 'headlights', 'lighthouse', 'sunset', 'night'],
   },
   {
     slug: 'tree-designer',

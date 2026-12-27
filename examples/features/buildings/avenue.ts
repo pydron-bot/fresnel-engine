@@ -42,6 +42,8 @@ export function avenue(length: number, front: number, clearance = 18) {
       if (sign === 1 && i % 4 === 0) m.block(0xffe8a1, i, -0.124, 0, 2, 0.012, 0.09);
     }
     for (let i = -length / 2 + 8; i < length / 2; i += 16) {
+      // A single building is looked at from across the road: nothing stands in the way there.
+      if (length < 100 && sign === 1 && Math.abs(i) < 26) continue;
       const z = sign * 4.86;
       m.block(0x30484b, i, 1.8, z, 0.1, 3.62, 0.1);
       m.block(0x223836, i, 0.28, z, 0.23, 0.56, 0.23);

@@ -148,6 +148,8 @@ export default defineConfig({
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
+        featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
+        featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
       },
