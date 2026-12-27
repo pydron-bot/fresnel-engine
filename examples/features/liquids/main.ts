@@ -65,6 +65,7 @@ function setTiltDeg(deg: number): void {
   tiltSlider.value = String(Math.round(deg));
 }
 
+async function boot(): Promise<void> {
 try {
   if (!forceWebGL && navigator.gpu) {
     gpuEngine = new WebGpuLiquids(canvas, tier, (lost) => {
@@ -222,3 +223,6 @@ window.addEventListener('beforeunload', () => {
   },
   stats: (): LiquidStats => (gpuEngine ? gpuEngine.getStats() : glEngine!.getStats()),
 };
+}
+
+void boot();

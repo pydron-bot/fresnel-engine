@@ -82,12 +82,7 @@ export class WebGpuLiquids {
   private blurUniformBufV!: GPUBuffer;
   private posBuf!: GPUBuffer;
   private velBuf!: GPUBuffer;
-  private c0Buf!: GPUBuffer;
-  private c1Buf!: GPUBuffer;
-  private c2Buf!: GPUBuffer;
-  private f0Buf!: GPUBuffer;
-  private f1Buf!: GPUBuffer;
-  private f2Buf!: GPUBuffer;
+  private cfBuf!: GPUBuffer;
   private gridBuf!: GPUBuffer;
   private floaterBuf!: GPUBuffer;
   private floaterForceBuf!: GPUBuffer;
@@ -232,12 +227,7 @@ export class WebGpuLiquids {
     const stor = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     this.posBuf = mkBuf(pBytes, stor);
     this.velBuf = mkBuf(pBytes, stor);
-    this.c0Buf = mkBuf(pBytes, stor);
-    this.c1Buf = mkBuf(pBytes, stor);
-    this.c2Buf = mkBuf(pBytes, stor);
-    this.f0Buf = mkBuf(pBytes, stor);
-    this.f1Buf = mkBuf(pBytes, stor);
-    this.f2Buf = mkBuf(pBytes, stor);
+    this.cfBuf = mkBuf(pBytes * 6, stor);
     this.gridBuf = mkBuf(cells * 16, stor);
     this.floaterBuf = mkBuf(MAX_FLOATERS * 32, stor);
     this.floaterForceBuf = mkBuf(MAX_FLOATERS * 16, stor | GPUBufferUsage.COPY_SRC);
@@ -283,13 +273,8 @@ export class WebGpuLiquids {
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
         { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 10, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 11, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
       ],
     });
     const simPl = dev.createPipelineLayout({ bindGroupLayouts: [simBgl] });
@@ -304,15 +289,10 @@ export class WebGpuLiquids {
         { binding: 0, resource: { buffer: this.simParamBuf } },
         { binding: 1, resource: { buffer: this.posBuf } },
         { binding: 2, resource: { buffer: this.velBuf } },
-        { binding: 3, resource: { buffer: this.c0Buf } },
-        { binding: 4, resource: { buffer: this.c1Buf } },
-        { binding: 5, resource: { buffer: this.c2Buf } },
-        { binding: 6, resource: { buffer: this.f0Buf } },
-        { binding: 7, resource: { buffer: this.f1Buf } },
-        { binding: 8, resource: { buffer: this.f2Buf } },
-        { binding: 9, resource: { buffer: this.gridBuf } },
-        { binding: 10, resource: { buffer: this.floaterBuf } },
-        { binding: 11, resource: { buffer: this.floaterForceBuf } },
+        { binding: 3, resource: { buffer: this.cfBuf } },
+        { binding: 4, resource: { buffer: this.gridBuf } },
+        { binding: 5, resource: { buffer: this.floaterBuf } },
+        { binding: 6, resource: { buffer: this.floaterForceBuf } },
       ],
     });
 
@@ -334,7 +314,7 @@ export class WebGpuLiquids {
     // Dedicated 2-binding layout for top-down pass so `topTex` is NEVER bound as both render target & sampled texture!
     const topBgl = dev.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
@@ -382,9 +362,8 @@ export class WebGpuLiquids {
 
     this.pipePartThick = dev.createRenderPipeline({
       layout: commonPl,
-      vertex: { module: renMod, entryPoint: 'partVert' },
+      vertex: { module: renMod, entryPoint: 'partThickVert' },
       fragment: { module: renMod, entryPoint: 'partThickFrag', targets: [{ format: 'rgba16float', blend: addBlend }] },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less-equal' },
       primitive: { topology: 'triangle-list' },
     });
 
@@ -537,12 +516,7 @@ export class WebGpuLiquids {
 
     const pos = new Float32Array(n * 4);
     const vel = new Float32Array(n * 4);
-    const c0 = new Float32Array(n * 4);
-    const c1 = new Float32Array(n * 4);
-    const c2 = new Float32Array(n * 4);
-    const f0 = new Float32Array(n * 4);
-    const f1 = new Float32Array(n * 4);
-    const f2 = new Float32Array(n * 4);
+    const cf = new Float32Array(n * 24);
 
     for (let i = 0; i < n; i++) {
       const r0 = hash01(i * 3 + 1), r1 = hash01(i * 3 + 2), r2 = hash01(i * 3 + 3);
@@ -560,24 +534,22 @@ export class WebGpuLiquids {
         x = minX + r0 * spanX; y = minY + r1 * 0.17; z = minZ + r2 * spanZ;
       }
       const o = i * 4;
+      const cBase = i * 24;
       pos[o] = Math.min(maxX, Math.max(minX, x));
       pos[o + 1] = Math.min(maxY, Math.max(minY, y));
       pos[o + 2] = Math.min(maxZ, Math.max(minZ, z));
-      vel[o + 3] = 1.0; // J = 1
-      c0[o + 3] = 1.0;  // Jp = 1
-      c1[o + 3] = r0;   // seed
-      f0[o] = 1.0; f1[o + 1] = 1.0; f2[o + 2] = 1.0;
+      vel[o + 3] = 1.0;       // J = 1
+      cf[cBase + 3] = 1.0;    // c0.w = Jp = 1
+      cf[cBase + 7] = r0;     // c1.w = seed
+      cf[cBase + 12] = 1.0;   // f0.x = 1
+      cf[cBase + 17] = 1.0;   // f1.y = 1
+      cf[cBase + 22] = 1.0;   // f2.z = 1
     }
 
     const q = this.device.queue;
     q.writeBuffer(this.posBuf, 0, pos);
     q.writeBuffer(this.velBuf, 0, vel);
-    q.writeBuffer(this.c0Buf, 0, c0);
-    q.writeBuffer(this.c1Buf, 0, c1);
-    q.writeBuffer(this.c2Buf, 0, c2);
-    q.writeBuffer(this.f0Buf, 0, f0);
-    q.writeBuffer(this.f1Buf, 0, f1);
-    q.writeBuffer(this.f2Buf, 0, f2);
+    q.writeBuffer(this.cfBuf, 0, cf);
     this.floaters.length = 0;
   }
 
@@ -667,8 +639,11 @@ export class WebGpuLiquids {
     const clampedDt = Math.min(0.033, Math.max(0.001, rawDt));
     this.timeScale = rawDt > 0.033 ? Math.max(0.25, 0.033 / rawDt) : 1.0;
     this.simTime += clampedDt;
-    const subDt = 0.0042;
+    const subDt = 0.0056;
     const { nx, ny, nz, gpuParticles, substeps } = this.budget;
+    const topStride = gpuParticles >= 120_000 ? 12 : gpuParticles >= 40_000 ? 6 : 2;
+    const thickStride = gpuParticles >= 120_000 ? 8 : gpuParticles >= 40_000 ? 4 : 2;
+    const densityNorm = 65536 / gpuParticles;
     const dx = (BASIN_DIMS.halfW * 2) / nx;
     const mat = LIQUID_MATERIALS[this.materialId];
 
@@ -683,7 +658,7 @@ export class WebGpuLiquids {
     sd[20] = Math.sin(this.tiltX) * gMag;
     sd[21] = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
     sd[22] = Math.sin(this.tiltZ) * gMag;
-    sd[23] = dx * dx * dx * 0.52;
+    sd[23] = 0.022; // Normalized (V_p / m_p) = 1 / rho_0 (CFL-stable incompressible MLS-MPM!)
     sd[24] = this.stirPos[0]; sd[25] = this.stirPos[1]; sd[26] = this.stirPos[2]; sd[27] = this.stirActive ? 1 : 0;
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
@@ -730,14 +705,15 @@ export class WebGpuLiquids {
     fd[80] = mat.f0; fd[81] = mat.roughness; fd[82] = mat.grain; fd[83] = mat.foam;
     fd[84] = mat.kind; fd[85] = BASIN_DIMS.halfW; fd[86] = BASIN_DIMS.height; fd[87] = BASIN_DIMS.halfD;
     fd[88] = this.width; fd[89] = this.height; fd[90] = this.surfW; fd[91] = this.surfH;
+    fd[92] = topStride; fd[93] = thickStride; fd[94] = densityNorm; fd[95] = 0;
     this.device.queue.writeBuffer(this.frameUniformBuf, 0, fd);
 
     this.blurDataH.set(fd);
-    this.blurDataH[92] = 1; this.blurDataH[93] = 0; this.blurDataH[94] = this.budget.smoothRadius; this.blurDataH[95] = 0.055;
+    this.blurDataH[92] = 1; this.blurDataH[93] = 0; this.blurDataH[94] = this.budget.smoothRadius; this.blurDataH[95] = 0.14;
     this.device.queue.writeBuffer(this.blurUniformBufH, 0, this.blurDataH);
 
     this.blurDataV.set(fd);
-    this.blurDataV[92] = 0; this.blurDataV[93] = 1; this.blurDataV[94] = this.budget.smoothRadius; this.blurDataV[95] = 0.055;
+    this.blurDataV[92] = 0; this.blurDataV[93] = 1; this.blurDataV[94] = this.budget.smoothRadius; this.blurDataV[95] = 0.14;
     this.device.queue.writeBuffer(this.blurUniformBufV, 0, this.blurDataV);
 
     const enc = this.device.createCommandEncoder();
@@ -771,7 +747,7 @@ export class WebGpuLiquids {
     });
     tp.setPipeline(this.pipeTop);
     tp.setBindGroup(0, this.bgTop);
-    tp.draw(6, gpuParticles);
+    tp.draw(6, Math.floor(gpuParticles / topStride));
     tp.end();
 
     // ---- 3. Studio Scene Opaque + Hardware Depth ----
@@ -802,11 +778,10 @@ export class WebGpuLiquids {
 
     const thp = enc.beginRenderPass({
       colorAttachments: [{ view: this.thickTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-      depthStencilAttachment: { view: this.surfDepthHw.createView(), depthLoadOp: 'load', depthStoreOp: 'store' },
     });
     thp.setPipeline(this.pipePartThick);
     thp.setBindGroup(0, this.bgPart);
-    thp.draw(6, gpuParticles);
+    thp.draw(6, Math.floor(gpuParticles / thickStride));
     thp.end();
 
     // ---- 5. Separable Bilateral Depth Smoothing ----
@@ -883,12 +858,7 @@ export class WebGpuLiquids {
     this.blurUniformBufV?.destroy();
     this.posBuf?.destroy();
     this.velBuf?.destroy();
-    this.c0Buf?.destroy();
-    this.c1Buf?.destroy();
-    this.c2Buf?.destroy();
-    this.f0Buf?.destroy();
-    this.f1Buf?.destroy();
-    this.f2Buf?.destroy();
+    this.cfBuf?.destroy();
     this.gridBuf?.destroy();
     this.floaterBuf?.destroy();
     this.floaterForceBuf?.destroy();

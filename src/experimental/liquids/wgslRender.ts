@@ -53,15 +53,15 @@ fn noise2(p: vec2<f32>) -> f32 {
 }
 fn studioSky(dir: vec3<f32>) -> vec3<f32> {
   let h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-  let warmHoriz = vec3<f32>(1.05, 0.94, 0.78);
-  let upper = vec3<f32>(0.52, 0.69, 0.88);
-  let floorCol = vec3<f32>(0.36, 0.25, 0.16);
-  var col = mix(floorCol, warmHoriz, smoothstep(0.32, 0.54, h));
-  col = mix(col, upper, smoothstep(0.54, 0.92, h));
+  let warmHoriz = vec3<f32>(1.42, 1.24, 1.02);
+  let upper = vec3<f32>(0.68, 0.88, 1.15);
+  let floorCol = vec3<f32>(0.76, 0.62, 0.48);
+  var col = mix(floorCol, warmHoriz, smoothstep(0.14, 0.42, h));
+  col = mix(col, upper, smoothstep(0.42, 0.82, h));
   // Soft sunlit window panel reflection so water & honey gleam naturally!
-  let winA = smoothstep(0.68, 0.90, dot(normalize(dir), normalize(vec3<f32>(0.58, 0.62, 0.52))));
-  let winB = smoothstep(0.75, 0.93, dot(normalize(dir), normalize(vec3<f32>(-0.72, 0.45, 0.42))));
-  col = col + vec3<f32>(1.65, 1.48, 1.22) * winA + vec3<f32>(0.65, 0.78, 0.98) * winB;
+  let winA = smoothstep(0.66, 0.88, dot(normalize(dir), normalize(vec3<f32>(0.58, 0.62, 0.52))));
+  let winB = smoothstep(0.74, 0.92, dot(normalize(dir), normalize(vec3<f32>(-0.72, 0.45, 0.42))));
+  col = col + vec3<f32>(1.85, 1.65, 1.38) * winA + vec3<f32>(0.78, 0.92, 1.18) * winB;
   return col;
 }
 
@@ -80,7 +80,7 @@ fn topVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -
     vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
     vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0)
   );
-  let p = posBuf[iid].xyz;
+  let p = posBuf[iid * u32(max(1.0, F.blurDir.x))].xyz;
   let r = F.sunDir.w * 2.2;
   let corner = q[vid] * r;
   // Project slightly along sun XZ so shadows & caustics fall cleanly opposite the sun!
@@ -97,7 +97,7 @@ fn topVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -
 fn topFrag(in: TopOut) -> @location(0) vec4<f32> {
   let d2 = dot(in.uv, in.uv);
   if (d2 > 1.0) { discard; }
-  let w = exp(-d2 * 2.6);
+  let w = exp(-d2 * 2.6) * F.blurDir.x * F.blurDir.z;
   // R = thickness density, G = height-weighted mass (for surface slope / caustic curvature!)
   return vec4<f32>(w * 0.065, w * in.height * 0.095, w * 0.065 * (1.0 - d2), 1.0);
 }
@@ -231,7 +231,7 @@ fn partVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
   );
   let raw = posBuf[iid];
   let uv = q[vid];
-  let r = F.sunDir.w * select(1.75, 1.48, F.matMeta.x > 2.5);
+  let r = F.sunDir.w * select(1.65, 1.48, F.matMeta.x > 2.5);
   let vp = (F.view * vec4<f32>(raw.xyz, 1.0)).xyz;
   let bill = vec3<f32>(vp.xy + uv * r, vp.z);
   var out : PartOut;
@@ -240,6 +240,28 @@ fn partVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
   out.viewPos = vp;
   out.foam = raw.w;
   out.seed = fract(f32(iid) * 0.6180339);
+  return out;
+}
+
+@vertex
+fn partThickVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> PartOut {
+  var q = array<vec2<f32>, 6>(
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0)
+  );
+  let stride = u32(max(1.0, F.blurDir.y));
+  let pi = iid * stride;
+  let raw = posBuf[pi];
+  let uv = q[vid];
+  let r = F.sunDir.w * select(1.72, 1.48, F.matMeta.x > 2.5);
+  let vp = (F.view * vec4<f32>(raw.xyz, 1.0)).xyz;
+  let bill = vec3<f32>(vp.xy + uv * r, vp.z);
+  var out : PartOut;
+  out.pos = F.proj * vec4<f32>(bill, 1.0);
+  out.quadUv = uv;
+  out.viewPos = vp;
+  out.foam = raw.w;
+  out.seed = fract(f32(pi) * 0.6180339);
   return out;
 }
 
@@ -252,7 +274,7 @@ struct DepthFragOut {
 fn partDepthFrag(in: PartOut) -> DepthFragOut {
   let d2 = dot(in.quadUv, in.quadUv);
   if (d2 > 1.0) { discard; }
-  let r = F.sunDir.w * select(1.75, 1.48, F.matMeta.x > 2.5);
+  let r = F.sunDir.w * select(1.65, 1.48, F.matMeta.x > 2.5);
   let dz = sqrt(max(0.0, 1.0 - d2)) * r;
   // View space looks down -Z, so sphere front is closer (+dz).
   let surfViewZ = in.viewPos.z + dz;
@@ -267,7 +289,7 @@ fn partDepthFrag(in: PartOut) -> DepthFragOut {
 fn partThickFrag(in: PartOut) -> @location(0) vec4<f32> {
   let d2 = dot(in.quadUv, in.quadUv);
   if (d2 > 1.0) { discard; }
-  let w = exp(-d2 * 2.2) * 0.042;
+  let w = exp(-d2 * 2.2) * 0.042 * F.blurDir.y * F.blurDir.z;
   // Pack foam & grain seed into G/B for zero extra texture targets!
   return vec4<f32>(w, w * in.foam * 2.1, w * in.seed, w);
 }
@@ -464,9 +486,9 @@ fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 
     // Aerated white foam crests (water only!)
     if (foamEnable > 0.1) {
-      let edgeFoam = smoothstep(0.14, 0.03, thick) * 0.52;
+      let edgeFoam = smoothstep(0.10, 0.025, thick) * 0.32;
       let foamNoise = 0.65 + 0.35 * noise2(uv * fullDims * 0.14 + vec2<f32>(FC.camPos.w * 0.8, 0.0));
-      let fMask = clamp((foamAmt * 1.25 + edgeFoam) * foamNoise * foamEnable, 0.0, 0.92);
+      let fMask = clamp((foamAmt * 1.15 + edgeFoam) * foamNoise * foamEnable, 0.0, 0.88);
       fluidCol = mix(fluidCol, vec3<f32>(0.93, 0.96, 0.99) * (0.68 + 0.35 * ndl), fMask);
     }
     outCol = fluidCol;

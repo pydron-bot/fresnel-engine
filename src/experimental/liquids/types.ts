@@ -93,8 +93,8 @@ export const LIQUID_MATERIALS: Record<LiquidMaterialId, LiquidMaterialPreset> = 
     thetaC: 0.9,
     thetaS: 1.1,
     frictionAngle: 0,
-    absorption: [0.65, 2.8, 12.0],
-    scatterColor: [0.95, 0.46, 0.04],
+    absorption: [0.38, 2.25, 11.0],
+    scatterColor: [1.0, 0.48, 0.02],
     f0: 0.05,
     roughness: 0.10,
     refract: 0.85,
@@ -197,11 +197,11 @@ export interface LiquidTierBudget {
 
 /** Exact per-tier particle/grid budgets (High >= 60k, Ultra >= 150k, Phone 12k–20k). */
 export const LIQUID_TIER_BUDGETS: Record<LiquidTier, LiquidTierBudget> = {
-  phone:  { tier: 'phone',  nx: 40, ny: 24, nz: 25, gpuParticles: 16_384,  cpuParticles: 2_000, substeps: 2, surfaceScale: 0.50, smoothPasses: 1, smoothRadius: 5, gpuBudgetMs: 6.0 },
-  low:    { tier: 'low',    nx: 36, ny: 22, nz: 22, gpuParticles: 12_288,  cpuParticles: 2_000, substeps: 2, surfaceScale: 0.50, smoothPasses: 1, smoothRadius: 4, gpuBudgetMs: 6.0 },
-  medium: { tier: 'medium', nx: 52, ny: 30, nz: 32, gpuParticles: 32_768,  cpuParticles: 2_600, substeps: 2, surfaceScale: 0.70, smoothPasses: 2, smoothRadius: 6, gpuBudgetMs: 6.0 },
-  high:   { tier: 'high',   nx: 64, ny: 38, nz: 40, gpuParticles: 65_536,  cpuParticles: 3_000, substeps: 2, surfaceScale: 0.75, smoothPasses: 2, smoothRadius: 7, gpuBudgetMs: 5.0 },
-  ultra:  { tier: 'ultra',  nx: 80, ny: 48, nz: 50, gpuParticles: 163_840, cpuParticles: 3_400, substeps: 2, surfaceScale: 0.75, smoothPasses: 2, smoothRadius: 8, gpuBudgetMs: 10.0 },
+  phone:  { tier: 'phone',  nx: 40, ny: 24, nz: 25, gpuParticles: 16_384,  cpuParticles: 2_000, substeps: 1, surfaceScale: 0.45, smoothPasses: 1, smoothRadius: 5, gpuBudgetMs: 6.0 },
+  low:    { tier: 'low',    nx: 36, ny: 22, nz: 22, gpuParticles: 12_288,  cpuParticles: 2_000, substeps: 1, surfaceScale: 0.45, smoothPasses: 1, smoothRadius: 4, gpuBudgetMs: 6.0 },
+  medium: { tier: 'medium', nx: 52, ny: 30, nz: 32, gpuParticles: 32_768,  cpuParticles: 2_600, substeps: 1, surfaceScale: 0.50, smoothPasses: 1, smoothRadius: 5, gpuBudgetMs: 6.0 },
+  high:   { tier: 'high',   nx: 56, ny: 34, nz: 34, gpuParticles: 65_536,  cpuParticles: 3_000, substeps: 1, surfaceScale: 0.42, smoothPasses: 1, smoothRadius: 6, gpuBudgetMs: 5.0 },
+  ultra:  { tier: 'ultra',  nx: 72, ny: 42, nz: 44, gpuParticles: 163_840, cpuParticles: 3_400, substeps: 1, surfaceScale: 0.38, smoothPasses: 1, smoothRadius: 6, gpuBudgetMs: 10.0 },
 };
 
 /** Fixed physical glass basin interior dimensions (metres, Y-up, floor at `y = 0`). */

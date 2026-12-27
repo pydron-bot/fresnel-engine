@@ -52,6 +52,7 @@ export class WebGlLiquids {
   private canvas: HTMLCanvasElement;
   private progMesh!: WebGLProgram;
   private progPts!: WebGLProgram;
+  private progGlass!: WebGLProgram;
   private vboStatic!: WebGLBuffer;
   private staticCount = 0;
   private vboFloaters!: WebGLBuffer;
@@ -131,6 +132,19 @@ export class WebGlLiquids {
          vec3 base=mix(uCol*(0.42+0.68*ndl),vec3(0.95,0.97,1.0),clamp(vFoam*0.8,0.0,0.8));
          float a=uMatK>2.5?1.0:0.86;
          o=vec4(pow(max(base+vec3(spec),vec3(0.0)),vec3(1.0/2.2)),a);
+       }`,
+    );
+    this.progGlass = this.compile(
+      `#version 300 es
+       layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+       uniform mat4 uVP; out vec3 vP; out vec3 vN;
+       void main(){ vP=aPos; vN=normalize(aNrm); gl_Position=uVP*vec4(aPos,1.0); }`,
+      `#version 300 es
+       precision highp float; in vec3 vP; in vec3 vN; uniform vec3 uCam; out vec4 o;
+       void main(){
+         vec3 V=normalize(uCam-vP); float fres=0.06+0.5*pow(max(1.0-abs(dot(normalize(vN),V)),0.0001),3.5);
+         float rim=smoothstep(${(BASIN_DIMS.height - 0.028).toFixed(3)},${(BASIN_DIMS.height - 0.004).toFixed(3)},vP.y);
+         o=vec4(mix(vec3(0.76,0.90,0.94),vec3(0.95,0.99,1.0),rim),clamp(fres*0.25+rim*0.45,0.04,0.68));
        }`,
     );
     const st = buildStaticStudioMesh();
@@ -227,8 +241,17 @@ export class WebGlLiquids {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
     gl.drawArrays(gl.POINTS, 0, s.count);
+
+    gl.depthMask(false);
+    gl.useProgram(this.progGlass);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.progGlass, 'uVP'), false, this.vp);
+    gl.uniform3f(gl.getUniformLocation(this.progGlass, 'uCam'), ex, ey, ez);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vboGlass);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.drawArrays(gl.TRIANGLES, 0, this.glassCount);
+    gl.depthMask(true);
     gl.disable(gl.BLEND);
-    void BASIN_DIMS;
   }
 
   getStats(): LiquidStats {
@@ -261,6 +284,7 @@ export class WebGlLiquids {
       gl.deleteBuffer(this.vboGlass);
       gl.deleteProgram(this.progMesh);
       gl.deleteProgram(this.progPts);
+      gl.deleteProgram(this.progGlass);
     }
   }
 }

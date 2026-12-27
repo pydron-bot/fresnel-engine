@@ -76,7 +76,7 @@ export class CpuLiquidSolver {
     this.nz = nz;
     this.dx = (BASIN_DIMS.halfW * 2) / nx;
     this.invDx = 1 / this.dx;
-    this.pVol = (this.dx * this.dx * this.dx) * 0.52;
+    this.pVol = 0.022;
     this.massPerParticle = 1.0;
 
     this.px = new Float32Array(count);
@@ -235,10 +235,11 @@ export class CpuLiquidSolver {
 
       const jVal = Math.max(0.25, Math.min(2.2, this.J[i]));
       const pressure = mat.kind <= 1
-        ? mat.stiffness * (Math.pow(1 / jVal, mat.gamma) - 1)
-        : mat.stiffness * Math.max(-0.85, Math.min(1.8, (1 - jVal) * 2.2));
-      const pClamped = Math.max(-8, Math.min(120, pressure));
-      const sDiag = -dt * invDxSq4 * this.pVol * pClamped;
+        ? Math.max(0, Math.min(64, mat.stiffness * (Math.pow(1 / jVal, mat.gamma) - 1)))
+        : mat.kind === 4
+          ? Math.max(0, Math.min(64, mat.stiffness * (1 - jVal) * 2.2))
+          : Math.max(-1.5, Math.min(48, mat.stiffness * (1 - jVal) * 2.2));
+      const sDiag = dt * invDxSq4 * this.pVol * pressure;
 
       const o = i * 9;
       let a00 = sDiag, a01 = 0, a02 = 0;
@@ -247,7 +248,7 @@ export class CpuLiquidSolver {
 
       if (mat.mu > 0) {
         // Elastic deviatoric restoring stress proportional to (F - I) for slime/snow/sand!
-        const shear = -dt * invDxSq4 * this.pVol * mat.mu * (mat.kind === 3 ? Math.min(6, Math.exp(Math.max(-2, 4 * (1 - this.Jp[i])))) : 1);
+        const shear = -dt * invDxSq4 * this.pVol * mat.mu * 0.45 * (mat.kind === 3 ? Math.min(4, Math.exp(Math.max(-1.5, 3 * (1 - this.Jp[i])))) : 1);
         a00 += shear * (this.F[o + 0] - 1); a01 += shear * this.F[o + 1]; a02 += shear * this.F[o + 2];
         a10 += shear * this.F[o + 3]; a11 += shear * (this.F[o + 4] - 1); a12 += shear * this.F[o + 5];
         a20 += shear * this.F[o + 6]; a21 += shear * this.F[o + 7]; a22 += shear * (this.F[o + 8] - 1);

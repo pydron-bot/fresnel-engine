@@ -95,8 +95,15 @@ function pushSphere(
   for (let i = 0; i < latSeg; i++) {
     for (let j = 0; j < lonSeg; j++) {
       const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
-      pushTri(out, a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], cr, cg, cb, kind);
-      pushTri(out, a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2], cr, cg, cb, kind);
+      // Outward CCW winding with smooth per-vertex normals (so back-face culling never shows the inside shell!).
+      out.push(
+        a[0], a[1], a[2], a[3], a[4], a[5], cr, cg, cb, 0, 0, kind,
+        c[0], c[1], c[2], c[3], c[4], c[5], cr, cg, cb, 1, 1, kind,
+        b[0], b[1], b[2], b[3], b[4], b[5], cr, cg, cb, 0, 1, kind,
+        a[0], a[1], a[2], a[3], a[4], a[5], cr, cg, cb, 0, 0, kind,
+        d[0], d[1], d[2], d[3], d[4], d[5], cr, cg, cb, 1, 0, kind,
+        c[0], c[1], c[2], c[3], c[4], c[5], cr, cg, cb, 1, 1, kind,
+      );
     }
   }
 }

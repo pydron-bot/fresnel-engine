@@ -35,15 +35,10 @@ struct Floater {
 @group(0) @binding(0) var<uniform> P : SimParams;
 @group(0) @binding(1) var<storage, read_write> posBuf : array<vec4<f32>>;   // xyz=pos, w=foam
 @group(0) @binding(2) var<storage, read_write> velBuf : array<vec4<f32>>;   // xyz=vel, w=J
-@group(0) @binding(3) var<storage, read_write> c0Buf  : array<vec4<f32>>;   // xyz=C row0, w=Jp
-@group(0) @binding(4) var<storage, read_write> c1Buf  : array<vec4<f32>>;   // xyz=C row1, w=seed
-@group(0) @binding(5) var<storage, read_write> c2Buf  : array<vec4<f32>>;   // xyz=C row2, w=0
-@group(0) @binding(6) var<storage, read_write> f0Buf  : array<vec4<f32>>;   // xyz=F row0
-@group(0) @binding(7) var<storage, read_write> f1Buf  : array<vec4<f32>>;   // xyz=F row1
-@group(0) @binding(8) var<storage, read_write> f2Buf  : array<vec4<f32>>;   // xyz=F row2
-@group(0) @binding(9) var<storage, read_write> gridBuf : array<atomic<i32>>; // 4 ints/cell: mass, px, py, pz
-@group(0) @binding(10) var<storage, read> floaters : array<Floater>;
-@group(0) @binding(11) var<storage, read_write> floaterForces : array<atomic<i32>>; // 4 ints/floater: fx, fy, fz, subMass
+@group(0) @binding(3) var<storage, read_write> cfBuf  : array<vec4<f32>>;   // 6 vec4/particle: c0(w=Jp), c1(w=seed), c2, f0, f1, f2
+@group(0) @binding(4) var<storage, read_write> gridBuf : array<atomic<i32>>; // 4 ints/cell: mass, px, py, pz
+@group(0) @binding(5) var<storage, read> floaters : array<Floater>;
+@group(0) @binding(6) var<storage, read_write> floaterForces : array<atomic<i32>>; // 4 ints/floater: fx, fy, fz, subMass
 
 const FP : f32 = 4096.0;
 const INV_FP : f32 = 1.0 / 4096.0;
@@ -102,30 +97,34 @@ fn p2g(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Constitutive pressure (Tait EOS for water/honey; linear bulk for slime/snow/sand)
   var pressure : f32;
   if (matKind <= 1) {
-    pressure = P.dtAndMat.z * (pow(max(1.0 / J, 0.001), P.dtAndMat.w) - 1.0);
+    pressure = clamp(P.dtAndMat.z * (pow(max(1.0 / J, 0.001), P.dtAndMat.w) - 1.0), 0.0, 64.0);
+  } else if (matKind == 4) {
+    pressure = clamp(P.dtAndMat.z * (1.0 - J) * 2.2, 0.0, 64.0);
   } else {
-    pressure = P.dtAndMat.z * clamp((1.0 - J) * 2.2, -0.85, 1.85);
+    pressure = clamp(P.dtAndMat.z * (1.0 - J) * 2.2, -1.5, 48.0);
   }
-  pressure = clamp(pressure, -8.0, 120.0);
   let invDxSq4 = 4.0 * invDx * invDx;
-  let sDiag = -dt * invDxSq4 * pVol * pressure;
+  let stressScale = pVol; // Unit-mass grid nodes: pVol stores normalized (V_p / m_p) = 1 / rho_0!
+  // Fluid stress sigma = -p*I, so force = -div(sigma) = +grad(p) -> POSITIVE sDiag!
+  let sDiag = dt * invDxSq4 * stressScale * pressure;
 
   let damp = 1.0 - P.physA.y * 0.45;
-  var c0 = c0Buf[i].xyz * damp + vec3<f32>(sDiag, 0.0, 0.0);
-  var c1 = c1Buf[i].xyz * damp + vec3<f32>(0.0, sDiag, 0.0);
-  var c2 = c2Buf[i].xyz * damp + vec3<f32>(0.0, 0.0, sDiag);
+  let cBase = i * 6u;
+  var c0 = cfBuf[cBase + 0u].xyz * damp + vec3<f32>(sDiag, 0.0, 0.0);
+  var c1 = cfBuf[cBase + 1u].xyz * damp + vec3<f32>(0.0, sDiag, 0.0);
+  var c2 = cfBuf[cBase + 2u].xyz * damp + vec3<f32>(0.0, 0.0, sDiag);
 
   // Uniform branch: zero warp divergence when all particles share the same material!
   if (P.physA.x > 0.001) {
-    let Jp = c0Buf[i].w;
+    let Jp = cfBuf[cBase + 0u].w;
     var hard = 1.0;
     if (matKind == 3) {
-      hard = min(6.0, exp(clamp(4.0 * (1.0 - Jp), -2.0, 2.0)));
+      hard = min(4.0, exp(clamp(3.0 * (1.0 - Jp), -1.5, 1.5)));
     }
-    let sh = -dt * invDxSq4 * pVol * P.physA.x * hard;
-    let f0 = f0Buf[i].xyz;
-    let f1 = f1Buf[i].xyz;
-    let f2 = f2Buf[i].xyz;
+    let sh = -dt * invDxSq4 * stressScale * P.physA.x * hard * 0.45;
+    let f0 = cfBuf[cBase + 3u].xyz;
+    let f1 = cfBuf[cBase + 4u].xyz;
+    let f2 = cfBuf[cBase + 5u].xyz;
     c0 = c0 + sh * (f0 - vec3<f32>(1.0, 0.0, 0.0));
     c1 = c1 + sh * (f1 - vec3<f32>(0.0, 1.0, 0.0));
     c2 = c2 + sh * (f2 - vec3<f32>(0.0, 0.0, 1.0));
@@ -333,14 +332,15 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
     nv.y = nv.y + 0.55 * select(0.0, 1.0, pos.x < -0.15);
   }
 
+  let cBase = i * 6u;
   let trace = c0.x + c1.y + c2.z;
   let newJ = clamp(velBuf[i].w * (1.0 + dt * trace), 0.35, 2.0);
-  var jp = c0Buf[i].w;
+  var jp = cfBuf[cBase + 0u].w;
 
   if (P.physA.x > 0.001) {
-    var f0 = f0Buf[i].xyz;
-    var f1 = f1Buf[i].xyz;
-    var f2 = f2Buf[i].xyz;
+    var f0 = cfBuf[cBase + 3u].xyz;
+    var f1 = cfBuf[cBase + 4u].xyz;
+    var f2 = cfBuf[cBase + 5u].xyz;
     let nf0 = (1.0 + dt * c0.x) * f0 + dt * (c0.y * f1 + c0.z * f2);
     let nf1 = (1.0 + dt * c1.y) * f1 + dt * (c1.x * f0 + c1.z * f2);
     let nf2 = (1.0 + dt * c2.z) * f2 + dt * (c2.x * f0 + c2.y * f1);
@@ -367,13 +367,13 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
       f1 = mix(vec3<f32>(0.0, 1.0, 0.0), clamp(nf1, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
       f2 = mix(vec3<f32>(0.0, 0.0, 1.0), clamp(nf2, vec3<f32>(-0.5), vec3<f32>(1.5)), relax);
     }
-    f0Buf[i] = vec4<f32>(f0, 0.0);
-    f1Buf[i] = vec4<f32>(f1, 0.0);
-    f2Buf[i] = vec4<f32>(f2, 0.0);
+    cfBuf[cBase + 3u] = vec4<f32>(f0, 0.0);
+    cfBuf[cBase + 4u] = vec4<f32>(f1, 0.0);
+    cfBuf[cBase + 5u] = vec4<f32>(f2, 0.0);
   }
 
   let sp = length(nv);
-  let foam = clamp(oldP.w * exp(-dt * 1.9) + max(0.0, sp - 0.85) * dt * 1.65 * P.physB.w, 0.0, 1.0);
+  let foam = clamp(oldP.w * exp(-dt * 2.2) + max(0.0, sp - 0.55) * dt * 2.2 * P.physB.w, 0.0, 1.0);
 
   let pad = dx * 1.4;
   var nPos = pos + nv * dt;
@@ -388,8 +388,8 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   posBuf[i] = vec4<f32>(nPos, foam);
   velBuf[i] = vec4<f32>(nv, newJ);
-  c0Buf[i] = vec4<f32>(c0, jp);
-  c1Buf[i] = vec4<f32>(c1, c1Buf[i].w);
-  c2Buf[i] = vec4<f32>(c2, 0.0);
+  cfBuf[cBase + 0u] = vec4<f32>(c0, jp);
+  cfBuf[cBase + 1u] = vec4<f32>(c1, cfBuf[cBase + 1u].w);
+  cfBuf[cBase + 2u] = vec4<f32>(c2, 0.0);
 }
 `;
