@@ -1,3 +1,4 @@
+import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [{
+  plugins: [tetherArenas(resolve(__dirname, 'examples/tethered')), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;

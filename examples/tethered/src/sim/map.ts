@@ -9,12 +9,12 @@
 // - "Smelter Nine" (?map=smelter, 6v6): foundry hall around a deadly slag pit.
 // - "Railhead" (?map=railhead, 8v8): open rail yard, hauler lines, a high footbridge.
 
+import type { ArenaRules } from '../../../studio/arenas/rules.ts';
 import type { AssaultDef } from './assault.ts';
 import { box, type Box, type V3 } from './math.ts';
 import type { VehiclePad } from './vehicles.ts';
 import type { Terrain } from './terrain.ts';
-import { riftCrossing } from './rift.ts';
-import { tailingsBasin } from './basin.ts';
+import { installStock } from '../../../studio/arenas/stock.ts';
 
 export type BoxKind =
   | 'floor'
@@ -74,7 +74,7 @@ export interface SpawnPoint {
   yaw: number;
 }
 
-export interface GameMap {
+export interface GameMap extends ArenaRules {
   /** Short id (the ?map= query value). */
   id: string;
   name: string;
@@ -1430,16 +1430,8 @@ export const MAP_META: Record<string, { name: string; assault?: boolean; relay?:
 };
 
 /** Every arena by id (the ?map= query value). The first is the default. */
-export const MAPS: Record<string, () => GameMap> = {
-  terminal: oreTerminal,
-  yard: refineryYard,
-  deepcut: deepcutStation,
-  smelter: smelterNine,
-  railhead: railhead,
-  basin: tailingsBasin,
-  nightfall,
-  rift: riftCrossing,
-};
+export const MAPS: Record<string, () => GameMap> = {};
+installStock(registerMap);
 export const DEFAULT_MAP = 'terminal';
 
 /** Practice maps (practice.ts): built like arenas, but never listed with them (map picker, lab, editor). */

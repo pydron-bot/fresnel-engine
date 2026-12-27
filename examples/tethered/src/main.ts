@@ -205,7 +205,18 @@ const watchRng = urlSeed !== null ? new Rng((urlSeed >>> 0) ^ 0x9e3779b9) : null
 try {
   if (localStorage.getItem('tethered.maps')) {
     const { registerStoredMaps } = await import('./editor/storage.ts');
-    registerStoredMaps();
+    registerStoredMaps((problem) => {
+      const notice = document.createElement('dialog');
+      notice.setAttribute('role', 'alertdialog');
+      const message = document.createElement('p');
+      message.textContent = 'Could not open an arena. ' + problem;
+      const close = document.createElement('button');
+      close.textContent = 'Continue';
+      close.onclick = () => notice.close();
+      notice.append(message, close);
+      document.body.append(notice);
+      notice.showModal();
+    });
   }
 } catch {
   // ignore storage errors
