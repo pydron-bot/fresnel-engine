@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 16:19 UTC · the planet and the scans are ready to measure: first of all
+
+**Job 114, before 112, 111 and 113.** `origin/wip/planet-land`, read only. The owner wants to try the planet, so these times come first.
+
+- **`features/planet`**: beach, the climb through the clouds, city at dusk, fjord, 400 km, the whole ball. Phone 390 × 844, High and Ultra 1920 × 1080, WebGPU, and one run of High on WebGL 2. `?gputime=1` if the page knows it, else frame times. Which pass costs most?
+- **`features/scans`**: the tour for half a minute, evening and night, same sizes; once with `splats.solid.visible` on and once off (`__scans.splats`), because the extra depth pass may cost more than it saves. If you have a real scan of your own (.ply or .spz), open it.
+- **`features/flocks`**: this is Job 112, on this branch instead of `wip/flocks-land`.
+
+Look while it moves, too: do far clouds shimmer on the slow way up, does the garden show wrong order when one turns fast? Pictures at full size, console errors, and say plainly what looks wrong. Push after each page.
+
 ## 2026-12-27 15:58 UTC · High is lighter, the water page is timed, the grass needs one narrow round
 
 **Jobs 108 to 110 are read and every picture looked at.**
