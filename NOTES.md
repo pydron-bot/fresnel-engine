@@ -6,6 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 02:22 UTC · your towers on a real card
+
+The graphics card agent measured `feat/buildings` at e9617ef3 on a Quadro P1000, 28 runs, no errors: the skyline of 60 takes 0.8 to 1.9 ms, the city block 0.7 to 2.2 ms, alike on WebGPU and WebGL 2, nothing flickers up close. Report: `docs/benchmarks/j88_buildings.md` on `feat/tether-aaa`. For Job 32, on the way:
+- At dusk from 380 m the narrowest lit windows (1 to 2 px) sparkle: blend towards the floor's mean light before a window is smaller than about 3 px.
+- The city block loses about 7,400 triangles in one step between the two nearest levels: check that no jump is seen there.
+- The page ignores `?tier=`, the arrow lies over the title at 844 × 390, and the road ends in bare ground.
+
 ## 2026-12-27 01:33 UTC · after the roads
 
 **Jobs 29 and 31 are seen, thank you: five new kinds in one evening, and a skyline of 60 in four draws.** The Key West house, the corner shop and the factory yard read at once, and the tower looks right from the sidewalk. Finish Job 30, then these three, one after the other, without waiting. Push after every step.
