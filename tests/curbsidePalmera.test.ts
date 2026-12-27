@@ -16,9 +16,9 @@ import { straight, type ParkSolid } from '../examples/curbside-city/parkLayout';
 import { PLACES } from '../examples/curbside-city/places';
 import { buildLot } from '../examples/curbside-city/resort/deco';
 import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
-import { FarTown, buildResort } from '../examples/curbside-city/resort/index';
+import { FarTown, buildResort, buildResortSteps } from '../examples/curbside-city/resort/index';
 import { Mesher } from '../examples/curbside-city/resort/mesher';
-import { bridges, decks, onWalk, quays, skyway } from '../examples/curbside-city/resort/shore';
+import { bridges, decks, onWalk, quaySteps, quays, skyway } from '../examples/curbside-city/resort/shore';
 import { createFarWoods, treesTo } from '../examples/curbside-city/island/mountainLand';
 import { FAR_CROWNS } from '../examples/curbside-city/tierSizes';
 import type { PlaceKitContext } from '../examples/curbside-city/places/types';
@@ -359,6 +359,28 @@ describe('Palmera', () => {
       expect(parts.reduce((n, q) => n + q.triangles, 0), name).toBe(m.triangles);
       for (const q of parts) expect(Math.max(...q.position.filter((_, i) => i % 3 === 0)) - Math.min(...q.position.filter((_, i) => i % 3 === 0)), name).toBeLessThan(360);
     }
+  });
+
+  it('is built in short pieces while they drive there: no long shore, no whole town at once', () => {
+    vi.stubGlobal('window', { location: { href: 'http://localhost/' } });
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    // What a piece costs is how often it asks how high the land is, and how many corners it puts into meshes.
+    let asked = 0;
+    const counting = { height: (x: number, z: number) => { asked++; return lift.height(x, z); }, ground: (x: number, z: number) => lift.ground(x, z) };
+    const m = new Mesher(), shore = quaySteps(m, { map, graph, field, land: counting, detail: true }), most: number[] = [];
+    for (let step = shore.next(); ; step = shore.next()) { most.push(asked); asked = 0; if (step.done) { expect(step.value.lamps.length).toBeGreaterThan(40); break; } }
+    expect(most.length).toBeGreaterThan(15);
+    expect(Math.max(...most)).toBeLessThan(2500);
+    const whole = new Mesher();
+    quays(whole, { map, graph, field, land: lift, detail: true });
+    expect(m.position).toEqual(whole.position);
+    expect(m.index).toEqual(whole.index);
+    const count = new Map<string, number>(), parent = new Group(), steps = buildResortSteps({ parent, map, tier: 'high', lift, graph, field, authored: true } as unknown as PlaceKitContext);
+    let step = steps.next();
+    for (; !step.done; step = steps.next()) count.set(step.value, (count.get(step.value) ?? 0) + 1);
+    for (const name of ['quays', 'bridges', 'skyway', 'decks']) expect(count.get(`palmera: ${name}`), name).toBeGreaterThan(4);
+    step.value!.dispose();
+    vi.unstubAllGlobals();
   });
 
   it('keeps cars out of the café street and the palm walk, and people in them', () => {

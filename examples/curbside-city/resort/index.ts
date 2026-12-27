@@ -5,7 +5,7 @@
  * All of one material, so a turn of the camera costs a handful of draws and nothing is compiled in play.
  */
 import * as THREE from 'three/webgpu';
-import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
+import { allAtOnce, named, type QualityTier, type Steps } from '../../../src/index';
 import { IndexBatch } from '../../../src/world/indexBatch';
 import { packNeonSources } from '../../../src/kits/urban/index';
 import { coastDistance } from '../island/islandField';
@@ -13,9 +13,9 @@ import { pavedAt, pavingOf } from '../island/coastGround';
 import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
-import { meshOf, resortMaterial } from './material';
+import { meshOf, meshSteps, resortMaterial } from './material';
 import { Mesher } from './mesher';
-import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
+import { bridges, decks, onWalk, quaySteps, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
 import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
@@ -88,9 +88,9 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   parent.add(group);
   const phone = tier === 'phone' || tier === 'low', material = resortMaterial(phone, { walls: true }), plain = resortMaterial(phone), afloat = resortMaterial(phone, { afloat: true }), lit = resortMaterial(phone, { chase: true }), reach = NEAR[tier];
   const solids: ParkSolid[] = [], meshes: THREE.Mesh[] = [];
-  const add = (m: Mesher, name: string, casts: boolean): THREE.Mesh | null => {
+  const add = function* (m: Mesher, name: string, casts: boolean): Steps<THREE.Mesh | null> {
     if (!m.triangles) return null;
-    const mesh = meshOf(m, material, name);
+    const mesh = yield* meshSteps(m, material, name);
     mesh.castShadow = casts;
     mesh.receiveShadow = true;
     meshes.push(mesh);
@@ -116,7 +116,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     afar.push({ from: far.index.length, block });
     for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
     // (A lot whose building is one of the kit's pieces has nothing here.)
-    const a = add(near, `palmera-block-${k}`, true);
+    const a = yield* named('palmera: town blocks', add(near, `palmera-block-${k}`, true));
     if (a) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) }); }
     yield 'palmera: town blocks';
   }
@@ -126,12 +126,13 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
-  const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
+  const parts: [string, (m: Mesher) => void | Steps<unknown>][] = [['quays', (m) => quaySteps(m, shore)], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
   for (const [name, make] of parts) {
     const m = new Mesher();
-    make(m);
-    m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays'));
-    yield `palmera: ${name}`;
+    const done = `palmera: ${name}`, steps = make(m);
+    if (steps) yield* named(done, steps);
+    yield done;
+    for (const part of yield* named(done, m.splitSteps(name === 'skyway' ? 420 : 300))) { yield* named(done, add(part, `palmera-${name}`, name !== 'quays')); yield done; }
   }
 
   const scenes = resortScenes(map);
