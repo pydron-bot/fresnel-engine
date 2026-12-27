@@ -16,6 +16,13 @@ export function noteWarning(text: string, phrase = false) {
   return bad.length ? 'Unknown note · ' + bad.join(', ') : '';
 }
 
+/** Why the reader would refuse this text. Such an edit is not made, and the reason stands beside the field. */
+export function refusal(kind: 'chord' | 'figure' | 'rhythm', text: string) {
+  if (kind === 'chord') return text.split(/[\s,]+/).length > 16 ? 'Use up to 16 notes.' : '';
+  if (kind === 'figure') return /^[\d.\s|-]*$/.test(text) ? '' : 'Use numbers, dots and dashes. Try 1 . 3 . 2 .';
+  return /^[xXo.\s|-]*$/.test(text) ? '' : 'Use x, X, o, dots and dashes.';
+}
+
 export const layersOf = (text = '') =>
   new Set(
     text

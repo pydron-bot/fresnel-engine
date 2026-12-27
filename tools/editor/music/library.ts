@@ -53,7 +53,7 @@ export const catalog = [
 
 export async function loadSong(index: number) {
   const [slug] = catalog[index];
-  const res = await fetch(urls['./songs/' + slug + '.json']);
-  if (!res.ok) throw Error('Song unavailable. Check your connection and try again.');
+  const res = await fetch(urls['./songs/' + slug + '.json']).catch(() => null);
+  if (!res?.ok) throw Error('Song unavailable. Check your connection and try again.');
   return readMusic(await res.text());
 }
