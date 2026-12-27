@@ -12,8 +12,9 @@ import { allAtOnce, type Steps } from '../core/steps';
 import * as T from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, int, mat4, max, min, mix, mod,
-  normalWorldGeometry, normalize, positionWorld, pow, round, select, sin, smoothstep, step, vec2, vec3, vec4, vertexColor,
+  normalWorldGeometry, normalize, positionWorld, pow, round, select, smoothstep, step, vec2, vec3, vec4, vertexColor,
 } from 'three/tsl';
+import { interiorRoom } from './interiorRoom';
 import { powerAt, worldLight, worldNoise } from './worldLight';
 import { fx, fxHash, type Feature } from '../webgpu/core/shaderfx';
 
@@ -184,53 +185,18 @@ function facade(kind: FacadeKind, small: boolean): N {
     const pane = inside(gx, gy, kind === 'glass' ? 0.04 : 0.07).mul(mix(bars, float(0.93), far)).toVar();
     const glass = open.mul(pane).toVar();
 
-    // --- The room: a box behind the glass, as deep as it is lit.
-    const D = 3.4;
-    const sx = select(rx.lessThan(0), float(-1), float(1));
-    const tx = bay.mul(0.5).mul(sx).sub(gx).div(max(abs(rx), 0.001).mul(sx));
-    const ty = select(ry.lessThan(0), gy.div(max(ry.negate(), 0.001)), H.sub(gy).div(max(ry, 0.001)));
-    const tz = float(D).div(rz);
-    const t = max(min(min(tx, ty), tz), 0).toVar();
-    const hx: N = gx.add(rx.mul(t)).toVar(), hy: N = gy.add(ry.mul(t)).toVar(), hz: N = rz.mul(t).toVar();
-    const isBack = step(tz.sub(0.001), t), isLevel = step(ty.sub(0.001), t).mul(float(1).sub(isBack));
-    const paint = mix(vec3(0.78, 0.6, 0.42), mix(vec3(0.46, 0.62, 0.62), vec3(0.7, 0.42, 0.4), step(0.72, h2)), step(0.45, h2)).toVar();
-    // On the far wall: a framed picture or a run of shelves, and a sofa or counter low down.
-    let decor: N = vec3(1);
-    if (!small) {
-      const frame = step(abs(hx.sub(h3.sub(0.5).mul(1.1))), 0.42).mul(step(abs(hy.sub(H.mul(0.6))), 0.3));
-      const shelf = step(0.24, fract(hy.mul(2.4))).mul(step(0.12, fract(hx.mul(3.1)))).mul(0.5).add(0.5);
-      decor = mix(vec3(1), mix(vec3(0.35, 0.5, 0.75), vec3(1.2, 0.8, 0.35), h3), frame);
-      decor = mix(decor, vec3(0.55, 0.42, 0.34).mul(shelf).mul(1.5), step(0.62, h3).mul(step(hy, H.mul(0.72))));
-    }
-    const low = step(hy, 0.85).mul(step(abs(hx.sub(h2.sub(0.5))), 0.85)).mul(isBack);
-    const wallIn = mix(paint.mul(0.8), paint.mul(decor), isBack);
-    const level = select(ry.lessThan(0), vec3(0.34, 0.2, 0.11), vec3(0.86, 0.8, 0.7));
-    const room = mix(mix(wallIn, level, isLevel), mix(vec3(0.3, 0.12, 0.14), vec3(0.1, 0.22, 0.26), step(0.5, h3)), low.mul(0.85)).toVar();
-    // A ceiling light, and corners that fall away from it.
-    const lampAt = vec3(hx, hy.sub(H.sub(0.35)), hz.sub(1.5));
-    const lampFall = float(1).div(dot(lampAt, lampAt).mul(0.24).add(0.62)).toVar();
-    // Curtains to the sides, or an office blind from the top, hung just behind the glass.
-    const drape = step(half.mul(mix(float(1.02), float(0.5), fract(h2.mul(7.7)))), abs(gx)).mul(above)
-      .mul(kind === 'glass' ? 0 : 1);
-    const blind = step(mix(hi, lo, fract(h3.mul(5.3)).mul(kind === 'glass' ? 0.8 : 0.42)), gy).mul(above).mul(step(0.4, h1));
-    const folds = sin(gx.mul(34)).mul(0.13).mul(float(1).sub(smoothstep(0.03, 0.09, px))).add(0.87);
-    const cloth = mix(vec3(0.72, 0.62, 0.5), vec3(0.62, 0.34, 0.36), step(0.75, h3)).mul(folds);
-    const covered = max(drape, blind).toVar();
-    const seenRoom = mix(room, select((drape as N).greaterThan(blind), cloth as N, vec3(0.62, 0.6, 0.55) as N) as N, covered).toVar();
-
-    // --- Light in the room: daylight falling in from the window; at night its own lamp, or a television.
+    // --- The room: a box behind the glass, as deep as it is lit (`interiorRoom.ts`).
     const night = worldLight.night as N, late = worldLight.late as N, time = worldLight.time as N;
-    const day = float(1).sub(night);
     const hour = step(h1, night.mul(0.34).add(0.1)).mul(step(late.mul(0.85), h2));
     const shopLit = ground.mul(street).mul(step(late.mul(0.8), h2.add(0.25)));
     const lit = max(hour.mul(above), shopLit).mul(smoothstep(0.02, 0.35, night)).mul(powerAt(positionWorld.xz)).toVar();
-    const tv = step(h3, 0.13).mul(above);
-    const flicker = sin(time.mul(9).add(h1.mul(40))).mul(sin(time.mul(3.7).add(h1.mul(11)))).mul(0.3).add(0.6);
-    const lampHue = mix(mix(vec3(1, 0.64, 0.33), vec3(1, 0.8, 0.55), h3), vec3(0.32, 0.5, 1).mul(flicker), tv);
-    const daylight = mix(vec3(0.075, 0.08, 0.09), vec3(0.014, 0.016, 0.025), clamp(hz.div(D), 0, 1)).mul(day);
-    const lamp = lampHue.mul(mix(lampFall, float(0.72), covered)).mul(lit).mul(0.7);
-    const averaged = mix(seenRoom, paint.mul(0.72), far);
-    const interior = averaged.mul(daylight.add(lamp)).add(averaged.mul(vec3(0.006, 0.008, 0.018).mul(night))).toVar();
+    const rm = interiorRoom({
+      gx, gy, width: bay, height: H, depth: 3.4, rx, ry, rz, h1, h2, h3, px, far, half, lo, hi, above,
+      noCurtains: kind === 'glass', blindDrop: kind === 'glass' ? 0.8 : 0.42, small,
+      night, time, lit, dayGain: 0.11, lampGain: 0.72, lampOrb: !small,
+    });
+    const lampHue = rm.lampHue;
+    const interior = rm.radiance;
 
     // --- What the glass mirrors: the sky above, the street and the skyline opposite below it.
     const skyDay = mix(vec3(0.15, 0.19, 0.27), vec3(0.012, 0.06, 0.17), smoothstep(0, 0.45, ry));

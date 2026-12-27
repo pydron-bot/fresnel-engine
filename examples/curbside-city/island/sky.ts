@@ -22,6 +22,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
+import { applyRainbow } from '../../../src/webgpu';
 import { worldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
@@ -108,7 +109,7 @@ export interface IslandSky {
    * night); call once the fog is set for the frame, before rendering. `sun`: toward the sun itself, wherever it is, and
    * how much weather hides it (0 … 1), for the evening's band on medium and up.
    */
-  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky, sun?: { dir: THREE.Vector3; hidden: number }): void;
+  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky, sun?: { dir: THREE.Vector3; hidden: number }, rainbow?: number): void;
   /** Give the light that falls from the sky (linear) the aurora's colour, as bright as the aurora is now. */
   lightGround(hemi: THREE.Color): void;
   dispose(): void;
@@ -231,6 +232,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const uStorm = uniform(new THREE.Vector4(0, 1, 0, 0));
   const uFlash = uniform(0);
   const uSun = uniform(new THREE.Vector3(0.4, 0.8, 0.4).normalize());
+  const uRainbow = uniform(0);
+  const uRainbowSun = uniform(new THREE.Vector3(0.4, 0.25, 0.88).normalize());
   /** The low sun's band: how much of it along the horizon, on the clouds and in a reef's dusk; and which way (x, z). */
   const uLow = uniform(new THREE.Vector3());
   const uLowTo = uniform(new THREE.Vector2(0, 1));
@@ -327,6 +330,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       grey.assign(mix(grey, uHorizon.mul(0.75), exp(up.mul(-14)).mul(0.6)));
       c.assign(mix(c, grey, cover));
     }
+    // Optional clearing double rainbow opposite a low sun (skipped when uRainbow <= 0.002).
+    applyRainbow(c, d, normalize(uRainbowSun), uRainbow);
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
     if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(worldLight.cityGlow).mul(uClarity.mul(0.5).add(0.5)));
@@ -392,10 +397,13 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   return {
     mesh,
     seaEdge,
-    update(camera, fog, lightDir, tier, storm, sun) {
+    update(camera, fog, lightDir, tier, storm, sun, rainbow = 0) {
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
       uFlash.value = storm?.flash ?? 0;
+      uRainbow.value = rainbow;
+      if (sun && sun.dir.y > 0.01) uRainbowSun.value.copy(sun.dir).normalize();
+      else uRainbowSun.value.set(lightDir[0], lightDir[1], lightDir[2]).normalize();
       uRaw.value = tier !== undefined && RAW_SKY_TIERS[tier] ? 1 : 0;
       auroraGlow = aurora?.update(time.value as number, night.value as number, storm?.cloud ?? 0, uRaw.value ? AURORA.raw : AURORA.graded) ?? 0;
       mesh.visible = topOfView(camera) > HIDDEN_BELOW;

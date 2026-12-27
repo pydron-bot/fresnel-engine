@@ -46,6 +46,7 @@ export * from './ghostTrack';
 export * from './mobileBudget';
 export * from './replicationTrial';
 export * from './worldTiles';
+export * from './worldRoads';
 export * from './worldArchive';
 export * from './worldAssets';
 export * from './worldRuntime';

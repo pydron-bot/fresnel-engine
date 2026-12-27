@@ -25,9 +25,12 @@ const {
   normalWorld, positionWorld, property, select, sign, smoothstep, step, texture, textureLoad, vec2, vec3, vec4,
 } = TSL as any;
 import {
+  evalPuddleMaskNode,
   puddleOverlayNode,
   type PuddleUniforms,
 } from '../../../src/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
+import { applyReactGroundToRoadSnow } from './reactGroundHook';
 import {
   addWorldLight,
   blastFlash,
@@ -35,6 +38,7 @@ import {
   headlightWetStreak,
   lampGlints,
   sirenWash,
+  snowSparkle,
   streetLight,
   streetWear,
   worldLight,
@@ -46,7 +50,7 @@ import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
-import { islandGrass } from './grassTsl';
+import { islandGrass, snowSparkleOn } from './grassTsl';
 import { concrete } from './highwayDressing';
 import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
@@ -749,8 +753,17 @@ export interface PavingOptions {
   backend?: 'webgpu' | 'webgl';
   /** Whether the map has any road with a planted median (`E.median > 0.1`): skips `islandGrass` in road/deck shaders when false. */
   hasMedian?: boolean;
+  /** Phone and low: snow glitters in one layer instead of two. */
+  phone?: boolean;
   /** Painted layer over layer, with no depth of its own (`Builder.steps`). */
   painted?: boolean;
+  /** Per-town reacting ground map: carves tire/boot tracks through fresh snow on paved roads only (dry roads untouched). */
+  reactGround?: ReactingGround | null;
+  /**
+   * Tell the reflections (`pipeline.setSsr`) how the wet asphalt mirrors: `userData.reflectivity` and `ssrRoughness`, from
+   * the same puddles as the paint. Only a pre-pass with the reflections in it reads them: no other level's shaders change.
+   */
+  wetSsr?: boolean;
 }
 
 /** The paving's material (`pavingMaterial`), painted from each vertex's kind and road coordinates. */
@@ -1736,7 +1749,21 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             s.mulAssign(0.3);
           });
         }
+        if (opts.reactGround) {
+          s.assign(applyReactGroundToRoadSnow(opts.reactGround, s, w, snowAmt));
+        }
         out.assign(mix(out, snow, s));
+        out.addAssign(snowSparkle({
+          worldXZ: w,
+          toCamera: cameraPosition.sub(positionWorld),
+          lightDir: islandEnv.lightDir,
+          snowMask: s,
+          night: worldLight.night,
+          enabled: snowSparkleOn,
+          intensity: 1.25,
+          maxDist: 56,
+          compact: opts.phone,
+        }));
       });
       // pFog: the valley's dawn fog.
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));
@@ -1745,6 +1772,55 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   });
 
   mat.colorNode = paving();
+  if (opts.wetSsr && wantRoads) {
+    // Share the exact same puddle mask & gutter geometry with `puddleOverlayNode` so colour and SSR never drift.
+    // Early-out on `wetness <= 0.005` so dry streets skip fbm/hash/noise math in `prePass` (0.00 ms dry cost).
+    const wXZ = positionWorld.xz;
+    const sKind = aSurf.x;
+    const sU = aSurf.y;
+    const sHw = aRoad.x;
+    const evalWetSurface = Fn(() => {
+      const refl = float(0).toVar('wsRefl');
+      const rough = float(0.45).toVar('wsRough');
+      // Snow lies on the wet road and shines no more than the neon's streaks do there (`cityNeon.ts`).
+      const wet = islandEnv.wetness.mul(snowFree).toVar();
+      If(wet.greaterThan(0.005), () => {
+        const flags = floor(aRoad.w.add(0.5)).toVar();
+        const style = floor(flags.div(ROAD_STYLE)).toVar();
+        // A boulevard's green middle strip, and the grass a highway's shoulder runs out into.
+        const strip = select(mod(floor(flags.mul(0.5)), 2).greaterThan(0.5), float(0), aRoad.y.mul(0.5));
+        const paved = step(strip, abs(sU)).mul(float(1).sub(step(float(0.5), style).mul(smoothstep(sHw.sub(0.7), sHw.sub(0.1), abs(sU)))));
+        const onStreet = step(sKind, float(0.5)).mul(paved);
+        const onJunc = step(float(0.5), sKind).mul(step(sKind, float(1.45)));
+        // Asphalt only: gravel and dirt soak it up.
+        const onAsphalt = clamp(onStreet.add(onJunc), float(0), float(1)).mul(step(style, float(1.5)));
+        If(onAsphalt.greaterThan(0.01), () => {
+          const kerbDist = max(sHw.sub(abs(sU)), float(0));
+          const streetGutter = mix(float(0.45), float(1), float(1).sub(smoothstep(0.6, 3.0, kerbDist)));
+          const ssrGutter = streetGutter.mul(onStreet).add(float(0.45).mul(onJunc));
+          const ssrPuddle = evalPuddleMaskNode(wXZ, ssrGutter, PUDDLES, { hash: ubHash, fbm: ubFbm });
+          // Lagarde rain-ring ripple breakup inside puddles (zero extra textures — reuses ubHash).
+          const rRing = float(0).toVar('wsRing');
+          If(islandEnv.rain.greaterThan(0.02), () => {
+            const rCell = floor(wXZ.div(0.9));
+            const rAt = rCell.add(0.25).add(vec2(ubHash(rCell), ubHash(rCell.add(7.0))).mul(0.5)).mul(0.9);
+            const rT = fract(time.mul(0.9).add(ubHash(rCell.add(3.0))));
+            const rDist = length(wXZ.sub(rAt)).add(1e-4);
+            const rBand = float(1.0).sub(smoothstep(0.0, 0.045, abs(rDist.sub(rT.mul(0.42)))));
+            rRing.assign(rBand.mul(float(1.0).sub(rT)).mul(step(ubHash(rCell.add(11.0)), islandEnv.rain)));
+          });
+          // Wet asphalt gets torn long reflections (0.28..0.44); pooled puddles get mirror-clear reflections (0.045) broken by rain rings.
+          const asphaltRough = float(0.36).add(ubNoise(wXZ.mul(0.85)).sub(0.5).mul(0.14));
+          refl.assign(clamp(wet.mul(0.42).add(ssrPuddle.mul(snowFree).mul(0.62)), 0, 0.94).mul(onAsphalt));
+          rough.assign(clamp(mix(asphaltRough, float(0.045), ssrPuddle).add(rRing.mul(0.24)), 0.03, 0.52));
+        });
+      });
+      return vec2(refl, rough);
+    })();
+    mat.userData.reflectivity = evalWetSurface.x;
+    mat.userData.ssrRoughness = evalWetSurface.y;
+    mat.userData.ssrReplace = true;
+  }
   if (wantCityStreet) addWetStreetLight(mat, pSheen, pGlow);
   else if (wantRoads || (opts.city && mode === 'walks')) addWalkPuddleLight(mat, pGlow);
   else addWorldLight(mat, { sirens: true, blasts: true });

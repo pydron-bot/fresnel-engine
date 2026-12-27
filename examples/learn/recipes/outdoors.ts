@@ -147,11 +147,15 @@ export function visibility() {
   return { nodes: terms.map((t) => t.isNode) };
 }
 
-/** Build wet pavement colour before applying the display grade. This constructs shader nodes only. */
+/** Build wet pavement colour before applying the display grade, and where it mirrors. This constructs shader nodes only. */
 export function wetRoad() {
-  const wet = f.puddleOverlayNode(positionWorld.xz, vec3(0, 1, 0), vec3(0.25), float(0), f.createPuddleUniforms());
+  const puddles = f.createPuddleUniforms();
+  const wet = f.puddleOverlayNode(positionWorld.xz, vec3(0, 1, 0), vec3(0.25), float(0), puddles);
   const graded = f.agxGradeNode(vec4(wet.color, 1), f.createAgxGradeUniforms());
-  return { mask: wet.puddle.isNode, graded: graded.isNode };
+  // The same puddles for the screen-space reflections: a puddle mirrors, the wet road around it a little.
+  const material = new MeshStandardNodeMaterial();
+  material.userData.reflectivity = f.evalPuddleMaskNode(positionWorld.xz, float(1), puddles).mul(0.5).add(0.3);
+  return { mask: wet.puddle.isNode, graded: graded.isNode, reflectivity: material.userData.reflectivity.isNode };
 }
 
 /** Prepare a cutaway and its wire pass with one shared progress value. */

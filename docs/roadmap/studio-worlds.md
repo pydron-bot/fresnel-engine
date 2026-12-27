@@ -2,7 +2,9 @@
 
 [Open the touch sample](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Open the windmill sample](https://deeek.org/fresnel-engine/studio/world.html?world=models) · [Open the 256-tile stress scene](https://deeek.org/fresnel-engine/studio/world.html?world=stress&n=16)
 
-Run `npm run studio` and open `/world.html`, or choose a world in the **Worlds** header. Three worlds are built in:
+Run `npm run studio` and open `/world.html`, or choose a world in the **Worlds** header. For the separate nine-tile [road trial](studio-roads.md), choose **Trail valley · Roads**. It keeps its own browser-local sketch.
+
+The original samples are:
 
 | World | URL | What it is |
 | --- | --- | --- |

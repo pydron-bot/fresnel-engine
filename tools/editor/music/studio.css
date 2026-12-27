@@ -110,7 +110,7 @@ button.danger {
 }
 .desk {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 310px;
   gap: 14px;
   align-items: start;
   padding-bottom: 2rem;
@@ -281,7 +281,7 @@ summary {
     flex-wrap: wrap;
   }
   .mp-now {
-    flex-basis: 100%;
+    flex: 1 1 0;
     min-height: 34px;
   }
   #project {
@@ -324,10 +324,6 @@ summary {
   max-height: clamp(270px, 40vh, 465px);
 }
 @media (max-width: 720px) {
-  .mp-now {
-    flex-basis: 0;
-    flex-grow: 1;
-  }
   .se-label {
     margin-top: 4px;
   }
@@ -340,4 +336,296 @@ summary {
   .se-lanes input[type='range'] {
     width: 64px;
   }
+}
+
+#songSearch {
+  width: 164px;
+}
+#sound {
+  display: none;
+}
+#mix {
+  display: block;
+}
+#mix details {
+  margin: 0;
+  padding: 0;
+}
+#mix summary {
+  padding: 13px 2px;
+  font-weight: 650;
+  color: var(--text);
+}
+#mix details[open] > summary {
+  color: var(--accent);
+}
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-bottom: 12px;
+  gap: 4px;
+}
+.setting label {
+  display: block;
+  font-weight: 600;
+  color: var(--dim);
+  font-size: 14px;
+}
+.setting button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.setting .explain {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 16px;
+}
+.setting [aria-expanded='true'] {
+  background: var(--panel2);
+}
+.setting > :is(.value, small, p) {
+  grid-column: 1/-1;
+}
+.setting p {
+  margin: 4px 0;
+  padding: 9px;
+  background: var(--bg);
+  border-left: 2px solid var(--accent);
+}
+.setting small {
+  color: var(--dim);
+}
+.setting .value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setting :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  font-variant-numeric: tabular-nums;
+}
+.setting input::placeholder {
+  color: var(--dim);
+}
+#instruments:focus {
+  outline: 1px solid var(--accent);
+}
+@media (max-width: 1000px) {
+  #sound {
+    display: block;
+  }
+  #songSearch {
+    flex: 1;
+    min-width: 112px;
+  }
+  #preset {
+    max-width: 100%;
+    flex: 1 1 154px;
+  }
+  .soundGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(228px, 100%), 1fr));
+    column-gap: 20px;
+    align-items: start;
+  }
+}
+
+#parts summary {
+  padding: 8px 0;
+  font-weight: 650;
+}
+#parts p {
+  font-size: 13px;
+  color: var(--dim);
+}
+#parts :is(input, button, select) {
+  min-height: 40px;
+  max-width: 100%;
+}
+#parts .part {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+#parts .partLayers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+#parts .partLayers [aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+#parts .part button {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.se-seq-l {
+  width: 215px;
+}
+.se-lvl {
+  width: 60px;
+  padding-inline: 4px;
+}
+@media (max-width: 720px) {
+  .se-seq-l {
+    width: min(225px, 100%);
+  }
+  .se-seq-r {
+    flex-wrap: wrap;
+  }
+}
+
+.soundBar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  gap: 8px;
+  background: var(--panel);
+}
+.soundBar h2 {
+  margin: 0 auto 0 0;
+}
+#listen {
+  color: var(--accent);
+}
+#mix summary small {
+  float: right;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--dim);
+}
+#instruments details {
+  scroll-margin-top: 56px;
+}
+#mix details[open] {
+  background: var(--bg);
+  padding: 0 10px;
+  border-radius: 10px;
+}
+#mix details[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 1001px) {
+  #backScore {
+    display: none;
+  }
+  #instruments {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    position: sticky;
+    top: 12px;
+    padding-top: 0;
+    scrollbar-width: thin;
+  }
+}
+@media (min-width: 540px) and (max-width: 1000px) {
+  #mix {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 18px;
+  }
+  #mix details[open] {
+    grid-column: 1/-1;
+  }
+}
+
+#instruments .previewLayers {
+  display: flex;
+  gap: 8px;
+  min-height: 44px;
+}
+#previewLayers {
+  width: 20px;
+  height: 20px;
+}
+#mix .setting p {
+  scroll-margin-block: 64px 10px;
+}
+
+.setting input[type='range'] {
+  flex: 1;
+  padding-inline: 0;
+  accent-color: var(--accent);
+}
+.setting input[type='range'] + input {
+  width: 68px;
+  padding-inline: 4px;
+}
+#mix .partLayers {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#mix .partLayers [aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.field-warning:not([hidden]) {
+  display: block;
+  grid-column: 1 / -1;
+  color: #ffbf76;
+  overflow-wrap: anywhere;
+}
+#mix .setting .field-warning {
+  color: #ffbf76;
+}
+.bad[aria-invalid='true'] {
+  border-color: #ffbf76;
+}
+
+.se-seq-l {
+  align-items: end;
+  width: min(100%, 240px);
+}
+.se-seq-l label {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--dim);
+  width: 64px;
+}
+.se-seq-l :is(select, input),
+.score-editor button,
+.score-editor button.se-chip {
+  min-height: 40px;
+  min-width: 40px;
+}
+.se-seq-r button {
+  padding-inline: 5px;
+}
+.se-seq-r .danger {
+  margin-left: 14px;
+}
+.se-block .se-x {
+  min-width: 40px;
+  height: 40px;
+}
+.se-block b {
+  margin-right: 36px;
+}
+:is(.part, .se-seq-row):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Whole section names in the arrangement; a long one ends in dots. */
+.se-block {
+  min-width: max-content;
+}
+.se-block b {
+  max-width: 96px;
+}
+#parts .actions {
+  margin-top: 8px;
+}
+#parts details > button {
+  margin: 8px 8px 0 0;
 }

@@ -12,7 +12,7 @@ const leaves = new Map<string, Uint8Array>();
 /** The leaf picture of a kind, small. It is painted once. */
 function picture({ recipe }: TreeShape) {
   const kind = species(recipe.preset),
-    young = seedling(recipe.preset, recipe.years),
+    young = seedling(recipe.preset, recipe.years) ? recipe.years : 0,
     key = kind + young;
   if (!leaves.has(key)) leaves.set(key, paint(kind, side, young));
   return leaves.get(key)!;
