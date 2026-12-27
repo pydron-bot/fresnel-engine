@@ -206,7 +206,8 @@ function catchFace(face: number): void {
 
 // ---- The picture: display colours in half floats, then glow, a darker rim and fine grain against bands.
 
-const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: tier === 'ultra' ? 4 : 0, colorSpace: THREE.NoColorSpace, depthBuffer: true });
+// Skip hardware MSAA even on Ultra: overlapping transparent splats already multiply overdraw, and `last` smooths solid edges.
+const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0, colorSpace: THREE.NoColorSpace, depthBuffer: true });
 const source: N = texture(target.texture, uv()), glow: N = new EnergyBloomNode(source, small ? 4 : 6, 'threshold');
 glow.threshold.value = 0.93;
 glow.knee.value = 0.25;
