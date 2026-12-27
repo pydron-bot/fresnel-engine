@@ -22,7 +22,7 @@
 import * as THREE from 'three/webgpu';
 import { BlastPlume } from './blastPlume';
 import { CurbsideFlares } from './lampFlares';
-import type { FireVolume, FireVolumeStats } from '../../src/experimental/fireVolume';
+import type { FireVolume, FireVolumeExplosionOptions, FireVolumeStats } from '../../src/experimental/fireVolume';
 import {
   EffectsSystem,
   FxKind,
@@ -295,10 +295,9 @@ export class CurbsideFx implements CurbsideFxSink {
     }
   }
 
-  /** A blast here and now can be a volume. */
-  private canBlast(x: number, y: number, z: number): boolean {
-    return !!this.volume && this.volumeOn && this.volume.canTrigger
-      && Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) < VOLUME_BLAST_REACH;
+  /** Set off a blast as a volume. False where it can't be one (too far away, no voxels left): it is the sprites' then. */
+  private volumeBlast(x: number, y: number, z: number, o: FireVolumeExplosionOptions): boolean {
+    return !!this.volume && this.volumeOn && this.volume.trigger(x, y, z, o) >= 0;
   }
 
   private flip(kind: SfxFlipbookKind, x: number, y: number, z: number, size: number, alpha = 1, rotation = 0, phase?: number): number {
@@ -309,13 +308,12 @@ export class CurbsideFx implements CurbsideFxSink {
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
     this.col.setHex(paintHex);
     const gain = this.plume.burst('car', x, y, z, 1, chain);
-    if (this.volume && this.canBlast(x, y, z)) {
+    if (this.volumeBlast(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 })) {
       // Job 103: keep crisp 0.4 s ignition flash/sparks/light, let volume rise out of it, then hand off to smoke sprites around +5..12 s.
       this.system.flipbooks!.spawn('explosion', x, y + 0.25, z, {
         size: 6.4, alpha: gain * 0.92, rotation: (this.rand() - 0.5) * 0.38,
         hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
       });
-      this.volume.trigger(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 });
       this.system.explosions.spawn(x, y, z, {
         scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 0,
         debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
@@ -334,12 +332,11 @@ export class CurbsideFx implements CurbsideFxSink {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
     const gain = this.plume.burst(kind, x, y, z, s, 1);
-    if (this.volume && this.canBlast(x, y, z)) {
+    if (this.volumeBlast(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 })) {
       this.system.flipbooks!.spawn('explosion', x, y + (air ? -2.25 : 0.15) * s, z, {
         size: 6.1 * s, alpha: gain * 0.90, rotation: (this.rand() - 0.5) * 0.38,
         hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
       });
-      this.volume.trigger(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 });
       this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: 0 });
       this.handovers.push({ x, y: air ? y - 1 : y, z, scale: s, age: 0, acc: 0 });
       return;

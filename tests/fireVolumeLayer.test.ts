@@ -389,6 +389,15 @@ describe('the volume in Curbside', () => {
     expect(sprites.mock.lastCall![3]).toMatchObject({ smokeSeconds: 12 });
     fx.carExplosion(8, 0, 0, 0xffffff, 0);
     expect(sim.bursts).toHaveLength(2);
+    // Through a wide lens 50 m look like 70: the volume leaves that blast to the sprites, and it isn't half of either.
+    for (let i = 0; i < 300; i++) frame(fx);
+    const fov = camera.fov;
+    camera.fov = 66;
+    frame(fx);
+    fx.carExplosion(0, 0, camera.position.z - 50, 0xffffff, 0);
+    camera.fov = fov;
+    expect(sim.bursts).toHaveLength(2);
+    expect(sprites.mock.lastCall![3]).toMatchObject({ smokeSeconds: 12 });
   });
 
   it('goes back to the sprites while the governor holds something back, and returns after a calm time', async () => {
