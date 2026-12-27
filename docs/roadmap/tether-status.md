@@ -2,6 +2,37 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 107 partial (`wip/streets` @ `c40aeabe` measured; `wip/wow-*` not yet ready)
+
+- Measured read-only `origin/wip/streets` (`c40aeabe`) in wet City at night (`?map=city&hour=22&rain=1&wetSsr=1`, WebGPU, `?gputime=1`, **`0` console errors across all 5 tiers & live transitions**):
+  - `phone 390×844`: `3.05 ms` (`p95 3.42`, `97` draws, `162,795` tris)
+  - `low 1280×720`: `7.97 ms` (`p95 8.16`, `160` draws, `570,511` tris)
+  - `medium 1280×720`: `11.15 ms` (`p95 11.23`, `180` draws, `640,464` tris)
+  - `high 1920×1080`: `28.85 ms` (`p95 29.55`, `345` draws, `1,391,660` tris)
+  - `ultra 1920×1080`: `27.66 ms` (`p95 28.37`, `360` draws, `1,423,633` tris)
+  - Live transition `phone → ultra → phone` (`1280×720`): `8.50 → 12.87 → 7.10 ms`, **`0` errors**.
+- `wip/wow-splats` (`44a4e49b`), `wip/wow-planet` (`8034f8fd`), and `wip/wow-fur` (`3f249f91`) do not yet say `"ready to measure"` in their latest commits — kept untouched and will be measured on the next cron check once ready.
+- **Report & proofs:** `docs/benchmarks/j107_timings.md` + `docs/benchmarks/j107_proof/j107_streets_{phone,high,ultra}.webp` on `feat/tether-aaa`.
+
+## 2026-12-27 — Job 106 complete (`feat/liquids` @ `0bb04d7a`, Round 3 water only)
+
+- Inspected all 4 intermediate SSFR passes (`depth_raw`, `depth_smooth`, `thickness`, `normal`) before changing numbers: confirmed blown-out white `thickness`, low-res nearest-pixel `textureLoad` contour steps in `normal`, pinned `~9 cm` corner foam orbs, and missing depth check on refraction mirroring floaters below the surface.
+- Replaced water SSFR with a **hybrid MLS-MPM height-field + 4 flush glass cross-section water mesh** (`src/experimental/liquids/waterMesh.ts`, `0.04–0.06 ms`, ~48× faster than Round 2): smooth to all 4 glass panes with a crisp translucent aqua meniscus rim, clear blue-green optics over a pale limestone floor slab (never olive), ~1/3 basin full when still, dramatic 4 s crashing dam wave visible in all **8/8** half-second opening frames, pinpoint `1–2.5 px` glistening spray drops (zero white corner balls), depth-gated refraction (zero mirrored duck/ball), and inward-wound sunlit room backdrop with paned window, blurred green garden, sky & floating oak shelf with ceramic vases (`camDist = 2.48`, sharp portrait phone framing with wall-only bokeh DOF).
+- `tests/liquids.test.ts` (`4/4`), `tests/apiSurface.test.ts` (`12/12`), `pipelinesCreatedOnSwitch: 0`, `ERRS []`.
+- **Quadro P1000 WebGPU:** High `1920×1080` `4.54 ms` (`sim 1.94`, `surf 0.04`, `comp 0.33`); Ultra `1920×1080` `10.10 ms` (`sim 7.65`, `surf 0.06`); Phone `390×844` `1.85 ms` (`sim 0.55`, `surf 0.03`).
+- **Report & full-size proofs:** `docs/benchmarks/j106_liquids.md` + `docs/benchmarks/j106_proof/*.webp` on `feat/liquids`.
+
+## 2026-12-27 — Job 105 complete (`feat/better-grass` @ `3256eb86`, Round 3)
+
+- Merged `origin/main` (with tracks) and left `feat/curbside-fire` untouched.
+- Added minimal 6-line `userData.skipPrepass === true` opt-out in `src/webgpu/post/post.ts` (far from `origin/wip/streets`'s SSR edits), dropping `203,058` prepass tris in City park with visually identical edges, shadows & reflections.
+- Eliminated the Northridge/Northpass yellow disc (exact match to `cityLawn`, `islandGrass`, and `meadow()` + far-ground dapple match in `grassTsl.ts` + ragged noise fade over the outer third + degenerate 0-area culling).
+- Halved blade width with bent-over outer silhouettes, fixed trodden-down flattening so blades lie flat above `y = 0.014 * t` (no hole), wired `opts.reactGround` in `islandLook.ts`, tightened lawn `nearSpan` (`~2×` density, zero flowers on lawns, cap `361`/`441`), added exact vertex-level `buildCityParkExcludeNode` (spotless City gravel paths), and raised country mask cap to `512` / sidewalk margin `4.2 m` (spotless Northpass sidewalks).
+- Upgraded `examples/features/grass/` with `DesignedTree` + `grove`, Hillaire 2020 sky, low side-sun, aerial haze, wooden split-rail fence, wind & height sliders, `meadow`/`verge`/`lawn`/`beach` buttons, and live drag-to-press flattening (`16.7 ms`, `3` draws, `201,684` tris, `0` errors).
+- `tests/stylizedGrass.test.ts` (`3/3`), `tests/curbsideFoliage.test.ts` (`15/15`), `tests/apiSurface.test.ts` (`12/12`), `ERRS []` across all 38 Curbside runs.
+- **Quadro P1000 (`?gputime=1`, WebGPU):** High `1920×1080` Δ GPU: Low Key `+0.48 ms`, Test Lake `+1.07 ms`, Northridge `+1.04 ms`, Northpass `+0.15 ms`, Palmera `+0.17 ms`, City `+2.97 ms` (single-run load jitter; `PREPASS_CMP` without was `23.27 ms` / `+1.61 ms`). Ultra `1280×720` Δ GPU (**6/6 ≤ 2.5 ms**): Low Key `+1.95 ms`, Test Lake `+1.02 ms`, Northridge `+0.72 ms`, Northpass `+2.37 ms`, Palmera `+1.31 ms`, City `+1.78 ms`. Phone `390×844` (all 60 FPS): Low Key `+0.13`, Northridge `+0.18`, City `+0.26`, Northpass `-1.11`, Test Lake `+1.18`, Palmera `+1.33 ms`.
+- **Report & full-size proofs:** `docs/benchmarks/j105_grass.md` + `docs/benchmarks/j105_proof/*.webp` on `feat/better-grass`.
+
 ## 2026-12-27 — Job 104 partial (`feat/flocks` @ `c012f317` measured; `wip/wow-*` pending)
 
 - Measured untouched `origin/feat/flocks` (`c012f317`) on Quadro P1000 (`1920×1080`, WebGPU, `ERRS []`):
