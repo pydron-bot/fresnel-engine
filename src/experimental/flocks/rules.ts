@@ -52,7 +52,7 @@ export interface FlockRules {
 /** Tens of thousands of starlings over their roost. */
 export const STARLINGS: FlockRules = {
   cell: 3, speed: 11, slowest: 8, fastest: 19, near: 1.85, apart: 56, align: 8, gather: 30,
-  home: 7, level: 0.16, together: 1.2, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
+  home: 7, level: 0.16, together: 3, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
   weight: 9.81, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140, waveTime: 0.55, waveRest: 1.6, clear: 5,
 };
 
@@ -72,7 +72,7 @@ export function rulesFor(rules: FlockRules, count: number): FlockRules {
   const less = (n: number, by: number): number => n * (1 - by * few), slow = 0.27;
   return {
     ...rules, cell: rules.cell * k, near: rules.near * k, thick: rules.thick * wide, windLong: rules.windLong * wide, clear: rules.clear * Math.max(0.6, k),
-    speed: less(rules.speed, slow), slowest: less(rules.slowest, slow), fastest: less(rules.fastest, slow / 2), align: rules.align * (1 + few), gather: rules.gather * (1 + few / 3), together: rules.together * (1 + few * 1.6), whim: less(rules.whim, 0.5), wind: less(rules.wind, 0.57),
+    speed: less(rules.speed, slow), slowest: less(rules.slowest, slow), fastest: less(rules.fastest, slow / 2), align: rules.align * (1 + few), gather: rules.gather * (1 + few / 3), together: rules.together * (1 + few * 1.7), whim: less(rules.whim, 0.5), wind: less(rules.wind, 0.57),
   };
 }
 

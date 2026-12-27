@@ -160,7 +160,8 @@ for (const p of ['lake', 'sea'] as const) {
 lake.falcon.visible = false;
 await load.step('warm');
 const rest = (): Promise<void> => new Promise((r) => setTimeout(r));
-await birds.warm(Number(params.get('warm')) || 16, rest);
+// (Tens of thousands take longer to gather into one cloud, and the chip does it in no time.)
+await birds.warm(Number(params.get('warm')) || (count > 30_000 ? 26 : 16), rest);
 await fish.warm(12, rest);
 time = 0;
 place = 'lake';
