@@ -39,6 +39,9 @@ export async function startRoads() {
  <style>
  body{grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
  #tools,#actions{display:flex;align-items:center;gap:5px;padding:6px;background:var(--panel);overflow-x:auto;white-space:nowrap}
+ body[data-walk] #tools, body[data-walk] #viewport+div{display:none}
+ body[data-walk] #viewport{grid-row:1/-1}
+ #walk{color:var(--accent)}
  #tools b {color:var(--accent);letter-spacing:.12em;margin:0 12px}
  #tools a{display:grid;place-items:center;text-decoration:none;color:var(--text);height:44px;min-width:44px;font-size:23px}
  #tools select{max-width:110px}
@@ -84,7 +87,7 @@ export async function startRoads() {
  <div id="viewport"><svg id="overlay"></svg>
  <div id="wheel" hidden><button value="-1" aria-label="Steer left">◀</button><button value="1" aria-label="Steer right">▶</button></div></div>
  <div><div id="deck" hidden><label><input type="checkbox" id="lockLevel">Level</label> <input type="number" id="deckHeight" value="0" step=".25" min="-10" max="10" aria-label="Locked height"> m <label><input id="autoFront" type="checkbox">Fill street</label></div><span id="msg" role="status">Opening ${title}…</span>
- <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="light">Dusk</button><input aria-label="Hour" type="range" id="hour" min="13" max="20" step=".25" value="13" style="width:66px;accent-color:var(--accent)"><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
+ <nav id="actions"><button id="edit">Edit</button><button id="play">Play</button><button id="walk" hidden>Walk</button><button id="light">Dusk</button><input aria-label="Hour" type="range" id="hour" min="13" max="20" step=".25" value="13" style="width:66px;accent-color:var(--accent)"><button id="eye" hidden>Street</button><button id="insert">+ Point</button><button id="remove">− Point</button><button id="orbit">Orbit</button><button id="drive">Drive</button></nav></div>
  <dialog id="settings">
  <h2>Road profile</h2>
  <label>Preset<select id="preset"><option value="">Custom</option>${Object.keys(roadStyles)
@@ -256,7 +259,7 @@ export async function startRoads() {
     get('remove').disabled ||= current()?.points.length <= 2;
     for (const id of ['edit', 'orbit', 'drive']) get(id).setAttribute('aria-pressed', String(v.mode === id));
     get('insert').setAttribute('aria-pressed', String(adding));
-    get('eye').hidden = v.mode !== 'play';
+    get('walk').hidden = get('eye').hidden = v.mode !== 'play';
     get('town').disabled = get('land').disabled = get('wood').disabled = !!draft;
     document.body.toggleAttribute('data-live', v.mode === 'play');
     get('play').setAttribute('aria-pressed', String(v.mode === 'play'));
@@ -381,6 +384,16 @@ export async function startRoads() {
     ui();
   }
   get('play').onclick = play;
+  get('walk').onclick = () => {
+    if (
+      v.walk(() => {
+        document.body.removeAttribute('data-walk');
+        play();
+      })
+    ) {
+      document.body.setAttribute('data-walk', '');
+    } else notify('Leave dry land for a starting place.');
+  };
   get('eye').onclick = () => {
     eye = (eye + 1) % eyes.length;
     play();

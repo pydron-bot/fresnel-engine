@@ -10,6 +10,7 @@ import {
 } from '../../src/experimental/worldRoads';
 import { WorldView, forget } from './worldView';
 import { ModelCatalog } from './models';
+import { townPad } from './townPad';
 import { townView } from './townView';
 import { roadMesh, trialCar, type SignalLamp } from './roadMesh';
 import { tunnelOpening, type RoadProject } from './roadProject';
@@ -55,7 +56,14 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     sunEvening = new T.Color(0xff9465),
     skyDay = new T.Color(0xa3cce6),
     skyEvening = new T.Color(0x756489);
+  let controls: ReturnType<typeof townPad> | undefined;
+  function resetPlayer() {
+    controls?.dispose();
+    controls = undefined;
+    town?.session.stop();
+  }
   function rebuild() {
+    resetPlayer();
     const graded = project.plan.tiles;
     town?.dispose();
     warming = true;
@@ -112,7 +120,18 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     loading = false;
   function look() {
     const r = project.layout.roads[0];
-    if (eye === 'above' || !r) {
+    if (town?.session.active) {
+      const game = town.session,
+        p = game.player;
+      const dx = Math.sin(game.heading),
+        dz = Math.cos(game.heading);
+      const range = game.driving ? 7.4 : 4.5;
+      const hit = game.walk.collision.raycast(p.x, p.z, -dx, -dz, range);
+      const back = hit ? Math.max(0.15, hit.dist - 0.35) : range;
+      const lift = game.driving ? 3.65 : 2.55;
+      camera.position.set(p.x - dx * back, p.y + lift, p.z - dz * back);
+      camera.lookAt(p.x + dx * 2, p.y + 1.2, p.z + dz * 2);
+    } else if (eye === 'above' || !r) {
       const zoom = Math.max(1, 1.05 / camera.aspect);
       camera.position.set(-38 * zoom, 42 * zoom, 9 + 61 * zoom);
       camera.lookAt(0, 1, 4);
@@ -142,6 +161,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     dirty = true;
   }
   function change(next: typeof mode, road?: RoadAlignment) {
+    if (controls) resetPlayer();
     mode = next;
     camera.near = next === 'edit' ? 5 : 0.1;
     camera.fov = next === 'edit' ? 72 : next === 'drive' ? 65 : 48;
@@ -260,7 +280,10 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     const live = mode === 'play' || mode === 'drive' || mode === 'orbit';
     // The camera and the car must see the same fixed-step pose, even at 10 fps.
     if (!sized || loading) return;
-    if (live && !warming) town?.traffic.advance(dt);
+    if (live && !warming) {
+      controls?.update(dt);
+      town?.session.advance(dt);
+    }
     if (mode === 'play') look();
     const target = T.MathUtils.smoothstep(hour, 16, 20);
     if (Math.abs(night - target) > 0) {
@@ -314,6 +337,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   });
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) {
+      controls?.dispose();
       resize.disconnect();
       orbit.dispose();
       pipe.renderer.setAnimationLoop(null);
@@ -327,6 +351,23 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     rebuild,
     pick,
     screen,
+    walk(stop?: () => void) {
+      if (!town || !town.session.start()) return false;
+      mode = 'play';
+      orbit.enabled = false;
+      car.visible = grid.visible = false;
+      pad.hidden = true;
+      camera.near = 0.1;
+      camera.fov = 65;
+      camera.updateProjectionMatrix();
+      controls = townPad(viewport, town.session, stop);
+      look();
+      dirty = true;
+      return true;
+    },
+    get session() {
+      return town?.session;
+    },
     play(view: typeof eye) {
       eye = view;
       change('play');

@@ -259,6 +259,16 @@ export class TownPlay {
       this.traffic.advance(1 / 60);
     }
   }
+  stop() {
+    this.active = false;
+    this.slot = -1;
+    this.driving = undefined;
+    this.claimed.clear();
+    this.traffic.detached.clear();
+    this.parked.forEach((p, i) => this.claimed.set(this.traffic.cars.length + i, { ...p }));
+    this.traffic.yieldDistance = undefined;
+    this.resetInput();
+  }
   dispose() {
     this.walk.dispose();
     this.traffic.yieldDistance = undefined;

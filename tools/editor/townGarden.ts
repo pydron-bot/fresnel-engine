@@ -103,12 +103,7 @@ export function garden(b: Batch, p: RoadStation, h: TownHouse, project: RoadProj
     for (const u of [1.5, 2.86]) b.box(p, u, 0.075, 0.35, depth, 0.012, 0x7a725f, mid);
     if (h.seed % 3 !== 1) {
       const paint = [0xcc6843, 0x5b93aa, 0xddbc88, 0x44566b][h.seed % 4];
-      b.box(p, 2.18, 0.24, 1.72, 3.65, 0.58, paint, mid);
-      b.box(p, 2.18, 0.82, 1.48, 2, 0.51, 0x203749, mid - 0.12);
-      b.box(p, 2.18, 1.33, 1.5, 1.94, 0.08, paint, mid - 0.12);
-      for (const u of [1.42, 2.94])
-        for (const v of [-1.17, 1.17]) b.box(p, u, 0.09, 0.29, 0.56, 0.51, 0x222835, mid + v);
-      for (const u of [1.61, 2.75]) b.box(p, u, 0.55, 0.39, 0.08, 0.16, 0xfce8b9, mid + 1.83);
+      return { ...p, ...point(2.18, mid), y: p.y + 0.09, paint };
     }
   }
 }

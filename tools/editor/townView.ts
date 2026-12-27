@@ -11,6 +11,7 @@ import { buildCottage } from '../../src/experimental/buildings/cottage';
 import { sample } from '../../src/experimental/buildings/layout';
 import type { RoadStation } from '../../src/experimental/worldRoads';
 import { dockBuilding } from './dockBuildings';
+import { TownPlay, type Parked } from './townPlay';
 import { garden } from './townGarden';
 import { Batch, trialCar, type SignalLamp } from './roadMesh';
 import { forget } from './worldView';
@@ -25,10 +26,12 @@ function scenery(project: RoadProject) {
   const b = new Batch(),
     lights = new Batch(),
     ground = new Batch();
+  const parked: Parked[] = [];
   const lamps: T.Vector3[] = [];
   for (const h of project.plan.houses) {
     const p = standing(h.x, h.y, h.z, h.turn);
-    garden(b, p, h, project);
+    const spot = garden(b, p, h, project);
+    if (spot) parked.push(spot);
     b.box(p, 0, -2.7, h.width + 0.04, h.depth + 0.04, 2.7, 0x827669);
     b.box(p, 0, -0.14, h.width + 0.3, h.depth + 0.3, 0.14, 0xb9a88d);
   }
@@ -181,7 +184,7 @@ function scenery(project: RoadProject) {
       root.add(s);
     }
   }
-  return { root, fades };
+  return { root, fades, parked };
 }
 
 const colours = [0xe96435, 0x319598, 0xf2b43e, 0xedeee0, 0x467cb4, 0xa73f46];
@@ -257,10 +260,12 @@ export function townView(
   const village = cottages.length ? allAtOnce(villageSteps(cottages, false)) : null;
   if (district) scene.add(district.mesh);
   if (village) scene.add(village.group);
-  const { root, fades } = scenery(project);
+  const { root, fades, parked } = scenery(project);
   scene.add(root);
   const traffic = new TownTraffic(project.layout, project.town.cars, project.town.people, RoadGraph);
   const cars = traffic.cars.map((_, i) => trialCar(colours[(i + Math.floor(i / 3)) % colours.length]));
+  const session = new TownPlay(project, traffic, parked);
+  cars.push(...parked.map((p) => trialCar(p.paint)));
   const shade = new T.InstancedMesh(
     new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ color: 0x172031, transparent: true, opacity: 0.53, depthWrite: false }),
@@ -271,13 +276,17 @@ export function townView(
   const shadow = new T.Object3D();
   shadow.scale.set(1.2, 1, 2.24);
   root.add(shade);
-  const walkers = pedestrians(traffic.people.length);
+  const walkers = pedestrians(traffic.people.length + 1);
+  // Allocate and colour the player's slot before the first upload, even in
+  // towns with no pedestrians. Only its transforms change during play.
+  walkers.place(traffic.people.length, standing(0, 0, 0), 0);
   root.add(walkers.mesh, ...cars);
   const signals = kit.geometry.getAttribute('color'),
     colour = new T.Color();
   let nav: ReturnType<typeof townNavigation> | undefined;
   return {
     traffic,
+    session,
     navigate() {
       return (nav ??= townNavigation(project.layout));
     },
@@ -288,9 +297,8 @@ export function townView(
       }
       district?.update(camera);
       village?.update(camera);
-      traffic.cars.forEach((m, i) => {
-        const p = traffic.pose(m, false),
-          car = cars[i];
+      cars.forEach((car, i) => {
+        const p = session.car(i);
         car.position.set(p.x, p.y, p.z);
         car.rotation.y = Math.atan2(p.dx, p.dz);
         shadow.position.set(p.x, p.y + 0.015, p.z);
@@ -300,6 +308,13 @@ export function townView(
         shade.instanceMatrix.needsUpdate = true;
       });
       traffic.people.forEach((m, i) => walkers.place(i, traffic.pose(m, true), m.s * 3.6));
+      const show = session.active && !session.driving;
+      walkers.mesh.count = 7 * (traffic.people.length + Number(show));
+      if (show) {
+        const yaw = session.heading;
+        const p = session.player;
+        walkers.place(traffic.people.length, standing(p.x, p.y, p.z, yaw), session.stride);
+      }
       walkers.mesh.instanceMatrix.needsUpdate = true;
       for (const l of lamps) {
         const state = traffic.routes.signal(l.junction, l.road, traffic.time);
@@ -310,6 +325,7 @@ export function townView(
       signals.needsUpdate = true;
     },
     dispose() {
+      session.dispose();
       district?.dispose();
       village?.dispose();
       root.removeFromParent();
