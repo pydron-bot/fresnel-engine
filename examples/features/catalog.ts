@@ -328,7 +328,7 @@ wind.triggerGust(x, z);`,
   {
     slug: 'buildings',
     title: 'Buildings from rules',
-    summary: 'Thirteen kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
     area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
     about: [
       'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',

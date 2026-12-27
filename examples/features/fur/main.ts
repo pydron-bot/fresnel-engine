@@ -134,7 +134,13 @@ hint.textContent = 'Stroke the fox';
 hint.style.cssText = 'position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;color:#fff;font:600 15px system-ui,sans-serif;text-shadow:0 1px 6px #000c;pointer-events:none;transition:opacity .6s';
 document.body.append(hint);
 // Measured when something changes, not in every frame.
-const measure = (): void => { covered = lab.insets(); };
+const measure = (): void => {
+  covered = lab.insets();
+  // Beside an open panel, not half under it.
+  const from = covered.left > innerWidth * 0.5 ? 0 : covered.left, free = innerWidth - from;
+  for (const e of [bar, hint]) e.style.left = `${from + free / 2}px`;
+  bar.style.maxWidth = `${free - 12}px`;
+};
 new ResizeObserver(measure).observe(lab.panel);
 new MutationObserver(measure).observe(lab.panel, { attributes: true });
 addEventListener('resize', measure);

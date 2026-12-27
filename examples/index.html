@@ -150,8 +150,12 @@
       .tiles img { width:100%; height:auto; aspect-ratio:8/5; object-fit:cover; display:block; }
       .tiles b { font-size:15px; line-height:1.25; margin:10px 12px 3px; }
       .tiles span { font-size:13px; line-height:1.4; color:#b7c6d8; margin:0 12px 12px; }
+      /* The first one is twice as large. */
+      .tiles a:first-child { grid-column:span 2; grid-row:span 2; }
+      .tiles a:first-child img { flex:1 1 0; min-height:0; }
+      .tiles a:first-child b { font-size:18px; }
       .tryouts a.btn { display:inline-flex; align-items:center; min-height:44px; font-size:13.5px; }
-      @media(max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles a:first-child{grid-row:auto}.tiles a:first-child img{flex:none;aspect-ratio:8/5}}
       @media(max-width:420px){.tryouts{padding:14px 12px}.tiles{gap:9px}.tiles b{font-size:14px;margin:9px 9px 3px}.tiles span{margin:0 9px 10px}}
     </style>
   </head>
@@ -213,6 +217,7 @@
           <a class="btn primary" href="./features/index.html">All features</a>
         </div>
         <div class="tiles">
+          <a href="./features/fur/index.html"><img loading="lazy" src="./hub/field/fur.jpg" alt="A red fox with thick fur in golden light" width="800" height="500" /><b>Fur you can brush</b><span>Stroke the fox, wet it, let it shake itself dry, change its coat</span></a>
           <a href="./features/open-water/index.html"><img loading="lazy" src="./hub/field/open-water.jpg" alt="A boat on a rough sea" width="640" height="400" /><b>Open water</b><span>Swell, foam, wakes and what lies below</span></a>
           <a href="./features/buildings/index.html"><img loading="lazy" src="./hub/field/buildings.jpg" alt="A harbour town at dusk, mirrored in the water" width="640" height="400" /><b>Buildings from rules</b><span>A town, a skyline, a cottage: roll another one</span></a>
           <a href="./features/ground-tracks/index.html"><img loading="lazy" src="./hub/field/ground-tracks.jpg" alt="A small red car leaves tracks in deep snow" width="640" height="400" /><b>Ground that remembers</b><span>Tracks and prints in snow, sand, mud and grass</span></a>

@@ -394,9 +394,10 @@ function frame(dt: number, alpha: number): void {
   pipeline.render(dt, undefined, under);
 }
 
-let told = 0;
+let told = 0, frames = 0;
 function show(dt: number, alpha: number, ms: number): void {
   if (pipeline.failed) return;
+  frames++;
   frame(dt, alpha);
   shade.style.opacity = String(dark);
   shade.style.visibility = dark > 0 ? 'visible' : 'hidden';
@@ -438,27 +439,26 @@ const drawn = (dt: number): Promise<void> => new Promise((done) => requestAnimat
   show(dt, 1, 16);
   done();
 }));
-Object.assign(window, {
-  openWater: {
-    ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
-    stats: () => ({ backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, failed: pipeline.failed }),
-    /** Go to a place and a moment in it, a little of the sea before it. */
-    at: (id: PlaceId, t = 0) => {
-      next = PLACES.find((p) => p.id === id)!;
-      touring = false;
-      arrive();
-      dark = 0;
-      since = Math.max(0, t - 0.8);
-      for (let i = 0; i < 16; i++) frame(0.05, 1);
-      return drawn(0);
-    },
-    /** Let time go by, `each` seconds a frame. */
-    run: async (seconds: number, each = 1 / 30) => {
-      for (let i = 0; i < Math.round(seconds / each); i++) {
-        steer(each / 2);
-        steer(each / 2);
-        await drawn(each);
-      }
-    },
+const forScripts = {
+  ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
+  stats: () => ({ frames, backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, failed: pipeline.failed }),
+  /** Go to a place and a moment in it, a little of the sea before it. */
+  at: (id: PlaceId, t = 0) => {
+    next = PLACES.find((p) => p.id === id)!;
+    touring = false;
+    arrive();
+    dark = 0;
+    since = Math.max(0, t - 0.8);
+    for (let i = 0; i < 16; i++) frame(0.05, 1);
+    return drawn(0);
   },
-});
+  /** Let time go by, `each` seconds a frame. */
+  run: async (seconds: number, each = 1 / 30) => {
+    for (let i = 0; i < Math.round(seconds / each); i++) {
+      steer(each / 2);
+      steer(each / 2);
+      await drawn(each);
+    }
+  },
+};
+Object.assign(window, { openWater: forScripts, __fresnel: forScripts });
