@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 35 · young tree review fixes pushed · feat/tree-youth
+
+Merged rc.85 at 58a9f957. [Opening earlier designs](studio-trees.md#opening-saved-trees-on-rc85) gives the per-species cutoffs. An unchanged generation-1 grove of 200 mature oaks uses the instanced path again. Changed shapes keep the original model, including through a rename. Edit tree warns when saving a shape change will replace it. Generation-1 trellises keep their old mesh. The requested rounding changes the unreleased generation-2 fingerprint to `778ba48a5eab0829`.
+
+39 stand and compatibility tests passed. The reference covers both tiers and three levels from rc.85, with byte digests at the boundaries. In a separate comparison, 240 trellises agreed in vertex and index counts and centimetre-rounded positions across Node 24 and Chromium. The recovery test passed, as did browser device loss in the editor and forest on software WebGL 2 and WebGPU. I checked all ten screenshots including retry after the canvas changed and warm-up failed. The full regression pass, including the rename smoke, is pending.
+
+**Suggested release text** — Keep wind and distant views for compatible trees in existing projects. Rename older designs safely and retry graphics recovery without losing the planted age.
+
 ## Job 27 · verified · feat/tree-youth
 
 Merged main at 60f8dd22 (rc.83) in b980fe62. The review's fitted leaves, curled cards, willow closure, transmitted light and ground shade remain. Generation 2 uses fingerprint `0a60e16e5c9c2604`. [The original generation-1 oak](../../tests/fixtures/oak-rc83.glb) was exported with the rc.83 Studio code in Chromium. The stand leaves those bytes intact and requests Grow again. Only that explicit action regenerates it with the original settings. [Age sheet with the same cameras](studio-proof/trees-afterreviewyoung.jpg) at ae3c2e23.
