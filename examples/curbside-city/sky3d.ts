@@ -440,6 +440,13 @@ const snowShadowDay = new THREE.Color(0.40, 0.48, 0.60);
 const snowSunDay = new THREE.Color(0.78, 0.85, 0.96);
 const stormColTmp = new THREE.Color();
 const lightTmp = new THREE.Vector3();
+const violetTmp = new THREE.Color();
+const luminance = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+/** The colour of the painted clouds at night (`island/sky.ts`), of luminance 1. */
+const NIGHT_VIOLET = new THREE.Color(0.18, 0.18, 0.28);
+NIGHT_VIOLET.multiplyScalar(1 / luminance(NIGHT_VIOLET));
+/** And so much brighter, to stand out against a sky of the same hue. */
+const NIGHT_LIFT = 1.5;
 
 /** Per-session controller wrapping the page-owned `CachedSkyClouds` slot. */
 export class CurbsideSky3d {
@@ -732,6 +739,11 @@ export class CurbsideSky3d {
       // Keep moonlit silhouettes clearly readable against the night sky.
       skyTopTmp.multiplyScalar(THREE.MathUtils.lerp(1.0, 1.15, night));
       sunTmp.multiplyScalar(THREE.MathUtils.lerp(1.0, 0.55, night));
+      // The painted clouds' violet, as bright as the moon and the town make them: the moon alone leaves them a murky teal.
+      const violet = 0.85 * night * (1 - stormAmt);
+      for (const c of [skyTopTmp, skyShadowTmp, skyHorizTmp, sunTmp, cirrusTmp]) {
+        c.lerp(violetTmp.copy(NIGHT_VIOLET).multiplyScalar(NIGHT_LIFT * luminance(c)), violet);
+      }
     }
     cs.uniforms.skyTop.value.copy(skyTopTmp);
     cs.uniforms.skyShadow.value.copy(skyShadowTmp);
