@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 87 complete (`feat/storm-water` @ `bced64fd`, ready to land; **Curbside waits!**)
+
+- Branched cleanly from `origin/main` (`65cd9db9`), merged `origin/feat/water-pro` (`44b7f0b6`), enabled by default on **Storm Rescue `high` & `ultra` WebGPU only** (`phone`, `medium`, WebGL 2 untouched; `?waterPro=0` dev opt-out for A/B timing; added `ultra` entry in `tiers.ts`).
+- **3 zero-compromise TSL early-outs** cut `HIGH` harbour cost from `+2.54 ms` to **`+0.39 ms` total** (`+0.13 ms` render + `0.26 ms` compute, **PASS `<= 1.5 ms`**!):
+  - `breakerFoam.ts`: uniform `If(state.greaterThan(0.31), ...)` skips 5 foam texture taps in calm harbour.
+  - `waterOptics.ts`: `If(sunStrength > 0.01 && cGain > 0.01 && depth ∈ [-0.1, 8.5], ...)` skips 6 trig caustic waves in deep water & night.
+  - `shorePhysics.ts`: `If(coastInside > 0.002 && depth ∈ [-1.2, 12.0], ...)` skips 4 explicit-LOD `coastTex` gradient taps + multi-line breaker trig beyond the 12 m surf zone.
+- **Measured on Quadro P1000 (`1280×720`, `governor=0`, `0` app errors, `RENDER` & `COMPUTE` split):**
+  - `HIGH` harbour (`scale = 1.0`): warmed `OFF2/3` `13.05 / 13.17 ms` (`13.11 ms`) → `PRO1/2` **`13.28 / 13.19 ms` render + `0.261 ms` compute** (**`+0.39 ms` total**, `rAF` `10.7–11.5 ms`).
+  - `ULTRA` harbour (`scale = 0.9`): `OFF1/2` `14.65 / 14.31 ms` (`14.48 ms`) → `PRO1` **`14.56 ms` render + `1.756 ms` compute** (**`+1.84 ms` total**, down from `+4.57 ms`, `rAF` `10.0 ms`).
+  - **Boat seating (`<= 3 cm`):** GPU FFT Y hard-clamped to **`±2.5 cm`**; harbour `hullY - sea.sample().height` delta `OLD` vs `PRO` is **`0.8 cm`** (`high`) / **`0.7 cm`** (`ultra`).
+  - **Effects & tests:** `rainRippleSlope`, `spots` (searchlight & lighthouse), and `foamTexNode` (wakes) remain active atop `PRO`. `vitest`: `7/7` files **`44/44`** (`swell_max_diff = 0.0000cm`). Proofs: `docs/benchmarks/j87_storm_water.md` + `docs/benchmarks/j87_proof/*.webp`.
+- **Curbside Low Key waterline (`(-62, 1.8, 152)`) diagnosis — Curbside waits!**
+  - Tested `origin/feat/water-in-games` (`20d9de7a`) with `?gputime=1&governor=0`, `40+` warmed samples, `0` errors: the **`21 ms` GPU render spike did NOT reproduce** (`LK_OFF` `6.43 / 6.25 ms` → `LK_PRO` **`6.80 / 6.82 ms`**, max `7.29 ms`, only **`+0.47 ms` render + `0.255 ms` compute**).
+  - **HOWEVER, `fft.update()` causes a real wall-clock `rAF p95` stall:** `LK_OFF` `19.2–28.1 ms` & `LK_NO_FFT` **`20.4 ms`** vs **`53.4–68.1 ms`** on every single run with `fft.update()`'s 32 per-frame Stockham compute dispatches active. **Curbside should wait** until `fft.update()` batches/reduces per-frame compute dispatches (or staggers cascades).
+  - Starting **Job 88** (read-only real-GPU check of `origin/feat/buildings` @ `e9617ef3`) next.
+
 ## 2026-12-27 — Job 86 complete (`feat/curbside-tracks` @ `bb742dbd`, ready to land)
 
 - Clean branch `feat/curbside-tracks` from `origin/main` (`65cd9db9`), **no URL switch, no new setting, all towns & all tiers** (`phone`/`low`/`medium` `512²` / 2 MiB, `high`/`ultra` `1024²` / 8 MiB).
