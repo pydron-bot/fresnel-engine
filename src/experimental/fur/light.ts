@@ -45,19 +45,21 @@ export class FurLightingModel extends LightingModel {
     // How much fur lies between this spot and the light.
     const nl = dot(normal, L).toVar(), deep = float(1).sub(height), path = deep.div(max(nl, 0).mul(0.85).add(0.2)).add(max(nl.negate().sub(0.06), 0).mul(9)).toVar();
     const through = exp(path.mul(vec3(1).sub(tint.clamp(0, 0.96)).mul(0.5).add(0.36)).negate()).toVar(), clear = exp(path.mul(-0.95)).toVar();
-    const light = (lightColor as V3).mul(open.mul(0.6).add(0.4)).toVar();
+    // Light from behind is seen where the eye looks past the body: along its edge, where only fur is in the way.
+    const edge = float(1).sub(max(dot(normal, V), 0)), past = exp(deep.mul(-0.95).sub(max(nl.negate().sub(0.48), 0).mul(6))).mul(pow(edge, 7).mul(2.3).add(0.05));
+    const light = (lightColor as V3).mul(pow(open, 1.6).mul(0.85).add(0.15)).toVar();
     // Dry hair is rough and every one a little askew, so its highlight is wide and weak; water makes it sharp.
     const tight = mix(0.34, 0.13, wet);
-    const white = bell(sum, -0.1, tight).mul(sqrt(round.mul(0.5).add(0.5))).mul(wet.mul(0.16).add(0.11));
-    const second = bell(sum, 0.16, 0.42).mul(exp(round.mul(3).sub(2.7))).mul(0.5);
-    const behind = bell(sum, 0.02, 0.36).mul(exp(round.mul(-3.4).sub(3.4))).mul(glow).mul(1.9).mul(wet.mul(-0.45).add(1));
+    const white = bell(sum, -0.1, tight).mul(sqrt(round.mul(0.5).add(0.5))).mul(wet.mul(0.24).add(0.05));
+    const second = bell(sum, 0.16, 0.42).mul(exp(round.mul(3).sub(2.7))).mul(0.35);
+    const behind = bell(sum, 0.02, 0.36).mul(exp(round.mul(-3.4).sub(3.4))).mul(glow).mul(12).mul(wet.mul(-0.45).add(1));
     // Most of what one sees has gone from hair to hair: it hardly knows which way a single one points.
-    const soft = mix(sl, 1, 0.55).mul(nl.mul(0.62).add(0.38).max(0)).mul(0.3183);
+    const soft = mix(sl, 1, 0.55).mul(nl.mul(0.88).add(0.12).max(0)).mul(0.3183);
     const r = reflectedLight as unknown as Record<'directDiffuse' | 'directSpecular', Sum>, front = max(nl.add(0.35), 0).min(1).toVar();
     r.directDiffuse.addAssign(light.mul(tint).mul(soft).mul(through));
     r.directSpecular.addAssign(light.mul(white.add(tint.mul(second))).mul(shine).mul(clear).mul(front).min(4));
-    r.directSpecular.addAssign(light.mul(pow(tint, vec3(0.32))).mul(behind).mul(clear).min(4));
-    r.directDiffuse.addAssign(light.mul(pow(tint.add(0.02), vec3(0.8))).mul(vec3(1, 0.5, 0.26)).mul(max(nl.negate(), 0)).mul(thin).mul(0.13));
+    r.directSpecular.addAssign(light.mul(pow(tint, vec3(0.65))).mul(behind).mul(past).min(5));
+    r.directDiffuse.addAssign(light.mul(pow(tint.add(0.02), vec3(0.8))).mul(vec3(1, 0.5, 0.26)).mul(max(nl.negate(), 0)).mul(thin).mul(0.4));
   }
 
   override indirect(builder: NodeBuilder): void {

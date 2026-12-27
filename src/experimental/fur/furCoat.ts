@@ -2,12 +2,13 @@ import {
   BufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedBufferAttribute, InterleavedBufferAttribute, Matrix4, Mesh, PerspectiveCamera, Quaternion, Ray, Sphere, Vector2, Vector3,
   type BufferGeometry, type Camera, type Material, type NodeMaterial, type SkinnedMesh, type WebGPURenderer,
 } from 'three/webgpu';
+import { max, min } from 'three/tsl';
 import type { QualityTier } from '../../core/quality';
 import { BrushField } from './brush';
 import { FUR_LOOKS, furDetail, furLimitsFor, mixLooks, readyLook, type FurDetail, type FurLimits, type FurLook, type FurLookName, type ReadyLook } from './coat';
 import { dropMaterial, shellMaterial, skinMaterial, strandMaterial } from './materials';
 import { growRoots, type FurRoots } from './roots';
-import { furSkin, furUniforms, type FurUniforms } from './strand';
+import { furSkin, furUniforms, type F, type FurUniforms } from './strand';
 
 /** Strands that throw shadows live on this layer: `light.shadow.camera.layers.enable(FUR_SHADOW_LAYER)` makes them count. */
 export const FUR_SHADOW_LAYER = 11;
@@ -39,7 +40,7 @@ export interface FurCoatOptions {
   /** One of {@link FUR_LOOKS}, or your own (default 'fox'). */
   coat?: FurLookName | FurLook;
   tier?: QualityTier;
-  /** Instead of what the tier gives. */
+  /** Instead of what the tier gives. With `strands` alone there is no undercoat besides. */
   limits?: Partial<FurLimits>;
   /** Up to this distance, metres, every strand is drawn (default 2.2). */
   near?: number;
@@ -81,6 +82,7 @@ export class FurCoat {
   detail: FurDetail | null = null;
   private readonly level: FurDetail = { strands: 1, shells: 0, skin: 0 };
   readonly strands: Mesh | null = null;
+  readonly undercoat: Mesh | null = null;
   readonly shells: Mesh | null = null;
   readonly drops: Mesh | null = null;
   private readonly shadows: Mesh | null = null;
@@ -110,18 +112,20 @@ export class FurCoat {
 
   constructor(readonly mesh: Mesh | SkinnedMesh, o: FurCoatOptions = {}) {
     const { coat = 'fox', tier = 'high', near = 2.2, seed = 1 } = o, g = mesh.geometry as BufferGeometry;
-    this.limits = { ...furLimitsFor(tier), ...o.limits };
+    this.limits = { ...furLimitsFor(tier), ...(o.limits?.strands === undefined ? {} : { under: 0 }), ...o.limits };
     this.near = near;
     if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
     if (o.groom) comb(g, o.groom);
     const combed = g.getAttribute('furComb') as BufferAttribute | undefined, tone = g.getAttribute('furTone') as BufferAttribute | undefined;
     if (!combed || !tone) throw TypeError('FurCoat: give a groom, or a geometry with furComb and furTone');
     const skinned = (mesh as SkinnedMesh).isSkinnedMesh === true, skeleton = this.skeleton = skinned ? (mesh as SkinnedMesh).skeleton : null;
-    const { strands, segments, shells, shadow, drops } = this.limits, points = g.getAttribute('position').count;
+    const { strands, segments, under, shells, shadow, drops } = this.limits, points = g.getAttribute('position').count;
     const roots = this.roots = growRoots({
       position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, index: g.index!.array, comb: combed.array, tone: tone.array,
       ...(skinned ? { skinIndex: g.getAttribute('skinIndex').array, skinWeight: g.getAttribute('skinWeight').array } : {}),
-    }, strands, { seed });
+    }, strands + under, { seed });
+    // Two matrices for each bone in one uniform buffer; WebGL 2 promises 16 KB of it.
+    if (skeleton && skeleton.bones.length > 128) throw RangeError(`${skeleton.bones.length} bones: at most 128`);
     this.look = readyLook(typeof coat === 'string' ? FUR_LOOKS[coat] : coat);
     this.from = readyLook(typeof coat === 'string' ? FUR_LOOKS[coat] : coat);
     this.to = this.from;
@@ -133,7 +137,7 @@ export class FurCoat {
 
     this.before = mesh.material;
     mesh.material = skinMaterial(field, u, skin, skinned);
-    const buffers = strandBuffers(roots);
+    const guards = Math.min(roots.count, strands), fine = roots.count - guards, buffers = strandBuffers(roots, 0, guards);
     const bound = new Sphere();
     g.computeBoundingSphere();
     bound.copy(g.boundingSphere!);
@@ -148,14 +152,17 @@ export class FurCoat {
       return it;
     };
     if (roots.count) {
-      this.strands = add(ribbon(segments, buffers, roots.count), strandMaterial(field, u, skin, skinned, roots.longest, roots.reach, { rim: shells > 0, count: roots.count }), 1);
+      // How many of all are undercoat is the coat's own: the fine strands take it on first, the others what is left.
+      const share = fine / roots.count, more = fine ? (s: F): F => max(s.sub(share), 0).div(Math.max(1e-3, 1 - share)) : undefined;
+      this.strands = add(ribbon(segments, buffers, guards), strandMaterial(field, u, skin, skinned, roots.longest, roots.reach, { rim: shells > 0, count: guards, under: more }), 1);
+      if (fine) this.undercoat = add(ribbon(3, strandBuffers(roots, guards, fine), fine), strandMaterial(field, u, skin, skinned, roots.longest, roots.reach, { count: fine, under: (s) => min(s.div(share), 1), curls: 0.3 }), 1);
       if (shadow) {
-        this.shadows = add(ribbon(3, buffers, Math.min(shadow, roots.count)), strandMaterial(field, u, skin, skinned, roots.longest, roots.reach, { shadow: true, count: roots.count }), 0);
+        this.shadows = add(ribbon(3, buffers, Math.min(shadow, guards)), strandMaterial(field, u, skin, skinned, roots.longest, roots.reach, { shadow: true, count: guards }), 0);
         this.shadows.castShadow = true;
         this.shadows.layers.set(FUR_SHADOW_LAYER);
       }
       if (drops) {
-        this.drops = add(quad(buffers, Math.min(drops, roots.count)), dropMaterial(field, u, skin, skinned, roots.longest, roots.reach), 3);
+        this.drops = add(quad(buffers, Math.min(drops, guards)), dropMaterial(field, u, skin, skinned, roots.longest, roots.reach), 3);
         this.drops.visible = false;
       }
     }
@@ -197,10 +204,10 @@ export class FurCoat {
   /** Each frame, after the animation. The renderer's height sets how wide a strand must be to be seen. */
   update(dt: number, camera: Camera, renderer?: WebGPURenderer | null): void {
     const { u, mesh, skeleton } = this;
-    dt = Math.min(0.1, Math.max(0, dt));
+    dt = dt > 0 ? Math.min(0.1, dt) : 0;
     this.now += dt;
     u.time.value = this.now;
-    u.wet.value = Math.min(1, Math.max(0, this.wet));
+    u.wet.value = this.wet > 0 ? Math.min(1, this.wet) : 0;
     u.fling.value += dt;
     u.hold.value = this.field.hold;
     u.rise.value = this.field.rise;
@@ -222,9 +229,11 @@ export class FurCoat {
     u.keep.value = keep;
     u.layers.value = always ? 1 - level.skin : level.shells;
     u.plain.value = always ? level.skin : Math.max(level.skin, level.shells);
-    if (this.strands) {
-      this.strands.visible = keep > 0.004;
-      (this.strands.geometry as InstancedBufferGeometry).instanceCount = Math.min(this.roots.count, Math.ceil(this.roots.count * Math.min(1, keep * 1.12)));
+    for (let k = 0; k < 2; k++) {
+      const it = k ? this.undercoat : this.strands, all = k ? this.limits.under : this.limits.strands;
+      if (!it) continue;
+      it.visible = keep > 0.004;
+      (it.geometry as InstancedBufferGeometry).instanceCount = Math.ceil(all * Math.min(1, keep * 1.12));
     }
     if (this.shells) this.shells.visible = u.layers.value > 0.01;
     if (this.drops) this.drops.visible = (u.wet.value > 0.02 || u.fling.value < 2.2) && keep > 0.5;
@@ -315,7 +324,7 @@ export class FurCoat {
    */
   brush(point: Vector3, moved: Vector3, { radius = 0.03, pressure = 0.8 }: { radius?: number; pressure?: number } = {}): number {
     const l = moved.length();
-    if (!(l > 0) || !(radius > 0)) return 0;
+    if (!(l > 0) || !(l < Infinity) || !(radius > 0) || !(pressure > 0)) return 0;
     this.pose();
     const { posed: p, turned: n, mesh, back, field } = this, mx = moved.x / l, my = moved.y / l, mz = moved.z / l, r2 = radius * radius, g = mesh.geometry;
     const index = this.skeleton ? g.getAttribute('skinIndex').array : null, weight = this.skeleton ? g.getAttribute('skinWeight').array : null, rest = g.getAttribute('normal').array, { data } = this.u.bones;
@@ -324,7 +333,7 @@ export class FurCoat {
     let touched = 0;
     for (let i = 0, count = p.length / 3; i < count; i++) {
       const dx = p[i * 3] - point.x, dy = p[i * 3 + 1] - point.y, dz = p[i * 3 + 2] - point.z, d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= r2) continue;
+      if (!(d2 < r2)) continue;
       // The way along the skin here, and nothing on the far side of a thin part.
       const nl = Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) || 1, nx = n[i * 3] / nl, ny = n[i * 3 + 1] / nl, nz = n[i * 3 + 2] / nl, into = mx * nx + my * ny + mz * nz;
       const wx = mx - nx * into, wy = my - ny * into, wz = mz - nz * into, wl = Math.hypot(wx, wy, wz);
@@ -364,7 +373,7 @@ export class FurCoat {
   /** Triangles that the coat asks for in a picture, without shadows. */
   get triangles(): number {
     const of = (m: Mesh | null): number => (!m?.visible ? 0 : (m.geometry.index!.count / 3) * (m.geometry as InstancedBufferGeometry).instanceCount);
-    return this.mesh.geometry.index!.count / 3 + of(this.strands) + of(this.shells) + of(this.drops);
+    return this.mesh.geometry.index!.count / 3 + of(this.strands) + of(this.undercoat) + of(this.shells) + of(this.drops);
   }
 
   /** Takes the coat off again. */
@@ -372,7 +381,7 @@ export class FurCoat {
     const mine = this.mesh.material as Material;
     this.mesh.material = this.before;
     mine.dispose();
-    for (const it of [this.strands, this.shells, this.drops, this.shadows]) {
+    for (const it of [this.strands, this.undercoat, this.shells, this.drops, this.shadows]) {
       if (!it) continue;
       it.removeFromParent();
       // The layers share the mesh's own buffers, which stay.
@@ -403,11 +412,13 @@ function comb(g: BufferGeometry, groom: FurGroom): void {
 }
 
 type Buffers = Record<string, InstancedBufferAttribute | InterleavedBufferAttribute>;
-function strandBuffers(r: FurRoots): Buffers {
-  const lie = new InstancedInterleavedBuffer(r.lie, 12), tone = new InstancedInterleavedBuffer(r.tone, 8);
+/** The strands from `from` on, `count` of them. */
+function strandBuffers(r: FurRoots, from: number, count: number): Buffers {
+  const part = <T extends Float32Array | Int8Array | Uint8Array | Uint16Array>(a: T, size: number): T => a.subarray(from * size, (from + count) * size) as T;
+  const lie = new InstancedInterleavedBuffer(part(r.lie, 12), 12), tone = new InstancedInterleavedBuffer(part(r.tone, 8), 8);
   return {
-    furPlace: new InstancedBufferAttribute(r.place, 4), furNormal: new InterleavedBufferAttribute(lie, 4, 0, true), furLie: new InterleavedBufferAttribute(lie, 4, 4, true), furTuft: new InterleavedBufferAttribute(lie, 4, 8, true),
-    furTint: new InterleavedBufferAttribute(tone, 4, 0, true), furWeights: new InterleavedBufferAttribute(tone, 4, 4, true), furCorner: new InstancedBufferAttribute(r.corner, 4), furBones: new InstancedBufferAttribute(r.bones, 4),
+    furPlace: new InstancedBufferAttribute(part(r.place, 4), 4), furNormal: new InterleavedBufferAttribute(lie, 4, 0, true), furLie: new InterleavedBufferAttribute(lie, 4, 4, true), furTuft: new InterleavedBufferAttribute(lie, 4, 8, true),
+    furTint: new InterleavedBufferAttribute(tone, 4, 0, true), furWeights: new InterleavedBufferAttribute(tone, 4, 4, true), furCorner: new InstancedBufferAttribute(part(r.corner, 4), 4), furBones: new InstancedBufferAttribute(part(r.bones, 4), 4),
   };
 }
 

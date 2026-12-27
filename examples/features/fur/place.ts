@@ -24,7 +24,8 @@ const hash2 = (p: N<'vec2'>, s: number): F => fract(sin(dot(p, vec2(127.1, 311.7
 /** Out of focus lights: one soft disc in some of the cells of a grid. */
 function discs(p: N<'vec2'>, seed: number, share: number): { on: F; hue: F } {
   const cell = floor(p), at = fract(p).sub(0.5), r = hash2(cell, seed), off = vec2(hash2(cell, seed + 7.1).sub(0.5), hash2(cell, seed + 13.7).sub(0.5)).mul(0.42), size = mix(0.13, 0.27, hash2(cell, seed + 23.3)), d = length(at.sub(off)).div(size);
-  const disc = smoothstep(1, 0.86, d).mul(mix(0.72, 1, smoothstep(0.4, 0.95, d)));
+  // Softer towards the middle, brighter at the edge, as a lens draws them.
+  const disc = smoothstep(1, 0.78, d).mul(mix(0.55, 1, smoothstep(0.2, 0.95, d)));
   return { on: disc.mul(step(1 - share, r)).mul(mix(0.35, 1, hash2(cell, seed + 31.9))), hue: hash2(cell, seed + 41.3) };
 }
 
@@ -35,21 +36,26 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   const wood = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition)).toVar(), a = atan(d.x, d.z.negate()).toVar(), e = d.y.toVar(), flat = normalize(vec3(d.x, 0.12, d.z)), g = max(dot(d, normalize(vec3(SUN.x, 0.34, SUN.z))), 0).toVar(), g2 = max(dot(flat, normalize(vec3(SUN.x, 0.12, SUN.z))), 0);
     const high = smoothstep(-0.02, 0.5, e), floor0 = smoothstep(0.015, -0.1, e);
-    const summer = mix(mix(vec3(0.03, 0.055, 0.03), vec3(0.006, 0.02, 0.022), high), vec3(0.02, 0.032, 0.01), floor0).add(vec3(0.36, 0.21, 0.05).mul(pow(g2, 20)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
+    const summer = mix(mix(vec3(0.02, 0.062, 0.05), vec3(0.004, 0.02, 0.026), high), vec3(0.018, 0.036, 0.014), floor0).add(vec3(0.52, 0.25, 0.05).mul(pow(g2, 20)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
     const snow = mix(mix(vec3(0.05, 0.085, 0.16), vec3(0.012, 0.024, 0.055), high), vec3(0.12, 0.165, 0.26), floor0).add(vec3(0.5, 0.26, 0.13).mul(pow(g2, 14)).mul(mix(1, 0.4, high)));
     // Trunks, soft as shadows.
     const trunk = mx_noise_float(vec2(a.mul(9), e.mul(0.5))).mul(0.5).add(0.5), trunk2 = mx_noise_float(vec2(a.mul(23).add(9), e.mul(0.8))).mul(0.5).add(0.5), dark = mix(1, smoothstep(0.32, 0.62, trunk).mul(0.72).add(0.28).mul(smoothstep(0.25, 0.55, trunk2).mul(0.4).add(0.6)), smoothstep(-0.06, 0.05, e));
-    let c = mix(summer, snow, winter).mul(dark).toVar() as unknown as V3;
+    const c = mix(summer, snow, winter).mul(dark).toVar() as unknown as V3;
     const sunny = vec3(1.0, 0.5, 0.1), leaf = vec3(0.3, 0.42, 0.06), cold = vec3(0.75, 0.86, 1);
     const p = vec2(a, e), over = smoothstep(-0.02, 0.1, e);
     const layers: [number, number, number, number][] = small ? [[8.5, 0.5, 0.4, 0.42], [15, 9.2, 0.5, 0.5]] : [[7, 0.5, 0.3, 0.3], [11, 5.5, 0.42, 0.42], [18, 9.2, 0.5, 0.55]];
     for (const [k, s, share, bright] of layers) {
       const q = p.mul(k).add(s), o = discs(q as unknown as N<'vec2'>, s, share);
       const tint = mix(mix(leaf, sunny, smoothstep(0.25, 0.8, o.hue.mul(0.5).add(g2.mul(0.6)))), mix(cold, vec3(1, 0.6, 0.3), pow(g2, 9)), winter);
-      c = c.add(tint.mul(o.on).mul(bright).mul(pow(g2, 12).mul(1.9).add(0.09)).mul(over).mul(smoothstep(0.75, 0.3, e))) as unknown as V3;
+      c.addAssign(tint.mul(o.on).mul(bright).mul(pow(g2, 12).mul(1.9).add(0.09)).mul(over).mul(smoothstep(0.75, 0.3, e)));
     }
+    // Mist lies over the ground and takes the light; beams come down through it from the sun, and drift.
+    const low = pow(smoothstep(0.2, 0, abs(e.add(0.012))), 2), haze = mix(mix(vec3(0.05, 0.115, 0.085), vec3(0.62, 0.34, 0.09), pow(g2, 6)), vec3(0.42, 0.42, 0.5).mul(pow(g2, 5).mul(0.85).add(0.16)), winter);
+    c.assign(mix(c, haze, low.mul(0.55)));
+    const from = vec2(a.sub(Math.atan2(SUN.x, -SUN.z)), e.sub(0.42)), turn = atan(from.x, from.y.negate()), beams = mx_noise_float(vec2(turn.mul(7.5), time.mul(0.035))).add(mx_noise_float(vec2(turn.mul(19).add(4), time.mul(0.05))).mul(0.45)).mul(0.6).add(0.42).clamp(0, 1);
+    c.addAssign(mix(vec3(0.72, 0.4, 0.1), vec3(0.45, 0.36, 0.34), winter).mul(beams.mul(beams)).mul(pow(g2, 9)).mul(smoothstep(-0.12, 0.12, e)).mul(0.5));
     // The low sun through the leaves.
-    c = c.add(mix(vec3(1.4, 0.86, 0.36), vec3(1.3, 0.72, 0.36), winter).mul(pow(g, 34).mul(0.6).add(pow(g, 160).mul(1.7))).mul(over)) as unknown as V3;
+    c.addAssign(mix(vec3(1.4, 0.86, 0.36), vec3(1.3, 0.72, 0.36), winter).mul(pow(g, 34).mul(0.6).add(pow(g, 160).mul(1.7))).mul(over));
     return vec4(c, 1);
   });
   const back = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -61,9 +67,9 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
 
   // ---- The ground: moss and earth, or snow, lost in the distance.
   const ground = new THREE.MeshStandardNodeMaterial({ roughness: 1, transparent: true, depthWrite: true });
-  const p = positionWorld.xz, n1 = mx_noise_float(p.mul(3.1)), n2 = mx_noise_float(p.mul(17)), n3 = mx_noise_float(p.mul(71));
-  const moss = mix(vec3(0.016, 0.032, 0.009), vec3(0.045, 0.075, 0.016), n2.mul(0.6).add(n3.mul(0.5)).add(0.45).clamp(0, 1)), earth = mix(vec3(0.022, 0.017, 0.01), vec3(0.05, 0.036, 0.02), n3.mul(0.5).add(0.5)), snowy = vec3(0.5, 0.55, 0.64).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
-  ground.colorNode = mix(mix(earth, moss, smoothstep(-0.25, 0.2, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
+  const p = positionWorld.xz, n1 = mx_noise_float(p.mul(3.1)), n2 = mx_noise_float(p.mul(17)), n3 = mx_noise_float(p.mul(71)), blades0 = mx_noise_float(vec2(p.x.mul(150).add(n2.mul(3)), p.y.mul(44)));
+  const moss = mix(vec3(0.02, 0.044, 0.01), vec3(0.085, 0.13, 0.026), n2.mul(0.5).add(blades0.mul(0.6)).add(0.42).clamp(0, 1)), earth = mix(vec3(0.03, 0.03, 0.013), vec3(0.075, 0.066, 0.03), n3.mul(0.4).add(blades0.mul(0.3)).add(0.5)), snowy = vec3(0.66, 0.71, 0.8).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
+  ground.colorNode = mix(mix(earth, moss, smoothstep(-0.6, -0.05, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
   ground.opacityNode = smoothstep(2.6, 1.0, length(p));
   const floorMesh = new THREE.Mesh(new THREE.CircleGeometry(2.65, 48).rotateX(-Math.PI / 2), ground);
   floorMesh.receiveShadow = true;
@@ -95,11 +101,11 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
     vGrass.assign(vec3(t, look.x, look.z));
     return root.add(vec3(0, high.mul(t).mul(float(1).sub(t.mul(0.18))), 0)).add(bend).add(side.mul(positionGeometry.x).mul(look.w).mul(float(1).sub(t.mul(t).mul(0.75))));
   })();
-  const green = mix(vec3(0.03, 0.075, 0.016), vec3(0.085, 0.13, 0.024), vGrass.y), dry = vec3(0.2, 0.14, 0.05), tip = mix(green, dry, step(0.8, vGrass.z).mul(0.8));
-  grass.colorNode = mix(tip.mul(mix(0.2, 1.5, vGrass.x)), vec3(0.46, 0.51, 0.6).mul(mix(0.7, 1.1, vGrass.x)), smoothstep(0.1, 0.9, winter.mul(1.5).sub(float(1).sub(vGrass.x).mul(0.3))));
+  const green = mix(vec3(0.045, 0.115, 0.022), vec3(0.13, 0.2, 0.036), vGrass.y), dry = vec3(0.3, 0.21, 0.075), tip = mix(green, dry, step(0.8, vGrass.z).mul(0.8));
+  grass.colorNode = mix(tip.mul(mix(0.2, 1.5, vGrass.x)), vec3(0.6, 0.65, 0.74).mul(mix(0.7, 1.1, vGrass.x)), smoothstep(0.1, 0.9, winter.mul(1.5).sub(float(1).sub(vGrass.x).mul(0.3))));
   // Lit as the ground is, on both sides.
   grass.normalNode = transformNormalToView(vec3(0, 1, 0));
-  (grass as unknown as { emissiveNode: THREE.Node }).emissiveNode = tip.mul(vec3(1.5, 1.1, 0.4)).mul(vGrass.x.mul(vGrass.x)).mul(float(1).sub(winter)).mul(1.6);
+  (grass as unknown as { emissiveNode: THREE.Node }).emissiveNode = tip.mul(vec3(1.5, 1.1, 0.4)).mul(vGrass.x.mul(vGrass.x)).mul(float(1).sub(winter)).mul(1.15);
   const field = new THREE.Mesh(blade, grass);
   field.frustumCulled = false;
   field.receiveShadow = true;
@@ -130,7 +136,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   scene.add(air);
 
   // ---- Light.
-  const sun = new THREE.DirectionalLight(0xffdca6, 9), sky2 = new THREE.HemisphereLight(0xdfe4f6, 0xa08050, 2.3), front = new THREE.DirectionalLight(0xfff0dc, 2.9);
+  const sun = new THREE.DirectionalLight(0xffe9be, 4.4), sky2 = new THREE.HemisphereLight(0xdfe4f6, 0xa08050, 1.4), front = new THREE.DirectionalLight(0xfff0dc, 2.9);
   sun.position.copy(SUN).multiplyScalar(4).add(new THREE.Vector3(0, 0.25, 0));
   sun.target.position.set(0, 0.25, 0);
   sun.castShadow = true;
@@ -141,7 +147,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   sun.shadow.normalBias = 0.002;
   front.position.set(1.1, 0.95, 1.7);
   scene.add(sun, sun.target, sky2, front);
-  const warm = [new THREE.Color(0xffdca6), new THREE.Color(0xffc48c)], over = [new THREE.Color(0xdfe4f6), new THREE.Color(0xa9c4ff)], under = [new THREE.Color(0xa08050), new THREE.Color(0x8ea6cf)];
+  const warm = [new THREE.Color(0xffe9be), new THREE.Color(0xffd0a0)], over = [new THREE.Color(0xdfe4f6), new THREE.Color(0xa9c4ff)], under = [new THREE.Color(0xa08050), new THREE.Color(0x8ea6cf)];
   return {
     winter, sun,
     update(dt, w) {
@@ -149,11 +155,11 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
       wind.value.copy(w);
       const k = winter.value;
       sun.color.lerpColors(warm[0], warm[1], k);
-      sun.intensity = 9 - 2.4 * k;
+      sun.intensity = 4.4 - 0.6 * k;
       sky2.color.lerpColors(over[0], over[1], k);
       sky2.groundColor.lerpColors(under[0], under[1], k);
-      sky2.intensity = 2.3 - 0.5 * k;
-      front.intensity = 2.9 - 0.8 * k;
+      sky2.intensity = 1.4 + 0.1 * k;
+      front.intensity = 2.9 - 0.9 * k;
     },
   };
 }

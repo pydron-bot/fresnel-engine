@@ -47,23 +47,23 @@ export interface FurLook {
 
 export const FUR_LOOKS = {
   fox: {
-    length: 1, vary: 0.45, lie: 1, under: 0.5, underLength: 0.62, width: 0.0006, clump: 0.36, curl: 0.012, turns: 0.7, frizz: 0.26, droop: 0.1, soft: 1,
-    main: 0xe8893a, light: 0xfaf0e2, dark: 0x33221c, marks: 1, base: 0xc08a5c, ticking: 0.16, shine: 1, glow: 1, frost: 0,
+    length: 1, vary: 0.36, lie: 1, under: 0.6, underLength: 0.64, width: 0.00046, clump: 0.42, curl: 0.012, turns: 0.7, frizz: 0.26, droop: 0.1, soft: 1,
+    main: 0xe08428, light: 0xfaf0e2, dark: 0x2c1d18, marks: 1, base: 0xa8683a, ticking: 0.12, shine: 1, glow: 1, frost: 0,
   },
   silky: {
-    length: 1.95, vary: 0.25, lie: 1.22, under: 0.28, underLength: 0.5, width: 0.00055, clump: 0.62, curl: 0.03, turns: 0.9, frizz: 0.12, droop: 0.62, soft: 1.5,
+    length: 1.95, vary: 0.25, lie: 1.22, under: 0.28, underLength: 0.5, width: 0.00046, clump: 0.62, curl: 0.03, turns: 0.9, frizz: 0.12, droop: 0.62, soft: 1.5,
     main: 0xc9a27a, light: 0xfaf1e2, dark: 0x5a3c2a, marks: 0.85, base: 0x9a7a5c, ticking: 0.02, shine: 1.7, glow: 0.9, frost: 0,
   },
   lamb: {
-    length: 0.82, vary: 0.2, lie: 0.45, under: 0.35, underLength: 0.7, width: 0.0007, clump: 0.86, curl: 0.17, turns: 1.9, frizz: 0.12, droop: 0.05, soft: 0.5,
-    main: 0xeee0c8, light: 0xfff8ec, dark: 0x3a302c, marks: 0.8, base: 0xc8ae8c, ticking: 0, shine: 0.55, glow: 1.1, frost: 0,
+    length: 0.62, vary: 0.2, lie: 0.4, under: 0.35, underLength: 0.7, width: 0.0006, clump: 0.9, curl: 0.26, turns: 1.25, frizz: 0.08, droop: 0.05, soft: 0.5,
+    main: 0xe6d6ba, light: 0xf6ecdc, dark: 0x3a302c, marks: 0.8, base: 0x9c825f, ticking: 0, shine: 0.55, glow: 1.1, frost: 0,
   },
   velvet: {
     length: 0.24, vary: 0.12, lie: 0.62, under: 0.1, underLength: 0.8, width: 0.0006, clump: 0.05, curl: 0, turns: 0, frizz: 0.1, droop: 0, soft: 0.35,
     main: 0x3b5fae, light: 0x8fb0e6, dark: 0x18224a, marks: 0.75, base: 0x24386e, ticking: 0, shine: 0.3, glow: 1.25, frost: 0,
   },
   winter: {
-    length: 1.28, vary: 0.4, lie: 0.86, under: 0.6, underLength: 0.7, width: 0.0006, clump: 0.5, curl: 0.02, turns: 0.8, frizz: 0.32, droop: 0.05, soft: 0.8,
+    length: 1.28, vary: 0.4, lie: 0.86, under: 0.6, underLength: 0.7, width: 0.00048, clump: 0.5, curl: 0.02, turns: 0.8, frizz: 0.32, droop: 0.05, soft: 0.8,
     main: 0xeef2f6, light: 0xffffff, dark: 0x8f98a6, marks: 0.6, base: 0xc0c9d6, ticking: 0.04, shine: 0.9, glow: 1.15, frost: 0.75,
   },
 } as const satisfies Record<string, FurLook>;
@@ -93,6 +93,8 @@ export interface FurLimits {
   /** Strands, and pieces along each. */
   strands: number;
   segments: number;
+  /** Strands of undercoat besides, of three pieces and hardly curled: they make a coat dense for little. */
+  under: number;
   /** Layers of shells under them, 0 for none. */
   shells: number;
   /** Strands that throw a shadow. */
@@ -106,8 +108,8 @@ export interface FurLimits {
  * is a strand.
  */
 export function furLimitsFor(tier: QualityTier): FurLimits {
-  const [strands, segments, shells, shadow, drops] = { phone: [8500, 5, 11, 0, 260], low: [8500, 5, 11, 0, 260], medium: [22_000, 6, 12, 5000, 700], high: [105_000, 6, 0, 12_000, 1600], ultra: [190_000, 7, 0, 20_000, 2600] }[tier];
-  return { strands, segments, shells, shadow, drops };
+  const [strands, segments, under, shells, shadow, drops] = { phone: [8500, 5, 0, 11, 0, 260], low: [8500, 5, 0, 11, 0, 260], medium: [22_000, 6, 0, 12, 5000, 700], high: [58_000, 6, 100_000, 0, 12_000, 1600], ultra: [104_000, 7, 220_000, 0, 20_000, 2600] }[tier];
+  return { strands, segments, under, shells, shadow, drops };
 }
 
 /** How much of the coat is strands, layers and plain skin, 0 to 1 each. */

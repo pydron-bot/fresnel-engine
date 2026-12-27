@@ -54,11 +54,14 @@ function frosted(u: FurUniforms, c: V3, t: F, seed: F): V3 {
 }
 
 /** The strands themselves: ribbons that face the eye, never narrower than a pixel, but fainter instead. */
-export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, longest: number, reach: number, o: { shadow?: boolean; rim?: boolean; count: number }): NodeMaterial {
+export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, longest: number, reach: number, o: { shadow?: boolean; rim?: boolean; count: number; under?: (share: F) => F; curls?: number }): NodeMaterial {
   const h = handed(), m = new FurMaterial(o.shadow ? 'fur-strand-shadow' : 'fur-strands', spotOf(h, u));
   m.side = DoubleSide;
   m.positionNode = Fn(() => {
-    const shape = attribute<'vec2'>('position', 'vec2'), t = shape.y, { root, tone } = strandRoot(field, u, skin, skinned, longest, reach), s = strandAt(root, t, u), at = s.at.toVar(), along = s.along.div(max(length(s.along), 1e-6)).toVar();
+    const shape = attribute<'vec2'>('position', 'vec2'), t = shape.y, { root, tone } = strandRoot(field, u, skin, skinned, longest, reach);
+    if (o.under) root.under = o.under(root.under);
+    root.curls = o.curls ?? 1;
+    const s = strandAt(root, t, u), at = s.at.toVar(), along = s.along.div(max(length(s.along), 1e-6)).toVar();
     const from = (modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)) as unknown as V4).xyz.sub(at).toVar(), far = length(from).toVar(), look = from.div(far), side = normalize(cross(along, look));
     const rank = float(instanceIndex).div(o.count), stays = smoothstep(0, 0.12, u.keep.mul(1.12).sub(rank));
     // Shorter hair is finer. A strand is widest past its middle and ends in a point.
@@ -73,7 +76,8 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
     // Light and colour.
     const high = t.mul(s.own).div(max(s.coat, 1e-5)).mul(1.02).min(1).toVar(), own = fract(root.seed.mul(23.3));
     const ticked = step(float(1).sub(u.ticking), fract(root.seed.mul(71.9))).mul(float(1).sub(s.under)).mul(smoothstep(0.5, 0.82, t)).mul(float(1).sub(tone.x));
-    const pure = toned(u, tone).mul(mix(0.78, 1.18, own)).toVar();
+    // One tuft is a little lighter than the next.
+    const pure = toned(u, tone).mul(mix(0.78, 1.18, own)).mul(mix(0.8, 1.2, fract(root.tuftSeed.mul(7.31)))).toVar();
     const grown = mix(rooted(u, pure, tone), pure, smoothstep(s.under.mul(0.3).add(0.05), s.under.mul(0.4).add(0.5), t)).toVar();
     const colour = frosted(u, mix(grown, u.dark, ticked.mul(0.75)), t, root.seed);
     h.tint.assign(wetted(colour, s.wet));
@@ -95,9 +99,10 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
 
 /** A round spot in each cell of a grid through space: where strands go through the skin, on a mesh without a mapping. */
 function sprouts(p: V3, up: V3, size: F | number): { near: F; own: F; other: F } {
-  const q = p.div(size), cell = floor(q), r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))).mul(43758.5453));
+  // The grid lies askew, so that its rows run along no limb.
+  const q = vec3(dot(p, vec3(0.8138, 0.4698, -0.3420)), dot(p, vec3(-0.5438, 0.8232, -0.1632)), dot(p, vec3(0.2049, 0.3188, 0.9254))).div(size), way = vec3(dot(up, vec3(0.8138, 0.4698, -0.3420)), dot(up, vec3(-0.5438, 0.8232, -0.1632)), dot(up, vec3(0.2049, 0.3188, 0.9254))), cell = floor(q), r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))).mul(43758.5453));
   // Measured across the hair, not along it, or the cells of the grid would show as rings.
-  const off = fract(q).sub(r.sub(0.5).mul(0.42).add(0.5)), d = off.sub(up.mul(dot(off, up)));
+  const off = fract(q).sub(r.sub(0.5).mul(0.56).add(0.5)), d = off.sub(way.mul(dot(off, way)));
   return { near: length(d), own: r.x, other: r.y };
 }
 

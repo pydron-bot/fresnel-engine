@@ -1,7 +1,7 @@
 /** What the fox does: it breathes, looks about, blinks, turns its ears, leans into a hand, and shakes itself dry. */
 import { Bone, Euler, Quaternion, Skeleton, Vector3 } from 'three/webgpu';
 import { SeededRandom } from '../../../src/core/random';
-import { BONES, type BoneName } from './fox';
+import { BONES, lidTurn, SLANT, type BoneName } from './fox';
 
 export function makeBones(): { bones: Bone[]; skeleton: Skeleton; root: Bone } {
   const bones = BONES.map(([name, parent, at]) => {
@@ -35,6 +35,10 @@ export const SHAKE = 1.7;
 /** How far a part swings `k` of the way through a shake that reaches it at `from`. */
 const wave = (from: number, k: number): number => Math.sin((k - from) * SHAKE * Math.PI * 2 * 5.4) * ease(from, from + 0.12, k) * (1 - ease(0.62 + from * 0.8, 0.8 + from * 0.8, k));
 
+const LID_BONES = ['lidUL', 'lidUR', 'lidDL', 'lidDR'] as const satisfies readonly BoneName[];
+/** The line through the corners of the left and the right eye. */
+export const TILT = [1, -1].map((s) => new Quaternion().setFromEuler(new Euler(0, s * SLANT.out, s * SLANT.up, 'YXZ')));
+
 export class Acting {
   /** How shut the eyes are. */
   readonly lids = { left: 0, right: 0 };
@@ -50,7 +54,7 @@ export class Acting {
   private readonly pitch = new Follow(0.02, 3.4);
   private readonly roll = new Follow(0.06, 3);
   private readonly lean = new Follow(0, 3);
-  private readonly shut = new Follow(0, 9);
+  private readonly shut = new Follow(0, 7);
   private readonly ears = [{ turn: new Follow(0, 11), fold: new Follow(0, 9), next: 1.7, flick: 0 }, { turn: new Follow(0, 11), fold: new Follow(0, 9), next: 3.1, flick: 0 }];
   private nextLook = 3.6;
   private nextBlink = 1.6;
@@ -59,8 +63,11 @@ export class Acting {
   private readonly eyes = { x: new Follow(0, 16), y: new Follow(0, 16) };
   private readonly palm = { side: 0, high: 0, head: 0, back: 0 };
   private handFor = 0;
+  private readonly seen = { side: 0, up: 0 };
+  private seenFor = 0;
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly q = new Quaternion();
+  private readonly untilt = new Quaternion();
   private readonly chestY: number;
 
   constructor(bones: readonly Bone[], private readonly toCamera: () => number) {
@@ -77,6 +84,13 @@ export class Acting {
     this.handFor = 0.35;
   }
 
+  /** Something moves before it, off to the side and up as seen from the front, -1 to 1: it looks there. */
+  watch(side: number, up: number): void {
+    this.seen.side = Math.max(-1, Math.min(1, side));
+    this.seen.up = Math.max(-1, Math.min(1, up));
+    this.seenFor = 1.6;
+  }
+
   shake(): void {
     if (this.shaking < 0) this.shaking = 0;
   }
@@ -87,6 +101,16 @@ export class Acting {
 
   private set(name: BoneName, pitch: number, yaw: number, roll: number): void {
     this.bone[name].quaternion.copy(this.q.setFromEuler(this.e.set(pitch, yaw, roll)));
+  }
+
+  /** Turns the lids about the lines through the corners of the eyes. */
+  close(left: number, right: number): void {
+    this.lids.left = left;
+    this.lids.right = right;
+    for (let i = 0; i < 4; i++) {
+      const b = this.bone[LID_BONES[i]], tilt = TILT[i & 1], half = lidTurn(i < 2, i & 1 ? right : left) / 2;
+      b.quaternion.copy(tilt).multiply(this.q.set(Math.sin(half), 0, 0, Math.cos(half))).multiply(this.untilt.copy(tilt).conjugate());
+    }
   }
 
   update(dt: number): void {
@@ -107,6 +131,15 @@ export class Acting {
       this.eyes.x.at = away ? (random.next() - 0.5) * 0.3 : 0.05;
       this.eyes.y.at = (random.next() - 0.5) * 0.12;
     }
+    this.seenFor -= dt;
+    if (!hand && this.seenFor > 0) {
+      const { side, up } = this.seen;
+      this.yaw.at = this.toCamera() * 0.85 + side * 0.42;
+      this.pitch.at = 0.02 - up * 0.2;
+      this.eyes.x.at = side * 0.32;
+      this.eyes.y.at = up * 0.24;
+      this.nextLook = Math.max(this.nextLook, 0.8);
+    }
     if (hand) {
       // Into the hand: the head tips towards it and up, the body gives a little.
       this.yaw.at = this.toCamera() * 0.55 + hand.side * 0.24 * (1 - hand.head * 0.6);
@@ -121,10 +154,10 @@ export class Acting {
     if ((this.nextBlink -= dt) < 0) { this.slow = random.next() < 0.35; this.blink = 0; this.nextBlink = 2.4 + random.next() * 3.6; }
     this.blink += dt;
     const long = this.slow ? 1.15 : 0.26, blink = this.blink < long ? Math.sin((this.blink / long) * Math.PI) ** (this.slow ? 0.8 : 0.6) : 0;
-    this.shut.at = joy > 0.35 ? 0.4 + 0.62 * ease(0.35, 0.8, joy) : 0.16;
+    // Stroked, it closes its eyes for good; half closed for long it would look cross.
+    this.shut.at = joy > (this.shut.at > 0.5 ? 0.22 : 0.4) ? 1 : 0.06;
     const shaken = this.shaking >= 0 ? ease(0, 0.12, this.shakes) * (1 - ease(0.8, 1, this.shakes)) : 0, closed = Math.min(1, Math.max(this.shut.step(dt), blink, shaken));
-    this.lids.left = closed;
-    this.lids.right = Math.min(1, closed * (1 + 0.04 * joy));
+    this.close(closed, Math.min(1, closed * (1 + 0.04 * joy)));
 
     // Ears: each on its own, towards the hand, back when the head is stroked.
     for (let i = 0; i < 2; i++) {

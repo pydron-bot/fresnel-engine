@@ -5,13 +5,20 @@
 import { gridLine, SmoothShape, surfaceOf, type P3, type Part, type Surface } from './smooth';
 
 /** The head is drawn at its own size and place, and then made a little larger and set lower: a young fox. */
-const LARGER = 1.13, DRAWN: P3 = [0, 0.43, 0.045], SET: P3 = [0, 0.419, 0.05];
+const LARGER = 1.2, DRAWN: P3 = [0, 0.43, 0.045], SET: P3 = [0, 0.419, 0.05];
 export const atHead = (x: number, y: number, z: number): P3 => [(x - DRAWN[0]) * LARGER + SET[0], (y - DRAWN[1]) * LARGER + SET[1], (z - DRAWN[2]) * LARGER + SET[2]];
 const asDrawn = (x: number, y: number, z: number): P3 => [(x - SET[0]) / LARGER + DRAWN[0], (y - SET[1]) / LARGER + DRAWN[1], (z - SET[2]) / LARGER + DRAWN[2]];
-const eye = { x: 0.0315, y: 0.4805, z: 0.114, r: 0.0128 }, [ex, ey, ez] = atHead(eye.x, eye.y, eye.z);
+const eye = { x: 0.0305, y: 0.4795, z: 0.1085, r: 0.0138 }, [ex, ey, ez] = atHead(eye.x, eye.y, eye.z);
 export const EYE = { x: ex, y: ey, z: ez, r: eye.r * LARGER };
 const nose: P3 = [0, 0.4475, 0.2];
 export const NOSE = atHead(...nose);
+
+/** An eye opens a little to its side, its outer corner a little higher. Radians, about z, then y. */
+export const SLANT = { out: 0.4, up: 0.09 };
+/** How far the edges of the lids stand above and below the middle of the eye when they are drawn; and open, and shut. */
+const LIDS = { up: { drawn: 0.5, open: 0.84, shut: -0.36 }, down: { drawn: -0.45, open: -0.56, shut: -0.4 } } as const;
+/** How far a lid has turned from the place it was drawn at, about the line through the corners. */
+export const lidTurn = (upper: boolean, shut: number): number => { const l = upper ? LIDS.up : LIDS.down; return l.drawn - (l.open + (l.shut - l.open) * shut); };
 
 /** The line the tail runs along, from the back round the left side to the front, and how thick it is under the fur. */
 const TAIL = curved([
@@ -32,7 +39,8 @@ function curved(line: readonly (readonly [number, number, number, number])[]): [
 export const BONES = [
   ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.12, -0.1]], ['chest', 1, [0, 0.24, -0.02]], ['neck', 2, [0, 0.35, 0.03]], ['head', 3, [0, 0.43, 0.055]],
   ['earL', 4, atHead(0.038, 0.518, 0.052)], ['earR', 4, atHead(-0.038, 0.518, 0.052)],
-  ['tail1', 0, [0.05, 0.052, -0.232]], ['tail2', 7, [0.186, 0.047, -0.15]], ['tail3', 8, [0.181, 0.046, 0.05]], ['tail4', 9, [0.055, 0.042, 0.182]],
+  ['lidUL', 4, [EYE.x, EYE.y, EYE.z]], ['lidUR', 4, [-EYE.x, EYE.y, EYE.z]], ['lidDL', 4, [EYE.x, EYE.y, EYE.z]], ['lidDR', 4, [-EYE.x, EYE.y, EYE.z]],
+  ['tail1', 0, [0.05, 0.052, -0.232]], ['tail2', 11, [0.186, 0.047, -0.15]], ['tail3', 12, [0.181, 0.046, 0.05]], ['tail4', 13, [0.055, 0.042, 0.182]],
 ] as const satisfies readonly (readonly [string, number, P3])[];
 export type BoneName = (typeof BONES)[number][0];
 export const bone = (name: BoneName): number => BONES.findIndex(([n]) => n === name);
@@ -69,14 +77,14 @@ const ALL: readonly (Part & Coat)[] = [
     ...[-0.01, 0, 0.01].map((t, i): Part & Coat => ({ name: `hindtoe${n}${i}`, a: [s * 0.107 + t, 0.0125, 0.0845 - Math.abs(t) * 0.4], radii: [0.0062, 0.0098, 0.0115], melt: 0.0045, bones: [['root', 1]], long: 0.0065, lie: [0, -0.5, 1], flat: 0.85 })),
   ]),
   { name: 'neck', a: [0, 0.32, 0.018], b: [0, 0.44, 0.052], ra: 0.062, rb: 0.047, melt: 0.05, bones: [['neck', 1]], long: 0.046, lie: (x, _y, z) => [x * 7, -1, z > 0.05 ? 0.1 : -0.3], flat: 0.6 },
-  { name: 'skull', a: [0, 0.488, 0.068], radii: [0.056, 0.05, 0.062], melt: 0.03, bones: [['head', 1]], long: 0.0125, lie: SWEPT, flat: 0.82 },
-  { name: 'brow', a: [0, 0.503, 0.1], radii: [0.036, 0.024, 0.028], melt: 0.02, bones: [['head', 1]], long: 0.0095, lie: SWEPT, flat: 0.85 },
+  { name: 'skull', a: [0, 0.485, 0.064], radii: [0.0565, 0.0465, 0.063], melt: 0.03, bones: [['head', 1]], long: 0.0125, lie: SWEPT, flat: 0.82 },
+  { name: 'brow', a: [0, 0.4965, 0.1], radii: [0.038, 0.0235, 0.028], melt: 0.026, bones: [['head', 1]], long: 0.0095, lie: SWEPT, flat: 0.85 },
   ...both((s, n) => [
     { name: 'cheek' + n, a: [s * 0.038, 0.4555, 0.082], radii: [0.03, 0.028, 0.034], melt: 0.025, bones: [['head', 1]], long: 0.034, lie: [s * 1, -0.55, -0.6], flat: 0.66 },
     { name: 'muzzleside' + n, a: [s * 0.0125, 0.4445, 0.163], radii: [0.0125, 0.0115, 0.022], melt: 0.014, bones: [['head', 1]], long: 0.0055, lie: [s * 0.8, -0.35, -1], flat: 0.86 },
   ]),
-  { name: 'muzzle', a: [0, 0.4625, 0.112], b: [0, 0.4495, 0.18], ra: 0.029, rb: 0.0125, melt: 0.022, bones: [['head', 1]], long: 0.0055, lie: [0, 0.2, -1], flat: 0.88 },
-  { name: 'chin', a: [0, 0.4335, 0.125], b: [0, 0.432, 0.165], ra: 0.016, rb: 0.0085, melt: 0.012, bones: [['head', 1]], long: 0.008, lie: [0, -0.4, -1], flat: 0.75 },
+  { name: 'muzzle', a: [0, 0.4655, 0.112], b: [0, 0.4505, 0.18], ra: 0.03, rb: 0.0135, melt: 0.024, bones: [['head', 1]], long: 0.0055, lie: [0, 0.2, -1], flat: 0.88 },
+  { name: 'chin', a: [0, 0.437, 0.098], b: [0, 0.4315, 0.166], ra: 0.021, rb: 0.0088, melt: 0.016, bones: [['head', 1]], long: 0.008, lie: [0, -0.4, -1], flat: 0.75 },
   ...both((s, n) => [
     { name: 'socket' + n, a: [s * (eye.x + 0.005), eye.y, eye.z + 0.0115], radii: [0.0125, 0.0085, 0.0085], turn: [0, 0, s * 0.3], melt: 0.012, carve: true, bones: [['head', 1]], long: 0.005, lie: [s, 0.3, -1], flat: 0.9 },
   ]),
@@ -126,9 +134,9 @@ export function buildFox(fine = 1): FoxModel {
     gridLine(-0.17, 0.27, (x) => fine * (Math.abs(x) < 0.074 ? 0.0052 : 0.0078)),
     gridLine(-0.012, 0.58, (y) => fine * (y > 0.39 ? 0.0046 : y < 0.03 ? 0.0052 : 0.0085)),
     gridLine(-0.29, 0.25, (z) => fine * (z > 0.085 && z < 0.22 ? 0.0052 : 0.0078)));
-  const ears = [ear(1, fine), ear(-1, fine)], count = body.position.length / 3 + ears.reduce((n, e) => n + e.position.length / 3, 0);
+  const extra = [ear(1, fine), ear(-1, fine), lid(1, true, fine), lid(-1, true, fine), lid(1, false, fine), lid(-1, false, fine)], count = body.position.length / 3 + extra.reduce((n, e) => n + e.position.length / 3, 0);
   const model: FoxModel = {
-    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), index: new Uint32Array(body.index.length + ears.reduce((n, e) => n + e.index.length, 0)),
+    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), index: new Uint32Array(body.index.length + extra.reduce((n, e) => n + e.index.length, 0)),
     skinIndex: new Uint16Array(count * 4), skinWeight: new Float32Array(count * 4), comb: new Float32Array(count * 4), tone: new Float32Array(count * 4),
   };
   model.position.set(body.position);
@@ -158,15 +166,15 @@ export function buildFox(fine = 1): FoxModel {
     model.tone[i * 4 + 3] = (0.25 + (0.75 * open) / 4) * (0.55 + 0.45 * smooth(0, 0.07, y));
   }
   let at = n, face = body.index.length;
-  ears.forEach((e, k) => {
+  extra.forEach((e) => {
     model.position.set(e.position, at * 3);
     model.normal.set(e.normal, at * 3);
     model.index.set(e.index.map((v) => v + at), face);
     e.fur.forEach((f, i) => {
       const o = at + i;
-      model.tone.set([f.light, f.dark, 1, f.open], o * 4);
+      model.tone.set([f.light, f.dark, f.thick ?? 1, f.open], o * 4);
       comb(model, o, f.lie[0], f.lie[1], f.lie[2], f.flat, f.long);
-      model.skinIndex.set([bone(k ? 'earR' : 'earL'), bone('head'), 0, 0], o * 4);
+      model.skinIndex.set([bone(e.bone), bone('head'), 0, 0], o * 4);
       model.skinWeight.set([f.turns, 1 - f.turns, 0, 0], o * 4);
     });
     at += e.position.length / 3;
@@ -202,10 +210,10 @@ function paint(tone: Float32Array, i: number, x: number, y: number, z: number, n
     const bridge = z > 0.15 ? smooth(0.0075, 0.013, ax + (0.4615 - y) * 0.4) : 1;
     light = Math.max(light, head * below * bridge * smooth(0.02, 0.07, z + ax * 0.5));
     // Small light spots over the eyes, and the dark streak from the eye down to the muzzle.
-    light = Math.max(light, 0.45 * Math.exp(-(((ax - 0.021) / 0.008) ** 2) - ((y - 0.504) / 0.006) ** 2) * smooth(0.08, 0.1, z));
+    light = Math.max(light, 0.16 * Math.exp(-(((ax - 0.021) / 0.008) ** 2) - ((y - 0.504) / 0.006) ** 2) * smooth(0.08, 0.1, z));
     const t = clamp((z - 0.122) / 0.045), sx = 0.0245 - 0.0095 * t, sy = 0.4715 - 0.013 * t;
     dark = Math.max(dark, 0.8 * Math.exp(-(((ax - sx) / 0.0046) ** 2) - ((y - sy) / 0.0062) ** 2) * smooth(0.115, 0.128, z) * (1 - smooth(0.165, 0.18, z)));
-    dark = Math.max(dark, 0.95 * (1 - smooth(0.0125, 0.018, Math.hypot(ax - eye.x, y - eye.y, (z - eye.z) * 0.6))));
+    dark = Math.max(dark, 0.85 * (1 - smooth(0.012, 0.0172, Math.hypot(ax - eye.x, y - eye.y, (z - eye.z) * 0.6))));
     dark = Math.max(dark, 0.7 * (1 - smooth(0.012, 0.018, Math.hypot(x, y - nose[1], z - nose[2]))));
   }
   if (tail > 0.3) {
@@ -243,15 +251,36 @@ function strongest(m: FoxModel, i: number, weight: Float32Array): void {
   for (let k = 0; k < 4; k++) m.skinWeight[i * 4 + k] /= sum;
 }
 
-interface EarFur { light: number; dark: number; lie: P3; flat: number; long: number; open: number; turns: number }
+interface PatchFur { light: number; dark: number; lie: P3; flat: number; long: number; open: number; turns: number; thick?: number }
+type Patch = Surface & { fur: PatchFur[]; bone: BoneName };
+
+/** Half of a shell round the eye, a little puffed: a lid. Its edge is a line from corner to corner, dark and bare. */
+function lid(s: 1 | -1, upper: boolean, fine: number): Patch {
+  const across = Math.max(8, Math.round(16 / fine)), deep = Math.max(4, Math.round(7 / fine)), k = upper ? 1 : -1, from = LIDS[upper ? 'up' : 'down'].drawn, position: number[] = [], normal: number[] = [], index: number[] = [], fur: PatchFur[] = [];
+  const co = Math.cos(s * SLANT.out), so = Math.sin(s * SLANT.out), cu = Math.cos(s * SLANT.up), su = Math.sin(s * SLANT.up);
+  const turned = (x: number, y: number, z: number): P3 => { const a = x * cu - y * su, b = x * su + y * cu; return [a * co + z * so, b, z * co - a * so]; };
+  for (let j = 0; j <= deep; j++) for (let i = 0; i <= across; i++) {
+    const v = j / deep, a = (i / across) * Math.PI, e = from + k * 1.75 * Math.pow(v, 1.25), r = EYE.r * (1.045 + 0.035 * smooth(0, 0.35, v) * Math.sin(a)), out = turned(Math.cos(a), Math.sin(a) * Math.sin(e), Math.sin(a) * Math.cos(e));
+    position.push(EYE.x * s + out[0] * r, EYE.y + out[1] * r, EYE.z + out[2] * r);
+    normal.push(...out);
+    const way = turned(s * 0.35, k * Math.cos(e), -k * Math.sin(e)), rim = 1 - smooth(0.1, 0.24, v);
+    fur.push({ light: (upper ? 0.06 : 0.45) * (1 - rim) * smooth(0.25, 0.5, v), dark: 0.95 * (1 - smooth(0.14, upper ? 0.34 : 0.42, v)), lie: way, flat: 0.8, long: 0.0016 + 0.0034 * smooth(0.1, 0.6, v), open: 0.9, turns: 1, thick: smooth(0.04, 0.12, v) * smooth(0.02, 0.12, Math.sin(a)) });
+  }
+  for (let j = 0; j < deep; j++) for (let i = 0; i < across; i++) {
+    const a = j * (across + 1) + i, b = a + 1, c = a + across + 1, d = c + 1;
+    if (upper) index.push(a, c, b, b, c, d);
+    else index.push(a, b, c, b, d, c);
+  }
+  return { position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index), fur, bone: `lid${upper ? 'U' : 'D'}${s > 0 ? 'L' : 'R'}` as BoneName };
+}
 
 /** One ear: a leaf, wide at the bottom and pointed, folded into a cup that opens forward and a little outward. */
-function ear(s: 1 | -1, fine: number): Surface & { fur: EarFur[] } {
-  const across = Math.max(6, Math.round(14 / fine)), up = Math.max(6, Math.round(16 / fine)), HIGH = 0.09, WIDE = 0.0365;
-  const root: P3 = [s * 0.0335, 0.501, 0.055], U = unit([s * 0.3, 1, -0.06]), F = unit(minus([s * 0.42, 0, 1], U)), R = cross(U, F);
-  const position: number[] = [], index: number[] = [], fur: EarFur[] = [];
+function ear(s: 1 | -1, fine: number): Patch {
+  const across = Math.max(6, Math.round(14 / fine)), up = Math.max(6, Math.round(16 / fine)), HIGH = 0.098, WIDE = 0.0395;
+  const root: P3 = [s * 0.0335, 0.492, 0.055], U = unit([s * 0.3, 1, -0.06]), F = unit(minus([s * 0.42, 0, 1], U)), R = cross(U, F);
+  const position: number[] = [], index: number[] = [], fur: PatchFur[] = [];
   for (const side of [0, 1]) for (let j = 0; j <= up; j++) for (let i = 0; i <= across; i++) {
-    const u = (i / across) * 2 - 1, v = j / up, w = WIDE * Math.pow(1 - Math.pow(v, 1.55), 0.86) * (0.82 + 0.18 * smooth(0, 0.25, v)) + 0.0005;
+    const u = (i / across) * 2 - 1, v = j / up, w = WIDE * Math.pow(1 - Math.pow(v, 1.55), 0.86) * (0.6 + 0.4 * smooth(0, 0.3, v)) + 0.0005;
     // The cup is deepest low down; the back of the ear is a little thicker than the fold itself.
     const round = 1 - u * u, deep = -(0.019 * (1 - v * 0.75)) * round - (side ? 0 : 0.0042 * round * (1 - v * 0.6)) + 0.004 * v * v, bow = 0.004 * Math.sin(v * Math.PI) * s;
     const x = u * w + bow, h = v * HIGH;
@@ -277,7 +306,7 @@ function ear(s: 1 | -1, fine: number): Surface & { fur: EarFur[] } {
     const l = Math.hypot(normal[k], normal[k + 1], normal[k + 2]) || 1;
     for (let q = 0; q < 3; q++) normal[k + q] /= l;
   }
-  return { position: p, normal, index: I, fur };
+  return { position: p, normal, index: I, fur, bone: s > 0 ? 'earL' : 'earR' };
 }
 
 function cross(a: P3, b: P3): P3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }

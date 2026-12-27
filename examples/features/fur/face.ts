@@ -1,19 +1,21 @@
 /** The parts of the face that are not fur: eyes with lids, the nose, the mouth and the whiskers. */
 import * as THREE from 'three/webgpu';
 import { atan, cameraPosition, dot, float, length, max, mix, modelWorldMatrixInverse, mx_noise_float, normalize, normalView, positionGeometry, positionViewDirection, pow, reflect, sin, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl';
-import { atHead, EYE, NOSE } from './fox';
+import { TILT } from './acting';
+import { atHead, EYE, lidTurn, NOSE } from './fox';
 import { gridLine, SmoothShape, surfaceOf } from './smooth';
 
 export interface Face {
   /** Hang this on the head bone; its origin is the one of the model at rest. */
   readonly root: THREE.Group;
-  /** The colour of the fur on the lids. */
-  readonly tint: THREE.Color;
   /** 0 open, 1 closed. */
   lids(left: number, right: number): void;
   /** Where the eyes look, in the head's space. */
   look(to: THREE.Vector3): void;
 }
+
+/** Where the upper and the lower edge stand when nothing has turned them. */
+const LID_DRAWN = [0.5, -0.45];
 
 /** The iris, seen through the bulge of the eye, a tall pupil, a dark ring, and light on the wet surface. */
 function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>): THREE.MeshBasicNodeMaterial {
@@ -35,26 +37,22 @@ function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>): THREE.Mesh
 }
 
 export function makeFace(on: (x: number, y: number, z: number, above?: number) => THREE.Vector3, small: boolean): Face {
-  const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), lids: { upper: THREE.Mesh; lower: THREE.Mesh }[] = [];
+  const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), rims: THREE.Mesh[] = [];
   const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze);
-  // Lids are caps a little larger than the eye that turn about its corners.
-  const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0015, 0.0005, positionGeometry.y), tint = uniform(new THREE.Color(0xe8893a)), fuzz = mx_noise_float(positionGeometry.mul(vec3(2600, 700, 700))).mul(0.3).add(0.6);
-  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).add(vec3(0.12, 0.09, 0.07)).mul(fuzz), vec3(0.05, 0.026, 0.016), max(smoothstep(0.0034, 0.0014, positionGeometry.y).mul(0.7), smoothstep(0.55, 1, positionGeometry.y.div(EYE.r)).mul(0.6))), vec3(0.006, 0.005, 0.005), edge);
-  skin.roughnessNode = mix(0.8, 0.22, edge);
-  for (const s of [1, -1]) {
-    const at = new THREE.Group();
-    at.position.set(s * EYE.x, EYE.y, EYE.z);
-    // The outer corner is higher, and the eye looks a little to its side.
-    at.rotation.set(0, s * 0.34, s * 0.12, 'YXZ');
+  // The lids belong to the fox's skin, so that they have fur; here are their wet black edges.
+  const rim = new THREE.TorusGeometry(EYE.r * 1.055, 0.00085, small ? 5 : 8, small ? 20 : 36, Math.PI).rotateX(Math.PI / 2), wetEdge = new THREE.MeshStandardNodeMaterial({ color: 0x0b0807, roughness: 0.24 });
+  [1, -1].forEach((s, i) => {
     const b = new THREE.Mesh(ball, eye);
+    b.name = 'eye';
     b.scale.setScalar(EYE.r);
-    b.position.copy(at.position);
+    b.position.set(s * EYE.x, EYE.y, EYE.z);
     root.add(b);
-    const upper = new THREE.Mesh(cap, skin), lower = new THREE.Mesh(cap, skin);
-    at.add(upper, lower);
+    const at = new THREE.Group();
+    at.position.copy(b.position);
+    at.quaternion.copy(TILT[i]);
+    for (let k = 0; k < 2; k++) { const edge = new THREE.Mesh(rim, wetEdge); rims.push(edge); at.add(edge); }
     root.add(at);
-    lids.push({ upper, lower });
-  }
+  });
 
   // The nose: an egg with two holes, and a fold down the middle.
   const [nx, ny, nz] = NOSE, nose = new SmoothShape([
@@ -77,8 +75,8 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
     const through = points.map(([x, y, z]) => { const p = on(...atHead(x, y, z)); return p.addScaledVector(way.copy(p).sub(on(...atHead(x, y, z), 0.004)).normalize(), -lift); });
     root.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(through), small ? 14 : 28, r, 5), lip));
   };
-  line2([[0, 0.4405, 0.2], [0, 0.437, 0.198], [0, 0.4335, 0.195]], 0.0009, 0.0026);
-  for (const k of [1, -1]) line2([[0, 0.4335, 0.196], [k * 0.004, 0.432, 0.192], [k * 0.009, 0.4322, 0.185], [k * 0.0145, 0.4345, 0.175], [k * 0.0195, 0.438, 0.163], [k * 0.024, 0.4425, 0.15]], 0.001, 0.003);
+  line2([[0, 0.4405, 0.2], [0, 0.437, 0.198], [0, 0.4335, 0.195]], 0.0008, 0.0034);
+  for (const k of [1, -1]) line2([[0, 0.4335, 0.194], [k * 0.004, 0.432, 0.191], [k * 0.009, 0.4322, 0.185], [k * 0.0135, 0.4338, 0.177], [k * 0.0172, 0.4362, 0.169]], 0.0008, 0.0026);
 
   // Whiskers.
   const hairs: number[] = [], index: number[] = [];
@@ -97,14 +95,9 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   root.add(new THREE.Mesh(wg, whisker));
 
   const face: Face = {
-    root, tint: tint.value,
+    root,
     lids(left, right) {
-      for (let i = 0; i < 2; i++) {
-        // Open they show an almond, closed they meet a little below the middle.
-        const shut = i ? right : left;
-        lids[i].upper.rotation.x = -0.82 + 1.27 * shut;
-        lids[i].lower.rotation.x = Math.PI + 0.5 - 0.05 * shut;
-      }
+      for (let i = 0; i < 4; i++) rims[i].rotation.x = lidTurn(i % 2 === 0, i < 2 ? left : right) - LID_DRAWN[i % 2];
     },
     look(to) { gaze.value.copy(to).normalize(); },
   };

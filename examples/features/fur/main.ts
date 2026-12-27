@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, renderOutput, screenUV, smoothstep, length as len, vec2, vec4 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
-import { FUR_LOOKS, FUR_SHADOW_LAYER, FurCoat, type FurLookName } from 'fresnel-engine/experimental';
+import { FUR_SHADOW_LAYER, FurCoat, type FurLookName } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, computeSafePixelRatio, detectDevice, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { observeLoss, restoreView } from '../restoreView';
@@ -75,17 +75,14 @@ function view(): void {
 
 // ---- Weather and water.
 const wind = new THREE.Vector3();
-let breeze = 0.3, wetTo = 0, drying = -1, showWet = 0, clock = 0, frames = 0, touched = false;
+let soaked = false, breeze = 0.3, wetTo = 0, drying = -1, showWet = 0, clock = 0, frames = 0, touched = false;
 function setCoat(name: string): void {
   coat.grow(name as FurLookName, running ? 1.5 : 0);
   winterTo = name === 'winter' ? 1 : 0;
-  lidTo.set(FUR_LOOKS[name as FurLookName].main);
-  if (!running) lidNow.copy(lidTo);
   if (!running) place.winter.value = winterTo;
   for (const [id, b] of Object.entries(coats)) b.classList.toggle('on', id === name);
 }
 let winterTo = 0;
-const lidTo = new THREE.Color(), lidNow = new THREE.Color();
 function shake(): void {
   if (acting.shakes >= 0) return;
   acting.shake();
@@ -139,15 +136,15 @@ addEventListener('resize', measure);
 // ---- Fingers.
 const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), was = new THREE.Vector3(), moved = new THREE.Vector3(), local = new THREE.Vector3();
 interface Finger { x: number; y: number; brush: boolean; fresh: boolean }
-const fingers = new Map<number, Finger>();
+const fingers = new Map<number, Finger>(), spot = new THREE.Vector3(), FACE = new THREE.Vector3(0, 0.48, 0.12);
 function under(x: number, y: number) {
   camera.updateMatrixWorld();
   ray.setFromCamera(pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
   return coat.hit(ray.ray);
 }
-const finger = { radius: 0.036, pressure: 0.6 };
+const finger = { radius: 0.038, pressure: 0.6 };
 /** One step of a stroke, from where the hand was to a spot on the screen. */
-function strokeTo(f: Finger, x: number, y: number, pressure = 0.55): boolean {
+function strokeTo(f: Finger, x: number, y: number, pressure = 0.62): boolean {
   const hit = under(x, y);
   if (!hit) { f.fresh = true; return false; }
   if (!f.fresh) {
@@ -174,11 +171,17 @@ const down = (e: PointerEvent): void => {
 };
 const move = (e: PointerEvent): void => {
   const f = fingers.get(e.pointerId);
+  if (!f?.brush) {
+    // It follows what moves with its eyes.
+    spot.copy(FACE).project(camera);
+    acting.watch(((e.clientX / innerWidth) * 2 - 1 - spot.x) * (innerWidth / innerHeight) * 1.2, (1 - (e.clientY / innerHeight) * 2 - spot.y) * 1.2);
+  }
   if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
   if (f.brush) strokeTo(f, e.clientX, e.clientY);
   else {
-    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    let other: Finger | undefined;
+    for (const g of fingers.values()) if (g !== f) other = g;
     if (other) {
       const before = Math.hypot(f.x - other.x, f.y - other.y), now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
       if (before > 1 && now > 1) zoom = Math.min(2.2, Math.max(0.32, (zoom * before) / now));
@@ -202,21 +205,30 @@ function listen(canvas: HTMLCanvasElement): void {
 }
 listen(renderer.domElement);
 
-// Until somebody touches it, a hand that nobody sees strokes it now and then: over the flank, the chest, the head.
+// Until somebody touches it, a hand strokes it now and then, over the flank, the chest and the head; a ring shows where.
 const STROKES: readonly (readonly (readonly [number, number, number])[])[] = [
-  [[0.09, 0.33, 0.02], [0.13, 0.25, -0.02], [0.15, 0.17, -0.04]], [[0.05, 0.31, 0.12], [-0.02, 0.25, 0.13], [-0.05, 0.18, 0.12]], [[0.02, 0.56, 0.12], [0.05, 0.54, 0.02], [0.07, 0.47, -0.02]], [[0.16, 0.1, 0.12], [0.21, 0.11, 0.05], [0.24, 0.1, -0.02]],
+  [[0.0, 0.34, 0.12], [0.07, 0.28, 0.09], [0.14, 0.17, -0.03]], [[0.01, 0.55, 0.13], [0.03, 0.56, 0.05], [0.07, 0.47, -0.02]], [[0.09, 0.33, 0.02], [0.03, 0.24, 0.1], [-0.05, 0.2, 0.12]], [[0.16, 0.1, 0.12], [0.21, 0.11, 0.05], [0.24, 0.1, -0.02]],
 ];
-const ghost: Finger = { x: 0, y: 0, brush: true, fresh: true }, spot = new THREE.Vector3();
+const ghost: Finger = { x: 0, y: 0, brush: true, fresh: true };
+const hand = document.createElement('div');
+hand.style.cssText = 'position:fixed;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:2px solid #ffffffc0;background:radial-gradient(circle,#ffffff40,#ffffff10 70%);box-shadow:0 0 14px #fff6;box-sizing:border-box;pointer-events:none;z-index:3;opacity:0;transition:opacity .35s;will-change:transform,opacity';
+document.body.append(hand);
+let handShown = false;
 function show(before: number, now: number): void {
-  if (touched || lab.get('wet') !== 0) return;
-  for (let i = 0; i < 4; i++) {
-    const from = 1.4 + i * 4.6, at = (now % 26) - from, long = 1.5;
-    if (at < 0 || at > long || before === now) continue;
+  let shown = false;
+  if (!touched && lab.get('wet') === 0) for (let i = 0; i < 4; i++) {
+    const from = 1 + i * 4.2, at = (now % 24) - from, long = 1.7;
+    if (at < 0 || at > long) continue;
+    shown = at < long - 0.2;
+    if (before === now) continue;
     const t = (at / long) * at / long * (3 - (2 * at) / long), path = STROKES[i], k = Math.min(1, Math.floor(t * 2)), s = t * 2 - k, a = path[k], b = path[k + 1];
     spot.set(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s).project(camera);
     if (at < 0.05) ghost.fresh = true;
-    strokeTo(ghost, ((spot.x + 1) / 2) * innerWidth, ((1 - spot.y) / 2) * innerHeight, 0.6);
+    const x = ((spot.x + 1) / 2) * innerWidth, y = ((1 - spot.y) / 2) * innerHeight;
+    hand.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    strokeTo(ghost, x, y, 0.85);
   }
+  if (shown !== handShown) { handShown = shown; hand.style.opacity = shown ? '1' : '0'; }
 }
 
 function update(dt: number): void {
@@ -226,8 +238,6 @@ function update(dt: number): void {
   const swell = 0.62 + 0.38 * Math.sin(clock * 0.37) + 0.22 * Math.sin(clock * 0.91 + 1);
   wind.set(1, 0.06, 0.32).normalize().multiplyScalar(breeze * 1.15 * swell);
   coat.wind.copy(wind);
-  lidNow.lerp(lidTo, 1 - Math.exp(-dt * 2.5));
-  face.tint.copy(lidNow).multiplyScalar(1 - 0.6 * coat.wet);
   place.winter.value += (winterTo - place.winter.value) * (1 - Math.exp(-dt * 2.2));
   if (drying >= 0) {
     drying += dt;
@@ -239,7 +249,7 @@ function update(dt: number): void {
       lab.set('wet', 0);
     }
   } else coat.wet += (wetTo - coat.wet) * (1 - Math.exp(-dt * (wetTo > coat.wet ? 2.4 : 0.9)));
-  water.textContent = coat.wet > 0.3 ? 'Shake' : 'Water';
+  if (soaked !== coat.wet > 0.3) water.textContent = (soaked = !soaked) ? 'Shake' : 'Water';
   acting.update(dt);
   face.lids(acting.lids.left, acting.lids.right);
   face.look(acting.gaze);
@@ -247,7 +257,7 @@ function update(dt: number): void {
   view();
   // An eye gets used to the light: with the sun at its back it sees everything brighter, so less of it is let in.
   const lit = Math.min(1, Math.max(0, (local.copy(camera.position).sub(middle).normalize().dot(SUN) + 0.25) / 1.05));
-  renderer.toneMappingExposure = 1 - 0.48 * lit * lit * (3 - 2 * lit);
+  renderer.toneMappingExposure = 1.05 - 0.4 * lit * lit * (3 - 2 * lit);
   scene.updateMatrixWorld();
   show(before, clock);
   coat.update(dt, camera, renderer);

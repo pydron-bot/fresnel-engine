@@ -70,6 +70,9 @@ export interface StrandRoot {
   tuft: V3;
   /** The groom's length, metres. */
   long: F;
+  /** The share of strands like this one that are undercoat, and how much of the coat's curl this one can show. */
+  under: F;
+  curls: number;
   /** 0 to 1: of its own, and of its tuft. */
   seed: F;
   tuftSeed: F;
@@ -105,7 +108,7 @@ export function gust(u: FurUniforms, at: V3, seed: F): V3 {
 
 /** A strand is a curve with three points, pulled towards the middle of its tuft, with a curl round it. */
 export function strandAt(r: StrandRoot, t: F, u: FurUniforms): StrandShape {
-  const other = fract(r.seed.mul(57.31)), under = step(r.seed, u.under), wet = soaked(u, r.tuftSeed);
+  const other = fract(r.seed.mul(57.31)), under = step(r.seed, r.under), wet = soaked(u, r.tuftSeed);
   const coat = r.long.mul(u.length).toVar(), own = coat.mul(mix(1, other, u.vary)).mul(mix(1, u.underLength, under)).mul(mix(0.88, 1.12, r.tuftSeed)).toVar();
   const push = min(length(r.press), 1).toVar();
   // Lying the way it is groomed, or the way it was brushed.
@@ -126,7 +129,7 @@ export function strandAt(r: StrandRoot, t: F, u: FurUniforms): StrandShape {
   // Round itself, all of a tuft alike.
   const e1 = normalize(cross(second, r.normal.add(vec3(0.013, 0.007, 0.011)))).toVar(), e2 = cross(second, e1).toVar();
   const spin = u.turns.mul(6.2832).mul(select(r.tuftSeed.greaterThan(0.5), 1, -1)), angle = r.tuftSeed.mul(47).add(r.seed.mul(0.9)).add(t.mul(spin)).toVar();
-  const wide = u.curl.mul(own).mul(float(1).sub(wet.mul(0.5))).mul(float(1).sub(push.mul(0.5))).toVar(), rise = smoothstep(0, 0.45, t);
+  const wide = u.curl.mul(r.curls).mul(own).mul(float(1).sub(wet.mul(0.5))).mul(float(1).sub(push.mul(0.5))).toVar(), rise = smoothstep(0, 0.45, t);
   const curl = e1.mul(angle.cos()).add(e2.mul(angle.sin())).mul(wide.mul(rise)), curlSlope = e2.mul(angle.cos()).sub(e1.mul(angle.sin())).mul(wide.mul(spin).mul(rise));
   const lagged = r.lag.mul(u.soft.min(1.3));
   return {
@@ -149,7 +152,7 @@ export function pointRoot(field: BrushField, u: FurUniforms, skin: Skin, skinned
   const m = skinned ? skin.now(bones, weights).toVar() : (null as unknown as Node<'mat4'>);
   const at = (skinned ? move(m, rest) : rest).toVar(), turned = (v: V3): V3 => (skinned ? turn(m, v) : v);
   const root: StrandRoot = {
-    at, normal: normalize(turned(attribute<'vec3'>('normal', 'vec3'))).toVar(), comb: turned(comb.xyz).toVar(), tuft: vec3(0), long: comb.w, seed: float(0.999), tuftSeed: float(0.5),
+    at, normal: normalize(turned(attribute<'vec3'>('normal', 'vec3'))).toVar(), comb: turned(comb.xyz).toVar(), tuft: vec3(0), long: comb.w, under: float(0), curls: 1, seed: float(0.999), tuftSeed: float(0.5),
     press: turned(pressed(field, u, vertex, float(0.5))).toVar(), lag: skinned ? lagOf(skin, bones, weights, rest, at, comb.w).toVar() : vec3(0),
   };
   return { root, tone };
@@ -166,7 +169,7 @@ export function strandRoot(field: BrushField, u: FurUniforms, skin: Skin, skinne
   return {
     tone,
     root: {
-      at, normal: normalize(turned(up.xyz)).toVar(), comb: turned(comb.xyz).toVar(), tuft: turned(tuft.xyz.mul(reach)).toVar(), long, seed: place.w, tuftSeed: tuft.w.mul(0.5).add(0.5).toVar(),
+      at, normal: normalize(turned(up.xyz)).toVar(), comb: turned(comb.xyz).toVar(), tuft: turned(tuft.xyz.mul(reach)).toVar(), long, under: u.under as unknown as F, curls: 1, seed: place.w, tuftSeed: tuft.w.mul(0.5).add(0.5).toVar(),
       press: turned(press).toVar(), lag: skinned ? lagOf(skin, bones, weights, place.xyz, at, long).toVar() : vec3(0),
     },
   };
