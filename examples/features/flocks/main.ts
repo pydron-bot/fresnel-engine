@@ -15,7 +15,7 @@ import { buildReef } from './reef';
 const params = new URLSearchParams(location.search), still = params.get('still') === '1';
 const load = startLoading('flocks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
-const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: load.fail });
+const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, trackTimestamp: params.get('timers') === '1', onFatal: load.fail });
 const renderer = info.renderer, tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', canvas = renderer.domElement;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

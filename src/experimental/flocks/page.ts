@@ -2,7 +2,10 @@
  * A flock worked out on the page: where there is no compute (WebGL 2), and for tests. The same rules as on the chip
  * (`chip.ts`), a step at a time, nothing allocated.
  */
-import { AFTER, ASKED, CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
+import { AFTER, ASKED, chance, CROWD, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
+
+/** Squares each way neighbours are sorted into, fewer than on the chip as there are fewer of them. */
+const CELLS = { x: 32, y: 16, z: 32, all: 32 * 16 * 32 } as const;
 
 export class PageFlock {
   /** x y z and how far it leans, an animal. */
@@ -62,11 +65,16 @@ export class PageFlock {
     steer[o + 3] = 0;
     if (v < 0.05) return;
     const cx = Math.floor(x / q.cell - 0.5), cy = Math.floor(y / q.cell - 0.5), cz = Math.floor(z / q.cell - 0.5);
-    let n = 0;
+    const reach = 9 * q.cell * q.cell;
+    let n = 0, crowd = 0, ox = 0, oy = 0, oz = 0;
     for (let k = 0; k < 8; k++) {
-      const c = (((cx + (k & 1)) & (CELLS.x - 1)) * CELLS.y + ((cy + ((k >> 1) & 1)) & (CELLS.y - 1))) * CELLS.z + ((cz + (k >> 2)) & (CELLS.z - 1)), a = from[c], m = from[c + 1] - a, looks = m < LOOKS ? m : LOOKS;
+      const c = (((cx + (k & 1)) & (CELLS.x - 1)) * CELLS.y + ((cy + ((k >> 1) & 1)) & (CELLS.y - 1))) * CELLS.z + ((cz + (k >> 2)) & (CELLS.z - 1)), a = from[c], m = from[c + 1] - a, looks = m < LOOKS ? m : LOOKS, each = m / (looks || 1);
+      crowd += m;
       for (let s = 0; s < looks; s++) {
         const j = a + (m > LOOKS ? (i + Math.floor((s * m) / LOOKS)) % m : s), p = j * 4, dx = places[p] - x, dy = places[p + 1] - y, dz = places[p + 2] - z, d = dx * dx + dy * dy + dz * dz;
+        // (Squares repeat: one as far off as that is somebody else's neighbour.)
+        if (d > reach) continue;
+        ox += dx * each; oy += dy * each; oz += dz * each;
         // (Itself, or one in the very same spot.)
         if (d < 1e-8 || (n === MINDED && d >= far[MINDED - 1])) continue;
         let at = n < MINDED ? n++ : MINDED - 1;
@@ -90,6 +98,11 @@ export class PageFlock {
       sx = ax * a + (vx * w - wx / v) * q.align + gx * g;
       sy = ay * a + (vy * w - wy / v) * q.align + gy * g;
       sz = az * a + (vz * w - wz / v) * q.align + gz * g;
+    }
+    // In a crowd one sees only some of them: away from where most are, the more the tighter it is.
+    if (crowd > CROWD) {
+      const f = (Math.min(4, crowd / CROWD - 1) * q.apart) / (q.near * crowd);
+      sx -= ox * f; sy -= oy * f; sz -= oz * f;
     }
     // The winding of the whole: slow waves across each other, each pushing along its crests.
     const K = (Math.PI * 2) / q.windLong, W = (Math.PI * 2) / q.windTime;
@@ -185,13 +198,16 @@ export class PageFlock {
           const p = k * 8, dx = x - things[p], dz = z - things[p + 1], d = Math.max(1e-3, Math.sqrt(dx * dx + dz * dz)), off = d - things[p + 2];
           const reach = q.clear * 2;
           if (off > reach || y < things[p + 3] - q.clear || y > things[p + 4] + q.clear) continue;
+          // Close to it nobody flies on towards it.
+          const into = (vx * dx + vz * dz) / d;
+          if (into < 0 && off < q.clear * 0.5) { vx -= (dx / d) * into; vz -= (dz / d) * into; }
           const push = ((1 - off / reach) * q.turn * 2.5) / d;
           ax += dx * push; az += dz * push;
           ay += y > (things[p + 3] + things[p + 4]) / 2 ? q.rise : 0;
         }
         if (wave > 0) { wave -= dt / q.waveTime; if (wave <= 0) wave = -1; }
         else if (wave < 0) wave = Math.min(0, wave + dt / q.waveRest);
-        if (wave === 0 && (steer[o + 3] >= 2 || fright > 0.2)) wave = 1;
+        if (wave === 0 && (steer[o + 3] >= 1 || fright > 0.2)) wave = 1;
         // A bird turns by leaning: what it wants sideways it gets as far as it has rolled over.
         const flat = Math.max(1e-3, Math.sqrt(fx * fx + fz * fz)), rx = -fz / flat, rz = fx / flat, most = q.turn * scared;
         const side = Math.min(most, Math.max(-most, ax * rx + az * rz)), along = Math.min(q.turn * 0.3, Math.max(-q.turn * 0.3, ax * fx + ay * fy + az * fz)), up = Math.min(q.rise * scared, Math.max(-q.rise * scared, ay));

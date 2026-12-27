@@ -82,6 +82,8 @@ export const STEP = 1 / 30;
 export const CELLS = { x: 64, y: 32, z: 64, all: 64 * 32 * 64 } as const;
 /** At most so many of one square are looked at, and so many neighbours minded. */
 export const LOOKS = 10, MINDED = 7;
+/** More than this in the eight squares about one is a crowd. */
+export const CROWD = 110;
 /** Things that frighten and things in the way, at most, and corners a side of the ground they know. */
 export const THREATS = 4, THINGS = 16, GROUND = 64;
 /** The slow winding: which way each of its three waves runs, how much shorter and faster it is, where it starts, and how strong. */

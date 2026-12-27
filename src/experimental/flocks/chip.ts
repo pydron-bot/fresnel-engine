@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { AFTER, ASKED, CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
+import { AFTER, ASKED, CELLS, chance, CROWD, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 // (Whole numbers and pointers go through these too, which their types leave out.)
@@ -90,18 +90,19 @@ export class ChipFlock {
       const at: N = (atomicAdd(counts.element(cellOf.element(instanceIndex)), uint(1)) as N).toVar();
       order.element(at).assign(instanceIndex);
     })().compute(count);
-    // Whoever came first stands first: put right, the few of a square by number.
+    // Whoever came first stands first: put right by number, over ever smaller gaps, so that a crowd takes no longer than it must.
     const tidy = Fn(() => {
-      const a: N = startsR.element(instanceIndex).toVar(), b: N = startsR.element(instanceIndex.add(1)).toVar();
-      If(b.greaterThan(a.add(1)), () => {
-        Loop({ start: a.add(1), end: b, type: 'uint', condition: '<' }, ({ i }: N) => {
-          const own: N = order.element(i).toVar(), at: N = i.toVar();
-          Loop(at.greaterThan(a).and(order.element(select(at.greaterThan(a), at.sub(1), a)).greaterThan(own)), () => {
-            order.element(at).assign(order.element(at.sub(1)));
-            at.subAssign(1);
+      const a: N = startsR.element(instanceIndex).toVar(), n: N = startsR.element(instanceIndex.add(1)).sub(a).toVar(), gap: N = n.div(2).toVar();
+      Loop(gap.greaterThan(0), () => {
+        Loop({ start: gap, end: n, type: 'uint', condition: '<' }, ({ i }: N) => {
+          const own: N = order.element(a.add(i)).toVar(), at: N = i.toVar();
+          Loop(at.greaterThanEqual(gap).and(order.element(a.add(select(at.greaterThanEqual(gap), at.sub(gap), uint(0)))).greaterThan(own)), () => {
+            order.element(a.add(at)).assign(order.element(a.add(at.sub(gap))));
+            at.subAssign(gap);
           });
-          order.element(at).assign(own);
+          order.element(a.add(at)).assign(own);
         });
+        gap.divAssign(2);
       });
     })().compute(CELLS.all);
     const copy = Fn(() => {
@@ -129,13 +130,17 @@ export class ChipFlock {
       If(i.greaterThanEqual(uint(count)), () => { Return(); });
       const p: N = placeR.element(i).xyz.toVar(), w: N = wayR.element(i).xyz.toVar(), v: N = length(w).toVar();
       If(v.lessThan(0.05), () => { steer.element(i).assign(vec4(0)); Return(); });
-      const far: N = array('float', MINDED).toVar(), near: N = array('uint', MINDED).toVar(), n: N = int(0).toVar(), base: N = (floor(p.div(q.cell).sub(0.5)) as N).toIVec3().toVar();
+      const far: N = array('float', MINDED).toVar(), near: N = array('uint', MINDED).toVar(), n: N = int(0).toVar(), crowd: N = float(0).toVar(), from: N = vec3(0).toVar(), base: N = (floor(p.div(q.cell).sub(0.5)) as N).toIVec3().toVar();
       Loop({ start: int(0), end: int(8), type: 'int', condition: '<', name: 'k' }, ({ k }: N) => {
         const c: N = square(base.add((vec3(k.bitAnd(1), k.shiftRight(1).bitAnd(1), k.shiftRight(2)) as N).toIVec3()).toVar()).toVar();
-        const a: N = startsR.element(c).toVar(), m: N = startsR.element(c.add(1)).sub(a).toVar(), looks: N = min(m, uint(LOOKS)).toVar();
+        const a: N = startsR.element(c).toVar(), m: N = startsR.element(c.add(1)).sub(a).toVar(), looks: N = min(m, uint(LOOKS)).toVar(), each: N = float(m).div(max(1, float(looks))).toVar();
+        crowd.addAssign(float(m));
         Loop({ start: uint(0), end: looks, type: 'uint', condition: '<', name: 's' }, ({ s }: N) => {
           const j: N = a.add(select(m.greaterThan(LOOKS), i.add(s.mul(m).div(LOOKS)).mod(max(m, uint(1))), s)).toVar(), d: N = placesR.element(j).xyz.sub(p).toVar(), dd: N = dot(d, d).toVar();
-          If(dd.greaterThanEqual(1e-8).and(n.lessThan(MINDED).or(dd.lessThan(far.element(MINDED - 1)))), () => {
+          // (Squares repeat: one as far off as that is somebody else's neighbour.)
+          const here: N = dd.lessThanEqual(9 * q.cell * q.cell).toVar();
+          from.addAssign(select(here, d.mul(each), vec3(0)));
+          If(here.and(dd.greaterThanEqual(1e-8)).and(n.lessThan(MINDED).or(dd.lessThan(far.element(MINDED - 1)))), () => {
             const at: N = min(n, int(MINDED - 1)).toVar();
             n.assign(min(n.add(1), int(MINDED)));
             Loop(at.greaterThan(0).and(far.element(max(at.sub(1), int(0))).greaterThan(dd)), () => {
@@ -161,6 +166,8 @@ export class ChipFlock {
         const m: N = float(n).toVar();
         s.assign(apart.mul(float(q.apart * 2).div(m)).add(along.div(max(1e-3, length(along))).sub(w.div(v)).mul(q.align)).add(to.mul(length(edge).mul(q.gather / q.near).div(m.mul(m)))));
       });
+      // In a crowd one sees only some of them: away from where most are, the more the tighter it is.
+      s.subAssign(from.div(max(1, crowd)).mul(clamp(crowd.div(CROWD).sub(1), 0, 4).mul(q.apart / q.near)));
       // The winding of the whole.
       let flow: N = vec2(0);
       for (const [x, z, k, t, from, much] of WINDS) flow = flow.add(vec2(-z, x).mul(cos(p.x.mul(x).add(p.z.mul(z)).mul(K * k).add(u.time.mul(W * t)).add(from)).mul(much)));
@@ -221,6 +228,9 @@ export class ChipFlock {
         Loop({ start: int(0), end: int(THINGS), type: 'int', condition: '<', name: 'k' }, ({ k }: N) => {
           const e: N = things.element(k.mul(2)).toVar(), top: N = things.element(k.mul(2).add(1)).x.toVar(), d: N = p.xz.sub(e.xy).toVar(), r: N = max(1e-3, length(d)).toVar(), off: N = r.sub(e.z).toVar(), reach = q.clear * 2;
           If(e.z.greaterThan(0).and(off.lessThanEqual(reach)).and(p.y.greaterThanEqual(e.w.sub(q.clear))).and(p.y.lessThanEqual(top.add(q.clear))), () => {
+            // Close to it nobody flies on towards it.
+            const into: N = dot(w.xz, d).div(r).toVar();
+            If(into.lessThan(0).and(off.lessThan(q.clear * 0.5)), () => { w.xz.subAssign(d.mul(into.div(r))); });
             a.xz.addAssign(d.mul(float(1).sub(off.div(reach)).mul(q.turn * 2.5).div(r)));
             a.y.addAssign(select(p.y.greaterThan(e.w.add(top).mul(0.5)), q.rise, 0));
           });
@@ -229,7 +239,7 @@ export class ChipFlock {
           wave.subAssign(dt / q.waveTime);
           If(wave.lessThanEqual(0), () => { wave.assign(-1); });
         }).ElseIf(wave.lessThan(0), () => { wave.assign(min(0, wave.add(dt / q.waveRest))); });
-        If(wave.equal(0).and(made.w.greaterThan(1.5).or(fright.greaterThan(0.2))), () => { wave.assign(1); });
+        If(wave.equal(0).and(made.w.greaterThan(0.5).or(fright.greaterThan(0.2))), () => { wave.assign(1); });
         // A bird turns by leaning: what it wants sideways it gets as far as it has rolled over.
         const flat: N = max(1e-3, length(f.xz)).toVar(), right: N = vec3(f.z.negate(), 0, f.x).div(flat).toVar(), most: N = scared.mul(q.turn).toVar();
         const side: N = clamp(dot(a, right), most.negate(), most).toVar(), along: N = clamp(dot(a, f), -q.turn * 0.3, q.turn * 0.3).toVar(), up: N = clamp(a.y, scared.mul(-q.rise), scared.mul(q.rise)).toVar();
