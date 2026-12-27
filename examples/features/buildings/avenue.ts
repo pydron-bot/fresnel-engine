@@ -17,7 +17,22 @@ export function avenue(length: number, front: number, night: boolean, clearance 
       }
   }
   m.block(0xa4b78a, 0, -0.31, 0, length + 800, 0.2, 800);
-  m.block(0x646c72, 0, -0.172, 0, length, 0.09, 8);
+  // Continue the asphalt to both junctions and across the meadow.
+  m.block(0x646c72, 0, -0.172, 0, length + 800, 0.09, 8);
+  for (const s of [-1, 1]) {
+    const end = s * (length / 2 + 6);
+    m.block(0x646c72, end, -0.174, 0, 11, 0.09, 800);
+    for (let j = -3; j <= 3; j++) m.block(0xf2eee2, end - s * 5, -0.12, j, 2, 0.02, 0.48);
+    for (let j = 1; j <= 30; j++) {
+      const x = end + s * (6 + j * 5);
+      m.block(0xffe8a1, x, -0.124, 0, 2, 0.012, 0.09);
+      for (const side of [-1, 1]) {
+        const h = 5 + sample(j, side + 33) * 15;
+        const z = side * (16 + sample(j, side + 78) * 22);
+        m.block(j % 2 ? 0x76918d : 0x92a6ad, x, h / 2 - 0.23, z, 5, h, 11);
+      }
+    }
+  }
   for (const sign of [-1, 1]) {
     m.block(yard ? 0x727578 : 0xc2b6a2, 0, -0.11, sign * (front / 2 + 2), length, 0.19, front - 4);
     m.block(yard ? 0x6f7477 : 0xc8b89a, 0, -0.12, sign * (front + 25), length, 0.18, 50);

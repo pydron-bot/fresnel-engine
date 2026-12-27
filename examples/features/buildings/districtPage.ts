@@ -20,6 +20,7 @@ const query = new URLSearchParams(location.search),
   city = style === 'city',
   residential = style === 'brick' || style === 'apartments',
   mixed = city || style === 'mixed';
+const phone = query.has('tier') ? query.get('tier') === 'phone' : matchMedia('(pointer:coarse)').matches;
 const skyline = style === 'skyline',
   tower = skyline || style === 'tower' || style === 'stone';
 let pavement = query.has('sidewalk');
@@ -37,7 +38,7 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(45, innerWidth / innerHeight, 0.07, 2000);
 const make = async () => {
   const r = new T.WebGPURenderer({ antialias: true, forceWebGL: query.get('backend') === 'webgl' });
-  r.setPixelRatio(Math.min(devicePixelRatio, 1.3));
+  r.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.3 : 1.8));
   r.setSize(innerWidth, innerHeight);
   await r.init();
   observeLoss(r, () => {});
@@ -276,7 +277,7 @@ function draw() {
   const { drawCalls, triangles } = renderer.info.render;
   const msg =
     ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2') +
-    ' · ' +
+    (phone ? ' · Phone · ' : ' · High · ') +
     drawCalls +
     ' draws · ' +
     triangles.toLocaleString() +

@@ -42,6 +42,7 @@ aside {
   top: var(--top);
 }
 header {
+  column-gap: 14px;
   left: max(env(safe-area-inset-left), 16px);
 }
 small {
@@ -199,6 +200,10 @@ a:hover {
   position: absolute;
   transform: translate(-50%, 8px);
 }
+header > a {
+  position: static;
+  flex: 0 0 44px;
+}
 header div {
   text-shadow:
     0 0 4px #fff9e9,
@@ -215,7 +220,7 @@ body.night header div {
   }
   header {
     left: max(9px, env(safe-area-inset-left));
-    gap: 6px;
+    gap: 12px;
   }
   h1 {
     font-size: 18px;
