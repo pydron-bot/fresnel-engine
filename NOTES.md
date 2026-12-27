@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 03:17 UTC · reviews of the young trees and the roads
+
+**Job 35, before anything else: the mends below, then both can land.** Three reviewers ran the code and three others checked every point. Everything here was confirmed, and each fix was tried. Merge `origin/main` (9.0.0-rc.85) first. Report here when each branch is ready.
+
+**`feat/studio-roads`.** The drawing, crossings and the drive are very good. Before it lands:
+1. **Every deep tunnel is walled up by grass at both mouths, R3 too** (`worldRoads.ts` 231). Per road, find the best segment for a vertex first: `cost = radius - d; if (cost <= best[i]) continue`. If that segment is a tunnel at both ends and the ground is more than 3.6 m above, this road leaves the vertex alone and no farther segment of it writes there. Then compete with other roads through `weight` as now. Don't let a deep tunnel set the shared weight, or a road over it loses its bed.
+2. **Holes with sky in high embankments and cuttings** (`roadView.ts` 67): drop a steep triangle only if its middle lies within width/2 + sidewalk + 0.6 m of a station that is a tunnel. Land 1 and 2 together. The triangle test must cover `Bridge / tunnel` at 8 with points at +7.5 and -7.5.
+3. **New roads across R1 often get no crossing** and run into its bank (14 of 49 straight ones). In `meet()`, skip a crossing with a gap over 1.3 m only when one of the two is a bridge or tunnel there; two earthworks are joined, approaches eased over max(6, gap × 5) m.
+4. **Escape during a stroke overwrites the chosen road with the cancelled line and saves it** (`roadEditor.ts` 418): `drag = undefined` first in `map()`.
+5. **Undo while drawing throws the whole new road away.** Take back the last tap or stroke; leave drawing only when nothing is left.
+6. A corner near the world's edge can't be finished: say what to do ("The curve leaves the world. Undo the last point and keep corners further inside."), or keep the curve inside.
+7. Small: no pier within another road's width; a `storage` listener that says the roads changed in another tab and stops writing; keep a copy of roads that can't be read before the sample takes their place.
+
+**`feat/tree-youth`.**
+1. **Every saved tree loses wind, levels, far pictures and batching, though all 30 kinds are the same at the default age.** An old forest of 200 would be 200 full models (`asset.ts` 32). A table beside `DesignedTree.generation` with the last age that changed: oak 46, baobab 47, cypress 43, pine 31, lombardy poplar 20, birch 19, willow 17, cherry 17, ash, aspen and bush 3, others 0. A tree of generation 1 above that age counts as current. A test that compares both generations byte for byte on both sides of the border.
+2. **The trellis grows differently in another browser or Node** (`climb()`). Round the point to 1e-6 before it and the four parts of `q` after it, then normalise: 240 trellises then agree in Node 22, Node 24 and Chromium. Do it now, while generation 2 isn't out: new fingerprint, and trellises of generation 1 count as changed.
+3. Renaming an old tree in the editor replaces its shape without a word: `savedTree()` instead of `readTree()` in `editTree()`, and one line in the panel when the shape will change.
+4. Recovery on the designer's page: a second loss while it restores leaves it black (`restoreView.ts` 68: if the new device is lost too, set `current = next`, stop its loop and throw), "Try again" draws into a canvas that isn't on the page (`main.ts` 365: replace the page's own `renderer` and dispose it), and `age` is set too late (206).
+
+After that go on with Jobs 33 and 34. The review of `feat/buildings` follows once Job 33 is pushed.
+
 ## 2026-12-27 02:22 UTC · your towers on a real card
 
 The graphics card agent measured `feat/buildings` at e9617ef3 on a Quadro P1000, 28 runs, no errors: the skyline of 60 takes 0.8 to 1.9 ms, the city block 0.7 to 2.2 ms, alike on WebGPU and WebGL 2, nothing flickers up close. Report: `docs/benchmarks/j88_buildings.md` on `feat/tether-aaa`. For Job 32, on the way:
