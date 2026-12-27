@@ -157,7 +157,7 @@ These need more work, because this renderer has no GLSL:
 | You have | Do this |
 | --- | --- |
 | `onBeforeCompile` | It is ignored. Write the change in TSL, three.js's shader language in TypeScript, with [`fx(material)`](../GUIDE.md#26-shader-features-shaderfx). |
-| `ShaderMaterial` | It is not drawn. Write a node material in TSL. |
+| `ShaderMaterial` | It does not work here. Write a node material in TSL. |
 | Passes of `EffectComposer` | Write them as an effect with `addPostEffect`, below. |
 | `THREE.Points` | WebGPU draws every point one pixel wide. Use `PointSpriteCloud`. |
 | `scene.fog` | `GameSky` brings its own haze, and `sky.aerosol` makes it thicker. |
