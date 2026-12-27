@@ -1,18 +1,20 @@
 /**
- * Full evening meadow grass system (Job 117, rewritten 2026-12-27 20:45 UTC — Steps 4–8):
- * - Reuses `realBlade.ts` opaque tapered ribbons (7-seg near / 3-seg mid / 1-tri far, 0.5–1.2 cm foot width,
- *   25–50 cm length, cubic Bezier preserving length, ±38° outward curved normals, edge-on view-space widening).
- * - Voronoi cell clumping at the root pulls neighbors slightly toward a shared center with shared lean, height & tint.
- * - Big slow seamless noise texture drives lush emerald vs warm dry patches on BOTH ground and blades
- *   (hide grass -> meadow keeps exact same color from 20 m away).
- * - Slow wide wind waves + quick flutter (both scaled by t^2 so roots stay planted) + persistent car tire-press track.
- * - WebGPU: single compute pass places, clumps, frustum-culls, and sorts blades into 3 LOD indirect draw buffers (3 draws!).
- * - WebGL 2: CPU-culled coarse tiles per LOD (few draws, NOT 16x16!) using the exact same blade shader.
+ * Closed evening meadow system (Job 118, Push 1: steps 1–4):
+ * - LOD0 (0..4.6 m): 7-segment cubic Bezier individual blades (0.55–1.2 cm foot, 25–50 cm long, ±38° curved normals).
+ * - LOD1 (3.4..16.0 m): 3-segment cubic Bezier individual blades.
+ * - LOD2 (12.0..80.0 m): 4-blade opaque tuft of single curved triangles (no alphaTest!), wider & fewer with distance.
+ * - Undergrowth (0..26.0 m): 4-blade dense darker short tufts (6–12 cm) hiding the floor between tall blades.
+ * - Green fibrous meadow ground (`buildMeadowFiberTexture`, 512×512 seamless mipmapped) shared in color with every blade.
+ * - Calm natural tips (no neon yellow-green!), green-sage horizon haze (no sandy orange wash!).
+ * - WebGPU: 4 dedicated compute passes -> 4 indirect draws (`resetArgs`, `cullZ0`, `cullZ1`, `cullZ2`, `cullUnder`).
+ * - WebGL 2: CPU-culled instanced arrays matching the same 40->80 m smooth feathered fade (zero hard edge!).
+ * - Flat-color coverage test mode (`setCoverageMode(true)`) measures bare ground % within 20 m outside the car track.
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { createBladeRibbonGeometry, evalRealBladeVertex, flipBladeNormal } from './realBlade';
 import { meadowHeight, MeadowTrail, TRAIL_HALF } from './meadow';
+import { buildMeadowFiberTexture, buildMeadowNoiseTexture } from './meadowTextures';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const {
@@ -21,52 +23,57 @@ const {
   storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4,
 } = TSL as N;
 
-/** Seamless 256×256 RGBA8 mipmapped periodic value noise tile (shared between ground & grass). */
-function buildSeamlessNoiseTexture(): THREE.DataTexture {
-  const S = 256;
-  const data = new Uint8Array(S * S * 4);
-  const h = (ix: number, iy: number, seed: number): number => {
-    let n = (Math.imul(ix & 255, 374761393) + Math.imul(iy & 255, 668265263) + Math.imul(seed, 1442695041)) | 0;
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  const samplePeriodic = (u: number, v: number, freq: number, seed: number): number => {
-    const x = u * freq, y = v * freq;
-    const x0 = Math.floor(x), y0 = Math.floor(y);
-    const fx = x - x0, fy = y - y0;
-    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-    const ix0 = ((x0 % freq) + freq) % freq, ix1 = (ix0 + 1) % freq;
-    const iy0 = ((y0 % freq) + freq) % freq, iy1 = (iy0 + 1) % freq;
-    const a = h(ix0, iy0, seed), b = h(ix1, iy0, seed);
-    const c = h(ix0, iy1, seed), d = h(ix1, iy1, seed);
-    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
-  };
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const u = (x + 0.5) / S, v = (y + 0.5) / S;
-      const o = (y * S + x) * 4;
-      const r = samplePeriodic(u, v, 4, 1) * 0.65 + samplePeriodic(u, v, 8, 2) * 0.35;
-      const g = samplePeriodic(u, v, 8, 3) * 0.6 + samplePeriodic(u, v, 16, 4) * 0.4;
-      const b = samplePeriodic(u, v, 16, 5) * 0.55 + samplePeriodic(u, v, 32, 6) * 0.45;
-      const a = samplePeriodic(u, v, 32, 7) * 0.5 + samplePeriodic(u, v, 64, 8) * 0.5;
-      data[o] = Math.round(r * 255);
-      data[o + 1] = Math.round(g * 255);
-      data[o + 2] = Math.round(b * 255);
-      data[o + 3] = Math.round(a * 255);
-    }
-  }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 const hash2 = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 
-/** Exact GPU meadow height + ground normal (matches CPU `meadowHeight`). */
+/** Builds an opaque multi-blade tuft of `bladeCount` single tapered triangles radiating around origin.
+ * Attributes: `bladeUv` = (t in 0..1, side in -1..1, 0 at tip), `tuftMeta` = (ox, oz, yawOff, hMul).
+ * ZERO alphaTest!
+ */
+function createOpaqueTuftGeometry(bladeCount: number, spread: number, seed: number): THREE.InstancedBufferGeometry {
+  let s = seed >>> 0;
+  const rng = (): number => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const verts = bladeCount * 3;
+  const pos = new Float32Array(verts * 3);
+  const uv = new Float32Array(verts * 2);
+  const meta = new Float32Array(verts * 4);
+  const idx = new Uint16Array(verts);
+  let vo = 0;
+  for (let b = 0; b < bladeCount; b++) {
+    const yawOff = (b / bladeCount) * Math.PI * 2 + (rng() - 0.5) * 0.9;
+    const rad = Math.sqrt(rng()) * spread;
+    const ang = rng() * Math.PI * 2;
+    const ox = Math.cos(ang) * rad;
+    const oz = Math.sin(ang) * rad;
+    const hMul = 0.72 + rng() * 0.52;
+    const entries: [number, number][] = [[0, -1], [0, 1], [1, 0]];
+    for (const [t, side] of entries) {
+      pos[vo * 3] = ox + side * 0.01;
+      pos[vo * 3 + 1] = t * 0.35;
+      pos[vo * 3 + 2] = oz;
+      uv[vo * 2] = t;
+      uv[vo * 2 + 1] = side;
+      meta[vo * 4] = ox;
+      meta[vo * 4 + 1] = oz;
+      meta[vo * 4 + 2] = yawOff;
+      meta[vo * 4 + 3] = hMul;
+      idx[vo] = vo;
+      vo++;
+    }
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('bladeUv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('tuftMeta', new THREE.BufferAttribute(meta, 4));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  return geo;
+}
+
+/** Exact GPU meadow height (matches CPU `meadowHeight`). */
 function gpuMeadowHeight(xz: N): N {
   const rM = length(xz).toVar();
   const gentle = sin(xz.x.mul(0.042).add(0.4)).mul(cos(xz.y.mul(0.036).sub(0.3))).mul(0.38)
@@ -79,33 +86,46 @@ function gpuMeadowHeight(xz: N): N {
   return gentle.add(hills);
 }
 
-/** Shared exact ground albedo driving BOTH terrain AND every grass blade root-to-tip. */
-function sampleMeadowGround(noiseTex: THREE.DataTexture, xz: N, level0: boolean): { col: N; dryness: N } {
+/** Lush green meadow ground color (with fibrous tile near, rare subtle dry drifts only here & there). */
+function sampleMeadowGround(
+  noiseTex: THREE.DataTexture,
+  fiberTex: THREE.DataTexture,
+  xz: N,
+  level0: boolean,
+): { col: N; dryness: N } {
   const sMacro = (level0 ? texture(noiseTex, xz.mul(0.014)).level(0) : texture(noiseTex, xz.mul(0.014))).toVar();
-  const sDetail = (level0 ? texture(noiseTex, xz.mul(0.072).add(vec2(0.37, 0.19))).level(0) : texture(noiseTex, xz.mul(0.072).add(vec2(0.37, 0.19)))).toVar();
+  const sPatch = (level0 ? texture(noiseTex, xz.mul(0.062).add(vec2(0.37, 0.19))).level(0) : texture(noiseTex, xz.mul(0.062).add(vec2(0.37, 0.19)))).toVar();
+  const fiberNear = (level0 ? texture(fiberTex, xz.mul(0.38)).level(0) : texture(fiberTex, xz.mul(0.38))).rgb.toVar();
+  const fiberMed = (level0 ? texture(fiberTex, xz.mul(0.068).add(vec2(0.17, 0.43))).level(0) : texture(fiberTex, xz.mul(0.068).add(vec2(0.17, 0.43)))).rgb.toVar();
+  const fiber = mix(fiberNear, fiberMed, level0 ? 0.35 : 0.42).toVar();
 
-  const deepEmerald = vec3(0.022, 0.056, 0.012);
-  const richMeadow = vec3(0.046, 0.098, 0.019);
-  const warmDry = vec3(0.105, 0.122, 0.028);
-  const cloverDark = vec3(0.016, 0.036, 0.008);
+  // Rich cool-to-lush meadow greens (linear RGB). Dry patches appear sparsely (<15% of meadow).
+  const deepMeadow = vec3(0.009, 0.052, 0.007);
+  const richMeadow = vec3(0.021, 0.092, 0.013);
+  const freshMeadow = vec3(0.036, 0.120, 0.018);
+  const dryPatch = vec3(0.054, 0.082, 0.020); // calm muted olive-dry (never sandy tan!)
 
-  const macroMix = smoothstep(0.26, 0.76, sMacro.r.mul(0.65).add(sMacro.g.mul(0.35)));
-  const dryMix = smoothstep(0.48, 0.86, sMacro.g.mul(0.55).add(sDetail.b.mul(0.45))).toVar();
-  const col = mix(deepEmerald, richMeadow, macroMix).toVar();
-  col.assign(mix(col, warmDry, dryMix.mul(0.62)));
-  col.assign(mix(col, cloverDark, float(1).sub(smoothstep(0.10, 0.40, sDetail.b)).mul(0.32)));
-  col.mulAssign(mix(0.84, 1.16, sDetail.a));
-  return { col, dryness: dryMix };
+  const macroMix = smoothstep(0.18, 0.80, sMacro.r.mul(0.60).add(sMacro.g.mul(0.40)));
+  const lushMix = smoothstep(0.32, 0.82, sPatch.g);
+  const dryMask = smoothstep(0.73, 0.94, sMacro.g.mul(0.55).add(sPatch.b.mul(0.45))).toVar();
+
+  const macroCol = mix(deepMeadow, richMeadow, macroMix).toVar();
+  macroCol.assign(mix(macroCol, freshMeadow, lushMix.mul(0.52)));
+  macroCol.assign(mix(macroCol, dryPatch, dryMask.mul(0.48)));
+
+  // Visible dark/light mottled turf even from 20 m up with grass hidden!
+  const dapple = mix(float(0.68), float(1.30), smoothstep(0.20, 0.80, sPatch.r.mul(0.55).add(sPatch.a.mul(0.45))));
+  const col = mix(macroCol.mul(dapple), fiber.mul(mix(vec3(0.82, 1.05, 0.82), vec3(1.12, 1.02, 0.72), dryMask.mul(0.55))), level0 ? 0.38 : 0.78);
+  return { col, dryness: dryMask };
 }
 
-/** Fast 2×2 Voronoi clump lookup (4 hashes): pulls blades softly toward shared tuft center & style. */
+/** Fast 2×2 Voronoi clump lookup (4 hashes). */
 function voronoiClump(xz: N, cellSize: number): { center: N; lean: N; heightBias: N; tint: N; yawBias: N } {
   const scaled = xz.div(cellSize).toVar();
   const baseCell = floor(scaled).toVar();
   const bestDist = float(9.0).toVar();
   const bestCenter = scaled.toVar();
   const bestSeed = vec2(0.5, 0.5).toVar();
-
   for (let oz = 0; oz <= 1; oz++) {
     for (let ox = 0; ox <= 1; ox++) {
       const c = baseCell.add(vec2(ox, oz)).toVar();
@@ -119,61 +139,87 @@ function voronoiClump(xz: N, cellSize: number): { center: N; lean: N; heightBias
       bestSeed.assign(select(closer, vec2(jx, jz), bestSeed));
     }
   }
-  const worldCenter = bestCenter.mul(cellSize);
   const s3 = hash2(bestSeed.mul(13.7));
   const s4 = hash2(bestSeed.mul(29.3).add(vec2(5.1, -3.7)));
   return {
-    center: worldCenter,
+    center: bestCenter.mul(cellSize),
     lean: mix(float(0.18), float(0.46), bestSeed.x),
-    heightBias: mix(float(0.82), float(1.18), bestSeed.y),
+    heightBias: mix(float(0.84), float(1.18), bestSeed.y),
     tint: s3,
     yawBias: s4.mul(6.283185),
   };
 }
 
-/** Shared lighting + wind + car-shadow node used identically by BOTH WebGPU compute-indirect AND WebGL 2 CPU-tiled paths. */
-function makeBladeMaterial(
+interface SharedUniforms {
+  uTime: N;
+  uWind: N;
+  uSunDir: N;
+  uSunColor: N;
+  uSkyColor: N;
+  uCarPose: N;
+  uPixelAngle: N;
+  uCoverage: N;
+}
+
+/** Shared blade/tuft lighting & wind material for ALL 4 layers (LOD0, LOD1, LOD2 tuft, Undergrowth tuft). */
+function makeLayerMaterial(
   name: string,
   noiseTex: THREE.DataTexture,
+  fiberTex: THREE.DataTexture,
   trail: MeadowTrail,
-  uTime: N, uWind: N, uSunDir: N, uSunColor: N, uSkyColor: N, uCarPose: N, uPixelAngle: N,
-  isFarLod: boolean,
-  getBladeData: (aPose: N, aStyle: N) => { rootPos: N; height: N; width: N; yaw: N; lean: N; tint: N },
+  u: SharedUniforms,
+  opts: { isTuft: boolean; isUndergrowth: boolean; isFar: boolean },
+  getBlade: () => { rootPos: N; height: N; width: N; yaw: N; lean: N; tint: N },
 ): THREE.MeshBasicNodeMaterial {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.name = name;
   mat.fog = false;
 
-  const vCol: N = varyingProperty('vec3', 'vGCol');
-  const vN: N = varyingProperty('vec3', 'vGN');
-  const vSun: N = varyingProperty('float', 'vGSun');
-  const vT: N = varyingProperty('float', 'vGT');
-  const vDist: N = varyingProperty('float', 'vGDist');
-  const vW: N = varyingProperty('vec3', 'vGW');
-  const vCarLit: N = varyingProperty('float', 'vGCar');
-  const vPress: N = varyingProperty('float', 'vGPress');
+  const vCol: N = varyingProperty('vec3', 'vMCol');
+  const vN: N = varyingProperty('vec3', 'vMN');
+  const vSun: N = varyingProperty('float', 'vMSun');
+  const vT: N = varyingProperty('float', 'vMT');
+  const vDist: N = varyingProperty('float', 'vMDist');
+  const vW: N = varyingProperty('vec3', 'vMW');
+  const vCarLit: N = varyingProperty('float', 'vMCar');
+  const vPress: N = varyingProperty('float', 'vMPress');
+  const vMask: N = varyingProperty('float', 'vMMask');
 
   const aUv: N = attribute('bladeUv', 'vec2');
-  const aPose: N = attribute('aPose', 'vec4');
-  const aStyle: N = attribute('aStyle', 'vec4');
+  const aTuft: N = opts.isTuft ? attribute('tuftMeta', 'vec4') : null;
 
   mat.vertexNode = Fn(() => {
-    const bd = getBladeData(aPose, aStyle);
-    const rootPos = bd.rootPos.toVar();
+    const bd = getBlade();
+    const baseRoot = bd.rootPos.toVar();
+    const yaw0 = bd.yaw.toVar();
+    const h0 = bd.height.toVar();
+    const rootPos = baseRoot.toVar();
+    if (opts.isTuft && aTuft) {
+      const cy0 = cos(yaw0), sy0 = sin(yaw0);
+      const rx = aTuft.x.mul(cy0).add(aTuft.y.mul(sy0));
+      const rz = aTuft.y.mul(cy0).sub(aTuft.x.mul(sy0));
+      // Widen tuft footprint gracefully with distance for seamless far carpet coverage.
+      const dRough = length(vec2(baseRoot.x, baseRoot.z).sub(cameraPosition.xz));
+      const spreadMul = opts.isFar ? mix(float(1.0), float(2.35), smoothstep(14.0, 62.0, dRough)) : float(1.0);
+      rootPos.assign(vec3(baseRoot.x.add(rx.mul(spreadMul)), baseRoot.y, baseRoot.z.add(rz.mul(spreadMul))));
+      yaw0.addAssign(aTuft.z);
+      h0.mulAssign(aTuft.w);
+    }
+
     const clumpXZ = vec2(rootPos.x, rootPos.z).toVar();
     const phase = fract(sin(dot(clumpXZ, vec2(12.9898, 78.233))).mul(43758.5453)).mul(6.283185);
 
-    // Slow wide gust wave running over the meadow + quick flutter (both scaled by t^2 inside evalRealBladeVertex).
+    // Wind: slow wide gust wave + quick flutter (both scaled by t^2 inside evalRealBladeVertex).
     const windDir = vec2(0.86, 0.51);
     const along = dot(clumpXZ, windDir).toVar();
     const crossW = dot(clumpXZ, vec2(-0.51, 0.86));
-    const gustN = texture(noiseTex, clumpXZ.mul(0.017).sub(windDir.mul(uTime.mul(0.055)))).level(0).r;
-    const wave1 = sin(along.mul(0.22).sub(uTime.mul(2.35)).add(gustN.mul(4.0))).mul(0.5).add(0.5);
-    const wave2 = sin(along.mul(0.46).add(crossW.mul(0.14)).sub(uTime.mul(3.2)).add(phase)).mul(0.5).add(0.5);
+    const gustN = texture(noiseTex, clumpXZ.mul(0.017).sub(windDir.mul(u.uTime.mul(0.055)))).level(0).r;
+    const wave1 = sin(along.mul(0.22).sub(u.uTime.mul(2.35)).add(gustN.mul(4.0))).mul(0.5).add(0.5);
+    const wave2 = sin(along.mul(0.46).add(crossW.mul(0.14)).sub(u.uTime.mul(3.2)).add(phase)).mul(0.5).add(0.5);
     const gust = pow(wave1, 1.5).mul(0.75).add(wave2.mul(0.25)).toVar();
-    const flutter = sin(uTime.mul(4.7).add(phase.mul(2.0)).add(clumpXZ.x.mul(1.8))).mul(0.028);
-    const windAmp = gust.mul(0.24).add(flutter).add(0.03).mul(uWind);
-    const windXZ = windDir.mul(windAmp).toVar();
+    const flutter = sin(u.uTime.mul(4.7).add(phase.mul(2.0)).add(clumpXZ.x.mul(1.8))).mul(0.024);
+    const windScale = opts.isUndergrowth ? float(0.28) : float(1.0);
+    const windXZ = windDir.mul(gust.mul(0.22).add(flutter).add(0.025).mul(u.uWind).mul(windScale)).toVar();
 
     // Persistent car press/push tire track.
     const tUv = clumpXZ.add(TRAIL_HALF).div(TRAIL_HALF * 2);
@@ -183,7 +229,7 @@ function makeBladeMaterial(
     const pushDir = tr.gb.mul(2).sub(1).toVar();
     const scuff = tr.a.mul(inside).toVar();
 
-    // Ground normal for smooth far-field normal blending (prevents sparkle).
+    // Ground normal for smooth far-field blending (eliminates sparkle).
     const hE = gpuMeadowHeight(clumpXZ.add(vec2(0.5, 0)));
     const hN = gpuMeadowHeight(clumpXZ.add(vec2(0, 0.5)));
     const gN = normalize(vec3(rootPos.y.sub(hE), 0.5, rootPos.y.sub(hN))).toVar();
@@ -192,80 +238,91 @@ function makeBladeMaterial(
       t: aUv.x,
       side: aUv.y,
       rootPos,
-      height: bd.height,
+      height: h0,
       baseWidth: bd.width,
-      yaw: bd.yaw,
+      yaw: yaw0,
       lean: bd.lean,
       windXZ,
       press,
       pushDir,
       groundNormal: gN,
-      pixelAngle: uPixelAngle,
-      widthScale: float(1.0), // density-compensated width already baked into bd.width!
-      bendNormalBlendEnd: 34.0,
+      pixelAngle: u.uPixelAngle,
+      widthScale: float(1.0),
+      bendNormalBlendEnd: opts.isFar ? 26.0 : 32.0,
     });
 
-    // Analytic oriented-box shadow under & behind the car (0 shadow-map fetch cost).
-    const relC = clumpXZ.sub(uCarPose.xy).toVar();
-    const sunOff = uSunDir.xz.mul(-1.05 / 0.28).mul(clamp(float(0.28).div(max(uSunDir.y, 0.14)), 0.4, 2.2));
+    // Analytic car shadow (0 shadow-map fetch cost).
+    const relC = clumpXZ.sub(u.uCarPose.xy).toVar();
+    const sunOff = u.uSunDir.xz.mul(-1.05 / 0.28).mul(clamp(float(0.28).div(max(u.uSunDir.y, 0.14)), 0.4, 2.2));
     const shP = relC.sub(sunOff.mul(0.35)).toVar();
-    const scx = shP.x.mul(uCarPose.w).sub(shP.y.mul(uCarPose.z));
-    const scz = shP.x.mul(uCarPose.z).add(shP.y.mul(uCarPose.w));
+    const scx = shP.x.mul(u.uCarPose.w).sub(shP.y.mul(u.uCarPose.z));
+    const scz = shP.x.mul(u.uCarPose.z).add(shP.y.mul(u.uCarPose.w));
     const bodySh = float(1).sub(smoothstep(0.72, 1.22, abs(scx))).mul(float(1).sub(smoothstep(1.85, 2.68, abs(scz)))).toVar();
     const castP = relC.sub(sunOff.mul(0.95)).toVar();
-    const ccx = castP.x.mul(uCarPose.w).sub(castP.y.mul(uCarPose.z));
-    const ccz = castP.x.mul(uCarPose.z).add(castP.y.mul(uCarPose.w));
+    const ccx = castP.x.mul(u.uCarPose.w).sub(castP.y.mul(u.uCarPose.z));
+    const ccz = castP.x.mul(u.uCarPose.z).add(castP.y.mul(u.uCarPose.w));
     const castSh = float(1).sub(smoothstep(0.65, 1.28, abs(ccx))).mul(float(1).sub(smoothstep(1.95, 2.95, abs(ccz)))).mul(0.75);
-    const carLit = float(1).sub(max(bodySh, castSh).mul(0.74)).toVar();
+    const carLit = float(1).sub(max(bodySh, castSh).mul(0.72)).toVar();
 
-    // Shared exact ground color at root + dark thatch AO + warmer tip (fades smoothly to ground color far away!).
-    const g = sampleMeadowGround(noiseTex, clumpXZ, true);
+    // Shared green meadow ground color + calm natural tips (no neon yellow-green!).
+    const g = sampleMeadowGround(noiseTex, fiberTex, clumpXZ, true);
     const t = aUv.x;
     const dist = ev.dist;
-    const farMix = smoothstep(16.0, 56.0, dist);
-    const rootShade = mix(float(0.34), float(0.94), farMix); // dark thatch near, exact ground color far
-    const tipShade = mix(float(1.52), float(1.04), farMix);
-    const shadeT = mix(rootShade, tipShade, pow(t, 0.80));
-    const tintShift = mix(vec3(0.86, 0.96, 0.84), vec3(1.22, 1.08, 0.66), bd.tint.mul(0.6).add(g.dryness.mul(0.4)));
-    const tipWarm = mix(vec3(1, 1, 1), tintShift, t.mul(mix(float(0.65), float(0.18), farMix)));
-    const albedo = g.col.mul(shadeT).mul(tipWarm).toVar();
-    albedo.assign(mix(albedo, albedo.mul(vec3(0.46, 0.42, 0.34)), scuff.mul(0.72)));
+    const farMix = smoothstep(18.0, 62.0, dist);
+    const rootShade = opts.isUndergrowth ? float(0.42) : mix(float(0.36), float(0.92), farMix);
+    const tipShade = opts.isUndergrowth ? float(0.84) : mix(float(1.14), float(0.98), farMix);
+    const shadeT = mix(rootShade, tipShade, pow(t, 0.85));
+    // Calmer evening meadow tip tones: muted olive/sage rather than neon lime-yellow.
+    const tintShift = mix(vec3(0.82, 0.94, 0.84), vec3(1.04, 0.98, 0.76), bd.tint.mul(0.55).add(g.dryness.mul(0.45)));
+    const tipCalm = mix(vec3(1, 1, 1), tintShift, t.mul(mix(float(0.52), float(0.18), farMix)));
+    const albedo = g.col.mul(shadeT).mul(tipCalm).toVar();
+    albedo.assign(mix(albedo, albedo.mul(vec3(0.46, 0.44, 0.36)), scuff.mul(0.74)));
+
+    // Coverage measurement mask: 1 within 20 m of car & outside car tire track, else 0.
+    const distCar = length(clumpXZ.sub(u.uCarPose.xy));
+    const inMask = float(1).sub(smoothstep(19.9, 20.1, distCar)).mul(float(1).sub(smoothstep(0.15, 0.25, scuff)));
 
     vCol.assign(albedo);
     vN.assign(ev.normal);
-    vSun.assign(gust.mul(0.45).add(0.55));
+    vSun.assign(gust.mul(0.34).add(0.66));
     vT.assign(t);
     vDist.assign(dist);
     vW.assign(ev.worldPos);
     vCarLit.assign(carLit);
     vPress.assign(press);
+    vMask.assign(inMask);
 
     return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(ev.worldPos, 1)));
   })();
 
-  mat.fragmentNode = Fn(() => {
-    // Flip curved normal for back face so both sides of opaque double-sided ribbon round naturally!
+  // Use colorNode (NOT fragmentNode!) so Ultra's MRT velocity target is emitted cleanly with 0 WebGPU errors.
+  mat.colorNode = Fn(() => {
     const n = flipBladeNormal(vN).toVar();
     const viewDir = normalize(cameraPosition.sub(vW)).toVar();
-    const ndl = max(dot(n, uSunDir), 0.0).toVar();
-    const wrap = clamp(ndl.mul(0.85).add(0.22), 0.14, 1.0);
-    const direct = uSunColor.mul(wrap).mul(mix(0.36, 1.18, smoothstep(0.0, 0.85, vT))).mul(vCarLit).mul(vSun);
-    const ambient = uSkyColor.mul(mix(0.36, 0.98, vT)).add(vec3(0.022, 0.030, 0.014));
+    const ndl = max(dot(n, u.uSunDir), 0.0).toVar();
+    const wrap = clamp(ndl.mul(0.80).add(0.24), 0.16, 1.0);
+    const direct = u.uSunColor.mul(wrap).mul(mix(0.40, 1.04, smoothstep(0.0, 0.85, vT))).mul(vCarLit).mul(vSun);
+    const ambient = u.uSkyColor.mul(mix(0.40, 0.96, vT)).add(vec3(0.018, 0.036, 0.012));
 
-    // Rounded grazing specular sheen highlighting blade curvature & wind ripples!
-    const halfV = normalize(uSunDir.add(viewDir));
-    const specPow = isFarLod ? 10.0 : 20.0;
-    const spec = pow(max(dot(n, halfV), 0.0), specPow).mul(smoothstep(0.18, 0.95, vT)).mul(vCarLit).mul(mix(1.0, 0.18, vPress)).mul(isFarLod ? 0.10 : 0.24);
+    const halfV = normalize(u.uSunDir.add(viewDir));
+    const spec = pow(max(dot(n, halfV), 0.0), opts.isFar ? 10.0 : 20.0)
+      .mul(smoothstep(0.25, 0.95, vT)).mul(vCarLit).mul(mix(1.0, 0.18, vPress))
+      .mul(opts.isUndergrowth ? 0.02 : opts.isFar ? 0.04 : 0.10);
 
-    // Backlit golden translucency against the low evening sun, stronger toward the tip!
-    const back = pow(clamp(dot(viewDir.negate(), uSunDir), 0, 1), 2.6);
-    const trans = back.mul(pow(vT, 1.25)).mul(vCarLit).mul(mix(1.0, 0.22, vPress)).mul(mix(1.0, 0.25, smoothstep(28, 86, vDist)));
+    // Calmer warm evening backlit translucency (soft golden-olive glow, zero neon lime).
+    const back = pow(clamp(dot(viewDir.negate(), u.uSunDir), 0, 1), 3.0);
+    const trans = back.mul(pow(vT, 1.45)).mul(vCarLit).mul(mix(1.0, 0.2, vPress))
+      .mul(opts.isUndergrowth ? 0.10 : mix(0.82, 0.18, smoothstep(26, 86, vDist)));
 
-    let lit: N = vCol.mul(direct.add(ambient)).add(uSunColor.mul(vCol.mul(3.4).add(vec3(0.08, 0.11, 0.01))).mul(trans.mul(1.02))).add(uSunColor.mul(spec));
-    const fogT = smoothstep(34, 195, vDist).mul(0.46);
-    const fogCol = mix(uSkyColor.mul(0.68), uSunColor.mul(0.58), 0.36);
+    let lit: N = vCol.mul(direct.add(ambient)).add(u.uSunColor.mul(vCol.mul(1.85).add(vec3(0.022, 0.038, 0.008))).mul(trans.mul(0.68))).add(u.uSunColor.mul(spec));
+    // Cool green-sage atmospheric distance blend (eliminates sandy orange haze wash!).
+    const fogT = smoothstep(50, 240, vDist).mul(0.28);
+    const fogCol = mix(vec3(0.09, 0.16, 0.08), u.uSkyColor.mul(0.36), 0.30);
     lit = mix(lit, fogCol, fogT);
-    return vec4(lit, 1);
+
+    // Coverage measurement mode: pure green inside 20 m mask outside tire track, black otherwise.
+    const covCol = select(vMask.greaterThan(0.5), vec3(0, 1, 0), vec3(0, 0, 0));
+    return select(u.uCoverage.greaterThan(0.5), covCol, lit);
   })();
 
   return mat;
@@ -273,13 +330,13 @@ function makeBladeMaterial(
 
 export interface MeadowFieldStats {
   mode: 'webgpu-indirect' | 'webgl2-tiled';
+  tier: string;
   candidates: number;
-  lod0Cap: number;
-  lod1Cap: number;
-  lod2Cap: number;
   lod0Drawn: number;
   lod1Drawn: number;
-  lod2Drawn: number;
+  lod2Tufts: number;
+  underTufts: number;
+  totalBlades: number;
   draws: number;
 }
 
@@ -291,49 +348,68 @@ export interface MeadowFieldSystem {
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, carX: number, carZ: number, carYaw: number): void;
   readCounts(renderer: THREE.WebGPURenderer): Promise<MeadowFieldStats>;
   setVisible(on: boolean): void;
+  setCoverageMode(on: boolean): void;
   dispose(): void;
 }
 
 export function buildMeadowField(
   renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
-  opts: { phone: boolean; trail: MeadowTrail },
+  opts: { tier: 'phone' | 'low' | 'medium' | 'high' | 'ultra'; trail: MeadowTrail },
 ): MeadowFieldSystem {
-  const { phone, trail } = opts;
-  const noiseTex = buildSeamlessNoiseTexture();
+  const { tier, trail } = opts;
+  const phone = tier === 'phone' || tier === 'low';
+  const ultra = tier === 'ultra';
+  const noiseTex = buildMeadowNoiseTexture();
+  const fiberTex = buildMeadowFiberTexture();
   const isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
 
-  const uTime = uniform(0);
-  const uWind = uniform(1.0);
+  const u: SharedUniforms = {
+    uTime: uniform(0),
+    uWind: uniform(1.0),
+    uSunDir: uniform(new THREE.Vector3(-0.55, 0.18, -0.81).normalize()),
+    uSunColor: uniform(new THREE.Color(1.0, 0.72, 0.42)),
+    uSkyColor: uniform(new THREE.Color(0.28, 0.40, 0.56)),
+    uCarPose: uniform(new THREE.Vector4(0, 0, 0, 1)),
+    uPixelAngle: uniform(0.0008),
+    uCoverage: uniform(0),
+  };
   const uDensity = uniform(1.0);
-  const uSunDir = uniform(new THREE.Vector3(-0.55, 0.18, -0.81).normalize());
-  const uSunColor = uniform(new THREE.Color(1.0, 0.68, 0.36));
-  const uSkyColor = uniform(new THREE.Color(0.28, 0.40, 0.58));
-  const uCarPose = uniform(new THREE.Vector4(0, 0, 0, 1));
-  const uPixelAngle = uniform(0.0008);
   const uCamPos = uniform(new THREE.Vector3());
   const uViewProj = uniform(new THREE.Matrix4());
 
-  // ---- Shared ground mesh (exact same `sampleMeadowGround` + tire scuff).
+  // ---- Lush green fibrous meadow ground (shared exact color + tire scuff + coverage magenta mask).
   const gSegs = phone ? 96 : 160;
-  const gGeo = new THREE.PlaneGeometry(420, 420, gSegs, gSegs);
+  const gGeo = new THREE.PlaneGeometry(460, 460, gSegs, gSegs);
   gGeo.rotateX(-Math.PI / 2);
   const gPos = gGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < gPos.count; i++) gPos.setY(i, meadowHeight(gPos.getX(i), gPos.getZ(i)));
   gGeo.computeVertexNormals();
 
-  const gMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.94, metalness: 0.0 });
+  // Use MeshLambertNodeMaterial so turf has ZERO grazing plastic Fresnel sheen (eliminates orange horizon glare!)
+  // while still receiving crisp shadows from the car and trees.
+  const gMat = new THREE.MeshLambertNodeMaterial();
   gMat.colorNode = Fn(() => {
     const xz = positionWorld.xz;
-    const g = sampleMeadowGround(noiseTex, xz, false);
+    const g = sampleMeadowGround(noiseTex, fiberTex, xz, false);
     const col = g.col.toVar();
     const tUv = xz.add(TRAIL_HALF).div(TRAIL_HALF * 2);
     const inside = clamp(min(min(tUv.x, tUv.y), min(tUv.x.oneMinus(), tUv.y.oneMinus())).mul(24), 0, 1);
     const tr = texture(trail.texture, clamp(tUv, 0.002, 0.998));
-    col.assign(mix(col, col.mul(vec3(0.46, 0.42, 0.34)), tr.a.mul(inside).mul(0.76)));
-    return col;
+    const scuff = tr.a.mul(inside);
+    col.assign(mix(col, col.mul(vec3(0.42, 0.40, 0.32)), scuff.mul(0.76)));
+    return select(u.uCoverage.greaterThan(0.5), vec3(0, 0, 0), col);
   })();
-  gMat.roughnessNode = Fn(() => mix(0.97, 0.85, texture(noiseTex, positionWorld.xz.mul(0.14)).a))();
+  gMat.emissiveNode = Fn(() => {
+    const xz = positionWorld.xz;
+    const tUv = xz.add(TRAIL_HALF).div(TRAIL_HALF * 2);
+    const inside = clamp(min(min(tUv.x, tUv.y), min(tUv.x.oneMinus(), tUv.y.oneMinus())).mul(24), 0, 1);
+    const scuff = texture(trail.texture, clamp(tUv, 0.002, 0.998)).a.mul(inside);
+    const distCar = length(xz.sub(u.uCarPose.xy));
+    const inMask = float(1).sub(smoothstep(19.9, 20.1, distCar)).mul(float(1).sub(smoothstep(0.15, 0.25, scuff)));
+    const covCol = select(inMask.greaterThan(0.5), vec3(1, 0, 1), vec3(0, 0, 0));
+    return select(u.uCoverage.greaterThan(0.5), covCol, vec3(0, 0, 0));
+  })();
   const ground = new THREE.Mesh(gGeo, gMat);
   ground.name = 'meadow: ground';
   ground.receiveShadow = true;
@@ -345,204 +421,170 @@ export function buildMeadowField(
 
   const stats: MeadowFieldStats = {
     mode: isWebGPU ? 'webgpu-indirect' : 'webgl2-tiled',
-    candidates: 0, lod0Cap: 0, lod1Cap: 0, lod2Cap: 0,
-    lod0Drawn: 0, lod1Drawn: 0, lod2Drawn: 0, draws: 0,
+    tier, candidates: 0, lod0Drawn: 0, lod1Drawn: 0, lod2Tufts: 0, underTufts: 0, totalBlades: 0, draws: 4,
   };
 
   if (isWebGPU) {
-    // ---- WebGPU compute pass: place, Voronoi-clump, frustum-cull & sort into 3 indirect draw LODs!
-    // Mathematically guaranteed zero-square-edge radii: every rMax <= (grid * spacing * 0.5 - warpMax)!
-    // High: z0 half=14.4m (rMax 12.2m, 100% density past car to 8.2m!),
-    //       z1 half=32.8m (rMax 29.0m, seamless bridge to 29m!),
-    //       z2 half=71.7m (rMax 64.0m, long height-fading outer feather into hills!).
-    // Phone: ~4x richer around the car while staying <= 0.8 ms!
-    const zCfg = phone
+    // 4 dedicated GPU compute layers -> 4 indirect draws (zero alphaTest, zero square edges):
+    // Layer 0: LOD0 7-seg single blade (0..4.8 m)
+    // Layer 1: LOD1 3-seg single blade (3.4..16.0 m)
+    // Layer 2: LOD2 4-blade opaque tuft of single tris (11.5..80.0 m)
+    // Layer 3: Undergrowth 4-blade dense dark 6-12 cm tuft (0..26.0 m)
+    const layers = phone
       ? [
-          { grid: 180, spacing: 0.108, rMin: 0.0, rMax: 8.4, wScale: 1.0 },
-          { grid: 156, spacing: 0.28, rMin: 5.2, rMax: 19.0, wScale: 2.0 },
-          { grid: 120, spacing: 0.68, rMin: 12.0, rMax: 38.0, wScale: 4.2 },
+          { grid: 96, spacing: 0.088, rMin: 0.0, rMax: 3.5, fadeIn: 0.0, fadeOut: 1.0, cap: 4_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
+          { grid: 146, spacing: 0.16, rMin: 2.6, rMax: 9.2, fadeIn: 1.2, fadeOut: 2.4, cap: 8_000, idxCount: 15, wScale: 1.9, bladesPer: 1, under: false, far: false },
+          { grid: 136, spacing: 0.62, rMin: 7.0, rMax: 34.0, fadeIn: 3.0, fadeOut: 16.0, cap: 8_000, idxCount: 15, wScale: 4.2, bladesPer: 5, under: false, far: true },
+          { grid: 226, spacing: 0.165, rMin: 0.0, rMax: 15.5, fadeIn: 0.0, fadeOut: 5.5, cap: 12_000, idxCount: 15, wScale: 3.2, bladesPer: 5, under: true, far: false },
+        ]
+      : ultra
+      ? [
+          // Ultra: targets 300k–400k blades in picture, <= 8 ms at 1920×1080!
+          { grid: 280, spacing: 0.038, rMin: 0.0, rMax: 4.4, fadeIn: 0.0, fadeOut: 1.1, cap: 24_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
+          { grid: 600, spacing: 0.062, rMin: 3.0, rMax: 16.0, fadeIn: 1.5, fadeOut: 3.6, cap: 100_000, idxCount: 15, wScale: 1.85, bladesPer: 1, under: false, far: false },
+          { grid: 560, spacing: 0.39, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 95_000, idxCount: 15, wScale: 4.4, bladesPer: 5, under: false, far: true },
+          { grid: 540, spacing: 0.115, rMin: 0.0, rMax: 28.0, fadeIn: 0.0, fadeOut: 9.0, cap: 85_000, idxCount: 15, wScale: 3.2, bladesPer: 5, under: true, far: false },
         ]
       : [
-          { grid: 360, spacing: 0.080, rMin: 0.0, rMax: 12.2, wScale: 1.0 },
-          { grid: 320, spacing: 0.205, rMin: 7.0, rMax: 29.0, wScale: 2.15 },
-          { grid: 256, spacing: 0.56, rMin: 19.0, rMax: 64.0, wScale: 4.9 },
+          // High: targets 150k–190k blades in picture, <= 10% bare ground, <= 4 ms at 1920×1080!
+          { grid: 220, spacing: 0.045, rMin: 0.0, rMax: 4.2, fadeIn: 0.0, fadeOut: 1.0, cap: 16_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
+          { grid: 480, spacing: 0.078, rMin: 3.0, rMax: 15.5, fadeIn: 1.4, fadeOut: 3.4, cap: 60_000, idxCount: 15, wScale: 1.85, bladesPer: 1, under: false, far: false },
+          { grid: 440, spacing: 0.495, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 55_000, idxCount: 15, wScale: 4.6, bladesPer: 5, under: false, far: true },
+          { grid: 430, spacing: 0.145, rMin: 0.0, rMax: 28.0, fadeIn: 0.0, fadeOut: 9.0, cap: 55_000, idxCount: 15, wScale: 3.4, bladesPer: 5, under: true, far: false },
         ];
-    const n0 = zCfg[0].grid * zCfg[0].grid;
-    const n1 = zCfg[1].grid * zCfg[1].grid;
-    const n2 = zCfg[2].grid * zCfg[2].grid;
-    const totalCand = n0 + n1 + n2;
 
-    const lod0Cap = phone ? 14_000 : 54_000;
-    const lod1Cap = phone ? 14_000 : 54_000;
-    const lod2Cap = phone ? 12_000 : 42_000;
-    const lodCaps = [lod0Cap, lod1Cap, lod2Cap];
-    const lodSegs = [7, 3, 1];
-    const lodIdxCounts = [39, 15, 3]; // (7*2-1)*3, (3*2-1)*3, 1*3
-    const lodEnd0 = phone ? 8.2 : 12.0;
-    const lodEnd1 = phone ? 19.0 : 29.0;
+    stats.candidates = layers.reduce((acc, l) => acc + l.grid * l.grid, 0);
+    const out0Bufs = layers.map((l) => new THREE.StorageBufferAttribute(new Float32Array(l.cap * 4), 4));
+    const out1Bufs = layers.map((l) => new THREE.StorageBufferAttribute(new Float32Array(l.cap * 4), 4));
+    const out0W = layers.map((l, i) => storage(out0Bufs[i], 'vec4', l.cap));
+    const out1W = layers.map((l, i) => storage(out1Bufs[i], 'vec4', l.cap));
+    const out0R = layers.map((l, i) => storage(out0Bufs[i], 'vec4', l.cap).toReadOnly());
+    const out1R = layers.map((l, i) => storage(out1Bufs[i], 'vec4', l.cap).toReadOnly());
 
-    stats.candidates = totalCand;
-    stats.lod0Cap = lod0Cap;
-    stats.lod1Cap = lod1Cap;
-    stats.lod2Cap = lod2Cap;
-    stats.draws = 3;
-
-    // Storage buffers holding compacted visible blades for each LOD (32 bytes / blade!).
-    const out0Bufs = lodCaps.map((c) => new THREE.StorageBufferAttribute(new Float32Array(c * 4), 4));
-    const out1Bufs = lodCaps.map((c) => new THREE.StorageBufferAttribute(new Float32Array(c * 4), 4));
-    const out0W = out0Bufs.map((b, i) => storage(b, 'vec4', lodCaps[i]));
-    const out1W = out1Bufs.map((b, i) => storage(b, 'vec4', lodCaps[i]));
-    const out0R = out0Bufs.map((b, i) => storage(b, 'vec4', lodCaps[i]).toReadOnly());
-    const out1R = out1Bufs.map((b, i) => storage(b, 'vec4', lodCaps[i]).toReadOnly());
-
-    // DrawIndexedIndirect args: 3 draws × 5 uint32 words = 15 uints.
-    const argsInit = new Uint32Array([
-      lodIdxCounts[0], 0, 0, 0, 0,
-      lodIdxCounts[1], 0, 0, 0, 0,
-      lodIdxCounts[2], 0, 0, 0, 0,
-    ]);
+    const argsInit = new Uint32Array(20);
+    layers.forEach((l, i) => { argsInit[i * 5] = l.idxCount; });
     const argsAttr = new THREE.IndirectStorageBufferAttribute(argsInit, 1);
-    const argsAtomic = storage(argsAttr as never, 'uint', 15).toAtomic();
+    const argsAtomic = storage(argsAttr as never, 'uint', 20).toAtomic();
 
     const resetArgs = Fn(() => {
-      atomicStore(argsAtomic.element(uint(0)), uint(lodIdxCounts[0]));
-      atomicStore(argsAtomic.element(uint(1)), uint(0));
-      atomicStore(argsAtomic.element(uint(2)), uint(0));
-      atomicStore(argsAtomic.element(uint(3)), uint(0));
-      atomicStore(argsAtomic.element(uint(4)), uint(0));
-      atomicStore(argsAtomic.element(uint(5)), uint(lodIdxCounts[1]));
-      atomicStore(argsAtomic.element(uint(6)), uint(0));
-      atomicStore(argsAtomic.element(uint(7)), uint(0));
-      atomicStore(argsAtomic.element(uint(8)), uint(0));
-      atomicStore(argsAtomic.element(uint(9)), uint(0));
-      atomicStore(argsAtomic.element(uint(10)), uint(lodIdxCounts[2]));
-      atomicStore(argsAtomic.element(uint(11)), uint(0));
-      atomicStore(argsAtomic.element(uint(12)), uint(0));
-      atomicStore(argsAtomic.element(uint(13)), uint(0));
-      atomicStore(argsAtomic.element(uint(14)), uint(0));
+      for (let i = 0; i < 4; i++) {
+        atomicStore(argsAtomic.element(uint(i * 5)), uint(layers[i].idxCount));
+        atomicStore(argsAtomic.element(uint(i * 5 + 1)), uint(0));
+        atomicStore(argsAtomic.element(uint(i * 5 + 2)), uint(0));
+        atomicStore(argsAtomic.element(uint(i * 5 + 3)), uint(0));
+        atomicStore(argsAtomic.element(uint(i * 5 + 4)), uint(0));
+      }
     })().compute(1, [1]);
 
-    const cullSort = Fn(() => {
-      const idx = instanceIndex.toVar();
-      If(idx.lessThan(uint(totalCand)), () => {
-        // Resolve zone, grid coord, spacing, fade band, width scale.
-        const isZ0 = idx.lessThan(uint(n0)).toVar();
-        const isZ1 = idx.lessThan(uint(n0 + n1)).and(isZ0.not()).toVar();
-        const localIdx = select(isZ0, idx, select(isZ1, idx.sub(uint(n0)), idx.sub(uint(n0 + n1)))).toVar();
-        const gridW = select(isZ0, float(zCfg[0].grid), select(isZ1, float(zCfg[1].grid), float(zCfg[2].grid))).toVar();
-        const spacing = select(isZ0, float(zCfg[0].spacing), select(isZ1, float(zCfg[1].spacing), float(zCfg[2].spacing))).toVar();
-        const rMin = select(isZ0, float(zCfg[0].rMin), select(isZ1, float(zCfg[1].rMin), float(zCfg[2].rMin))).toVar();
-        const rMax = select(isZ0, float(zCfg[0].rMax), select(isZ1, float(zCfg[1].rMax), float(zCfg[2].rMax))).toVar();
-        const baseWScale = select(isZ0, float(zCfg[0].wScale), select(isZ1, float(zCfg[1].wScale), float(zCfg[2].wScale))).toVar();
+    const makeCullNode = (li: number) => {
+      const l = layers[li];
+      const total = l.grid * l.grid;
+      const argIdx = li * 5 + 1;
+      const warpMax = l.far ? 6.5 : l.under ? 2.6 : li === 1 ? 2.0 : 0.7;
+      return Fn(() => {
+        const idx = instanceIndex.toVar();
+        If(idx.lessThan(uint(total)), () => {
+          const lf = float(idx);
+          const gz = floor(lf.div(float(l.grid)));
+          const gx = lf.sub(gz.mul(float(l.grid)));
+          const halfG = float(l.grid * 0.5);
+          const camCell = floor(uCamPos.xz.div(float(l.spacing)));
+          const cell = camCell.add(vec2(gx.sub(halfG), gz.sub(halfG))).toVar();
 
-        const lf = float(localIdx).toVar();
-        const gz = floor(lf.div(gridW));
-        const gx = lf.sub(gz.mul(gridW));
-        const halfG = gridW.mul(0.5);
-        const camCell = floor(uCamPos.xz.div(spacing));
-        const cell = camCell.add(vec2(gx.sub(halfG), gz.sub(halfG))).toVar();
+          const h1 = hash2(cell.add(vec2(li * 13.7, 0))).toVar();
+          const h2 = hash2(cell.add(vec2(31.7 + li * 7.1, 83.1))).toVar();
+          const h3 = hash2(cell.add(vec2(-17.3, 47.9 + li * 11.3))).toVar();
+          const h4 = hash2(cell.add(vec2(63.4, -29.2 + li * 5.7))).toVar();
 
-        const h1 = hash2(cell).toVar();
-        const h2 = hash2(cell.add(vec2(31.7, 83.1))).toVar();
-        const h3 = hash2(cell.add(vec2(-17.3, 47.9))).toVar();
-        const h4 = hash2(cell.add(vec2(63.4, -29.2))).toVar();
+          const rawXZ = cell.add(vec2(h1, h2).mul(0.92).add(0.04)).mul(float(l.spacing)).toVar();
+          const vc = voronoiClump(rawXZ, l.under ? 0.65 : 0.54);
+          const pull = l.far ? 0.06 : l.under ? 0.08 : li === 0 ? 0.24 : 0.16;
+          const rootXZ = mix(rawXZ, vc.center, pull).toVar();
 
-        // Raw jittered position inside its cell.
-        const rawXZ = cell.add(vec2(h1, h2).mul(0.92).add(0.04)).mul(spacing).toVar();
+          const dist = length(rootXZ.sub(uCamPos.xz)).toVar();
+          const warpTex = texture(noiseTex, rootXZ.mul(0.022)).level(0);
+          const warp = warpTex.r.sub(0.5).mul(warpMax).add(warpTex.g.sub(0.5).mul(warpMax * 0.4));
+          const dW = dist.add(warp).toVar();
 
-        // Voronoi clump pull (shared tuft center, lean, height bias, tint & slight disorder).
-        const vc = voronoiClump(rawXZ, 0.54);
-        const pullAmt = select(isZ0, float(0.36), select(isZ1, float(0.24), float(0.10)));
-        const rootXZ = mix(rawXZ, vc.center, pullAmt).toVar();
+          const fadeIn = l.fadeIn <= 0 ? float(1.0) : smoothstep(float(l.rMin), float(l.rMin + l.fadeIn), dW);
+          const fadeOut = float(1.0).sub(smoothstep(float(l.rMax - l.fadeOut), float(l.rMax), dW));
+          const keepProb = fadeIn.mul(fadeOut).mul(uDensity).toVar();
 
-        // Domain-warped radial distance (safe inside grid half-size) eliminates all circular & square seams.
-        const dist = length(rootXZ.sub(uCamPos.xz)).toVar();
-        const warpTex = texture(noiseTex, rootXZ.mul(0.022)).level(0);
-        const warpScale = select(isZ0, float(2.2), select(isZ1, float(2.8), float(6.0)));
-        const warp = warpTex.r.sub(0.5).mul(warpScale).add(warpTex.g.sub(0.5).mul(warpScale.mul(0.4)));
-        const dW = dist.add(warp).toVar();
+          If(h3.lessThan(keepProb).and(dist.lessThan(float(l.rMax + 2.0))), () => {
+            const gy = gpuMeadowHeight(rootXZ).toVar();
+            const midW = vec3(rootXZ.x, gy.add(l.under ? 0.08 : 0.22), rootXZ.y);
+            const clip = uViewProj.mul(vec4(midW, 1.0)).toVar();
+            const inZ = clip.w.greaterThan(float(-0.7));
+            const inX = abs(clip.x).lessThan(clip.w.mul(1.16).add(0.95));
+            const inY = abs(clip.y).lessThan(clip.w.mul(1.24).add(0.95));
+            If(inZ.and(inX).and(inY), () => {
+              const slot = atomicAdd(argsAtomic.element(uint(argIdx)), uint(1)).toVar();
+              If(slot.lessThan(uint(l.cap)), () => {
+                // Dimensions:
+                // LOD0/1: 0.55–1.2 cm foot width (scaled smoothly in LOD1 for equal cover), 25–50 cm tall.
+                // LOD2 tuft: 5 opaque single triangles widening smoothly with distance, shrinking height 40->95 m.
+                // Undergrowth: 6–12 cm dense darker base tufts hiding the floor at low cost.
+                const baseW = l.under
+                  ? mix(float(0.017), float(0.026), h4)
+                  : mix(float(0.0055), float(0.012), h4);
+                const rampW = l.far
+                  ? mix(float(2.6), float(l.wScale * 1.45), smoothstep(float(l.rMin), float(l.rMax), dist))
+                  : l.under
+                    ? mix(float(1.45), float(l.wScale), smoothstep(float(0.0), float(l.rMax), dist))
+                    : li === 1
+                      ? mix(float(1.22), float(l.wScale), smoothstep(float(l.rMin), float(l.rMax), dist))
+                      : float(1.0);
+                const outerShrink = l.far
+                  ? float(1.0).sub(smoothstep(float(40.0), float(l.rMax - 2.0), dW))
+                  : l.under
+                    ? float(1.0).sub(smoothstep(float(l.rMax - 8.0), float(l.rMax), dW))
+                    : float(1.0);
+                const hRaw = l.under
+                  ? mix(float(0.075), float(0.125), h1)
+                  : clamp(mix(float(0.25), float(0.50), h1).mul(vc.heightBias), 0.25, 0.52);
+                const height = hRaw.mul(l.far ? mix(float(0.03), float(1.0), outerShrink) : l.under ? mix(float(0.22), float(1.0), outerShrink) : float(1.0));
+                const yaw = mix(vc.yawBias, h2.mul(6.283185), 0.55);
+                const lean = l.under
+                  ? mix(float(0.32), float(0.65), h4)
+                  : clamp(mix(vc.lean, mix(float(0.14), float(0.62), h4), 0.45), 0.14, 0.66);
+                const tint = clamp(mix(vc.tint, h3, 0.4), 0.0, 1.0);
 
-        // Always keep smoothstep edge0 < edge1 (inverted edges are undefined behavior in WGSL/GLSL!).
-        // Keep Zone 0 full density past the chase-cam car (0..8.2m High), then long overlapping crossfade into z1 & z2.
-        const fadeIn = select(isZ0, float(1.0), smoothstep(rMin, rMin.add(select(isZ1, float(4.2), float(6.5))), dW));
-        const fadeOutSpan = select(isZ0, float(3.8), select(isZ1, float(7.5), float(22.0)));
-        const fadeOut = float(1.0).sub(smoothstep(rMax.sub(fadeOutSpan), rMax, dW));
-        const keepProb = fadeIn.mul(fadeOut).mul(uDensity).toVar();
-
-        If(h3.lessThan(keepProb).and(dist.lessThan(rMax.add(3.0))), () => {
-          const gy = gpuMeadowHeight(rootXZ).toVar();
-          // 3D frustum cull on blade midpoint (pad slightly for tall wind-bent blades).
-          const midW = vec3(rootXZ.x, gy.add(0.22), rootXZ.y);
-          const clip = uViewProj.mul(vec4(midW, 1.0)).toVar();
-          const inZ = clip.w.greaterThan(float(-0.7));
-          const inX = abs(clip.x).lessThan(clip.w.mul(1.16).add(0.85));
-          const inY = abs(clip.y).lessThan(clip.w.mul(1.22).add(0.85));
-          If(inZ.and(inX).and(inY), () => {
-            // Exact rewritten Job 117 dimensions:
-            // foot width 0.55–1.2 cm near (smoothly scaled by density reduction far away to preserve cover!)
-            // height 25–50 cm (blended with Voronoi clump heightBias), fading smoothly to 0 in outer feather.
-            const baseW = mix(float(0.0055), float(0.012), h4);
-            const zRampW = select(isZ0, float(1.0), select(isZ1, mix(float(1.15), float(2.25), smoothstep(rMin, rMax, dist)), mix(float(2.4), baseWScale.mul(1.15), smoothstep(rMin, rMax, dist))));
-            const outerShrink = float(1.0).sub(smoothstep(rMax.sub(30.0), rMax.sub(1.0), dW));
-            const height = clamp(mix(float(0.25), float(0.50), h1).mul(vc.heightBias), 0.25, 0.52).mul(select(isZ0.or(isZ1), float(1.0), mix(float(0.04), float(1.0), outerShrink)));
-            const width = baseW.mul(zRampW);
-            const yaw = mix(vc.yawBias, h2.mul(6.283185), 0.55);
-            const lean = clamp(mix(vc.lean, mix(float(0.14), float(0.62), h4), 0.45), 0.14, 0.66);
-            const tint = clamp(mix(vc.tint, h3, 0.38), 0.0, 1.0);
-
-            const d0 = vec4(rootXZ.x, gy, rootXZ.y, height);
-            const d1 = vec4(width, yaw, lean, tint);
-
-            If(dist.lessThan(float(lodEnd0)), () => {
-              const slot = atomicAdd(argsAtomic.element(uint(1)), uint(1)).toVar();
-              If(slot.lessThan(uint(lod0Cap)), () => {
-                out0W[0].element(slot).assign(d0);
-                out1W[0].element(slot).assign(d1);
-              });
-            }).ElseIf(dist.lessThan(float(lodEnd1)), () => {
-              const slot = atomicAdd(argsAtomic.element(uint(6)), uint(1)).toVar();
-              If(slot.lessThan(uint(lod1Cap)), () => {
-                out0W[1].element(slot).assign(d0);
-                out1W[1].element(slot).assign(d1);
-              });
-            }).Else(() => {
-              const slot = atomicAdd(argsAtomic.element(uint(11)), uint(1)).toVar();
-              If(slot.lessThan(uint(lod2Cap)), () => {
-                out0W[2].element(slot).assign(d0);
-                out1W[2].element(slot).assign(d1);
+                out0W[li].element(slot).assign(vec4(rootXZ.x, gy, rootXZ.y, height));
+                out1W[li].element(slot).assign(vec4(baseW.mul(rampW), yaw, lean, tint));
               });
             });
           });
         });
-      });
-    })().compute(totalCand);
+      })().compute(total);
+    };
 
+    const computeNodes = [resetArgs, makeCullNode(0), makeCullNode(1), makeCullNode(2), makeCullNode(3)];
     const geometries: THREE.BufferGeometry[] = [];
     const materials: THREE.Material[] = [];
 
-    for (let lod = 0; lod < 3; lod++) {
-      const geo = createBladeRibbonGeometry(lodSegs[lod]);
-      // Dummy 1-byte buffer so indirect draw uses `argsAttr` byte offset `lod * 5 * 4`.
-      geo.setIndirect(argsAttr, lod * 5 * 4);
+    for (let i = 0; i < 4; i++) {
+      const l = layers[i];
+      const geo = l.bladesPer > 1
+        ? createOpaqueTuftGeometry(l.bladesPer, l.under ? 0.17 : 0.28, 400 + i * 97)
+        : createBladeRibbonGeometry(i === 0 ? 7 : 3);
+      geo.setIndirect(argsAttr, i * 5 * 4);
       geometries.push(geo);
 
-      const mat = makeBladeMaterial(
-        `meadow: gpu lod${lod}`,
-        noiseTex, trail, uTime, uWind, uSunDir, uSunColor, uSkyColor, uCarPose, uPixelAngle,
-        lod === 2,
+      const mat = makeLayerMaterial(
+        `meadow: gpu layer${i}`,
+        noiseTex, fiberTex, trail, u,
+        { isTuft: l.bladesPer > 1, isUndergrowth: l.under, isFar: l.far },
         () => {
-          const p = out0R[lod].element(instanceIndex);
-          const s = out1R[lod].element(instanceIndex);
+          const p = out0R[i].element(instanceIndex);
+          const s = out1R[i].element(instanceIndex);
           return { rootPos: p.xyz, height: p.w, width: s.x, yaw: s.y, lean: s.z, tint: s.w };
         },
       );
       materials.push(mat);
 
       const mesh = new THREE.InstancedMesh(geo, mat, 1);
-      mesh.name = `meadow: indirect lod${lod}`;
+      mesh.name = `meadow: indirect layer${i}`;
       mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
       grassGroup.add(mesh);
     }
 
@@ -552,41 +594,42 @@ export function buildMeadowField(
       time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color,
       carX: number, carZ: number, carYaw: number,
     ): void => {
-      uTime.value = time;
-      uSunDir.value.copy(sunDir).normalize();
-      uSunColor.value.copy(sunColor);
-      uSkyColor.value.copy(skyColor);
-      uCarPose.value.set(carX, carZ, Math.sin(carYaw), Math.cos(carYaw));
-      uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, r.domElement.height);
+      u.uTime.value = time;
+      u.uSunDir.value.copy(sunDir).normalize();
+      u.uSunColor.value.copy(sunColor);
+      u.uSkyColor.value.copy(skyColor);
+      u.uCarPose.value.set(carX, carZ, Math.sin(carYaw), Math.cos(carYaw));
+      u.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, r.domElement.height);
       camera.updateMatrixWorld();
       uCamPos.value.copy(camera.position);
       vp.copy(camera.matrixWorldInverse).premultiply(camera.projectionMatrix);
       uViewProj.value.copy(vp);
-      if (grassGroup.visible) {
-        r.compute([resetArgs, cullSort]);
-      }
+      if (grassGroup.visible) r.compute(computeNodes);
     };
 
     const readCounts = async (r: THREE.WebGPURenderer): Promise<MeadowFieldStats> => {
       try {
         const res = await r.getArrayBufferAsync(argsAttr);
         const u32 = new Uint32Array(res);
-        stats.lod0Drawn = Math.min(lod0Cap, u32[1] || 0);
-        stats.lod1Drawn = Math.min(lod1Cap, u32[6] || 0);
-        stats.lod2Drawn = Math.min(lod2Cap, u32[11] || 0);
+        stats.lod0Drawn = Math.min(layers[0].cap, u32[1] || 0);
+        stats.lod1Drawn = Math.min(layers[1].cap, u32[6] || 0);
+        stats.lod2Tufts = Math.min(layers[2].cap, u32[11] || 0);
+        stats.underTufts = Math.min(layers[3].cap, u32[16] || 0);
+        stats.totalBlades = stats.lod0Drawn + stats.lod1Drawn + stats.lod2Tufts * layers[2].bladesPer + stats.underTufts * layers[3].bladesPer;
       } catch {
-        // Ignore readback timing races cleanly.
+        // Ignore readback races cleanly.
       }
       return { ...stats };
     };
 
     return {
       ground, grassGroup, isCompute: true,
-      uniforms: { wind: uWind, density: uDensity },
+      uniforms: { wind: u.uWind, density: uDensity },
       update, readCounts,
       setVisible: (on: boolean) => { grassGroup.visible = on; },
+      setCoverageMode: (on: boolean) => { u.uCoverage.value = on ? 1 : 0; },
       dispose: () => {
-        noiseTex.dispose();
+        noiseTex.dispose(); fiberTex.dispose();
         gGeo.dispose(); gMat.dispose();
         geometries.forEach((g) => g.dispose());
         materials.forEach((m) => m.dispose());
@@ -594,30 +637,34 @@ export function buildMeadowField(
     };
   }
 
-  // ---- WebGL 2 fallback: CPU-culled coarse tiles per LOD (3–6 draws total, NOT 16×16!).
+  // ---- WebGL 2 fallback: CPU-culled instanced layers (4 draws total, smooth 40–80 m fade — NO hard 58 m line!).
   const hashCpu = (x: number, z: number): number => {
     const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
     return s - Math.floor(s);
   };
-  const glZones = phone
+  const glLayers = phone
     ? [
-        { segs: 7, radius: 7.2, spacing: 0.16, wScale: 1.0, max: 3500 },
-        { segs: 3, radius: 16.0, spacing: 0.36, wScale: 2.2, max: 3500 },
-        { segs: 1, radius: 36.0, spacing: 0.90, wScale: 4.5, max: 3000 },
+        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.0, spacing: 0.12, wScale: 1.0, max: 2500, under: false, far: false },
+        { segs: 3, bladesPer: 1, rMin: 3.0, rMax: 9.0, spacing: 0.25, wScale: 1.6, max: 2500, under: false, far: false },
+        { segs: 1, bladesPer: 4, rMin: 7.0, rMax: 32.0, spacing: 0.80, wScale: 3.2, max: 2500, under: false, far: true },
+        { segs: 1, bladesPer: 4, rMin: 0, rMax: 12.0, spacing: 0.28, wScale: 2.2, max: 2500, under: true, far: false },
       ]
     : [
-        { segs: 7, radius: 9.5, spacing: 0.125, wScale: 1.0, max: 14000 },
-        { segs: 3, radius: 24.0, spacing: 0.28, wScale: 2.3, max: 14000 },
-        { segs: 1, radius: 58.0, spacing: 0.72, wScale: 5.0, max: 12000 },
+        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.2, spacing: 0.082, wScale: 1.0, max: 8000, under: false, far: false },
+        { segs: 3, bladesPer: 1, rMin: 3.2, rMax: 15.5, spacing: 0.165, wScale: 1.9, max: 16000, under: false, far: false },
+        { segs: 1, bladesPer: 5, rMin: 11.0, rMax: 92.0, spacing: 0.68, wScale: 4.6, max: 22000, under: false, far: true },
+        { segs: 1, bladesPer: 5, rMin: 0, rMax: 26.0, spacing: 0.24, wScale: 3.2, max: 14000, under: true, far: false },
       ];
 
-  const glMeshes: { mesh: THREE.Mesh; pose: Float32Array; style: Float32Array; pAttr: THREE.InstancedBufferAttribute; sAttr: THREE.InstancedBufferAttribute; geo: THREE.InstancedBufferGeometry; cfg: typeof glZones[number]; rMin: number }[] = [];
+  const glMeshes: { pose: Float32Array; style: Float32Array; pAttr: THREE.InstancedBufferAttribute; sAttr: THREE.InstancedBufferAttribute; geo: THREE.InstancedBufferGeometry; cfg: typeof glLayers[number] }[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  for (let i = 0; i < glZones.length; i++) {
-    const cfg = glZones[i];
-    const geo = createBladeRibbonGeometry(cfg.segs);
+  for (let i = 0; i < glLayers.length; i++) {
+    const cfg = glLayers[i];
+    const geo = cfg.bladesPer > 1
+      ? createOpaqueTuftGeometry(cfg.bladesPer, cfg.under ? 0.17 : 0.28, 900 + i * 71)
+      : createBladeRibbonGeometry(cfg.segs);
     const pose = new Float32Array(cfg.max * 4);
     const style = new Float32Array(cfg.max * 4);
     const pAttr = new THREE.InstancedBufferAttribute(pose, 4);
@@ -629,75 +676,83 @@ export function buildMeadowField(
     geo.instanceCount = 0;
     geometries.push(geo);
 
-    const mat = makeBladeMaterial(
-      `meadow: gl lod${i}`,
-      noiseTex, trail, uTime, uWind, uSunDir, uSunColor, uSkyColor, uCarPose, uPixelAngle,
-      i === 2,
-      (ap, as) => ({ rootPos: ap.xyz, height: ap.w, width: as.x, yaw: as.y, lean: as.z, tint: as.w }),
+    const ap: N = attribute('aPose', 'vec4');
+    const as: N = attribute('aStyle', 'vec4');
+    const mat = makeLayerMaterial(
+      `meadow: gl layer${i}`,
+      noiseTex, fiberTex, trail, u,
+      { isTuft: cfg.bladesPer > 1, isUndergrowth: cfg.under, isFar: cfg.far },
+      () => ({ rootPos: ap.xyz, height: ap.w, width: as.x, yaw: as.y, lean: as.z, tint: as.w }),
     );
     materials.push(mat);
 
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = `meadow: gl lod${i}`;
+    mesh.name = `meadow: gl layer${i}`;
     mesh.frustumCulled = false;
     grassGroup.add(mesh);
-    glMeshes.push({ mesh, pose, style, pAttr, sAttr, geo, cfg, rMin: i === 0 ? 0 : glZones[i - 1].radius * 0.85 });
+    glMeshes.push({ pose, style, pAttr, sAttr, geo, cfg });
   }
-  stats.lod0Cap = glZones[0].max;
-  stats.lod1Cap = glZones[1].max;
-  stats.lod2Cap = glZones[2].max;
-  stats.draws = 3;
 
   const lastCam = new THREE.Vector3(1e9, 0, 1e9);
   const lastFwd = new THREE.Vector3();
   const fwd = new THREE.Vector3();
+  const smooth01 = (a: number, b: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
 
   const update = (
     r: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera,
     time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color,
     carX: number, carZ: number, carYaw: number,
   ): void => {
-    uTime.value = time;
-    uSunDir.value.copy(sunDir).normalize();
-    uSunColor.value.copy(sunColor);
-    uSkyColor.value.copy(skyColor);
-    uCarPose.value.set(carX, carZ, Math.sin(carYaw), Math.cos(carYaw));
-    uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, r.domElement.height);
+    u.uTime.value = time;
+    u.uSunDir.value.copy(sunDir).normalize();
+    u.uSunColor.value.copy(sunColor);
+    u.uSkyColor.value.copy(skyColor);
+    u.uCarPose.value.set(carX, carZ, Math.sin(carYaw), Math.cos(carYaw));
+    u.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, r.domElement.height);
 
     camera.getWorldDirection(fwd);
     if (camera.position.distanceToSquared(lastCam) > 0.25 || fwd.dot(lastFwd) < 0.995) {
       lastCam.copy(camera.position);
       lastFwd.copy(fwd);
-      const fx = fwd.x, fz = fwd.z, fl = Math.hypot(fx, fz) || 1;
-      const ux = fx / fl, uz = fz / fl;
+      const fl = Math.hypot(fwd.x, fwd.z) || 1;
+      const ux = fwd.x / fl, uz = fwd.z / fl;
       for (let li = 0; li < glMeshes.length; li++) {
         const m = glMeshes[li];
-        const { spacing, radius, wScale, max } = m.cfg;
-        const rMin = m.rMin;
+        const { spacing, rMin, rMax, wScale, max, under, far } = m.cfg;
         const cX = Math.floor(camera.position.x / spacing);
         const cZ = Math.floor(camera.position.z / spacing);
-        const radCells = Math.ceil(radius / spacing);
+        const radCells = Math.ceil(rMax / spacing);
         let cnt = 0;
         for (let dz = -radCells; dz <= radCells && cnt < max; dz++) {
           for (let dx = -radCells; dx <= radCells && cnt < max; dx++) {
             const cx = cX + dx, cz = cZ + dz;
-            const h1 = hashCpu(cx, cz), h2 = hashCpu(cx + 31.7, cz + 83.1);
+            const h1 = hashCpu(cx + li * 13.7, cz), h2 = hashCpu(cx + 31.7, cz + 83.1);
             const wx = (cx + 0.06 + h1 * 0.88) * spacing;
             const wz = (cz + 0.06 + h2 * 0.88) * spacing;
             const rx = wx - camera.position.x, rz = wz - camera.position.z;
             const d = Math.hypot(rx, rz);
-            if (d < rMin || d > radius) continue;
-            // Cone cull in XZ matching camera FOV + slight pad.
-            if (d > 2.5 && (rx * ux + rz * uz) / d < 0.45) continue;
+            if (d < rMin || d > rMax) continue;
+            if (d > 2.2 && (rx * ux + rz * uz) / d < 0.44) continue;
+            // Smooth 40->80 m domain-warped density fade & height shrink on WebGL 2 too (NO hard edge at 58 m!).
+            const warp = (Math.sin(wx * 0.08 + wz * 0.05) * 4.5 + Math.cos(wx * 0.03 - wz * 0.07) * 3.0) * (far ? 1 : 0.25);
+            const dW = d + warp;
             const h3 = hashCpu(cx - 17.3, cz + 47.9), h4 = hashCpu(cx + 63.4, cz - 29.2);
-            const y = meadowHeight(wx, wz);
+            const fadeOutSpan = far ? 50.0 : under ? 8.0 : rMax * 0.28;
+            const keep = (1 - smooth01(rMax - fadeOutSpan, rMax, dW)) * uDensity.value;
+            if (h3 > keep) continue;
+            const shrink = far ? (1 - smooth01(40, rMax, dW)) : under ? (1 - smooth01(rMax - 8, rMax, dW)) : 1;
+            const h = (under ? (0.075 + h1 * 0.05) : (0.25 + h1 * 0.25)) * (far ? 0.03 + 0.97 * shrink : under ? 0.22 + 0.78 * shrink : 1);
+            const w = (under ? 0.020 : 0.0055 + h4 * 0.0065) * (far ? 2.6 + (wScale * 1.4 - 2.6) * smooth01(rMin, rMax, d) : wScale);
             m.pose[cnt * 4] = wx;
-            m.pose[cnt * 4 + 1] = y;
+            m.pose[cnt * 4 + 1] = meadowHeight(wx, wz);
             m.pose[cnt * 4 + 2] = wz;
-            m.pose[cnt * 4 + 3] = 0.25 + h1 * 0.25;
-            m.style[cnt * 4] = (0.0055 + h4 * 0.0065) * wScale;
+            m.pose[cnt * 4 + 3] = h;
+            m.style[cnt * 4] = w;
             m.style[cnt * 4 + 1] = h2 * Math.PI * 2;
-            m.style[cnt * 4 + 2] = 0.16 + h4 * 0.46;
+            m.style[cnt * 4 + 2] = under ? 0.45 : 0.16 + h4 * 0.46;
             m.style[cnt * 4 + 3] = h3;
             cnt++;
           }
@@ -707,20 +762,23 @@ export function buildMeadowField(
         m.sAttr.needsUpdate = true;
         if (li === 0) stats.lod0Drawn = cnt;
         else if (li === 1) stats.lod1Drawn = cnt;
-        else stats.lod2Drawn = cnt;
+        else if (li === 2) stats.lod2Tufts = cnt;
+        else stats.underTufts = cnt;
       }
-      stats.candidates = stats.lod0Drawn + stats.lod1Drawn + stats.lod2Drawn;
+      stats.totalBlades = stats.lod0Drawn + stats.lod1Drawn + stats.lod2Tufts * glLayers[2].bladesPer + stats.underTufts * glLayers[3].bladesPer;
+      stats.candidates = stats.totalBlades;
     }
   };
 
   return {
     ground, grassGroup, isCompute: false,
-    uniforms: { wind: uWind, density: uDensity },
+    uniforms: { wind: u.uWind, density: uDensity },
     update,
     readCounts: async () => ({ ...stats }),
     setVisible: (on: boolean) => { grassGroup.visible = on; },
+    setCoverageMode: (on: boolean) => { u.uCoverage.value = on ? 1 : 0; },
     dispose: () => {
-      noiseTex.dispose();
+      noiseTex.dispose(); fiberTex.dispose();
       gGeo.dispose(); gMat.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

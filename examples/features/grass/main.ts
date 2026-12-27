@@ -23,13 +23,13 @@ await load.step('renderer');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.08, 700);
 const grade = createAgxGradeUniforms({
-  saturation: 1.12,
-  contrast: 1.12,
-  violetShadows: 0.44,
-  roseHighlights: 0.58,
-  pinkMids: 0.30,
+  saturation: 1.06,
+  contrast: 1.09,
+  violetShadows: 0.22,
+  roseHighlights: 0.20,
+  pinkMids: 0.08,
 });
-grade.setExposure(0.27);
+grade.setExposure(0.32);
 
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
@@ -46,17 +46,19 @@ renderer.domElement.style.touchAction = 'none';
 
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 18.22, clouds: false });
-// Low golden evening sun placed ahead-left of the chase view for rich backlit meadow translucency.
-sky.sunOverride = { azimuth: 208, elevation: 10.5 };
-sky.sunIntensity = 2.35;
-sky.envIntensity = 0.36;
-sky.hemiIntensity = 0.28;
+// Low evening sun placed ahead-left of the chase view (elev 14° avoids harsh flat orange sheen on meadow hills).
+sky.sunOverride = { azimuth: 208, elevation: 14.0 };
+sky.sunIntensity = 2.05;
+sky.envIntensity = 0.38;
+sky.hemiIntensity = 0.34;
 
 const trail = new MeadowTrail();
-const meadow = buildMeadowField(renderer, scene, { phone: small, trail });
+const meadow = buildMeadowField(renderer, scene, { tier, trail });
 const car = buildMeadowCar(scene, small);
 
 // Distant woodland clusters seated deeply into the ridge crest (> 122 m, grounded dark trunks).
+const woodlandGroup = new THREE.Group();
+woodlandGroup.name = 'meadow: woodland';
 {
   const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x16110d, roughness: 0.96 });
   const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x162410, roughness: 0.96 });
@@ -87,7 +89,8 @@ const car = buildMeadowCar(scene, small);
   }
   trunks.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
-  scene.add(trunks, crowns);
+  woodlandGroup.add(trunks, crowns);
+  scene.add(woodlandGroup);
 }
 
 const wheelTmp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -105,6 +108,9 @@ let simTime = 0;
 let autoDrive = params.get('auto') !== '0';
 let camMode: CamMode = (['chase', 'eye', 'backlit', 'high', 'closeup'].includes(params.get('cam') ?? '') ? params.get('cam') : isCloseup ? 'closeup' : 'chase') as CamMode;
 let grassOn = params.get('grass') !== '0';
+let covOn = false;
+let savedVis: [THREE.Object3D, boolean][] | null = null;
+let savedBg: THREE.Scene['background'] = null;
 const look = new THREE.Vector3();
 
 function stepSim(dt: number): void {
@@ -188,10 +194,10 @@ const duskSky = new THREE.Color(0.32, 0.44, 0.62);
 function drawFrame(dt: number): void {
   updateCamera();
   sky.update(camera.position, dt);
-  // Blend warm evening sun hue slightly by sun elevation.
+  // Blend warm evening sun hue slightly by sun elevation (avoid overly orange wash across green meadow).
   const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
-  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.56, 0.90, el / 0.65), THREE.MathUtils.lerp(0.28, 0.76, el / 0.65)).multiplyScalar(1.38);
-  duskSky.setRGB(0.26, 0.36, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.75, 1.15, el / 0.65));
+  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.72, 0.94, el / 0.65), THREE.MathUtils.lerp(0.46, 0.84, el / 0.65)).multiplyScalar(1.32);
+  duskSky.setRGB(0.28, 0.40, 0.58).multiplyScalar(THREE.MathUtils.lerp(0.85, 1.18, el / 0.65));
   meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
   const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
   closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
@@ -202,9 +208,9 @@ function drawFrame(dt: number): void {
   } else {
     meadow.setVisible(grassOn);
     closeupPatch.group.visible = false;
-    car.group.visible = true;
+    car.group.visible = !covOn;
   }
-  pipeline.render(dt, undefined, { fogMul: 0.14 });
+  pipeline.render(dt, undefined, { fogMul: covOn ? 0 : 0.05 });
 }
 
 await load.step('shaders');
@@ -226,8 +232,8 @@ loop = new EngineLoop({
       lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${triTxt}`);
       if (!Number.isFinite(s.triangles)) {
         void meadow.readCounts(renderer).then((c) => {
-          const grassTris = c.lod0Drawn * 13 + c.lod1Drawn * 5 + c.lod2Drawn;
-          lastBladeLabel = `${((c.lod0Drawn + c.lod1Drawn + c.lod2Drawn) / 1000).toFixed(0)}k blades (${(grassTris / 1000).toFixed(0)}k tris)`;
+          const grassTris = c.lod0Drawn * 13 + c.lod1Drawn * 5 + c.lod2Tufts * 5 + c.underTufts * 5;
+          lastBladeLabel = `${(c.totalBlades / 1000).toFixed(0)}k blades (${(grassTris / 1000).toFixed(0)}k tris)`;
         });
       }
     }
@@ -247,5 +253,29 @@ await load.done();
   },
   renderOnce() { drawFrame(0.016); },
   readCounts: () => meadow.readCounts(renderer),
+  setCoverage(on: boolean) {
+    covOn = on;
+    meadow.setCoverageMode(on);
+    woodlandGroup.visible = !on;
+    car.group.visible = !on && camMode !== 'closeup';
+    pipeline.setBloomStrength(on ? 1e-6 : 0.28);
+    if (on) {
+      if (!savedVis) {
+        savedVis = [];
+        for (const ch of scene.children) {
+          if (ch === meadow.ground || ch === meadow.grassGroup || ch === woodlandGroup || ch === car.group) continue;
+          savedVis.push([ch, ch.visible]);
+          ch.visible = false;
+        }
+        savedBg = scene.background;
+        scene.background = new THREE.Color(0x000000);
+      }
+      renderer.setClearColor(0x000000, 1);
+    } else if (savedVis) {
+      for (const [ch, v] of savedVis) ch.visible = v;
+      savedVis = null;
+      scene.background = savedBg;
+    }
+  },
   stats: () => ({ backend: pipeline.backendName, tier, camMode, grassOn, frames, compute: meadow.isCompute, ...pipeline.stats }),
 };
