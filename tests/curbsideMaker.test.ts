@@ -43,3 +43,10 @@ it('splits a street at a drawn endpoint, bends it, raises a deck and undoes it a
   expect(doc.exportForGame()).toBe(before);
   expect(() => doc.edit((m) => removeStreet(m, 'front'))).toThrow();
 });
+
+import {polygon} from '../examples/studio/curbsideMaker';
+it('closes a painted boundary and rejects crossed edges',()=>{
+ const p=[{x:0,z:0},{x:25,z:0},{x:25,z:25},{x:0,z:25}];
+ expect(polygon([...p,p[0]])).toHaveLength(4);
+ expect(()=>polygon([p[0],p[2],p[1],p[3]])).toThrow(/crosses/);
+});

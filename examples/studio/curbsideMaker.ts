@@ -154,3 +154,27 @@ export function removeStreet(m: MapFile, id: string) {
     (n) => ![e.a, e.b].includes(n.id) || edges.some((r) => r.a === n.id || r.b === n.id),
   );
 }
+
+export function polygon(points:Point[]){
+ const pts=points.slice();
+ if(pts.length>3&&gap(pts[0],pts.at(-1)!)<2)pts.pop();
+ const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
+ const n=pts.length;
+ if(n<3)throw Error('Mark at least three corners.');
+ let area=0;
+ for(let i=0;i<n;i++){
+  const a=pts[i],b=pts[(i+1)%n];
+  area+=a.x*b.z-b.x*a.z;
+  if(gap(a,b)<.1)throw Error('Move the corners apart.');
+  for(let j=i+2;j<n;j++){
+   if(!i&&j===n-1)continue;
+   const c=pts[j],d=pts[(j+1)%n];
+   if(cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&
+     Math.min(a.x,b.x)<=Math.max(c.x,d.x)&&Math.min(c.x,d.x)<=Math.max(a.x,b.x)&&
+     Math.min(a.z,b.z)<=Math.max(c.z,d.z)&&Math.min(c.z,d.z)<=Math.max(a.z,b.z))
+     throw Error('The outline crosses itself. Move a corner.');
+  }
+ }
+ if(Math.abs(area)<8)throw Error('Draw a larger area.');
+ return pts.map(asPt);
+}
