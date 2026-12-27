@@ -133,6 +133,7 @@ export default defineConfig({
         featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),
+        featFireVolume: resolve(__dirname, 'examples/features/fire-volume/index.html'),
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
