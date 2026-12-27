@@ -390,6 +390,7 @@ The same project should scale automatically while preserving gameplay, visibilit
 - **Distribution** — Ship incremental content updates, rollback tools and crash diagnostics. Evaluate packaged desktop and native mobile targets against maintenance cost and measured demand.
 - **Extensions** — Publish plugin lifecycle rules, compatible versions, example importers, templates and an installation workflow. Verify a third-party plugin through an engine upgrade.
 - **Learning** — [Built](learning.md): a searchable reference of all entry points that works offline, an example or a running test for each supported export, three [starter games](studio-first-game.md), and a [tutorial](first-release.md) from an empty folder to an installable game that CI follows step by step. Not yet: examples for most experimental exports, limits written for each export instead of each module, and a second tutorial with game code.
+- **Documentation** — [Contents, rules and steps](documentation.md) of the guides and examples at `/docs/`.
 
 ## Execution and evidence
 
