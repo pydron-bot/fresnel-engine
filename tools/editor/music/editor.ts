@@ -5,6 +5,7 @@ import { MUSIC_BYTES, readMusic, validateMusic } from '../../../src/experimental
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
 import { keepOriginal } from '../../../src/core/storage';
+import { feedback, rangeWarning } from './feedback';
 import { parts } from './parts';
 import { soundControls } from './sound';
 import { MusicPanel } from './music-panel';
@@ -217,17 +218,21 @@ export function startMusic() {
     name.value = track.name;
     commit();
   };
+  const tempoWarning = feedback(tempo, tempo.parentElement!);
   tempo.onchange = () => {
+    tempoWarning(tempo.validity.valid ? '' : rangeWarning(tempo));
     if (tempo.validity.valid) {
       if (tempo.value) track.pulseRate = tempo.valueAsNumber;
       else delete track.pulseRate;
       commit();
       panel.soundChanged('pulseRate');
+      refreshMix();
     }
     tempo.placeholder = '70';
     tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
   };
 
+  let refreshMix: () => void;
   function settings() {
     name.value = track.name;
     tempo.placeholder = '70';
@@ -236,10 +241,12 @@ export function startMusic() {
     function change(key: keyof MusicDef, rebuild = false) {
       commit();
       if (rebuild) settings();
+      else if (key === 'pulse' || key === 'scoreThen') parts(get('parts'), track, change);
+      else if (['overlays', 'chords', 'sections', 'melody'].includes(key)) refreshMix();
       if (key === 'score') panel.reset(true);
       else panel.soundChanged(key);
     }
-    soundControls(mix, track, change);
+    refreshMix = soundControls(mix, track, change);
     parts(get('parts'), track, change);
     const preview = get<HTMLInputElement>('previewLayers');
     preview.onchange = () => panel.previewLayers(preview.checked);

@@ -553,3 +553,35 @@ summary {
 #mix .setting p {
   scroll-margin-block: 64px 10px;
 }
+
+.setting input[type='range'] {
+  flex: 1;
+  padding-inline: 0;
+  accent-color: var(--accent);
+}
+.setting input[type='range'] + input {
+  width: 68px;
+  padding-inline: 4px;
+}
+#mix .partLayers {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#mix .partLayers [aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.field-warning:not([hidden]) {
+  display: block;
+  grid-column: 1 / -1;
+  color: #ffbf76;
+  overflow-wrap: anywhere;
+}
+#mix .setting .field-warning {
+  color: #ffbf76;
+}
+.bad[aria-invalid='true'] {
+  border-color: #ffbf76;
+}

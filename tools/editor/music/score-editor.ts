@@ -14,6 +14,7 @@
  * rewrites only the bars it touched, so files stay diffable.
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
+import { drumSummary } from './controls';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
 import { KIT_DRUMS } from '../../../src/audio/bandKit';
@@ -1465,7 +1466,7 @@ export class ScoreEditor {
       ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',
-        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
+        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. Drums · ${drumSummary(d)}.${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
       }),
       ...rows,
       bl,
