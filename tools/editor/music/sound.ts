@@ -112,7 +112,7 @@ function row(parent: HTMLElement, d: MusicDef, c: Control, write: Write) {
     }
     note.textContent = [
       why,
-      optional && v === undefined && !options ? 'Auto · ' + auto + (unit ? ' ' + unit : '') : '',
+      optional && !options ? (v === undefined ? 'Auto · ' : 'Default · ') + auto + (unit ? ' ' + unit : '') : '',
     ]
       .filter(Boolean)
       .join(' ');

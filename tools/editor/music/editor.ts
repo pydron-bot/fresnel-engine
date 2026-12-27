@@ -116,7 +116,7 @@ export function startMusic() {
       validateMusic(track);
     } catch (e) {
       track = readMusic(last);
-      panel.reset();
+      panel.sync();
       settings();
       status.textContent = String(e);
       return;
@@ -131,8 +131,9 @@ export function startMusic() {
     if (!from.length) return;
     to.push(last);
     last = from.pop()!;
+    const before = track;
     track = readMusic(last);
-    panel.reset(true);
+    panel.restore(before);
     settings();
     persist();
   }
@@ -140,7 +141,7 @@ export function startMusic() {
   get('redo').onclick = () => restore(future, past);
   function replace(next: MusicDef) {
     track = next;
-    panel.reset();
+    panel.reset(true);
     commit();
     settings();
   }
@@ -170,12 +171,22 @@ export function startMusic() {
       }
       status.textContent = 'Opened ' + next.name;
       replace(next);
+      search.value = '';
+      library();
       clean = last;
     } catch (e) {
       if (request === loadId) status.textContent = 'Could not load song · ' + String(e);
     } finally {
       if (request === loadId) preset.removeAttribute('aria-busy');
     }
+  };
+  search.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (preset.options.length === 2) {
+      preset.selectedIndex = 1;
+      preset.dispatchEvent(new Event('change'));
+    } else preset.focus();
   };
   const file = get<HTMLInputElement>('file');
   get('import').onclick = () => file.click();
@@ -242,7 +253,10 @@ export function startMusic() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       get(e.shiftKey ? 'redo' : 'undo').click();
-    } else if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+    } else if (
+      e.code === 'Space' &&
+      !(e.target instanceof Element && e.target.closest('button,summary,a,textarea'))
+    ) {
       e.preventDefault();
       if (!e.repeat) panel.toggle();
     }

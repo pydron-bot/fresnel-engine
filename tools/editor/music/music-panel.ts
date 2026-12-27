@@ -134,10 +134,10 @@ export class MusicPanel {
     this.layers = enabled;
     if (this.music && this.draft().overlays) this.soundChanged('overlays');
   }
-  private play() {
+  private play(startBar = 0) {
     const c = this.ctx();
     const layers = this.layers ? { drive: 1, ostinato: 1, pulse: 1 } : undefined;
-    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15, true, { layers });
+    this.music = new ProceduralMusicEngine(c, out!, this.view, 1, 0.15, true, { layers, startBar });
     this.btn.textContent = '■ Stop';
     this.skip.disabled = false;
     this.timer = window.setInterval(() => this.refresh(), 250);
@@ -248,29 +248,32 @@ export class MusicPanel {
     this.editor.sync();
   }
 
-  /** The room, random streams and effect routing are built when playback starts. */
-  soundChanged(key: keyof MusicDef) {
-    if (
-      this.music &&
-      [
-        'room',
-        'seed',
-        'sends',
-        'overlays',
-        'scoreThen',
-        'air',
-        'compPan',
-        'counterTone',
-        'counterStep',
-        'counter',
-      ].includes(key)
-    ) {
-      const mode = this.mode;
-      this.stop();
-      this.mode = mode;
-      this.play();
-    }
+  private restartIfNeeded(changed: string[]) {
+    const player = this.music;
+    if (!player) return;
+    const p = player.played;
+    if (!changed.some((k) => ['room', 'seed', 'sends', 'overlays'].includes(k) || (k === 'scoreThen' && p.drift)))
+      return;
+    const bar = !p.drift && this.draft().score?.length ? Math.max(0, p.chord) : 0;
+    const mode = this.mode;
+    this.stop();
+    this.mode = mode;
+    this.play(bar);
+  }
+
+  restore(before: MusicDef) {
+    const now = this.draft();
+    const keys = new Set([...Object.keys(before), ...Object.keys(now)] as (keyof MusicDef)[]);
+    this.editor.clearGesture();
+    this.restartIfNeeded([...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(now[k])));
     this.sync();
+  }
+
+  soundChanged(key: keyof MusicDef) {
+    this.restartIfNeeded([key]);
+    this.refresh();
+    if (['leadStep', 'bellStep', 'scoreThen', 'drums', 'pulseRate', 'barSteps'].includes(key))
+      this.editor.afterTap();
   }
 
   reset(resume = false) {

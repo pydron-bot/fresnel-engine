@@ -251,6 +251,28 @@ export class ScoreEditor {
   private tool: 'Draw' | 'Erase' | 'Pan' = 'Draw';
   private pointer = -1;
 
+  // Blur runs between pointerdown and click. Preserve the original hit target
+  // until the browser delivers that click, even when the finger stays down.
+  private pressed = false;
+  private redraw = 0;
+  private down = () => { this.pressed = true; };
+  private up = () => {
+    this.pressed = false;
+    if(this.redraw) this.afterTap();
+  };
+  afterTap() {
+    clearTimeout(this.redraw);
+    if(this.pressed){this.redraw=-1;return;}
+    this.redraw = window.setTimeout(()=>{
+      if(this.pressed)return;
+      this.redraw=0;
+      this.sync();
+    },0);
+  }
+  clearGesture() {
+    this.sel=this.drag=null;
+    this.pointer=-1;
+  }
   reset() {
     this.pop?.remove();
     this.pop = this.sel = this.drag = null;
@@ -301,6 +323,9 @@ export class ScoreEditor {
     );
     this.el = h('div', { cls: 'score-editor' }, this.scoreBox, this.seq);
     this.bindRoll();
+    window.addEventListener('pointerdown',this.down,true);
+    window.addEventListener('pointerup',this.up,true);
+    window.addEventListener('pointercancel',this.up,true);
     this.sync();
   }
 
@@ -603,8 +628,7 @@ export class ScoreEditor {
         const now = on.size ? new Set(on) : new Set<string>(MUSIC_LAYERS);
         if (now.has(l)) now.delete(l);
         else now.add(l);
-        if (now.size === MUSIC_LAYERS.length) delete s.layers;
-        else s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
+        s.layers = MUSIC_LAYERS.filter((x) => now.has(x)).join(' ');
         this.edited();
       };
       return c;
@@ -1373,8 +1397,9 @@ export class ScoreEditor {
               cls: 'se-lvl',
             });
             n.onchange = () => {
-              tr.level = cl(Number(n.value) || 0, 0, 1);
-              this.edited();
+              if(!n.value || !n.validity.valid){n.value=String(tr.level); return;}
+              tr.level = n.valueAsNumber;
+              this.host.changed();
             };
             return n;
           })(),
@@ -1387,7 +1412,7 @@ export class ScoreEditor {
             pan.onchange = () => {
               if (pan.value) tr.pan = cl(pan.valueAsNumber, -1, 1);
               else delete tr.pan;
-              this.edited();
+              this.host.changed();
             };
             return pan;
           })(),
@@ -1561,6 +1586,10 @@ export class ScoreEditor {
     this.tick();
   }
   dispose() {
+    window.removeEventListener('pointerdown',this.down,true);
+    window.removeEventListener('pointerup',this.up,true);
+    window.removeEventListener('pointercancel',this.up,true);
+    clearTimeout(this.redraw);
     this.stop();
     this.pop?.remove();
   }
