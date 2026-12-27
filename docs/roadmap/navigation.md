@@ -23,9 +23,11 @@ const solid = navColliders(world.queryRadius(0, 0, 200));
 for (const x of [0, 1, 2])
   for (const z of [-1, 0]) mesh.mount(buildNavTile({}, x, z, [ground, solid]));
 
-const agents = new NavAgents(mesh), senses = new Senses(senseClearLine(world));
+const agents = new NavAgents(mesh);
+const senses = new Senses(senseClearLine(world));
 const officer = agents.add({ position: { x: 1, y: 0, z: 1 }, speed: 4 });
-const eyes = senses.watcher('officer', { memory: 8 }), runner = senses.target('runner');
+const eyes = senses.watcher('officer', { memory: 8 });
+const runner = senses.target('runner');
 
 const b = behaviors<{ target: string }>();
 const tree = new BehaviorTree(

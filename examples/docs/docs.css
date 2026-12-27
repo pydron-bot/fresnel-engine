@@ -439,13 +439,11 @@ code {
   background: var(--lit);
 }
 .api.new code::after {
-  content: '';
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin: 0 0 0.45em 0.25em;
-  border-radius: 50%;
-  background: var(--gold);
+  /* A letter, not a box: a box may stand on the next line by itself. */
+  content: '•';
+  content: '•' / '';
+  padding-left: 0.15em;
+  color: var(--gold);
 }
 .out::after {
   content: '↗';

@@ -29,7 +29,7 @@ export function headingsOf(source) {
 const breaks = (text) =>
   escape(text)
     .replace(/(?<=\w)\/(?=\w)/g, '/<wbr>')
-    .replace(/\w{17,}/g, (name) => name.replace(/(?<=[a-z])(?=[A-Z])|(?<=_)(?=\w)/g, name.length > 22 ? '<wbr>' : '<wbr class="name">'));
+    .replace(/\w{17,}/g, (name) => name.replace(/(?<=[a-z])(?=[A-Z])|(?<=_)(?=\w)/g, name.length > 24 ? '<wbr>' : '<wbr class="name">'));
 
 const firstSentence = (text) => {
   const sentence = /^.*?[.!?](?=\s|$)/s.exec(text.replace(/\s+/g, ' ').trim())?.[0] ?? text;

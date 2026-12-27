@@ -11,16 +11,22 @@ For an editable graph, a character and a replaceable seat, try [Park walk in Stu
 ```ts
 import { Group } from 'three';
 import {
-  AnimPhysics, buildHumanoid, buildHumanoidRig, HUMANOID_BODY, humanoidSkeleton,
+  AnimPhysics, buildHumanoid, buildHumanoidRig,
+  HUMANOID_BODY, humanoidSkeleton,
 } from 'fresnel-engine/characters';
-import { AnimCharacter, AnimLibrary, Animator } from 'fresnel-engine/experimental';
+import {
+  AnimCharacter, AnimLibrary, Animator,
+} from 'fresnel-engine/experimental';
 
 const { dims, clips } = buildHumanoid('Ada', { palette: {}, walkSpeed: 1.3 });
 const model = new Group().add(buildHumanoidRig(dims).root);
 
 // Once for all people of this build: what the clips are made for.
 const library = new AnimLibrary(humanoidSkeleton(dims), clips, {
-  Walk: { speed: 1.3, marks: [{ at: 0, name: 'left foot' }, { at: 0.5, name: 'right foot' }] },
+  Walk: {
+    speed: 1.3,
+    marks: [{ at: 0, name: 'left foot' }, { at: 0.5, name: 'right foot' }],
+  },
   Run: { speed: 5.5 },
   Punch: { loop: false },
 });
@@ -32,10 +38,14 @@ const animator = new Animator(library, {
     {
       name: 'body', start: 'ground',
       states: {
-        ground: { motion: { by: 'speed', at: [[0, 'Idle'], [1.3, 'Walk'], [5.5, 'Run']] } },
+        ground: {
+          motion: { by: 'speed', at: [[0, 'Idle'], [1.3, 'Walk'], [5.5, 'Run']] },
+        },
         punch: { motion: 'Punch', next: 'ground' },
       },
-      transitions: [{ from: 'ground', to: 'punch', when: { punch: true }, fade: 0.1 }],
+      transitions: [
+        { from: 'ground', to: 'punch', when: { punch: true }, fade: 0.1 },
+      ],
     },
     {
       name: 'arms', start: 'none', bones: ['upperArmL', 'upperArmR'],
@@ -93,13 +103,17 @@ import type { Object3D } from 'three';
 import {
   type CharacterModel, type CharacterPoser, HUMANOID_BODY, type Pose,
 } from 'fresnel-engine/characters';
-import { AnimCharacter, type AnimSkeleton, type AnimSource } from 'fresnel-engine/experimental';
+import {
+  AnimCharacter, type AnimSkeleton, type AnimSource,
+} from 'fresnel-engine/experimental';
 
 export class Near implements CharacterPoser {
   private readonly source: AnimSource;
   private readonly body: AnimCharacter<AnimSource>;
 
-  constructor(readonly who: CharacterModel, private readonly skeleton: AnimSkeleton) {
+  constructor(
+    readonly who: CharacterModel, private readonly skeleton: AnimSkeleton,
+  ) {
     const still = { x: 0, z: 0, yaw: 0 };
     this.source = {
       skeleton, pose: skeleton.pose(), travel: still, update: () => {},
@@ -149,9 +163,13 @@ For a planned walk over stairs with every step on its tread, `createRouteLocomot
 ```ts
 import type { AnimationClip, Object3D } from 'three';
 import { humanoidRetarget } from 'fresnel-engine/characters';
-import { AnimLibrary, AnimSkeleton, retargetClip } from 'fresnel-engine/experimental';
+import {
+  AnimLibrary, AnimSkeleton, retargetClip,
+} from 'fresnel-engine/experimental';
 
-export function borrow(theirs: Object3D, clip: AnimationClip, ours: AnimSkeleton): AnimLibrary {
+export function borrow(
+  theirs: Object3D, clip: AnimationClip, ours: AnimSkeleton,
+): AnimLibrary {
   const source = AnimSkeleton.from(theirs);
   const walk = retargetClip(source, clip, ours, humanoidRetarget(source));
   return new AnimLibrary(ours, [walk], { [walk.name]: { travel: 'path' } });
