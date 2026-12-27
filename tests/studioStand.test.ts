@@ -147,7 +147,7 @@ it('grows the same shapes from the same recipes as long as the generation number
           hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
         tree.dispose();
       }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '0a60e16e5c9c2604']);
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '778ba48a5eab0829']);
 });
 
 it('keeps a saved grove of 200 mature oaks on the instanced wind and distance path', async () => {

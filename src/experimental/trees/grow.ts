@@ -187,8 +187,12 @@ function stream(seed: number) {
     return (((z << 16) + (w & 65535)) >>> 0) / 4294967296;
   };
 }
+// Quantize only the climbing feedback loop. A tiny difference near a rail
+// can otherwise choose a different support and grow into a different vine.
+const micro = (n: number) => Math.round(n * 1e6) / 1e6;
 // Pull the growing tip towards the nearest rail, with less influence on thicker stems.
 function climb(p: V, q: Q, r: number) {
+  p.set(micro(p.x), micro(p.y), micro(p.z));
   const x = clamp(p.x, -10, 10),
     y = clamp(p.y, 0, 32);
   const a = new V(Math.round((x + 10) / 4) * 4 - 10, y, 1.3),
@@ -200,6 +204,7 @@ function climb(p: V, q: Q, r: number) {
       new Q().setFromUnitVectors(up, delta.normalize()),
       (0.014 * (1 - Math.pow(d / 18.2, 1.3))) / r,
     );
+  q.set(micro(q.x), micro(q.y), micro(q.z), micro(q.w)).normalize();
 }
 function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   const { preset, seed } = recipe;

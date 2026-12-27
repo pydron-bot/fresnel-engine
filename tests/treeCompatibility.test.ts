@@ -12,6 +12,7 @@ const previous: [TreeRecipe['preset'], number, string][] = [
   ['aspen_medium', 4, '21f3e399c259a610f493e2e4'],
   ['bush_1', 3, '60df03aa5140543e7cd7a28e'],
   ['bush_1', 4, 'aedfb179376139bc6b0afcd2'],
+  ['trellis', 60, 'b9c28acbea7799ecc3a8479f'],
   ['oak_medium', 46, '428913635dba51f8b0381146'],
   ['oak_medium', 47, '14e08ac08ae66a7befe1f5a4'],
   ['pine_medium', 31, '858bf8e79d301b11e382def5'],
