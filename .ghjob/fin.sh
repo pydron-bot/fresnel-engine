@@ -1,0 +1,1 @@
+npm run typecheck 2>&1 | tail -15; a=${PIPESTATUS[0]}; npm run build:studio 2>&1 | tail -2; npm run test:studio-music-audio 2>&1 | tail -4; b=${PIPESTATUS[0]}; npm run test:studio-music-controls 2>&1 | tail -20; c=${PIPESTATUS[0]}; npm run test:studio-music -- --showcase 2>&1 | tail -8; d=${PIPESTATUS[0]}; echo "typecheck $a audio $b controls $c music $d"; exit $((a+b+c+d))
