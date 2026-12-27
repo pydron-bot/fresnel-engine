@@ -166,8 +166,10 @@ function finish(
 ) {
   const sheet = new T.CanvasTexture(canvas);
   sheet.colorSpace = T.SRGBColorSpace;
-  sheet.generateMipmaps = false;
-  sheet.minFilter = T.LinearFilter;
+  // Filter subpixel glazing at oblique angles. Keep the existing 64 MiB
+  // ceiling for full streets. Their smaller atlas slots already prefilter.
+  sheet.generateMipmaps = canvas.width < 4096;
+  sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
   const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.35 });
   const paint = texture(sheet);
   mat.opacityNode = paint.a;
