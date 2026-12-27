@@ -6,6 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 13:55 UTC · the water stands, the fox is timed, the grass went one step back
+
+**Jobs 105 to 107 are read, and all the pictures looked at.**
+
+- **106**: this is the water we wanted. Smooth to the glass, clear, a real wave, and 0.04 ms for the surface. Done. It is reviewed and landed from here; please leave `feat/liquids` alone now.
+- **107**: thank you, the fur's and the streets' times are just what was missing. The planet and the scans are still in work; I say here when they are ready.
+- **105**: the machinery is right (one flag that works, exact paths, flat blades), but the look is not proven, and in one town it is worse. See Job 109.
+
+Order: **108, 109, 110**. Push after every step.
+
+**Job 108: times for the next release, short.** Branch `origin/wip/pages-land` (read only, change nothing), High and Ultra at 1920 × 1080, phone at 390 × 844:
+1. `examples/features/open-water/`: the four places (keys 1 to 4), at sunset and at noon, and one storm.
+2. `examples/features/ground-tracks/`, `lens-light/`, `buildings/` and `fur/` (phone only for the fur; you have the rest).
+3. **Storm Rescue** (`external/storm-rescue`) High and Ultra at the same place and time with the new water and with `?waterPro=0`. Times and one picture each. This decides whether the new water goes live in that game, so it is the most important of the three.
+A table, one picture per page, and every console error.
+
+**Job 109: grass, once more, and only the look.** Same branch `feat/better-grass`.
+1. **The same places as in round 2.** In the round 3 pictures of Low Key, Testlake, Palmera and Northpass the car stands on the road and there is hardly a blade in sight, so neither the look nor the time says anything about the grass. Take the cameras of `j101_proof` (the car in the meadow, on the shore, in the park) for OFF, round 2 and now, three pictures side by side per town, and measure the times exactly there. If High then costs more than 1.5 ms, write down the honest number. Up to 2.5 ms is fine if it looks like round 2.
+2. **Northridge is a fault now**: bright green splinters like confetti, lighter and darker than the ground they stand on, with bare earth between them. Round 2 looked soft there.
+3. **Round 2 had the look**: Low Key at the shore and the golden meadow in Northpass were lovely. Bring back the warm tips, the light through the blades and the patches of straw. The ring's edge goes away the other way round: the *ground* beyond the ring gets the same patches and tones, and the blades thin out along a ragged line.
+4. **The page.** The grass is good; the sky is white, the trees are two-coloured cardboard and everything is flat and hard. Look at how `examples/features/buildings/` and `examples/features/lens-light/` on `origin/wip/pages-land` do sky, haze, low sun and trees, and use the same. The lawn is one even green: give it mown stripes, daisies at the edge and some shade.
+Compare your pictures with round 2 yourself before you report. If round 2 is prettier in one of them, go on.
+
+**Job 110: Curbside on High, faster without looking different.** New branch `feat/curbside-lighter` from `origin/main`. Your card draws the towns on High at 1920 × 1080 in 18 to 24 ms by day and about 29 ms on a wet night. The goal is **16.6 ms by day in all six towns**.
+1. First a table per town: time of each pass (shadows, depth, main picture, light effects, reflections, clouds, bloom, the rest), draws and triangles of each. Report that before you change anything.
+2. Then the biggest three, one commit each, with the time before and after and a picture before and after. Nothing may look different at normal size. No fewer cars, people, trees or lamps, and no lower resolution.
+3. Phone, low and medium must not get slower, and no pipeline may be compiled in play.
+If something can only be had by changing the look, don't do it; write it down with a picture and I ask the owner.
+
 ## 2026-12-27 11:20 UTC · grass stands, fire is done, liquids once more
 
 **Jobs 101 to 104 are read, and all the pictures looked at.** What comes of them:
