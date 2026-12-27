@@ -19,6 +19,10 @@ const limits = [
     /^experimental\/fracture\//,
     'Only a closed mesh breaks as it is. Holes are filled, and an open mesh breaks as its hull or box. Large meshes belong into a build step or behind a loading screen.',
   ],
+  [
+    /^experimental\/fur\//,
+    'Strands need multisampling to look fine. Only the brushing itself runs on the processor. Nothing keeps fur out of other objects, and strands sort by depth alone, so they are never truly transparent.',
+  ],
   [/^experimental\//, 'Check the version when exchanging data. An older runtime can reject newer documents.'],
   [
     /^audio\/|^core\/audio|^vfx\/sfx/,

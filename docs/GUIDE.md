@@ -1675,6 +1675,8 @@ The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rap
 
 To break a crate, a pane or a statue into its own pieces where it is hit, see [Things that break](roadmap/fracture.md).
 
+For an animal with fur that bends under a finger, blows in the wind and gets wet, see [Fur](roadmap/fur.md).
+
 ---
 
 ## 6. AI
