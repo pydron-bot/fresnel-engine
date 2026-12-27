@@ -161,6 +161,15 @@ describe('documentation: the checks themselves', () => {
       expect(problems.some((line) => line.startsWith(file) && expected.test(line)), `${expected}\n${problems.join('\n')}`).toBe(true);
   });
 
+  it('turn a link that stands alone into a card, and leave one in a sentence', () => {
+    const one = { ...site, sections: [{ id: 'x', title: 'X', groups: [{ pages: [pages.find((page) => page.file === 'docs/roadmap/physics-world.md')] }] }] };
+    const link = '[the playground](../../examples/features/physics/index.html)';
+    const { html, problems } = readPages(one, () => `# Title\n\n${link}\n\nOpen ${link}.\n`).pages[0];
+    expect(problems).toEqual([]);
+    expect(html.match(/class="card" href="\.\.\/features\/physics\/index\.html"/g)).toHaveLength(1);
+    expect(html).toContain('Open <a href="../features/physics/index.html">the playground</a>.');
+  });
+
   it('copy a named part of a file into its block, and see when it has changed', () => {
     const files: Record<string, string> = { 'game.ts': 'const a = 1;\n// #region walk\n  walk(a);\n    run();\n// #endregion walk\n' };
     const page = 'Text\n\n```ts file=game.ts#walk\nwalk(1);\n```\n\nMore\n';
