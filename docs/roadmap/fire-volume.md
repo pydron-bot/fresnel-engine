@@ -61,6 +61,10 @@ Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, caus
 
 When `halfResolution` is enabled, `VolumeSlices.march` projects the 8 corners of the active brick AABB into half-res pixel coordinates (`+4 px` pad) and dispatches only the covered rect instead of 100% of the screen, clamping slice UV lookups inside that valid rect so stale border texels never bleed in.
 
+## Checking it without a graphics card
+
+`node scripts/fire-volume-check.mjs [--shots=dir]` burns the real solver on the feature page in headless Chromium: a fire, a blast, its smoke, and the end, with no pipeline compiled in between. It takes a few minutes and says nothing of speed.
+
 ## Memory
 
-The solver takes about 6 MiB idle and up to 20 MiB after a large blast. The half-resolution march adds eight half-size slices of `rgba16float`, made when a fire is first drawn and given back ten seconds after the last one: 14 MiB at 1280×720 and 32 MiB at 1920×1080. That is the most: larger pictures are marched as if they were 1920×1080 pixels large.
+The solver takes about 6 MiB idle and up to 20 MiB after a large blast with a budget of 256,000 voxels, 30 MiB with the default 384,000. The half-resolution march adds eight half-size slices of `rgba16float`, made when a fire is first drawn and given back ten seconds after the last one: 14 MiB at 1280×720 and 32 MiB at 1920×1080. That is the most: larger pictures are marched as if they were 1920×1080 pixels large.

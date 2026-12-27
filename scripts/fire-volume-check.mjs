@@ -3,7 +3,7 @@
  * Does the volumetric fire burn? The GPU half of `tests/fireVolumeLayer.test.ts`: the solver and its shaders run in
  * headless Chromium on SwiftShader, on the feature page.
  *
- *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--seconds=2]
+ *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--only=burn,blast,smoke,out]
  *
  * SwiftShader has no `texture-formats-tier1` (storage textures with 16-bit floats), so the page is given 32-bit ones in
  * their place, and an explosion is evenly hot: its noise, eight times inlined, is more than SwiftShader's compiler can
@@ -69,11 +69,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    page.on('console', (m) => { if (m.type() === 'error' || /FireVolume|validation|invalid/i.test(m.text())) errors.push(m.text()); });
+    page.on('console', (m) => { if (!m.location().url.endsWith('/favicon.ico') && (m.type() === 'error' || /FireVolume|validation|invalid/i.test(m.text()))) errors.push(`${m.text()} ${m.location().url}`); });
     await page.addInitScript(wideStorage);
     await page.goto(url, { timeout: 120_000 });
     await page.waitForFunction(() => globalThis.fireLab?.frames > 3, null, { timeout: 420_000, polling: 250 });
-    const shot = (name) => (args.shots ? page.screenshot({ path: join(args.shots, `${name}.png`) }) : null);
+    const shot = (name) => (args.shots ? page.screenshot({ path: join(args.shots, `${name}.png`), timeout: 180_000 }) : null);
     const look = () => page.evaluate(() => ({ ...globalThis.fireLab.look(), made: { ...globalThis.__made } }));
     const before = await look();
     console.log('before', JSON.stringify(before));
@@ -82,7 +82,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     must(!before.drawn, 'the late pass is off while nothing burns');
     await shot('0-idle');
     let last = before;
-    for (const [name, seconds] of [['burn', Number(args.seconds ?? 2)], ['blast', 1.2], ['smoke', 2], ['out', 12]]) {
+    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12]]) {
+      if (args.only && !args.only.split(',').includes(name)) continue;
       await page.evaluate((n) => globalThis.fireLab.play(n), name);
       const from = await page.evaluate(() => globalThis.fireLab.time);
       await page.waitForFunction((t) => globalThis.fireLab.time >= t, from + seconds, { timeout: 420_000, polling: 100 });
