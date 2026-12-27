@@ -5,6 +5,7 @@
  *
  * Heights come out as the lifted world takes them, over what things stand on at that place (`WorldLift`).
  */
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, MapTerrainSpan } from '../../../src/kits/urban/index';
 import { alongSpan } from '../island/terrain';
 import { BRIDGE_WALL } from '../island/islandBuoys';
@@ -25,8 +26,15 @@ const WALK = 6.6;
 
 const spanAt = (spans: readonly MapTerrainSpan[], x: number, z: number, more = 0): MapTerrainSpan | undefined => spans.find((s) => { const a = alongSpan(s, x, z); return a.t > 0 && a.t < 1 && Math.abs(a.side) < s.width / 2 + more; });
 
+/** So many lengths of shore, 6 m each, are looked at in one piece: each asks for the land's height some thirty times. */
+const LENGTHS = 40;
+
 /** The walls and walks along every quay: the map's water, cut off where it is beach, rock or a road. */
-export function quays(m: Mesher, { map, graph, field, land }: Shore): { lamps: { x: number; z: number }[] } {
+export const quays = (m: Mesher, shore: Shore): { lamps: { x: number; z: number }[] } => allAtOnce(quaySteps(m, shore));
+
+/** The same, some {@link LENGTHS} of shore at a time (`core/steps.ts`). */
+export function* quaySteps(m: Mesher, { map, graph, field, land }: Shore): Steps<{ lamps: { x: number; z: number }[] }> {
+  let looked = 0;
   const lamps: { x: number; z: number }[] = [], spans = map.terrain?.spans ?? [];
   const hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
   const paved = (x: number, z: number) => { const h = graph.nearest(x, z, 24, hit); return !!h && h.dist < graph.edges[h.edge].width / 2 + 3.2; };
@@ -44,6 +52,7 @@ export function quays(m: Mesher, { map, graph, field, land }: Shore): { lamps: {
     }
     let since = 9;
     for (let i = 0; i < run.length; i++) {
+      if (++looked > LENGTHS) { looked = 1; yield 'quays'; }
       const p = run[i], q = run[(i + 1) % run.length], mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, l = Math.hypot(q.x - p.x, q.z - p.z);
       if (l < 0.1) continue;
       let nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
