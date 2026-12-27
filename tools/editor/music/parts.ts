@@ -1,6 +1,6 @@
 import { MUSIC_LAYERS, MUSIC_OVERLAYS, type MusicDef } from '../../../src/audio/musicTypes';
 import { musicChoices } from '../../../src/experimental/sceneMusic';
-import { feedback, settle, noteWarning, layerWarning, rangeWarning } from './feedback';
+import { feedback, refusal, settle, noteWarning, layerWarning, rangeWarning } from './feedback';
 import { inactive } from './controls';
 
 const layers = [...MUSIC_LAYERS, ...MUSIC_OVERLAYS];
@@ -49,6 +49,13 @@ function field(
       (!text && required)
     ) {
       warn(range ? rangeWarning(input) : 'Enter a value.');
+      input.value = last;
+      return;
+    }
+    const refused =
+      placeholder === 'C3 E3 G3' ? refusal('chord', text) : label === 'Ostinato' ? refusal('figure', text) : '';
+    if (refused) {
+      warn(refused);
       input.value = last;
       return;
     }

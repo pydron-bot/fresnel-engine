@@ -14,7 +14,7 @@
  * rewrites only the bars it touched, so files stay diffable.
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
-import { feedback, settle, layerWarning, noteWarning, rangeWarning } from './feedback';
+import { feedback, refusal, settle, layerWarning, noteWarning, rangeWarning } from './feedback';
 import { drumSummary } from './controls';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
@@ -629,14 +629,19 @@ export class ScoreEditor {
         this.d.score!.some((other) => other !== s && other.name.toLowerCase() === nu.toLowerCase())
       ) {
         name.value = s.name ?? '';
+        badName('Use one word that no other section has.');
         return;
       }
+      badName('');
       s.name = nu;
       if (old) this.setForm(this.formTokens().map((t) => (t.toLowerCase() === old ? nu : t)));
       this.host.changed();
       this.afterTap();
     };
     name.maxLength = 32;
+    name.onkeydown = (e) => {
+      if (e.key === 'Enter') name.blur();
+    };
     const on = new Set(words(s.layers));
     const chips = MUSIC_LAYERS.map((l) => {
       const c = h('button', {
@@ -710,6 +715,7 @@ export class ScoreEditor {
     group.setAttribute('aria-label','Section layers');
     const warning = h('div', {});
     feedback(group, warning)(layerWarning(s.layers));
+    const badName = feedback(name, warning);
     this.tools.replaceChildren(
       h('span', { cls: 'se-dot', style: `--c:${SEC_COLORS[this.sec % SEC_COLORS.length]}` }),
       name,
@@ -1292,13 +1298,28 @@ export class ScoreEditor {
     const field = (k: 'chord' | 'bass' | 'bells' | 'melody' | 'counter' | 'line' | 'comp' | 'voicing' | 'beat', label: string, ph: string) => {
       const inp = h('input', { maxLength: 256, value: b[k] ?? '', placeholder: ph, spellcheck: false });
       inp.onchange = () => {
+        const text = inp.value.trim();
+        const beats = Object.keys(this.d.beats ?? {});
+        const refused = k === 'chord' ? refusal('chord', text) : k === 'comp' ? refusal('rhythm', text) :
+          k === 'beat' && text && !beats.includes(text) ? `No beat is called “${text}”.` + (beats.length ? ' Try ' + beats.join(', ') + '.' : ' Make one in the sequencer.') : '';
+        if (refused) {
+          inp.value = b[k] ?? '';
+          warn(refused);
+          return;
+        }
+        if (k === 'beat') inp.value = text;
         setKey(b, k, inp.value);
         check();
         this.host.changed();
         this.draw();
       };
       inp.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') { inp.blur(); close(); }
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        const was = inp.value;
+        inp.blur();
+        // A refused text stays open with the reason beside it.
+        if (e.key === 'Enter' && inp.value.trim() !== was.trim()) inp.focus();
+        else close();
       };
       const row = h('label', {}, h('span', { textContent: label }), inp);
       const warn = feedback(inp, row);

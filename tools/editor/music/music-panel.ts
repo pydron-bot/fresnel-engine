@@ -268,7 +268,12 @@ export class MusicPanel {
     const now = this.draft();
     const keys = new Set([...Object.keys(before), ...Object.keys(now)] as (keyof MusicDef)[]);
     this.editor.clearGesture();
-    this.restartIfNeeded([...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(now[k])));
+    // From a score to a free mood or back nothing goes on at the same bar.
+    if (this.music && !before.score?.length !== !now.score?.length) {
+      this.stop();
+      this.play();
+    } else
+      this.restartIfNeeded([...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(now[k])));
     this.sync();
   }
 
