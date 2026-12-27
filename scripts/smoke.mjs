@@ -128,6 +128,17 @@ async function flocksSmoke(page, _vp, errors) {
   if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
 }
 
+/** Ropes: all in one draw, the still ones asleep; the tractor takes the crate along, and a line that is cast off falls. */
+async function ropesSmoke(page, _vp, errors) {
+  const after = (js, seconds) => page.evaluate(([o, s]) => { const f = globalThis.__fresnel; if (o === 'drive') { f.harbour.reset(); f.harbour.drive(true); } if (o === 'cast') f.harbour.castOff(true); f.run(s); return { ...f.stats(), free: f.harbour.ropes.tight(f.harbour.mooring[1]), all: f.ropeView.mesh.count }; }, [js, seconds]);
+  const start = await after('drive', 0.1), towed = await after('', 5);
+  if (start.all !== start.ropes || start.ropes < 14) errors.push(`${start.all} of ${start.ropes} ropes drawn`);
+  if (towed.crate < start.crate + 3) errors.push(`the crate went from ${start.crate} to ${towed.crate}`);
+  const cast = await after('cast', 12);
+  if (cast.awake > 8) errors.push(`${cast.awake} of ${cast.ropes} ropes awake`);
+  if (!(cast.free < 1.02)) errors.push(`the line cast off is stretched: ${cast.free}`);
+}
+
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -280,6 +291,8 @@ const PAGES = [
   { name: 'feature-scans', path: 'features/scans/index.html', query: 'tier=phone', keys: ['KeyW:900', 'KeyA:500'], vulkan: true, waitFrames: 2 },
   // Flocks: a falcon, a bang, to roost; then under water with the shark.
   { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
+  // Ropes: tow, stern line off, the hook swings; then from the start again.
+  { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.

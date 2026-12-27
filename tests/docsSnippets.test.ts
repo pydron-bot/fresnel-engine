@@ -49,6 +49,7 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
       'replication',
       'fracture',
       'flocks',
+      'ropes',
       'open-water',
     ]) {
       const path = resolve(ROOT, 'docs/roadmap', guide + '.md');

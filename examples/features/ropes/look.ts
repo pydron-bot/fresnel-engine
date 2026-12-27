@@ -37,7 +37,7 @@ export class Air {
   constructor(scene: THREE.Scene, shadow: number) {
     const sky = (d: Node): Node => {
       const e = (d as unknown as { y: Node }).y, near = max(0, dot(d as never, this.way as never)) as unknown as Node;
-      const day = mix(vec3(0.86, 0.87, 0.86), vec3(0.24, 0.47, 0.74), smoothstep(0, 0.6, e)), late = mix(mix(vec3(0.98, 0.47, 0.22), vec3(0.62, 0.35, 0.42), smoothstep(0, 0.16, e)), vec3(0.09, 0.13, 0.28), smoothstep(0.1, 0.62, e));
+      const day = mix(vec3(0.6, 0.71, 0.79), vec3(0.16, 0.38, 0.68), smoothstep(0, 0.6, e)), late = mix(mix(vec3(0.62, 0.23, 0.09), vec3(0.23, 0.13, 0.2), smoothstep(0, 0.15, e)), vec3(0.018, 0.035, 0.1), smoothstep(0.08, 0.5, e));
       return mix(day, late, this.dusk).add(mix(vec3(1, 0.9, 0.7), vec3(1, 0.5, 0.2), this.dusk).mul(near.pow(220).mul(2).add(near.pow(9).mul(0.22)))) as unknown as Node;
     };
     const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 40, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false }));
@@ -54,7 +54,7 @@ export class Air {
     const p = positionWorld.xz, t = this.time, wave = (x: number, z: number, k: number, speed: number, high: number): Node => sin(p.x.mul(x * k).add(p.y.mul(z * k)).add(t.mul(speed))).mul(high) as unknown as Node;
     const calm = float(1).div(positionWorld.sub(cameraPosition).length().mul(0.03).add(1)), ruffle = this.breeze.mul(0.8).add(0.25);
     const wobble = mx_noise_float(vec3(p.mul(0.55), t.mul(0.35))), fine = mx_noise_float(vec3(p.mul(2.3).add(9), t.mul(0.8)));
-    const sx = (wave(1, 0.35, 0.9, 1.2, 0.05).add(wave(-0.4, 1, 1.7, 1.9, 0.035)).add(wobble.mul(0.13)).add(fine.mul(0.07)).mul(calm).mul(ruffle)) as unknown as Node, sz = (wave(0.3, 1, 1.1, 1.4, 0.05).add(wave(1, -0.5, 2.1, 2.2, 0.03)).add(wobble.mul(-0.09)).add(fine.mul(0.08)).mul(calm).mul(ruffle)) as unknown as Node;
+    const sx = (wave(1, 0.35, 0.9, 1.2, 0.05).add(wave(-0.4, 1, 1.7, 1.9, 0.035)).add(wobble.mul(0.07)).add(fine.mul(0.1)).mul(calm).mul(ruffle)) as unknown as Node, sz = (wave(0.3, 1, 1.1, 1.4, 0.05).add(wave(1, -0.5, 2.1, 2.2, 0.03)).add(wobble.mul(-0.05)).add(fine.mul(0.11)).mul(calm).mul(ruffle)) as unknown as Node;
     const n = normalize(vec3(sx, 1, sz)), look = normalize(positionWorld.sub(cameraPosition)), back = reflect(look, n), up = vec3(back.x, abs(back.y).add(0.01), back.z).normalize();
     const fresnel = pow(float(1).sub(max(0, dot(look.negate(), n))), 5).mul(0.92).add(0.05), sea = new THREE.MeshBasicNodeMaterial();
     sea.colorNode = mix(mix(vec3(0.05, 0.17, 0.2), vec3(0.025, 0.05, 0.075), this.dusk), sky(up as unknown as Node) as never, fresnel);
@@ -70,10 +70,10 @@ export class Air {
     this.sun.position.copy(this.way.value).setY(Math.max(0.3, this.way.value.y)).multiplyScalar(45).add(new THREE.Vector3(0, 0, -4));
     this.sun.target.position.set(0, 0, -4);
     this.sun.color.set(0xfff0dc).lerp(new THREE.Color(0xff9a5c), dusk);
-    this.sun.intensity = 3.4 - 1.9 * dusk;
+    this.sun.intensity = 3.4 - 2.5 * dusk;
     this.fill.color.set(0xcfe0f2).lerp(new THREE.Color(0x7d86b8), dusk);
     this.fill.groundColor.set(0x9a8a76).lerp(new THREE.Color(0x59434a), dusk);
-    this.fill.intensity = 1.5 - 0.35 * dusk;
+    this.fill.intensity = 1.5 - 0.95 * dusk;
   }
 }
 
@@ -96,7 +96,7 @@ export function quay(): THREE.Group {
   const planks = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 }), board = fract(p.x.add(p.z).mul(4));
   planks.colorNode = vec3(0.42, 0.15, 0.115).mul(mix(0.55, 1, smoothstep(0, 0.1, board))).mul(grain);
   g.add(solid(new THREE.BoxGeometry(9, 3.4, 5).translate(9.5, QUAY + 1.7, -15), planks));
-  g.add(solid(new THREE.CylinderGeometry(3.35, 3.35, 9.6, 3, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).scale(1, 0.55, 1.02).translate(9.5, QUAY + 4.25, -15), paint(0x3a3d42, 0.8)));
+  g.add(solid(new THREE.CylinderGeometry(3.35, 3.35, 9.6, 3, 1).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1).translate(9.5, QUAY + 4.3, -15), paint(0x3a3d42, 0.8)));
   // A davit with a hook over the water.
   g.add(solid(join([rod(0.1, 0.08, 3.1, 10.5, QUAY, -0.8), new THREE.CylinderGeometry(0.05, 0.07, 2.6, 12).rotateX(Math.PI / 2 - 0.25).translate(10.5, QUAY + 3.3, 0.4)]), paint(0xc9a227, 0.5, 0.2)));
   return g;

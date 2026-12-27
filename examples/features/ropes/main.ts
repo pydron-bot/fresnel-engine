@@ -33,7 +33,7 @@ scene.add(quay(), ship, puller, load1, hookEnd, view.object);
 harbour.wind = Number(query.get('wind') ?? 3);
 const setDusk = (v: number): void => {
   air.set(v);
-  view.glow.value = 5 * v ** 2;
+  view.glow.value = 2.6 * v ** 2;
 };
 setDusk(Number(query.get('dusk') ?? 1));
 harbour.ropes.setWind(harbour.wind * 0.8, harbour.wind * -0.6);

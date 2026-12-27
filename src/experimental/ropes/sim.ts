@@ -53,6 +53,8 @@ const STILL = 0.012, REST = 0.4;
 const NUDGE = 0.0006, GUST = 0.75;
 /** How deep in the water its weight counts in full, m. */
 const FLOAT = 0.15;
+/** A corner sharper than this is eased: how far a point may be off the middle of its neighbours, in pieces. */
+const CORNER = 0.4;
 
 interface Rope {
   readonly slot: number;
@@ -293,7 +295,15 @@ export class RopeSim {
         for (let c = 0; c < 3; c++) p[o + i * 3 + c] = point(lo, t, c);
       }
     }
-    for (let i = 0; i < n; i++) p[o + i * 3 + 1] = Math.max(p[o + i * 3 + 1], this.ground(p[o + i * 3], p[o + i * 3 + 2]) + r.radius);
+    // What would hang through the ground lies in a bow beside the way.
+    const flat = Math.sqrt(dx * dx + dz * dz) || 1;
+    for (let i = 0; i < n; i++) {
+      const k = o + i * 3, deep = this.ground(p[k], p[k + 2]) + r.radius - p[k + 1];
+      if (deep <= 0) continue;
+      p[k + 1] += deep;
+      p[k] -= b === a ? 0 : (dz / flat) * deep;
+      p[k + 2] += b === a ? 0 : (dx / flat) * deep;
+    }
     this.speed.fill(0, o, o + n * 3);
     this.before.set(p.subarray(o, o + n * 3), o);
     for (let c = 0; c < 6; c++) this.ends[e + c] = g[e + c];
@@ -386,6 +396,23 @@ export class RopeSim {
         p[b] -= dx * f * wb;
         p[b + 1] -= dy * f * wb;
         p[b + 2] -= dz * f * wb;
+      }
+      // Tied at one end only, no point is further from the knot than there is rope between: a heavy load doesn't stretch it.
+      if (!r.from || !r.to) for (let i = first; i < end; i++) {
+        const k = o + i * 3, knot = r.from ? o : last, reach = (r.from ? i : n - 1 - i) * rest, dx = p[k] - p[knot], dy = p[k + 1] - p[knot + 1], dz = p[k + 2] - p[knot + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d <= reach) continue;
+        p[k] = p[knot] + (dx * reach) / d;
+        p[k + 1] = p[knot + 1] + (dy * reach) / d;
+        p[k + 2] = p[knot + 2] + (dz * reach) / d;
+      }
+      // It bends, but doesn't fold: a sharp corner is eased.
+      for (let i = 1; i < n - 1; i++) {
+        const k = o + i * 3, bx = (p[k - 3] + p[k + 3]) / 2 - p[k], by = (p[k - 2] + p[k + 4]) / 2 - p[k + 1], bz = (p[k - 1] + p[k + 5]) / 2 - p[k + 2], bend = Math.sqrt(bx * bx + by * by + bz * bz), over = bend - CORNER * rest;
+        if (over <= 0) continue;
+        const f = (over / bend) * 0.1;
+        p[k] += bx * f;
+        p[k + 1] += by * f;
+        p[k + 2] += bz * f;
       }
       for (let i = first; i < end; i++) {
         const k = o + i * 3, floor = this.ground(p[k], p[k + 2]) + r.radius;

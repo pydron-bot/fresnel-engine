@@ -13,7 +13,7 @@ import type { RopeKind, RopeSim } from './sim';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const COLOURS: Readonly<Record<RopeKind, number>> = { mooring: 0xcdb98e, power: 0x17191c, lights: 0x1b1d1c, tow: 0xe0692a };
-const LAMPS = [0xffd9a0, 0xff6a4a, 0x7fd06a, 0x6ab4ff, 0xffb347];
+const LAMPS = [0xffb050, 0xff3a1c, 0x3fc040, 0x2f86ff, 0xff8a1c];
 const ROUND = 7;
 
 export interface RopeLook {
@@ -123,7 +123,7 @@ export class RopeView {
     this.mesh.name = 'ropes';
 
     // ---- The lamps: a socket, and a drop of glass under it.
-    const lathe = new THREE.LatheGeometry([[0.0001, 0.012], [0.011, 0.012], [0.013, -0.028], [0.017, -0.036], [0.027, -0.058], [0.029, -0.072], [0.022, -0.091], [0.0001, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 9);
+    const lathe = new THREE.LatheGeometry([[0.0001, 0.012], [0.011, 0.012], [0.013, -0.028], [0.017, -0.036], [0.027, -0.058], [0.029, -0.072], [0.022, -0.091], [0.0001, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 14);
     lathe.deleteAttribute('uv');
     this.lampAt = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
     this.lampTint = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
