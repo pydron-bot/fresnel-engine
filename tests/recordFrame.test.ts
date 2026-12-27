@@ -128,6 +128,21 @@ describe('getting a world ready before play', () => {
     expect(built.join(' ')).toMatch(/^\| p0 \| p1 \| p2 p3 p4 \| o1 o2 o3 quad/);
   });
 
+  it('makes a waiting world\'s instances for the distance one batch a turn, not all at once with its list of pictures', async () => {
+    const { pipeline } = chain(1), missing = ['lamps', 'trees', 'kerbs'], turns: string[][] = [[]];
+    const make = () => void turns.at(-1)!.push(missing.shift()!);
+    Object.assign(pipeline, {
+      scene: new THREE.Scene(), links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0,
+      instanceCuller: { *twinSteps() { while (missing.length) { make(); yield 'instances for the distance'; } } },
+      // (What the culler does when all is shown for a prewarm: it makes those that aren't there yet.)
+      forcePrewarmState: () => { while (missing.length) make(); return () => {}; },
+    });
+    await pipeline.prewarm({ frames: 0, awaitGpu: false, pace: async () => (turns.push([]), 50) });
+    expect(turns.filter((t) => t.length)).toEqual([['lamps'], ['trees'], ['kerbs']]);
+  });
+
   it('counts those pictures as the waiting world\'s own: dropped, it takes them along, and the game played has uploaded nothing', async () => {
     const { pipeline } = chain(1), { renderer } = pipeline, scene = new THREE.Scene();
     const gone: string[] = [];
