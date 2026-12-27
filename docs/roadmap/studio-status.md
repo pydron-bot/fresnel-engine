@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 44 · gap list before implementation · feat/curbside-maker-2
+
+Counted the six shipped towns (City 25, Low Key 3, Northpass 3, Northridge 3, Palmera 3, Sterling 2). Across 39 jobs and 91 steps, Studio creates five step kinds. The missing seven are collect (8), pickup (5), destroy (5), knockOutAll (5), mayhem (4), race (2) and knockOut (2). It also lacks step timers (35), failure rules (27), specific car choices (12), minimum car health (8), location snaps, and the ability to add, remove or change the speaker of opening and closing lines. There are start actions on 45 steps and end actions on ten. These include 45 pedestrian spawns, 26 car spawns, nine wanted changes, eight scenes, six weapon grants, boarding, driving, towing and one mid-job call. Chapter, hour, direct/opening, side-mode gates and shop unlocks are file-only too.
+
+Starting with the requested time limits, calls, car choice, police and ending dialogue. The current game reader accepts more than the live mission runner uses. The original read-only rule on examples/curbside-city is still relevant for game-side code.
+
 ## Job 43 · final checks for the 15:58 scope · feat/tether-arenas at 3b43e48b
 
 [Guide and proof](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-arenas/docs/roadmap/tether-arenas.md). All eight full bot matches match a2c98d7e tick for tick. The regular client rejects a changed copy before starting. Two matching clients and the host agreed for 120 ticks. The touch test now corrupts a spawn too. It sees the field error, dismisses it and sees a working fallback match. The new reader is shared by both editor import paths, Studio home, the game and the server.
