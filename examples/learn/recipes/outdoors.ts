@@ -1,7 +1,7 @@
-import * as f from "fresnel-engine";
-import { seaFoamTexture, seaTextureSteps } from "fresnel-engine/webgpu";
-import * as style from "fresnel-engine/stylized";
-import { createShieldMaterial } from "fresnel-engine/combat";
+import * as f from 'fresnel-engine';
+import { seaFoamTexture, seaTextureSteps } from 'fresnel-engine/webgpu';
+import * as style from 'fresnel-engine/stylized';
+import { createShieldMaterial } from 'fresnel-engine/combat';
 import {
   BoxGeometry,
   DirectionalLight,
@@ -10,8 +10,8 @@ import {
   MeshStandardNodeMaterial,
   Scene,
   PerspectiveCamera,
-} from "three/webgpu";
-import { float, vec2, vec3, vec4, positionWorld, uv } from "three/tsl";
+} from 'three/webgpu';
+import { float, vec2, vec3, vec4, positionWorld, uv } from 'three/tsl';
 
 /** Compute a sky orientation at one instant. Use UTC milliseconds for the clock and Julian days for orbits. */
 export function observatory() {
@@ -39,8 +39,8 @@ export function orbits() {
   const comet = f.GREAT_COMETS[0];
   return {
     eccentricAnomaly: f.solveKepler(0.4, 0.1),
-    planet: f.planetHeliocentric("mars", jd),
-    apparent: f.planetPosition("mars", jd, f.createBodyPosition()),
+    planet: f.planetHeliocentric('mars', jd),
+    apparent: f.planetPosition('mars', jd, f.createBodyPosition()),
     comet: f.cometHeliocentric(comet, ms),
     fromEarth: f.cometPosition(comet, ms, f.createCometPosition()),
     visible: f.cometInWindow(comet, ms),
@@ -64,42 +64,15 @@ export function flight() {
 
 /** Place a ring of simple landmarks. Bake only solid, untextured pieces. */
 export function hills() {
-  const ring = {
-    cx: 0,
-    cz: 0,
-    halfX: 80,
-    halfZ: 50,
-    gap: 10,
-    width: 90,
-    height: 20,
-    seed: 25,
-    base: 0,
-  };
-  const hills = f.createHorizonBackdrop({
-    ...ring,
-    low: 0x506242,
-    high: 0xa2c6ba,
-  });
-  const block = f.bakeKitPiece(
-    new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial()),
-  );
-  if (!block) throw Error("Landmark needs solid colours");
-  const spots = f.scatterOnRing(ring, 12, {
-    tFrom: 0.1,
-    tTo: 0.8,
-    scale: [1, 3],
-    seed: ring.seed,
-  });
-  const geometry = f.mergeBackdrop(hills.geometry, [
-    { geometry: block, spots },
-  ]);
-  const vertices = geometry.getAttribute("position").count;
+  const ring = { cx: 0, cz: 0, halfX: 80, halfZ: 50, gap: 10, width: 90, height: 20, seed: 25, base: 0 };
+  const hills = f.createHorizonBackdrop({ ...ring, low: 0x506242, high: 0xa2c6ba });
+  const block = f.bakeKitPiece(new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial()));
+  if (!block) throw Error('Landmark needs solid colours');
+  const spots = f.scatterOnRing(ring, 12, { tFrom: 0.1, tTo: 0.8, scale: [1, 3], seed: ring.seed });
+  const geometry = f.mergeBackdrop(hills.geometry, [{ geometry: block, spots }]);
+  const vertices = geometry.getAttribute('position').count;
   geometry.dispose();
-  return {
-    vertices,
-    landmarks: spots.length,
-    firstRoll: f.mulberry32(ring.seed)(),
-  };
+  return { vertices, landmarks: spots.length, firstRoll: f.mulberry32(ring.seed)() };
 }
 
 /** Size a directional shadow camera. This does not enable shadows on the renderer. */
@@ -137,11 +110,7 @@ export function seaAhead() {
 
 /** Share one particle pool for fire and an explosion. Advance emitters before the particle batch. */
 export function sparks() {
-  const pool = new f.FxParticleBatch({
-    capacity: 256,
-    sceneDepth: f.placeholderDepthNode(),
-    sceneColor: null,
-  });
+  const pool = new f.FxParticleBatch({ capacity: 256, sceneDepth: f.placeholderDepthNode(), sceneColor: null });
   const smoke = new f.SmokeFx(pool);
   const decals = new f.DecalSystem(new Scene(), 8);
   const burst = new f.ExplosionFx(pool, smoke, null, f.decalSinkFrom(decals));
@@ -163,11 +132,7 @@ export function softEdges() {
   const shape = f.glowShapeAlpha(float(0), uv());
   return {
     nodes: [corner.isNode, shape.isNode],
-    sizes: [
-      f.getFxNoiseTexture(),
-      f.getSoftGlowTexture(),
-      f.getSoftSmokeTexture(),
-    ].map((t) => t?.image.width),
+    sizes: [f.getFxNoiseTexture(), f.getSoftGlowTexture(), f.getSoftSmokeTexture()].map((t) => t?.image.width),
   };
 }
 
@@ -178,36 +143,19 @@ export function visibility() {
     leaves = new MeshStandardNodeMaterial();
   f.addSeeThrough(wall, u);
   f.addCanopyCut(leaves, vec3(0, 1, 0));
-  const terms = [
-    f.bayer4x4Node(),
-    f.seeThroughKNode(u),
-    f.seeThroughAlphaNode(u),
-  ];
+  const terms = [f.bayer4x4Node(), f.seeThroughKNode(u), f.seeThroughAlphaNode(u)];
   return { nodes: terms.map((t) => t.isNode) };
 }
 
 /** Build wet pavement colour before applying the display grade, and where it mirrors. This constructs shader nodes only. */
 export function wetRoad() {
   const puddles = f.createPuddleUniforms();
-  const wet = f.puddleOverlayNode(
-    positionWorld.xz,
-    vec3(0, 1, 0),
-    vec3(0.25),
-    float(0),
-    puddles,
-  );
+  const wet = f.puddleOverlayNode(positionWorld.xz, vec3(0, 1, 0), vec3(0.25), float(0), puddles);
   const graded = f.agxGradeNode(vec4(wet.color, 1), f.createAgxGradeUniforms());
   // The same puddles for the screen-space reflections: a puddle mirrors, the wet road around it a little.
   const material = new MeshStandardNodeMaterial();
-  material.userData.reflectivity = f
-    .evalPuddleMaskNode(positionWorld.xz, float(1), puddles)
-    .mul(0.5)
-    .add(0.3);
-  return {
-    mask: wet.puddle.isNode,
-    graded: graded.isNode,
-    reflectivity: material.userData.reflectivity.isNode,
-  };
+  material.userData.reflectivity = f.evalPuddleMaskNode(positionWorld.xz, float(1), puddles).mul(0.5).add(0.3);
+  return { mask: wet.puddle.isNode, graded: graded.isNode, reflectivity: material.userData.reflectivity.isNode };
 }
 
 /** Prepare a cutaway and its wire pass with one shared progress value. */
