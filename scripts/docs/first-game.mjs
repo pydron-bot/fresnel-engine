@@ -79,10 +79,14 @@ function hands() {
   gameLoop.step(now);
   const draw = game.pipeline.render;
   /** Play `seconds`. `each` runs before every 1/15 s and may end it by returning true. */
-  globalThis.advance = (seconds, each) => {
-    game.pipeline.render = () => {};
-    for (let i = 0; i < seconds * 15 && !each?.(); i++) gameLoop.step((now += 1000 / 15));
-    game.pipeline.render = draw;
+  globalThis.advance = async (seconds, each) => {
+    for (let i = 0; i < seconds * 15 && !each?.(); i++) {
+      game.pipeline.render = () => {};
+      gameLoop.step((now += 1000 / 15));
+      game.pipeline.render = draw;
+      // The engine reads its own sky back from the GPU some frames later, and must get to hear the answer.
+      if (i % 4 === 3) await new Promise(requestAnimationFrame);
+    }
   };
   globalThis.drawn = async () => {
     for (let i = 0; i < 2; i++) {
@@ -150,7 +154,7 @@ const CHECKS = {
   },
   3: async (page) => {
     for (const yaw of [2.2, 0.4]) {
-      const from = await page.evaluate((yaw) => ((game.rig.yaw = yaw), advance(0.1), game.walker.position.toArray()), yaw);
+      const from = await page.evaluate(async (yaw) => ((game.rig.yaw = yaw), await advance(0.1), game.walker.position.toArray()), yaw);
       const look = await page.evaluate(() => [-Math.sin(game.rig.yaw), -Math.cos(game.rig.yaw)]);
       await hold(page, 'KeyW', 1);
       const to = await page.evaluate(() => game.walker.position.toArray());
@@ -158,13 +162,13 @@ const CHECKS = {
       assert.ok(far > 2 && (dx * look[0] + dz * look[1]) / far > 0.95, `forward went ${dx.toFixed(1)}, ${dz.toFixed(1)}, the camera looks along ${look}`);
     }
     // Straight at a tree.
-    const near = await page.evaluate(() => {
+    const near = await page.evaluate(async () => {
       const tree = game.trees[0];
       put(game.walker, tree.x + 3, tree.z, 0);
       game.rig.yaw = Math.PI / 2;
       let near = 9;
       dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
-      advance(2, () => void (near = Math.min(near, Math.hypot(game.walker.position.x - tree.x, game.walker.position.z - tree.z))));
+      await advance(2, () => void (near = Math.min(near, Math.hypot(game.walker.position.x - tree.x, game.walker.position.z - tree.z))));
       dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
       return near;
     });
@@ -182,10 +186,10 @@ const CHECKS = {
     assert.match(await text(page, 'hud'), /1 of 6/, 'walking up to a beacon does not light it');
   },
   5: async (page) => {
-    const visit = (n) => page.evaluate((n) => {
+    const visit = (n) => page.evaluate(async (n) => {
       for (const { place } of game.beacons.slice(0, n)) {
         put(game.walker, place.x + 3, place.z, 0);
-        advance(0.2);
+        await advance(0.2);
       }
     }, n);
     const again = async () => {
@@ -216,9 +220,9 @@ const CHECKS = {
     const { hut } = await page.evaluate(() => ({ hut: game.hut.position.toArray() }));
     await page.evaluate(([x, , z]) => (put(game.car, x - 16, z, Math.PI / 2), advance(0.2)), hut);
     await page.keyboard.down('KeyW');
-    const run = await page.evaluate(([x, , z]) => {
+    const run = await page.evaluate(async ([x, , z]) => {
       let fast = 0;
-      advance(4, () => void (fast = Math.max(fast, game.car.speed)));
+      await advance(4, () => void (fast = Math.max(fast, game.car.speed)));
       return { fast, x: x - game.car.position.x, z: Math.abs(z - game.car.position.z) };
     }, hut);
     await page.keyboard.up('KeyW');
@@ -247,10 +251,10 @@ async function round(page) {
     const { car, touch, beacons, trailRadius } = game;
     put(game.walker, car.position.x + 3, car.position.z, 0);
     document.querySelector('.fe-act-btn.accent').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, bubbles: true }));
-    advance(0.2);
+    await advance(0.2);
     const most = { draws: 0, triangles: 0 };
     for (let part = 0; part < 40 && game.state === 'playing'; part++) {
-      advance(3, () => {
+      await advance(3, () => {
         const { x, z } = car.position, dark = beacons.find((b) => !b.lit);
         const next = beacons.find((b) => !b.lit && b.place.distanceTo(car.position) < 24);
         const ahead = Math.atan2(z, x) + 0.16, r = trailRadius(ahead);
@@ -339,7 +343,11 @@ try {
       for (let k = step < 3 ? step : 3; k <= Math.min(step, 6); k++) await CHECKS[k](page);
       let more = '';
       if (step === STEPS.length) {
-        await page.evaluate(() => (advance(game.EVENING + 1), document.getElementById('go').click(), advance(0.2)));
+        await page.evaluate(async () => {
+          await advance(game.EVENING + 1);
+          document.getElementById('go').click();
+          await advance(0.2);
+        });
         more = '; ' + (await round(page));
       }
       await page.context().close();

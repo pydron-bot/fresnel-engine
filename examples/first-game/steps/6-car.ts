@@ -14,11 +14,13 @@ import {
 const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
-const pipeline = await GamePipeline.create(scene, camera, { exposure: 1.05 });
-const sky = new GameSky(scene, pipeline, { hour: 18.3, timeOfDay: 'keyframes' });
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: 1.05, settings: { contactShadows: false }, // they draw stripes when the sun is this low
+});
+const sky = new GameSky(scene, pipeline, { hour: 18.8, timeOfDay: 'keyframes' });
 sky.aerosol = 4; // haze in the air: a big warm glow round the low sun
 // The sky's own clouds are for strong machines. A phone gets this one light sheet.
-const clouds = new CloudSheet({ radius: 1500, coverage: 0.5 });
+const clouds = new CloudSheet({ radius: 1500, coverage: 0.65 });
 clouds.mesh.visible = pipeline.tier === 'phone' || pipeline.tier === 'low';
 scene.add(clouds.mesh);
 
@@ -37,15 +39,17 @@ function heightAt(x: number, z: number): number {
 }
 const ground = new TerrainSystem(scene, {
   size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: [75, 105],
-  palette: { grass: 0x4f5a1e, meadow: 0x7a6a22, rock: 0x765439 },
+  palette: { grass: 0x4f5a1e, meadow: 0x7a6a22, rock: 0x80683c },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
+const sunlight = new THREE.Color();
 function updateSky(dt: number): void {
   sky.update(camera.position, dt);
-  const { sunDir, sunColor, skyHorizon: horizon, skyZenith: zenith } = sky;
-  clouds.setLighting({ sunDir, sunColor, horizon, zenith });
+  sunlight.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
+  const { sunDir, skyHorizon: horizon, skyZenith: zenith } = sky;
+  clouds.setLighting({ sunDir, sunColor: sunlight, horizon, zenith });
   clouds.update(dt, camera.position);
 }
 
@@ -231,7 +235,7 @@ new EngineLoop({
     element('hint').textContent = near && state === 'playing' ? 'E: get in the car' : '';
 
     // The sun goes down with the clock. When we have won, night comes with all its stars.
-    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 19.8 - 1.5 * (left / EVENING);
+    sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.4 - 1.6 * (left / EVENING);
     fire.update(dt);
     updateSky(dt);
     wind.update(dt, time, 0.6, camera, noBoat);
