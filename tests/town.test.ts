@@ -107,3 +107,19 @@ it('undoes a multi-tile move and exports the exact same game bytes from a saved 
   expect(Buffer.from(townBytes(fromDisk)).equals(after)).toBe(true);
   expect(() => readTown('{"format":"fresnel-town","version":2}')).toThrow();
 });
+
+it('rejects fractional palette indices and invalid pins before a bad edit can be saved', () => {
+  const source = harbourTerrain(),
+    d = harbourTown(),
+    project = new RoadProject(source, d.roads, d.town);
+  const house = project.plan.houses[0];
+  for (const bad of [{ palette: 2.5 }, { seed: 1.25 }, { x: NaN }, { z: Infinity }]) {
+    expect(() =>
+      project.edit((_, t) => {
+        t.pinned = [{ ...house, ...bad }];
+      }),
+    ).toThrow();
+    expect(project.town.pinned).toEqual([]);
+    expect(project.canUndo).toBe(false);
+  }
+});

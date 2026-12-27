@@ -11,7 +11,7 @@ export function townPanel(
 ) {
   const panel = document.createElement('dialog');
   panel.className = 'town-sheet';
-  const t = structuredClone(project.town);
+  let t = structuredClone(project.town);
   const f = t.fronts.find((v) => v.road === road) ?? streetFrontage(road ?? '');
   const kinds = townKinds.map((k) => '<option>' + k + '</option>').join('');
   panel.innerHTML = `
@@ -75,6 +75,10 @@ export function townPanel(
   select('side').value = String(f.side);
   put('back', f.setback);
   for (const k of ['lamps', 'signs', 'trees'] as const) put(k, f[k]);
+  let frontageEdited = false;
+  el('front').oninput = () => {
+    frontageEdited = true;
+  };
   const chosen = [...f.kinds];
   const redraw = () => {
     el('kinds').replaceChildren(
@@ -83,6 +87,7 @@ export function townPanel(
         button.textContent = k;
         button.setAttribute('aria-pressed', String(chosen.includes(k)));
         button.onclick = () => {
+          frontageEdited = true;
           if (chosen.includes(k)) chosen.splice(0, chosen.length, ...chosen.filter((c) => c !== k));
           else chosen.push(k);
           redraw();
@@ -120,13 +125,27 @@ export function townPanel(
   );
   area.onchange = fillWood;
   fillWood();
-  function commit() {
+  function commit(clear = false) {
+    t.cars = num('cars');
+    t.people = num('people');
+    if (road && !clear && (frontageEdited || (el('front') as HTMLDetailsElement).open)) {
+      f.side = Number(select('side').value) as typeof f.side;
+      f.kinds = chosen;
+      f.setback = num('back');
+      for (const k of ['lamps', 'signs', 'trees'] as const) f[k] = num(k);
+      t.fronts = t.fronts.map((a) => (a.road === road ? f : a));
+      if (!t.fronts.includes(f)) t.fronts.push(f);
+    }
+
     if (update(() => project.edit((_, town) => Object.assign(town, t)))) {
       panel.close();
       notify(
         project.plan.houses.length + ' houses · ' + project.plan.props.length + ' street and woodland objects',
       );
-    } else message(document.getElementById('msg')!.textContent ?? 'Check the values');
+    } else {
+      t = structuredClone(project.town);
+      message(document.getElementById('msg')!.textContent ?? 'Check the values');
+    }
   }
   el('pin').onclick = () => {
     const h = pickHouse();
@@ -158,21 +177,10 @@ export function townPanel(
   };
   el('unfill').onclick = () => {
     t.fronts = t.fronts.filter((a) => a.road !== road);
-    commit();
+    commit(true);
   };
   el('closeTown').onclick = () => panel.close();
-  el('saveTown').onclick = () => {
-    t.cars = num('cars');
-    t.people = num('people');
-    if (road && (el('front') as HTMLDetailsElement).open) {
-      f.side = Number(select('side').value) as typeof f.side;
-      f.kinds = chosen;
-      f.setback = num('back');
-      for (const k of ['lamps', 'signs', 'trees'] as const) f[k] = num(k);
-      if (!t.fronts.includes(f)) t.fronts.push(f);
-    }
-    commit();
-  };
+  el('saveTown').onclick = () => commit();
   function download(game: boolean) {
     const file = townFile(project.source, project.document);
     const blob = new Blob([game ? townBytes(file) : JSON.stringify(file)], { type: 'application/json' });

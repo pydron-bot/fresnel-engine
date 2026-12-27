@@ -159,6 +159,10 @@ function validateTown(t: TownSettings) {
     if (!townKinds.includes(p.kind) || typeof p.id !== 'string') throw Error('Unknown house');
     within(p.seed, 0, 4294967295);
     within(p.palette, 0, 5);
+    if (!Number.isInteger(p.seed) || !Number.isInteger(p.palette))
+      throw Error('Use whole numbers for house seed and colour.');
+    within(p.x, -60, 60);
+    within(p.z, -60, 60);
     within(p.turn, -100, 100);
     within(p.y, -12, 12);
     const [w, d] = sizes(p.kind);
