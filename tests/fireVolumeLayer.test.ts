@@ -22,6 +22,7 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     bricks = false;
     useF16 = false;
     sliceRectFraction = 0;
+    sliceBytes = 0;
     private emitters = 0;
     constructor() {
       super();

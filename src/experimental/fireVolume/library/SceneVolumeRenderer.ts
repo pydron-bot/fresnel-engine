@@ -457,6 +457,10 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     if (!this.disposed && !this.visible) this.slicer?.trim();
   }
 
+  get sliceBytes(): number {
+    return this.slicer?.targetBytes ?? 0;
+  }
+
   get memoryBytes(): number {
     const textureBytes = (t: GPUTexture) => t.width * t.height * t.depthOrArrayLayers * 8;
     return (

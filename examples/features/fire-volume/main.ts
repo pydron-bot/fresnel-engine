@@ -1,7 +1,7 @@
 /**
  * Feature page: experimental WebGPU volumetric fire, smoke & explosions (`FireVolume`).
  *
- * URL switches: `?backend=webgl`, `?tier=ultra|high|phone`, `?rain=0..1`, `?hour=12|22`, `?auto=burn|blast`.
+ * URL switches: `?backend=webgl`, `?tier=ultra|high|phone`, `?rain=0..1`, `?hour=12|22`, `?auto=burn|blast|none`.
  */
 import * as THREE from 'three/webgpu';
 import { EffectsSystem, EngineLoop, FxPointLights } from '../../../src/index';
@@ -136,10 +136,19 @@ if (volume) volume.ensurePrewarmBindings(camera);
 await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
 lab.apply();
 
-if (params.get('auto') === 'blast') { lightCar(); blast(); }
-else lightCar();
+const auto = params.get('auto');
+if (auto !== 'none') lightCar();
+if (auto === 'blast') blast();
 
 let frames = 0;
+let time = 0;
+/** For `scripts/fire-volume-check.mjs`. */
+(window as unknown as { fireLab: unknown }).fireLab = {
+  get frames() { return frames; },
+  get time() { return time; },
+  play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'out') { extinguish(); volume?.clear(); } },
+  look: () => ({ volume: !!volume, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
+};
 const loop = new EngineLoop({
   probe: pipeline.perf,
   onFixedUpdate() {},
@@ -150,6 +159,7 @@ const loop = new EngineLoop({
     effects.update(dt, camera); // (And the volume, which is in it.)
     pipeline.render(dt);
     frames++;
+    time += dt;
     if (frames % 15 === 0) {
       if (volume) {
         const s = volume.stats();

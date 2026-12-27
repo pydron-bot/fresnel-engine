@@ -303,6 +303,7 @@ export class FireSimulation extends Object3D {
     return snapshot(this.options);
   }
   get useF16(): boolean { return this.fluid?.useF16 ?? false; }
+  get sliceBytes(): number { return this.surface?.sliceBytes ?? 0; }
   get sliceRectFraction(): number { return this.surface?.lastSliceRectFraction ?? 0; }
   /** More bricks were wanted at the latest measurement than `grid.maxVoxels` allows. */
   get gridLimited(): boolean { return this.fluid?.poolLimited ?? false; }

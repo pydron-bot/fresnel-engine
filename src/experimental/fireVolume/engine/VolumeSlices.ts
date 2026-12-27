@@ -169,7 +169,11 @@ export class VolumeSlices {
 
   /** Current native allocation, including retained target sizes after a resize. */
   get memoryBytes(): number {
-    let bytes = this.uniform.size;
+    return this.uniform.size + this.targetBytes;
+  }
+
+  get targetBytes(): number {
+    let bytes = 0;
     for (const { texture } of this.targets.values())
       bytes += texture.width * texture.height * texture.depthOrArrayLayers * 8;
     return bytes;

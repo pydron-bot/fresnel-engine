@@ -144,6 +144,8 @@ export interface FireVolumeStats {
   activeVoxels: number;
   gridLimited: boolean;
   estimatedMemoryBytes: number;
+  /** Of it, the screen-sized slices of the half-resolution march (0 a while after the last fire). */
+  sliceBytes: number;
   droppedTime: number;
   simulationTime: number;
   useF16: boolean;
@@ -795,6 +797,7 @@ export class FireVolume {
       activeVoxels: s.activeVoxels,
       gridLimited: s.gridLimited,
       estimatedMemoryBytes: s.estimatedMemoryBytes,
+      sliceBytes: this.disposed ? 0 : this.sim.sliceBytes,
       droppedTime: s.droppedTime,
       simulationTime: s.simulationTime,
       useF16: this.sim.useF16,
