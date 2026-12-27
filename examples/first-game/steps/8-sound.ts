@@ -1,29 +1,24 @@
-// Night Round, step 8: made for a phone.
+// Night Round, step 8: a title, and sound.
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  AudioBus, CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem,
-  QualityManager, SeededRandom, TerrainSystem, TouchControls,
+  AudioBus, CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem, SeededRandom,
+  TerrainSystem,
 } from 'fresnel-engine';
 import { CharacterActor, mergeRigidParts } from 'fresnel-engine/characters';
 import { VehicleActor } from 'fresnel-engine/vehicles';
 import {
-  buildWind, CloudSheet, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky, type FoliagePlant,
+  buildWind, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky, type FoliagePlant,
 } from 'fresnel-engine/webgpu';
 
 const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
-const pipeline = await GamePipeline.create(scene, camera, {
-  exposure: 1.05, settings: { contactShadows: false }, // they draw stripes when the sun is this low
-});
+const settings = { grade: 'warm', contactShadows: false }; // (these draw stripes when the sun is low)
+const pipeline = await GamePipeline.create(scene, camera, { settings });
 const sky = new GameSky(scene, pipeline, { hour: 18.8, timeOfDay: 'keyframes' });
-sky.aerosol = 4; // haze in the air: a big warm glow round the low sun
-// The sky's own clouds are for strong machines. A phone gets this one light sheet.
-const clouds = new CloudSheet({ radius: 1500, coverage: 0.65 });
-clouds.mesh.visible = pipeline.tier === 'phone' || pipeline.tier === 'low';
-scene.add(clouds.mesh);
+sky.aerosol = 3; // haze: a big glow round the low sun
 
 // The trail is a wavy ring round the hills. How many metres is a place from it?
 const trailRadius = (angle: number) => 85 + 16 * Math.sin(3 * angle);
@@ -35,7 +30,7 @@ function heightAt(x: number, z: number): number {
   const waves = 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035) + 2 * Math.sin(x * 0.09 + z * 0.06);
   const hills = (8 + waves) * (0.5 + 0.5 * smoothstep(offTrail(x, z), 3, 30)); // flatter by the trail
   const west = Math.max(0, -x); // no mountains there: that is where the sun sets
-  const peaks = 95 + 35 * Math.sin(x * 0.031 + 1) * Math.sin(z * 0.037) + 12 * Math.sin(x * 0.11 + z * 0.07);
+  const peaks = 95 + 35 * Math.sin(x * 0.031 + 1) * Math.sin(z * 0.037) + 12 * Math.sin(x * 0.11);
   return hills + peaks * smoothstep(Math.hypot(x, z) - west, 110, 290);
 }
 const ground = new TerrainSystem(scene, {
@@ -45,22 +40,13 @@ const ground = new TerrainSystem(scene, {
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
-const sunlight = new THREE.Color();
-function updateSky(dt: number): void {
-  sky.update(camera.position, dt);
-  sunlight.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
-  const { sunDir, skyHorizon: horizon, skyZenith: zenith } = sky;
-  clouds.setLighting({ sunDir, sunColor: sunlight, horizon, zenith });
-  clouds.update(dt, camera.position);
-}
-
-// 700 trees, anywhere but on the trail. The same seed gives the same wood every time.
+// 900 trees, anywhere but on the trail. The same seed gives the same wood every time.
 const random = new SeededRandom(7);
 const plant = (kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant =>
   ({ kind, x, y: heightAt(x, z), z, scale, turn: random.range(0, 6), seed: random.next() });
 const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
 const trees: FoliagePlant[] = [];
-while (trees.length < 700) {
+while (trees.length < 900) {
   const x = random.range(-220, 220), z = random.range(-220, 220);
   if (offTrail(x, z) > 9) trees.push(plant(woods[random.int(4)], x, z, random.range(0.7, 1.1)));
 }
@@ -69,8 +55,8 @@ while (trees.length < 700) {
 const wind = buildWind();
 const plants = new FoliageField({
   budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees,
-  kinds: ['grass', 'flowers'], coverPerKind: 2600,
-  cover: (left, top, side, density) => Array.from({ length: 2600 * density }, () => {
+  kinds: ['grass', 'flowers'], coverPerKind: 5000,
+  cover: (left, top, side, density) => Array.from({ length: 5000 * density }, () => {
     const x = left + random.next() * side, z = top + random.next() * side;
     const size = offTrail(x, z) < 3 ? 0 : random.range(0.5, 1); // none on the trail
     return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, size);
@@ -84,11 +70,12 @@ const walls = new CollisionWorld();
 trees.forEach((tree, i) => walls.addCircle(`tree ${i}`, tree.x, tree.z, 0.45));
 
 // The walker, and a lantern to see by.
-const start = new THREE.Vector3(69, 0, 0);
+const start = new THREE.Vector3(20, 0, 71); // on the trail, with the sunset ahead
 const walker = new CharacterActor(scene, heightAt, start);
 const model = await new GLTFLoader().loadAsync('walker.glb');
 mergeRigidParts(model.scene); // drawn a colour at a time, not a part at a time
 walker.attachSkinnedModel(model.scene, model.animations);
+walker.yaw = -1.5;
 const lantern = new THREE.PointLight(0xffb060, 6, 22);
 scene.add(lantern);
 
@@ -117,21 +104,23 @@ const burn = (x: number, y: number, z: number) => fire.emit({
 });
 const element = (id: string) => document.getElementById(id)!; // the words over the game: see index.html
 
-// The car, with headlights, beside the hut.
-const car = new VehicleActor(scene, heightAt, new THREE.Vector3(start.x + 7, 0, start.z - 4));
+// The car stands beside the trail.
+const car = new VehicleActor(scene, heightAt, new THREE.Vector3(12, 0, 75));
+car.yaw = -1.5;
 const headlights = new THREE.SpotLight(0xfff0d0, 0, 70, 0.5, 0.6);
 headlights.position.set(0, 1, 2);
-headlights.target.position.set(0, 0, 14);
+headlights.target.position.set(0, 0, 14); // they shine from the car to a place ahead of it
 car.group.add(headlights, headlights.target);
 
+// The hut, with a wall round it that the car and the walker feel.
 const paint = (color: number) => new THREE.MeshStandardNodeMaterial({ color, roughness: 0.9 });
 const hut = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 6), paint(0x7c3b2a));
 const roof = new THREE.Mesh(new THREE.ConeGeometry(7, 3, 4).rotateY(Math.PI / 4), paint(0x3a3430));
 roof.position.y = 4.5;
 hut.add(roof);
-hut.position.set(start.x + 14, heightAt(start.x + 14, start.z + 5) + 1, start.z + 5);
+hut.position.set(4, heightAt(4, 82) + 1, 82);
 scene.add(hut);
-walls.addBoxCenter('hut', hut.position.x, hut.position.z, 8, 6);
+walls.addBoxCenter('hut', 4, 82, 8, 6);
 
 let driving = false;
 function changeSeat(): void {
@@ -146,26 +135,9 @@ function changeSeat(): void {
 // The keys, the mouse, and a camera that follows.
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
-// On a touch screen: a stick and two buttons. Dragging anywhere else looks round.
-const touch = new TouchControls([
-  { id: 'car', label: 'Car', accent: true, onPress: () => state === 'playing' && changeSeat() },
-  { id: 'run', label: 'Run', hold: true },
-]);
-function readControls(dt: number) {
-  const pressed = input.poll(dt), { moveX, moveY, holds } = touch.state;
-  pressed.moveX += moveX;
-  pressed.moveY += moveY;
-  pressed.boost ||= holds.run;
-  return pressed;
-}
-let keys = readControls(0);
-const getIn = touch.visible ? 'Tap Car to get in' : 'E: get in the car';
-// Too slow for this machine? Draw less. Time to spare? Draw more.
-const quality = new QualityManager({
-  initial: pipeline.tier, notifyInitial: false, onChange: (tier) => pipeline.setQuality(tier),
-});
+let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.6;
+rig.yaw = 1.5;
 rig.pitch = 0.16;
 rig.feel = { surge: 1, speed: 1, lean: 1, shake: 1 }; // it feels the car speed up, turn and hit things
 
@@ -187,8 +159,12 @@ function begin(): void {
   }
   if (driving) changeSeat();
   walker.position.copy(start);
+  car.position.set(12, 0, 75);
+  car.yaw = -1.5;
+  car.speed = 0;
+  car.resetInterpolation();
   walker.resetInterpolation(); // jump there, don't glide
-  rig.yaw = 1.6;
+  rig.yaw = 1.5;
   rig.snap();
   element('card').hidden = true;
 }
@@ -199,12 +175,9 @@ function card(title: string, text: string, button: string): void {
   element('card').hidden = false;
 }
 element('go').onclick = begin;
-const help = touch.visible
-  ? 'Left thumb: walk and drive · Right thumb: look round'
-  : 'W A S D: walk and drive · Shift: run · E: the car · Drag: look round';
+const help = 'W A S D: walk and drive · Shift: run · E: the car · Drag: look round';
 card('Night Round', `Six beacons stand on the hills. Light them all before dark.\n${help}`, 'Start');
 
-await pipeline.prewarm(); // get everything ready while it still says Loading, or it stutters later
 let time = 0;
 const noBoat = new THREE.Vector4(); // the wind can also come from a boat. We have none
 new EngineLoop({
@@ -217,7 +190,7 @@ new EngineLoop({
     walker.update(dt, time, playing && !driving ? walk : null, walls);
     const drive = { throttle: moveY, steer: moveX, handbrake: keys.handbrake, boost };
     const { sunDir, sunColor, night } = sky;
-    // The empty list is for trees, but ours are in `walls`. `hit` says that it ran into something.
+    // The empty list is for trees, but ours are in `walls`.
     const hit = car.update(dt, playing && driving ? drive : null, sunDir, sunColor, night, [], walls);
     if (hit && Math.abs(car.speed) > 2) {
       rig.addShake(0.5);
@@ -252,15 +225,13 @@ new EngineLoop({
   },
   // Drawing: as often as the screen can. `alpha` is how far we are between two movements.
   onRender(dt, alpha) {
-    keys = readControls(dt);
-    quality.sample(dt * 1000);
+    keys = input.poll(dt);
     if (keys.interactPressed && state === 'playing') changeSeat(); // the E key
     audio.update(0.6, car.speed, driving); // the wind, and the engine by its speed
     if (state !== 'playing') rig.yaw += dt * 0.06; // behind a card, look round slowly
     walker.interpolate(alpha);
     car.interpolate(alpha);
     const who = driving ? car : walker;
-    rig.baseFov = innerHeight > innerWidth ? 72 : 58; // held upright, a phone needs a wider view
     rig.chaseFollowRate = driving ? 3 : 1.4; // how fast the camera swings round behind
     rig.holdFollow = keys.moveY < 0; // but not when we come towards it
     rig.update(dt, {
@@ -270,12 +241,12 @@ new EngineLoop({
     lantern.position.copy(who.renderPosition).y += 2;
     headlights.intensity = driving ? 400 : 0;
     const near = !driving && walker.position.distanceTo(car.position) < 6;
-    element('hint').textContent = near && state === 'playing' ? getIn : '';
+    element('hint').textContent = near && state === 'playing' ? 'E: get in the car' : '';
 
     // The sun goes down with the clock. When we have won, night comes with all its stars.
     sky.hour = state === 'won' ? Math.min(22, sky.hour + dt * 0.4) : 20.4 - 1.6 * (left / EVENING);
     fire.update(dt);
-    updateSky(dt);
+    sky.update(camera.position, dt);
     wind.update(dt, time, 0.6, camera, noBoat);
     plants.light({ dir: sky.sunDir, color: sky.sun.color });
     plants.update(camera, pipeline.renderer.domElement.height);
