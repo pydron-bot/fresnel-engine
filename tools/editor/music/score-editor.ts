@@ -1470,8 +1470,7 @@ export class ScoreEditor {
     this.drumGain.textContent = drumSummary(d);
     this.seq.replaceChildren(
       h('div', { cls: 'se-label', textContent: 'Step sequencer' }),
-      h('label', { cls: 'note' }, 'Drums ', kit),
-      this.drumGain,
+      h('div', { cls: 'note' }, h('label', {}, 'Drums ', kit), ' ', this.drumGain),
       ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',

@@ -180,6 +180,7 @@ export function parts(root: HTMLElement, d: MusicDef, save: Save) {
         warn(layerWarning(s.layers));
       }
       const actions = element('div');
+      actions.className = 'actions';
       for (const delta of [-1, 1]) {
         const to = i + delta;
         button(actions, delta < 0 ? 'Earlier' : 'Later', () => {
