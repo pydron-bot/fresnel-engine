@@ -44,7 +44,7 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 **Few draws.** The planet is a cube blown up into a ball. Each face splits into squares where the camera is near, and all squares are one instanced draw of the same small grid. A square slides into the shape of the next wider one before it is swapped, by distance alone, so neighbours always agree on their shared edge (after Strugar's CDLOD). A test walks along all edges and checks that.
 
-**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive. Until it is there the wider square's picture stands in, and the new one fades in.
+**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive, first where the ground looks coarsest. Until it is there the wider square's picture stands in, and the new one fades in.
 
 **Depth** goes by the logarithm of the distance and is written at the corners, so one depth buffer holds sand and the far side of the planet on both backends.
 
@@ -58,20 +58,20 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 ## What it takes
 
-Counted on the tour (up from the beach, a look at the ball, down into the mountain valley, up again), in Chromium with a software renderer. The highest frame counts:
+Counted on the tour (up from the beach, a look at the ball, down into the city at dusk, up again), in Chromium with a software renderer and WebGL 2. The highest frame counts:
 
-| | phone | high |
-|---|---|---|
-| Draws, all passes together | 21 | 21 |
-| Triangles | 162,000 (landscape), 83,000 (upright) | 605,000 |
-| Sent to the GPU in a frame | 36 KB | 46 KB |
-| Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 |
+| | phone | high | ultra |
+|---|---|---|---|
+| Draws, all passes together | 23 | 25 | 26 |
+| Triangles | 130,000 (landscape), 66,000 (upright) | 473,000 | 514,000 |
+| Sent to the GPU in a frame | 44 KB | 61 KB | 72 KB |
+| Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 | 0 |
 
-The most triangles of any view we stood in on high was 665,000, in the mountain valley. WebGPU makes 20 pipelines while loading.
+The most triangles of any view we stood in on high was 577,000, in the mountain valley. The phone's tour in landscape ran on WebGPU, too, with 23 draws and 117,000 triangles. On high only the first three seconds of it did, as the software renderer is slow there. WebGL 2 makes 20 programs while loading, WebGPU 24 pipelines.
 
 **Memory**, worked out from the sizes: the ground pictures take 49 MB on a phone, 106 MB on high and 160 MB on ultra. The weather and the noise take 12 MB on a phone, 26 MB on high and 46 MB on ultra. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
-**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) show no jump, only small clouds that shimmer a little far away.
+**Checked**: at 60 squares on screen the shader's heights agree with `planetHeight` to 0.2 % or 1 m. Steps of 1 cm on the ground move the picture evenly. A lost WebGPU device and a lost WebGL context both come back. Three slow climbs of 100 pictures each (from 400 m, 6 km and 90 km) showed no jump, only small clouds that shimmer a little far away; the clouds and the order the ground's pictures are drawn in were changed after that, and only the dive to the city was looked at in fine steps again.
 
 ## Limits
 
@@ -83,4 +83,5 @@ The most triangles of any view we stood in on high was 665,000, in the mountain 
 - There are no rivers. Lakes are where the land dips under the sea.
 - The weather moves as one piece round the planet. Only the finest wisps change shape; no storm grows or fades.
 - One planet, one sun, no moon.
+- On a fast dive into a city the houses rise from the ground within the last kilometre, in well under a second.
 - Small far clouds shimmer a little in a slow climb.

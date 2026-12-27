@@ -246,7 +246,7 @@ export class PlanetSurface {
         const light = sunlight.mul(max(sunUp, 0)).div(Math.PI).add(skylight).toVar();
         const under = albedo.mul(lost).add(vec3(0.0016, 0.0105, 0.0215).mul(lost.oneMinus())).mul(light);
         // From orbit a small bright core in a wide warm gleam.
-        const high = smoothstep(3, 60, view.alt).toVar(), path = glint(n, rough.mul(mix(1.7, 0.42, high)).add(0.001), 0.02).mul(mix(1, 0.8, high)).mul(mix(vec3(1), vec3(1, 0.9, 0.74), high)).add(glint(n, rough.mul(1.25).add(0.001), 0.02).mul(high).mul(0.24).mul(vec3(1, 0.84, 0.6)));
+        const high = smoothstep(3, 60, view.alt).toVar(), path = glint(n, rough.mul(mix(1.7, 0.3, high)).add(0.001), 0.02).mul(mix(1, 0.8, high)).mul(mix(vec3(1), vec3(1, 0.9, 0.74), high)).add(glint(n, rough.mul(0.95).add(0.001), 0.02).mul(high).mul(0.2).mul(vec3(1, 0.84, 0.6)));
         const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(path)).toVar();
         // Froth: at the edge, along each crest as it breaks, and what it leaves behind. From afar a pale hem.
         If(depth.lessThan(3).and(far.lessThan(30000)), () => {
