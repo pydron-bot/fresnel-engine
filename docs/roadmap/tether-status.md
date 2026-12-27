@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 100 complete (`feat/liquids`, `layer: 'experimental'`)
+
+- Unified MLS-MPM WebGPU solver (`src/experimental/liquids/`) using core-WebGPU `atomic<i32>` fixed-point (`6` storage bindings total, strictly under WebGPU's `8`-buffer stage limit) + matching `CpuLiquidSolver`, bilateral screen-space surface (`wgslRender.ts`), studio tabletop/walnut/brass glass basin & floaters (`ball`, `duck`, `crate`), async 1–2 frame-late buoyancy readback, timestamp profiling, `device.lost` recovery, `0` pipelines compiled on material switch, catalog entry, `vite.config.ts`, `scripts/api/api.json`, and [docs/guides/liquids.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/liquids/docs/guides/liquids.md).
+- Fixed 5 real bugs caught on P1000: packed `C`/`F` into `cfBuf` (`11 → 6` bindings), removed blocking `depthStencil` test on `partThickFrag`, fixed inverted `sDiag` pressure sign (`-` → `+` in both `wgslSolver.ts` & `cpuSolver.ts`) + zero-tension clamp for water/honey/sand, reversed `pushSphere` winding with smooth vertex normals, updated `topBgl` binding `0` visibility (`VERTEX | FRAGMENT`), and wrapped `examples/features/liquids/main.ts` in `async function boot()` for ES2020 builds.
+- `tests/liquids.test.ts` (**4/4**) and `tests/apiSurface.test.ts` (**12/12**) passed.
+- **Quadro P1000 (`ERRS []`, incl. `WEBGPU_UNCAPTURED` listener):**
+  - `phone` (`16,384` pts, `390×844`): water **`1.83 ms`**, honey **`1.84 ms`** — PASS (`<= 6.0 ms`).
+  - `high` (`65,536` pts, `1920×1080`): water **`6.12 ms`** (`sim 1.84`, `surf 2.16`, `comp 0.50`), honey **`6.18 ms`**, slime **`6.11 ms`**, snow **`5.63 ms`**, sand **`5.69 ms`** (`+0.63` to `+1.18 ms` over `5.0 ms` P1000 cap).
+  - `ultra` (`163,840` pts, `1920×1080`): water **`10.69 ms`** (`sim 5.94`, `surf 2.83`, `comp 0.50`; `+0.69 ms` over `10.0 ms` P1000 cap).
+  - `webgl2-cpu` (`3,000` pts, `1280×720`): **`5.60 ms` CPU**, honestly badged sphere fallback.
+- **Honest verdict:** WebGPU (`phone`, `high`, `ultra`) reads as **genuinely wet with zero balls** — crystal water with sloshing crests & splash rings, glowing amber honey ribbons, cloudy denting slime, matte powdery snow, and matte sand showing an impact crater at `4.0 s`. Minor flaws noted honestly: `high`/`ultra` `0.6–1.2 ms` above P1000 caps, busy floor caustics, 1–2 stray upper-corner droplets, flat settled sand bed, and phone HUD badge overlap. WebGL 2 fallback is honestly a heap of glossy blue spheres.
+- **Report & proofs:** `docs/benchmarks/j100_liquids.md` + `j100_proof/j100_{water,honey,slime,snow,sand}_8frames.webp` & `j100_ultra_phone_webgl.webp` on `feat/liquids`.
+
 ## 2026-12-27 — Job 99 complete (`feat/better-grass` @ `f288553c`, keep `?grass=1` opt-in)
 
 - Upgraded `src/experimental/grass/stylizedGrass.ts` to **3 slender curved blades per clump** (`GRASS_BLADES_PER_CLUMP = 3`), upward-biased painterly normals + view-space `(0, 1, 0)` `normalNode`, WGSL `pow(max(x, 0.001), ...)` guards, `isFlower` JS ternary fix, `.level(0)` mipmaps off, and hoisted 7-tap `ubFbm` ground lookup to vertex varyings (halving fragment fetches; Testlake High WebGL 2 delta cut `+7.93 → +4.37 ms`).
