@@ -315,6 +315,318 @@ export class FftWaveCascades {
   readonly uState = uniform(0.0);
   readonly memoryBytes: number;
   private disposed = false;
+  private fast: {
+    device: GPUDevice;
+    paramsBuf: GPUBuffer;
+    paramsData: Float32Array;
+    cascades: {
+      n: number;
+      rowPipe: GPUComputePipeline;
+      colPipe: GPUComputePipeline;
+      rowBg: GPUBindGroup;
+      colBg: GPUBindGroup;
+      dispRef: GPUTexture;
+      gradRef: GPUTexture;
+      buffers: GPUBuffer[];
+    }[];
+  } | null = null;
+
+  private ensureFast(renderer: THREE.WebGPURenderer): boolean {
+    const backend = (renderer as N).backend as {
+      isWebGPUBackend?: boolean;
+      device?: GPUDevice;
+      get?: (obj: unknown) => { texture?: GPUTexture } | undefined;
+    } | undefined;
+    if (!backend?.isWebGPUBackend || !backend.device || !backend.get) return false;
+    const device = backend.device;
+    const texPairs: { disp: GPUTexture; grad: GPUTexture }[] = [];
+    for (const c of this.cascades) {
+      const disp = backend.get(c.dispTex)?.texture;
+      const grad = backend.get(c.gradTex)?.texture;
+      if (!disp || !grad) return false;
+      texPairs.push({ disp, grad });
+    }
+    if (this.fast && this.fast.device === device) {
+      let same = this.fast.cascades.length === texPairs.length;
+      if (same) {
+        for (let i = 0; i < texPairs.length; i++) {
+          if (this.fast.cascades[i].dispRef !== texPairs[i].disp || this.fast.cascades[i].gradRef !== texPairs[i].grad) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same) return true;
+    }
+    this.disposeFast();
+
+    const paramsBuf = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const paramsData = new Float32Array(4);
+    const built: NonNullable<FftWaveCascades['fast']>['cascades'] = [];
+
+    for (let ci = 0; ci < this.cascades.length; ci++) {
+      const c = this.cascades[ci];
+      const Nsz = c.cfg.size;
+      const stages = c.stages;
+      const halfN = Nsz / 2;
+      const dk = TAU / c.cfg.length;
+      const count = Nsz * Nsz;
+      const finalOdd = (stages & 1) === 1;
+
+      const wgslRow = `
+const N: u32 = ${Nsz}u;
+const HALF_N: u32 = ${halfN}u;
+const STAGES: u32 = ${stages}u;
+const DK: f32 = ${dk.toFixed(9)};
+const G: f32 = 9.81;
+const TAU: f32 = 6.28318530718;
+
+@group(0) @binding(0) var<uniform> params: vec4<f32>;
+@group(0) @binding(1) var<storage, read> h0Calm: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> h0Storm: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read_write> mid0: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> mid1: array<vec4<f32>>;
+
+var<workgroup> ping: array<vec4<f32>, ${Nsz}>;
+var<workgroup> pong: array<vec4<f32>, ${Nsz}>;
+
+fn fft1d(tid: u32) -> vec4<f32> {
+  for (var s: u32 = 0u; s < STAGES; s = s + 1u) {
+    let half: u32 = 1u << s;
+    let span: u32 = half << 1u;
+    let block: u32 = tid / span;
+    let k: u32 = tid % span;
+    let j: u32 = k % half;
+    let p0: u32 = block * half + j;
+    let p1: u32 = p0 + HALF_N;
+    let ang: f32 = f32(k) * (TAU / f32(span));
+    let wr: f32 = cos(ang);
+    let wi: f32 = sin(ang);
+    if ((s & 1u) == 0u) {
+      let a = ping[p0];
+      let b = ping[p1];
+      pong[tid] = vec4<f32>(
+        a.x + (wr * b.x - wi * b.y),
+        a.y + (wr * b.y + wi * b.x),
+        a.z + (wr * b.z - wi * b.w),
+        a.w + (wr * b.w + wi * b.z),
+      );
+    } else {
+      let a = pong[p0];
+      let b = pong[p1];
+      ping[tid] = vec4<f32>(
+        a.x + (wr * b.x - wi * b.y),
+        a.y + (wr * b.y + wi * b.x),
+        a.z + (wr * b.z - wi * b.w),
+        a.w + (wr * b.w + wi * b.z),
+      );
+    }
+    workgroupBarrier();
+  }
+  return ${finalOdd ? 'pong[tid]' : 'ping[tid]'};
+}
+
+@compute @workgroup_size(${Nsz})
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let x = lid.x;
+  let y = wg.x;
+  let idx = y * N + x;
+  let mx = select(f32(x) - f32(N), f32(x), x < HALF_N);
+  let mz = select(f32(y) - f32(N), f32(y), y < HALF_N);
+  let kx = mx * DK;
+  let kz = mz * DK;
+  let kLen = sqrt(kx * kx + kz * kz);
+  let kSafe = max(kLen, 1e-4);
+  let omega = sqrt(kLen * G);
+  let ph = omega * params.x;
+  let cs = cos(ph);
+  let sn = sin(ph);
+  let hc = h0Calm[idx];
+  let hs = h0Storm[idx];
+  let sm = clamp(params.y, 0.0, 1.0);
+  let h0r = hc.x + (hs.x - hc.x) * sm;
+  let h0i = hc.y + (hs.y - hc.y) * sm;
+  let hnr = hc.z + (hs.z - hc.z) * sm;
+  let hni = hc.w + (hs.w - hc.w) * sm;
+  let hRe = h0r * cs - h0i * sn + hnr * cs + hni * sn;
+  let hIm = h0r * sn + h0i * cs + hni * cs - hnr * sn;
+  let valid = select(0.0, 1.0, kLen > 1e-4);
+  let nx = (kx / kSafe) * valid;
+  let nz = (kz / kSafe) * valid;
+  let dxRe = nx * hIm;
+  let dxIm = -nx * hRe;
+  let dzRe = nz * hIm;
+  let dzIm = -nz * hRe;
+  let sxRe = -kx * hIm;
+  let sxIm = kx * hRe;
+  let szRe = -kz * hIm;
+  let szIm = kz * hRe;
+  let dxxRe = kx * nx * hRe;
+  let dxxIm = kx * nx * hIm;
+  let dzzRe = kz * nz * hRe;
+  let dzzIm = kz * nz * hIm;
+  let dxzRe = kx * nz * hRe;
+  let dxzIm = kx * nz * hIm;
+
+  ping[x] = vec4<f32>(hRe - dxIm, hIm + dxRe, dzRe - sxIm, dzIm + sxRe);
+  workgroupBarrier();
+  mid0[idx] = fft1d(x);
+  workgroupBarrier();
+  ping[x] = vec4<f32>(szRe - dxxIm, szIm + dxxRe, dzzRe - dxzIm, dzzIm + dxzRe);
+  workgroupBarrier();
+  mid1[idx] = fft1d(x);
+}
+`;
+
+      const wgslCol = `
+const N: u32 = ${Nsz}u;
+const HALF_N: u32 = ${halfN}u;
+const STAGES: u32 = ${stages}u;
+const TAU: f32 = 6.28318530718;
+
+@group(0) @binding(0) var<uniform> params: vec4<f32>;
+@group(0) @binding(1) var<storage, read> mid0: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> mid1: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read_write> foamBuf: array<f32>;
+@group(0) @binding(4) var dispTex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var gradTex: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> ping: array<vec4<f32>, ${Nsz}>;
+var<workgroup> pong: array<vec4<f32>, ${Nsz}>;
+
+fn fft1d(tid: u32) -> vec4<f32> {
+  for (var s: u32 = 0u; s < STAGES; s = s + 1u) {
+    let half: u32 = 1u << s;
+    let span: u32 = half << 1u;
+    let block: u32 = tid / span;
+    let k: u32 = tid % span;
+    let j: u32 = k % half;
+    let p0: u32 = block * half + j;
+    let p1: u32 = p0 + HALF_N;
+    let ang: f32 = f32(k) * (TAU / f32(span));
+    let wr: f32 = cos(ang);
+    let wi: f32 = sin(ang);
+    if ((s & 1u) == 0u) {
+      let a = ping[p0];
+      let b = ping[p1];
+      pong[tid] = vec4<f32>(
+        a.x + (wr * b.x - wi * b.y),
+        a.y + (wr * b.y + wi * b.x),
+        a.z + (wr * b.z - wi * b.w),
+        a.w + (wr * b.w + wi * b.z),
+      );
+    } else {
+      let a = pong[p0];
+      let b = pong[p1];
+      ping[tid] = vec4<f32>(
+        a.x + (wr * b.x - wi * b.y),
+        a.y + (wr * b.y + wi * b.x),
+        a.z + (wr * b.z - wi * b.w),
+        a.w + (wr * b.w + wi * b.z),
+      );
+    }
+    workgroupBarrier();
+  }
+  return ${finalOdd ? 'pong[tid]' : 'ping[tid]'};
+}
+
+@compute @workgroup_size(${Nsz})
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let y = lid.x;
+  let x = wg.x;
+  let idx = y * N + x;
+  ping[y] = mid0[idx];
+  workgroupBarrier();
+  let v0 = fft1d(y);
+  workgroupBarrier();
+  ping[y] = mid1[idx];
+  workgroupBarrier();
+  let v1 = fft1d(y);
+
+  let chop = params.z;
+  let st = params.y;
+  let dy = v0.x;
+  let dx = v0.y * chop;
+  let dz = v0.z * chop;
+  let sx = v0.w;
+  let sz = v1.x;
+  let dxx = v1.y * chop;
+  let dzz = v1.z * chop;
+  let dxz = v1.w * chop;
+  let jac = (1.0 + dxx) * (1.0 + dzz) - dxz * dxz;
+  let prevFoam = foamBuf[idx];
+  let stateGate = smoothstep(0.12, 0.36, st);
+  let slopeSq = sx * sx + sz * sz;
+  let steepFoam = clamp((slopeSq - 0.115) * 2.4, 0.0, 1.0);
+  let jacFoam = clamp((0.83 - jac) * 2.85, 0.0, 1.0);
+  let instFoam = clamp(max(jacFoam, steepFoam * 0.82), 0.0, 1.0) * stateGate;
+  let nextFoam = clamp(max(prevFoam * 0.942, instFoam), 0.0, 1.0);
+  foamBuf[idx] = nextFoam;
+
+  let uv = vec2<u32>(x, y);
+  textureStore(dispTex, uv, vec4<f32>(dx, dy, dz, jac));
+  textureStore(gradTex, uv, vec4<f32>(sx, sz, nextFoam, slopeSq));
+}
+`;
+
+      const rowPipe = device.createComputePipeline({
+        layout: 'auto',
+        compute: { module: device.createShaderModule({ code: wgslRow }), entryPoint: 'main' },
+      });
+      const colPipe = device.createComputePipeline({
+        layout: 'auto',
+        compute: { module: device.createShaderModule({ code: wgslCol }), entryPoint: 'main' },
+      });
+
+      const h0CalmBuf = device.createBuffer({ size: c.h0Calm.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(h0CalmBuf, 0, c.h0Calm as BufferSource);
+      const h0StormBuf = device.createBuffer({ size: c.h0Storm.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(h0StormBuf, 0, c.h0Storm as BufferSource);
+      const mid0Buf = device.createBuffer({ size: count * 16, usage: GPUBufferUsage.STORAGE });
+      const mid1Buf = device.createBuffer({ size: count * 16, usage: GPUBufferUsage.STORAGE });
+      const foamBuf = device.createBuffer({ size: count * 4, usage: GPUBufferUsage.STORAGE });
+
+      const rowBg = device.createBindGroup({
+        layout: rowPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: paramsBuf } },
+          { binding: 1, resource: { buffer: h0CalmBuf } },
+          { binding: 2, resource: { buffer: h0StormBuf } },
+          { binding: 3, resource: { buffer: mid0Buf } },
+          { binding: 4, resource: { buffer: mid1Buf } },
+        ],
+      });
+      const colBg = device.createBindGroup({
+        layout: colPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: paramsBuf } },
+          { binding: 1, resource: { buffer: mid0Buf } },
+          { binding: 2, resource: { buffer: mid1Buf } },
+          { binding: 3, resource: { buffer: foamBuf } },
+          { binding: 4, resource: texPairs[ci].disp.createView() },
+          { binding: 5, resource: texPairs[ci].grad.createView() },
+        ],
+      });
+      built.push({
+        n: Nsz, rowPipe, colPipe, rowBg, colBg,
+        dispRef: texPairs[ci].disp, gradRef: texPairs[ci].grad,
+        buffers: [h0CalmBuf, h0StormBuf, mid0Buf, mid1Buf, foamBuf],
+      });
+    }
+
+    this.fast = { device, paramsBuf, paramsData, cascades: built };
+    return true;
+  }
+
+  private disposeFast(): void {
+    if (!this.fast) return;
+    this.fast.paramsBuf.destroy();
+    for (const c of this.fast.cascades) for (const b of c.buffers) b.destroy();
+    this.fast = null;
+  }
 
   constructor(opts: FftOceanOptions = {}) {
     const cfgs = opts.cascades ?? DEFAULT_FFT_HIGH_CASCADES;
@@ -558,11 +870,33 @@ export class FftWaveCascades {
     return v;
   }
 
-  /** Advance clock & dispatch Stockham FFT compute shaders (WebGPU only). */
+  /** Advance clock & dispatch Stockham FFT compute shaders in one fused WebGPU compute pass (4–6 dispatches total). */
   update(renderer: THREE.WebGPURenderer, time: number, state: number): void {
     if (this.disposed) return;
+    const clampedState = Math.max(0, Math.min(1, state));
     this.uTime.value = time;
-    this.uState.value = Math.max(0, Math.min(1, state));
+    this.uState.value = clampedState;
+    if (this.ensureFast(renderer) && this.fast) {
+      const f = this.fast;
+      f.paramsData[0] = time;
+      f.paramsData[1] = clampedState;
+      f.paramsData[2] = this.uChop.value;
+      f.paramsData[3] = 0;
+      f.device.queue.writeBuffer(f.paramsBuf, 0, f.paramsData as BufferSource);
+      const enc = f.device.createCommandEncoder({ label: 'fftWaves' });
+      const pass = enc.beginComputePass({ label: 'fftWaves: workgroup stockham' });
+      for (const c of f.cascades) {
+        pass.setPipeline(c.rowPipe);
+        pass.setBindGroup(0, c.rowBg);
+        pass.dispatchWorkgroups(c.n);
+        pass.setPipeline(c.colPipe);
+        pass.setBindGroup(0, c.colBg);
+        pass.dispatchWorkgroups(c.n);
+      }
+      pass.end();
+      f.device.queue.submit([enc.finish()]);
+      return;
+    }
     const list: N[] = [];
     for (const c of this.cascades) {
       list.push(c.kSpec);
@@ -638,6 +972,7 @@ export class FftWaveCascades {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.disposeFast();
     for (const c of this.cascades) {
       c.dispTex.dispose();
       c.gradTex.dispose();
