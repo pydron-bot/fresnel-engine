@@ -945,6 +945,29 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'grass',
+    title: 'Evening meadow grass',
+    summary: 'Fresh-start meadow prototype: thin curved opaque blades grouped in clumps, matched to the exact ground color underneath, with wind waves and car tracks.',
+    area: 'Nature',
+    layer: 'core',
+    icon: '🌾',
+    tint: 'linear-gradient(135deg,#2a3e19,#70542a)',
+    about: [
+      'Each clump holds several thin curved blades (1.8–2.9 cm wide at the foot, 28–50 cm long, 4 segments near the camera) with folded-V normals and zero alpha-testing so early-Z stays active.',
+      'The terrain and every blade share the exact <code>meadowGroundAlbedo(xz)</code> TSL function so hiding the grass keeps the meadow color identical from 20 m away, eliminating visible ring boundaries.',
+    ],
+    cost: [
+      ['Draws', '3 opaque instanced rings (near / mid / far)'],
+      ['Tracks', 'CPU-stamped 256×256 RGBA8 press/push trail, 0 extra GPU passes'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const trail = new MeadowTrail();
+const meadow = buildMeadow(scene, { phone, trail });
+trail.stampCar(car.x, car.z, car.yaw, wheels, dt);
+meadow.update(time, sky.sunDir, sunColor, skyColor);`,
+    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

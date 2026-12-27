@@ -1,0 +1,241 @@
+/**
+ * Feature page: Evening meadow grass (Job 117 fresh start).
+ * One sunlit evening meadow with a moving car leaving real tire-press tracks, thin curved blades
+ * matched to exact ground albedo underneath, wind waves, backlit translucency, and a long edge-free fade.
+ * URL: `?cam=chase|eye|backlit|high`, `?grass=0|1`, `?wind=`, `?tier=`, `?backend=webgl`, `?auto=0`.
+ */
+import * as THREE from 'three/webgpu';
+import { agxGradeNode, createAgxGradeUniforms, EngineLoop } from '../../../src/index';
+import { GamePipeline, GameSky } from '../../../src/webgpu';
+import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+import { buildMeadowCar } from './car';
+import { buildMeadow, meadowHeight, MeadowTrail } from './meadow';
+import { buildBladeCloseupPatch } from './realBlade';
+
+type CamMode = 'chase' | 'eye' | 'backlit' | 'high' | 'closeup';
+
+const params = new URLSearchParams(location.search);
+const load = startLoading('grass', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.08, 700);
+const grade = createAgxGradeUniforms({
+  saturation: 1.12,
+  contrast: 1.12,
+  violetShadows: 0.44,
+  roseHighlights: 0.58,
+  pinkMids: 0.30,
+});
+grade.setExposure(0.27);
+
+let loop: EngineLoop | null = null;
+const pipeline = await GamePipeline.create(scene, camera, {
+  settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, ao: false, contactShadows: false },
+  bloomStrength: 0.28,
+  toneMapNode: (hdr) => agxGradeNode(hdr, grade),
+  onFatal: load.fail,
+  onLost: () => { loop?.stop(); location.reload(); },
+});
+const tier = pipeline.tier;
+const small = tier === 'phone' || tier === 'low';
+const renderer = pipeline.renderer;
+renderer.domElement.style.touchAction = 'none';
+
+await load.step('scene');
+const sky = new GameSky(scene, pipeline, { hour: 18.22, clouds: false });
+// Low golden evening sun placed ahead-left of the chase view for rich backlit meadow translucency.
+sky.sunOverride = { azimuth: 208, elevation: 10.5 };
+sky.sunIntensity = 2.35;
+sky.envIntensity = 0.36;
+sky.hemiIntensity = 0.28;
+
+const trail = new MeadowTrail();
+const meadow = buildMeadow(scene, { phone: small, trail });
+const car = buildMeadowCar(scene, small);
+
+// Distant woodland clusters resting softly into the ridge crest (> 118 m).
+{
+  const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x1a1510, roughness: 0.96 });
+  const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x14200e, roughness: 0.96 });
+  const nTrees = small ? 28 : 68;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.44, 3.2, 6), trunkMat, nTrees);
+  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+  const crowns = new THREE.InstancedMesh(puffGeo, crownMat, nTrees * 4);
+  const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  let ci = 0;
+  for (let i = 0; i < nTrees; i++) {
+    const a = (i / nTrees) * Math.PI * 2 + Math.sin(i * 12.7) * 0.14;
+    const dist = 122 + Math.abs(Math.sin(i * 5.3)) * 55;
+    const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
+    const y = meadowHeight(x, z) - 0.6;
+    const sc = 0.8 + Math.abs(Math.cos(i * 3.1)) * 0.72;
+    q.setFromEuler(new THREE.Euler(0, i * 1.7, 0));
+    mat.compose(v.set(x, y + 1.4 * sc, z), q, s.set(sc, sc, sc));
+    trunks.setMatrixAt(i, mat);
+    for (let k = 0; k < 4; k++) {
+      const ox = Math.sin(i * 7.1 + k * 2.1) * 2.5 * sc;
+      const oz = Math.cos(i * 4.7 + k * 2.3) * 2.1 * sc;
+      const oy = (2.8 + k * 0.78) * sc;
+      const sx = (3.4 + Math.abs(Math.sin(i + k * 1.9)) * 1.9) * sc;
+      const sy = (1.8 + Math.abs(Math.cos(i + k * 1.3)) * 0.95) * sc;
+      mat.compose(v.set(x + ox, y + oy, z + oz), q, s.set(sx, sy, sx * 0.9));
+      crowns.setMatrixAt(ci++, mat);
+    }
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+  scene.add(trunks, crowns);
+}
+
+const wheelTmp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const wheelXZ = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
+
+const closeupPatch = buildBladeCloseupPatch(scene, 480, meadowHeight);
+const isCloseup = params.get('mode') === 'closeup';
+closeupPatch.group.visible = isCloseup;
+if (isCloseup) {
+  meadow.setVisible(false);
+  car.group.visible = false;
+}
+
+let simTime = 0;
+let autoDrive = params.get('auto') !== '0';
+let camMode: CamMode = (['chase', 'eye', 'backlit', 'high', 'closeup'].includes(params.get('cam') ?? '') ? params.get('cam') : isCloseup ? 'closeup' : 'chase') as CamMode;
+let grassOn = params.get('grass') !== '0';
+const look = new THREE.Vector3();
+
+function stepSim(dt: number): void {
+  simTime += dt;
+  car.drive(simTime, dt, meadowHeight);
+  for (let i = 0; i < 4; i++) {
+    car.wheelWorld(i, wheelTmp[i]);
+    wheelXZ[i].x = wheelTmp[i].x;
+    wheelXZ[i].z = wheelTmp[i].z;
+  }
+  trail.stampCar(car.state.x, car.state.z, car.state.yaw, wheelXZ, dt);
+}
+
+// Pre-run 18 seconds so sweeping curved tire tracks visibly trail behind the car on frame 1!
+for (let i = 0; i < 270; i++) stepSim(1 / 15);
+
+function updateCamera(): void {
+  const s = car.state;
+  const fwdX = Math.sin(s.yaw), fwdZ = Math.cos(s.yaw);
+  const rightX = Math.cos(s.yaw), rightZ = -Math.sin(s.yaw);
+  if (camMode === 'closeup') {
+    const gy = meadowHeight(0, 0);
+    camera.position.set(0.18, gy + 0.44, 1.38);
+    look.set(-0.04, gy + 0.21, -0.08);
+    camera.lookAt(look);
+    return;
+  }
+  if (camMode === 'chase') {
+    // Curbside chase camera proportions: ~6.8 m behind, ~2.35 m above ground, looking past car across the meadow.
+    const cx = s.x - fwdX * 7.2 + rightX * 0.65;
+    const cz = s.z - fwdZ * 7.2 + rightZ * 0.65;
+    camera.position.set(cx, meadowHeight(cx, cz) + 2.35, cz);
+    look.set(s.x + fwdX * 4.5, s.y + 0.85, s.z + fwdZ * 4.5);
+  } else if (camMode === 'eye') {
+    // Low human/crouching eye-level (~1.05 m high) looking closely past blades toward the car & tire tracks.
+    const cx = s.x - fwdX * 4.8 + rightX * 1.95;
+    const cz = s.z - fwdZ * 4.8 + rightZ * 1.95;
+    camera.position.set(cx, meadowHeight(cx, cz) + 1.05, cz);
+    look.set(s.x + fwdX * 1.2, s.y + 0.58, s.z + fwdZ * 1.2);
+  } else if (camMode === 'backlit') {
+    // Directly toward the low golden evening sun across the grass waves & car silhouette.
+    const sunXZ = new THREE.Vector2(sky.sunDir.x, sky.sunDir.z).normalize();
+    const cx = s.x - sunXZ.x * 8.5 + rightX * 2.0;
+    const cz = s.z - sunXZ.y * 8.5 + rightZ * 2.0;
+    camera.position.set(cx, meadowHeight(cx, cz) + 1.55, cz);
+    look.set(s.x + sunXZ.x * 6.0, s.y + 0.65, s.z + sunXZ.y * 6.0);
+  } else {
+    // Elevated 20 m overview checking ring-edge invisibility and ground color match.
+    const cx = s.x - fwdX * 20.0 + rightX * 10.0;
+    const cz = s.z - fwdZ * 20.0 + rightZ * 10.0;
+    camera.position.set(cx, meadowHeight(cx, cz) + 10.5, cz);
+    look.set(s.x, s.y + 0.5, s.z);
+  }
+  camera.lookAt(look);
+}
+
+const lab = createLab('grass', [
+  { kind: 'toggle', id: 'grass', label: 'Grass blades', value: grassOn, hotkey: 'KeyG', onChange: (v) => { grassOn = v; meadow.setVisible(v); } },
+  {
+    kind: 'select', id: 'cam', label: 'Camera', value: camMode,
+    options: [
+      { value: 'chase', label: 'Chase camera' },
+      { value: 'eye', label: 'Eye level' },
+      { value: 'backlit', label: 'Backlit sun' },
+      { value: 'high', label: 'Edge check (20 m)' },
+      { value: 'closeup', label: 'Close-up (480 blades)' },
+    ],
+    onChange: (v) => { camMode = v as CamMode; updateCamera(); },
+  },
+  { kind: 'slider', id: 'wind', label: 'Wind strength', min: 0, max: 2.2, step: 0.05, value: 1.0, onInput: (v) => { meadow.uniforms.wind.value = v; } },
+  { kind: 'slider', id: 'density', label: 'Density', min: 0.3, max: 1.0, step: 0.05, value: 1.0, onInput: (v) => { meadow.uniforms.density.value = v; } },
+  { kind: 'slider', id: 'sunEl', label: 'Sun height', min: 4, max: 35, step: 0.5, value: 12.0, unit: '°', onInput: (v) => { sky.sunOverride = { azimuth: sky.sunOverride?.azimuth ?? 208, elevation: v }; } },
+  { kind: 'buttons', buttons: [{ id: 'clearTracks', label: 'Clear tracks', onClick: () => trail.clear() }] },
+], { tier });
+lab.setBackend(pipeline.backendName);
+lab.panel.classList.add('collapsed');
+
+const warmSun = new THREE.Color(1.0, 0.72, 0.42);
+const duskSky = new THREE.Color(0.32, 0.44, 0.62);
+
+function drawFrame(dt: number): void {
+  updateCamera();
+  sky.update(camera.position, dt);
+  // Blend warm evening sun hue slightly by sun elevation.
+  const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
+  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.56, 0.90, el / 0.65), THREE.MathUtils.lerp(0.28, 0.76, el / 0.65)).multiplyScalar(1.38);
+  duskSky.setRGB(0.26, 0.36, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.75, 1.15, el / 0.65));
+  meadow.update(simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
+  const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
+  closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
+  if (camMode === 'closeup') {
+    meadow.setVisible(false);
+    closeupPatch.group.visible = true;
+    car.group.visible = false;
+  } else {
+    meadow.setVisible(grassOn);
+    closeupPatch.group.visible = false;
+    car.group.visible = true;
+  }
+  pipeline.render(dt, undefined, { fogMul: 0.14 });
+}
+
+await load.step('shaders');
+meadow.setVisible(true);
+drawFrame(0);
+await pipeline.prewarm({ onProgress: load.prewarmProgress });
+lab.apply();
+
+let frames = 0;
+loop = new EngineLoop({
+  probe: pipeline.perf,
+  onFixedUpdate(dt) { if (autoDrive) stepSim(dt); },
+  onRender(dt, _alpha, emaMs) {
+    drawFrame(dt);
+    if (frames++ % 20 === 0) {
+      const s = pipeline.stats;
+      lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${(s.triangles / 1000).toFixed(0)}k tris`);
+    }
+  },
+});
+loop.start();
+await load.done();
+
+(globalThis as Record<string, unknown>).__grass = {
+  pipeline, sky, meadow, car, trail, camera, loop, lab,
+  setCam(mode: CamMode) { camMode = mode; updateCamera(); },
+  setGrass(on: boolean) { grassOn = on; meadow.setVisible(on); },
+  setAuto(on: boolean) { autoDrive = on; },
+  step(seconds: number) {
+    for (let t = 0; t < seconds; t += 1 / 30) stepSim(1 / 30);
+    drawFrame(1 / 30);
+  },
+  renderOnce() { drawFrame(0.016); },
+  stats: () => ({ backend: pipeline.backendName, tier, camMode, grassOn, frames, rings: meadow.ringStats, ...pipeline.stats }),
+};
