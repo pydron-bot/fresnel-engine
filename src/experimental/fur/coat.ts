@@ -83,7 +83,7 @@ export function readyLook(look: FurLook): ReadyLook {
 export function mixLooks(a: ReadyLook, b: ReadyLook, t: number, out: ReadyLook): ReadyLook {
   for (const k in out) {
     const key = k as keyof ReadyLook, x = a[key], y = b[key];
-    if (typeof x === 'number') (out[key] as number) = x + ((y as number) - x) * t;
+    if (typeof x === 'number') (out[key] as number) = x * (1 - t) + (y as number) * t;
   }
   for (const k of COLORS) out[k].copy(a[k]).lerp(b[k], t);
   return out;

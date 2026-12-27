@@ -117,6 +117,24 @@ async function fractureSmoke(page, _vp, errors) {
   await act('a shot at a round thing', 'cat');
 }
 
+/** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
+async function furSmoke(page, _vp, errors) {
+  const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
+  const till = (what, f) => page.waitForFunction(f, null, { timeout: 60_000, polling: 100 }).then(() => true, async () => { errors.push(`${what}: ${JSON.stringify(await stats())}`); return false; });
+  await page.evaluate(() => { globalThis.__fresnel.touch(); globalThis.__fresnel.coat.field.clear(); globalThis.__fresnel.coat.field.hold = 0.5; });
+  const [x, y] = await page.evaluate(() => globalThis.__fresnel.spot(0.02, 0.27, 0.11));
+  await page.mouse.move(x, y - 20);
+  await page.mouse.down();
+  await page.mouse.move(x + 4, y + 50, { steps: 6 });
+  await page.mouse.up();
+  if (!(await stats()).lying) errors.push('a stroke left nothing');
+  await till('it never rose again', () => globalThis.__fresnel.stats().lying === 0);
+  await page.evaluate(() => globalThis.__fresnel.soak());
+  if (!(await till('it did not get wet', () => globalThis.__fresnel.stats().wet > 0.9))) return;
+  await page.evaluate(() => globalThis.__fresnel.shake());
+  await till('it did not get dry', () => globalThis.__fresnel.stats().wet < 0.01 && globalThis.__fresnel.stats().shakes === -1);
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -235,6 +253,8 @@ const PAGES = [
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   // Things that break: everything, all put back, everything again; then single shots and a cut.
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
+  // Fur: every coat, wind, water, then a stroke, wet and dry again.
+  { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.

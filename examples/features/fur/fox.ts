@@ -48,6 +48,11 @@ interface Coat {
 
 const both = (f: (s: 1 | -1, n: string) => (Part & Coat)[]): (Part & Coat)[] => [...f(1, 'L'), ...f(-1, 'R')];
 const DOWN: P3 = [0, -1, -0.12];
+/** On the head it runs away from the nose, over the top, and down behind. */
+const SWEPT = (x: number, y: number, z: number): P3 => {
+  const k = smooth(0.075, 0.02, z), l = Math.hypot(x, y - NOSE[1], z - NOSE[2]) || 1;
+  return [(x / l) * (1 - k), ((y - NOSE[1]) / l) * (1 - k) - k, ((z - NOSE[2]) / l) * (1 - k) - 0.6 * k];
+};
 
 const ALL: readonly (Part & Coat)[] = [
   { name: 'hips', a: [0, 0.122, -0.108], radii: [0.09, 0.104, 0.104], melt: 0.03, bones: [['hips', 1]], long: 0.036, lie: [0, -1, -0.5], flat: 0.72 },
@@ -64,8 +69,8 @@ const ALL: readonly (Part & Coat)[] = [
     ...[-0.01, 0, 0.01].map((t, i): Part & Coat => ({ name: `hindtoe${n}${i}`, a: [s * 0.107 + t, 0.0125, 0.0845 - Math.abs(t) * 0.4], radii: [0.0062, 0.0098, 0.0115], melt: 0.0045, bones: [['root', 1]], long: 0.0065, lie: [0, -0.5, 1], flat: 0.85 })),
   ]),
   { name: 'neck', a: [0, 0.32, 0.018], b: [0, 0.44, 0.052], ra: 0.062, rb: 0.047, melt: 0.05, bones: [['neck', 1]], long: 0.046, lie: (x, _y, z) => [x * 7, -1, z > 0.05 ? 0.1 : -0.3], flat: 0.6 },
-  { name: 'skull', a: [0, 0.488, 0.068], radii: [0.056, 0.05, 0.062], melt: 0.03, bones: [['head', 1]], long: 0.0125, lie: [0, 0.35, -1], flat: 0.82 },
-  { name: 'brow', a: [0, 0.503, 0.1], radii: [0.036, 0.024, 0.028], melt: 0.02, bones: [['head', 1]], long: 0.009, lie: [0, 0.55, -1], flat: 0.85 },
+  { name: 'skull', a: [0, 0.488, 0.068], radii: [0.056, 0.05, 0.062], melt: 0.03, bones: [['head', 1]], long: 0.0125, lie: SWEPT, flat: 0.82 },
+  { name: 'brow', a: [0, 0.503, 0.1], radii: [0.036, 0.024, 0.028], melt: 0.02, bones: [['head', 1]], long: 0.0095, lie: SWEPT, flat: 0.85 },
   ...both((s, n) => [
     { name: 'cheek' + n, a: [s * 0.038, 0.4555, 0.082], radii: [0.03, 0.028, 0.034], melt: 0.025, bones: [['head', 1]], long: 0.034, lie: [s * 1, -0.55, -0.6], flat: 0.66 },
     { name: 'muzzleside' + n, a: [s * 0.0125, 0.4445, 0.163], radii: [0.0125, 0.0115, 0.022], melt: 0.014, bones: [['head', 1]], long: 0.0055, lie: [s * 0.8, -0.35, -1], flat: 0.86 },
@@ -253,7 +258,7 @@ function ear(s: 1 | -1, fine: number): Surface & { fur: EarFur[] } {
     position.push(...atHead(root[0] + R[0] * x + U[0] * h + F[0] * deep, root[1] + R[1] * x + U[1] * h + F[1] * deep, root[2] + R[2] * x + U[2] * h + F[2] * deep));
     const edge = Math.abs(u), base = 1 - smooth(0.05, 0.5, v), inside = side === 1;
     fur.push(inside
-      ? { light: 1 - 0.25 * v, dark: 0.3 * smooth(0.75, 1, v) * edge, lie: [U[0] - R[0] * u * 0.9 + F[0] * 0.3, U[1] - R[1] * u * 0.9 + F[1] * 0.3, U[2] - R[2] * u * 0.9 + F[2] * 0.3], flat: 0.55, long: 0.005 + 0.024 * edge ** 2 * (1 - smooth(0.5, 0.95, v)) + 0.01 * base, open: 1.55 + 0.4 * v, turns: smooth(0.02, 0.22, v) }
+      ? { light: 0.6 + 0.4 * edge - 0.3 * v, dark: 0.34 * (1 - edge) * (1 - 0.6 * v) + 0.3 * smooth(0.75, 1, v) * edge, lie: [U[0] - R[0] * u * 0.9 + F[0] * 0.3, U[1] - R[1] * u * 0.9 + F[1] * 0.3, U[2] - R[2] * u * 0.9 + F[2] * 0.3], flat: 0.55, long: 0.005 + 0.03 * edge ** 2 * (1 - smooth(0.5, 0.95, v)) + 0.012 * base, open: 1.55 + 0.4 * v, turns: smooth(0.02, 0.22, v) }
       : { light: 0, dark: smooth(0.3, 0.72, v + 0.12 * edge), lie: U, flat: 0.86, long: 0.0075 + 0.008 * base, open: 1, turns: smooth(0.02, 0.22, v) });
   }
   const row = across + 1, sheet = row * (up + 1);

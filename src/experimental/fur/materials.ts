@@ -35,8 +35,8 @@ const handed = () => {
   return { along, normal, tint, spot, shade, thin };
 };
 type Handed = ReturnType<typeof handed>;
-const eye = (v: V3): V3 => normalize((modelViewMatrix.mul(vec4(v, 0)) as unknown as V4).xyz);
-const spotOf = (h: Handed, u: FurUniforms) => (): StrandSpot => ({ along: normalize(h.along), normal: normalize(h.normal), height: h.spot.x, open: h.spot.y, wet: h.spot.z, shine: u.shine as unknown as F, glow: u.glow as unknown as F, thin: h.thin });
+const eye = (v: V3): V3 => { const e = (modelViewMatrix.mul(vec4(v, 0)) as unknown as V4).xyz.toVar(); return e.div(max(length(e), 1e-6)); };
+const spotOf = (h: Handed, u: FurUniforms) => (): StrandSpot => ({ along: h.along.div(max(length(h.along), 1e-5)), normal: h.normal.div(max(length(h.normal), 1e-5)), height: h.spot.x, open: h.spot.y, wet: h.spot.z, shine: u.shine as unknown as F, glow: u.glow as unknown as F, thin: h.thin });
 
 /** How deep a spot lies: 1 at the tips, less towards the skin, but in short fur nothing lies deep. */
 const lit = (u: FurUniforms, high: F, coat: F): F => float(1).sub(float(1).sub(high).mul(pow(coat.mul(u.scale).div(0.03).clamp(0, 1), 0.75).mul(0.88).add(0.12)));
@@ -55,7 +55,7 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
   const h = handed(), m = new FurMaterial(o.shadow ? 'fur-strand-shadow' : 'fur-strands', spotOf(h, u));
   m.side = DoubleSide;
   m.positionNode = Fn(() => {
-    const shape = attribute<'vec2'>('position', 'vec2'), t = shape.y, { root, tone } = strandRoot(field, u, skin, skinned, longest, reach), s = strandAt(root, t, u), at = s.at.toVar(), along = normalize(s.along).toVar();
+    const shape = attribute<'vec2'>('position', 'vec2'), t = shape.y, { root, tone } = strandRoot(field, u, skin, skinned, longest, reach), s = strandAt(root, t, u), at = s.at.toVar(), along = s.along.div(max(length(s.along), 1e-6)).toVar();
     const from = (modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)) as unknown as V4).xyz.sub(at).toVar(), far = length(from).toVar(), look = from.div(far), side = normalize(cross(along, look));
     const rank = float(instanceIndex).div(o.count), stays = smoothstep(0, 0.12, u.keep.mul(1.12).sub(rank));
     // Shorter hair is finer. A strand is widest past its middle and ends in a point.
@@ -103,7 +103,7 @@ export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, ski
   m.positionNode = Fn(() => {
     const t = float(instanceIndex).add(1).div(layers), { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, t.mul(0.94), u), pure = toned(u, tone).toVar();
     h.tint.assign(mix(rooted(u, pure, tone), pure, smoothstep(0.1, 0.6, t)));
-    h.along.assign((modelViewMatrix.mul(vec4(s.along, 0)) as unknown as V4).xyz);
+    h.along.assign(eye(s.along));
     h.normal.assign(eye(root.normal));
     h.spot.assign(vec4(lit(u, t, s.coat), tone.w.min(1), soaked(u, float(0.5)), tone.z));
     h.thin.assign(0);
@@ -115,14 +115,15 @@ export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, ski
   const fine = smoothstep(0.004, 0.02, rest.w).mul(0.5).add(0.5), t = layer, p = rest.xyz.mul(u.scale) as unknown as V3, hair = sprouts(p, fine.mul(0.0021)), tuft = sprouts(p, fine.mul(0.0085));
   // A strand ends at its own height, and lower the further it stands from the middle of its tuft.
   const together = mix(u.clump.mul(0.75), 1, h.spot.z), ends = mix(float(1).sub(u.vary.mul(0.9)), 1, hair.own).mul(float(1).sub(tuft.near.mul(together).mul(1.05)).clamp(0.05, 1)), round = mix(0.62, 0.24, t.div(max(ends, 0.05)).min(1));
-  const seen = step(t, ends).mul(smoothstep(round, round.mul(0.7), hair.near));
+  const seen = smoothstep(0.06, -0.06, t.sub(ends)).mul(smoothstep(round.mul(1.18), round.mul(0.55), hair.near));
   m.colorNode = frosted(u, wetted(h.tint.mul(mix(0.84, 1.14, hair.other)), h.spot.z), t, hair.own);
   m.normalNode = normalize(h.normal);
   m.opacityNode = seen.mul(u.layers).mul(step(0.3, h.spot.w));
-  m.alphaTest = 0.4;
+  m.alphaTest = 0.04;
   m.receivedShadowPositionNode = h.shade;
   m.side = FrontSide;
-  m.alphaToCoverage = true;
+  // Drawn from the skin outwards, so that each layer may simply be laid over the last.
+  m.transparent = m.depthWrite = true;
   return m;
 }
 
@@ -134,8 +135,8 @@ export function skinMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
     const { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, float(0.6), u), pure = toned(u, tone);
     // Between short hairs the skin shows, so there it takes on their colour.
     const short = smoothstep(0.02, 0.006, s.coat.mul(u.scale));
-    h.tint.assign(mix(mix(rooted(u, pure, tone).mul(0.62), pure.mul(0.8), short).mul(mix(1, 0.6, soaked(u, float(0.5)))), pure, u.plain));
-    h.along.assign((modelViewMatrix.mul(vec4(s.along, 0)) as unknown as V4).xyz);
+    h.tint.assign(mix(wetted(mix(rooted(u, pure, tone).mul(0.62), pure.mul(0.8), short), soaked(u, float(0.5))), pure, u.plain));
+    h.along.assign(eye(s.along));
     h.normal.assign(eye(root.normal));
     h.spot.assign(vec4(mix(lit(u, float(0.12), s.coat), 0.85, max(u.plain, float(1).sub(tone.z).mul(0.8))), tone.w.min(1), soaked(u, float(0.5)), 1));
     const thin = max(tone.w.sub(1), 0);

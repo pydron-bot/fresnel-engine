@@ -36,7 +36,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
     const d = normalize(positionWorld.sub(cameraPosition)).toVar(), a = atan(d.x, d.z.negate()).toVar(), e = d.y.toVar(), flat = normalize(vec3(d.x, 0.12, d.z)), g = max(dot(d, normalize(vec3(SUN.x, 0.34, SUN.z))), 0).toVar(), g2 = max(dot(flat, normalize(vec3(SUN.x, 0.12, SUN.z))), 0);
     const high = smoothstep(-0.02, 0.5, e), floor0 = smoothstep(0.015, -0.1, e);
     const summer = mix(mix(vec3(0.03, 0.055, 0.03), vec3(0.006, 0.02, 0.022), high), vec3(0.02, 0.032, 0.01), floor0).add(vec3(0.34, 0.2, 0.05).mul(pow(g2, 14)).mul(mix(1, 0.3, high)).mul(mix(1, 0.4, floor0)));
-    const snow = mix(mix(vec3(0.17, 0.23, 0.33), vec3(0.04, 0.07, 0.13), high), vec3(0.36, 0.42, 0.53), floor0).add(vec3(0.45, 0.3, 0.2).mul(pow(g2, 12)).mul(mix(1, 0.4, high)));
+    const snow = mix(mix(vec3(0.05, 0.085, 0.16), vec3(0.012, 0.024, 0.055), high), vec3(0.12, 0.165, 0.26), floor0).add(vec3(0.5, 0.26, 0.13).mul(pow(g2, 14)).mul(mix(1, 0.4, high)));
     // Trunks, soft as shadows.
     const trunk = mx_noise_float(vec2(a.mul(9), e.mul(0.5))).mul(0.5).add(0.5), trunk2 = mx_noise_float(vec2(a.mul(23).add(9), e.mul(0.8))).mul(0.5).add(0.5), dark = mix(1, smoothstep(0.32, 0.62, trunk).mul(0.72).add(0.28).mul(smoothstep(0.25, 0.55, trunk2).mul(0.4).add(0.6)), smoothstep(-0.06, 0.05, e));
     let c = mix(summer, snow, winter).mul(dark).toVar() as unknown as V3;
@@ -45,11 +45,11 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
     const layers: [number, number, number, number][] = small ? [[8.5, 0.5, 0.4, 0.42], [15, 9.2, 0.5, 0.5]] : [[7, 0.5, 0.3, 0.3], [11, 5.5, 0.42, 0.42], [18, 9.2, 0.5, 0.55]];
     for (const [k, s, share, bright] of layers) {
       const q = p.mul(k).add(s), o = discs(q as unknown as N<'vec2'>, s, share);
-      const tint = mix(mix(leaf, sunny, smoothstep(0.25, 0.8, o.hue.mul(0.5).add(g2.mul(0.6)))), cold, winter.mul(0.8));
+      const tint = mix(mix(leaf, sunny, smoothstep(0.25, 0.8, o.hue.mul(0.5).add(g2.mul(0.6)))), mix(cold, vec3(1, 0.6, 0.3), pow(g2, 9)), winter);
       c = c.add(tint.mul(o.on).mul(bright).mul(pow(g2, 12).mul(1.9).add(0.09)).mul(over).mul(smoothstep(0.75, 0.3, e))) as unknown as V3;
     }
     // The low sun through the leaves.
-    c = c.add(mix(vec3(1.4, 0.86, 0.36), vec3(1.1, 0.9, 0.78), winter).mul(pow(g, 34).mul(0.6).add(pow(g, 160).mul(1.7))).mul(over)) as unknown as V3;
+    c = c.add(mix(vec3(1.4, 0.86, 0.36), vec3(1.3, 0.72, 0.36), winter).mul(pow(g, 34).mul(0.6).add(pow(g, 160).mul(1.7))).mul(over)) as unknown as V3;
     return vec4(c, 1);
   });
   const back = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -62,7 +62,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   // ---- The ground: moss and earth, or snow, lost in the distance.
   const ground = new THREE.MeshStandardNodeMaterial({ roughness: 1, transparent: true, depthWrite: true });
   const p = positionWorld.xz, n1 = mx_noise_float(p.mul(3.1)), n2 = mx_noise_float(p.mul(17)), n3 = mx_noise_float(p.mul(71));
-  const moss = mix(vec3(0.016, 0.032, 0.009), vec3(0.045, 0.075, 0.016), n2.mul(0.6).add(n3.mul(0.5)).add(0.45).clamp(0, 1)), earth = mix(vec3(0.022, 0.017, 0.01), vec3(0.05, 0.036, 0.02), n3.mul(0.5).add(0.5)), snowy = vec3(0.72, 0.77, 0.86).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
+  const moss = mix(vec3(0.016, 0.032, 0.009), vec3(0.045, 0.075, 0.016), n2.mul(0.6).add(n3.mul(0.5)).add(0.45).clamp(0, 1)), earth = mix(vec3(0.022, 0.017, 0.01), vec3(0.05, 0.036, 0.02), n3.mul(0.5).add(0.5)), snowy = vec3(0.5, 0.55, 0.64).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
   ground.colorNode = mix(mix(earth, moss, smoothstep(-0.25, 0.2, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
   ground.opacityNode = smoothstep(2.6, 1.0, length(p));
   const floorMesh = new THREE.Mesh(new THREE.CircleGeometry(2.65, 48).rotateX(-Math.PI / 2), ground);
@@ -71,13 +71,13 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   scene.add(floorMesh);
 
   // ---- Grass, lit through from behind.
-  const blades = small ? 5000 : 34_000, segments = small ? 2 : 3, random = new SeededRandom(5), spots = new Float32Array(blades * 4), looks = new Float32Array(blades * 4);
+  const blades = small ? 15_000 : 34_000, segments = small ? 1 : 3, random = new SeededRandom(5), spots = new Float32Array(blades * 4), looks = new Float32Array(blades * 4);
   for (let i = 0; i < blades; i++) {
     // Thicker near the middle, in tufts, and short where the fox sits.
-    const r = 0.1 + (small ? 1.5 : 2.1) * Math.pow(random.next(), 0.8), a = random.next() * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, bare = Math.hypot((x - 0.02) / 0.2, (z - 0.01) / 0.24);
+    const r = 0.1 + (small ? 1.8 : 2.1) * Math.pow(random.next(), 0.8), a = random.next() * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, bare = Math.hypot((x - 0.02) / 0.2, (z - 0.01) / 0.24);
     const wave = (k: number, s: number): number => Math.sin(x * k + 2.1 * Math.sin(z * k * 0.63 + s) + s) * Math.sin(z * k * 1.17 - 1.7 * Math.sin(x * k * 0.71 - s) + 2 * s), tuft = Math.max(0, 0.45 + 0.4 * wave(6.3, 0.7) + 0.35 * wave(15.1, 2.1));
     spots.set([x, z, a * 7, (0.014 + 0.05 * tuft * random.next() + 0.02 * random.next()) * Math.min(1, Math.max(0.12, (bare - 0.75) * 1.1))], i * 4);
-    looks.set([random.next(), random.next(), random.next(), 0.0012 + 0.0014 * random.next()], i * 4);
+    looks.set([random.next(), random.next(), random.next(), (small ? 0.0022 : 0.0012) + 0.0014 * random.next()], i * 4);
   }
   const blade = new THREE.InstancedBufferGeometry(), bp: number[] = [], bi: number[] = [];
   for (let i = 0; i < segments; i++) { bp.push(-1, i / segments, 0, 1, i / segments, 0); const a = i * 2; if (i < segments - 1) bi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else bi.push(a, a + 1, a + 2); }
@@ -96,7 +96,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
     return root.add(vec3(0, high.mul(t).mul(float(1).sub(t.mul(0.18))), 0)).add(bend).add(side.mul(positionGeometry.x).mul(look.w).mul(float(1).sub(t.mul(t).mul(0.75))));
   })();
   const green = mix(vec3(0.03, 0.075, 0.016), vec3(0.085, 0.13, 0.024), vGrass.y), dry = vec3(0.2, 0.14, 0.05), tip = mix(green, dry, step(0.8, vGrass.z).mul(0.8));
-  grass.colorNode = mix(tip.mul(mix(0.2, 1.5, vGrass.x)), vec3(0.62, 0.68, 0.78).mul(mix(0.7, 1.05, vGrass.x)), smoothstep(0.1, 0.9, winter.mul(1.5).sub(float(1).sub(vGrass.x).mul(0.3))));
+  grass.colorNode = mix(tip.mul(mix(0.2, 1.5, vGrass.x)), vec3(0.46, 0.51, 0.6).mul(mix(0.7, 1.1, vGrass.x)), smoothstep(0.1, 0.9, winter.mul(1.5).sub(float(1).sub(vGrass.x).mul(0.3))));
   // Lit as the ground is, on both sides.
   grass.normalNode = transformNormalToView(vec3(0, 1, 0));
   (grass as unknown as { emissiveNode: THREE.Node }).emissiveNode = tip.mul(vec3(1.5, 1.1, 0.4)).mul(vGrass.x.mul(vGrass.x)).mul(float(1).sub(winter)).mul(1.6);
@@ -141,7 +141,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   sun.shadow.normalBias = 0.002;
   front.position.set(1.1, 0.95, 1.7);
   scene.add(sun, sun.target, sky2, front);
-  const warm = [new THREE.Color(0xffdca6), new THREE.Color(0xfff0dd)], over = [new THREE.Color(0xdfe4f6), new THREE.Color(0xd6e4ff)], under = [new THREE.Color(0xa08050), new THREE.Color(0xb9c6da)];
+  const warm = [new THREE.Color(0xffdca6), new THREE.Color(0xffc48c)], over = [new THREE.Color(0xdfe4f6), new THREE.Color(0xa9c4ff)], under = [new THREE.Color(0xa08050), new THREE.Color(0x8ea6cf)];
   return {
     winter, sun,
     update(dt, w) {
@@ -149,10 +149,11 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
       wind.value.copy(w);
       const k = winter.value;
       sun.color.lerpColors(warm[0], warm[1], k);
-      sun.intensity = 9 - 2 * k;
+      sun.intensity = 9 - 3 * k;
       sky2.color.lerpColors(over[0], over[1], k);
       sky2.groundColor.lerpColors(under[0], under[1], k);
-      sky2.intensity = 2.3 + 0.3 * k;
+      sky2.intensity = 2.3 - 0.5 * k;
+      front.intensity = 2.9 - 1.5 * k;
     },
   };
 }

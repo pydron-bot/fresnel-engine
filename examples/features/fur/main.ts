@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, renderOutput, screenUV, smoothstep, length as len, vec2, vec4 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
-import { FUR_SHADOW_LAYER, FurCoat, type FurLookName } from 'fresnel-engine/experimental';
+import { FUR_LOOKS, FUR_SHADOW_LAYER, FurCoat, type FurLookName } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, computeSafePixelRatio, detectDevice, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -60,8 +60,9 @@ const START = { yaw: 0.52, pitch: 0.075, zoom: 1 };
 let { yaw, pitch, zoom } = START;
 const middle = new THREE.Vector3(0.05, 0.3, 0);
 const acting = new Acting(bones, () => Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(yaw), Math.cos(yaw)))));
+let covered = { left: 0, right: 0, top: 0, bottom: 0 };
 function view(): void {
-  const { left, right, top, bottom } = lab.insets(), w = innerWidth, h = innerHeight, free = Math.max(0.3, (w - left - right) / Math.max(1, h - top - bottom)), tan = Math.tan((camera.fov * Math.PI) / 360);
+  const { left, right, top, bottom } = covered, w = innerWidth, h = innerHeight, free = Math.max(0.3, (w - left - right) / Math.max(1, h - top - bottom)), tan = Math.tan((camera.fov * Math.PI) / 360);
   // All of it, whichever way the screen is held, with some air.
   const far = Math.max(0.365 / tan, 0.268 / (tan * free)) * zoom * (h / Math.max(1, h - top - bottom));
   camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(far).add(middle);
@@ -76,10 +77,13 @@ let breeze = 0.3, wetTo = 0, drying = -1, showWet = 0, clock = 0, frames = 0, to
 function setCoat(name: string): void {
   coat.grow(name as FurLookName, running ? 1.5 : 0);
   winterTo = name === 'winter' ? 1 : 0;
+  lidTo.set(FUR_LOOKS[name as FurLookName].main);
+  if (!running) face.tint.copy(lidTo);
   if (!running) place.winter.value = winterTo;
   for (const [id, b] of Object.entries(coats)) b.classList.toggle('on', id === name);
 }
 let winterTo = 0;
+const lidTo = new THREE.Color();
 function shake(): void {
   if (acting.shakes >= 0) return;
   acting.shake();
@@ -106,12 +110,12 @@ lab.setBackend(info.backendName);
 
 // ---- What a thumb needs, always in reach.
 const bar = document.createElement('div');
-bar.style.cssText = 'position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:nowrap;gap:6px;z-index:5;max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none';
+bar.style.cssText = 'position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:nowrap;gap:5px;z-index:5;max-width:calc(100vw - 12px);overflow-x:auto;scrollbar-width:none';
 const button = (label: string, on: () => void): HTMLButtonElement => {
   const b = document.createElement('button');
   b.className = 'pill';
   b.textContent = label;
-  b.style.cssText = 'min-height:44px;min-width:52px;justify-content:center;font-size:14px;flex:none';
+  b.style.cssText = 'min-height:44px;min-width:44px;justify-content:center;font-size:' + (innerWidth < 500 ? '13px;padding:0 9px' : '14px') + ';flex:none';
   b.onclick = on;
   bar.append(b);
   return b;
@@ -119,6 +123,12 @@ const button = (label: string, on: () => void): HTMLButtonElement => {
 const coats: Record<string, HTMLButtonElement> = Object.fromEntries(([['fox', 'Fox'], ['silky', 'Silky'], ['lamb', 'Lamb'], ['velvet', 'Velvet'], ['winter', 'Winter']] as const).map(([id, label]) => [id, button(label, () => lab.set('coat', id))]));
 const water = button('Water', () => (coat.wet > 0.3 ? shake() : soak()));
 document.body.append(bar);
+lab.addOverlay(bar);
+// Measured when something changes, not in every frame.
+const measure = (): void => { covered = lab.insets(); };
+new ResizeObserver(measure).observe(lab.panel);
+new MutationObserver(measure).observe(lab.panel, { attributes: true });
+addEventListener('resize', measure);
 
 // ---- Fingers.
 const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), was = new THREE.Vector3(), moved = new THREE.Vector3(), local = new THREE.Vector3();
@@ -207,6 +217,7 @@ function update(dt: number): void {
   const swell = 0.62 + 0.38 * Math.sin(clock * 0.37) + 0.22 * Math.sin(clock * 0.91 + 1);
   wind.set(1, 0.06, 0.32).normalize().multiplyScalar(breeze * 1.15 * swell);
   coat.wind.copy(wind);
+  face.tint.lerp(lidTo, 1 - Math.exp(-dt * 2.5));
   place.winter.value += (winterTo - place.winter.value) * (1 - Math.exp(-dt * 2.2));
   if (drying >= 0) {
     drying += dt;
@@ -240,7 +251,13 @@ function develop(): void {
   picture = pipeline;
 }
 
-const stats = () => ({ backend: info.backendName, tier, frames, draws, triangles, strands: coat.roots.count, coat: lab.get('coat'), wet: coat.wet, joy: acting.joy, shakes: acting.shakes, sent: coat.field.sent, triangle: coat.triangles });
+/** Points of the skin where a stroke can still be seen. */
+const lying = (): number => {
+  let n = 0;
+  for (let i = 0; i < coat.field.points; i++) { const [x, y, z] = coat.brushed(i); if (x * x + y * y + z * z > 0.0004) n++; }
+  return n;
+};
+const stats = () => ({ lying: lying(), backend: info.backendName, tier, frames, draws, triangles, strands: coat.roots.count, coat: lab.get('coat'), wet: coat.wet, joy: acting.joy, shakes: acting.shakes, sent: coat.field.sent, triangle: coat.triangles });
 let last = performance.now(), fps = 60, told = 0, wanted = 0, held = false;
 function frame(now: number): void {
   wanted = requestAnimationFrame(frame);
@@ -301,6 +318,7 @@ await load.step('shaders');
 develop();
 fit();
 lab.apply();
+measure();
 await warm();
 running = true;
 coat.wet = wetTo;
@@ -311,6 +329,8 @@ await load.done();
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats, lab, coat, acting, shake, soak, scene, get renderer() { return renderer; },
   look: (y: number, p: number, z = 1) => { yaw = y; pitch = p; zoom = z; },
+  /** Where on the screen a spot of the fox is. */
+  spot: (x: number, y: number, z: number) => { spot.set(x, y, z).project(camera); return [((spot.x + 1) / 2) * innerWidth, ((1 - spot.y) / 2) * innerHeight]; },
   /** For pictures: turn round another spot. */
   view: (at: [number, number, number], y: number, p: number, z = 1) => { middle.set(...at); yaw = y; pitch = p; zoom = z; },
   /** For checks: stop the clock, and step it by hand. */

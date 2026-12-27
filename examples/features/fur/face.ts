@@ -7,6 +7,8 @@ import { gridLine, SmoothShape, surfaceOf } from './smooth';
 export interface Face {
   /** Hang this on the head bone; its origin is the one of the model at rest. */
   readonly root: THREE.Group;
+  /** The colour of the fur on the lids. */
+  readonly tint: THREE.Color;
   /** 0 open, 1 closed. */
   lids(left: number, right: number): void;
   /** Where the eyes look, in the head's space. */
@@ -36,14 +38,14 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), lids: { upper: THREE.Mesh; lower: THREE.Mesh }[] = [];
   const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze);
   // Lids are caps a little larger than the eye that turn about its corners.
-  const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0032, 0.0004, positionGeometry.y);
-  skin.colorNode = mix(mix(vec3(0.3, 0.115, 0.03), vec3(0.03, 0.016, 0.01), smoothstep(0.0085, 0.0035, positionGeometry.y)), vec3(0.006, 0.005, 0.005), edge);
+  const cap = new THREE.SphereGeometry(EYE.r * 1.05, small ? 20 : 32, small ? 8 : 12, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2), skin = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, side: THREE.DoubleSide }), edge = smoothstep(0.0022, 0.0004, positionGeometry.y), tint = uniform(new THREE.Color(0xe8893a)), fuzz = mx_noise_float(positionGeometry.mul(vec3(2600, 700, 700))).mul(0.2).add(0.36);
+  skin.colorNode = mix(mix((tint as unknown as THREE.Node<'vec3'>).mul(fuzz), vec3(0.05, 0.026, 0.016), smoothstep(0.0052, 0.0016, positionGeometry.y)), vec3(0.006, 0.005, 0.005), edge);
   skin.roughnessNode = mix(0.8, 0.22, edge);
   for (const s of [1, -1]) {
     const at = new THREE.Group();
     at.position.set(s * EYE.x, EYE.y, EYE.z);
     // The outer corner is higher, and the eye looks a little to its side.
-    at.rotation.set(0, s * 0.34, s * 0.2, 'YXZ');
+    at.rotation.set(0, s * 0.34, s * 0.12, 'YXZ');
     const b = new THREE.Mesh(ball, eye);
     b.scale.setScalar(EYE.r);
     b.position.copy(at.position);
@@ -95,12 +97,12 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   root.add(new THREE.Mesh(wg, whisker));
 
   const face: Face = {
-    root,
+    root, tint: tint.value,
     lids(left, right) {
       [left, right].forEach((shut, i) => {
         // Open they show an almond, closed they meet a little below the middle.
         lids[i].upper.rotation.x = -0.82 + 1.07 * shut;
-        lids[i].lower.rotation.x = Math.PI + 0.6 - 0.35 * shut;
+        lids[i].lower.rotation.x = Math.PI + 0.5 - 0.25 * shut;
       });
     },
     look(to) { gaze.value.copy(to).normalize(); },
