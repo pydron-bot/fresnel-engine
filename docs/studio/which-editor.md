@@ -13,8 +13,13 @@ These are in [Curbside's map editor](../../examples/studio/curbside.html). You c
 | A building's size, place, angle or sign | Tap the building |
 | Trees, street lamps, benches and other street props | **Assets** |
 | Where you start | **Set start** |
-| A junction, its lights, a speed, a new road | Tap the junction or road |
-| The pay, talk and places of a job, race or frenzy | **Activities** |
+| A whole new town | **New town**. [Make a town of your own](../games/make-a-town.md) goes through it |
+| Add, bend, widen or remove a road, or raise a bridge | **Build**, then **Roads** |
+| Land, beach, park, water | **Build**, then **Land** |
+| The style of a part of town | **Build**, then **Districts** |
+| A new building | **Build**, then **+ Building** |
+| A junction and its lights, a speed | Tap the junction |
+| A job and its steps, a race, a frenzy, a phone, a package | **Activities** |
 
 These have a place of their own:
 
@@ -28,9 +33,8 @@ No editor changes these. Run `npm run dev` to see what you did:
 
 | To change | In the code |
 | --- | --- |
-| Add or remove a building, remove or bend a road, the ground | `lots`, `roads` and `surfaces` in the town's file under `examples/public/assets/curbside/maps/` |
-| The steps of a job, or one more job | `content` in the town's file |
-| A whole new town | [Add a place](../curbside-places.md), nine steps from a copy |
+| New talk in a job, a step that spawns people or cars | `content` in the town's file, under `examples/public/assets/curbside/maps/` |
+| A town in the game's menu, with a sky and roads to the others | [Add a place](../curbside-places.md#add-a-place), nine steps |
 | A car | `examples/curbside-city/vehicles.ts` |
 | A weapon | `examples/curbside-city/weapons.ts` |
 | A song of the game | [Add a song](../roadmap/curbside-music.md) |
@@ -39,11 +43,11 @@ No editor changes these. Run `npm run dev` to see what you did:
 
 ### Two road editors
 
-Curbside has a small road editor of its own. On the game's title screen choose **My maps**, then **Edit this world**. It moves junctions, extends roads, changes their lights and sets the start.
+Curbside has a small road editor of its own. On the game's title screen choose **My maps**, then **Edit this world**. It moves junctions, extends roads, changes their lights and sets the start. For a town of your own use Studio.
 
 | | Studio's map editor | My maps in the game |
 | --- | --- | --- |
-| Buildings, props, activities | Yes | No |
+| Land, buildings, props, activities | Yes | No |
 | Undo | 16 changes | 12 changes |
 | Keeps | One draft for each town | Three slots |
 | Its file | Fits the game's folder | Holds the roads to other towns as well. Keep it for yourself |
@@ -95,7 +99,6 @@ The project's page also lists the Curbside towns and TETHER arenas you keep in t
 
 ## Not possible yet
 
-- Begin from an empty town.
 - Use a building, tree or model of your own in Curbside or TETHER. A town takes only the game's own street props.
 - Make a new car or weapon for either game without code.
 - Edit TETHER's arenas well on a phone. The designer is made for a mouse and keys.

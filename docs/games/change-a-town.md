@@ -4,9 +4,9 @@ You give a shop in Port Sterling a third floor, put two benches in front of it, 
 
 ![The same shop twice. Above: two floors. Below: three floors, a balcony, and a bench on each side](../../examples/docs/pictures/town-before-after.jpg)
 
-Port Sterling is the easiest town to begin with. Its map is one small file with 77 buildings, 88 street props and 20 junctions.
+For a town that is all yours, begin with [Make a town of your own](make-a-town.md). To change one of the seven in the game, read on. Port Sterling is the easiest of them. Its map is one small file with 77 buildings, 88 street props and 20 junctions.
 
-To change a town and drive it, you need only the link above. It works on a phone. To put the town in the game you need a copy of the repository on a computer. Run `npm run dev` there, and add `/studio/curbside.html?map=sterling` to the address it prints.
+To change a town and drive it, you need only the link above. It works on a phone. To put the town in the game you need [a copy of the repository](../start/get-the-engine.md#work-in-the-repository) on a computer. Run `npm run dev` there, and add `/studio/curbside.html?map=sterling` to the address it prints.
 
 ## Make the change
 
@@ -21,11 +21,15 @@ To change a town and drive it, you need only the link above. It works on a phone
 
 Each change is saved in this browser at once: the corner says **Draft saved on this device**. ↶ and ↷ go back and forward through the last 16 changes. **Original** throws the draft away for good, after a question.
 
+You can do much more to a town: draw and bend roads, reshape the coast, put up buildings, add jobs and races. [Make a town of your own](make-a-town.md) goes through all of it, and the same buttons work here.
+
 ## Drive it
 
-**▶ Test drive** starts the game with your draft, with your car at START. The browser's Back button returns to the editor.
+**Check** looks for what your changes broke: a start inside a building, a job nobody can drive to. Tap a line to see the place.
 
-A test drive leaves some things out, because they stand at fixed places in the game's code and could block a road you moved. In Port Sterling these are the shop fronts, the dock and its cranes. The roads to other towns are missing too. So a test drive is right for roads, heights and distances, and looks plainer than the game. It keeps its own progress and money.
+**▶ Test drive** makes the same check, then starts the game with your draft, with your car at START. **‹ Edit town** at the left edge leads back to the editor.
+
+A test drive leaves some things out, because they stand at fixed places in the game's code and could block a road you moved. In Port Sterling these are the shop fronts, the dock and its cranes. The roads to other towns are missing too. So a test drive is right for roads, heights and distances, and looks plainer than the game. It has a progress of its own, and begins from nothing every time.
 
 ## Put it in the game
 
@@ -44,7 +48,7 @@ A test drive leaves some things out, because they stand at fixed places in the g
    /curbside-city/index.html?map=sterling&play=1&view=chase
    ```
 
-4. Look again with `&hour=22` for the night, and with `&backend=webgl` for browsers without WebGPU.
+4. Look again with `&hour=22` for the night, and with `&backend=webgl` for [browsers without WebGPU](../start/when-something-is-wrong.md#no-webgpu-on-the-phone).
 
 If you moved the start, copy its `x` and `z` to `spawns.safeHouse` in `examples/curbside-city/places/sterling.ts` too. The game starts the car from the map, but this second copy should say the same.
 
@@ -82,12 +86,13 @@ Your draft is still in the browser, and the editor goes on opening it. Choose **
 
 ## What this editor cannot do
 
-- Add or remove a building, delete a road or junction, or change a road's width, its bends or the ground. These are `lots`, `roads` and `surfaces` in the map file.
-- Add an activity, or a step to a job. **Activities** changes the title, reward, talk and places of those the town has.
+- Move what stands at fixed places in the game's code: shop fronts, docks, cranes and the roads to other towns. Keep the streets beside them where they are.
+- Give people new lines. **Activities** changes the talk a job has, and cannot add any.
+- Make a step that spawns people or cars. If you change the type of such a step, they are gone. ↶ brings them back.
 - Write any name on a building. The game knows a fixed list, `SIGNS` in `examples/curbside-city/island/islandBuildings.ts`. With another name in **Sign**, the board disappears. Only Palmera writes any name. In this version the boards on the roofs are also upside down and show a wrong name: NIGHT BAIT reads USED CARS. That is a fault in the game, not in your map.
 - Turn the start. Change `heading` under `places.spawn` in the file. It is in radians.
 
-An empty town to begin from does not exist yet. [Add a place](../curbside-places.md) starts from a copy.
+To add an eighth town that everyone finds in the game's menu, see [Add a place](../curbside-places.md#add-a-place).
 
 ## Before you change another town
 

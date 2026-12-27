@@ -1,4 +1,6 @@
-# Make a town for Curbside
+# Make a town for Curbside: every control, and how it is tested
+
+To make your first town, follow [Make a town of your own](../games/make-a-town.md). This page has the details behind it.
 
 Open [Curbside Studio](../../examples/studio/curbside.html) on the served site. Choose **New town**, give it a name and choose **Create town**. A new local draft starts with a coast, residential district, two junctions and a two-way street. The mint dot is the start. Duplicate town names get different file IDs.
 
