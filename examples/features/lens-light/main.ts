@@ -10,7 +10,7 @@ import { WeatherSystem } from '../../../src/vfx/weather';
 import { addClusteredLighting, agxGradeNode, ClusteredLightManager, createAgxGradeUniforms, EngineLoop, emitLampHalos, FLARES, GLOW, GlowSprites, lampHaloAmount, LensFlares } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { STAGE, startLoading } from '../loading';
-import { moments } from '../moments';
+import { moments, startAgain } from '../moments';
 import { createLab } from '../shell';
 import { buildPlace, carGeometry, LAMP_H, lamps, LIGHTHOUSE } from './place';
 
@@ -19,6 +19,7 @@ await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.2, 1500);
 /** The film: clear colours and a good black, in place of the plain curve. */
 const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
+let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, horizonHaze: true },
   bloomStrength: 0.5,
@@ -27,13 +28,10 @@ const pipeline = await GamePipeline.create(scene, camera, {
   onLost: () => lost(),
 });
 const tier = pipeline.tier, small = tier === 'phone' || tier === 'low', rich = tier === 'high' || tier === 'ultra';
-/** A lost GPU: start again with the same address, but not over and over. */
+/** A lost GPU: a fresh start with the same address. */
 function lost(): void {
   loop?.stop();
-  const key = 'lens-light-again', before = Number(sessionStorage.getItem(key) ?? 0);
-  if (Date.now() - before < 20_000) return;
-  sessionStorage.setItem(key, String(Date.now()));
-  location.reload();
+  startAgain('lens-light');
 }
 
 await load.step('scene');
@@ -79,7 +77,7 @@ const ORDER: Id[] = ['sunset', 'mist', 'rain', 'rainbow'];
 const now: Air = structuredClone(AIR.sunset), from: Air = structuredClone(AIR.sunset);
 const params = new URLSearchParams(location.search);
 let id: Id = ORDER.includes(params.get('moment') as Id) ? (params.get('moment') as Id) : 'sunset';
-let since = 0, change = 0, length = 1, stay = params.has('moment');
+let since = 0, change = 1, length = 1, stay = params.has('moment');
 
 // ---- Real light on the ground: a spot under every lamp, two per car, the same ones all the time.
 const lights = new ClusteredLightManager({ tier });
@@ -123,10 +121,11 @@ function blend(k: number): void {
 function start(next: Id, seconds: number): void {
   Object.assign(from, now, { eye: [...now.eye], look: [...now.look], hue: [...now.hue], glow: [...now.glow], grey: [...now.grey] });
   id = next;
-  change = 0;
+  // At once is finished: 0 s into a change of 0 s has no share, and one NaN here would leave the picture black for good.
+  change = seconds > 0 ? 0 : 1;
   length = seconds;
   since = 0;
-  if (!seconds) blend(1);
+  if (change === 1) blend(1);
   row.mark(next);
 }
 const show = (next: Id) => {
@@ -266,7 +265,7 @@ function shine(dt: number): void {
 
 const frameExtra = { fogMul: 1 }, bankColor = new THREE.Color();
 sky.horizonHazeColor = bankColor;
-let loop: EngineLoop | null = null, frames = 0;
+let frames = 0;
 function draw(dt: number): void {
   time += dt;
   since += dt;

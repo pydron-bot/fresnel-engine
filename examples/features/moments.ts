@@ -54,3 +54,19 @@ export function moments(list: readonly Moment[], hint: string, pick: (id: string
     },
   };
 }
+
+/** A lost GPU: start again with the same address. If that happened a moment ago already, ask first instead of looping. */
+export function startAgain(slug: string): void {
+  const key = `${slug}-again`, before = Number(sessionStorage.getItem(key) ?? 0), now = Date.now();
+  if (now - before > 20_000) {
+    sessionStorage.setItem(key, String(now));
+    location.reload();
+    return;
+  }
+  if (document.querySelector('.moments-again')) return;
+  const button = document.createElement('button');
+  button.className = 'moments-again';
+  button.textContent = 'The graphics card stopped. Start again';
+  button.onclick = () => location.reload();
+  document.body.append(button);
+}

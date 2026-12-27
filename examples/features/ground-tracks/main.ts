@@ -10,7 +10,7 @@ import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { WeatherSystem } from '../../../src/vfx/weather';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
-import { moments } from '../moments';
+import { moments, startAgain } from '../moments';
 import { buildGround, centreOf, kindAt, KINDS, landHeight, LANE, type Kind } from './ground';
 import { buildAround, buildCar, buildSpray, buildWalker, WHEEL } from './things';
 
@@ -19,6 +19,7 @@ await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 900);
 /** The film: clear colours and a good black, in place of the plain curve. */
 const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
+let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false },
   bloomStrength: 0.35,
@@ -28,13 +29,10 @@ const pipeline = await GamePipeline.create(scene, camera, {
 });
 const tier = pipeline.tier, small = tier === 'phone' || tier === 'low', renderer = pipeline.renderer, canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
-/** A lost GPU: start again with the same address, but not over and over. */
+/** A lost GPU: a fresh start with the same address. */
 function lost(): void {
   loop?.stop();
-  const key = 'ground-tracks-again', again = Number(sessionStorage.getItem(key) ?? 0);
-  if (Date.now() - again < 20_000) return;
-  sessionStorage.setItem(key, String(Date.now()));
-  location.reload();
+  startAgain('ground-tracks');
 }
 
 await load.step('scene');
@@ -267,7 +265,7 @@ addEventListener('blur', () => keys.clear());
 
 lab.apply();
 const frameExtra = { fogMul: 1 };
-let loop: EngineLoop | null = null, frames = 0, stamps = 0;
+let frames = 0, stamps = 0;
 function draw(dt: number): void {
   tracks.update(dt, centre(), 0, env);
   stamps = tracks.stats.stampsThisFrame;
