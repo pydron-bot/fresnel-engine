@@ -1,0 +1,1 @@
+npm run -s typecheck; a=$?; npm run -s api; node scripts/codemod-7.0/build-map.mjs; git status --short; npx vitest run tests/planet.test.ts tests/skyObjects619.test.ts tests/*api* tests/*docs* 2>&1 | tail -40; exit $((a+PIPESTATUS[0]))
