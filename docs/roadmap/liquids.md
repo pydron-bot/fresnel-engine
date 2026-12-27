@@ -47,7 +47,7 @@ Set the canvas to its size in pixels before `init()` and call `resize(width, hei
 - **Speed.** The liquid moves in whole ticks of 1/60 s of real time, so it runs equally fast on a 60 Hz and a 120 Hz screen. A device that is too slow gets two ticks a frame at most and the liquid slows down (`getStats().timeScale` below 1). Inside a tick the WebGPU version moves the liquid by 0.0054 s, about a third of real speed, while the objects fall at full speed. The WebGL 2 version moves both by 0.0108 s.
 - **Materials.** All five share the same pipelines, made in `init()`. Changing the material changes numbers only, and `getStats().pipelinesCreatedOnSwitch` counts any pipeline made later.
 - **Surface.** Water is a height field taken from the solver's grid, with a cut through it at each pane and fine spray above. The others are particles drawn as spheres, smoothed on the screen.
-- **Objects** push the liquid, and the liquid's push comes back one or two frames late, without waiting for the graphics chip.
+- **Objects** push the liquid, and the liquid's push comes back a few ticks late, without waiting for the graphics chip. It is corrected for how the object has moved since, so that a light object does not start to jump.
 - **A lost device.** The liquid stops, `onState('lost')` is called and everything is built again on a new device: the same material from its start, with the objects that were in it. After four failed tries it is `gone`. A lost WebGL context goes on from where it stopped.
 - **Times.** Most phones do not let a page time their graphics chip. `getStats().timed` is false there.
 

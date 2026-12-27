@@ -8,6 +8,8 @@ import {
   WebGpuLiquids,
   type LiquidState,
 } from '../src/experimental/liquids';
+import { FLOATER_SPECS, LIQUID_MATERIALS } from '../src/experimental/liquids/types';
+import { moveFloater, type LatePush } from '../src/experimental/liquids/latePush';
 import { LiquidClock } from '../src/experimental/liquids/clock';
 import { basinView, multiply, pointInBasin, projection, viewMatrix } from '../src/experimental/liquids/view';
 
@@ -92,6 +94,38 @@ describe('the liquid\'s clock', () => {
     expect(clock.advance(3600)).toBe(2);
     expect(clock.advance(1 / 60)).toBe(1);
     expect(clock.advance(NaN)).toBe(0);
+  });
+});
+
+describe('objects and a liquid that answers late', () => {
+  /** A duck or crate dropped into still water 0.4 deep, whose push arrives `late` ticks after it was asked for. Returns how far it still moves after ten seconds. */
+  const settle = (kind: 'duck' | 'crate', late: number) => {
+    const { radius, density, mass } = FLOATER_SPECS[kind];
+    const b = { id: 1, kind, x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, radius, density, mass, color: [1, 1, 1] as [number, number, number] };
+    const perVolume = 25_000;
+    const answers: LatePush[] = [];
+    let low = 9, high = 0;
+    for (let i = 0; i < 1200; i++) {
+      const h = Math.max(0, Math.min(2 * radius, 0.4 - b.y + radius));
+      const around = perVolume * Math.PI * h * h * (radius - h / 3);
+      const f = -0.88 * 0.28 * (around / 3);
+      answers.push({ fx: f * b.vx, fy: f * b.vy, fz: f * b.vz, around, y: b.y, vx: b.vx, vy: b.vy, vz: b.vz });
+      moveFloater(b, answers[Math.max(0, i - late)], LIQUID_MATERIALS.water, 0, 0, perVolume, 1 / 60);
+      if (b.y < radius) { b.y = radius; b.vy = Math.abs(b.vy) * 0.28; }
+      if (i > 600) { low = Math.min(low, b.y); high = Math.max(high, b.y); }
+    }
+    return { moves: high - low, high };
+  };
+
+  it('come to rest at the surface, also when the push is up to 8 ticks (0.13 s) late', () => {
+    for (const kind of ['duck', 'crate'] as const) {
+      const { high } = settle(kind, 0);
+      for (const late of [0, 1, 2, 3, 4, 6, 8]) {
+        const s = settle(kind, late);
+        expect(s.moves, `${kind}, ${late} ticks late`).toBeLessThan(0.02);
+        expect(s.high).toBeCloseTo(high, 1);
+      }
+    }
   });
 });
 
