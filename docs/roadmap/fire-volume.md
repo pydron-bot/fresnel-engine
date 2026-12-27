@@ -43,7 +43,6 @@ If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` re
 
 - `maxVoxels` (default `384_000`) caps fine voxel allocation across **all active fires and explosions together**.
 - `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). Overflow fires transparently burn in `fallback` (`FireFx`), so callers ask for a fire once.
-
 - One explosion of 1.6 m fills about 256,000 voxels for four seconds, so `maxBursts` (default `1`) of them share the budget. `trigger(...)` answers `-1` when there is no room (`canTrigger` says so beforehand): draw that blast with particles.
 
 ## When the card is too slow
