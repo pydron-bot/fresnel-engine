@@ -79,9 +79,11 @@ A larger scan is thinned: each splat stays with a chance that grows with its opa
 
 ## The garden
 
-The page opens with a garden that nobody photographed. A script paints it out of the engine's own cottage, trees and flowers as soft spots, traces light from the sun and the sky with one bounce, and writes `garden.spz`: 634,000 splats in 5.6 MB. Spots that fill less than a fifth of a pixel from each of 59 places in the garden are left out, so a camera behind the house or on the roof finds holes. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
+The page opens with a garden that nobody photographed. `scripts/splats/bake.ts` paints it out of the engine's own cottage, trees and flowers as soft spots, traces light from the sun and the sky with one bounce, and writes `garden.spz`: 634,000 splats in 5.6 MB. Spots that fill less than a fifth of a pixel from each of 59 places in the garden are left out (`scripts/splats/seen.ts`), so a camera behind the house or on the roof finds holes. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
 
-The script follows in a later release, with the building generator it uses.
+```sh
+npx vite-node scripts/splats/bake.ts --rays=32
+```
 
 ## Open points
 

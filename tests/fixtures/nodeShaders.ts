@@ -155,3 +155,9 @@ export function wgslVertexInputs(vertex: string): number {
 export function wgslTextureBindings(code: string): number {
   return (code.match(/var\s+\w+\s*:\s*texture_/g) ?? []).length;
 }
+
+/** Does a vertex shader built with `velocity` say where its corners stood in the last frame, or leave the template's own? */
+export function previousIsPlaced(vertex: string): boolean {
+  const last = [...vertex.matchAll(/^\s*positionPrevious = (.*);$/gm)].at(-1)?.[1];
+  return last !== undefined && last !== 'position' && !last.includes('positionPrevious');
+}

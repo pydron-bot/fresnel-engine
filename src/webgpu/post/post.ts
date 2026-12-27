@@ -13,7 +13,7 @@ import { warming } from '../core/warming';
 import * as THREE from 'three/webgpu';
 import {
   abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
-  output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
+  output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenCoordinate, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxNoise } from '../core/shaderfx';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
@@ -149,6 +149,17 @@ export interface PostOutputOptions {
   spareMover?: (object: THREE.Object3D) => boolean;
   /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
   skyDither?: boolean;
+  /**
+   * For a lens that is half in the water: a uniform `vec3` (a, b, c), and the picture is under water where
+   * `a·u + b·v + c < 0` (`screenUV`, v runs down). `PostFrame.underwater` still says how much. Left out, the whole
+   * picture is, and the shaders are the ones without it (`WaterOnLens.line`).
+   */
+  waterline?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /**
+   * With `waterline`: what the water itself is like, a uniform `vec4`: rgb times the colour of its haze, w how much
+   * thicker it is. 1, 1, 1, 1 is a clear lagoon (`WaterOnLens.kind`).
+   */
+  waterKind?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -1002,6 +1013,9 @@ export function buildPost(
   const uNear = uniform(camera.near), uFar = uniform(camera.far);
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
+  /** The same for a pixel: a lens half in the water has it below its waterline only. */
+  const waterline: N = outputOpts.waterline ?? null, waterKind: N = (waterline && outputOpts.waterKind) || null;
+  const underHere = (): N => (waterline ? uUnderWater.mul(smoothstep(0.004, -0.004, waterline.x.mul(screenUV.x).add(waterline.y.mul(screenUV.y)).add(waterline.z))) : uUnderWater);
   const uRain = uniform(0.35), uSnow = uniform(0), uWind = uniform(1), uFireIntensity = uniform(1);
   const uSmokeOn = uniform(1), uSmokeMoment = uniform(1), uTerrainShOn = uniform(1), uPurkinje = uniform(0);
   const uFroxelLog = uniform(0.78), uFroxelPhase = uniform(1), uFogMul = uniform(1);
@@ -1238,7 +1252,7 @@ export function buildPost(
       const vp0 = getViewPosition(screenUV, select(isSky, float(0.9999), d0), uProjInv).toVar();
       const wp0 = uCamWorld.mul(vec4(vp0, 1.0)).xyz.toVar();
       const g = giOut.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       const c0 = c.rgb.toVar();
       // Diffuse reflection of the indirect light: irradiance × the surface's own albedo (pre-pass MRT). It used to be
       // × the lit colour's hue, so a shaded surface under a blue sky took its bounce blue and red only bled as red
@@ -1353,17 +1367,17 @@ export function buildPost(
       const vpSky = getViewPosition(screenUV, float(0.9999), uProjInv);
       const dirSky = normalize(uCamWorld.mul(vec4(vpSky, 1.0)).xyz.sub(uCamPos));
       const snellMask = smoothstep(0.60, 0.80, dirSky.y);
-      const uwCloudW = mix(float(1.0), snellMask.mul(0.55), uUnderWater);
+      const uwCloudW = mix(float(1.0), snellMask.mul(0.55), underHere());
       if (formation) {
         const cell = (formation as N).toVar();
         const weight = select(showCloud, uwCloudW, float(0));
         const deck = vec4(cv.rgb.mul(weight), mix(float(1), cv.a, weight)).toVar();
         const layers = compositeCloudLayers(c.rgb, deck, cl.sampleInverseKm(screenUV), cell, formation.sampleMoments(screenUV));
-        const sky = mix(layers, c.rgb.mul(deck.a).add(deck.rgb), uUnderWater);
+        const sky = mix(layers, c.rgb.mul(deck.a).add(deck.rgb), underHere());
         // The front bolt compensates for the deck only. It still passes through the local weather.
         if (!boltTex) return vec4(sky, c.a);
         const restore = boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(deck.a));
-        return vec4(sky.add(restore.mul(mix(cell.a, float(1), uUnderWater))), c.a);
+        return vec4(sky.add(restore.mul(mix(cell.a, float(1), underHere()))), c.a);
       }
       const overClouds: N = c.rgb.mul(cv.a).add(cv.rgb);
       const withBolt: N = boltTex ? overClouds.add(boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(cv.a))) : overClouds;
@@ -1377,7 +1391,7 @@ export function buildPost(
     color = Fn(() => {
       const cell = (formation as N).toVar();
       const over = background.rgb.mul(cell.a).add(cell.rgb);
-      return vec4(mix(over, background.rgb, uUnderWater), background.a);
+      return vec4(mix(over, background.rgb, underHere()), background.a);
     })();
   }
 
@@ -1417,7 +1431,7 @@ export function buildPost(
     const c = color, ff = farFogNode as N;
     color = Fn(() => {
       const fv = ff.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       return vec4(c.rgb.mul(mix(float(1.0), fv.a, dry)).add(fv.rgb.mul(dry)), c.a);
     })();
   }
@@ -1432,7 +1446,7 @@ export function buildPost(
     const c = color, fr = froxelNode as N;
     color = froxelSliceView ? vec4(fr.rgb, 1.0) : Fn(() => {
       const fv = fr.toVar();
-      const dry = float(1.0).sub(uUnderWater);
+      const dry = float(1.0).sub(underHere());
       const trans = mix(float(1.0), clamp(fv.a, 0.0, 1.0), dry);
       const scat = fv.rgb.mul(dry);
       return vec4(c.rgb.mul(trans).add(scat), c.a);
@@ -1454,7 +1468,7 @@ export function buildPost(
       const mu: N = max(dot(dir, uSunDir), 0);
       const fc = (uFogCol as N).add((uSunCol as N).mul(pow(mu, 8).mul(0.25).add(pow(mu, 48).mul(0.9))));
       // Suppress dry-air height fog while submerged so the underwater Beer-Lambert medium takes over cleanly.
-      const dryF = f.mul(float(1).sub(uUnderWater));
+      const dryF = f.mul(float(1).sub(underHere()));
       return select(d.greaterThanEqual(1), c, vec4(mix(c.rgb, fc, dryF), c.a));
     })();
   }
@@ -1474,7 +1488,7 @@ export function buildPost(
         const dir = ray.div(max(dist, 1e-4));
         const seaMist = select(isSky, float(0), smoothstep(220.0, 960.0, dist));
         const skyBand = select(isSky, pow(smoothstep(0.42, 0.0, max(dir.y, 0.0)), float(2.05)), smoothstep(0.065, -0.005, dir.y).mul(smoothstep(180.0, 560.0, dist)));
-        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(uUnderWater)).clamp(0.0, 1.0);
+        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(underHere())).clamp(0.0, 1.0);
         col.rgb.assign(mix(col.rgb, uHorizonHazeCol, veil));
       });
       return col;
@@ -1514,7 +1528,7 @@ export function buildPost(
       const sm = campfireSmokeMarch({
         camPos: uCamPos, dir, sceneDist, sunDir: uSunDir, sunCol: uSunCol, skyCol: uSkyCol,
         time: uTime, wind: uWind,
-        enabled: fluidVelocityView ? float(1.0) : uSmokeOn.mul(float(1.0).sub(uUnderWater)),
+        enabled: fluidVelocityView ? float(1.0) : uSmokeOn.mul(float(1.0).sub(underHere())),
         momentShadow: uSmokeMoment, fireIntensity: uFireIntensity, screenUv: screenUV,
         fluidAtlas: f3d?.atlasTex ?? null,
         fluidEnabled: f3d ? (fluidVelocityView ? float(1.0) : f3d.uEnabled) : float(0.0),
@@ -1532,8 +1546,8 @@ export function buildPost(
     const c = color;
     color = Fn(() => {
       const out = c.toVar();
-      If(uUnderWater.greaterThan(0.001), () => {
-        const uw = uUnderWater.toVar();
+      If(underHere().greaterThan(0.001), () => {
+        const uw = underHere().toVar();
         const d = depthOf().r.toVar();
         const isSky = d.greaterThanEqual(0.9995);
         const vp = getViewPosition(screenUV, select(isSky, float(0.9999), d), uProjInv).toVar();
@@ -1546,11 +1560,12 @@ export function buildPost(
         const distToSurf = max(float(world.waterY).sub(uCamPos.y).div(max(dir.y, 0.02)), float(0.4)).toVar();
         const hitSurf = dir.y.greaterThan(0.015).and(distToSurf.lessThan(rawDist));
         const atSurf = isSky.or(hitSurf).toVar();
-        const dist = select(atSurf, min(distToSurf, float(28.0)), rawDist).toVar();
+        // (With a waterline the surface is in the depth itself; what lies beyond everything fades out in the haze.)
+        const dist = (waterline ? select(isSky, float(400.0), rawDist) : select(atSurf, min(distToSurf, float(28.0)), rawDist)).toVar();
 
         // Physically-based Beer-Lambert underwater spectral absorption:
         // red vanishes in ~5 m, green ~18 m, blue-cyan travels farthest — foreground (0–5 m) stays clear and crisp.
-        const atten = exp(dist.negate().mul(vec3(0.19, 0.055, 0.032))).toVar();
+        const atten = exp((waterKind ? dist.mul(waterKind.w) : dist).negate().mul(vec3(0.19, 0.055, 0.032))).toVar();
         const sunUp = smoothstep(-0.04, 0.16, uSunDir.y).mul(float(1).sub(uUnderNight)).toVar();
         const depthDim = exp(uUnderDepth.negate().mul(0.14)).toVar();
         // Snell-refracted underwater sun direction (snell sin θ_w = sin θ_a / 1.333 bends sun steeper overhead).
@@ -1559,40 +1574,45 @@ export function buildPost(
 
         // Pelagic colour gradient (matching real clear sunlit water: bright aqua-cyan above → cerulean horizon → deep sapphire below).
         const dayBoost = float(0.24).add(sunUp.mul(0.86));
-        const topScatter = vec3(0.020, 0.38, 0.50).mul(depthDim).mul(dayBoost);
-        const midScatter = vec3(0.008, 0.15, 0.27).mul(depthDim).mul(dayBoost);
+        const topScatter = (waterline ? vec3(0.03, 0.2, 0.26) : vec3(0.020, 0.38, 0.50)).mul(depthDim).mul(dayBoost);
+        const midScatter = (waterline ? vec3(0.012, 0.11, 0.165) : vec3(0.008, 0.15, 0.27)).mul(depthDim).mul(dayBoost);
         const botScatter = vec3(0.002, 0.032, 0.088).mul(dayBoost);
         const upGrad = clamp(dir.y.mul(0.5).add(0.5), 0.0, 1.0).toVar();
         const baseFog = mix(mix(botScatter, midScatter, smoothstep(0.0, 0.55, upGrad)), topScatter, smoothstep(0.45, 1.0, upGrad));
         const sunScatter = (uSunCol as N).mul(vec3(0.22, 0.62, 0.72))
           .mul(pow(sunAlign, 4.0).mul(0.45).add(pow(sunAlign, 18.0).mul(0.75)))
           .mul(sunUp).mul(depthDim);
-        const waterFog = baseFog.add(sunScatter).toVar();
+        const waterFog: N = (waterKind ? baseFog.add(sunScatter).mul(waterKind.rgb) : baseFog.add(sunScatter)).toVar();
 
         // Clear foreground (0–1 m nearly zero fog) ramping smoothly into rich blue depth; Snell's window & near overhead
         // TIR waves stay crisp and high-contrast while distant underwater horizon fades into pelagic blue.
         const upClear = smoothstep(0.28, 0.68, dir.y);
-        const effDist = max(dist.sub(0.8), 0.0);
-        const surfFog = clamp(float(1.0).sub(exp(effDist.negate().mul(0.036))).mul(mix(float(1.0), float(0.18), upClear)), 0.0, 0.88);
+        const effDist: N = waterKind ? max(dist.sub(0.8), 0.0).mul(waterKind.w) : max(dist.sub(0.8), 0.0);
+        const surfFog = clamp(float(1.0).sub(exp(effDist.negate().mul(0.036))).mul(mix(float(1.0), float(0.18), upClear)), 0.0, waterline ? 1.0 : 0.88);
         const fogAmount = select(
           atSurf,
           surfFog,
           float(1.0).sub(exp(effDist.negate().mul(0.046))),
         );
-        const absorbed = out.rgb.mul(mix(vec3(1), atten, uw));
+        // (Another kind of water takes its own colours out of what is seen through it.)
+        const through: N = waterKind ? atten.mul(mix(vec3(1), min(waterKind.rgb, vec3(1)), float(1).sub(exp(dist.mul(waterKind.w).mul(-0.25))))) : atten;
+        const absorbed = out.rgb.mul(mix(vec3(1), through, uw));
         const fogged = mix(absorbed, waterFog, fogAmount.mul(uw)).toVar();
 
         // 16-step 3D world-space volumetric underwater crepuscular sun shafts radiating down from surface waves!
         // Uses Jimenez Interleaved Gradient Noise for silky smooth jitter with zero static speckle.
         If(sunUp.greaterThan(0.01), () => {
           const maxRay = min(dist, float(28.0)).toVar();
-          const px = screenUV.mul(vec2(1280.0, 720.0)).add(fract(uTime.mul(17.3)).mul(5.588238));
-          const jitter = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
-          const stepLen = maxRay.div(16.0).toVar();
+          const px = (waterline ? screenCoordinate.xy : screenUV.mul(vec2(1280.0, 720.0))).add(fract(uTime.mul(17.3)).mul(5.588238));
+          const noise = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
+          // (The steps are finer than the shafts: without anti-aliasing over time a little noise is enough.)
+          const jitter = waterline ? noise.mul(0.4).add(0.3) : noise;
+          const steps = waterline ? 24 : 16;
+          const stepLen = maxRay.div(steps).toVar();
           const driftA = vec2(uTime.mul(0.14), uTime.mul(-0.09));
           const driftB = vec2(uTime.mul(-0.11), uTime.mul(0.16));
           const beamAcc = float(0.0).toVar();
-          Loop(16, ({ i }) => {
+          Loop(steps, ({ i }) => {
             const t = float(i).add(jitter).mul(stepLen).add(0.35).toVar();
             const pos = uCamPos.add(dir.mul(t)).toVar();
             const sub = float(world.waterY).sub(pos.y).toVar();
@@ -1611,7 +1631,7 @@ export function buildPost(
           const g2 = g.mul(g);
           const hg = float(1.0).sub(g2).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(sunAlign)), 0.08), 1.5)).mul(0.22);
           const shaftTint = mix(vec3(0.22, 0.80, 0.94), vec3(0.88, 0.99, 1.0), pow(sunAlign, 2.5)).mul(uSunCol as N);
-          const shafts = shaftTint.mul(beamAcc).mul(float(0.20).add(hg.mul(1.05))).mul(sunUp).mul(depthDim).mul(0.42);
+          const shafts = shaftTint.mul(beamAcc).mul(float(0.20).add(hg.mul(1.05))).mul(sunUp).mul(depthDim).mul(waterKind ? waterKind.rgb.mul(0.42).div(waterKind.w) : 0.42);
           fogged.addAssign(shafts.mul(uw));
         });
 
@@ -1867,12 +1887,12 @@ export function buildPost(
       const uWobble = vec2(
         sin(screenUV.y.mul(16.0).add(uTime.mul(2.8))),
         sin(screenUV.x.mul(13.0).sub(uTime.mul(2.3))),
-      ).mul(0.0035).mul(uUnderWater);
+      ).mul(0.0035).mul(underHere());
       const baseUv = clamp(screenUV.add(uWobble), 0.002, 0.998);
       // Chromatic aberration: red and blue pulled apart toward the edges (stronger through water). v6.6.2: a third of
       // what it was (0.018: ~3 px of red/blue fringe at a 1280 px screen's sides, 8 px in its corners, which turned
       // every bright window edge and highlight there into a coloured streak); now about 1 px at the sides.
-      const off = cc.mul(dot(cc, cc)).mul(float(0.006).add(uUnderWater.mul(0.026)));
+      const off = cc.mul(dot(cc, cc)).mul(float(0.006).add(underHere().mul(0.026)));
       const c = vec3(src.sample(clamp(baseUv.sub(off), 0.002, 0.998)).r, src.sample(baseUv).g, src.sample(clamp(baseUv.add(off), 0.002, 0.998)).b).toVar();
       const v = smoothstep(0.85, 0.25, length(cc.mul(vec2(uAspect, 1))).mul(0.9));
       c.mulAssign(mix(0.55, 1, v));

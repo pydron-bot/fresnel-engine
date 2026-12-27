@@ -23,6 +23,10 @@ const limits = [
     /^experimental\/flocks\//,
     'On WebGPU only the middle of the flock is read back, so the page does not know where an animal is. WebGL 2 works on the page and bears about a tenth as many.',
   ],
+  [
+    /^experimental\/fur\//,
+    'Strands need multisampling to look fine. Only the brushing itself runs on the processor. Nothing keeps fur out of other objects, and strands sort by depth alone, so they are never truly transparent.',
+  ],
   [/^experimental\//, 'Check the version when exchanging data. An older runtime can reject newer documents.'],
   [
     /^audio\/|^core\/audio|^vfx\/sfx/,
