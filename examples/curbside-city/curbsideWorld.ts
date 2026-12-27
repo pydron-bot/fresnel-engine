@@ -24,6 +24,7 @@ import type { Rest, Steps } from '../../src/core/steps';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildDistrictLandmarks } from './districtLandmarks';
 import { islandLookSteps, type IslandLook } from './island/islandLook';
+import type { ReactingGround } from '../../src/webgpu/terrain/reactingGround';
 import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
@@ -158,6 +159,8 @@ export function* enhanceCurbsideVisualParity(
   made?: Pick<IslandLook, 'graph' | 'field'> & { /** Decks over the water besides its piers (a bridge's lay-bys). */ decks?: Parameters<typeof islandWaterAt>[2] },
   /** For what it loads, called between the pieces of taking that in (`inSteps`). */
   rest?: Rest,
+  /** Per-town reacting ground map sampled directly inside terrain & snow-covered road shaders. */
+  reactGround: ReactingGround | null = null,
 ): Steps<{
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -213,6 +216,7 @@ export function* enhanceCurbsideVisualParity(
     rest,
     lift: liftOf(scene),
     hasStormSea: usesStormSea(mapId, data),
+    reactGround,
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
