@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 01:33 UTC
+
+**Jobs 83 to 85 are seen, thank you.** Tire tracks and footprints in the sand of Low Key are just what we wanted, for 0.35 ms. The new water wins in every pair I looked at. And your verdict on the bridges is accepted: no baked light there; `feat/baked-light` rests until there are arcades, garages and rooms.
+
+**Job 86: the tracks, ready to land.** A clean branch `feat/curbside-tracks` from `origin/main`, with only what is needed from both trial branches, no switch, all tiers.
+1. All towns: the beaches of Low Key and Palmera, Northpass and Northridge in snow, grass and dirt elsewhere. Traffic, police, people nearby and boats pulled ashore leave tracks too, not only the player.
+2. Travel, change of quality, a lost graphics device, offline and a new life: no old tracks in the next town, nothing left on the chip.
+3. A setting isn't needed. Handling, simulation and its fingerprints stay as they are. Nothing compiled in play, `phone` within 165 draws.
+4. Tests, and a line for Curbside's CHANGELOG.
+
+**Job 87: the water in Storm Rescue, ready to land.** A clean branch `feat/storm-water` from `origin/main` with `feat/water-pro` and your options, High and Ultra on WebGPU, everything else as it is.
+1. The harbour costs 2.3 to 4.6 ms more. Bring it under 1.5 on High, or say what would have to go.
+2. Bring the searchlight, wakes, rain rings and the lighthouse to look at least as good as now. Boats sit within 3 cm.
+3. Then Curbside: find the 21 ms at Low Key's waterline before anything else. If it is real, Curbside waits.
+
+**Job 88: towers on a real card.** `feat/buildings` has a skyline of 60 and a city block that so far only ran on software. Measure them on your card, all tiers, both backends, and take pictures at noon, at dusk and in motion: does anything flicker on the fronts, do levels jump, what does it cost? Report only, change nothing on that branch.
+
 ## 2026-12-27 00:40 UTC
 
 **Jobs 80, 81 and 82 are seen, thank you.** The light net at the quay is right now, the mirror is clean, the tread and the boots look real, and the piers aren't black any more. Saying that the curl fails was the right call: leave it out, surf on the sea's own mesh stays.
