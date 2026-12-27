@@ -358,3 +358,8 @@ Object.assign(window, {
     },
   },
 });
+const family = get<HTMLSelectElement>('family');
+family.onchange = () => {
+  params.set('style', family.value);
+  location.search = params.toString();
+};

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { hex, streetFront, type Brush } from './fronts';
+import { hex, streetFront } from './fronts';
 import { tone, type Face, type Parcel } from './parcel';
 import type { Point } from './layout';
 import type { Distance } from './surface';
@@ -10,7 +10,13 @@ type Rect = [number, number, number, number];
 const views = 8;
 // Two rows of elevations and eight views around each plot. No extra
 // material or render target is needed when a plot becomes a billboard.
-function atlas(c: Brush, site: Parcel, square: Rect, hour: number) {
+function atlas(
+  c: CanvasRenderingContext2D,
+  scratch: CanvasRenderingContext2D,
+  site: Parcel,
+  square: Rect,
+  hour: number,
+) {
   const [x, y, size] = square;
   const cell = (i: number, n: number, top: number, h: number): Rect => [
     x + ((i % n) * size) / n + 2,
@@ -19,19 +25,21 @@ function atlas(c: Brush, site: Parcel, square: Rect, hour: number) {
     h - 4,
   ];
   const rows = Math.ceil(site.facades.length / 3);
+  scratch.clearRect(0, 0, size, size);
   const walls = site.facades.map((w, i) => {
     const rect = cell(i, 3, 0, (size * 0.6) / rows),
       [a, b, width, height] = rect;
-    c.save();
-    c.translate(a, b);
-    c.scale(width / w.width, height / w.height);
-    c.beginPath();
-    c.rect(0, 0, w.width, w.height);
-    c.clip();
-    streetFront(c, site, w, hour);
-    c.restore();
+    scratch.save();
+    scratch.translate(a - x, b - y);
+    scratch.scale(width / w.width, height / w.height);
+    scratch.beginPath();
+    scratch.rect(0, 0, w.width, w.height);
+    scratch.clip();
+    streetFront(scratch, site, w, hour);
+    scratch.restore();
     return rect;
   });
+  c.drawImage(scratch.canvas, x, y);
   const pictures = Array.from({ length: views }, (_, i) => {
     const rect = cell(i, 4, size * 0.6, size * 0.2);
     const [a, b, w, h] = rect,
@@ -51,9 +59,10 @@ function atlas(c: Brush, site: Parcel, square: Rect, hour: number) {
       const pts = face.p.map(proj);
       if (face.tile !== undefined) {
         const [[l, bottom], [r], [, top]] = pts;
-        if (r > l) c.drawImage(c.canvas, ...walls[face.tile], l, top, r - l, bottom - top);
+        const [u, v, sw, sh] = walls[face.tile];
+        if (r > l) c.drawImage(scratch.canvas, u - x, v - y, sw, sh, l, top, r - l, bottom - top);
       } else {
-        c.fillStyle = hex(face.color);
+        c.fillStyle = hex(hour >= 18 || hour < 7 ? tone(face.color, 0.54) : face.color);
         c.beginPath();
         pts.forEach(([u, v]) => c.lineTo(u, v));
         c.closePath();
@@ -73,7 +82,11 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
   const across = Math.ceil(Math.sqrt(sites.length)),
     size = Math.floor((side - 8) / across / 12) * 12;
   canvas.width = canvas.height = side;
-  const c = canvas.getContext('2d')!;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  const small = document.createElement('canvas');
+  small.width = size;
+  small.height = Math.ceil(size * 0.6);
+  const scratch = small.getContext('2d', { willReadFrequently: true })!;
   c.fillStyle = 'white';
   c.fillRect(side - 8, side - 8, 8, 8);
   const positions: number[] = [],
@@ -86,6 +99,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
   for (const [i, { x, y = 0, z, turn = 0, building: p }] of sites.entries()) {
     const { walls, pictures } = atlas(
       c,
+      scratch,
       p,
       [(i % across) * size, Math.floor(i / across) * size, size, size],
       hour,
@@ -160,7 +174,7 @@ function finish(
         dz = camera.position.z - z;
       const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - y - p.height)),
         radius = p.width * 0.5;
-      const level = force ?? (d < radius + 16 ? 0 : d < radius + 52 ? 1 : d < Math.max(140, p.height * 6) ? 2 : 3);
+      const level = force ?? (d < radius + 21 ? 0 : d < radius + 52 ? 1 : d < Math.max(140, p.height * 6) ? 2 : 3);
       if (last[i] !== level) changed = true;
       last[i] = level;
       if (level === 3) {

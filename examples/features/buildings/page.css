@@ -272,3 +272,29 @@ body.night header div {
     padding: 4px 3px;
   }
 }
+button[hidden] {
+  display: none;
+}
+.rule label,
+.rule input,
+.rule select,
+.dice {
+  width: 100%;
+}
+.rule label {
+  min-width: 0;
+}
+#panel .rule button {
+  min-width: 56px;
+}
+#panel .rule button[aria-pressed='true'],
+#panel .dice {
+  background: #225750;
+  color: #fff;
+}
+#panel .dice {
+  margin: 8px 0;
+}
+#family {
+  max-width: 64%;
+}
