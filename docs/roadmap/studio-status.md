@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 42 · editor and drive working · feat/curbside-maker at 73f16942
+
+New coastal town, stroke tools, outlines, lots, jobs and other activities, tappable warnings, one-file launch and return to the editor are pushed. Base is wip/planted at a8353e1a. At last fetch main did not include it yet.
+
+Seven-town browser test passed. I created Quay by touch, completed its payphone job and race by holding the gas pedal and verified that returning restores the selected race and checkpoint. The booth had been pushing the car at spawn and history restoration had been confusing fields. Both are fixed. An exported JSON file loaded unchanged from the public maps path through `studio/curbside.html?play=town-quay`.
+
+The first successful drive used the game's hidden race command to start the race. The visible menu walkthrough and full local checks are still running. No physical device figures yet.
+
 ## Job 41 · final checks · feat/studio-town-play at e04413d6
 
 All 28 Studio scripts passed, including the first-hour walkthrough, projects, models, portability and publishing. Reviewed the 48 first-hour images. The eight unit-test shards passed with 5,687 tests and one skip. Type-check, library build, package check, Studio and site builds passed. The site build used a 4 GiB Node heap.
