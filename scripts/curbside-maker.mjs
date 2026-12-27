@@ -173,6 +173,61 @@ try {
   assert.equal(await page.getByLabel('Checkpoint').inputValue(), '0');
   assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Seafront sprint');
   await shot('return');
+  // The drive kept its progress apart, and the next one starts from the beginning.
+  const saves = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((k) => /testdrive:|workshop:/.test(k)).map((k) => [k, localStorage.getItem(k)]));
+  assert((await saves()).some(([k, v]) => k.includes(':testdrive:') && v.includes('job1')));
+  assert(!(await saves()).some(([k]) => k.includes('workshop:')));
+  const edit = text('‹ Edit town');
+  await page.locator('#drive').tap();
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  assert(!(await saves()).some(([, v]) => v.includes('job1')));
+  // The way back finds the town after the game loaded itself again, and after Play in Studio home.
+  await edit.waitFor();
+  await page.evaluate(() => location.replace(location.href + '&tier=phone&backend=webgl'));
+  await page.waitForURL('**backend=webgl');
+  await edit.tap();
+  await page.waitForURL('**/studio/curbside.html?map=town-quay');
+  await page.goto(base + 'studio/home.html');
+  await page.getByLabel('Play Quay').tap();
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  await edit.tap();
+  await page.waitForURL('**/studio/curbside.html?map=town-quay');
+  // Two tabs on one town: neither loses what the other saved.
+  await page.waitForSelector('#catalog button');
+  await page.setViewportSize({ width: 390, height: 780 });
+  const other = await page.context().newPage();
+  await other.goto(base + 'studio/curbside.html?map=town-quay');
+  await other.waitForSelector('#catalog button');
+  const start = async (p, x) => {
+    await p.bringToFront();
+    await p.locator('#spawn').tap();
+    const b = await p.locator('#map').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2 + x, b.y + b.height / 2 + 5);
+  };
+  const props = async (p, kind) => {
+    await p.bringToFront();
+    await p.fill('#search', kind);
+    await p.locator('#catalog button').first().tap();
+    const b = await p.locator('#map').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30);
+  };
+  await props(other, 'bench');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('another tab'));
+  await start(page, 20);
+  assert.equal((await data()).props.length, 1);
+  assert.notEqual((await data()).places.spawn.x, -75);
+  await other.close();
+  // Every row of the activity panel has room for a thumb.
+  await page.locator('#jobs').tap();
+  await page.getByLabel('Category').selectOption('0');
+  const rows = await page.evaluate(() => {
+    const at = (e) => e.getBoundingClientRect();
+    const all = [...document.querySelectorAll('#activities > *')].map(at);
+    return Math.min(...all.flatMap((a) => all.filter((b) => b.top > a.top + 4).map((b) => b.top - a.bottom)));
+  });
+  assert(rows >= 5, 'gap between rows ' + rows);
+  await shot('rows');
   // Serve the actual download without putting a test town in the public tree.
   await page.route('**/assets/curbside/maps/town-quay.json', (route) =>
     route.fulfill({ contentType: 'application/json', body: bytes }),

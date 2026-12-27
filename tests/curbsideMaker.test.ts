@@ -119,3 +119,130 @@ it('locates disconnected roads, unreachable jobs, bad starts and dense blocks', 
   expect(issues.some((v) => v.road === 'spur')).toBe(true);
   expect(issues.some((v) => v.text.includes('phone speed'))).toBe(true);
 });
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { newWarnings } from '../examples/studio/curbsideChecks';
+import { outline, xy, snapToStreet } from '../examples/studio/curbsideMaker';
+import type { MapFile } from '../examples/curbside-city/workshop/mapFile';
+const road = (m: MapFile) => ({ ...m.roads.edges[0], id: '' });
+const pts = (...p: [number, number][]) => p.map(xy);
+it('draws a block that leaves a street and comes back to it, and refuses the same street twice', () => {
+  const d = fresh();
+  d.edit((m) => applyStreet(m, pts([-50, 0], [-50, -60], [40, -60], [40, 0]), road(m), 3));
+  const m = readMap(d.exportForGame());
+  expect(m.roads.edges).toHaveLength(4);
+  const [a, b] = m.roads.nodes.slice(2).map((n) => n.id);
+  expect(m.roads.edges.filter((e) => [e.a, e.b].includes(a) && [e.a, e.b].includes(b))).toHaveLength(2);
+  expect(checkTown(m)).toEqual([]);
+  expect(() => d.edit((n) => applyStreet(n, pts([-50, 0], [40, 0]), road(n), 3))).toThrow(/share a road/);
+  expect(() => d.edit((n) => applyStreet(n, pts([-50, 0], [0, 2], [40, 0]), road(n), 3))).toThrow(/share a road/);
+});
+it('joins an end drawn on the carriageway, and an existing junction close by', () => {
+  const d = fresh();
+  // Zoomed in, the finger's reach is 1 m: the street is 16 m wide.
+  d.edit((m) => applyStreet(m, pts([0, -6], [0, -60]), road(m), 1));
+  expect(d.map.roads.edges).toHaveLength(3);
+  expect(checkTown(d.map)).toEqual([]);
+  expect(snapToStreet(d.map, { x: 40, z: -9 }, 1).point).toEqual({ x: 40, z: -9 });
+  d.edit((m) => applyStreet(m, pts([-93, 0], [-93, -60]), road(m), 1));
+  expect(d.map.roads.nodes).toHaveLength(5);
+  expect(d.map.roads.edges.at(-1)!.a).toBe('west');
+});
+
+const maps = 'examples/public/assets/curbside/maps/';
+const shipped = readdirSync(maps).map((f) => JSON.parse(readFileSync(maps + f, 'utf8')) as MapFile);
+it('has nothing to say about a town as it ships, only about what an edit broke', () => {
+  for (const m of shipped) expect(newWarnings(m, m), m.id).toEqual([]);
+  const m = structuredClone(shipped.find((s) => s.id === 'palmera')!);
+  addActivity(m, 'packages', [0, 0]);
+  addActivity(m, 'jobs', [9000, 0]);
+  expect(newWarnings(m, shipped.find((s) => s.id === 'palmera')).map((w) => w.activity?.group)).toEqual(['jobs']);
+});
+it('keeps every shipped outline that was only opened, and lets its corners move', () => {
+  for (const m of shipped)
+    for (const { id, poly } of [...m.surfaces, ...m.areas]) {
+      expect(outline(poly.map(xy), poly), m.id + ' ' + id).toBe(poly);
+      const moved = poly.map(xy);
+      moved[0].x += 0.2;
+      expect(() => outline(moved, poly), m.id + ' ' + id).not.toThrow();
+    }
+  expect(() => outline(pts([0, 0], [25, 25], [25, 0], [0, 25]), [[0, 0], [25, 0], [25, 25], [0, 25]])).toThrow(/crosses/);
+});
+
+import { StreetPlan } from '../examples/studio/curbsidePlan';
+it('leaves a tapped dot where it is and drags it by as much as the finger moves', () => {
+  const host = { map: () => fresh().map, draw: () => {}, unit: () => 1 };
+  const plan = new StreetPlan({ hidden: false } as HTMLElement, host as never) as unknown as {
+    points: { x: number; z: number }[];
+    down: StreetPlan['down'];
+    move: StreetPlan['move'];
+  };
+  plan.points = pts([0, -40], [60, -40]);
+  plan.down(1, { x: 9, z: -40 });
+  plan.move(1, { x: 11, z: -40 });
+  plan.move(1, { x: 11, z: -40 }, true);
+  expect(plan.points[0]).toEqual({ x: 0, z: -40 });
+  plan.down(1, { x: 9, z: -40 });
+  plan.move(1, { x: 29, z: -45 });
+  plan.move(1, { x: 11, z: -45 }, true);
+  expect(plan.points[0]).toEqual({ x: 2, z: -45 });
+});
+
+import { jobAtPhone } from '../examples/curbside-city/phoneJobs';
+it('rings each phone with its own jobs, in turn once they are done', () => {
+  const jobs = [
+    { id: 'j1', phone: 'a' },
+    { id: 'j2', phone: 'b' },
+    { id: 'j3', phone: 'b' },
+    { id: 'j4', phone: 'b', arc: 'night' },
+    { id: 'j5', phone: '', direct: true },
+  ].map((j) => ({ title: j.id, reward: 1, steps: [], ...j }));
+  const at = (phone: string, done: string[], replays = 0, night = false) =>
+    jobAtPhone(jobs, phone, done, replays, (arc) => (arc === 'night') === night)?.id;
+  expect(at('a', [])).toBe('j1');
+  expect(at('b', [])).toBe('j2');
+  expect(at('b', ['j2'])).toBe('j3');
+  expect(at('b', [], 0, true)).toBe('j4');
+  expect([0, 1, 2].map((n) => at('b', ['j2', 'j3'], n))).toEqual(['j2', 'j3', 'j2']);
+  expect(at('a', [], 0, true)).toBe('j1');
+  expect(at('c', [])).toBeUndefined();
+});
+
+import { clearTestDrive, customSaves, showcaseSaves } from '../examples/curbside-city/workshop/saves';
+it('starts a test drive afresh with its settings, away from every played save', () => {
+  const held = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => held.get(k) ?? null,
+    setItem: (k: string, v: string) => void held.set(k, v),
+    removeItem: (k: string) => void held.delete(k),
+    key: (i: number) => [...held.keys()][i] ?? null,
+    get length() {
+      return held.size;
+    },
+  };
+  const test = showcaseSaves + customSaves('town-quay', true),
+    own = showcaseSaves + customSaves('town-quay', false),
+    campaign = showcaseSaves + 'fresnel-curbside-v5';
+  for (const p of [test, own]) held.set(p + 'fresnel-curbside-v5', '{"v":5,"data":{"cash":9,"passedJobs":["job1"],"settings":{"sound":false}}}');
+  held.set(test + 'curbside.save', '{}');
+  held.set(test + 'curbside.player', '{}');
+  held.set(campaign, 'mine');
+  const played = held.get(own + 'fresnel-curbside-v5');
+  clearTestDrive(store);
+  expect([...held.keys()].sort()).toEqual([campaign, test + 'fresnel-curbside-v5', own + 'fresnel-curbside-v5'].sort());
+  expect(held.get(own + 'fresnel-curbside-v5')).toBe(played);
+  expect(JSON.parse(held.get(test + 'fresnel-curbside-v5')!)).toEqual({ v: 5, data: { settings: { sound: false } } });
+});
+
+import { LOAD_SIZES, streetLoad } from '../examples/curbside-city/tierSizes';
+it('fills a short street with a few people, and the published places as before', () => {
+  const metres = (m: MapFile) =>
+    m.roads.edges.reduce((sum, e) => {
+      const line = centreLine(m, e);
+      return sum + line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.z - line[i].z), 0);
+    }, 0);
+  expect(streetLoad(LOAD_SIZES.full, metres(fresh().map))).toEqual({ crowd: 24, parked: 16 });
+  for (const m of shipped)
+    for (const { crowd, parked } of [LOAD_SIZES.full, LOAD_SIZES.phone])
+      expect(streetLoad({ crowd, parked }, metres(m)), m.id).toEqual({ crowd, parked });
+});
