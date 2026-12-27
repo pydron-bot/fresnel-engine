@@ -117,6 +117,38 @@ async function fractureSmoke(page, _vp, errors) {
   await act('a shot at a round thing', 'cat');
 }
 
+/** The planet: the ground is drawn as high as `planetHeight` says, and the sea at nought, near and far. */
+async function planetSmoke(page, _vp, errors) {
+  // From over the islands (their sea is 50 to 200 m deep), and from a meadow at 2,500 m, where a half float has steps of 2 m.
+  for (const [what, pose] of [['the sea', { id: 'isles', height: 500, tilt: -8 }], ['high ground', { lat: 21.94399, lon: 133.17373, heading: 200, hour: 15.5, tilt: -12 }]]) {
+    const off = await page.evaluate(async (at) => {
+      const f = globalThis.__fresnel;
+      f.pose(at);
+      const { planet, renderer } = f, { target, view } = planet, w = target.width, h = target.height, gpu = renderer.backend.isWebGPUBackend, flip = gpu ? -1 : 1;
+      // WebGPU's rows run from the top and are filled up to 256 bytes.
+      const data = await renderer.readRenderTargetPixelsAsync(target, 0, 0, w, h), row = gpu ? Math.ceil(w / 32) * 128 : w * 4, R = planet.radius, up = view.up.value, c = R + view.altitude.value;
+      const half = (v) => (v >> 10 & 31 ? (1 + (v & 1023) / 1024) * 2 ** ((v >> 10 & 31) - 15) : (v & 1023) * 2 ** -24), sea = [], land = [];
+      for (let y = 0; y < h; y += 4) {
+        for (let x = 0; x < w; x += 4) {
+          const a = ((x + 0.5) / w) * 2 - 1, b = flip * (((y + 0.5) / h) * 2 - 1), way = up.clone().set(0, 0, 0).addScaledVector(view.right.value, a).addScaledVector(view.over.value, b).add(view.ahead.value).normalize();
+          const far = half(data[y * row + x * 4 + 3]) * 1000;
+          if (far > 20_000) continue;
+          const p = way.multiplyScalar(far).addScaledVector(up, c), m = p.length();
+          p.divideScalar(m);
+          const asked = f.heightAt(p.x, p.y, p.z);
+          if (asked < -5 && far > 1000) sea.push(m - R);
+          else if (asked > 0 && far < 40) land.push(m - R - asked);
+        }
+      }
+      const middle = (l) => (l.length < 50 ? null : Math.abs(l.sort((p, q) => p - q)[l.length >> 1]));
+      return { sea: middle(sea), land: middle(land) };
+    }, pose);
+    const [metres, most] = what === 'the sea' ? [off.sea, 3] : [off.land, 0.25];
+    if (metres === null || metres > most) errors.push(`${what} is drawn at the wrong height: ${JSON.stringify(off)}`);
+  }
+  await page.evaluate(() => globalThis.__fresnel.hold(false));
+}
+
 /** Flocks: both places are drawn in a few draws, and the shark comes when it is sent. */
 async function flocksSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -289,8 +321,8 @@ const PAGES = [
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   // Things that break: everything, all put back, everything again; then single shots and a cut.
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
-  // A planet: up from the beach, down in the valley, up again.
-  { name: 'feature-planet', path: 'features/planet/index.html', query: 'tier=phone&auto=0', keys: ['KeyT:2500', 'Digit2:2500', 'KeyT:1500'], vulkan: true, waitFrames: 2 },
+  // A planet: up from the beach, down in the valley, up again; then the heights it draws.
+  { name: 'feature-planet', path: 'features/planet/index.html', query: 'tier=phone&auto=0', keys: ['KeyT:2500', 'Digit2:2500', 'KeyT:1500'], vulkan: true, waitFrames: 2, after: planetSmoke },
   // A garden of splats: it gathers, then the car is driven through it.
   { name: 'feature-scans', path: 'features/scans/index.html', query: 'tier=phone', keys: ['KeyW:900', 'KeyA:500'], vulkan: true, waitFrames: 2 },
   // Flocks: a falcon, a bang, to roost; then under water with the shark.

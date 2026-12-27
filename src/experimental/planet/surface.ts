@@ -80,7 +80,6 @@ export class PlanetSurface {
       b[o] = Math.tan(s.u);
       b[o + 1] = Math.tan(s.v);
       b[o + 2] = s.face;
-      b[o + 3] = picker.range(s.level);
       let p: Square = s.parent!, scale = 0.5, ox = (s.ix & 1) * 0.5, oy = (s.iy & 1) * 0.5;
       while (p.slot < 0 && p.parent) {
         ox = (p.ix & 1) * 0.5 + ox * 0.5;
@@ -89,6 +88,7 @@ export class PlanetSurface {
         p = p.parent;
       }
       const own = s.slot >= 0 ? s : p, step = pictures.step;
+      b[o + 3] = own.base;
       c[o] = pictures.cornerX(own.slot) + (own === s ? 0 : ox * step);
       c[o + 1] = pictures.cornerY(own.slot) + (own === s ? 0 : oy * step);
       c[o + 2] = own === s ? step : step * scale;
@@ -96,8 +96,7 @@ export class PlanetSurface {
       d[o] = pictures.cornerX(p.slot) + ox * step;
       d[o + 1] = pictures.cornerY(p.slot) + oy * step;
       d[o + 2] = step * scale;
-      // A parent that has just come fades in over what stood there, too, where that is not far off: its own fade.
-      d[o + 3] = p.fade;
+      d[o + 3] = p.base;
     }
     for (const t of this.attributes) {
       t.clearUpdateRanges();
@@ -118,8 +117,10 @@ export class PlanetSurface {
     const s0: N = attribute('square0', 'vec4'), s1: N = attribute('square1', 'vec4'), s2: N = attribute('square2', 'vec4'), s3: N = attribute('square3', 'vec4');
     const faces = faceArrays();
     const vRel: N = varyingProperty('vec3', 'vRel'), vAt: N = varyingProperty('vec3', 'vAt'), vUv: N = varyingProperty('vec2', 'vUv'), vMorph: N = varyingProperty('float', 'vMorph');
-    const vLight: N = varyingProperty('vec3', 'vLight'), vLeft: N = varyingProperty('vec3', 'vLeft'), vHeight: N = varyingProperty('float', 'vHeight');
-    const own: N = varying(s2, 'vOwn').setInterpolation('flat'), wider: N = varying(s3, 'vWider').setInterpolation('flat');
+    const vLight: N = varyingProperty('vec3', 'vLight'), vLeft: N = varyingProperty('vec3', 'vLeft');
+    const own: N = varying(s2, 'vOwn').setInterpolation('flat'), wider: N = varying(s3, 'vWider').setInterpolation('flat'), ownBase: N = varying(s1.w, 'vBase').setInterpolation('flat');
+    /** The way out of the ground and metres above the sea, from a picture that counts its heights from `base`. */
+    const shapeAt = (uv: N, base: N): N => read(pictures.shape, uv).add(vec4(0, 0, 0, base));
 
     material.vertexNode = Fn(() => {
       const face = faces(int(s1.z.add(0.5))), g = positionGeometry.xy;
@@ -127,24 +128,24 @@ export class PlanetSurface {
       const up = view.up, lift = view.altitude.sub(view.ground);
       // How far away, at the height of the ground under the camera: the same for every square that shares this corner.
       const flat = place(g).toVar(), dist0 = length(flat.add(flat.mul(view.ground.div(PLANET_RADIUS))).sub(up.mul(lift))).toVar();
-      const morph = smoothstep(0.8, 0.98, dist0.div(s1.w)).toVar();
+      const morph = smoothstep(0.8, 0.98, dist0.div(view.spread.mul(s0.w).mul(2 * PLANET_RADIUS))).toVar();
       const odd = fract(g.mul(0.5)).mul(2), at = g.sub(odd.mul(morph)).toVar(), rel = place(at).toVar();
       const unit = normalize(up.mul(PLANET_RADIUS).add(rel)).toVar();
       const dist = length(rel.add(rel.mul(view.ground.div(PLANET_RADIUS))).sub(up.mul(lift))).toVar();
-      // Read the exact baked land height/normal from `pictures.shape` instead of re-evaluating 16 octaves of 3D noise per vertex.
+      // Height and slope come from the square's picture: far cheaper than all octaves of the land at every corner.
       const stV = clamp(at.div(grid), 0, 1).toVar(), uvOV = s2.xy.add(stV.mul(s2.z)), uvWV = s3.xy.add(stV.mul(s3.z));
       const vBlend = s2.w.mul(smoothstep(0.35, 1, morph).oneMinus()).toVar();
       const shapeV = vec4(0).toVar();
       If(vBlend.greaterThan(0.999), () => {
-        shapeV.assign(read(pictures.shape, uvOV));
+        shapeV.assign(shapeAt(uvOV, s1.w));
       }).ElseIf(vBlend.lessThan(0.001), () => {
-        shapeV.assign(read(pictures.shape, uvWV));
+        shapeV.assign(shapeAt(uvWV, s3.w));
       }).Else(() => {
-        shapeV.assign(mix(read(pictures.shape, uvWV), read(pictures.shape, uvOV), vBlend));
+        shapeV.assign(mix(shapeAt(uvWV, s3.w), shapeAt(uvOV, s1.w), vBlend));
       });
       const landH = shapeV.w.toVar(), landSlope = unit.sub(shapeV.xyz).toVar();
-      // The swell, lower towards the beach, and the line of water that runs up it (skipped inland & far off).
-      const height = landH.toVar();
+      // The swell, lower towards the beach, and the line of water that runs up it. Further off the sea lies still, at nought.
+      const water = float(0).toVar();
       If(landH.lessThan(1.5).and(dist.lessThan(900)), () => {
         const uneven = lattice('tide', rel).w.toVar();
         const swell = float(0).toVar();
@@ -154,8 +155,9 @@ export class PlanetSurface {
         const near = smoothstep(900, 250, dist).toVar();
         const phase = view.time.mul(0.62).add(uneven.mul(2.6)).add(landH.negate().clamp(-0.3, 2.4).mul(-2.6)).toVar();
         const level = max(phase.sin().mul(0.5).add(0.5), 0).pow(1.6).mul(0.26).add(uneven.mul(0.08)).sub(0.05).mul(near);
-        height.assign(max(landH, swell.add(level)));
+        water.assign(swell.add(level));
       });
+      const height = max(landH, water).toVar();
       // The outer corners reach a hair on, along the slope, over the next square; on the side towards the camera under it.
       // So rounding leaves no gap to see the sky through, from whichever side one looks.
       const middle = g.mul(2 / grid).sub(1), rim = max(middle.x.abs(), middle.y.abs()).greaterThan(0.999), cell = s0.w.mul(PLANET_RADIUS * 2 / grid);
@@ -166,7 +168,6 @@ export class PlanetSurface {
       vAt.assign(from);
       vUv.assign(at.div(grid));
       vMorph.assign(morph);
-      vHeight.assign(height);
       // The air between here and the camera, summed at the corners: the mesh is finest where it changes quickly.
       const dir = from.div(max(far, 1e-3)).toVar(), km = throughAir(view, dir).toVar(), end = far.mul(0.001).toVar();
       const sum = air.along(view.alt, dot(dir, up), dot(view.sun, up), dot(dir, view.sun), min(km.x, end), end, steps, smoothstep(1, 12, view.alt.sub(height.mul(0.001))));
@@ -186,20 +187,21 @@ export class PlanetSurface {
       const st = clamp(vUv, 0, 1).toVar(), uvO = own.xy.add(st.mul(own.z)), uvW = wider.xy.add(st.mul(wider.z));
       const shape: N = vec4(0).toVar(), paint: N = vec4(0).toVar();
       If(blend.greaterThan(0.999), () => {
-        shape.assign(read(pictures.shape, uvO));
+        shape.assign(shapeAt(uvO, ownBase));
         paint.assign(read(pictures.colour, uvO));
       }).ElseIf(blend.lessThan(0.001), () => {
-        shape.assign(read(pictures.shape, uvW));
+        shape.assign(shapeAt(uvW, wider.w));
         paint.assign(read(pictures.colour, uvW));
       }).Else(() => {
-        shape.assign(mix(read(pictures.shape, uvW), read(pictures.shape, uvO), blend));
+        shape.assign(mix(shapeAt(uvW, wider.w), shapeAt(uvO, ownBase), blend));
         paint.assign(mix(read(pictures.colour, uvW), read(pictures.colour, uvO), blend));
       });
       const height = shape.w.toVar(), normal = normalize(shape.xyz).toVar(), albedo = paint.xyz.mul(paint.xyz).toVar();
       const sunUp = dot(unit, view.sun).toVar(), alt = max(height, 0).mul(0.001);
       const pixel = far.mul(view.pixel).toVar(), cos = max(dot(dir, unit).negate(), 0.015).toVar(), wide = pixel.div(sqrt(sqrt(cos))).toVar();
       const cloudLit = float(1).toVar();
-      If(sunUp.greaterThan(-0.02), () => {
+      // High ground is still lit a little after the sun has set at the shore.
+      If(sunUp.greaterThan(-0.07), () => {
         cloudLit.assign(shade(vRel, unit));
       });
       const sunlight = air.sun(alt, sunUp).mul(cloudLit).mul(parts.sunMap.share(vAt)).toVar(), skylight = air.sky(alt, sunUp).toVar();

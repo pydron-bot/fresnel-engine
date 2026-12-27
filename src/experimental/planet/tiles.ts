@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { townNodes } from './cities';
 import { FACES, type Square, type SquarePicker } from './quadtree';
-import { PLANET_RADIUS } from './shape';
+import { heightAt, PLANET_RADIUS } from './shape';
 import { Bases, landNodes, type LandNodes } from './shapeNodes';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -58,11 +58,21 @@ export function groundColour(land: LandNodes, lean: N, texel: N): { colour: N; i
   return { colour, ice };
 }
 
+/**
+ * The height a square's picture counts its own from. A half float has steps of 2 m at 3,000 m: counted from the sea, high
+ * ground would be a flight of stairs. So where a square lies higher than it is half wide, its heights are counted from its
+ * middle; by the sea and in wide squares from nought, which keeps the shore right.
+ */
+export function baseOf(s: Square): number {
+  const h = heightAt(s.x, s.y, s.z);
+  return h > s.half * PLANET_RADIUS ? h : 0;
+}
+
 /** Pictures drawn at a time, at most. */
 const BATCH = 4;
 
 export class GroundPictures {
-  /** Slope, height and colours: `xyz` the way out of the ground, `w` metres above the sea. */
+  /** Slope, height and colours: `xyz` the way out of the ground, `w` metres above the square's `base`. */
   readonly shape: THREE.Texture;
   /** `xyz` the root of the colour, `w` the lights of towns. */
   readonly colour: THREE.Texture;
@@ -128,7 +138,7 @@ export class GroundPictures {
       const height: N = mix(land.height, max(land.height, 0.6), ice), normal: N = normalize(unit.sub(slope.mul(ice.oneMinus())));
       const { lights, built } = townNodes(rel, unit, texel, land, lean, this.bases, i), root: N = sqrt(clamp(mix(colour, vec3(0.095, 0.1, 0.115), built.mul(0.84)), 0, 1));
       paint.assign(vec4(root, lights));
-      return vec4(normal, height);
+      return vec4(normal, height.sub(unit0.w));
     })(), paint);
     this.mesh = new THREE.Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
@@ -230,7 +240,8 @@ export class GroundPictures {
     // Three reads a render target from its top, on both backends.
     this.rects[n].set((x / across) * 2 - 1, 1 - (y / across) * 2, ((x + 1) / across) * 2 - 1, 1 - ((y + 1) / across) * 2);
     this.mids[n].set(Math.tan(s.u), Math.tan(s.v), s.half, s.face);
-    this.units[n].set(s.x, s.y, s.z, 0);
+    s.base = baseOf(s);
+    this.units[n].set(s.x, s.y, s.z, s.base);
     this.bases.set(s.x * PLANET_RADIUS, s.y * PLANET_RADIUS, s.z * PLANET_RADIUS, n);
   }
 
