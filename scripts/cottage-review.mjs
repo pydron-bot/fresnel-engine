@@ -22,7 +22,7 @@ try {
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(0, 150));
   });
-  await p.goto(host.resolvedUrls.local[0] + 'features/buildings/index.html?backend=webgl&tier=phone');
+  await p.goto(host.resolvedUrls.local[0] + 'features/buildings/index.html?style=cottage&backend=webgl&tier=phone');
   await p.waitForFunction(() => window.__cottages?.ready);
   const snap = async () => {
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));

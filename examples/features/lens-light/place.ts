@@ -1,6 +1,10 @@
 /** The harbour road: everything that stands still, as one mesh, with the road and the sea on their own. */
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, Fn, max, mix, normalize, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { rainbowTerms } from '../../../src/webgpu/sky/rainbow';
+
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges stand the other way round has no defined result. */
+const fall = (high: number, low: number, x: any) => float(1).sub(smoothstep(low, high, x)); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -228,14 +232,14 @@ export function buildPlace(small: boolean) {
   // The road and both pavements: one sheet. Rain darkens it, and water stands where the noise is low.
   const road = new THREE.MeshStandardNodeMaterial();
   const at = positionWorld.xz;
-  const puddle = Fn(() => smoothstep(0.62, 0.36, texture(noise, at.mul(vec2(0.031, 0.021))).r.mul(0.72).add(texture(noise, at.mul(0.11)).g.mul(0.28))).mul(uWet))().toVar() as N;
+  const puddle = Fn(() => fall(0.62, 0.36, texture(noise, at.mul(vec2(0.031, 0.021))).r.mul(0.72).add(texture(noise, at.mul(0.11)).g.mul(0.28))).mul(uWet))().toVar() as N;
   road.colorNode = Fn(() => {
     const ax = at.x.abs().toVar(), fine = texture(noise, at.mul(0.55)).toVar(), wide = texture(noise, at.mul(0.035)).toVar();
     const tar = mix(vec3(0.052, 0.054, 0.06), vec3(0.1, 0.1, 0.105), fine.r.mul(0.6).add(wide.g.mul(0.4)));
     const joint = max(smoothstep(0.47, 0.5, at.y.mul(0.8).fract().sub(0.5).abs()), smoothstep(0.47, 0.5, at.x.mul(0.8).fract().sub(0.5).abs()));
     const slab = mix(vec3(0.36, 0.335, 0.3), vec3(0.47, 0.44, 0.4), wide.r.mul(0.6).add(fine.b.mul(0.4))).mul(float(1).sub(joint.mul(0.4)));
-    const dash = smoothstep(0.075, 0.055, ax).mul(smoothstep(0.24, 0.23, at.y.div(6).fract().sub(0.5).abs()));
-    const edge = smoothstep(0.06, 0.045, ax.sub(3.72).abs());
+    const dash = fall(0.075, 0.055, ax).mul(fall(0.24, 0.23, at.y.div(6).fract().sub(0.5).abs()));
+    const edge = fall(0.06, 0.045, ax.sub(3.72).abs());
     const paint = max(dash, edge).mul(smoothstep(0.24, 0.5, fine.g));
     const dry = mix(mix(tar, vec3(0.72, 0.7, 0.64), paint), slab, smoothstep(4.0, 4.02, ax));
     return vec4(dry.mul(float(1).sub(uWet.mul(0.42)).sub(puddle.mul(0.25))), 1);
@@ -262,8 +266,12 @@ export function buildPlace(small: boolean) {
     const far = cameraPosition.sub(positionWorld).length().toVar(), t = uTime;
     const a = texture(noise, at.mul(0.019).add(vec2(t.mul(0.0032), t.mul(0.0051)))).rg.sub(0.5), b = texture(noise, at.mul(0.071).add(vec2(t.mul(-0.011), t.mul(0.008)))).ba.sub(0.5);
     const c = texture(noise, at.mul(0.27).add(vec2(t.mul(0.03), t.mul(0.021)))).rg.sub(0.5);
-    const s = a.mul(0.24).add(b.mul(0.3)).add(c.mul(0.26).mul(smoothstep(90, 8, far))).mul(mix(float(1), float(0.45), smoothstep(40, 260, far)));
-    return normalize(cameraViewMatrix.mul(vec4(normalize(vec3(s.x, 1, s.y)), 0)).xyz);
+    const s = a.mul(0.24).add(b.mul(0.3)).add(c.mul(0.26).mul(fall(90, 8, far))).mul(mix(float(1), float(0.45), smoothstep(40, 260, far)));
+    const n = normalize(vec3(s.x, 1, s.y)).toVar(), away = normalize(cameraPosition.sub(positionWorld)).toVar();
+    // Seen this low, a steep ripple would mirror what lies under the sea. Real water shows its next wave there: bend
+    // the reflection back above the horizon.
+    const back = n.mul(n.dot(away).mul(2)).sub(away).toVar();
+    return normalize(cameraViewMatrix.mul(vec4(normalize(vec3(back.x, back.y.abs().add(0.015), back.z).add(away)), 0)).xyz);
   })();
   sea.roughnessNode = mix(float(0.11), float(0.24), smoothstep(20, 240, cameraPosition.sub(positionWorld).length()));
   sea.userData.reflectivity = float(0.5);
@@ -271,6 +279,7 @@ export function buildPlace(small: boolean) {
 
   // The lighthouse's two beams: light on the air itself, strongest near the lamp and in mist.
   const uAir = uniform(0.2), beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const uTurn = uniform(new THREE.Vector2(0, 1));
   const reach = 150, wide = 7.5, cone = new THREE.ConeGeometry(wide, reach, small ? 20 : 36, 1, true).translate(0, -reach / 2, 0).rotateX(-Math.PI / 2);
   const along: N = attribute('along', 'float');
   const pos = cone.attributes.position, alongs = new Float32Array(pos.count);
@@ -284,7 +293,6 @@ export function buildPlace(small: boolean) {
     const wisps = texture(noise, positionWorld.xz.mul(0.011).add(vec2(uTime.mul(0.004), 0))).r.mul(0.9).add(0.45);
     return vec4(vec3(1, 0.86, 0.62).mul(soft).mul(fade).mul(wisps).mul(uAir), 1);
   })();
-  const uTurn = uniform(new THREE.Vector2(0, 1));
   const beams = [0, Math.PI].map((turn) => {
     const m = new THREE.Mesh(cone, beamMat);
     m.position.set(LIGHTHOUSE.x, LIGHTHOUSE.lamp, LIGHTHOUSE.z);
@@ -293,10 +301,32 @@ export function buildPlace(small: boolean) {
     m.renderOrder = 4;
     return m;
   });
+  // High thin clouds: one dome, drawn over the sky. The low sun lights them from below, most of all close to itself.
+  const uSun = uniform(new THREE.Vector3(0, 1, 0)), uCloud = uniform(0.5), uGlow = uniform(new THREE.Color(1, 0.4, 0.16)), uGrey = uniform(new THREE.Color(0.2, 0.2, 0.27)), uBow = uniform(0);
+  const veil = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, fog: false });
+  const cloud = Fn(() => {
+    const d = normalize(positionWorld.sub(cameraPosition)).toVar(), flat = d.xz.div(d.y.max(0).add(0.09)).toVar();
+    const p = vec2(flat.x.mul(0.83).add(flat.y.mul(0.56)), flat.y.mul(0.83).sub(flat.x.mul(0.56))).toVar(), drift = uTime.mul(0.0006);
+    const bend = texture(noise, p.mul(0.021)).rg.sub(0.5).mul(0.16);
+    const big = texture(noise, p.mul(vec2(0.022, 0.05)).add(bend).add(vec2(drift, 0))).r, mid = texture(noise, p.mul(vec2(0.05, 0.16)).add(bend.mul(2)).add(vec2(drift.mul(1.6), 0))).g;
+    const thin = texture(noise, p.mul(vec2(0.13, 0.5)).add(bend.mul(3))).b;
+    const thick = big.mul(0.56).add(mid.mul(0.31)).add(thin.mul(0.13)).toVar();
+    const a = smoothstep(float(0.72).sub(uCloud.mul(0.34)), float(0.86).sub(uCloud.mul(0.18)), thick).toVar();
+    const near = max(d.dot(uSun), 0).toVar(), edge = float(1).sub(a.mul(0.5));
+    const light = mix(uGrey, uGlow, near.pow(3).mul(0.55).add(near.pow(24).mul(0.6)).add(0.1).mul(edge).clamp(0, 1));
+    // The bow stands in the rain, in front of the clouds: the engine's sky draws it where the sky is clear, this where it is not.
+    const bow = rainbowTerms(d, uSun, uBow);
+    return vec4(light.mul(near.pow(40).mul(1.4).add(1)).mul(bow.darken).add(bow.add), a.mul(smoothstep(0.015, 0.13, d.y)).mul(0.86));
+  })().toVar();
+  veil.colorNode = cloud.rgb;
+  veil.opacityNode = cloud.a;
+  const clouds = new THREE.Mesh(new THREE.SphereGeometry(1000, 40, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), veil);
+  clouds.frustumCulled = false;
+  clouds.renderOrder = -1;
   const group = new THREE.Group();
-  group.add(still, sheet, water, ...beams);
+  group.add(clouds, still, sheet, water, ...beams);
   return {
-    group, uNight, uWet, uTime, uAir,
+    group, uNight, uWet, uTime, uAir, uSun, uBow, uCloud, uGlow, uGrey,
     lit: [matter, road] as THREE.NodeMaterial[],
     /** Turn the light; both beams share the soft edge, which is the same from both sides. */
     turn(angle: number) {

@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { drawCarLights } from '../../../src/vfx/carLights';
 import { WeatherSystem } from '../../../src/vfx/weather';
-import { addClusteredLighting, ClusteredLightManager, EngineLoop, emitLampHalos, FLARES, GLOW, GlowSprites, lampHaloAmount, LensFlares } from '../../../src/index';
+import { addClusteredLighting, agxGradeNode, ClusteredLightManager, createAgxGradeUniforms, EngineLoop, emitLampHalos, FLARES, GLOW, GlowSprites, lampHaloAmount, LensFlares } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { STAGE, startLoading } from '../loading';
 import { moments } from '../moments';
@@ -17,9 +17,12 @@ import { buildPlace, carGeometry, LAMP_H, lamps, LIGHTHOUSE } from './place';
 const load = startLoading('lens-light', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.2, 1500);
+/** The film: clear colours and a good black, in place of the plain curve. */
+const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
 const pipeline = await GamePipeline.create(scene, camera, {
-  settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false },
+  settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, horizonHaze: true },
   bloomStrength: 0.5,
+  toneMapNode: (hdr) => agxGradeNode(hdr, grade),
   onFatal: load.fail,
   onLost: () => lost(),
 });
@@ -52,16 +55,25 @@ interface Air {
   exposure: number;
   env: number;
   beam: number;
+  /** The rainbow, on the clouds. */
+  bow: number;
+  /** The bank of mist in the distance: how thick, and its colour (linear). */
+  bank: number;
+  hue: [number, number, number];
+  /** High clouds: how many, their colour towards the sun and away from it (linear). */
+  cloud: number;
+  glow: [number, number, number];
+  grey: [number, number, number];
   /** Eye and what it looks at. */
   eye: [number, number, number];
   look: [number, number, number];
 }
 type Id = 'sunset' | 'mist' | 'rain' | 'rainbow';
 const AIR: Record<Id, Air> = {
-  sunset: { azimuth: 341.5, elevation: 5.4, dark: 0.32, rain: 0, wet: 0, mist: 0.12, fog: 0.7, exposure: 0.95, env: 0.75, beam: 0.05, eye: [-5.7, 2.5, 7], look: [-17, 7, -60] },
-  mist: { azimuth: 331, elevation: -4.5, dark: 1, rain: 0, wet: 0.35, mist: 0.95, fog: 5.5, exposure: 1.25, env: 0.9, beam: 0.62, eye: [-5.9, 2.3, 11], look: [-13, 6.4, -60] },
-  rain: { azimuth: 325, elevation: -11, dark: 1, rain: 0.9, wet: 1, mist: 0.5, fog: 2.2, exposure: 1.3, env: 0.8, beam: 0.34, eye: [-3.1, 1.75, 15], look: [-1.6, 2.9, -30] },
-  rainbow: { azimuth: 342, elevation: 12, dark: 0.06, rain: 0.8, wet: 0.9, mist: 0.2, fog: 0.9, exposure: 0.9, env: 0.8, beam: 0, eye: [-5.4, 2.3, -84], look: [-11, 13.5, 20] },
+  sunset: { azimuth: 341.5, elevation: 3.6, dark: 0.4, rain: 0, wet: 0, mist: 0.02, fog: 0.22, exposure: 0.27, env: 0.55, beam: 0.05, bow: 0, bank: 0, hue: [0.3, 0.2, 0.14], cloud: 0.62, glow: [3.4, 1.35, 0.5], grey: [0.62, 0.42, 0.5], eye: [-5.7, 2.5, 7], look: [-17, 7, -60] },
+  mist: { azimuth: 331, elevation: -4.5, dark: 1, rain: 0, wet: 0.35, mist: 0.95, fog: 4.5, exposure: 0.6, env: 0.9, beam: 0.7, bow: 0, bank: 0.92, hue: [0.085, 0.1, 0.135], cloud: 0.6, glow: [0.2, 0.09, 0.07], grey: [0.05, 0.055, 0.085], eye: [-5.9, 2.3, 22], look: [-13, 6.4, -60] },
+  rain: { azimuth: 325, elevation: -11, dark: 1, rain: 0.9, wet: 1, mist: 0.5, fog: 1.6, exposure: 0.42, env: 0.7, beam: 0.34, bow: 0, bank: 0.55, hue: [0.045, 0.055, 0.085], cloud: 1, glow: [0.04, 0.036, 0.05], grey: [0.03, 0.036, 0.058], eye: [-2.9, 1.7, 21.5], look: [-1.9, 2.9, -30] },
+  rainbow: { azimuth: 11.5, elevation: 12, dark: 0.06, rain: 0.8, wet: 0.9, mist: 0.2, fog: 0.6, exposure: 0.3, env: 0.7, beam: 0, bow: 1.7, bank: 0.2, hue: [0.3, 0.33, 0.37], cloud: 1, glow: [1.2, 0.95, 0.75], grey: [0.3, 0.33, 0.42], eye: [-5.7, 2.3, -76], look: [-15, 16, 20] },
 };
 const ORDER: Id[] = ['sunset', 'mist', 'rain', 'rainbow'];
 const now: Air = structuredClone(AIR.sunset), from: Air = structuredClone(AIR.sunset);
@@ -97,17 +109,19 @@ pipeline.setLateLayer(flares);
 const weather = new WeatherSystem(scene, small ? 700 : 2200, 4, { rainStyle: 'fine' });
 const fall = { rain: 0, snow: 0, wetness: 0, cover: 0 };
 
+const LEVELS = ['azimuth', 'elevation', 'dark', 'rain', 'wet', 'mist', 'fog', 'exposure', 'env', 'beam', 'bow', 'bank', 'cloud'] as const, TINTS = ['hue', 'glow', 'grey'] as const;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 function blend(k: number): void {
   const to = AIR[id];
-  for (const key of ['azimuth', 'elevation', 'dark', 'rain', 'wet', 'mist', 'fog', 'exposure', 'env', 'beam'] as const) now[key] = mix(from[key], to[key], k);
+  for (const key of LEVELS) now[key] = mix(from[key], to[key], k);
   for (let i = 0; i < 3; i++) {
     now.eye[i] = mix(from.eye[i], to.eye[i], k);
     now.look[i] = mix(from.look[i], to.look[i], k);
+    for (const key of TINTS) now[key][i] = mix(from[key][i], to[key][i], k);
   }
 }
 function start(next: Id, seconds: number): void {
-  Object.assign(from, now, { eye: [...now.eye], look: [...now.look] });
+  Object.assign(from, now, { eye: [...now.eye], look: [...now.look], hue: [...now.hue], glow: [...now.glow], grey: [...now.grey] });
   id = next;
   change = 0;
   length = seconds;
@@ -129,6 +143,8 @@ const lab = createLab('lens-light', [
   { kind: 'toggle', id: 'traffic', label: 'Cars', value: true, onChange: (v) => { traffic = v; } },
 ], { tier });
 lab.setBackend(pipeline.backendName);
+// The view is the page: the panel waits until it is asked for.
+lab.panel.classList.add('collapsed');
 let halo = 1, traffic = true;
 const row = moments([{ id: 'sunset', label: 'Low sun' }, { id: 'mist', label: 'Mist' }, { id: 'rain', label: 'Night rain' }, { id: 'rainbow', label: 'Rainbow' }], 'The evening goes on by itself. Drag to look around', (m) => show(m as Id));
 
@@ -155,7 +171,7 @@ function view(dt: number, t: number): void {
   // Sideways past lamps and rails, so that they pass in front of the sun and the lights.
   const sway = flares.calm ? 0 : 1;
   eye.set(now.eye[0] + Math.sin(t * 0.21) * 0.95 * sway, now.eye[1] + Math.sin(t * 0.13 + 1) * 0.16 * sway, now.eye[2] - Math.sin(t * 0.1) * 2.4 * sway);
-  look.set(...now.look).sub(eye).normalize();
+  look.fromArray(now.look).sub(eye).normalize();
   look.applyAxisAngle(UP, yaw);
   look.applyAxisAngle(side.crossVectors(look, UP).normalize(), pitch);
   camera.position.copy(eye);
@@ -168,8 +184,8 @@ function view(dt: number, t: number): void {
 }
 
 const flat = () => 0, always = () => true;
-const sunFlare = { key: 'sun', kind: { ...FLARES.sun, glow: 0.36, rays: 0.15, ghost: 0.026 }, far: true, x: 0, y: 0, z: 0, level: 1, r: 1, g: 0.8, b: 0.5 };
-const towerFlare = { key: 'tower', kind: { ...FLARES.spotlight, beam: [4, 26] as const }, x: LIGHTHOUSE.x, y: LIGHTHOUSE.lamp, z: LIGHTHOUSE.z, dx: 0, dy: 0, dz: 1, level: 1, r: 1, g: 0.86, b: 0.6 };
+const sunFlare = { key: 'sun', kind: { ...FLARES.sun, size: 0.58, glow: 1.0, rays: 0.6, ghosts: 5, ghost: 0.17 }, far: true, x: 0, y: 0, z: 0, level: 1, r: 1, g: 0.8, b: 0.5 };
+const towerFlare = { key: 'tower', kind: { ...FLARES.spotlight, glow: 0.7, rays: 0.24, ghost: 0.04, beam: [4, 26] as const }, x: LIGHTHOUSE.x, y: LIGHTHOUSE.lamp, z: LIGHTHOUSE.z, dx: 0, dy: 0, dz: 1, level: 1, r: 1, g: 0.86, b: 0.6 };
 const lampFlares = Array.from({ length: lamps.length / 2 }, (_, i) => ({ key: i, kind: FLARES.lamp, x: lamps[i * 2], y: LAMP_H, z: lamps[i * 2 + 1], level: 0, r: 1, g: 0.72, b: 0.38 }));
 const headFlares = cars.flatMap((_, i) => [-1, 1].map((s) => ({ key: `car${i}${s}`, kind: FLARES.headlight, x: 0, y: 0.63, z: 0, dx: 0, dy: 0, dz: 1, level: 0, r: 1, g: 0.92, b: 0.76, s, i })));
 const halos = { lampHeight: LAMP_H, reach: 150, maxHalos: small ? 12 : 26, compact: small, air: 0, strength: 0 };
@@ -181,6 +197,11 @@ function shine(dt: number): void {
   place.uWet.value = now.wet;
   place.uTime.value = time;
   place.uAir.value = now.beam;
+  place.uCloud.value = now.cloud;
+  place.uBow.value = now.bow;
+  place.uGlow.value.setRGB(now.glow[0], now.glow[1], now.glow[2]);
+  place.uGrey.value.setRGB(now.grey[0], now.grey[1], now.grey[2]);
+  place.uSun.value.copy(sky.sunDir);
   const turn = time * 0.42;
   place.turn(turn);
   for (const s of spots) s.intensity = lit * 26;
@@ -243,7 +264,8 @@ function shine(dt: number): void {
   flares.update(dt, camera);
 }
 
-const frameExtra = { fogMul: 1 };
+const frameExtra = { fogMul: 1 }, bankColor = new THREE.Color();
+sky.horizonHazeColor = bankColor;
 let loop: EngineLoop | null = null, frames = 0;
 function draw(dt: number): void {
   time += dt;
@@ -263,8 +285,10 @@ function draw(dt: number): void {
   sky.sunOverride!.elevation = now.elevation;
   sky.rain = now.rain;
   sky.mist = now.mist * 0.6;
-  sky.exposure = now.exposure;
+  grade.setExposure(now.exposure);
   sky.envIntensity = now.env;
+  sky.horizonHaze = now.bank;
+  bankColor.setRGB(now.hue[0], now.hue[1], now.hue[2]);
   frameExtra.fogMul = now.fog;
   view(dt, time);
   shine(dt);
@@ -307,6 +331,6 @@ loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  pipeline, sky, lab, flares, glows, place, now, camera, loop, draw, show, start,
+  pipeline, sky, grade, lab, flares, glows, place, now, camera, loop, draw, show, start,
   stats: () => ({ backend: pipeline.backendName, tier, moment: id, frames, flares: flares.drawn, glows: glows.drawn, ...pipeline.stats }),
 };

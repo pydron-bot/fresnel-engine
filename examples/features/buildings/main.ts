@@ -107,8 +107,8 @@ function fit() {
   const height = recipe.floorHeight * recipe.floors + recipe.rise + 1;
   if (mode === 'compare') look(Math.max(29, (5.7 * (recipe.width + 2.5)) / aspect), 0, 0.105);
   else if (mode === 'village') {
-    orbit.target.set(-6, 1, -77);
-    camera.position.set(24, aspect > 1 ? 11 : 15, -78);
+    orbit.target.set(-6, aspect > 1 ? 1 : 6, -77);
+    camera.position.set(aspect > 1 ? 24 : 43, aspect > 1 ? 11 : 21, -78);
     camera.zoom = 1;
     camera.updateProjectionMatrix();
     orbit.update();

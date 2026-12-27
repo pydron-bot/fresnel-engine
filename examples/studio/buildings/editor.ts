@@ -6,6 +6,7 @@ import { choose } from '../project/sheet';
 import { studio } from '../designerRenderer';
 import { buildingGlb, model, preset, readBuilding, styles, type Plan, type Recipe } from './asset';
 import { controls, roll } from './controls';
+import { plot } from './plot';
 import '../trees/editor.css';
 import './editor.css';
 
@@ -59,10 +60,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   renderer.domElement.setAttribute('aria-label', 'Drag to orbit the building');
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
   pane.prepend(renderer.domElement);
-  scene.background = new T.Color(0xc8e1ea);
-  const floor = new T.GridHelper(600, 100, 0x778e98, 0xa7c8d0);
-  floor.position.y = -0.24;
-  scene.add(floor);
+  const site = plot(scene);
   orbit.enablePan = false;
   orbit.maxPolarAngle = 1.58;
   const undo: Plan[] = [],
@@ -81,6 +79,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
         built?.dispose();
         built = replacement;
         scene.add(built.mesh);
+        site.under(built.mesh.geometry.boundingBox!);
         status.textContent = (built.mesh.geometry.index!.count / 3).toLocaleString() + ' triangles';
         save.disabled = false;
       } catch (e) {
@@ -198,6 +197,16 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   }
   find('[data-undo]').onclick = () => travel(undo, redo);
   find('[data-redo]').onclick = () => travel(redo, undo);
+  dialog.addEventListener('keydown', (e) => {
+    // A name being typed has its own undo.
+    if (saving || !(e.ctrlKey || e.metaKey) || (e.target instanceof HTMLInputElement && !e.target.dataset.key)) return;
+    const key = e.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (key === 'y' || e.shiftKey) travel(redo, undo);
+    else travel(undo, redo);
+  });
   find('[data-roll]').onclick = () => change(roll(plan, locks, dice()));
   find('[data-dice]').onclick = () => change({ ...plan, recipe: { ...plan.recipe, seed: dice() } });
   for (const kind of Object.keys(styles) as Recipe['kind'][]) {
@@ -410,7 +419,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     observer.disconnect();
     orbit.dispose();
     built?.dispose();
-    floor.dispose();
+    site.dispose();
     renderer.setSize(1, 1, false);
     dialog.remove();
   }

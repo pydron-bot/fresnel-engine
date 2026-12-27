@@ -5,6 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { centreOf, landHeight, type Kind } from './ground';
 
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges stand the other way round has no defined result. */
+const fall = (high: number, low: number, x: any) => float(1).sub(smoothstep(low, high, x)); // eslint-disable-line @typescript-eslint/no-explicit-any
+
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const paint = (g: THREE.BufferGeometry, hex: number, gain = 1): THREE.BufferGeometry => {
@@ -289,7 +292,7 @@ export function buildSpray(scene: THREE.Scene, room: number) {
   mat.positionNode = p.xyz.add(right.mul(positionLocal.x.mul(p.w))).add(high.mul(positionLocal.y.mul(p.w)));
   const uvAt = varying(positionGeometry.xy), tint: N = varying(l);
   const r = uvAt.length();
-  mat.colorNode = vec4(tint.rgb.mul(vec3(1).mul(float(0.86).add(uvAt.y.mul(0.16)))), tint.a.mul(smoothstep(1, 0.15, r)));
+  mat.colorNode = vec4(tint.rgb.mul(vec3(1).mul(float(0.86).add(uvAt.y.mul(0.16)))), tint.a.mul(fall(1, 0.15, r)));
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;

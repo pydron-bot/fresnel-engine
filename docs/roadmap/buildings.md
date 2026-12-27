@@ -1,4 +1,20 @@
-# One timber cottage at four distances
+# Buildings from rules
+
+A few numbers make a house: kind, width, depth, floors, roof, and a seed. The same numbers give the same house. Cottages, shops, brick walk-ups, apartments, factories, parking garages, stone and glass towers come out of the same rules, each at four levels of detail, and a whole street shares one mesh and one picture.
+
+Try it at `/features/buildings/index.html`. It opens with a harbour town at dusk that rises from the ground. **New town** rolls another one. The row at the bottom has every kind on its own; **Settings** has its rules, with a lock beside each, and **Shape** puts handles on the building. In Studio, New → Building designer makes one for your own world.
+
+| Address | Shows |
+| --- | --- |
+| `?` (nothing) | The town by the water |
+| `?style=cottage`, `village` | One timber cottage, forty of them |
+| `?style=keys`, `shop`, `brick`, `apartments`, `factory`, `garage`, `stone`, `tower` | One building with its rules |
+| `?style=mixed`, `city`, `skyline` | A shop street, a city street, sixty towers |
+| `&tier=phone`, `&backend=webgl` | The phone's version, WebGL 2 |
+
+The sky, the sea, the ground and the street lamps belong to the page, not to the engine. The rest of this document follows the work in the order it was done. It began with a cottage.
+
+## One timber cottage at four distances
 
 The [1500 cottage](https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500) is the first home in the [gallery](https://files.threepipe.org/s/meadow-eras-01/designs.html?r=11). From above its front left corner, the chimney breaks the left end of a rope-bound, honey-coloured ridge. Deep eaves cast shade over pale plaster, dark diagonal braces and a centred door. The flowers, lantern and stacked firewood give the front a human scale. Our first house should read from that angle and from the threshold.
 
@@ -26,10 +42,10 @@ Build in resumable steps with no scene. Bound each opening by its own bay, reser
 
 ## Try it
 
-Run `npm run dev` and open `/features/buildings/index.html`. Drag to orbit, pinch to move in and use the circular arrow to frame the scene again. Choose **Edit house** to change the recipe. **Roll** advances the seed by one. **Compare** holds the four meshes side by side. **Village** plants 40 houses on terraces at different heights.
+Run `npm run dev` and open `/features/buildings/index.html?style=cottage`. Drag to orbit, pinch to move in and use the circular arrow to frame the scene again. Choose **Settings** to change the recipe. **Next** advances the seed by one. **Four distances** holds the four meshes side by side. **Village** plants 40 houses on terraces at different heights.
 
-- `?seed=7` opens the front left view described above.
-- `?compare&evening` shows the windows in the evening light.
+- `?style=cottage&seed=7` opens the front left view described above.
+- `?style=cottage&compare&evening` shows the windows in the evening light.
 - `?village=40&tier=phone&backend=webgl` forces WebGL 2. Omit `backend=webgl` to try WebGPU first.
 
 ### Make a house
@@ -126,7 +142,7 @@ The last command lays out the captures beside the new screenshots. The browser c
 
 ## Three kinds of neighbours
 
-Open **Edit house → Building** at `/features/buildings/index.html`. Choose [Key West](studio-proof/street-keys.jpg) (`?style=keys`), [corner shop](studio-proof/street-shop.jpg) (`?style=shop`) or [mixed street](studio-proof/street-mixed.jpg) (`?style=mixed`). Press **Shape** on a single lot, then drag [the three handles](studio-proof/street-handles.jpg) for width, depth and floor count. On the rules sheet press **Lock** beside any setting to keep it through **Roll unlocked**. Edits remain available even when held. Choose a straight, L or corner footprint. Pitch and porch belong to the house, sign and awning to the shop. Try comparing the four distances from left to right. Evening lights change with the seed.
+At `/features/buildings/index.html` choose [Key West](studio-proof/street-keys.jpg) (`?style=keys`), [corner shop](studio-proof/street-shop.jpg) (`?style=shop`) or [mixed street](studio-proof/street-mixed.jpg) (`?style=mixed`). Press **Shape** on a single lot, then drag [the three handles](studio-proof/street-handles.jpg) for width, depth and floor count. Under **Settings** press **Lock** beside any rule to keep it through **Roll what is not locked**. Edits remain available even when held. Choose a straight, L or corner footprint. Pitch and porch belong to the house, sign and awning to the shop. Try comparing the four distances from left to right. Evening lights change with the seed.
 
 ```ts
 import { inSteps } from 'fresnel-engine';
@@ -159,7 +175,7 @@ xvfb-run -a node scripts/district-smoke.mjs --webgpu
 
 ## City and industry
 
-Under **Edit house → Building**, pick a style or open the Buildings page with one of these query strings. Use **300 m** to set an exact orbit radius without changing lens zoom. The **Hour** control re-paints the windows of the tower. A late shift leaves fewer desks lit than the start of the evening.
+Pick a kind at the bottom or open the page with one of these query strings. Use **From 300 m** to set an exact orbit radius without changing lens zoom. The **Hour** control re-paints the windows of the tower. A late shift leaves fewer desks lit than the start of the evening.
 
 | Selection | What to try |
 | --- | --- |
@@ -188,7 +204,7 @@ Triangle counts for one default parcel, without scenery. The factory row include
 
 Try the [stone tower](studio-proof/revised-stone.jpg) with its stepped crown [after dark](studio-proof/revised-stone-dusk.jpg) at `?style=stone`. In the [glass tower](studio-proof/revised-sidewalk.jpg), the generator samples the tone and roof height of a lot facing each elevation. The reflected horizon shifts with the viewer. It is an approximation, so moving cars and the background scenery do not appear in it. [Factory bays](studio-proof/revised-factory-dusk.jpg) now have whole panes. A brick course including its mortar is 75 mm. The pattern fades with screen resolution. Near windows are inset 15 cm and use the same room shader as the cottage within 28 m. On tall buildings this detail covers the low floors. The rooms are an optical effect.
 
-For [open decks](studio-proof/revised-garage.jpg), choose `?style=garage`. **Drive** follows the [ramp](studio-proof/revised-garage-up.jpg). **Brake** stops, **Reverse** backs down, and **Site** returns to the outside. The **↑** and **↓** keys work too. Starting with Reverse puts the car at the top. This is a guided test, with the front and rear axle heights setting the pitch. In code, use `garageTrack(recipe, metres)` for the route and `parkingHeight(recipe, floor, x, z)` in local coordinates for a floor or ramp height. A slot over empty space returns undefined.
+For [open decks](studio-proof/revised-garage.jpg), choose `?style=garage`. **Drive up** follows the [ramp](studio-proof/revised-garage-up.jpg). **Brake** stops, **Reverse** backs down, and **Outside** leaves the car. The **↑** and **↓** keys work too. Starting with Reverse puts the car at the top. This is a guided test, with the front and rear axle heights setting the pitch. In code, use `garageTrack(recipe, metres)` for the route and `parkingHeight(recipe, floor, x, z)` in local coordinates for a floor or ramp height. A slot over empty space returns undefined.
 
 The skyline uses four draws including the sky and waterfront. The five-style street walk hit eight draws and 56,339 triangles with no new pipelines. Both are software Chromium measurements. For each backend use an empty output directory.
 

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { buildReactingGround } from 'fresnel-engine/experimental';
-import { EngineLoop } from '../../../src/index';
+import { agxGradeNode, createAgxGradeUniforms, EngineLoop } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { WeatherSystem } from '../../../src/vfx/weather';
 import { createLab } from '../shell';
@@ -17,9 +17,12 @@ import { buildAround, buildCar, buildSpray, buildWalker, WHEEL } from './things'
 const load = startLoading('ground-tracks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 900);
+/** The film: clear colours and a good black, in place of the plain curve. */
+const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
 const pipeline = await GamePipeline.create(scene, camera, {
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false },
   bloomStrength: 0.35,
+  toneMapNode: (hdr) => agxGradeNode(hdr, grade),
   onFatal: load.fail,
   onLost: () => lost(),
 });
@@ -39,10 +42,10 @@ const sky = new GameSky(scene, pipeline, { hour: 9, clouds: false });
 
 /** How each ground is lit: where the sun stands (always low, so that tracks throw shadows), and the air. */
 const LOOKS: Record<Kind, { azimuth: number; elevation: number; haze: number; sun: number; env: number; exposure: number; weather: string }> = {
-  snow: { azimuth: 205, elevation: 12, haze: 0.22, sun: 1.7, env: 0.5, exposure: 0.8, weather: 'Snow falls and fills the tracks' },
-  sand: { azimuth: 232, elevation: 10, haze: 0.22, sun: 1.6, env: 0.5, exposure: 1, weather: 'Waves wash the beach' },
-  mud: { azimuth: 160, elevation: 13, haze: 0.9, sun: 1.3, env: 0.75, exposure: 1.1, weather: 'Rain' },
-  grass: { azimuth: 238, elevation: 11, haze: 0.3, sun: 1.6, env: 0.55, exposure: 1, weather: 'A light shower' },
+  snow: { azimuth: 205, elevation: 16, haze: 0.22, sun: 1.9, env: 0.38, exposure: 0.34, weather: 'Snow falls and fills the tracks' },
+  sand: { azimuth: 232, elevation: 16, haze: 0.22, sun: 2.2, env: 0.4, exposure: 0.35, weather: 'Waves wash the beach' },
+  mud: { azimuth: 160, elevation: 17, haze: 0.7, sun: 2, env: 0.5, exposure: 0.42, weather: 'Rain' },
+  grass: { azimuth: 238, elevation: 17, haze: 0.3, sun: 2.2, env: 0.38, exposure: 0.34, weather: 'A light shower' },
 };
 const asked = new URLSearchParams(location.search).get('ground') as Kind | null;
 let kind: Kind = asked && KINDS.includes(asked) ? asked : 'snow', weatherOn = true, above = false, walkerOn = true;
@@ -150,7 +153,9 @@ let bearing = 0.6, zoom = 1, settled = false;
 function view(dt: number): void {
   const s = car.state, tall = innerWidth / innerHeight < 0.8, { top, bottom, left, right } = lab.insets(), k = settled ? 1 - Math.exp(-dt * 1.5) : 1;
   // From the sunny side's far edge: towards the light every rut has a bright and a dark wall.
-  bearing += dt * 0.035;
+  // On the beach it stays on the land side, with the sea beyond.
+  if (kind === 'sand') bearing = 2.55 + 0.42 * Math.sin(clock * 0.045);
+  else bearing += dt * 0.035;
   const mid = above ? 0 : 0.55, tx = centre() + (s.x - centre()) * mid, tz = s.z * mid;
   if (above) {
     eye.set(centre() + 0.01, 47 * zoom * (tall ? 1.5 : 1), kind === 'sand' ? 15 : 13);
@@ -194,7 +199,8 @@ function go(next: Kind): void {
   sky.sunOverride = { azimuth: L.azimuth, elevation: L.elevation };
   sky.sunIntensity = L.sun;
   sky.envIntensity = L.env;
-  sky.exposure = L.exposure;
+  sky.hemiIntensity = 0.32;
+  grade.setExposure(L.exposure);
   settled = false;
   bearing = ((310 - L.azimuth) * Math.PI) / 180;
   path = 0.4;
@@ -221,6 +227,8 @@ const lab = createLab('ground-tracks', [
   { kind: 'buttons', buttons: [{ id: 'smooth', label: 'Smooth the ground', onClick: () => tracks.clear() }] },
 ], { tier });
 lab.setBackend(pipeline.backendName);
+// The ground is the page: the panel waits until it is asked for.
+lab.panel.classList.add('collapsed');
 const choose = (next: Kind) => {
   if (next === kind) return;
   const q = new URLSearchParams(location.search);
@@ -308,7 +316,7 @@ loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  pipeline, sky, lab, tracks, car: car.state, walker: walker.state, ground, camera, loop, go, choose, wheel: WHEEL,
+  pipeline, sky, lab, tracks, car: car.state, walker: walker.state, ground, camera, loop, grade, go, choose, wheel: WHEEL,
   /** Some seconds in one go, then one picture: for scripts on slow machines. */
   ahead(seconds: number) { for (let t = 0; t < seconds; t += 1 / 30) { move(1 / 30); draw(1 / 30); } },
 

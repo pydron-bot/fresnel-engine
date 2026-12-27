@@ -364,7 +364,7 @@ step.value.update(camera);`,
     cost: [
       ['Map', '2 pictures of 2048² (High) or 1024² (Phone), 4 bytes per point: 32 MB or 8 MB'],
       ['Draws', '1 for all prints of a frame, 1 for the slow fading (about 8 times a second), 1 where the map moves on'],
-      ['In a material', '1 texture. This page reads it five times per pixel for the shading of the walls'],
+      ['In a material', '1 texture. This page reads it seven times per pixel, to shade the walls of a rut'],
       ['Backends', 'WebGPU and WebGL 2'],
     ],
     snippet: `import { buildReactingGround } from 'fresnel-engine/experimental';
@@ -394,7 +394,7 @@ ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0
     ],
     cost: [
       ['Flares', '2 draws for all lights together: one checks what is hidden, one draws'],
-      ['Halos, beams and light pools', '1 draw for all of them'],
+      ['Halos, light pools, car lamps', '1 draw for all of them'],
       ['Rainbow', 'no draw and no texture: part of the sky'],
       ['Backends', 'WebGPU and WebGL 2'],
     ],

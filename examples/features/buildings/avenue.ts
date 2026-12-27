@@ -16,12 +16,12 @@ export function avenue(length: number, front: number, clearance = 18) {
         m.block(0xe3d2a4, sign * 27, -0.006, -7 - i * 2, 0.15, 0.007, 1.05);
       }
   }
-  m.block(0xa4b78a, 0, -0.31, 0, length + 800, 0.2, 800);
+  m.block(0xa4b78a, 0, -0.31, 0, length + 3200, 0.2, 3200);
   // Continue the asphalt to both junctions and across the meadow.
-  m.block(0x646c72, 0, -0.172, 0, length + 800, 0.09, 8);
+  m.block(0x646c72, 0, -0.172, 0, length + 3200, 0.09, 8);
   for (const s of [-1, 1]) {
     const end = s * (length / 2 + 6);
-    m.block(0x646c72, end, -0.174, 0, 11, 0.09, 800);
+    m.block(0x646c72, end, -0.174, 0, 11, 0.09, 3200);
     for (let j = -3; j <= 3; j++) m.block(0xf2eee2, end - s * 5, -0.12, j, 2, 0.02, 0.48);
     for (let j = 1; j <= 30; j++) {
       const x = end + s * (6 + j * 5);
@@ -71,6 +71,8 @@ export function avenue(length: number, front: number, clearance = 18) {
       const x = i * 3 - length / 2,
         z = wall + side * (2 + 5 * sample(i, 139)),
         h = 4 + 7 * sample(98, i);
+      // Nor do trees stand between the camera and a single building.
+      if (length < 100 && side === 1 && Math.abs(x) < 34) continue;
       m.block(0x815344, x, h * 0.31, z, 0.24, h * 0.66, 0.24);
       const tree = (j: number, r: number, y: number): [number, number, number] => [
         x + Math.sin((j * Math.PI) / 3) * r,

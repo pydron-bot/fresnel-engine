@@ -10,6 +10,9 @@ import {
 import { snowSparkle } from '../../../src/world/snowSparkle';
 import type { GroundKind, ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges stand the other way round has no defined result. */
+const fall = (high: number, low: number, x: any) => float(1).sub(smoothstep(low, high, x)); // eslint-disable-line @typescript-eslint/no-explicit-any
+
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const KINDS = ['snow', 'sand', 'mud', 'grass'] as const;
@@ -70,7 +73,7 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
   const noise = noisePicture();
   /** snow, sand, mud, grass */
   const uKind = uniform(new THREE.Vector4(1, 0, 0, 0));
-  const uCentre = uniform(0), uTime = uniform(0), uFront = uniform(14), uWet = uniform(0.3), uFlakes = uniform(0);
+  const uCentre = uniform(0), uTime = uniform(0), uFront = uniform(14), uWet = uniform(1), uFlakes = uniform(0);
   const uSun = uniform(new THREE.Vector3(0, 1, 0)), uSea = uniform(new THREE.Color(0x2a6d7d));
   const uSnap = uniform(new THREE.Vector2());
 
@@ -112,7 +115,7 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(points.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
 
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+  const material = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.9 });
   material.positionNode = Fn(() => {
     const at = positionGeometry.xz.add(uSnap).toVar();
     const { deform, fade } = tracks.sampleDeform(at);
@@ -132,16 +135,16 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
     rough.addAssign(mix(float(0.82), float(0.5), press).mul(uKind.x));
     // Sand: dry and pale, darker below the surface, dark and shining where the wave has been.
     const wet = clamp(wash.mul(1.1).add(smoothstep(uFront.sub(4.5), uFront.sub(1), at.y).mul(0.9)), 0, 1).toVar();
-    const dry = mix(vec3(0.6, 0.43, 0.27), vec3(0.8, 0.62, 0.42), mid.r.mul(0.7).add(fine.b.mul(0.3)));
+    const dry = mix(vec3(0.58, 0.41, 0.23), vec3(0.78, 0.6, 0.38), mid.r.mul(0.7).add(fine.b.mul(0.3)));
     const sandCol = mix(dry, dry.mul(vec3(0.58, 0.52, 0.47)), clamp(press.mul(0.7).add(soil.mul(0.1)), 0, 1))
       .add(rim.mul(0.05)).mul(float(1).sub(wet.mul(0.52)));
     col.addAssign(sandCol.mul(uKind.y));
     rough.addAssign(mix(float(0.92), float(0.22), wet).mul(uKind.y));
     // Mud: water stands in the ruts and in the hollows between.
-    const pool = clamp(smoothstep(0.3, 0.66, press).add(smoothstep(0.4, 0.27, wide.r.mul(0.6).add(mid.r.mul(0.4)))), 0, 1).mul(uWet).toVar();
-    const earth = mix(vec3(0.12, 0.072, 0.036), vec3(0.24, 0.16, 0.088), mid.g.mul(0.7).add(fine.b.mul(0.3)))
-      .mul(float(1).sub(press.mul(0.4))).add(rim.mul(vec3(0.05, 0.035, 0.02)));
-    col.addAssign(mix(earth, vec3(0.02, 0.022, 0.024), pool.mul(0.85)).mul(uKind.z));
+    const pool = clamp(smoothstep(0.3, 0.66, press).add(fall(0.4, 0.27, wide.r.mul(0.6).add(mid.r.mul(0.4)))), 0, 1).mul(uWet).toVar();
+    const earth = mix(vec3(0.06, 0.036, 0.019), vec3(0.135, 0.085, 0.046), mid.g.mul(0.7).add(fine.b.mul(0.3)))
+      .mul(float(1).sub(press.mul(0.4))).add(rim.mul(vec3(0.03, 0.02, 0.012)));
+    col.addAssign(mix(earth, vec3(0.02, 0.019, 0.017), pool.mul(0.9)).mul(uKind.z));
     rough.addAssign(mix(float(0.6), float(0.045), smoothstep(0.35, 0.8, pool)).mul(uKind.z));
     // Grass: green over brown; the standing blades are drawn on top of it near by.
     const turf = mix(vec3(0.1, 0.2, 0.045), vec3(0.27, 0.36, 0.09), wide.r.mul(0.55).add(mid.r.mul(0.45)));
@@ -152,8 +155,8 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
     const shore = at.y.add(sin(at.x.mul(0.75)).mul(0.38)).add(sin(at.x.mul(1.9).add(2.1)).mul(0.18)).sub(uFront).toVar();
     const sheet = smoothstep(-0.25, 0.35, shore).mul(uKind.y).toVar();
     const swash = texture(noise, at.mul(0.16).add(vec2(uTime.mul(0.012), uTime.mul(-0.03)))).toVar();
-    const froth = smoothstep(0.5, 0.62, swash.g.add(smoothstep(3.4, 0, shore).mul(0.24)).sub(smoothstep(0, 9, shore).mul(0.2)));
-    const lace = clamp(froth.mul(smoothstep(-0.2, 0.2, shore)).add(smoothstep(0.55, 0, shore.sub(0.15).abs())), 0, 1).mul(uKind.y).toVar();
+    const froth = smoothstep(0.5, 0.62, swash.g.add(fall(3.4, 0, shore).mul(0.24)).sub(smoothstep(0, 9, shore).mul(0.2)));
+    const lace = clamp(froth.mul(smoothstep(-0.2, 0.2, shore)).add(fall(0.55, 0, shore.sub(0.15).abs())), 0, 1).mul(uKind.y).toVar();
     const deep = mix(vec3(0.24, 0.3, 0.26), uSea, smoothstep(0, 16, shore));
     col.assign(mix(col, deep, sheet.mul(smoothstep(-0.2, 3, shore).mul(0.7).add(0.3))));
     col.assign(mix(col, vec3(0.9, 0.93, 0.92), lace.mul(0.86)));
@@ -163,6 +166,8 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
   const shared = looks.toVar();
   material.colorNode = shared.rgb;
   material.roughnessNode = shared.a;
+  // Loose ground swallows the glancing light that a smooth one would throw back; only what is wet shines.
+  material.specularIntensityNode = fall(0.75, 0.3, shared.a).mul(0.93).add(0.07);
   material.normalNode = Fn(() => {
     const tx = tracks.windowSize / tracks.resolution * 1.15;
     const look = (dx: number, dz: number): N => {
@@ -174,16 +179,16 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
     const land = vec2(wide(0.5, 0).sub(wide(-0.5, 0)), wide(0, 0.5).sub(wide(0, -0.5))).toVar();
     const here = tracks.sampleDeform(at);
     const calm = float(1).sub(clamp(here.deform.r.add(here.deform.g).mul(here.fade).mul(1.4), 0, 1)).toVar();
-    const near = smoothstep(46, 6, toEye.length()).toVar();
+    const near = fall(46, 6, toEye.length()).toVar();
     // Wind ripples in the sand, wiped out by whatever drove over them; a fine grain everywhere.
     const warp = texture(noise, at.mul(0.03)).toVar();
     const ripple = sin(at.x.mul(1.4).add(at.y.mul(5.4)).add(warp.r.mul(26))).mul(0.17).mul(warp.a.mul(0.9).add(0.35));
-    const dunes = vec2(ripple.mul(0.26), ripple).mul(calm).mul(near).mul(smoothstep(-1.5, -6, at.y.sub(uFront)));
+    const dunes = vec2(ripple.mul(0.26), ripple).mul(calm).mul(near).mul(fall(-1.5, -6, at.y.sub(uFront)));
     const g = texture(noise, at.mul(0.83)).toVar(), g2 = texture(noise, at.mul(0.17)).toVar();
     const grain = vec2(g.g.sub(0.5), g.b.sub(0.5)).mul(dot(uKind, vec4(0.1, 0.16, 0.3, 0.6))).mul(near)
       .add(vec2(g2.r.sub(0.5), g2.g.sub(0.5)).mul(dot(uKind, vec4(0.34, 0.12, 0.55, 0.3))));
     // Standing water is level, whatever lies under it.
-    const flat = float(1).sub(smoothstep(0.2, 0.09, shared.a)).toVar();
+    const flat = float(1).sub(fall(0.2, 0.09, shared.a)).toVar();
     const chop = texture(noise, at.mul(0.11).add(vec2(uTime.mul(0.01), uTime.mul(-0.024)))).toVar();
     const lap = vec2(chop.r.sub(0.5), chop.g.sub(0.5)).mul(0.42).mul(uKind.y);
     const s = slope.mul(1.25).add(dunes.mul(uKind.y)).add(grain).mul(flat).add(land).add(lap.mul(float(1).sub(flat)));
@@ -224,7 +229,7 @@ export function buildGround(tracks: ReactingGround, small: boolean) {
     const { deform, fade } = tracks.sampleDeform(root);
     const down = clamp(deform.r.mul(1.5).add(deform.b.mul(0.4)).mul(fade), 0, 1).toVar();
     const patch = texture(noise, root.mul(0.013)).level(float(0)).r.toVar();
-    const edge = smoothstep(field * 0.5, field * 0.36, root.sub(uFocus).length());
+    const edge = fall(field * 0.5, field * 0.36, root.sub(uFocus).length());
     const tall = seed.z.mul(0.26).add(0.17).add(patch.mul(0.2)).mul(edge).toVar();
     const turn = seed.w.mul(6.2832);
     const face = vec2(turn.cos(), turn.sin()), lean = vec2(face.y.negate(), face.x);

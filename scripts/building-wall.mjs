@@ -9,7 +9,7 @@ await server.listen();
 const browser = await launchGpuBrowser();
 try {
   const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
-  await page.goto(server.resolvedUrls.local[0] + 'features/buildings/index.html?backend=webgl&tier=phone');
+  await page.goto(server.resolvedUrls.local[0] + 'features/buildings/index.html?style=cottage&backend=webgl&tier=phone');
   await page.waitForFunction(() => window.__cottages?.ready);
   await page.evaluate(
     async (path) => {

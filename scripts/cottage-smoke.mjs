@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const host = await createServer({
-  cacheDir: 'node_modules/.vite-cottage',
+  cacheDir: process.env.BUILDINGS_CACHE ?? 'node_modules/.vite-cottage',
   server: { host: '127.0.0.1', port: 0, hmr: false },
   logLevel: 'error',
 });
@@ -126,7 +126,7 @@ try {
     await check();
     await close();
   }
-  const { p, close } = await open('webgl', '', portrait);
+  const { p, close } = await open('webgl', '&style=cottage', portrait);
   await capture(p, 'portrait');
   await p.locator('#edit').tap();
   await p.locator('#roll').tap();

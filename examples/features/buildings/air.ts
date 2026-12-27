@@ -19,6 +19,9 @@ import {
 } from 'three/tsl';
 import { sample } from '../../../src/experimental/buildings/layout';
 
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges stand the other way round has no defined result. */
+const fall = (high: number, low: number, x: any) => float(1).sub(smoothstep(low, high, x)); // eslint-disable-line @typescript-eslint/no-explicit-any
+
 /** One picture of soft noise that repeats: clouds and ripples both read it. */
 function noisePicture(side = 256) {
   const data = new Uint8Array(side * side * 4);
@@ -107,19 +110,19 @@ export function air(small: boolean) {
     ).toVar();
     const near = dot(d, u.sun).max(0).toVar();
     // The low sun warms one side of the sky and leaves the other blue.
-    base.assign(mix(base, u.glow, near.pow(5).mul(0.55).mul(u.strength).mul(smoothstep(0.5, 0, up))));
+    base.assign(mix(base, u.glow, near.pow(5).mul(0.55).mul(u.strength).mul(fall(0.5, 0, up))));
     base.addAssign(u.glow.mul(near.pow(1400).mul(0.9).add(near.pow(90).mul(0.2)).add(near.pow(14).mul(0.1))).mul(u.strength.mul(0.7).add(0.3)));
     // Two layers of cloud on a high flat ceiling, thinner towards the horizon.
     const plane = d.xz.div(up.add(0.09)).toVar();
     const broad = texture(noise, plane.mul(0.055).add(vec2(u.time.mul(0.0011), 0.31))).r,
       fine = texture(noise, plane.mul(vec2(0.19, 0.31)).add(vec2(u.time.mul(0.0019), 0))).g;
     const body = smoothstep(0.52, 0.8, broad.mul(0.72).add(fine.mul(0.36))).mul(smoothstep(0.02, 0.2, up)).toVar();
-    const lit = mix(u.shade, u.cloud, smoothstep(0.62, 0.3, fine).mul(0.55).add(near.pow(3).mul(0.6)).clamp(0, 1));
+    const lit = mix(u.shade, u.cloud, fall(0.62, 0.3, fine).mul(0.55).add(near.pow(3).mul(0.6)).clamp(0, 1));
     base.assign(mix(base, lit, body.mul(0.72)));
     // Stars, where the sky is dark enough.
     const cell = d.xz.div(up.add(0.35)).mul(120).toVar();
     const pick = dot(cell.floor(), vec2(12.9898, 78.233)).sin().mul(43758.5453).fract();
-    const spot = smoothstep(0.32, 0.02, cell.fract().sub(0.5).length());
+    const spot = fall(0.32, 0.02, cell.fract().sub(0.5).length());
     base.addAssign(
       vec3(0.85, 0.9, 1).mul(
         spot
@@ -213,7 +216,7 @@ export function air(small: boolean) {
         const slope = wave(0.013, 0.003, 0.004)
           .mul(0.5)
           .add(wave(0.06, -0.009, 0.012).mul(0.8))
-          .add(wave(0.23, 0.02, 0.03).mul(smoothstep(190, 30, far)).mul(0.9))
+          .add(wave(0.23, 0.02, 0.03).mul(fall(190, 30, far)).mul(0.9))
           .toVar();
         // Far water is seen edge on, so a mirrored light is drawn out into a long upright streak: a few looks into the
         // mirror above one another, all moved by the same ripple.

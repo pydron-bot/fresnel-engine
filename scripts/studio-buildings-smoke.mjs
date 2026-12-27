@@ -14,7 +14,7 @@ const local = { host: '127.0.0.1', port: 0 };
 const host = prod
   ? await preview({ preview: local })
   : await createServer({
-      cacheDir: 'node_modules/.vite-buildings',
+      cacheDir: process.env.BUILDINGS_CACHE ?? 'node_modules/.vite-buildings',
       server: { ...local, hmr: false },
       logLevel: 'error',
     });
