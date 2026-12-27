@@ -251,7 +251,7 @@ function finish(
     const pane = attribute<'vec4'>('pane', 'vec4');
     const delta = positionWorld.sub(cameraPosition);
     const dist = delta.length();
-    If(wall.z.equal(-1).and(dist.lessThan(28)), () => {
+    If(wall.z.add(1).abs().lessThan(0.5).and(dist.lessThan(28)), () => {
       const ray = delta.normalize();
       const room = interiorRoom({
         gx: wall.x.sub(0.5).mul(pane.z),
@@ -279,7 +279,8 @@ function finish(
     });
     const tint = attribute<'vec3'>('color', 'vec3');
     const result = surface.mul(tint).toVar();
-    If(wall.z.equal(-2), () => {
+    // Varyings are perspective interpolated, even for a constant pane ID.
+    If(wall.z.lessThan(-1.5), () => {
       const ray = delta.normalize();
       const variation = wall.x.floor().mul(0.337).add(wall.y.floor().mul(0.749)).fract();
       const cosine = dot(ray, vec3(pane.x, 0, pane.y))
