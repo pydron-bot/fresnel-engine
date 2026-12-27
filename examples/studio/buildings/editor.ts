@@ -60,7 +60,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
   pane.prepend(renderer.domElement);
   scene.background = new T.Color(0xc8e1ea);
-  const floor = new T.GridHelper(600, 300, 0x778e98, 0xa7c8d0);
+  const floor = new T.GridHelper(600, 100, 0x778e98, 0xa7c8d0);
   floor.position.y = -0.24;
   scene.add(floor);
   orbit.enablePan = false;
@@ -113,10 +113,28 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
         key === 'depth' ? bounds.min.z : key === 'width' || key === 'floors' ? bounds.max.z : center.z,
       ).project(camera);
       const clamp = (v: number, n: number) => Math.max(24, Math.min(n - 24, v));
-      let x = clamp(((point.x + 1) * w) / 2, w),
-        y = clamp(((1 - point.y) * h) / 2, h);
-      for (let i = 0; i < 6 && occupied.some(([a, b]) => Math.abs(a - x) < 46 && Math.abs(b - y) < 46); i++)
-        x = clamp(x + (x < w / 2 ? 48 : -48), w);
+      const left = ((point.x + 1) * w) / 2,
+        top = ((1 - point.y) * h) / 2;
+      const side = key === 'depth' || key === 'floors' ? -1 : 1;
+      // Offset narrow towers' handles to either side. Pick the nearest
+      // free position even if orbiting projects two corners together.
+      const edge = side < 0 ? Math.min(left, w / 2 - 54) : Math.max(left, w / 2 + 54);
+      let x = clamp(edge, w),
+        y = clamp(top, h);
+      const taken = (u: number, v: number) =>
+        occupied.some(([a, b]) => Math.abs(a - u) < 46 && Math.abs(b - v) < 46);
+      if (taken(x, y)) {
+        let best = Infinity;
+        for (let i = 24; i <= w - 24; i += 12)
+          for (let j = 24; j <= h - 24; j += 12) {
+            const score = (i - edge) ** 2 + (j - top) ** 2;
+            if (score < best && !taken(i, j)) {
+              x = i;
+              y = j;
+              best = score;
+            }
+          }
+      }
       occupied.push([x, y]);
       b.style.left = x + 'px';
       b.style.top = y + 'px';
@@ -336,6 +354,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     }
   }
   try {
+    dialog.setAttribute('aria-busy', 'true');
     document.body.append(dialog);
     dialog.showModal();
     settings();

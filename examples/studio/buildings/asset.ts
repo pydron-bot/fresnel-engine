@@ -65,6 +65,13 @@ function timber(r: CottageRecipe) {
     const ctx = c.getContext('2d')!,
       img = ctx.createImageData(c.width, c.height);
     img.data.set(materialPixels().subarray(0, img.data.length));
+    // The house shader reads weathering from alpha. glTF would cut
+    // holes where the thatch should be darker, so bake it into RGB.
+    for (let i = 0; i < img.data.length; i += 4) {
+      const shade = 0.82 + (0.18 * img.data[i + 3]) / 255;
+      for (let j = i; j < i + 3; j++) img.data[j] *= shade;
+      img.data[i + 3] = 255;
+    }
     ctx.putImageData(img, 0, 0);
   }
   const positions: number[] = [],
