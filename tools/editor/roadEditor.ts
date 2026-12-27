@@ -192,6 +192,34 @@ export async function startRoads() {
     point = 0;
     map();
   };
+  // After dragging on the canvas Chromium can suppress the compatibility click
+  // on the next tap. Commit a stationary touch on release and consume that click.
+  for (const button of document.querySelectorAll('nav button')) {
+    if (!(button instanceof HTMLButtonElement)) continue;
+    let start: Touch | undefined;
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        start = e.touches.length === 1 ? e.touches[0] : undefined;
+      },
+      { passive: true },
+    );
+    button.addEventListener(
+      'touchend',
+      (e) => {
+        const t = e.changedTouches[0];
+        if (!start || e.touches.length || t.identifier !== start.identifier || !e.cancelable) return;
+        if (
+          Math.hypot(t.clientX - start.clientX, t.clientY - start.clientY) > 10 ||
+          document.elementFromPoint(t.clientX, t.clientY) !== button
+        )
+          return;
+        e.preventDefault();
+        button.click();
+      },
+      { passive: false },
+    );
+  }
   get('edit').onclick = map;
   for (const mode of ['orbit', 'drive'] as const)
     get(mode).onclick = () => {
