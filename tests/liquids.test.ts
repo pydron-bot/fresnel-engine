@@ -166,6 +166,24 @@ describe('objects and a liquid that answers late', () => {
     expect(sunkNow({ ...jet, wet: 0.5 }, 0.6, 0.115)).toBe(1);
   });
 
+  it('float as deep on every tier of the version without WebGPU', () => {
+    const over = [LIQUID_TIER_BUDGETS.phone, LIQUID_TIER_BUDGETS.ultra].map(({ cpuParticles }) => {
+      const s = new CpuLiquidSolver(cpuParticles, 24, 15, 15, 'still');
+      s.dropFloater('duck', -0.26, 0.45, 0.14);
+      s.dropFloater('crate', 0.34, 0.45, -0.1);
+      for (let step = 0; step < 700; step++) s.step(0.0054);
+      const surface = Array.from(s.py).sort((a, b) => a - b)[Math.floor(cpuParticles * 0.95)];
+      return s.floaters.map((b) => b.y - surface);
+    });
+    // The duck's middle rides about 8 cm over the topmost particles and the crate's about 5 cm, on 2,000 and on 3,400.
+    for (const [duck, crate] of over) {
+      expect(Math.abs(duck - 0.08), `duck: ${duck}`).toBeLessThan(0.013);
+      expect(Math.abs(crate - 0.052), `crate: ${crate}`).toBeLessThan(0.013);
+    }
+    expect(Math.abs(over[0][0] - over[1][0]), 'the duck between the tiers').toBeLessThan(0.012);
+    expect(Math.abs(over[0][1] - over[1][1]), 'the crate between the tiers').toBeLessThan(0.012);
+  }, 30_000);
+
   it('never leave faster than the liquid that pushes them, however much of it there is', () => {
     const { radius, density, mass } = FLOATER_SPECS.duck;
     for (const cells of [1, 100, 10_000]) {
