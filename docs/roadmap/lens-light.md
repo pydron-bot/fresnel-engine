@@ -1,8 +1,10 @@
 # Light in the lens
 
-What strong light does to a camera and to the air: flares, glare, bloom, halos round lamps in mist and rain, and a rainbow. All of it is in the engine; this page puts it on one harbour road.
+What strong light does to a camera and to the air: flares, glare, bloom, halos round lamps in mist and rain, and a rainbow. Here they are together on one harbor road.
 
-Try it at `/features/lens-light/index.html`. The evening goes on by itself: a low sun behind a lighthouse, mist, night rain. After a rest comes the rainbow. Pick a moment to stay there, and drag to look around. `?moment=mist` opens one directly.
+[Light in the lens](../../examples/features/lens-light/index.html)
+
+The evening goes on by itself: a low sun behind a lighthouse, mist, night rain, and then a rainbow. Pick a moment to stay there, and drag to look around.
 
 ## Flares
 
@@ -11,18 +13,22 @@ import type { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { FLARES, LensFlares, type QualityTier } from 'fresnel-engine';
 import type { GamePipeline } from 'fresnel-engine/webgpu';
 
-declare const pipeline: GamePipeline, tier: QualityTier, camera: PerspectiveCamera, toSun: Vector3;
+declare const pipeline: GamePipeline, tier: QualityTier;
+declare const camera: PerspectiveCamera, toSun: Vector3;
 
 const flares = new LensFlares({ tier });
 pipeline.setLateLayer(flares); // over everything, bloom included
-const sun = { key: 'sun', kind: FLARES.sun, far: true, x: 0, y: 1, z: 0, level: 1, r: 1, g: 0.8, b: 0.5 };
+const sun = {
+  key: 'sun', kind: FLARES.sun, far: true,
+  x: 0, y: 1, z: 0, level: 1, r: 1, g: 0.8, b: 0.5,
+};
 
 export function frame(dt: number, mist: number): void {
   flares.air = mist;
   flares.begin();
   sun.x = toSun.x; sun.y = toSun.y; sun.z = toSun.z;
   flares.offer(sun);
-  // Lamps and headlights the same way: FLARES.lamp, FLARES.headlight, FLARES.spotlight.
+  // The same for FLARES.lamp, FLARES.headlight and FLARES.spotlight.
   flares.update(dt, camera);
 }
 ```
@@ -35,7 +41,7 @@ Offer every light in every frame and keep the objects. The strongest are drawn. 
 
 ## Rainbow
 
-There is nothing to place. When it rains and the sun stands between about 1° and 38°, `GameSky` draws the bow opposite the sun, at 42°, with the fainter second bow outside it in the reversed order of colours. It needs a camera that looks away from the sun. Clouds in front of the sky hide it; the page adds the same bow to its own clouds with `rainbowTerms`.
+There is nothing to place. When it rains and the sun stands between about 1° and 38°, `GameSky` draws the bow opposite the sun, at 42°, with the fainter second bow outside it in the reversed order of colors. It needs a camera that looks away from the sun. Clouds in front of the sky hide it; the page adds the same bow to its own clouds with `rainbowTerms`.
 
 ## What it costs
 

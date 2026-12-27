@@ -2,28 +2,35 @@
 
 A coat of fur on a mesh or a skinned mesh. It bends under a finger and rises again, moves in the wind, lags behind when the animal moves, clumps and darkens when it is wet, and glows at its edge against the light.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](https://deeek.org/fresnel-engine/features/fur/index.html): brush a fox, wet it, and change its coat.
+It is in `fresnel-engine/experimental`, so names may still change between releases.
+
+[Fur you can brush](../../examples/features/fur/index.html)
 
 ## Use it
 
 ```ts
-import { PerspectiveCamera, Raycaster, SkinnedMesh, Vector3, type DirectionalLight, type WebGPURenderer } from 'three/webgpu';
+import {
+  PerspectiveCamera, Raycaster, SkinnedMesh, Vector3,
+  type DirectionalLight, type WebGPURenderer,
+} from 'three/webgpu';
 import type { QualityTier } from 'fresnel-engine';
 import { FUR_SHADOW_LAYER, FurCoat } from 'fresnel-engine/experimental';
 
-declare const fox: SkinnedMesh, sun: DirectionalLight, tier: QualityTier, camera: PerspectiveCamera, renderer: WebGPURenderer, finger: Raycaster;
+declare const fox: SkinnedMesh, sun: DirectionalLight, tier: QualityTier;
+declare const camera: PerspectiveCamera, renderer: WebGPURenderer;
+declare const finger: Raycaster;
 
 const fur = new FurCoat(fox, {
   tier,
   coat: 'fox', // or silky, lamb, velvet, winter, or a FurLook of your own
   groom(point, normal, out) {
-    out.way.set(0, -1, -0.3); // down and back; it is laid onto the skin for you
-    out.length = point.y > 0.4 ? 0.012 : 0.035; // metres
+    out.way.set(0, -1, -0.3); // down and back; it is laid on the skin
+    out.length = point.y > 0.4 ? 0.012 : 0.035; // meters
     out.light = normal.z > 0.6 ? 1 : 0; // a white chest
   },
 });
 sun.shadow.camera.layers.enable(0);
-sun.shadow.camera.layers.enable(FUR_SHADOW_LAYER); // strands throw shadows too
+sun.shadow.camera.layers.enable(FUR_SHADOW_LAYER); // strands too
 
 export function frame(dt: number): void {
   fur.wind.set(0.4, 0, 0.1);
@@ -33,11 +40,15 @@ export function frame(dt: number): void {
 const last = new Vector3();
 export function drag(): void {
   const hit = fur.hit(finger.ray);
-  if (hit) fur.brush(hit.point, hit.point.clone().sub(last), { radius: 0.035, pressure: 0.7 });
-  if (hit) last.copy(hit.point);
+  if (!hit) return;
+  const moved = hit.point.clone().sub(last);
+  fur.brush(hit.point, moved, { radius: 0.035, pressure: 0.7 });
+  last.copy(hit.point);
 }
 
-export const rain = (much: number): void => { fur.wet = much; }; // 0 dry, 1 dripping
+export function rain(much: number): void {
+  fur.wet = much; // 0 dry, 1 dripping
+}
 ```
 
 `grow('winter', 1.5)` lets one coat grow into another. `flingDrops()` throws the drops off; lower `wet` meanwhile. `field.hold` and `field.rise` say how long a stroke stays and how slowly it rises.
@@ -54,12 +65,12 @@ It is asked once for each point of the mesh, while loading.
 |---|---|---|
 | `way` | Which way the fur lies | Down |
 | `flat` | 0 stands, 1 lies flat | 0.7 |
-| `length` | Metres. 0 is bare skin | 0.03 |
+| `length` | Meters. 0 is bare skin | 0.03 |
 | `light`, `dark` | How much of the coat's light and dark tone | 0 |
 | `thick` | How close it stands | 1 |
 | `open` | How much light reaches the place. Above 1 the skin is thin and light shines through, as in an ear | 1 |
 
-Everything else is the coat's: a `FurLook` of 21 numbers and colours, such as how much the strands lean together, curl, hang, and shine.
+Everything else is the coat's: a `FurLook` of 21 numbers and colors, such as how much the strands lean together, curl, hang, and shine.
 
 ## What it draws
 
@@ -76,11 +87,11 @@ Phones draw layers of the skin, one above the other, with a spot where each hair
 
 Strands take 48 bytes each: 7.6 MB on High, 15.6 MB on Ultra. If you give `limits: { strands }` alone, that is all there are; add `under` for an undercoat.
 
-From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn. Their number falls as fast as their size on the screen. At four times that distance the layers or the skin take over, and at thirteen times only the skin is left. Set `detail` to keep a level.
+From `near` meters on (2.2 if you don't say), fewer and wider strands are drawn. Their number falls as fast as their size on the screen. At four times that distance the layers or the skin take over, and at thirteen times only the skin is left. Set `detail` to keep a level.
 
 ## How it works
 
-- **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the colour of the hair, and light that comes through from behind, seen along the edge of the body where only fur is in its way. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
+- **Light** follows Kajiya and Kay, and Marschner in short: a white highlight, a second one in the color of the hair, and light that comes through from behind, seen along the edge of the body where only fur is in its way. How deep a spot lies in the coat, seen from the light, decides how much of it arrives.
 - **Brushing** is one small texture with a value for each point of the mesh: which way, how hard, and when. The shader works out from the time what is left of it, so a coat at rest sends nothing. While you brush, the whole texture is sent once a frame: 350 kB for the fox on High, 76 kB on a phone.
 - **Lagging behind** comes from a second set of bones, each number on a spring. The tips follow those.
 - **Water** pulls the strands of a tuft together, darkens them and makes the highlight narrow.

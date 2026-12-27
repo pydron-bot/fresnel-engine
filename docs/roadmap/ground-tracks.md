@@ -2,7 +2,11 @@
 
 Wheels, boots, crates, blasts and boat hulls press into snow, sand, mud and grass. The marks have depth, a raised edge, bare soil and water, and each ground forgets them in its own time.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. Try it at `/features/ground-tracks/index.html`: a small car and a walker leave their tracks by themselves. Press and hold, and the car comes to your finger. The arrow keys work too. Curbside uses the same map for its yards, beaches and winter roads.
+It is in `fresnel-engine/experimental`, so names may still change between releases.
+
+[Ground that remembers](../../examples/features/ground-tracks/index.html)
+
+Press and hold, and the car comes to your finger. The arrow keys work too. Curbside uses the same map for its yards, beaches and winter roads.
 
 ## Use it
 
@@ -14,18 +18,24 @@ import { buildReactingGround } from 'fresnel-engine/experimental';
 declare const renderer: WebGPURenderer, scene: Scene;
 
 // attachOverlay false: your own ground material reads the map.
-const ground = buildReactingGround(renderer, scene, { fiveLane: false, uniformKind: 'snow', attachOverlay: false });
+const ground = buildReactingGround(renderer, scene, {
+  fiveLane: false, uniformKind: 'snow', attachOverlay: false,
+});
 await ground.prepare(renderer); // while loading: nothing compiles later
 
-// In that material: r depth, g raised edge, b bare soil, a water. fade is 0 where the map ends.
+// In that material: r depth, g raised edge, b bare soil, a water.
+// fade is 0 where the map ends.
 export const { deform, fade } = ground.sampleDeform(positionWorld.xz);
 
 const env = { wetness: 0, snowRate: 0.1, waveFrontZ: 0, waveActive: false };
 let rolled = 0;
 /** A wheel that went from a to b since the last frame. */
-export function roll(ax: number, az: number, bx: number, bz: number): void {
+export function roll(
+  ax: number, az: number, bx: number, bz: number,
+): void {
   rolled += Math.hypot(bx - ax, bz - az);
-  ground.stamp({ shape: 'tire', ax, az, bx, bz, width: 0.17, phase: rolled });
+  const phase = rolled, width = 0.17;
+  ground.stamp({ shape: 'tire', ax, az, bx, bz, width, phase });
 }
 export function frame(dt: number, player: { x: number; z: number }): void {
   ground.update(dt, player.x, player.z, env);
