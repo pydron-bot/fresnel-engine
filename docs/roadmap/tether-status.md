@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 95 complete (`feat/curbside-fire` @ `f082523d`, ready for review)
+
+- Merged `origin/main` (`58a9f957` / `9.0.0-rc.85`) cleanly into `feat/curbside-fire`.
+- **Changes:**
+  - `src/experimental/fireVolume/fireVolume.ts`: raised `baseBrightness` (`0.82 → 1.18`) and `temperature` (`2450 → 2550`) so night fire matches/exceeds flipbook size & brightness; tightened `fireRainResponse()` (`flameMul: 1 - r*0.82`, `heatMul: 1 - r*0.80`, `sootGlowMul: 1 - r*0.94`, `smokeMul: 1 + r*1.15`, `steamBlend: r*0.92`, `#d8dfe6`) and wired `sootGlow` in `setRain()` + rain multipliers in `trigger()` so heavy rain turns orange clouds into cool billowing steam with low flames.
+  - `src/experimental/fireVolume/library/SceneVolumeRenderer.ts`: smooth `inSmoke` proximity LOD (`outDist` `6.0 m → 0.5 m` smoothstep) lowering `effectiveSteps` (`32 → 6`), switching `effectiveFilter` to `trilinear` above `0.35`, enabling `effectiveHalfRes` (`halfResolution || inSmoke > 0.05`), calling `this.fit()` first, and retaining slice targets via `wantHalfRes`.
+  - `examples/curbside-city/curbsideFx.ts`: enabled `halfResolution: true` so half-res depth slices allocate behind the loading screen (zero mid-play alloc stutter) and screen-rect cull at distance.
+- **Measured on Quadro P1000 (`1280×720`, WebGPU `ultra`, `f32` fallback, `ERRS []`):**
+  - **Detonation-synced `OFF` vs `ON` (`t0` anchored at `target.wrecked === true`, same seed/car/camera down road axis):**
+    - Day `20 m`: net `FireVolume` **`-0.13` to `+0.13 ms`** (`64–71k` voxels, `sliceFrac: 0.12–0.13`, `25.82 MiB`).
+    - Night `20 m`: net **`+0.42` to `+0.60 ms`** (`30–45k` voxels, `sliceFrac: 0.06–0.09`); equal or taller/brighter fireball & rising flame tongue at `+0.3/+1.0/+3.0 s`, both match lingering smoke at `+8.0 s`.
+    - Night `10 m`: net **`+1.32` to `+1.59 ms`** (`45–67k` voxels, `sliceFrac: 0.52–0.60`).
+    - Rain `20 m` (`0.9`): net **`-0.28` to `+0.04 ms`** (`35–82k` voxels) — billowing cool white-grey steam and low dampened flames, zero orange cloud.
+  - **Camera inside smoke plume:** **`+7.40 ms` (`18.99 ms`) → `+2.37 ms` (`13.12 ms`, `47,616` voxels, `6` steps, clean haze)** — PASS `<= 3.0 ms`. *(Honest note: `5` steps with simultaneous `volFires: 1 + exps: 1` at `56k` voxels was visibly speckled and `+4.07 ms`, so the floor was restored to `6` steps.)*
+- `tests/fireVolume.test.ts`: **9/9 passed**.
+- **Report & proofs:** `docs/benchmarks/j95_curbside_fire.md` + `j95_proof/{j95_day20_timeline,j95_night20_timeline,j95_night10_rain_smoke}.webp` on `feat/curbside-fire`.
+
 ## 2026-12-27 — Job 90 complete (`feat/curbside-fire` @ `6f63ccc1`, ready for review)
 
 - Branched from `origin/main` (`65cd9db9`), merged `origin/feat/fire-volume` (`71a57ad5`). *(No `wip/` fire-review branch or fire-review note appeared on `origin` as of `03:22 UTC`.)*
