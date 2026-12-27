@@ -60,3 +60,13 @@ node tools/editor/town-smoke.mjs --draw
 ROADMAP_SHOTS=/tmp/harbour node tools/editor/town-smoke.mjs --webgpu
 node tools/editor/roads-smoke.mjs
 ```
+
+## What slowed down the redraw
+
+The shipped example is seeded in code. To check what someone can actually do in the editor I repeated the layout through the buttons and canvas with Playwright (`--draw`). I deleted the streets and wood, drew a level span by tapping on dry land either side of the inlet, set the threshold, drew both side streets, filled the frontages and planted the wood. This checks the same features, not exact point coordinates or house types. The touch run produced two crossings, a bridge and 28 buildings.
+
+- Clearing the map takes a trip to Style for each road, then a separate trip to Woodland. A fresh copy with empty roads would help.
+- Drawing on the water picks up the seabed. I had to plan the bridge endpoints from shore. A deck height lock and a preview before Finish would help.
+- I had to reopen Town for each street and remember the direction of the first segment to choose the bank. Show a direction arrow and a frontage preview before Apply.
+- Pinning and planting mean matching an ID or coordinates to the map. Let me tap a building or draw a wood directly.
+- Collapsing a section used to lose a changed side or spacing. That was fixed during this pass and has a browser check.

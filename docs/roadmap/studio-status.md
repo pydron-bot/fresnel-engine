@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 38 · Harbour town · feat/studio-towns
+
+From wip/showcase 43d2bef2. [Guide, 12 pictures and redraw friction](studio-towns.md). New entry in Worlds, or open `world.html?world=town`. Roads, sidewalks, signal control, navigation tiles, frontage fill, pinned houses, woodland and spaced furniture share one undo history. Play starts automatically. The built-in town has 26 houses and 96 props. The control-only touch redraw with a different frontage pattern produced 28 houses, a bridge, two crossings and a wood.
+
+The 33 targeted road, town and API checks passed. Software WebGPU on phone and desktop passed all six views each, same 632,781 bytes from the CLI and Studio. Peak phone counts across views were 62 draws and 155,745 triangles, with zero pipelines after lighting warm-up. The larger test run is in progress. Devices remain unmeasured. Traffic follows alignments and turns round at the ends. Changing light restarts it.
+
+**Suggested release text** — Draw a street and watch traffic obey the lights. Grow a neighbourhood beside it and pin favourite buildings. Visit Harbour town at dusk, ride in a car and build the same streets for your game.
+
 ## Job 35 · roads review fixes pushed · feat/studio-roads
 
 Merged rc.85 at 58a9f957. All seven review points are in. 14 road tests passed, including two thresholds of ±7.5 m with Bridge / tunnel at 8 m, 49 crossings across R1, both R3 approaches, a lane on a tunnel roof and clearance under a bridge. The browser drive passed on software WebGL 2 and WebGPU with touch and mouse. I checked all 28 frames. Escape in mid-stroke, undo by gesture, a stale tab and backup of unreadable data all passed. The two-tab test uses a shared browser context. The complete rc.85 regression run is still in progress.
