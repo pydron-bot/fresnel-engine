@@ -250,6 +250,7 @@ const PAGES = [
   { name: 'curbside-front-door', path: 'curbside-front-door/index.html', keys: ['ArrowDown', 'ArrowUp'], vulkan: true, waitFrames: 2 },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
+  { name: 'first-game', path: 'first-game/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyE'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
   { name: 'cloud-lab', path: 'cloud-lab/index.html', query: 'tier=medium&at=below', keys: ['KeyW', 'Space'], vulkan: true, waitFrames: 3 },
   // Explosions, fire and smoke (EffectsSystem in the late layer): the car explosion, the chain, the burning wreck and

@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #1a1626; color: #fff4e2;
+  font: 500 17px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+#loading { position: fixed; z-index: -1; inset: 45% 0 auto; margin: 0; text-align: center; opacity: 0.8; }
+#hud, #hint {
+  position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); padding: 5px 16px; border-radius: 20px;
+  background: #140e2480; text-align: center; white-space: nowrap; pointer-events: none;
+}
+#hud { top: max(12px, env(safe-area-inset-top)); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hint { top: calc(max(12px, env(safe-area-inset-top)) + 46px); }
+#hud:empty, #hint:empty { display: none; }
+#card {
+  position: fixed; inset: 0; z-index: 20; padding: 24px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(circle at 50% 45%, #140e2466, #140e2400 65%);
+}
+#card[hidden] { display: none; }
+/* While a card is up, nothing else is. */
+body:has(#card:not([hidden])) :is(#hud, #hint, .fe-touch-root) { visibility: hidden; }
+#card h1 { margin: 0; font: 700 clamp(44px, 12vmin, 92px)/1 Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; text-shadow: 0 2px 24px #0008; }
+#card p { margin: 0; max-width: 36em; text-wrap: balance; text-shadow: 0 1px 8px #000c; white-space: pre-line; }
+#card button {
+  margin-top: 10px; min-width: 190px; min-height: 56px; padding: 0 30px; border: 0; border-radius: 28px;
+  background: #ffb347; color: #2a1505; font: 700 19px/1 system-ui, -apple-system, sans-serif; cursor: pointer; box-shadow: 0 6px 26px #ff8a2a66;
+}
+#card button:active { transform: scale(0.96); }

@@ -92,6 +92,7 @@ export default defineConfig({
       },
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
+        firstGame: resolve(__dirname, 'examples/first-game/index.html'),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
