@@ -21,6 +21,7 @@ import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
 import { islandBuildingSteps } from './islandBuildings';
 import { islandBounds, islandGroundSteps } from './islandGround';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import type { Canopy } from './mountainLand';
 import type { IslandField } from './islandField';
 import {
@@ -60,6 +61,8 @@ export interface IslandLookOptions {
   lift?: WorldLift | null;
   /** True when `StormSea` renders the map's sea/lake surface (suppresses flat painted sea + discards submerged seabed). */
   hasStormSea?: boolean;
+  /** Per-town reacting ground map sampled inside `islandGround` and snow-covered `islandPaving`. */
+  reactGround?: ReactingGround | null;
 }
 
 export interface IslandLook {
@@ -114,7 +117,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
-  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift, opts.hasStormSea === true);
+  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift, opts.hasStormSea === true, opts.reactGround ?? null);
   // After the opaque buildings, cars, kerbs and trees (0), so early-Z skips hidden ground pixels, and after the paving
   // (0.15), which writes depth; still before the highway verge (0.5).
   ground.mesh.renderOrder = 0.2;
@@ -134,7 +137,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const geo = opts.lift ? yield* opts.lift.drapeSteps(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted, reactGround: opts.reactGround ?? null });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
@@ -180,7 +183,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks over the ground's yards.
   yield 'houses';
   if (city) {
-    const cityZonesMesh = buildCityZones(map, ao);
+    const cityZonesMesh = buildCityZones(map, ao, 0.058, opts.reactGround ?? null);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
       yield* laid.lay(cityZonesMesh.geometry);

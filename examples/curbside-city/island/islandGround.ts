@@ -22,6 +22,8 @@ import type { RoadGraph } from './roadGraph';
 import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
+import { applyReactGroundToTerrainColor } from './reactGroundHook';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
@@ -227,7 +229,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 }
 
 /** {@link createIslandGround} in small steps; `made`: the map's field, where someone has baked it already. */
-export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false): Steps<IslandGround> {
+export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false, reactGround: ReactingGround | null = null): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
@@ -246,6 +248,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const { quay } = placeFor(map.id).ground;
   if (quay) mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
+  const soft = property('float', 'islGroundSoft');
   /** How much of the pixel is water, and the lights that lie on it (added over the haze: they carry through it). */
   const isSea = property('float', 'islSea');
   const lights = property('vec3', 'islSeaLights');
@@ -254,7 +257,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const skyTint = worldLight.skyTint;
 
   const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
-    if (shore) return shore.land(w, sand, wpx, glow);
+    if (shore) return shore.land(w, sand, wpx, glow, soft);
     if (rural) {
       const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
       const m = ubMist(w, float(0), 0.9);
@@ -266,6 +269,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       const onCity = (textureLoad(urban, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r.greaterThan(0.5);
       const c = vec3(0).toVar();
       If(onCity, () => {
+        soft.assign(0);
         c.assign(cityYardColour(w, wpx, cityAo));
       }).Else(() => {
         c.assign(islandGrass(w, sand));
@@ -275,6 +279,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     if (quay) {
       const wear = ubNoise(w.mul(0.21)).toVar();
       const verge = smoothstep(124, 143, abs(w.y).add(wear.mul(9)));
+      soft.assign(verge);
       const grit = ubNoise(w.mul(7.2)).sub(0.5).mul(float(1).sub(smoothstep(0.07, 0.25, wpx)));
       const ballast = mix(srgb(0.38, 0.39, 0.4), srgb(0.52, 0.5, 0.45), wear).mul(grit.mul(0.32).add(1));
       return mix(ballast, islandGrass(w, sand), verge);
@@ -287,6 +292,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     // The sea's surface in the drawn world: on lifted ground, as far below as whoever is followed stands above it.
     const spot = lift ? positionWorld : vec3(w.x, 0, w.y);
     glow.assign(vec3(0));
+    soft.assign(1);
     isSea.assign(0);
     lights.assign(vec3(0));
     const uv = w.sub(origin).div(fsize);
@@ -499,6 +505,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       });
     }
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
+    if (reactGround) {
+      // Single shared softness gate: 0 on concrete yards, tiles, wave mosaic, boardwalk & car parks; * (1 - water).
+      const softLand = soft.mul(float(1).sub(water));
+      out.assign(applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow), softLand));
+    }
     isSea.assign(water);
     return vec4(out, 1);
   });
@@ -508,6 +519,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const mountainColour = lift && canopy ? TSL.Fn(() => {
     const w = positionWorld.xz.toVar();
     glow.assign(vec3(0));
+    soft.assign(1);
     // (The haze reads them: unset, they hold anything in WebGL 2.)
     isSea.assign(0);
     lights.assign(vec3(0));
@@ -537,6 +549,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       glow.addAssign(shine.mul(water));
     });
     out.mulAssign(ubCloudShade(w));
+    if (reactGround) {
+      out.assign(applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow), soft.mul(float(1).sub(water))));
+    }
     return vec4(out, 1);
   }) : null;
   mat.colorNode = (mountainColour ?? colour)();

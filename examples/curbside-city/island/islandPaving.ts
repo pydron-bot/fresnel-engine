@@ -28,6 +28,8 @@ import {
   puddleOverlayNode,
   type PuddleUniforms,
 } from '../../../src/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
+import { applyReactGroundToRoadSnow } from './reactGroundHook';
 import {
   addWorldLight,
   blastFlash,
@@ -751,6 +753,8 @@ export interface PavingOptions {
   hasMedian?: boolean;
   /** Painted layer over layer, with no depth of its own (`Builder.steps`). */
   painted?: boolean;
+  /** Per-town reacting ground map: carves tire/boot tracks through fresh snow on paved roads only (dry roads untouched). */
+  reactGround?: ReactingGround | null;
 }
 
 /** The paving's material (`pavingMaterial`), painted from each vertex's kind and road coordinates. */
@@ -1735,6 +1739,9 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           }).ElseIf(kind.greaterThan(4.5), () => {
             s.mulAssign(0.3);
           });
+        }
+        if (opts.reactGround) {
+          s.assign(applyReactGroundToRoadSnow(opts.reactGround, s, w, snowAmt));
         }
         out.assign(mix(out, snow, s));
       });

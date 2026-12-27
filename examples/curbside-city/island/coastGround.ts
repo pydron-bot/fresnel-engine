@@ -90,7 +90,7 @@ export function pavedAt({ edge }: CoastPaving, f: IslandField, x: number, z: num
   return c >= 0 && r >= 0 && c < f.cols && r < f.rows && edge[r * f.cols + c] > -0.3;
 }
 
-export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N): N; /** 1 behind a quay's wall and under a deck, where the shore keeps to its line. */ kept(w: N): N; dispose(): void }
+export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N, soft?: N): N; /** 1 behind a quay's wall and under a deck, where the shore keeps to its line. */ kept(w: N): N; dispose(): void }
 
 /** The shore's ground, a piece at a time. */
 export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: WorldLift): Steps<CoastGround> {
@@ -110,7 +110,7 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
   tex.needsUpdate = true;
   const origin = vec2(f.minX, f.minZ), size = vec2(f.cols * f.cell, f.rows * f.cell);
 
-  const land = TSL.Fn(([w, sand, wpx, glow]: [N, N, N, N]): N => {
+  const land = TSL.Fn(([w, sand, wpx, glow, soft]: [N, N, N, N, N]): N => {
     const here = (texture(tex, w.sub(origin).div(size)) as N).level(0).toVar();
     const cell = floor(w.sub(origin).div(f.cell));
     const code = floor((textureLoad(tex, ivec2(clamp(cell, vec2(0), vec2(f.cols - 1, f.rows - 1)))) as N).b.mul(255).add(0.5)).toVar();
@@ -119,6 +119,7 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
     const px = max(wpx, 0.01).toVar();
     const edge = here.r.sub(0.5).mul(2 * EDGE).toVar(), on = smoothstep(px.negate(), px, edge).mul(smoothstep(0.5, 0.9, kind)).toVar();
     on.mulAssign(abs(kind.sub(PAVED.lawn)).lessThan(0.5).select(0, 1));
+    soft.assign(float(1).sub(on));
     const c = vec3(0).toVar();
     If(on.lessThan(1), () => {
       If(lawn, () => { c.assign(cityLawn(w, w.x.add(w.y.mul(0.3)), 1)); }).Else(() => { c.assign(islandGrass(w, sand)); });
@@ -166,8 +167,9 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
     });
     return c.mul(here.g);
   });
+  const softDummy = float(1).toVar();
   return {
-    land: (w, sand, wpx, glow) => land(w, sand, wpx, glow),
+    land: (w, sand, wpx, glow, soft) => land(w, sand, wpx, glow, soft ?? softDummy),
     kept: (w) => smoothstep(0.15, 0.5, lift.heightNode(w).sub(lift.heightNode(w, true))),
     dispose: () => tex.dispose(),
   };
