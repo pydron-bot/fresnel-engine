@@ -49,14 +49,14 @@ export interface FlockRules {
 
 /** Tens of thousands of starlings over their roost. */
 export const STARLINGS: FlockRules = {
-  cell: 3, speed: 11, slowest: 8, fastest: 19, near: 2.2, apart: 60, align: 8, gather: 30,
-  home: 7, level: 0.12, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
+  cell: 3, speed: 11, slowest: 8, fastest: 19, near: 1.85, apart: 56, align: 8, gather: 30,
+  home: 7, level: 0.16, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
   weight: 9.81, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140, waveTime: 0.55, waveRest: 1.6, clear: 5,
 };
 
 /** A shoal of sardines that keeps together as a ball. */
 export const SARDINES: FlockRules = {
-  cell: 0.45, speed: 1.5, slowest: 0.8, fastest: 5, near: 0.32, apart: 14, align: 2.2, gather: 6,
+  cell: 0.45, speed: 1.5, slowest: 0.8, fastest: 5, near: 0.3, apart: 14, align: 2.2, gather: 6,
   home: 2.6, level: 0.5, thick: 1.6, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
   weight: 4, turn: 3.2, rise: 1.8, roll: 5, steep: 1, flee: 42, waveTime: 0.5, waveRest: 1.2, clear: 0.6,
 };
@@ -72,6 +72,9 @@ export const THREATS = 4, THINGS = 16, GROUND = 64;
 /** The slow winding: which way each of its three waves runs, how much shorter and faster it is, where it starts, and how strong. */
 export const WINDS = [[0.94, 0.34, 1, 1, 0, 1], [-0.5, 0.87, 1.37, -1.21, 1.7, 1], [-0.71, -0.71, 2.1, 1.7, 4.1, 0.6]] as const;
 
+/** So many of them are asked where the thick of the flock is, and how much of the way there it moves a step. */
+export const ASKED = 256, AFTER = 0.12;
+
 /** Something in the way: a tree, a house, a post, from `y0` up to `y1`. */
 export interface FlockThing { x: number; z: number; r: number; y0: number; y1: number }
 /** What a step goes by besides the rules. Kept by the flock, written in place. */
@@ -80,6 +83,8 @@ export interface FlockWorld {
   readonly home: { x: number; y: number; z: number; r: number };
   /** x y z and how far off it frightens, each; 0 far: none. */
   readonly threats: Float32Array;
+  /** A hunter, from the thick of the flock, and how far off it frightens; 0: none. */
+  readonly hunter: { x: number; y: number; z: number; r: number };
   /** x z r y0, y1 and three to spare, each. */
   readonly things: Float32Array;
   /** Where they are called to, and how strongly, m/s². */

@@ -8,7 +8,8 @@ import { Flock, flockCount, flocksOnChip, STARLINGS } from 'fresnel-engine/exper
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { buildLake, Hunt, noiseTexture } from './lake';
+import { Hunt } from './hunt';
+import { buildLake, noiseTexture } from './lake';
 import { buildReef } from './reef';
 
 const params = new URLSearchParams(location.search), still = params.get('still') === '1';
@@ -26,18 +27,18 @@ await load.step('scene');
 const chip = flocksOnChip(renderer), most = flockCount('ultra', chip), count = Math.min(most * 2, Math.max(500, Number(params.get('count')) || flockCount(tier, chip)));
 /** Fewer birds make a smaller cloud, and one comes nearer to it. */
 const size = Math.cbrt(count / 60_000), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 3000), noise = noiseTexture();
-const FAR = 150 * size + 25, HIGH = 46 * size + 14, lake = buildLake(noise, small, Math.min(count, 60_000));
+const FAR = 158 * size + 25, HIGH = 50 * size + 14, lake = buildLake(noise, small, Math.min(count, 60_000));
 const birds = new Flock({
-  renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 44 * size }, rules: { windLong: STARLINGS.windLong * Math.max(0.6, size), thick: 11 * size }, ground: () => 0, perches: lake.perches,
+  renderer, count, seed: 3, home: { x: 0, y: HIGH, z: -FAR, r: 34 * size }, rules: { windLong: STARLINGS.windLong * Math.max(0.6, size), thick: 10 * size }, ground: () => 0, perches: lake.perches,
 });
-birds.setColours(0x06060a, 0x4a3038);
+birds.setColours(0x040408, 0x2c1a20);
 lake.scene.add(birds.mesh, birds.mirror(0));
 const THICK = 0.034, reef = buildReef(noise, THICK), fishCount = Math.round(count * 0.6), ball = Math.cbrt(fishCount / 36_000);
 const fish = new Flock({
-  renderer, kind: 'sardines', count: fishCount, seed: 5, home: { x: 0, y: -10, z: -19 * ball - 3, r: 4.2 * ball }, roof: -1, rules: { thick: 2.6 * ball }, water: { colour: reef.colour, light: reef.light, thick: THICK },
+  renderer, kind: 'sardines', count: fishCount, seed: 5, home: { x: 0, y: -10, z: -12.5 * ball - 3, r: 3.4 * ball }, roof: -1, rules: { thick: 1.9 * ball }, water: { colour: reef.colour, light: reef.light, thick: THICK },
 });
 reef.scene.add(fish.mesh);
-const falcon = new Hunt(birds, lake.falcon, 62 * size + 8, 4.6, 26 * Math.max(0.7, size)), shark = new Hunt(fish, reef.shark, 9 * ball + 2, 6.5, 3.4);
+const falcon = new Hunt(birds, lake.falcon, 62 * size + 8, 5, 26 * Math.max(0.7, size)), shark = new Hunt(fish, reef.shark, 7 * ball + 2, 6.5, 4, 0.4);
 
 let place: 'lake' | 'sea' = params.get('scene') === 'sea' ? 'sea' : 'lake', drag = 'follow', next = 5, time = 0;
 const lab = createLab('flocks', [
@@ -107,7 +108,7 @@ function view(): void {
   const { left, right, top, bottom } = lab.insets(), w = innerWidth, h = innerHeight, aspect = Math.max(0.3, (w - left - right) / h);
   // Held upright one sees higher, not only less wide.
   camera.fov = Math.min(74, Math.max(48, (2 * Math.atan(Math.tan(0.36) / aspect) * 180) / Math.PI));
-  camera.position.set(Math.sin(time * 0.05) * 0.5, place === 'lake' ? 1.9 + Math.sin(time * 0.07) * 0.1 : -11.5, 0);
+  camera.position.set(Math.sin(time * 0.05) * 0.5, place === 'lake' ? 1.9 + Math.sin(time * 0.07) * 0.1 : -10.8, 0);
   camera.rotation.set((place === 'lake' ? Math.atan2(HIGH * 0.76, FAR) : 0.1) + tilt, yaw + Math.sin(time * 0.05) * 0.012, 0, 'YXZ');
   camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 4, w, h);
   camera.updateMatrixWorld();
@@ -117,9 +118,7 @@ function update(dt: number): void {
   const flock = here(), hunting = place === 'lake' ? falcon : shark;
   if (hunts && !still && (next -= dt) <= 0) hunt();
   hunting.update(dt);
-  // Before it comes they draw together, and so it finds them.
-  const { home } = flock.world, soon = hunts && next < 3 && !still && !touched;
-  flock.call(touched && drag === 'follow' ? touch : soon ? home : null, touched ? flock.rules.home * 2.6 : flock.rules.home * 0.8);
+  flock.call(touched && drag === 'follow' ? touch : null, flock.rules.home * 2.6);
   flock.threat(0, touched && drag === 'flee' ? touch : null, flock.rules.near * (place === 'lake' ? 13 * Math.max(0.6, size) : 9));
   flock.update(dt);
   if (place === 'lake') lake.update(time); else reef.update(time);

@@ -2,7 +2,7 @@
  * A flock worked out on the page: where there is no compute (WebGL 2), and for tests. The same rules as on the chip
  * (`chip.ts`), a step at a time, nothing allocated.
  */
-import { CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
+import { AFTER, ASKED, CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
 
 export class PageFlock {
   /** x y z and how far it leans, an animal. */
@@ -21,10 +21,13 @@ export class PageFlock {
   private readonly far = new Float32Array(MINDED);
   /** A number of its own. */
   private readonly own: Float32Array;
+  /** The thick of the flock, and how it moves, m and m/s. */
+  readonly middle: Float32Array;
   private steps = 0;
 
   constructor(readonly count: number, readonly rules: FlockRules, home: FlockWorld['home'], seed = 1) {
     ({ place: this.place, way: this.way } = firstPlaces(count, rules, home, seed));
+    this.middle = Float32Array.of(home.x, home.y, home.z, 0, 0, 0, 0, 0);
     this.steer = new Float32Array(count * 4);
     this.order = new Uint32Array(count);
     this.cellOf = new Uint32Array(count);
@@ -116,22 +119,36 @@ export class PageFlock {
     return (ground[o] * (1 - a) + ground[o + 1] * a) * (1 - b) + (ground[o + GROUND] * (1 - a) + ground[o + GROUND + 1] * a) * b;
   }
 
+  /** Towards where most of those asked are that are not far from where it was: it stays with the thickest part. */
+  private find(wide: number): void {
+    const { middle: m, place, count } = this, k = -1 / (wide * wide);
+    let x = 0, y = 0, z = 0, sum = 0;
+    for (let i = 0; i < ASKED; i++) {
+      const o = Math.floor((i * count) / ASKED) * 4, dx = place[o] - m[0], dy = place[o + 1] - m[1], dz = place[o + 2] - m[2], w = Math.exp((dx * dx + dy * dy + dz * dz) * k) + 1e-4;
+      x += dx * w; y += dy * w; z += dz * w; sum += w;
+    }
+    [x, y, z].forEach((d, i) => { const by = (d / sum) * AFTER; m[i] += by; m[4 + i] = by / STEP; });
+  }
+
   /** {@link STEP} seconds on. */
   step(world: FlockWorld): void {
-    const { place, way, steer, own, count, rules: q } = this, { threats, things, perches, settling, flying } = world, dt = STEP, seats = perches.length / 3;
+    const { place, way, steer, own, count, rules: q } = this, { threats, things, perches, settling, flying, hunter } = world, dt = STEP, seats = perches.length / 3;
     this.sort();
+    this.find(world.home.r * 1.1);
+    const { middle } = this, hx = middle[0] + hunter.x, hy = middle[1] + hunter.y, hz = middle[2] + hunter.z;
     // Half of them look round, the other half goes on as it meant to: birds take some 70 ms to answer too.
     for (let i = this.steps & 1; i < count; i += 2) this.look(i, world);
     this.steps++;
-    let e = 0, o1 = 0;
-    for (; e < THREATS && threats[e * 4 + 3] > 0; e++);
+    let o1 = 0;
     for (; o1 < THINGS && things[o1 * 8 + 2] > 0; o1++);
     for (let i = 0, o = 0; i < count; i++, o += 4) {
       let x = place[o], y = place[o + 1], z = place[o + 2], vx = way[o], vy = way[o + 1], vz = way[o + 2], wave = way[o + 3], lean = place[o + 3];
       const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
       let ax = steer[o], ay = steer[o + 1], az = steer[o + 2], fright = 0;
-      for (let k = 0; k < e; k++) {
-        const p = k * 4, dx = x - threats[p], dy = y - threats[p + 1], dz = z - threats[p + 2], d = Math.max(1e-3, Math.sqrt(dx * dx + dy * dy + dz * dz)), near = 1 - d / threats[p + 3];
+      for (let k = hunter.r > 0 ? -1 : 0; k < THREATS; k++) {
+        const p = k * 4, r = k < 0 ? hunter.r : threats[p + 3];
+        if (r <= 0) continue;
+        const dx = x - (k < 0 ? hx : threats[p]), dy = y - (k < 0 ? hy : threats[p + 1]), dz = z - (k < 0 ? hz : threats[p + 2]), d = Math.max(1e-3, Math.sqrt(dx * dx + dy * dy + dz * dz)), near = 1 - d / r;
         if (near <= 0) continue;
         const f = near * Math.sqrt(near), push = (f * q.flee) / d;
         ax += dx * push; ay += dy * push; az += dz * push;

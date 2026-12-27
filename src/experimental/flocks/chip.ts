@@ -6,12 +6,12 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
+import { AFTER, ASKED, CELLS, chance, firstPlaces, GROUND, LOOKS, MINDED, STEP, THINGS, THREATS, WINDS, type FlockRules, type FlockWorld } from './rules';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 // (Whole numbers and pointers go through these too, which their types leave out.)
 const {
-  abs, array, atan, atomicAdd, atomicLoad, atomicStore, bool, clamp, cos, dot, float, floor, Fn, If, instanceIndex, int, length, Loop, max, min, mix,
+  abs, array, exp, atan, atomicAdd, atomicLoad, atomicStore, bool, clamp, cos, dot, float, floor, Fn, If, instanceIndex, int, length, Loop, max, min, mix,
   Return, select, sin, sqrt, storage, tan, uint, uniform, uniformArray, vec2, vec3, vec4,
 } = TSL as N;
 /** Squares added up in one go on the way to where each begins. */
@@ -23,10 +23,12 @@ export class ChipFlock {
   readonly wayBuffer: THREE.StorageInstancedBufferAttribute;
   private readonly buffers: THREE.StorageBufferAttribute[] = [];
   private readonly nodes: N[];
+  /** The thick of the flock and how it moves, two of four: for what is drawn beside it. */
+  readonly middle: N;
   private readonly ground: THREE.StorageBufferAttribute;
   private readonly perch: THREE.StorageBufferAttribute;
   private readonly u = {
-    home: uniform(new THREE.Vector4()), call: uniform(new THREE.Vector4()), middle: uniform(new THREE.Vector4()), time: uniform(0), settling: uniform(-1), flying: uniform(99), seats: uniform(0), odd: uniform(0, 'uint'),
+    home: uniform(new THREE.Vector4()), call: uniform(new THREE.Vector4()), middle: uniform(new THREE.Vector4()), hunter: uniform(new THREE.Vector4()), time: uniform(0), settling: uniform(-1), flying: uniform(99), seats: uniform(0), odd: uniform(0, 'uint'),
   };
   private readonly threats = Array.from({ length: THREATS }, () => new THREE.Vector4());
   private readonly things = Array.from({ length: THINGS * 2 }, () => new THREE.Vector4());
@@ -64,12 +66,12 @@ export class ChipFlock {
     })().compute(count);
     const add = Fn(() => {
       const sum: N = uint(0).toVar(), at: N = instanceIndex.mul(BLOCK).toVar();
-      Loop({ start: uint(0), end: uint(BLOCK), type: 'uint', condition: '<' } as never, ({ i }: N) => { sum.addAssign(atomicLoad(counts.element(at.add(i)))); });
+      Loop({ start: uint(0), end: uint(BLOCK), type: 'uint', condition: '<' }, ({ i }: N) => { sum.addAssign(atomicLoad(counts.element(at.add(i)))); });
       blocks.element(instanceIndex).assign(sum);
     })().compute(BLOCKS);
     const total = Fn(() => {
       const sum: N = uint(0).toVar();
-      Loop({ start: uint(0), end: uint(BLOCKS), type: 'uint', condition: '<' } as never, ({ i }: N) => {
+      Loop({ start: uint(0), end: uint(BLOCKS), type: 'uint', condition: '<' }, ({ i }: N) => {
         const n: N = blocks.element(i).toVar();
         blocks.element(i).assign(sum);
         sum.addAssign(n);
@@ -77,7 +79,7 @@ export class ChipFlock {
     })().compute(1, [1]);
     const begin = Fn(() => {
       const sum: N = blocks.element(instanceIndex).toVar(), at: N = instanceIndex.mul(BLOCK).toVar();
-      Loop({ start: uint(0), end: uint(BLOCK), type: 'uint', condition: '<' } as never, ({ i }: N) => {
+      Loop({ start: uint(0), end: uint(BLOCK), type: 'uint', condition: '<' }, ({ i }: N) => {
         const c: N = at.add(i).toVar(), n: N = (atomicLoad(counts.element(c)) as N).toVar();
         starts.element(c).assign(sum);
         atomicStore(counts.element(c), sum);
@@ -92,9 +94,9 @@ export class ChipFlock {
     const tidy = Fn(() => {
       const a: N = startsR.element(instanceIndex).toVar(), b: N = startsR.element(instanceIndex.add(1)).toVar();
       If(b.greaterThan(a.add(1)), () => {
-        Loop({ start: a.add(1), end: b, type: 'uint', condition: '<' } as never, ({ i }: N) => {
+        Loop({ start: a.add(1), end: b, type: 'uint', condition: '<' }, ({ i }: N) => {
           const own: N = order.element(i).toVar(), at: N = i.toVar();
-          Loop(at.greaterThan(a).and(order.element(select(at.greaterThan(a), at.sub(1), a)).greaterThan(own)) as never, () => {
+          Loop(at.greaterThan(a).and(order.element(select(at.greaterThan(a), at.sub(1), a)).greaterThan(own)), () => {
             order.element(at).assign(order.element(at.sub(1)));
             at.subAssign(1);
           });
@@ -108,6 +110,19 @@ export class ChipFlock {
       ways.element(instanceIndex).assign(wayR.element(i));
     })().compute(count);
 
+    const middleB = keep(new THREE.StorageBufferAttribute(Float32Array.of(world.home.x, world.home.y, world.home.z, 0, 0, 0, 0, 0), 4)), middle = write(middleB, 'vec4'), middleR = read(middleB, 'vec4');
+    this.middle = middleR;
+    const find = Fn(() => {
+      const m: N = middle.element(0).xyz.toVar(), sum: N = vec4(0).toVar(), k: N = float(-1).div(u.home.w.mul(u.home.w).mul(1.21)).toVar();
+      Loop({ start: uint(0), end: uint(ASKED), type: 'uint', condition: '<' }, ({ i }: N) => {
+        const d: N = placeR.element(i.mul(uint(count)).div(ASKED)).xyz.sub(m).toVar(), w: N = exp(dot(d, d).mul(k)).add(1e-4).toVar();
+        sum.addAssign(vec4(d.mul(w), w));
+      });
+      const by: N = sum.xyz.div(sum.w).mul(AFTER).toVar();
+      middle.element(0).assign(vec4(m.add(by), 0));
+      middle.element(1).assign(vec4(by.div(STEP), 0));
+    })().compute(1, [1]);
+
     const K = (Math.PI * 2) / q.windLong, W = (Math.PI * 2) / q.windTime;
     const look = Fn(() => {
       const i: N = instanceIndex.mul(2).add(u.odd).toVar();
@@ -115,15 +130,15 @@ export class ChipFlock {
       const p: N = placeR.element(i).xyz.toVar(), w: N = wayR.element(i).xyz.toVar(), v: N = length(w).toVar();
       If(v.lessThan(0.05), () => { steer.element(i).assign(vec4(0)); Return(); });
       const far: N = array('float', MINDED).toVar(), near: N = array('uint', MINDED).toVar(), n: N = int(0).toVar(), base: N = (floor(p.div(q.cell).sub(0.5)) as N).toIVec3().toVar();
-      Loop({ start: int(0), end: int(8), type: 'int', condition: '<', name: 'k' } as never, ({ k }: N) => {
+      Loop({ start: int(0), end: int(8), type: 'int', condition: '<', name: 'k' }, ({ k }: N) => {
         const c: N = square(base.add((vec3(k.bitAnd(1), k.shiftRight(1).bitAnd(1), k.shiftRight(2)) as N).toIVec3()).toVar()).toVar();
         const a: N = startsR.element(c).toVar(), m: N = startsR.element(c.add(1)).sub(a).toVar(), looks: N = min(m, uint(LOOKS)).toVar();
-        Loop({ start: uint(0), end: looks, type: 'uint', condition: '<', name: 's' } as never, ({ s }: N) => {
+        Loop({ start: uint(0), end: looks, type: 'uint', condition: '<', name: 's' }, ({ s }: N) => {
           const j: N = a.add(select(m.greaterThan(LOOKS), i.add(s.mul(m).div(LOOKS)).mod(max(m, uint(1))), s)).toVar(), d: N = placesR.element(j).xyz.sub(p).toVar(), dd: N = dot(d, d).toVar();
           If(dd.greaterThanEqual(1e-8).and(n.lessThan(MINDED).or(dd.lessThan(far.element(MINDED - 1)))), () => {
             const at: N = min(n, int(MINDED - 1)).toVar();
             n.assign(min(n.add(1), int(MINDED)));
-            Loop(at.greaterThan(0).and(far.element(max(at.sub(1), int(0))).greaterThan(dd)) as never, () => {
+            Loop(at.greaterThan(0).and(far.element(max(at.sub(1), int(0))).greaterThan(dd)), () => {
               far.element(at).assign(far.element(at.sub(1)));
               near.element(at).assign(near.element(at.sub(1)));
               at.subAssign(1);
@@ -134,7 +149,7 @@ export class ChipFlock {
         });
       });
       const apart: N = vec3(0).toVar(), along: N = vec3(0).toVar(), to: N = vec3(0).toVar(), edge: N = vec3(0).toVar(), rolling: N = float(0).toVar(), s: N = vec3(0).toVar();
-      Loop({ start: int(0), end: n, type: 'int', condition: '<', name: 'g' } as never, ({ g }: N) => {
+      Loop({ start: int(0), end: n, type: 'int', condition: '<', name: 'g' }, ({ g }: N) => {
         const j: N = near.element(g).toVar(), r: N = sqrt(far.element(g)).toVar(), d: N = placesR.element(j).xyz.sub(p).toVar(), o: N = waysR.element(j).toVar();
         apart.subAssign(d.mul(max(0, float(1).sub(r.div(q.near))).div(r)));
         along.addAssign(o.xyz);
@@ -168,14 +183,16 @@ export class ChipFlock {
     const move = Fn(() => {
       const was: N = place.element(instanceIndex).toVar(), w4: N = way.element(instanceIndex).toVar(), made: N = steerR.element(instanceIndex).toVar(), seat4: N = perchR.element(instanceIndex).toVar();
       const p: N = was.xyz.toVar(), w: N = w4.xyz.toVar(), wave: N = w4.w.toVar(), lean: N = was.w.toVar(), v: N = length(w).toVar(), a: N = made.xyz.toVar(), own: N = seat4.w, fright: N = float(0).toVar(), still: N = bool(false).toVar();
-      Loop({ start: int(0), end: int(THREATS), type: 'int', condition: '<', name: 'k' } as never, ({ k }: N) => {
-        const e: N = threats.element(k).toVar(), d: N = p.sub(e.xyz).toVar(), r: N = max(1e-3, length(d)).toVar(), near: N = float(1).sub(r.div(max(1e-3, e.w))).toVar();
+      const flee = (e: N): void => {
+        const d: N = p.sub(e.xyz).toVar(), r: N = max(1e-3, length(d)).toVar(), near: N = float(1).sub(r.div(max(1e-3, e.w))).toVar();
         If(e.w.greaterThan(0).and(near.greaterThan(0)), () => {
           const f: N = near.mul(sqrt(near)).toVar();
           a.addAssign(d.mul(f.mul(q.flee).div(r)));
           fright.assign(max(fright, f));
         });
-      });
+      };
+      flee(vec4(middleR.element(0).xyz.add(u.hunter.xyz), u.hunter.w).toVar());
+      Loop({ start: int(0), end: int(THREATS), type: 'int', condition: '<', name: 'k' }, ({ k }: N) => { flee(threats.element(k).toVar()); });
       const scared: N = fright.mul(5).add(1).toVar();
       If(v.lessThan(0.05), () => {
         // Sitting. Up again when told to, one after the other, or at once from a fright.
@@ -199,7 +216,7 @@ export class ChipFlock {
         const f: N = w.div(v).toVar(), low: N = groundAt(p.x, p.z).add(q.clear).toVar(), high: N = u.middle.w.sub(q.clear).toVar(), hard = (8 * q.rise) / q.clear;
         If(p.y.lessThan(low), () => { a.y.addAssign(low.sub(p.y).mul(hard).add(max(0, w.y.negate()).mul(3))); });
         If(p.y.greaterThan(high), () => { a.y.subAssign(p.y.sub(high).mul(hard).add(max(0, w.y).mul(3))); });
-        Loop({ start: int(0), end: int(THINGS), type: 'int', condition: '<', name: 'k' } as never, ({ k }: N) => {
+        Loop({ start: int(0), end: int(THINGS), type: 'int', condition: '<', name: 'k' }, ({ k }: N) => {
           const e: N = things.element(k.mul(2)).toVar(), top: N = things.element(k.mul(2).add(1)).x.toVar(), d: N = p.xz.sub(e.xy).toVar(), r: N = max(1e-3, length(d)).toVar(), off: N = r.sub(e.z).toVar(), reach = q.clear * 2;
           If(e.z.greaterThan(0).and(off.lessThanEqual(reach)).and(p.y.greaterThanEqual(e.w.sub(q.clear))).and(p.y.lessThanEqual(top.add(q.clear))), () => {
             a.xz.addAssign(d.mul(float(1).sub(off.div(reach)).mul(q.turn * 2.5).div(r)));
@@ -224,7 +241,7 @@ export class ChipFlock {
       way.element(instanceIndex).assign(vec4(w, wave));
       place.element(instanceIndex).assign(vec4(select(still, p, p.add(w.mul(dt))), lean));
     })().compute(count);
-    this.nodes = [clear, tally, add, total, begin, put, tidy, copy, look, move];
+    this.nodes = [clear, tally, add, total, begin, put, tidy, copy, find, look, move];
     this.seat(world);
   }
 
@@ -240,7 +257,8 @@ export class ChipFlock {
 
   /** {@link STEP} seconds on. */
   step(renderer: THREE.WebGPURenderer, world: FlockWorld): void {
-    const { u, threats, things } = this, { home, call, middle } = world;
+    const { u, threats, things } = this, { home, call, middle, hunter } = world;
+    u.hunter.value.set(hunter.x, hunter.y, hunter.z, hunter.r);
     u.home.value.set(home.x, home.y, home.z, home.r);
     u.call.value.set(call.x, call.y, call.z, Math.max(0, call.pull));
     u.middle.value.set(middle.x, middle.z, middle.wide, world.roof);

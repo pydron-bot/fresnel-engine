@@ -12,7 +12,7 @@ export interface Reef { scene: THREE.Scene; shark: THREE.Mesh; colour: (way: N) 
 export function buildReef(noise: THREE.Texture, thick: number): Reef {
   const scene = new THREE.Scene(), time: N = uniform(0), light: N = uniform(new THREE.Vector3(0.62, 1.05, 1.12));
   /** Far water by direction: black-blue below, bright above. */
-  const colour = Fn(([d]: N[]) => mix(mix(vec3(0.002, 0.016, 0.034), vec3(0.008, 0.085, 0.14), smoothstep(-0.7, 0.05, d.y)), vec3(0.05, 0.36, 0.46), pow(smoothstep(-0.1, 0.95, d.y), 1.6)));
+  const colour = Fn(([d]: N[]) => mix(mix(vec3(0.002, 0.016, 0.034), vec3(0.008, 0.085, 0.14), smoothstep(-0.7, 0.05, d.y)), vec3(0.06, 0.42, 0.5), pow(smoothstep(-0.1, 0.95, d.y), 1.6)));
   const back = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
   (back.material as THREE.MeshBasicNodeMaterial).colorNode = Fn(() => {
     const d: N = normalize(positionWorld.sub(cameraPosition)).toVar(), c: N = colour(d).toVar(), up: N = max(0.03, d.y).toVar(), p: N = d.xz.div(up).toVar();
@@ -21,8 +21,8 @@ export function buildReef(noise: THREE.Texture, thick: number): Reef {
     c.addAssign(light.mul(net.mul(0.55).add(0.12)).mul(smoothstep(0.42, 0.95, d.y)));
     // Shafts of light: they fan out from where the sun stands.
     const sun: N = normalize(vec3(0.25, 0.92, -0.35)), side: N = normalize(vec3(sun.y, sun.x.negate(), 0)), other: N = vec3(0, sun.z.negate(), sun.y), u: N = dot(d, side), w: N = dot(d, other), way: N = TSL.atan(u, w).toVar() as N;
-    const ray: N = texture(noise, vec2(way.mul(0.62), time.mul(0.011))).y.mul(texture(noise, vec2(way.mul(1.7).add(0.3), time.mul(0.017).add(0.5))).y).toVar();
-    c.addAssign(light.mul(smoothstep(0.2, 0.5, ray)).mul(smoothstep(-0.55, 0.75, dot(d, sun))).mul(0.3));
+    const ray: N = texture(noise, vec2(way.mul(3 / Math.PI).add(0.4), time.mul(0.011).add(0.2))).level(0).x.mul(texture(noise, vec2(way.mul(5.5 / Math.PI).add(0.3), time.mul(0.017).add(0.5))).level(0).x).toVar();
+    c.addAssign(light.mul(smoothstep(0.16, 0.42, ray).mul(0.36)).mul(pow(smoothstep(-0.35, 0.8, dot(d, sun)), 2)).mul(0.34));
     return c;
   })();
   back.renderOrder = -2;

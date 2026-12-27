@@ -11,7 +11,7 @@
  *   flock.settle();              // down to `perches`, and flock.flyUp()
  */
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import * as TSL from 'three/tsl';
 import type { QualityTier } from '../../core/quality';
 import { ChipFlock } from './chip';
 import { birdGeometry, birdMaterial, fishGeometry, fishMaterial, type FlockUniforms } from './look';
@@ -19,6 +19,7 @@ import { PageFlock } from './page';
 import { chance, GROUND, SARDINES, STARLINGS, STEP, THINGS, THREATS, type FlockRules, type FlockThing, type FlockWorld } from './rules';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const { modelWorldMatrixInverse, uniform, vec4 } = TSL as N;
 interface At { x: number; y: number; z: number }
 
 export interface FlockOptions {
@@ -69,6 +70,8 @@ export class Flock {
   private readonly meshes: THREE.Mesh[] = [];
   private readonly place: THREE.InstancedBufferAttribute;
   private readonly way: THREE.InstancedBufferAttribute;
+  /** On the page: the thick of the flock, for {@link beside}. */
+  private readonly thick = uniform(new THREE.Vector3());
   private waiting = 0;
   /** Seconds left of a fright of {@link scare}. */
   private frightened = 0;
@@ -80,7 +83,7 @@ export class Flock {
     this.rules = { ...(fish ? SARDINES : STARLINGS), ...o.rules };
     this.count = Math.max(1, Math.floor(o.count));
     this.world = {
-      home: { ...o.home }, threats: new Float32Array(THREATS * 4), things: new Float32Array(THINGS * 8), call: { x: 0, y: 0, z: 0, pull: 0 }, ground: new Float32Array(GROUND * GROUND).fill(-1e6),
+      home: { ...o.home }, threats: new Float32Array(THREATS * 4), hunter: { x: 0, y: 0, z: 0, r: 0 }, things: new Float32Array(THINGS * 8), call: { x: 0, y: 0, z: 0, pull: 0 }, ground: new Float32Array(GROUND * GROUND).fill(-1e6),
       middle: { x: o.home.x, z: o.home.z, wide: (o.groundWide ?? o.home.r * 8) / GROUND }, roof: o.roof ?? 1e6, time: 0, settling: -1, flying: 1e3, perches: o.perches ?? new Float32Array(0),
     };
     this.setThings(o.things ?? []);
@@ -93,7 +96,7 @@ export class Flock {
       this.way = new THREE.InstancedBufferAttribute(this.page!.way, 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
     }
     this.u = {
-      back: uniform(0), time: uniform(0), size: uniform(o.size ?? (fish ? 0.2 : 0.5)), tint: uniform(new THREE.Color(0x07080c)), haze: uniform(fish ? new THREE.Color(o.water?.thick ?? 0.06, 0, 0) : new THREE.Color(0x6a5560)), thin: uniform(1.6),
+      back: uniform(0), time: uniform(0), size: uniform(o.size ?? (fish ? 0.26 : 0.6)), tint: uniform(new THREE.Color(0x07080c)), haze: uniform(fish ? new THREE.Color(o.water?.thick ?? 0.06, 0, 0) : new THREE.Color(0x6a5560)), thin: uniform(1.6),
     };
     const geometry = (fish ? fishGeometry : birdGeometry)({ place: this.place, way: this.way }, this.count);
     geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: this.count }, (_, i) => chance(i, seed + 5)), 1));
@@ -120,11 +123,25 @@ export class Flock {
     (this.u.haze.value as THREE.Color).set(haze);
   }
 
-  /** Something to be afraid of, in slot 0 to 2; `null` takes it away. */
+  /** Something to be afraid of, in slot 0 to 2, where it is in the world; `null` takes it away. */
   threat(slot: number, at: At | null, reach = this.rules.near * 11): void {
     const t = this.world.threats, o = slot * 4;
     if (at) { t[o] = at.x; t[o + 1] = at.y; t[o + 2] = at.z; }
     t[o + 3] = at ? reach : 0;
+  }
+  /**
+   * A hunter so far from the thick of the flock, wherever that is: the chip knows, the page never asks. Draw it with
+   * {@link beside}. `null`: it is gone.
+   */
+  hunt(from: At | null, reach = this.rules.near * 13): void {
+    const h = this.world.hunter;
+    if (from) { h.x = from.x; h.y = from.y; h.z = from.z; }
+    h.r = from ? reach : 0;
+  }
+  /** For a material's `positionNode`: the mesh stands as far from the thick of the flock as its place is from (0, 0, 0). */
+  beside(position: N): N {
+    const m = this.chip?.middle, at = m ? m.element(0).xyz.sub(m.element(1).xyz.mul(this.u.back)) : this.thick;
+    return position.add(modelWorldMatrixInverse.mul(vec4(at, 0)).xyz);
   }
   /** A bang there: they scatter, and the wave runs. */
   scare(at: At, reach = this.rules.near * 14): void {
@@ -190,6 +207,7 @@ export class Flock {
     while (this.waiting >= STEP) { this.waiting -= STEP; this.step(); }
     // Shown a step behind, on the way to where they are: smooth at any frame rate.
     this.u.back.value = STEP - this.waiting;
+    if (this.page) { const m = this.page.middle, b = this.u.back.value; this.thick.value.set(m[0] - m[4] * b, m[1] - m[5] * b, m[2] - m[6] * b); }
     this.u.time.value = (this.world.time - STEP + this.waiting) % 3600;
   }
 

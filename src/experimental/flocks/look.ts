@@ -9,7 +9,7 @@ import * as TSL from 'three/tsl';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 // (Whole numbers and pointers go through these too, which their types leave out.)
 const {
-  abs, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, Fn, length, max, min, mix, normalize, positionGeometry,
+  abs, attribute, pow, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, Fn, length, max, min, mix, normalize, positionGeometry,
   reflect, screenSize, select, sin, smoothstep, varying, vec3, vec4,
 } = TSL as N;
 
@@ -113,9 +113,9 @@ export function fishMaterial(u: FlockUniforms, water: (way: N) => N, bright: N):
   m.colorNode = Fn(() => {
     const to: N = at4.sub(cameraPosition).toVar(), far: N = length(to).toVar(), v: N = to.div(far).toVar(), n0: N = normalize(normal).toVar(), n: N = select(dot(n0, v).greaterThan(0), n0.negate(), n0).toVar();
     const r: N = reflect(v, n).toVar(), light: N = bright;
-    const mirror: N = water(r).mul(1.1).add(light.mul(smoothstep(0.45, 0.95, r.y).mul(1.6))).toVar();
+    const mirror: N = water(r).mul(1.35).add(light.mul(0.025)).add(light.mul(pow(smoothstep(0.18, 0.9, r.y), 2).mul(2.1))).toVar();
     // A dark back, a line along the flank, a pale belly.
-    const back: N = smoothstep(0.25, 0.75, high).toVar(), body: N = mix(mirror, light.mul(vec3(0.05, 0.13, 0.16)).mul(n.y.mul(0.5).add(0.6)), back).add(light.mul(0.05).mul(smoothstep(-0.2, -0.8, high)));
+    const back: N = smoothstep(0.35, 0.85, high).toVar(), body: N = mix(mirror, light.mul(vec3(0.05, 0.13, 0.16)).mul(n.y.mul(0.5).add(0.6)), back).add(light.mul(0.05).mul(smoothstep(-0.2, -0.8, high)));
     return vec4(mix(water(v), body, exp(far.mul(u.haze.x.negate()))), 1);
   })() as N;
   return m;
