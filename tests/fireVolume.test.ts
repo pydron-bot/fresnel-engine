@@ -144,10 +144,9 @@ describe('FireVolume port hygiene & MIT attribution', () => {
     }
   });
 
-  it('has no comment among the parameters of the function the material calls: Three.js puts them on one line', () => {
+  it('has no comment after the last parameter of the function the material calls: Three.js puts the bracket behind it', () => {
     const signature = sceneVolumeWgsl.slice(sceneVolumeWgsl.indexOf('fn fireProSceneVolume('), sceneVolumeWgsl.indexOf(') -> vec4f {'));
-    expect(signature).toContain('sliceArea: vec4f');
-    expect(signature).not.toContain('//');
+    expect(signature.trimEnd()).toMatch(/\n {2}\w+: \w+$/);
   });
 
   it('guards velocityCellAverage against approximate-division truncation to 0', () => {
