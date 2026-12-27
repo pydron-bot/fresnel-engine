@@ -50,3 +50,21 @@ it('closes a painted boundary and rejects crossed edges',()=>{
  expect(polygon([...p,p[0]])).toHaveLength(4);
  expect(()=>polygon([p[0],p[2],p[1],p[3]])).toThrow(/crosses/);
 });
+
+import {placeLot,setLotKind} from '../examples/studio/curbsideMaker';
+it('copies painted lots independently and converts between district and cottage styles',()=>{
+ const d=fresh();
+ d.edit(m=>{
+  placeLot(m,{x:0,z:20});
+  Object.assign(m.lots[0],{sign:'GULL GAS',wall:3,roof:4,rot:1.4});
+  placeLot(m,{x:30,z:20},m.lots[0]);
+  setLotKind(m.lots[0],'building');
+ });
+ const [a,b]=readMap(d.exportForGame()).lots;
+ expect(a.rot).toBeCloseTo(Math.PI/2);
+ expect(a.style).toBe('residential');
+ expect(a.id).not.toBe(b.id);
+ expect(b).toMatchObject({sign:'GULL GAS',wall:3,roof:4});
+ d.edit(m=>setLotKind(m.lots[0],'shop'));
+ expect(readMap(d.exportForGame()).lots[0].style).toBeUndefined();
+});

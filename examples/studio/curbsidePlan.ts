@@ -4,6 +4,7 @@ import {DISTRICTS,type District} from '../curbside-city/workshop/mapContent';
 import { applyStreet,polygon,uniqueId,xy,centreLine,closest,gap,removeStreet,snapToStreet,type Point } from './curbsideMaker';
 
 type Host={
+ building:()=>void;
  map:()=>MapFile;
  draw:()=>void;
  unit:()=>number;
@@ -34,7 +35,8 @@ export class StreetPlan{
    b.onclick=()=>k==='roads'?this.show():this.boundary(k);
    row.append(b);
   }
-  this.panel.prepend(row);
+  const b=document.createElement('button');b.textContent='+ Building';
+ b.onclick=this.host.building;this.panel.prepend(row,b);
  }
  boundary(group:'areas'|'surfaces',id=''){
   this.panel.hidden=false;this.stroke=undefined;

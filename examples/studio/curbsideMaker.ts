@@ -178,3 +178,23 @@ export function polygon(points:Point[]){
  if(Math.abs(area)<8)throw Error('Draw a larger area.');
  return pts.map(asPt);
 }
+
+import type {MapLot} from '../curbside-city/workshop/mapFile';
+export const lotKinds = ['house','trailer','shop','motel','boathouse','lighthouse','police','fire','hospital','building'] as const;
+export function placeLot(m:MapFile,p:Point,source?:MapLot){
+ const base=source?structuredClone(source):{kind:'house' as const,w:12,d:9,h:5,rot:0,wall:0,roof:0,seed:.4};
+ m.lots.push({...base,id:uniqueId(m.lots,'lot'),...p});
+}
+export function setLotKind(l:MapLot,kind:MapLot['kind']){
+ l.kind=kind;
+ if(kind==='building'){
+  l.style??='residential';
+  l.rot=Math.round(l.rot/(Math.PI/2))*(Math.PI/2);
+  delete l.sign;
+ }else{
+  delete l.style;
+  delete l.box;
+  l.wall??=0;
+  l.roof??=0;
+ }
+}

@@ -6,7 +6,7 @@ const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
 import type { CurbsideMapId } from '../curbside-city/places/ids';
-import {newCurbsideTown} from './curbsideMaker';
+import {newCurbsideTown,lotKinds,placeLot,setLotKind} from './curbsideMaker';
 import { listWorlds,localTowns } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
@@ -24,7 +24,7 @@ world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
 type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
-let doc: CurbsideDocument, selected: Selection | undefined, mode: Kind | 'spawn' | 'move' | 'extend' | undefined;
+let doc: CurbsideDocument, selected: Selection | undefined, mode: Kind | 'lot' | 'copyLot' | 'spawn' | 'move' | 'extend' | undefined;
 let cx = 0,
   cz = 0,
   zoom = 1,
@@ -47,7 +47,7 @@ const position = (p: { x: number; z: number }) => ({
   y: high / 2 + (p.z - cz) * unit,
 });
 const plan=new StreetPlan(el('blueprint'),{
- map:()=>doc.map,unit:()=>unit,screen:position,draw,say:status,edit:fn=>change(fn)
+ building:()=>{tab(true);inspect();action('lot','Place a house')}, map:()=>doc.map,unit:()=>unit,screen:position,draw,say:status,edit:fn=>change(fn)
 });
 function build(id=''){
  tab(false);mode=undefined;selected=undefined;
@@ -426,7 +426,11 @@ function inspect() {
     }
   } else if (group === 'lots') {
     const l = m.lots[i];
-    line(inspector, l.id + ' · ' + l.kind);
+    button(tools,'Copy',()=>action('copyLot','Place copy'));
+    button(tools,'Remove',()=>{
+     selected=undefined;change(n=>n.lots.splice(i,1));
+    });
+    field('Kind',l.kind,v=>change(n=>setLotKind(n.lots[i],v as typeof l.kind)),lotKinds);
     for (const [label, k] of [
       ['Height', 'h'],
       ['Width', 'w'],
@@ -438,7 +442,22 @@ function inspect() {
     );
     if (l.style)
       field('District', l.style, (v) => change((n) => (n.lots[i].style = v as typeof l.style)), DISTRICTS);
-    else field('Sign', l.sign ?? '', (v) => change((n) => (n.lots[i].sign = v)), undefined, 'text');
+    else {
+      const paints=line(inspector,'Loading finishes…','div');
+      void import('../curbside-city/island/islandBuildings').then(({WALLS,ROOFS,SIGNS})=>{
+        if(!paints.isConnected)return;
+        paints.remove();
+        for(const [k,palette] of [['wall',WALLS],['roof',ROOFS]] as const){
+          const input=field(title(k),l[k]??0,v=>change(n=>n.lots[i][k]=Number(v)),palette.map((_,j)=>String(j))) as HTMLSelectElement;
+          Array.from(input.options).forEach((opt,j)=>{ opt.text=String(j+1)+' · '+palette[j];opt.style.background=palette[j];opt.style.color='#111'; });
+          input.style.borderLeft='18px solid '+palette[l[k]??0];
+        }
+        const signs=['',...SIGNS.map(s=>s.name)];
+        if(l.sign&&!signs.includes(l.sign))signs.push(l.sign);
+        const input=field('Sign',l.sign??'',v=>change(n=>{if(v)n.lots[i].sign=v;else delete n.lots[i].sign}),signs) as HTMLSelectElement;
+        input.options[0].text='No sign';
+      }).catch(()=>paints.textContent='Finish palette unavailable. Reopen the inspector to retry.');
+    }
   } else {
     const node = m.roads.nodes[i];
     button(row(), 'Control · ' + (node.control ?? 'clear'), () =>
@@ -471,6 +490,11 @@ function tap(px: number, py: number) {
     return change((n) => set(n, [x, z]));
   }
   if (!tool && !el('activities').hidden) return;
+  if(tool==='lot'||tool==='copyLot'){
+    const copy=tool==='copyLot'?doc.map.lots[selected!.index]:undefined;
+    if(change(m=>placeLot(m,{x,z},copy),{group:'lots',index:doc.map.lots.length}))tab(true);
+    return;
+  }
   if (tool === 'spawn') return change((n) => Object.assign(n.places.spawn, { x, z }));
   if (tool === 'move') return change((n) => moveItem(n, selected!, x, z));
   if (tool === 'extend')
