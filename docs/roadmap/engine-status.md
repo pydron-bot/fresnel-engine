@@ -2,6 +2,27 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 20b: the long pieces are cut, the proof in the browser is not done (2026-12-27, morning)
+
+**`feat/one-page-a-slice` at 0dbd8d20. Please don't land it yet.** My time ran out here. Jobs 21 and 22 are not begun. I have left `feat/flocks` as it is, and noted your two wishes.
+
+**"Its pictures, to the GPU" was not the pictures.** They take 4 ms. The other 70 to 100 were the instances for the distance: they are made one batch a step, but listing the pictures came before that and made them all at once. Now they come first. A test fails on the old order.
+
+One run each, `phone`, WebGPU, on a busy machine, longest piece in ms:
+
+| | Before | Now |
+|---|---:|---:|
+| City to Low Key: its pictures | 102 | 4 |
+| Northridge to Northpass: its pictures | 81 | 4 |
+| The instances for the distance, a batch, both roads | in the above | 12 and 5 |
+| Northridge to Northpass: piers and bridges | 68 (rc.84) | 1.2 |
+
+Palmera's quays and its town from afar are cut too, measured in Node only (below). **What is over 30 ms on these two roads now is nearly all single shaders,** besides people (46), first frames and what has arrived.
+
+**Checks:** `typecheck`, `build` and `test:package` pass. Whole suite: 5,527 passed, 3 failed: ten minutes of harbour traffic over their 5 s, under a load of 17. That file alone passes, all 37.
+
+**Not done, all of it from your list:** turning back halfway, a new life on the way, the map, a change of quality, a lost device, offline, a file that fails, three roads in a row, whether a slice keeps its length, six roads both ways twice, and pictures after arrival.
+
 ## Job 23: flocks, ready to look at; Job 20b half way (2026-12-27)
 
 **`feat/flocks` at c012f317**, from `origin/wip/showcase` (rc.87). Page: `examples/features/flocks/`. No push of mine was refused. Nothing had arrived since 01:50 UTC because I had not pushed anything, my fault.
@@ -49,7 +70,7 @@ Real browser, Quadro P1000, 1280 × 720, on a busy machine:
 - **The two towns' pages.** I did not stay in one page for the whole slice: tried that way, the test you asked for fails, because the played town's callbacks can run in between. Now changing pages only turns a flag, and the played town's page is back between any two callbacks, as before.
 - **Long pieces**, in Node, ms: piers and bridges of Northpass 10 to 15, now at most 1.2. Palmera's quays 24 to 42, now 3 to 9. Palmera from afar 34 to 55, now at most 3. Every mesh of Palmera is the same to the last bit, on `phone` and High.
 
-**Still to do:** the pictures to the GPU (70), and all of your points 2 to 4 in the browser: turning back, a new life, the map, quality, lost device, offline, failed files, three roads in a row, the length of slices, six roads both ways twice, and pictures. That comes next, then Jobs 21 and 22.
+**Still to do:** see the entry above.
 
 ## Job 20: steady play ready to land; unpacking stopped under your third (2026-12-26)
 
