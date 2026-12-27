@@ -1231,14 +1231,14 @@ export class ScoreEditor {
     };
     const field = (k: 'chord' | 'bass' | 'bells' | 'melody' | 'counter' | 'line' | 'comp' | 'voicing' | 'beat', label: string, ph: string) => {
       const inp = h('input', { maxLength: 256, value: b[k] ?? '', placeholder: ph, spellcheck: false });
-      inp.oninput = () => {
+      inp.onchange = () => {
         setKey(b, k, inp.value);
         inp.classList.toggle('bad', parseNotes(inp.value.replace(/(^|\s)[-.|](?=\s|$)/g, ' ')).bad.length > 0);
         this.host.changed();
         this.draw();
       };
       inp.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') close();
+        if (e.key === 'Enter' || e.key === 'Escape') { inp.blur(); close(); }
       };
       const row = h('label', {}, h('span', { textContent: label }), inp);
       row.dataset.item = `score-bar.${k}`;
@@ -1370,9 +1370,23 @@ export class ScoreEditor {
             };
             return n;
           })(),
+          (() => {
+            const pan = h('input', {
+              type: 'number', min: '-1', max: '1', step: '0.1',
+              value: String(tr.pan ?? ''), placeholder: 'Pan', title: 'Pan · centre when empty', cls: 'se-lvl',
+            });
+            pan.setAttribute('aria-label', 'Drum ' + (ti + 1) + ' pan');
+            pan.onchange = () => {
+              if (pan.value) tr.pan = cl(pan.valueAsNumber, -1, 1);
+              else delete tr.pan;
+              this.edited();
+            };
+            return pan;
+          })(),
         ],
         () => {
           tracks.splice(ti, 1);
+          if (!tracks.length && beat === null) delete d.drumTracks;
           this.edited();
         },
       ),
@@ -1400,9 +1414,22 @@ export class ScoreEditor {
       if (!(d.drums! > 0)) d.drums = 0.8;
       this.edited();
     };
+    const drop = h('button', { textContent: 'Remove beat', disabled: beat === null });
+    drop.onclick = () => {
+      if (beat === null || !d.beats) return;
+      if (d.overlays?.drive === beat || d.score?.some((s) => s.bars.some((b) => b.beat === beat))) {
+        alert('Clear this beat from bars and game layers first.');
+        return;
+      }
+      delete d.beats[beat];
+      if (!Object.keys(d.beats).length) delete d.beats;
+      this.beat = null;
+      this.edited();
+    };
     this.seq.replaceChildren(
       h('div', { cls: 'se-label', textContent: 'Step sequencer' }),
       h('label', { cls: 'note' }, 'Drums ', kit),
+      ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',
         textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,

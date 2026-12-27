@@ -5,6 +5,7 @@ import { MUSIC_BYTES, readMusic, validateMusic } from '../../../src/experimental
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
 import { keepOriginal } from '../../../src/core/storage';
+import { parts } from './parts';
 import { soundControls } from './sound';
 import { MusicPanel } from './music-panel';
 import { draftKey, downloadScore } from './files';
@@ -210,32 +211,13 @@ export function startMusic() {
     tempo.placeholder = '70';
     tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
     const mix = get<HTMLElement>('mix');
-    function append(label: string, input: HTMLElement, box = mix) {
-      const row = document.createElement('label');
-      row.append(label, input);
-      box.append(row);
-    }
-    soundControls(mix, track, (key) => {
+    function change(key: keyof MusicDef, rebuild = false) {
       commit();
+      if (rebuild) settings();
       panel.soundChanged(key);
-    });
-    const palette = get<HTMLDetailsElement>('palette');
-    palette.hidden = !!track.score?.length;
-    const box = palette.querySelector('div')!;
-    box.replaceChildren();
-    for (const [i, chord] of (track.chords ?? []).entries()) {
-      for (const id of ['notes', 'bass', 'bells'] as const) {
-        const field = document.createElement('input');
-        field.value = chord[id] ?? '';
-        field.maxLength = 160;
-        field.onchange = () => {
-          chord[id] = field.value;
-          commit();
-          panel.sync();
-        };
-        append(String(i + 1) + ' ' + id, field, box);
-      }
     }
+    soundControls(mix, track, change);
+    parts(get('parts'), track, change);
   }
   settings();
   panel.sync();

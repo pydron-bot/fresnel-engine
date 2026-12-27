@@ -17,3 +17,34 @@ it.each(catalog)('preserves every field of %s', (slug, title) => {
   expect(song.name).toBe(title);
   expect(readMusic(JSON.stringify(song))).toStrictEqual(JSON.parse(json));
 });
+
+import ts from 'typescript';
+import type { MusicDef } from '../src/audio/musicTypes';
+import { groups, inactive } from '../tools/editor/music/controls';
+
+it('gives every MusicDef key one editor and requires help for the scalar controls', () => {
+  const path = 'src/audio/musicTypes.ts';
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest);
+  const schema = source.statements.filter(ts.isInterfaceDeclaration).find((s) => s.name.text === 'MusicDef')!;
+  const fields = Object.values(groups).flat();
+  const outsideMix: Record<string, (keyof MusicDef)[]> = {
+    project: ['name', 'pulseRate'],
+    roll: ['score', 'form'],
+    sequencer: ['bassline', 'drumTracks', 'beats'],
+    parts: ['chords', 'sections', 'melody', 'overlays', 'sends'],
+  };
+  expect([...fields.map((f) => f.key), ...Object.values(outsideMix).flat()].sort()).toEqual(
+    schema.members.map((m) => m.name!.getText(source)).sort(),
+  );
+  for (const control of fields) {
+    expect(control.help).toBeTruthy();
+    const property = schema.members.find((m) => m.name!.getText(source) === control.key)!;
+    expect(control.fallback !== undefined, control.key).toBe(!!property.questionToken);
+  }
+});
+it('explains when free timing or drift layers will be heard', () => {
+  const score = readMusic(readFileSync(folder + 'title-landfall.json', 'utf8'));
+  expect(inactive('bellGapMin', { ...score, scoreThen: 'repeat' })).toMatch(/written/);
+  expect(inactive('scoreThenLayers', { ...score, scoreThen: 'repeat' })).toMatch(/drift/);
+  expect(inactive('scoreThenLayers', { ...score, scoreThen: 'drift' })).toBe('');
+});

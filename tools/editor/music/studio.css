@@ -439,3 +439,49 @@ summary {
     grid-column: 1/-1;
   }
 }
+
+#parts summary {
+  padding: 8px 0;
+  font-weight: 650;
+}
+#parts p {
+  font-size: 13px;
+  color: var(--dim);
+}
+#parts :is(input, button, select) {
+  min-height: 40px;
+  max-width: 100%;
+}
+#parts .part {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+#parts .partLayers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+#parts .partLayers [aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+#parts .part button {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.se-seq-l {
+  width: 215px;
+}
+.se-lvl {
+  width: 60px;
+  padding-inline: 4px;
+}
+@media (max-width: 720px) {
+  .se-seq-l {
+    width: min(225px, 100%);
+  }
+  .se-seq-r {
+    flex-wrap: wrap;
+  }
+}
