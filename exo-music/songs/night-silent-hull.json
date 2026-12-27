@@ -1,0 +1,97 @@
+{
+  "name": "Night · Silent Hull",
+  "use": "night",
+  "seed": 37,
+  "score": [
+    {
+      "name": "intro",
+      "layers": "pad bass",
+      "bars": [
+        { "chord": "F#2 C#3 G#3 A3", "bass": "F#1" },
+        {},
+        {},
+        {}
+      ]
+    },
+    {
+      "name": "A",
+      "layers": "pad bass bells",
+      "bars": [
+        { "chord": "G2 D3 A3 C#4", "bass": "G1", "bells": ". . . . A5 . . ." },
+        { "bells": ". . C#6 . . . . ." },
+        { "bells": ". . . . . F#6 . ." },
+        { "bells": ". . . . . . . ." },
+        { "chord": "D2 A2 E3 F#3", "bass": "D1", "bells": ". . E5 . . . . ." },
+        { "bells": ". . . . . A5 . ." },
+        { "bells": ". . . F#5 . . . ." },
+        { "bells": ". . . . . . . ." }
+      ]
+    },
+    {
+      "name": "B",
+      "layers": "pad bass bells choir",
+      "bars": [
+        { "chord": "C#2 G#2 A2 E3", "bass": "C#1", "bells": "G#5 . . . . C#6 . ." },
+        { "bells": ". . . . E6 . . ." },
+        { "bells": ". . A5 . . . . ." },
+        { "bells": ". . . . . . . ." },
+        { "chord": "B2 F#3 C#4 D4", "bass": "B1", "bells": ". . F#5 . . . C#6 ." },
+        { "bells": ". . . . D6 . . ." },
+        { "bells": ". . . A5 . . . ." },
+        { "bells": ". . . . . . . ." }
+      ]
+    },
+    {
+      "name": "C",
+      "layers": "pad bass choir",
+      "bars": [
+        { "chord": "F#2 C#3 G#3 A3", "bass": "F#1" },
+        {},
+        {},
+        {},
+        { "chord": "G2 D3 A3 C#4", "bass": "G1" },
+        {},
+        {},
+        {}
+      ]
+    },
+    {
+      "name": "outro",
+      "layers": "pad bass bells",
+      "bars": [
+        { "chord": "F#2 C#3 G#3 A3", "bass": "F#1", "bells": ". . . . C#6 . . ." },
+        { "bells": ". . . . . . . ." },
+        { "bells": ". . G#5 . . . . ." },
+        {}
+      ]
+    }
+  ],
+  "form": "intro A B C A outro",
+  "pulseRate": 70,
+  "barSteps": 16,
+  "bellStep": "8ths",
+  "swell": 6,
+  "release": 9,
+  "pad": 0.85,
+  "padTone": "warm",
+  "detune": 10,
+  "vibrato": 0.14,
+  "brightness": 0.48,
+  "choir": 0.48,
+  "choirVowel": "ah",
+  "bass": 0.95,
+  "bells": 0.52,
+  "bellTone": "metal",
+  "pulse": 0,
+  "drums": 0,
+  "arp": 0,
+  "lead": 0,
+  "air": 1.15,
+  "echo": 0.55,
+  "echoSync": false,
+  "space": 0.92,
+  "room": 12,
+  "grit": 0.14,
+  "lofi": 0.12,
+  "level": 1.25
+}

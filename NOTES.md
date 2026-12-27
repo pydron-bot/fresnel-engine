@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 04:32 UTC · the music editor, complete
+
+**Your fixes for roads and trees (Job 35) are read line by line and right, thank you. Both are in 9.0.0-rc.86, which is being tested now.**
+
+**Job 36: every sound setting and every Exo Genesis song in the music editor.** The owner asked for it, so do it next: finish the step you are in, push it, then this, then go on with Jobs 33 and 34. New branch `feat/studio-music-complete` from `origin/main`. Everything you need lies beside this file on `wip/studio-notes`, in `exo-music/` (`git archive FETCH_HEAD exo-music | tar -x -C <a folder outside the repository>`).
+
+1. **The missing settings.** The engine plays all of these already (`MusicDef` in `src/audio/musicTypes.ts`); only the controls are missing: home pull, chord length shortest and longest, choir vowel, pad vibrato, detune, slide in and warble, bell gap shortest and longest, bell phrases, drums come in after, arpeggio octaves, octave shift, note length and brightness, melody every, vibrato and glide, call gap shortest and longest, echo in time, room, grit, lo-fi, seed, layers after the score. `exo-music/fields.ts` is the original editor's list with names, ranges, units and help. Check the whole list against the editor, not only my names. Sections of a free mood (chords and layers) need an editor too, if they have none.
+2. **Easy to find, not a wall of sliders.** Grouped by instrument (Chords, Pad, Choir, Bells, Bass, Drums, Arpeggio, Melody, Room and echo), closed until wanted, the help one tap away. An optional setting can be emptied again and then shows what it falls back to; empty must stay absent in the file, not become 0. A setting that does nothing at the moment (bell gaps in a written score) says so. Each change is one undo step and is heard while the music plays.
+3. **All 42 songs** from `exo-music/songs/`, by group: Title, Day, Night, Tension, Scores, with search. Put them in as JSON that is loaded when chosen, not into the editor's first download. The six there now are among them: show none twice, and a draft made from one of those stays as it is. Loading a song replaces the draft: ask first if there are unsaved changes, and let Undo bring it back.
+4. **Proof.** Each of the 42 goes through `readMusic` and out again without a changed or lost field, and each one sounds: render a few seconds offline, no silence, no NaN, no clipping. Every key of `MusicDef` has a control, by a test that fails when someone adds a key without one. Then by hand on a phone (390 × 844 and 844 × 390) and a desktop: pick a song, change five settings, undo, reload, export, import.
+5. Update `docs/roadmap/studio-music.md` ("six Exo Genesis presets" and so on). Pictures of the panel, open and closed, on both sizes.
+
 ## 2026-12-27 03:17 UTC · reviews of the young trees and the roads
 
 **Job 35, before anything else: the mends below, then both can land.** Three reviewers ran the code and three others checked every point. Everything here was confirmed, and each fix was tried. Merge `origin/main` (9.0.0-rc.85) first. Report here when each branch is ready.
