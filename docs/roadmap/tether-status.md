@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 102 complete (`feat/liquids` @ `a853b031`, Round 2)
+
+- Calmed slope-based caustics (`wgslRender.ts`): removed fake `waveC` sine net and noisy Laplacian spikes; widened `topVert` splats (`4.4×`), attenuated by `exp(-thick * 0.72)` and `ndl * shadowMul` (gone in shade, faint when deep, `0.08` amber shimmer under honey).
+- Crystal-clear water (`absorption [0.95, 0.24, 0.12]` bends oak plank grain cleanly through `10 cm` still water), world-space glass-pane meniscus darkening, velocity-gated foam (`> 0.95 m/s`, zero calm corner puff dots), warm side-window softbox + cool sky Fresnel reflections, and cheap 5-tap backdrop DOF.
+- Opening punch & real rigid-body physics: `1/3`-basin-wide water wall (`0.82 m` tall) plays for `3.5 s` via simulation time before ball/duck drops; moved floater integration into every-frame `integrateFloaters(dt)` at `9.81 m/s²` with 3-pass pairwise sphere-sphere collision resolution (`gpuLiquids.ts` & `cpuSolver.ts`).
+- Material entrances (`wgslSolver.ts`, `geometry.ts`): **honey** continuous coiling ribbon pouring from overhead brass spout, **slime** cloudy dome auto-struck by dropped ball, **snow** packed matte snowball, **sand** brass funnel stream with granular friction lock into a matte mound.
+- Full WebGL 2 screen-space smoothing (`webglLiquids.ts`): offscreen `sceneFBO`, curved sphere `depthFBO`, additive `thickFBO`, separable bilateral H/V depth blur, normal reconstruction, refraction, meniscus, Fresnel, and glass walls (zero compute). Non-overlapping stacked `390×844` phone HUD.
+- `tests/liquids.test.ts` (`4/4`), `tests/apiSurface.test.ts` (`12/12`), `ERRS []`, `pipelinesCreatedOnSwitch: 0`.
+- **Quadro P1000 (`0` compiles on switch):** High `1920×1080` (`65,536` pts): water `8.68–8.92 ms` (`sim 1.86–1.90`, `surf 3.68–3.80`), honey `8.68 ms`, slime `8.62 ms`, snow `7.43 ms`, sand `6.57 ms`; Ultra `1920×1080` (`163,840` pts): `14.16 ms` (`sim 6.25`, `surf 4.86`); WebGL 2 CPU `1280×720` (`3,000` pts): `5.50 ms` (`sim 5.40`); Phone `390×844` (`16,384` pts): **`2.70 ms`**.
+- **Honest remaining flaws:** 1–2 stray high-speed foamy particles lodge briefly in glass corners on wave/splash shots; High/Ultra sit above 5.0/10.0 ms at 1080p on P1000; wave/snowball settle quickly by captured frames; WebGPU backdrop reads warm mid-taupe vs WebGL 2 dark espresso.
+- **Report & 10 full-size proofs:** `docs/benchmarks/j102_liquids.md` + `j102_proof/*.png` on `feat/liquids`.
+
 ## 2026-12-27 — Job 101 complete (`feat/better-grass` @ `dc156ac6`, Round 2)
 
 - High-density forward-biased stylized grass (`src/experimental/grass/stylizedGrass.ts`): 5 slender curved blades/clump with metre-scale `aBladeOff` tuft spread (`±0.14 m`), sweeping `leanMul 0.58–1.15`, behind-camera culling (`dot < -0.25`), continuous `noise2Tsl` clumps, procedural daisy/buttercup/seed-plume rosettes (`TSL.atan`), deeper root AO (`0.30`), restrained `skyBounce` (`0.025`), `prePassSkipColor = true` on opaque blade rings, `userData.noViewCull = true`, `liftNode` (`unlifted = true`), and exact caps (`phone 40,500 tris / 8 m`, `high 398,885 tris`, `ultra 888,216 tris`). Removed `j99_target_look.jpg`.
