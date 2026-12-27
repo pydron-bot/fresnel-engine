@@ -149,7 +149,15 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
         return [-1, 1].flatMap((side) => {
           const s = h.s + side * h.reach;
           if (s < 0 || s > r.line.at(-1)!.s) return [];
-          const p = roadStation(r, s);
+          // Start exactly where the first uninterrupted sidewalk strip starts.
+          const p = {
+            ...(side > 0
+              ? r.line.find((q) => q.s >= s)
+              : r.line
+                  .slice()
+                  .reverse()
+                  .find((q) => q.s <= s))!,
+          };
           p.dx *= side;
           p.dz *= side;
           const w = r.style.width / 2;
@@ -169,7 +177,7 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
               i === (r.id === c.arms[0].id ? 2 : 0) ? (i === 2 ? 0x45ffa1 : 0xff433b) : 0x364355,
               0.2,
             );
-          return [{ p, w, angle: Math.atan2(p.dz, p.dx) }];
+          return [{ p, w, walk: r.style.sidewalk, angle: Math.atan2(p.dz, p.dx) }];
         });
       })
       .sort((a, b) => a.angle - b.angle);
@@ -179,18 +187,26 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
         a = at(p, w),
         b = at(next.p, -next.w);
       const ctrl = a.clone().lerp(b, 0.5).lerp(center, 0.32);
-      let prev = a;
+      const start = at(p, w + arms[i].walk, 0.11),
+        finish = at(next.p, -next.w - next.walk, 0.11);
+      const outside = ctrl
+        .clone()
+        .lerp(center, -0.34)
+        .setY(c.y + 0.11);
+      let prev = a,
+        edge = start;
       for (let k = 1; k <= 6; k++) {
         const t = k / 6;
         const q = a.clone().lerp(ctrl, t).lerp(ctrl.clone().lerp(b, t), t);
-        const outer = (v: T.Vector3) =>
-          v
-            .clone()
-            .lerp(center, -0.13)
-            .setY(c.y + 0.14);
+        const outer = start.clone().lerp(outside, t).lerp(outside.clone().lerp(finish, t), t);
         batch.quad(center, prev, q, center, asphalt);
-        if ((next.angle - arms[i].angle + Math.PI * 2) % (Math.PI * 2) < Math.PI - 0.1)
-          batch.quad(prev, outer(prev), outer(q), q, stone);
+        if ((next.angle - arms[i].angle + Math.PI * 2) % (Math.PI * 2) < Math.PI - 0.1) {
+          const up = prev.clone().setY(c.y + 0.11),
+            end = q.clone().setY(c.y + 0.11);
+          batch.quad(prev, up, end, q, stone);
+          if (arms[i].walk || next.walk) batch.quad(up, edge, outer, end, stone);
+        }
+        edge = outer;
         prev = q;
       }
     }
