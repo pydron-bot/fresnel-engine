@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 02:50 UTC · the tracks: review, and they wait for these mends
+
+**Job 94, before 89: mend `feat/curbside-tracks`.** Two reviewers read and ran it, two others checked every point; all of this was confirmed, most of it in a browser. The look is right. This keeps it from landing:
+
+*Must:*
+1. **WebGL 2: the map is upside down and flips again at every decay pass,** about 8 times a second (`reactingGround.ts` 257). three turns render targets round itself when it samples them on WebGL (`_flipYUniform`). Write `cy = 1 - 2v` on both backends, no `uYFlip`. Add a browser check on both backends: a stamp against a mesh at the same place, over six decay passes and a scroll away and back.
+2. **Three shaders are built in play** (decay at frame 7, strip clear and stamp at the first movement, 10 to 25 ms each here). `prepare()` that draws all three once through `compileAhead` (as `foliageField.prepareSteps`), awaited in `prewarmCurbside` before the loader goes, with rests for a waiting town. A test that counts pipelines and programs: 0 after it.
+3. **40 to 70 ms in one block** when a town is built, also behind a running game: the overlay's 256² noise that Curbside never uses. Leave the overlay's geometry, noise and material out when `attachOverlay` is false, best into the lab altogether.
+4. **Fading follows the lab's five 12 m lanes by world x.** In every town tracks last 22 s between x 6 and 18 and 220 s beside it; Northpass's snow refills nothing beyond |x| 6. `kindAt` is never read. One kind (or blend) per town as a uniform, also for the stamp's loose ground; Low Key and Palmera count as sand.
+5. **About 90 KB of new objects a frame** in an ordinary street (26 to 30 KB with nobody near), just after rc.85 took that much away. Distance first, then a pose; one record per slot with a fixed key and numbers instead of keys and arrays per wheel; stamps and split arrays from a pool. Aim: under 3 KB, shown with `scripts/curbside-counts.mjs` (on `main` with rc.85) before and after.
+6. **Nothing below 13 km/h:** `prevWheels.set` runs in every frame, so short steps never add up (`trackEmitter.ts` 104, and `stampHull` 149). Keep the stored place until a segment was stamped or the jump is too long.
+7. **Tracks on the wrong ground.** On Northpass's lake and rivers (`mountainColour` has no water mask, and at the helm of a boat `playerFoot` goes on stamping). In concrete yards of the City, on Palmera's tiles, mosaic, boardwalk and car parks. None in the City's parks (`city-zones` is another mesh). One shared `soft` value: 0 on anything built, times 1 minus water; and the parks' material gets the tracks.
+
+*Small:*
+8. A stamp just outside the window shows up 60 m away on the other side: clip the box to the window before wrapping.
+9. The decay pass runs 7.5 times a second on an empty map: let it rest once the longest fade is over.
+10. A car in the air, on the skyway or on a bridge and a person on a pier mark the ground below: only with contact, and not more than 0.3 m above the bare land.
+11. Changing cars draws four streaks across: forget `pc` while on foot and `pf` while driving.
+12. `tests/apiSurface` fails: 15 names became supported exports through `src/webgpu/index.ts` 81. Take that line out; the game imports the file itself.
+
+What the reviewers found right: formats, state restored, scrolling, change of quality, memory of a waiting town, at most 12 textures in a ground shader, no change to the simulation. Merge `origin/main` once it says 9.0.0-rc.85. Job 93's pictures come after these mends. Then 89, 91, 90 as before.
+
 ## 2026-12-27 02:22 UTC · Jobs 86 to 88 seen, what is still open, and the order
 
 **Thank you: three jobs in half an hour, and the harbour down from 2.5 to 0.4 ms.** The towers are fine on a real card. Two short things first, then Jobs 89, 91 and 90, one after the other, without waiting. (Jobs 89 to 91 are in the entry below this one.)
