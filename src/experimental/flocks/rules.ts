@@ -15,11 +15,11 @@ export interface FlockRules {
   fastest: number;
   /** Closer than this is too close, m. */
   near: number;
-  /** How strongly, m/s² : away from who is too close, the way the others go, and towards them at the border. */
+  /** How strongly, m/s²: away from who is too close, the way the others go, and towards them at the border. */
   apart: number;
   align: number;
   gather: number;
-  /** Back over the roost from outside it, and up or down to its height (a second squared). */
+  /** Back over the roost from outside it, m/s², and up or down to its height, 1/s². */
   home: number;
   level: number;
   /** Half as thick as this a flock is left alone, m. */
@@ -30,6 +30,8 @@ export interface FlockRules {
   windTime: number;
   /** Each its own way a little, m/s². */
   whim: number;
+  /** What a turn leans against, m/s²: the earth's pull for a bird. */
+  weight: number;
   /** Sideways and up or down at most, m/s², and how quickly they roll into a turn, 1/s. */
   turn: number;
   rise: number;
@@ -38,14 +40,81 @@ export interface FlockRules {
   steep: number;
   /** From something that frightens, m/s². */
   flee: number;
-  /** The wave: how long each is rolled over, how long it then takes no notice (s), and how far it rolls, radians. */
+  /** The wave: how long each is rolled over, and how long it then takes no notice, s. */
   waveTime: number;
   waveRest: number;
-  waveRoll: number;
+  /** They keep this far from the ground and from things, m. */
+  clear: number;
 }
 
+/** Tens of thousands of starlings over their roost. */
 export const STARLINGS: FlockRules = {
   cell: 3, speed: 11, slowest: 8, fastest: 19, near: 2.2, apart: 60, align: 8, gather: 30,
-  home: 7, level: 0.12, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140,
-  waveTime: 0.55, waveRest: 1.6, waveRoll: 1.25,
+  home: 7, level: 0.12, thick: 9, wind: 0.3, windLong: 190, windTime: 21, whim: 2.4,
+  weight: 9.81, turn: 13, rise: 5, roll: 5, steep: 0.45, flee: 140, waveTime: 0.55, waveRest: 1.6, clear: 5,
 };
+
+/** A shoal of sardines that keeps together as a ball. */
+export const SARDINES: FlockRules = {
+  cell: 0.45, speed: 1.5, slowest: 0.8, fastest: 5, near: 0.32, apart: 14, align: 2.2, gather: 6,
+  home: 2.6, level: 0.5, thick: 1.6, wind: 0.35, windLong: 22, windTime: 17, whim: 0.5,
+  weight: 4, turn: 3.2, rise: 1.8, roll: 5, steep: 1, flee: 42, waveTime: 0.5, waveRest: 1.2, clear: 0.6,
+};
+
+/** Seconds a step: what is drawn in between goes on from it. */
+export const STEP = 1 / 30;
+/** Squares each way neighbours are sorted into (powers of two); what lies further off starts over at the first one. */
+export const CELLS = { x: 64, y: 32, z: 64, all: 64 * 32 * 64 } as const;
+/** At most so many of one square are looked at, and so many neighbours minded. */
+export const LOOKS = 10, MINDED = 7;
+/** Things that frighten and things in the way, at most, and corners a side of the ground they know. */
+export const THREATS = 4, THINGS = 16, GROUND = 64;
+/** The slow winding: which way each of its three waves runs, how much shorter and faster it is, where it starts, and how strong. */
+export const WINDS = [[0.94, 0.34, 1, 1, 0, 1], [-0.5, 0.87, 1.37, -1.21, 1.7, 1], [-0.71, -0.71, 2.1, 1.7, 4.1, 0.6]] as const;
+
+/** Something in the way: a tree, a house, a post, from `y0` up to `y1`. */
+export interface FlockThing { x: number; z: number; r: number; y0: number; y1: number }
+/** What a step goes by besides the rules. Kept by the flock, written in place. */
+export interface FlockWorld {
+  /** The middle of the roost, and how far they stray from it, m. */
+  readonly home: { x: number; y: number; z: number; r: number };
+  /** x y z and how far off it frightens, each; 0 far: none. */
+  readonly threats: Float32Array;
+  /** x z r y0, y1 and three to spare, each. */
+  readonly things: Float32Array;
+  /** Where they are called to, and how strongly, m/s². */
+  readonly call: { x: number; y: number; z: number; pull: number };
+  /** The ground's height at {@link GROUND}² corners about the roost, how wide a square of them is, and what they stay under. */
+  readonly ground: Float32Array;
+  readonly middle: { x: number; z: number; wide: number };
+  roof: number;
+  time: number;
+  /** Seconds since they were told to settle, or below 0: they fly. */
+  settling: number;
+  /** Seconds since they were told to fly up. */
+  flying: number;
+  /** Places to sit: x y z each, one for the animal of that number. */
+  perches: Float32Array;
+}
+
+/** A pseudo-random number from 0 to 1 of animal `i`, the same on the chip. */
+export function chance(i: number, k: number): number {
+  let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** Where they start: a flat round cloud over the roost, all going one way. x y z lean, and speed and wave, an animal. */
+export function firstPlaces(count: number, q: FlockRules, home: FlockWorld['home'], seed: number): { place: Float32Array; way: Float32Array } {
+  const place = new Float32Array(count * 4), way = new Float32Array(count * 4), R = Math.min(home.r * 1.2, Math.cbrt(count) * q.near * 0.8);
+  for (let i = 0; i < count; i++) {
+    const a = chance(i, seed) * Math.PI * 2, r = R * Math.sqrt(chance(i, seed + 1)), o = i * 4;
+    place[o] = home.x + Math.cos(a) * r;
+    place[o + 1] = home.y + (chance(i, seed + 2) - 0.5) * R * 0.4;
+    place[o + 2] = home.z + Math.sin(a) * r;
+    way[o] = q.speed;
+    way[o + 2] = (chance(i, seed + 3) - 0.5) * 0.2 * q.speed;
+  }
+  return { place, way };
+}

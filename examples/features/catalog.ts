@@ -598,6 +598,36 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     keywords: ['physics', 'rigid body', 'solver', 'rapier', 'joints', 'hinge', 'spring', 'motor', 'character controller', 'buoyancy', 'sensor', 'raycast', 'shape cast', 'snapshot', 'debug', 'stack'],
   },
   {
+    slug: 'flocks',
+    title: 'Flocks',
+    summary: 'A hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
+    area: 'Nature',
+    layer: 'experimental',
+    icon: '🐦',
+    tint: 'linear-gradient(135deg,#b4532a,#1b1f3b)',
+    about: [
+      'Nobody leads. Each bird minds the seven or so nearest to it, turns by leaning into the turn, keeps its speed and stays over its roost. The cloud, its folds and its dark edges come of that.',
+      'When the <b>falcon</b> stoops, those next to it roll over, and those next to them do the same a moment later: the dark wave runs through the flock faster than any of them flies.',
+      '<b>Drag</b> and they follow your finger, or flee from it. <b>Roost</b> sends them down into the reeds, and up again. Under water the same rules, with other numbers, make a ball of sardines.',
+    ],
+    cost: [
+      ['Draws', '1 a flock, 1 more for its reflection'],
+      ['Animals', 'WebGPU: phone 10,000 · low 16,000 · medium 32,000 · high 60,000 · ultra 100,000. WebGL 2, worked out on the page: 6,000 to 12,000'],
+      ['Work', '30 steps a second, each in 10 passes on the graphics chip; nothing is read back'],
+      ['Backends', 'WebGPU (compute) and WebGL 2 (the same rules on the page)'],
+    ],
+    snippet: `const flock = new Flock({
+  renderer, count: flockCount(tier, flocksOnChip(renderer)),
+  home: { x: 0, y: 60, z: -150, r: 45 },
+});
+scene.add(flock.mesh);
+await flock.warm(15);           // behind the loading screen
+// every frame:
+flock.threat(0, falcon.position, 26);
+flock.update(dt);`,
+    keywords: ['birds', 'starlings', 'murmuration', 'boids', 'fish', 'shoal', 'swarm', 'compute', 'gpu'],
+  },
+  {
     slug: 'fracture',
     title: 'Things that break',
     summary: 'Any closed mesh breaks into its own pieces where it is hit, or is cut along a line, in a running game.',
