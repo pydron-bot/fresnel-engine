@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 119 complete (read-only check on `origin/wip/release-93` @ `258d7528`)
+
+- **Planet (`examples/features/planet/`, `0` WebGPU + `0` WebGL 2 errors):**
+  - **High `1920×1080` WebGPU:** every view **`<= 30 ms`** — `beach` **`20.2`**, `clouds` **`21.3`**, `city_dusk` **`12.8`**, `valley` **`17.5`**, `km400` **`20.0`** (`−7.7 ms` vs J116), `ball` **`14.6 ms`**.
+  - **Phone `390×844` WebGPU:** **`5.3–7.4 ms`** (faster than J116's `5.8–8.5 ms`).
+- **Curbside (`rc.93` vs `ef2704a5`, `1920×1080` WebGPU, `80` `gpuTimer` samples, `0` errors across all 16 runs):**
+  - `Δ gpuMed`: `city_day` High **`−2.73 ms`** (`26.00→23.27`), Ultra **`−3.49 ms`** (`26.86→23.37`); `city_wet` High **`+0.10 ms`** (`31.17→31.27`), Ultra **`−2.78 ms`** (`34.35→31.57`); `northridge_day` High **`−2.94 ms`** (`21.81→18.87`), Ultra **`−0.40 ms`** (`21.10→20.70`); `palmera_day` High **`−0.87 ms`** (`22.62→21.75`), Ultra **`−1.40 ms`** (`23.07→21.67`).
+  - `frameMed` stayed flat (`±0.3 ms`) on all day maps and `+0.7/+1.0 ms` on `city_wet`.
+- **Moving skyline check:** **zero skyline flicker** on Planet `city_dusk`, Planet `valley`, and Curbside `city_day` (two small close sunlit puffs over the lake in `valley` still show faint horizontal slicing from `0.5×` cloud target, same as J116).
+- **Report & motion strips:** `docs/benchmarks/j119_rc93.md` + `docs/benchmarks/j119_proof/` on `feat/tether-aaa`. Resuming 20-minute `NOTES.md` polling (Job 118 remains stopped for review).
+
 ## 2026-12-27 — Job 118 complete — STOPPED FOR REVIEW (`feat/better-grass-2`)
 
 - **Evening meadow closed on `examples/features/grass/` only (zero town edits, zero `alphaTest`, `0` WebGPU + `0` WebGL 2 errors).**
