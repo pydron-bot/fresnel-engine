@@ -8,7 +8,7 @@ In Worlds, choose Harbour town, Dockside or New town. [Draw streets and lots](..
 
 ## Director
 
-Open [Director](https://deeek.org/fresnel-engine/studio/director.html) from the showcase or run `npm run dev` and select **Direct a mission**. This workspace uses the showcase's four Curbside maps and game build. The [Director guide](../../docs/roadmap/director.md) walks through a playable campaign, branching dialogue, cinematics, sound, checkpoints and publishing.
+Open [Director](https://deeek.org/fresnel-engine/studio/director.html) from the showcase or run `npm run dev` and select **Direct a mission**. This workspace uses the showcase's seven Curbside maps and game build. The [Director guide](../../docs/roadmap/director.md) walks through a playable campaign, branching dialogue, cinematics, sound, checkpoints and publishing.
 
 ## Music
 

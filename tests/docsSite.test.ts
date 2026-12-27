@@ -154,11 +154,13 @@ describe('documentation: the checks themselves', () => {
       block('ts', "\nimport { EngineLoop } from '../src/core/loop';\nexport const loop = EngineLoop;"),
       block('ts with=scene', 'scene.add(new THREE.Group());\nscene.explode();'),
       block('ts nocheck: half a line', 'const = ;'),
+      block('ts file=examples/frame-lab/main.ts#loop', 'copiedFrom(aFile);'),
+      block('ts file=scripts/unread.ts', '1;'),
     ]);
     expect(found.some((line) => /^docs\/page\.md:11 .*NoSuchName/.test(line)), found.join('\n')).toBe(true);
     expect(found.some((line) => /^docs\/page\.md:11 imports \.\.\/src\/core\/loop/.test(line)), found.join('\n')).toBe(true);
     expect(found.some((line) => /^docs\/page\.md:11 .*explode/.test(line)), found.join('\n')).toBe(true);
-    expect(found.filter((line) => /page\.md:10 /.test(line))).toEqual([]);
+    expect(found.filter((line) => /page\.md:10 /.test(line))).toEqual(['docs/page.md:10 copies scripts/unread.ts, which npm run typecheck does not read']);
   }, 60_000);
 
   it('find a link, a heading, a picture and HTML that are wrong', () => {
@@ -179,12 +181,21 @@ describe('documentation: the checks themselves', () => {
     expect(html).toContain('Open <a href="../features/physics/index.html">the playground</a>.');
   });
 
+  it('link a name to the export, unless the page’s code calls it on an object of its own', () => {
+    const one = { ...site, sections: [{ id: 'x', title: 'X', groups: [{ pages: [pages[0]] }] }] };
+    const linked = (code: string) => readPages(one, () => `# Title\n\nCall \`setMaterial(id)\`.\n\n\`\`\`ts\n${code}\n\`\`\`\n`).pages[0].html.includes('#experimental/setMaterial"');
+    expect(linked('1;')).toBe(true);
+    expect(linked("tank.setMaterial('honey');")).toBe(false);
+    expect(linked("import { setMaterial } from 'fresnel-engine/experimental';\nmesh.setMaterial(setMaterial);")).toBe(true);
+  });
+
   it('copy a named part of a file into its block, and see when it has changed', () => {
     const files: Record<string, string> = { 'game.ts': 'const a = 1;\n// #region walk\n  walk(a);\n    run();\n// #endregion walk\n' };
     const page = 'Text\n\n```ts file=game.ts#walk\nwalk(1);\n```\n\nMore\n';
     const synced = syncBlocks(page, 'page.md', (path: string) => files[path]);
     expect(synced).toBe('Text\n\n```ts file=game.ts#walk\nwalk(a);\n  run();\n```\n\nMore\n');
     expect(syncBlocks(synced, 'page.md', (path: string) => files[path])).toBe(synced);
+    for (const empty of ['', '\n']) expect(syncBlocks(page.replace('walk(1);\n', empty), 'page.md', (path: string) => files[path])).toBe(synced);
     expect(() => excerpt('game.ts#swim', (path: string) => files[path])).toThrow(/#region swim/);
   });
 

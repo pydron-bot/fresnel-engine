@@ -1,5 +1,8 @@
 import { extname } from 'node:path';
+import { siteAddress } from './links.mjs';
 
+/** The two games stand in other folders here than on the site, where the pages' links lead. */
+const GAMES = ['examples/curbside-city/index.html', 'examples/tethered/index.html'].map((path) => ['/' + siteAddress(path), path.replace('examples', '')]);
 const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 /**
@@ -15,6 +18,12 @@ export function docsDev() {
       server.watcher.add(['docs', 'external/storm-rescue/README.md']);
       server.watcher.on('change', (path) => {
         if (/\.(md|json|html|jpg|png)$/.test(path)) files = undefined;
+      });
+      server.middlewares.use((req, res, next) => {
+        const [address, query] = req.url.split(/(?=\?)/);
+        const game = GAMES.find(([site]) => site === address);
+        if (!game) return next();
+        res.writeHead(302, { Location: game[1] + (query ?? '') }).end();
       });
       server.middlewares.use('/docs', async (req, res, next) => {
         const name = decodeURIComponent(req.url.split('?')[0].slice(1)) || 'index.html';
