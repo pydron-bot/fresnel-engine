@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 97 complete (`feat/rt-trial`, Step 1 Render Lab trial only)
+
+- Built `examples/features/rt-trial/index.html` + `src/experimental/rtTrial/streetBvhRt.ts` (half-res dual-BVH `ssr+rt` strictly guarded to WebGPU Ultra; never touches Curbside).
+- Fixed two real P1000 bugs: (1) packed `12` BVH storage buffers into **`4` interleaved buffers** (`sNodes`, `sTris`, `dNodes`, `dTris` — strictly within WebGPU's `8`-buffer baseline limit) with pre-allocated staging arrays and `pow()` guard; (2) fixed G-buffer materials forcing `DiffuseColor.w = 1.0` in Three.js `MeshBasicNodeMaterial` by switching all 4 to `outputNode` with `fog: false, toneMapped: false, transparent: true, blending: THREE.NoBlending` (found via `copyTextureToBuffer` readback).
+- **Quadro P1000 (`1280×720`, WebGPU `ultra`, `640×360` half-res `<= 0.25` ray/full-px, `ERRS []`):**
+  - Hero `painted`: `0.000 ms` (`frameMed 3.50 / p95 4.20 ms`).
+  - Hero `ssr`: **`0.387 ms`** (`ssr 0.271`, `rt 0.116`).
+  - Hero `ssr+rt`: **`0.586 ms`** (`ssr 0.272`, `rt 0.313`, `frameMed 3.50 / p95 4.10 ms`).
+  - Drive `ssr+rt`: **`0.545 ms`** (`ssr 0.247`, `rt 0.298`, `frameMed 4.20 / p95 5.20 ms`).
+  - `staticBvh`: `984` tris / `703` nodes (`10.4 ms` once); `dynamicBvh`: `384` tris / `287` nodes (`1.0–1.2 ms/frame`); VRAM **`3.85 MiB`**.
+- **Guards verified:** `high` WebGPU (`rtDownloaded: false, rtLoaded: false`) and `ultra` WebGL 2 (`rtDownloaded: false, rtLoaded: false`).
+- **Honest verdict:** Promising enough for a polish & Curbside-scale benchmark step — NOT drop-in ready yet. `ssr+rt` fills the entire off-screen amber/cyan gantry, neon signage, night sky, and passing cars with zero sparkle in motion at `0.55–0.59 ms`, but car-roof Fresnel is too flat/strong (`0.62` constant mix), half-res rippled silhouettes need a light bilateral blur, `dynamicBvh` (`1.0–1.2 ms` for `384` tris) needs TLAS/BLAS scaling, and `dispatch()` bind groups should be cached.
+- **Report & proofs (incl. RTX 5070 Laptop test steps):** `docs/benchmarks/j97_rt_trial.md` + `j97_proof/{j97_rt_compare,j97_moving_sequence}.webp` on `feat/rt-trial`.
+
 ## 2026-12-27 — Job 98 complete (`feat/curbside-fire`, pure volume blast/smoke)
 
 - Replaced flipbook fireball & rolling sprite smoke outright with pure volumetric explosion (`curbsideFx.ts`, `maxVoxels: 256_000`, `~34–35.5 MiB` VRAM, Ultra WebGPU only), dialed back night brightness / raised soot contrast & life (`fireVolume.ts`: `baseBrightness: 1.15`, `baseSootGlow: 0.55`, `life: 9.0`), enlarged wreck emitters (`size: 3.2`), and fixed a real crash at `rain = 0.9` (`smoke.density = 10.5 * 2.035 = 21.37 > 20` → clamped `Math.min(20, ...)`).
