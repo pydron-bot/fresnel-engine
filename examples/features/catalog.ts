@@ -598,6 +598,42 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     keywords: ['physics', 'rigid body', 'solver', 'rapier', 'joints', 'hinge', 'spring', 'motor', 'character controller', 'buoyancy', 'sensor', 'raycast', 'shape cast', 'snapshot', 'debug', 'stack'],
   },
   {
+    slug: 'scans',
+    title: 'Your own places',
+    summary: 'A garden made of 720,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a scan of your own: it stays on your device.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🏡',
+    tint: 'linear-gradient(135deg,#6b4a1e,#3f5b2a)',
+    about: [
+      '<b>Open your own scan</b>, or drop one on the page: a Gaussian splat file (.ply, .splat or .spz) from a phone app or a training program, or a plain coloured point cloud (.ply). It is read here in the browser and is never uploaded.',
+      '<b>Drive</b> the toy car with WASD, the arrow keys or a thumb on the screen. <b>Drag</b> to look around, scroll or pinch to come closer. <b>Tap</b> the floor to put the lamp there, or the glass ball or the car: choose in the panel.',
+      'The car drives on a floor that is found in the splats themselves. Solid things hide the splats behind them and are hidden by those in front, throw their shadow on the lit ones, and their lamps light them up. If a scan lies on its side, turn it in the panel and the floor is looked for again.',
+      'The garden is not a scan of a real place. It was painted by a script out of the engine\'s own cottage, trees and flowers, and lit with rays, to look like one. Its shadows were caught in the evening: another hour changes the colours, not where they fall.',
+    ],
+    cost: [
+      ['Draws', '1 for all splats, 2 triangles each; sorting in a worker, only when the camera moves'],
+      ['Most splats', 'phone 300,000 · low 400,000 · medium 900,000 · high 1.5 million · ultra 3 million; a bigger scan is thinned'],
+      ['Memory', '32 bytes for each splat on the graphics card, 16 to 48 more for colours that change with the view'],
+      ['Download', 'the garden: 6.5 MB'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+    ],
+    snippet: `const { cloud } = await readSplats(await file.arrayBuffer(), file.name);
+const pose = guessPose(cloud);
+const ground = new SplatGround(findGround(cloud, pose));
+const splats = new Splats(cloud, splatLimitsFor(tier));
+splats.mesh.quaternion.set(...pose.rotation);
+splats.mesh.scale.setScalar(pose.scale);
+scene.add(splats.mesh);
+
+// every frame, before drawing into a target of display colours:
+splats.pixels.value.set(width, height);
+splats.update(camera);
+car.position.y = ground.heightAt(car.position.x, car.position.z);`,
+    docs: [{ label: 'Scans: formats, limits and open points', href: GH + 'docs/roadmap/scans.md' }],
+    keywords: ['scan', 'splat', 'gaussian', 'photogrammetry', 'ply', 'spz', 'photo'],
+  },
+  {
     slug: 'fracture',
     title: 'Things that break',
     summary: 'Any closed mesh breaks into its own pieces where it is hit, or is cut along a line, in a running game.',

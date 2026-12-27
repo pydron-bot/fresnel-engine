@@ -62,7 +62,7 @@ export function light(m: Painter, rays: number, say: (text: string) => void): Sp
   for (let i = 0; i < n; i++) {
     if (i % 50000 === 0) say(`light ${i}`);
     const p = at(i, 0), face = at(i, 3), nn = at(i, 15), through = s[i * SPOT + 19], far = Math.hypot(p[0], p[2] - 6), wide = Math.max(s[i * SPOT + 9], s[i * SPOT + 10]);
-    const from = add(p, face, 0.004 + wide * 0.12), count = far > 20 ? Math.ceil(rays / 6) : rays, sides = through > 0.25 ? 2 : 1;
+    const from = add(p, face, 0.004 + wide * 0.12 + s[i * SPOT + 24]), count = far > 20 ? Math.ceil(rays / 6) : rays, sides = through > 0.25 ? 2 : 1;
     const nl = dot3(nn, SUN), t1 = beside(unit(face)), t2 = cross3(unit(face), t1);
     if (nl > 0 || sides === 2) {
       const origin = nl > 0 ? from : add(p, face, -(0.004 + wide * 0.12)), tests = far > 20 ? 1 : 6;

@@ -156,7 +156,7 @@ function meadow(m: Painter, x: number, z: number, apart: number): void {
 
 // ---- Walls
 
-function gardenWall(m: Painter, a: [number, number], b: [number, number], seed: number, high = WALL.high, near = 0.024): void {
+function gardenWall(m: Painter, a: [number, number], b: [number, number], seed: number, high = WALL.high, near = 0.0285): void {
   const long = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V3 = [(b[0] - a[0]) / long, 0, (b[1] - a[1]) / long], out: V3 = [d[2], 0, -d[0]], h = WALL.thick / 2;
   const top = (u: number): number => high + (noise(u * 0.8, seed) - 0.5) * 0.1, at = (u: number, v: number, o: number): V3 => [a[0] + d[0] * u + out[0] * o, v, a[1] + d[2] * u + out[2] * o], tan: V3 = [0.5, 0.42, 0.3];
   for (const o of [h, -h]) for (let u = 0; u < long; u += 0.5) {
@@ -188,7 +188,7 @@ function gardenWall(m: Painter, a: [number, number], b: [number, number], seed: 
     m.box([-w / 2 + 0.006, 0, -h - 0.03], [w / 2 - 0.006, t, h + 0.03], wide, (p, _u, _v, _n) => {
       const g = fbm(p[0] * 11, p[1] * 11 + p[2] * 11, id, 4), up = step(0.02, t, p[1] - c[1]);
       return { color: mix3(times(tone, 0.6 + 0.75 * g), vary(MOSS, 0.4), up * step(0.4, 0.62, noise(p[0] * 4 + id, p[2] * 6, p[1] * 5)) * 0.85), normal: undefined };
-    }, { random, color: tan, turn: (p) => add(add(add(c, d, p[0] + p[1] * lean), [0, 1, 0], p[1] - Math.abs(p[2]) * Math.abs(p[2]) * 0.6), out, p[2]) });
+    }, { random, color: tan, turn: (p) => add(add(add(c, d, p[0] + p[1] * lean), [0, 1, 0], p[1] - Math.abs(p[2]) * Math.abs(p[2]) * 0.6), out, -p[2]) });
     u += w;
   }
 }
@@ -278,7 +278,7 @@ function thatchPatch(m: Painter, c: V3[], n: V3, far: number, ridge: boolean): v
     let u = random(), v = random();
     if (c[2] === c[3] && u < v) [u, v] = [v, u];
     const p = c[2] === c[3] ? add(add(c[0], e1, u - v), add(c[2], c[0], -1), v) : add(add(c[0], e1, u), add(mix3(c[3], c[2], u), add(c[0], e1, u), -1), v);
-    m.under(add(p, up, -0.01), up, 0.075 * Math.sqrt(far), [0.17, 0.115, 0.06]);
+    m.under(add(p, up, -0.004), up, 0.075 * Math.sqrt(far), vary([0.27, 0.195, 0.115], 0.25), 0.07);
   }
   for (let i = 0; i < count; i++) {
     let u = random(), v = random();
@@ -475,10 +475,16 @@ function tree(m: Painter, at: V3, input: Parameters<typeof DesignedTree.build>[0
 function distantTrees(m: Painter): void {
   m.begin('far trees');
   for (let i = 0; i < 96; i++) {
-    const a = random() * Math.PI * 2, d = 24 + 95 * random() ** 1.3, x = Math.cos(a) * d, z = 6 + Math.sin(a) * d, h = between(5, 10), y = ground(x, z), n = Math.round(clampN(3600 / d, 34, 130)), tone = mix3(rgb(0x4b5d27), rgb(0x86853a), random() * 0.7);
-    for (let k = 0; k < n; k++) {
-      const v = unit(ball()), r = 0.62 + 0.4 * noise(v[0] * 2 + i, v[1] * 2, v[2] * 2), p: V3 = [x + v[0] * h * 0.42 * r, y + h * (0.6 + 0.4 * v[1] * r), z + v[2] * h * 0.42 * r], s = h * 0.075 * between(0.7, 1.4);
-      m.spot(p, v, beside(v), s, s, s * 0.45, { color: vary(tone, 0.3), normal: unit(add(v, ball(), 0.5)), through: 0.2, alpha: 0.93 });
+    const a = random() * Math.PI * 2, d = 24 + 95 * random() ** 1.3, x = Math.cos(a) * d, z = 6 + Math.sin(a) * d, h = between(5, 10), y = ground(x, z), tone = mix3(rgb(0x4b5d27), rgb(0x86853a), random() * 0.7);
+    // A crown is a heap of rounded boughs, the near ones made of more spots.
+    const boughs = 5 + Math.floor(random() * 5), n = Math.round(clampN(1500 / d, 9, 40));
+    for (let b = 0; b < boughs; b++) {
+      const w = ball(), c: V3 = [x + w[0] * h * 0.3, y + h * (0.58 + 0.26 * w[1]), z + w[2] * h * 0.3], big = h * between(0.15, 0.25);
+      for (let k = 0; k < n; k++) {
+        const v = unit(add(ball(), [0, 0.2, 0])), s = big * between(0.16, 0.34) * Math.sqrt(26 / n);
+        m.spot(add(c, v, big * between(0.75, 1.12)), v, beside(v), s, s * between(0.5, 0.9), s * 0.5, { color: vary(tone, 0.4), normal: unit(add(v, ball(), 0.6)), through: 0.25, alpha: between(0.7, 0.95) });
+      }
+      for (let k = 0; k < 3; k++) m.spot(c, ball(), [0, 1, 0], big * 0.42, big * 0.42, big * 0.42, { color: times(tone, 0.45), normal: [0, 1, 0], alpha: 0.95 });
     }
     m.leaf([x, y + h * 0.6, z], [0, 0, 1], [0, 1, 0], h * 0.8, h * 0.8, { color: tone, alpha: 0.001 });
   }

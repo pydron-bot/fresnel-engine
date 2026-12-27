@@ -15,6 +15,8 @@ export interface Look {
   alpha?: number;
   sway?: number;
   glow?: V3;
+  /** Looks for its light this far above itself: for what lies under a thin cover. */
+  lift?: number;
 }
 
 class Floats {
@@ -30,10 +32,10 @@ class Floats {
   }
 }
 /** Numbers of one spot. */
-export const SPOT = 24;
+export const SPOT = 25;
 
 export class Painter {
-  /** x y z · normal · tangent · three widths · colour · normal in the light · gloss, through, alpha, sway · glow? · part */
+  /** x y z · normal · tangent · three widths · colour · normal in the light · gloss, through, alpha, sway · part · glow · lift */
   readonly spots = new Floats();
   readonly corners = new Floats();
   readonly shades = new Floats();
@@ -52,7 +54,7 @@ export class Painter {
   /** One spot: across `t` it is `st` wide (standard deviation), across the other way `sb`, and `sn` thick. */
   spot(p: V3, n: V3, t: V3, st: number, sb: number, sn: number, look: Look): void {
     const c = look.color, m = look.normal ?? n;
-    this.spots.push(...p, ...n, ...t, st, sb, sn, ...c, ...m, look.gloss ?? 0, look.through ?? 0, look.alpha ?? 0.97, look.sway ?? 0, this.part, look.glow ? look.glow[0] : 0);
+    this.spots.push(...p, ...n, ...t, st, sb, sn, ...c, ...m, look.gloss ?? 0, look.through ?? 0, look.alpha ?? 0.97, look.sway ?? 0, this.part, look.glow ? look.glow[0] : 0, look.lift ?? 0);
   }
   stop(a: V3, b: V3, c: V3, color: V3, through = 0): void {
     this.corners.push(...a, ...b, ...c);
@@ -97,8 +99,8 @@ export class Painter {
   }
 
   /** A few wide spots just under a surface, so that nothing shines through between the small ones. */
-  under(p: V3, n: V3, wide: number, color: V3): void {
-    this.spot(add(p, n, -wide * 0.22), n, beside(n), wide * 0.8, wide * 0.8, wide * 0.05, { color, alpha: 1 });
+  under(p: V3, n: V3, wide: number, color: V3, lift = 0): void {
+    this.spot(add(p, n, -wide * 0.22), n, beside(n), wide * 0.8, wide * 0.8, wide * 0.05, { color, alpha: 1, lift });
   }
 
   /** Something turned: `profile` gives points of radius and height from the bottom up, and inside down again. */

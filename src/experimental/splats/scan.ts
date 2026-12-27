@@ -13,6 +13,8 @@ export interface OpenedScan {
   format: SplatFormat;
   /** Splats in the file; `cloud.count` of them are left. */
   given: number;
+  /** The file broke off early. */
+  cut: boolean;
   pose: ScanPose;
   ground: GroundData;
 }
@@ -37,7 +39,7 @@ function groundFor(cloud: SplatCloud, pose: ScanPose, asked: GroundOptions = {})
 
 export async function openScan(data: ArrayBuffer, name: string, options: OpenOptions, progress: OpenProgress = () => {}): Promise<OpenedScan> {
   progress('read', 0);
-  const { cloud: all, format } = await readSplats(data, name, (p) => progress('read', p));
+  const { cloud: all, format, cut = false } = await readSplats(data, name, (p) => progress('read', p));
   if (!all.count) throw new Error('There is nothing in this file.');
   if (options.swayFrom !== undefined) {
     all.sway = new Uint8Array(all.count);
@@ -49,7 +51,7 @@ export async function openScan(data: ArrayBuffer, name: string, options: OpenOpt
   progress('floor', 0);
   const ground = findGround(cloud, pose, groundFor(cloud, pose, options.ground));
   progress('pack', 0);
-  return { cloud, packed: packSplats(cloud, options.degree), format, given: all.count, pose, ground };
+  return { cloud, packed: packSplats(cloud, options.degree), format, given: all.count, cut, pose, ground };
 }
 
 type Ask = { id: number; open: { data: ArrayBuffer; name: string; options: OpenOptions } } | { id: number; pose: ScanPose; ground?: GroundOptions };

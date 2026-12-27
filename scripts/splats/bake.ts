@@ -35,7 +35,12 @@ m.parts.forEach((p, i) => say(`${p.name}: ${(m.parts[i + 1]?.spots ?? m.count) -
 let cloud = light(m, Number(args.rays ?? 48), say);
 const keep = Uint32Array.from({ length: cloud.count }, (_, i) => i).filter((i) => cloud.color[i * 4 + 3] > 4);
 cloud = inPlace(pickSplats(cloud, keep));
-const still = cloud.sway!.findIndex((v) => v > 0), raw = Buffer.from(writeSpz(cloud, { version: 2, fractionalBits: 10, shBits: 4 })), out = args.out ?? 'examples/features/scans/garden.spz', packed = gzipSync(raw, { level: 9 });
+// A change with the view too weak to see is left out: runs of zeros pack to almost nothing.
+for (let i = 0; i < cloud.count; i++) {
+  const own = cloud.sh.subarray(i * 9, i * 9 + 9);
+  if (own.every((v) => Math.abs(v) < 20)) own.fill(0);
+}
+const still = cloud.sway!.findIndex((v) => v > 0), raw = Buffer.from(writeSpz(cloud, { version: 2, fractionalBits: 9, shBits: 4 })), out = args.out ?? 'examples/features/scans/garden.spz', packed = gzipSync(raw, { level: 9 });
 writeFileSync(out, packed);
 // How much each gives way to the wind does not fit into the file; it goes by height and size, from this splat on.
 writeFileSync(out.replace(/\.spz$/, '.json'), JSON.stringify({ splats: cloud.count, still: still < 0 ? cloud.count : still }) + '\n');

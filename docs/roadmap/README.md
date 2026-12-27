@@ -11,7 +11,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 | Task | Walkthroughs |
 |---|---|
 | Start a project | [First game in fifteen minutes](studio-first-game.md) · [Studio home](studio.md) · [Projects](studio-project.md) · [Workspace](studio-shell.md) · [HUDs and menus](studio-ui.md) · [Components and prefabs](components.md) · [Characters and motion graphs](studio-motion.md) · [Your own code](studio-behaviors.md) · [Guards](studio-guards.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
-| Import and edit | [GLB catalog](assets.md) · [Models that come in again](model-import.md) · [Replace a model in Studio](studio-motion.md#replace-the-bench) · [Trees](studio-trees.md) · [Materials](studio-materials.md) · [Quick picking](studio-picking.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
+| Import and edit | [GLB catalog](assets.md) · [Models that come in again](model-import.md) · [Replace a model in Studio](studio-motion.md#replace-the-bench) · [Trees](studio-trees.md) · [Materials](studio-materials.md) · [Quick picking](studio-picking.md) · [Scans made of splats](scans.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
 | Build across tiles | [Worlds, models and archives](studio-worlds.md) · [Tab recovery](studio-recovery.md) · [Cell streaming](streaming.md) · [Amber Reach](stream21.md) |
 | Work with others | [Compare, merge and share libraries](studio-teamwork.md) |
 | Learn the API | [First game from an empty folder](first-release.md) · [Search the reference](learning.md) |

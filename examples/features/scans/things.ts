@@ -1,5 +1,6 @@
 /** The things that stand in the scan: a toy car made as one smooth shape, a glass ball and a lantern. All made here. */
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, clamp, cubeTexture, dot, float, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, cameraPosition, pow, refract, reflect, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { displayColor, forDisplay, type SplatLook } from '../../../src/experimental/splats/splats';
 
@@ -73,6 +74,30 @@ function lit(m: THREE.MeshStandardNodeMaterial, l: ThingLight): typeof m {
   m.envNode = l.around;
   m.lightsNode = l.lights;
   return forDisplay(m);
+}
+
+/** Makes one mesh of all that share a parent and a material: few draws for many small parts. */
+function join(root: THREE.Object3D): void {
+  const groups = new Map<string, THREE.Mesh[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const key = `${m.parent!.id} ${(m.material as THREE.Material).uuid} ${m.userData.noShadow ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map((m) => {
+      m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      return g.applyMatrix4(m.matrix);
+    });
+    const one = new THREE.Mesh(mergeGeometries(parts), meshes[0].material);
+    one.userData = meshes[0].userData;
+    meshes[0].parent!.add(one);
+    for (const m of meshes) m.removeFromParent();
+  }
 }
 
 // ---- The car: nose along +z, wheels on y = 0, 0.46 long.
@@ -185,6 +210,7 @@ export function toyCar(l: ThingLight, fine: boolean): ToyCar {
     for (let i = 0; i < 5; i++) put(nut, chrome, sx * 0.011, Math.cos(i * 1.2566) * 0.0165, Math.sin(i * 1.2566) * 0.0165, g).scale.setScalar(0.32);
     return g;
   });
+  join(root);
   return { root, body, wheels, steering, key: blade, lamps };
 }
 
@@ -255,5 +281,6 @@ export function lantern(l: ThingLight): Lantern {
   const g = new THREE.Mesh(new THREE.LatheGeometry([[0.03, 0.086], [0.043, 0.12], [0.046, 0.15], [0.038, 0.19], [0.032, 0.212]].map(([r, h]) => new THREE.Vector2(r, at(h))), 28), chimney);
   g.userData.noShadow = true;
   root.add(g);
+  join(root);
   return { root, flame, high: at(0.15) };
 }

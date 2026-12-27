@@ -2,12 +2,14 @@
  * Reads the files that phones and training programs write captured places to, and writes them again: `.ply` in the layout of
  * the first 3D Gaussian splatting program, a plain `.ply` of coloured points, `.splat` and `.spz`.
  */
-import { emptyCloud, SH0, shCoefficients, type SplatCloud, type SplatDegree } from './cloud';
+import { emptyCloud, SH0, shCoefficients, type SplatCloud, type SplatDegree, pickSplats } from './cloud';
 
 export type SplatFormat = 'ply' | 'points' | 'splat' | 'spz';
 export interface SplatFile {
   cloud: SplatCloud;
   format: SplatFormat;
+  /** The file broke off early; what was in it is there. */
+  cut?: boolean;
 }
 /** Told how much of the file has been read, 0 to 1. */
 export type SplatProgress = (done: number) => void;
@@ -18,6 +20,24 @@ const sigmoid = (v: number): number => 1 / (1 + Math.exp(-v));
 
 /** Any of them, told apart by what is in the file; `name` only helps with `.splat`, which has no mark of its own. */
 export async function readSplats(data: ArrayBuffer, name = '', progress?: SplatProgress): Promise<SplatFile> {
+  const file = await readAny(data, name, progress), sound = soundSplats(file.cloud);
+  return sound ? { ...file, cloud: pickSplats(file.cloud, sound) } : file;
+}
+/** Which splats have a place and a size that are numbers; null if all do, as in nearly every file. */
+function soundSplats({ count, position, scale }: SplatCloud): number[] | null {
+  const ok = (i: number): boolean => {
+    let sum = 0;
+    for (let a = i * 3; a < i * 3 + 3; a++) sum += position[a] * 0 + scale[a] * 0;
+    return sum === 0;
+  };
+  let bad = 0;
+  for (let i = 0; i < count; i++) if (!ok(i)) bad++;
+  if (!bad) return null;
+  const keep: number[] = [];
+  for (let i = 0; i < count; i++) if (ok(i)) keep.push(i);
+  return keep;
+}
+async function readAny(data: ArrayBuffer, name: string, progress?: SplatProgress): Promise<SplatFile> {
   const b = new Uint8Array(data, 0, Math.min(4, data.byteLength));
   if (b[0] === 0x70 && b[1] === 0x6c && b[2] === 0x79) return readPly(data, progress);
   if (b[0] === 0x1f && b[1] === 0x8b) return { cloud: readSpz(await gunzip(data), progress), format: 'spz' };
@@ -118,11 +138,12 @@ export function readPly(data: ArrayBuffer, progress?: SplatProgress): SplatFile 
   const tick = (i: number): void => {
     if (progress && i % 65536 === 0) progress(i / count);
   };
-  if (!has('scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity')) return { cloud: points(count, value, fields, tick), format: 'points' };
+  if (!has('scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity')) return { cloud: points(count, value, fields, tick), format: 'points', cut: count < head.count };
 
   let rest = 0;
   while (fields.has(`f_rest_${rest}`)) rest++;
   const degree = (rest >= 45 ? 3 : rest >= 24 ? 2 : rest >= 9 ? 1 : 0) as SplatDegree, k = shCoefficients(degree), each = rest / 3;
+  const cut = count < head.count;
   const cloud = emptyCloud(count, degree), dc = has('f_dc_0', 'f_dc_1', 'f_dc_2'), names = Array.from({ length: k * 3 }, (_, i) => `f_rest_${Math.floor(i / 3) + (i % 3) * each}`);
   const color = colors(fields);
   for (let i = 0; i < count; i++) {
@@ -139,7 +160,7 @@ export function readPly(data: ArrayBuffer, progress?: SplatProgress): SplatFile 
     // The file has all of red first, then green, then blue.
     for (let a = 0; a < k * 3; a++) cloud.sh[i * k * 3 + a] = signed(value(i, names[a]));
   }
-  return { cloud, format: 'ply' };
+  return { cloud, format: 'ply', cut };
 }
 
 function colors(fields: PlyHeader['fields']): { names: string[]; gain: number } | null {

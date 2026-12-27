@@ -29,6 +29,8 @@ export function splatLimitsFor(tier: QualityTier): SplatLimits {
 
 /** Lamps that can shine on a place at once. */
 export const SPLAT_LAMPS = 4;
+/** Spots at once where something solid sits close and takes light from round about away. */
+export const SPLAT_CONTACTS = 4;
 
 /** A light that shines on the splats, in the world. */
 export interface SplatLamp {
@@ -118,6 +120,8 @@ export class Splats {
   /** Splats smaller than this many pixels are drawn this big, and as much fainter. */
   readonly smallest = uniform(0.45);
   readonly lamps: SplatLamp[] = Array.from({ length: SPLAT_LAMPS }, () => ({ position: new THREE.Vector3(), color: new THREE.Color(), reach: 0, direction: new THREE.Vector3(0, -1, 0), cone: -1 }));
+  /** Middle and radius of the solid things that darken the floor right under them; radius 0 is none. */
+  readonly contacts: THREE.Vector4[] = Array.from({ length: SPLAT_CONTACTS }, () => new THREE.Vector4());
   /** Shadows of solid things on the splats: see `SplatShadows`. */
   readonly shadowMatrix = uniform(new THREE.Matrix4());
   readonly shadowStrength = uniform(0);
@@ -129,6 +133,7 @@ export class Splats {
   private readonly lampAt = uniformArray(Array.from({ length: SPLAT_LAMPS }, () => new THREE.Vector4()));
   private readonly lampColor = uniformArray(Array.from({ length: SPLAT_LAMPS }, () => new THREE.Vector4()));
   private readonly lampWay = uniformArray(Array.from({ length: SPLAT_LAMPS }, () => new THREE.Vector4()));
+  private readonly contactAt = uniformArray(Array.from({ length: SPLAT_CONTACTS }, () => new THREE.Vector4()));
   private readonly eye = new THREE.Vector3();
   private readonly back = new THREE.Matrix4();
 
@@ -167,6 +172,7 @@ export class Splats {
       (this.lampColor.array[i] as THREE.Vector4).set(l.color.r, l.color.g, l.color.b, l.cone);
       (this.lampWay.array[i] as THREE.Vector4).set(l.direction.x, l.direction.y, l.direction.z, 0);
     }
+    for (let i = 0; i < SPLAT_CONTACTS; i++) (this.contactAt.array[i] as THREE.Vector4).copy(this.contacts[i]);
     this.mesh.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.back.copy(this.mesh.matrixWorld).invert());
     this.sorter.look(this.eye.x, this.eye.y, this.eye.z, moved / Math.max(1e-6, this.mesh.matrixWorld.getMaxScaleOnAxis()));
@@ -183,7 +189,8 @@ export class Splats {
     const data = table(pack.data, pack.rows), harmonics = pack.sh ? table(pack.sh, pack.shRows) : null, texels = shTexels(pack.degree);
     this.tables.push(data);
     if (harmonics) this.tables.push(harmonics);
-    const vColor: N = varying(vec4(), 'vSplat'), vAt: N = varying(vec2(), 'vSplatAt');
+    // Where on the ellipse, and how much it covers: a drifting one only adds its light.
+    const vColor: N = varying(vec4(), 'vSplat'), vAt: N = varying(vec3(), 'vSplatAt');
     const m = new THREE.NodeMaterial();
     m.transparent = true;
     m.depthWrite = false;
@@ -193,9 +200,10 @@ export class Splats {
     m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
     m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
     m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
-    m.premultipliedAlpha = true;
     m.fog = m.lights = m.toneMapped = false;
 
+    // The more there are, the less each one glows while it drifts, or together they would be plain white.
+    const share = Math.min(1, 26_000 / Math.max(1, this.count));
     m.vertexNode = Fn(() => {
       const id: N = (attribute('order', 'uint') as N).toVar(), at = ivec2(int(id.bitAnd(uint(PACK_WIDTH / 2 - 1)).mul(uint(2))), int(id.div(uint(PACK_WIDTH / 2))));
       const a: N = (textureLoad(data, at) as N).toVar(), b: N = (textureLoad(data, at.add(ivec2(1, 0))) as N).toVar();
@@ -210,25 +218,25 @@ export class Splats {
       const late: N = min(length(place.sub(this.from)).div(this.reach), 1).mul(0.55).add(seed.mul(0.18));
       const here: N = clamp((this.reveal as N).mul(1.001).sub(late).div(0.27), 0, 1).toVar(), set: N = here.mul(here).mul(float(3).sub(here.mul(2))).toVar(), away: N = float(1).sub(set).toVar();
       If(away.greaterThan(0), () => {
-      const drift: N = vec3(
-        sin((this.time as N).mul(0.31).add(seed.mul(40)).add(place.z.div(this.reach).mul(5))),
-        sin((this.time as N).mul(0.23).add(seed2.mul(40))).mul(0.6).add(0.45),
-        cos((this.time as N).mul(0.27).add(seed.mul(63)).add(place.x.div(this.reach).mul(5))),
-      ).mul(this.reach).mul(away.mul(away)).mul(seed2.mul(0.16).add(0.03));
-      const angle: N = away.mul(away).mul(0.7), px: N = place.x.sub((this.from as N).x), pz: N = place.z.sub((this.from as N).z);
-      const turned: N = vec3(px.mul(cos(angle)).sub(pz.mul(sin(angle))).add((this.from as N).x), place.y, px.mul(sin(angle)).add(pz.mul(cos(angle))).add((this.from as N).z));
-      place.assign(turned.add(drift));
+        const drift: N = vec3(
+          sin((this.time as N).mul(0.31).add(seed.mul(40)).add(place.z.div(this.reach).mul(5))),
+          sin((this.time as N).mul(0.23).add(seed2.mul(40))).mul(0.6).add(0.45),
+          cos((this.time as N).mul(0.27).add(seed.mul(63)).add(place.x.div(this.reach).mul(5))),
+        ).mul(this.reach).mul(away.mul(away)).mul(seed2.mul(0.16).add(0.03));
+        const angle: N = away.mul(away).mul(0.7), px: N = place.x.sub((this.from as N).x), pz: N = place.z.sub((this.from as N).z);
+        const turned: N = vec3(px.mul(cos(angle)).sub(pz.mul(sin(angle))).add((this.from as N).x), place.y, px.mul(sin(angle)).add(pz.mul(cos(angle))).add((this.from as N).z));
+        place.assign(turned.add(drift));
       });
       // ---- Wind.
       If(sway.greaterThan(0), () => {
-      const gust: N = sin((this.time as N).mul(1.7).add(place.x.mul(0.9)).add(place.z.mul(0.7))).mul(0.6).add(sin((this.time as N).mul(4.3).add(place.x.mul(3.1)).add(place.y.mul(2.3)).add(seed.mul(3))).mul(0.3)).add(0.35);
-      place.addAssign(vec3(1, -0.18, 0.55).mul(gust).mul(sway).mul(this.wind).mul(0.045));
+        const gust: N = sin((this.time as N).mul(1.7).add(place.x.mul(0.9)).add(place.z.mul(0.7))).mul(0.6).add(sin((this.time as N).mul(4.3).add(place.x.mul(3.1)).add(place.y.mul(2.3)).add(seed.mul(3))).mul(0.3)).add(0.35);
+        place.addAssign(vec3(1, -0.18, 0.55).mul(gust).mul(sway).mul(this.wind).mul(0.045));
       });
 
       const view: N = modelViewMatrix.mul(vec4(place, 1)).toVar(), world: N = modelWorldMatrix.mul(vec4(place, 1)).xyz.toVar(), clip: N = cameraProjectionMatrix.mul(view).toVar(), far: N = view.z.negate().toVar();
       const result: N = vec4(0, 0, 2, 1).toVar();
       vColor.assign(vec4(0));
-      vAt.assign(vec2(0));
+      vAt.assign(vec3(0));
       const edge: N = clip.w.mul(1.25);
       // Close to the eye they fade, or one leaf would fill the picture.
       const near: N = smoothstep(0.06, 0.3, far);
@@ -240,7 +248,7 @@ export class Splats {
         const jx: N = vec3(fx, 0, fx.mul(view.x).div(far)), jy: N = vec3(0, fy, fy.mul(view.y).div(far));
         // Rows of J M; the quadratic form with Σ gives the three numbers of the ellipse.
         const u: N = vec3(dot(jx, M[0]), dot(jx, M[1]), dot(jx, M[2])).toVar(), v: N = vec3(dot(jy, M[0]), dot(jy, M[1]), dot(jy, M[2])).toVar();
-        const wide: N = size.mul(size).mul(set).toVar(), dotSize: N = (this.reach as N).mul(0.0011).mul(seed2.mul(0.8).add(0.5)), extra: N = dotSize.mul(dotSize).mul(away).toVar();
+        const wide: N = size.mul(size).mul(set).toVar(), dotSize: N = (this.reach as N).mul(0.00075).mul(seed2.mul(0.9).add(0.4)), extra: N = dotSize.mul(dotSize).mul(away).toVar();
         const su: N = shape.mul(u).toVar(), sv: N = shape.mul(v).toVar();
         const xx: N = dot(u, su).mul(wide).add(dot(u, u).mul(extra)).toVar(), xy: N = dot(u, sv).mul(wide).add(dot(u, v).mul(extra)).toVar(), yy: N = dot(v, sv).mul(wide).add(dot(v, v).mul(extra)).toVar();
         // Below a pixel: as wide as one, and as much fainter, so nothing sparkles.
@@ -256,26 +264,34 @@ export class Splats {
         const corner: N = (positionGeometry as N).xy.mul(cut);
         const offset: N = way.mul(corner.x.mul(long)).add(vec2(way.y.negate(), way.x).mul(corner.y.mul(short)));
         result.assign(vec4(clip.xy.add(offset.div(half).mul(clip.w)), clip.zw));
-        vAt.assign(corner);
+        vAt.assign(vec3(corner, mix(1, 0.06, smoothstep(0.02, 0.6, away))));
 
         // ---- Colour.
         if (harmonics && texels) color.rgb.addAssign(this.harmonics(harmonics, texels, pack.degree, id, normalize(place.sub(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz))));
         const base: N = (sRGBTransferEOTF(color.rgb.clamp(0, 1)) as N).toVar(), lit: N = this.look.apply(base).toVar();
         if (shadows) lit.mulAssign(this.shadow(shadows, world, base));
+        for (let i = 0; i < SPLAT_CONTACTS; i++) {
+          const at: N = this.contactAt.element(i);
+          If(at.w.greaterThan(0), () => {
+            lit.mulAssign(smoothstep(0.35, 1.5, length(world.sub(at.xyz)).div(at.w.max(1e-4))).mul(0.62).add(0.38));
+          });
+        }
         lit.addAssign(this.lampLight(world, base, shape));
         lit.assign(mix(this.look.haze, lit, exp((this.look.thickness as N).mul(far).negate())));
-        // A short glow as each one lands.
-        lit.mulAssign(here.mul(float(1).sub(here)).mul(4).mul(1.4).add(1));
-        vColor.assign(vec4(mix(sRGBTransferOETF(lit.clamp(0, 4)) as N, lit, this.asLight), alpha));
+        // Drifting they are lights of their own; a short glow as each one lands.
+        lit.assign(mix(lit, lit.mul(1.3).add(vec3(0.075, 0.05, 0.028)), smoothstep(0, 0.5, away)));
+        lit.mulAssign(here.mul(float(1).sub(here)).mul(4).mul(1.1).add(1));
+        const shine: N = pow(fract(seed.mul(913.7)), 7).mul(8 * share).min(1);
+        vColor.assign(vec4(mix(sRGBTransferOETF(lit.clamp(0, 4)) as N, lit, this.asLight), alpha.mul(mix(1, shine, smoothstep(0.03, 0.55, away)))));
       });
       return result;
     })();
 
     m.fragmentNode = Fn(() => {
-      const r: N = dot(vAt, vAt);
+      const r: N = dot(vAt.xy, vAt.xy);
       // Down to exactly nothing at the rim, so that no edge shows.
       const alpha: N = max(exp(r.mul(-0.5)).sub(0.0183), 0).mul(1.0187).mul(vColor.a);
-      return vec4(vColor.rgb.mul(alpha), alpha);
+      return vec4(vColor.rgb.mul(alpha), alpha.mul(vAt.z));
     })();
     return m;
   }
@@ -330,7 +346,7 @@ export class Splats {
         If(d.lessThan(at.w), () => {
           const L: N = to.div(max(d, 1e-3)).toVar(), local: N = L.mul(M).div(unit).toVar();
           const flat: N = sqrt(clamp(float(1).sub(dot(local, shape.mul(local))), 0, 1)), facing: N = mix(flat, 0.6, round);
-          const edge: N = clamp(float(1).sub(pow(d.div(at.w), 4)), 0, 1), fall: N = edge.mul(edge).div(d.mul(d).add(0.06));
+          const edge: N = clamp(float(1).sub(pow(d.div(at.w), 4)), 0, 1), fall: N = edge.mul(edge).div(d.mul(d).add(0.16));
           const beam: N = select(color.w.greaterThan(-0.999), smoothstep(color.w, mix(color.w, 1, 0.55), dot(L.negate(), way.xyz)), 1);
           sum.addAssign(color.rgb.mul(facing.mul(fall).mul(beam)));
         });
