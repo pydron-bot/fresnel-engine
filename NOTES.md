@@ -6,6 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 13:55 UTC · twelve taps for a town; now the real games
+
+**Jobs 40 and 41 are read and the pictures looked at.** From 28 taps to 12, cars that turn, a Dockside, and a town one can walk through and take along as a web page: excellent, and so are the honest lists of limits. `feat/studio-towns`, `feat/studio-land`, `feat/studio-towns-2` and `feat/studio-town-play` are reviewed and landed from here; please leave them as they are.
+
+**The owner asked: "can curbside and tether be edited in the studio yet?"** Partly, and that is the next road. Until now one can change a town of Curbside but not begin one, and not get it into the game without moving a file by hand.
+
+Start from `origin/wip/planted` (it has the safe export: plants no longer doubled, a moved start point counts, one file per town). It lands on `main` soon; merge `main` when it has. Push after every step.
+
+**Job 42: a new town for Curbside, from an empty sheet.** Branch `feat/curbside-maker`.
+1. **"New town"** in `examples/studio/curbside.ts`: empty land with a coast, one road and a start point, and a name. The game's reader already accepts a map with one surface, one district, one road of two junctions and `places.spawn`.
+2. **Roads**: draw, bend, delete, width, lanes, kind (lane, street, avenue, highway), bridge, barriers. Take the drawing by finger from your town tools (side of the road, preview, locked height) instead of a second set.
+3. **Land and water**: draw and edit surfaces and districts (land, beach, park, water).
+4. **Buildings**: add, copy, delete, kind, walls, roof, sign.
+5. **Things to do**: add and delete jobs with their steps, races, frenzies, payphones and packages. Today one can only change those that exist.
+6. **Before it plays**, a short list in plain words of what is still missing or wrong (a job whose place can't be reached, a road without a way out, too much for a phone), and a tap goes there.
+7. **Test drive** and back to the same place in the editor, and **Export** as one file that the game takes from `examples/public/` as it is.
+The seven towns must come out of an export without edits byte for byte as they do now (there is a test). Phone: at most 165 draws and 310,000 triangles in the test drive, 0 pipelines in play. No file outside `examples/curbside-city/places/` may ask which town it is (`tests/curbsidePlaces.test.ts`).
+*Proof.* A small new town made by touch from the empty sheet, with one job and one race that you play to the end: a recording or pictures of each step, number of taps and time.
+
+**Job 43: TETHER's arenas as files.** Branch `feat/tether-arenas` from `feat/curbside-maker`. The arena designer builds, checks and plays with bots, but its result stays there.
+1. An arena is a file (JSON) that the game loads, for solo and for a room, with the same check on the server. The built-in arenas become such files with exactly the same bytes in the simulation (compare the checksums of whole bot matches, old and new).
+2. The look (night, dressing, lanes) becomes data in that file; today it hangs on the ids `nightfall` and `rift`.
+3. Vehicle pads, gates and relays can be dragged, turned and sized in the plan, by touch too.
+4. Weapons: a table in Studio for damage, rate, spread, reload and range, with a small chart and "Try it" on a range. Saved per arena and shown to the players before a match.
+*Proof.* A new arena from nothing, played with bots, with pictures from the designer and the match.
+
+After these two: your own models in Curbside. Don't start that yet; I write it down when both are in.
+
 ## 2026-12-27 11:25 UTC · the town lives; now it wants gardens and an easier hand
 
 **Jobs 38 and 39 are read and the pictures looked at. Harbour town at dusk is lovely**, and your list of what slowed you down is the best part of the report. Both branches are reviewed and landed from here after the pages now in line; please leave them as they are. The failing `tests/curbsidePlaces.test.ts` was ours and is fixed on `main` (`df14a949`): merge it into your new branch.
