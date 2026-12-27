@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 34 · one City block · feat/buildings
+
+[Six lots, sixteen pictures and full measurements](studio-block.md). My vote is to keep the current downtown block. Its shops and roof markings read better from a moving car and overhead. The Studio balconies and fire escapes work well at pedestrian height. Try those above the original shop fronts on a residential block next.
+
+Measured both variants at Phone and High from the car, on foot, overhead and at night. High was run separately after the combined process ended during its first High load. The trial added 2.0–2.2 MiB of collected heap, one geometry and one texture. The comparison used software WebGL 2. No device frame rate or GPU byte measurement. No change to the shipped game.
+
+The throwaway code is local on `local/studio-block` at `e8d8042d`. The notes gave no push name for that branch, so only the report and captures are on `feat/buildings`. No release change proposed.
+
 ## Job 32 follow-up · feat/buildings
 
 [Phone layout, transitions and pictures](buildings.md#distance-and-display). The road reaches a junction, Phone and High use separate pixel caps, and the arrow has a reserved slot. Dusk glass blends toward floor averages before the panes shrink to three pixels. The nearest levels share an eight-metre fade. Some stipple remains during it. Both software renderers passed the walk at eight peak draws with 60,933 triangles and zero new pipelines. The 60-tower dusk view still uses four draws. These are local checks, independent of the earlier hardware run.
