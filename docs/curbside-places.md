@@ -128,6 +128,8 @@ The simulation stays flat. Cars, people, traffic and collisions work in plan, as
 
 ### Hills that meet the sea
 
+What tires and feet press into away from the streets is `ground.tracks`: `kind` is `sand`, `gravel` or `grass` (grass when left out), and `damp` says how wet it is in dry weather. Under snow it is the snow by itself.
+
 The colours and the waves of a place's sea are `ground.sea` in its file under `places/`. Only `chop`, `deep` and `shallow` are needed; `waveScale`, `calmBase` and `shelter` make a lake out of it, as in Test Lake.
 
 With `"sea": true` the land also slopes down into the water, as in Palmera: a beach you walk down, a quay wall, canals. `heights` are then above the sea, which lies at 0. A road over a canal takes a `span` with a `rise`, m: the deck humps up that far in the middle and comes down level at both ends. Boats are drawn on the bare ground (`userData.onGround`) with their waterline at 0, because there the bare ground is the water.

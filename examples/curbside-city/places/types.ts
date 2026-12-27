@@ -91,6 +91,8 @@ export interface PlaceGround {
   ownCauseways?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
+  /** What tires and feet press into, away from the streets (left out: grass), and how damp it is in dry weather, 0 … 1. */
+  tracks?: { kind: 'sand' | 'gravel' | 'grass'; damp?: number };
   /** The offshore sea: how steep its chop is, its deep and shallow colours, and optional StormSea tuning. */
   sea: {
     chop: number;

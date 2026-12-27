@@ -51,23 +51,24 @@
       .milestones h2 { font-size:18px; margin-bottom:12px; }
       .milestones ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); gap:8px; list-style:none; }
       .milestones li { display:flex; align-items:center; background:#142538; border:1px solid #32465b; border-radius:9px; padding-left:12px; }
+      .milestones .older { margin-top:10px; }
+      .milestones .older summary { min-height:44px; padding:12px; cursor:pointer; color:#b9d9ee; font-size:14px; border:1px solid #32465b; border-radius:9px; }
+      .milestones .older ul { margin-top:8px; }
       .milestones li:hover { background:#214056; }
       .milestones span { color:#f7c882; font-size:12px; font-variant-numeric:tabular-nums; }
       .milestones a { display:block; flex:1; padding:14px 10px; text-decoration:none; color:#f6faff; font-size:14px; }
       .milestones a:hover { text-decoration:underline; }
       .milestones a { min-height:44px; }
       .milestones a + a { border-left:1px solid #32465b; }
-      .milestones li:nth-child(-n+2) { border-color:#668ca1; background:#18354a; }
-      .milestones li:has(a + a) { grid-column:span 2; }
+      .milestones h2 + ul li:nth-child(-n+2) { border-color:#668ca1; background:#18354a; }
+      @media (min-width: 681px) { .milestones li:has(a + a) { grid-column:span 2; } }
       .milestones li:has(a + a) a { text-align:center; }
       @media (max-width: 680px) {
-        .milestones ul { grid-template-columns:repeat(2,minmax(0,1fr)); }
-        .milestones li { padding-left:8px; }
-        .milestones li:has(a + a + a + a) { display:grid; grid-template-columns:auto 1fr 1fr; }
-        .milestones li:has(a + a + a + a) span { grid-row:span 2; padding-right:8px; }
-        .milestones li:has(a + a + a + a) a { border-left:1px solid #32465b; }
-        .milestones li:has(a + a + a + a) a:nth-of-type(n+3) { border-top:1px solid #32465b; }
-        .milestones a { font-size:13px; padding:13px 6px; overflow-wrap:anywhere; }
+        .milestones ul { grid-template-columns:minmax(0,1fr); }
+        .milestones li, .milestones li:has(a + a) { display:grid; grid-template-columns:78px minmax(0,1fr); grid-column:auto; padding-left:12px; }
+        .milestones li span { grid-column:1; }
+        .milestones li a, .milestones li:has(a + a) a { grid-column:2; text-align:left; font-size:14px; padding:12px 10px; border-left:1px solid #32465b; overflow-wrap:break-word; }
+        .milestones a + a { border-top:1px solid #32465b; }
       }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
       .card {
@@ -236,10 +237,14 @@
           <li><span>9.0 RC82</span><a href="./features/fracture/index.html">Things that break</a><a href="./curbside-city/index.html?play=1&amp;map=palmera">Curbside: benches, tables and loungers break</a></li>
           <li><span>9.0 RC81</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: light in the lens, and your choice of picture quality</a><a href="./storm-rescue/index.html">Storm Rescue 1.4</a></li>
           <li><span>9.0 RC80</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: in and out by the door, feet on the ground, and arrests you can see</a></li>
-          <li><span>9.0 RC79</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: hear where things are, and more life on the water</a>; <a href="./features/sound-space/index.html">3D sound</a>; motion, stories and scripts in <a href="./studio/home.html">Studio</a></li>
+          <li><span>9.0 RC79</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: hear where things are, and more life on the water</a><a href="./features/sound-space/index.html">3D sound</a><a href="./studio/home.html">Studio: motion, stories and scripts</a></li>
           <li><span>9.0 RC78</span><a href="./curbside-city/index.html?map=palmera&amp;play=1&amp;view=chase">Curbside: bridges that hold, and calmer lightning</a></li>
           <li><span>9.0 RC77</span><a href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase">Curbside: steadier driving, and a report</a></li>
           <li><span>9.0 RC76</span><a href="./curbside-city/index.html?map=city&amp;play=1&amp;view=chase&amp;hour=22">Curbside: calm lights over the bay</a></li>
+        </ul>
+        <details class="older">
+          <summary>Earlier milestones</summary>
+          <ul>
           <li><span>9.0 RC75</span><a href="./curbside-city/index.html?map=city&amp;play=1">Curbside: buttons where you press them</a></li>
           <li><span>9.0 RC74</span><a href="./curbside-city/index.html?map=city&amp;play=1&amp;view=chase&amp;hour=21">Curbside: neon in wet streets</a></li>
           <li><span>9.0 RC73</span><a href="./curbside-city/index.html?map=palmera&amp;play=1&amp;view=chase">Curbside: out on the water</a></li>
@@ -342,7 +347,8 @@
           <li><span>8.3</span><a href="./bay/index.html?stop=summit">North Ridge</a></li>
           <li><span>8.2</span><a href="./studio/index.html?sample=gate">Visual rules</a></li>
           <li><span>8.1</span><a href="./bay/index.html?stop=promenade">Evening walk</a></li>
-        </ul>
+          </ul>
+        </details>
       </section>
       <p class="sub">
         <a style="color:#7fd8ff" href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/bay.md">Bay walkthrough and code</a>
