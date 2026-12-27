@@ -21,9 +21,11 @@ export async function readTownModel(file: File): Promise<TownModel | undefined> 
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'World model');
   for (const a of choices) select.add(new Option(a.name + ' · ' + Math.ceil(a.bytes / 1024) + ' KB', a.id));
+  dialog.className = 'model-picker';
   dialog.append(select);
   for (const name of ['Cancel', 'Place']) {
     const button = document.createElement('button');
+    if (name === 'Place') button.className = 'accent';
     button.textContent = name;
     button.onclick = () => dialog.close(name);
     dialog.append(button);
