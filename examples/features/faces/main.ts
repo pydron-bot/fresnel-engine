@@ -1,11 +1,12 @@
 /**
- * Feature page: faces that move (`fresnel-engine/experimental`). One face, large: it blinks, looks at you or at your
+ * Feature page: faces that move (`fresnel-engine/characters`). One face, large: it blinks, looks at you or at your
  * finger with its eyes first, talks and has a mood. Behind it a crowd of 40, of whom the four nearest have such a face.
  * URL: `?view=crowd`, `?mood=happy`, `?still=1`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
-import { FACE_MOODS, SpeechMeter, speechLike, type FaceMood } from 'fresnel-engine/experimental';
+import { FACE_MOODS, type FaceMood } from 'fresnel-engine/characters';
+import { SpeechMeter, speechLike } from 'fresnel-engine/experimental';
 import { FormantVoice } from '../../../src/kits/stylized/index';
 import { STAGE, startLoading } from '../loading';
 import { light } from '../physics/look';

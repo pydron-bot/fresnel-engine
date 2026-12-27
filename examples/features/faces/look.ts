@@ -1,8 +1,8 @@
 /** Who the page shows: one person with bones of their own, and a crowd drawn in a few calls. */
 import * as THREE from 'three/webgpu';
 import { float, fract, min, mix, mx_noise_float, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { buildHumanoid, buildHumanoidRig, CharacterBodies, HUMANOID_BODY, mergeRigidParts, type CharacterModel, type HumanoidSlot } from 'fresnel-engine/characters';
-import { AnimCharacter, Animator, dropHeadParts, FACE_MOODS, FaceMotion, LivelyFace, speechLike, type LivelyFaces } from 'fresnel-engine/experimental';
+import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FaceMotion, HUMANOID_BODY, LivelyFace, mergeRigidParts, type CharacterModel, type HumanoidSlot, type LivelyFaces } from 'fresnel-engine/characters';
+import { AnimCharacter, Animator, speechLike } from 'fresnel-engine/experimental';
 import { GRAPH, makeLibrary } from '../animation/visit';
 
 const CLOTHES: Record<HumanoidSlot, number> = { skin: 0xc08a66, hair: 0x2b1c14, shirt: 0x39667d, pants: 0x32384a, shoes: 0x1d1b1a, badge: 0xe9e2d2, accent: 0xb5553a, lens: 0x111111 };

@@ -763,7 +763,7 @@ car.position.y = ground.heightAt(car.position.x, car.position.z);`,
     slug: 'faces',
     title: 'Lively faces',
     summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, and have a mood.',
-    area: 'Characters',
+    area: 'Physics & Characters',
     layer: 'experimental',
     icon: '🙂',
     tint: 'linear-gradient(135deg,#d99a72,#3c5a72)',
@@ -786,6 +786,7 @@ guard.face.mood = 'angry';
 guard.face.look(player.position);
 guard.face.loudness = meter.read();   // new SpeechMeter(voice)
 people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
+    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
   },
   {
     slug: 'flocks',

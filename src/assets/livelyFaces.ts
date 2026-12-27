@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
+  abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, If, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
   positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { crowdRim } from './crowdLight';
@@ -122,14 +122,24 @@ const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v)
 function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
   const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
   const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
+  // Most of a face's numbers are 0 most of the time: those cost no more than a look.
+  const add = (to: N, normals: 0 | 1): void => {
+    for (let k = 0; k < FACE_SHAPES.length; k += 4) {
+      const four: N = texel(SHAPES + k / 4).toVar();
+      for (let c = 0; c < 4; c++) {
+        const much: N = [four.x, four.y, four.z, four.w][c];
+        If(abs(much).greaterThan(0.002), () => { to.addAssign(shapes.load(at0.add(ivec2((k + c) * 2 + normals, 0))).xyz.mul(much)); });
+      }
+    }
+  };
   const moved: N = Fn(() => {
     const p: N = positionGeometry.toVar();
-    for (let s = 0; s < FACE_SHAPES.length; s++) p.addAssign(shapes.load(at0.add(ivec2(s * 2, 0))).xyz.mul(texel(SHAPES + (s >> 2)).element(int(s & 3))));
+    add(p, 0);
     return p;
   })();
   const turned: N = Fn(() => {
     const n: N = normalGeometry.toVar();
-    for (let s = 0; s < FACE_SHAPES.length; s++) n.addAssign(shapes.load(at0.add(ivec2(s * 2 + 1, 0))).xyz.mul(texel(SHAPES + (s >> 2)).element(int(s & 3))));
+    add(n, 1);
     return normalize(n);
   })();
   const m0 = texel(0), m1 = texel(1), m2 = texel(2), v4 = vec4(moved, 1);

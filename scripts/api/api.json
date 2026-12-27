@@ -1335,6 +1335,7 @@
     "ShoreSprayEmitter": "class",
     "SnowSparkleInputs": "type",
     "SolidOptions": "type",
+    "SpeechMeter": "class",
     "SplatCloud": "type",
     "SplatDegree": "type",
     "SplatFile": "type",
@@ -1712,6 +1713,7 @@
     "solveTwoBoneConstrained": "function",
     "sourceManifest": "function",
     "span": "value",
+    "speechLike": "function",
     "splatBounds": "function",
     "splatLimitsFor": "function",
     "splatsFromMeshes": "function",
@@ -3333,6 +3335,7 @@
     "CharacterBodies": "class",
     "CharacterBodiesOptions": "type",
     "CharacterControlInput": "type",
+    "CharacterFaceOptions": "type",
     "CharacterLodOptions": "type",
     "CharacterModel": "class",
     "CharacterPoser": "type",
@@ -3705,9 +3708,20 @@
    "experimental": {
     "AnimPhysics": "class",
     "AnimPhysicsOptions": "type",
+    "FACE_MOODS": "value",
+    "FACE_SHAPES": "value",
+    "FaceLook": "type",
+    "FaceMood": "type",
+    "FaceMotion": "class",
+    "FaceShape": "type",
+    "FaceTarget": "type",
     "HUMANOID_BODY": "value",
+    "LivelyFace": "class",
+    "LivelyFaces": "class",
+    "dropHeadParts": "function",
     "humanoidRetarget": "function",
-    "humanoidSkeleton": "function"
+    "humanoidSkeleton": "function",
+    "livelyFaceGlint": "value"
    }
   },
   "fresnel-engine/combat": {

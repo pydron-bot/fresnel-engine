@@ -6,6 +6,9 @@
  * so it needs a deprecation like a removal does.
  */
 export const EXPERIMENTAL_FILES = {
+  'assets/humanoid/face.ts': 'New in 9.0.0-rc, its shapes still change (docs/roadmap/faces.md)',
+  'assets/humanoid/faceMotion.ts': 'New in 9.0.0-rc, belongs to the lively faces (docs/roadmap/faces.md)',
+  'assets/livelyFaces.ts': 'New in 9.0.0-rc, belongs to the lively faces (docs/roadmap/faces.md)',
   'audio/soundSpace.ts': 'New in 9.0.0-rc, its options still change with each game',
   'audio/wideSound.ts': 'New in 9.0.0-rc, its options still change with each game',
   'kits/characters/animatedPerson.ts': 'New in 9.0.0-rc, belongs to the experimental animation (docs/roadmap/animation.md)',
