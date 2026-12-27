@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 44 · complete · feat/curbside-maker-2 at 4207c9f0
+
+[Guide, controls and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker-2/docs/roadmap/curbside-maker-2.md). Built Quay by touch in 38 taps plus fields and a file selection. One GLB, two placements rotated 30 degrees, twice normal size, only one solid. The five-step delivery showed its call and custom ending, paid out and the selected second race recorded the only win. Edit town returned to its start. A separate origin served the JSON download, with no saved draft. Both models and collisions matched. Waiting out the deadline there reopened the briefing without paying and a tap restarted the job. A separate import from a generated Windmill ridge .fworld passed. The seven shipped maps exported byte for byte as in a2c98d7e.
+
+Phone tier on software WebGPU, both routes with zero new pipelines from frame two. Original route peaked at 63 draws and 48,500 triangles, expanded route at 89 draws and 50,469 triangles (50,525 in the run with screenshots). Four moving vehicles, three parked and eight walkers on the junction map. Physical phone performance unmeasured.
+
+5,713 unit tests passed, one skipped. Type-check, build, package, Studio and site builds passed. All 30 test:studio scripts and test:curbside:studio passed across runs. Reviewed all first-hour and walkthrough images. Two catches from the first pass fixed with the tests unchanged. Curbside asset search no longer puts Import ahead of a match. In Music, scroll padding keeps the pinned transport and keys clear of the first bar, verified on portrait, landscape and desktop. The interrupted second-server test passed twice in isolation. Final run covered typecheck, the site, archive import, both walkthroughs and seven-map editor regression.
+
+Limits — Studio's custom launch handles these features via the game's existing controls. No edits under examples/curbside-city. The mission observer can miss steps shorter than one browser frame. Untagged enter and delivery steps supply the chosen car. Calls queue while the job is active. Timeout retries from the first step. Police and car dispatch covered by unit tests. Static GLBs use a single box, up to 1.49 MB each within the two-million-character town file. The model warning is a conservative estimate. No change to standalone Curbside or the stock maps.
+
+Changelog — Bring GLB or Worlds scenery into Curbside Studio, write timed deliveries with calls, cars, pursuit and endings, race the route selected and get lighter street traffic on small maps.
+
 ## Job 44 · Quay drives on two servers · feat/curbside-maker-2 at 45bf2b8e
 
 The touch script built a town, imported a GLB, placed two windmills with one copy in the file, turned both 30 degrees and made the second passable. Both servers opened the download with the same two placements and one solid box. The five-step delivery paid out and Breakwater run, the selected second race, recorded the only win. Quay with the junction had four moving cars, three parked and eight people. The seven unchanged exports matched a2c98d7e byte for byte.
