@@ -161,6 +161,25 @@ describe('the way up and down', () => {
     expect(j.along.dot(tangent(j.place, 200))).toBeGreaterThan(0.999);
   });
 
+  it('is over the place it goes to before it is low', () => {
+    const j = new PlanetJourney(), to = new THREE.Vector3(), places = [[17, -6.7, 0], [-5, -150.8, 120], [-61.2, 142.4, 3], [17.5, -6.2, 0], [80.8, -47.6, 6]];
+    for (const [lat, lon, up] of places) {
+      for (const from of places) {
+        if (from[0] === lat) continue;
+        for (const climb of [0, 0.4, 1]) {
+          j.stand({ lat: from[0], lon: from[1], heading: 0 }, climb);
+          to.copy(direction(lat, lon));
+          j.goTo({ lat, lon, heading: 30, up }, 9);
+          const angle = j.place.angleTo(to);
+          while (j.diving) {
+            j.update(1 / 60);
+            const left = j.place.angleTo(to), way = Math.min(left, angle - left) * PLANET_RADIUS;
+            expect(way).toBeLessThan(8 * Math.max(j.height, 60) + 5);
+          }
+        }
+      }
+    }
+  });
   it('goes up first when the place is far and one stands on the ground', () => {
     const j = new PlanetJourney();
     j.stand({ lat: 0, lon: 0, heading: 0 });

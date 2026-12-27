@@ -123,10 +123,11 @@ export class PlanetJourney {
     const d = this.dive;
     if (d) {
       d.time = Math.min(d.length, d.time + dt);
-      const t = d.time / d.length, rise = d.peak > d.start + 0.02 ? 0.36 : 0, up = rise ? ease(clamp01(t / rise)) : 1, down = ease(clamp01((t - rise * 0.8) / (1 - rise * 0.8)));
+      const t = d.time / d.length, rise = d.peak > d.start + 0.02 ? 0.36 : 0, up = rise ? ease(clamp01(t / rise)) : 1, sets = rise || 0.15 * Math.min(1, d.angle * 2), down = ease(clamp01((t - sets) / (1 - sets)));
       this.climb = (d.start + (d.peak - d.start) * up) * (1 - down) + d.end * down;
-      // Over the ball mostly while high: the ground does not race past.
-      const s = ease(clamp01((t - rise * 0.35) / (0.72 - rise * 0.35)));
+      // Over the ball while high, and there before it is low: what is left to go is never many times the height, or the
+      // ground would race past, and none of it would be looked at long enough to be drawn.
+      const s = ease(clamp01((t - rise * 0.75) / (rise ? 0.34 : 0.5)));
       if (d.angle > 1e-9) {
         const sin = Math.sin(d.angle), p = sin > 1e-6 ? Math.sin((1 - s) * d.angle) / sin : 1 - s, q = sin > 1e-6 ? Math.sin(s * d.angle) / sin : s;
         const next = this.a.copy(d.from).multiplyScalar(p).addScaledVector(d.to, q).normalize();
