@@ -125,7 +125,7 @@ npx vite-node scripts/splats/bake.ts --rays=32
 - Frame times on real graphics cards and phones have not been measured.
 - Baked shadows stay where they are. Another hour of the day changes colors and adds lamps; it does not move the sun.
 - Light from the lamps passes through walls: nothing in the splats blocks it.
-- See-through parts of solid things, such as the car's windscreen, are drawn before the splats, so splats behind them cover them.
+- See-through parts of solid things, such as the car's windshield, are drawn before the splats, so splats behind them cover them.
 - A phone's browser gives a page little memory. Very large files, above all text and `.spz`, may not open there. This has not been tried on a phone.
 - After a jump of the camera the first pictures still use the old order, and far splats then show through near ones. Call `splats.update(camera, -1)` and wait until `splats.sorter.sorts` has gone up before you show the new place. The page does so when it opens a scan.
 - There is no level of detail and no streaming. One scan is drawn as a whole.

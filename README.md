@@ -113,7 +113,7 @@ arsenals, map styles) lives with each game in `examples/`. See [docs/ARCHITECTUR
 ## Testing
 
 - `npm run typecheck` covers the engine, every demo and the tests.
-- `npm test` runs the unit tests, including seeded golden-snapshot tests that pin simulation behaviour, CPU/GPU parity
+- `npm test` runs the unit tests, including seeded golden-snapshot tests that pin simulation behavior, CPU/GPU parity
   checks (Gerstner waves), and WGSL/GLSL compilation of node materials.
 - `npm run test:smoke` serves the built demos and drives each one with scripted input in headless Chromium, on
   WebGPU (SwiftShader) and on the WebGL 2 backend, failing on any console error, WebGPU validation error or failed
