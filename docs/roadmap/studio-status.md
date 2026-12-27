@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 39 · Shapes of land · 2026-12-27
+
+[feat/studio-land at 3ff183e8](https://github.com/pydron-bot/fresnel-engine/commit/3ff183e8) contains Job 38 at 75256c7b. The lead can take both jobs from this tip. A local merge check against showcase 89d839aa found no conflicts. [Guide, limits and six pictures](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-land.md) · [Phone settings](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-proof/land-phone-settings.jpg) · [Desktop in Play](https://github.com/pydron-bot/fresnel-engine/blob/3ff183e8/docs/roadmap/studio-proof/land-desktop-play.jpg).
+
+**Release text** — Open **Land** in Harbour town or Trail Valley Roads. Shape hills, ridges, valleys, terraces, rivers and coasts, draw ramps, roughen slopes and move soil downhill. Edit each feature later and paint by height and slope while keeping hand colours.
+
+- All 48 targeted tests passed on recheck. The full run had 5,672 passes, one skip and the inherited Curbside failure described below. All 28 Studio scripts passed, as did typecheck, library, package and Studio checks. The site build passed with a 4 GiB Node heap after hitting the 2 GiB default.
+- Touch and mouse on software WebGL 2 and WebGPU passed cancellation, moving a ridge, undo, redo, a new bridge over a river, hand and rule paint, erosion, save, reload, export, restore and deletion. The same input yielded identical Studio and CLI bytes per run. The captured phone views peaked at 32 draws and 131,591 triangles.
+- Scope is the two nine-tile road trials. Water is level. Erosion redistributes local soil. The coast follows the nearest line segment. Hardware timing remains unverified.
+
 ## Job 38 · Harbour town · 2026-12-27
 
 [feat/studio-towns at 75256c7b](https://github.com/pydron-bot/fresnel-engine/commit/75256c7b) starts from showcase 43d2bef2. [Guide, all 12 pictures and the redraw notes](https://github.com/pydron-bot/fresnel-engine/blob/75256c7b/docs/roadmap/studio-towns.md) · [Phone at dusk from the car](https://github.com/pydron-bot/fresnel-engine/blob/75256c7b/docs/roadmap/studio-proof/town-phone-dusk-car.jpg). Open `world.html?world=town` from a build of that branch. It plays immediately. The lead's showcase at 89d839aa still needs integration. A local merge check found no conflicts.
