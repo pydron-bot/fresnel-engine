@@ -5,11 +5,22 @@ import { sample } from '../../../src/experimental/buildings/layout';
 export function avenue(length: number, front: number, night: boolean) {
   const m = new Parts(0),
     tint = night ? 0.36 : 1;
+  const yard = front > 15;
+  if (yard) {
+    for (let i = -36; i <= 36; i += 6) {
+      m.block(0xf9b753, i, -0.006, -19, 0.1, 0.007, 11);
+      m.block(0xffedbb, i, -0.006, -13.5, 1.2, 0.007, 0.12);
+    }
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 10; i++) {
+        m.block(0xe3d2a4, sign * 27, -0.006, -7 - i * 2, 0.15, 0.007, 1.05);
+      }
+  }
   m.block(0xa4b78a, 0, -0.31, 0, length + 800, 0.2, 800);
   m.block(0x646c72, 0, -0.172, 0, length, 0.09, 8);
   for (const sign of [-1, 1]) {
-    m.block(0xc2b6a2, 0, -0.11, sign * (front / 2 + 2), length, 0.19, front - 4);
-    m.block(0xc8b89a, 0, -0.12, sign * (front + 25), length, 0.18, 50);
+    m.block(yard ? 0x727578 : 0xc2b6a2, 0, -0.11, sign * (front / 2 + 2), length, 0.19, front - 4);
+    m.block(yard ? 0x6f7477 : 0xc8b89a, 0, -0.12, sign * (front + 25), length, 0.18, 50);
     m.block(0xe2dbc3, 0, -0.12, sign * 4.08, length, 0.24, 0.16);
     for (let i = -length / 2; i < length / 2; i += 2) {
       m.block(0x928e82, i, -0.02, sign * (front / 2 + 2), 0.024, 0.015, front - 4);
@@ -35,7 +46,7 @@ export function avenue(length: number, front: number, night: boolean) {
   }
   // A screen of trees and low garden walls on the far side of each block.
   for (const side of [-1, 1]) {
-    const wall = side * (front + 18);
+    const wall = side * (front + (front > 15 ? 47 : 18));
     m.block(0xc39974, 0, 0.51, wall, length, 1.04, 0.24);
     m.block(0xfce4b8, 0, 1.08, wall, length, 0.12, 0.37);
     for (let i = 0; i < length / 3; i++) {

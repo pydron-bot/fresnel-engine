@@ -15,6 +15,7 @@ import { avenue, sky, waterfront } from './avenue';
 const el = <E extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as E;
 const query = new URLSearchParams(location.search),
   style = query.get('style')!,
+  factory = style === 'factory',
   city = style === 'city',
   residential = style === 'brick' || style === 'apartments',
   mixed = city || style === 'mixed';
@@ -49,7 +50,7 @@ orbit.minDistance = 1;
 orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
-  kind: residential ? style : tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
+  kind: factory ? 'factory' : residential ? style : tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
 let hour = query.has('evening') || skyline ? 19 : 13,
@@ -61,7 +62,7 @@ const locks = new Set<keyof Design>();
 function layout() {
   const lots: Lot[] = [],
     cottages: CottageSite[] = [];
-  const front = 8;
+  const front = factory ? 27 : 8;
   if (skyline) {
     for (let i = 0; i < 60; i++) {
       const r = rollDesign(recipe, locks, recipe.seed + 789 * i);
@@ -109,7 +110,12 @@ function layout() {
     const building = buildStreetHouse(recipe);
     if (comparison)
       for (const force of [0, 1, 2, 3] as const)
-        lots.push({ building, x: (force - 1.5) * (recipe.width + 2), z: -front - recipe.depth / 2, force });
+        lots.push({
+          building,
+          x: (force - 1.5) * (recipe.width + (factory ? 42 : 2)),
+          z: -front - recipe.depth / 2,
+          force,
+        });
     else lots.push({ building, x: 0, z: -front - recipe.depth / 2 });
   }
   return { lots, cottages, front };
@@ -120,7 +126,9 @@ async function create() {
   const dark = hour >= 18 || hour < 7;
   const blocks = await inSteps(districtSteps(lots, hour), rest);
   const homes = cottages.length ? await inSteps(villageSteps(cottages, dark), rest) : null;
-  const road = tower ? waterfront(dark, skyline) : avenue(city ? 504 : mixed ? 336 : 96, front, dark);
+  const road = tower
+    ? waterfront(dark, skyline)
+    : avenue(factory && comparison ? 400 : city ? 504 : mixed ? 336 : 96, front, dark);
   const group = new T.Group();
   group.add(blocks.mesh, road);
   if (homes) group.add(homes.group);
@@ -145,7 +153,7 @@ function fit() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   const aspect = camera.aspect,
-    z = -8 - recipe.depth * 0.5;
+    z = -(factory ? 27 : 8) - recipe.depth * 0.5;
   if (skyline) {
     orbit.target.set(0, 65, -97);
     camera.position.set(46, 41, Math.max(378, 880 / aspect));
@@ -156,6 +164,10 @@ function fit() {
     const H = recipe.storey * recipe.floors;
     orbit.target.set(0, H * 0.31, z);
     camera.position.set(-0.82 * H, 0.38 * H, z + 1.93 * H);
+  } else if (factory) {
+    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(72, 110 / aspect);
+    orbit.target.set(0, 7, z);
+    camera.position.set(comparison ? 0 : -range * 0.35, range * 0.45, z + range * 0.9);
   } else if (city) {
     orbit.target.set(21, 6, -8);
     camera.position.set(-36, 17, 4);
@@ -202,7 +214,8 @@ async function rebuild() {
       district = next;
       const night = hour >= 18 || hour < 7;
       if (scene.background instanceof T.Texture) scene.background.dispose();
-      scene.background = tower || city || residential ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
+      scene.background =
+        tower || city || residential || factory ? sky(night) : new T.Color(night ? 0x51496b : 0xb7def1);
       scene.fog = new T.FogExp2(night ? 0x776080 : 0xcde4e9, tower ? 0.00078 : 0.003);
       document.body.classList.toggle('night', night);
       scene.add(next.group);
@@ -234,7 +247,7 @@ const shape = handles(
 function draw() {
   if (!district) return;
   orbit.update();
-  shape(!skyline && !mixed && !comparison && panel.hidden);
+  shape(!factory && !skyline && !mixed && !comparison && panel.hidden);
   district.update();
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -265,7 +278,7 @@ el('village').onclick = () => {
   query.set('style', residential ? 'city' : 'mixed');
   location.search = query.toString();
 };
-el('house').textContent = mixed ? 'Key West' : 'House';
+el('house').textContent = factory ? 'Site' : mixed ? 'Key West' : 'House';
 el('house').onclick = () => {
   if (mixed) {
     query.set('style', 'keys');
@@ -353,6 +366,19 @@ function sync() {
     wear: 'Wear',
     ...(recipe.kind === 'keys' ? { porch: 'Porch', pitch: 'Roof rise' } : { awning: 'Awning', sign: 'Shop sign' }),
   };
+  if (factory)
+    Object.assign(labels, {
+      storey: 'Hall module',
+      bays: 'Roof teeth',
+      pitch: 'Tooth rise',
+      docks: 'Docks',
+      chimneys: 'Chimneys',
+      tanks: 'Tanks',
+      yard: 'Containers',
+      hall: 'Move hall',
+      shed: 'Move shed',
+      office: 'Move office',
+    });
   if (residential) Object.assign(labels, { machines: 'Roof machines' });
   if (recipe.kind === 'tower')
     Object.assign(labels, {
@@ -363,6 +389,7 @@ function sync() {
     });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
     if (recipe.kind === 'tower' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
+    if (factory && ['wear', 'footprint', 'sign', 'awning', 'palette', 'floors'].includes(key)) continue;
     if (residential && ['footprint', 'wear', 'sign', 'awning'].includes(key)) continue;
     if ((mixed || skyline) && key !== 'seed') continue;
     const row = document.createElement('div');

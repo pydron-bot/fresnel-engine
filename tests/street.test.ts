@@ -58,3 +58,31 @@ it('keeps fire escapes and apartment balconies within budget at maximum density'
     expect(b.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
   }
 });
+it('lays out three factory buildings, with independent offsets and reconnected pipes', () => {
+  const initial = buildStreetHouse({ kind: 'factory' });
+  expect(initial.floors.length).toBe(3);
+  for (const key of ['hall', 'shed', 'office'] as const) {
+    const moved = buildStreetHouse({ kind: 'factory', [key]: 2 });
+    expect(moved.floors.map((f, i) => f.min[2] - initial.floors[i].min[2])).toEqual(
+      ['hall', 'shed', 'office'].map((k) => (k === key ? 2 : 0)),
+    );
+  }
+  const heavy = buildStreetHouse({
+    kind: 'factory',
+    width: 46,
+    depth: 32,
+    bays: 6,
+    docks: 5,
+    chimneys: 2,
+    tanks: 3,
+    yard: 8,
+  });
+  expect(heavy.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
+});
+it('records the reference submission for each parcel', () => {
+  for (const kind of ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory'] as const) {
+    const costs = buildStreetHouse({ kind }).counts;
+    console.log(kind, costs);
+    expect(costs[3]).toBe(2);
+  }
+});

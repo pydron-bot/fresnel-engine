@@ -1,3 +1,4 @@
+import { factory } from './works';
 import { apartment } from './city';
 import { buildTower } from './tower';
 import { type Point, sample } from './layout';
@@ -199,6 +200,7 @@ function street(m: Parts, site: Parcel) {
   }
 }
 export function buildStreetHouse(input: Partial<Design> = {}) {
+  if (input.kind === 'factory') return factory(input);
   if (input.kind === 'brick' || input.kind === 'apartments') return apartment(input);
   if (input.kind === 'tower') return buildTower(input);
   return parcel(design(input), street);

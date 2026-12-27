@@ -1,4 +1,5 @@
 import { cityFront } from './city';
+import { millFront } from './works';
 import { towerGlass } from './tower';
 import * as T from 'three/webgpu';
 import { hex, streetFront } from './fronts';
@@ -39,6 +40,7 @@ function atlas(
     scratch.rect(0, 0, w.width, w.height);
     scratch.clip();
     if (site.recipe.kind === 'tower') towerGlass(scratch, site.recipe, w.width, w.height, hour);
+    else if (site.recipe.kind === 'factory') millFront(scratch, site, w, hour);
     else if (w.finish) cityFront(scratch, site, w, hour);
     else streetFront(scratch, site, w, hour);
     scratch.restore();
@@ -179,7 +181,15 @@ function finish(
         dz = camera.position.z - z;
       const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - y - p.height)),
         radius = p.width * 0.5;
-      const level = force ?? (d < radius + 21 ? 0 : d < radius + 52 ? 1 : d < Math.max(140, p.height * 6) ? 2 : 3);
+      const level =
+        force ??
+        (d < radius + 21
+          ? 0
+          : d < radius + (p.recipe.kind === 'factory' ? 108 : 52)
+            ? 1
+            : d < Math.max(140, p.height * 6)
+              ? 2
+              : 3);
       if (last[i] !== level) changed = true;
       last[i] = level;
       if (level === 3) {
