@@ -225,6 +225,8 @@ export class ChipFlock {
         }).Else(() => {
           const k = Math.min(1, dt * 2.5);
           w.addAssign(d.mul(min(q.speed, r.mul(0.9).add(0.8)).div(r)).sub(w).mul(k));
+          // (Turning round on the spot it all but stands still, and would be taken for one that sits, in the air.)
+          If(length(w).lessThan(0.5), () => { w.assign(d.mul(float(0.5).div(r))); });
           lean.mulAssign(1 - k);
           If(wave.greaterThan(0), () => { wave.assign(-1); });
         });

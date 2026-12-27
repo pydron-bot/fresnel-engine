@@ -220,6 +220,8 @@ export class PageFlock {
         }
         const s = Math.min(q.speed, 0.8 + d * 0.9) / d, k = Math.min(1, dt * 2.5);
         vx += (dx * s - vx) * k; vy += (dy * s - vy) * k; vz += (dz * s - vz) * k;
+        // (Turning round on the spot it all but stands still, and would be taken for one that sits, in the air.)
+        if (vx * vx + vy * vy + vz * vz < 0.25) { vx = (dx * 0.5) / d; vy = (dy * 0.5) / d; vz = (dz * 0.5) / d; }
         lean -= lean * k;
         if (wave > 0) wave = -1;
       } else {

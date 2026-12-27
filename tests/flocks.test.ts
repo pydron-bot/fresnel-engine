@@ -155,6 +155,16 @@ describe('a flock', { timeout: 30_000 }, () => {
     expect(sits()).toBeLessThan(N);
   });
 
+  it('chased up from where they sit, all come back to their places and none stays in the air', () => {
+    const perches = Float32Array.from({ length: N * 3 }, (_, k) => (k % 3 === 1 ? 6 : (chance(k, 7) - 0.5) * 40 - (k % 3 === 2 ? 20 : -10))), w = world({ perches, settling: 0 }), f = flock(w);
+    run(f, w, 60);
+    w.threats.set([10, 5, -20, 30]);
+    run(f, w, 0.3);
+    w.threats[3] = 0;
+    run(f, w, 60);
+    for (const i of all) expect(at(f, i)[1]).toBeCloseTo(6, 4);
+  });
+
   it('fish stay under water and make a ball', () => {
     const w = world({ home: { x: 0, y: -10, z: 0, r: 2.2 }, roof: -1 }), q = rulesFor(SARDINES, N), f = flock(w, 3, q);
     w.ground.fill(-1e6);
