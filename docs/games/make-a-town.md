@@ -77,7 +77,7 @@ The town lives in this browser only. Clear the browser's data and it is gone. **
 
 On another phone or computer, open the editor, choose **Import** and pick the file. A friend can do the same with a file you send. The editor has room for one imported town at a time, and asks before it replaces the last one.
 
-Do you have [a copy of the repository](../start/get-the-engine.md#work-in-the-repository)? Put the file in `examples/public/assets/curbside/maps/`, and this address starts the town at once:
+Do you have [a copy of the repository](../start/get-the-engine.md#work-in-the-repository)? Put the file in `examples/public/assets/curbside/maps/` and run `npm run dev`. This address, after the one it prints, starts the town at once:
 
 ```text
 /studio/curbside.html?play=town-gull-point
@@ -88,7 +88,7 @@ Do you have [a copy of the repository](../start/get-the-engine.md#work-in-the-re
 - **Your own models.** A town uses the game's houses, props and signs. You cannot bring in a model.
 - **A place in the game's menu.** Your town is not on Curbside's world map, and no road leads to the other towns. [Add a place](../curbside-places.md#add-a-place) shows how a town becomes part of the game. That takes code.
 - **Talk.** The caller of a new job says one line that the game makes from its title. You cannot write a conversation in the editor.
-- **Turn the start.** The car always points to the right at first. Put START on a road that runs that way.
+- **Turn the start.** The car always points to the right at first. Put START on a road that runs that way, or [write another heading](change-a-town.md#what-this-editor-cannot-do) into the exported file.
 - **Know what is too much.** **Check** warns of a very crowded block, but it does not measure the speed of your phone. Drive the town on the slowest device you care about.
 
 [Every control, and how it is tested](../roadmap/curbside-maker.md) has the details. To change a town that is already in the game, see [Change a Curbside town](change-a-town.md).

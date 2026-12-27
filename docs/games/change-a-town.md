@@ -17,7 +17,7 @@ To change a town and drive it, you need only [the editor](../../examples/studio/
 5. Tap the first dot to the right of the shop. **Inspector** says Hydrant. Choose **Remove**.
 6. Choose **Set start** and tap the road, a little to the left of the shop. The car points to the right, as before. The editor cannot turn it.
 
-![The map editor. A new bench is selected in front of the shop, with its place, angle and scale on the right](../../examples/docs/pictures/town-editor.jpg)
+![The map editor. Two new benches stand in front of the shop. One is selected, with its place, angle and scale on the right](../../examples/docs/pictures/town-editor.jpg)
 
 Each change is saved in this browser at once: the corner says **Draft saved on this device**. ↶ and ↷ go back and forward through the last 16 changes. **Original** throws the draft away for good, after a question.
 
