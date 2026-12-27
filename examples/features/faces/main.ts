@@ -75,13 +75,17 @@ function loudness(dt: number): number {
   return sound.meter.read();
 }
 
+// A browser that waits for a touch before it lets a page sound, and a phone after a call: go on with the next touch.
+for (const kind of ['pointerup', 'keydown']) addEventListener(kind, () => { if (talking && sound && sound.ctx.state !== 'running') void sound.ctx.resume().catch(() => {}); });
+
 const setView = (v: View): void => {
   view = v;
   [yaw, pitch, far] = v === 'face' ? [0.32, 0.02, 1.05] : [0.12, 0.07, 3.6];
 };
+setView(view);
 const lab = createLab('faces', [
   { kind: 'buttons', label: 'See', buttons: [{ id: 'one', label: 'One face', hotkey: 'KeyO', onClick: () => setView('face') }, { id: 'crowd', label: 'The crowd', hotkey: 'KeyC', onClick: () => setView('crowd') }] },
-  { kind: 'select', id: 'mood', label: 'Mood', value: one.motion.mood, options: FACE_MOODS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) })), onChange: (v) => { one.motion.mood = v as FaceMood; } },
+  { kind: 'select', id: 'mood', label: 'Mood', value: 'calm', options: FACE_MOODS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) })), onChange: (v) => { one.motion.mood = v as FaceMood; } },
   { kind: 'slider', id: 'strength', label: 'How much', min: 0, max: 1, step: 0.05, value: 1, onInput: (v) => { one.motion.strength = v; } },
   { kind: 'toggle', id: 'talk', label: 'Talk', value: false, hotkey: 'KeyT', onChange: talk },
   { kind: 'select', id: 'gaze', label: 'Looks at', value: gaze, options: [{ value: 'you', label: 'You' }, { value: 'finger', label: 'Your finger or mouse' }, { value: 'about', label: 'Nothing much' }], onChange: (v) => { gaze = v as Look; } },
