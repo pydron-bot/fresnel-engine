@@ -676,6 +676,30 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'rt-trial',
+    title: 'Ray tracing trial (street block)',
+    summary: 'Experimental dual-BVH compute reflection fallback at half resolution (≤ 1 ray/px) for off-screen and occluded objects in wet streets and car paint. WebGPU Ultra only.',
+    area: 'Lighting',
+    layer: 'core',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2347,#3b1256)',
+    about: [
+      'A street block built with coarse stand-ins: buildings, neon signs and a behind-camera neon gantry arch live in a static stackless SAH BVH built once via <code>buildTriangleBvh</code>; moving cars live in a small dynamic BVH renewed every frame into pre-allocated GPU buffers.',
+      'Only pixels where screen-space reflections miss or fade near the screen edge trace a single deterministic ray at half resolution. Non-Ultra tiers and WebGL 2 never download the ray-tracer module.',
+      'Switch between <code>painted</code>, <code>ssr</code> and <code>ssr+rt</code> or pass <code>?mode=</code>, <code>?tier=</code>, <code>?freeze=1</code> and <code>?cam=hero|side|drive</code>. Click <b>Copy numbers</b> to grab GPU pass timings for comparison.',
+    ],
+    cost: [
+      ['Guard', 'WebGPU + Ultra only (lazy import, 0 B on other tiers / WebGL 2)'],
+      ['Rays', '≤ 1 ray per half-resolution pixel (≤ 0.25 per full-res pixel)'],
+      ['Pass', '2 compute passes: half-res SSR march, then dual-BVH miss fallback'],
+    ],
+    snippet: `const rt = await StreetBvhRt.create(renderer, staticTris, halfW, halfH, 2048);
+rt.updateDynamic(dynamicCarTris); // every frame, pre-allocated GPU buffers
+rt.dispatch(renderer, gPosTex, gNormTex, sceneColTex, depthTex, camera, 'ssr+rt', t, w, h);`,
+    docs: [{ label: 'Production plan — Ray tracing trial', href: GH + 'docs/roadmap/production-plan.md' }],
+    keywords: ['ray tracing', 'bvh', 'ssr', 'reflections', 'webgpu', 'ultra', 'compute'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

@@ -148,6 +148,7 @@ export default defineConfig({
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
+        featRtTrial: resolve(__dirname, 'examples/features/rt-trial/index.html'),
       },
     },
   },
