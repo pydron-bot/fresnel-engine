@@ -51,7 +51,11 @@ export function startMusic() {
   }
   search.oninput = library;
   library();
-  get('sound').onclick = () => get('instruments').focus();
+  get('sound').onclick = () => {
+    get('instruments').focus({ preventScroll: true });
+    get('instruments').scrollIntoView();
+  };
+  get('backScore').onclick = () => get('score').scrollIntoView();
   let track = structuredClone(original);
   let saved: string | null = null;
   /** The stored draft, when it can't be read: kept under a name of its own before the first save replaces it. */
@@ -81,6 +85,13 @@ export function startMusic() {
     },
   );
   get<HTMLElement>('score').append(panel.el);
+  const listen = get('listen');
+  listen.onclick = () => panel.toggle();
+  const syncListen = () => {
+    listen.textContent = panel.el.querySelector('.mp-play')!.textContent;
+  };
+  syncListen();
+  new MutationObserver(syncListen).observe(panel.el.querySelector('.mp-play')!, { childList: true });
   function persist() {
     get('undo').disabled = !past.length;
     get('redo').disabled = !future.length;

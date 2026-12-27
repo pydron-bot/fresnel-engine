@@ -110,7 +110,7 @@ button.danger {
 }
 .desk {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 310px;
   gap: 14px;
   align-items: start;
   padding-bottom: 2rem;
@@ -430,13 +430,11 @@ summary {
     max-width: 100%;
     flex: 1 1 154px;
   }
-  #mix details[open] {
+  .soundGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(228px, 100%), 1fr));
     column-gap: 20px;
-  }
-  #mix summary {
-    grid-column: 1/-1;
+    align-items: start;
   }
 }
 
@@ -483,5 +481,62 @@ summary {
   }
   .se-seq-r {
     flex-wrap: wrap;
+  }
+}
+
+.soundBar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  gap: 8px;
+  background: var(--panel);
+}
+.soundBar h2 {
+  margin: 0 auto 0 0;
+}
+#listen {
+  color: var(--accent);
+}
+#mix summary small {
+  float: right;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--dim);
+}
+#instruments details {
+  scroll-margin-top: 56px;
+}
+#mix details[open] {
+  background: var(--bg);
+  padding: 0 10px;
+  border-radius: 10px;
+}
+#mix details[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 1001px) {
+  #backScore {
+    display: none;
+  }
+  #instruments {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    position: sticky;
+    top: 12px;
+    padding-top: 0;
+    scrollbar-width: thin;
+  }
+}
+@media (min-width: 540px) and (max-width: 1000px) {
+  #mix {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 18px;
+  }
+  #mix details[open] {
+    grid-column: 1/-1;
   }
 }

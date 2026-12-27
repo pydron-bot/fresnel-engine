@@ -134,8 +134,19 @@ export function soundControls(root: HTMLElement, d: MusicDef, save: (key: keyof 
     const group = el('details');
     group.id = 'instrument-' + name.replaceAll(' ', '-').toLowerCase();
     group.open = open.has(group.id);
-    group.append(el('summary', name));
-    for (const field of fields) refresh.push(row(group, d, field, write));
+    const heading = el('summary', name),
+      value = el('small'),
+      grid = el('div');
+    grid.className = 'soundGrid';
+    heading.append(value);
+    group.append(heading, grid);
+    refresh.push(() => {
+      const v = d[fields[0].key] ?? fields[0].fallback;
+      value.textContent = typeof v === 'number' ? (v ? Math.round(v * 100) + '%' : 'Off') : String(v);
+      if (name === 'Room and echo') value.textContent = 'Room · ' + (d.room ?? 6.5) + ' s';
+      if (name === 'Chords' && d.score?.length) value.textContent = 'Score';
+    });
+    for (const field of fields) refresh.push(row(grid, d, field, write));
     for (const tip of group.querySelectorAll<HTMLParagraphElement>('p[id]'))
       if (tips.has(tip.id)) {
         tip.hidden = false;
