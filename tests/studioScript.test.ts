@@ -220,7 +220,7 @@ it('carries the simulated player, releases them over the edge and returns to gro
 
 it('checks the lift and gate examples in the guide with the same compiler as Play', () => {
   const guide = readFileSync('docs/roadmap/studio-behaviors.md', 'utf8');
-  const examples = Array.from(guide.matchAll(/```ts\n([\s\S]*?)```/g), (match) => match[1]);
+  const examples = Array.from(guide.matchAll(/```ts(?: with=behavior)?\n([\s\S]*?)```/g), (match) => match[1]);
   expect(examples.length).toBeGreaterThanOrEqual(2);
   for (const source of examples) expect(compile(source).code.length).toBeGreaterThan(0);
 });
