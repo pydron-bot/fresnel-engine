@@ -70,14 +70,30 @@ export async function startRoads() {
   const notify = (s: string) => (get('msg').textContent = s);
   const source = sampleWorld().tiles;
   let project: RoadProject,
-    warning = '';
+    saved: string | null = null,
+    warning = '',
+    blocked = '';
   try {
-    const saved = localStorage.getItem(key);
-    project = new RoadProject(source, saved ? JSON.parse(saved) : undefined);
+    saved = localStorage.getItem(key);
+    project = new RoadProject(source, saved === null ? undefined : JSON.parse(saved));
   } catch {
+    if (saved !== null) {
+      try {
+        localStorage.setItem(key + '.unreadable.' + Date.now(), saved);
+        warning = 'Unreadable roads backed up. Showing the sample.';
+      } catch {
+        blocked = 'Could not back up unreadable roads. Saving paused.';
+      }
+    } else blocked = 'Storage unavailable. Changes stay in this tab.';
     project = new RoadProject(source);
-    warning = 'Could not read saved roads. Showing the sample.';
   }
+  function changedElsewhere() {
+    blocked = 'Roads changed in another tab. Saving paused. Reload to see changes.';
+    notify(blocked);
+  }
+  window.addEventListener('storage', (e) => {
+    if ((e.key === key || e.key === null) && e.storageArea === localStorage) changedElsewhere();
+  });
   const v = await roadView(get('viewport'), project, notify);
   let road = 0,
     point = 0,
@@ -141,7 +157,8 @@ export async function startRoads() {
     handles();
     const r = project.layout.roads[road];
     notify(
-      warning ||
+      blocked ||
+        warning ||
         (draft
           ? 'Tap points or draw a line. Finish saves. Edit cancels.'
           : adding
@@ -177,11 +194,19 @@ export async function startRoads() {
       handles();
       return false;
     }
-    try {
-      localStorage.setItem(key, JSON.stringify(project.designs));
-      warning = '';
-    } catch {
-      warning = 'Storage unavailable · Changes stay in this tab';
+    if (!blocked) {
+      try {
+        // Also check before writing in case the storage event is still queued.
+        if (localStorage.getItem(key) !== saved) changedElsewhere();
+        else {
+          const next = JSON.stringify(project.designs);
+          localStorage.setItem(key, next);
+          saved = next;
+          warning = '';
+        }
+      } catch {
+        warning = 'Storage unavailable · Changes stay in this tab';
+      }
     }
     v.rebuild();
     map();

@@ -181,6 +181,28 @@ try {
     assert.equal(await src(), '[]');
     await click('#style');
     assert.equal(await src(), initial);
+    const key = 'fresnel.trail-roads.v1';
+    const writer = await page.context().newPage();
+    await writer.goto(server.resolvedUrls.local[0] + '@vite/client');
+    await writer.evaluate((k) => localStorage.setItem(k, 'unreadable'), key);
+    await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('another tab'));
+    await click('#undo');
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), 'unreadable');
+    await writer.close();
+    await page.reload();
+    await ready();
+    assert.equal(await src(), initial);
+    assert.ok(
+      await page.evaluate(
+        (k) =>
+          Object.keys(localStorage).some(
+            (s) => s.startsWith(k + '.unreadable.') && localStorage.getItem(s) === 'unreadable',
+          ),
+        key,
+      ),
+    );
+    await drag(await at(-32, 1), await at(-15, 12));
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), await src());
     assert.deepEqual(errors, []);
     await page.close();
   }

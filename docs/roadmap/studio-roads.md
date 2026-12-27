@@ -14,7 +14,7 @@ Run `npm run studio`. In Worlds, choose **Trail valley · Roads** or open `/worl
 
 ## Make a route
 
-Choose **+ Road**. Tap at least two points or draw a line. **Finish** records the entire path as one action. **Edit** cancels. Give tight bends room for the pavement. **+ Point** inserts a point where you tap near the selected line. **− Point** removes the selected dot down to a minimum of two. Select a different road by tapping it or using its ID in the top bar.
+Choose **+ Road**. Tap at least two points or draw a line. **Finish** records the entire path as one action. While drawing, **↶** takes back the last tap or stroke. **Edit** or Escape cancels the draft, even mid-stroke. Give tight bends room for the pavement. **+ Point** inserts a point where you tap near the selected line. **− Point** removes the selected dot down to a minimum of two. Select a different road by tapping it or using its ID in the top bar.
 
 **Style** offers Lane, Street, Avenue and Ridge. You can also set width, lane count, sidewalk width, curbs and guard rails individually. Bridge barriers and tunnel walls stay solid regardless of the rail setting. **Delete road** restores its ground and displaced scenery. **Restore sample** returns all three routes. On an empty map use **Restore** in the toolbar. Both actions support undo.
 
@@ -49,8 +49,8 @@ Always supply the untouched tiles. The grader copies heights and shares paint an
 
 ## Limits of the trial
 
-- One browser-local sketch, up to 128 points per road and 80 undo actions in the open page. The trial does not write to the Worlds database or embed roads in `.fworld`. Use one tab at a time.
-- Centerlines must intersect. A gap of more than 1.3 m vertically leaves a grade separation. Junctions work best with two well-spaced, roughly perpendicular approaches. Avoid hairpins, overlapping junctions, very steep grades and roads that double back.
+- One browser-local sketch, up to 128 points per road and 80 undo actions in the open page. The trial does not write to the Worlds database or embed roads in `.fworld`. Use one tab at a time. A change in another tab pauses saving here until reload. Changes made here during that pause are temporary. If a sketch cannot be read, Studio copies the original text to `fresnel.trail-roads.v1.unreadable.<timestamp>` before allowing the sample to replace it. If the backup fails, saving stays paused.
+- Centerlines must intersect. Two cuts or embankments meet at a shared level. A vertical gap over 1.3 m leaves the roads separate when either is on a bridge or in a tunnel. Junctions work best with two well-spaced, roughly perpendicular approaches. Avoid hairpins, overlapping junctions, very steep grades and roads that double back.
 - The signals show fixed phases. Drive tests a road-following car with lateral input. It does not simulate traffic, navigation or free driving. Terrain and camera clearance on extreme custom shapes remain manual checks.
 
 ## Check locally
