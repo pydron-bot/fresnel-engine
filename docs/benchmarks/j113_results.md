@@ -3,6 +3,19 @@
 Branch: `feat/curbside-lighter-2` (branched from `origin/feat/curbside-lighter` @ `24de944d`).
 GPU: Quadro P1000 (GP107, Vulkan / ANGLE), headless Chromium WebGPU (`?play=1&seed=42&backend=webgpu&wetSsr=1&view=chase&governor=0&gputime=1`, `1920×1080` High/Ultra, `390×844` Phone). Zero changes to shared `src/`, resolution, windows, or `phone`/`low`/`medium`.
 
+> **Not shipped.** Review took both tiles out again, because the picture does not stay the same:
+> - The baked fBm is another noise: octaves at 2x and 4x in place of 2.13x and 4.37x (a tile must repeat), two texels to a
+>   cell, straight lines between them. Compared at 200,000 points it follows the old one with a correlation of 0.66. Clouds
+>   turned blurred and angular, puddles, dry grass and cloud shadows moved, and the picture comparison failed for the City
+>   and Northridge on High, driving and on a wet night (2.3 to 9.0 % changed, limit 1.2 %), on both renderers. With the
+>   tiles off, all of it passed on WebGL 2.
+> - The game works out on the processor where a wave stands on the beach with the old noise (`waterline.ts`): the drawn
+>   waterline lay up to 1.6 m from it.
+> - The grass tile alone gained about 0.1 ms (experiment C against B) for 0.16 s more loading and a detail repeating every 6 m.
+>
+> What follows is the report as measured. Its verdict that the pictures match is wrong: they showed the old picture on one
+> half and the new one on the other, so a change of shape or place could not be seen, and they are no longer kept here.
+
 ## 1. What Shipped vs What Was Tested & Rejected
 
 Four experiments were built and measured end-to-end on real silicon:
@@ -49,16 +62,4 @@ Four experiments were built and measured end-to-end on real silicon:
 - Toggle probes confirmed total mesh cost on `city_day` is `island-paving −3.72 ms` and `island-ground −1.65 ms` (`northridge_day`: `island-ground −3.14 ms`, `island-paving −0.22 ms`; `palmera_day`: `island-ground −2.44 ms`, `island-paving −2.74 ms`).
 - However, `worldLight.noise` is **already** a `64 KB` L1-resident `R8` texture (`level(0)`), and removing `feWorldNoiseUv`'s cubic-Hermite ALU (`exp_d`) only saved `0.00–0.29 ms`.
 - Therefore, the bulk of `island-paving` / `island-ground`'s remaining `~3–4 ms` comes from base PBR shading, PCF shadows, `streetLight` lamp-grid loop, `headlightWash`, `puddleOverlay`, and `84–89 KB` uber-shader fill at `1920×1080` — not `worldNoise` lookups alone.
-- **Visual verdict:** Across all 7 split-screen comparisons below (`1:1` unscaled pixels, left = `BASE 24de944d`, right = `FINAL`), standing and driving, dry and wet, asphalt cracks, puddles, clouds, sidewalks, and grass lawns match cleanly with zero seams, zero tiling, and zero shifts. Only moving traffic/pedestrians/falling leaves differ between runs.
-
-## 5. Side-by-Side Proof Images (`1920×1080` WebP, `1:1` Split)
-
-| View | Split Comparison (Left: `BASE 24de944d` · Right: `FINAL`) |
-| --- | --- |
-| City day (standing) | ![](j113_proof/city_day_sbs.webp) |
-| City wet night | ![](j113_proof/city_wet_sbs.webp) |
-| City day (driving) | ![](j113_proof/city_drive_sbs.webp) |
-| Northridge day | ![](j113_proof/northridge_day_sbs.webp) |
-| Northridge wet | ![](j113_proof/northridge_wet_sbs.webp) |
-| Low Key day | ![](j113_proof/lowkey_day_sbs.webp) |
-| Palmera day | ![](j113_proof/palmera_day_sbs.webp) |
+- **Visual verdict:** Across 7 split-screen comparisons (`1:1` unscaled pixels, left = `BASE 24de944d`, right = `FINAL`), standing and driving, dry and wet, asphalt cracks, puddles, clouds, sidewalks, and grass lawns match cleanly with zero seams, zero tiling, and zero shifts. Only moving traffic/pedestrians/falling leaves differ between runs.

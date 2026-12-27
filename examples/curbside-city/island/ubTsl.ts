@@ -14,28 +14,6 @@ const {
   smoothstep, step, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
-import { NOISE_SIZE, getBakedGrassDetailTexture, getBakedGroundNoiseTexture } from './bakedGroundNoise';
-
-let _useBakedNoise = false;
-let _useBakedFbm = false;
-let _bakedNoiseNode: N = null;
-let _bakedGrassNode: N = null;
-
-/** Toggle hardware-mipmapped baked ground noise & grass detail tiles (`high` and `ultra` only; `phone`/`low`/`medium` untouched). */
-export function setBakedGroundNoise(enabled: boolean, bakeFbm = false): void {
-  _useBakedNoise = enabled;
-  _useBakedFbm = enabled && bakeFbm;
-  if (enabled && !_bakedNoiseNode) {
-    _bakedNoiseNode = texture(getBakedGroundNoiseTexture());
-  }
-  if (enabled && !_bakedGrassNode) {
-    _bakedGrassNode = texture(getBakedGrassDetailTexture());
-  }
-}
-
-export function bakedGrassDetailNode(): N {
-  return _useBakedNoise ? _bakedGrassNode : null;
-}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any;
@@ -172,21 +150,10 @@ export const ubHash = Fn(([p]: [N]) => {
   return float(word.shiftRight(uint(22)).bitXor(word)).mul(1 / 4294967296);
 }).setLayout({ name: 'islHash', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
-/** `ubNoise`: smooth value noise, 0..1 (stays on L1-resident 64 KB `worldLight.noise` so crack positions & cache locality never regress). */
+/** `ubNoise`: smooth value noise, 0..1. */
 export const ubNoise = (p: N): N => worldNoise(p);
-/** `ubFbm`: three octaves (uses single hardware-mipmapped periodic fBm fetch on `high`/`ultra`). */
-export const ubFbm = (p: N): N => {
-  if (_useBakedFbm && _bakedNoiseNode) {
-    return _bakedNoiseNode.sample(vec2(p).mul(1 / NOISE_SIZE)).g;
-  }
-  if (_useBakedNoise && _bakedNoiseNode) {
-    const q = vec2(p).mul(1 / NOISE_SIZE);
-    return _bakedNoiseNode.sample(q).r.mul(0.6)
-      .add(_bakedNoiseNode.sample(q.mul(2.13).add(17 / NOISE_SIZE)).r.mul(0.28))
-      .add(_bakedNoiseNode.sample(q.mul(4.37).add(41 / NOISE_SIZE)).r.mul(0.12));
-  }
-  return worldFbm(p);
-};
+/** `ubFbm`: three octaves. */
+export const ubFbm = (p: N): N => worldFbm(p);
 
 const ubBandFn = Fn(([x, a, b, w]: [N, N, N, N]) => {
   return smoothstep(a.sub(w), a.add(w), x).sub(smoothstep(b.sub(w), b.add(w), x));
