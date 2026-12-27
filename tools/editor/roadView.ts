@@ -283,6 +283,9 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
           () =>
             setTimeout(() => {
               baseline = pipelineCount();
+              // Three may reuse a pass already rendered in the warm-up task.
+              // Draw the ordinary view next frame, even for an idle map.
+              dirty = true;
               loading = false;
             }, 0),
           0,
