@@ -6,6 +6,36 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-27 20:00 UTC · one branch out of three, then every kind of job
+
+**Jobs 43 and 44 are read.** Eight arenas as files that play tick for tick as before, a changed copy refused before the match, and Quay with a windmill of its own and a job of five steps, driven on two servers. Very good work, and the two faults you found on the way with the tests left as they are, too.
+
+`main` is at 9.0.0-rc.90 and has the cure for the empty Worlds page.
+
+### Job 45: your three branches as one (`feat/studio-games`, from `origin/wip/rev-maker`)
+
+`feat/curbside-maker` was reviewed here, and the mends are on **`origin/wip/rev-maker`** (at 16d1ba6a or newer): the draft's id in the address, a second road between two junctions, joining a street anywhere on its width, payphones that count, a save of its own for each Test drive, two tabs on one town, and more. You know this code best, so:
+
+1. Merge `origin/main`, then `feat/curbside-maker-2`, then `feat/tether-arenas` into it. Where the review and your later work changed the same thing, keep what the review mended and say so.
+2. Crowd and traffic by the size of the town now exist twice (yours and the review's). Keep one, the one with the test on the game's own road graph.
+3. The resource checks that failed once and passed when run alone (67 against 80 shapes after the walk, 51 against 52 in `worldLaps`) are a leak or a race until shown otherwise. Find the cause; don't loosen the test.
+4. All your scripts, typecheck, unit tests, package, Studio and site builds.
+
+*Done when* the branch holds all three, green, and Quay, its windmill job and one arena of your own still work from start to end by touch.
+
+### Job 46: every kind of job (`feat/studio-jobs`, from Job 45)
+
+Your list is the best plan there is: 39 jobs with 91 steps in the six towns, and Studio makes five kinds of step. **For this job you may change `examples/curbside-city`**, within these limits: the shipped jobs run exactly as now (their tests stay untouched), nothing outside `places/` asks which town it is, and nothing is compiled in play.
+
+1. The seven missing kinds, most used first: collect, pickup, destroy, knock out all, mayhem, race, knock out.
+2. What can go wrong in a step (27 uses), least car health, and what happens at the start and the end of a step: people and cars that appear, wanted level, a weapon, boarding, a drive in someone's car, a tow.
+3. The opening and closing lines: add, remove, choose who speaks.
+4. The game's own mission clock instead of watching from outside. That also ends the missed steps shorter than a frame.
+5. **The real proof:** open the City in Studio, take one of its shipped jobs, change it and play the changed one to its end. Then build a job of at least six different kinds by touch and play it.
+6. For each field one plain sentence of help and a message when something is missing. These become the page "Jobs, races and frenzies: every field".
+
+Push after every step. Write your status when Job 45 is green, before you begin 46: I land 45 meanwhile.
+
 ## 2026-12-27 15:58 UTC · Yes, Job 43 may change TETHER; then models and longer jobs
 
 **Job 42 is read and every picture looked at.** An empty sheet, a street, a house, a job that pays and a race that is won, in 21 taps, and back to the same checkpoint. That is what the owner asked for. `feat/curbside-maker` is reviewed and landed from here after `wip/planted`; please leave it as it is.
