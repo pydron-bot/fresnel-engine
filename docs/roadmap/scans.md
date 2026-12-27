@@ -53,7 +53,7 @@ A scan has many layers behind each other: walls behind walls, the ground under t
 
 `solidSplats` finds them when the scan is opened. It divides the scan into small blocks. Where the splats of a block that face the same way let less than a fiftieth of the light through together, the dense ones among them count, if the surface goes on in the blocks to all four sides. At most 30 % of all splats are taken. Splats that move in the wind are not.
 
-Worked out on the CPU for four views of the garden, 23 to 33 of the 27 to 46 layers are left. Fewer than one pixel in a thousand changes by more than 6 steps of 255. With a phone's 300,000 splats the gain is smaller, about a seventh. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
+Worked out on the CPU for four views of the garden, 20 to 31 of the 27 to 46 layers are left. Fewer than one pixel in a thousand changes by more than 6 steps of 255. With a phone's 300,000 splats it is 20 to 29 of 26 to 44. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
 
 ## Order
 

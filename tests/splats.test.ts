@@ -245,6 +245,19 @@ describe('closed surfaces', () => {
     c.sway = new Uint8Array(c.count).fill(1);
     expect(solidSplats(c).length).toBe(0);
   });
+  it('end before the rim, where a surface gets thin', () => {
+    // A square of 2 m in the middle of nothing: splats of 2 cm, 2.5 cm apart.
+    const side = 80, c = emptyCloud(side * side);
+    for (let i = 0; i < c.count; i++) {
+      c.position.set([(i % side) / 40 - 1, 0, Math.floor(i / side) / 40 - 1], i * 3);
+      c.scale.set([0.02, 0.0005, 0.02], i * 3);
+      c.rotation.set([0, 0, 0, 1], i * 4);
+      c.color.set([128, 128, 128, 250], i * 4);
+    }
+    const solid = solidSplats(c);
+    expect(solid.length).toBeGreaterThan(1500);
+    for (const i of solid) for (const v of [i % side, Math.floor(i / side)]) expect(Math.min(v, side - 1 - v)).toBeGreaterThan(0);
+  });
   it('do not come out of a thin veil, of nothing, or in too great a number', () => {
     const veil = room();
     for (let i = 3; i < veil.color.length; i += 4) veil.color[i] = 90;
