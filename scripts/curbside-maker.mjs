@@ -332,6 +332,8 @@ try {
   });
   assert(rows >= 5, 'gap between rows ' + rows);
   await shot('rows');
+  // The two-tab editing check above uses portrait. Return to landscape for driving.
+  await page.setViewportSize({ width: 852, height: 393 });
   // Serve the actual download without putting a test town in the public tree.
   if (models) {
     host = await preview({
