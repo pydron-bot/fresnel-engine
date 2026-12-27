@@ -1,7 +1,7 @@
 /** Where the fox sits: a mossy clearing against the light, or the same in snow; all drawn by shaders, no pictures. */
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, cameraPosition, cos, dot, float, floor, Fn, fract, instanceIndex, length, max, mix, mod, mx_noise_float, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, uniform, vec2, vec3, vec4, varyingProperty, cross, transformNormalToView,
+  abs, atan, attribute, cameraPosition, cos, dot, float, floor, Fn, fract, instanceIndex, length, max, mix, mod, mx_noise_float, normalize, positionGeometry, positionWorld, pow, screenUV, sin, smoothstep, step, uniform, vec2, vec3, vec4, varyingProperty, cross, transformNormalToView,
 } from 'three/tsl';
 import { SeededRandom } from '../../../src/core/random';
 
@@ -50,12 +50,14 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
       c.addAssign(tint.mul(o.on).mul(bright).mul(pow(g2, 12).mul(1.9).add(0.09)).mul(over).mul(smoothstep(0.75, 0.3, e)));
     }
     // Mist lies over the ground and takes the light; beams come down through it from the sun, and drift.
-    const low = pow(smoothstep(0.2, 0, abs(e.add(0.012))), 2), haze = mix(mix(vec3(0.05, 0.115, 0.085), vec3(0.62, 0.34, 0.09), pow(g2, 6)), vec3(0.42, 0.42, 0.5).mul(pow(g2, 5).mul(0.85).add(0.16)), winter);
-    c.assign(mix(c, haze, low.mul(0.55)));
+    const low = pow(smoothstep(0.2, 0, abs(e.add(0.012))), 2), haze = mix(mix(vec3(0.05, 0.115, 0.085), vec3(0.62, 0.34, 0.09), pow(g2, 9)), vec3(0.42, 0.42, 0.5).mul(pow(g2, 5).mul(0.85).add(0.16)), winter);
+    c.assign(mix(c, haze, low.mul(small ? 0.45 : 0.55)));
     const from = vec2(a.sub(Math.atan2(SUN.x, -SUN.z)), e.sub(0.42)), turn = atan(from.x, from.y.negate()), beams = mx_noise_float(vec2(turn.mul(7.5), time.mul(0.035))).add(mx_noise_float(vec2(turn.mul(19).add(4), time.mul(0.05))).mul(0.45)).mul(0.6).add(0.42).clamp(0, 1);
-    c.addAssign(mix(vec3(0.72, 0.4, 0.1), vec3(0.45, 0.36, 0.34), winter).mul(beams.mul(beams)).mul(pow(g2, 9)).mul(smoothstep(-0.12, 0.12, e)).mul(0.5));
+    c.addAssign(mix(vec3(0.72, 0.4, 0.1), vec3(0.45, 0.36, 0.34), winter).mul(beams.mul(beams)).mul(pow(g2, 9)).mul(smoothstep(-0.12, 0.12, e)).mul(small ? 0.36 : 0.5));
     // The low sun through the leaves.
     c.addAssign(mix(vec3(1.4, 0.86, 0.36), vec3(1.3, 0.72, 0.36), winter).mul(pow(g, 34).mul(0.6).add(pow(g, 160).mul(1.7))).mul(over));
+    // A phone has no glow and no darker corners from the lens; the corners come here.
+    if (small) c.mulAssign(smoothstep(0.95, 0.3, length(screenUV.sub(vec2(0.45, 0.42)))).mul(0.5).add(0.5));
     return vec4(c, 1);
   });
   const back = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -70,6 +72,9 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   const p = positionWorld.xz, n1 = mx_noise_float(p.mul(3.1)), n2 = mx_noise_float(p.mul(17)), n3 = mx_noise_float(p.mul(71)), blades0 = mx_noise_float(vec2(p.x.mul(150).add(n2.mul(3)), p.y.mul(44)));
   const moss = mix(vec3(0.02, 0.044, 0.01), vec3(0.085, 0.13, 0.026), n2.mul(0.5).add(blades0.mul(0.6)).add(0.42).clamp(0, 1)), earth = mix(vec3(0.03, 0.03, 0.013), vec3(0.075, 0.066, 0.03), n3.mul(0.4).add(blades0.mul(0.3)).add(0.5)), snowy = vec3(0.66, 0.71, 0.8).mul(n1.mul(0.06).add(n3.mul(0.05)).add(0.95));
   ground.colorNode = mix(mix(earth, moss, smoothstep(-0.6, -0.05, n1.add(n2.mul(0.4)))), snowy, smoothstep(0, 0.4, winter.mul(1.4).sub(n1.mul(0.2).add(0.2))));
+  // Here and there a crystal in the snow catches the sun, and lets it go when the eye moves on.
+  const cell = floor(p.mul(260)), glint = smoothstep(0.93, 1, sin(hash2(cell, 3).mul(6.28).add(dot(normalize(cameraPosition.sub(positionWorld)), vec3(90, 60, 90))).add(time.mul(0.7)))).mul(step(0.965, hash2(cell, 9))).mul(smoothstep(0.5, 0.2, length(fract(p.mul(260)).sub(0.5))));
+  (ground as unknown as { emissiveNode: THREE.Node }).emissiveNode = vec3(1.6, 1.5, 1.4).mul(glint).mul(smoothstep(0.7, 1, winter));
   ground.opacityNode = smoothstep(2.6, 1.0, length(p));
   const floorMesh = new THREE.Mesh(new THREE.CircleGeometry(2.65, 48).rotateX(-Math.PI / 2), ground);
   floorMesh.receiveShadow = true;
@@ -95,7 +100,7 @@ export function makePlace(scene: THREE.Scene, small: boolean): Place {
   blade.instanceCount = blades;
   const grass = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), spot = attribute<'vec4'>('spot', 'vec4'), look = attribute<'vec4'>('look', 'vec4'), vGrass = varyingProperty('vec3', 'vGrass');
   grass.positionNode = Fn(() => {
-    const t = positionGeometry.y, high = spot.w.mul(mix(1, 0.55, winter)), root = vec3(spot.x, 0, spot.y), way = vec3(cos(spot.z), 0, sin(spot.z)), side = vec3(sin(spot.z).negate(), 0, cos(spot.z));
+    const t = positionGeometry.y, high = spot.w.mul(mix(1, 0.3, winter)), root = vec3(spot.x, 0, spot.y), way = vec3(cos(spot.z), 0, sin(spot.z)), side = vec3(sin(spot.z).negate(), 0, cos(spot.z));
     const sway = wind.mul(sin(time.mul(2.6).sub(root.x.mul(7)).add(look.x.mul(2))).mul(0.35).add(0.6)).mul(0.9);
     const bend = way.mul(look.y.mul(0.75).add(0.15)).add(sway).mul(high).mul(t.mul(t));
     vGrass.assign(vec3(t, look.x, look.z));

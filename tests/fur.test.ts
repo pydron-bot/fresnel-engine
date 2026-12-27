@@ -178,6 +178,10 @@ describe('FurCoat', () => {
     mesh.updateMatrixWorld(true);
     fur.update(0.016, camera);
     expect(fur.hit(ray)!.point.x).toBeCloseTo(1, 5);
+    // What is drawn is looked for there too, or it would vanish at the edge of the picture.
+    const round = fur.strands!.geometry.boundingSphere!;
+    expect(round.center.x).toBeCloseTo(1, 5);
+    expect(round.radius).toBeLessThan(0.4);
     // Turned half round, a push to the right in the world is one to the left at rest.
     bone.rotation.y = Math.PI;
     mesh.updateMatrixWorld(true);

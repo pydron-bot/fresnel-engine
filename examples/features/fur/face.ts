@@ -8,23 +8,27 @@ import { gridLine, SmoothShape, surfaceOf } from './smooth';
 export interface Face {
   /** Hang this on the head bone; its origin is the one of the model at rest. */
   readonly root: THREE.Group;
+  /** The colour of the eyes. */
+  readonly iris: THREE.Color;
   /** 0 open, 1 closed. */
   lids(left: number, right: number): void;
   /** Where the eyes look, in the head's space. */
   look(to: THREE.Vector3): void;
 }
 
+/** Amber. */
+export const IRIS = 0xf8bc50;
 /** Where the upper and the lower edge stand when nothing has turned them. */
 const LID_DRAWN = [0.5, -0.45];
 
 /** The iris, seen through the bulge of the eye, a tall pupil, a dark ring, and light on the wet surface. */
-function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>): THREE.MeshBasicNodeMaterial {
+function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>, colour: THREE.Node<'vec3'>): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial(), n = normalize(positionGeometry), from = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, v = normalize(from.sub(positionGeometry.mul(EYE.r)));
   const g = normalize(gaze), eta = float(1 / 1.34), c = max(dot(n, v), 0), bent = v.negate().mul(eta).add(n.mul(eta.mul(c).sub(sqrt(float(1).sub(eta.mul(eta).mul(float(1).sub(c.mul(c)))))))).toVar();
   // Where the bent ray meets the flat iris inside.
-  const reach = float(0.66).sub(dot(n, g)).div(dot(bent, g).min(-0.05)), q = n.add(bent.mul(max(reach, 0))).sub(g.mul(0.66)), side = normalize(vec3(g.z, 0, g.x.negate())), up = normalize(vec3(g.y.mul(g.x).negate(), float(1), g.y.mul(g.z).negate())), x = dot(q, side), y = dot(q, up), r = length(vec3(x, y, 0)), a = atan(y, x);
+  const reach = float(0.66).sub(dot(n, g)).div(dot(bent, g).min(-0.05)), q = n.add(bent.mul(max(reach, 0))).sub(g.mul(0.66)), side = normalize(vec3(g.z, 0, g.x.negate())), up = normalize(vec3(g.y.mul(g.x).negate(), float(1), g.y.mul(g.z).negate())), x = dot(q, side), y = dot(q, up), r = length(vec3(x, y, 0)).mul(0.88), a = atan(y, x);
   const fibre = mx_noise_float(vec3(sin(a).mul(9), a.cos().mul(9), r.mul(4))).mul(0.5).add(0.5), fine = mx_noise_float(vec3(sin(a).mul(26), a.cos().mul(26), r.mul(2))).mul(0.5).add(0.5);
-  const amber = mix(vec3(0.95, 0.5, 0.08), vec3(0.42, 0.13, 0.015), smoothstep(0.26, 0.66, r)).mul(mix(0.62, 1.3, fibre.mul(0.6).add(fine.mul(0.4))));
+  const amber = mix(colour, colour.mul(colour).mul(0.45), smoothstep(0.26, 0.66, r)).mul(mix(0.62, 1.3, fibre.mul(0.6).add(fine.mul(0.4))));
   const pupil = smoothstep(0.93, 1.05, length(vec3(x.div(0.285), y.div(0.4), 0))), ring = smoothstep(0.74, 0.58, r), white = mix(vec3(0.03, 0.018, 0.012), vec3(0.1, 0.06, 0.045), smoothstep(0.7, 1, r));
   const iris = mix(white, amber.mul(ring.mul(0.92).add(0.08)), smoothstep(0.76, 0.68, r)).mul(pupil.mul(0.985).add(0.015));
   // Light that gathers on the side away from its source; shade under the upper lid.
@@ -37,8 +41,8 @@ function eyeMaterial(gaze: THREE.UniformNode<'vec3', THREE.Vector3>): THREE.Mesh
 }
 
 export function makeFace(on: (x: number, y: number, z: number, above?: number) => THREE.Vector3, small: boolean): Face {
-  const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), rims: THREE.Mesh[] = [];
-  const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze);
+  const root = new THREE.Group(), gaze = uniform(new THREE.Vector3(0, 0, 1)), rims: THREE.Mesh[] = [], iris = uniform(new THREE.Color(IRIS));
+  const ball = new THREE.SphereGeometry(1, small ? 24 : 40, small ? 16 : 28), eye = eyeMaterial(gaze, iris as unknown as THREE.Node<'vec3'>);
   // The lids belong to the fox's skin, so that they have fur; here are their wet black edges.
   const rim = new THREE.TorusGeometry(EYE.r * 1.055, 0.00085, small ? 5 : 8, small ? 20 : 36, Math.PI).rotateX(Math.PI / 2), wetEdge = new THREE.MeshStandardNodeMaterial({ color: 0x0b0807, roughness: 0.24 });
   [1, -1].forEach((s, i) => {
@@ -46,6 +50,8 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
     b.name = 'eye';
     b.scale.setScalar(EYE.r);
     b.position.set(s * EYE.x, EYE.y, EYE.z);
+    // Eyes at the sides of a head look a little apart.
+    b.rotation.y = s * 0.19;
     root.add(b);
     const at = new THREE.Group();
     at.position.copy(b.position);
@@ -95,7 +101,7 @@ export function makeFace(on: (x: number, y: number, z: number, above?: number) =
   root.add(new THREE.Mesh(wg, whisker));
 
   const face: Face = {
-    root,
+    root, iris: iris.value,
     lids(left, right) {
       for (let i = 0; i < 4; i++) rims[i].rotation.x = lidTurn(i % 2 === 0, i < 2 ? left : right) - LID_DRAWN[i % 2];
     },

@@ -58,7 +58,9 @@ export class FurLightingModel extends LightingModel {
     const r = reflectedLight as unknown as Record<'directDiffuse' | 'directSpecular', Sum>, front = max(nl.add(0.35), 0).min(1).toVar();
     r.directDiffuse.addAssign(light.mul(tint).mul(soft).mul(through));
     r.directSpecular.addAssign(light.mul(white.add(tint.mul(second))).mul(shine).mul(clear).mul(front).min(4));
-    r.directSpecular.addAssign(light.mul(pow(tint, vec3(0.65))).mul(behind).mul(past).min(5));
+    // Kept from burning out as a whole: cut off channel by channel, orange would turn to lemon.
+    const rim = light.mul(pow(tint, vec3(0.65))).mul(behind).mul(past).toVar();
+    r.directSpecular.addAssign(rim.div(max(max(rim.x, rim.y), rim.z).mul(0.28).add(1)));
     r.directDiffuse.addAssign(light.mul(pow(tint.add(0.02), vec3(0.8))).mul(vec3(1, 0.5, 0.26)).mul(max(nl.negate(), 0)).mul(thin).mul(0.4));
   }
 

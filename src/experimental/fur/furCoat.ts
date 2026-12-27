@@ -102,6 +102,9 @@ export class FurCoat {
   private readonly posed: Float32Array;
   private readonly turned: Float32Array;
   private posedAt = -1;
+  /** All that is drawn of it, in the mesh's space, and its radius at rest. */
+  private readonly bound = new Sphere();
+  private readonly reach: number;
   private readonly m = new Matrix4();
   private readonly back = new Matrix4();
   private readonly q = new Quaternion();
@@ -138,10 +141,10 @@ export class FurCoat {
     this.before = mesh.material;
     mesh.material = skinMaterial(field, u, skin, skinned);
     const guards = Math.min(roots.count, strands), fine = roots.count - guards, buffers = strandBuffers(roots, 0, guards);
-    const bound = new Sphere();
+    const bound = this.bound;
     g.computeBoundingSphere();
     bound.copy(g.boundingSphere!);
-    bound.radius = bound.radius * 1.15 + roots.longest * 2;
+    bound.radius = this.reach = bound.radius * 1.15 + roots.longest * 2;
     const add = (geometry: InstancedBufferGeometry, material: NodeMaterial, order: number): Mesh => {
       geometry.boundingSphere = bound;
       const it = new Mesh(geometry, material);
@@ -224,7 +227,7 @@ export class FurCoat {
       u.pixel.value = (2 * Math.tan((fov * Math.PI) / 360)) / zoom / Math.max(1, high);
     }
     // Shells to begin with, or strands: with neither the other would leave a gap.
-    const at = this.v.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld), far = at.distanceTo(camera.getWorldPosition(this.result.point)), level = this.detail ?? furDetail(far / scale, this.near, this.level), always = this.limits.shells > 0;
+    const at = this.v.copy(this.bound.center).applyMatrix4(mesh.matrixWorld), far = at.distanceTo(camera.getWorldPosition(this.result.point)), level = this.detail ?? furDetail(far / scale, this.near, this.level), always = this.limits.shells > 0;
     const keep = always ? Math.max(0, level.strands) : level.strands;
     u.keep.value = keep;
     u.layers.value = always ? 1 - level.skin : level.shells;
@@ -247,6 +250,7 @@ export class FurCoat {
       m.fromArray(skeleton.boneMatrices!, b * 16);
       back.multiplyMatrices(away, m).multiply(bind).toArray(data, b * 16);
     }
+    this.surround(count);
     const first = count * 16;
     if (!this.started) {
       this.started = true;
@@ -259,6 +263,24 @@ export class FurCoat {
       speed[i] += ((data[i] - data[first + i]) * 420 - speed[i] * 17) * h;
       data[first + i] += speed[i] * h;
     }
+  }
+
+  /**
+   * A sphere round the animal as its bones hold it. Each point lies between where its bones would carry it, so it is inside
+   * a sphere round all the places the bones carry the middle to, larger by the radius at rest.
+   */
+  private surround(count: number): void {
+    const { bound, v, m } = this, { data } = this.u.bones, middle = this.mesh.geometry.boundingSphere!.center;
+    let grown = 1;
+    bound.center.set(0, 0, 0);
+    for (let b = 0; b < count; b++) {
+      bound.center.add(v.copy(middle).applyMatrix4(m.fromArray(data, b * 16)));
+      grown = Math.max(grown, m.getMaxScaleOnAxis());
+    }
+    bound.center.divideScalar(count);
+    let far = 0;
+    for (let b = 0; b < count; b++) far = Math.max(far, v.copy(middle).applyMatrix4(m.fromArray(data, b * 16)).distanceToSquared(bound.center));
+    bound.radius = Math.sqrt(far) + this.reach * grown;
   }
 
   /** The mesh's points as they lie now, a little up in the fur, in the world. */

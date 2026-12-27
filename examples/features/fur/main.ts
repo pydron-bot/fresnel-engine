@@ -12,7 +12,7 @@ import { STAGE, startLoading } from '../loading';
 import { observeLoss, restoreView } from '../restoreView';
 import { createLab } from '../shell';
 import { Acting, makeBones, SHAKE } from './acting';
-import { makeFace } from './face';
+import { IRIS, makeFace } from './face';
 import { buildFox, onFox } from './fox';
 import { makePlace, SUN } from './place';
 
@@ -79,10 +79,14 @@ let soaked = false, breeze = 0.3, wetTo = 0, drying = -1, showWet = 0, clock = 0
 function setCoat(name: string): void {
   coat.grow(name as FurLookName, running ? 1.5 : 0);
   winterTo = name === 'winter' ? 1 : 0;
+  irisTo.set(IRISES[name] ?? IRIS);
+  if (!running) face.iris.copy(irisTo);
   if (!running) place.winter.value = winterTo;
   for (const [id, b] of Object.entries(coats)) b.classList.toggle('on', id === name);
 }
 let winterTo = 0;
+// A white fox has ice in its eyes, a blue one leaves.
+const irisTo = new THREE.Color(), IRISES: Record<string, number> = { winter: 0x8fd0ee, velvet: 0xb8d86a };
 function shake(): void {
   if (acting.shakes >= 0) return;
   acting.shake();
@@ -244,6 +248,7 @@ function update(dt: number): void {
   const swell = 0.62 + 0.38 * Math.sin(clock * 0.37) + 0.22 * Math.sin(clock * 0.91 + 1);
   wind.set(1, 0.06, 0.32).normalize().multiplyScalar(breeze * 1.15 * swell);
   coat.wind.copy(wind);
+  face.iris.lerp(irisTo, 1 - Math.exp(-dt * 2.2));
   place.winter.value += (winterTo - place.winter.value) * (1 - Math.exp(-dt * 2.2));
   if (drying >= 0) {
     drying += dt;
