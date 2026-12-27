@@ -58,7 +58,7 @@ export class PlanetWaves {
   normal(rel: N, unit: N, pixel: N, calm: N, uneven: N): { normal: N; rough: N } {
     const slope = vec3(0).toVar(), rest = float(0.0022).toVar();
     for (let i = 0; i < WAVES; i++) {
-      const { run, k } = this.wave(i, rel, uneven), seen = smoothstep(this.long[i] * 0.42, this.long[i] * 0.1, pixel), steep = this.high[i] * 2;
+      const { run, k } = this.wave(i, rel, uneven), seen = smoothstep(this.long[i] * 0.3, this.long[i] * 0.06, pixel), steep = this.high[i] * 2;
       slope.addAssign(k.mul(run.mul(seen).mul(steep)));
       rest.addAssign(seen.oneMinus().mul((((2 * Math.PI) / this.long[i]) * steep) ** 2 * 0.1));
     }

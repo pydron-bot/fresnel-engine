@@ -1,7 +1,7 @@
 /** The planet's ground and sea, drawn in one go: every picked square is one copy of the same small grid. */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, clamp, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionGeometry, pow, reflect, smoothstep, sqrt, step, varying, varyingProperty, vec3, vec4,
+  attribute, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionGeometry, pow, reflect, smoothstep, sqrt, step, varying, varyingProperty, vec3, vec4,
 } from 'three/tsl';
 import { skyUv, throughAir, type AirNodes } from './air';
 import type { Square, SquarePicker } from './quadtree';
@@ -166,7 +166,9 @@ export class PlanetSurface {
 
     material.fragmentNode = Fn(() => {
       const far = length(vAt).toVar(), dir = vAt.div(far).toVar(), unit = normalize(view.up.mul(PLANET_RADIUS).add(vRel)).toVar();
-      const blend = own.w.mul(smoothstep(0.35, 1, vMorph).oneMinus()).toVar();
+      // Where a pixel holds more than one texel its own picture would sparkle: there the wider one, too.
+      const many = sqrt((length(dFdx(vUv)) as N).mul(length(dFdy(vUv)))).mul(pictures.texels);
+      const blend = own.w.mul(smoothstep(0.35, 1, vMorph).oneMinus()).mul(smoothstep(2.2, 1.1, many)).toVar();
       // At a square's rim a pixel's middle can lie outside of it: held in, or it would read the picture next to its own.
       const st = clamp(vUv, 0, 1).toVar(), uvO = own.xy.add(st.mul(own.z)), uvW = wider.xy.add(st.mul(wider.z));
       const shape: N = mix(read(pictures.shape, uvW), read(pictures.shape, uvO), blend).toVar();
@@ -218,7 +220,7 @@ export class PlanetSurface {
       If(sea.greaterThan(0), () => {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
         // From high up: breezes ruffle some of it and leave slicks between, so that the sun's path is no even sheet.
-        const gust = lattice('hilly', vRel, 14).w.mul(0.5).add(lattice('cover', vRel).w.mul(0.6).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.5).mul(smoothstep(500, 120, wide))).toVar();
+        const gust = lattice('hilly', vRel, 14).w.mul(0.5).mul(smoothstep(12000, 3500, wide)).add(lattice('cover', vRel).w.mul(0.6).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.5).mul(smoothstep(500, 120, wide))).toVar();
         const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), lattice('tide', vRel).w), n = w.normal.toVar();
         const rough = w.rough.mul(exp(gust.mul(1.5).mul(smoothstep(300, 5000, far)))).toVar();
         // Ripples of a hand's width, blown over the waves.
@@ -234,7 +236,9 @@ export class PlanetSurface {
         const lost = exp(vec3(0.42, 0.075, 0.06).mul(depth).mul(1.9).negate()).toVar();
         const light = sunlight.mul(max(sunUp, 0)).div(Math.PI).add(skylight).toVar();
         const under = albedo.mul(lost).add(vec3(0.0016, 0.0105, 0.0215).mul(lost.oneMinus())).mul(light);
-        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(glint(n, rough.mul(mix(1.7, 0.75, smoothstep(3, 60, view.alt))).add(0.001), 0.02))).toVar();
+        // From orbit a small bright core in a wide warm gleam.
+        const high = smoothstep(3, 60, view.alt).toVar(), path = glint(n, rough.mul(mix(1.7, 0.42, high)).add(0.001), 0.02).mul(mix(1, 0.62, high)).mul(mix(vec3(1), vec3(1, 0.9, 0.74), high)).add(glint(n, rough.mul(2.4).add(0.002), 0.02).mul(high).mul(0.42).mul(vec3(1, 0.8, 0.55)));
+        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(path)).toVar();
         // Froth: at the edge, along each crest as it breaks, and what it leaves behind. From afar a pale hem.
         If(depth.lessThan(3).and(far.lessThan(30000)), () => {
           const crest = tide.phase.sin().mul(0.5).add(0.5), breaking = pow(crest, 7).mul(smoothstep(1.7, 0.7, depth)).mul(smoothstep(0.05, 0.3, depth));

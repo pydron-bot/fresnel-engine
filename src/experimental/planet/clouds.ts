@@ -172,7 +172,7 @@ export class PlanetClouds {
     const top = mix(2.6, CLOUD_TOP, w.y.mul(w.y)), h = clamp(alt.sub(CLOUD_BASE).div(top.sub(CLOUD_BASE)), 0, 1).toVar();
     const form = smoothstep(0, 0.13, h).mul(smoothstep(1, 0.25, h)).toVar();
     // What is finer than a pixel is replaced by its mean.
-    const body = mix(this.noise(rel, 1).x, 0.5, smoothstep(0.9, 4, coarse));
+    const body = mix(this.noise(rel, 1).x, 0.5, smoothstep(0.7, 3, coarse));
     const cover = w.x.mul(this.amount).add(this.broken(rel, coarse)).toVar();
     const d = clamp(cover.mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(form.mul(1.35)).sub(form.oneMinus().mul(0.35)), 0, 1).toVar();
     if (fine) {
@@ -205,6 +205,9 @@ export class PlanetClouds {
         return vec3(b.negate().sub(q), b.negate().add(q), d);
       };
       const low = hits(CLOUD_BASE).toVar(), high = hits(CLOUD_TOP).toVar(), ice = hits(ICE_CLOUDS).toVar();
+      // Half a float holds a far distance only to some kilometres: from there on the ball itself says where the ground is.
+      const ball = hits(0).toVar();
+      If(here.greaterThan(200), () => { here.assign(select(ball.z.greaterThan(0).and(ball.x.greaterThan(0)), ball.x, 1e6)); });
       const from = float(0).toVar(), to = float(-1).toVar();
       If(high.z.greaterThan(0).and(high.y.greaterThan(0)), () => {
         from.assign(max(high.x, 0));

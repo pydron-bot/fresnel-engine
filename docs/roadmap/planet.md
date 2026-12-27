@@ -44,7 +44,7 @@ The planet draws itself and tone-maps itself (AgX, like the rest of the engine).
 
 **Few draws.** The planet is a cube blown up into a ball. Each face splits into squares where the camera is near, and all squares are one instanced draw of the same small grid. A square slides into the shape of the next wider one before it is swapped, by distance alone, so neighbours always agree on their shared edge (after Strugar's CDLOD). A test walks along all edges and checks that.
 
-**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed, two (phone) to four (high) a frame. Until it is there the wider square's picture stands in, and the new one fades in.
+**Detail between the corners.** Each square wears a picture with slope, height, colour and town lights, drawn once by the GPU when the square is first needed: a few a frame, more of them on a dive. Until it is there the wider square's picture stands in, and the new one fades in.
 
 **Depth** goes by the logarithm of the distance and is written at the corners, so one depth buffer holds sand and the far side of the planet on both backends.
 
