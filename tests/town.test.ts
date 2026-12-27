@@ -1,3 +1,4 @@
+import { RoadGraph } from '../src/ai/roadGraph';
 import { expect, it } from 'vitest';
 import { townRoutes, townNavigation, TownTraffic } from '../src/experimental/townTraffic';
 import { layoutRoads, roadStyles } from '../src/experimental/worldRoads';
@@ -25,7 +26,7 @@ const cross = (height = 0) =>
   ]);
 it('routes cars and people through a level crossing, never between stacked streets', () => {
   for (const y of [0, 7]) {
-    const { streets, paths, signals } = townRoutes(cross(y));
+    const { streets, paths, signals } = townRoutes(cross(y), RoadGraph);
     expect(signals.length).toBe(y ? 0 : 1);
     for (const g of [streets, paths]) expect(g.findPath(g.nodes[0].id, g.nodes.at(-1)!.id).length > 0).toBe(!y);
   }
@@ -42,7 +43,7 @@ it('builds navigation on both decks, either side of a seam and on the sidewalk',
   expect(nav.nearest(32, 0, 14, 1)).toBeNull();
 });
 it('brakes on red, waits before the line, resumes on green and walks the pavement', () => {
-  const traffic = new TownTraffic(cross(), 1, 1);
+  const traffic = new TownTraffic(cross(), 1, 1, RoadGraph);
   const car = traffic.cars[0],
     person = traffic.people[0];
   car.s = 30;
@@ -53,7 +54,7 @@ it('brakes on red, waits before the line, resumes on green and walks the pavemen
   expect(traffic.pose(person, true).z).toBeCloseTo(4.25);
   for (let i = 0; i < 270; i++) traffic.advance(1 / 30);
   expect(car.s).toBeGreaterThan(50);
-  expect(new TownTraffic(cross(), 0, 0).cars).toHaveLength(0);
+  expect(new TownTraffic(cross(), 0, 0, RoadGraph).cars).toHaveLength(0);
 });
 
 import { harbourTerrain, harbourTown, planTown, housesOverlap } from '../src/experimental/town';

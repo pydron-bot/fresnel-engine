@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { townWater } from '../../src/experimental/town';
 import { allAtOnce } from '../../src/core/steps';
+import { RoadGraph } from '../../src/ai/roadGraph';
 import { TownTraffic, townNavigation } from '../../src/experimental/townTraffic';
 import { districtSteps, type Lot } from '../../src/experimental/buildings/district';
 import { buildStreetHouse } from '../../src/experimental/buildings/street';
@@ -216,7 +217,7 @@ export function townView(
   if (village) scene.add(village.group);
   const root = scenery(project, dusk);
   scene.add(root);
-  const traffic = new TownTraffic(project.layout, project.town.cars, project.town.people);
+  const traffic = new TownTraffic(project.layout, project.town.cars, project.town.people, RoadGraph);
   const cars = traffic.cars.map((_, i) => trialCar(colours[(i + Math.floor(i / 3)) % colours.length]));
   const shade = new T.InstancedMesh(
     new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2),
