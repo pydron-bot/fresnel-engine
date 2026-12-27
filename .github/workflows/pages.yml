@@ -265,9 +265,9 @@ jobs:
           - name: roads from Port Sterling to the Parade
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling
           - name: turning back, and the save
-            run: |
-              npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
-              npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
+            run: npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
+          - name: the save, from the map
+            run: npm run test:curbside:travel -- --size=320x180 --own --save --menu --route=city,lowkey,city
           # What the player chose in Settings has to reach a town got ready ahead.
           - name: towns from the map, on High
             run: npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --timeout=600 --route=city,lowkey,northridge
