@@ -63,6 +63,8 @@ export interface IslandLookOptions {
   hasStormSea?: boolean;
   /** Per-town reacting ground map sampled inside `islandGround` and snow-covered `islandPaving`. */
   reactGround?: ReactingGround | null;
+  /** The wet asphalt says how it mirrors (`PavingOptions.wetSsr`). */
+  wetSsr?: boolean;
 }
 
 export interface IslandLook {
@@ -137,7 +139,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const geo = opts.lift ? yield* opts.lift.drapeSteps(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted, phone: opts.tier === 'phone' || opts.tier === 'low', reactGround: opts.reactGround ?? null });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian, painted, phone: opts.tier === 'phone' || opts.tier === 'low', reactGround: opts.reactGround ?? null, wetSsr: opts.wetSsr === true });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
