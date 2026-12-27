@@ -149,4 +149,17 @@ describe('Curbside reacting tracks (Job 86 + Job 94)', () => {
     });
     expect(f.stamps.length).toBe(0);
   });
+
+  it('draws no track under a hop: a vehicle that was not on the ground in the last step starts anew', () => {
+    const f = fakeRg(), em = createCurbsideTrackEmitter();
+    const at = (z: number | null) => em.step(1 / 60, f.rg, {
+      focusX: 0, focusZ: 0, wetness: 0, snowRate: 0,
+      trafficCars: z === null ? [] : [{ slot: TRACK_SLOT_TRAFFIC_BASE, x: 0, z, yaw: 0 }],
+    });
+    at(0); expect(at(0.2)).toBe(4);
+    at(null); at(null);
+    expect(at(3.2)).toBe(0);
+    expect(at(3.4)).toBe(4);
+    for (const s of f.stamps) expect(Math.hypot(s.bx - s.ax, s.bz - s.az)).toBeLessThan(0.3);
+  });
 });

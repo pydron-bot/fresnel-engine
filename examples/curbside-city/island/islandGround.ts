@@ -507,7 +507,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
     if (reactGround) {
       // Single shared softness gate: 0 on concrete yards, tiles, wave mosaic, boardwalk & car parks; * (1 - water).
-      const softLand = soft.mul(float(1).sub(water));
+      // (Under StormSea `water` is 0, so there the tracks end at the waterline.)
+      const dry = hasStormSea ? select(isInland, float(1), smoothstep(-0.35, 0.2, coast)) : float(1);
+      const softLand = soft.mul(float(1).sub(water)).mul(dry);
       out.assign(applyReactGroundToTerrainColor(reactGround, out, w, smoothstep(0.05, 0.4, islandEnv.snow), softLand));
     }
     isSea.assign(water);

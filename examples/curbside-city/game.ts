@@ -1073,6 +1073,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   reactGround.mesh.name = 'curbside-react-ground';
   const trackEmitter = createCurbsideTrackEmitter();
+  /** The wheels of this kind of vehicle: two in line under a bike, one wide trail under a snowmobile. */
+  const trackWheels = (rec: TrackActorPose, arch: string): void => {
+    const { rear, track } = WHEELS[arch as VehicleArchetype] ?? WHEELS.sedan;
+    rec.wheels = track === 0 ? 2 : 4;
+    rec.halfWidth = track;
+    rec.wheelBase = rear;
+    rec.width = arch === 'snowmobile' ? 0.4 : track === 0 ? 0.11 : 0.16;
+  };
   const trackTrafficBuf: TrackActorPose[] = [];
   const trackPoliceBuf: TrackActorPose[] = [];
   const trackOfficerBuf: TrackFootPose[] = [];
@@ -10549,6 +10557,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (!rec) trackPoliceBuf[polN] = rec = { slot: 0, x: 0, z: 0, yaw: 0 };
           rec.slot = TRACK_SLOT_POLICE_BASE + pol.slotIndex;
           rec.x = pol.pos.x; rec.z = pol.pos.z; rec.yaw = pol.yaw;
+          trackWheels(rec, pol.archetype);
           polN++;
         }
         let offN = 0;
@@ -10572,14 +10581,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (dx * dx + dz * dz > vehDist2) continue;
           if (ag.loose && ag.sim.airborne) continue;
           if (!bareOk(ag.x, ag.z, ag.loose ? ag.sim.y : 0)) continue;
-          const twoWheel = ag.archetype === 'bike' || ag.archetype === 'moto' || ag.archetype === 'scooter';
           let rec = trackTrafficBuf[trN];
-          if (!rec) trackTrafficBuf[trN] = rec = { slot: 0, x: 0, z: 0, yaw: 0, wheels: 4, width: 0.16, halfWidth: 0.84 };
+          if (!rec) trackTrafficBuf[trN] = rec = { slot: 0, x: 0, z: 0, yaw: 0 };
           rec.slot = TRACK_SLOT_TRAFFIC_BASE + ti;
           rec.x = ag.x; rec.z = ag.z; rec.yaw = ag.yaw;
-          rec.wheels = twoWheel ? 2 : 4;
-          rec.width = twoWheel ? 0.11 : 0.16;
-          rec.halfWidth = twoWheel ? 0 : 0.84;
+          trackWheels(rec, ag.archetype);
           trN++;
         }
         let pedN = 0;
@@ -10631,6 +10637,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
           trackPlayerCar.slip = Math.min(1, Math.abs(lastDriveSteer) * 0.35);
           trackPlayerCar.tag = trackPlayerCarTag;
+          trackWheels(trackPlayerCar, currentCarArch);
           trackSnap.playerCar = trackPlayerCar;
         } else {
           trackSnap.playerCar = null;
