@@ -140,10 +140,12 @@ async function planetSmoke(page, _vp, errors) {
           else if (asked > 0 && far < 40) land.push(m - R - asked);
         }
       }
-      const middle = (l) => (l.length < 50 ? null : Math.abs(l.sort((p, q) => p - q)[l.length >> 1]));
-      return { sea: middle(sea), land: middle(land) };
+      // How far off nine pixels in ten are at most; the tenth may be grass, a stone or a far ridge.
+      const worst = (l) => (l.length < 50 ? null : l.map(Math.abs).sort((p, q) => p - q)[Math.floor(l.length * 0.9)]);
+      return { sea: worst(sea), land: worst(land) };
     }, pose);
-    const [metres, most] = what === 'the sea' ? [off.sea, 3] : [off.land, 0.25];
+    const [metres, most] = what === 'the sea' ? [off.sea, 3] : [off.land, 0.4];
+    console.log(`     ${what}: drawn within ${metres?.toFixed(2)} m of where it lies`);
     if (metres === null || metres > most) errors.push(`${what} is drawn at the wrong height: ${JSON.stringify(off)}`);
   }
   await page.evaluate(() => globalThis.__fresnel.hold(false));
