@@ -244,13 +244,13 @@ canvas.addEventListener('wheel', (ev) => {
 }, { passive: false });
 
 // ---- One frame.
-let width = innerWidth, height = innerHeight, left = 0, shift = -1;
+let width = innerWidth, height = innerHeight, left = 0, shift = -1, foot = 0, lift = 0;
 bindViewportResize(canvas, (w, h) => {
   width = w;
   height = h;
 });
 const smooth = THREE.MathUtils.smoothstep, offset = new THREE.Vector3(), ball = new THREE.Spherical(), key = new THREE.Color(), light = { sunDir: sky.lightDir, sunColor: key, horizon: sky.skyHorizon, zenith: sky.skyZenith }, speckLight = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-const wake = { x: 0, z: 0, yaw: 0, speed: 0, length: hull.spec.length, beam: hull.spec.beam }, churn = { ...wake, thrust: 0 }, look = { season: 'Summer' as const, sunDir: sky.lightDir, sunColor: sky.sunColor, windAnim: true, snow: 0, wetness: 0, sssStrength: 0.7, gameBudget: true, lodBias: n.clouds ? 1.2 : 0.7 }, NOBODY = new THREE.Vector4(), under = { underwater: 0, underwaterDepth: 0 };
+const wake = { x: 0, z: 0, yaw: 0, speed: 0, length: hull.spec.length, beam: hull.spec.beam }, churn = { ...wake, thrust: 0 }, look = { season: 'Summer' as const, sunDir: sky.lightDir, sunColor: sky.sunColor, windAnim: true, snow: 0, wetness: 0, sssStrength: 0.7, gameBudget: true, crossFadeMode: 'cut' as const, lodBias: n.clouds ? 1.2 : 0.7 }, NOBODY = new THREE.Vector4(), under = { underwater: 0, underwaterDepth: 0 };
 const eye = { open: 1 };
 let treesWait = 0;
 const treesTurn = new THREE.Quaternion(0, 0, 0, 0);
@@ -283,6 +283,9 @@ function aim(dt: number): void {
   camera.lookAt(view.at);
   // The panel covers the left: look a little that way, so that the subject stands in the middle of what is left.
   shift = shift < 0 ? left : shift + (left - shift) * k;
+  // On a phone it comes up from below: look down, and the subject stands above it.
+  lift += (foot - lift) * k;
+  if (lift > 0.5) camera.rotateX(-Math.atan((lift / height) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
   if (shift > 0.5) camera.rotateOnWorldAxis(UP, Math.atan((shift / width) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect));
   camera.updateMatrixWorld();
 }
@@ -362,7 +365,7 @@ function frame(dt: number, alpha: number): void {
     w.sea.setFog(h);
   }
   if (sheet) {
-    sheet.coverage = sky.cloudCoverage + 0.14;
+    sheet.coverage = sky.cloudCoverage + 0.05;
     sheet.setLighting(light);
     sheet.update(dt, camera.position, 0, -6 - s * 10);
   }
@@ -401,8 +404,9 @@ function show(dt: number, alpha: number, ms: number): void {
   fps = 1000 / Math.max(1, ms);
   if ((told -= dt) > 0) return;
   told = 0.4;
-  left = lab.insets().left;
-  if (left > width * 0.5) left = 0;
+  const covered = lab.insets();
+  left = covered.left > width * 0.5 ? 0 : covered.left;
+  foot = covered.bottom > height * 0.3 ? covered.bottom * 0.7 : 0;
   bar.style.left = `${left}px`;
   lab.setStats(`${fps.toFixed(0)} fps · ${pipeline.stats.draws} draws · ${(pipeline.stats.triangles / 1000).toFixed(0)}k triangles`);
 }

@@ -1576,7 +1576,9 @@ export function buildPost(
           surfFog,
           float(1.0).sub(exp(effDist.negate().mul(0.046))),
         );
-        const absorbed = out.rgb.mul(mix(vec3(1), atten, uw));
+        // (Another kind of water takes its own colours out of what is seen through it.)
+        const through: N = waterKind ? atten.mul(mix(vec3(1), min(waterKind.rgb, vec3(1)), float(1).sub(exp(dist.mul(waterKind.w).mul(-0.25))))) : atten;
+        const absorbed = out.rgb.mul(mix(vec3(1), through, uw));
         const fogged = mix(absorbed, waterFog, fogAmount.mul(uw)).toVar();
 
         // 16-step 3D world-space volumetric underwater crepuscular sun shafts radiating down from surface waves!

@@ -62,11 +62,11 @@ export const PLACES: readonly Place[] = [
     },
   },
   {
-    id: 'beach', label: 'Beach', says: 'Waves turn towards the sand, stand up and break. Shallow water is clear: red light goes first, blue goes furthest.', hour: 11.2, sea: 0.42, clouds: 0.26, open: 0.36, water: 'lagoon', stay: 13,
+    id: 'beach', label: 'Beach', says: 'Waves turn towards the sand, stand up and break. Shallow water is clear: red light goes first, blue goes furthest.', hour: 11.2, sea: 0.52, clouds: 0.26, open: 0.36, water: 'lagoon', stay: 13,
     look(t, { heightAt }, v) {
       const x = -50 + t * 0.8, z = -13 + t * 0.1;
-      v.eye.set(x, Math.max(9.5 - t * 0.12, heightAt(x, z) + 1.6), z);
-      v.at.set(x + 48, -1.5, z + 14);
+      v.eye.set(x, Math.max(7.2 - t * 0.1, heightAt(x, z) + 1.6), z);
+      v.at.set(x + 52, -0.2, z + 18);
       v.wide = 0.35;
     },
   },

@@ -91,8 +91,6 @@ const SIZES: readonly Drops[] = [
   { across: 6.5, turn: -0.06, seed: 3.7, empty: 0.68, small: 0.09, large: 0.2, run: 0.26 },
 ];
 
-const tint = new THREE.Color();
-
 export interface WaterOnLensOptions {
   /** How far before the eye the glass is, m. The camera's `near` should be the same, so that nothing is drawn before it (default 0.5). */
   glass?: number;
@@ -180,12 +178,8 @@ export class WaterOnLens {
 
   /** The water round the lens: the same name as `OpenWaterPro.setWaterType` takes. */
   setWaterType(name: WaterTypeName): void {
-    const to = WATER_TYPES[name], clear = WATER_TYPES.lagoon, a = tint.set(to.underFogColor), k = this.kind.value;
-    k.set(a.r, a.g, a.b, to.underFogDensity / clear.underFogDensity);
-    a.set(clear.underFogColor);
-    k.x /= a.r;
-    k.y /= a.g;
-    k.z /= a.b;
+    const b = WATER_TYPES[name].below;
+    this.kind.value.set(b[0], b[1], b[2], b[3]);
   }
 
   /** Wipe the glass: the camera is somewhere else. */

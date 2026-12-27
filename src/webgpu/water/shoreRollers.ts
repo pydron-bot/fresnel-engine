@@ -64,6 +64,6 @@ export function applyShoreRollers(ctx: { coastTex: N; coastUv: N; coastInside: N
     const shown: N = ctx.coastInside.mul(ctx.open.mul(0.5).add(0.5)).mul(smoothstep(500, 160, ctx.eyeDist));
     const steep: N = clamp(out.height.sub(here.height).div(0.05), -14, 14);
     ctx.slope.addAssign(fall.mul(steep).mul(shown).clamp(-1.1, 1.1));
-    ctx.foam.addAssign(here.foam.mul(mix(float(1.35), float(1.7), state)).mul(shown));
+    ctx.foam.addAssign(here.foam.mul(mix(float(2.1), float(2.6), state)).mul(shown));
   });
 }

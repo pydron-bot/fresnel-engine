@@ -18,8 +18,8 @@ export interface WaterTypePreset {
   readonly scatter: number;
   readonly bottom: number;
   readonly causticGain: number;
-  readonly underFogColor: number;
-  readonly underFogDensity: number;
+  /** From below: red, green and blue of its haze and how thick it is, a lagoon being 1, 1, 1, 1. */
+  readonly below: readonly [number, number, number, number];
 }
 
 /** Four kinds of water; `OpenWaterPro.setWaterType` changes to one without compiling anything. */
@@ -31,8 +31,7 @@ export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
     scatter: 0x1fc3b8,
     bottom: 0xc2b28b,
     causticGain: 1.25,
-    underFogColor: 0x0b7382,
-    underFogDensity: 0.032,
+    below: [1, 1, 1, 1],
   },
   openOcean: {
     label: 'Open ocean',
@@ -41,8 +40,7 @@ export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
     scatter: 0x146a7d,
     bottom: 0x706c59,
     causticGain: 0.85,
-    underFogColor: 0x06364c,
-    underFogDensity: 0.044,
+    below: [0.5, 0.62, 0.92, 1.15],
   },
   murkyCoast: {
     label: 'Murky coast',
@@ -51,8 +49,7 @@ export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
     scatter: 0x3b634b,
     bottom: 0x5c5b43,
     causticGain: 0.35,
-    underFogColor: 0x203b2e,
-    underFogDensity: 0.095,
+    below: [1.7, 0.62, 0.26, 2.6],
   },
   harbour: {
     label: 'Harbour',
@@ -61,8 +58,7 @@ export const WATER_TYPES: Readonly<Record<WaterTypeName, WaterTypePreset>> = {
     scatter: 0x245659,
     bottom: 0x585346,
     causticGain: 0.48,
-    underFogColor: 0x11363c,
-    underFogDensity: 0.072,
+    below: [0.9, 0.58, 0.44, 2],
   },
 };
 
