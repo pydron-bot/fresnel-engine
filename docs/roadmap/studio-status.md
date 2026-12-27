@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 40 · final checks · feat/studio-towns-2 at 9a0c8bd8
+
+All 28 Studio scripts passed. The first run of the models script was terminated externally. I restarted there and ran the remaining scripts on the same tree. Reviewed the first-hour phone and desktop frames. Type-check, library, package, Studio and site builds passed. I used a 4 GiB Node heap for the builds.
+
+Eight unit shards — 5,675 passed, one skipped and the Studio portability guide example hit 5 seconds under load. The same file passed all 21 tests in isolation, including that example in 2.36 seconds with the original limit. That gives 5,676 passing tests across the runs. Road and Land regressions passed on software WebGL 2. Both authoring paths passed on software WebGPU too, including the locked bridge, dragging, preview, Undo and Dockside.
+
+Job 41 also passed all eight shards (5,687 passed and one skipped). I pushed e04413d6 after the shared site type-check needed the town module declaration included explicitly. Full type-check, build, package, Studio and site now pass. The original WebGPU town redraw and new tools tests passed again, with 64 draws and 155,479 triangles at the automatic phone views’ peaks. The 28 Studio scripts for Job 41 are in progress.
+
 ## Job 41 · Take a town with you · feat/studio-town-play
 
 Built on Job 40. [Guide with twelve views of the editor and the published game](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-town-play/docs/roadmap/studio-town-play.md) at 02a482b9.
