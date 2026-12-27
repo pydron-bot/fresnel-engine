@@ -96,7 +96,8 @@ export class ChipFlock {
       Loop(gap.greaterThan(0), () => {
         Loop({ start: gap, end: n, type: 'uint', condition: '<' }, ({ i }: N) => {
           const own: N = order.element(a.add(i)).toVar(), at: N = i.toVar();
-          Loop(at.greaterThanEqual(gap).and(order.element(a.add(select(at.greaterThanEqual(gap), at.sub(gap), uint(0)))).greaterThan(own)), () => {
+          // (`max`, not `select`: that is worked out before the loop, once.)
+          Loop(at.greaterThanEqual(gap).and(order.element(a.add(max(at, gap).sub(gap))).greaterThan(own)), () => {
             order.element(a.add(at)).assign(order.element(a.add(at.sub(gap))));
             at.subAssign(gap);
           });
