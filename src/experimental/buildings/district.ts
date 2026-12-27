@@ -1,0 +1,206 @@
+import * as T from 'three/webgpu';
+import { hex, streetFront, type Brush } from './fronts';
+import { tone, type Face, type Parcel } from './parcel';
+import type { Point } from './layout';
+import type { Distance } from './surface';
+import type { Steps } from '../../core/steps';
+
+export type Lot = { building: Parcel; x: number; z: number; y?: number; turn?: number; force?: Distance };
+type Rect = [number, number, number, number];
+const views = 8;
+// Two rows of elevations and eight views around each plot. No extra
+// material or render target is needed when a plot becomes a billboard.
+function atlas(c: Brush, site: Parcel, square: Rect, hour: number) {
+  const [x, y, size] = square;
+  const cell = (i: number, n: number, top: number, h: number): Rect => [
+    x + ((i % n) * size) / n + 2,
+    y + top + Math.floor(i / n) * h + 2,
+    size / n - 4,
+    h - 4,
+  ];
+  const rows = Math.ceil(site.facades.length / 3);
+  const walls = site.facades.map((w, i) => {
+    const rect = cell(i, 3, 0, (size * 0.6) / rows),
+      [a, b, width, height] = rect;
+    c.save();
+    c.translate(a, b);
+    c.scale(width / w.width, height / w.height);
+    c.beginPath();
+    c.rect(0, 0, w.width, w.height);
+    c.clip();
+    streetFront(c, site, w, hour);
+    c.restore();
+    return rect;
+  });
+  const pictures = Array.from({ length: views }, (_, i) => {
+    const rect = cell(i, 4, size * 0.6, size * 0.2);
+    const [a, b, w, h] = rect,
+      angle = (i * 2 * Math.PI) / views,
+      sn = Math.sin(angle),
+      cs = Math.cos(angle);
+    const depth = (f: Face) => f.p.reduce((n, [x, , z]) => n + x * sn + z * cs, 0) / f.p.length;
+    const proj = ([x, y, z]: Point) => [
+      a + w * (0.5 + (x * cs - z * sn) / site.width),
+      b + h * (1 - y / site.height),
+    ];
+    c.save();
+    c.beginPath();
+    c.rect(a, b, w, h);
+    c.clip();
+    for (const face of site.levels[2].slice().sort((a, b) => depth(a) - depth(b))) {
+      const pts = face.p.map(proj);
+      if (face.tile !== undefined) {
+        const [[l, bottom], [r], [, top]] = pts;
+        if (r > l) c.drawImage(c.canvas, ...walls[face.tile], l, top, r - l, bottom - top);
+      } else {
+        c.fillStyle = hex(face.color);
+        c.beginPath();
+        pts.forEach(([u, v]) => c.lineTo(u, v));
+        c.closePath();
+        c.fill();
+      }
+    }
+    c.restore();
+    return rect;
+  });
+  return { walls, pictures };
+}
+export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof finish>> {
+  if (!sites.length || sites.length > 60 || !Number.isFinite(hour) || hour < 0 || hour >= 24)
+    throw Error('Use 1–60 lots and hour 0–23');
+  const canvas = document.createElement('canvas'),
+    side = sites.length <= 4 ? 1536 : 4096;
+  const across = Math.ceil(Math.sqrt(sites.length)),
+    size = Math.floor((side - 8) / across / 12) * 12;
+  canvas.width = canvas.height = side;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = 'white';
+  c.fillRect(side - 8, side - 8, 8, 8);
+  const positions: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  const ink = new T.Color(),
+    dusk = hour >= 18 || hour < 7;
+  const data = [];
+  for (const [i, { x, y = 0, z, turn = 0, building: p }] of sites.entries()) {
+    const { walls, pictures } = atlas(
+      c,
+      p,
+      [(i % across) * size, Math.floor(i / across) * size, size, size],
+      hour,
+    );
+    const cs = Math.cos(turn),
+      sn = Math.sin(turn);
+    const ranges = p.levels.map((faces) => {
+      const start = indices.length;
+      for (const f of faces) {
+        const base = positions.length / 3;
+        const [l, b, r, t] = f.uv ?? [0, 0, 1, 1];
+        const tile = f.tile === undefined ? undefined : walls[f.tile];
+        ink.setHex(dusk && !tile ? tone(f.color, 0.54) : f.color);
+        for (const [k, [a, h, d]] of f.p.entries()) {
+          positions.push(x + cs * a + sn * d, h + y, z + cs * d - sn * a);
+          colors.push(ink.r, ink.g, ink.b);
+          if (tile) {
+            const [u, v, w, h] = tile;
+            uv.push(
+              (u + 0.5 + (w - 1) * (k === 0 || k === 3 ? l : r)) / side,
+              1 - (v + 0.5 + (h - 1) * (1 - (k < 2 ? b : t))) / side,
+            );
+          } else uv.push(1 - 4 / side, 4 / side);
+          if (k >= 2) indices.push(base, base + k - 1, base + k);
+        }
+      }
+      return { start, end: indices.length };
+    });
+    const vertex = positions.length / 3;
+    for (let j = 0; j < 4; j++) {
+      positions.push(0, 0, 0);
+      uv.push(0, 0);
+      colors.push(1, 1, 1);
+    }
+    ranges.push({ start: indices.length, end: indices.length + 6 });
+    indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
+    data.push({ ranges, pictures, vertex });
+    yield 'Paint lot ' + (i + 1);
+  }
+  return finish(sites, canvas, data, positions, colors, uv, new Uint32Array(indices));
+}
+function finish(
+  sites: Lot[],
+  canvas: HTMLCanvasElement,
+  data: { ranges: { start: number; end: number }[]; pictures: Rect[]; vertex: number }[],
+  positions: number[],
+  colors: number[],
+  uv: number[],
+  all: Uint32Array,
+) {
+  const sheet = new T.CanvasTexture(canvas);
+  sheet.colorSpace = T.SRGBColorSpace;
+  sheet.generateMipmaps = false;
+  sheet.minFilter = T.LinearFilter;
+  const mat = new T.MeshBasicMaterial({ map: sheet, vertexColors: true, side: T.DoubleSide, alphaTest: 0.35 });
+  const g = new T.BufferGeometry();
+  const pos = new T.Float32BufferAttribute(positions, 3),
+    tex = new T.Float32BufferAttribute(uv, 2),
+    index = new T.BufferAttribute(new Uint32Array(all.length), 1);
+  g.setAttribute('position', pos);
+  g.setAttribute('uv', tex);
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  const mesh = new T.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  const last = sites.map(() => -1);
+  function update(camera: T.Camera) {
+    let changed = false,
+      count = 0;
+    const next = sites.map(({ x, z, y = 0, turn = 0, force, building: p }, i) => {
+      const dx = camera.position.x - x,
+        dz = camera.position.z - z;
+      const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - y - p.height)),
+        radius = p.width * 0.5;
+      const level = force ?? (d < radius + 16 ? 0 : d < radius + 52 ? 1 : d < Math.max(140, p.height * 6) ? 2 : 3);
+      if (last[i] !== level) changed = true;
+      last[i] = level;
+      if (level === 3) {
+        const a = Math.atan2(dx, dz);
+        const { pictures, vertex } = data[i],
+          k = Math.round(((a - turn) * views) / (2 * Math.PI));
+        const [u, v, w, h] = pictures[((k % views) + views) % views];
+        for (let j = 0; j < 4; j++) {
+          const left = j === 0 || j === 3,
+            offset = (left ? -0.5 : 0.5) * p.width;
+          pos.setXYZ(vertex + j, x + offset * Math.cos(a), y + (j < 2 ? 0 : p.height), z - offset * Math.sin(a));
+          tex.setXY(vertex + j, (u + (left ? 0 : w)) / canvas.width, 1 - (v + (j < 2 ? h : 0)) / canvas.height);
+        }
+        pos.addUpdateRange(vertex * 3, 12);
+        tex.addUpdateRange(vertex * 2, 8);
+        pos.needsUpdate = tex.needsUpdate = true;
+      }
+      return data[i].ranges[level];
+    });
+    if (changed) {
+      for (const { start, end } of next) {
+        index.array.set(all.subarray(start, end), count);
+        count += end - start;
+      }
+      g.setDrawRange(0, count);
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, count);
+      index.needsUpdate = true;
+    }
+    return g.drawRange.count / 3;
+  }
+  return {
+    mesh,
+    update,
+    dispose() {
+      mesh.removeFromParent();
+      g.dispose();
+      sheet.dispose();
+      mat.dispose();
+      canvas.width = canvas.height = 1;
+    },
+  };
+}

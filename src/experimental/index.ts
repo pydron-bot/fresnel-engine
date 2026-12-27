@@ -77,3 +77,6 @@ export { buildCottage, houseSteps, timberCottage, type BuiltHouse } from './buil
 export { buildingBudgets, type BuildingStyle, type Distance, type HouseMesh } from './buildings/surface';
 export { cottageLimits, type CottageRecipe, type HouseLayout } from './buildings/layout';
 export { villageSteps, houseWeights, type CottageSite } from './buildings/village';
+export { buildStreetHouse } from './buildings/street';
+export { design as buildingDesign, rollDesign, type Design as BuildingDesign, type Parcel as BuildingParcel } from './buildings/parcel';
+export { districtSteps, type Lot as BuildingLot } from './buildings/district';
