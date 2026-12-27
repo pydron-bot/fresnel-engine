@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 38 · Harbour town · 2026-12-27
+
+[feat/studio-towns at 75256c7b](https://github.com/pydron-bot/fresnel-engine/commit/75256c7b) starts from showcase 43d2bef2. [Guide, all 12 pictures and the redraw notes](https://github.com/pydron-bot/fresnel-engine/blob/75256c7b/docs/roadmap/studio-towns.md) · [Phone at dusk from the car](https://github.com/pydron-bot/fresnel-engine/blob/75256c7b/docs/roadmap/studio-proof/town-phone-dusk-car.jpg). Open `world.html?world=town` from a build of that branch. It plays immediately. The lead's showcase at 89d839aa still needs integration. A local merge check found no conflicts.
+
+**Release text** — Draw streets with automatic traffic and pedestrians. Place houses along either side, pin the ones you want to keep, plant woods and ride through Harbour town under the evening lamps.
+
+- The sample has 26 buildings, 96 props, 11 cars and 16 walkers. Rebuilding through touch and mouse controls produced 28 buildings, two crossings, a bridge and a wood. Selecting lots and wood centres by coordinates and keeping bridge points level took extra work.
+- The pictured software WebGPU phone views peaked at 62 draws and 155,745 triangles, with zero new pipelines during the ride after scene warm-up. Studio and CLI produced the same 632,781 bytes. WebGL 2, the road drive, all 28 Studio scripts, typecheck, library build, package check, Studio and site builds passed across runs. The model test needed an isolated rerun. All 39 targeted road, town, dependency and API checks passed on recheck.
+- The full suite retains a failure in `tests/curbsidePlaces.test.ts`. All four flagged map conditions exist at 43d2bef2 in `game.ts` and `island/reactGroundHook.ts` under Curbside. Game and test untouched. Real phone timing remains unmeasured. Traffic reverses at road ends. Changing daylight rebuilds the scene. Garden walls, driveways and hedges are omitted.
+
 ## Job 5 · Verified locally at `0f396782`
 
 The shell's **Fleet workshop** and **Component scene** now edit typed fields, nested entities, prefab sources, variants and individual overrides. Change the shared grip and rear wing, then drive the police car in Play. The paint and equipment stay on the variant. The guide at `docs/roadmap/components.md` has the exact steps. Start with `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the component tree.
