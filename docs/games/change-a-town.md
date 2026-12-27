@@ -2,9 +2,7 @@
 
 You give a shop in Port Sterling a third floor, put two benches in front of it, take a hydrant away and move the start. Then you put the changed town in the game, look at it there, and take it back out.
 
-[Curbside's map editor](../../examples/studio/curbside.html)
-
-![The same shop twice. Before: two floors, and a name board on the roof. After: three floors, and benches on the sidewalk](../../examples/docs/pictures/town-before-after.jpg)
+![The same shop twice. Above: two floors. Below: three floors, a balcony, and a bench on each side](../../examples/docs/pictures/town-before-after.jpg)
 
 Port Sterling is the easiest town to begin with. Its map is one small file with 77 buildings, 88 street props and 20 junctions.
 
@@ -12,7 +10,7 @@ To change a town and drive it, you need only the link above. It works on a phone
 
 ## Make the change
 
-1. Open the editor. The list at the top says **Port Sterling**. Drag the map to move it. **+** and **−** zoom, and **Fit** shows the whole town again.
+1. Open [the editor](../../examples/studio/curbside.html). The list at the top says **Port Sterling**. Drag the map to move it. **+** and **−** zoom, and **Fit** shows the whole town again.
 2. Find **START** and tap the second orange block above it. **Inspector** now says Shop, and below it `unit15`. Choose **Center** to come closer. Change **Height** from 6 to 9, then tap outside the field.
 3. Open **Assets** and type `bench`. A + means the town has none yet. Tap the bench, then tap the map in front of the shop.
 4. Choose **Place another** and tap again for the second bench.

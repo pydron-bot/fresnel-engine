@@ -2,11 +2,7 @@
 
 You draw Twin Decks, a small arena with a wall in the middle and two raised decks on each side. The designer finds a mistake in it, bots play it, and then you play it yourself.
 
-[TETHER's map designer](../../examples/tethered/editor.html)
-
-![Twin Decks from above in the designer. Colored spots mark where bots fell in a test match](../../examples/docs/pictures/arena-designer.jpg)
-
-Use a computer with a mouse. The designer opens on a phone, but the plan is a narrow strip there, and most tools are made for a mouse and keys.
+Use a computer with a mouse. [The designer](../../examples/tethered/editor.html) opens on a phone, but the plan is a narrow strip there, and most tools are made for a mouse and keys.
 
 ## Draw it
 
@@ -38,6 +34,8 @@ An **error** is something that does not work. A **warning** or a note may be wha
 ## Let bots play it
 
 Open **Test** and choose **Run bot match**. A match of 60 s is played without drawing it, in about a second. You get the score, the deaths, how often each pad and pickup was used, and colored spots where players fell.
+
+![Twin Decks from above in the designer. Colored spots mark where bots fell in a test match](../../examples/docs/pictures/arena-designer.jpg)
 
 Look for a pickup nobody took, and for one side that wins every time. Change **Seed** for another match: one match says little. Bots do not tell you whether an arena is fun.
 

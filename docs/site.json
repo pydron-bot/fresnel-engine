@@ -175,7 +175,7 @@
       "title": "Curbside's map editor",
       "text": "Move and add things in a town, set the start, and drive it.",
       "picture": "examples/docs/pictures/curbside-studio.jpg",
-      "alt": "A town from above, with a new bench selected and its place on the right"
+      "alt": "A town from above, with the list of street props on the right"
     },
     "curbside": {
       "path": "examples/curbside-city/index.html",

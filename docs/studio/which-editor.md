@@ -2,9 +2,7 @@
 
 Look up the thing you want to change. The page says where to change it, and what you can do with the result. What no editor can change yet stands in the tables too, with the file it is in.
 
-[Studio home](../../examples/studio/home.html)
-
-Studio runs in your browser and keeps your work there, on that device. **Export** is how you take it anywhere else. Nothing you do in Studio changes the published games. For that, a file has to go into the repository.
+[Studio](../../examples/studio/home.html) runs in your browser and keeps your work there, on that device. **Export** is how you take it anywhere else. Nothing you do in Studio changes the published games. For that, a file has to go into the repository.
 
 There are three places to start, and what you make in one does not appear in the others:
 
@@ -17,34 +15,34 @@ There are three places to start, and what you make in one does not appear in the
 | To change | Where | Then you can |
 | --- | --- | --- |
 | A building's size, place, angle or sign | [Curbside's map editor](../../examples/studio/curbside.html) | Test drive it, export it, [put the town in the game](../games/change-a-town.md) |
-| A tree, a street lamp, a bench or another street prop | The map editor: **Assets**. Add, move, replace, paint and remove | The same |
-| Where you start | The map editor: **Set start** | The same |
-| A junction, its lights, a speed, a new road | The map editor, or **My maps** on the game's title screen | The same. From **My maps** only for yourself, see [below](#two-road-editors) |
-| The pay, talk and places of a job, race or frenzy | The map editor: **Activities** | The same |
+| A tree, a street lamp, a bench or another street prop | The map editor: **Assets**. Add, move, replace, paint and remove | Test drive it, export it, put it in the game |
+| Where you start | The map editor: **Set start** | Test drive it, export it, put it in the game |
+| A junction, its lights, a speed, a new road | The map editor, or **My maps** on the game's title screen | Test drive it, export it, put it in the game. From **My maps** only for yourself, see [below](#two-road-editors) |
+| The pay, talk and places of a job, race or frenzy | The map editor: **Activities** | Test drive it, export it, put it in the game |
 | A new mission, with talk, camera and sound | [Director](../roadmap/director.md) | Play it in Curbside and publish it as a file. It does not join the game's own jobs |
 | Music for a mission | [The music editor](../../examples/studio/music.html), then **Sound** in Director | Hear it in that mission |
 | A new or removed building, a removed or bent road, the ground | No editor. `lots`, `roads` and `surfaces` in the town's file under `examples/public/assets/curbside/maps/` | See it with `npm run dev` |
-| The steps of a job, or one more job | No editor. `content` in the town's file | The same |
-| A whole new town | No editor. [Add a place](../curbside-places.md), nine steps from a copy | The same |
-| A car | No editor. `examples/curbside-city/vehicles.ts` | The same |
-| A weapon | No editor. `examples/curbside-city/weapons.ts` | The same |
+| The steps of a job, or one more job | No editor. `content` in the town's file | See it with `npm run dev` |
+| A whole new town | No editor. [Add a place](../curbside-places.md), nine steps from a copy | See it with `npm run dev` |
+| A car | No editor. `examples/curbside-city/vehicles.ts` | See it with `npm run dev` |
+| A weapon | No editor. `examples/curbside-city/weapons.ts` | See it with `npm run dev` |
 | A song of the game | No editor. [Add a song](../roadmap/curbside-music.md) | Hear it with `npm run dev` |
 | Something that happens in the street | No editor. [Add an event](../curbside-events.md) | See it with `npm run dev` |
-| The HUD and the menus | No editor. `examples/curbside-city/ui/` | The same |
+| The HUD and the menus | No editor. `examples/curbside-city/ui/` | See it with `npm run dev` |
 
 ## TETHER
 
 | To change | Where | Then you can |
 | --- | --- | --- |
 | An arena: walls, decks, spawns, pickups, jump pads, lamps | [TETHER's map designer](../../examples/tethered/editor.html) | Play it, watch bots play it, keep it in this browser, [send it to a friend](../games/make-an-arena.md) |
-| Hills, vehicle pads, blast shutters, relay points | The same designer, tab **Map** | The same |
-| Attack/Defend stages and gates | The same designer, tab **Stages** | The same |
+| Hills, vehicle pads, blast shutters, relay points | The same designer, tab **Map** | Play it, keep it, send it to a friend |
+| Attack/Defend stages and gates | The same designer, tab **Stages** | Play it, keep it, send it to a friend |
 | An arena everyone gets, also online | The designer, then a function in `examples/tethered/src/sim/map.ts` | See it with `npm run dev`. [How](../games/make-an-arena.md#put-it-in-the-game) |
 | A weapon | No editor. `examples/tethered/src/sim/weapons.ts` | See it with `npm run dev` |
-| A vehicle | No editor. `examples/tethered/src/sim/vehicles.ts` | The same |
-| A role | No editor. `examples/tethered/src/sim/roles.ts` | The same |
-| The music | No editor. `examples/tethered/src/client/music.ts` | The same |
-| The HUD | No editor. `examples/tethered/src/client/hud.ts` | The same |
+| A vehicle | No editor. `examples/tethered/src/sim/vehicles.ts` | See it with `npm run dev` |
+| A role | No editor. `examples/tethered/src/sim/roles.ts` | See it with `npm run dev` |
+| The music | No editor. `examples/tethered/src/client/music.ts` | Hear it with `npm run dev` |
+| The HUD | No editor. `examples/tethered/src/client/hud.ts` | See it with `npm run dev` |
 
 ## A project of your own
 
