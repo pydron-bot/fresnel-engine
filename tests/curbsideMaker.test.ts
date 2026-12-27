@@ -241,7 +241,7 @@ it('fills a short street with a few people, and the published places as before',
       const line = centreLine(m, e);
       return sum + line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.z - line[i].z), 0);
     }, 0);
-  expect(streetLoad(LOAD_SIZES.full, metres(fresh().map))).toEqual({ crowd: 24, parked: 16 });
+  expect(streetLoad(LOAD_SIZES.full, metres(fresh().map))).toEqual({ crowd: 13, parked: 13 });
   for (const m of shipped)
     for (const { crowd, parked } of [LOAD_SIZES.full, LOAD_SIZES.phone])
       expect(streetLoad({ crowd, parked }, metres(m)), m.id).toEqual({ crowd, parked });

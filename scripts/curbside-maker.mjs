@@ -6,12 +6,13 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = server.resolvedUrls.local[0];
 const browser = await launchGpuBrowser();
-const page = await browser.newPage({
+const context = await browser.newContext({
   viewport: { width: 390, height: 780 },
   hasTouch: true,
   isMobile: true,
   deviceScaleFactor: 1,
 });
+const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => {
   console.log(e.stack);
@@ -133,7 +134,7 @@ try {
     }));
   console.log(await report());
   await shot('start');
-  const cdp = await page.context().newCDPSession(page);
+  const cdp = await context.newCDPSession(page);
   const gas = async (condition, label) => {
     const r = await page.locator('.pedal-gas').boundingBox();
     assert(r, 'Gas pedal');
@@ -196,7 +197,7 @@ try {
   // Two tabs on one town: neither loses what the other saved.
   await page.waitForSelector('#catalog button');
   await page.setViewportSize({ width: 390, height: 780 });
-  const other = await page.context().newPage();
+  const other = await context.newPage();
   await other.goto(base + 'studio/curbside.html?map=town-quay');
   await other.waitForSelector('#catalog button');
   const start = async (p, x) => {
