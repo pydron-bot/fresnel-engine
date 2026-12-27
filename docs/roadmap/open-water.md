@@ -2,7 +2,7 @@
 
 A sea you can sail on, dive into and stand beside: long swell from calm to storm, waves that break on a beach, a wake, spray, and a bed that shows through. `OpenWaterPro` is one mesh, and it moves the same for everyone who gives it the same time.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/open-water/index.html): dive, change the weather, and take the boat round the rocks.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/open-water/index.html): dive, change the weather, and take the boat round the rocks.
 
 What it does:
 

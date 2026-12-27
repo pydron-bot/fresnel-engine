@@ -2,7 +2,7 @@
 
 A coat of fur on a mesh or a skinned mesh. It bends under a finger and rises again, moves in the wind, lags behind when the animal moves, clumps and darkens when it is wet, and glows at its edge against the light.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/fur/index.html): brush a fox, wet it, and change its coat.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/fur/index.html): brush a fox, wet it, and change its coat.
 
 ## Use it
 
@@ -74,16 +74,16 @@ Everything else is the coat's: a `FurLook` of 21 numbers and colors, such as how
 
 ## What it draws
 
-| Tier | Strands | Pieces of each | Fine undercoat, 3 pieces | Layers | Drops | Triangles of the page's fox |
-|---|---:|---:|---:|---:|---:|---:|
-| Phone, low | 8,500 | 5 | none | 11 | 260 | about 190,000 |
-| Medium | 22,000 | 6 | none | 12 | 700 | about 575,000 |
-| High | 58,000 | 6 | 100,000 | none | 1,600 | about 1,200,000 |
-| Ultra | 104,000 | 7 | 220,000 | none | 2,600 | about 2,500,000 |
+| Tier | Strands | Triangles of the page's fox |
+| --- | --- | ---: |
+| Phone, low | 8,500 over 11 layers | about 190,000 |
+| Medium | 22,000 over 12 layers | about 575,000 |
+| High | 58,000 and 100,000 fine ones | about 1,200,000 |
+| Ultra | 104,000 and 220,000 fine ones | about 2,500,000 |
 
-A strand is a ribbon that faces the eye and ends in a point. Each coat says how many are a shorter, finer undercoat. On High and Ultra those are ribbons of three pieces, which makes the coat dense for few triangles; they show only a third of a curl. It is never drawn narrower than a pixel. If it is thinner than that, only as many of the strands are drawn as it takes to cover the same share, and always the same ones, so that nothing crawls when all is still. Their edges need multisampling: `antialias: true`, or a pass with `samples: 4`.
+A strand is a ribbon of five to seven pieces that faces the eye and ends in a point. The fine ones are a shorter undercoat of three pieces each: a dense coat for few triangles. No strand is drawn narrower than a pixel. Where they would be thinner, fewer are drawn, and always the same ones, so that nothing crawls when all is still. Their edges need multisampling: `antialias: true`, or a pass with `samples: 4`.
 
-Phones draw layers of the skin, one above the other, with a spot where each hair goes through. Strands grow from the same groom on top of them and make the edge.
+Up to Medium you get layers of the skin, one above the other, with a spot where each hair goes through. Strands grow from the same groom on top of them and make the edge.
 
 Strands take 48 bytes each: 7.6 MB on High, 15.6 MB on Ultra. If you give `limits: { strands }` alone, that is all there are; add `under` for an undercoat.
 
@@ -98,7 +98,7 @@ From `near` meters on (2.2 if you don't say), fewer and wider strands are drawn.
 
 ## Limits
 
-- Its speed on a real graphics chip has not been measured, neither on a phone nor on a desktop. The counts above are all there is.
+- Its speed on a real phone or graphics card has not been measured.
 - Strands sort by depth and are never truly transparent. Without multisampling fine fur looks rough.
 - Nothing keeps the fur out of other things: a hand, a collar or the ground go straight through it. The strands themselves don't meet either.
 - Motion vectors (temporal antialiasing, motion blur) know how the camera and the whole mesh moved, but not how the bones moved the fur or how the wind did.

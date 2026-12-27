@@ -2,7 +2,7 @@
 
 Wheels, boots, crates, blasts and boat hulls press into snow, sand, mud and grass. The marks have depth, a raised edge, bare soil and water, and each ground forgets them in its own time.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/ground-tracks/index.html): press and hold, and the car comes to your finger. The arrow keys work too. Curbside uses the same map for its yards, beaches and winter roads.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/ground-tracks/index.html): press and hold, and the car comes to your finger. The arrow keys work too. Curbside uses the same map for its yards, beaches and winter roads.
 
 ## Use it
 

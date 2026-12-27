@@ -2,7 +2,7 @@
 
 Thousands of starlings that turn as one, or a shoal of fish. Nobody leads: each animal minds the seven or so nearest to it, turns by leaning into the turn, keeps its speed and stays near its roost. The cloud and its folds come of that.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/flocks/index.html): drag, and they follow your finger. A falcon goes through a flock over a reed lake at dusk; under water it is sardines and a shark.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/flocks/index.html): drag, and they follow your finger. A falcon goes through a flock over a reed lake at dusk; under water it is sardines and a shark.
 
 ## Use it
 

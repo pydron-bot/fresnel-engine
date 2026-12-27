@@ -2,7 +2,7 @@
 
 A few numbers make a house: kind, width, depth, floors, and a seed. The same numbers always give the same house. There are cottages, beach houses, shops, walk-ups, apartments, factories, garages, and towers of stone and glass.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/buildings/index.html): a harbor town, and every kind of house by itself with its numbers.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/buildings/index.html): a harbor town, and every kind of house by itself with its numbers.
 
 ## Build a street
 

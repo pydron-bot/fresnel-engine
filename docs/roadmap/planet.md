@@ -2,7 +2,7 @@
 
 A whole planet to stand on. One camera goes from eye height on a beach to 20,000 km out and back down anywhere, without a cut or a loading screen. Land, sea, air, clouds, stars, trees and towns come from one set of formulas; nothing is downloaded.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/planet/index.html).
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/planet/index.html).
 
 ## Use it
 
@@ -28,18 +28,26 @@ const journey = new PlanetJourney(), sun = new Vector3();
 journey.stand({ lat: 16.99, lon: -6.73, heading: 98 });
 planetSun(planetHour(6.5, -6.73), 8, sun);
 
+/** What the planet has to know for one picture. */
+const view = (dt: number) => {
+  const { place, altitude, ground } = journey;
+  return { place, altitude, ground, sun, dt };
+};
+journey.update(0);
+journey.aim(camera);
+await planet.warm(renderer, camera, view(0)); // nothing compiles later
+
 export function frame(dt: number): void {
   // 0 stands on the ground, 1 is far out.
   journey.climb = Math.min(1, journey.climb + dt / 15);
   journey.update(dt);
   journey.aim(camera);
-  const { place, altitude, ground } = journey;
-  planet.update(camera, { place, altitude, ground, sun, dt });
+  planet.update(camera, view(dt));
   planet.render(renderer, camera);
 }
 ```
 
-Call `await planet.warm(renderer, camera, frame)` behind the loading screen: it compiles all there is, also trees and houses that are not in view yet. After a lost device call `planet.forget()` and `warm` again with the new renderer. `journey.goTo({ lat, lon, heading }, seconds)` flies to a place and stands on it.
+`warm` belongs behind the loading screen. It also compiles trees and houses that are not in view yet. After a lost device call `planet.forget()` and `warm` again with the new renderer. `journey.goTo({ lat, lon, heading }, seconds)` flies to a place and stands on it.
 
 The planet draws the whole picture itself, so there is no `GamePipeline`, and you cannot put it into a scene of your own yet.
 

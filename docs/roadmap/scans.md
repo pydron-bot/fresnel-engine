@@ -2,7 +2,7 @@
 
 A scan made with a phone app or a training program is a cloud of soft, colored, see-through ellipsoids ("3D Gaussian splats"). Fresnel draws such a cloud on WebGPU and WebGL 2, lets solid things of the engine stand in it, and finds a floor in it to drive on.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. [Try it](../../examples/features/scans/index.html): open a scan of your own. It is read on your machine and sent nowhere.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/scans/index.html): open a scan of your own. It is read on your machine and sent nowhere.
 
 ## Open a file
 
