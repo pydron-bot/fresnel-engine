@@ -118,3 +118,24 @@ it('keeps stone towers stepped even at the smallest lot and the largest lobby', 
       expect(b.levels[0].some((f) => f.color === 0xe3c8a5)).toBe(true);
     }
 });
+
+import { garageTrack, parkingHeight } from '../src/experimental/buildings/garage';
+it('climbs every ramp onto the correct deck without a step', () => {
+  for (const depth of [36, 40, 48]) {
+    const b = buildStreetHouse({ kind: 'garage', depth, bays: 9, floors: 6, width: 44 });
+    const r = b.recipe,
+      total = garageTrack(r, 0).total;
+    expect(b.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
+    expect(b.floors).toHaveLength(24);
+    let prev = garageTrack(r, 0);
+    for (let i = 1; i <= 5000; i++) {
+      const p = garageTrack(r, (i * total) / 5000);
+      expect(Math.hypot(p.x - prev.x, p.z - prev.z, p.y - prev.y)).toBeLessThan(0.12);
+      const floor = Math.floor(p.y / r.storey + 1e-9);
+      expect(parkingHeight(r, floor, p.x, p.z)).toBeCloseTo(p.y);
+      prev = p;
+    }
+    expect(prev.y).toBeCloseTo(5 * r.storey);
+    expect(parkingHeight(r, 5, -4, 0)).toBeUndefined();
+  }
+});
