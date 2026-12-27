@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 30 · feat/studio-roads · Trail Valley
+
+[How to draw, change and drive roads](studio-roads.md). Branch starts from rc.84. Open `world.html?world=roads` or use the Worlds picker. Eight focused tests passed including exact seam copies, undo of a cross-border edit, the crossing, tunnel, grade separation, forward and reverse bridge sweeps, and continuous car height. Initial touch and mouse WebGL 2 checks passed. Longer drives and shared checks are running.
+
+This is a separate local sketch on the original 3 × 3 terrain. No saved format changes. Static signals and a road-following test car with swept barrier contacts. No traffic. Use open bends and two approaches per junction. Storage, handoff and custom-shape limits are in the guide.
+
+**Suggested release text** — Draw a road through Trail Valley, move its points across tiles, and drive through the crossing, over the bridge and under the hill. Undo a whole gesture in one step.
+
 ## Tree review mended · wip/studio5
 
 Another review looked at the merged trees. These points are mended.
