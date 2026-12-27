@@ -1,5 +1,25 @@
 # Studio work log
 
+## Job 27 · verified · feat/tree-youth
+
+Merged main at 60f8dd22 (rc.83) in b980fe62. The review's fitted leaves, curled cards, willow closure, transmitted light and ground shade remain. Generation 2 uses fingerprint `0a60e16e5c9c2604`. [The original generation-1 oak](../../tests/fixtures/oak-rc83.glb) was exported with the rc.83 Studio code in Chromium. The stand leaves those bytes intact and requests Grow again. Only that explicit action regenerates it with the original settings. [Age sheet with the same cameras](studio-proof/trees-afterreviewyoung.jpg) at ae3c2e23.
+
+[Palms before and after](studio-proof/palms-middle.png) · [Method and cost](studio-trees.md#generation-2-on-rc83). Three camera elevations for palms alone. The phone coconut at 0.46 radians went from 64.6% too many pixels to 8.5%. All six mid-height tests were within 2% of the near mesh's mean brightness. I could not reproduce the reported darkening there. At eye level the coconut picture remains 11% brighter than the far mesh with smoothing off. Three narrower views fit the same space. There are 50% more views to prepare per palm and more samples per pixel on phone. Pixel steps can still show on thin tips and when turning.
+
+Typecheck, library, package, Studio, site and test:trees passed. On both software backends the dense test reached 20 draws, 58,291 triangles and no pipeline creation in play. All 28 test:studio scripts passed. Reviewed 48 first-hour captures and both sheets. Studio and CLI agree for six trees per profile. Five storm palms play in the editor, mission preview and offline. Vitest covered all 518 files with 5,496 passes and one existing TETHER skip. Groups 1, 2, 6, 7 and 8 passed with one worker after concurrent timeouts and a fix to the rotated camera measurement. The same height limit now covers every palm and camera ring. No physical phone tested.
+
+**Suggested release text** — Young broadleaves grow side shoots before their crowns fill out. Distant palms keep their shape better as the camera rises. Earlier trees stay as saved until Grow again.
+
+## Job 25 · verified · feat/tree-youth
+
+Started at c1266062. [Age sheet](studio-proof/trees-aftergenyoung.jpg) with the [previous cameras](studio-proof/trees-afteryoung.jpg) at bb54ba34. [The glade](studio-proof/trees-glade.png) and [Studio with an edited seed after losing its device](studio-proof/trees-recovered.png) at 2778e2d8. Both pages recovered after forced WebGL 2 context loss and WebGPU device destruction. Both software backends peaked at 20 draws, 58,291 triangles and no new pipelines on the 16-position dense walk with a second bake. [Guide and reproduction](studio-trees.md). The second and third years introduce new shoots while the first leaves recede. Only pines get juvenile whorls. Generation 2 includes ages 1, 2, 3, 5 and 15 in the fingerprint as well as the previous mature cases. Older trees retain their stored mesh until grown again.
+
+Typecheck, library, package, Studio and site builds passed. Vitest covered 505 files with 5,312 passes and one existing skip. All 28 Studio scripts passed locally. After timeouts in the harbour and worker checks I reran groups 7 and 8 alone. World models first ended at 80 geometries against a baseline of 67. In isolation all six laps returned to 81 with 0.3 MiB heap growth. I resumed the interrupted browser run from Rescue. No thresholds changed. Reviewed 48 first-hour screenshots, the new ages and both pages before and after loss. Six-tree exports matched the CLI on each profile. Five storm palms worked in Play, mission preview and offline.
+
+Limits include integer growth steps, a short straight clearing and software Chromium only. On a repeated loss the visitor can tap Try again. No real phone or driver reset measured.
+
+**Suggested release text** — Young pines, cypresses and poplars keep their low foliage. Baobabs start slender and saplings grow their next leaves over two years. The dense forest opens on a clearing. The orchard and Studio tree preview keep the view and recover after graphics loss.
+
 ## Tree review mended · wip/studio5
 
 Another review looked at the merged trees. These points are mended.

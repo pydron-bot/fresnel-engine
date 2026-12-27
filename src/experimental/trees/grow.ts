@@ -196,7 +196,10 @@ function climb(p: V, q: Q, r: number) {
   const delta = (p.distanceToSquared(a) < p.distanceToSquared(b) ? a : b).sub(p);
   const d = delta.length();
   if (d > 0.001 && d < 18.2)
-    q.rotateTowards(new Q().setFromUnitVectors(up, delta.normalize()), (0.014 * (1 - Math.pow(d / 18.2, 1.3))) / r);
+    q.rotateTowards(
+      new Q().setFromUnitVectors(up, delta.normalize()),
+      (0.014 * (1 - Math.pow(d / 18.2, 1.3))) / r,
+    );
 }
 function* grow(recipe: TreeRecipe): Steps<TreeShape> {
   const { preset, seed } = recipe;
@@ -207,6 +210,9 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     depth = Math.min(form.levels, recipe.years < 2 ? 0 : stage.t < 0.105 ? 1 : stage.t < 0.26 ? 2 : 3);
   const firstFlush = seedling(preset, recipe.years);
   const bush = firstFlush && preset.startsWith('bush');
+  // Retain a fan of primary oak shoots between the first leaves and the
+  // second order forks. A short leader with only one fork reads as two tufts.
+  const oakShoots = !firstFlush && preset.startsWith('oak') ? Math.min(6, recipe.limbs) : 0;
   const ash = firstFlush && preset.startsWith('ash');
   const poplar = firstFlush && preset.startsWith('aspen');
   const limbs: Limb[] = [],
@@ -248,7 +254,10 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
       const theta = Math.atan2(axis.length(), dir.y);
       if (axis.lengthSq() > 1e-10)
         q.premultiply(
-          new Q().setFromAxisAngle(axis.normalize(), clamp(form.force / r - (k ? recipe.droop : 0), -theta, theta)),
+          new Q().setFromAxisAngle(
+            axis.normalize(),
+            clamp(form.force / r - (k ? recipe.droop : 0), -theta, theta),
+          ),
         );
       if (vine) climb(point, q, r);
     }
@@ -261,12 +270,15 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         rotation: q.clone(),
         order: k + 1,
         radius: sections[steps].radius,
-        length: bush ? length * 0.26 : form.length[k + 1],
+        length: bush ? length * 0.26 : form.length[k + 1] * (firstFlush ? (recipe.years - 1) / 3 : 1),
       });
-    if (firstFlush && last) {
+    if (firstFlush && (last || (!bush && k === 0))) {
       // Opposite ash leaves, small alternate aspen leaves, a terminal oak
       // flush or several low, outward-pointing bush leaders.
-      const count = Math.round((ash ? 8 : poplar ? 11 : bush ? 6 : 9) * recipe.leaves);
+      // Retain the original leaves on the leader as side shoots unfold.
+      const flush = recipe.years - 1;
+      const density = k === 0 ? 1 : bush ? 1 + flush * 0.35 : flush * 0.5;
+      const count = Math.round((ash ? 8 : poplar ? 11 : bush ? 6 : 9) * recipe.leaves * density);
       for (let i = 0; i < count; i++) {
         const random = stream(seed ^ Math.imul(child(id, i + 1), 0x6c8e9cf5));
         const rank = ash ? Math.floor(i / 2) / Math.ceil(count / 2) : i / count;
@@ -290,10 +302,14 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         sprigs.push({
           point: p,
           rotation,
-          size: length * (ash ? 0.37 : poplar ? 0.21 : bush ? 0.29 : 0.32) * (0.9 + 0.2 * random()),
+          size:
+            length *
+            (k ? 1 : 1 - flush * 0.27) *
+            (ash ? 0.37 : poplar ? 0.21 : bush ? 0.29 : 0.32) *
+            (0.9 + 0.2 * random()),
         });
       }
-      continue;
+      if (last) continue;
     }
     const count = bush
       ? Math.min(6, recipe.limbs)
@@ -301,7 +317,7 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
         ? dead
           ? 0
           : Math.round(form.leaves.count * recipe.leaves)
-        : Math.max(1, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
+        : Math.max(1, k ? 0 : oakShoots, Math.ceil((k ? form.children[k] : recipe.limbs) * stage.limbs));
     const first = bush
       ? 0.05
       : last
@@ -341,7 +357,9 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
           rotation: rot,
           order: k + 1,
           radius: form.radius[k + 1] * (a.radius * (1 - alpha) + b.radius * alpha),
-          length: bush ? length * (0.75 + random() * 0.23) : form.length[k + 1] * (form.evergreen ? 1 - t : 1),
+          length: bush
+            ? length * (0.75 + random() * 0.23)
+            : form.length[k + 1] * (firstFlush ? (recipe.years - 1) / 3 : 1) * (form.evergreen ? 1 - t : 1),
         });
     }
     if (n % 4 === 0) yield 'branch';
@@ -379,6 +397,24 @@ function* grow(recipe: TreeRecipe): Steps<TreeShape> {
     place(s.point);
     s.size = clamp(s.size * scale, height * 0.02, height * (firstFlush ? 0.51 : 0.27));
     if (i % 128 === 0) yield 'sprig';
+  }
+  // Fill the juvenile leader with staggered whorls until the long
+  // secondary branches close over them. Lower whorls spread furthest.
+  if (preset.startsWith('pine') && recipe.years < 32 && recipe.leaves > 0) {
+    const retain = clamp((recipe.years - 15) / 17, 0, 1);
+    sprigs.length = Math.floor(sprigs.length * retain);
+    const n = Math.ceil(330 * recipe.leaves * (1 - retain));
+    for (let i = 0; i < n; i++) {
+      const rand = stream(seed ^ Math.imul(i + 1, 0x6c8e9cf5));
+      const t = (i + rand()) / n,
+        y = 0.09 + 0.87 * t;
+      const a = i * 2.39996 + recipe.twist * t;
+      const r = height * recipe.spread * (0.022 + 0.18 * (1 - t)) * (0.2 + 0.8 * rand());
+      const point = new V(Math.sin(a) * r + Math.tan(recipe.lean) * y * height, y * height, Math.cos(a) * r);
+      const rotation = new Q().setFromEuler(new Euler(1.31 - t * 0.8 + recipe.droop, a, rand() - 0.5, 'YXZ'));
+      sprigs.push({ point, rotation, size: height * 0.06 });
+      if (i % 96 === 0) yield 'whorl';
+    }
   }
   return {
     recipe,
@@ -422,7 +458,7 @@ export class DesignedTree {
   static readonly limits = limits;
   /** Rises whenever the same recipe grows into another shape. A saved recipe with a lower number was made for the
    * shape before: show the mesh saved beside it until somebody grows it again. */
-  static readonly generation = 1;
+  static readonly generation = 2;
   /** Fill defaults and validate all imported controls before allocating the skeleton. */
   static recipe(input: Partial<TreeRecipe> = {}) {
     return read(input);

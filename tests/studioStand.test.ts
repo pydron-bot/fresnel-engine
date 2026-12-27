@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { box, type SceneNode } from '../src/experimental/scene';
@@ -64,6 +65,29 @@ it('keeps the mesh of a tree from an earlier generator, and grows it again on re
   expect(notes).toHaveLength(1);
   forest.dispose();
 });
+// Exported by the rc.83 Studio treeGlb in Chromium at 60f8dd22, phone detail.
+it('plays the actual rc.83 oak unchanged until Grow again is requested', async () => {
+  page();
+  const bytes = new Uint8Array(readFileSync('tests/fixtures/oak-rc83.glb')).buffer;
+  const original = bytes.slice(0);
+  const saved = savedTree(bytes)!;
+  expect(saved).toMatchObject({
+    generation: 1,
+    current: false,
+    recipe: { preset: 'oak_medium', years: 5, seed: 77 },
+  });
+  const assets = catalog(bytes);
+  const notes: string[] = [];
+  expect(stand([plant()], assets, false, (text) => notes.push(text))).toBeUndefined();
+  expect(notes[0]).toContain('Grow again');
+  expect(Buffer.from(assets.assets.get('oak')!.data).equals(Buffer.from(original))).toBe(true);
+  const renewed = await growAgain(bytes);
+  expect(savedTree(renewed)).toMatchObject({ generation: 2, current: true, recipe: saved.recipe });
+  const forest = stand([plant()], catalog(renewed), false, (text) => notes.push(text))!;
+  expect([...forest.ids]).toEqual(['tree']);
+  expect(notes).toHaveLength(1);
+  forest.dispose();
+});
 it('grows a tree again at the detail it was saved with', async () => {
   const triangles = (bytes: ArrayBuffer) =>
     (parseGlb(bytes).doc as { accessors: { count: number }[] }).accessors.map((a) => a.count);
@@ -88,9 +112,7 @@ it('uses the trunk of the tree as it is now, and leaves a box alone that was set
 });
 it('takes the box away from a palm that is young again, and gives it back when it has a trunk', async () => {
   page();
-  const [tall, young] = await Promise.all(
-    [60, 3].map((years) => file({ preset: 'coconut_palm', years })),
-  );
+  const [tall, young] = await Promise.all([60, 3].map((years) => file({ preset: 'coconut_palm', years })));
   expect(savedTree(young)).toMatchObject({ trunk: null, current: true });
   const palm = plant(savedTree(tall)!.trunk!);
   const inPlay = (bytes: ArrayBuffer) => {
@@ -115,14 +137,15 @@ it('refuses a damaged tree file and still lets its mesh stand', async () => {
 it('grows the same shapes from the same recipes as long as the generation number stays', () => {
   const hash = createHash('sha256');
   for (const preset of DesignedTree.kinds)
-    for (const seed of [1, 77]) {
-      const tree = DesignedTree.build({ preset, seed });
-      const p = tree.lod[0].getAttribute('position');
-      hash.update(preset + p.count + ':' + tree.lod[0].index!.count);
-      // Rounded to centimetres, so that no engine's last digits matter.
-      for (let i = 0; i < p.count; i += 7)
-        hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
-      tree.dispose();
-    }
-  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([1, '18514a16235a7943']);
+    for (const seed of [1, 77])
+      for (const years of [undefined, 1, 2, 3, 5, 15]) {
+        const tree = DesignedTree.build({ preset, seed, ...(years ? { years } : {}) });
+        const p = tree.lod[0].getAttribute('position');
+        hash.update(preset + p.count + ':' + tree.lod[0].index!.count);
+        // Rounded to centimetres, so that no engine's last digits matter.
+        for (let i = 0; i < p.count; i += 7)
+          hash.update([p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 100) || 0).join() + ';');
+        tree.dispose();
+      }
+  expect([DesignedTree.generation, hash.digest('hex').slice(0, 16)]).toEqual([2, '0a60e16e5c9c2604']);
 });
