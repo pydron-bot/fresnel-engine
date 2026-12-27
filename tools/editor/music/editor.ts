@@ -1,10 +1,11 @@
 import './score.css';
 import './studio.css';
 import { catalog, loadSong } from './library';
-import { MUSIC_BYTES, musicChoices, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
+import { MUSIC_BYTES, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
 import { keepOriginal } from '../../../src/core/storage';
+import { soundControls } from './sound';
 import { MusicPanel } from './music-panel';
 import { draftKey, downloadScore } from './files';
 
@@ -119,7 +120,7 @@ export function startMusic() {
     to.push(last);
     last = from.pop()!;
     track = readMusic(last);
-    panel.reset();
+    panel.reset(true);
     settings();
     persist();
   }
@@ -194,94 +195,30 @@ export function startMusic() {
     commit();
   };
   tempo.onchange = () => {
-    if (tempo.value && tempo.validity.valid) {
-      track.pulseRate = tempo.valueAsNumber;
+    if (tempo.validity.valid) {
+      if (tempo.value) track.pulseRate = tempo.valueAsNumber;
+      else delete track.pulseRate;
       commit();
-      panel.sync();
+      panel.soundChanged('pulseRate');
     }
-    tempo.value = String(track.pulseRate ?? 70);
+    tempo.placeholder = '70';
+    tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
   };
 
   function settings() {
     name.value = track.name;
-    tempo.value = String(track.pulseRate ?? 70);
+    tempo.placeholder = '70';
+    tempo.value = track.pulseRate === undefined ? '' : String(track.pulseRate);
     const mix = get<HTMLElement>('mix');
-    mix.replaceChildren();
     function append(label: string, input: HTMLElement, box = mix) {
       const row = document.createElement('label');
       row.append(label, input);
       box.append(row);
     }
-    function choice(id: keyof typeof musicChoices, label: string) {
-      const select = document.createElement('select');
-      for (const item of musicChoices[id]) select.add(new Option(item, item));
-      select.value = track[id] ?? (id === 'arpRate' ? '16ths' : musicChoices[id][0]);
-      select.onchange = () => {
-        Object.assign(track, { [id]: select.value });
-        commit();
-        panel.sync();
-      };
-      append(label, select);
-    }
-    function level(id: keyof MusicDef, label: string, defaultValue = 0, max = 1, min = 0, step = 0.01) {
-      const input = document.createElement('input');
-      const span = document.createElement('span');
-      const out = document.createElement('output');
-      input.type = 'range';
-      input.min = String(min);
-      input.max = String(max);
-      input.step = String(step);
-      input.value = String(track[id] ?? defaultValue);
-      out.textContent = input.value;
-      input.oninput = () => {
-        Object.assign(track, { [id]: input.valueAsNumber });
-        out.textContent = input.value;
-      };
-      input.onchange = () => {
-        commit();
-        if (id === 'barSteps' || id === 'drums') panel.sync();
-      };
-      span.append(input, out);
-      append(label, span);
-    }
-    choice('use', 'Cue');
-    level('level', 'Volume', 1, 4);
-    level('barSteps', 'Steps / bar', 16, 32, 4, 1);
-    if (track.score?.length) choice('scoreThen', 'After score');
-    else choice('order', 'Order');
-    choice('leadTone', 'Melody');
-    level('lead', 'Lead gain');
-    choice('leadStep', 'Lead step');
-    choice('padTone', 'Pad');
-    level('pad', 'Pad gain');
-    level('swell', 'Swell', 2, 12, 0.1, 0.1);
-    level('release', 'Release', 4, 15, 0.1, 0.1);
-    choice('bellTone', 'Bells');
-    level('bells', 'Bell gain');
-    choice('bellStep', 'Bell step');
-    level('bass', 'Bass');
-    choice('basslineTone', 'Bassline');
-    level('basslineLevel', 'Line gain', 0.7);
-    level('drums', 'Drums', 0, 2);
-    choice('compTone', 'Rhythm');
-    level('comp', 'Rhythm gain');
-    choice('counterTone', '2nd melody');
-    level('counter', '2nd gain');
-    choice('counterStep', '2nd step');
-    level('duck', 'Kick ducks');
-    level('swing', 'Swing', 0, 0.5);
-    level('arp', 'Arpeggio');
-    choice('arpTone', 'Arp tone');
-    choice('arpRate', 'Arp rate');
-    choice('arpMode', 'Arp mode');
-    level('choir', 'Choir');
-    level('pulse', 'Pulse');
-    level('calls', 'Calls');
-    level('crash', 'Crash');
-    level('brightness', 'Brightness', 1, 2);
-    level('air', 'Air', 0, 2);
-    level('echo', 'Echo');
-    level('space', 'Reverb');
+    soundControls(mix, track, (key) => {
+      commit();
+      panel.soundChanged(key);
+    });
     const palette = get<HTMLDetailsElement>('palette');
     palette.hidden = !!track.score?.length;
     const box = palette.querySelector('div')!;

@@ -341,3 +341,101 @@ summary {
     width: 64px;
   }
 }
+
+#songSearch {
+  width: 164px;
+}
+#sound {
+  display: none;
+}
+#mix {
+  display: block;
+}
+#mix details {
+  margin: 0;
+  padding: 0;
+}
+#mix summary {
+  padding: 13px 2px;
+  font-weight: 650;
+  color: var(--text);
+}
+#mix details[open] > summary {
+  color: var(--accent);
+}
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-bottom: 12px;
+  gap: 4px;
+}
+.setting label {
+  display: block;
+  font-weight: 600;
+  color: var(--dim);
+  font-size: 14px;
+}
+.setting button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.setting .explain {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 16px;
+}
+.setting [aria-expanded='true'] {
+  background: var(--panel2);
+}
+.setting > :is(.value, small, p) {
+  grid-column: 1/-1;
+}
+.setting p {
+  margin: 4px 0;
+  padding: 9px;
+  background: var(--bg);
+  border-left: 2px solid var(--accent);
+}
+.setting small {
+  color: var(--dim);
+}
+.setting .value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setting :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  font-variant-numeric: tabular-nums;
+}
+.setting input::placeholder {
+  color: var(--dim);
+}
+#instruments:focus {
+  outline: 1px solid var(--accent);
+}
+@media (max-width: 1000px) {
+  #sound {
+    display: block;
+  }
+  #songSearch {
+    flex: 1;
+    min-width: 112px;
+  }
+  #preset {
+    max-width: 100%;
+    flex: 1 1 154px;
+  }
+  #mix details[open] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    column-gap: 20px;
+  }
+  #mix summary {
+    grid-column: 1/-1;
+  }
+}

@@ -78,7 +78,9 @@ export class MusicPanel {
           return;
         }
         const data = renderKitDrum(kit);
-        const source = new AudioBufferSourceNode(c, { buffer: new AudioBuffer({ length: data.length, sampleRate: KIT_RATE }) });
+        const source = new AudioBufferSourceNode(c, {
+          buffer: new AudioBuffer({ length: data.length, sampleRate: KIT_RATE }),
+        });
         source.buffer!.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
         source.connect(new GainNode(c, { gain: soft ? 0.25 : 0.5 })).connect(out!);
         source.start();
@@ -239,9 +241,36 @@ export class MusicPanel {
     this.editor.sync();
   }
 
-  reset() {
+  /** The room, random streams and effect routing are built when playback starts. */
+  soundChanged(key: keyof MusicDef) {
+    if (
+      this.music &&
+      [
+        'room',
+        'seed',
+        'sends',
+        'overlays',
+        'scoreThen',
+        'air',
+        'compPan',
+        'counterTone',
+        'counterStep',
+        'counter',
+      ].includes(key)
+    ) {
+      const mode = this.mode;
+      this.stop();
+      this.mode = mode;
+      this.play();
+    }
+    this.sync();
+  }
+
+  reset(resume = false) {
+    const playing = resume && !!this.music;
     this.stop();
     this.editor.reset();
+    if (playing) this.play();
   }
 
   dispose() {
