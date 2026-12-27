@@ -1,0 +1,1 @@
+npm run typecheck && npm run docs:sync && git diff --stat && npx vitest run tests/docsSite.test.ts tests/docsSnippets.test.ts tests/supportMatrix.test.ts tests/docsEntryPoints.test.ts tests/docsFrame.test.ts tests/docsCourtyard.test.ts tests/stormRescue.test.ts tests/apiReport.test.ts && npm run test:package 2>&1 | tail -5
