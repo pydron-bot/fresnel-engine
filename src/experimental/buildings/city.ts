@@ -182,16 +182,6 @@ export function cityFront(c: Brush, p: Parcel, w: Wall, hour: number) {
     w.width,
     w.height,
   );
-  if (brick)
-    for (let i = 0; i < w.height / 0.14; i++)
-      for (let j = -1; j < w.width / 0.32; j++)
-        rect(
-          sample(i, j + 566) > 0.52 ? '#552c2360' : '#efa2794c',
-          (j + (i % 2) / 2) * 0.32,
-          i * 0.14,
-          0.3,
-          0.122,
-        );
   for (let i = 0; i < r.floors; i++) {
     const y = i * s;
     rect('#352e303d', 0, y, w.width, 0.21);

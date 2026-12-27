@@ -123,7 +123,7 @@ export function millFront(c: Brush, p: Parcel, w: Wall, hour: number) {
     c.fillRect(x, y, a, b);
   };
   fill(works ? '#a4573a' : '#a4b3ae', 0, 0, w.width, w.height);
-  for (let y = 0; y < w.height; y += 0.18) fill('#27171426', 0, y, w.width, 0.028);
+  if (!works) for (let y = 0; y < w.height; y += 0.18) fill('#27171426', 0, y, w.width, 0.028);
   fill('#655f56', 0, w.height - 1.1, w.width, 1.1);
   for (let j = 0; j < w.bays; j++) {
     const left = j * pitch,

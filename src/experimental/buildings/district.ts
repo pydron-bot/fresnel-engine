@@ -2,6 +2,7 @@ import { cityFront } from './city';
 import { millFront } from './works';
 import { towerGlass } from './tower';
 import * as T from 'three/webgpu';
+import { attribute, Fn, fwidth, mix, texture, smoothstep, vec2, vec3 } from 'three/tsl';
 import { hex, streetFront } from './fronts';
 import { tone, type Face, type Parcel } from './parcel';
 import type { Point } from './layout';
@@ -97,6 +98,7 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
   c.fillStyle = 'white';
   c.fillRect(side - 8, side - 8, 8, 8);
   const positions: number[] = [],
+    masonry: number[] = [],
     colors: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
@@ -123,6 +125,9 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
         for (const [k, [a, h, d]] of f.p.entries()) {
           positions.push(x + cs * a + sn * d, h + y, z + cs * d - sn * a);
           colors.push(ink.r, ink.g, ink.b);
+          const facade = f.tile === undefined ? undefined : p.facades[f.tile];
+          const brick = facade?.finish === 'brick' || facade?.finish === 'works';
+          masonry.push(brick ? facade.width * (k === 0 || k === 3 ? l : r) : 0, h, brick ? 1 : 0);
           if (tile) {
             const [u, v, w, h] = tile;
             uv.push(
@@ -140,13 +145,14 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
       positions.push(0, 0, 0);
       uv.push(0, 0);
       colors.push(1, 1, 1);
+      masonry.push(0, 0, 0);
     }
     ranges.push({ start: indices.length, end: indices.length + 6 });
     indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
     data.push({ ranges, pictures, vertex });
     yield 'Paint lot ' + (i + 1);
   }
-  return finish(sites, canvas, data, positions, colors, uv, new Uint32Array(indices));
+  return finish(sites, canvas, data, positions, colors, uv, masonry, new Uint32Array(indices));
 }
 function finish(
   sites: Lot[],
@@ -155,18 +161,38 @@ function finish(
   positions: number[],
   colors: number[],
   uv: number[],
+  masonry: number[],
   all: Uint32Array,
 ) {
   const sheet = new T.CanvasTexture(canvas);
   sheet.colorSpace = T.SRGBColorSpace;
   sheet.generateMipmaps = false;
   sheet.minFilter = T.LinearFilter;
-  const mat = new T.MeshBasicMaterial({ map: sheet, vertexColors: true, side: T.DoubleSide, alphaTest: 0.35 });
+  const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.35 });
+  const paint = texture(sheet);
+  mat.opacityNode = paint.a;
+  mat.colorNode = Fn(() => {
+    const wall = attribute<'vec3'>('masonry', 'vec3');
+    // 215 × 65 mm face, 10 mm bed and head joints. Work in metres, so
+    // packing forty facades never scales up a brick to the atlas pixel size.
+    const row = wall.y.div(0.075);
+    const col = wall.x.div(0.225).add(row.floor().mod(2).mul(0.5));
+    const size = fwidth(wall.xy).div(vec2(0.225, 0.075));
+    const resolved = smoothstep(0.11, 0.32, size.x.max(size.y)).oneMinus().mul(wall.z);
+    const clay = smoothstep(0.045, 0.115, paint.r.sub(paint.g)).mul(smoothstep(0.4, 0.68, paint.g).oneMinus());
+    const joint = smoothstep(0.04, 0.09, row.fract().sub(0.5).abs().oneMinus().sub(0.5)).mul(
+      smoothstep(0.01, 0.035, col.fract().sub(0.5).abs().oneMinus().sub(0.5)),
+    );
+    const shade = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
+    const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shade), joint);
+    return mix(paint.rgb, pigment, resolved.mul(clay)).mul(attribute<'vec3'>('color', 'vec3'));
+  })();
   const g = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(positions, 3),
     tex = new T.Float32BufferAttribute(uv, 2),
     index = new T.BufferAttribute(new Uint32Array(all.length), 1);
   g.setAttribute('position', pos);
+  g.setAttribute('masonry', new T.Float32BufferAttribute(masonry, 3));
   g.setAttribute('uv', tex);
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   g.setIndex(index);
