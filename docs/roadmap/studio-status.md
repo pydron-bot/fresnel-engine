@@ -1,5 +1,20 @@
 # Studio work log
 
+## Job 46 · complete · feat/studio-jobs at 7656a694
+
+[Jobs, races and frenzies · field guide and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-jobs/docs/roadmap/studio-jobs.md). From Job 45 at 333b9a82. All twelve step types can now be made from scratch. Activities covers parcel and gate lists, named targets, protected people and cars, five failure conditions, delivery health, start and finish actions, boarding, driving, towing, equipment, police, phone calls and speaker choices. Field help uses the guide's sentences. Missing dependencies and impossible times have messages.
+
+Campaign jobs stay on their existing path. Only custom play enables mission scripting. Cues run on the game clock. Three steps in one rendered frame fired each cue once in a unit test. Arrival at the deadline fails before payment and a new attempt can earn the full amount. Named cars keep their damage and release their slot once when taken. No campaign file or existing test changed.
+
+- `node scripts/curbside-jobs.mjs --city` opened Wrong Number in Studio, changed the pay, briefing, route and ending, took the call and drove the sedan through to the [817 payout](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-jobs/docs/roadmap/studio-jobs/04-paid.png), returning to step 2. The first drive hit a café lamp from the pavement. A tap in Fit view put the start a district away. The final test centres on the new destination and uses Set start in the lane at (3.5, 9.84). Peak 104 draws and 186,523 triangles.
+- `node scripts/curbside-jobs.mjs` made Harbour Circuit in a new town by touch. Enter, lose heat, survive, pick up, collect, race, go to and deliver. Two parcels, two gates, board and alight. 30 taps plus fields through the 500 payout and return to step 8. Peak 54 draws and 57,041 triangles. Both runs used software WebGPU on the phone tier with zero pipelines created from frame two. No physical phone measurements.
+- `node scripts/curbside-fields.mjs` checked 3,125 controls across six towns, 39 jobs and 91 steps. All had help and valid selections, with no sideways overflow. Both earlier Quay scripts passed too, including two tabs, the windmills, the second race and a timed-out call retried on another server.
+- Typecheck, 6,019 unit passes with one existing skip, build, test:package, build:studio, build:site, all 30 Studio scripts and test:curbside:studio passed. Reviewed the touch captures and 48 first-hour frames.
+
+Limits. Street actors borrow existing slots so a busy street can delay them or show a different model until takeover. Boarding tracks passengers without seated meshes. Tows keep a fixed distance and waypoints join by straight segments. Existing ambient scene hints and character body settings are preserved in files, with no scene or mesh director in this panel.
+
+Suggested changelog — Create all twelve Curbside job objectives in Studio, script actions and failure conditions, and test the selected job with simulation-timed calls.
+
 ## Job 45 · complete · feat/studio-games at 333b9a82
 
 [Integration guide, reproductions and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-games/docs/roadmap/studio-games.md). From 16d1ba6a, merged rc.90 ef2704a5, then 4207c9f0 and 3b43e48b in order. Kept the review changes for draft IDs, selected return, fresh saves, two tabs, second roads and junction width, payphones and new warnings only. Removed Studio's duplicate cap and timer. The road graph now sets Quay's crowd at 18 walkers, 18 parked and six moving vehicles on 262 m of street.
