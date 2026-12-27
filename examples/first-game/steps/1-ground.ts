@@ -15,12 +15,13 @@ const offTrail = (x: number, z: number) => Math.abs(Math.hypot(x, z) - trailRadi
 // How high the ground is. Everything that stands on it asks this function.
 function heightAt(x: number, z: number): number {
   const hills = 8 + 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035) + 2 * Math.sin(x * 0.09 + z * 0.06);
-  const mountains = 70 * THREE.MathUtils.smoothstep(Math.hypot(x, z), 130, 300);
+  const west = 0.56 * z - 0.82 * x; // metres towards the setting sun: the land lies open there
+  const mountains = 80 * THREE.MathUtils.smoothstep(Math.hypot(x, z) - Math.max(0, west), 90, 280);
   return hills * (0.5 + 0.5 * THREE.MathUtils.smoothstep(offTrail(x, z), 3, 30)) + mountains;
 }
 new TerrainSystem(scene, {
   size: 600, segments: 200, heightAt, waterLevel: -10, snowLine: null,
-  palette: { grass: 0x5d6b2f, meadow: 0x8a7a35, rock: 0xa08460 },
+  palette: { grass: 0x7a7a34, meadow: 0xa08a3c, rock: 0xb08a60 },
   rockAt: (x, z) => 1 - THREE.MathUtils.smoothstep(offTrail(x, z), 1.5, 4), // the trail is bare earth
 });
 
@@ -35,8 +36,8 @@ while (trees.length < 700) {
 }
 const wind = buildWind();
 const plants = new FoliageField({
-  budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees, kinds: ['grass', 'tallGrass'],
-  cover: (left, top, side, density) => Array.from({ length: 260 * density }, () => {
+  budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees, kinds: ['grass', 'tallGrass'], coverPerKind: 2600,
+  cover: (left, top, side, density) => Array.from({ length: 2600 * density }, () => {
     const x = left + random.next() * side, z = top + random.next() * side;
     return plant(random.next() < 0.8 ? 'grass' : 'tallGrass', x, z, offTrail(x, z) < 3 ? 0 : random.range(0.7, 1.3));
   }),
