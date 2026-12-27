@@ -1,5 +1,30 @@
 # Changelog
 
+## 9.0.0-rc.91
+
+### Open water, buildings from rules, fur you can brush
+
+**New pages** (experimental)
+
+- [Fur you can brush](https://deeek.org/fresnel-engine/features/fur/index.html): a fox whose strands bend under your finger, clump when wet and fly when it shakes itself. Six coats.
+- [Open water](https://deeek.org/fresnel-engine/features/open-water/index.html): one bay seen from above, from a boat, from the beach and from below. Short waves run with the wind, foam tears off the crests, shallows are clear, and a wake lifts the water behind the boat.
+- [Buildings from rules](https://deeek.org/fresnel-engine/features/buildings/index.html): cottages, shops, factories, garages and towers, and whole streets of them. Roll another one.
+- [Ground that remembers](https://deeek.org/fresnel-engine/features/ground-tracks/index.html) and [Light in the lens](https://deeek.org/fresnel-engine/features/lens-light/index.html).
+- The front page shows the new features with pictures, and reads well on a phone.
+
+**Storm Rescue 1.5.0**
+
+- On High and Ultra, in a browser with WebGPU, the sea has ripples that run with the wind, green light through the crests, torn whitecaps, clear shallows and white water round the rocks. `?waterPro=0` gives the old sea.
+
+**Engine** (experimental)
+
+- `OpenWaterPro` and its parts for a `StormSea` of your own, `FurCoat`, and the building generator, each with a guide in `docs/roadmap`.
+- The sea turns with the wind about the camera, so far waves no longer race past while it turns.
+
+**Limits**
+
+- The new sea costs Storm Rescue about 0.8 ms a frame on High on a Quadro P1000. Nothing here was timed on a real phone.
+
 ## 9.0.0-rc.90
 
 ### Three things to be wowed by: a planet, a garden of light, and flocks
