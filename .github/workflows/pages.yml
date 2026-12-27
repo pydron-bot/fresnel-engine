@@ -183,6 +183,7 @@ jobs:
               npm run test:showcase
               npm run test:studio:home
               npm run test:studio-music -- --showcase
+              npm run test:studio-music-audio
               npm run test:curbside:studio
               npm run test:offline:update
               npm run test:scene

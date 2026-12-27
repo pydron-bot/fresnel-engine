@@ -82,6 +82,7 @@
     "test:curbside:studio": "node scripts/curbside-studio.mjs",
     "test:curbside:landmarks": "node scripts/curbside-landmarks.mjs",
     "test:director": "node scripts/director.mjs",
+    "test:studio-music-audio": "node tools/editor/music-audio-smoke.mjs",
     "test:studio-music": "node tools/editor/music-smoke.mjs",
     "test:studio": "node tools/editor/smoke.mjs",
     "test:studio:home": "node scripts/studio-home-smoke.mjs",
