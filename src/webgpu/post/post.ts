@@ -865,6 +865,7 @@ export function buildPost(
     const cull = view !== 'depth' ? batchE?.prePassCull : undefined;
     const savedSkip: boolean[] = cull ? new Array(cull.skip.length) : [];
     const savedDist: boolean[] = cull ? new Array(cull.distCull.length) : [];
+    const savedNoPre: THREE.Object3D[] = [];
     const grassPreDist = dofMode !== 'off' ? 24 : 18;
     // Not the FIRST one, which draws what it needs: a material that reads a shadow map by itself, held there, bound a
     // not-yet-allocated depth texture, which the main pass then (re)allocated while this frame's pre-pass commands
@@ -874,6 +875,10 @@ export function buildPost(
       const restore = shadowsPrimed ? holdShadows(scene) : NO_SHADOW_HOLD;
       shadowsPrimed = true;
       let restoreGrass: (() => void) | null = null;
+      savedNoPre.length = 0;
+      scene.traverse((o) => {
+        if (o.visible && o.userData?.skipPrepass === true) { o.visible = false; savedNoPre.push(o); }
+      });
       if (cull) {
         const cp = camera.position;
         for (let i = 0; i < cull.skip.length; i++) {
@@ -899,6 +904,7 @@ export function buildPost(
           for (let i = 0; i < cull.distCull.length; i++) cull.distCull[i].obj.visible = savedDist[i];
           for (let i = 0; i < cull.skip.length; i++) cull.skip[i].visible = savedSkip[i];
         }
+        for (let i = 0; i < savedNoPre.length; i++) savedNoPre[i].visible = true;
         restore();
       }
     };

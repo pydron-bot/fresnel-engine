@@ -61,6 +61,11 @@ export function islandGrass(w: N, sand: N): N {
   );
   const tips = mix(grass.mul(1.25), srgb(0.7, 0.78, 0.45), gust.mul(0.35).add(0.25));
   grass.assign(mix(grass.mul(0.72), tips, mix(0.42, smoothstep(0.25, 0.8, blades), weight.mul(float(1).sub(bare.mul(0.7))))));
+  if (_softStreaks()) {
+    // Match standing-grass light/dark dapple & wind-gust sheen beyond the blade ring so the transition disappears.
+    const dapple = ubNoise(w.mul(0.55)).mul(0.55).add(ubNoise(w.mul(1.4).add(7)).mul(0.45));
+    grass.mulAssign(mix(float(0.90), float(1.08), dapple));
+  }
   If(px.lessThan(0.3), () => {
     const cell = floor(w.div(0.8)).toVar();
     const h = ubHash(cell.add(71)).toVar();
@@ -97,6 +102,10 @@ function forestFloor(w: N, px: N): N {
 function meadow(w: N, px: N, g0: N): N {
   const gold = smoothstep(0.35, 0.75, ubFbm(w.mul(0.03).add(7)));
   const g = mix(g0.mul(vec3(0.85, 0.95, 0.75)), g0.mul(vec3(1.15, 1, 0.55)), gold).mul(vec3(0.86, 0.92, 0.84)).toVar();
+  if (_softStreaks()) {
+    const tone = ubNoise(w.mul(0.38).add(3.1)).mul(0.55).add(ubNoise(w.mul(1.15).add(11.7)).mul(0.45));
+    g.mulAssign(mix(float(0.86), float(1.12), tone));
+  }
   const fine = float(1).sub(smoothstep(0.03, 0.12, px)).toVar();
   If(fine.greaterThan(0.001), () => {
     const lupine = smoothstep(0.86, 0.9, ubNoise(w.mul(9.1).add(2))).mul(smoothstep(0.6, 0.78, ubNoise(w.mul(0.2).add(1))));

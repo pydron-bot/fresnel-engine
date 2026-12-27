@@ -205,7 +205,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   }
 
   yield 'park flowers';
-  const standingGrass = createCurbsideGrass(map, ground.field, graph, opts.tier ?? 'high', opts.lift, city);
+  const standingGrass = createCurbsideGrass(map, ground.field, graph, opts.tier ?? 'high', opts.lift, city, opts.reactGround ?? null);
   if (standingGrass) {
     group.add(standingGrass.grass.group);
     disposables.push(standingGrass);

@@ -1,130 +1,126 @@
 /**
- * Feature showcase: Stylized Standing Grass (`examples/features/grass/main.ts`).
+ * Feature showcase: Stylized Standing Grass (`examples/features/grass/main.ts`, Job 105 Round 3).
  *
- * Matches the warm painterly meadow/park target look:
- *   - Meadow (foreground left): tall sweeping 40–70 cm blades, dry straw clumps, daisies, buttercups & feathery seed plumes.
- *   - Verge (beside the stone curb & asphalt road): uneven 15–30 cm tufts catching low golden sunlight.
- *   - Mown park lawn (midground/background beyond the winding path): neat 4–7 cm grass with soft mower stripes.
- *   - Sculptural shade trees casting dappled shadows, warm coastal afternoon sky, rolling breeze waves.
+ * Uses Fresnel Engine's own:
+ *   - Procedural tree generator (`DesignedTree` + `grove` from `src/experimental/trees/`)
+ *   - Hillaire 2020 physical sky dome (`buildAtmosphere` from `src/webgpu/sky/atmosphere.ts`)
+ *   - Warm low golden sun, aerial haze, weathered wooden split-rail fence & gravel path
+ *   - Interactive wind & height sliders, `lawn` / `verge` / `meadow` / `beach` buttons,
+ *     and drag-to-press grass flattening (blades lie flat above the soil with zero hole).
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { backendFromUrl, tierFromUrlOrDevice } from '../../../src/index';
+import { inSteps } from '../../../src/core/steps';
+import { DesignedTree } from '../../../src/experimental/trees/grow';
+import { grove, treeMaps, type Plant } from '../../../src/experimental/trees/grove';
+import { buildAtmosphere } from '../../../src/webgpu/sky/atmosphere';
 import {
   createStylizedGrass,
   GRASS_KIND_CODE,
+  type GrassKindName,
   type GrassTier,
 } from '../../../src/experimental/grass/stylizedGrass';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, dot, float, floor, fract, mix, positionWorld, sin, smoothstep, vec2, vec3, vec4 } = TSL as any;
+const { clamp, dot, float, floor, fract, mix, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
+
+type DemoKind = 'lawn' | 'verge' | 'meadow' | 'beach';
 
 const params = new URLSearchParams(location.search);
 const rawTier = (params.get('tier') || tierFromUrlOrDevice()) as GrassTier;
 const tier: GrassTier = ['phone', 'low', 'medium', 'high', 'ultra'].includes(rawTier) ? rawTier : 'high';
 const forceWebGL = backendFromUrl() === 'webgl';
+const initKindRaw = params.get('kind') || 'meadow';
+let activeKind: DemoKind = ['lawn', 'verge', 'meadow', 'beach'].includes(initKindRaw) ? (initKindRaw as DemoKind) : 'meadow';
 let camMode: 'standing' | 'chase' = params.get('cam') === 'chase' ? 'chase' : 'standing';
+let windSpeed = Math.max(0, Math.min(8, Number(params.get('wind') ?? 3.0) || 3.0));
+let heightScale = Math.max(0.4, Math.min(1.8, Number(params.get('height') ?? 1.0) || 1.0));
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud') as HTMLDivElement;
+const windInput = document.getElementById('wind') as HTMLInputElement;
+const heightInput = document.getElementById('height') as HTMLInputElement;
+const windVal = document.getElementById('windVal') as HTMLElement;
+const heightVal = document.getElementById('heightVal') as HTMLElement;
 
-function buildParkMask(): { texture: THREE.DataTexture; minX: number; minZ: number; width: number; depth: number } {
-  const minX = -60, minZ = -90, width = 120, depth = 120;
-  const W = 256, H = 256;
-  const rgba = new Uint8Array(W * H * 4);
-  for (let r = 0; r < H; r++) {
-    const wz = minZ + ((r + 0.5) / H) * depth;
-    for (let c = 0; c < W; c++) {
-      const wx = minX + ((c + 0.5) / W) * width;
-      const idx = (r * W + c) * 4;
+const MASK_MIN_X = -56, MASK_MIN_Z = -84, MASK_W = 112, MASK_D = 112;
+const MASK_RES = 256;
 
-      // Asphalt road + concrete stone curb on the right edge (`wx >= 5.2`)
+function pathCenterZAt(wx: number): number {
+  return -14.5 + Math.sin(wx * 0.13) * 3.4;
+}
+
+function paintMask(rgba: Uint8Array, mode: DemoKind): void {
+  for (let r = 0; r < MASK_RES; r++) {
+    const wz = MASK_MIN_Z + ((r + 0.5) / MASK_RES) * MASK_D;
+    for (let c = 0; c < MASK_RES; c++) {
+      const wx = MASK_MIN_X + ((c + 0.5) / MASK_RES) * MASK_W;
+      const idx = (r * MASK_RES + c) * 4;
+
+      // Asphalt road + concrete curb on the far right (`wx >= 5.2`)
       if (wx >= 5.15) { rgba[idx] = 0; continue; }
 
-      // Curved gravel park path separating foreground wild meadow/verge from mown park lawn
-      const pathCenterZ = -13.5 + Math.sin(wx * 0.14) * 3.8;
-      if (Math.abs(wz - pathCenterZ) < 1.35) { rgba[idx] = 0; continue; }
+      // Curved gravel park path bisecting foreground field and back grove
+      const pz = pathCenterZAt(wx);
+      if (Math.abs(wz - pz) < 1.25) { rgba[idx] = 0; continue; }
 
-      let kind = GRASS_KIND_CODE.meadow;
       let allow = 255;
+      let kindCode = GRASS_KIND_CODE[mode as GrassKindName];
       let edge = 255;
 
-      if (wz < pathCenterZ - 1.35) {
-        // Neat mown park lawn beyond the winding path
-        kind = GRASS_KIND_CODE.lawn;
-      } else {
-        // Smooth organic blend from tall wild meadow (left) into uneven verge beside the curb (right)!
-        const edgeMix = Math.max(0, Math.min(1, (wx - 0.1) / 3.8));
-        kind = GRASS_KIND_CODE.meadow * (1 - edgeMix) + GRASS_KIND_CODE.verge * edgeMix;
-        edge = Math.round(Math.min(1, Math.max(0.30, (5.15 - wx) / 1.3)) * 255);
-        // Organic bare sunlit dirt pockets right in the foreground meadow!
-        const pocket = Math.sin(wx * 0.85 + wz * 0.65) * Math.cos(wx * 0.48 - wz * 0.72);
-        if (pocket > 0.72 && wz > -7 && wz < -1.5 && wx > -2.5 && wx < 2.8) {
-          allow = 100;
-        }
+      if (mode === 'beach') {
+        // Sandy coastal dunes with organic clustered beach-grass tufts!
+        const clump = Math.sin(wx * 0.65 + wz * 0.52) * Math.cos(wx * 0.41 - wz * 0.77);
+        allow = clump > -0.18 ? 255 : 0;
+        edge = Math.round(Math.min(1, Math.max(0.35, (5.15 - wx) / 1.5)) * 255);
+      } else if (mode === 'verge') {
+        edge = Math.round(Math.min(1, Math.max(0.28, (5.15 - wx) / 1.1)) * 255);
+      } else if (mode === 'meadow') {
+        // Beyond the gravel path transitions cleanly into clipped lawn near the trees!
+        if (wz < pz - 1.25) kindCode = GRASS_KIND_CODE.verge;
+        edge = Math.round(Math.min(1, Math.max(0.32, (5.15 - wx) / 1.2)) * 255);
       }
+
       rgba[idx + 0] = allow;
-      rgba[idx + 1] = Math.round(kind * 255);
+      rgba[idx + 1] = Math.round(kindCode * 255);
       rgba[idx + 2] = edge;
       rgba[idx + 3] = Math.round((Math.sin(wx * 0.29 + wz * 0.41) * 0.5 + 0.5) * 255);
     }
   }
-  const tex = new THREE.DataTexture(rgba, W, H, THREE.RGBAFormat);
-  tex.type = THREE.UnsignedByteType;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return { texture: tex, minX, minZ, width, depth };
 }
 
-function makeShadeTree(x: number, z: number, scale = 1): THREE.Group {
+function makeWoodenFence(): THREE.Group {
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
-  g.scale.setScalar(scale);
-
-  const bark = new THREE.MeshStandardNodeMaterial({ color: 0x5c422c, roughness: 0.92 });
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.48, 4.2, 10), bark);
-  trunk.position.y = 2.05;
-  trunk.rotation.z = 0.05;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
-  g.add(trunk);
-
-  // Connected limbs springing right out of the upper trunk (zero floating sticks!)
-  const branchOffsets: [number, number, number, number, number, number][] = [
-    [-0.9, 4.1, 0.25, 0.55, 0, -0.15],
-    [1.0, 4.2, -0.35, -0.52, 0, 0.18],
-    [0.08, 4.4, 0.85, 0.08, 0, -0.46],
-    [-0.1, 4.3, -0.82, -0.12, 0, 0.42],
-  ];
-  for (const [bx, by, bz, rz, ry, rx] of branchOffsets) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 2.8, 8), bark);
-    b.position.set(bx, by, bz);
-    b.rotation.set(rx, ry, rz);
-    b.castShadow = true;
-    g.add(b);
-  }
-
-  const leafA = new THREE.MeshStandardNodeMaterial({ color: 0x3f6428, roughness: 0.88 });
-  const leafB = new THREE.MeshStandardNodeMaterial({ color: 0x5d822e, roughness: 0.84 });
-  const leafC = new THREE.MeshStandardNodeMaterial({ color: 0x779636, roughness: 0.82 });
-  const puffs: [number, number, number, number, number][] = [
-    [0.0, 6.2, 0.0, 2.6, 1],
-    [-2.1, 5.4, 0.6, 2.0, 0],
-    [2.2, 5.5, -0.5, 2.1, 1],
-    [-1.1, 5.8, -1.8, 1.9, 0],
-    [1.2, 5.7, 1.6, 1.9, 1],
-    [-0.6, 7.0, -0.2, 1.8, 2],
-    [1.3, 6.8, -0.8, 1.6, 2],
-    [-2.6, 6.0, -0.6, 1.5, 1],
-    [2.7, 6.0, 0.8, 1.5, 2],
-  ];
-  for (const [px, py, pz, r, tierL] of puffs) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), tierL === 2 ? leafC : tierL === 1 ? leafB : leafA);
-    m.scale.set(1.24, 0.68, 1.12);
-    m.position.set(px, py, pz);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    g.add(m);
+  const postMat = new THREE.MeshStandardNodeMaterial({ color: 0x6f563d, roughness: 0.94 });
+  const railMat = new THREE.MeshStandardNodeMaterial({ color: 0x856a4b, roughness: 0.90 });
+  const xs: number[] = [];
+  for (let x = -22; x <= 4.2; x += 2.65) xs.push(x);
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i];
+    const z = pathCenterZAt(x) - 1.65;
+    const tilt = Math.sin(i * 2.13) * 0.035;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.16, 0.14), postMat);
+    post.position.set(x, 0.55, z);
+    post.rotation.set(tilt * 0.6, Math.sin(i * 1.4) * 0.08, tilt);
+    post.castShadow = true;
+    post.receiveShadow = true;
+    g.add(post);
+    if (i < xs.length - 1) {
+      const nx = xs[i + 1];
+      const nz = pathCenterZAt(nx) - 1.65;
+      const dx = nx - x, dz = nz - z;
+      const len = Math.hypot(dx, dz) + 0.1;
+      const yaw = -Math.atan2(dz, dx);
+      for (const ry of [0.42, 0.88]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.10, 0.055), railMat);
+        rail.position.set((x + nx) * 0.5, ry + Math.sin(i * 3.1) * 0.015, (z + nz) * 0.5 + 0.07);
+        rail.rotation.y = yaw;
+        rail.castShadow = true;
+        rail.receiveShadow = true;
+        g.add(rail);
+      }
+    }
   }
   return g;
 }
@@ -133,14 +129,14 @@ function makeParkedCar(): THREE.Group {
   const g = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(1.75, 0.72, 3.9),
-    new THREE.MeshStandardNodeMaterial({ color: 0xd9683f, roughness: 0.34, metalness: 0.25 }),
+    new THREE.MeshStandardNodeMaterial({ color: 0xc9623b, roughness: 0.36, metalness: 0.28 }),
   );
   body.position.y = 0.62;
   body.castShadow = true;
   g.add(body);
   const cab = new THREE.Mesh(
     new THREE.BoxGeometry(1.5, 0.56, 2.0),
-    new THREE.MeshStandardNodeMaterial({ color: 0xf4ead8, roughness: 0.28, metalness: 0.15 }),
+    new THREE.MeshStandardNodeMaterial({ color: 0xf1e8d6, roughness: 0.28, metalness: 0.15 }),
   );
   cab.position.set(0, 1.24, 0.15);
   cab.castShadow = true;
@@ -170,149 +166,260 @@ async function boot(): Promise<void> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96;
+  renderer.toneMappingExposure = 0.94;
   await renderer.init();
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xd9e1d8, 0.0048);
 
-  // Warm coastal blue afternoon sky dome with soft cream cumulus puffs behind the meadow
-  const skySunDir = new THREE.Vector3(-0.34, 0.28, -0.90).normalize();
-  const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
-  const dSky = positionWorld.normalize();
-  const hSky = clamp(dSky.y, 0, 1);
-  const sunDot = clamp(dot(dSky, vec3(skySunDir.x, skySunDir.y, skySunDir.z)), 0, 1);
-  const baseSky = mix(vec3(0.84, 0.85, 0.74), vec3(0.24, 0.50, 0.82), smoothstep(0.0, 0.38, hSky));
-  const cloudP = sin(dSky.x.mul(5.8).add(dSky.z.mul(2.1))).mul(sin(dSky.z.mul(6.4).sub(dSky.x.mul(1.8)))).mul(0.5).add(0.5);
-  const clouds = smoothstep(0.46, 0.82, cloudP).mul(smoothstep(0.04, 0.20, hSky)).mul(0.68);
-  skyMat.colorNode = vec4(
-    mix(baseSky, vec3(1.0, 0.95, 0.84), clouds).add(vec3(1.15, 0.86, 0.48).mul(sunDot.pow(12.0).mul(0.75))),
-    float(1),
-  );
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), skyMat));
+  // Engine's own Hillaire 2020 physical sky dome + warm low golden side-light behind the grass
+  const skySunDir = new THREE.Vector3(-0.74, 0.28, -0.61).normalize();
+  const atmosphere = buildAtmosphere(scene, 0);
+  atmosphere.update({
+    dt: 0,
+    time: 0,
+    sunDir: skySunDir,
+    night: 0,
+    mode: 'physical (Hillaire)',
+    rayleighSpace: 'LMS',
+    weatherMode: 'Clear',
+    manualRain: 0,
+    manualWind: windSpeed * 0.25,
+    manualCloudCov: 0.22,
+    manualCloudType: 0.45,
+    manualSnow: 0,
+    aerosol: 1.05,
+    underwater: 0,
+    autoExposureOn: false,
+    manualExposure: 0.88,
+  });
+  const hazeColor = atmosphere.horizonColor.clone().lerp(new THREE.Color(0xcfdce3), 0.30);
+  scene.fog = new THREE.FogExp2(hazeColor.getHex(), 0.0055);
 
-  // Warm low golden sun positioned behind the meadow for luminous blade translucency!
-  const sun = new THREE.DirectionalLight(0xffe1a8, 2.85);
-  sun.position.copy(skySunDir).multiplyScalar(42);
+  const sun = new THREE.DirectionalLight(0xffdfb0, 2.95);
+  sun.position.copy(skySunDir).multiplyScalar(48);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -28;
-  sun.shadow.camera.right = 28;
-  sun.shadow.camera.top = 28;
-  sun.shadow.camera.bottom = -28;
+  sun.shadow.camera.left = -30;
+  sun.shadow.camera.right = 30;
+  sun.shadow.camera.top = 30;
+  sun.shadow.camera.bottom = -30;
   sun.shadow.camera.near = 4;
-  sun.shadow.camera.far = 96;
+  sun.shadow.camera.far = 110;
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  const hemi = new THREE.HemisphereLight(0x9bc0ea, 0x5c5328, 0.92);
+  const hemi = new THREE.HemisphereLight(0xaad0f5, 0x625a34, 1.05);
   scene.add(hemi);
 
-  // Softly painted ground plane (exact same colour function passed to StylizedGrass roots!)
+  // Live drag-to-press grass deformation field (128x128 RGBA8, recovers softly over ~8 s)
+  const PRESS_RES = 128;
+  const PRESS_MIN_X = -24, PRESS_MIN_Z = -38, PRESS_W = 48, PRESS_D = 48;
+  const pressBytes = new Uint8Array(PRESS_RES * PRESS_RES * 4);
+  const pressTex = new THREE.DataTexture(pressBytes, PRESS_RES, PRESS_RES, THREE.RGBAFormat);
+  pressTex.minFilter = THREE.LinearFilter;
+  pressTex.magFilter = THREE.LinearFilter;
+  pressTex.wrapS = THREE.ClampToEdgeWrapping;
+  pressTex.wrapT = THREE.ClampToEdgeWrapping;
+  pressTex.needsUpdate = true;
+
+  const stampPress = (wx: number, wz: number, radius = 1.05) => {
+    const cx = ((wx - PRESS_MIN_X) / PRESS_W) * PRESS_RES;
+    const cz = ((wz - PRESS_MIN_Z) / PRESS_D) * PRESS_RES;
+    const rp = (radius / PRESS_W) * PRESS_RES;
+    const x0 = Math.max(0, Math.floor(cx - rp));
+    const x1 = Math.min(PRESS_RES - 1, Math.ceil(cx + rp));
+    const z0 = Math.max(0, Math.floor(cz - rp));
+    const z1 = Math.min(PRESS_RES - 1, Math.ceil(cz + rp));
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - cx, z - cz) / rp;
+        if (d < 1) {
+          const val = Math.round(Math.min(1, (1 - d * d) * 1.15) * 255);
+          const idx = (z * PRESS_RES + x) * 4;
+          if (val > pressBytes[idx]) pressBytes[idx] = val;
+        }
+      }
+    }
+    pressTex.needsUpdate = true;
+  };
+
+  // Uniform switch for ground tone so `lawn` / `verge` / `meadow` / `beach` match blade roots seamlessly!
+  const uBeach = uniform(activeKind === 'beach' ? 1 : 0);
+  const uLawnTone = uniform(activeKind === 'lawn' ? 1 : 0);
+
   const groundColorFn = (w: any) => {
     const i = floor(w.mul(0.08));
     const f = fract(w.mul(0.08));
     const u = f.mul(f).mul(float(3).sub(f.mul(2)));
     const h = (p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.545));
     const n = mix(mix(h(i), h(i.add(vec2(1, 0))), u.x), mix(h(i.add(vec2(0, 1))), h(i.add(vec2(1, 1))), u.x), u.y);
-    const pathCenterZ = float(-13.5).add(sin(w.x.mul(0.14)).mul(3.8));
-    const onPath = smoothstep(1.65, 1.0, w.y.sub(pathCenterZ).abs());
-    const lush = mix(vec3(0.14, 0.24, 0.055), vec3(0.29, 0.36, 0.085), n);
-    const dry = mix(lush, vec3(0.46, 0.37, 0.14), smoothstep(0.55, 0.85, n).mul(0.42));
-    return mix(dry, vec3(0.64, 0.56, 0.42), onPath);
+    const grassLush = mix(vec3(0.14, 0.25, 0.055), vec3(0.27, 0.36, 0.085), n);
+    const meadowCol = mix(grassLush, vec3(0.42, 0.36, 0.14), smoothstep(0.55, 0.88, n).mul(0.28));
+    const lawnCol = mix(vec3(0.16, 0.31, 0.075), vec3(0.21, 0.36, 0.092), n);
+    const ripple = sin(w.x.mul(1.9).add(w.y.mul(0.75)).add(n.mul(3.5))).mul(0.035);
+    const sandCol = mix(vec3(0.56, 0.47, 0.30), vec3(0.67, 0.57, 0.37), n).add(vec3(ripple));
+    return mix(mix(meadowCol, lawnCol, uLawnTone), sandCol, uBeach);
   };
   const groundMat = new THREE.MeshLambertNodeMaterial();
-  groundMat.colorNode = vec4(groundColorFn(positionWorld.xz), float(1));
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), groundMat);
+  groundMat.colorNode = (() => {
+    const w = positionWorld.xz;
+    const pz = float(-14.5).add(sin(w.x.mul(0.13)).mul(3.4));
+    const onPath = smoothstep(1.5, 0.95, w.y.sub(pz).abs());
+    const gravel = mix(vec3(0.48, 0.43, 0.34), vec3(0.58, 0.52, 0.41), fract(sin(dot(floor(w.mul(6)), vec2(12.9, 78.2))).mul(43758.5)));
+    return vec4(mix(groundColorFn(w), gravel, onPath), float(1));
+  })();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Beveled stone curb + sunlit asphalt road along the right edge
-  const curbMat = new THREE.MeshStandardNodeMaterial({ color: 0xbfb399, roughness: 0.88 });
-  const curb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 120), curbMat);
-  curb.position.set(5.35, 0.09, -20);
+  // Subtle stone curb + country lane along right edge
+  const curb = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.17, 130),
+    new THREE.MeshStandardNodeMaterial({ color: 0xbfb399, roughness: 0.90 }),
+  );
+  curb.position.set(5.35, 0.085, -24);
   curb.castShadow = true;
   curb.receiveShadow = true;
   scene.add(curb);
-  const roadMat = new THREE.MeshStandardNodeMaterial({ color: 0x4b4e54, roughness: 0.86 });
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(8, 120), roadMat);
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.5, 130),
+    new THREE.MeshStandardNodeMaterial({ color: 0x45484f, roughness: 0.88 }),
+  );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(9.5, 0.02, -20);
+  road.position.set(9.75, 0.015, -24);
   road.receiveShadow = true;
   scene.add(road);
-  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 120), new THREE.MeshBasicNodeMaterial({ color: 0xe9e2cf }));
-  stripe.rotation.x = -Math.PI / 2;
-  stripe.position.set(5.88, 0.025, -20);
-  scene.add(stripe);
+  const roadLine = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.14, 130),
+    new THREE.MeshBasicNodeMaterial({ color: 0xe3dcc8 }),
+  );
+  roadLine.rotation.x = -Math.PI / 2;
+  roadLine.position.set(5.88, 0.022, -24);
+  scene.add(roadLine);
 
-  // Sculptural coastal town backdrop houses + shade trees casting crisp shadows across the lawn
-  scene.add(makeShadeTree(7.8, -11.5, 1.35));
-  scene.add(makeShadeTree(-8.5, -22.0, 1.25));
-  scene.add(makeShadeTree(2.8, -31.0, 1.15));
-  const houseColors = [0xe8d9bf, 0xdfb49b, 0xdfe4d8, 0xedd3a9];
-  const roofMat = new THREE.MeshStandardNodeMaterial({ color: 0xb36947, roughness: 0.88 });
-  const winMat = new THREE.MeshBasicNodeMaterial({ color: 0x3b4d63 });
-  for (let i = 0; i < 6; i++) {
-    const h = 4.6 + (i % 3) * 1.6;
-    const x = -22 + i * 7.6, z = -48 - (i % 2) * 3.5;
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(5.8, h, 5.2),
-      new THREE.MeshStandardNodeMaterial({ color: houseColors[i % houseColors.length], roughness: 0.86 }),
-    );
-    m.position.set(x, h * 0.5, z);
-    m.receiveShadow = true;
-    scene.add(m);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.5, 5.6), roofMat);
-    roof.position.set(x, h + 0.25, z);
-    scene.add(roof);
-    for (let wx = -1.6; wx <= 1.61; wx += 1.6) {
-      const wn = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.05), winMat);
-      wn.position.set(x + wx, h * 0.62, z + 2.63);
-      scene.add(wn);
-    }
-  }
+  scene.add(makeWoodenFence());
 
   const car = makeParkedCar();
   car.position.set(7.6, 0, -2.5);
   car.visible = camMode === 'chase';
   scene.add(car);
 
-  // Build our dense Round-2 Stylized Grass!
-  const mask = buildParkMask();
+  // Engine's own procedural trees (`DesignedTree` + `grove` from `src/experimental/trees/`).
+  const maps = treeMaps(tier !== 'phone');
+  const treeTier = tier === 'phone' ? 'phone' : 'high';
+  const rest = () => Promise.resolve();
+  const specs: { preset: 'oak_medium' | 'pine_large' | 'aspen_medium' | 'bush_1'; years: number; seed: number; plants: Plant[] }[] = [
+    { preset: 'oak_medium', years: 75, seed: 401, plants: [{ x: -11.5, y: 0, z: -22.5, yaw: 0.6, scale: 1.05 }, { x: 16.5, y: 0, z: -23.0, yaw: 2.1, scale: 1.06 }, { x: -24.0, y: 0, z: -34.0, yaw: 1.4, scale: 1.15 }] },
+    { preset: 'pine_large', years: 80, seed: 509, plants: [{ x: -19.0, y: 0, z: -26.5, yaw: 0.3, scale: 1.08 }, { x: 1.5, y: 0, z: -31.5, yaw: 1.8, scale: 1.02 }, { x: 22.0, y: 0, z: -35.0, yaw: 2.7, scale: 1.12 }, { x: -6.5, y: 0, z: -39.0, yaw: 0.9, scale: 1.18 }] },
+    { preset: 'aspen_medium', years: 65, seed: 617, plants: [{ x: -3.2, y: 0, z: -23.5, yaw: 1.1, scale: 0.98 }, { x: 18.8, y: 0, z: -29.5, yaw: 2.9, scale: 0.96 }] },
+    { preset: 'bush_1', years: 35, seed: 733, plants: [{ x: -7.8, y: 0, z: -17.0, yaw: 0.4, scale: 0.95 }, { x: 3.4, y: 0, z: -17.8, yaw: 1.7, scale: 0.85 }, { x: -15.5, y: 0, z: -18.2, yaw: 2.5, scale: 1.05 }] },
+  ];
+  const stand: { tree: DesignedTree; plants: Plant[] }[] = [];
+  for (const s of specs) {
+    const tree = await inSteps(DesignedTree.steps({ preset: s.preset, years: s.years, seed: s.seed }, treeTier), rest);
+    await inSteps(maps.steps(tree.shape), rest);
+    stand.push({ tree, plants: s.plants });
+  }
+  const forest = grove(stand, maps);
+  scene.add(forest.group);
+
+  // Build grass mask & stylized grass system wired to live drag-press texture!
+  const maskRgba = new Uint8Array(MASK_RES * MASK_RES * 4);
+  paintMask(maskRgba, activeKind);
+  const maskTex = new THREE.DataTexture(maskRgba, MASK_RES, MASK_RES, THREE.RGBAFormat);
+  maskTex.type = THREE.UnsignedByteType;
+  maskTex.colorSpace = THREE.NoColorSpace;
+  maskTex.needsUpdate = true;
+
+  const deformNode = (wz: any) => {
+    const uvP = vec2(
+      wz.x.sub(PRESS_MIN_X).div(PRESS_W),
+      wz.y.sub(PRESS_MIN_Z).div(PRESS_D),
+    );
+    const inside = uvP.x.greaterThan(0).and(uvP.x.lessThan(1)).and(uvP.y.greaterThan(0)).and(uvP.y.lessThan(1));
+    const s = texture(pressTex).sample(clamp(uvP, 0, 1));
+    return { deform: s, fade: float(1), enabled: inside.select(float(1), float(0)) };
+  };
+
   const grass = createStylizedGrass({
     tier,
-    mask,
+    mask: { texture: maskTex, minX: MASK_MIN_X, minZ: MASK_MIN_Z, width: MASK_W, depth: MASK_D },
     groundColorNode: groundColorFn,
+    deformNode,
     season: 'Summer',
+    heightScale,
     baseY: 0.004,
     receiveShadow: true,
     painterly: true,
   });
   scene.add(grass.group);
 
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.15, 260);
+  const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.15, 6000);
   const applyCam = () => {
     car.visible = camMode === 'chase';
     if (camMode === 'chase') {
-      camera.position.set(4.6, 2.35, 3.6);
-      camera.lookAt(1.8, 0.65, -14.0);
+      camera.position.set(4.5, 2.25, 3.6);
+      camera.lookAt(1.4, 0.8, -15.0);
     } else {
-      camera.position.set(2.8, 1.38, 1.2);
-      camera.lookAt(-0.4, 0.55, -14.0);
+      camera.position.set(2.4, 1.42, 1.2);
+      camera.lookAt(-0.8, 0.72, -16.0);
     }
     camera.updateMatrixWorld();
     for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-cam]')) {
       b.classList.toggle('active', b.dataset.cam === camMode);
     }
   };
+  const applyKind = (k: DemoKind) => {
+    activeKind = k;
+    paintMask(maskRgba, k);
+    maskTex.needsUpdate = true;
+    uBeach.value = k === 'beach' ? 1 : 0;
+    uLawnTone.value = k === 'lawn' ? 1 : 0;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-kind]')) {
+      b.classList.toggle('active', b.dataset.kind === k);
+    }
+  };
   applyCam();
+  applyKind(activeKind);
+
   for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-cam]')) {
-    b.addEventListener('click', () => {
-      camMode = b.dataset.cam as 'standing' | 'chase';
-      applyCam();
-    });
+    b.addEventListener('click', () => { camMode = b.dataset.cam as 'standing' | 'chase'; applyCam(); });
   }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-kind]')) {
+    b.addEventListener('click', () => applyKind(b.dataset.kind as DemoKind));
+  }
+  windInput.value = String(windSpeed);
+  windVal.textContent = `${windSpeed.toFixed(1)} m/s`;
+  windInput.addEventListener('input', () => {
+    windSpeed = Number(windInput.value);
+    windVal.textContent = `${windSpeed.toFixed(1)} m/s`;
+  });
+  heightInput.value = String(heightScale);
+  heightVal.textContent = `${heightScale.toFixed(2)}×`;
+  heightInput.addEventListener('input', () => {
+    heightScale = Number(heightInput.value);
+    heightVal.textContent = `${heightScale.toFixed(2)}×`;
+    grass.setHeightScale(heightScale);
+  });
+
+  // Drag-to-press raycaster against y = 0 ground plane
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hitPt = new THREE.Vector3();
+  let dragging = false;
+  const pressAtEvent = (e: PointerEvent) => {
+    ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+      stampPress(hitPt.x, hitPt.z, 1.15);
+    }
+  };
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; pressAtEvent(e); });
+  window.addEventListener('pointermove', (e) => { if (dragging) pressAtEvent(e); });
+  window.addEventListener('pointerup', () => { dragging = false; });
 
   window.addEventListener('resize', () => {
     const r = Math.min(window.devicePixelRatio || 1, tier === 'phone' ? 1.5 : 2);
@@ -322,22 +429,26 @@ async function boot(): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
   });
 
+  await forest.warm(renderer, scene, camera);
+
   const env = {
     time: 0,
-    windX: 3.1,
-    windZ: 0.85,
+    windX: windSpeed * 0.96,
+    windZ: windSpeed * 0.28,
     rain: 0,
-    dew: 0.25,
+    dew: 0.22,
     snowCover: 0,
     night: 0,
     season: 'Summer' as const,
+    heightScale,
     sunDir: skySunDir,
-    sunColor: new THREE.Color(1.0, 0.90, 0.70),
+    sunColor: new THREE.Color(1.0, 0.90, 0.72),
   };
 
   let tPrev = performance.now();
   let frameCount = 0;
   let lastHud = 0;
+  let decayAcc = 0;
   const dtSamples: number[] = [];
   const backendName = forceWebGL ? 'WebGL 2' : (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
 
@@ -345,6 +456,26 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.1, (now - tPrev) / 1000);
     tPrev = now;
     env.time += dt;
+    env.windX = windSpeed * 0.96;
+    env.windZ = windSpeed * 0.28;
+    env.heightScale = heightScale;
+
+    // Gentle spring recovery for trodden grass (~8 s)
+    decayAcc += dt;
+    if (decayAcc > 0.12) {
+      let dirty = false;
+      const stepSub = Math.max(1, Math.round(decayAcc * 32));
+      decayAcc = 0;
+      for (let i = 0; i < pressBytes.length; i += 4) {
+        if (pressBytes[i] > 0) {
+          pressBytes[i] = Math.max(0, pressBytes[i] - stepSub);
+          dirty = true;
+        }
+      }
+      if (dirty) pressTex.needsUpdate = true;
+    }
+
+    forest.update(camera, dt, Math.max(0.1, windSpeed * 0.25), 1, -1);
     grass.update(camera, env);
     renderer.render(scene, camera);
     dtSamples.push(dt * 1000);
@@ -356,22 +487,33 @@ async function boot(): Promise<void> {
       const med = sorted[sorted.length >> 1] ?? 0;
       hudEl.innerHTML =
         `<b>Stylized Standing Grass</b>` +
-        `${backendName} · ${tier} · ${camMode}<br>` +
+        `${backendName} · ${tier} · ${activeKind}<br>` +
         `${grass.drawCount} draws · ${grass.triangleCount.toLocaleString()} tris<br>` +
-        `${grass.instanceCount.toLocaleString()} clumps · frame ${med.toFixed(1)} ms`;
+        `frame ${med.toFixed(1)} ms` +
+        `<span class="hint">Drag across the grass to press it flat</span>`;
     }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 
   (window as unknown as Record<string, unknown>).__grassLab = {
-    ready: () => frameCount >= 6,
+    ready: () => frameCount >= 8,
     setCam: (m: 'standing' | 'chase') => { camMode = m; applyCam(); },
+    setKind: (k: DemoKind) => applyKind(k),
+    setWind: (v: number) => { windSpeed = v; windInput.value = String(v); windVal.textContent = `${v.toFixed(1)} m/s`; },
+    setHeight: (v: number) => { heightScale = v; heightInput.value = String(v); heightVal.textContent = `${v.toFixed(2)}×`; grass.setHeightScale(v); },
+    pressLine: (x0: number, z0: number, x1: number, z1: number, r = 1.05) => {
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 16;
+        stampPress(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, r);
+      }
+    },
     stats: () => {
       const sorted = [...dtSamples].sort((a, b) => a - b);
       return {
         backend: backendName,
         tier,
+        kind: activeKind,
         cam: camMode,
         draws: grass.drawCount,
         tris: grass.triangleCount,
@@ -383,7 +525,10 @@ async function boot(): Promise<void> {
 
   window.addEventListener('beforeunload', () => {
     grass.dispose();
-    mask.texture.dispose();
+    forest.dispose();
+    atmosphere.dispose();
+    maskTex.dispose();
+    pressTex.dispose();
     renderer.dispose();
   });
 }
