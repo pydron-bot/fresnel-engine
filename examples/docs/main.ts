@@ -282,6 +282,11 @@ dialog.addEventListener('click', (event) => {
   if (target === dialog || target.closest('a')?.pathname === location.pathname) dialog.close();
 });
 dialog.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    // One press closes; a search field would first take one to empty itself.
+    event.preventDefault();
+    dialog.close();
+  }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   const stops = [field, ...found.querySelectorAll<HTMLElement>('a')];
   const at = stops.indexOf(document.activeElement as HTMLElement);
