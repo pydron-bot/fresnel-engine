@@ -253,3 +253,21 @@ it('explains how to recover when only the interpolated curve leaves the tiles', 
   expect(() => project.edit((ds) => ds.push({ ...straight(), points }))).toThrow(/Undo the last point/);
   expect(project.canUndo).toBe(false);
 });
+
+it('keeps bridge supports off the street and its sidewalks', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  const lower = cross();
+  lower.points.forEach((p) => (p.x = 4));
+  const mesh = roadMesh(new RoadProject(flat, [straight(6), lower]));
+  const positions = mesh.geometry.getAttribute('position');
+  let piers = 0;
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) > -1.3) continue;
+    piers++;
+    expect(Math.abs(positions.getX(i) - 4)).toBeGreaterThan(5);
+  }
+  expect(piers).toBeGreaterThan(0);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
