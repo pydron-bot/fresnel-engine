@@ -3,7 +3,7 @@ import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
-import { plantsKnown, withPlants } from './curbsidePlants';
+import { plantsKnown, plantsQuestion, withPlants } from './curbsidePlants';
 import type { CurbsideMapId } from '../curbside-city/places/ids';
 import { listWorlds } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
@@ -628,14 +628,8 @@ el('reset').onclick = () => {
 el('export').onclick = () => {
   if (!doc) return;
   const plants = plantsKnown(doc.map),
-    missing = doc.map.plantingUnsure;
-  if (missing) {
-    const ask =
-      `This draft is from before Studio kept track of the ${plants} street plants the game adds to ${doc.map.name}. ` +
-      `${missing} of them had been moved, changed or removed. ` +
-      'The game will show the plants just as they are in this draft. Export it?';
-    if (!confirm(ask)) return status('Not exported');
-  }
+    ask = plantsQuestion(doc.map);
+  if (ask && !confirm(ask)) return status('Not exported');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([doc.exportForGame()], { type: 'application/json' }));
   a.download = doc.map.id + '.json';

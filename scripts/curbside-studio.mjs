@@ -70,7 +70,7 @@ try {
   assert.equal(await page.locator('#status').innerText(), 'Not exported');
   page.once('dialog', (d) => (asked.push(d.message()), d.accept()));
   const asDrawn = await saveFile();
-  assert.match(asked[0], /96 street plants.*1 of them had been moved/);
+  assert.match(asked[0], /96 street plants.*1 of them is not where/);
   assert.equal(asked.length, 2);
   assert.deepEqual([asDrawn.props.length, asDrawn.planting.length], [old.props.length - 95, 95]);
   await page.evaluate(() => localStorage.removeItem('studio:curbside:1:northridge'));

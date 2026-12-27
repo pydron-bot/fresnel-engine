@@ -7,9 +7,10 @@ import { withLinks } from '../examples/curbside-city/travel/links';
 import type { MapFile, MapProp } from '../examples/curbside-city/workshop/mapFile';
 import { encodeMap, readMap } from '../examples/curbside-city/workshop/roads';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
-import { withPlants, type StudioMap } from '../examples/studio/curbsidePlants';
+import { fileForGame, withPlants, type StudioMap } from '../examples/studio/curbsidePlants';
 import { publishBundle, readBundle } from '../examples/studio/director/release';
 import { shippedMap } from '../examples/studio/project/editors';
+import { curbsideProjects } from '../examples/studio/projects';
 import type { CityMapFile } from '../src/kits/urban/index';
 
 type Id = (typeof PLACE_IDS)[number];
@@ -45,6 +46,8 @@ const spots = (props: readonly MapProp[]) => props.map((p) => `${p.kind} ${p.x} 
 
 describe.each(PLACE_IDS)('%s through Studio', (id) => {
   it('goes back into the game as it came, in the same order', () => {
+    // (The file Export writes, not a draft or a file of a project folder: those have the plants among the props.)
+    expect(shipped(id).props.some((p) => p.planted)).toBe(false);
     const doc = open(id), file = exported(doc);
     // The file is the shipped one, with its plants beside its props.
     const { planting, ...rest } = file;
@@ -130,8 +133,36 @@ describe.each(planted)('%s, its plants', (id) => {
     expect(doc.map.plantingUnsure).toBe(2);
     const file = exported(doc);
     expect(file).not.toHaveProperty('plantingUnsure');
-    expect(plantsOf(file, id)).toEqual(known.filter((_, i) => i !== 2 && i !== 9));
-    expect(file.props).toEqual([...bare(id).props, moved]);
+    // The moved one is still a plant, by its place in the list: nothing before the plants shifts.
+    expect(plantsOf(file, id)).toEqual(known.map((p, i) => (i === 2 ? moved : p)).filter((_, i) => i !== 9));
+    expect(file.props).toEqual(bare(id).props);
+  });
+
+  it('takes nothing else for a plant in an old draft', () => {
+    const lamp: MapProp = { kind: 'streetlamp', x: 1, z: 2, heading: 0, scale: 1 };
+    const moved = { ...known[0], x: 5, z: 6 };
+    for (const [change, props, plants] of [
+      // Added after them, or the first one moved: nobody can tell that from something added.
+      [(p) => [moved, ...p.slice(1), lamp], [moved, lamp], known.slice(1)],
+      // A plant far from the others in the list, as no Studio left it.
+      [(p) => [p[0], ...Array(known.length).fill(lamp), ...p.slice(1)], Array(known.length).fill(lamp), known],
+    ] as [(p: MapProp[]) => MapProp[], MapProp[], MapProp[]][]) {
+      const file = exported(new CurbsideDocument(oldDraft(id, change)));
+      expect(file.props).toEqual([...bare(id).props, ...props]);
+      expect(plantsOf(file, id)).toEqual(plants);
+    }
+  });
+
+  it('gives the same file from Studio’s list of projects', () => {
+    const file = (text: string, key = 'studio:curbside:1:' + id) => curbsideProjects({ getItem: (k) => (k === key ? text : null) })[0].file!.forGame!();
+    const doc = asDefined(id);
+    doc.edit((m) => Object.assign(m.props[last + 4], { x: 1.5 }));
+    expect(file(doc.export())).toEqual({ text: doc.exportForGame() });
+    expect(file(encodeMap(readMap(asDefined(id).export())), 'fresnel-curbside-map-slot-1').ask).toBeUndefined();
+    const old = file(oldDraft(id, (p) => p.slice(1)));
+    expect(old.ask).toMatch(new RegExp(`adds ${known.length} street plants.* 1 of them is not`));
+    expect(plantsOf(JSON.parse(old.text), id)).toEqual(known.slice(1));
+    for (const text of ['{broken', 'null', '{"name":"Mine"}', JSON.stringify(bare(id))]) expect(fileForGame(text)).toEqual({ text });
   });
 
   it('leaves a map without any of them to the game', () => {

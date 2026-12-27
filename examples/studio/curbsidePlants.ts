@@ -32,14 +32,28 @@ export function markPlants(map: StudioMap): boolean {
     return true;
   }
   if (!isPlaceId(map.id)) return false;
-  const known = plantFinder(map.id);
-  let found = 0;
-  for (const p of map.props) if (p.planted || known(p)) (p.planted = true), found++;
-  if (!found) return false;
+  const known = plantFinder(map.id),
+    at = map.props.flatMap((p, i) => (p.planted || known(p) ? [i] : []));
+  if (!at.length) return false;
+  const missing = plantsKnown(map) - at.length;
+  // Studio put them at the end of the list in one run, and what is added goes after them: something else between two of
+  // them is one that was moved or changed.
+  const run = map.props.slice(at[0], at.at(-1)! + 1);
+  for (const p of run.length - at.length <= missing ? run : at.map((i) => map.props[i])) p.planted = true;
   map.planting = [];
-  const missing = plantsKnown(map) - found;
   if (missing > 0) map.plantingUnsure = missing;
   return true;
+}
+
+/** What to ask before a map goes to the game's folder. Undefined: nothing. */
+export function plantsQuestion(map: StudioMap): string | undefined {
+  const n = map.plantingUnsure;
+  if (!n) return undefined;
+  return (
+    `The game adds ${plantsKnown(map)} street plants to ${map.name}. In this map ${n} of them ` +
+    (n === 1 ? 'is not where it first stood: it was' : 'are not where they first stood: they were') +
+    ' moved, changed or removed. The game will show the plants just as they are here. Export it?'
+  );
 }
 
 /** The map for the game's folder: the marked plants in `planting`, everything else in `props`, each in its order. */
@@ -50,4 +64,17 @@ export function mapForGame({ plantingUnsure: _, ...map }: StudioMap): MapFile {
     props: map.props.filter((p) => !p.planted),
     planting: map.props.filter((p) => p.planted).map(({ planted: _mark, ...p }) => p),
   };
+}
+
+/** The same for a stored map, as text, with what to ask first. One that can't be read comes back as it is. */
+export function fileForGame(text: string): { text: string; ask?: string } {
+  let map: StudioMap;
+  try {
+    map = JSON.parse(text);
+  } catch {
+    return { text };
+  }
+  if (!Array.isArray(map?.props)) return { text };
+  markPlants(map);
+  return map.planting ? { text: JSON.stringify(mapForGame(map)), ask: plantsQuestion(map) } : { text };
 }
