@@ -774,6 +774,12 @@ export interface BakedProbeSampleOptions {
   minSkyFloor?: number;
   /** Overall multiplier on probe irradiance. Default `1.0`. */
   gain?: number;
+  /** Smooth perimeter fade width (metres) outside the probe grid bounds so ramps/doors never show a hard edge. Default `2.5 m`. */
+  fadeMargin?: number;
+  /** Multiplier on painted-wall/floor RGB bounce bleed (`0..1.5`). Default `0.9`. */
+  bleedStrength?: number;
+  /** Exterior sky-ambient weight blended in as `fadeMargin` reaches 0 outside the grid, preventing dark outdoor silhouettes. Default `0`. */
+  outsideSky?: number;
 }
 
 /**
@@ -796,6 +802,9 @@ export function createBakedProbeIrradianceNode(
   const normalOffset = opts.normalOffset ?? 0.55;
   const minSkyFloor = opts.minSkyFloor ?? 0.18;
   const gain = opts.gain ?? 1.0;
+  const fadeMargin = opts.fadeMargin ?? 2.5;
+  const bleedStrength = opts.bleedStrength ?? 0.9;
+  const outsideSky = opts.outsideSky ?? 0;
 
   const spanX = Math.max(0.001, grid.max[0] - grid.min[0]);
   const spanY = Math.max(0.001, grid.max[1] - grid.min[1]);
@@ -803,6 +812,16 @@ export function createBakedProbeIrradianceNode(
 
   return Fn(() => {
     const sp = worldPosNode.add(worldNormalNode.mul(normalOffset));
+    // Smooth cosine-like perimeter fade past `[grid.min, grid.max]` so cars/people crossing ramps or doors never pop!
+    const outX = max(max(float(grid.min[0]).sub(sp.x), sp.x.sub(grid.max[0])), float(0));
+    const outY = max(max(float(grid.min[1]).sub(sp.y), sp.y.sub(grid.max[1])), float(0));
+    const outZ = max(max(float(grid.min[2]).sub(sp.z), sp.z.sub(grid.max[2])), float(0));
+    const outDist = max(max(outX, outY), outZ);
+    const perimeterFade = fadeMargin > 0.001
+      ? float(1).sub(outDist.div(float(fadeMargin)).clamp(0, 1))
+      : float(1);
+    const smoothFade = perimeterFade.mul(perimeterFade).mul(float(3).sub(perimeterFade.mul(2)));
+
     const fx = clamp(sp.x.sub(grid.min[0]).div(spanX).mul(Math.max(1, nx - 1)), 0, Math.max(0, nx - 1.001));
     const fy = clamp(sp.y.sub(grid.min[1]).div(spanY).mul(Math.max(1, ny - 1)), 0, Math.max(0, ny - 1.001));
     const fz = clamp(sp.z.sub(grid.min[2]).div(spanZ).mul(Math.max(1, nz - 1)), 0, Math.max(0, nz - 1.001));
@@ -815,6 +834,7 @@ export function createBakedProbeIrradianceNode(
     const tz = fz.sub(iz0);
 
     let acc: N = vec4(0, 0, 0, 0);
+    let tintAcc: N = vec3(0, 0, 0);
     let wSum: N = float(0);
 
     for (let dz = 0; dz <= 1; dz++) {
@@ -836,6 +856,7 @@ export function createBakedProbeIrradianceNode(
           const valid = step(0.5, mask.r);
           const w = wx.mul(wy).mul(wz).mul(valid);
           acc = acc.add(vals.mul(w));
+          tintAcc = tintAcc.add(mask.gba.mul(w));
           wSum = wSum.add(w);
         }
       }
@@ -844,17 +865,23 @@ export function createBakedProbeIrradianceNode(
     const hasValid = step(1e-4, wSum);
     const safeW = max(wSum, float(1e-4));
     const norm = acc.div(safeW);
+    const rawTint = mix(vec3(1, 1, 1), tintAcc.div(safeW), hasValid);
+    // Lift & normalize subtle RGB color-bleed from painted walls/floors/rugs onto moving cars & people!
+    const tintMax = max(max(rawTint.r, rawTint.g), max(rawTint.b, float(0.25)));
+    const bleed = mix(vec3(1, 1, 1), rawTint.div(tintMax), float(bleedStrength));
     const skyRaw = mix(float(Math.max(0.28, minSkyFloor)), norm.r, hasValid);
     const skyV = max(skyRaw, float(minSkyFloor));
     const noonV = norm.g.mul(hasValid);
     const duskV = norm.b.mul(hasValid);
     const lampV = norm.a.mul(hasValid);
 
-    const sky = lu.uSkyColor.mul(skyV).mul(0.84);
-    const sunNoon = lu.uNoonBounceColor.mul(noonV).mul(1.12);
-    const sunDusk = lu.uDuskBounceColor.mul(duskV).mul(1.22);
+    const sky = lu.uSkyColor.mul(skyV).mul(0.84).mul(mix(vec3(1, 1, 1), bleed, float(0.55)));
+    const sunNoon = lu.uNoonBounceColor.mul(noonV).mul(1.12).mul(bleed);
+    const sunDusk = lu.uDuskBounceColor.mul(duskV).mul(1.22).mul(bleed);
     const lamp = lu.uLampColor.mul(lampV).mul(1.38);
-    return clamp(sky.add(sunNoon).add(sunDusk).add(lamp).mul(gain).mul(lu.uBakedMix), 0, 2.5);
+    const indoor = sky.add(sunNoon).add(sunDusk).add(lamp).mul(gain);
+    const outdoor = lu.uSkyColor.mul(float(outsideSky));
+    return clamp(mix(outdoor, indoor, smoothFade).mul(lu.uBakedMix), 0, 2.5);
   })();
 }
 
