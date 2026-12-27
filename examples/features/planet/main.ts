@@ -330,7 +330,7 @@ await renderer.setAnimationLoop(loop);
 await load.done();
 waited = 0;
 
-const stats = () => ({ backend: first.name, ...planet.stats, draws: renderer.info.render.drawCalls, all: renderer.info.render.triangles, climb: journey.climb, height: journey.height, altitude: journey.altitude, ground: journey.ground, exposure: planet.view.exposure.value, hour, auto });
+const stats = () => ({ frames: planet.frames, backend: first.name, ...planet.stats, draws: renderer.info.render.drawCalls, all: renderer.info.render.triangles, climb: journey.climb, height: journey.height, altitude: journey.altitude, ground: journey.ground, exposure: planet.view.exposure.value, hour, auto });
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats, journey, planet, visit: (id: string) => visit(PLACES.find((p) => p.id === id)!), takeOff, land,
   lose: () => {
