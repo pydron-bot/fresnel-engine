@@ -60,7 +60,7 @@ export function walk(who: Place, dx: number, dz: number): string | null {
 
 You say where you would like to go. You get back where you can go. Someone who walks at a wall at an angle slides along it.
 
-The engine's own actors do this for you. Hand them the world as the last argument:
+The engine's own actors do this for you, as in [the walk of Night Round](../start/first-game/2-walk.md#walls). Hand them the world as the last argument:
 
 ```ts with=scene
 import { CollisionWorld } from 'fresnel-engine';

@@ -120,4 +120,8 @@ Change the name in `app.json` and a color in the game. Raise `version` in `vite.
 
 A test builds the game with these three files, cuts the network and starts it again, in Chromium. Nobody has installed it on a real phone yet.
 
-That is the whole game. For the rest of the engine, look at [the words you will meet](../words.md) or open the [API reference](https://deeek.org/fresnel-engine/learn/index.html).
+That is the whole game. What next?
+
+- **Know the engine better:** [how a frame is made](../../guides/frame.md), and [walls, rays and triggers](../../guides/walls-rays-triggers.md).
+- **Build inside one of our games:** [make a town of your own](../../games/make-a-town.md) for Curbside, or [an arena](../../games/make-an-arena.md) for TETHER.
+- **Look something up:** [the words you will meet](../words.md), or the [API reference](https://deeek.org/fresnel-engine/learn/index.html).

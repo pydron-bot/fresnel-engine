@@ -18,7 +18,7 @@ You can stop after any step. A scene with only the pipeline is fine.
 
 ## Before you begin
 
-[Night Round's zip](https://deeek.org/fresnel-engine/get/first-game.zip) has the engine inside and works as it is. To add the engine to a project of your own:
+[Night Round's zip](https://deeek.org/fresnel-engine/get/first-game.zip) has the engine inside and works as it is. Its [seven lessons](first-game/1-ground.md) build a whole game. To add the engine to a project of your own:
 
 1. Copy `vendor/fresnel-engine.tgz` from the zip into your project.
 2. Run `npm install ./vendor/fresnel-engine.tgz three@0.186.1`.

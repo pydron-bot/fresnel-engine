@@ -22,10 +22,10 @@ Short answers for words that the guides and the code use. The link leads to the 
 
 ## Time and movement
 
-- **Loop.** Calls your code again and again while the game runs: [`EngineLoop`](https://deeek.org/fresnel-engine/learn/index.html#core/EngineLoop).
+- **Loop.** Calls your code again and again while the game runs: [`EngineLoop`](https://deeek.org/fresnel-engine/learn/index.html#core/EngineLoop). All the words of this part come together in [How a frame is made](../guides/frame.md).
 - **Frame.** One picture on the screen.
 - **Fixed step.** A sixtieth of a second of game time. The game moves only in such steps, so it plays the same on a slow screen and a fast one.
-- **Alpha.** How far a frame lies between two fixed steps, from 0 to 1.
+- **Alpha.** How far a frame lies between two fixed steps, from 0 to 1: [between two steps](../guides/frame.md#between-two-steps).
 - **Interpolate.** Drawing something between its last two places, so that it glides.
 - **Yaw and pitch.** Two angles: turning left and right, and looking up and down. They count in radians. A half turn is about 3.14.
 - **Seed.** The number a [`SeededRandom`](https://deeek.org/fresnel-engine/learn/index.html#core/SeededRandom) starts from. The same seed gives the same numbers, and so the same forest.
@@ -36,7 +36,7 @@ Short answers for words that the guides and the code use. The link leads to the 
 - **Actor.** An object that moves something and draws it: a person ([`CharacterActor`](https://deeek.org/fresnel-engine/learn/index.html#characters/CharacterActor)) or a car ([`VehicleActor`](https://deeek.org/fresnel-engine/learn/index.html#vehicles/VehicleActor)).
 - **Rig.** What holds and moves something else. A camera rig follows a player: [`GameCameraRig`](https://deeek.org/fresnel-engine/learn/index.html#core/GameCameraRig). In a model, the rig is the bones under the skin.
 - **Clip.** One recorded movement of a model, such as walking or cheering.
-- **Collider.** The simple shape that stops others: a circle for a tree, a box for a house. A `CollisionWorld` holds them.
+- **Collider.** The simple shape that stops others: a circle for a tree, a box for a house. A `CollisionWorld` holds them: [Walls, rays and triggers](../guides/walls-rays-triggers.md).
 - **Rigid body.** A thing that falls, rolls and pushes others: [Rigid bodies and joints](../roadmap/physics-world.md).
 - **Ragdoll.** A body that falls limp instead of playing a clip.
 - **Navigation mesh.** The floor that people can walk on, cut into pieces, so that they can find a way over it: [Finding the way, and senses](../roadmap/navigation.md).
@@ -45,7 +45,7 @@ Short answers for words that the guides and the code use. The link leads to the 
 ## Files and releases
 
 - **Core and kits.** The core is `fresnel-engine`, which every game needs. A kit is a part for one sort of game, such as people, cars or towns: [what to import from where](get-the-engine.md#what-to-import-from-where).
-- **Supported and experimental.** A supported name never goes without a warning in an earlier release. An experimental one may change in any release: [Compatibility](../roadmap/compatibility.md).
+- **Supported and experimental.** A supported name never goes without a warning in an earlier release. An experimental one may change in any release: [Import paths and what is promised](../reference/import-paths.md).
 - **GLB.** A file with a 3D model, its materials and its clips.
 - **Build.** Making the files you publish out of the files you write: `npm run build`.
 - **Service worker.** A script that the browser keeps for your address. It stores the game for [offline play](first-game/7-online.md#make-it-an-app).

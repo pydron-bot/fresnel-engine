@@ -40,7 +40,7 @@ for (const side of [-230, 230]) {
 }
 ```
 
-A `CollisionWorld` knows circles and boxes seen from above. That is all a game on open ground needs. For things that fall, roll and stack there is [a physics world](../../roadmap/physics-world.md), which is still experimental.
+A `CollisionWorld` knows circles and boxes seen from above. That is all a game on open ground needs, and it can do more than stop you: [walls, rays and triggers](../../guides/walls-rays-triggers.md). For things that fall, roll and stack there is [a physics world](../../roadmap/physics-world.md), which is still experimental.
 
 ## The walker
 

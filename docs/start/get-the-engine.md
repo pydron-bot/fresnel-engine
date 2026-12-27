@@ -94,6 +94,8 @@ new EngineLoop({
 
 Always import three.js from `three/webgpu`, as the engine does. The materials whose names contain `Node` are the ones you can extend with [TSL](words.md#the-picture). A plain `MeshStandardMaterial` works too.
 
+Do you have a three.js scene already? [Coming from plain three.js](from-three.md) moves one over in three changes.
+
 ## Work in the repository
 
 Take this way to change the engine itself, or one of its games.
@@ -131,4 +133,4 @@ Install that file in the other project, as in step 2 above. Don't link the folde
 | `fresnel-engine/vite` | Helpers for `vite.config.ts` |
 | `fresnel-engine/experimental` | New things that may change in any release |
 
-`GamePipeline` and `GameSky` are in both of the first two. Every export, and where it comes from, is in the [API reference](https://deeek.org/fresnel-engine/learn/index.html).
+`GamePipeline` and `GameSky` are in both of the first two. [Import paths and what is promised](../reference/import-paths.md) says more about each path. Every export, and where it comes from, is in the [API reference](https://deeek.org/fresnel-engine/learn/index.html).

@@ -6,6 +6,8 @@ You know most of this already under other names. The big change is that there is
 
 If you would rather place things by hand, [Studio](../roadmap/studio-first-game.md) is an editor in the browser. It makes games of its own kind, and cannot open a game that you wrote in code.
 
+To build a small game step by step, begin with [the first lesson of Night Round](first-game/1-ground.md).
+
 ## The same script, twice
 
 In Unity:

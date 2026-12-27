@@ -6,9 +6,9 @@ Fresnel is a game engine for the browser, written in TypeScript on top of [three
 
 | | |
 | --- | --- |
-| **Write code** | [Documentation](https://deeek.org/fresnel-engine/docs/index.html): lessons, guides and examples you can run. [Night Round](https://deeek.org/fresnel-engine/get/first-game.zip) is a small game to unzip and change. |
+| **Write code** | [Documentation](https://deeek.org/fresnel-engine/docs/index.html): lessons, guides and examples you can run. [The first lesson](https://deeek.org/fresnel-engine/docs/night-round-1.html) starts Night Round, a small game, from [a starter to unzip](https://deeek.org/fresnel-engine/get/first-game.zip). |
 | **Use Studio** | [Open Studio](https://deeek.org/fresnel-engine/studio/home.html) in your browser and make a game without code. [Your first game](https://deeek.org/fresnel-engine/docs/first-studio-game.html) takes you through it. |
-| **Change a game** | Play [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html), then see how its [towns](https://deeek.org/fresnel-engine/docs/curbside-places.html) and [missions](https://deeek.org/fresnel-engine/docs/director.html) are made. |
+| **Change a game** | Play [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html), then [make a town of your own](https://deeek.org/fresnel-engine/docs/make-a-town.html) in the browser, or [a mission](https://deeek.org/fresnel-engine/docs/director.html). |
 
 **Status.** This is a release candidate of version 9 ([what changed](CHANGELOG.md)). Most of it is supported, and what sits in `fresnel-engine/experimental` may change in any release: [what is promised](docs/reference/import-paths.md). The engine is not on npm. Its three.js is `0.186.1`. Speed on real phones and graphics cards is [measured only in part](docs/roadmap/support.md).
 

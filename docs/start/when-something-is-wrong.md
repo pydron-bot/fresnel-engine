@@ -28,7 +28,7 @@ You see "Night is coming…" in small letters on white. The built page has found
 
 ## The walk twitches
 
-The game moves 60 times a second, and most screens don't draw in the same beat. Call `interpolate(alpha)` on every actor at the start of `onRender`, and give the camera `renderPosition` and `renderYaw`, not `position` and `yaw`.
+The game moves 60 times a second, and most screens don't draw in the same beat. Call `interpolate(alpha)` on every actor at the start of `onRender`, and give the camera `renderPosition` and `renderYaw`, not `position` and `yaw`. [How a frame is made](../guides/frame.md#between-two-steps) shows what happens between two steps.
 
 ## Walking backwards
 

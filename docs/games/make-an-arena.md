@@ -72,7 +72,7 @@ The game leaves relay points and shutters out of an Attack/Defend arena, though 
 
 ## Put it in the game
 
-An arena everyone gets, also online, is code in the repository.
+An arena everyone gets, also online, is code in the repository. [Get a copy of it](../start/get-the-engine.md#work-in-the-repository) first.
 
 1. Choose **Copy as TS** and paste the function into `examples/tethered/src/sim/map.ts`.
 2. In the same file, add `'twin-decks': twinDecks` to `MAPS` and `'twin-decks': { name: 'Twin Decks' }` to `MAP_META`. The key must be the `id` at the end of the function. With relay points or stages, `relay: true` or `assault: true` goes beside the name.

@@ -98,7 +98,7 @@ new EngineLoop({
 }).start();
 ```
 
-`EngineLoop` calls two functions. `onFixedUpdate` runs 60 times for each second of the game, on every screen. `onRender` runs once for each picture, as often as the screen can. What moves in the game belongs in the first, what you see in the second.
+`EngineLoop` calls two functions. `onFixedUpdate` runs 60 times for each second of the game, on every screen. `onRender` runs once for each picture, as often as the screen can. What moves in the game belongs in the first, what you see in the second. [How a frame is made](../../guides/frame.md) says why.
 
 Save. The camera glides along the trail: [step 1, live](../../../examples/first-game/index.html?step=1).
 

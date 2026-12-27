@@ -8,7 +8,7 @@ In [Steps and pictures](../../examples/frame-lab/index.html), two marbles take t
 
 ## Two functions
 
-`EngineLoop` calls both of them. This is the loop of the example:
+`EngineLoop` calls both of them. [The first lesson of Night Round](../start/first-game/1-ground.md#the-loop) builds a small one. This is the loop of the example:
 
 ```ts file=examples/frame-lab/main.ts#loop
 function step(dt: number): void {
