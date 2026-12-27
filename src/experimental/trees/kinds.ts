@@ -24,4 +24,4 @@ export const species = (preset: string) => (special(preset) ? preset : preset.sp
 
 /** The first flush has individual leaves or small compound leaves. */
 export const seedling = (preset: string, years: number) =>
-  years === 1 && ['ash', 'aspen', 'bush', 'oak'].includes(species(preset));
+  years <= 3 && ['ash', 'aspen', 'bush', 'oak'].includes(species(preset));

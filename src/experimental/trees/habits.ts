@@ -12,7 +12,11 @@ const late = (t: number) => 1 - (1 - t) ** 1.6;
 
 // Construct in fractions of final height. Parallel transport the ring frame around
 // elbows so ribs and the bark seam follow the bend rather than rotating in place.
-export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) => () => number): Steps<TreeShape> {
+export function* growKind(
+  preset: Kind,
+  recipe: TreeRecipe,
+  stream: (n: number) => () => number,
+): Steps<TreeShape> {
   const limbs: Limb[] = [],
     sprigs: Sprig[] = [];
   const stage = development(recipe),
@@ -214,7 +218,16 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
       yield 'canes';
     }
   } else {
-    const count = Math.max(1, Math.ceil(stage.limbs * recipe.limbs));
+    // A young column keeps its low shoots. Give the short leader enough
+    // axils to overlap even when it has very little secondary branching.
+    // Lateral shoots fill the space below the leader before secondary
+    // branches take over. Let a birch keep a taller, narrower crown than a cherry.
+    const birch = preset === 'birch',
+      cherry = preset === 'cherry_blossom';
+    const youth = willow || birch || cherry ? Math.max(0, 1 - stage.t / 0.62) : 0;
+    const flush = Math.min(1, (recipe.years - 1) / 4);
+    const buds = Math.max(stage.limbs, column ? 0.84 : youth ? (willow ? 0.48 : 0.56) * flush : 0);
+    const count = Math.max(1, Math.ceil(buds * recipe.limbs));
     const trunk = curve(18, (t) =>
       radial(phase)
         .multiplyScalar((column ? 0.012 : 0.044) * Math.sin(t * 2.8))
@@ -249,7 +262,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
                 ? 0.335
                 : 0.31) *
         (0.91 + recipe.irregularity * 0.76 * (r() - 0.5)) *
-        (1 - 0.62 * upright);
+        (1 - 0.62 * upright) *
+        (1 + youth * (cherry ? 0.22 : birch ? -0.23 * f : 0.07));
       const rise = upright * 0.12 + (column ? 0.26 * (1 - f) : flat ? 0.22 + (1 - f) * 0.18 : 0.19 + r() * 0.2);
       const tilt = ((recipe.angle - (column ? 17 : flat ? 68 : 45)) * Math.PI) / 180;
       const path = curve(9, (t) =>
@@ -268,11 +282,11 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           ),
       );
       stem(1, path, (t) => (fat ? 0.035 : column ? 0.005 : 0.014) * (1 - 0.9 * t), 0, 1, id, dead);
-      for (let j = 0; j < Math.ceil((column ? 4 : 7) * stage.limbs); j++) {
+      for (let j = 0; j < Math.ceil((column ? 4 : 7) * buds); j++) {
         // A young bough has few twigs. They begin at its end, which would be a bare spike otherwise.
         const start = path[column ? 4 + j : 9 - (j % 6)],
           angle = a + (r() - 0.5) * 3.3;
-        const width = column ? 0.036 : flat ? 0.164 : 0.109;
+        const width = column ? 0.036 : flat ? 0.164 : 0.109 * (1 - 0.29 * youth);
         const tip = start
           .clone()
           .addScaledVector(radial(angle), width * (0.5 + 0.65 * r()))
@@ -289,7 +303,7 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
           );
         if (dead) continue;
         if (willow) {
-          const length = 0.27 + r() * 0.32,
+          const length = (0.27 + r() * 0.32) * (1 - 0.32 * youth),
             tipDir = radial(angle);
           for (let k = 0; k < 3; k++) {
             // The strands of a low bough end above the ground.
@@ -307,7 +321,13 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
               );
           }
           cluster(tip, 900 + i * 10 + j, 0.03, 5);
-        } else cluster(tip, 900 + i * 10 + j, column ? 0.033 : flat ? 0.06 : fat ? 0.048 : 0.079, column ? 8 : 17);
+        } else
+          cluster(
+            tip,
+            900 + i * 10 + j,
+            column ? 0.033 : flat ? 0.06 : fat ? 0.048 : 0.079 * (1 - 0.22 * youth),
+            column ? 8 : Math.round(17 - 6 * youth),
+          );
       }
       yield 'crown';
     }
@@ -321,7 +341,8 @@ export function* growKind(preset: Kind, recipe: TreeRecipe, stream: (n: number) 
   for (const limb of limbs)
     for (const s of limb.sections) {
       place(s.point);
-      s.radius *= height * (cactus ? 1 : stage.girth);
+      s.radius *=
+        height * (cactus ? 1 : stage.girth) * (fat ? 0.11 + 0.89 * Math.min(1, recipe.years / 48) ** 1.65 : 1);
     }
   for (const sprig of sprigs) {
     if (sprig.ribbon) for (const p of sprig.ribbon) place(p);
