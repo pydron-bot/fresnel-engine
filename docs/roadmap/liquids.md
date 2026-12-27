@@ -52,6 +52,7 @@ requestAnimationFrame(function frame(now) {
 
 - **Speed.** The liquid moves in steps of 1/60 s, so it runs equally fast on a 60 Hz and a 120 Hz screen. A slow device gets two steps a picture at most. Then the liquid slows down, and `getStats().timeScale` falls below 1.
 - **It is calmer than real water.** With WebGPU it moves at about a third of real speed, with WebGL 2 at about two thirds. That suits a small tank. The objects fall at full speed.
+- **Objects** push the liquid, and the liquid pushes back a few steps later, without waiting for the graphics chip. An object floats as deep as its `density` says, on every tier.
 - **Materials.** Changing the material changes numbers only. Every shader is made in `init()`.
 - **A lost device.** The liquid stops, and the function you gave as the third argument hears `'lost'`. Then everything is built again, with the same material from its start and the same objects, and you hear `'back'`. After four failed tries it is `'gone'`. With WebGL 2 it goes on from where it stopped.
 
@@ -77,5 +78,7 @@ One picture of water at 1920 × 1080 took a Quadro P1000 4.5 ms on High and 10.1
 
 - The tank is 1.6 m wide, 1 m deep and 0.95 m high. Its shape and the room are fixed.
 - One material at a time.
+- Water loses height when it is thrown about, until **Reset**. The objects follow it down.
+- The duck and the crate were not timed on a graphics card since they learned to float as they should.
 - The five materials, the three objects and all looks may still change.
-- `npx vitest run tests/liquids.test.ts` checks the solver, the pace and the way back from a lost device, on a pretend graphics chip. `node scripts/smoke.mjs --only=feature-liquids` opens the built page on both backends.
+- `npx vitest run tests/liquids.test.ts` checks the solver, the pace and the way back from a lost device, on a pretend graphics chip. `node scripts/smoke.mjs --only=feature-liquids` opens the built page on both backends. `node scripts/liquids-float-check.mjs` drops a duck and a crate into the tank and says where they come to rest. With `--rough=1` it also sends waves and tilts the tank.

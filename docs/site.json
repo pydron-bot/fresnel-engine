@@ -1180,8 +1180,7 @@
               "reader": "studio",
               "live": [
                 "studio-worlds"
-              ],
-              "status": "experimental"
+              ]
             }
           ]
         },
