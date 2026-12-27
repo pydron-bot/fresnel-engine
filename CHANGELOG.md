@@ -1,5 +1,29 @@
 # Changelog
 
+## 9.0.0-rc.91
+
+### Documentation to read on a phone, and a first game to build
+
+**Documentation**
+
+- [The documentation](https://deeek.org/fresnel-engine/docs/index.html) has a home on the site: 31 guides with a menu, a search that knows other engines' words and forgives typing mistakes, code to copy, light and dark. It works without a network and prints well.
+- Every code sample on its pages is compiled, every link is followed and every page is opened at phone size before a release.
+- Mistakes corrected in the migration guide, the architecture overview, the module list and the guide to Curbside's places.
+
+**Night Round**
+
+- [A small game](https://deeek.org/fresnel-engine/first-game/index.html) to learn the engine with: walk or drive over the hills and light six beacons before dark. Ten steps of about 20 to 45 lines each, from bare ground to a finished game with sound and touch. `?step=1` to `?step=10` plays each one.
+- [The starter project](https://deeek.org/fresnel-engine/get/first-game.zip) holds the engine, so it needs no account and no checkout. The lessons that go with it follow in the next release.
+
+**Studio**
+
+- A Curbside town exported from Studio keeps its street plants as a list of their own, so the game no longer plants the City, Low Key or Northridge twice.
+- A start point that you move now counts in the City and Palmera too.
+
+**Limits**
+
+- Nobody has played Night Round on a real phone yet, and the documentation has only been checked in Chromium.
+
 ## 9.0.0-rc.90
 
 ### Eight new pages: a planet, a garden of splats, flocks, fur, open water, buildings, tracks and light
