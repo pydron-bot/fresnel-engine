@@ -24,14 +24,22 @@ function toned(u: FurUniforms, tone: V4): V3 {
   return u.main.mul(max(0, float(1).sub(light).sub(dark))).add(u.light.mul(light)).add(u.dark.mul(dark));
 }
 
+/** Close to the skin: the undercoat's colour, but light and dark fur keep more of their own. */
+const rooted = (u: FurUniforms, pure: V3, tone: V4): V3 => mix(pure.mul(0.8), u.base.mul(pure.mul(0.6).add(0.4)), max(0, float(1).sub(tone.x.mul(0.8)).sub(tone.y)).mul(0.8));
+/** Where to ask for the shadow: above the coat, or on the far side of a thin ear. */
+const shaded = (at: V3, normal: V3, coat: F, thin: F): V3 => (modelWorldMatrix.mul(vec4(at.add(normal.mul(mix(coat.mul(0.62).add(0.004), -0.03, thin))), 1)) as unknown as V4).xyz;
+
 /** What the vertex stage hands to the light. Plain names, one set for each material. */
 const handed = () => {
-  const along = varyingProperty('vec3', 'vFurAlong'), normal = varyingProperty('vec3', 'vFurNormal'), tint = varyingProperty('vec3', 'vFurTint'), spot = varyingProperty('vec4', 'vFurSpot'), shade = varyingProperty('vec3', 'vFurShade');
-  return { along, normal, tint, spot, shade };
+  const along = varyingProperty('vec3', 'vFurAlong'), normal = varyingProperty('vec3', 'vFurNormal'), tint = varyingProperty('vec3', 'vFurTint'), spot = varyingProperty('vec4', 'vFurSpot'), shade = varyingProperty('vec3', 'vFurShade'), thin = varyingProperty('float', 'vFurThin');
+  return { along, normal, tint, spot, shade, thin };
 };
 type Handed = ReturnType<typeof handed>;
 const eye = (v: V3): V3 => normalize((modelViewMatrix.mul(vec4(v, 0)) as unknown as V4).xyz);
-const spotOf = (h: Handed, u: FurUniforms) => (): StrandSpot => ({ along: normalize(h.along), normal: normalize(h.normal), height: h.spot.x, open: h.spot.y, wet: h.spot.z, shine: u.shine as unknown as F, glow: u.glow as unknown as F });
+const spotOf = (h: Handed, u: FurUniforms) => (): StrandSpot => ({ along: normalize(h.along), normal: normalize(h.normal), height: h.spot.x, open: h.spot.y, wet: h.spot.z, shine: u.shine as unknown as F, glow: u.glow as unknown as F, thin: h.thin });
+
+/** How deep a spot lies: 1 at the tips, less towards the skin, but in short fur nothing lies deep. */
+const lit = (u: FurUniforms, high: F, coat: F): F => float(1).sub(float(1).sub(high).mul(pow(coat.mul(u.scale).div(0.03).clamp(0, 1), 0.75).mul(0.88).add(0.12)));
 
 /** Wet hair is darker, and its colour deeper. */
 const wetted = (c: V3, wet: F): V3 => mix(c, pow(c, vec3(1.45)).mul(0.5), wet);
@@ -63,14 +71,14 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
     const high = t.mul(s.own).div(max(s.coat, 1e-5)).mul(1.02).min(1).toVar(), own = fract(root.seed.mul(23.3));
     const ticked = step(float(1).sub(u.ticking), fract(root.seed.mul(71.9))).mul(float(1).sub(s.under)).mul(smoothstep(0.5, 0.82, t)).mul(float(1).sub(tone.x));
     const pure = toned(u, tone).mul(mix(0.78, 1.18, own)).toVar();
-    const base = mix(pure, u.base.mul(pure.mul(0.5).add(0.5)), float(1).sub(tone.y).mul(0.85));
-    const grown = mix(base, pure, smoothstep(s.under.mul(0.3).add(0.05), s.under.mul(0.4).add(0.5), t)).toVar();
+    const grown = mix(rooted(u, pure, tone), pure, smoothstep(s.under.mul(0.3).add(0.05), s.under.mul(0.4).add(0.5), t)).toVar();
     const colour = frosted(u, mix(grown, u.dark, ticked.mul(0.75)), t, root.seed);
     h.tint.assign(wetted(colour, s.wet));
     h.along.assign((modelViewMatrix.mul(vec4(along, 0)) as unknown as V4).xyz);
     h.normal.assign(eye(root.normal));
-    h.spot.assign(vec4(high, tone.z, s.wet, wide.div(seen).mul(stays)));
-    h.shade.assign((modelWorldMatrix.mul(vec4(root.at.add(root.normal.mul(s.coat.mul(0.62).add(0.004))), 1)) as unknown as V4).xyz);
+    h.spot.assign(vec4(lit(u, high, s.coat), tone.z, s.wet, wide.div(seen).mul(stays)));
+    h.thin.assign(0);
+    h.shade.assign(shaded(root.at, root.normal, s.coat, float(0)));
     return at.add(side.mul(shape.x).mul(seen).div(u.scale).mul(0.5));
   })();
   if (o.shadow) return m;
@@ -91,22 +99,24 @@ function sprouts(p: V3, size: F | number): { near: F; own: F; other: F } {
 
 /** Layers of the coat, one over the other, with a spot for every hair. */
 export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, layers: number): NodeMaterial {
-  const h = handed(), rest = varyingProperty('vec4', 'vFurRest'), m = new FurMaterial('fur-shells', spotOf(h, u));
+  const h = handed(), rest = varyingProperty('vec4', 'vFurRest'), layer = varyingProperty('float', 'vFurLayer'), m = new FurMaterial('fur-shells', spotOf(h, u));
   m.positionNode = Fn(() => {
     const t = float(instanceIndex).add(1).div(layers), { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, t.mul(0.94), u), pure = toned(u, tone).toVar();
-    h.tint.assign(mix(mix(pure, u.base.mul(pure.mul(0.5).add(0.5)), float(1).sub(tone.y).mul(0.8)), pure, smoothstep(0.1, 0.6, t)));
+    h.tint.assign(mix(rooted(u, pure, tone), pure, smoothstep(0.1, 0.6, t)));
     h.along.assign((modelViewMatrix.mul(vec4(s.along, 0)) as unknown as V4).xyz);
     h.normal.assign(eye(root.normal));
-    h.spot.assign(vec4(t, tone.w, soaked(u, float(0.5)), tone.z));
-    h.shade.assign((modelWorldMatrix.mul(vec4(root.at.add(root.normal.mul(s.coat.mul(0.62).add(0.004))), 1)) as unknown as V4).xyz);
+    h.spot.assign(vec4(lit(u, t, s.coat), tone.w.min(1), soaked(u, float(0.5)), tone.z));
+    h.thin.assign(0);
+    h.shade.assign(shaded(root.at, root.normal, s.coat, float(0)));
     rest.assign(vec4(attribute<'vec3'>('position', 'vec3'), root.long.mul(u.scale)));
+    layer.assign(t);
     return s.at;
   })();
-  const fine = smoothstep(0.004, 0.02, rest.w).mul(0.5).add(0.5), t = h.spot.x, p = rest.xyz.mul(u.scale) as unknown as V3, hair = sprouts(p, fine.mul(0.0021)), tuft = sprouts(p, fine.mul(0.0085));
+  const fine = smoothstep(0.004, 0.02, rest.w).mul(0.5).add(0.5), t = layer, p = rest.xyz.mul(u.scale) as unknown as V3, hair = sprouts(p, fine.mul(0.0021)), tuft = sprouts(p, fine.mul(0.0085));
   // A strand ends at its own height, and lower the further it stands from the middle of its tuft.
-  const together = mix(u.clump.mul(0.75), 1, h.spot.z), ends = mix(float(1).sub(u.vary.mul(0.9)), 1, hair.own).mul(float(1).sub(tuft.near.mul(together).mul(1.05)).clamp(0.05, 1)), round = mix(0.52, 0.2, t.div(max(ends, 0.05)).min(1));
+  const together = mix(u.clump.mul(0.75), 1, h.spot.z), ends = mix(float(1).sub(u.vary.mul(0.9)), 1, hair.own).mul(float(1).sub(tuft.near.mul(together).mul(1.05)).clamp(0.05, 1)), round = mix(0.62, 0.24, t.div(max(ends, 0.05)).min(1));
   const seen = step(t, ends).mul(smoothstep(round, round.mul(0.7), hair.near));
-  m.colorNode = frosted(u, wetted(h.tint.mul(mix(0.74, 1.2, hair.other)), h.spot.z), t, hair.own);
+  m.colorNode = frosted(u, wetted(h.tint.mul(mix(0.84, 1.14, hair.other)), h.spot.z), t, hair.own);
   m.normalNode = normalize(h.normal);
   m.opacityNode = seen.mul(u.layers).mul(step(0.3, h.spot.w));
   m.alphaTest = 0.4;
@@ -122,11 +132,15 @@ export function skinMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
   m.positionNode = Fn(() => {
     // `positionLocal` of a skinned mesh has gone through three's own skinning already; this does it again from the start.
     const { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, float(0.6), u), pure = toned(u, tone);
-    h.tint.assign(mix(mix(u.base.mul(0.55), u.dark, tone.y).mul(mix(1, 0.6, soaked(u, float(0.5)))), pure, u.plain));
+    // Between short hairs the skin shows, so there it takes on their colour.
+    const short = smoothstep(0.02, 0.006, s.coat.mul(u.scale));
+    h.tint.assign(mix(mix(rooted(u, pure, tone).mul(0.62), pure.mul(0.8), short).mul(mix(1, 0.6, soaked(u, float(0.5)))), pure, u.plain));
     h.along.assign((modelViewMatrix.mul(vec4(s.along, 0)) as unknown as V4).xyz);
     h.normal.assign(eye(root.normal));
-    h.spot.assign(vec4(mix(0.1, 0.85, max(u.plain, float(1).sub(tone.z).mul(0.8))), tone.w, soaked(u, float(0.5)), 1));
-    h.shade.assign((modelWorldMatrix.mul(vec4(root.at.add(root.normal.mul(s.coat.mul(0.62).add(0.004))), 1)) as unknown as V4).xyz);
+    h.spot.assign(vec4(mix(lit(u, float(0.12), s.coat), 0.85, max(u.plain, float(1).sub(tone.z).mul(0.8))), tone.w.min(1), soaked(u, float(0.5)), 1));
+    const thin = max(tone.w.sub(1), 0);
+    h.thin.assign(thin);
+    h.shade.assign(shaded(root.at, root.normal, s.coat, thin));
     return mix(root.at, s.at, u.plain.mul(0.8));
   })();
   m.colorNode = h.tint;

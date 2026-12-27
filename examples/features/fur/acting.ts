@@ -116,7 +116,7 @@ export class Acting {
     if ((this.nextBlink -= dt) < 0) { this.slow = random.next() < 0.35; this.blink = 0; this.nextBlink = 2.4 + random.next() * 3.6; }
     this.blink += dt;
     const long = this.slow ? 1.15 : 0.26, blink = this.blink < long ? Math.sin((this.blink / long) * Math.PI) ** (this.slow ? 0.8 : 0.6) : 0;
-    this.shut.at = joy > 0.35 ? 0.42 + 0.54 * ease(0.35, 0.8, joy) : 0.05;
+    this.shut.at = joy > 0.35 ? 0.42 + 0.54 * ease(0.35, 0.8, joy) : 0.17;
     const shaken = this.shaking >= 0 ? ease(0, 0.12, this.shakes) * (1 - ease(0.8, 1, this.shakes)) : 0, closed = Math.max(this.shut.step(dt), blink, shaken);
     this.lids.left = closed;
     this.lids.right = Math.min(1, closed * (1 + 0.04 * joy));

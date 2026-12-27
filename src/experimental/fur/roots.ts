@@ -53,7 +53,7 @@ export function growRoots(mesh: GroomedMesh, count: number, { seed = 1, tuft = 1
     const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2], vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
     const size = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2, long = (comb[a * 4 + 3] + comb[b * 4 + 3] + comb[c * 4 + 3]) / 3, thick = (tone[a * 4 + 2] + tone[b * 4 + 2] + tone[c * 4 + 2]) / 3;
     area += size;
-    until[f] = sum += long <= 0 ? 0 : size * thick * Math.min(3.2, Math.pow(USUAL / long, 0.6));
+    until[f] = sum += long <= 0 ? 0 : size * thick * Math.min(5, Math.pow(USUAL / long, 0.8));
   }
   const n = sum > 0 ? count : 0, random = new SeededRandom(seed);
   const roots: FurRoots = { count: n, place: new Float32Array(n * 4), lie: new Int8Array(n * 12), tone: new Uint8Array(n * 8), corner: new Uint16Array(n * 4), bones: new Uint8Array(n * 4), longest, reach: 0, area };

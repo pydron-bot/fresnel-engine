@@ -25,7 +25,7 @@ export interface FurAt {
   dark: number;
   /** How thick it stands, 0 to 1 (default 1). */
   thick: number;
-  /** How much light reaches the place, 0 to 1 (default 1). */
+  /** How much light reaches the place, 0 to 1 (default 1). Above 1 the skin is thin and light shines through it: an ear is 2. */
   open: number;
 }
 export type FurGroom = (point: Vector3, normal: Vector3, out: FurAt, index: number) => void;

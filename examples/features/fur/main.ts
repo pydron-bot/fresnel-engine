@@ -22,8 +22,8 @@ const makeRenderer = async (onLost: () => void) => {
   const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: (m) => { if (!running) load.fail(m); }, onLost });
   const r = info.renderer;
   r.setPixelRatio(Math.min(computeSafePixelRatio(detectDevice()), small ? 1.6 : 2));
-  r.toneMapping = THREE.AgXToneMapping;
-  r.toneMappingExposure = 1.15;
+  r.toneMapping = THREE.NeutralToneMapping;
+  r.toneMappingExposure = 1;
   r.shadowMap.enabled = true;
   r.shadowMap.type = THREE.PCFShadowMap;
   r.info.autoReset = false;
@@ -39,7 +39,7 @@ await load.step('scene', '· growing fur');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, 0.1, 120), place = makePlace(scene, small);
 place.sun.shadow.camera.layers.enable(FUR_SHADOW_LAYER);
 
-const model = buildFox(small ? 1.75 : tier === 'medium' ? 1.3 : 1), geometry = new THREE.BufferGeometry();
+const model = buildFox(small ? 2.15 : tier === 'medium' ? 1.3 : 1), geometry = new THREE.BufferGeometry();
 geometry.setIndex(new THREE.BufferAttribute(model.position.length / 3 < 65_536 ? new Uint16Array(model.index) : model.index, 1));
 for (const [name, array, size] of [['position', model.position, 3], ['normal', model.normal, 3], ['skinIndex', model.skinIndex, 4], ['skinWeight', model.skinWeight, 4], ['furComb', model.comb, 4], ['furTone', model.tone, 4]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(array, size));
 const { bones, skeleton, root } = makeBones(), fox = new THREE.SkinnedMesh(geometry);
@@ -51,19 +51,19 @@ fox.frustumCulled = false;
 scene.add(fox);
 const coat = new FurCoat(fox, { coat: 'fox', tier, near: 2.6 });
 
-const face = makeFace({ on: (x, y, z) => new THREE.Vector3(...onFox(x, y, z)) }), head = bones.find((b) => b.name === 'head')!;
+const face = makeFace((x, y, z, above) => new THREE.Vector3(...onFox(x, y, z, above)), small), head = bones.find((b) => b.name === 'head')!;
 face.root.position.copy(head.getWorldPosition(new THREE.Vector3())).negate();
 head.add(face.root);
 
 // ---- The view: it turns round the fox when the drag starts beside it.
 const START = { yaw: 0.52, pitch: 0.075, zoom: 1 };
 let { yaw, pitch, zoom } = START;
-const middle = new THREE.Vector3(0.012, 0.292, 0.02);
+const middle = new THREE.Vector3(0.05, 0.3, 0);
 const acting = new Acting(bones, () => Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(yaw), Math.cos(yaw)))));
 function view(): void {
   const { left, right, top, bottom } = lab.insets(), w = innerWidth, h = innerHeight, free = Math.max(0.3, (w - left - right) / Math.max(1, h - top - bottom)), tan = Math.tan((camera.fov * Math.PI) / 360);
   // All of it, whichever way the screen is held, with some air.
-  const far = Math.max(0.375 / tan, 0.315 / (tan * free)) * zoom * (h / Math.max(1, h - top - bottom));
+  const far = Math.max(0.365 / tan, 0.268 / (tan * free)) * zoom * (h / Math.max(1, h - top - bottom));
   camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(far).add(middle);
   camera.position.y = Math.max(0.05, camera.position.y);
   camera.lookAt(middle);
@@ -311,6 +311,8 @@ await load.done();
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats, lab, coat, acting, shake, soak, scene, get renderer() { return renderer; },
   look: (y: number, p: number, z = 1) => { yaw = y; pitch = p; zoom = z; },
+  /** For pictures: turn round another spot. */
+  view: (at: [number, number, number], y: number, p: number, z = 1) => { middle.set(...at); yaw = y; pitch = p; zoom = z; },
   /** For checks: stop the clock, and step it by hand. */
   hold: (on: boolean) => { held = on; }, step, touch: () => { touched = true; }, seen: () => (touched = false),
 };

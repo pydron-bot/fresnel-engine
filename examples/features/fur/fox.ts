@@ -8,7 +8,7 @@ import { gridLine, SmoothShape, surfaceOf, type P3, type Part, type Surface } fr
 const LARGER = 1.13, DRAWN: P3 = [0, 0.43, 0.045], SET: P3 = [0, 0.419, 0.05];
 export const atHead = (x: number, y: number, z: number): P3 => [(x - DRAWN[0]) * LARGER + SET[0], (y - DRAWN[1]) * LARGER + SET[1], (z - DRAWN[2]) * LARGER + SET[2]];
 const asDrawn = (x: number, y: number, z: number): P3 => [(x - SET[0]) / LARGER + DRAWN[0], (y - SET[1]) / LARGER + DRAWN[1], (z - SET[2]) / LARGER + DRAWN[2]];
-const eye = { x: 0.0315, y: 0.4805, z: 0.1155, r: 0.0128 }, [ex, ey, ez] = atHead(eye.x, eye.y, eye.z);
+const eye = { x: 0.0315, y: 0.4805, z: 0.114, r: 0.0128 }, [ex, ey, ez] = atHead(eye.x, eye.y, eye.z);
 export const EYE = { x: ex, y: ey, z: ez, r: eye.r * LARGER };
 const nose: P3 = [0, 0.4475, 0.2];
 export const NOSE = atHead(...nose);
@@ -59,7 +59,7 @@ const ALL: readonly (Part & Coat)[] = [
     { name: 'foreleg' + n, a: [s * 0.044, 0.21, 0.046], b: [s * 0.041, 0.05, 0.085], ra: 0.029, rb: 0.0155, melt: 0.035, bones: [['chest', 0.35], ['root', 0.65]], long: 0.012, lie: DOWN, flat: 0.8 },
     { name: 'forepaw' + n, a: [s * 0.042, 0.021, 0.1], radii: [0.0205, 0.0185, 0.029], turn: [0.12, s * 0.1, 0], melt: 0.022, bones: [['root', 1]], long: 0.0075, lie: [0, -0.35, 1], flat: 0.85 },
     ...[-0.013, -0.0045, 0.0045, 0.013].map((t, i): Part & Coat => ({ name: `toe${n}${i}`, a: [s * 0.044 + t, 0.0135, 0.1235 - Math.abs(t) * 0.45], radii: [0.0062, 0.0105, 0.0125], melt: 0.0045, bones: [['root', 1]], long: 0.0065, lie: [0, -0.5, 1], flat: 0.85 })),
-    { name: 'thigh' + n, a: [s * 0.083, 0.098, -0.062], radii: [0.043, 0.082, 0.09], turn: [0.5, 0, s * -0.12], melt: 0.03, bones: [['hips', 0.6], ['root', 0.4]], long: 0.034, lie: [s * 0.1, -1, -0.15], flat: 0.74 },
+    { name: 'thigh' + n, a: [s * 0.083, 0.098, -0.062], radii: [0.043, 0.082, 0.09], turn: [0.5, 0, s * -0.12], melt: 0.055, bones: [['hips', 0.6], ['root', 0.4]], long: 0.034, lie: [s * 0.1, -1, -0.15], flat: 0.74 },
     { name: 'foot' + n, a: [s * 0.098, 0.022, -0.04], b: [s * 0.106, 0.018, 0.068], ra: 0.021, rb: 0.017, melt: 0.025, bones: [['root', 1]], long: 0.01, lie: [0, -0.3, 1], flat: 0.8 },
     ...[-0.01, 0, 0.01].map((t, i): Part & Coat => ({ name: `hindtoe${n}${i}`, a: [s * 0.107 + t, 0.0125, 0.0845 - Math.abs(t) * 0.4], radii: [0.0062, 0.0098, 0.0115], melt: 0.0045, bones: [['root', 1]], long: 0.0065, lie: [0, -0.5, 1], flat: 0.85 })),
   ]),
@@ -104,10 +104,10 @@ const smooth = (a: number, b: number, v: number): number => { const t = clamp((v
 
 const shape = new SmoothShape(PARTS);
 /** The nearest spot of the skin. */
-export function onFox(x: number, y: number, z: number): P3 {
+export function onFox(x: number, y: number, z: number, above = 0): P3 {
   const n = [0, 0, 0];
   for (let i = 0; i < 6; i++) {
-    const d = shape.at(x, y, z);
+    const d = shape.at(x, y, z) - above;
     shape.normal(x, y, z, n);
     x -= n[0] * d; y -= n[1] * d; z -= n[2] * d;
   }
@@ -132,7 +132,7 @@ export function buildFox(fine = 1): FoxModel {
   const share: number[] = [], weight = new Float32Array(BONES.length), n = body.position.length / 3;
   for (let i = 0; i < n; i++) {
     const x = body.position[i * 3], y = body.position[i * 3 + 1], z = body.position[i * 3 + 2], nx = body.normal[i * 3], ny = body.normal[i * 3 + 1], nz = body.normal[i * 3 + 2];
-    shape.shares(x, y, z, 0.007, share);
+    shape.shares(x, y, z, y > 0.4 ? 0.007 : 0.013, share);
     weight.fill(0);
     let long = 0, flat = 0, lx = 0, ly = 0, lz = 0;
     PARTS.forEach((p, j) => {
@@ -253,8 +253,8 @@ function ear(s: 1 | -1, fine: number): Surface & { fur: EarFur[] } {
     position.push(...atHead(root[0] + R[0] * x + U[0] * h + F[0] * deep, root[1] + R[1] * x + U[1] * h + F[1] * deep, root[2] + R[2] * x + U[2] * h + F[2] * deep));
     const edge = Math.abs(u), base = 1 - smooth(0.05, 0.5, v), inside = side === 1;
     fur.push(inside
-      ? { light: 0.9 - 0.3 * v, dark: 0.12 + 0.35 * smooth(0.55, 1, v), lie: [U[0] - R[0] * u * 0.9 + F[0] * 0.3, U[1] - R[1] * u * 0.9 + F[1] * 0.3, U[2] - R[2] * u * 0.9 + F[2] * 0.3], flat: 0.55, long: 0.006 + 0.02 * edge ** 2 * (1 - smooth(0.4, 0.95, v)) + 0.008 * base, open: 0.35 + 0.65 * v * (0.5 + 0.5 * edge), turns: smooth(0.02, 0.22, v) }
-      : { light: 0, dark: smooth(0.3, 0.72, v + 0.12 * edge), lie: U, flat: 0.86, long: 0.0075 + 0.008 * base, open: 0.6 + 0.4 * v, turns: smooth(0.02, 0.22, v) });
+      ? { light: 1 - 0.25 * v, dark: 0.3 * smooth(0.75, 1, v) * edge, lie: [U[0] - R[0] * u * 0.9 + F[0] * 0.3, U[1] - R[1] * u * 0.9 + F[1] * 0.3, U[2] - R[2] * u * 0.9 + F[2] * 0.3], flat: 0.55, long: 0.005 + 0.024 * edge ** 2 * (1 - smooth(0.5, 0.95, v)) + 0.01 * base, open: 1.55 + 0.4 * v, turns: smooth(0.02, 0.22, v) }
+      : { light: 0, dark: smooth(0.3, 0.72, v + 0.12 * edge), lie: U, flat: 0.86, long: 0.0075 + 0.008 * base, open: 1, turns: smooth(0.02, 0.22, v) });
   }
   const row = across + 1, sheet = row * (up + 1);
   for (let j = 0; j < up; j++) for (let i = 0; i < across; i++) {
