@@ -34,15 +34,17 @@ const sun = new THREE.Vector3(), size = new THREE.Vector2();
 let hour = 12, hourGoal: number | null = null, tilt = 8;
 let stop: Stop = PLACES.find((p) => p.id === query.get('place')) ?? PLACES[0];
 const wrap = (h: number): number => ((((h + 12) % 24) + 24) % 24) - 12;
+/** A place as this screen shows it best. */
+const framed = (at: Stop): Stop => (at.upright !== undefined && innerWidth < innerHeight ? { ...at, heading: at.upright } : at);
 function stand(at: Stop, climb?: number): void {
   stop = at;
-  journey.stand(at, climb);
+  journey.stand(framed(at), climb);
   hour = hourFor(query.has('hour') ? Number(query.get('hour')) : at.hour, at.lon);
   hourGoal = null;
 }
 function visit(at: Stop, seconds = 10): void {
   stop = at;
-  journey.goTo(at, seconds);
+  journey.goTo(framed(at), seconds);
   hourGoal = hourFor(at.hour, at.lon);
 }
 stand(stop, query.has('climb') ? Number(query.get('climb')) : undefined);
@@ -207,6 +209,8 @@ function step(dt: number): void {
   if (rising > 0) {
     // Slow off the ground and slow at the far end; in between every second multiplies the height by the same.
     const c = journey.climb;
+    // The tour lets the sun climb a little meanwhile, or half of the ball would lie in the dark.
+    if (auto) hour += dt * 0.24 * smooth((c - 0.5) / 0.15) * smooth((1 - c) / 0.12);
     journey.climb = Math.min(1, c + (dt / RISE) * Math.min(1.3, 0.05 + c * 9, 0.03 + (1 - c) * 9));
     if (journey.climb >= 0.9995) {
       journey.climb = 1;
@@ -330,7 +334,7 @@ const stats = () => ({ backend: first.name, ...planet.stats, draws: renderer.inf
   pose: (p: PlanetPlace & { id?: string; height?: number; climb?: number; hour?: number; tilt?: number }) => {
     still = true;
     auto = false;
-    const known = PLACES.find((q) => q.id === p.id), at = { ...known, ...p } as Stop;
+    const known = PLACES.find((q) => q.id === p.id), at = { ...(known && framed(known)), ...p } as Stop;
     journey.stand(at, p.climb ?? (p.height === undefined ? undefined : journey.climbTo(p.height)));
     if (at.hour !== undefined) hour = hourFor(at.hour, at.lon);
     journey.tilt = p.tilt ?? 0;
