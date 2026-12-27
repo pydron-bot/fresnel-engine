@@ -402,9 +402,11 @@ function library() {
       status(String(e));
     }
   };
-  button(grid, 'Import GLB or world', () => input.click()).className = 'accent';
+  const filter = search.value.trim().toLowerCase();
+  if (!filter) button(grid, 'Import GLB or world', () => input.click()).className = 'accent';
   grid.append(input);
   for (const asset of m.modelSources ?? []) {
+    if (!asset.name.toLowerCase().includes(filter)) continue;
     button(grid, asset.name, () =>
       focus({ group: 'townModels', index: m.townModels!.findIndex((v) => v.id === asset.id) }, true),
     );
@@ -414,7 +416,7 @@ function library() {
   for (const k of [...STREET_PROP_KINDS].sort(
     (a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b),
   )) {
-    if (!title(k).toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+    if (!title(k).toLowerCase().includes(filter)) continue;
     const b = button(grid, title(k), () => {
       const i = m.props.findIndex((p) => p.kind === k);
       if (i < 0) action(k, 'Place ' + title(k));
