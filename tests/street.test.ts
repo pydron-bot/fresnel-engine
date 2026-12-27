@@ -1,0 +1,27 @@
+import { expect, it } from 'vitest';
+import { design, footprints, rollDesign } from '../src/experimental/buildings/parcel';
+import { buildStreetHouse } from '../src/experimental/buildings/street';
+import { buildingBudgets } from '../src/experimental/buildings/surface';
+it('rolls unlocked settings independently', () => {
+  const base = design();
+  const full = rollDesign(base, new Set(), 191);
+  for (const k of Object.keys(base) as (keyof typeof base)[])
+    expect(rollDesign(base, new Set([k]), 191)).toEqual({ ...full, [k]: base[k] });
+  expect(() => design({ depth: NaN })).toThrow();
+});
+it('keeps footprint edges closed and both new styles under all four budgets', () => {
+  for (const footprint of footprints)
+    for (const kind of ['keys', 'shop'] as const)
+      for (const width of [8, 14])
+        for (const depth of [7, 13]) {
+          const h = buildStreetHouse({ kind, footprint, width, depth, bays: 5, floors: 3 });
+          expect(h.counts.every((n, i) => n > 0 && n <= buildingBudgets[i])).toBe(true);
+          expect(h.walls.length).toBe(h.facades.length + 2);
+          expect(h.walls[2].min[1]).toBeGreaterThan(2);
+          expect(h.walls[1].min[0] - h.walls[0].max[0]).toBeCloseTo(1.1);
+          expect(h.facades.some((w) => w.party)).toBe(kind === 'shop');
+          expect(h.floors.length).toBe(footprint === 'straight' ? 1 : 2);
+          expect(h.levels.flat().every((f) => f.p.flat().every(Number.isFinite))).toBe(true);
+          expect(JSON.stringify(buildStreetHouse(h.recipe))).toBe(JSON.stringify(h));
+        }
+});

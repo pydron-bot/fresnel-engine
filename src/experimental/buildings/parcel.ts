@@ -1,0 +1,219 @@
+import { sample, type Point, type BuildingBox } from './layout';
+import { buildingBudgets } from './surface';
+
+export const kinds = ['keys', 'shop'] as const;
+export type Kind = (typeof kinds)[number];
+export const footprints = ['straight', 'L', 'corner'] as const;
+export interface Design {
+  kind: Kind;
+  seed: number;
+  footprint: (typeof footprints)[number];
+  width: number;
+  depth: number;
+  floors: number;
+  storey: number;
+  bays: number;
+  palette: number;
+  wear: number;
+  porch: number;
+  pitch: number;
+  awning: number;
+  sign: string;
+}
+export const ranges = {
+  seed: [0, 4294967295, 1],
+  width: [8, 14, 0.5],
+  depth: [7, 13, 0.5],
+  floors: [2, 3, 1],
+  storey: [3, 4, 0.1],
+  bays: [3, 5, 1],
+  palette: [0, 5, 1],
+  wear: [0, 1, 0.05],
+  porch: [1.2, 2.5, 0.1],
+  pitch: [1, 2.5, 0.1],
+  awning: [0.6, 1.8, 0.1],
+} as const;
+export function design(input: Partial<Design> = {}): Design {
+  const r: Design = {
+    kind: 'keys',
+    seed: 17,
+    footprint: 'straight',
+    width: 10,
+    depth: 9,
+    storey: 3.4,
+    floors: 2,
+    bays: 3,
+    palette: 0,
+    wear: 0.1,
+    porch: 2,
+    pitch: 1.8,
+    awning: 1.3,
+    sign: 'SALT & PINE',
+    ...input,
+  };
+  if (
+    !kinds.includes(r.kind) ||
+    !footprints.includes(r.footprint) ||
+    typeof r.sign !== 'string' ||
+    !r.sign.trim() ||
+    r.sign.length > 24
+  )
+    throw Error('Invalid design');
+  for (const [name, [lo, hi, step]] of Object.entries(ranges)) {
+    const value = r[name as keyof typeof ranges];
+    if (!Number.isFinite(value) || value < lo || value > hi || (step === 1 && !Number.isInteger(value)))
+      throw Error('Invalid ' + name);
+  }
+  return r;
+}
+export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: number) {
+  const next = { ...r };
+  for (const [i, key] of (Object.keys(ranges) as (keyof typeof ranges)[]).entries()) {
+    if (locks.has(key)) continue;
+    const [a, b, step] = ranges[key];
+    next[key] = Number((a + step * Math.floor(sample(dice, i) * (1 + Math.round((b - a) / step)))).toFixed(2));
+  }
+  if (!locks.has('footprint')) next.footprint = footprints[Math.floor(sample(dice, 777) * 3)];
+  if (!locks.has('sign'))
+    next.sign = ['SALT & PINE', 'HARBOR BOOKS', 'BAY COFFEE', 'LIMES', 'CORAL MARKET'][
+      Math.floor(sample(dice, 998) * 5)
+    ];
+  return design(next);
+}
+export type Local = (x: number, y: number, z: number) => Point;
+export const xyz: Local = (x, y, z) => [x, y, z];
+export interface Face {
+  p: Point[];
+  color: number;
+  tile?: number;
+  uv?: number[];
+}
+export interface Wall {
+  width: number;
+  height: number;
+  bays: number;
+  front: boolean;
+  party: boolean;
+}
+export interface Parcel {
+  recipe: Design;
+  floors: BuildingBox[];
+  walls: BuildingBox[];
+  facades: Wall[];
+  levels: Face[][];
+  counts: number[];
+  width: number;
+  height: number;
+}
+export function box(a: Point, b: Point): BuildingBox {
+  return { min: a.map((v, i) => Math.min(v, b[i])) as Point, max: a.map((v, i) => Math.max(v, b[i])) as Point };
+}
+export const tone = (rgb: number, k: number) =>
+  [16, 8, 0].reduce((n, b) => n * 256 + Math.max(0, Math.min(255, Math.round(((rgb >> b) & 255) * k))), 0);
+export class Parts {
+  faces: Face[] = [];
+  constructor(
+    readonly level: number,
+    public at: Local = xyz,
+  ) {}
+  face(color: number, p: Point[], tile?: number, uv?: number[]) {
+    this.faces.push({
+      color,
+      p: p.map(([x, y, z]) => this.at(x, y, z).map((v) => Math.round(v * 1e5) / 1e5) as Point),
+      tile,
+      uv,
+    });
+  }
+  panel(c: number, l: number, b: number, r: number, t: number, z: number, tile?: number, uv?: number[]) {
+    this.face(
+      c,
+      [
+        [l, b, z],
+        [r, b, z],
+        [r, t, z],
+        [l, t, z],
+      ],
+      tile,
+      uv,
+    );
+  }
+  block(c: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const l = x - w / 2,
+      r = x + w / 2,
+      b = y - h / 2,
+      t = y + h / 2,
+      a = z - d / 2,
+      f = z + d / 2;
+    this.panel(c, l, b, r, t, f);
+    this.panel(tone(c, 0.74), r, b, l, t, a);
+    for (const side of [l, r])
+      this.face(tone(c, side === l ? 0.84 : 0.65), [
+        [side, b, a],
+        [side, b, f],
+        [side, t, f],
+        [side, t, a],
+      ]);
+    for (const v of [b, t])
+      this.face(tone(c, v === b ? 0.51 : 1.16), [
+        [l, v, a],
+        [l, v, f],
+        [r, v, f],
+        [r, v, a],
+      ]);
+  }
+}
+// Clockwise in map coordinates. Split off a corner without overlapping
+// any roof, collision or floor surfaces. The first edge always has the entrance.
+export function outline(r: Design) {
+  const x = r.width / 2,
+    z = r.depth / 2,
+    a = x * 0.23,
+    b = z * 0.13;
+  const front = r.footprint === 'corner',
+    back = r.footprint === 'L';
+  const path = front
+    ? [
+        [-x, z],
+        [a, z],
+        [a, b],
+        [x, b],
+        [x, -z],
+        [-x, -z],
+      ]
+    : back
+      ? [
+          [-x, z],
+          [x, z],
+          [x, b],
+          [a, b],
+          [a, -z],
+          [-x, -z],
+        ]
+      : [
+          [-x, z],
+          [x, z],
+          [x, -z],
+          [-x, -z],
+        ];
+  const floor = [box([-x, -0.18, -z], [front || back ? a : x, 0, z])];
+  if (front || back) floor.push(box([a, -0.18, front ? -z : b], [x, 0, front ? b : z]));
+  return { path, floor };
+}
+export function parcel(recipe: Design, build: (m: Parts, site: Parcel) => void) {
+  const site: Parcel = { recipe, floors: [], walls: [], facades: [], levels: [], counts: [], height: 0, width: 0 };
+  for (let i = 0; i < 3; i++) {
+    const m = new Parts(i);
+    build(m, site);
+    const count = m.faces.reduce((n, f) => n + f.p.length - 2, 0);
+    if (count > buildingBudgets[i]) throw Error(recipe.kind + ' detail ' + i + ' costs ' + count);
+    site.levels.push(m.faces);
+    site.counts.push(count);
+    for (const f of m.faces)
+      for (const [x, y, z] of f.p) {
+        site.height = Math.max(site.height, y);
+        site.width = Math.max(site.width, 2 * Math.hypot(x, z));
+      }
+  }
+  site.counts.push(2);
+  return site;
+}
