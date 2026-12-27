@@ -34,6 +34,11 @@ export function frame(dt: number): void {
 
 `face` may be set for everybody: it shows once they are near enough. `faceCount` turns the number down, 0 is off.
 
+- `look()` takes a vector that moves or a new one every frame. A new place within 0.3 m of the last is the same thing.
+- `reset()` of a person makes the face calm, silent and looking at nothing. `faceLook` stays, as the outfit does: give the next person their own.
+- Nobody near means no faces to draw, so a loading screen that compiles only what it sees leaves their shader for the first person who comes close. Name them to it: `pipeline.registerPrewarm(people.faces.mesh)` before `pipeline.prewarm()`.
+- The sky's reflection in the eyes goes away with `people.setLighting(night)`. `livelyFaceGlint.value` says how bright it is by day (0.9).
+
 ## For a player with bones of their own
 
 ```ts
@@ -73,7 +78,7 @@ Without a crowd, `new LivelyFaces()` draws them: add its `mesh` to the scene and
 
 ## Limits
 
-- Speech opens the mouth by its loudness. Lips are not read.
+- Speech opens the mouth by its loudness. Lips are not read. Browsers give no sound before the first touch or key; until then, and while the sound is stopped, `SpeechMeter.read()` is 0. Call `resume()` on the `AudioContext` in a `pointerup` or `keydown` handler.
 - The far, small body has no face, as before. A lively face needs the near one.
 - Bodies without the engine's own head parts (`<name>_head` and so on) keep the head they have.
 - Hair is the body's, a smooth cap: near by, it is now the plainest part of a head.

@@ -26,6 +26,8 @@ const FALL = 0.07, SHUT = 0.035, RISE = 0.15, BLINK = FALL + SHUT + RISE;
 const ASIDE = 0.56, UP = 0.36, DOWN = 0.44;
 /** The head follows the eyes after this long, s. */
 const HEAD_AFTER = 0.13;
+/** A new target this near the last one is the same thing, told anew, m. */
+const SAME = 0.3;
 
 /** Where the numbers go: a `LivelyFace`. */
 export interface FaceTarget {
@@ -52,6 +54,8 @@ export class FaceMotion {
   forHead: Vector3Like | null = null;
 
   private target: Vector3Like | null = null;
+  /** Where the target was last seen. */
+  private readonly seen = { x: 0, y: 0, z: 0 };
   private since = 0;
   private state: number;
   private readonly now = new Float32Array(FACE_MOVES);
@@ -88,12 +92,41 @@ export class FaceMotion {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  /** Look at something, in the world; it may move. Null: about, straight ahead. */
+  /** Look at something, in the world; it may move, or be a new vector every frame. Null: about, straight ahead. */
   look(target: Vector3Like | null): void {
     if (target === this.target) return;
+    const at = this.seen, same = target !== null && this.target !== null && Math.hypot(target.x - at.x, target.y - at.y, target.z - at.z) < SAME;
     this.target = target;
+    this.see();
+    // The head's wait is not begun again while it lasts, or something quick would never have the head turn.
+    if (same || this.since < HEAD_AFTER) return;
     this.since = 0;
     this.wanderIn = 0;
+  }
+
+  private see(): void {
+    if (!this.target) return;
+    this.seen.x = this.target.x;
+    this.seen.y = this.target.y;
+    this.seen.z = this.target.z;
+  }
+
+  /** Time goes on while nobody sees the face: only {@link forHead} does. */
+  wait(dt: number): void {
+    this.since += dt;
+    this.see();
+    if (this.since >= HEAD_AFTER) this.forHead = this.target;
+  }
+
+  /** Calm, silent and looking at nothing, for somebody new. */
+  reset(): void {
+    this.mood = 'calm';
+    this.strength = 1;
+    this.loudness = this.mouth = this.lids = this.lipRound = this.lipWide = 0;
+    this.target = this.forHead = null;
+    this.since = this.wanderIn = 0;
+    this.blinkAt = BLINK;
+    this.now.fill(0);
   }
 
   blink(): void {
@@ -103,8 +136,7 @@ export class FaceMotion {
   /** `head`: where the face is (`LivelyFace.matrix`); without it the eyes only wander. */
   update(dt: number, out: FaceTarget, head?: Matrix4): void {
     this.clock += dt;
-    this.since += dt;
-    if (this.since >= HEAD_AFTER) this.forHead = this.target;
+    this.wait(dt);
     const mood = MOODS[this.mood], strength = clamp(this.strength, 0, 1);
     this.gaze(dt, head);
 

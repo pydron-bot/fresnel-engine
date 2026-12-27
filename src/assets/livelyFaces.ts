@@ -6,9 +6,10 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, If, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
-  positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
+  positionLocal, positionPrevious, positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
-import { crowdRim } from './crowdLight';
+import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
+import { characterSharedUniforms, crowdRim } from './crowdLight';
 import { FACE_AT, FACE_HEAD, FACE_PART, FACE_SHAPES, faceGeometry, type FaceShape } from './humanoid/face';
 import { humanoidHead } from './humanoid/body';
 import type { HumanoidDims } from './humanoid/rig';
@@ -34,6 +35,8 @@ export interface FaceLook {
   jaw?: number;
 }
 
+const paintC = new THREE.Color();
+
 /** One head: set its numbers, then where it is. */
 export class LivelyFace {
   /** Per shape of `FACE_SHAPES`. */
@@ -46,6 +49,8 @@ export class LivelyFace {
   /** White flash of a hit, as `CharacterModel` has it. */
   flash = 0;
   visible = true;
+  /** Set it when the face goes over to somebody else: for that frame it has not moved (motion blur, temporal anti-aliasing). */
+  fresh = true;
   readonly matrix = new THREE.Matrix4();
   readonly paint = new Float32Array(12);
   /** From the face's own frame to the body's. */
@@ -57,7 +62,7 @@ export class LivelyFace {
   }
 
   setLook(look: FaceLook): void {
-    const c = new THREE.Color();
+    const c = paintC;
     c.set(look.skin).toArray(this.paint, 0);
     this.paint[3] = look.stubble ?? 0;
     c.set(look.hair).toArray(this.paint, 4);
@@ -83,8 +88,8 @@ export class LivelyFace {
   }
 }
 
-/** Texels of one head's row: its matrix (3), paint (3), look and flash (1), shapes. */
-const PAINT = 3, LOOK = 6, SHAPES = 7, ROW = SHAPES + Math.ceil(FACE_SHAPES.length / 4);
+/** Texels of one head's row: its matrix (3), paint (3), look and flash (1), shapes, and whether it is new there. */
+const PAINT = 3, LOOK = 6, SHAPES = 7, FRESH = SHAPES + Math.ceil(FACE_SHAPES.length / 4), ROW = FRESH + 1;
 const PER_LINE = 64, STEP = FACE_SHAPES.length * 2;
 
 let shared: { geometry: THREE.BufferGeometry; shapes: THREE.DataTexture } | null = null;
@@ -105,13 +110,15 @@ function sharedFace(): { geometry: THREE.BufferGeometry; shapes: THREE.DataTextu
   return (shared = { geometry, shapes: tex });
 }
 
-type Built = THREE.MeshStandardNodeMaterial & { faceNormal: N };
-/** The normals of a face are the shapes' too. */
+type Built = THREE.MeshStandardNodeMaterial & { faceNormal: N; facePrevious: N };
+/** The normals of a face are the shapes' too, and so is where it was a frame ago. */
 const withNormals = <T extends new (...args: N[]) => THREE.NodeMaterial>(Base: T): N => class extends Base {
   faceNormal: N = null;
+  facePrevious: N = null;
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
     const p = super.setupPosition(builder);
     if (this.faceNormal) normalLocal.assign(this.faceNormal);
+    if (this.facePrevious && (builder as N).needsPreviousData()) positionPrevious.assign(this.facePrevious);
     return p;
   }
 }
@@ -119,7 +126,7 @@ const withNormals = <T extends new (...args: N[]) => THREE.NodeMaterial>(Base: T
 /** 1 below `low`, 0 above `high`: a smoothstep whose edges are the wrong way round means nothing in WGSL. */
 const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v));
 
-function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
+function faceNodes(rows: N, shapes: N): { position: N; previous: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
   const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
   const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
   // Most of a face's numbers are 0 most of the time: those cost no more than a look.
@@ -144,6 +151,10 @@ function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roug
   })();
   const m0 = texel(0), m1 = texel(1), m2 = texel(2), v4 = vec4(moved, 1);
   const position = vec3(dot(m0, v4), dot(m1, v4), dot(m2, v4)), normal = normalize(vec3(dot(m0.xyz, turned), dot(m1.xyz, turned), dot(m2.xyz, turned)));
+  // three has put the still face where this row was a frame ago: what the shapes add goes on top. A head that is new in
+  // its row was somebody else's place then, so it counts as standing still.
+  const g4 = vec4(positionGeometry, 1), still = vec3(dot(m0, g4), dot(m1, g4), dot(m2, g4));
+  const previous = select(texel(FRESH).x.greaterThan(0.5), positionLocal, positionPrevious.add(positionLocal).sub(still));
 
   // ---- Paint, by the spot on the still face, so it moves with the skin.
   const at: N = varying(attribute('aAt', 'vec2')), part: N = varying(attribute('aPart', 'vec2'));
@@ -199,18 +210,20 @@ function faceNodes(rows: N, shapes: N): { position: N; normal: N; color: N; roug
   const roughness = mix(mix(mix(0.66, 0.42, lip), 0.09, eyeK), 0.35, teethK);
   // The sky in a wet eye, wherever the light is.
   const up = cameraViewMatrix.transformDirection(vec3(0, 1, 0)), bounce = reflect(positionViewDirection.negate(), normalView);
-  const glint = smoothstep(0.972, 0.985, dot(bounce, normalize(up.mul(0.62).add(vec3(-0.34, 0, 0.72))))).mul(eyeK).mul(uGlint);
+  const glint = smoothstep(0.972, 0.985, dot(bounce, normalize(up.mul(0.62).add(vec3(-0.34, 0, 0.72))))).mul(eyeK).mul(uGlint).mul(float(1).sub(characterSharedUniforms.uNight));
   const emissive = vec3(gaze.z).add(glint), worldNormal = varying(normalize(modelWorldMatrix.mul(vec4(normal, 0)).xyz));
-  return { position, normal, color, roughness, emissive, rim: crowdRim(worldNormal).mul(float(1).sub(eyeK).sub(teethK).sub(insideK).max(0)) };
+  return { position, previous, normal, color, roughness, emissive, rim: crowdRim(worldNormal).mul(float(1).sub(eyeK).sub(teethK).sub(insideK).max(0)) };
 }
 
-/** How bright the sky's reflection in the eyes is (0 at night). */
+/** How bright the sky's reflection in the eyes is by day; the crowd's `setLighting` takes it away at night. */
 export const uGlint: N = uniform(0.9);
 
 /** Every lively face of a game: add `mesh` to the scene once, `update()` after the heads have their places. */
 export class LivelyFaces {
   readonly mesh: THREE.InstancedMesh;
   readonly faces: LivelyFace[] = [];
+  /** Whose each row was in the last frame. */
+  private readonly rows: LivelyFace[] = [];
   private readonly data: Float32Array;
   private readonly table: THREE.DataTexture;
 
@@ -226,10 +239,12 @@ export class LivelyFaces {
     material.name = 'lively-faces';
     material.positionNode = nodes.position;
     material.faceNormal = nodes.normal;
+    material.facePrevious = nodes.previous;
     material.colorNode = vec4(nodes.color, 1);
     if (like === 'standard') material.roughnessNode = nodes.roughness;
     material.emissiveNode = like === 'crowd' ? nodes.emissive.add(nodes.rim) : nodes.emissive;
     material.side = THREE.DoubleSide;
+    setShadowCut(material, NO_CUT);
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.name = 'lively-faces';
     this.mesh.frustumCulled = false;
@@ -261,8 +276,12 @@ export class LivelyFaces {
       d[o + LOOK * 4 + 2] = f.flash;
       d[o + LOOK * 4 + 3] = f.cross;
       d.set(f.shapes, o + SHAPES * 4);
+      d[o + FRESH * 4] = f.fresh || this.rows[row] !== f ? 1 : 0;
+      f.fresh = false;
+      this.rows[row] = f;
       this.mesh.setMatrixAt(row++, f.matrix);
     }
+    this.rows.length = row;
     this.mesh.count = row;
     this.mesh.visible = row > 0;
     if (!row) return;
@@ -275,6 +294,6 @@ export class LivelyFaces {
     (this.mesh.material as THREE.Material).dispose();
     this.table.dispose();
     this.mesh.dispose();
-    this.faces.length = 0;
+    this.faces.length = this.rows.length = 0;
   }
 }

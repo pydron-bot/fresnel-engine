@@ -1267,7 +1267,7 @@ export class CharacterModel {
   /** A lively face stands in for the head this frame (set by {@link CharacterBodies.flushAll}). */
   lively = false;
   private motion: FaceMotion | null = null;
-  /** Its own face, besides the outfit's skin and hair. */
+  /** Its own face, besides the outfit's skin and hair. Like the outfit it stays through {@link reset}. */
   faceLook: Omit<FaceLook, 'skin' | 'hair'> = {};
 
   private template: CharacterTemplate | null = null;
@@ -1506,6 +1506,7 @@ export class CharacterModel {
 
   update(dt: number, groundSpeed: number, down = false, downLeft = Infinity, visible = true): void {
     if (!(dt > 0)) dt = 0;
+    if (!this.lively) this.motion?.wait(dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.staggerTime = Math.max(0, this.staggerTime - dt);
     this.hailTime = Math.max(0, this.hailTime - dt);
@@ -1781,6 +1782,8 @@ export class CharacterModel {
     this.show = null;
     this.reshow = false;
     this.poser = null;
+    this.lively = false;
+    this.motion?.reset();
     this.body.rotation.x = 0;
     this.body.position.y = 0;
   }
@@ -2125,6 +2128,8 @@ export class CharacterBodies {
   private readonly crowdFaces: LivelyFace[] = [];
   private readonly faceReach: number = 0;
   private readonly facing: CharacterModel[] = [];
+  /** Whose each of `crowdFaces` is. */
+  private readonly wearers: (CharacterModel | undefined)[] = [];
   /** How many of the crowd have a face that moves: up to the count asked for at the start. */
   faceCount = 0;
 
@@ -2166,7 +2171,10 @@ export class CharacterBodies {
       this.faceReach = opts.faces.distance ?? 12;
       this.faces = new LivelyFaces(count + 1);
       this.faces.mesh.castShadow = opts.castShadows ?? true;
-      for (let i = 0; i < count; i++) this.crowdFaces.push(this.faces.add(new LivelyFace({ skin: 0x808080, hair: 0x808080 })));
+      for (let i = 0; i < count; i++) {
+        this.crowdFaces.push(this.faces.add(new LivelyFace({ skin: 0x808080, hair: 0x808080 })));
+        this.wearers.push(undefined);
+      }
       scene.add(this.faces.mesh);
     }
   }
@@ -2191,8 +2199,17 @@ export class CharacterBodies {
   }
 
   private moveFaces(dt: number): void {
+    // A person keeps the same face for as long as they have one, whoever of them is nearest: rows that changed places
+    // would look like heads that jump.
+    const { facing, wearers } = this;
+    for (let i = 0; i < this.crowdFaces.length; i++) if (wearers[i] && !facing.includes(wearers[i]!)) wearers[i] = undefined;
+    for (const m of facing) if (!wearers.includes(m)) {
+      const free = wearers.indexOf(undefined);
+      wearers[free] = m;
+      this.crowdFaces[free].fresh = true;
+    }
     this.crowdFaces.forEach((face, i) => {
-      const m = this.facing[i];
+      const m = wearers[i];
       face.visible = m !== undefined;
       if (!m) return;
       m.wearFace(face);

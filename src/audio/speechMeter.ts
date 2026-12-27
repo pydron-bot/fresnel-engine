@@ -11,7 +11,9 @@ export class SpeechMeter {
     voice.connect(this.tap);
   }
 
+  /** 0 while the sound stands still (no touch yet, a call, a hidden tab). */
   read(): number {
+    if (this.voice.context.state !== 'running') return 0;
     this.tap.getFloatTimeDomainData(this.wave);
     let sum = 0;
     for (const v of this.wave) sum += v * v;
@@ -19,7 +21,11 @@ export class SpeechMeter {
   }
 
   dispose(): void {
-    this.voice.disconnect(this.tap);
+    try {
+      this.voice.disconnect(this.tap);
+    } catch {
+      // Whoever owns the voice has disconnected it already.
+    }
   }
 }
 

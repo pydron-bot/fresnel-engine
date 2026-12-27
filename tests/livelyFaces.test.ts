@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { AnimCharacter, Animator, speechLike } from '../src/experimental/index';
+import { AnimCharacter, Animator, speechLike, SpeechMeter } from '../src/experimental/index';
 import { FACE_AT, FACE_HEAD, FACE_PART, faceFitOf, faceGeometry } from '../src/assets/humanoid/face';
 import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FACE_SHAPES, FaceMotion, faceSurface, LivelyFace, type FaceShape, HUMANOID_BODY, humanoidDims, humanoidHead, HUMANOID_BONES, type CharacterModel } from '../src/kits/characters/index';
 import { GRAPH, makeLibrary } from '../examples/features/animation/visit';
@@ -165,6 +165,54 @@ describe('what a face does by itself', () => {
     expect(Math.abs(f.lookX)).toBeLessThan(0.12);
   });
 
+  it('takes a new vector every frame for the same thing, however quick that is', () => {
+    const eyes = (told: (i: number) => { x: number; y: number; z: number }): { way: number; head: number } => {
+      const m = new FaceMotion(1), f = numbers(), head = new THREE.Matrix4();
+      let way = 0, turned = 0, x = 0;
+      for (let i = 0; i < 600; i++) {
+        m.look(told(i));
+        m.update(STEP, f, head);
+        if (i > 60) way += Math.abs(f.lookX - x);
+        x = f.lookX;
+        if (i > 60 && m.forHead) turned++;
+      }
+      return { way, head: turned };
+    };
+    const once = { x: 0.5, y: 0, z: 2 }, one = eyes(() => once);
+    expect(eyes(() => ({ ...once }))).toEqual(one);
+    expect(one.head).toBe(539);
+    // A car that goes by, more than a metre a frame.
+    const m = new FaceMotion(1), f = numbers(), head = new THREE.Matrix4();
+    let late = 0;
+    for (let i = 0; i < 60; i++) {
+      m.look({ x: i * 1.2 - 36, y: 0, z: 8 });
+      m.update(STEP, f, head);
+      if (i > 12) late = Math.max(late, Math.abs(m.forHead!.x - (i * 1.2 - 36)));
+    }
+    expect(late).toBeLessThan(1.2 * 10);
+  });
+
+  it('lets the head go when nobody sees the face, and is new after a reset', () => {
+    const m = new FaceMotion(1), f = numbers(), spot = { x: 1, y: 0, z: 1 };
+    m.look(spot);
+    m.wait(0.2);
+    expect(m.forHead).toBe(spot);
+    m.look(null);
+    m.wait(0.05);
+    expect(m.forHead).toBe(spot);
+    m.wait(0.1);
+    expect(m.forHead).toBe(null);
+    m.look(spot);
+    m.mood = 'afraid';
+    m.loudness = m.strength = 0.9;
+    for (let i = 0; i < 60; i++) m.update(STEP, f, new THREE.Matrix4());
+    m.reset();
+    expect([m.mood, m.strength, m.loudness, m.forHead]).toEqual(['calm', 1, 0, null]);
+    m.update(STEP, f);
+    expect(f.shapes[FACE_SHAPES.indexOf('open')]).toBe(0);
+    expect(f.shapes[FACE_SHAPES.indexOf('browSad')]).toBe(0);
+  });
+
   it('opens its mouth with the loudness and shuts it after', () => {
     const m = new FaceMotion(3), f = numbers(), open = FACE_SHAPES.indexOf('open'), run = (loud: number, s: number): number => {
       m.loudness = loud;
@@ -185,19 +233,34 @@ describe('what a face does by itself', () => {
   it('has five moods that are told apart, and stays within its shapes', () => {
     const looks = FACE_MOODS.map((mood) => {
       const m = new FaceMotion(4), f = numbers();
+      let least = Infinity, most = -Infinity;
       m.mood = mood;
       for (let i = 0; i < 1200; i++) {
         m.loudness = speechLike(i * STEP, 1);
         m.update(STEP, f);
-        for (const v of f.shapes) expect(v).toBeGreaterThanOrEqual(-0.001);
-        for (const v of f.shapes) expect(v).toBeLessThanOrEqual(1.201);
+        for (const v of f.shapes) { least = Math.min(least, v); most = Math.max(most, v); }
       }
+      expect(least, mood).toBeGreaterThanOrEqual(-0.001);
+      expect(most, mood).toBeLessThanOrEqual(1.201);
       m.loudness = 0;
       for (let i = 0; i < 60; i++) m.update(STEP, f);
       return Array.from(f.shapes);
     });
     for (let a = 0; a < 5; a++) for (let b = 0; b < a; b++) expect(Math.hypot(...looks[a].map((v, i) => (i < 2 ? 0 : v - looks[b][i]))), `${FACE_MOODS[a]} and ${FACE_MOODS[b]}`).toBeGreaterThan(0.5);
   });
+});
+
+it('hears nothing while the sound stands still, and is put away once or twice', () => {
+  const context = { state: 'running', createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: (to: Float32Array) => { to.fill(0.3); } }) };
+  let tied = 0;
+  const voice = { context, connect: () => { tied++; }, disconnect: () => { if (--tied < 0) throw new Error('InvalidAccessError'); } }, meter = new SpeechMeter(voice as unknown as AudioNode);
+  expect(meter.read()).toBe(1);
+  for (const state of ['suspended', 'interrupted', 'closed']) {
+    context.state = state;
+    expect(meter.read(), state).toBe(0);
+  }
+  meter.dispose();
+  expect(() => meter.dispose()).not.toThrow();
 });
 
 const KINDS = ['player', 'ped_slim', 'ped_coat'];
@@ -285,6 +348,47 @@ describe('lively faces in a crowd', () => {
     expect(people.some((m) => m.lively)).toBe(false);
     expect(bodies.faces!.mesh.visible).toBe(false);
     bodies.dispose();
+  });
+
+  it('keeps everybody in the row they have while the order of the nearest changes', async () => {
+    const { bodies, people } = await crowd(true), faces = bodies.faces!, spot = new THREE.Vector3(), at = new THREE.Matrix4();
+    const table = (faces as unknown as { data: Float32Array }).data, wide = table.length / 5;
+    const flush = (x: number): { x: number; fresh: number }[] => {
+      bodies.flushAll(undefined, undefined, spot.set(x, 1.6, 1), undefined, 1 / 30);
+      return Array.from({ length: faces.mesh.count }, (_, i) => { faces.mesh.getMatrixAt(i, at); return { x: at.elements[12], fresh: table[(i + 1) * wide - 4] }; });
+    };
+    for (const m of people) m.update(1 / 30, 0);
+    people.slice(4).forEach((m) => { m.root.visible = false; });
+    const first = flush(-3), order = (): number[] => people.slice(0, 4).map((m) => m.lodDistance);
+    expect(first.map((r) => r.fresh)).toEqual([1, 1, 1, 1]);
+    expect(order()[0]).toBeLessThan(order()[3]);
+    // From the other end the last is the nearest: nobody has moved.
+    const second = flush(3);
+    expect(order()[0]).toBeGreaterThan(order()[3]);
+    expect(second).toEqual(first.map((r) => ({ x: r.x, fresh: 0 })));
+    // One goes and another comes: their row is new, the others stay as they are.
+    people[1].root.visible = false;
+    people[6].root.visible = true;
+    const third = flush(3);
+    expect(third.filter((r) => r.fresh).length).toBe(1);
+    expect(third.filter((r) => second.some((s) => s.x === r.x && !r.fresh)).length).toBe(3);
+    // The rows close up behind somebody who goes.
+    people[6].root.visible = false;
+    flush(3);
+    expect(faces.mesh.count).toBe(3);
+  });
+
+  it('forgets mood, speech and what it looked at when a person is used again, and keeps their looks as the outfit does', async () => {
+    const { bodies, people } = await crowd(true), m = people[0];
+    m.face.mood = 'angry';
+    m.face.loudness = 1;
+    m.face.look(eye);
+    m.faceLook = { stubble: 1 };
+    m.update(0.5, 0);
+    expect(m.face.forHead).toBe(eye);
+    bodies.flushAll(undefined, undefined, eye, undefined, 1 / 30);
+    m.reset();
+    expect([m.lively, m.face.mood, m.face.loudness, m.face.forHead, m.faceLook.stubble]).toEqual([false, 'calm', 0, null, 1]);
   });
 
   it('makes no new things while it runs', async () => {
