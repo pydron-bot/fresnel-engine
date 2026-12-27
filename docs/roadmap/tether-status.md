@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 84 complete (`feat/reacting-ground-trial` @ `c9512fc1`, not merged)
+
+- Replaced the Job 81 overlay mesh with direct shader sampling (`attachOverlay: false`, **1 extra texture binding** only, zero noise texture, `dFdx`/`dFdy` slope relief, bound at boot with zero play-time shader compile):
+  - `islandGround.ts` (`sand`, `snow`, `grass`, `dirt`, masked by `1 - water`, both flat and `mountainColour()`).
+  - `islandPaving.ts`: dry paved roads **untouched**; carves fresh snow (`snow > 0.08`) only.
+- Fixed-res `1280×720` WebGPU P1000 (`governor=0`, `timestamp-query`, `OFF → shader-only → full ON → OFF`, `0` errors, `vitest 4/4`):
+  - **Low Key Beach:** `high` (`1024²`/8 MiB) `10.92 → 7.75 → 6.42 → 6.07 ms` (**`+0.353 ms`**, PASS ≤ 1.0 ms); `phone` (`512²`/2 MiB) `2.78 → 2.56 → 2.28 → 2.19 ms` (**`+0.087 ms`**, PASS ≤ 0.4 ms).
+  - **Northpass Off-Road Snow:** `high` `11.37 → 11.79 → 11.93 → 11.93 ms` (**`+0.003 ms`**, RT passes isolated **`+0.143 ms`**, PASS ≤ 1.0 ms!); `phone` `4.03 → 3.62 → 3.44 → 3.37 ms` (**`+0.073 ms`**, PASS ≤ 0.4 ms). Removing the `96²` overlay mesh draw + overdraw eliminated Job 81's 7 fps drop.
+- **Visual proofs (`j84_lowkey_beach.webp`, `j84_northpass_snow.webp`):** crisp staggered 4-rib tire tracks and alternating left/right bootprints directly in Low Key dry sand and sloping Northpass snow; dry Low Key asphalt stays untouched. (Honest note: `np_snowroad_on` trail hit the grass verge beside Northpass's already-cleared wheel lanes.)
+- Starting **Job 85** (`feat/baked-light`) next.
+
 ## 2026-12-27 — Job 83 complete (`feat/water-in-games` @ `20d9de7a`, not merged)
 
 - Real fixed-res `1280×720` WebGPU P1000 captures (`--disable-gpu-vsync --disable-frame-rate-limit`, `governor=0`, WebGPU `timestamp-query`, **`OFF → ON → OFF`**), plus fixed `world.ts` to enable `?waterPro=1` on `ultra` (`DEFAULT_FFT_ULTRA_CASCADES`) and added `checkWaterInView()` cone cull to `curbsideSea.ts`:
