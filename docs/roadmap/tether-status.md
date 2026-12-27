@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 117 complete — STOPPED FOR REVIEW (`feat/better-grass-2`, rewritten 20:45 UTC recipe)
+
+- **Whole evening meadow built on `examples/features/grass/` only (zero town edits, waiting for owner review before integrating into any town):**
+  - `realBlade.ts`: opaque tapered ribbons (**0 `alphaTest`**), `7`-seg near / `3`-seg mid / `1`-tri far, `0.55–1.2 cm` foot width, `25–50 cm` long, cubic Bezier length preservation, `±38°` outward real-tangent normals (flipped via `frontFacing`, blended to ground normal `9→34 m`), view-space edge-on widening + min 1-pixel width floor.
+  - `meadowField.ts`: 2×2 Voronoi cell clumping, seamless `256×256` mipmapped periodic noise shared by ground & blades (`sampleMeadowGround()`), dark thatch root → exact ground color → warm sunlit tip + backlit translucency, wide wind wave + flutter (`t²`), analytic car shadow, CPU-stamped `256×256` tire-press trail (`MeadowTrail`).
+  - **Draw calls:** WebGPU 2-pass compute (`resetArgs` + `cullSort`) → **3 indirect draws** (`42→45` scene draws); WebGL 2 CPU-tiled fallback → **3 grass draws**.
+  - **Root cause fixed in final pass:** all `smoothstep(hi, lo)` calls converted to strictly ascending `1 - smoothstep(lo, hi)`, and every zone `rMax` kept inside `grid * spacing * 0.5 - warpMax` (erased straight square/ring edges completely).
+- **Quadro P1000 results (`0` WebGPU errors, `0` WebGL 2 errors):**
+  - **High `1920×1080` WebGPU (budget `<= 3.0 ms`, 19-frame median `grass = on − off`):**
+    - `chase`: **`2.6 ms`** (`lod0=13,164`, `lod1=9,508`, `lod2=4,687` → `27,359` blades, `223k` tris)
+    - `eye`: **`1.1 ms`** (`lod0=14,153`, `lod1=9,309`, `lod2=4,650` → `28,112` blades, `235k` tris)
+    - `backlit`: **`1.5 ms`** (`lod0=13,381`, `lod1=9,533`, `lod2=4,645` → `27,559` blades, `226k` tris)
+    - `high` (20 m hide-grass test): **`1.4 ms`** (`lod0=5,391`, `lod1=11,097`, `lod2=4,730` → `21,218` blades) — meadow keeps identical color & tire tracks with grass hidden.
+  - **Phone `390×844` WebGPU (budget `<= 0.8 ms`, 41-frame interleaved steady-state median):** `chase` **`−0.30 ms`** (jitter `±0.3`, `1,696` blades), `eye` **`+0.05 ms`** (`1,818` blades).
+  - **WebGL 2 (`1280×720` High, 3 grass draws):** `0` errors, `163 fps`, `20,665` blades (`7,181 / 7,196 / 6,288`). *(Honest note: WebGL 2 CPU fallback still uses a harder `58 m` outer cutoff vs WebGPU's feathered `64 m` fade.)*
+- **Report & full-size proofs on `feat/better-grass-2`:** `docs/benchmarks/j117_meadow.md` + `docs/benchmarks/j117_proof/` (`j117_ma_vs_r5.webp`, `high_chase_on/off`, `high_eye_on`, `high_backlit_on`, `high_high_on/off`, `high_motion_strip.webp`, `phone_chase_on`, `webgl2_chase_on`).
+- **Stopped for review of Job 117 before any town integration.** Next small queued task: **`feat/scans-smooth`** (`features/scans` 90° turn smear + Ultra 3.6× High cost).
+
 ## 2026-12-27 — Job 117 Milestone A pushed (`feat/better-grass-2`, steps 1–3)
 
 - **Fresh blade built from the 20:45 UTC recipe (`examples/features/grass/realBlade.ts`, 0 `alphaTest`, `0` WebGPU + `0` WebGL 2 errors):**
