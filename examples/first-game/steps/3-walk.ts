@@ -1,0 +1,109 @@
+// Night Round, step 3: somebody to walk round with.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+  CollisionWorld, EngineLoop, GameCameraRig, InputManager, SeededRandom, TerrainSystem,
+} from 'fresnel-engine';
+import { CharacterActor, mergeRigidParts } from 'fresnel-engine/characters';
+import {
+  buildWind, FOLIAGE_BUDGETS, FoliageField, GamePipeline, GameSky, type FoliagePlant,
+} from 'fresnel-engine/webgpu';
+
+const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the second, smooth between
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
+const pipeline = await GamePipeline.create(scene, camera, { exposure: 1.5 });
+const sky = new GameSky(scene, pipeline, { hour: 17.4, cloudCoverage: 0.45 });
+
+// The trail is a wavy ring round the hills. How many metres is a place from it?
+const trailRadius = (angle: number) => 85 + 16 * Math.sin(3 * angle);
+const offTrail = (x: number, z: number) =>
+  Math.abs(Math.hypot(x, z) - trailRadius(Math.atan2(z, x)));
+
+// How high is the ground? Everything that stands on it asks this function.
+function heightAt(x: number, z: number): number {
+  const waves = 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035) + 2 * Math.sin(x * 0.09 + z * 0.06);
+  const hills = (8 + waves) * (0.5 + 0.5 * smoothstep(offTrail(x, z), 3, 30)); // flatter by the trail
+  const west = Math.max(0, 0.56 * z - 0.82 * x); // no mountains there: that is where the sun sets
+  return hills + 80 * smoothstep(Math.hypot(x, z) - west, 90, 280);
+}
+new TerrainSystem(scene, {
+  size: 600, segments: 200, heightAt, waterLevel: -10, snowLine: null,
+  palette: { grass: 0x57521c, meadow: 0x75601f, rock: 0x7a5a38 },
+  rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
+});
+
+// 700 trees, anywhere but on the trail. The same seed gives the same wood every time.
+const random = new SeededRandom(7);
+const plant = (kind: FoliagePlant['kind'], x: number, z: number, scale: number): FoliagePlant =>
+  ({ kind, x, y: heightAt(x, z), z, scale, turn: random.range(0, 6), seed: random.next() });
+const woods = ['birch', 'maple', 'spruce', 'spruce'] as const;
+const trees: FoliagePlant[] = [];
+while (trees.length < 700) {
+  const x = random.range(-220, 220), z = random.range(-220, 220);
+  if (offTrail(x, z) > 9) trees.push(plant(woods[random.int(4)], x, z, random.range(0.7, 1.1)));
+}
+
+// Grass grows only near the camera, a square at a time: `cover` says what stands in a square.
+const wind = buildWind();
+const plants = new FoliageField({
+  budget: FOLIAGE_BUDGETS[pipeline.tier], season: 'autumn', wind, plants: trees,
+  kinds: ['grass', 'flowers'], coverPerKind: 2600,
+  cover: (left, top, side, density) => Array.from({ length: 2600 * density }, () => {
+    const x = left + random.next() * side, z = top + random.next() * side;
+    const size = offTrail(x, z) < 3 ? 0 : random.range(0.5, 1); // none on the trail
+    return plant(random.next() < 0.96 ? 'grass' : 'flowers', x, z, size);
+  }),
+});
+scene.add(plants.group);
+plants.prepare(pipeline.renderer); // trees far away are pictures: take them now
+
+// Nobody walks through a tree.
+const walls = new CollisionWorld();
+trees.forEach((tree, i) => walls.addCircle(`tree ${i}`, tree.x, tree.z, 0.45));
+
+// The walker, and a lantern to see by.
+const start = new THREE.Vector3(-78, 0, 47);
+const walker = new CharacterActor(scene, heightAt, start);
+const model = await new GLTFLoader().loadAsync('walker.glb');
+mergeRigidParts(model.scene); // drawn a colour at a time, not a part at a time
+walker.attachSkinnedModel(model.scene, model.animations);
+const lantern = new THREE.PointLight(0xffb060, 6, 22);
+scene.add(lantern);
+
+// The keys, the mouse, and a camera that follows.
+const input = new InputManager();
+input.attach(pipeline.renderer.domElement);
+let keys = input.poll();
+const rig = new GameCameraRig(camera, heightAt);
+rig.yaw = 2.2;
+rig.pitch = 0.16;
+
+let time = 0;
+const noBoat = new THREE.Vector4(); // the wind can also come from a boat. We have none
+new EngineLoop({
+  // Movement: 60 times a second on every screen.
+  onFixedUpdate(dt) {
+    time += dt;
+    const { moveX, moveY, boost, jump } = keys;
+    walker.update(dt, time, { moveX, moveY, sprint: boost, jump, cameraYaw: rig.yaw }, walls);
+  },
+  // Drawing: as often as the screen can. `alpha` is how far we are between two movements.
+  onRender(dt, alpha) {
+    keys = input.poll(dt);
+    walker.interpolate(alpha);
+    const who = walker;
+    rig.chaseFollowRate = 1.4; // how fast the camera swings round behind
+    rig.holdFollow = keys.moveY < 0; // but not when we walk towards it
+    rig.update(dt, {
+      position: who.renderPosition, yaw: who.renderYaw, speed: who.speed, chaseScale: 0.55,
+    }, keys.lookX, keys.lookY, keys.zoomDelta);
+    lantern.position.copy(who.renderPosition).y += 2;
+
+    sky.update(camera.position, dt);
+    wind.update(dt, time, 0.6, camera, noBoat);
+    plants.light({ dir: sky.sunDir, color: sky.sun.color });
+    plants.update(camera, pipeline.renderer.domElement.height);
+    pipeline.render(dt);
+  },
+}).start();
