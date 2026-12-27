@@ -12,7 +12,12 @@ import { STAGE, startLoading } from '../loading';
 import { buildMeadowCar } from './car';
 import { meadowHeight, MeadowTrail } from './meadow';
 import { buildMeadowField } from './meadowField';
+import { buildMeadowFlora } from './meadowFlora';
 import { buildBladeCloseupPatch } from './realBlade';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperForest, type HyperTreeSpot } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildHyperUndergrowth, type UndergrowthSpot } from '../../../src/webgpu/foliage/hyperUndergrowth';
+import { buildWind } from '../../../src/webgpu/foliage/wind';
 
 type CamMode = 'chase' | 'eye' | 'backlit' | 'high' | 'closeup';
 
@@ -34,7 +39,7 @@ grade.setExposure(0.32);
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, ao: false, contactShadows: false },
-  bloomStrength: 0.28,
+  bloomStrength: 0.16,
   toneMapNode: (hdr) => agxGradeNode(hdr, grade),
   onFatal: load.fail,
   onLost: () => { loop?.stop(); location.reload(); },
@@ -56,42 +61,64 @@ const trail = new MeadowTrail();
 const meadow = buildMeadowField(renderer, scene, { tier, trail });
 const car = buildMeadowCar(scene, small);
 
-// Distant woodland clusters seated deeply into the ridge crest (> 122 m, grounded dark trunks).
+// Real engine-generated woodland trees & broadleaf shrubs (replaces gray icosahedron boulder blobs!).
 const woodlandGroup = new THREE.Group();
 woodlandGroup.name = 'meadow: woodland';
+const texLib = buildHyperTextureLibrary(256, 256);
+const windField = buildWind();
+const zeroMotor = new THREE.Vector4(0, 0, 0, 0);
+const treeSpots: HyperTreeSpot[] = [];
+const shrubSpots: UndergrowthSpot[] = [];
+// Favor lush rounded oak, maple & birch silhouettes so distant ridges read naturally without sparse spruce spikes.
+const WOODLAND_SPECIES = ['oak', 'maple', 'oak', 'birch'] as const;
 {
-  const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x16110d, roughness: 0.96 });
-  const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x162410, roughness: 0.96 });
-  const nTrees = small ? 28 : 68;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.72, 6.2, 6), trunkMat, nTrees);
-  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
-  const crowns = new THREE.InstancedMesh(puffGeo, crownMat, nTrees * 4);
-  const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-  let ci = 0;
-  for (let i = 0; i < nTrees; i++) {
-    const a = (i / nTrees) * Math.PI * 2 + Math.sin(i * 12.7) * 0.14;
-    const dist = 124 + Math.abs(Math.sin(i * 5.3)) * 55;
-    const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
-    const y = meadowHeight(x, z);
-    const sc = 0.85 + Math.abs(Math.cos(i * 3.1)) * 0.75;
-    q.setFromEuler(new THREE.Euler(0, i * 1.7, 0));
-    mat.compose(v.set(x, y + 1.2 * sc, z), q, s.set(sc, sc, sc));
-    trunks.setMatrixAt(i, mat);
-    for (let k = 0; k < 4; k++) {
-      const ox = Math.sin(i * 7.1 + k * 2.1) * 2.6 * sc;
-      const oz = Math.cos(i * 4.7 + k * 2.3) * 2.2 * sc;
-      const oy = (1.6 + k * 0.72) * sc;
-      const sx = (3.8 + Math.abs(Math.sin(i + k * 1.9)) * 2.0) * sc;
-      const sy = (2.1 + Math.abs(Math.cos(i + k * 1.3)) * 1.0) * sc;
-      mat.compose(v.set(x + ox, y + oy, z + oz), q, s.set(sx, sy, sx * 0.9));
-      crowns.setMatrixAt(ci++, mat);
+  const nGroves = small ? 9 : 16;
+  for (let g = 0; g < nGroves; g++) {
+    const ga = (g / nGroves) * Math.PI * 2 + Math.sin(g * 7.3) * 0.16;
+    const gDist = 96 + Math.abs(Math.sin(g * 4.1)) * 48;
+    const gx = Math.cos(ga) * gDist;
+    const gz = Math.sin(ga) * gDist;
+    const treesInGrove = small ? 3 : 4;
+    for (let k = 0; k < treesInGrove; k++) {
+      const ang = k * 1.9 + g * 1.3;
+      const rad = k === 0 ? 0 : 6.5 + (Math.abs(Math.sin(g * 5.7 + k * 3.1)) * 11);
+      const x = gx + Math.cos(ang) * rad;
+      const z = gz + Math.sin(ang) * rad;
+      const y = meadowHeight(x, z) - 0.55;
+      const sp = WOODLAND_SPECIES[(g + k) % WOODLAND_SPECIES.length];
+      const sc = 1.10 + Math.abs(Math.cos(g * 3.1 + k * 2.7)) * 0.62;
+      treeSpots.push({
+        x, y, z,
+        rotY: (g * 1.9 + k * 2.4) % (Math.PI * 2),
+        scaleXZ: sc * (0.98 + Math.abs(Math.sin(g + k)) * 0.22),
+        scaleY: sc * (0.88 + Math.abs(Math.cos(g * 2 + k)) * 0.20),
+        species: sp,
+        seed: g * 31 + k * 7 + 1,
+      });
+    }
+    const nShrubs = small ? 2 : 3;
+    for (let k = 0; k < nShrubs; k++) {
+      const ang = ga + (k - 1) * 0.15 + Math.sin(g + k) * 0.08;
+      const rad = Math.max(76, gDist - 10 - Math.abs(Math.sin(g * 2.9 + k * 4.1)) * 16);
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      shrubSpots.push({
+        x, y: meadowHeight(x, z) - 0.25, z,
+        scale: 1.8 + Math.abs(Math.cos(g * 4.3 + k * 1.7)) * 1.5,
+        rotY: (g * 2.3 + k * 1.9) % (Math.PI * 2),
+        seed: (g * 0.29 + k * 0.41) % 1,
+      });
     }
   }
-  trunks.instanceMatrix.needsUpdate = true;
-  crowns.instanceMatrix.needsUpdate = true;
-  woodlandGroup.add(trunks, crowns);
-  scene.add(woodlandGroup);
 }
+const hyperForest = buildHyperForest(treeSpots, [], renderer, windField, texLib, { impostorCell: 64 });
+const hyperShrubs = buildHyperUndergrowth(
+  { grass: [], tallGrass: [], shrubs: shrubSpots, hedges: [], flowers: [], groundcover: [], ferns: [] },
+  windField,
+  texLib,
+);
+woodlandGroup.add(hyperForest.group, hyperShrubs.group);
+scene.add(woodlandGroup);
 
 const wheelTmp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const wheelXZ = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
@@ -126,6 +153,11 @@ function stepSim(dt: number): void {
 
 // Pre-run 18 seconds so sweeping curved tire tracks visibly trail behind the car on frame 1!
 for (let i = 0; i < 270; i++) stepSim(1 / 15);
+const flora = buildMeadowFlora(scene, trail, tier, {
+  x: car.state.x, z: car.state.z,
+  fwdX: Math.sin(car.state.yaw), fwdZ: Math.cos(car.state.yaw),
+  rightX: Math.cos(car.state.yaw), rightZ: -Math.sin(car.state.yaw),
+});
 
 function updateCamera(): void {
   const s = car.state;
@@ -190,6 +222,7 @@ lab.panel.classList.add('collapsed');
 
 const warmSun = new THREE.Color(1.0, 0.72, 0.42);
 const duskSky = new THREE.Color(0.32, 0.44, 0.62);
+const treeSun = new THREE.Color(0.55, 0.44, 0.28);
 
 function drawFrame(dt: number): void {
   updateCamera();
@@ -199,14 +232,29 @@ function drawFrame(dt: number): void {
   warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.72, 0.94, el / 0.65), THREE.MathUtils.lerp(0.46, 0.84, el / 0.65)).multiplyScalar(1.32);
   duskSky.setRGB(0.28, 0.40, 0.58).multiplyScalar(THREE.MathUtils.lerp(0.85, 1.18, el / 0.65));
   meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
+  flora.update(simTime, meadow.uniforms.wind.value, sky.sunDir, warmSun, duskSky, camera.position.x, camera.position.z);
+  windField.update(Math.max(0.001, dt), simTime, meadow.uniforms.wind.value, camera, zeroMotor);
+  treeSun.copy(warmSun).multiplyScalar(0.38);
+  hyperForest.update(camera, {
+    season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
+    lodBias: 1.85, forceLod: -1, smoothLod: true, impostors: true, culling: true,
+    debugMode: 'off', snow: 0, wetness: 0, sssStrength: 0.16, gameBudget: false,
+    crossFadeMode: 'ign', variability: true,
+  });
+  hyperShrubs.update({
+    season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
+    snow: 0, wetness: 0, sssStrength: 0.16, showGrass: false, showShrubs: true, showDetails: false,
+  });
   const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
   closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
   if (camMode === 'closeup') {
     meadow.setVisible(false);
+    flora.setVisible(false);
     closeupPatch.group.visible = true;
     car.group.visible = false;
   } else {
     meadow.setVisible(grassOn);
+    flora.setVisible(grassOn && !covOn);
     closeupPatch.group.visible = false;
     car.group.visible = !covOn;
   }
@@ -256,14 +304,15 @@ await load.done();
   setCoverage(on: boolean) {
     covOn = on;
     meadow.setCoverageMode(on);
+    flora.setVisible(!on && grassOn && camMode !== 'closeup');
     woodlandGroup.visible = !on;
     car.group.visible = !on && camMode !== 'closeup';
-    pipeline.setBloomStrength(on ? 1e-6 : 0.28);
+    pipeline.setBloomStrength(on ? 1e-6 : 0.16);
     if (on) {
       if (!savedVis) {
         savedVis = [];
         for (const ch of scene.children) {
-          if (ch === meadow.ground || ch === meadow.grassGroup || ch === woodlandGroup || ch === car.group) continue;
+          if (ch === meadow.ground || ch === meadow.grassGroup || ch === flora.group || ch === woodlandGroup || ch === car.group) continue;
           savedVis.push([ch, ch.visible]);
           ch.visible = false;
         }

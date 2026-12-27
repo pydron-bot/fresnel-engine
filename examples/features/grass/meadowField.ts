@@ -268,13 +268,13 @@ function makeLayerMaterial(
     const g = sampleMeadowGround(noiseTex, fiberTex, clumpXZ, true);
     const t = aUv.x;
     const dist = ev.dist;
-    const farMix = smoothstep(18.0, 62.0, dist);
-    const rootShade = opts.isUndergrowth ? float(0.42) : mix(float(0.36), float(0.92), farMix);
-    const tipShade = opts.isUndergrowth ? float(0.84) : mix(float(1.14), float(0.98), farMix);
+    const farMix = smoothstep(18.0, 68.0, dist);
+    const rootShade = opts.isUndergrowth ? float(0.42) : mix(float(0.36), float(0.95), farMix);
+    const tipShade = opts.isUndergrowth ? float(0.84) : mix(float(1.12), float(0.96), farMix);
     const shadeT = mix(rootShade, tipShade, pow(t, 0.85));
     // Calmer evening meadow tip tones: muted olive/sage rather than neon lime-yellow.
-    const tintShift = mix(vec3(0.82, 0.94, 0.84), vec3(1.04, 0.98, 0.76), bd.tint.mul(0.55).add(g.dryness.mul(0.45)));
-    const tipCalm = mix(vec3(1, 1, 1), tintShift, t.mul(mix(float(0.52), float(0.18), farMix)));
+    const tintShift = mix(vec3(0.82, 0.94, 0.84), vec3(1.03, 0.97, 0.76), bd.tint.mul(0.55).add(g.dryness.mul(0.45)));
+    const tipCalm = mix(vec3(1, 1, 1), tintShift, t.mul(mix(float(0.48), float(0.14), farMix)));
     const albedo = g.col.mul(shadeT).mul(tipCalm).toVar();
     albedo.assign(mix(albedo, albedo.mul(vec3(0.46, 0.44, 0.36)), scuff.mul(0.74)));
 
@@ -295,29 +295,32 @@ function makeLayerMaterial(
     return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(ev.worldPos, 1)));
   })();
 
-  // Use colorNode (NOT fragmentNode!) so Ultra's MRT velocity target is emitted cleanly with 0 WebGPU errors.
+    // Use colorNode (NOT fragmentNode!) so Ultra's MRT velocity target is emitted cleanly with 0 WebGPU errors.
   mat.colorNode = Fn(() => {
     const n = flipBladeNormal(vN).toVar();
     const viewDir = normalize(cameraPosition.sub(vW)).toVar();
     const ndl = max(dot(n, u.uSunDir), 0.0).toVar();
+    const farBlend = smoothstep(38.0, 90.0, vDist);
     const wrap = clamp(ndl.mul(0.80).add(0.24), 0.16, 1.0);
-    const direct = u.uSunColor.mul(wrap).mul(mix(0.40, 1.04, smoothstep(0.0, 0.85, vT))).mul(vCarLit).mul(vSun);
-    const ambient = u.uSkyColor.mul(mix(0.40, 0.96, vT)).add(vec3(0.018, 0.036, 0.012));
+    const direct = u.uSunColor.mul(mix(wrap, clamp(ndl.mul(0.85).add(0.12), 0.12, 0.92), farBlend)).mul(mix(0.40, 0.98, smoothstep(0.0, 0.85, vT))).mul(vCarLit).mul(mix(vSun, float(0.92), farBlend));
+    const ambient = u.uSkyColor.mul(mix(0.40, 0.94, vT)).add(vec3(0.016, 0.032, 0.010));
 
     const halfV = normalize(u.uSunDir.add(viewDir));
     const spec = pow(max(dot(n, halfV), 0.0), opts.isFar ? 10.0 : 20.0)
       .mul(smoothstep(0.25, 0.95, vT)).mul(vCarLit).mul(mix(1.0, 0.18, vPress))
-      .mul(opts.isUndergrowth ? 0.02 : opts.isFar ? 0.04 : 0.10);
+      .mul(opts.isUndergrowth ? 0.02 : opts.isFar ? float(0.035).mul(float(1).sub(farBlend)) : 0.09);
 
     // Calmer warm evening backlit translucency (soft golden-olive glow, zero neon lime).
     const back = pow(clamp(dot(viewDir.negate(), u.uSunDir), 0, 1), 3.0);
     const trans = back.mul(pow(vT, 1.45)).mul(vCarLit).mul(mix(1.0, 0.2, vPress))
-      .mul(opts.isUndergrowth ? 0.10 : mix(0.82, 0.18, smoothstep(26, 86, vDist)));
+      .mul(opts.isUndergrowth ? 0.08 : mix(0.76, 0.0, smoothstep(26, 82, vDist)));
 
-    let lit: N = vCol.mul(direct.add(ambient)).add(u.uSunColor.mul(vCol.mul(1.85).add(vec3(0.022, 0.038, 0.008))).mul(trans.mul(0.68))).add(u.uSunColor.mul(spec));
+    // Smoothly darken far LOD2 blades slightly into the exact shaded hillside turf luminance (erases horizon edge!).
+    const farMatch = mix(float(1.0), float(0.76), smoothstep(42.0, 92.0, vDist));
+    let lit: N = vCol.mul(direct.add(ambient)).mul(farMatch).add(u.uSunColor.mul(vCol.mul(1.75).add(vec3(0.020, 0.034, 0.008))).mul(trans.mul(0.64))).add(u.uSunColor.mul(spec));
     // Cool green-sage atmospheric distance blend (eliminates sandy orange haze wash!).
-    const fogT = smoothstep(50, 240, vDist).mul(0.28);
-    const fogCol = mix(vec3(0.09, 0.16, 0.08), u.uSkyColor.mul(0.36), 0.30);
+    const fogT = smoothstep(50, 240, vDist).mul(0.26);
+    const fogCol = mix(vec3(0.08, 0.15, 0.07), u.uSkyColor.mul(0.32), 0.28);
     lit = mix(lit, fogCol, fogT);
 
     // Coverage measurement mode: pure green inside 20 m mask outside tire track, black otherwise.
@@ -439,18 +442,18 @@ export function buildMeadowField(
         ]
       : ultra
       ? [
-          // Ultra: targets 300k–400k blades in picture, <= 8 ms at 1920×1080!
+          // Ultra: targets 320k–360k blades in picture, <= 8 ms at 1920×1080!
           { grid: 280, spacing: 0.038, rMin: 0.0, rMax: 4.4, fadeIn: 0.0, fadeOut: 1.1, cap: 24_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
           { grid: 600, spacing: 0.062, rMin: 3.0, rMax: 16.0, fadeIn: 1.5, fadeOut: 3.6, cap: 100_000, idxCount: 15, wScale: 1.85, bladesPer: 1, under: false, far: false },
-          { grid: 560, spacing: 0.39, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 95_000, idxCount: 15, wScale: 4.4, bladesPer: 5, under: false, far: true },
-          { grid: 540, spacing: 0.115, rMin: 0.0, rMax: 28.0, fadeIn: 0.0, fadeOut: 9.0, cap: 85_000, idxCount: 15, wScale: 3.2, bladesPer: 5, under: true, far: false },
+          { grid: 560, spacing: 0.39, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 95_000, idxCount: 15, wScale: 4.6, bladesPer: 5, under: false, far: true },
+          { grid: 564, spacing: 0.110, rMin: 0.0, rMax: 28.0, fadeIn: 0.0, fadeOut: 9.0, cap: 90_000, idxCount: 15, wScale: 3.4, bladesPer: 5, under: true, far: false },
         ]
       : [
-          // High: targets 150k–190k blades in picture, <= 10% bare ground, <= 4 ms at 1920×1080!
-          { grid: 220, spacing: 0.045, rMin: 0.0, rMax: 4.2, fadeIn: 0.0, fadeOut: 1.0, cap: 16_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
-          { grid: 480, spacing: 0.078, rMin: 3.0, rMax: 15.5, fadeIn: 1.4, fadeOut: 3.4, cap: 60_000, idxCount: 15, wScale: 1.85, bladesPer: 1, under: false, far: false },
-          { grid: 440, spacing: 0.495, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 55_000, idxCount: 15, wScale: 4.6, bladesPer: 5, under: false, far: true },
-          { grid: 430, spacing: 0.145, rMin: 0.0, rMax: 28.0, fadeIn: 0.0, fadeOut: 9.0, cap: 55_000, idxCount: 15, wScale: 3.4, bladesPer: 5, under: true, far: false },
+          // High: targets 175k–198k blades in picture, <= 10% bare ground, <= 4 ms at 1920×1080!
+          { grid: 252, spacing: 0.042, rMin: 0.0, rMax: 4.5, fadeIn: 0.0, fadeOut: 1.0, cap: 16_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
+          { grid: 480, spacing: 0.078, rMin: 3.0, rMax: 15.5, fadeIn: 1.4, fadeOut: 3.4, cap: 60_000, idxCount: 15, wScale: 1.9, bladesPer: 1, under: false, far: false },
+          { grid: 410, spacing: 0.545, rMin: 11.0, rMax: 95.0, fadeIn: 5.0, fadeOut: 52.0, cap: 55_000, idxCount: 15, wScale: 4.9, bladesPer: 5, under: false, far: true },
+          { grid: 440, spacing: 0.132, rMin: 0.0, rMax: 26.0, fadeIn: 0.0, fadeOut: 8.5, cap: 60_000, idxCount: 15, wScale: 3.7, bladesPer: 5, under: true, far: false },
         ];
 
     stats.candidates = layers.reduce((acc, l) => acc + l.grid * l.grid, 0);
@@ -525,14 +528,14 @@ export function buildMeadowField(
                 // LOD2 tuft: 5 opaque single triangles widening smoothly with distance, shrinking height 40->95 m.
                 // Undergrowth: 6–12 cm dense darker base tufts hiding the floor at low cost.
                 const baseW = l.under
-                  ? mix(float(0.017), float(0.026), h4)
+                  ? mix(float(0.020), float(0.030), h4)
                   : mix(float(0.0055), float(0.012), h4);
                 const rampW = l.far
                   ? mix(float(2.6), float(l.wScale * 1.45), smoothstep(float(l.rMin), float(l.rMax), dist))
                   : l.under
-                    ? mix(float(1.45), float(l.wScale), smoothstep(float(0.0), float(l.rMax), dist))
+                    ? mix(float(1.55), float(l.wScale), smoothstep(float(0.0), float(l.rMax), dist))
                     : li === 1
-                      ? mix(float(1.22), float(l.wScale), smoothstep(float(l.rMin), float(l.rMax), dist))
+                      ? mix(float(1.24), float(l.wScale), smoothstep(float(l.rMin), float(l.rMax), dist))
                       : float(1.0);
                 const outerShrink = l.far
                   ? float(1.0).sub(smoothstep(float(40.0), float(l.rMax - 2.0), dW))
@@ -540,7 +543,7 @@ export function buildMeadowField(
                     ? float(1.0).sub(smoothstep(float(l.rMax - 8.0), float(l.rMax), dW))
                     : float(1.0);
                 const hRaw = l.under
-                  ? mix(float(0.075), float(0.125), h1)
+                  ? mix(float(0.080), float(0.130), h1)
                   : clamp(mix(float(0.25), float(0.50), h1).mul(vc.heightBias), 0.25, 0.52);
                 const height = hRaw.mul(l.far ? mix(float(0.03), float(1.0), outerShrink) : l.under ? mix(float(0.22), float(1.0), outerShrink) : float(1.0));
                 const yaw = mix(vc.yawBias, h2.mul(6.283185), 0.55);
@@ -565,7 +568,7 @@ export function buildMeadowField(
     for (let i = 0; i < 4; i++) {
       const l = layers[i];
       const geo = l.bladesPer > 1
-        ? createOpaqueTuftGeometry(l.bladesPer, l.under ? 0.17 : 0.28, 400 + i * 97)
+        ? createOpaqueTuftGeometry(l.bladesPer, l.under ? 0.21 : 0.30, 400 + i * 97)
         : createBladeRibbonGeometry(i === 0 ? 7 : 3);
       geo.setIndirect(argsAttr, i * 5 * 4);
       geometries.push(geo);
