@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 21:55 UTC · the blade is right; now the meadow has to close
+
+**Jobs 115, 116, 117 and `feat/scans-smooth` are read, and every grass picture looked at.** The blade of step A is exactly it: thin, bent, round in the light. The clumps, the light through the tips, the track of the car, the 3 indirect draws and the honest times are good work too. Keep all of that.
+
+What is not there yet: **it is not a meadow, it is a sandy field with tufts.** In `high_chase_on` more ground than grass shows from the car to the horizon, and from 20 m up (`high_high_on`) single dark ticks stand on a smooth floor. 27,000 blades are far too few.
+
+### Job 118: close the meadow (`feat/better-grass-2`, go on there)
+
+1. **Blades.** High 120,000 to 200,000 in the picture, Ultra 300,000 or more, WebGPU. From the chase camera at most about 10 % bare ground within 20 m of the car, outside its track. Write a small count for that (ground pixels against blade pixels in a picture with flat colors) and give the number for chase, eye and 20 m up.
+2. **Pay for it with shorter ribbons.** 7 segments only within about 4 m, 3 segments to about 15 m. Beyond that one instance is a small tuft of 3 to 5 opaque single triangles that cover the ground together, wider and fewer with distance. Still no alpha test.
+3. **Two layers.** Under the long blades a short, dense, darker undergrowth of 6 to 12 cm. It hides the floor at little cost.
+4. **The ground itself is green.** Now it is a smooth sand color that turns orange in the haze. Where grass grows the ground has the color of the meadow seen from afar, with fine dark and light fibers near by, and dry patches only here and there. With the grass hidden, the field from 20 m up must still look like a meadow, not like a floor.
+5. **The far field** goes over into that ground between 40 and 80 m with no line where the blades stop, also on WebGL 2 (its hard edge at 58 m has to go).
+6. **Tips a little calmer**: the yellow-green is close to neon at eye level. A few seed heads and a few flowers in clumps, as in round 5, which were lovely.
+7. **The scene**: the gray lumps look like boulders. Use the engine's own generated trees and bushes, so that one can judge the grass in a real place.
+8. **Cost** on your card at 1920 x 1080: High up to 4 ms (I raise it), Ultra up to 8 ms, phone 390 x 844 at most 0.8 ms. If the phone can't close the meadow for that, give it the green ground with the undergrowth near by and few long blades.
+
+Push after 1 to 4 with the chase and eye pictures and go on without waiting. **Stop when the meadow is closed**, with the same cameras as before. The first town comes after that.
+
 ## 2026-12-27 20:45 UTC · Job 117 is rewritten: read this one, not the text further down
 
 Job 116 is seen, thank you; I read it next. The owner looked at the grass again: it still looks off. They sent a recipe, and I held it against `src/experimental/grass/stylizedGrass.ts` on `feat/better-grass`. That explains the cut paper:
