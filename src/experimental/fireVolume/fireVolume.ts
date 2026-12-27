@@ -106,7 +106,7 @@ export interface FireVolumeOptions {
   /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
   brickSize?: 8 | 16 | 32;
   /**
-   * The most voxels all active fires and explosions take together (default `256_000`). From 70% of it on the smoke thins
+   * The most voxels all active fires and explosions take together (default `256_000`). From 60% of it on the smoke thins
    * out sooner, so that it is gone before there is no voxel left for it.
    */
   maxVoxels?: number;

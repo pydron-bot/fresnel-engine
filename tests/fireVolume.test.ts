@@ -55,8 +55,8 @@ describe('FireVolume budget and rain helpers', () => {
   });
 
   it('feels the voxel ceiling before it is reached', () => {
-    expect([0, 0.7, 0.95, 1, 2].map(smokeStrain)).toEqual([0, 0, 1, 1, 1]);
-    expect(smokeStrain(0.82)).toBeGreaterThan(0.3);
+    expect([0, 0.6, 0.95, 1, 2].map(smokeStrain)).toEqual([0, 0, 1, 1, 1]);
+    expect(smokeStrain(0.8)).toBeGreaterThan(0.5);
   });
 
   it('makes the slices as large as the fire on the screen, and not anew for every pixel', () => {

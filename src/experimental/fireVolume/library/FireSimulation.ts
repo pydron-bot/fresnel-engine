@@ -106,12 +106,12 @@ const BOX_EDGES: [Vec3, Vec3][] = [
 ];
 
 /** The share of the voxels from which the ceiling is felt. */
-const STRAIN_FROM = 0.7;
+const STRAIN_FROM = 0.6;
 /** Seconds the smoke takes to follow. */
 const STRAIN_SECONDS = 0.25;
 /** At the ceiling smoke is let go this many cutoffs earlier, and thins out by this much more a second. */
 const STRAIN_CUTOFF = 3;
-const STRAIN_DISSIPATION = 1.2;
+const STRAIN_DISSIPATION = 0.6;
 const FLUSH_DISSIPATION = 3;
 
 /**
