@@ -71,17 +71,19 @@ move. Everything else in `fresnel-engine/webgpu` stays there.
 
 ### Before and after
 
-```ts
+```ts nocheck: these are the names of 6.x
 // 6.x
 import { EngineLoop, GameWorld, RoadGraph, TrafficSystem, VehicleActor, type VehicleSpec, CharacterActor } from 'fresnel-engine';
-import { createWebGpuRenderer, BroadcastPost } from 'fresnel-engine/webgpu';
+import { createGpuRenderer, BroadcastPost } from 'fresnel-engine/webgpu';
+```
 
+```ts
 // 7.0
 import { EngineLoop, GameWorld } from 'fresnel-engine';
 import { RoadGraph, TrafficSystem } from 'fresnel-engine/urban';
 import { VehicleActor, type VehicleSpec } from 'fresnel-engine/vehicles';
 import { CharacterActor } from 'fresnel-engine/characters';
-import { createWebGpuRenderer } from 'fresnel-engine/webgpu';
+import { createGpuRenderer } from 'fresnel-engine/webgpu';
 import { BroadcastPost } from 'fresnel-engine/stylized';
 ```
 

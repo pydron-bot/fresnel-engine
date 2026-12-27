@@ -26,7 +26,7 @@ Until 9.0.0, a candidate may remove what an earlier candidate deprecated.
 1. Keep it working. Mark the declaration `@deprecated` and say what to use.
 2. If it is a function or class, call [`deprecate()`](../../src/core/deprecate.ts) from it. It warns once, and never in a production build:
 
-   ```ts
+   ```ts nocheck: one call, inside the old function
    deprecate('oldName()', { since: '9.1.0', removal: '10.0.0', use: 'newName()' });
    ```
 

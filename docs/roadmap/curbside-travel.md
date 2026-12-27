@@ -88,7 +88,7 @@ The last two are the price of keeping what was begun: Palmera is, on the main st
 
 Add it to `LINKS` in `travel/links.ts`:
 
-```ts
+```ts nocheck: one entry of a longer list
 {
   ends: [
     { map: 'sterling', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n41', via: [[390, -95], [560, -95], [610, -95]], at: [860, -95], style: 'causeway', width: 18, speed: 17 } },

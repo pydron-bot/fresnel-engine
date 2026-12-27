@@ -48,7 +48,7 @@ Trunks begin a little below the ground, so that a slope does not show the flat e
 
 The generator follows the [EZ-Tree 1.1.0](https://github.com/dgreenheck/ez-tree/tree/dcf309b) branching algorithm and preset data. See [code attributions](../../ASSETS_CREDITS.md). Fresnel makes the bark, sprigs, lighting, wind and distant views. No external art or run-time package is required.
 
-```ts
+```ts with=scene
 import { DesignedTree, grove, treeMaps } from 'fresnel-engine/experimental';
 
 const oak = DesignedTree.build({ preset: 'oak_medium', seed: 303, height: 7 });
@@ -88,7 +88,7 @@ maps.dispose();
 
 `DesignedFoliageField` extends `FoliageField`. Pass the same tree object wherever that kind recurs. Advance the shared wind once per frame as usual. Use `stats` for built-in plants and `treeStats` for the separately budgeted grove. Leave room for both. Built-in ground cover, wetness and snow apply only to the stock kinds. Designed trees cast no shadows. The stock trees do from the medium budget up, so beside each other they look different in low sun.
 
-```ts
+```ts with=scene
 import { DesignedTree, DesignedFoliageField } from 'fresnel-engine/experimental';
 import { buildWind, FOLIAGE_BUDGETS } from 'fresnel-engine/webgpu';
 

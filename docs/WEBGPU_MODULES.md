@@ -36,7 +36,7 @@ import { createGpuRenderer, setGpuAssetBase, PRESETS, DEFAULTS } from 'fresnel-e
 
 const gpu = await createGpuRenderer({
   forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
-  onFatal: (msg) => showErrorOverlay(msg),
+  onFatal: (msg) => alert(msg), // or a message of your own
 });
 // gpu.renderer, gpu.isWebGPU, gpu.backendName ('WebGPU' | 'WebGL 2'), gpu.backendWhy,
 // gpu.stageBindingLimit (cap point-light shadows on 16-unit GPUs), gpu.requiredLimits, gpu.fellBack
@@ -54,7 +54,7 @@ Render Lab's modules imported `heightAt`, `LAKE`, `WATER_Y`, `PLAZA_TOP`, `PLAZA
 from its `world.ts`. In the engine every module that needs them takes a `WorldQuery` (first argument of the
 `build*` functions):
 
-```ts
+```ts nocheck: the type, and one made from your own scene
 interface WorldQuery {
   heightAt(x: number, z: number): number;          // ground height, m
   waterY: number;                                  // lake level, m
@@ -77,7 +77,8 @@ Omitted fields default to a flat, empty world (no lake, plaza, mud or stream), s
 Other scene couplings became options: `buildProbe({ scene, hide, hideWhileCapturing, showWhileCapturing, sky, home })`,
 `buildGiSystem(world, scene, sdf = createPlazaGlobalSdf(world))` (pluggable analytic Global SDF),
 `buildCharacterSystem(world, scene, { obstacles, patrol })`, `buildComputeGpu(renderer, scene, isWebGPU, world,
-{ bvh, spheres })` (generic `buildTriangleBvh` + `traceBvhCpu`). Render-layer conventions (`NO_DEPTH = 1`,
+{ bvh, spheres })` (generic `buildTriangleBvh` + `traceBvhCpu`). `buildCharacterSystem` and `buildComputeGpu` belong to
+Render Lab (`examples/render-lab/exhibits/`), not to the package. Render-layer conventions (`NO_DEPTH = 1`,
 `TRANSMISSIVE = 2`) and `holdShadows(scene)` live in `core/world.ts`.
 
 Still Render Lab-specific by design (they *are* the showcase exhibits, positioned relative to `world.plaza`):
@@ -173,10 +174,11 @@ Engine modules added on top of the Render Lab port:
 `buildBiomeSystem` draws whole woods from a list of places. The game decides where things grow; the system picks a
 level of detail per tree from its size on screen, fades between levels, and draws the far ones as impostors.
 
-```ts
-import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, type BiomeLayout } from 'fresnel-engine/webgpu';
+```ts with=scene
+import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, type BiomeLayout, type BiomeOptions } from 'fresnel-engine/webgpu';
 
 const layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
+const [x, z] = [12, -8];
 layout.trees.push({ x, y: heightAt(x, z), z, rotY: 1.2, scaleXZ: 0.9, scaleY: 1, species: 'pine' }); // or snag, palm, fanPalm
 layout.boulders.push({ x: x + 6, y: heightAt(x + 6, z), z, rotY: 0, scale: 1.5 });
 
@@ -185,7 +187,8 @@ const woods = buildBiomeSystem(layout, wind, buildBiomeTextureLibrary(256, 256),
 scene.add(woods.group);
 
 // Each frame. The Vector4 is something that parts the grass: x, z, heading, speed.
-wind.update(dt, time, strength, camera, new THREE.Vector4(1e6, 1e6, 0, 0));
+wind.update(dt, time, 1, camera, new THREE.Vector4(1e6, 1e6, 0, 0));
+declare const options: BiomeOptions; // the list below
 woods.update(camera, options);
 ```
 
@@ -210,7 +213,7 @@ Game modules converted to node materials (they import `three/webgpu` + `three/ts
 | `src/world/cityShading.ts` | `shaderfx` features: wet asphalt (`addWetAsphalt`), facade ground AO, instance-tinted neon; `createPointSprites` (instanced size-attenuated sprites replacing `THREE.Points`, which are 1 px on WebGPU). |
 | `src/world/{cityMap,city,propInstancer}.ts` | Node materials + the features above. |
 
-Demo: `examples/curbside-city/` (all 4 maps, `?map=`, `?tier=`, `?backend=webgl`, `?view=tilt|overhead|chase`, `?hour=`, `?rain=`).
+Demo: `examples/curbside-city/` (every town, `?map=`, `?tier=`, `?backend=webgl`, `?view=tilt|overhead|chase`, `?hour=`, `?rain=`).
 Unit tests compile these materials to WGSL and GLSL in Node (`tests/fixtures/nodeShaders.ts`).
 
 Every system that owns GPU resources has an idempotent `dispose()`.
@@ -219,11 +222,13 @@ Every system that owns GPU resources has an idempotent `dispose()`.
 
 Games add their own TSL stages to the pipeline without forking `buildPost`:
 
-```ts
+```ts with=scene
+import { screenUV, vec4 } from 'three/tsl';
+
 pipeline.addPostEffect('broadcast', (input, ctx) => {
   const src = ctx.toTexture(input);            // sampleable (reuses SMAA/TRAA output, else an owned RTT copy)
   const c = ctx.toLinear(src.sample(screenUV).rgb);
-  return vec4(ctx.toDisplay(myLook(c)), 1);    // replaces the image
+  return vec4(ctx.toDisplay(c.mul(1.2)), 1);    // a little brighter; replaces the image
 }, /* order */ 0);
 pipeline.removePostEffect('broadcast');
 ```
@@ -251,9 +256,9 @@ WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` featu
 | `vfx/decals.ts`, `vfx/particles.ts` | `MeshBasicNodeMaterial`, per-instance attributes read with `attribute()`, camera billboards (`billboardCorner`) | — |
 | `vfx/particles.ts` `PointSpriteCloud` | world-size point sprites (WebGPU draws `Points` 1 px wide) | — |
 | `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads (`WeatherOptions.rainStyle`: classic or fine), snow `PointSpriteCloud`, new `snowCover` | — |
-| `webgpu/stylized/printedConstruction.ts` `PrintedConstruction` (re-exported at `render/webgl/printShader.ts`) | `'print-cut'` feature on node-material copies (discard above the cut, cut band + back-face interior glow via `frontFacing`), additive wireframe twin, `PointSpriteCloud` sparks; shared `uniforms` (`cut`, `base`, `up`, `time`, `color`, `glow`) | `toNodeMaterial` |
+| `webgpu/stylized/printedConstruction.ts` `PrintedConstruction` | `'print-cut'` feature on node-material copies (discard above the cut, cut band + back-face interior glow via `frontFacing`), additive wireframe twin, `PointSpriteCloud` sparks; shared `uniforms` (`cut`, `base`, `up`, `time`, `color`, `glow`) | `toNodeMaterial` |
 | `vfx/shieldDome.ts` `ShieldDomes` | `createShieldMaterial`: additive two-sided `MeshBasicNodeMaterial`, world-space Fresnel + object-space lat/long lattice; `hitLevel()`, `uniformsOf()` | — |
-| `vfx/swarmField.ts` `ComputeSwarmField` (moved from `render/webgpu/webgpuPipeline.ts`, re-exported there) | one instanced additive `MeshBasicNodeMaterial` (`material.opacity`) | — |
+| `vfx/swarmField.ts` `ComputeSwarmField` | one instanced additive `MeshBasicNodeMaterial` (`material.opacity`) | — |
 | `webgpu/materials/toNodeMaterial.ts` | `toNodeMaterial(src)`: classic mesh material → node twin (class `copy` carries every property); node materials cloned with their features | `cloneFeatures` |
 | `physics/vehicle.ts` `VehicleActor` | clearcoat/iridescent `MeshPhysicalNodeMaterial` + `'metamaterial-paint'`, `'retroreflect'` features; `setPaintMode()` | `metamaterialPaintColor`, `retroreflectEmissive` (extracted from `materials/carShowcase`) |
 | `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` (kept by WebGPURenderer's conversion) | `silhouetteRimFeature` |

@@ -220,5 +220,5 @@ Changelog text:
 
 > ### Components and prefabs (experimental)
 >
-> - `component()` defines typed, versioned data for a game's entities. Prefabs can hold instances of other prefabs, and an instance keeps what is different about it when the prefab changes. [Guide](docs/roadmap/components.md).
+> - `component()` defines typed, versioned data for a game's entities. Prefabs can hold instances of other prefabs, and an instance keeps what is different about it when the prefab changes. [Guide](components.md).
 > - `EntityEditor` changes many documents of a project in one step that can be undone, and `EntityScene` plays them.

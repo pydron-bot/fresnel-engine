@@ -1,17 +1,5 @@
 # A guard in Fresnel Studio
 
-## Design · before implementation
-
-**Authoring.** Add Guard to a top-level object in a component scene. Its transform is home and its initial facing. In the inspector, start drawing, then tap the ground in the viewport to lay out a circuit. Show a line back to home. Each new stop is one undoable change. Numeric controls and removing the last stop give keyboard and touch users the same result. Store up to 16 X/Z offsets from home in the component, so moving the guard moves the whole circuit. No stops means a sentry.
-
-**Decisions.** Set sight distance, view angle, hearing, memory in seconds and speed. Choose chase or stand watch on notice, search the last known position or go straight home on loss, and send the player back or signal only on capture. A solid block screens sight and muffles footsteps. Hearing can draw a guard to an unseen spot. It does not reveal the player's subsequent movements. Capture requires close range and a clear sight line. After a catch, allow time to escape. With no target left, walk back to the patrol. The start position should be safe.
-
-**Play and publish.** Use the same fixed-step implementation in both. Share one navigation floor and one sensing pass among guards and give each its own engine behavior tree. Use the existing [navigation tools](navigation.md) for routes, avoidance, sight, hearing and memory. Start with a flat component scene and static cover. Animated barriers, moving platforms and a guard's own body do not rebuild that floor. Play starts fresh every time. The authored transforms never move. A mission checkpoint keeps its existing scope.
-
-**Inspector.** While playing, let the creator select any guard and see its decision, its actual target, the route ahead and the reason, including the difference between hearing and sight. Keep the controls free on a phone. Only the game feedback ships to players. A script on the guard can read one boolean, `game.seesPlayer`. No target, patrol, memory, other guard or additional commands cross the script boundary.
-
-**Proof.** An editable night watch with two patrols, cover and an exit. Walk past them in the editor and in the standalone game. Test seeing, hearing, loss, pursuit, capture and return with fixed inputs. Include phone touch and desktop keyboard, undo, reload and a ten-guard cost measurement separating setup from ticks. Software rendering gives no physical device frame budget.
-
 ## Slip past the watch
 
 1. From Studio home choose **New project → Blank project · no files → Create → Edit in Studio**. Open **New → Night watch**. The west and east patrols walk behind two short screens.
@@ -33,3 +21,15 @@ Run `npm test -- tests/studioGuards.test.ts` and `npm run test:studio-guards`. F
 On a shared Core i5-8500T running Node 24.22.2, three runs gave a median **117 ms** to build the floor and set up ten guards. For all ten together, the median of the three averages was **0.096 ms per tick** and the median 95th percentile was **0.149 ms**. The individual averages ranged from 0.090 to 0.217 ms. All three runs saw the player on 2,088 of 3,900 ticks including warm-up. Setup is synchronous. Measure it again on the target device before building a densely guarded level.
 
 [Draw a route](studio-proof/guards/desktop-drawing.png) · [Inspect footsteps on a phone](studio-proof/guards/phone-alert.png) · [Finish and replay](studio-proof/guards/phone-finish.png) · [Play offline](studio-proof/guards/desktop-published.png)
+
+## The design it was built from
+
+**Authoring.** Add Guard to a top-level object in a component scene. Its transform is home and its initial facing. In the inspector, start drawing, then tap the ground in the viewport to lay out a circuit. Show a line back to home. Each new stop is one undoable change. Numeric controls and removing the last stop give keyboard and touch users the same result. Store up to 16 X/Z offsets from home in the component, so moving the guard moves the whole circuit. No stops means a sentry.
+
+**Decisions.** Set sight distance, view angle, hearing, memory in seconds and speed. Choose chase or stand watch on notice, search the last known position or go straight home on loss, and send the player back or signal only on capture. A solid block screens sight and muffles footsteps. Hearing can draw a guard to an unseen spot. It does not reveal the player's subsequent movements. Capture requires close range and a clear sight line. After a catch, allow time to escape. With no target left, walk back to the patrol. The start position should be safe.
+
+**Play and publish.** Use the same fixed-step implementation in both. Share one navigation floor and one sensing pass among guards and give each its own engine behavior tree. Use the existing [navigation tools](navigation.md) for routes, avoidance, sight, hearing and memory. Start with a flat component scene and static cover. Animated barriers, moving platforms and a guard's own body do not rebuild that floor. Play starts fresh every time. The authored transforms never move. A mission checkpoint keeps its existing scope.
+
+**Inspector.** While playing, let the creator select any guard and see its decision, its actual target, the route ahead and the reason, including the difference between hearing and sight. Keep the controls free on a phone. Only the game feedback ships to players. A script on the guard can read one boolean, `game.seesPlayer`. No target, patrol, memory, other guard or additional commands cross the script boundary.
+
+**Proof.** An editable night watch with two patrols, cover and an exit. Walk past them in the editor and in the standalone game. Test seeing, hearing, loss, pursuit, capture and return with fixed inputs. Include phone touch and desktop keyboard, undo, reload and a ten-guard cost measurement separating setup from ticks. Software rendering gives no physical device frame budget.
