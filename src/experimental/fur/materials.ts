@@ -64,7 +64,7 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
     // Shorter hair is finer. A strand is widest past its middle and ends in a point.
     const fine = pow(root.long.mul(u.scale).div(0.035).clamp(0.02, 2), 0.34), body = mix(0.62, 1, smoothstep(0, 0.4, t)).mul(pow(max(0, float(1).sub(pow(t, 2.6))), 0.8).mul(0.94).add(0.06));
     let wide: F = u.width.mul(fine).mul(mix(1, 0.72, s.under)).mul(body).mul(mix(0.75, 1.3, fract(root.seed.mul(17.9)))).mul(s.wet.mul(0.5).add(1)).div(max(u.keep, 0.02).sqrt()).mul(stays);
-    if (o.rim) wide = wide.mul(mix(1.25, 0.9, smoothstep(0.1, 0.8, dot(root.normal, look).abs())));
+    if (o.rim) wide = wide.mul(mix(1.25, 0.35, smoothstep(0.15, 0.8, dot(root.normal, look).abs())));
     if (o.shadow) {
       wide = wide.mul(4);
       return at.add(side.mul(shape.x).mul(wide).div(u.scale).mul(0.5));

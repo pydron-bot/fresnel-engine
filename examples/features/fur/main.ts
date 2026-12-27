@@ -338,6 +338,7 @@ last = performance.now();
 recovery.watch(renderer);
 await renderer.setAnimationLoop(frame);
 await load.done();
+setTimeout(() => { hint.style.opacity = '0'; }, 9000);
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats, lab, coat, acting, shake, soak, scene, get renderer() { return renderer; },
