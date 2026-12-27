@@ -896,6 +896,7 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
 // every frame:
 Object.assign(kit.ear, { x, y, z, dirX, dirZ, vx, vz });
 kit.step(audioContext, output, dt);
+// car: a VehicleState. A VehicleActor has position, yaw and speed.
 kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],

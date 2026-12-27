@@ -98,6 +98,12 @@ header {
 .brand svg {
   margin-right: 5px;
 }
+.guides {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+}
 #version,
 #network {
   font-size: 0.8rem;
