@@ -68,7 +68,7 @@ It is slack until it is stretched, never pushes, and gives a little, so a light 
 
 ## What it costs
 
-Measured on the page: 15 ropes and 58 lamps on a desktop with a Quadro P1000, 1280 × 720, settings for phones.
+Measured on the page: 15 ropes and 56 lamps on a desktop with a Quadro P1000, 1280 × 720, settings for phones.
 
 | What | Cost |
 | --- | --- |
@@ -79,7 +79,7 @@ Measured on the page: 15 ropes and 58 lamps on a desktop with a Quadro P1000, 12
 
 ## Limits
 
-- Ropes lie on the ground and float slowly down in water. They go through walls, bodies and each other.
+- Ropes lie on the ground and float slowly down in water. They go through walls, bodies and each other. Only the 17 points feel the ground, so over a sharp edge, such as a quay's, a line can cut the corner: tie it close to the edge or a little higher.
 - A mooring line doesn't hold the boat. Use a `TowRope` where something must be held.
 - A taut line sags by 3 to 4% of its span, because it gives a little.
 - Lamps glow but light nothing around them.

@@ -112,6 +112,8 @@ export function boat(): THREE.Group {
   }
   const w = round * 2 + 1;
   for (let i = 0; i < along; i++) for (let j = 0; j < w - 1; j++) index.push(i * w + j, i * w + j + 1, (i + 1) * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j);
+  // The stern, flat across.
+  for (let j = 0; j < round; j++) index.push(j, w - 1 - j, j + 1, j + 1, w - 1 - j, w - 2 - j);
   const hull = new THREE.BufferGeometry().setIndex(index);
   hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   hull.computeVertexNormals();
