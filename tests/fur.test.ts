@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Bone, BufferAttribute, BufferGeometry, Color, InstancedBufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, Ray, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from 'three';
+import { Bone, BufferAttribute, BufferGeometry, Color, InstancedBufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, Ray, Scene, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from 'three';
 import { BrushField, FUR_LOOKS, FurCoat, furDetail, furLimitsFor } from '../src/experimental/fur';
 import { mixLooks, readyLook } from '../src/experimental/fur/coat';
 import { growRoots, type GroomedMesh } from '../src/experimental/fur/roots';
+import { buildNodeMaterial, previousIsPlaced } from './fixtures/nodeShaders';
 
 /** A flat square metre with fur that lies along x. */
 function lawn(n = 8, long = (_x: number): number => 0.03): GroomedMesh {
@@ -274,5 +275,19 @@ describe('FurCoat', () => {
     fur.update(0.016, camera);
     expect(fur.roots.count).toBe(100);
     expect(fur.hit(new Ray(new Vector3(0.01, 0.01, 2), new Vector3(0, 0, -1)))).not.toBeNull();
+  });
+});
+
+describe('motion vectors', () => {
+  it('know where strands, layers and drops stood in the last frame', () => {
+    for (const tier of ['phone', 'ultra'] as const) {
+      const mesh = new Mesh(new SphereGeometry(0.2, 12, 8)), coat = new FurCoat(mesh, { tier, limits: { strands: 60, under: 20 }, groom: (_p, _n, o) => { o.length = 0.03; } });
+      const parts = [coat.strands, coat.undercoat, coat.shells, coat.drops].filter((m) => m !== null), scene = new Scene().add(mesh);
+      expect(parts.length).toBe(tier === 'phone' ? 4 : 3);
+      for (const part of parts) for (const backend of ['wgsl', 'glsl'] as const) {
+        expect(previousIsPlaced(buildNodeMaterial(part, scene, new PerspectiveCamera(), backend, { velocity: true }).vertex), `${part.name} ${backend}`).toBe(true);
+      }
+      coat.dispose();
+    }
   });
 });

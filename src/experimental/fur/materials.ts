@@ -3,6 +3,7 @@ import {
   attribute, cameraPosition, cross, dot, float, floor, fract, instanceIndex, length, max, mix, modelViewMatrix, modelWorldMatrix, modelWorldMatrixInverse, normalize, pow, sin, smoothstep, step,
   varyingProperty, vec3, vec4, vertexIndex, Fn,
 } from 'three/tsl';
+import { withLastFrame } from '../../webgpu/core/lastFrame';
 import type { BrushField } from './brush';
 import { FurLightingModel, type StrandSpot } from './light';
 import { pointRoot, soaked, strandAt, strandRoot, type F, type FurUniforms, type Skin, type V3, type V4 } from './strand';
@@ -57,7 +58,7 @@ function frosted(u: FurUniforms, c: V3, t: F, seed: F): V3 {
 export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, longest: number, reach: number, o: { shadow?: boolean; rim?: boolean; count: number; under?: (share: F) => F; curls?: number }): NodeMaterial {
   const h = handed(), m = new FurMaterial(o.shadow ? 'fur-strand-shadow' : 'fur-strands', spotOf(h, u));
   m.side = DoubleSide;
-  m.positionNode = Fn(() => {
+  m.positionNode = withLastFrame(() => {
     const shape = attribute<'vec2'>('position', 'vec2'), t = shape.y, { root, tone } = strandRoot(field, u, skin, skinned, longest, reach);
     if (o.under) root.under = o.under(root.under);
     root.curls = o.curls ?? 1;
@@ -90,7 +91,7 @@ export function strandMaterial(field: BrushField, u: FurUniforms, skin: Skin, sk
     h.thin.assign(0);
     h.shade.assign(shaded(root.at, root.normal, s.coat, float(0)));
     return at.add(side.mul(shape.x).mul(seen).div(u.scale).mul(0.5));
-  })();
+  });
   if (o.shadow) return m;
   m.colorNode = h.tint;
   m.normalNode = normalize(h.normal);
@@ -112,7 +113,7 @@ function sprouts(p: V3, up: V3, size: F | number): { near: F; own: F; other: F }
 /** Layers of the coat, one over the other, with a spot for every hair. */
 export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, layers: number): NodeMaterial {
   const h = handed(), rest = varyingProperty('vec4', 'vFurRest'), layer = varyingProperty('float', 'vFurLayer'), grown = varyingProperty('vec3', 'vFurUp'), up = normalize(grown), m = new FurMaterial('fur-shells', spotOf(h, u));
-  m.positionNode = Fn(() => {
+  m.positionNode = withLastFrame(() => {
     const t = float(instanceIndex).add(1).div(layers), { root, tone } = pointRoot(field, u, skin, skinned, vertexIndex), s = strandAt(root, t.mul(0.94), u), pure = toned(u, tone).toVar();
     h.tint.assign(mix(rooted(u, pure, tone), pure, smoothstep(0.1, 0.6, t)));
     h.along.assign(eye(s.along));
@@ -124,7 +125,7 @@ export function shellMaterial(field: BrushField, u: FurUniforms, skin: Skin, ski
     layer.assign(t);
     grown.assign(attribute<'vec3'>('normal', 'vec3'));
     return s.at;
-  })();
+  });
   const fine = smoothstep(0.004, 0.02, rest.w).mul(0.5).add(0.5), t = layer, p = rest.xyz.mul(u.scale) as unknown as V3, hair = sprouts(p, up, fine.mul(0.0021)), tuft = sprouts(p, up, fine.mul(0.0085));
   // A strand ends at its own height, and lower the further it stands from the middle of its tuft.
   const together = mix(u.clump.mul(0.75), 1, h.spot.z), ends = mix(float(1).sub(u.vary.mul(0.9)), 1, hair.own).mul(float(1).sub(tuft.near.mul(together).mul(1.05)).clamp(0.05, 1)), round = mix(0.62, 0.24, t.div(max(ends, 0.05)).min(1));
@@ -173,7 +174,7 @@ export function skinMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
 export function dropMaterial(field: BrushField, u: FurUniforms, skin: Skin, skinned: boolean, longest: number, reach: number): NodeMaterial {
   const corner = varyingProperty('vec3', 'vFurDrop'), behind = varyingProperty('vec3', 'vFurDropTint'), m = new NodeMaterial();
   m.name = 'fur-drops';
-  m.positionNode = Fn(() => {
+  m.positionNode = withLastFrame(() => {
     const shape = attribute<'vec2'>('position', 'vec2'), { root, tone } = strandRoot(field, u, skin, skinned, longest, reach), s = strandAt(root, float(1), u), r = fract(root.seed.mul(7.77)), r2 = fract(root.seed.mul(131.3));
     // Hanging: it grows, lets go now and then, and starts again.
     const cycle = fract(u.time.mul(mix(0.05, 0.13, r)).add(r2)), falls = max(0, cycle.sub(0.86)).div(0.14).mul(step(0.45, r2)), hang = smoothstep(0, 0.5, cycle);
@@ -186,7 +187,7 @@ export function dropMaterial(field: BrushField, u: FurUniforms, skin: Skin, skin
     corner.assign(vec3(shape, flies));
     behind.assign(toned(u, tone));
     return at.add(side.mul(shape.x.mul(size)).add(up.mul(shape.y.mul(size).mul(long))).div(u.scale)).add(look.mul(size.div(u.scale)));
-  })();
+  });
   const r = length(corner.xy), n = vec3(corner.xy, max(0, float(1).sub(r.mul(r))).sqrt());
   // A drop shows what is behind it upside down: bright low, dark high, a rim, and a point of light.
   const low = smoothstep(0.7, -0.9, n.y), rim = pow(r, 6), point = smoothstep(0.3, 0.12, length(corner.xy.sub(vec3(-0.32, 0.42, 0).xy)));

@@ -65,7 +65,7 @@ export interface FurHit {
  *   if (hit) fur.brush(hit.point, moved, { radius: 0.03 });
  *
  * It takes over the mesh's material (the skin under the fur) and adds its own meshes as children. Everything is made in the
- * constructor; warm it up with the scene and nothing compiles later, whatever the coat, the wind or the water.
+ * constructor; warm it up with the scene (hidden parts too: the drops) and nothing compiles later, whatever the coat, the wind or the water.
  */
 export class FurCoat {
   readonly limits: FurLimits;

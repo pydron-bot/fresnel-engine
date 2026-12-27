@@ -44,7 +44,7 @@ export const rain = (much: number): void => { fur.wet = much; }; // 0 dry, 1 dri
 
 A model made in code can bring the groom along instead: `furComb` (way times flatness, length) and `furTone` (light, dark, thickness, open), four numbers for each point. The fox does it so.
 
-Warm it up with the scene. After that nothing compiles, whatever the coat, the wind or the water.
+Warm it up with the scene: `pipeline.prewarm({ includeHidden: true })`, because the drops are hidden while the fur is dry. After that nothing compiles, whatever the coat, the wind or the water.
 
 ## The groom
 
@@ -90,6 +90,7 @@ From `near` metres on (2.2 if you don't say), fewer and wider strands are drawn.
 - Its speed on a real graphics chip has not been measured, neither on a phone nor on a desktop. The counts above are all there is.
 - Strands sort by depth and are never truly transparent. Without multisampling fine fur looks rough.
 - Nothing keeps the fur out of other things: a hand, a collar or the ground go straight through it. The strands themselves don't meet either.
+- Motion vectors (temporal antialiasing, motion blur) know how the camera and the whole mesh moved, but not how the bones moved the fur or how the wind did.
 - `hit` and `brush` go through all triangles and points of the mesh. That suits one animal under a finger, not a herd.
 - At most 65,535 points in the mesh, four bones for each point, and 128 bones in all.
 - The layers show from the side as steps when the fur is long. The strands on top hide most of that.
