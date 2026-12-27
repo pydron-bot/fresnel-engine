@@ -67,7 +67,7 @@ export function storyFields(
   if (step.kind === 'enter' || step.kind === 'deliver') {
     const choices = ['Any car', ...ALL_VEHICLE_ARCHETYPES];
     picker(
-      'Required car',
+      'Car supplied',
       choices.map((v, n) => (n ? 'Car · ' + v : v)),
       step.archetype ? choices.indexOf(step.archetype) : 0,
       (n) =>

@@ -212,3 +212,55 @@ it('keeps one checked model across copies, undo, export and reopen', () => {
   doc.history(false);
   expect(doc.export()).toEqual(before);
 });
+
+import { dispatcher } from '../examples/studio/townDispatch';
+import type { ActiveMissionSnapshot } from '../examples/curbside-city/missions';
+it('runs custom town cues once per step and reopens a timed-out job without paying it', () => {
+  const calls: string[] = [];
+  const first: StoryStep = { kind: 'enter', archetype: 'van', timer: 15, timeout: 'Missed the ferry' };
+  call(first, 0, { who: 'Quay', text: 'Find the van' });
+  police(first, 2);
+  const second: StoryStep = { kind: 'goto' };
+  police(second, 0);
+  const snap: ActiveMissionSnapshot = {
+    job: { id: 'quay', title: 'Delivery', reward: 50, steps: [first, second] },
+    stepIdx: 0,
+    stepText: '',
+    goalText: '',
+    targetPos: null,
+    progress: 0,
+    goal: 1,
+    timer: 0,
+    dialogue: [],
+  };
+  const tick = dispatcher({
+    getActiveJob: () => snap,
+    triggerPayphoneJob(id) {
+      calls.push('retry ' + id);
+      return true;
+    },
+    applyArchetypeVehicle(id) {
+      calls.push(id);
+    },
+    simulateCrossingWanted(s) {
+      calls.push('police ' + s);
+    },
+    setHeat(s) {
+      calls.push('heat ' + s);
+    },
+  });
+  expect(tick()).toContain('Quay · Find the van');
+  snap.timer = 10;
+  expect(tick()).toBe('5 s');
+  expect(tick()).toBe('5 s');
+  snap.timer = 15;
+  expect(tick()).toBe('Missed the ferry');
+  tick();
+  expect(calls).toEqual(['van', 'police 2', 'retry quay']);
+  snap.timer = 0;
+  tick();
+  snap.stepIdx = 1;
+  tick();
+  tick();
+  expect(calls.slice(3)).toEqual(['van', 'police 2', 'heat 0']);
+});

@@ -1,8 +1,9 @@
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 import { densityForTown } from './curbsideDrive';
 
+import { dispatcher, type TownDispatch } from './townDispatch';
 import type { TownScene } from './townScenery';
-interface TownPlayer extends TownScene {
+interface TownPlayer extends TownScene, TownDispatch {
   traffic: { density: { moving: number; parked: number }; setDensity(moving: number, parked: number): void };
   crowd: { density: number; setDensity(n: number): void };
   startRace(index: number): void;
@@ -12,7 +13,7 @@ interface TownPlayer extends TownScene {
 export function startTown(query: URLSearchParams) {
   const text = sessionStorage.getItem(CUSTOM_MAP_KEY);
   if (!text) return;
-  let town;
+  let town: ReturnType<typeof readMap>;
   try {
     town = readMap(text);
   } catch {
@@ -56,12 +57,56 @@ export function startTown(query: URLSearchParams) {
       if (g.crowd.density > cap.crowd) g.crowd.setDensity(cap.crowd);
     }
     size(game);
+    if (town.content?.jobs?.length) {
+      const update = dispatcher(game);
+      const message = document.createElement('output');
+      message.id = 'town-call';
+      message.style.cssText =
+        'position:fixed;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:62vw;pointer-events:none;padding:6px 12px;border-radius:10px;color:#ffdf90;background:#0f1b29ef;font:600 14px/1.4 system-ui;text-align:center;z-index:10001';
+      message.hidden = true;
+      document.body.append(message);
+      const tick = () => {
+        if (host.curbsideDemo !== game) {
+          message.remove();
+          return;
+        }
+        const next = update();
+        if (message.textContent !== next) {
+          message.textContent = next;
+          message.hidden = !next;
+        }
+        requestAnimationFrame(tick);
+      };
+      tick();
+    }
     const monitor = setInterval(() => {
       if (host.curbsideDemo !== game) {
         clearInterval(monitor);
         return;
       }
       size(game);
+      if (town.content?.jobs?.length) {
+        const update = dispatcher(game);
+        const message = document.createElement('output');
+        message.id = 'town-call';
+        message.style.cssText =
+          'position:fixed;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:62vw;pointer-events:none;padding:6px 12px;border-radius:10px;color:#ffdf90;background:#0f1b29ef;font:600 14px/1.4 system-ui;text-align:center;z-index:10001';
+        message.hidden = true;
+        document.body.append(message);
+        const tick = () => {
+          if (host.curbsideDemo !== game) {
+            message.remove();
+            return;
+          }
+          const next = update();
+          if (message.textContent !== next) {
+            message.textContent = next;
+            message.hidden = !next;
+          }
+          requestAnimationFrame(tick);
+        };
+        tick();
+      }
     }, 1500);
     window.addEventListener('pagehide', () => clearInterval(monitor), { once: true });
     if (race && query.get('studio') === '1' && query.get('race') === race.id) {
